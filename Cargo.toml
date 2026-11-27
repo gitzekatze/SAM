@@ -11,6 +11,9 @@ members = [
     "crates/sam-jail-cli",
     "crates/sam-gtk",
     "crates/sam-test-guard",
+    # Test-only: an independent reading of the file settings (never a
+    # dependency of a shipped program; tests/independence.rs checks it).
+    "crates/sam-reference",
 ]
 # Everything but the test guard: a plain `cargo build --release` in this
 # folder builds SAM's programs and libraries, not the guard, which stops

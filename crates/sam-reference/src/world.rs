@@ -1,0 +1,115 @@
+//! The model's own reading of the computer, with plain `std`.
+
+use std::fs;
+use std::os::unix::fs::MetadataExt;
+use std::path::{Path, PathBuf};
+
+use sam_core::Paths;
+
+use crate::lists::USER_FOLDERS;
+
+/// What the model knows about the computer: the home, the XDG folders,
+/// SAM's own folders and the user folders, read once.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct World {
+    /// The home as named (`$HOME`), not yet followed.
+    pub home: PathBuf,
+    /// `XDG_CONFIG_HOME`, or `~/.config` when unset.
+    pub xdg_config_home: PathBuf,
+    /// `XDG_DATA_HOME`, or `~/.local/share` when unset.
+    pub xdg_data_home: PathBuf,
+    /// Where this SAM keeps its own folders: settings, data, unpacked apps.
+    pub sam_dirs: Vec<PathBuf>,
+    /// Each user folder's key and the place `user-dirs.dirs` names for it
+    /// (`None` when the file has no usable entry).
+    pub user_dirs: Vec<(&'static str, Option<PathBuf>)>,
+    /// SAM's own programs (rule C4), as the caller finds them.
+    pub programs: Vec<PathBuf>,
+}
+
+impl World {
+    /// Reads the computer. `xdg_config_home` and `xdg_data_home` are the
+    /// environment's values (`None` when unset, empty or relative, which
+    /// the XDG rules ignore). SAM's folders come from `paths` with the
+    /// default unpack folder; [`World::with_sam_dirs`] sets others.
+    pub fn read(
+        home: &Path,
+        paths: &Paths,
+        xdg_config_home: Option<&Path>,
+        xdg_data_home: Option<&Path>,
+    ) -> World {
+        let absolute = |p: Option<&Path>| p.filter(|p| p.is_absolute()).map(Path::to_path_buf);
+        let xdg_config_home = absolute(xdg_config_home).unwrap_or_else(|| home.join(".config"));
+        let xdg_data_home = absolute(xdg_data_home).unwrap_or_else(|| home.join(".local/share"));
+        let text = fs::read_to_string(xdg_config_home.join("user-dirs.dirs")).unwrap_or_default();
+        let user_dirs = USER_FOLDERS
+            .iter()
+            .map(|(key, var, _)| (*key, user_dir(&text, var, home)))
+            .collect();
+        World {
+            home: home.to_path_buf(),
+            xdg_config_home,
+            xdg_data_home,
+            sam_dirs: paths.sam_dirs(""),
+            user_dirs,
+            programs: Vec::new(),
+        }
+    }
+
+    /// The same computer with SAM's folders at `dirs` (for a configured
+    /// unpack folder: the caller passes `paths.sam_dirs(location)`).
+    pub fn with_sam_dirs(mut self, dirs: Vec<PathBuf>) -> World {
+        self.sam_dirs = dirs;
+        self
+    }
+
+    /// The same computer with SAM's own programs at `programs` (rule C4).
+    pub fn with_programs(mut self, programs: Vec<PathBuf>) -> World {
+        self.programs = programs;
+        self
+    }
+
+    /// The model's own device and inode of the object `path` names, links
+    /// followed; `None` when nothing is there.
+    pub fn id(path: &Path) -> Option<(u64, u64)> {
+        fs::metadata(path).ok().map(|m| (m.dev(), m.ino()))
+    }
+
+    /// The place `user-dirs.dirs` names for the user folder `key`.
+    pub fn user_folder(&self, key: &str) -> Option<&Path> {
+        self.user_dirs
+            .iter()
+            .find(|(k, _)| *k == key)
+            .and_then(|(_, p)| p.as_deref())
+    }
+}
+
+/// The value of `var` in the text of a `user-dirs.dirs` file, read by the
+/// format's own rules: `VAR="$HOME/…"` or `VAR="/…"`, one per line, `#`
+/// starts a comment, the last entry counts. Anything else is no entry.
+fn user_dir(text: &str, var: &str, home: &Path) -> Option<PathBuf> {
+    let mut found = None;
+    for line in text.lines() {
+        let line = line.trim();
+        let Some(rest) = line.strip_prefix(var) else {
+            continue;
+        };
+        let Some(value) = rest.trim_start().strip_prefix('=') else {
+            continue;
+        };
+        let value = value.trim();
+        let Some(value) = value.strip_prefix('"').and_then(|v| v.strip_suffix('"')) else {
+            continue;
+        };
+        found = if value == "$HOME" {
+            Some(home.to_path_buf())
+        } else if let Some(rel) = value.strip_prefix("$HOME/") {
+            Some(home.join(rel))
+        } else if value.starts_with('/') {
+            Some(PathBuf::from(value))
+        } else {
+            None
+        };
+    }
+    found
+}
