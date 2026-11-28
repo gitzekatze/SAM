@@ -47,9 +47,10 @@ else
     export SAM_REQUIRE_DESKTOP=1
     [ "${SAM_TEST_AUDIO:-}" = 1 ] && export SAM_REQUIRE_SOUND=1
     # cargo's own exit status decides: a build error prints no "FAILED"
-    # and passed before (audit D-M11).
+    # and passed before (audit D-M11). Not quiet: CI reads the lines
+    # `test NAME ... ok` in tests.log to learn which tests passed here.
     st=0
-    SAM_REQUIRE_SANDBOX=1 cargo test -q --no-fail-fast -p sam-runner \
+    SAM_REQUIRE_SANDBOX=1 cargo test --no-fail-fast -p sam-runner \
         --test matrix --test verify --test sandbox --test breakout --test evil \
         > "$out/tests.log" 2>&1 || st=$?
     grep -E '^test result|panicked|CHECK FAIL|^error' "$out/tests.log" || true

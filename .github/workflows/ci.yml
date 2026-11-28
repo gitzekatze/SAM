@@ -157,11 +157,15 @@ jobs:
     needs: changes
     if: ${{ !cancelled() }}
     # x86_64, and aarch64 (GitHub's free arm64 runners are for public
-    # repositories, so that one starts once SAM is public).
+    # repositories, so that one starts once SAM is public). Ubuntu 24.04
+    # proves SAM with older tools; Ubuntu 26.04 has what 24.04 lacks
+    # (Bubblewrap 0.11 with overlays, a pasta with --splice-only for "This
+    # computer only", PipeWire 1.2 or newer, glycin), so the tests that say
+    # "not here" on 24.04 run there (owner, 2026-11-28).
     strategy:
       fail-fast: false
       matrix:
-        runner: ${{ fromJSON(github.event.repository.private && '["ubuntu-24.04"]' || '["ubuntu-24.04", "ubuntu-24.04-arm"]') }}
+        runner: ${{ fromJSON(github.event.repository.private && '["ubuntu-24.04", "ubuntu-26.04"]' || '["ubuntu-24.04", "ubuntu-24.04-arm", "ubuntu-26.04", "ubuntu-26.04-arm"]') }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 45
     # Not skipped as a whole: a skipped matrix job reports one check named
@@ -186,7 +190,13 @@ jobs:
         run: |
           # Mirror choice and time limits: see the script.
           # The whole suite's packages: one list, shared with the weekly runs.
-          scripts/ci-packages.sh --suite
+          # Ubuntu 26.04 also has glycin, GTK's sandboxed image loading,
+          # which the Room service test of glycin needs; 24.04 has none.
+          . /etc/os-release
+          extra=
+          [ "$VERSION_ID" = 24.04 ] || extra="glycin-loaders gir1.2-gdkpixbuf-2.0"
+          # shellcheck disable=SC2086 # extra is split into words on purpose.
+          scripts/ci-packages.sh --suite $extra
 
       # Ubuntu restricts unprivileged user namespaces through AppArmor, so
       # Bubblewrap cannot run and the end-to-end sandbox tests would skip.
@@ -268,15 +278,34 @@ jobs:
         # an older run's lines there would be judged again.
         # SAM_ISOLATED: a fresh virtual machine nobody works at, where tests
         # that end processes by namespace or number may run.
-        run: SAM_REQUIRE_SANDBOX=1 SAM_ISOLATED=1 SAM_TEST_GPG=1 SAM_SKIP_LOG="$RUNNER_TEMP/test-skips.log" PATH="$PWD/target/debug:$PATH" python3 scripts/flaky-check.py --runs 2
+        # The output is also kept in $RUNNER_TEMP/tests.log, whose lines
+        # `test NAME ... ok` say which tests passed here (scripts/skips.py
+        # --record).
+        run: SAM_REQUIRE_SANDBOX=1 SAM_ISOLATED=1 SAM_TEST_GPG=1 SAM_SKIP_LOG="$RUNNER_TEMP/test-skips.log" PATH="$PWD/target/debug:$PATH" python3 scripts/flaky-check.py --runs 2 2>&1 | tee "$RUNNER_TEMP/tests.log"
 
       # A test that does not apply to this machine passes without checking
       # anything. The summary names each one, and the job fails when one is
-      # not on the agreed list for it (tests/expected-not-here.toml), so a
-      # proof cannot stop running here unnoticed.
+      # not on the agreed list for this system and processor
+      # (tests/expected-not-here.toml), so a proof cannot stop running here
+      # unnoticed. The record of what did not run and what passed goes to
+      # the final job, every-test-ran, which checks that each test that did
+      # not run here passed in another job.
       - name: Tests that did not run here
+        id: record
         if: always() && env.CODE == 'true'
-        run: python3 scripts/skips.py "$RUNNER_TEMP/test-skips.log" --job "test-$RUNNER_ARCH" | tee -a "$GITHUB_STEP_SUMMARY"
+        run: |
+          . /etc/os-release
+          key="test-ubuntu-$VERSION_ID-$RUNNER_ARCH"
+          echo "key=$key" >> "$GITHUB_OUTPUT"
+          python3 scripts/skips.py --record "$RUNNER_TEMP/test-record" "$key" "$RUNNER_TEMP/test-skips.log" "$RUNNER_TEMP/tests.log"
+          python3 scripts/skips.py "$RUNNER_TEMP/test-skips.log" --job "$key" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always() && env.CODE == 'true'
+        with:
+          name: test-record-${{ steps.record.outputs.key }}
+          path: ${{ runner.temp }}/test-record
+          if-no-files-found: error
 
       # On the run page: which of SAM's functions the change touches, and
       # how their tests did (docs/functions.toml).
@@ -458,9 +487,20 @@ jobs:
       - name: Sandbox tests in a desktop session (Wayland, sound)
         run: SAM_SESSION=kwin SAM_TEST_AUDIO=1 SAM_SKIP_LOG="$RUNNER_TEMP/desktop-skips.log" sh tests/gui/desktop-sandbox.sh "$RUNNER_TEMP/gui-desktop"
 
+      # As in the test job: the agreed list for this job, and the record
+      # for every-test-ran (the tests' output is in gui-desktop/tests.log).
       - name: Tests that did not run in the desktop session
         if: always()
-        run: python3 scripts/skips.py "$RUNNER_TEMP/desktop-skips.log" --job desktop | tee -a "$GITHUB_STEP_SUMMARY"
+        run: |
+          python3 scripts/skips.py --record "$RUNNER_TEMP/test-record" desktop "$RUNNER_TEMP/desktop-skips.log" "$RUNNER_TEMP/gui-desktop/tests.log"
+          python3 scripts/skips.py "$RUNNER_TEMP/desktop-skips.log" --job desktop | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: test-record-desktop
+          path: ${{ runner.temp }}/test-record
+          if-no-files-found: error
 
       - name: Window test logs
         if: failure()
@@ -563,7 +603,7 @@ jobs:
       # sandbox test would skip and the job would pass without testing.
       - name: Sandbox tests on Fedora
         run: |
-          docker run --rm --privileged -v "$PWD:/src" registry.fedoraproject.org/fedora:latest bash -euxc '
+          docker run --rm --privileged -v "$PWD:/src" registry.fedoraproject.org/fedora:latest bash -euxo pipefail -c '
             dnf install -y --setopt=install_weak_deps=False \
               rust cargo gcc glibc-static pkgconf-pkg-config \
               bubblewrap xdg-dbus-proxy passt bsdtar squashfs-tools \
@@ -576,16 +616,52 @@ jobs:
             su tester -c "bwrap --ro-bind / / --dev /dev --proc /proc --unshare-all true"
             su tester -c "cd /src && cargo build --locked -p sam-jail-cli"
             # A fresh checkout has no skip log; removed anyway, so no older
-            # line is ever judged again.
-            rm -f /src/target/fedora-skips.log
+            # line is ever judged again. The tests' output also goes to
+            # fedora-tests.log, whose lines `test NAME ... ok` say which
+            # tests passed here (scripts/skips.py --record).
+            rm -f /src/target/fedora-skips.log /src/target/fedora-tests.log
             # Also what Ubuntu 24.04 cannot prove: "This computer only" needs a
             # pasta with --splice-only (local_network, the launcher-kill test
             # in teardown, part of verify), and only PipeWire 1.2 and newer
             # refuses module loading (sound_relay). There they are listed as
             # not here (tests/expected-not-here.toml); here every one runs.
-            su tester -c "cd /src && SAM_REQUIRE_SANDBOX=1 SAM_SKIP_LOG=/src/target/fedora-skips.log PATH=/src/target/debug:\$PATH cargo test --locked -p sam-runner --test breakout --test evil --test matrix --test sandbox --test overlay_fallback --test fuzz --test verify --test sound_relay --test room_service --test room_service_compare --test room_service_local --test room_service_glycin --test room_service_fd_limit --test room_service_fd_wait --test room_service_identity"
-            su tester -c "cd /src && SAM_REQUIRE_SANDBOX=1 SAM_SKIP_LOG=/src/target/fedora-skips.log cargo test --locked -p sam-jail-cli --test teardown --test layers --test start_check --test local_network"
+            su tester -c "cd /src && SAM_REQUIRE_SANDBOX=1 SAM_SKIP_LOG=/src/target/fedora-skips.log PATH=/src/target/debug:\$PATH cargo test --locked -p sam-runner --test breakout --test evil --test matrix --test sandbox --test overlay_fallback --test fuzz --test fuzz_targets --test adversarial --test verify --test sound_relay --test room_service --test room_service_compare --test room_service_local --test room_service_glycin --test room_service_fd_limit --test room_service_fd_wait --test room_service_identity" 2>&1 | tee -a /src/target/fedora-tests.log
+            su tester -c "cd /src && SAM_REQUIRE_SANDBOX=1 SAM_SKIP_LOG=/src/target/fedora-skips.log cargo test --locked -p sam-jail-cli --test teardown --test layers --test start_check --test local_network" 2>&1 | tee -a /src/target/fedora-tests.log
+            su tester -c "cd /src && SAM_REQUIRE_SANDBOX=1 SAM_SKIP_LOG=/src/target/fedora-skips.log cargo test --locked -p sam-core --test terminal_fuzz" 2>&1 | tee -a /src/target/fedora-tests.log
           '
       - name: Tests that did not run on Fedora
         if: always()
-        run: python3 scripts/skips.py "$PWD/target/fedora-skips.log" --job fedora | tee -a "$GITHUB_STEP_SUMMARY"
+        run: |
+          python3 scripts/skips.py --record "$RUNNER_TEMP/test-record" fedora "$PWD/target/fedora-skips.log" "$PWD/target/fedora-tests.log"
+          python3 scripts/skips.py "$PWD/target/fedora-skips.log" --job fedora | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: test-record-fedora
+          path: ${{ runner.temp }}/test-record
+          if-no-files-found: error
+
+  # Every test that did not run in one job ("not here") passed in another:
+  # the jobs above each record what did not run there and what passed
+  # there, and this job reads them all. A test that ran nowhere fails it,
+  # unless tests/expected-not-here.toml ([no-ci-machine], the owner's list)
+  # says why no CI machine can run it; a job whose record is missing fails
+  # it too. A required check (docs/handbook/github.md).
+  every-test-ran:
+    needs: [changes, test, window-flows, sandbox-fedora]
+    # Runs unless the change is known to touch documents only (fail-safe).
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          pattern: test-record-*
+          path: ${{ runner.temp }}/records
+          merge-multiple: true
+      - name: Every test ran in some job
+        run: python3 scripts/skips.py --every-job "$RUNNER_TEMP/records" | tee -a "$GITHUB_STEP_SUMMARY"

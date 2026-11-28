@@ -1865,6 +1865,59 @@ fn only_a_change_to_plain_documents_skips_the_code_jobs() {
     }
 }
 
+/// The skip gate fails its job when a test did not run that should have:
+/// its checker is piped into `tee` for the summary, and only bash's
+/// pipefail, which the workflow declares, carries the checker's status
+/// through that pipe. Before, the job stayed green while its summary said
+/// a test did not run. The record for every-test-ran is written first,
+/// and a test that said "not here" never counts as passed there.
+#[test]
+fn the_skip_gate_fails_its_job_for_a_test_that_did_not_run() {
+    let tmp = tempfile::tempdir().unwrap();
+    let t = tmp.path();
+    let runner_temp = t.join("runner-temp");
+    fs::create_dir_all(&runner_temp).unwrap();
+    fs::write(
+        runner_temp.join("test-skips.log"),
+        "a_test_nobody_agreed_to: not here: no reason anyone agreed to\n",
+    )
+    .unwrap();
+    fs::write(
+        runner_temp.join("tests.log"),
+        "test a_test_nobody_agreed_to ... ok\ntest another_test ... ok\n",
+    )
+    .unwrap();
+    let (output, summary) = (t.join("output"), t.join("summary.md"));
+    let mut cmd = step_command(t, "ci.yml", "Tests that did not run here");
+    cmd.current_dir(root())
+        .env("RUNNER_TEMP", &runner_temp)
+        .env("RUNNER_ARCH", "X64")
+        .env("GITHUB_OUTPUT", &output)
+        .env("GITHUB_STEP_SUMMARY", &summary);
+    let out = run(cmd, 60);
+    let said = format!("{}{}", text(&out.stdout), text(&out.stderr));
+    assert!(!out.status.success(), "the skip gate passed:\n{said}");
+    assert!(
+        fs::read_to_string(&summary)
+            .unwrap_or_default()
+            .contains("`a_test_nobody_agreed_to`"),
+        "{said}"
+    );
+    let key = fs::read_to_string(&output)
+        .unwrap()
+        .lines()
+        .find_map(|l| l.strip_prefix("key=").map(str::to_string))
+        .expect("the step names its job");
+    let passed = fs::read_to_string(
+        runner_temp
+            .join("test-record")
+            .join(&key)
+            .join("passed.txt"),
+    )
+    .unwrap();
+    assert_eq!(passed, "another_test\n", "{key}");
+}
+
 /// A checkout at version 0.1.0 with `scripts/release.sh` and what it
 /// reads, in `t/repo`, and stand-ins for the build tools in `t/bin`: cargo
 /// writes every call into `t/cargo-calls` and builds a release sam-jail

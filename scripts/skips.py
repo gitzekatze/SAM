@@ -4,6 +4,8 @@
 
     python3 scripts/skips.py [LOG]
     python3 scripts/skips.py LOG --job NAME    (CI: Markdown for the job summary)
+    python3 scripts/skips.py --record DIR NAME SKIPLOG TESTLOG...
+    python3 scripts/skips.py --every-job DIR   (CI: the final check over all jobs)
     python3 scripts/skips.py --self-test
 
 With --job, the tests that said "not here" are compared with the list for
@@ -12,14 +14,30 @@ listed test that gives another reason than the agreed one, fails the job: a
 proof that stopped running on a CI machine would otherwise pass without
 anyone seeing it (verification audit 2026-11-19). A listed test that ran
 after all is only named, so the list can be shortened.
+
+A test that does not run on one machine must run on another. --record
+writes what one job saw into DIR/NAME/: its skip log (skips.log) and the
+tests that passed there without a line in that log (passed.txt), read from
+the test runs' own output, whose lines `test NAME ... ok` name each passed
+test as the skip log does. --every-job reads every job's record and fails
+when a test did not run in some job and passed in no job, unless the list
+`no-ci-machine` in tests/expected-not-here.toml names it with its reason.
+A job named in that file whose record is missing fails the check too: what
+cannot be read cannot be counted as proven.
 """
 import pathlib
+import re
+import shutil
 import sys
+import tempfile
 import tomllib
 from collections import Counter
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 EXPECTED = ROOT / "tests" / "expected-not-here.toml"
+# The section of tests no CI machine can run; every other section is a job.
+NOWHERE = "no-ci-machine"
+PASSED = re.compile(r"^test (\S+) \.\.\. ok$")
 
 
 def entries(lines):
@@ -67,6 +85,77 @@ def judge(lines, expected, log_found=True):
     return md, ok
 
 
+def passed_tests(test_logs, skipped):
+    """The tests the logs show as passed (`test NAME ... ok`), less those in
+    the skip log: they passed without checking anything."""
+    out = set()
+    for log in test_logs:
+        for line in log.splitlines():
+            m = PASSED.match(line.rstrip())
+            if m:
+                out.add(m.group(1))
+    return sorted(out - skipped)
+
+
+def record(out_dir, job, skip_log, test_logs):
+    """--record: writes out_dir/job/skips.log and passed.txt."""
+    d = pathlib.Path(out_dir) / job
+    d.mkdir(parents=True, exist_ok=True)
+    skip_log = pathlib.Path(skip_log)
+    lines = [l for l in skip_log.read_text().splitlines() if l.strip()] if skip_log.exists() else []
+    (d / "skips.log").write_text("".join(l + "\n" for l in lines))
+    missing = [x for x in test_logs if not pathlib.Path(x).is_file()]
+    if missing:
+        # No passed.txt: an incomplete record, which every-test-ran
+        # counts as missing (fail closed).
+        print(f"{job}: no test output at {', '.join(map(str, missing))}; the record has no passed tests")
+        return None
+    logs = [pathlib.Path(x).read_text(errors="replace") for x in test_logs]
+    passed = passed_tests(logs, {t for t, _ in entries(lines)})
+    (d / "passed.txt").write_text("".join(t + "\n" for t in passed))
+    return passed
+
+
+def every_job(records, jobs, nowhere):
+    """(Markdown lines, whether every test ran somewhere). `records` is
+    {job: (skip lines, passed tests)} for the jobs whose record could be
+    read, `jobs` every job that must have one."""
+    md, ok = ["### Every test ran in some job", ""], True
+    for job in sorted(set(jobs) - set(records)):
+        ok = False
+        md.append(f"- **The record of the job `{job}` is missing**, so its tests cannot be counted.")
+    passed = set().union(*(set(p) for _, p in records.values())) if records else set()
+    where = {}
+    for job, (lines, _) in sorted(records.items()):
+        for test, reason in entries(lines):
+            where.setdefault(test, {}).setdefault(job, reason)
+    never = sorted(t for t in where if t not in passed and t not in nowhere)
+    listed = sorted(t for t in where if t not in passed and t in nowhere)
+    if never:
+        ok = False
+        md += ["", "**These tests did not run in any job:**", "", "| Test | Did not run in | Why |", "|---|---|---|"]
+        for t in never:
+            md += [f"| `{t}` | {job} | {reason} |" for job, reason in sorted(where[t].items())]
+        md += ["", "Run each in a job that can, or, when no CI machine can, list it with "
+               f"its reason under [{NOWHERE}] in tests/expected-not-here.toml, which needs the owner."]
+    if listed:
+        md += ["", "Listed as running on no CI machine:"] + [f"- `{t}`: {nowhere[t]['why']}" for t in listed]
+    if ok:
+        md.append(f"Every test that did not run in one job passed in another ({len(where)} such tests).")
+    return md, ok
+
+
+def read_records(d, jobs):
+    """{job: (skip lines, passed tests)} for each job with a whole record."""
+    out = {}
+    for job in jobs:
+        s, p = pathlib.Path(d) / job / "skips.log", pathlib.Path(d) / job / "passed.txt"
+        if s.is_file() and p.is_file():
+            out[job] = ([l for l in s.read_text().splitlines() if l.strip()],
+                        [l.strip() for l in p.read_text().splitlines() if l.strip()])
+    return out
+
+
 def self_test():
     exp = {"a": {"reason": "no pasta", "why": "pasta too old"}}
     cases = [
@@ -90,17 +179,59 @@ def self_test():
     if not any("`a`" in line for line in md):
         bad += 1
         print("WRONG a listed test that ran is not named")
+    nowhere = {"c": {"why": "needs a sound card"}}
+    jobs = ["one", "two"]
+    every = [
+        ("skipped in one, passed in the other",
+         {"one": (["a: not here: no pasta"], ["b"]), "two": ([], ["a", "b"])}, {}, True),
+        ("skipped everywhere", {"one": (["a: not here: no pasta"], ["b"]), "two": (["a: not here: x"], ["b"])}, {}, False),
+        ("skipped everywhere, listed for no CI machine",
+         {"one": (["c: not here: no sound"], []), "two": (["c: not here: no sound"], [])}, nowhere, True),
+        ("a job's record missing", {"one": ([], ["a"])}, {}, False),
+        ("passed only where it also said not here (not counted)",
+         {"one": (["a: not here: no pasta"], []), "two": ([], ["b"])}, {}, False),
+    ]
+    for name, records, nw, want in every:
+        md, ok = every_job(records, jobs, nw)
+        if ok != want:
+            bad += 1
+            print(f"WRONG every job, {name}: {ok}\n" + "\n".join(md))
+    with tempfile.TemporaryDirectory() as d:
+        log = pathlib.Path(d) / "skips.log"
+        log.write_text("a: not here: no pasta\n")
+        tests = pathlib.Path(d) / "tests.log"
+        tests.write_text("running 3 tests\ntest a ... ok\ntest m::b ... ok\ntest c ... FAILED\n"
+                         "test d ... ignored\ntest result: FAILED.\n")
+        # "a" said not here in job one: there it passed without checking.
+        one = record(pathlib.Path(d) / "rec", "one", log, [tests])
+        out = record(pathlib.Path(d) / "rec", "two", pathlib.Path(d) / "none.log", [tests])
+        recs = read_records(pathlib.Path(d) / "rec", ["one", "two", "three"])
+        if one != ["m::b"] or out != ["a", "m::b"] or set(recs) != {"one", "two"} \
+                or recs["one"][0] != ["a: not here: no pasta"]:
+            bad += 1
+            print(f"WRONG the record: passed {out}, records {recs}")
+        if record(pathlib.Path(d) / "rec", "three", log, [pathlib.Path(d) / "no-output.log"]) is not None \
+                or "three" in read_records(pathlib.Path(d) / "rec", ["three"]):
+            bad += 1
+            print("WRONG a record without the tests' output counts as whole")
+        shutil.rmtree(pathlib.Path(d) / "rec" / "two")
+        if every_job(read_records(pathlib.Path(d) / "rec", ["one", "two"]), ["one", "two"], {})[1]:
+            bad += 1
+            print("WRONG a missing record passes")
     md, _ = judge([], exp, log_found=False)
     if not any("No skip log" in line for line in md):
         bad += 1
         print("WRONG a missing skip log reads as if every test ran")
     jobs = tomllib.loads(EXPECTED.read_text())
     if not all(isinstance(v, dict) and all(
-            isinstance(e, dict) and set(e) == {"reason", "why"} and all(isinstance(x, str) and x for x in e.values())
-            for e in v.values()) for v in jobs.values()):
+            isinstance(e, dict) and set(e) == ({"why"} if k == NOWHERE else {"reason", "why"})
+            and all(isinstance(x, str) and x for x in e.values())
+            for e in v.values()) for k, v in jobs.items()) or NOWHERE not in jobs:
         bad += 1
-        print("WRONG tests/expected-not-here.toml: every entry needs its agreed reason and why")
-    print(f"{len(cases) + 3 - bad} of {len(cases) + 3} cases right")
+        print("WRONG tests/expected-not-here.toml: every entry needs its agreed reason and why, "
+              f"and the list [{NOWHERE}] its why")
+    total = len(cases) + len(every) + 5
+    print(f"{total - bad} of {total} cases right")
     sys.exit(1 if bad else 0)
 
 
@@ -108,6 +239,19 @@ def main():
     args = sys.argv[1:]
     if args[:1] == ["--self-test"]:
         self_test()
+    if args[:1] == ["--record"]:
+        if len(args) < 4:
+            sys.exit("usage: skips.py --record DIR NAME SKIPLOG TESTLOG...")
+        passed = record(args[1], args[2], args[3], args[4:])
+        if passed is not None:
+            print(f"{args[2]}: {len(passed)} tests passed here without a line in the skip log")
+        return
+    if args[:1] == ["--every-job"]:
+        lists = tomllib.loads(EXPECTED.read_text())
+        jobs = [k for k in lists if k != NOWHERE]
+        md, ok = every_job(read_records(args[1], jobs), jobs, lists.get(NOWHERE, {}))
+        print("\n".join(md))
+        sys.exit(0 if ok else 1)
     job = args[args.index("--job") + 1] if "--job" in args else None
     rest = [a for i, a in enumerate(args) if a != "--job" and (i == 0 or args[i - 1] != "--job")]
     path = pathlib.Path(rest[0]) if rest else ROOT / "target" / "test-skips.log"
