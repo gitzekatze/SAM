@@ -540,6 +540,8 @@ struct Grant {
 #[derive(Debug, Clone)]
 struct Maybe {
     real: PathBuf,
+    /// The place as the settings name it, where they name one.
+    named: Option<PathBuf>,
     level: Level,
     why: &'static str,
 }
@@ -718,6 +720,7 @@ impl Reading {
                 }),
                 None => maybe.push(Maybe {
                     real: home_real.clone(),
+                    named: None,
                     level: Level::ReadWrite,
                     why: "F2: the docs give home_access only as read-only or read and write",
                 }),
@@ -762,6 +765,7 @@ impl Reading {
             let Some(p) = w.user_folder(key) else {
                 maybe.push(Maybe {
                     real: real(&w.home.join(default)),
+                    named: Some(w.home.join(default)),
                     level,
                     why: "F3: a user folder with no entry in user-dirs.dirs",
                 });
@@ -771,6 +775,7 @@ impl Reading {
             if !home_links.is_empty() {
                 maybe.push(Maybe {
                     real: ur,
+                    named: Some(p.to_path_buf()),
                     level,
                     why: "F3 not given yet: a home kept behind a link",
                 });
@@ -842,6 +847,7 @@ impl Reading {
             match open_why {
                 Some(why) => maybe.push(Maybe {
                     real: ur,
+                    named: Some(p.to_path_buf()),
                     level,
                     why,
                 }),
@@ -876,6 +882,7 @@ impl Reading {
             let Some(p) = tilde(&w.home, g) else {
                 maybe.push(Maybe {
                     real: PathBuf::from("/"),
+                    named: None,
                     level,
                     why: "F4: the docs do not say where a relative extra folder leads",
                 });
@@ -888,6 +895,7 @@ impl Reading {
             } else if way.is_none() {
                 maybe.push(Maybe {
                     real: gr,
+                    named: Some(p.clone()),
                     level,
                     why: "F4: a link on the way leaves the home, and the model was not given the runtime folder",
                 });
@@ -897,6 +905,7 @@ impl Reading {
             {
                 maybe.push(Maybe {
                     real: gr,
+                    named: Some(p.clone()),
                     level,
                     why: "F4: a link on the way lies in a folder the app can change; SAM follows it only into what the other grants show, which the model does not judge",
                 });
@@ -1093,6 +1102,14 @@ impl Reading {
             return None;
         }
         let named_by = |n: &Path| place.starts_with(n);
+        // A place the model left open stays open at its name too.
+        if self
+            .maybe
+            .iter()
+            .any(|m| m.named.as_deref().is_some_and(named_by))
+        {
+            return None;
+        }
         // "A user folder that is a link is shown where it leads, with the
         // link where the app looks for it."
         if self

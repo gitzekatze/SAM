@@ -744,6 +744,72 @@ fn the_model_follows_each_documented_rule() {
         }
     }
 
+    // F3: "A user folder that is a link is shown where it leads": links
+    // held outside the home in folders no program in the sandbox can
+    // change, and outside /tmp and the runtime folders, are followed.
+    let c = Computer::new();
+    fs::create_dir_all(c.root.join("outside/b")).unwrap();
+    symlink(c.root.join("outside/b"), c.root.join("outside/a")).unwrap();
+    c.link("Docs", &c.root.join("outside/a"));
+    c.user_dir("DOCUMENTS", "$HOME/Docs");
+    let s = FilesystemPerms {
+        documents: Access::Rw,
+        ..settings()
+    };
+    t.row(
+        "F3 a user folder behind two links outside the home",
+        &s,
+        &c.world(),
+        &c.root.join("outside/b"),
+        FIRM_RW,
+        Rule::F3UserFolderOwnLevel,
+    );
+    // A link that stays inside the home needs no runtime folder to judge.
+    let c = Computer::new();
+    c.dir("Papers");
+    c.link("Docs", &c.at("Papers"));
+    c.user_dir("DOCUMENTS", "$HOME/Docs");
+    t.row(
+        "F3 a user folder behind a link inside the home, no runtime folder given",
+        &s,
+        &World::read(&c.home, &c.paths, None, None),
+        &c.at("Papers"),
+        FIRM_RW,
+        Rule::F3UserFolderOwnLevel,
+    );
+    // F4 under a grant of `/`: the drives in `/run/media` are no private
+    // place of the sandbox ("`/run` except drives under `/run/media`").
+    let c = Computer::new();
+    let s = FilesystemPerms {
+        custom_write: vec!["/".into()],
+        ..settings()
+    };
+    t.row(
+        "F4 a drive under a grant of /",
+        &s,
+        &c.world(),
+        Path::new("/run/media/sam-reference-drive"),
+        FIRM_RW,
+        Rule::F4ExtraGrant,
+    );
+    // F4: a link inside a granted folder that leads within it is part of
+    // what the grant shows, also in a private home.
+    let c = Computer::new();
+    c.dir("work/project");
+    c.link("work/l", &c.at("work/project"));
+    let s = FilesystemPerms {
+        custom_write: vec!["~/work".into()],
+        ..settings()
+    };
+    t.row(
+        "F4 a link inside a granted folder in a private home",
+        &s,
+        &c.world(),
+        &c.at("work/l"),
+        FIRM_RW,
+        Rule::F4ExtraGrant,
+    );
+
     // F1: "the app's home is a private one, with the user folders, extra
     // folders and opened files you grant": a link of the computer's home
     // is not there when nothing grants it. `~/Downloads` a link to a
@@ -1823,6 +1889,32 @@ fn a_place_the_model_cannot_judge_says_so() {
     expect_open(
         "F4 a link out of the home without the runtime folder",
         sight(&s, &w, &c.root.join("outside/data")),
+    );
+    // The same extra folder at its link's name, without the runtime
+    // folder: still open, never firmer than with it.
+    let s = FilesystemPerms {
+        custom_write: vec!["~/data".into()],
+        ..settings()
+    };
+    expect_open(
+        "F4 an extra folder at its link's name without the runtime folder",
+        sight(&s, &w, &c.at("data")),
+    );
+    // F3: a user folder that is a link into a place the model leaves open
+    // (`~/Documents` a link to `~/bin/tools`, inside a start place): "shown
+    // where it leads, with the link where the app looks for it", so the
+    // link's name is as open as the place.
+    let c2 = Computer::new();
+    c2.dir("bin/tools");
+    c2.link("Documents", &c2.at("bin/tools"));
+    c2.user_dir("DOCUMENTS", "$HOME/Documents");
+    let s2 = FilesystemPerms {
+        documents: Access::Rw,
+        ..settings()
+    };
+    expect_open(
+        "F3 a user folder whose link leads to an open place, at its name",
+        sight(&s2, &c2.world(), &c2.at("Documents")),
     );
     // F4: a private home and an extra folder named by a link of the
     // computer's home: the docs bind it where it leads and do not say
