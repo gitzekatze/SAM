@@ -189,7 +189,8 @@ pub struct NetworkPerms {
     pub host_ports: Vec<String>,
     /// `localhost` mode: the app's own ports to make reachable from this
     /// computer (e.g. its web page). Empty = detected automatically, except
-    /// privileged ports and well-known local services.
+    /// privileged ports and well-known local services, where the installed
+    /// pasta can do so on this computer alone; otherwise none.
     pub app_ports: Vec<String>,
 }
 
@@ -1254,7 +1255,7 @@ pub fn permission_catalog() -> Vec<PermissionInfo> {
         perm!("network.host_ports", "Network", "Local services the app may reach",
             "With 'This computer only': ports on this computer the app may connect to, for example 11434 for Ollama or 1234 for LM Studio. Nothing else on your computer is reachable.", High),
         perm!("network.app_ports", "Network", "The app's own ports",
-            "With 'This computer only': ports of the app (for example its web page) reachable from this computer. When empty, SAM detects them, except privileged ports and well-known local services.", Low, advanced),
+            "With 'This computer only': ports of the app (for example its web page) reachable from this computer. When empty, SAM detects them where the installed pasta can do so on this computer alone, except privileged ports and well-known local services.", Low, advanced),
         perm!("devices.gpu", "Devices", "GPU acceleration",
             "Hardware-accelerated graphics through /dev/dri and host graphics drivers. Needed by most games, browsers and editors.", Medium),
         perm!("devices.webcam", "Devices", "Webcam",

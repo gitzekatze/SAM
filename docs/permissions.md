@@ -43,7 +43,7 @@ Use these keys with `sam-jail set <app> <key> <value>`, or edit the `[permission
 | `advanced.host_runtime` | `minimal` / `full` |
 | `advanced.persistent_home`, `advanced.seccomp_strict`, `advanced.allow_userns`, `advanced.host_themes` | `true` / `false` |
 | `advanced.landlock` | `true` / `false` (unset = follow the global setting) |
-| `network.app_ports` | list of the app's own ports reachable from this computer with `localhost` (empty: SAM detects them) |
+| `network.app_ports` | list of the app's own ports reachable from this computer with `localhost` (empty: SAM detects them where the installed pasta can do so on this computer alone) |
 | `network.host_ports` | list of host ports reachable with `localhost`, e.g. `"11434"` |
 | `integrations.screen_sharing` | `true` / `false`: screen sharing through the portal (asks each time) |
 | `advanced.seccomp_baseline` | `true` / `false`: baseline syscall filter for this app |

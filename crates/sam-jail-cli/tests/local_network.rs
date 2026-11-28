@@ -3,7 +3,9 @@
 //! and the test reads this computer's listening sockets (/proc/net/tcp and
 //! tcp6) to see where SAM's pasta offers them. Skipped where Bubblewrap
 //! cannot run; not run where pasta has no --splice-only (SAM then never
-//! starts "This computer only").
+//! starts "This computer only"), nor where SAM's own check finds a pasta
+//! that cannot offer the app's ports automatically on loopback only (SAM
+//! then offers only the listed ones).
 #![allow(clippy::unwrap_used, clippy::panic)] // a test: a panic is a failed test
 
 use std::collections::BTreeSet;
@@ -112,6 +114,16 @@ fn the_apps_ports_are_offered_on_this_computer_only() {
     if !pasta_with_splice_only() {
         sam_runner::contracts::not_here(
             "no pasta with --splice-only, so SAM never starts \"This computer only\" here",
+        );
+        return;
+    }
+    // The same check SAM uses: an older pasta (2026_01_20, Ubuntu 26.04)
+    // would listen on every address with automatic offering, so SAM offers
+    // nothing automatically there and this test has nothing to prove.
+    let pasta = sam_runner::netns::pasta_usable().unwrap_or_else(|e| panic!("{e:#}"));
+    if !pasta.auto_on_address {
+        sam_runner::contracts::not_here(
+            "this pasta cannot offer ports automatically on loopback only, so SAM offers only the listed ones",
         );
         return;
     }

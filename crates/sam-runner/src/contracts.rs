@@ -103,6 +103,7 @@ pub const PROBES: &[&str] = &[
     "bwrap-runs",
     "bwrap-option:",
     "pasta-splice-only",
+    "pasta-auto-on-address",
     "dbus-proxy-present",
     "program:",
     "userns",
@@ -326,6 +327,14 @@ fn probe(name: &str, host: &HostInfo) -> (State, String) {
                 Err(e) => broken(format!("{e:#}")),
             }
         }
+        // Which kind SAM reads from pasta's help, for the record of a run:
+        // both kinds are safe, so neither is broken.
+        "pasta-auto-on-address" => match crate::netns::pasta_usable() {
+            Ok(p) if p.auto_on_address => holds("pasta's help shows auto after an address: the app's ports are offered automatically on loopback"),
+            Ok(_) => holds("pasta's help shows no auto after an address: the app's ports are offered only when listed"),
+            Err(_) if which("pasta").is_none() => (State::Absent, "pasta is not installed".into()),
+            Err(e) => (State::NotHere, format!("{e:#}")),
+        },
         "dbus-proxy-present" => match &host.tools.xdg_dbus_proxy {
             Some(_) => holds("installed"),
             None => (State::Absent, "xdg-dbus-proxy is not installed".into()),
