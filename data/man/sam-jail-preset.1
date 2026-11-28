@@ -1,6 +1,6 @@
 .ie \n(.g .ds Aq \(aq
 .el .ds Aq '
-.TH sam-jail-preset 1 2026-11-23 "SAM 0.1.0" "SAM - Sandboxed AppImage Manager"
+.TH sam-jail-preset 1 2026-11-28 "SAM 0.1.0" "SAM - Sandboxed AppImage Manager"
 .SH NAME
 sam\-jail\-preset \- Manage your own presets
 .SH SYNOPSIS
@@ -20,7 +20,7 @@ sam\-jail\-preset\-show(1)
 Print a preset (built\-in or your own) as TOML
 .TP
 sam\-jail\-preset\-apply(1)
-Apply a preset to an app (asks for confirmation when it conflicts)
+Apply a preset to an app. A preset that needs a confirmation (it removes something the app likely needs, or adds something rated Think twice or Dangerous) is not applied until \-\-yes, and the command ends with exit code 3
 .TP
 sam\-jail\-preset\-template(1)
 Print a starting point for a new preset (SAM\*(Aqs strictest settings)

@@ -1,12 +1,12 @@
 .ie \n(.g .ds Aq \(aq
 .el .ds Aq '
-.TH sam-jail-group-set 1 2026-11-23 "SAM 0.1.0" "SAM - Sandboxed AppImage Manager"
+.TH sam-jail-group-set 1 2026-11-28 "SAM 0.1.0" "SAM - Sandboxed AppImage Manager"
 .SH NAME
-sam\-jail\-group\-set \- Set one permission to the same value for several apps. Prints the settings from before as "previous", for `group restore`
+sam\-jail\-group\-set \- Set one permission to the same value for several apps. Prints the change as "undo", for `group restore`, and the settings from before as "previous"
 .SH SYNOPSIS
 \fBsam\-jail group set\fR [\fB\-\-dry\-run\fR] [\fB\-\-yes\fR] [\fB\-h\fR|\fB\-\-help\fR] <\fIKEY\fR> <\fIVALUE\fR> <\fIAPPS\fR> 
 .SH DESCRIPTION
-Set one permission to the same value for several apps. Prints the settings from before as "previous", for `group restore`
+Set one permission to the same value for several apps. Prints the change as "undo", for `group restore`, and the settings from before as "previous"
 .SH OPTIONS
 .TP
 \fB\-\-dry\-run\fR

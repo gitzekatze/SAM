@@ -1,13 +1,16 @@
 .ie \n(.g .ds Aq \(aq
 .el .ds Aq '
-.TH sam-jail-profile-reset 1 2026-11-23 "SAM 0.1.0" "SAM - Sandboxed AppImage Manager"
+.TH sam-jail-profile-reset 1 2026-11-28 "SAM 0.1.0" "SAM - Sandboxed AppImage Manager"
 .SH NAME
-sam\-jail\-profile\-reset \- Reset to the recommended profile
+sam\-jail\-profile\-reset \- Reset to the recommended profile. After an update the recommendation comes from the new version, so a reset that adds something rated Think twice or Dangerous is refused (code change\-needs\-yes) until \-\-yes
 .SH SYNOPSIS
-\fBsam\-jail profile reset\fR [\fB\-h\fR|\fB\-\-help\fR] <\fIAPP\fR> 
+\fBsam\-jail profile reset\fR [\fB\-\-yes\fR] [\fB\-h\fR|\fB\-\-help\fR] <\fIAPP\fR> 
 .SH DESCRIPTION
-Reset to the recommended profile
+Reset to the recommended profile. After an update the recommendation comes from the new version, so a reset that adds something rated Think twice or Dangerous is refused (code change\-needs\-yes) until \-\-yes
 .SH OPTIONS
+.TP
+\fB\-\-yes\fR
+Confirm a reset that adds something rated Think twice or Dangerous
 .TP
 \fB\-h\fR, \fB\-\-help\fR
 Print help
