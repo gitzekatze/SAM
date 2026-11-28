@@ -565,7 +565,7 @@ The components are those of the [architecture](architecture.md#level-3-component
 | [`the_pasta_kind_is_read_from_its_help`](../crates/sam-runner/src/netns.rs#L414) | SAM tells the two kinds apart by the help text it already reads: the newer one shows `auto` after an address. | 🆕 new |
 | [`the_start_note_names_an_older_pastas_limit`](../crates/sam-runner/src/netns.rs#L434) | With the older kind the start note tells the person that the app's own ports are offered only when listed; with the newer kind it does not. | 🆕 new |
 | [`diagnostics_name_the_kind_of_pasta`](../crates/sam-runner/src/doctor.rs#L1034) | Diagnostics name the kind of pasta: whether it offers an app's own ports automatically on this computer only, or only when they are listed in the app's settings. | 🆕 new |
-| [`the_apps_ports_are_offered_on_this_computer_only`](../crates/sam-jail-cli/tests/local_network.rs#L108) | The apps ports are offered on this computer only. | ✅ |
+| [`the_apps_ports_are_offered_on_this_computer_only`](../crates/sam-jail-cli/tests/local_network.rs#L109) | The apps ports are offered on this computer only. | ✅ |
 | [`each_permission_grants_exactly_its_access_in_a_real_sandbox`](../crates/sam-runner/tests/matrix.rs#L169) | Inside a real sandbox, each permission grants exactly its access and nothing more. | ✅ |
 | [`a_pasta_command_ending_in_the_separator_is_refused_not_a_panic`](../crates/sam-runner/src/launch.rs#L2644) | A pasta command ending in the separator is refused not a panic. | ✅ |
 | [`the_status_shell_goes_between_the_separator_and_the_program`](../crates/sam-runner/src/launch.rs#L2651) | The status shell goes between the separator and the program. | ✅ |

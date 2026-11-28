@@ -3,9 +3,10 @@
 //! and the test reads this computer's listening sockets (/proc/net/tcp and
 //! tcp6) to see where SAM's pasta offers them. Skipped where Bubblewrap
 //! cannot run; not run where pasta has no --splice-only (SAM then never
-//! starts "This computer only"), nor where SAM's own check finds a pasta
-//! that cannot offer the app's ports automatically on loopback only (SAM
-//! then offers only the listed ones).
+//! starts "This computer only").
+//! Not run either where SAM's own check finds a pasta that cannot offer
+//! the app's ports automatically on loopback only (SAM then offers only
+//! the listed ones).
 #![allow(clippy::unwrap_used, clippy::panic)] // a test: a panic is a failed test
 
 use std::collections::BTreeSet;

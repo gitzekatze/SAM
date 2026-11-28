@@ -1311,7 +1311,7 @@ Run everything: `cargo test --workspace` (unit and integration tests),
 | The line naming what SAM's helper sets for the app speaks the person's language, in `sam-jail command` and in the launch log, like SAM's other texts (it was English only). | [`the_helpers_line_speaks_the_persons_language`](../crates/sam-jail-cli/tests/launch_hygiene.rs#L457) |
 | A start without the helper reports its missing layers. | [`a_start_without_the_helper_reports_its_missing_layers`](../crates/sam-jail-cli/tests/layers.rs#L32) |
 | Threat model row 52: "a syscall filter that fails to load stops the start". | [`a_syscall_filter_that_fails_to_load_stops_the_start`](../crates/sam-jail-cli/tests/layers.rs#L230) |
-| The apps ports are offered on this computer only. | [`the_apps_ports_are_offered_on_this_computer_only`](../crates/sam-jail-cli/tests/local_network.rs#L108) |
+| The apps ports are offered on this computer only. | [`the_apps_ports_are_offered_on_this_computer_only`](../crates/sam-jail-cli/tests/local_network.rs#L109) |
 | Man writes a page per visible command and none for hidden ones. | [`man_writes_a_page_per_visible_command_and_none_for_hidden_ones`](../crates/sam-jail-cli/tests/man_pages.rs#L8) |
 | A start SAM refuses before any sandbox is built (an app it does not know, a file name that is not text) is told in a notice, naming what went wrong; the start still ends with an error. | [`a_refused_menu_start_is_told_in_a_notice`](../crates/sam-jail-cli/tests/menu_notice.rs#L165) |
 | An app that fails right after it started gets a notice saying so, and its button opens SAM's window at that app's repair page. | [`a_quick_failure_gets_a_notice_with_the_fix_button`](../crates/sam-jail-cli/tests/menu_notice.rs#L197) |
