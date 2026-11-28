@@ -55,7 +55,7 @@
 
 **Right column**
 
-- **The header** shows the app, its file and labels for its state. Hover over a label to see what it means. A label wider than the whole header is cut short with "…".
+- **The header** shows the app, its file and labels for its state. Hover over a label to see what it means. A label is cut short with "…" only when it is wider than the room beside the icon and the buttons, even with the buttons one above the other.
   - *Sandboxed* (green) or *Not sandboxed*.
   - *Sandbox unavailable* (red), only when Bubblewrap cannot run on this computer; *Diagnostics* says why.
   - The test state: *Not tested yet*, *Tested* with the date, *Test out of date* (the settings, SAM or the computer changed since) or *Test failed*.

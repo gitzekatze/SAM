@@ -16,9 +16,9 @@ use gtk::glib;
 use gtk::prelude::*;
 use gtk::subclass::prelude::*;
 
-/// Header width (with its margins) from which the buttons may sit side by
-/// side, as the window's own two-column breakpoint.
-const SIDE_BY_SIDE_FROM: i32 = 720;
+/// Header width (with its margins) above which the buttons may sit side
+/// by side, as the window's own two-column breakpoint.
+const SIDE_BY_SIDE_ABOVE: i32 = 720;
 /// Space between the icon, the column and the buttons.
 const GAP: i32 = 18;
 /// Space between buttons side by side.
@@ -27,13 +27,16 @@ const ROW_SPACING: i32 = 8;
 const STACK_SPACING: i32 = 6;
 
 /// What the header's parts ask for: (width, height) of the icon, the
-/// column's minimum and natural width, and the natural (width, height) of
-/// each visible button, in order.
+/// column's minimum and natural width, the width the column needs to show
+/// its widest label whole, and the natural (width, height) of each visible
+/// button, in order. The labels can be cut short with "…", so the column's
+/// minimum is far below what it wants.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(super) struct Needs {
     pub icon: (i32, i32),
     pub column_min: i32,
     pub column_nat: i32,
+    pub column_want: i32,
     pub buttons: Vec<(i32, i32)>,
 }
 
@@ -81,10 +84,11 @@ impl Needs {
 
     /// Whether the buttons sit side by side at `width` (without the
     /// header's margins, which are `margins` together): only in a wide
-    /// header, and only where the column still gets its minimum width
-    /// beside them, whatever the texts and fonts.
+    /// header, and only where every label of the column still fits whole
+    /// beside them, whatever the texts, fonts and text size.
     pub fn side_by_side(&self, width: i32, margins: i32) -> bool {
-        width + margins > SIDE_BY_SIDE_FROM && width >= self.around_column(true) + self.column_min
+        width + margins > SIDE_BY_SIDE_ABOVE
+            && width >= self.around_column(true) + self.column_want.max(self.column_min)
     }
 
     /// The column's width at `width`: everything the icon and the buttons
@@ -178,8 +182,34 @@ mod imp {
             icon: nat(icon),
             column_min,
             column_nat,
+            column_want: widest_label(column),
             buttons: buttons.iter().map(nat).collect(),
         }
+    }
+
+    /// The natural width of the widest single label in the column's wrap
+    /// boxes (the badges and the tags): the room it needs to show each of
+    /// them whole.
+    fn widest_label(column: &gtk::Widget) -> i32 {
+        let mut widest = 0;
+        let mut c = column.first_child();
+        while let Some(ch) = c {
+            c = ch.next_sibling();
+            let wraps = ch
+                .layout_manager()
+                .is_some_and(|l| l.is::<crate::util::wrap::WrapLayout>());
+            if !ch.should_layout() || !wraps {
+                continue;
+            }
+            let mut l = ch.first_child();
+            while let Some(label) = l {
+                l = label.next_sibling();
+                if label.should_layout() {
+                    widest = widest.max(label.measure(gtk::Orientation::Horizontal, -1).1);
+                }
+            }
+        }
+        widest
     }
 
     fn margins(w: &gtk::Widget) -> i32 {
@@ -205,6 +235,9 @@ mod imp {
                 let min = n.min_width();
                 return (min, n.natural_width().max(min), -1, -1);
             }
+            // Without a width (GTK asks so only for natural sizes), the
+            // answer is the height at the natural width; drawing always
+            // comes with a real width, measured and allocated alike.
             let width = if for_size < 0 {
                 n.natural_width()
             } else {
@@ -251,30 +284,33 @@ impl Default for HeroLayout {
 mod tests {
     use super::Needs;
 
-    /// The header of the CI run that failed on Ubuntu 26.04: the widest
-    /// label 161 px, the trash button, Test and Launch.
+    /// The header of the CI run that failed on Ubuntu 26.04: labels cut
+    /// short need about 30 px, the widest label whole 161 px; the trash
+    /// button, Test and Launch.
     fn compat_header() -> Needs {
         Needs {
             icon: (64, 64),
-            column_min: 161,
+            column_min: 30,
             column_nat: 520,
+            column_want: 161,
             buttons: vec![(42, 44), (118, 44), (142, 44)],
         }
     }
 
     /// The app page's header never needs more width than it is given: its
     /// minimum is the layout with the buttons one above the other, and the
-    /// buttons sit side by side only where the column still gets its
-    /// minimum beside them. Regression: on Ubuntu 26.04 the side-by-side
+    /// buttons sit side by side only where every label still fits whole
+    /// beside them. Guards the case of Ubuntu 26.04, where the side-by-side
     /// layout was measured at 635 px and needed 636.
     #[test]
     fn the_app_header_never_needs_more_width_than_it_is_given() {
         let margins = 48;
         for n in [
             compat_header(),
-            // A long translated label: the column needs 400 px.
+            // A long translated label or a large text size: the widest
+            // label needs 400 px.
             Needs {
-                column_min: 400,
+                column_want: 400,
                 ..compat_header()
             },
             // Without the trash button (no sandbox yet).
@@ -311,6 +347,14 @@ mod tests {
                     n.column_width(width, side) + around <= width,
                     "{n:?} at {width} px"
                 );
+                // A label is cut short only where even the buttons one
+                // above the other leave the column too narrow for it.
+                if n.column_width(width, side) < n.column_want {
+                    assert!(
+                        n.column_width(width, false) < n.column_want,
+                        "{n:?} at {width} px cuts a label that would fit with the buttons stacked"
+                    );
+                }
             }
         }
         // The CI case: 635 px with the margins is a narrow header.
@@ -319,7 +363,7 @@ mod tests {
         assert!(compat_header().side_by_side(900 - margins, margins));
         // A wide header without room for the column stacks them.
         let long = Needs {
-            column_min: 400,
+            column_want: 400,
             ..compat_header()
         };
         assert!(!long.side_by_side(780 - margins, margins));
@@ -328,9 +372,9 @@ mod tests {
 
     /// The header is as tall as the layout it is drawn in: one above the
     /// other, the buttons count with their gaps, so Launch is never cut
-    /// off; side by side, only the tallest counts. Regression: the header
-    /// got the height of the side-by-side layout while it drew the narrow
-    /// one.
+    /// off; side by side, only the tallest counts. Guards the case where
+    /// the header got the height of the side-by-side layout while it drew
+    /// the narrow one.
     #[test]
     fn the_app_header_is_as_tall_as_the_layout_it_is_drawn_in() {
         let n = compat_header();
