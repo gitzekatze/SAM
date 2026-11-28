@@ -5,17 +5,24 @@ the steps; the list says what it does and what stays a person's job.
 
 ## Before the release
 
-1. **CI is green on `main`**, including the Fedora sandbox tests.
-2. **Mutation testing** (`cargo mutants`, once per version, because it takes
-   hours): it changes the code on purpose and checks that a test notices.
-   Every surviving change in the security-relevant crates (`sam-sandbox`,
-   `sam-runner`, `sam-intake`, `sam-detect`) gets a test or a written reason
-   in the version report.
+1. **CI is green on `main`**: the whole suite on Ubuntu 24.04 and 26.04,
+   each on x86-64 and ARM, the Fedora sandbox tests, the desktop session
+   tests, and the check that every test ran in some job.
+2. **Mutation testing** (`scripts/mutants.sh`, once per version, because it
+   takes hours): it changes the code on purpose and checks that a test
+   notices. Every surviving change in the security-relevant crates
+   (`sam-sandbox`, `sam-runner`, `sam-intake`, `sam-detect`) gets a test or a
+   written reason in the version report. The script sets what makes the
+   result true (the whole workspace's tests, its own baseline, a time limit
+   per change, copies outside `/tmp`, memory limits); a plain run of
+   cargo-mutants misses the sandbox tests and counts cut-off changes as
+   caught. It runs the whole test suite for every change, so run it in a
+   container, a virtual machine or under a separate account, never in your
+   desktop session.
 
    ```sh
-   # Through a guard: a mutant that breaks a loop can write without end.
-   cargo install --locked cargo-mutants
-   cargo mutants -p sam-sandbox -p sam-runner -p sam-intake -p sam-detect --test-workspace=true -j 6 --timeout 120 -o target/mutants
+   cargo install --locked --version 27.1.0 cargo-mutants
+   scripts/mutants.sh -o "$HOME/sam-mutants" $(git ls-files 'crates/sam-sandbox/src/*.rs' 'crates/sam-runner/src/*.rs' 'crates/sam-intake/src/*.rs' 'crates/sam-detect/src/*.rs')
    ```
 
 3. **Real apps:** the 120-AppImage test set runs without a new failure
@@ -37,8 +44,9 @@ the steps; the list says what it does and what stays a person's job.
 7. **The changelog** has every user-visible change under *Unreleased*, in
    whole sentences.
 8. **The Rust version for release builds** is still the one you want:
-   `RUST_VERSION` in `.github/workflows/release.yml` (fixed, so the same
-   tag gives the same files; CI tests with the newest stable Rust). It is
+   `RUST_VERSION` in `.github/workflows/release.yml` (fixed, so that the
+   same tag aims for the same files; nothing builds an AppImage twice to
+   compare, so this is not checked; CI tests with the newest stable Rust). It is
    named twice there, for the AppImage build and for the test app of the
    container test; raise both together, on purpose, after CI has been green
    with that version.
@@ -143,9 +151,11 @@ Merge the pull request once its checks pass, with **Create a merge commit**
 
 ## After the push
 
-The *Release* workflow builds the AppImages for x86_64 and aarch64 from the
-tag, tests them on fresh Ubuntu, Debian, Fedora, Arch and openSUSE
-containers, and makes a **draft** release with the files and the changelog as
+The *Release* workflow checks that the tag names the version in
+`Cargo.toml`, builds the AppImages for x86_64 and aarch64 from the tag,
+tests them on fresh containers (the x86-64 AppImage on Ubuntu, Debian,
+Fedora, Arch and openSUSE, the ARM AppImage on Ubuntu, Debian and Fedora),
+and makes a **draft** release with the files and the changelog as
 notes. The build jobs themselves add build provenance for every file they
 made, the unsigned AppImages included: GitHub's signed statement that this
 workflow built them from this tag. The SBOM is made in a job of its own that
@@ -180,13 +190,20 @@ built program ([Packaging](packaging.md)).
    SIGN_KEY=AFE940EDA5A0C5C4B94B0A3FB1764CFD72A238E6 scripts/sign-release.sh vX.Y.Z
    ```
 
-   It downloads the draft's files and first checks every one of them, before
-   the key signs anything (a draft can be edited, and the release key must
-   never sign anything else):
+   First it checks the tag: it must carry the release key's signature
+   (`git verify-tag`) and point to the same commit on this computer and on
+   GitHub. Whoever could move the tag on GitHub would choose the workflow
+   that builds and vouches for the draft's files. Then it downloads the
+   draft's files and checks every one of them, before the key signs
+   anything (a draft can be edited, and the release key must never sign
+   anything else):
    - every AppImage, and every other file the script does not write itself
-     (the SBOM), must be the file the release build of **this tag** made
-     (`gh attestation verify --source-ref refs/tags/vX.Y.Z`: a file built
-     for an older release is refused too);
+     (the SBOM), must be the file the release build of **this tag** made,
+     from the tag's commit, on one of GitHub's own runners (`gh attestation
+     verify --source-ref refs/tags/vX.Y.Z --source-digest COMMIT
+     --signer-digest COMMIT --deny-self-hosted-runners`: a file built for
+     an older release, or from another commit under the same tag name, is
+     refused too);
    - the source tarballs must have the checksums `scripts/release.sh` wrote
      into the PKGBUILD;
    - `SHA256SUMS` and the AppImages' `.zsync` and `.sha256` files are
@@ -204,6 +221,8 @@ built program ([Packaging](packaging.md)).
    checksums the script wrote.
 
 Anyone can check a file with the public key:
-`gpg --verify SAM-X.Y.Z-x86_64.AppImage.asc`, and, once the repository is
-public, a source file's provenance with
-`gh attestation verify sam-X.Y.Z.tar.gz --repo gitzekatze/SAM`.
+`gpg --verify SAM-X.Y.Z-x86_64.AppImage.asc`, and a file's provenance with
+`gh attestation verify sam-X.Y.Z.tar.gz --repo gitzekatze/SAM
+--signer-workflow gitzekatze/SAM/.github/workflows/release.yml --source-ref
+refs/tags/vX.Y.Z`. With `--repo` alone, a statement from any workflow of
+the repository, made from any branch, would count.

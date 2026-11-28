@@ -148,10 +148,19 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      - uses: EmbarkStudios/cargo-deny-action@17aeb3c839e42274e2b8adf721c8c65edfdc74dd # v2
-        with:
-          command: check
-          arguments: --locked
+      # cargo-deny's release build, checked against the checksum GitHub
+      # lists for this file of its release (the action fetched it without
+      # one). The job keeps its name, deny: it is a required check.
+      - name: cargo-deny
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/cargo-deny.tar.gz" https://github.com/EmbarkStudios/cargo-deny/releases/download/0.22.0/cargo-deny-0.22.0-x86_64-unknown-linux-musl.tar.gz
+          echo "98c56e6a408bfa5c3c60744b6015aaa6aa08f743fdeb88386d06fca035bb1786  $RUNNER_TEMP/cargo-deny.tar.gz" | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/cargo-deny"
+          tar -xzf "$RUNNER_TEMP/cargo-deny.tar.gz" -C "$RUNNER_TEMP/cargo-deny" --strip-components=1
+          "$RUNNER_TEMP/cargo-deny/cargo-deny" --version
+      - name: Advisories, licences, banned crates, sources (deny.toml)
+        run: |
+          "$RUNNER_TEMP/cargo-deny/cargo-deny" --locked check
 
   test:
     needs: changes

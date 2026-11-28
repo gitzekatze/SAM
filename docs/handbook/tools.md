@@ -42,7 +42,7 @@ The release key itself is described in [Keeping SAM healthy](care.md#the-release
 | `python3 -I tests/real-apps/table.py WORKDIR KINDS` | summarises a real-app run in a table | after a real-app run |
 | `tests/gui/*-atspi.sh OUTDIR` | clicks through the window in a hidden session | after changing the window (CI runs them too) |
 | `tests/gui/smoke.sh OUTDIR` | opens every page and fails on warnings | after changing the window |
-| `cargo mutants …` | mutation testing of whole parts (hours) | once per version ([releasing](../releasing.md)) |
+| `scripts/mutants.sh …` | mutation testing of whole parts (hours), with the settings that make its result true | once per version ([releasing](../releasing.md)) |
 | `scripts/contract-diff.py OLD NEW` | what changed outside SAM between two runs (versions, contract states) | CI runs it on a failure |
 | Actions → Early warning → Run workflow | the contracts on tomorrow's distributions, now instead of at night | after fixing an early-warning issue |
 | `make test-shipped APPIMAGE=…` | the finished AppImage on fresh distributions | before publishing |

@@ -2324,8 +2324,9 @@ was easily misread.
 
 - [Security review 2026-11-10](reports/security-review-2026-11-10.md): every promise
   on this page checked by a breakout test, with the fixes it led to.
-- The breakout tests run in CI on every push
-  (`crates/sam-runner/tests/breakout.rs`).
+- The breakout tests run in CI on every code change: every push to `main`
+  and every pull request that is not a draft and changes more than
+  documents (`crates/sam-runner/tests/breakout.rs`).
 - The audit of 2026-11-16 (an outside, automated code audit): its points
   were checked against the code; what held was fixed with a test, including
   a sandbox that outlived a killed launcher with "This computer only". See

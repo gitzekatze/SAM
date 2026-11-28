@@ -38,6 +38,9 @@ Workflow safety:
 13. Every `gh run list` names the event it looks for (`--event`): a fork's
    pull request from a branch named `main` would otherwise count as a run
    on main.
+14. No action in UNCHECKED_DOWNLOADS: each fetches a program with no
+   checksum when it runs, so the program is installed in a `run:` step and
+   checked there instead (rule 5).
 
 What the checks cover:
 6. Every shell script in the repository is linted by shellcheck and parsed
@@ -70,6 +73,9 @@ UNTRUSTED = re.compile(
     r"[^}]*\.(title|body|name|label|message|head_ref|ref|email)|head_ref|event\.inputs\.[^}]*)"
     r"|inputs\.[^}]*|(steps|needs)\.[^}]*\.outputs\.[^}]*)\s*\}\}")
 MATRIX = re.compile(r"\$\{\{\s*matrix\.")
+# Actions that download the program they run without checking a checksum
+# (rule 14): cargo-deny-action's container fetches cargo-deny with curl.
+UNCHECKED_DOWNLOADS = {"EmbarkStudios/cargo-deny-action"}
 PINNED = re.compile(r"^[\w.-]+/[\w.-]+(/[\w./-]+)?@[0-9a-f]{40}$")
 # (workflow, job) -> the rights that job may write; everything else reads.
 WRITES = {
@@ -209,6 +215,9 @@ def workflow_problems(name, text):
         if uses is None:
             continue
         pinned(uses)
+        if uses.split("@")[0] in UNCHECKED_DOWNLOADS:
+            errs.append(f"{name}: {uses.split('@')[0]} downloads its program without a checksum; "
+                        "install it in a run: step and check it there")
         if uses.startswith("actions/checkout@") and not any(
                 re.match(r"\s*persist-credentials:\s*false\s*$", l) for l in st):
             errs.append(f"{name}: a checkout keeps its token (persist-credentials: false is missing)")
@@ -572,6 +581,8 @@ def self_test():
          "        with:\n          pattern: dist-*\n          path: dist\n", 0),
         ("gh run list without --event", wf + "      - run: gh run list --workflow ci.yml --branch main --limit 1\n", 1),
         ("gh run list with --event", wf + "      - run: gh run list --workflow ci.yml --branch main --event push --limit 1\n", 0),
+        ("an action that downloads without a checksum",
+         wf + "      - uses: EmbarkStudios/cargo-deny-action@17aeb3c839e42274e2b8adf721c8c65edfdc74dd # v2\n", 1),
     ]
     wrong = []
     for what, text, want in cases:

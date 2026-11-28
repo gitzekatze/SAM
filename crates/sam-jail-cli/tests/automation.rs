@@ -1179,9 +1179,9 @@ const VENDOR: &str = "sam-1.2.3-vendor.tar.xz";
 const SBOM: &str = "sam-v1.2.3.spdx.json";
 
 /// GitHub's command line: the draft release is a folder, uploads land in
-/// another, and build provenance is a list of "sha256 workflow ref" lines.
-/// `gh attestation verify` checks the file's digest and only the
-/// constraints it is asked for, as the real one does.
+/// another, and build provenance is a list of "sha256 workflow ref commit
+/// runner" lines. `gh attestation verify` checks the file's digest and only
+/// the constraints it is asked for, as the real one does.
 const GH: &str = r#"#!/bin/sh
 set -eu
 case "$1 $2" in
@@ -1194,23 +1194,46 @@ case "$1 $2" in
     shift 3; mkdir -p "$FAKE/uploaded"
     for f in "$@"; do [ "$f" = --clobber ] || cp "$f" "$FAKE/uploaded/"; done ;;
 "attestation verify")
-    shift 2; file=$1; shift; wf=; ref=
+    shift 2; file=$1; shift; wf=; ref=; src=; signer=; hosted=
     while [ $# -gt 0 ]; do
         case "$1" in
             --signer-workflow) wf=$2; shift 2 ;;
             --source-ref) ref=$2; shift 2 ;;
+            --source-digest) src=$2; shift 2 ;;
+            --signer-digest) signer=$2; shift 2 ;;
+            --deny-self-hosted-runners) hosted=1; shift ;;
             *) shift ;;
         esac
     done
     sum=$(sha256sum "$file" | cut -d' ' -f1)
-    while read -r s w r; do
+    while read -r s w r c runner; do
         [ "$s" = "$sum" ] || continue
         [ -z "$wf" ] || [ "$w" = "$wf" ] || continue
         [ -z "$ref" ] || [ "$r" = "$ref" ] || continue
+        [ -z "$src" ] || [ "$c" = "$src" ] || continue
+        [ -z "$signer" ] || [ "$c" = "$signer" ] || continue
+        [ -z "$hosted" ] || [ "$runner" = github-hosted ] || continue
         exit 0
     done < "$FAKE/attestations"
     echo "no attestation matches $file" >&2; exit 1 ;;
 *) echo "gh stand-in: unexpected: $*" >&2; exit 2 ;;
+esac
+"#;
+
+/// The commit the tag points to, here and on GitHub.
+const COMMIT: &str = "c0ffee00c0ffee00c0ffee00c0ffee00c0ffee00";
+
+/// git in the maintainer's checkout: the tag's signature as `git
+/// verify-tag --raw` reports it ($FAKE/tag-status, empty when the tag is not
+/// signed), the tag's commit here ($FAKE/local-commit) and on GitHub
+/// ($FAKE/remote-commit).
+const GIT: &str = r#"#!/bin/sh
+[ "$1" = -C ] && shift 2
+case "$1" in
+verify-tag) cat "$FAKE/tag-status" >&2; [ -s "$FAKE/tag-status" ] ;;
+rev-parse) cat "$FAKE/local-commit" ;;
+ls-remote) printf '0000000000000000000000000000000000000001\trefs/tags/v1.2.3\n%s\trefs/tags/v1.2.3^{}\n' "$(cat "$FAKE/remote-commit")" ;;
+*) echo "git stand-in: unexpected: $*" >&2; exit 2 ;;
 esac
 "#;
 
@@ -1270,6 +1293,16 @@ impl Draft {
         write_exec(&repo.join("target/sign-tools/release/sam-jail"), SAM);
         write_exec(&t.join("bin/gh"), GH);
         write_exec(&t.join("bin/gpg"), GPG);
+        write_exec(&t.join("bin/git"), GIT);
+        // The tag as scripts/release.sh makes it: signed with the release
+        // key, the same commit here and on GitHub.
+        fs::write(
+            t.join("tag-status"),
+            format!("[GNUPG:] GOODSIG B1764CFD72A238E6 SAM release key\n[GNUPG:] VALIDSIG {SIGN_KEY} 2026-11-28 1764288000 0 4 0 22 10 00 {SIGN_KEY}\n"),
+        )
+        .unwrap();
+        fs::write(t.join("local-commit"), format!("{COMMIT}\n")).unwrap();
+        fs::write(t.join("remote-commit"), COMMIT).unwrap();
         let draft = t.join("draft");
         fs::create_dir_all(&draft).unwrap();
         for (name, content) in [
@@ -1315,8 +1348,14 @@ impl Draft {
     /// Build provenance made by `workflow` (another workflow of the
     /// repository, say) from `git_ref`.
     fn attest_by(&self, name: &str, workflow: &str, git_ref: &str) {
+        self.attest_from(name, workflow, git_ref, COMMIT, "github-hosted");
+    }
+
+    /// Build provenance made from `commit` on a `runner` ("github-hosted"
+    /// or "self-hosted").
+    fn attest_from(&self, name: &str, workflow: &str, git_ref: &str, commit: &str, runner: &str) {
         let line = format!(
-            "{} {workflow} {git_ref}\n",
+            "{} {workflow} {git_ref} {commit} {runner}\n",
             sha256(&self.path("draft").join(name))
         );
         let mut all = fs::read_to_string(self.path("attestations")).unwrap();
@@ -1334,7 +1373,7 @@ impl Draft {
         let mut cmd = Command::new("sh");
         cmd.arg(self.path("repo/scripts/sign-release.sh"))
             .arg(TAG)
-            .env("SIGN_KEY", "AFE940EDA5A0C5C4B94B0A3FB1764CFD72A238E6")
+            .env("SIGN_KEY", SIGN_KEY)
             .env("FAKE", self.tmp.path())
             .env("HOME", self.tmp.path())
             .env("PATH", path_with(&self.path("bin")))
@@ -1355,6 +1394,86 @@ impl Draft {
             fs::read_to_string(self.path("signed")).unwrap_or_default()
         );
         assert!(!self.path("uploaded").exists(), "files went to the draft");
+    }
+}
+
+/// The release key's fingerprint in the signing tests.
+const SIGN_KEY: &str = "AFE940EDA5A0C5C4B94B0A3FB1764CFD72A238E6";
+
+/// A tag moved on GitHub, a tag without the release key's signature, or
+/// files built and attested from another commit under the same tag name
+/// (or on a runner that is not GitHub's own) stop the signing before the
+/// release key signs anything: whoever could move the tag would otherwise
+/// choose the workflow that builds and vouches for the draft.
+#[test]
+fn a_moved_or_unsigned_tag_stops_the_signing() {
+    let other = "deadbeefdeadbeefdeadbeefdeadbeefdeadbeef";
+    let cases: [(&str, &dyn Fn(&Draft), &str); 5] = [
+        (
+            "the tag moved on GitHub",
+            &|d: &Draft| fs::write(d.path("remote-commit"), other).unwrap(),
+            "on GitHub",
+        ),
+        (
+            "the tag is not signed",
+            &|d: &Draft| fs::write(d.path("tag-status"), "").unwrap(),
+            "no valid signature",
+        ),
+        (
+            "the tag is signed with another key",
+            &|d: &Draft| {
+                fs::write(
+                    d.path("tag-status"),
+                    "[GNUPG:] VALIDSIG 1111111111111111111111111111111111111111 2026-11-28\n",
+                )
+                .unwrap()
+            },
+            "not signed with the release key",
+        ),
+        (
+            "the files were built from another commit",
+            &|d: &Draft| {
+                fs::write(d.path("attestations"), "").unwrap();
+                for f in [APPIMAGE, SBOM] {
+                    d.attest_from(
+                        f,
+                        WORKFLOW,
+                        &format!("refs/tags/{TAG}"),
+                        other,
+                        "github-hosted",
+                    );
+                }
+            },
+            "is not a file the release build",
+        ),
+        (
+            "the files were built on a self-hosted runner",
+            &|d: &Draft| {
+                fs::write(d.path("attestations"), "").unwrap();
+                for f in [APPIMAGE, SBOM] {
+                    d.attest_from(
+                        f,
+                        WORKFLOW,
+                        &format!("refs/tags/{TAG}"),
+                        COMMIT,
+                        "self-hosted",
+                    );
+                }
+            },
+            "is not a file the release build",
+        ),
+    ];
+    for (what, change, says) in cases {
+        let d = Draft::new();
+        d.attest_all();
+        change(&d);
+        let out = d.sign();
+        d.assert_nothing_signed(&out);
+        assert!(
+            text(&out.stderr).contains(says),
+            "{what}: {}",
+            text(&out.stderr)
+        );
     }
 }
 
@@ -1916,6 +2035,169 @@ fn the_skip_gate_fails_its_job_for_a_test_that_did_not_run() {
     )
     .unwrap();
     assert_eq!(passed, "another_test\n", "{key}");
+}
+
+/// The release workflow builds only from a tag that names the version in
+/// Cargo.toml: a tag ahead of Cargo.toml would build files with the older
+/// version and archive the older tag's source as the new release.
+#[test]
+fn a_tag_that_does_not_name_the_version_builds_nothing() {
+    let tmp = tempfile::tempdir().unwrap();
+    let t = tmp.path();
+    let work = t.join("work");
+    fs::create_dir_all(&work).unwrap();
+    fs::write(
+        work.join("Cargo.toml"),
+        "[workspace]\nmembers = []\n\n[workspace.package]\nversion = \"1.2.3\"\n",
+    )
+    .unwrap();
+    for (tag, builds) in [
+        ("v1.2.3", true),
+        ("v1.2.4", false),
+        ("v1.2", false),
+        ("1.2.3", true),
+    ] {
+        let mut cmd = step_command(t, "release.yml", "The tag names the version in Cargo.toml");
+        cmd.current_dir(&work).env("GITHUB_REF_NAME", tag);
+        let out = run(cmd, 30);
+        assert_eq!(out.status.success(), builds, "{tag}: {}", text(&out.stderr));
+    }
+}
+
+/// The distributions a document names in the phrase "the {arch} AppImage
+/// on A, B and C", as words.
+fn named_distributions(doc: &str, arch: &str) -> std::collections::BTreeSet<String> {
+    let flat = doc.split_whitespace().collect::<Vec<_>>().join(" ");
+    let start = format!("the {arch} AppImage on ");
+    let at = flat
+        .find(&start)
+        .unwrap_or_else(|| panic!("no \"{start}\" in the document"))
+        + start.len();
+    let rest = &flat[at..];
+    // "Ubuntu, Debian, Fedora, Arch and openSUSE": the list ends where the
+    // next architecture's starts (", the "), or at the sentence's end.
+    let cut = [", the ", ")", ";", "."]
+        .iter()
+        .filter_map(|m| rest.find(m))
+        .min()
+        .unwrap_or(rest.len());
+    let list = &rest[..cut];
+    list.replace(" and ", ", ")
+        .split(", ")
+        .map(|d| d.trim().to_string())
+        .filter(|d| !d.is_empty())
+        .collect()
+}
+
+/// What the coverage texts say is what CI and the release workflow do:
+/// every test program testing.md says runs on Fedora is in the Fedora
+/// job's list, and the distributions README.md and docs/releasing.md name
+/// for each AppImage are those release.yml tests it on.
+#[test]
+fn the_coverage_texts_match_the_ci_jobs() {
+    let testing = fs::read_to_string(root().join("docs/testing.md")).unwrap();
+    let ci = fs::read_to_string(root().join(".github/workflows/ci.yml")).unwrap();
+    let fedora: Vec<&str> = ci
+        .split("--test ")
+        .skip(1)
+        .map(|r| r.split([' ', '"']).next().unwrap())
+        .collect();
+    for row in testing
+        .lines()
+        .filter(|l| l.starts_with('|') && l.contains("Fedora"))
+    {
+        let what = row.split('|').nth(2).unwrap_or("");
+        for (i, part) in what.split('`').enumerate() {
+            if i % 2 == 1 && part.chars().all(|c| c.is_ascii_lowercase() || c == '_') {
+                assert!(fedora.contains(&part), "testing.md says {part} runs on Fedora, but the Fedora job does not run it:\n{row}");
+            }
+        }
+    }
+    let release = fs::read_to_string(root().join(".github/workflows/release.yml")).unwrap();
+    let mut tested: std::collections::BTreeMap<&str, std::collections::BTreeSet<String>> =
+        Default::default();
+    let mut arch = "";
+    for l in release.lines() {
+        let l = l.trim();
+        if let Some(a) = l.strip_prefix("- arch: ") {
+            arch = if a == "x86_64" { "x86-64" } else { "ARM" };
+        }
+        if let Some(image) = l.strip_suffix("=works") {
+            let name = image.rsplit('/').next().unwrap().split(':').next().unwrap();
+            let name = match name {
+                "ubuntu" => "Ubuntu",
+                "debian" => "Debian",
+                "fedora" => "Fedora",
+                "archlinux" => "Arch",
+                "tumbleweed" => "openSUSE",
+                other => panic!("release.yml tests on {other}, which this test does not know"),
+            };
+            tested.entry(arch).or_default().insert(name.to_string());
+        }
+    }
+    assert_eq!(tested.len(), 2, "{tested:?}");
+    for doc in ["README.md", "docs/releasing.md"] {
+        let text = fs::read_to_string(root().join(doc)).unwrap();
+        for (arch, systems) in &tested {
+            assert_eq!(
+                &named_distributions(&text, arch),
+                systems,
+                "{doc}: the {arch} AppImage"
+            );
+        }
+    }
+}
+
+/// No public document gives a mutation testing command line of its own:
+/// scripts/mutants.sh holds the settings that make the result true, and a
+/// plain run of the tool misses the sandbox tests and counts cut-off
+/// changes as caught. The reports of past runs only say what was run.
+#[test]
+fn documents_point_to_the_mutation_script_for_mutation_testing() {
+    let tool = ["cargo", "mutants"].join(" ");
+    let mut docs = Vec::new();
+    let mut stack = vec![root()];
+    while let Some(dir) = stack.pop() {
+        for e in fs::read_dir(&dir).unwrap().flatten() {
+            let p = e.path();
+            let name = e.file_name().to_string_lossy().into_owned();
+            if p.is_dir() {
+                if !matches!(
+                    name.as_str(),
+                    "target" | ".git" | "reports" | "vendor" | "node_modules"
+                ) {
+                    stack.push(p);
+                }
+            } else if name.ends_with(".md") {
+                docs.push(p);
+            }
+        }
+    }
+    let mut bad = Vec::new();
+    for p in docs {
+        let text = fs::read_to_string(&p).unwrap_or_default();
+        for (n, line) in text.lines().enumerate() {
+            let mut rest = line;
+            while let Some(i) = rest.find(&tool) {
+                rest = &rest[i + tool.len()..];
+                // A command line: the tool with options or arguments after it.
+                if rest.starts_with(' ')
+                    && !rest.trim_start().is_empty()
+                    && !rest.trim_start().starts_with(['`', ')', ',', '.'])
+                {
+                    let first = rest.trim_start().split_whitespace().next().unwrap_or("");
+                    if first.starts_with('-') || first == "…" {
+                        bad.push(format!("{}:{}: {line}", p.display(), n + 1));
+                    }
+                }
+            }
+        }
+    }
+    assert!(
+        bad.is_empty(),
+        "plain mutation commands; point to scripts/mutants.sh:\n{}",
+        bad.join("\n")
+    );
 }
 
 /// A checkout at version 0.1.0 with `scripts/release.sh` and what it

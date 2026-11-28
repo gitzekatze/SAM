@@ -8,10 +8,16 @@
 # release. This script downloads the draft's files and checks every one
 # before the release key touches any (a draft can be edited, and the release
 # key must never sign anything else; audit P1):
+#   - the tag must carry the release key's signature (scripts/release.sh
+#     signs it) and point to the same commit here and on GitHub: whoever
+#     could move the tag on GitHub would choose the workflow that builds
+#     and vouches for the draft's files;
 #   - each AppImage, and every file this script does not write itself (the
 #     SBOM, for example), must be the file the release build of this very
-#     tag made (GitHub's build provenance, bound to refs/tags/vX.Y.Z: a file
-#     from an older release's build is refused too);
+#     tag made (GitHub's build provenance, bound to refs/tags/vX.Y.Z and to
+#     the tag's commit, made on GitHub's own runners: a file from an older
+#     release's build, or from a build of another commit under the same
+#     tag name, is refused too);
 #   - the source tarballs must match the checksums in the PKGBUILD (P13);
 #   - SHA256SUMS and each AppImage's .zsync and .sha256 are written again
 #     here from the checked files, never taken from the draft.
@@ -37,6 +43,16 @@ sam="$root/target/sign-tools/release/sam-jail"
 sh "$root/scripts/check-release-build.sh" "$sam" \
     || die "the signing tool follows SAM's developer variables; build it again with the command in docs/releasing.md, without changed Cargo settings; nothing signed"
 gpg --batch --list-secret-keys "$SIGN_KEY" >/dev/null 2>&1 || die "no secret GPG key '$SIGN_KEY'"
+# The tag: signed with the release key, and the same commit on GitHub. A
+# tag moved on GitHub after it was pushed would let another commit's
+# release.yml build and vouch for the draft.
+status=$(git -C "$root" verify-tag --raw "$tag" 2>&1) || die "the tag $tag carries no valid signature; nothing signed"
+printf '%s\n' "$status" | grep -q "^\[GNUPG:\] VALIDSIG .*$SIGN_KEY" \
+    || die "the tag $tag is not signed with the release key $SIGN_KEY; nothing signed"
+commit=$(git -C "$root" rev-parse --verify "$tag^{commit}") || die "no commit for the tag $tag; nothing signed"
+remote=$(git -C "$root" ls-remote --tags origin | awk -v r="refs/tags/$tag^{}" '$2 == r { print $1 }')
+[ "$remote" = "$commit" ] \
+    || die "the tag $tag points to ${remote:-nothing} on GitHub but to $commit here; nothing signed"
 [ "$(gh release view "$tag" --json isDraft --jq .isDraft)" = true ] || die "$tag is not a draft release"
 
 dir="$root/dist/signed-$tag"
@@ -47,11 +63,14 @@ rm -f ./*.asc
 set -- ./*.AppImage
 [ -e "$1" ] || die "the draft has no AppImages"
 # GitHub's build provenance: built by release.yml from this tag, not from an
-# older one (a replayed older AppImage would otherwise pass).
+# older one (a replayed older AppImage would otherwise pass), from the tag's
+# commit with the workflow of that commit, on one of GitHub's own runners.
 made_by_release() {
     gh attestation verify "$1" --repo gitzekatze/SAM \
         --signer-workflow gitzekatze/SAM/.github/workflows/release.yml \
-        --source-ref "refs/tags/$tag" >/dev/null
+        --source-ref "refs/tags/$tag" \
+        --source-digest "$commit" --signer-digest "$commit" \
+        --deny-self-hosted-runners >/dev/null
 }
 for f in ./*; do
     case "$f" in
