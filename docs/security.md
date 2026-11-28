@@ -2008,7 +2008,9 @@ downloads a file, and only when you ask:
   afterwards is noticed like any changed AppImage.
 - The app keeps its sandbox. When the new version asks for more (another
   category, the network, a folder), the app page shows it, and nothing
-  changes until you switch it on yourself.
+  changes until you switch it on yourself. A reset to the recommendation
+  that adds anything rated *Think twice* or *Dangerous* asks first as well
+  (`profile_reset_waits_for_a_yes_when_the_recommendation_adds_a_risk`).
 - Downloading only the changed parts (zsync) reuses blocks of the old file
   and fetches the rest by HTTP range requests; the assembled file must still
   match the published SHA-1, or it is discarded and the whole file is
@@ -2016,7 +2018,11 @@ downloads a file, and only when you ask:
   never through a link, and is on the disk before SAM uses it.
 
 SAM's own AppImage updates the same way (*Check for SAM Updates*), from
-SAM's GitHub releases. Like an app's update, it works from one copy it
+SAM's GitHub releases. SAM takes a file as its own AppImage only when the
+running program lies inside the folder that AppImage is mounted at while
+it runs (`$APPDIR`), never a
+`$APPIMAGE` inherited from another AppImage
+(`self_update_ignores_an_appimage_that_is_not_sams`). Like an app's update, it works from one copy it
 takes of SAM's AppImage at the start, in SAM's own folder: the update
 source, the old version's parts and the running version's signature come
 from that copy. The file in your folder is only moved to the backups at the

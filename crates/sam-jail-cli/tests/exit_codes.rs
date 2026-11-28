@@ -263,6 +263,30 @@ fn a_broken_contract_ends_with_not_passed() {
         .any(|c| c["id"] == "bwrap-core" && c["state"] == "broken"));
 }
 
+/// A failed check of this computer (here: no Bubblewrap on an empty PATH)
+/// ends plain `doctor` with 3, and the reply still names the failed check.
+/// The same on every computer, unlike the consistency test above, which
+/// depends on whether a check happens to fail where it runs.
+#[test]
+fn a_failed_doctor_check_ends_with_not_passed() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    let empty = root.join("no-programs");
+    fs::create_dir_all(&empty).unwrap();
+    let o = sam_with_path(root, empty.to_str().unwrap(), &["--json", "doctor"]);
+    assert_eq!(o.status.code(), NOT_PASSED);
+    let r = reply(&o);
+    assert_eq!(r["ok"], true, "the answer is still there: {r}");
+    assert!(
+        r["data"]["checks"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|c| c["id"] == "bwrap" && c["status"] == "fail"),
+        "{r}"
+    );
+}
+
 /// In a real sandbox: `run --json` passes on the app's exit code, a
 /// `selftest` with a failing app ends with 3, and `verify` with a failed
 /// check ends with 3, so `sam-jail verify APP && sam-jail run APP` gates.

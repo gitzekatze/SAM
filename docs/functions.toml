@@ -188,6 +188,13 @@ tests = ["set_and_get_keys", "an_empty_list_left_out_of_the_saved_form_takes_com
   "an_apps_own_name_never_captures_a_reference_to_another_app",
   "a_preset_changed_after_the_question_is_not_applied",
   "a_changed_switch_marks_the_profile_as_changed_and_undoing_it_clears_the_mark",
+  "a_reset_that_adds_a_risk_waits_for_a_yes",
+  "profile_reset_waits_for_a_yes_when_the_recommendation_adds_a_risk",
+  "the_window_confirms_a_reset_exactly_when_it_asked",
+  "profile_set_adding_a_risk_needs_yes",
+  "a_preset_changed_since_its_fingerprint_is_not_applied",
+  "a_reset_for_a_recommendation_no_longer_shown_changes_nothing",
+  "profile_reset_of_a_recommendation_no_longer_shown_is_refused",
 ]
 checks = ["tests/gui/permissions-atspi.sh"]
 
@@ -835,6 +842,7 @@ tests = [
   "the_status_channel_goes_before_bubblewraps_own_separator",
   "a_hidden_entry_no_longer_opens_files",
   "entries_that_still_open_files_are_not_taken_for_hidden",
+  "only_absolute_appimage_values_name_sams_own",
 ]
 checks = ["tests/gui/flow-atspi.sh", "tests/gui/taskbar-kwin.sh"]
 
@@ -876,6 +884,7 @@ tests = ["a_check_reports_what_it_finds_not_what_it_hopes", "a_skipped_check_is_
   "the_verify_summary_names_notes_apart_from_not_applicable",
   "a_passed_check_with_a_note_is_not_called_complete",
   "a_passed_check_with_a_note_says_so_in_every_text",
+  "start_anyway_at_the_terminal_needs_a_whole_yes",
 ]
 checks = ["tests/real-apps/run.sh"]
 
@@ -947,6 +956,7 @@ tests = ["steps_that_add_are_undone_and_tried_steps_are_no_hints", "only_an_ordi
   "two_repair_steps_applied_at_once_are_both_listed",
   "undoing_one_repair_step_keeps_a_step_applied_meanwhile",
   "undoing_repairs_or_a_reset_turns_back_an_argument_a_step_added_meanwhile",
+  "undoing_the_compatibility_step_after_it_was_turned_off_keeps_the_settings",
 ]
 
 [[function]]
@@ -966,6 +976,7 @@ code = ["sam-runner/src/repair.rs", "sam-runner/src/ops/profiles.rs"]
 tests = ["compatibility_mode_names_only_what_it_changes", "turning_compatibility_mode_off_restores_exactly_the_settings_from_before",
   "compat_takes_on_and_off_in_any_case_and_nothing_else",
   "info_names_what_compatibility_mode_turns_on_while_it_is_on",
+  "compat_on_without_yes_is_refused_and_changes_nothing",
 ]
 
 [[area]]
@@ -1090,6 +1101,7 @@ tests = ["both_forms_of_update_information_are_understood", "update_wildcards_ma
   "a_folder_need_is_granted_only_at_the_level_asked",
   "a_note_kept_through_a_change_goes_with_got_it",
   "reading_the_app_again_keeps_an_unseen_need",
+  "self_update_ignores_an_appimage_that_is_not_sams",
 ]
 
 [[function]]
@@ -1128,7 +1140,9 @@ id = 31
 area = "G"
 promise = "Disk space per app, and freeing space."
 code = ["sam-runner/src/ops/maintain.rs"]
-tests = ["freeing_space_deletes_the_unpacked_copy_and_unpacking_restores_it", "sizes_beyond_a_tebibyte_stay_in_tebibytes"]
+tests = ["freeing_space_deletes_the_unpacked_copy_and_unpacking_restores_it", "sizes_beyond_a_tebibyte_stay_in_tebibytes",
+  "cleanup_lists_what_it_would_remove_and_then_removes_it",
+]
 
 [[function]]
 id = 32
@@ -1153,6 +1167,7 @@ tests = ["a_setuid_bubblewrap_is_told_from_a_normal_one", "the_bubblewrap_option
   "the_bubblewrap_status_says_what_is_missing_and_nothing_else",
   "diagnostics_warn_about_what_this_session_lacks",
   "a_wayland_session_without_its_socket_breaks_the_wayland_contract",
+  "a_failed_doctor_check_ends_with_not_passed",
 ]
 
 [[function]]
@@ -1193,6 +1208,7 @@ tests = [
   "list_filters_and_sorts_the_apps",
   "a_name_an_app_chose_cannot_take_over_another_apps_query",
   "the_header_is_not_green_while_a_protection_layer_was_missing",
+  "list_refuses_unknown_filter_words_and_says_when_none_matches",
 ]
 checks = ["tests/gui/session.sh"]
 
@@ -1288,6 +1304,7 @@ tests = ["times_are_shown_without_a_date_library", "the_permission_model_depends
   "private_services_end_with_the_test_process_that_started_them",
   "a_test_that_fails_partway_leaves_no_gpg_agent_running",
   "every_man_page_named_is_written",
+  "every_error_code_is_named_in_the_json_interface",
 ]
 
 [[function]]

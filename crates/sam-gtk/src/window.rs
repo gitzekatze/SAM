@@ -442,8 +442,9 @@ impl App {
         menu.append_section(None, &sect);
         let about = gio::Menu::new();
         // SAM updates itself only as an AppImage; packages update through
-        // the package manager.
-        if std::env::var_os("APPIMAGE").is_some() {
+        // the package manager. Only SAM's own AppImage counts, not a
+        // `$APPIMAGE` inherited from another one.
+        if sam_core::util::own_appimage().is_some() {
             about.append(Some(&tr("Check for SAM Updates")), Some("win.self-update"));
         }
         about.append(Some(&tr("About SAM")), Some("win.about"));

@@ -30,10 +30,11 @@ pub(super) enum Grants {
     /// ([`crate::gate::refuse_tmp_grants`]): every change the person or a
     /// step makes.
     Refused,
-    /// Not checked: the change puts back what the record held (turning
-    /// compatibility mode off, an undo of repair steps) or takes SAM's
-    /// recommendation, which names no extra folder. Refusing these would
-    /// keep an app in compatibility mode or its steps applied.
+    /// Not checked here: the change puts back what the record held
+    /// (turning compatibility mode off, an undo of repair steps) or takes
+    /// SAM's recommendation, which names no extra folder (a reset is
+    /// judged by the gate first, in [`Sam::reset_profile`]). Refusing
+    /// these would keep an app in compatibility mode or its steps applied.
     PutBack,
 }
 
@@ -287,9 +288,46 @@ impl Sam {
     /// argument (`--no-sandbox`) that a step listed with its own record
     /// added. Steps applied by SAM 0.1.0 are listed by name only, so their
     /// arguments are not covered.
-    pub fn reset_profile(&self, query: &str) -> Result<AppEntry> {
+    ///
+    /// The recommendation may come from a newer version of the AppImage
+    /// (an update keeps the settings and only stores what it recommends),
+    /// so a reset that adds something rated Think twice or Dangerous waits
+    /// for a yes (`confirmed`) like any other change of settings, code
+    /// `change-needs-yes`. It is judged here, on the record under the lock,
+    /// so every front end must ask. A reset that only takes away needs no
+    /// yes.
+    ///
+    /// With `expect` (the [`sam_storage::fingerprint`] of the
+    /// recommendation a page showed), a recommendation changed since is
+    /// refused with the code `review-out-of-date` and nothing changes, so a
+    /// yes given on a page never covers a recommendation it did not show.
+    pub fn reset_profile(
+        &self,
+        query: &str,
+        confirmed: bool,
+        expect: Option<&str>,
+    ) -> Result<AppEntry> {
         let id = self.resolve(query)?.id;
         self.change_profile(&id, Grants::PutBack, |e| {
+            if let Some(shown) = expect {
+                if sam_storage::fingerprint(&e.recommended)? != shown {
+                    return Err(sam_core::error::CodedError::new(
+                        "review-out-of-date",
+                        sam_core::i18n::trf(
+                            "The recommended settings of {app} changed since they were shown. Nothing was changed: look at them again, then reset.",
+                            &[("app", &sam_core::util::display_safe(e.display_name(), 80))],
+                        ),
+                    )
+                    .into());
+                }
+            }
+            crate::gate::confirm(
+                &crate::gate::Change::Settings {
+                    before: &e.profile.permissions,
+                    after: &e.recommended,
+                },
+                confirmed,
+            )?;
             let added_args: Vec<String> = e
                 .applied_repairs
                 .iter()
@@ -1193,7 +1231,7 @@ mod record_lock_tests {
                 "a reset",
                 base.clone(),
                 Box::new(|s| {
-                    s.reset_profile(ID).unwrap();
+                    s.reset_profile(ID, true, None).unwrap();
                 }),
             ),
             (
@@ -1350,6 +1388,107 @@ mod record_lock_tests {
         sam.registry().save_confirmed(&mut e).unwrap();
     }
 
+    /// A reset to a recommendation that adds something rated Think twice
+    /// (here the whole network, as an updated AppImage may ask for) waits
+    /// for a yes in SAM's own code, whichever front end asks for it:
+    /// without one it is refused with `change-needs-yes` and nothing
+    /// changes; with one it is made. A reset that only takes away needs no
+    /// yes.
+    #[test]
+    fn a_reset_that_adds_a_risk_waits_for_a_yes() {
+        let t = tempfile::tempdir().unwrap();
+        let sam = Sam::with_paths(Paths::rooted(t.path())).unwrap();
+        const ID: &str = "appimage-reset-1a2b";
+        strict_app(&sam, ID);
+        let mut e = sam.resolve(ID).unwrap();
+        e.recommended.network.mode = sam_core::permissions::NetworkMode::Full;
+        sam.registry().save_confirmed(&mut e).unwrap();
+        let refused = sam.reset_profile(ID, false, None).unwrap_err();
+        assert_eq!(
+            sam_core::error::code_of(&refused),
+            Some("change-needs-yes"),
+            "{refused:#}"
+        );
+        let kept = sam.resolve(ID).unwrap();
+        assert_eq!(kept.profile.permissions, PermissionSet::strict_gui());
+        let reset = sam.reset_profile(ID, true, None).unwrap();
+        assert_eq!(
+            reset.profile.permissions.network.mode,
+            sam_core::permissions::NetworkMode::Full
+        );
+        // Back to a narrower recommendation: no yes needed.
+        let mut e = sam.resolve(ID).unwrap();
+        e.recommended = PermissionSet::strict_gui();
+        sam.registry().save_confirmed(&mut e).unwrap();
+        let narrowed = sam.reset_profile(ID, false, None).unwrap();
+        assert_eq!(narrowed.profile.permissions, PermissionSet::strict_gui());
+    }
+
+    /// A reset tied to the recommendation a page showed (its fingerprint)
+    /// is refused with `review-out-of-date` once the recommendation
+    /// changed since, even with a yes, and nothing changes: the yes was
+    /// given for what the page showed. With the fingerprint of the
+    /// recommendation as it is now, the reset is made.
+    #[test]
+    fn a_reset_for_a_recommendation_no_longer_shown_changes_nothing() {
+        let t = tempfile::tempdir().unwrap();
+        let sam = Sam::with_paths(Paths::rooted(t.path())).unwrap();
+        const ID: &str = "appimage-shown-reset-1a2b";
+        strict_app(&sam, ID);
+        let mut e = sam.resolve(ID).unwrap();
+        e.recommended.network.mode = sam_core::permissions::NetworkMode::Full;
+        sam.registry().save_confirmed(&mut e).unwrap();
+        let shown = sam_storage::fingerprint(&e.recommended).unwrap();
+        // Meanwhile an update stores a wider recommendation.
+        e.recommended.display.x11 = true;
+        sam.registry().save_confirmed(&mut e).unwrap();
+        let refused = sam.reset_profile(ID, true, Some(&shown)).unwrap_err();
+        assert_eq!(
+            sam_core::error::code_of(&refused),
+            Some("review-out-of-date"),
+            "{refused:#}"
+        );
+        assert_eq!(
+            sam.resolve(ID).unwrap().profile.permissions,
+            PermissionSet::strict_gui()
+        );
+        let now = sam_storage::fingerprint(&e.recommended).unwrap();
+        let reset = sam.reset_profile(ID, true, Some(&now)).unwrap();
+        assert_eq!(reset.profile.permissions, e.recommended);
+    }
+
+    /// Undoing the compatibility step after compatibility mode was turned
+    /// off leaves the settings as they are: turning it off put the
+    /// settings from before back already. Never the recommendation, which
+    /// after an update comes from the new version: neither a failed start
+    /// that judges the step on trial nor "Undo repairs" gives the network
+    /// such a recommendation asks for.
+    #[test]
+    fn undoing_the_compatibility_step_after_it_was_turned_off_keeps_the_settings() {
+        let t = tempfile::tempdir().unwrap();
+        let sam = Sam::with_paths(Paths::rooted(t.path())).unwrap();
+        const ID: &str = "appimage-compat-off-1a2b";
+        strict_app(&sam, ID);
+        sam.apply_suggestion(ID, &crate::repair::compat_step(), true, true)
+            .unwrap();
+        sam.set_compat(ID, false).unwrap();
+        let mut e = sam.resolve(ID).unwrap();
+        assert!(!e.profile.compatibility_mode);
+        assert!(e.repairs_applied.iter().any(|r| r == "compat"), "{e:?}");
+        e.recommended.network.mode = sam_core::permissions::NetworkMode::Full;
+        sam.registry().save_confirmed(&mut e).unwrap();
+        let settings = PermissionSet::strict_gui();
+        assert_eq!(e.profile.permissions, settings);
+
+        let mut judged = sam.resolve(ID).unwrap();
+        let undone = crate::repair::judge_trials(&mut judged, false);
+        assert!(!undone.is_empty(), "the step was on trial");
+        assert_eq!(judged.profile.permissions, settings, "a failed start");
+
+        let back = sam.undo_repairs(ID).unwrap();
+        assert_eq!(back.profile.permissions, settings, "Undo repairs");
+    }
+
     /// Two repair steps applied at the same time (the window and
     /// `sam-jail repair` from a terminal) are both applied and both
     /// listed. Before, the switches were saved one by one but the list of
@@ -1439,7 +1578,7 @@ mod record_lock_tests {
         type Writer = fn(&Sam, &str) -> Result<AppEntry>;
         let writers: [(&str, Writer); 2] = [
             ("\"Undo repairs\"", |s, id| s.undo_repairs(id)),
-            ("a reset", |s, id| s.reset_profile(id)),
+            ("a reset", |s, id| s.reset_profile(id, true, None)),
         ];
         for (what, write) in writers {
             let t = tempfile::tempdir().unwrap();
@@ -1738,7 +1877,7 @@ mod tmp_grant_tests {
         sam.registry().save_confirmed(&mut e).unwrap();
         sam.undo_repairs(ID).unwrap();
         still("an older record's undo of all steps");
-        let back = sam.reset_profile(ID).unwrap();
+        let back = sam.reset_profile(ID, true, None).unwrap();
         let f = &back.profile.permissions.filesystem;
         assert!(
             f.custom_read.is_empty() && f.custom_write.is_empty(),

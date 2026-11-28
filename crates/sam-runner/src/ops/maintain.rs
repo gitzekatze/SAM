@@ -793,11 +793,22 @@ impl Sam {
         Ok(list)
     }
 
-    /// Remove extraction leftovers that no registered app references.
+    /// Remove extraction leftovers that no registered app references: the
+    /// folders [`Self::unused_unpacked`] lists.
     pub fn cleanup(&self) -> Result<Vec<PathBuf>> {
+        let unused = self.unused_unpacked()?;
+        for p in &unused {
+            remove_tree(p)?;
+        }
+        Ok(unused)
+    }
+
+    /// The extraction leftovers that no registered app references, which
+    /// [`Self::cleanup`] removes; removes nothing itself.
+    pub fn unused_unpacked(&self) -> Result<Vec<PathBuf>> {
         let root = self.extracted_root();
         let ids: Vec<String> = self.registry().list()?.into_iter().map(|a| a.id).collect();
-        let mut removed = Vec::new();
+        let mut unused = Vec::new();
         if let Ok(rd) = fs::read_dir(&root) {
             for e in rd.flatten() {
                 let name = e.file_name().to_string_lossy().into_owned();
@@ -817,11 +828,10 @@ impl Sam {
                 {
                     continue;
                 }
-                remove_tree(&e.path())?;
-                removed.push(e.path());
+                unused.push(e.path());
             }
         }
-        Ok(removed)
+        Ok(unused)
     }
 
     /// Checks whether newer versions are published, for one app or all,

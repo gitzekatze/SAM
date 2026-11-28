@@ -1078,6 +1078,44 @@ mod tests {
         );
     }
 
+    /// The window's decision helpers for "Reset to Recommended": the
+    /// question is due exactly when the recommendation adds something
+    /// rated Think twice or Dangerous (after an update it comes from the
+    /// new version); the reset carries --yes only when asked, always the
+    /// fingerprint of the recommendation shown, and a refusal for an out
+    /// of date page becomes a short notice, never the command line's
+    /// advice.
+    #[test]
+    fn the_window_confirms_a_reset_exactly_when_it_asked() {
+        use super::data::{reset_adds, reset_args, reset_stale_notice};
+        use crate::backend::CliError;
+        use sam_core::permissions::{NetworkMode, PermissionSet};
+        let entry = |now: &PermissionSet, recommended: &PermissionSet| json!({"profile": {"permissions": now}, "recommended": recommended});
+        let strict = PermissionSet::strict_gui();
+        let mut network = strict.clone();
+        network.network.mode = NetworkMode::Full;
+        let adds = reset_adds(&entry(&strict, &network));
+        assert!(
+            adds.iter().any(|i| i.key == "network.mode"),
+            "the whole network is named: {adds:?}"
+        );
+        assert!(reset_adds(&entry(&network, &strict)).is_empty());
+        assert!(reset_adds(&json!({})).is_empty());
+        assert_eq!(
+            reset_args("app-1", true, "f00d"),
+            ["profile", "reset", "app-1", "--expect", "f00d", "--yes"]
+        );
+        assert_eq!(
+            reset_args("app-1", false, "f00d"),
+            ["profile", "reset", "app-1", "--expect", "f00d"]
+        );
+        for code in ["review-out-of-date", "change-needs-yes"] {
+            let notice = reset_stale_notice(&CliError::coded(code, "x"));
+            assert!(notice.is_some_and(|t| !t.contains("--yes")), "{code}");
+        }
+        assert!(reset_stale_notice(&CliError::coded("tmp-grant-refused", "x")).is_none());
+    }
+
     /// The window confirms a repair step for the command line with --yes
     /// exactly when it has asked, as it does for a hint: a step rated
     /// Think twice or Dangerous, one that turns on compatibility mode, or

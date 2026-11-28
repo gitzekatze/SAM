@@ -98,6 +98,7 @@ or on the app's page, and apply them with `sam-jail preset apply NAME APP`.
 
 `sam-jail group set KEY VALUE APP…` sets one permission for several apps.
 With `--dry-run` it only lists what each app would lose that it likely needs.
-It prints the settings from before as `previous`; `sam-jail group restore`
-reads that object on stdin and puts them back. `sam-jail group list` shows
+It prints the change as `undo` and the settings from before as `previous`;
+`sam-jail group restore` reads the `undo` object on stdin and takes back only
+that change. `sam-jail group list` shows
 every sandboxed app with its permission tags.

@@ -236,7 +236,10 @@ ok() { grep -q '"ok":true' "$out.selftest$1.json" && python3 -I -c "import json,
         $S set "$id" network.mode none >/dev/null; $S set "$id" audio.enabled false >/dev/null
         $S --json selftest "$id" --seconds 15 > "$out.netoff.json" 2>&1
         grep -q '"status":"ok"' "$out.netoff.json" && echo "netoff ok" || echo "netoff crashed"
-        $S --json profile reset "$id" >/dev/null 2>&1
+        # Puts the settings back: a reset that gives back something rated
+        # Think twice or Dangerous (the network) waits for a yes, which the
+        # run gives as the person would.
+        $S --json profile reset "$id" --yes >/dev/null 2>&1
     fi
     if [ "$started" = 1 ] && case "$CHECKS" in *second*) true;; *) false;; esac; then
         $S run "$id" > "$out.first.log" 2>&1 & first=$!

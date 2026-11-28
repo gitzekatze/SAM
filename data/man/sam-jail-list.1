@@ -1,6 +1,6 @@
 .ie \n(.g .ds Aq \(aq
 .el .ds Aq '
-.TH sam-jail-list 1 2026-11-17 "SAM 0.1.0" "SAM - Sandboxed AppImage Manager"
+.TH sam-jail-list 1 2026-11-28 "SAM 0.1.0" "SAM - Sandboxed AppImage Manager"
 .SH NAME
 sam\-jail\-list \- List registered apps
 .SH SYNOPSIS
@@ -13,7 +13,33 @@ List registered apps
 
 .TP
 \fB\-\-badge\fR \fI<BADGE>\fR
-Filter by badge (ready, needs\-review, compatibility\-mode, compatibility\-risk, stale, broken, unsafe, missing, protection\-missing)
+Filter by badge (the `badge` of each app in JSON)
+.br
+
+.br
+\fIPossible values:\fR
+.RS 14
+.IP \(bu 2
+ready
+.IP \(bu 2
+needs\-review
+.IP \(bu 2
+compatibility\-mode
+.IP \(bu 2
+compatibility\-risk
+.IP \(bu 2
+stale
+.IP \(bu 2
+broken
+.IP \(bu 2
+unsafe
+.IP \(bu 2
+missing
+.IP \(bu 2
+changed\-outside
+.IP \(bu 2
+protection\-missing
+.RE
 .TP
 \fB\-\-risk\fR \fI<RISK>\fR
 Filter by risk: harmless, some\-access, think\-twice or dangerous (low, medium and high also work)
@@ -22,7 +48,19 @@ Filter by risk: harmless, some\-access, think\-twice or dangerous (low, medium a
 
 .TP
 \fB\-\-sort\fR \fI<SORT>\fR [default: name]
-Sort by: name, recent, added
+Sort by name, by the last start (recent) or by when the app was added
+.br
+
+.br
+\fIPossible values:\fR
+.RS 14
+.IP \(bu 2
+name
+.IP \(bu 2
+recent
+.IP \(bu 2
+added
+.RE
 .TP
 \fB\-h\fR, \fB\-\-help\fR
 Print help

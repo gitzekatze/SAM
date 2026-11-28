@@ -1,6 +1,6 @@
 .ie \n(.g .ds Aq \(aq
 .el .ds Aq '
-.TH sam-jail-diagnose 1 2026-11-16 "SAM 0.1.0" "SAM - Sandboxed AppImage Manager"
+.TH sam-jail-diagnose 1 2026-11-28 "SAM 0.1.0" "SAM - Sandboxed AppImage Manager"
 .SH NAME
 sam\-jail\-diagnose \- Run the app once under strace to find missing resources
 .SH SYNOPSIS
@@ -13,7 +13,7 @@ Run the app once under strace to find missing resources
 
 .TP
 \fB\-\-apply\fR
-Apply low\-risk fixes automatically
+Apply low\-risk fixes automatically, when the setting dependencies.automatic_low_risk_fixes is on; otherwise nothing is applied
 .TP
 \fB\-h\fR, \fB\-\-help\fR
 Print help
