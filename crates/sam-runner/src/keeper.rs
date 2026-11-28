@@ -7,7 +7,9 @@
 //! launcher dies. On Fedora 45 and Ubuntu 26.04 pasta did not end with a
 //! killed launcher although SAM had set that signal, and pasta, still
 //! running, kept the whole sandbox alive. The keeper is the line that holds
-//! whatever drops the signal.
+//! whatever drops the signal. On Fedora 45 SELinux also refused the signal
+//! that pasta, as it died, sent to the outer Bubblewrap under it; the
+//! keeper therefore ends the sandbox command's own children too, first.
 //!
 //! The keeper is a small process forked from the launcher once its helpers
 //! run. It holds a handle on each helper (a pidfd: it names that very
@@ -27,6 +29,9 @@ use std::process::Child;
 #[derive(Default)]
 pub struct Helpers {
     held: Vec<(u32, OwnedFd)>,
+    /// The sandbox command among `held` (pasta, or Bubblewrap without it),
+    /// whose own children the keeper also ends.
+    sandbox: Option<u32>,
     /// Helpers SAM could take no handle on, with the reason.
     lost: Vec<String>,
 }
@@ -38,6 +43,17 @@ impl Helpers {
         match pidfd_open(child.id()) {
             Ok(fd) => self.held.push((child.id(), fd)),
             Err(e) => self.lost.push(format!("process {}: {e}", child.id())),
+        }
+    }
+
+    /// The same for the sandbox command: when the launcher is gone, the
+    /// keeper also ends the command's own children (the outer Bubblewrap
+    /// under pasta), before the command itself.
+    pub fn add_sandbox(&mut self, child: &Child) {
+        let before = self.held.len();
+        self.add(child);
+        if self.held.len() > before {
+            self.sandbox = Some(child.id());
         }
     }
 
@@ -55,7 +71,7 @@ impl Helpers {
         if self.held.is_empty() {
             return (None, (!problems.is_empty()).then(|| problems.join("; ")));
         }
-        match start_keeper(&self.held) {
+        match start_keeper(&self.held, self.sandbox) {
             Ok(k) => (Some(k), (!problems.is_empty()).then(|| problems.join("; "))),
             Err(e) => {
                 problems.push(e);
@@ -131,7 +147,19 @@ const IGNORED: [libc::c_int; 7] = [
     libc::SIGTTOU,
 ];
 
-fn start_keeper(held: &[(u32, OwnedFd)]) -> Result<Keeper, String> {
+/// The sandbox command, for the keeper's child: its handle, its process
+/// number and the file that lists its children, all made before the fork.
+struct Sandbox {
+    pidfd: RawFd,
+    pid: u32,
+    children: std::ffi::CString,
+}
+
+/// At most this many children of the sandbox command are ended (it has one,
+/// the outer Bubblewrap); the list is read into a buffer on the stack.
+const MAX_CHILDREN: usize = 64;
+
+fn start_keeper(held: &[(u32, OwnedFd)], sandbox: Option<u32>) -> Result<Keeper, String> {
     let mut ends = [0; 2];
     // SAFETY: pipe2 writes two descriptors into `ends`. Close-on-exec: no
     // program SAM starts later gets a copy of the launcher's end, which
@@ -153,6 +181,14 @@ fn start_keeper(held: &[(u32, OwnedFd)]) -> Result<Keeper, String> {
     kept.push(read_end.as_raw_fd());
     kept.sort_unstable();
     let highest = highest_descriptor();
+    let sandbox = sandbox.and_then(|pid| {
+        let (_, fd) = held.iter().find(|(p, _)| *p == pid)?;
+        Some(Sandbox {
+            pidfd: fd.as_raw_fd(),
+            pid,
+            children: std::ffi::CString::new(format!("/proc/{pid}/task/{pid}/children")).ok()?,
+        })
+    });
     #[expect(clippy::disallowed_methods, reason = "way out: a fork of the keeper")]
     // SAFETY: the child runs only async-signal-safe system calls (signal,
     // close_range or close, read, pidfd_send_signal, _exit) on memory made
@@ -167,7 +203,15 @@ fn start_keeper(held: &[(u32, OwnedFd)]) -> Result<Keeper, String> {
     }
     if pid == 0 {
         // SAFETY: see above; every slice was made before the fork.
-        unsafe { keeper_main(read_end.as_raw_fd(), &kept, &pidfds, highest) }
+        unsafe {
+            keeper_main(
+                read_end.as_raw_fd(),
+                &kept,
+                &pidfds,
+                highest,
+                sandbox.as_ref(),
+            )
+        }
     }
     // The launcher keeps only its end of the pipe: its copies of the
     // handles and of the reading end close when `held` and `read_end` go.
@@ -199,9 +243,15 @@ fn highest_descriptor() -> RawFd {
 /// helper and itself.
 ///
 /// # Safety
-/// Only in a freshly forked child; `kept` (sorted) and `pidfds` were made
-/// before the fork.
-unsafe fn keeper_main(read_end: RawFd, kept: &[RawFd], pidfds: &[RawFd], highest: RawFd) -> ! {
+/// Only in a freshly forked child; `kept` (sorted), `pidfds` and `sandbox`
+/// were made before the fork.
+unsafe fn keeper_main(
+    read_end: RawFd,
+    kept: &[RawFd],
+    pidfds: &[RawFd],
+    highest: RawFd,
+    sandbox: Option<&Sandbox>,
+) -> ! {
     // SAFETY: plain system calls on numbers and memory made before the fork.
     unsafe {
         // The keeper's name in process lists.
@@ -222,12 +272,152 @@ unsafe fn keeper_main(read_end: RawFd, kept: &[RawFd], pidfds: &[RawFd], highest
             // (or ended its launch). Any other error ends the helpers too.
             break;
         }
+        // The sandbox command's own children first: on Fedora 45 SELinux
+        // refuses the parent-death signal that pasta, as it dies, would
+        // send to the outer Bubblewrap, which then keeps the sandbox alive.
+        // The keeper runs as the launcher and may end it.
+        if let Some(s) = sandbox {
+            kill_children(s);
+        }
         for &fd in pidfds {
             // A helper that has already ended gives ESRCH: nothing to do.
             send_kill(fd);
         }
         libc::_exit(0)
     }
+}
+
+/// Ends the direct children of the sandbox command, each through a handle
+/// on that very process. A child is ended only when the command still ran
+/// before its list was read and after every child was checked (so its
+/// process number named it throughout and the list is its own), and the
+/// child's own parent is the command: a process number used again is never
+/// signalled. Async-signal-safe: no allocation, buffers on the stack.
+///
+/// # Safety
+/// For the keeper's child.
+unsafe fn kill_children(s: &Sandbox) {
+    if ended(s.pidfd) {
+        return;
+    }
+    let mut list = [0u8; 4096];
+    // SAFETY: a valid C string; reads into the stack buffer.
+    let n = unsafe {
+        let fd = libc::open(s.children.as_ptr(), libc::O_RDONLY | libc::O_CLOEXEC);
+        if fd < 0 {
+            return;
+        }
+        let n = libc::read(fd, list.as_mut_ptr().cast(), list.len());
+        libc::close(fd);
+        n
+    };
+    if n <= 0 {
+        return;
+    }
+    let mut kids = [-1 as RawFd; MAX_CHILDREN];
+    let mut count = 0;
+    let mut num: u32 = 0;
+    let mut digits = false;
+    for &b in list[..n as usize].iter().chain(b" ") {
+        if b.is_ascii_digit() {
+            num = num.saturating_mul(10).saturating_add(u32::from(b - b'0'));
+            digits = true;
+            continue;
+        }
+        if digits && count < MAX_CHILDREN {
+            if let Ok(fd) = pidfd_open_raw(num) {
+                // SAFETY: as above.
+                if unsafe { parent_of(num) } == Some(s.pid) {
+                    kids[count] = fd;
+                    count += 1;
+                } else {
+                    // SAFETY: a descriptor this child just opened.
+                    unsafe { libc::close(fd) };
+                }
+            }
+        }
+        num = 0;
+        digits = false;
+    }
+    if !ended(s.pidfd) {
+        for &k in &kids[..count] {
+            send_kill(k);
+        }
+    }
+}
+
+/// Whether the process behind `pidfd` has ended. Async-signal-safe.
+fn ended(pidfd: RawFd) -> bool {
+    let mut p = libc::pollfd {
+        fd: pidfd,
+        events: libc::POLLIN,
+        revents: 0,
+    };
+    // SAFETY: one valid pollfd, no waiting.
+    let r = unsafe { libc::poll(&mut p, 1, 0) };
+    r != 0
+}
+
+/// The parent of process `pid`, from `/proc/PID/stat` (the field after the
+/// state, which follows the last `)`). Async-signal-safe.
+///
+/// # Safety
+/// For the keeper's child.
+unsafe fn parent_of(pid: u32) -> Option<u32> {
+    let mut path = [0u8; 32];
+    let mut at = 0;
+    for &b in b"/proc/" {
+        path[at] = b;
+        at += 1;
+    }
+    let mut digits = [0u8; 10];
+    let (mut len, mut rest) = (0, pid);
+    loop {
+        digits[len] = b'0' + (rest % 10) as u8;
+        len += 1;
+        rest /= 10;
+        if rest == 0 {
+            break;
+        }
+    }
+    for i in (0..len).rev() {
+        path[at] = digits[i];
+        at += 1;
+    }
+    for &b in b"/stat" {
+        path[at] = b;
+        at += 1;
+    }
+    let mut stat = [0u8; 1024];
+    // SAFETY: `path` ends in a zero byte; reads into the stack buffer.
+    let n = unsafe {
+        let fd = libc::open(path.as_ptr().cast(), libc::O_RDONLY | libc::O_CLOEXEC);
+        if fd < 0 {
+            return None;
+        }
+        let n = libc::read(fd, stat.as_mut_ptr().cast(), stat.len());
+        libc::close(fd);
+        n
+    };
+    if n <= 0 {
+        return None;
+    }
+    let stat = &stat[..n as usize];
+    let close = stat.iter().rposition(|&b| b == b')')?;
+    // ") S PPID ..."
+    let mut fields = stat[close + 1..]
+        .split(|&b| b == b' ')
+        .filter(|f| !f.is_empty());
+    fields.next()?;
+    let ppid = fields.next()?;
+    let mut v: u32 = 0;
+    for &b in ppid {
+        if !b.is_ascii_digit() {
+            return None;
+        }
+        v = v.checked_mul(10)?.checked_add(u32::from(b - b'0'))?;
+    }
+    Some(v)
 }
 
 /// Closes every descriptor except `kept` (sorted): the keeper holds no copy
@@ -266,6 +456,13 @@ fn close_range(first: u32, last: u32) -> bool {
 }
 
 fn pidfd_open(pid: u32) -> std::io::Result<OwnedFd> {
+    let fd = pidfd_open_raw(pid).map_err(|()| std::io::Error::last_os_error())?;
+    // SAFETY: a descriptor just returned by the kernel, owned here alone.
+    Ok(unsafe { OwnedFd::from_raw_fd(fd) })
+}
+
+/// A handle on process `pid` (close-on-exec). Async-signal-safe.
+fn pidfd_open_raw(pid: u32) -> Result<RawFd, ()> {
     #[expect(
         clippy::disallowed_methods,
         reason = "way out: a syscall, pidfd_open of a helper"
@@ -274,10 +471,10 @@ fn pidfd_open(pid: u32) -> std::io::Result<OwnedFd> {
     // (close-on-exec) or -1.
     let fd = unsafe { libc::syscall(libc::SYS_pidfd_open, pid as libc::pid_t, 0) } as i32;
     if fd < 0 {
-        return Err(std::io::Error::last_os_error());
+        Err(())
+    } else {
+        Ok(fd)
     }
-    // SAFETY: a descriptor just returned by the kernel, owned here alone.
-    Ok(unsafe { OwnedFd::from_raw_fd(fd) })
 }
 
 /// SIGKILL to the process behind `pidfd`. Async-signal-safe.
@@ -516,6 +713,131 @@ mod tests {
         assert!(
             survivors.is_empty(),
             "these helpers outlived their killed launcher: {survivors:?}"
+        );
+    }
+
+    /// Set for this test program started again as the stand-in launcher of
+    /// the test below: the folder it works in.
+    const CHILD_LAUNCHER_ROLE: &str = "SAM_KEEPER_TEST_CHILD_LAUNCHER";
+
+    /// The stand-in launcher for the test below: a sandbox command (with
+    /// its parent-death signal cleared) whose child does not end with it,
+    /// as the outer Bubblewrap under pasta did on Fedora 45.
+    fn stand_in_launcher_with_a_child(dir: &Path) -> ! {
+        let d = dir.display();
+        let mut helpers = Helpers::default();
+        let mut cmd = Command::new("/bin/sh");
+        cmd.args([
+            "-c",
+            &format!(
+                "echo $$ > {d}/sandbox.pid; exec setpriv --pdeathsig clear -- sh -c 'sleep 300 & echo $! > {d}/child.pid; wait'"
+            ),
+        ])
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
+        crate::launch::die_with_launcher(&mut cmd);
+        let _sandbox = crate::launch::spawn_sandbox(&mut cmd, &mut helpers).unwrap();
+        let start = Instant::now();
+        while !dir.join("child.pid").exists() {
+            assert!(start.elapsed() < Duration::from_secs(10), "no child");
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        let (keeper, problem) = helpers.keep();
+        assert!(problem.is_none(), "{problem:?}");
+        assert!(keeper.is_some(), "no keeper");
+        std::fs::write(dir.join("ready"), "").unwrap();
+        std::thread::sleep(Duration::from_secs(120));
+        std::process::exit(3)
+    }
+
+    /// When the launcher is killed, the keeper also ends the sandbox
+    /// command's own children, before the command: a child that would not
+    /// end with the command (on Fedora 45, SELinux refused the outer
+    /// Bubblewrap the signal pasta sent as it died) is gone too. Each is
+    /// checked to be the stand-in's own before the test looks.
+    #[test]
+    fn the_sandbox_commands_children_end_with_a_killed_launcher() {
+        if let Some(dir) = std::env::var_os(CHILD_LAUNCHER_ROLE) {
+            stand_in_launcher_with_a_child(Path::new(&dir));
+        }
+        if sam_core::util::which("setpriv").is_none() {
+            crate::contracts::skip(
+                "setpriv (util-linux) clears the stand-in's parent-death signal, and setpriv is not installed",
+            )
+            .unwrap_or_else(|e| panic!("{e}"));
+            return;
+        }
+        let t = tempfile::tempdir().unwrap();
+        let dir = std::fs::canonicalize(t.path()).unwrap();
+        let mut launcher = Command::new(std::env::current_exe().unwrap())
+            .args([
+                "keeper::tests::the_sandbox_commands_children_end_with_a_killed_launcher",
+                "--exact",
+                "--nocapture",
+                "--test-threads=1",
+            ])
+            .env(CHILD_LAUNCHER_ROLE, &dir)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let start = Instant::now();
+        while !dir.join("ready").exists() {
+            if let Some(st) = launcher.try_wait().unwrap() {
+                let mut err = String::new();
+                use std::io::Read;
+                launcher
+                    .stderr
+                    .take()
+                    .unwrap()
+                    .read_to_string(&mut err)
+                    .ok();
+                panic!("the stand-in launcher ended before it was ready ({st}): {err}");
+            }
+            if start.elapsed() > Duration::from_secs(30) {
+                launcher.kill().ok();
+                launcher.wait().ok();
+                panic!("the stand-in launcher was not ready within 30 seconds");
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        let read_pid = |name: &str| -> u32 {
+            std::fs::read_to_string(dir.join(name))
+                .unwrap()
+                .trim()
+                .parse()
+                .unwrap()
+        };
+        let sandbox = read_pid("sandbox.pid");
+        let child = read_pid("child.pid");
+        // Handles taken while the launcher still runs, each checked to be
+        // the process the test means: the sandbox command is the
+        // launcher's child, the child is the sandbox command's.
+        let sandbox_fd = pidfd_open(sandbox).unwrap();
+        let child_fd = pidfd_open(child).unwrap();
+        // SAFETY: plain reads of /proc in the test process.
+        assert_eq!(unsafe { parent_of(sandbox) }, Some(launcher.id()));
+        // SAFETY: as above.
+        assert_eq!(unsafe { parent_of(child) }, Some(sandbox));
+        assert!(
+            !ended_within(&child_fd, 0),
+            "the child ended before the test"
+        );
+        launcher.kill().unwrap(); // SIGKILL: no clean-up code runs
+        launcher.wait().unwrap();
+        let sandbox_gone = ended_within(&sandbox_fd, 10);
+        let child_gone = ended_within(&child_fd, 10);
+        send_kill(sandbox_fd.as_raw_fd());
+        send_kill(child_fd.as_raw_fd());
+        assert!(
+            sandbox_gone,
+            "the sandbox command outlived its killed launcher"
+        );
+        assert!(
+            child_gone,
+            "the sandbox command's child outlived its killed launcher"
         );
     }
 

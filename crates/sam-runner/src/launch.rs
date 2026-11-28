@@ -1133,7 +1133,7 @@ pub(crate) fn spawn_sandbox(
     helpers: &mut crate::keeper::Helpers,
 ) -> std::io::Result<std::process::Child> {
     let child = cmd.spawn()?;
-    helpers.add(&child);
+    helpers.add_sandbox(&child);
     Ok(child)
 }
 

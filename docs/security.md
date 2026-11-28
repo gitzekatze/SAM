@@ -1721,6 +1721,10 @@ had set its parent-death signal, so SAM also ends these helpers itself,
 through a handle on each of them that a small process of the launcher
 holds, whatever drops that signal
 (`a_helper_whose_parent_death_signal_is_cleared_still_ends_with_its_launcher`).
+On Fedora 45 SELinux also refused the signal that pasta, as it dies, sends
+to the sandbox under it, so SAM ends the sandbox command's own children
+too, each checked to be that command's child
+(`the_sandbox_commands_children_end_with_a_killed_launcher`).
 
 An app started with its input from a pipe or a file (`cat data.json |
 sam-jail run jq .`, `< file`, a script), or with its output going to a

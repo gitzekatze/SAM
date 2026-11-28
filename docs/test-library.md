@@ -510,7 +510,7 @@ Run everything: `cargo test --workspace` (unit and integration tests),
 
 ## sam-runner: Operations: add, launch, verify, repair, update, group changes; the sandbox at run time
 
-634 tests.
+635 tests.
 
 | Promise | Test |
 |---|---|
@@ -587,10 +587,11 @@ Run everything: `cargo test --workspace` (unit and integration tests),
 | Review 2026-11-23 F1: app M plants `~/.bash_profile` (a link to its own script) while it runs; a second launch started meanwhile must not take that link for the user's own and put it back each time it is moved aside. | [`a_second_launch_never_takes_a_link_planted_meanwhile_for_the_users_own`](../crates/sam-runner/src/home_shared.rs#L698) |
 | A launch that still runs keeps its record, and what it watches is left alone: only a record whose launcher is gone gets the last look (mutation run 2026-11-24: taking every record for a killed launcher's went unnoticed). | [`a_running_launch_is_never_taken_for_a_killed_one`](../crates/sam-runner/src/home_shared.rs#L756) |
 | Review 2026-11-23 F2: when SAM's launcher is killed (SIGKILL, a crash), its last look still happens: the next look at the running launches (`Sam::running`, which the window, `stop` and every start use) moves aside what the app left, and says so in its log. | [`a_start_file_left_by_a_killed_launcher_is_still_moved_aside`](../crates/sam-runner/src/home_shared.rs#L778) |
-| A helper whose parent-death signal is gone (seen with pasta on Fedora 45 and Ubuntu 26.04) still ends when its launcher is killed with SIGKILL: SAM's keeper ends it. | [`a_helper_whose_parent_death_signal_is_cleared_still_ends_with_its_launcher`](../crates/sam-runner/src/keeper.rs#L417) |
-| When a launch ends normally, the keeper ends a helper that is still there and is itself waited for: no helper and no keeper is left. | [`a_launch_that_ends_leaves_no_helper_and_no_keeper`](../crates/sam-runner/src/keeper.rs#L524) |
-| The keeper holds no descriptor of the launcher other than its own (it closes every other one at once): a pipe of the launcher reaches its end when the launcher closes its side, though the keeper was made while it was open. | [`the_keeper_holds_no_other_descriptor_of_the_launcher`](../crates/sam-runner/src/keeper.rs#L571) |
-| A keeper that does not end once the launcher has closed its end is ended after a few seconds and waited for, so the end of a launch never waits on it. | [`a_keeper_that_does_not_end_is_ended_after_a_few_seconds`](../crates/sam-runner/src/keeper.rs#L614) |
+| A helper whose parent-death signal is gone (seen with pasta on Fedora 45 and Ubuntu 26.04) still ends when its launcher is killed with SIGKILL: SAM's keeper ends it. | [`a_helper_whose_parent_death_signal_is_cleared_still_ends_with_its_launcher`](../crates/sam-runner/src/keeper.rs#L614) |
+| When the launcher is killed, the keeper also ends the sandbox command's own children, before the command: a child that would not end with the command (on Fedora 45, SELinux refused the outer Bubblewrap the signal pasta sent as it died) is gone too. | [`the_sandbox_commands_children_end_with_a_killed_launcher`](../crates/sam-runner/src/keeper.rs#L759) |
+| When a launch ends normally, the keeper ends a helper that is still there and is itself waited for: no helper and no keeper is left. | [`a_launch_that_ends_leaves_no_helper_and_no_keeper`](../crates/sam-runner/src/keeper.rs#L846) |
+| The keeper holds no descriptor of the launcher other than its own (it closes every other one at once): a pipe of the launcher reaches its end when the launcher closes its side, though the keeper was made while it was open. | [`the_keeper_holds_no_other_descriptor_of_the_launcher`](../crates/sam-runner/src/keeper.rs#L893) |
+| A keeper that does not end once the launcher has closed its end is ended after a few seconds and waited for, so the end of a launch never waits on it. | [`a_keeper_that_does_not_end_is_ended_after_a_few_seconds`](../crates/sam-runner/src/keeper.rs#L936) |
 | The Landlock rules allow writing exactly in the folders the permissions grant, a user folder at the access the sandbox shows it at: Documents read and write set to the same place as Pictures read-only is not writable (the stricter setting wins). | [`landlock_allows_writing_exactly_in_granted_folders`](../crates/sam-runner/src/kernel.rs#L801) |
 | Review R71: the architecture check that opens [`seccomp_program`] (for an app that is not a 32-bit app) is the one seccompiler builds for this processor (same field, same number, same end), for the processor the test runs on. | [`the_filter_checks_the_architecture_seccompiler_checks`](../crates/sam-runner/src/kernel.rs#L927) |
 | The filter, applied by the real kernel in a child process: every call through the x32 ABI is refused (audit S-F9; x32 `ptrace` has its own number), the siblings of blocked calls are blocked too (S-F10), and a socket opens only as local, internet or netlink, Bluetooth only with its switch (S-F7). | [`the_filter_refuses_x32_odd_sockets_and_the_siblings`](../crates/sam-runner/src/kernel.rs#L959) |
@@ -1432,4 +1433,4 @@ Run everything: `cargo test --workspace` (unit and integration tests),
 | `crates/sam-runner/tests/fuzz.rs with SAM_FUZZ_ITERS=100000` | A long fuzzing session: hundreds of thousands of changed inputs for every parser of untrusted data, without a crash. |
 | `tests/real-apps/run.sh` | Real AppImages from the test sets start in their sandbox; results are compared with the last baseline. |
 
-Total: 1345 automated Rust tests plus 8 scripted checks.
+Total: 1346 automated Rust tests plus 8 scripted checks.
