@@ -843,6 +843,14 @@ fn rows() -> Vec<Row> {
         ],
     );
     // Its writable folder inside a start place is the L8 rows above.
+    let c = Computer::standard();
+    let inside = c.home.join("Documents");
+    let sc = Scenario::new(
+        "unit case: writable extra folder ~/Documents, Documents not granted, private home",
+        c,
+        |f| f.custom_write = vec![text(&inside)],
+    );
+    add(sc, vec![(inside, Want::Firm(Rw, Rule::F4ExtraGrant))]);
 
     // verify.rs, the_check_expects_no_folder_inside_sams_folders_wherever_they_are_kept.
     for home in [false, true] {
