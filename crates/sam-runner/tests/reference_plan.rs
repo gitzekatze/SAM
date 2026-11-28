@@ -373,16 +373,19 @@ struct Report {
 
 impl Report {
     /// "N agreed, M not judged", written past the test harness's capture
-    /// so that every run shows it, passed or failed.
+    /// so that every run shows it, passed or failed. The line is written
+    /// in one piece: written in parts, it can land in the middle of the
+    /// harness's own "test … ok" line from a test running beside it, and
+    /// CI's check for flaky tests then misses that result.
     fn tell(&self, check: &str) {
-        let _ = writeln!(
-            std::io::stderr(),
-            "reference model, {check}, {}: {} agreed, {} not judged, {} disagreeing",
+        let line = format!(
+            "reference model, {check}, {}: {} agreed, {} not judged, {} disagreeing\n",
             self.scenario,
             self.agreed,
             self.not_judged,
             self.findings.len()
         );
+        let _ = std::io::stderr().lock().write_all(line.as_bytes());
     }
 
     fn lines(&self) -> String {

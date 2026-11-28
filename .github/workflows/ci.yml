@@ -72,7 +72,7 @@ jobs:
           # Documents SAM builds in or ships, or its checks read: they count
           # as code. THIRD-PARTY-LICENSES.md ships with SAM, and its check
           # runs only with the code.
-          code_docs='^(docs/((guide|architecture|permissions|releasing|security)\.md|syscalls-reviewed\.txt|contracts\.toml|functions\.toml)|THIRD-PARTY-LICENSES\.md)$'
+          code_docs='^(docs/((guide|architecture|json-interface|permissions|releasing|security)\.md|syscalls-reviewed\.txt|contracts\.toml|functions\.toml)|THIRD-PARTY-LICENSES\.md)$'
           # Documents whose diagrams a test reads (architecture.rs reads
           # every docs/*.md for its diagram labels): a changed one that
           # holds a diagram counts as code.
