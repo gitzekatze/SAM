@@ -98,6 +98,9 @@ pub struct Prepared {
     proxy: Option<DbusProxy>,
     /// SAM's sound relay for this start, if the app has sound.
     sound: Option<crate::sound_relay::SoundRelay>,
+    /// The helpers started so far (D-Bus filter, sound relay), for the
+    /// keeper that ends them when the launcher is gone (`keeper`).
+    helpers: crate::keeper::Helpers,
     /// Whether the app's Wayland socket carries a security context.
     pub wayland_context: bool,
     /// The compositor offers security contexts, but making one failed: the
@@ -599,6 +602,7 @@ pub fn prepare(
 
     let mut proxy = None;
     let mut sound = None;
+    let mut helpers = crate::keeper::Helpers::default();
     let mut wayland = None;
     let mut wayland_context_failed = false;
     // The Wayland security context's error, if making one failed (B2 R77;
@@ -760,9 +764,14 @@ pub fn prepare(
                     }
                 }
             });
-            match DbusProxy::start(host, &bus, &runtime_dir, &app.id, &|n| {
-                check.refused(n).is_none()
-            }) {
+            match DbusProxy::start(
+                host,
+                &bus,
+                &runtime_dir,
+                &app.id,
+                &|n| check.refused(n).is_none(),
+                &mut helpers,
+            ) {
                 Ok(p) => {
                     ctx.dbus_proxy_socket = Some(p.socket.clone());
                     for (name, why) in &p.refused {
@@ -788,7 +797,8 @@ pub fn prepare(
             }
         }
         if perms.audio.enabled {
-            match crate::sound_relay::SoundRelay::start(host, &runtime_dir) {
+            match crate::sound_relay::SoundRelay::start_for_launch(host, &runtime_dir, &mut helpers)
+            {
                 Ok(r) => {
                     ctx.sound_socket = Some(r.socket.clone());
                     sound = Some(r);
@@ -967,6 +977,7 @@ pub fn prepare(
         terminal,
         proxy,
         sound,
+        helpers,
         wayland_context,
         wayland_context_failed,
         home_watch,
@@ -1093,6 +1104,39 @@ const STDERR_HEAD_LIMIT: usize = 16 * 1024;
 /// Starts the app in its sandbox and waits until it ends (or until
 /// `opts.timeout_secs`). Writes the launch log and saves the outcome in the
 /// app's entry.
+/// The sandbox dies with this launcher, however the launcher ends (even
+/// SIGKILL, when no clean-up code runs). Bubblewrap's --die-with-parent
+/// covers the processes inside; this covers the process started here,
+/// which is pasta with "This computer only": without it pasta, and with it
+/// the sandbox, would outlive the launcher. Where the kernel drops this
+/// signal when pasta starts, SAM's keeper ends pasta (`keeper`).
+pub(crate) fn die_with_launcher(cmd: &mut Command) {
+    let launcher = std::process::id();
+    // SAFETY: runs between fork and exec and calls only prctl, getppid and
+    // _exit, which are async-signal-safe.
+    unsafe {
+        cmd.pre_exec(move || {
+            libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGKILL);
+            // The launcher may have died before prctl took effect.
+            if libc::getppid() as u32 != launcher {
+                libc::_exit(1);
+            }
+            Ok(())
+        });
+    }
+}
+
+/// Starts the sandbox command and adds it to the launch's `helpers`, so
+/// the keeper ends it when the launcher is gone.
+pub(crate) fn spawn_sandbox(
+    cmd: &mut Command,
+    helpers: &mut crate::keeper::Helpers,
+) -> std::io::Result<std::process::Child> {
+    let child = cmd.spawn()?;
+    helpers.add(&child);
+    Ok(child)
+}
+
 pub fn run(
     app: &mut AppEntry,
     opts: &LaunchOptions,
@@ -1201,24 +1245,7 @@ fn run_once(
     )]
     let mut cmd = Command::new(&prepared.command.program);
     cmd.args(channels.args.as_ref().unwrap_or(&prepared.command.args));
-    // The sandbox dies with this launcher, however the launcher ends (even
-    // SIGKILL, when no clean-up code runs). Bubblewrap's --die-with-parent
-    // covers the processes inside; this covers the process started here,
-    // which is pasta with "This computer only": without it pasta, and with
-    // it the sandbox, would outlive the launcher.
-    let launcher = std::process::id();
-    // SAFETY: runs between fork and exec and calls only prctl, getppid and
-    // _exit, which are async-signal-safe.
-    unsafe {
-        cmd.pre_exec(move || {
-            libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGKILL);
-            // The launcher may have died before prctl took effect.
-            if libc::getppid() as u32 != launcher {
-                libc::_exit(1);
-            }
-            Ok(())
-        });
-    }
+    die_with_launcher(&mut cmd);
     // The app never gets the user's terminal itself (see `pty`).
     let mode = prepared.terminal;
     let pty = match mode {
@@ -1277,8 +1304,7 @@ fn run_once(
             );
         }
     }
-    let spawned = cmd
-        .spawn()
+    let spawned = spawn_sandbox(&mut cmd, &mut prepared.helpers)
         .with_context(|| format!("starting {}", prepared.command.program.display()));
     // Close our copies of the write ends so the readers see EOF.
     for fd in channels.close_after_spawn.iter() {
@@ -1286,6 +1312,17 @@ fn run_once(
         unsafe { libc::close(*fd) };
     }
     let mut child = spawned?;
+    // From here on every helper of this start ends when the launcher is
+    // gone, even where the kernel dropped a helper's parent-death signal
+    // (`keeper`). Dropped last, after the launch has ended its helpers in
+    // its own order; an early return ends them through it too.
+    let (keeper, keeper_problem) = std::mem::take(&mut prepared.helpers).keep();
+    if let Some(p) = keeper_problem {
+        let _ = writeln!(
+            log,
+            "# warning: SAM's keeper does not watch every helper ({p}); they still end with their parent-death signals"
+        );
+    }
     let _ = fs::write(
         prepared.context.runtime_dir.join(SANDBOX_PID),
         child.id().to_string(),
@@ -1441,6 +1478,7 @@ fn run_once(
     drop(prepared.proxy);
     drop(prepared.sound);
     drop(prepared.wayland);
+    drop(keeper);
     if let Ok(mut l) = log.lock() {
         for line in room_lines.iter().chain(&devices.lines) {
             let _ = writeln!(l, "{line}");

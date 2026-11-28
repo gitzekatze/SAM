@@ -932,6 +932,30 @@ const WAYS_OUT: &[(&str, &str, &str, &str)] = &[
         "bwrap with --unshare-all, a test sandbox that runs /usr/bin/true; doctor; runs on this computer.",
     ),
     (
+        "crates/sam-runner/src/keeper.rs",
+        "#[expect(clippy::disallowed_methods, reason = \"way out: a fork of the keeper\")]",
+        "let pid = unsafe { libc::fork() };",
+        "The keeper, a child of the launcher that ends the launch's helpers when the launcher is gone; it runs no program and sends nothing.",
+    ),
+    (
+        "crates/sam-runner/src/keeper.rs",
+        "#[expect(clippy::disallowed_methods, reason = \"way out: a syscall, close_range\")]",
+        "let r = unsafe { libc::syscall(libc::SYS_close_range, first, last, 0) };",
+        "A plain syscall (close_range); the keeper closes the descriptors it does not need; nothing is sent.",
+    ),
+    (
+        "crates/sam-runner/src/keeper.rs",
+        "#[expect(clippy::disallowed_methods, reason = \"way out: a syscall, pidfd_open of a helper\")]",
+        "let fd = unsafe { libc::syscall(libc::SYS_pidfd_open, pid as libc::pid_t, 0) } as i32;",
+        "A plain syscall (pidfd_open); a handle on a helper the launch started, for the keeper; nothing is sent.",
+    ),
+    (
+        "crates/sam-runner/src/keeper.rs",
+        "#[expect(clippy::disallowed_methods, reason = \"way out: a syscall, pidfd_send_signal of the keeper\")]",
+        "let _ = unsafe { libc::syscall(libc::SYS_pidfd_send_signal, pidfd, libc::SIGKILL, info, 0) };",
+        "A plain syscall (pidfd_send_signal, SIGKILL); the keeper ends a helper of a launch whose launcher is gone; nothing is sent.",
+    ),
+    (
         "crates/sam-runner/src/kernel.rs",
         "#[expect(clippy::disallowed_methods, reason = \"way out: the program a sandbox runs\")]",
         "let mut cmd = Command::new(prog);",
@@ -3113,7 +3137,82 @@ fn traced_run_possible() -> bool {
         sam_runner::contracts::skip("bubblewrap cannot run here").unwrap_or_else(|e| panic!("{e}"));
         return false;
     }
+    if let Some(reason) = nested_sandbox_refused() {
+        sam_runner::contracts::not_here(reason);
+        return false;
+    }
     true
+}
+
+/// Why SAM's sandboxes cannot start inside the traced run's outer
+/// Bubblewrap here, if they cannot: on Ubuntu 26.04 AppArmor's profile for
+/// Bubblewrap runs everything inside a Bubblewrap under the profile
+/// `unpriv_bwrap`, which refuses a second Bubblewrap the rights it needs
+/// (the kernel log shows `capable sys_admin` refused), so the traced
+/// commands could not start an unpacker, curl's sandbox or an app there.
+/// Probed once per test process: a Bubblewrap inside the outer one runs
+/// `true`. When it is refused with a refused permission ("Operation not
+/// permitted" or "Permission denied" in Bubblewrap's error) and the
+/// processes inside the outer Bubblewrap run under that profile, the
+/// reason; refused in any other way, the test fails here, naming what it
+/// saw. Each probe ends within two minutes, as a traced command does.
+fn nested_sandbox_refused() -> Option<&'static str> {
+    static REFUSED: std::sync::OnceLock<Result<bool, String>> = std::sync::OnceLock::new();
+    let refused = REFUSED.get_or_init(|| {
+        let tmp = tempfile::tempdir().unwrap();
+        let outer = outer_wrapper_args(tmp.path());
+        let inside = |cmd: &[&str]| {
+            let mut child = std::process::Command::new(&outer[0])
+                .args(&outer[1..])
+                .args(cmd)
+                .stdin(std::process::Stdio::null())
+                .stdout(std::process::Stdio::piped())
+                .stderr(std::process::Stdio::piped())
+                .spawn()
+                .unwrap();
+            let start = std::time::Instant::now();
+            while child.try_wait().unwrap().is_none() {
+                if start.elapsed() > std::time::Duration::from_secs(120) {
+                    child.kill().ok();
+                    child.wait().ok();
+                    panic!("precondition of the traced run: {cmd:?} inside the test's own Bubblewrap still ran after two minutes");
+                }
+                std::thread::sleep(std::time::Duration::from_millis(20));
+            }
+            child.wait_with_output().unwrap()
+        };
+        let bwrap = sam_core::util::which("bwrap").unwrap();
+        let bwrap = bwrap.to_str().unwrap();
+        let nested = inside(&[bwrap, "--ro-bind", "/", "/", "--unshare-user", "--unshare-pid", "true"]);
+        if nested.status.success() {
+            return Ok(false);
+        }
+        let label = inside(&[
+            "sh",
+            "-c",
+            "cat /proc/self/attr/apparmor/current 2>/dev/null || cat /proc/self/attr/current",
+        ]);
+        let label = String::from_utf8_lossy(&label.stdout).trim().to_string();
+        let error = String::from_utf8_lossy(&nested.stderr);
+        let refused_permission = error.contains("bwrap: ")
+            && (error.contains("Operation not permitted") || error.contains("Permission denied"));
+        if refused_permission && label.contains("unpriv_bwrap") {
+            Ok(true)
+        } else {
+            Err(format!(
+                "precondition of the traced run: a Bubblewrap inside the test's own Bubblewrap does not start ({}: {}), and not because of Ubuntu's AppArmor profile for Bubblewrap (the processes inside run under {label:?})",
+                nested.status,
+                String::from_utf8_lossy(&nested.stderr).trim()
+            ))
+        }
+    });
+    match refused {
+        Ok(true) => Some(
+            "Ubuntu's AppArmor profile for Bubblewrap refuses a sandbox inside the test's own sandbox here",
+        ),
+        Ok(false) => None,
+        Err(e) => panic!("{e}"),
+    }
 }
 
 /// A listener on this computer that takes every connection and closes it

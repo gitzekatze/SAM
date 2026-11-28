@@ -1710,6 +1710,18 @@ through a link never counts
 (`sams_own_program_and_its_parent_are_never_signalled`,
 `a_lock_reached_through_a_link_is_never_taken`).
 
+When SAM's launcher is killed or crashes, the sandbox ends with it:
+Bubblewrap's `--die-with-parent`, and a parent-death signal on each helper
+SAM starts (pasta with "This computer only" or Bubblewrap, the D-Bus
+filter, the sound relay)
+(`without_network_the_sandbox_dies_with_its_launcher`,
+`with_this_computer_only_the_sandbox_dies_with_its_launcher`). On Fedora
+45 and Ubuntu 26.04 pasta did not end with a killed launcher although SAM
+had set its parent-death signal, so SAM also ends these helpers itself,
+through a handle on each of them that a small process of the launcher
+holds, whatever drops that signal
+(`a_helper_whose_parent_death_signal_is_cleared_still_ends_with_its_launcher`).
+
 An app started with its input from a pipe or a file (`cat data.json |
 sam-jail run jq .`, `< file`, a script), or with its output going to a
 file or a pipe (`sam-jail run jq . data.json > out.json`), gets no terminal
