@@ -38,7 +38,11 @@ impl AppPage {
             .cloned()
             .unwrap_or_default();
         for t in &tags {
-            self.tags_box.append(&crate::all_perms::tag_label(t));
+            // As the badges above: whole wherever the column has room, cut
+            // short only when wider than the whole column.
+            let l = crate::all_perms::tag_label(t);
+            l.set_ellipsize(gtk::pango::EllipsizeMode::End);
+            self.tags_box.append(&l);
         }
         self.tags_box.set_visible(!tags.is_empty());
         let risk = ev.and_then(|e| e.get("risk")).cloned().unwrap_or_default();

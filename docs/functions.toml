@@ -1203,6 +1203,7 @@ promise = "The overview of all apps, with clear status badges."
 code = [
   "sam-gtk/src/window.rs",
   "sam-gtk/src/pages.rs",
+  "sam-gtk/src/app_page/hero.rs",
   "sam-core/src/model.rs",
   "sam-storage/src/lib.rs",
   "sam-jail-cli/src/output.rs",
@@ -1223,6 +1224,8 @@ tests = [
   "a_name_an_app_chose_cannot_take_over_another_apps_query",
   "the_header_is_not_green_while_a_protection_layer_was_missing",
   "list_refuses_unknown_filter_words_and_says_when_none_matches",
+  "the_app_header_never_needs_more_width_than_it_is_given",
+  "the_app_header_is_as_tall_as_the_layout_it_is_drawn_in",
 ]
 checks = ["tests/gui/session.sh"]
 

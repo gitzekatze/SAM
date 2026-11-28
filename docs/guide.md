@@ -55,13 +55,13 @@
 
 **Right column**
 
-- **The header** shows the app, its file and labels for its state. Hover over a label to see what it means.
+- **The header** shows the app, its file and labels for its state. Hover over a label to see what it means. A label wider than the whole header is cut short with "…".
   - *Sandboxed* (green) or *Not sandboxed*.
   - *Sandbox unavailable* (red), only when Bubblewrap cannot run on this computer; *Diagnostics* says why.
   - The test state: *Not tested yet*, *Tested* with the date, *Test out of date* (the settings, SAM or the computer changed since) or *Test failed*.
   - Below them, the same permission tags as in the Permission Manager.
   - Anything that needs attention, such as *Needs review* or *May not start*. When the last start lacked a protection layer, a warning at the top of the page names it.
-- The round trash button, **Test** and **Launch** (or **Create Sandbox**) sit on the right of the header; the trash button stays away from Launch so it is not hit by mistake. In a narrow window, the buttons stack. Every button explains itself when you hover over it.
+- The round trash button, **Test** and **Launch** (or **Create Sandbox**) sit on the right of the header; the trash button stays away from Launch so it is not hit by mistake. In a narrow window, or where a long label needs the room beside them, the buttons stack. Every button explains itself when you hover over it.
 - While the app runs, a bar at the top of its page says that changed settings apply the next time it starts, and **Restart** closes the app (it may save first) and starts it again with the new settings.
 - **Below the header** come all settings and tools for the app, always visible. Settings that do not apply right now are greyed out, never hidden.
 - **SAM's logo** at the top left opens the start page (no AppImage selected).
