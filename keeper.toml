@@ -38,6 +38,7 @@ critical = [
   "SECURITY.md",
   "scripts/release.sh",
   "scripts/new-version.sh",
+  "scripts/release-wait.sh",
   "scripts/sign-release.sh",
   "scripts/risk-class.py",
   "scripts/workflow-check.py",
@@ -159,6 +160,9 @@ gate = [
   "crates/sam-runner/src/contracts.rs",
   "tests/expected-not-here.toml",
   "scripts/skips.py",
+  # The desktop session's sandbox tests: it decides that they must find
+  # Wayland and sound, and which programs they test.
+  "tests/gui/desktop-sandbox.sh",
 ]
 # Safety lists in the code: removing an entry is a weakening.
 lists = [

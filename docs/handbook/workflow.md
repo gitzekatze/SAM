@@ -61,9 +61,11 @@ Then open the pull request on GitHub and wait for the checks. A change that
 only touches documents is checked in about a minute.
 
 If **Needs your approval** is red, the change weakens a promise, changes a
-protected test or adds a dependency: its summary lists exactly what. If that
+protected test, adds a dependency or comes from another copy of SAM (a
+fork, whose tests ran its own code): its summary says exactly what. If that
 is what you want, set the label **owner-approved** (pull request → Labels);
-only that check runs again. See [AUTOMATION.md](../../AUTOMATION.md).
+only that check runs again. It counts only when you set it: after a later
+change, take it off and set it again. See [AUTOMATION.md](../../AUTOMATION.md).
 
 ## 6. Merge
 

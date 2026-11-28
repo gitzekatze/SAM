@@ -41,31 +41,40 @@ you, can change it directly. Every change goes like this:
 
 **Why:** every change is tested before it reaches `main`, and nobody can
 change SAM behind your back. The protection rules: a pull request is
-required, and seven checks must pass: the tests on Intel/AMD and on ARM
-processors, the Fedora sandbox tests, the window tests under KDE and under
-GNOME, the dependency check, and "Needs your approval" (AUTOMATION.md);
-the rules apply to you as admin too, and nobody can rewrite or delete `main`.
+required, and these checks must pass: the tests on Ubuntu 24.04 and 26.04,
+each on Intel/AMD and on ARM processors (`test (ubuntu-24.04)`,
+`test (ubuntu-24.04-arm)`, `test (ubuntu-26.04)`, `test (ubuntu-26.04-arm)`),
+the Fedora sandbox tests, the window tests under KDE and under GNOME, the
+dependency check, `every-test-ran`, and "Needs your approval"
+(AUTOMATION.md); the rules apply to you as admin too, and nobody can
+rewrite or delete `main`. The Ubuntu 26.04 checks and `every-test-ran` are
+new: the owner adds them to the required checks in GitHub's settings
+(Settings, Branches, the rule for `main`) once the change that brings them
+is merged.
 
 ## CI: the tests GitHub runs for you
 
-**CI** (continuous integration) runs on every push and pull request, on
+**CI** (continuous integration) runs on every push to `main` and every pull request, on
 GitHub's computers. See it in the **Actions** tab. Its jobs:
 
 | Job | What it checks |
 |---|---|
-| **test** | builds SAM, checks the code format and lints, runs all tests twice (a test that changes its answer is flaky), checks the generated documents and translations, and opens every page of the window |
-| **sandbox-fedora** | the real sandbox tests (breakout attempts, hostile AppImages) on Fedora |
+| **test** | on Ubuntu 24.04 and 26.04, each on Intel/AMD and ARM: builds SAM, checks the code format and lints, runs all tests twice (a test that changes its answer is flaky), checks the generated documents and translations, and opens every page of the window |
+| **sandbox-fedora** | the real sandbox tests (breakout attempts, hostile AppImages, fuzzing) on Fedora |
+| **every-test-ran** | every test that did not run in one job ("not here") passed in another |
 | **window-flows** | clicks through the window like a person, through the accessibility interface, under KDE's KWin |
 | **window-flows-gnome** | the same under GNOME's Mutter |
 | **deny** | dependencies: known security problems, licenses, where they come from |
 | **changes** | decides whether the change touches code; for documents only, the heavy jobs are skipped |
-| **Needs your approval** (workflow *Approval*) | the contract verifier: green unless the change weakens a promise, changes a protected test or adds a dependency; then it waits for your label `owner-approved` |
+| **Needs your approval** (workflow *Approval*) | the contract verifier: green unless the change weakens a promise, changes a protected test, adds a dependency or comes from another copy of SAM (a fork); then it waits for your label `owner-approved` |
 
 **Document-only changes are quick:** when a pull request changes only
 documents or the website, the build, test, window and sandbox steps are
 skipped (text cannot break the code) and the checks finish in about a
 minute; the website, the test library and the function map are still
-checked. Any change to code runs everything.
+checked. Any change to code runs everything, and so does a change to a
+document SAM ships or a test reads (the license list, a document with a
+diagram, the guide).
 
 A red cross means something failed: open the run, then the red job, and read
 the last lines of the red step. Ask Claude with a link to the run.
@@ -101,7 +110,8 @@ weakens a security promise, changes a protected test or adds a dependency
 passes only when you set the label **`owner-approved`** on it. Every pull
 request shows a check **"Needs your approval"**: green when nothing needs
 you; otherwise its summary lists what to look at. To approve: pull request
-→ **Labels** (right sidebar) → **owner-approved**.
+→ **Labels** (right sidebar) → **owner-approved**. The label counts only
+when you set it: after any later change, take it off and set it again.
 
 ## Issues, suggestions and security reports
 

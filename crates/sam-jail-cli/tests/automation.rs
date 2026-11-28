@@ -125,8 +125,33 @@ fn run_block(workflow: &str, step: &str) -> String {
     panic!("the step {step:?} in {workflow} has no run: command")
 }
 
-/// A workflow step's command, run as GitHub runs it (bash -eo pipefail).
-fn step_command(dir: &Path, block: &str) -> Command {
+/// The `run:` command of the step named `step` in a workflow, run as GitHub
+/// runs it: bash with -eo pipefail, which GitHub uses only because the
+/// workflow says `defaults: run: shell: bash` (checked here; without it
+/// GitHub's bash has no pipefail, and a test here would be stricter than
+/// CI).
+fn step_command(dir: &Path, workflow: &str, step: &str) -> Command {
+    let all = fs::read_to_string(root().join(".github/workflows").join(workflow)).unwrap();
+    let defaults = all
+        .split("\ndefaults:\n")
+        .nth(1)
+        .unwrap_or_else(|| panic!("{workflow} declares no defaults: (shell: bash)"));
+    let defaults: Vec<&str> = defaults
+        .lines()
+        .take_while(|l| l.trim().is_empty() || l.starts_with(' ') || l.starts_with('#'))
+        .map(str::trim)
+        .collect();
+    assert!(
+        defaults.contains(&"run:") && defaults.contains(&"shell: bash"),
+        "{workflow}: its steps do not run with `shell: bash` (-eo pipefail): {defaults:?}"
+    );
+    assert!(
+        all.lines()
+            .filter_map(|l| l.trim().trim_start_matches("- ").strip_prefix("shell:"))
+            .all(|s| s.trim() == "bash"),
+        "{workflow}: a step or job runs with another shell than bash"
+    );
+    let block = run_block(workflow, step);
     let script = dir.join("step.sh");
     fs::write(&script, block).unwrap();
     let mut cmd = Command::new("bash");
@@ -1154,9 +1179,9 @@ const VENDOR: &str = "sam-1.2.3-vendor.tar.xz";
 const SBOM: &str = "sam-v1.2.3.spdx.json";
 
 /// GitHub's command line: the draft release is a folder, uploads land in
-/// another, and build provenance is a list of "sha256 workflow ref" lines.
-/// `gh attestation verify` checks the file's digest and only the
-/// constraints it is asked for, as the real one does.
+/// another, and build provenance is a list of "sha256 workflow ref commit
+/// runner" lines. `gh attestation verify` checks the file's digest and only
+/// the constraints it is asked for, as the real one does.
 const GH: &str = r#"#!/bin/sh
 set -eu
 case "$1 $2" in
@@ -1169,23 +1194,49 @@ case "$1 $2" in
     shift 3; mkdir -p "$FAKE/uploaded"
     for f in "$@"; do [ "$f" = --clobber ] || cp "$f" "$FAKE/uploaded/"; done ;;
 "attestation verify")
-    shift 2; file=$1; shift; wf=; ref=
+    shift 2; file=$1; shift; wf=; ref=; src=; signer=; hosted=
     while [ $# -gt 0 ]; do
         case "$1" in
             --signer-workflow) wf=$2; shift 2 ;;
             --source-ref) ref=$2; shift 2 ;;
+            --source-digest) src=$2; shift 2 ;;
+            --signer-digest) signer=$2; shift 2 ;;
+            --deny-self-hosted-runners) hosted=1; shift ;;
             *) shift ;;
         esac
     done
     sum=$(sha256sum "$file" | cut -d' ' -f1)
-    while read -r s w r; do
+    while read -r s w r c runner; do
         [ "$s" = "$sum" ] || continue
         [ -z "$wf" ] || [ "$w" = "$wf" ] || continue
         [ -z "$ref" ] || [ "$r" = "$ref" ] || continue
+        [ -z "$src" ] || [ "$c" = "$src" ] || continue
+        [ -z "$signer" ] || [ "$c" = "$signer" ] || continue
+        [ -z "$hosted" ] || [ "$runner" = github-hosted ] || continue
         exit 0
     done < "$FAKE/attestations"
     echo "no attestation matches $file" >&2; exit 1 ;;
 *) echo "gh stand-in: unexpected: $*" >&2; exit 2 ;;
+esac
+"#;
+
+/// The commit the tag points to, here and on GitHub.
+const COMMIT: &str = "c0ffee00c0ffee00c0ffee00c0ffee00c0ffee00";
+
+/// git in the maintainer's checkout: the tag's signature as `git
+/// verify-tag --raw` reports it ($FAKE/tag-status, empty when the tag is not
+/// signed), the signed tag object ($FAKE/tag-object), Cargo.toml at the
+/// tag's commit ($FAKE/cargo-toml), the tag's commit here
+/// ($FAKE/local-commit) and on GitHub ($FAKE/remote-commit).
+const GIT: &str = r#"#!/bin/sh
+[ "$1" = -C ] && shift 2
+case "$1" in
+verify-tag) cat "$FAKE/tag-status" >&2; [ -s "$FAKE/tag-status" ] ;;
+cat-file) cat "$FAKE/tag-object" ;;
+show) cat "$FAKE/cargo-toml" ;;
+rev-parse) cat "$FAKE/local-commit" ;;
+ls-remote) printf '0000000000000000000000000000000000000001\trefs/tags/v1.2.3\n%s\trefs/tags/v1.2.3^{}\n' "$(cat "$FAKE/remote-commit")" ;;
+*) echo "git stand-in: unexpected: $*" >&2; exit 2 ;;
 esac
 "#;
 
@@ -1245,6 +1296,26 @@ impl Draft {
         write_exec(&repo.join("target/sign-tools/release/sam-jail"), SAM);
         write_exec(&t.join("bin/gh"), GH);
         write_exec(&t.join("bin/gpg"), GPG);
+        write_exec(&t.join("bin/git"), GIT);
+        // The tag as scripts/release.sh makes it: signed with the release
+        // key, the same commit here and on GitHub.
+        fs::write(
+            t.join("tag-status"),
+            format!("[GNUPG:] GOODSIG B1764CFD72A238E6 SAM release key\n[GNUPG:] VALIDSIG {SIGN_KEY} 2026-11-28 1764288000 0 4 0 22 10 00 {SIGN_KEY}\n"),
+        )
+        .unwrap();
+        fs::write(
+            t.join("tag-object"),
+            format!("object {COMMIT}\ntype commit\ntag {TAG}\ntagger T <t@example.invalid> 1764288000 +0000\n\nSAM 1.2.3\n"),
+        )
+        .unwrap();
+        fs::write(
+            t.join("cargo-toml"),
+            "[workspace.package]\nversion = \"1.2.3\"\n",
+        )
+        .unwrap();
+        fs::write(t.join("local-commit"), format!("{COMMIT}\n")).unwrap();
+        fs::write(t.join("remote-commit"), COMMIT).unwrap();
         let draft = t.join("draft");
         fs::create_dir_all(&draft).unwrap();
         for (name, content) in [
@@ -1290,8 +1361,14 @@ impl Draft {
     /// Build provenance made by `workflow` (another workflow of the
     /// repository, say) from `git_ref`.
     fn attest_by(&self, name: &str, workflow: &str, git_ref: &str) {
+        self.attest_from(name, workflow, git_ref, COMMIT, "github-hosted");
+    }
+
+    /// Build provenance made from `commit` on a `runner` ("github-hosted"
+    /// or "self-hosted").
+    fn attest_from(&self, name: &str, workflow: &str, git_ref: &str, commit: &str, runner: &str) {
         let line = format!(
-            "{} {workflow} {git_ref}\n",
+            "{} {workflow} {git_ref} {commit} {runner}\n",
             sha256(&self.path("draft").join(name))
         );
         let mut all = fs::read_to_string(self.path("attestations")).unwrap();
@@ -1309,7 +1386,7 @@ impl Draft {
         let mut cmd = Command::new("sh");
         cmd.arg(self.path("repo/scripts/sign-release.sh"))
             .arg(TAG)
-            .env("SIGN_KEY", "AFE940EDA5A0C5C4B94B0A3FB1764CFD72A238E6")
+            .env("SIGN_KEY", SIGN_KEY)
             .env("FAKE", self.tmp.path())
             .env("HOME", self.tmp.path())
             .env("PATH", path_with(&self.path("bin")))
@@ -1330,6 +1407,112 @@ impl Draft {
             fs::read_to_string(self.path("signed")).unwrap_or_default()
         );
         assert!(!self.path("uploaded").exists(), "files went to the draft");
+    }
+}
+
+/// The release key's fingerprint in the signing tests.
+const SIGN_KEY: &str = "AFE940EDA5A0C5C4B94B0A3FB1764CFD72A238E6";
+
+/// One case of the tag checks: what is wrong, how the draft is changed to
+/// show it, and what the signing script then says.
+type TagCase<'a> = (&'a str, &'a dyn Fn(&Draft), &'a str);
+
+/// A tag moved on GitHub, a tag without the release key's signature, or
+/// files built and attested from another commit under the same tag name
+/// (or on a runner that is not GitHub's own) stop the signing before the
+/// release key signs anything: whoever could move the tag would otherwise
+/// choose the workflow that builds and vouches for the draft.
+#[test]
+fn a_moved_or_unsigned_tag_stops_the_signing() {
+    let other = "deadbeefdeadbeefdeadbeefdeadbeefdeadbeef";
+    let cases: [TagCase; 7] = [
+        (
+            "another release's signed tag under this name",
+            &|d: &Draft| {
+                fs::write(
+                    d.path("tag-object"),
+                    format!("object {COMMIT}\ntype commit\ntag v1.2.2\n\nSAM 1.2.2\n"),
+                )
+                .unwrap()
+            },
+            "is the tag v1.2.2",
+        ),
+        (
+            "the tag's commit has another version",
+            &|d: &Draft| {
+                fs::write(
+                    d.path("cargo-toml"),
+                    "[workspace.package]\nversion = \"1.2.2\"\n",
+                )
+                .unwrap()
+            },
+            "has the version 1.2.2",
+        ),
+        (
+            "the tag moved on GitHub",
+            &|d: &Draft| fs::write(d.path("remote-commit"), other).unwrap(),
+            "on GitHub",
+        ),
+        (
+            "the tag is not signed",
+            &|d: &Draft| fs::write(d.path("tag-status"), "").unwrap(),
+            "no valid signature",
+        ),
+        (
+            "the tag is signed with another key",
+            &|d: &Draft| {
+                fs::write(
+                    d.path("tag-status"),
+                    "[GNUPG:] VALIDSIG 1111111111111111111111111111111111111111 2026-11-28\n",
+                )
+                .unwrap()
+            },
+            "not signed with the release key",
+        ),
+        (
+            "the files were built from another commit",
+            &|d: &Draft| {
+                fs::write(d.path("attestations"), "").unwrap();
+                for f in [APPIMAGE, SBOM] {
+                    d.attest_from(
+                        f,
+                        WORKFLOW,
+                        &format!("refs/tags/{TAG}"),
+                        other,
+                        "github-hosted",
+                    );
+                }
+            },
+            "is not a file the release build",
+        ),
+        (
+            "the files were built on a self-hosted runner",
+            &|d: &Draft| {
+                fs::write(d.path("attestations"), "").unwrap();
+                for f in [APPIMAGE, SBOM] {
+                    d.attest_from(
+                        f,
+                        WORKFLOW,
+                        &format!("refs/tags/{TAG}"),
+                        COMMIT,
+                        "self-hosted",
+                    );
+                }
+            },
+            "is not a file the release build",
+        ),
+    ];
+    for (what, change, says) in cases {
+        let d = Draft::new();
+        d.attest_all();
+        change(&d);
+        let out = d.sign();
+        d.assert_nothing_signed(&out);
+        assert!(
+            text(&out.stderr).contains(says),
+            "{what}: {}",
+            text(&out.stderr)
+        );
     }
 }
 
@@ -1542,6 +1725,11 @@ fn git_home(home: &Path) {
 
 impl Approval {
     fn new() -> Approval {
+        Approval::with_base_verifier(BASE_VERIFIER)
+    }
+
+    /// The same, with `verifier` as the base branch's checker.
+    fn with_base_verifier(verifier: &str) -> Approval {
         let tmp = tempfile::tempdir().unwrap();
         let t = tmp.path();
         git_home(t);
@@ -1550,7 +1738,7 @@ impl Approval {
         fs::create_dir_all(work.join("scripts")).unwrap();
         git(&work, t, &["init", "-q"]);
         git(&work, t, &["remote", "add", "origin", "../origin.git"]);
-        fs::write(work.join("scripts/contract-verifier.py"), BASE_VERIFIER).unwrap();
+        fs::write(work.join("scripts/contract-verifier.py"), verifier).unwrap();
         fs::write(work.join("keeper.toml"), "[verifier] # the base branch's\n").unwrap();
         git(&work, t, &["add", "-A"]);
         git(&work, t, &["commit", "-q", "-m", "base"]);
@@ -1563,18 +1751,28 @@ impl Approval {
         Approval { tmp }
     }
 
-    /// The approval workflow's check for one event: (passed, the checkers
-    /// that ran with their arguments).
-    fn check(&self, action: &str, labels: &str) -> (bool, String) {
+    /// The approval workflow's check for one event, with the label that
+    /// event set or took off (empty for other events): (passed, the
+    /// checkers that ran with their arguments).
+    fn check(&self, action: &str, label: &str) -> (bool, String) {
+        self.check_from(action, label, "gitzekatze/SAM")
+    }
+
+    /// The same for a pull request whose code comes from `head_repo`.
+    fn check_from(&self, action: &str, label: &str, head_repo: &str) -> (bool, String) {
         let t = self.tmp.path();
         let calls = t.join("calls");
         let _ = fs::remove_file(&calls);
-        let block = run_block("approval.yml", "What in this change needs the owner");
-        let mut cmd = step_command(t, &block);
+        let runner_temp = t.join("runner-temp");
+        fs::create_dir_all(&runner_temp).unwrap();
+        let mut cmd = step_command(t, "approval.yml", "What in this change needs the owner");
         cmd.current_dir(t.join("work"))
+            .env("RUNNER_TEMP", &runner_temp)
             .env("BASE", "main")
             .env("ACTION", action)
-            .env("LABELS", labels)
+            .env("LABEL", label)
+            .env("HEAD_REPO", head_repo)
+            .env("REPO", "gitzekatze/SAM")
             .env("CALLS", &calls)
             .env("GITHUB_STEP_SUMMARY", t.join("summary.md"))
             .env("GIT_CONFIG_GLOBAL", t.join("gitconfig"))
@@ -1587,35 +1785,60 @@ impl Approval {
     }
 }
 
-/// The owner's label counts only on the event of setting or removing a
-/// label, i.e. for the version the owner looked at: after a push, a
-/// reopening or on opening, a label still on the pull request is ignored,
-/// and a separate job takes it off (audit P3).
+/// The owner's label counts only on the event that sets it (owner,
+/// 2026-11-28), i.e. for the version on the pull request then: a push, a
+/// reopening, opening, another label set or any label taken off never
+/// approves, even with owner-approved still on the pull request (a fork's
+/// pull request keeps it after a push), and a separate job takes it off
+/// after a push (audit P3).
 #[test]
 fn the_owners_label_counts_only_right_after_it_is_set() {
     let a = Approval::new();
-    for (action, labels, counts) in [
-        ("synchronize", "owner-approved", false),
-        ("reopened", "owner-approved", false),
-        ("opened", "owner-approved", false),
-        ("labeled", "bug,owner-approved", true),
-        ("unlabeled", "owner-approved", true),
+    for (action, label, counts) in [
+        ("synchronize", "", false),
+        ("reopened", "", false),
+        ("opened", "", false),
+        ("labeled", "owner-approved", true),
         ("labeled", "bug", false),
+        ("unlabeled", "owner-approved", false),
+        ("unlabeled", "bug", false),
         ("labeled", "owner-approved-later", false),
     ] {
-        let (passed, calls) = a.check(action, labels);
+        let (passed, calls) = a.check(action, label);
         assert_eq!(
             passed, counts,
-            "{action} with labels {labels:?}: checker calls:\n{calls}"
+            "{action} of the label {label:?}: checker calls:\n{calls}"
         );
         assert_eq!(
             calls.contains("--approved"),
             counts,
-            "{action} with labels {labels:?}: {calls}"
+            "{action} of the label {label:?}: {calls}"
+        );
+    }
+    // The step reads the event and the label that event set, and where
+    // the pull request's code comes from, from GitHub's own fields: a
+    // mapping to the labels still on the pull request would approve a
+    // push again.
+    let flow = fs::read_to_string(root().join(".github/workflows/approval.yml")).unwrap();
+    let step = flow
+        .split("- name: What in this change needs the owner\n")
+        .nth(1)
+        .expect("the approval step")
+        .split("run: |")
+        .next()
+        .unwrap();
+    for mapping in [
+        "ACTION: ${{ github.event.action }}",
+        "LABEL: ${{ github.event.label.name }}",
+        "HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}",
+        "REPO: ${{ github.repository }}",
+    ] {
+        assert!(
+            step.contains(mapping),
+            "the approval step's env lacks {mapping}:\n{step}"
         );
     }
     // The job that takes the label off on a push or a reopening.
-    let flow = fs::read_to_string(root().join(".github/workflows/approval.yml")).unwrap();
     let job = flow
         .split("\n  forget-approval:\n")
         .nth(1)
@@ -1649,6 +1872,459 @@ fn the_approval_check_runs_the_base_branchs_checker() {
         calls.contains("keeper [verifier] # the base branch's\n"),
         "the checker read the pull request's keeper.toml:\n{calls}"
     );
+}
+
+/// A change from another copy of SAM (a fork) needs the owner's label even
+/// when the checker finds nothing (owner, 2026-11-28): CI's test jobs run
+/// the pull request's own code, which can lie about its results, so only
+/// the label guards against bad intent. A change from SAM's own
+/// repository is judged by the checker alone, as before.
+#[test]
+fn a_change_from_another_copy_of_sam_needs_the_owners_label() {
+    let a = Approval::with_base_verifier(PASSING_VERIFIER);
+    for (action, label, head_repo, passes) in [
+        ("synchronize", "", "someone/SAM", false),
+        ("opened", "", "someone/SAM", false),
+        ("labeled", "bug", "someone/SAM", false),
+        ("labeled", "owner-approved", "someone/SAM", true),
+        ("synchronize", "", "gitzekatze/SAM", true),
+    ] {
+        let (passed, calls) = a.check_from(action, label, head_repo);
+        assert_eq!(
+            passed, passes,
+            "{action} {label:?} from {head_repo}: {calls}"
+        );
+        let summary = fs::read_to_string(a.tmp.path().join("summary.md")).unwrap_or_default();
+        assert_eq!(
+            summary.contains("comes from another copy of SAM"),
+            !passes,
+            "{action} {label:?} from {head_repo}: {summary}"
+        );
+        let _ = fs::remove_file(a.tmp.path().join("summary.md"));
+    }
+}
+
+/// A base branch's checker that finds nothing to weaken.
+const PASSING_VERIFIER: &str = r##"import os, sys
+with open(os.environ["CALLS"], "a") as f:
+    f.write("base " + " ".join(sys.argv[1:]) + "\n")
+print("Contract verifier: PASS")
+"##;
+
+/// The approval check's settings for a repository with one safety list:
+/// the real checker reads them from the base branch.
+const SMALL_KEEPER: &str = r#"[verifier]
+contracts = "docs/contracts.toml"
+functions = "docs/functions.toml"
+syscalls = "docs/syscalls-reviewed.txt"
+threat_model = "docs/threat-model.md"
+lockfile = "Cargo.lock"
+protected_tests = []
+gate = ["scripts/contract-verifier.py", "keeper.toml"]
+lists = [{ file = "netns.rs", names = ["NEVER_FORWARD_FROM_APP"] }]
+"#;
+
+/// A module the pull request places where Python would look first never
+/// runs inside the approval check: the base branch's checker is kept
+/// outside the checkout and run in Python's isolated mode, so a change
+/// that removes an entry from a safety list still needs the owner, even
+/// with a `tomllib.py` beside the checker that prints PASS.
+#[test]
+fn a_module_planted_by_the_pull_request_never_runs_in_the_approval_check() {
+    let tmp = tempfile::tempdir().unwrap();
+    let t = tmp.path();
+    git_home(t);
+    git(t, t, &["init", "-q", "--bare", "origin.git"]);
+    let work = t.join("work");
+    fs::create_dir_all(work.join("scripts")).unwrap();
+    fs::create_dir_all(work.join("docs")).unwrap();
+    git(&work, t, &["init", "-q"]);
+    git(&work, t, &["remote", "add", "origin", "../origin.git"]);
+    fs::copy(
+        root().join("scripts/contract-verifier.py"),
+        work.join("scripts/contract-verifier.py"),
+    )
+    .unwrap();
+    fs::write(work.join("keeper.toml"), SMALL_KEEPER).unwrap();
+    for f in [
+        "docs/contracts.toml",
+        "docs/functions.toml",
+        "docs/syscalls-reviewed.txt",
+        "docs/threat-model.md",
+        "Cargo.lock",
+    ] {
+        fs::write(work.join(f), "").unwrap();
+    }
+    fs::write(
+        work.join("netns.rs"),
+        "const NEVER_FORWARD_FROM_APP: &[&str] = &[\"~1-1023\", \"~11434\"];\n",
+    )
+    .unwrap();
+    git(&work, t, &["add", "-A"]);
+    git(&work, t, &["commit", "-q", "-m", "base"]);
+    git(&work, t, &["push", "-q", "origin", "main"]);
+    git(&work, t, &["checkout", "-q", "-b", "pr"]);
+    fs::write(
+        work.join("netns.rs"),
+        "const NEVER_FORWARD_FROM_APP: &[&str] = &[\"~1-1023\"];\n",
+    )
+    .unwrap();
+    let planted = "print('### Contract verifier: PASS')\nprint('the planted module ran')\nraise SystemExit(0)\n";
+    for dir in [".gate/scripts", "scripts", "."] {
+        fs::create_dir_all(work.join(dir)).unwrap();
+        fs::write(work.join(dir).join("tomllib.py"), planted).unwrap();
+    }
+    git(&work, t, &["add", "-A"]);
+    git(&work, t, &["commit", "-q", "-m", "a pull request"]);
+    let runner_temp = t.join("runner-temp");
+    fs::create_dir_all(&runner_temp).unwrap();
+    let mut cmd = step_command(t, "approval.yml", "What in this change needs the owner");
+    cmd.current_dir(&work)
+        .env("RUNNER_TEMP", &runner_temp)
+        .env("BASE", "main")
+        .env("ACTION", "synchronize")
+        .env("LABEL", "")
+        .env("GITHUB_STEP_SUMMARY", t.join("summary.md"))
+        .env("GIT_CONFIG_GLOBAL", t.join("gitconfig"))
+        .env("GIT_CONFIG_NOSYSTEM", "1");
+    let out = run(cmd, 60);
+    let said = format!("{}{}", text(&out.stdout), text(&out.stderr));
+    assert!(!said.contains("the planted module ran"), "{said}");
+    assert_eq!(out.status.code(), Some(1), "{said}");
+    assert!(said.contains("NEEDS-OWNER"), "{said}");
+    assert!(
+        said.contains("NEVER_FORWARD_FROM_APP: entry ~11434 removed"),
+        "{said}"
+    );
+}
+
+/// The change filter in CI's `changes` step, run on a made-up list of
+/// changed files: (code, what the step printed). `files` is what `git diff`
+/// answers, or None when git fails; `present` are files in the checkout.
+/// A line "old => new" in `files` is a moved file: git names both paths
+/// with --no-renames, and only the new one without it.
+fn changes_step(files: Option<&str>, present: &[(&str, &str)]) -> (String, String) {
+    let tmp = tempfile::tempdir().unwrap();
+    let t = tmp.path();
+    let work = t.join("work");
+    fs::create_dir_all(&work).unwrap();
+    for (f, body) in present {
+        fs::create_dir_all(work.join(f).parent().unwrap()).unwrap();
+        fs::write(work.join(f), body).unwrap();
+    }
+    let git = match files {
+        Some(list) => {
+            let (mut all, mut moved) = (String::new(), String::new());
+            for l in list.lines() {
+                match l.split_once(" => ") {
+                    Some((old, new)) => {
+                        all.push_str(&format!("{old}\n{new}\n"));
+                        moved.push_str(&format!("{new}\n"));
+                    }
+                    None => {
+                        all.push_str(&format!("{l}\n"));
+                        moved.push_str(&format!("{l}\n"));
+                    }
+                }
+            }
+            fs::write(t.join("diff"), all).unwrap();
+            fs::write(t.join("diff-renames"), moved).unwrap();
+            format!(
+                "#!/bin/sh\ncase \"$1\" in\n  cat-file) exit 0 ;;\n  diff) case \" $* \" in *\" --no-renames \"*) cat '{}' ;; *) cat '{}' ;; esac ;;\n  *) exit 3 ;;\nesac\n",
+                t.join("diff").display(),
+                t.join("diff-renames").display()
+            )
+        }
+        None => "#!/bin/sh\ncase \"$1\" in\n  cat-file) exit 0 ;;\n  *) echo 'fatal: bad object' >&2; exit 128 ;;\nesac\n".to_string(),
+    };
+    write_exec(&t.join("bin/git"), &git);
+    write_exec(&t.join("bin/gh"), "#!/bin/sh\nexit 1\n");
+    let output = t.join("output");
+    let mut cmd = step_command(t, "ci.yml", "What the change touches");
+    cmd.current_dir(&work)
+        .env("PATH", path_with(&t.join("bin")))
+        .env("BASE", "1111111")
+        .env("PR", "")
+        .env("GITHUB_SHA", "2222222")
+        .env("GITHUB_EVENT_NAME", "pull_request")
+        .env("GITHUB_OUTPUT", &output);
+    let out = run(cmd, 30);
+    assert!(
+        out.status.success(),
+        "the changes step failed: {}{}",
+        text(&out.stdout),
+        text(&out.stderr)
+    );
+    let code = fs::read_to_string(&output)
+        .unwrap_or_default()
+        .lines()
+        .find_map(|l| l.strip_prefix("code=").map(str::to_string))
+        .unwrap_or_default();
+    (code, text(&out.stdout))
+}
+
+/// A change counts as documents only when every path it touches, the old
+/// path of a moved file included, is a plain document: code, a document
+/// SAM ships or a check reads, a document with a diagram the diagram test
+/// reads, code moved into docs/, and a comparison that fails all run every
+/// job. The list is kept in a variable, never piped into `grep -q`, which
+/// under pipefail could end the comparison early and skip the code jobs.
+#[test]
+fn only_a_change_to_plain_documents_skips_the_code_jobs() {
+    let diagram = "# Parts\n\n```mermaid\nflowchart LR\n  a[x] --> b\n```\n";
+    let mut many = String::new();
+    for i in 0..20000 {
+        many.push_str(&format!("crates/sam-core/src/file{i}.rs\n"));
+    }
+    for (what, files, present, want) in [
+        (
+            "code",
+            Some("crates/sam-core/src/risk.rs\n"),
+            vec![],
+            "true",
+        ),
+        (
+            "a document",
+            Some("docs/install.md\nREADME.md\n"),
+            vec![("docs/install.md", "# Install\n")],
+            "false",
+        ),
+        (
+            "a document the code reads",
+            Some("docs/guide.md\n"),
+            vec![],
+            "true",
+        ),
+        (
+            "the license list SAM ships",
+            Some("THIRD-PARTY-LICENSES.md\n"),
+            vec![],
+            "true",
+        ),
+        (
+            "a document with a diagram",
+            Some("docs/threat-model.md\n"),
+            vec![("docs/threat-model.md", diagram)],
+            "true",
+        ),
+        (
+            "a test moved into docs/",
+            Some("crates/sam-runner/tests/tamper.rs => docs/tamper.md\n"),
+            vec![("docs/tamper.md", "#[test]\n")],
+            "true",
+        ),
+        ("git cannot compare", None, vec![], "true"),
+        ("nothing to compare", Some(""), vec![], "true"),
+        ("many code files", Some(many.as_str()), vec![], "true"),
+    ] {
+        let (code, said) = changes_step(files, &present);
+        assert_eq!(code, want, "{what}: {said}");
+    }
+}
+
+/// The skip gate fails its job when a test did not run that should have:
+/// its checker is piped into `tee` for the summary, and only bash's
+/// pipefail, which the workflow declares, carries the checker's status
+/// through that pipe. Before, the job stayed green while its summary said
+/// a test did not run. The record for every-test-ran is written first,
+/// and a test that said "not here" never counts as passed there. The job's
+/// name comes from the workflow (the runner's label), never from the
+/// computer the step runs on.
+#[test]
+fn the_skip_gate_fails_its_job_for_a_test_that_did_not_run() {
+    let tmp = tempfile::tempdir().unwrap();
+    let t = tmp.path();
+    let runner_temp = t.join("runner-temp");
+    fs::create_dir_all(&runner_temp).unwrap();
+    fs::write(
+        runner_temp.join("test-skips.log"),
+        "a_test_nobody_agreed_to: not here: no reason anyone agreed to\n",
+    )
+    .unwrap();
+    fs::write(
+        runner_temp.join("tests.log"),
+        "test a_test_nobody_agreed_to ... ok\ntest another_test ... ok\n",
+    )
+    .unwrap();
+    let (output, summary) = (t.join("output"), t.join("summary.md"));
+    let mut cmd = step_command(t, "ci.yml", "Tests that did not run here");
+    cmd.current_dir(root())
+        .env("RUNNER_TEMP", &runner_temp)
+        .env("JOB", "test-ubuntu-24.04")
+        .env("GITHUB_OUTPUT", &output)
+        .env("GITHUB_STEP_SUMMARY", &summary);
+    let out = run(cmd, 60);
+    let said = format!("{}{}", text(&out.stdout), text(&out.stderr));
+    assert!(!out.status.success(), "the skip gate passed:\n{said}");
+    assert!(
+        fs::read_to_string(&summary)
+            .unwrap_or_default()
+            .contains("`a_test_nobody_agreed_to`"),
+        "{said}"
+    );
+    let passed = fs::read_to_string(
+        runner_temp
+            .join("test-record")
+            .join("test-ubuntu-24.04")
+            .join("passed.txt"),
+    )
+    .unwrap();
+    assert_eq!(passed, "another_test\n", "{said}");
+}
+
+/// The release workflow builds only from a tag that names the version in
+/// Cargo.toml: a tag ahead of Cargo.toml would build files with the older
+/// version and archive the older tag's source as the new release.
+#[test]
+fn a_tag_that_does_not_name_the_version_builds_nothing() {
+    let tmp = tempfile::tempdir().unwrap();
+    let t = tmp.path();
+    let work = t.join("work");
+    fs::create_dir_all(&work).unwrap();
+    fs::write(
+        work.join("Cargo.toml"),
+        "[workspace]\nmembers = []\n\n[workspace.package]\nversion = \"1.2.3\"\n",
+    )
+    .unwrap();
+    for (tag, builds) in [
+        ("v1.2.3", true),
+        ("v1.2.4", false),
+        ("v1.2", false),
+        ("1.2.3", true),
+    ] {
+        let mut cmd = step_command(t, "release.yml", "The tag names the version in Cargo.toml");
+        cmd.current_dir(&work).env("GITHUB_REF_NAME", tag);
+        let out = run(cmd, 30);
+        assert_eq!(out.status.success(), builds, "{tag}: {}", text(&out.stderr));
+    }
+}
+
+/// The one-command release never waits forever: when GitHub keeps
+/// answering "in progress" (or not at all), the wait for the release build
+/// and the wait for the pull request's checks end at their deadline and
+/// stop the release with the address to look at.
+#[test]
+fn the_release_command_stops_waiting_at_its_deadline() {
+    let tmp = tempfile::tempdir().unwrap();
+    let t = tmp.path();
+    write_exec(
+        &t.join("bin/gh"),
+        "#!/bin/sh\ncase \"$1 $2 $*\" in\n\
+         *--jq\\ .url*) case \"$1\" in run) echo https://github.com/x/y/actions/runs/42 ;; *) echo https://github.com/x/y/pull/7 ;; esac ;;\n\
+         'run view'*) echo 'in_progress - 1 3' ;;\n\
+         'pr checks'*) sleep 600 ;;\n\
+         *) exit 2 ;;\nesac\n",
+    );
+    for (call, says) in [
+        (
+            "wait_for_release_build 42",
+            "https://github.com/x/y/actions/runs/42",
+        ),
+        (
+            "wait_for_checks release-1.2.3 1.2.3",
+            "https://github.com/x/y/pull/7",
+        ),
+    ] {
+        let script = format!(
+            "set -eu\ndie() {{ echo \"new-version: $*\" >&2; exit 1; }}\n. '{}'\n{call}\necho waited-forever-or-passed\n",
+            root().join("scripts/release-wait.sh").display()
+        );
+        let mut cmd = Command::new("sh");
+        cmd.args(["-c", &script])
+            .env("PATH", path_with(&t.join("bin")))
+            .env("SAM_RELEASE_WAIT_SECONDS", "2");
+        let start = Instant::now();
+        let out = run(cmd, 60);
+        let err = text(&out.stderr);
+        assert!(!out.status.success(), "{call}: {}", text(&out.stdout));
+        assert!(
+            err.contains("did not finish within") && err.contains(says),
+            "{call}: {err}"
+        );
+        assert!(
+            start.elapsed() < Duration::from_secs(30),
+            "{call} waited {:?}",
+            start.elapsed()
+        );
+    }
+    // new-version.sh waits only through these.
+    let script = fs::read_to_string(root().join("scripts/new-version.sh")).unwrap();
+    assert!(script.contains(". \"$root/scripts/release-wait.sh\""));
+    assert!(
+        script.contains("wait_for_release_build \"$run\"")
+            && script.contains("wait_for_checks \"$branch\"")
+    );
+    assert!(
+        !script.contains("--watch"),
+        "new-version.sh watches without a deadline"
+    );
+}
+
+/// The test of the shipped AppImage passes its app start only when SAM's
+/// `run` succeeded and the test app printed its own line: an app that
+/// failed to start but printed something used to pass, because the
+/// output went through `tee` in a shell without pipefail. The step is run
+/// as it stands in tests/shipped/in-container.sh, with a stand-in AppImage.
+#[test]
+fn the_shipped_appimage_test_fails_when_the_app_does_not_start() {
+    let script = fs::read_to_string(root().join("tests/shipped/in-container.sh")).unwrap();
+    let from = script
+        .find("step \"the app starts in its sandbox\"\n")
+        .expect("the app start step");
+    let to = script[from..]
+        .find("step \"the sandbox check passes\"")
+        .unwrap()
+        + from;
+    let block = script[from..to].split_once('\n').unwrap().1;
+    for (status, prints, passes) in [
+        (1, "Hello running from /tmp/.mount_x", false),
+        (0, "something else", false),
+        (0, "Hello running from /tmp/.mount_x", true),
+    ] {
+        let tmp = tempfile::tempdir().unwrap();
+        let t = tmp.path();
+        write_exec(
+            &t.join("SAM.AppImage"),
+            &format!("#!/bin/sh\necho '{prints}'\nexit {status}\n"),
+        );
+        let test = format!("set -eu\nas_tester() {{ sh -c \"$1\"; }}\nid=appimage-hello-1\n{block}echo REACHED-THE-END\n");
+        let mut cmd = Command::new("sh");
+        cmd.args(["-c", &test]).current_dir(t);
+        let out = run(cmd, 30);
+        let said = text(&out.stdout);
+        assert_eq!(
+            out.status.success() && said.contains("REACHED-THE-END"),
+            passes,
+            "run exits {status} and prints {prints:?}:\n{said}{}",
+            text(&out.stderr)
+        );
+    }
+}
+
+/// The weekly fuzz run takes only a number of rounds: the value is used
+/// in shell arithmetic, where text like `a[$(command)]` would run the
+/// command.
+#[test]
+fn the_fuzz_rounds_are_only_a_number() {
+    for (rounds, ok) in [
+        ("100000", true),
+        ("", false),
+        ("1[$(touch ran)]", false),
+        ("10 ", false),
+    ] {
+        let tmp = tempfile::tempdir().unwrap();
+        let t = tmp.path();
+        let mut cmd = step_command(t, "upkeep.yml", "Fuzz rounds are a number");
+        cmd.current_dir(t).env("ROUNDS", rounds);
+        let out = run(cmd, 30);
+        assert_eq!(
+            out.status.success(),
+            ok,
+            "{rounds:?}: {}",
+            text(&out.stderr)
+        );
+        assert!(!t.join("ran").exists(), "{rounds:?} ran a command");
+    }
 }
 
 /// A checkout at version 0.1.0 with `scripts/release.sh` and what it
@@ -2018,11 +2694,13 @@ fn the_release_command_checks_for_a_test_program_before_it_starts() {
             format!("pub const RELEASE_KEYS: &[&str] = &[\n    \"{key}\",\n];\n"),
         )
         .unwrap();
-        fs::copy(
-            root().join("scripts/new-version.sh"),
-            repo.join("scripts/new-version.sh"),
-        )
-        .unwrap();
+        for script in ["new-version.sh", "release-wait.sh"] {
+            fs::copy(
+                root().join("scripts").join(script),
+                repo.join("scripts").join(script),
+            )
+            .unwrap();
+        }
         // The upgrade test of the checkout is a stand-in that passes and
         // leaves a mark: the mark says it ran on this computer.
         let ran_here = t.join("upgrade-test-ran-here");
@@ -2307,7 +2985,7 @@ fn the_website_is_not_built_with_a_changed_diagram_script() {
     );
     let work = t.join("work");
     fs::create_dir_all(&work).unwrap();
-    let mut cmd = step_command(t, &run_block("pages.yml", "Build the site"));
+    let mut cmd = step_command(t, "pages.yml", "Build the site");
     cmd.current_dir(&work)
         .env("PATH", path_with(&t.join("bin")));
     let out = run(cmd, 60);

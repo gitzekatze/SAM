@@ -16,6 +16,12 @@ on:
 permissions:
   contents: read
 
+# Every step's shell is bash with -eo pipefail (scripts/workflow-check.py):
+# without it a failing command piped into tee would leave its step green.
+defaults:
+  run:
+    shell: bash
+
 jobs:
   appimage:
     strategy:
@@ -43,13 +49,25 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
+      # A tag must name the version in Cargo.toml: otherwise the release
+      # files would carry another version than the tag, and the source
+      # tarball would be made from an older tag of that version.
+      - name: The tag names the version in Cargo.toml
+        if: startsWith(github.ref, 'refs/tags/')
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n 1)
+          if [ -z "$version" ] || [ "${GITHUB_REF_NAME#v}" != "$version" ]; then
+            echo "The tag $GITHUB_REF_NAME does not name the version in Cargo.toml (${version:-none}); nothing is built." >&2
+            exit 1
+          fi
+
       - name: System packages
         run: |
           # Mirror choice and time limits: see the script.
           scripts/ci-packages.sh libgtk-4-dev libadwaita-1-dev pkg-config squashfs-tools xz-utils gettext
 
-      # One fixed Rust for release builds, so the same tag gives the same
-      # files (audit P16). Raise it on purpose (docs/releasing.md); CI
+      # One fixed Rust for release builds, so that the same tag aims for the
+      # same files (audit P16; nothing builds twice to compare). Raise it on purpose (docs/releasing.md); CI
       # itself keeps the newest stable Rust to see new warnings early.
       - name: Rust
         env:
@@ -209,10 +227,17 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
+      # Only the build jobs' files and the SBOM, each by name: another job
+      # of this run cannot add a file to the draft.
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
+          pattern: dist-*
           path: dist
           merge-multiple: true
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: sbom
+          path: dist
 
       - name: Draft release
         env:

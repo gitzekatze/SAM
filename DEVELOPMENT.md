@@ -55,7 +55,7 @@
 
 - **Real AppImages:** 229 of 240 start in their sandbox; 3 of them after repair steps SAM offers, 10 do not start (the report gives the reason for each), and 1 built for another processor is turned away ([report](docs/reports/real-apps-2026-11-20.md)).
 - **Mutation testing:** 1,364 deliberate mistakes in SAM's code; the tests caught 86.6 % of those that could be built ([report](docs/reports/mutants-2026-11-20.md)).
-- **Breakout and hostile-AppImage tests:** run inside a real sandbox on every change, on Ubuntu and Fedora ([threat model](docs/threat-model.md)).
+- **Breakout and hostile-AppImage tests:** run inside a real sandbox on every code change, on Ubuntu 24.04 and 26.04 and on Fedora ([threat model](docs/threat-model.md)).
 
 ## Health of each part
 

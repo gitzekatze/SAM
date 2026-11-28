@@ -7,12 +7,12 @@ checks a person still does by hand.
 
 | Kind | What it does | Run it | When it runs |
 |---|---|---|---|
-| Logic tests | every rule with known inputs and the exact expected result | `make test` | every change on GitHub, twice |
-| Real sandbox tests | start real Bubblewrap sandboxes and check from inside what an app can see, reach and change (`matrix`, `sandbox`, `verify`) | `make test` | every change, on Ubuntu and Fedora |
-| Attack tests | breakout attempts, hostile AppImages and fuzzing (`breakout`, `evil`, `adversarial`, `fuzz`, `fuzz_targets`, `terminal_fuzz`) | `make test` | every change, on Ubuntu and Fedora |
-| Update tests | real updates from a local HTTPS server (`update_server`) | `make test` | every change |
-| Window tests | open every page, and click through the window like a person (`tests/gui/`) | `tests/gui/smoke.sh OUTDIR`, `tests/gui/flow-atspi.sh OUTDIR` | every change |
-| Desktop sandbox tests | the sandbox tests (permission matrix, sandbox check, breakout, hostile AppImages) inside a hidden KWin with PipeWire, where they must find Wayland and sound (`tests/gui/desktop-sandbox.sh`) | `SAM_SESSION=kwin SAM_TEST_AUDIO=1 tests/gui/desktop-sandbox.sh OUTDIR` | every change |
+| Logic tests | every rule with known inputs and the exact expected result | `make test` | every code change on GitHub, twice, on Ubuntu 24.04 and 26.04 (x86-64 and ARM) |
+| Real sandbox tests | start real Bubblewrap sandboxes and check from inside what an app can see, reach and change (`matrix`, `sandbox`, `verify`) | `make test` | every code change, on Ubuntu 24.04 and 26.04 (x86-64 and ARM) and Fedora |
+| Attack tests | breakout attempts, hostile AppImages and fuzzing (`breakout`, `evil`, `adversarial`, `fuzz`, `fuzz_targets`, `terminal_fuzz`) | `make test` | every code change, on Ubuntu 24.04 and 26.04 (x86-64 and ARM) and Fedora |
+| Update tests | real updates from a local HTTPS server (`update_server`) | `make test` | every code change |
+| Window tests | open every page, and click through the window like a person (`tests/gui/`) | `tests/gui/smoke.sh OUTDIR`, `tests/gui/flow-atspi.sh OUTDIR` | every code change |
+| Desktop sandbox tests | the sandbox tests (permission matrix, sandbox check, breakout, hostile AppImages) inside a hidden KWin with PipeWire, where they must find Wayland and sound (`tests/gui/desktop-sandbox.sh`) | `SAM_SESSION=kwin SAM_TEST_AUDIO=1 tests/gui/desktop-sandbox.sh OUTDIR` | every code change |
 | Upgrade test | data from the previous version still works (`tests/upgrade/run.sh`) | `tests/upgrade/run.sh vX.Y.Z WORKDIR` | before every release |
 | Real AppImages | 120 real AppImages through SAM's whole flow (`tests/real-apps/`) | see below | before every release |
 | Mutation testing | deliberate mistakes in the code that the tests must notice | `make mutants-diff`; `scripts/mutants.sh FILE…` for whole parts (never plain `cargo mutants`: its settings miss the sandbox tests); each test program in its own memory compartment where systemd allows it (`tests/mutants/memory-compartments.sh` checks that) | per change for security code; whole parts before every release |
@@ -21,6 +21,12 @@ checks a person still does by hand.
 | Early warning | the contracts and sandbox tests on tomorrow's distributions (`tests/canary/`) | Actions → Early warning | every night |
 | Weekly upkeep | mutation testing of last week's code, and a long fuzz run with a random seed drawn at the start and named in the report (`.github/workflows/upkeep.yml`) | Actions → Weekly upkeep | every week, in the issue **Weekly summary** |
 | Manual checks | what needs a real desktop or a person (this page, below) | by hand | before a release |
+
+"Every code change" means every push to `main` and every pull request that
+is not a draft and changes more than documents: a draft runs only the quick
+checks until it is marked ready, and a change to documents alone skips the
+code jobs (a document the code reads counts as code). A push to a branch
+without a pull request runs nothing.
 
 The complete list of automated tests, each with the promise it keeps, is the
 [test library](test-library.md). Which of SAM's functions each test proves is
@@ -39,9 +45,24 @@ machine at all (another processor; a component SAM itself would not use,
 such as Ubuntu 24.04's pasta without `--splice-only`) passes there without
 checking anything. CI writes each one into the job's summary ("Tests that
 did not run here") and fails when one is not on the agreed list for that
-job, `tests/expected-not-here.toml`, which needs the owner to change. The
-Fedora job runs what Ubuntu cannot ("This computer only", PipeWire refusing
-to load modules), so every listed test is proven in another job.
+job and reason, `tests/expected-not-here.toml`, which needs the owner to
+change: a listed test that gives another reason fails too. Ubuntu 26.04 and
+Fedora run what Ubuntu 24.04 cannot ("This computer only", overlays,
+PipeWire refusing to load modules, glycin). Every job keeps a record of the
+tests that did not run there and of those that passed, and CI's final job,
+`every-test-ran`, fails when a test did not run in one job and passed in
+none, or when a job's record is missing. A test no CI machine can run is
+named with its reason in the same file's list `[no-ci-machine]` (the owner
+decides); it is empty today. Each job creates its skip log empty before
+its tests, so a log missing afterwards fails the job and leaves its record
+incomplete. The records come from jobs that run the pull request's own
+code: they catch mistakes, not a pull request that lies about its results,
+which the approval check and, for a pull request from a fork, the owner's
+label guard against ([AUTOMATION.md](../AUTOMATION.md)).
+The check goes by test name: a test that runs
+in one job but leaves out a part elsewhere (the permission matrix's check
+of Wayland security contexts, which the desktop job's KWin 5.27 cannot
+offer) counts as run.
 
 **Not proven on CI machines:** granting real devices (the graphics card,
 a webcam, game controllers, input devices, raw sound devices). The runners have none,
@@ -429,7 +450,7 @@ stops the test with its name and playbook, so a failure says whether the
 outside world or SAM changed ([contracts](contracts.md)). A broken contract
 SAM falls back from is only noted, and the test checks the fallback.
 
-CI runs all click-through tests on every push, under KDE's KWin (job *window-flows*) and under GNOME's Mutter (job *window-flows-gnome*); `SAM_SESSION=mutter` runs them under Mutter locally.
+CI runs all click-through tests on every code change, under KDE's KWin (job *window-flows*) and under GNOME's Mutter (job *window-flows-gnome*); `SAM_SESSION=mutter` runs them under Mutter locally.
 
 `tests/gui/a11y-atspi.sh OUTDIR` opens every page of the window in the
 invisible session and reads it through the accessibility interface: every

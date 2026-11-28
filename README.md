@@ -88,7 +88,8 @@ repository.
   [Functions and their proofs](docs/functions.md) shows which tests prove
   which function. A fixed bug gets a test that fails without the fix.
 - **Every security promise is attacked by a test, most from inside a real sandbox.**
-  Breakout tests run on every change, on Ubuntu and on Fedora. The
+  Breakout tests run on every code change, on Ubuntu 24.04 and 26.04 and on
+  Fedora. The
   [threat model](docs/threat-model.md) lists each threat with what stops it,
   the test that proves it, and just as clearly what SAM does *not* protect
   against.
@@ -101,7 +102,8 @@ repository.
   damaged AppImages, programs and menu files go through them without a crash
   ([report](docs/reports/fuzz-2026-11-20.md)).
 - **Every release is tested and signed.** The finished AppImage is tested on
-  fresh Ubuntu, Debian, Fedora, Arch and openSUSE systems and signed with
+  fresh systems (the x86-64 AppImage on Ubuntu, Debian, Fedora, Arch and
+  openSUSE, the ARM AppImage on Ubuntu, Debian and Fedora) and signed with
   SAM's release key ([sam-release-key.asc](sam-release-key.asc)), the only key
   SAM accepts for updates of itself.
 

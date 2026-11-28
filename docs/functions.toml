@@ -1311,12 +1311,17 @@ tests = ["times_are_shown_without_a_date_library", "the_permission_model_depends
 id = 42
 area = "I"
 internal = true
-promise = "SAM is checked and released as it says: the release key signs only files the release build of that very tag made, source files that match the package recipe and checksum lists the signing script writes itself; a failed release build leaves no tag; the owner's approval counts only for the version the owner saw and is judged by the base branch's checker; the CI scripts fail when the tests could not run; the programs SAM ships contain none of its test and release tools, and every path that builds or uses a program SAM ships or signs (the AppImage build, which the release workflow runs through make appimage, the release and signing scripts and the package recipes' build steps, which builders cannot skip like their test steps, but not the Makefile's cli target, which a developer runs for local use) refuses a built program that follows SAM's developer variables, checked with an empty environment and every folder in a temporary folder; and every workflow keeps pinned actions, least rights and checked downloads."
+promise = "SAM is checked and released as it says: the release key signs only files the release build of that very tag made, source files that match the package recipe and checksum lists the signing script writes itself; a failed release build leaves no tag; the owner's approval counts only for the version on the pull request when the label is set and is judged by the base branch's checker; the CI scripts fail when the tests could not run; the programs SAM ships contain none of its test and release tools, and every path that builds or uses a program SAM ships or signs (the AppImage build, which the release workflow runs through make appimage, the release and signing scripts and the package recipes' build steps, which builders cannot skip like their test steps, but not the Makefile's cli target, which a developer runs for local use) refuses a built program that follows SAM's developer variables, checked with an empty environment and every folder in a temporary folder; and every workflow keeps pinned actions, least rights and a fixed checksum for every file it fetches with curl or wget."
 code = ["scripts/sign-release.sh", "scripts/release.sh", "scripts/workflow-check.py", ".github/workflows/approval.yml", ".github/workflows/release.yml", ".github/workflows/pages.yml", "tests/gui/desktop-sandbox.sh", "Cargo.toml", "sam-test-guard/src/lib.rs", "scripts/make-appimage.sh", "tests/shipped/in-container.sh", "packaging/arch/PKGBUILD", "packaging/fedora/sam-jail.spec", "scripts/check-release-build.sh", "Makefile"]
 tests = [
   "the_release_key_signs_no_appimage_the_release_build_did_not_make",
   "an_appimage_built_for_an_older_release_is_not_signed",
   "a_file_added_to_a_draft_release_stops_the_signing",
+  "a_moved_or_unsigned_tag_stops_the_signing",
+  "a_tag_that_does_not_name_the_version_builds_nothing",
+  "the_release_command_stops_waiting_at_its_deadline",
+  "the_shipped_appimage_test_fails_when_the_app_does_not_start",
+  "the_fuzz_rounds_are_only_a_number",
   "only_the_signing_tool_signs_a_release",
   "a_signing_tool_that_follows_developer_variables_signs_nothing",
   "source_files_that_differ_from_the_package_recipe_are_not_signed",
@@ -1336,6 +1341,10 @@ tests = [
   "package_test_steps_build_at_optimisation_level_zero",
   "the_owners_label_counts_only_right_after_it_is_set",
   "the_approval_check_runs_the_base_branchs_checker",
+  "a_module_planted_by_the_pull_request_never_runs_in_the_approval_check",
+  "a_change_from_another_copy_of_sam_needs_the_owners_label",
+  "only_a_change_to_plain_documents_skips_the_code_jobs",
+  "the_skip_gate_fails_its_job_for_a_test_that_did_not_run",
   "a_desktop_test_run_that_does_not_build_fails",
   "the_website_is_not_built_with_a_changed_diagram_script",
   "the_test_and_release_commands_are_left_out_of_release_builds",
