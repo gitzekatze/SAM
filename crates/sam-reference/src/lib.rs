@@ -513,6 +513,8 @@ struct Open {
 /// The settings read once against the computer.
 struct Reading {
     home_real: PathBuf,
+    /// The whole home is granted (`filesystem.home`).
+    whole_home: bool,
     grants: Vec<Grant>,
     maybe: Vec<Maybe>,
     refused: Vec<(PathBuf, Refusal)>,
@@ -873,6 +875,7 @@ impl Reading {
         let look = DESKTOP_LOOK.iter().map(|l| real(&w.home.join(l))).collect();
         Reading {
             home_real,
+            whole_home: s.home,
             grants,
             maybe,
             refused,
@@ -985,12 +988,24 @@ impl Reading {
 
     /// Applies the protections after every grant: "no grant undoes these
     /// protections".
-    fn finish(&self, place: &Path, floor: Level, ceil: Level, mut rules: Vec<Rule>) -> Bounds {
+    fn finish(&self, place: &Path, mut floor: Level, ceil: Level, mut rules: Vec<Rule>) -> Bounds {
         let xr = real(place);
         let xn = named(place);
+        // Without the whole home, the docs promise read-only behind a link
+        // to the home named like SAM's folder only for extra folders ("an
+        // extra folder you allow the app to write inside the home is shown
+        // read-only"), and say nothing about user folders there.
+        let user_folder_open = !self.whole_home && rules.contains(&Rule::F3UserFolderOwnLevel);
         let mut cap = Level::ReadWrite;
         for c in &self.caps {
             if under(&xr, &c.real) || under(&xn, &c.named) {
+                if user_folder_open && c.rule == Rule::C2SamsNameAtHomeReadOnly {
+                    floor = floor.min(c.level);
+                    rules.push(Rule::NotJudged(
+                        "C2: without the whole home, the docs promise read-only behind a link to the home named like SAM's folder for extra folders only, not for user folders",
+                    ));
+                    continue;
+                }
                 cap = cap.min(c.level);
                 rules.push(c.rule.clone());
             }

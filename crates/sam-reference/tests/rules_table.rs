@@ -1382,6 +1382,20 @@ fn the_model_keeps_the_home_read_only_behind_a_link_named_like_sams_folder() {
             ..settings()
         };
         t.row(name, &s, &w, &c.at("work"), FIRM_RO, rule);
+        // The docs promise this for extra folders only: a user folder
+        // granted read and write there, without the whole home, is left
+        // open, never a firm read-only.
+        let s = FilesystemPerms {
+            documents: Access::Rw,
+            ..settings()
+        };
+        let b = sight(&s, &w, &c.at("Documents"));
+        if b.is_firm() || b.judged() || !b.allows(Ro) || !b.allows(Rw) {
+            t.0.push(format!(
+                "{name}: C2 gives no firm answer for a user folder behind a link to the home named like SAM's folder without the whole home ({}); the model says {b:?}",
+                Rule::C2SamsNameAtHomeReadOnly.section()
+            ));
+        }
     }
     t.check();
 }
