@@ -29,6 +29,9 @@ pub struct World {
     pub switch_folders: Vec<PathBuf>,
     /// SAM's own programs (rule C4), as the caller finds them.
     pub programs: Vec<PathBuf>,
+    /// The runtime folder (`XDG_RUNTIME_DIR`), where programs outside the
+    /// sandbox listen; `None` when the caller does not give it.
+    pub runtime_dir: Option<PathBuf>,
 }
 
 impl World {
@@ -58,6 +61,7 @@ impl World {
             user_dirs,
             switch_folders: Vec::new(),
             programs: Vec::new(),
+            runtime_dir: None,
         }
     }
 
@@ -78,6 +82,12 @@ impl World {
     /// The same computer with SAM's own programs at `programs` (rule C4).
     pub fn with_programs(mut self, programs: Vec<PathBuf>) -> World {
         self.programs = programs;
+        self
+    }
+
+    /// The same computer with its runtime folder at `dir`.
+    pub fn with_runtime_dir(mut self, dir: PathBuf) -> World {
+        self.runtime_dir = Some(dir);
         self
     }
 

@@ -1092,6 +1092,25 @@ fn the_model_follows_each_documented_rule() {
         Rule::F4ExtraLeftOut,
     );
 
+    // F4: the runtime folder (`XDG_RUNTIME_DIR`) is such a place, wherever
+    // it is.
+    let c = Computer::new();
+    fs::create_dir_all(c.root.join("run/bus")).unwrap();
+    c.link("bus", &c.root.join("run/bus"));
+    let w = c.world().with_runtime_dir(c.root.join("run"));
+    let s = FilesystemPerms {
+        custom_read: vec!["~/bus".into()],
+        ..settings()
+    };
+    t.keeps_out(
+        "F4 an extra folder that is a link into the runtime folder",
+        &s,
+        &w,
+        &c.root.join("run/bus"),
+        Rw,
+        Rule::F4ExtraLeftOut,
+    );
+
     // C1: "Where one of them names the home itself, the stores sit at the
     // top of the home (`~/git/credentials`, `~/gh`, `~/keyrings`) and are
     // hidden there in the same way", and `~/user-dirs.dirs` is locked there.

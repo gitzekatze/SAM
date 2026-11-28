@@ -366,23 +366,59 @@ fn is_system(p: &Path, home_real: &Path) -> bool {
 
 /// A place where programs outside the sandbox listen, or a folder holding
 /// one, or the whole computer; never a place in the home.
-fn is_listening(p: &Path, home_real: &Path) -> bool {
+fn is_listening(p: &Path, home_real: &Path, runtime: Option<&Path>) -> bool {
     if under(p, home_real) {
         return false;
     }
-    LISTENING.iter().any(|f| {
-        let f = real(Path::new(f));
-        (under(p, &f) && !NOT_SYSTEM.iter().any(|m| under(p, Path::new(m)))) || under(&f, p)
-    })
+    LISTENING
+        .iter()
+        .map(|f| real(Path::new(f)))
+        .chain(runtime.map(real))
+        .any(|f| {
+            (under(p, &f) && !NOT_SYSTEM.iter().any(|m| under(p, Path::new(m)))) || under(&f, p)
+        })
 }
 
-/// A link held here sends the way through a place any program may change:
-/// `/tmp`, `/var/tmp`, the runtime folders, `/proc` or `/dev`.
-fn in_listening_area(holder: &Path, home_real: &Path) -> bool {
-    !under(holder, home_real)
-        && ["/tmp", "/var/tmp", "/run/user", "/proc", "/dev"]
-            .iter()
-            .any(|f| under(holder, &real(Path::new(f))))
+/// Whether a link held in `holder` sends the way through a place any
+/// program may change: `/tmp`, `/var/tmp`, the runtime folder, `/proc` or
+/// `/dev`. "Links in the rest of `/run` are the system's own and are
+/// followed", so without the runtime folder a link held in `/run` cannot be
+/// judged: `None`.
+fn in_listening_area(holder: &Path, home_real: &Path, runtime: Option<&Path>) -> Option<bool> {
+    if under(holder, home_real) {
+        return Some(false);
+    }
+    let fixed = ["/tmp", "/var/tmp", "/proc", "/dev"]
+        .iter()
+        .any(|f| under(holder, &real(Path::new(f))));
+    match runtime {
+        _ if fixed => Some(true),
+        Some(r) => Some(under(holder, &real(r))),
+        None if under(holder, &real(Path::new("/run")))
+            && !NOT_SYSTEM.iter().any(|m| under(holder, Path::new(m))) =>
+        {
+            None
+        }
+        None => Some(false),
+    }
+}
+
+/// How the links on a way fare against the rule for places where programs
+/// outside the sandbox listen: `Some(true)` when one is refused, `None`
+/// when one cannot be judged.
+fn way_to_listening(links: &[Link], home_real: &Path, runtime: Option<&Path>) -> Option<bool> {
+    let mut known = true;
+    for l in links {
+        if is_listening(&l.to, home_real, runtime) {
+            return Some(true);
+        }
+        match in_listening_area(&l.holder, home_real, runtime) {
+            Some(true) => return Some(true),
+            None => known = false,
+            Some(false) => {}
+        }
+    }
+    known.then_some(false)
 }
 
 /// A user folder set directly to `/tmp` or into a socket folder there that
@@ -489,6 +525,7 @@ struct Reading {
 impl Reading {
     fn new(s: &FilesystemPerms, w: &World) -> Reading {
         let (home_real, home_links) = lead::walk(&w.home);
+        let runtime = w.runtime_dir.as_deref();
         let mut grants = Vec::new();
         let mut maybe = Vec::new();
         let mut refused = Vec::new();
@@ -683,9 +720,7 @@ impl Reading {
             } else if sams_reals.iter().any(|k| under(&ur, k)) {
                 Some(Refusal::InsideSamsFolders)
             } else if is_tmp_socket_folder(&ur)
-                || links.iter().any(|l| {
-                    is_listening(&l.to, &home_real) || in_listening_area(&l.holder, &home_real)
-                })
+                || way_to_listening(&links, &home_real, runtime) == Some(true)
             {
                 Some(Refusal::ListeningPlace)
             } else if links
@@ -710,7 +745,9 @@ impl Reading {
                 refused.push((ur, why));
                 continue;
             }
-            let open_why = if MAYBE_SYSTEM_FOLDERS
+            let open_why = if way_to_listening(&links, &home_real, runtime).is_none() {
+                Some("F3: a link on the way lies in /run, and the model was not given the runtime folder")
+            } else if MAYBE_SYSTEM_FOLDERS
                 .iter()
                 .any(|f| under(&ur, Path::new(f)))
             {
@@ -770,10 +807,15 @@ impl Reading {
                 continue;
             };
             let (gr, links) = lead::walk(&p);
-            if links.iter().any(|l| {
-                is_listening(&l.to, &home_real) || in_listening_area(&l.holder, &home_real)
-            }) {
+            let listening = way_to_listening(&links, &home_real, runtime);
+            if listening == Some(true) {
                 left_out.push(gr);
+            } else if listening.is_none() {
+                maybe.push(Maybe {
+                    real: gr,
+                    level,
+                    why: "F4: a link on the way lies in /run, and the model was not given the runtime folder",
+                });
             } else if links
                 .iter()
                 .any(|l| changeable_all.iter().any(|c| under(&l.holder, c)))
