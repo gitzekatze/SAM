@@ -954,8 +954,9 @@ mod tests {
     }
 
     /// A listed child is ended only when the handle taken on its number
-    /// names exactly that number (fdinfo's `Pid:` line, -1 for a process
-    /// outside /proc's namespace) and its parent is the sandbox command.
+    /// names exactly that number (fdinfo's `Pid:` line, which shows 0 for
+    /// a process outside /proc's namespace and -1 for one that has ended)
+    /// and its parent is the sandbox command.
     /// Checked on stand-in texts and on a real handle.
     #[test]
     fn a_child_is_ended_only_when_its_handle_names_the_listed_process() {

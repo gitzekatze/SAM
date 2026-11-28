@@ -38,7 +38,7 @@ where to look.
 | [kernel-landlock](#kernel-landlock) | Linux kernel | Warns | fully |
 | [kernel-seccomp](#kernel-seccomp) | Linux kernel | Refuses | fully |
 | [kernel-procfs](#kernel-procfs) | Linux kernel | Warns | partly |
-| [kernel-proc-handles](#kernel-proc-handles) | Linux kernel | Loses a feature | fully |
+| [kernel-proc-handles](#kernel-proc-handles) | Linux kernel | Loses a feature | partly |
 | [fs-layout](#fs-layout) | The distribution's file system layout | Loses a feature | partly |
 | [system-data](#system-data) | The distribution's file system layout | Loses a feature | partly |
 | [etc-identity-and-names](#etc-identity-and-names) | The distribution's file system layout | Loses a feature | partly |
@@ -61,7 +61,7 @@ where to look.
 | [printing-ssh-drives](#printing-ssh-drives) | freedesktop.org conventions (XDG folders, menus) | Loses a feature | partly |
 | [xdg-folders](#xdg-folders) | freedesktop.org conventions (XDG folders, menus) | Loses a feature | partly |
 
-18 of 42 contracts are tested fully; for the others the entry says what is not tested, mostly because CI machines have no sound, GPU, Wayland session or desktop services. The quick checks and the early-warning runs cover part of that.
+17 of 42 contracts are tested fully; for the others the entry says what is not tested, mostly because CI machines have no sound, GPU, Wayland session or desktop services. The quick checks and the early-warning runs cover part of that.
 
 ## bwrap-core
 
@@ -312,13 +312,13 @@ The baseline syscall filter loads, and the syscalls it blocks have the numbers l
 
 ## kernel-proc-handles
 
-/proc/self names this process in the process namespace /proc shows, the fdinfo of a pidfd names its process on a Pid line, and /proc/PID/task/PID/children lists a process's children; SAM's keeper ends the sandbox command's children only when all three agree.
+/proc/self names this process in the process namespace /proc shows, the fdinfo of a pidfd names its process on a Pid line in the process namespace /proc shows, and /proc/PID/task/PID/children lists a process's children; SAM's keeper ends the sandbox command's children only when all three agree.
 
 - **Component:** Linux kernel ([releases](https://kernelnewbies.org/LinuxVersions))
 - **When it breaks:** one feature is unavailable; the sandbox is unaffected.
 - **SAM functions that rely on it:** [21](functions.md#21)
 - **Quick check:** none (only the tests below)
-- **Tests:** `the_keeper_trusts_proc_only_in_its_own_process_namespace`, `a_child_is_ended_only_when_its_handle_names_the_listed_process`, `the_sandbox_commands_children_end_with_a_killed_launcher` (fully)
+- **Tests:** `the_keeper_trusts_proc_only_in_its_own_process_namespace`, `a_child_is_ended_only_when_its_handle_names_the_listed_process`, `the_sandbox_commands_children_end_with_a_killed_launcher` (partly: the tests check the decisions on stand-in texts and real handles in one process namespace; a /proc of another namespace is not set up in a test)
 - **Covers:** `path:/proc/self`, `path:/proc/self/fdinfo/`
 - **If it breaks:** The keeper then ends only the sandbox command itself, as before; where a security module stops the signal from the dying command to the sandbox under it (seen on Fedora 45), that sandbox outlives a killed launcher.
 
