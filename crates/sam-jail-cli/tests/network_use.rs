@@ -3152,7 +3152,8 @@ fn traced_run_possible() -> bool {
 /// commands could not start an unpacker, curl's sandbox or an app there.
 /// Probed once per test process: a Bubblewrap inside the outer one runs
 /// `true`. When it is refused with a refused permission ("Operation not
-/// permitted" or "Permission denied" in Bubblewrap's error) and the
+/// permitted", "Permission denied" or "No permissions to create a new
+/// namespace" in Bubblewrap's error) and the
 /// processes inside the outer Bubblewrap run under that profile, the
 /// reason; refused in any other way, the test fails here, naming what it
 /// saw. Each probe ends within two minutes, as a traced command does.
@@ -3194,8 +3195,13 @@ fn nested_sandbox_refused() -> Option<&'static str> {
         ]);
         let label = String::from_utf8_lossy(&label.stdout).trim().to_string();
         let error = String::from_utf8_lossy(&nested.stderr);
+        // Ubuntu 26.04's Bubblewrap says "No permissions to create a new
+        // namespace" (seen in CI) where older ones print the system's own
+        // words for the refused call.
         let refused_permission = error.contains("bwrap: ")
-            && (error.contains("Operation not permitted") || error.contains("Permission denied"));
+            && (error.contains("Operation not permitted")
+                || error.contains("Permission denied")
+                || error.contains("No permissions to create a new namespace"));
         if refused_permission && label.contains("unpriv_bwrap") {
             Ok(true)
         } else {
