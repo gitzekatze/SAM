@@ -935,3 +935,146 @@ fn self_update_ignores_an_appimage_that_is_not_sams() {
         );
     }
 }
+
+/// `cleanup --list` lists the unpacked copies no app uses, as `cleanup`
+/// would remove them, and removes nothing; `cleanup` then removes exactly
+/// those. The app's own copy and a temporary folder younger than an hour
+/// (another SAM may still be unpacking into it) are neither listed nor
+/// removed.
+#[test]
+fn cleanup_lists_what_it_would_remove_and_then_removes_it() {
+    let e = Env::new();
+    let id = e.add(&e.fixture("apps", "Kept", "Utility;"), true);
+    let root = e.root().join("data/extracted");
+    assert!(root.join(&id).is_dir(), "the app's copy is where expected");
+    let orphan = root.join("appimage-gone-1a2b");
+    let old_tmp = root.join(".unpack-old");
+    let new_tmp = root.join(".unpack-new");
+    for d in [&orphan, &old_tmp, &new_tmp] {
+        fs::create_dir_all(d.join("usr")).unwrap();
+    }
+    let two_hours_ago = std::time::SystemTime::now() - std::time::Duration::from_secs(2 * 3600);
+    fs::File::open(&old_tmp)
+        .unwrap()
+        .set_modified(two_hours_ago)
+        .unwrap();
+    // The folders' names: each must lie in the unpack folder.
+    let paths = |v: &Value| -> Vec<String> {
+        let mut p: Vec<String> = v
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|p| {
+                let p = Path::new(p.as_str().unwrap());
+                assert!(p.parent().unwrap().ends_with("data/extracted"), "{p:?}");
+                p.file_name().unwrap().to_string_lossy().into_owned()
+            })
+            .collect();
+        p.sort();
+        p
+    };
+    let expected = [".unpack-old", "appimage-gone-1a2b"];
+
+    assert_eq!(paths(&e.json(&["cleanup", "--list"], None)), expected);
+    let text = e.text(&["cleanup", "--list"]);
+    assert!(
+        text.contains("Would remove 2 unused unpacked copies"),
+        "{text}"
+    );
+    assert!(text.contains("appimage-gone-1a2b"), "{text}");
+    for d in [&orphan, &old_tmp, &new_tmp] {
+        assert!(d.is_dir(), "a listing removes nothing: {}", d.display());
+    }
+
+    assert_eq!(paths(&e.json(&["cleanup"], None)), expected);
+    assert!(!orphan.exists() && !old_tmp.exists());
+    assert!(new_tmp.is_dir() && root.join(&id).is_dir());
+    assert!(e
+        .json(&["cleanup", "--list"], None)
+        .as_array()
+        .unwrap()
+        .is_empty());
+}
+
+/// `compat APP on` without --yes is refused with `compat-needs-yes` and
+/// leaves compatibility mode off: its whole session bus is a way out of
+/// the sandbox. The refusal is made on the command line, so this test
+/// fails when that check is left out.
+#[test]
+fn compat_on_without_yes_is_refused_and_changes_nothing() {
+    let e = Env::new();
+    let id = e.add(&e.fixture("apps", "Kept", "Utility;"), true);
+    let before = e.json(&["get", &id], None);
+    let o = e.run(&["--json", "compat", &id, "on"], None);
+    assert!(!o.status.success(), "refused without --yes");
+    let v: Value = serde_json::from_slice(&o.stdout).unwrap();
+    assert_eq!(v["code"], "compat-needs-yes", "{v}");
+    let info = e.json(&["info", &id], None);
+    assert_eq!(
+        info["entry"]["profile"]["compatibility_mode"], false,
+        "{info}"
+    );
+    assert_eq!(e.json(&["get", &id], None), before, "nothing changed");
+}
+
+/// `profile set APP` with a whole set that adds the whole home folder
+/// (rated Dangerous) without --yes is refused with `change-needs-yes`, and
+/// the settings stay as they were; with --yes the set is stored.
+#[test]
+fn profile_set_adding_a_risk_needs_yes() {
+    let e = Env::new();
+    let id = e.add(&e.fixture("apps", "Kept", "Utility;"), true);
+    let before = e.json(&["get", &id], None);
+    let mut asked = before.clone();
+    asked["filesystem"]["home"] = true.into();
+    asked["filesystem"]["home_access"] = "rw".into();
+    let o = e.run(&["--json", "profile", "set", &id], Some(&asked.to_string()));
+    assert!(!o.status.success(), "refused without --yes");
+    let v: Value = serde_json::from_slice(&o.stdout).unwrap();
+    assert_eq!(v["code"], "change-needs-yes", "{v}");
+    assert_eq!(e.json(&["get", &id], None), before, "nothing changed");
+    e.json(&["profile", "set", &id, "--yes"], Some(&asked.to_string()));
+    assert_eq!(e.json(&["get", &id, "filesystem.home"], None), true);
+}
+
+/// `preset apply NAME APP --yes --expect FINGERPRINT` applies only the
+/// preset as it was checked: one changed since (here it also gives the
+/// whole network) is refused even with --yes, and nothing is applied.
+/// The window relies on this when it applies a preset after its question.
+#[test]
+fn a_preset_changed_since_its_fingerprint_is_not_applied() {
+    let e = Env::new();
+    let id = e.add(&e.fixture("apps", "Kept", "Utility;"), true);
+    let mut p = e.json(&["preset", "template"], None);
+    p["name"] = "With camera".into();
+    p["permissions"]["devices"]["webcam"] = true.into();
+    e.json(&["preset", "put"], Some(&p.to_string()));
+    // Not applied without --yes (the webcam is rated Think twice), but
+    // checked: the reply names the preset as checked.
+    let o = e.run(&["--json", "preset", "apply", "With camera", &id], None);
+    let v: Value = serde_json::from_slice(&o.stdout).unwrap();
+    assert_eq!(v["data"]["applied"], false, "{v}");
+    let fingerprint = v["data"]["fingerprint"].as_str().unwrap().to_string();
+    assert!(!fingerprint.is_empty());
+    p["permissions"]["network"]["mode"] = "full".into();
+    e.json(&["preset", "put"], Some(&p.to_string()));
+    let before = e.json(&["get", &id], None);
+    let o = e.run(
+        &[
+            "--json",
+            "preset",
+            "apply",
+            "With camera",
+            &id,
+            "--yes",
+            "--expect",
+            &fingerprint,
+        ],
+        None,
+    );
+    assert!(!o.status.success(), "a changed preset is refused");
+    let v: Value = serde_json::from_slice(&o.stdout).unwrap();
+    assert_eq!(v["ok"], false, "{v}");
+    assert_eq!(e.json(&["get", &id], None), before, "nothing applied");
+    assert_eq!(e.json(&["get", &id, "network.mode"], None), "none");
+}

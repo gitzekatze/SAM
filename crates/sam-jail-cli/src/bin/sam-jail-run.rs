@@ -139,6 +139,24 @@ fi"#;
     cmd
 }
 
+/// Whether a refused start asks at the terminal "Start it anyway, this
+/// one time?": only for a refusal because a protection the app asks for is
+/// missing (`code`), of a terminal app (`terminal`), started at a terminal
+/// (`stdin_tty`). Everywhere else the refusal stands.
+fn asks_start_anyway(code: Option<&str>, terminal: bool, stdin_tty: bool) -> bool {
+    code == Some(sam_runner::launch::PROTECTION_MISSING) && terminal && stdin_tty
+}
+
+/// Whether the answer typed to "Start it anyway, this one time? [y/N]" is
+/// a yes: the whole answer, in any case, is "yes" in one of the languages
+/// SAM speaks (the question offers y, j, s, o). Anything else, an empty
+/// answer included, is a no, so the app does not start without the
+/// protection.
+fn answered_yes(answer: &str) -> bool {
+    const YES: [&str; 9] = ["y", "yes", "j", "ja", "s", "si", "sí", "o", "oui"];
+    YES.contains(&answer.trim().to_lowercase().as_str())
+}
+
 /// "Start anyway" as the first argument (only there, as the notice starts
 /// it): whether it was given, and the arguments after it.
 fn start_anyway_first(args: Vec<String>) -> (bool, Vec<String>) {
@@ -422,9 +440,11 @@ fn launch(args: Vec<String>, start_anyway: bool) -> Result<i32> {
     // close before anyone read the refusal (review of B2 R75).
     let rec = match first {
         Err(e)
-            if sam_core::error::code_of(&e) == Some(sam_runner::launch::PROTECTION_MISSING)
-                && entry.metadata.terminal
-                && sam_runner::pty::is_tty(0) =>
+            if asks_start_anyway(
+                sam_core::error::code_of(&e),
+                entry.metadata.terminal,
+                sam_runner::pty::is_tty(0),
+            ) =>
         {
             errln!("sam-jail-run: {}", sam_core::error::message_of(&e));
             sam_core::terminal::print_err_raw_end(&sam_core::i18n::tr(
@@ -432,9 +452,7 @@ fn launch(args: Vec<String>, start_anyway: bool) -> Result<i32> {
             ));
             let mut answer = String::new();
             let _ = std::io::stdin().read_line(&mut answer);
-            // "yes" in the languages SAM speaks (the question offers y, j, s, o).
-            let yes = ["y", "yes", "j", "ja", "s", "si", "sí", "o", "oui"];
-            if !yes.contains(&answer.trim().to_lowercase().as_str()) {
+            if !answered_yes(&answer) {
                 std::process::exit(sam_core::error::EXIT_PROTECTION_MISSING);
             }
             run(
@@ -667,6 +685,34 @@ mod tests {
                 hold_terminal_window(terminal, exit_code, stdin_tty),
                 hold,
                 "terminal {terminal}, exit code {exit_code:?}, at a terminal {stdin_tty}"
+            );
+        }
+    }
+
+    /// The terminal question "Start it anyway, this one time? [y/N]"
+    /// takes only a whole yes as a yes: an empty answer (Enter), a no, or
+    /// a yes with more words leave the app unstarted. It is asked only for
+    /// a terminal app at a terminal whose start was refused for a missing
+    /// protection it asks for.
+    #[test]
+    fn start_anyway_at_the_terminal_needs_a_whole_yes() {
+        for no in ["", "\n", "n", "no", "nein", "yes please", "y es"] {
+            assert!(!answered_yes(no), "{no:?} is no yes");
+        }
+        for yes in ["y", "Y\n", "ja", "oui"] {
+            assert!(answered_yes(yes), "{yes:?} is a yes");
+        }
+        let missing = Some(sam_runner::launch::PROTECTION_MISSING);
+        assert!(asks_start_anyway(missing, true, true));
+        for (code, terminal, tty) in [
+            (missing, false, true),
+            (missing, true, false),
+            (Some("own-tmp-folder-unsafe"), true, true),
+            (None, true, true),
+        ] {
+            assert!(
+                !asks_start_anyway(code, terminal, tty),
+                "{code:?} terminal {terminal} at a terminal {tty}"
             );
         }
     }

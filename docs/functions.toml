@@ -191,6 +191,8 @@ tests = ["set_and_get_keys", "an_empty_list_left_out_of_the_saved_form_takes_com
   "a_reset_that_adds_a_risk_waits_for_a_yes",
   "profile_reset_waits_for_a_yes_when_the_recommendation_adds_a_risk",
   "the_window_confirms_a_reset_exactly_when_it_asked",
+  "profile_set_adding_a_risk_needs_yes",
+  "a_preset_changed_since_its_fingerprint_is_not_applied",
 ]
 checks = ["tests/gui/permissions-atspi.sh"]
 
@@ -879,6 +881,7 @@ tests = ["a_check_reports_what_it_finds_not_what_it_hopes", "a_skipped_check_is_
   "the_verify_summary_names_notes_apart_from_not_applicable",
   "a_passed_check_with_a_note_is_not_called_complete",
   "a_passed_check_with_a_note_says_so_in_every_text",
+  "start_anyway_at_the_terminal_needs_a_whole_yes",
 ]
 checks = ["tests/real-apps/run.sh"]
 
@@ -969,6 +972,7 @@ code = ["sam-runner/src/repair.rs", "sam-runner/src/ops/profiles.rs"]
 tests = ["compatibility_mode_names_only_what_it_changes", "turning_compatibility_mode_off_restores_exactly_the_settings_from_before",
   "compat_takes_on_and_off_in_any_case_and_nothing_else",
   "info_names_what_compatibility_mode_turns_on_while_it_is_on",
+  "compat_on_without_yes_is_refused_and_changes_nothing",
 ]
 
 [[area]]
@@ -1132,7 +1136,9 @@ id = 31
 area = "G"
 promise = "Disk space per app, and freeing space."
 code = ["sam-runner/src/ops/maintain.rs"]
-tests = ["freeing_space_deletes_the_unpacked_copy_and_unpacking_restores_it", "sizes_beyond_a_tebibyte_stay_in_tebibytes"]
+tests = ["freeing_space_deletes_the_unpacked_copy_and_unpacking_restores_it", "sizes_beyond_a_tebibyte_stay_in_tebibytes",
+  "cleanup_lists_what_it_would_remove_and_then_removes_it",
+]
 
 [[function]]
 id = 32
@@ -1157,6 +1163,7 @@ tests = ["a_setuid_bubblewrap_is_told_from_a_normal_one", "the_bubblewrap_option
   "the_bubblewrap_status_says_what_is_missing_and_nothing_else",
   "diagnostics_warn_about_what_this_session_lacks",
   "a_wayland_session_without_its_socket_breaks_the_wayland_contract",
+  "a_failed_doctor_check_ends_with_not_passed",
 ]
 
 [[function]]

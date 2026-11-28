@@ -169,7 +169,7 @@ dotted form shown there (`network.mode`, `audio.pipewire`, …).
 | `self-update [--check]` | `{state, latest, path, detail, page}`; `state` is `current`, `available` or `updated` (only from SAM's AppImage) |
 | `space [APP]` | `{apps: [{id, name, unpacked, home, overlay, logs, previous, total, can_free}], total}` (bytes) |
 | `free-space APP` | `{freed}` (bytes) |
-| `cleanup [--data] [--list]` | data left behind, or what was removed |
+| `cleanup [--data] [--list]` | without `--data`: `[path]`, the unpacked copies no app uses, removed, or with `--list` only listed (nothing is removed). With `--data`: `{apps, total, removed}`, the private data that apps removed with `--keep-data` left behind, removed, or with `--list` only listed (`removed: false`) |
 | `onboarding [done]` | `{done}` |
 | `uninstall [--keep-data] [--yes]` | `{done, apps, files, dirs, problems}` |
 

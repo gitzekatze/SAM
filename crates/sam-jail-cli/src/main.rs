@@ -1582,16 +1582,35 @@ fn real_main(cli: Cli) -> Result<()> {
                     },
                 );
             } else {
-                let removed = if list { vec![] } else { app.cleanup()? };
-                out.emit(&removed, || {
+                // The same folders either way: listed, or removed.
+                let found = if list {
+                    app.unused_unpacked()?
+                } else {
+                    app.cleanup()?
+                };
+                out.emit(&found, || {
+                    if list {
+                        for p in &found {
+                            outln!("{}", tildify(p));
+                        }
+                    }
                     outln!(
                         "{}",
-                        sam_core::i18n::trn(
-                            "Removed {n} unused unpacked copy",
-                            "Removed {n} unused unpacked copies",
-                            removed.len() as u64,
-                            &[]
-                        )
+                        if list {
+                            sam_core::i18n::trn(
+                                "Would remove {n} unused unpacked copy",
+                                "Would remove {n} unused unpacked copies",
+                                found.len() as u64,
+                                &[],
+                            )
+                        } else {
+                            sam_core::i18n::trn(
+                                "Removed {n} unused unpacked copy",
+                                "Removed {n} unused unpacked copies",
+                                found.len() as u64,
+                                &[],
+                            )
+                        }
                     );
                 });
             }
