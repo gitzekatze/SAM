@@ -39,12 +39,8 @@ pub struct Pasta {
 /// only when listed, which is less convenient and never less safe.
 pub fn offers_auto_on_an_address(help: &str) -> bool {
     help.split_whitespace().any(|w| {
-        w.strip_suffix("/auto").is_some_and(|addr| {
-            !addr.is_empty()
-                && addr
-                    .chars()
-                    .all(|c| c.is_ascii_hexdigit() || c == ':' || c == '.')
-        })
+        w.strip_suffix("/auto")
+            .is_some_and(|addr| addr.parse::<std::net::IpAddr>().is_ok())
     })
 }
 
@@ -161,13 +157,22 @@ fn has_ipv6_loopback(if_inet6: &str) -> bool {
 /// `addresses` only; `host_ports` from the host into the sandbox. With no
 /// `app_ports`, a pasta that can (`auto_on_address`) offers the app's ports
 /// automatically with exclusions; an older one offers none, because its only
-/// automatic form listens on every address (audit L-F7).
+/// automatic form listens on every address (audit L-F7). No address is an
+/// error: without a `-t` option pasta's default listens on every address.
 pub fn pasta_args(
     host_ports: &[u16],
     app_ports: &[u16],
     addresses: &[&str],
     auto_on_address: bool,
-) -> Vec<String> {
+) -> Result<Vec<String>> {
+    if addresses.is_empty() {
+        bail!(
+            "{}",
+            sam_core::i18n::tr(
+                "SAM found no loopback address for pasta to offer the app's ports on"
+            )
+        );
+    }
     let join = |v: &[u16]| v.iter().map(u16::to_string).collect::<Vec<_>>().join(",");
     let to_host = if host_ports.is_empty() {
         "none".to_string()
@@ -192,7 +197,7 @@ pub fn pasta_args(
     for s in ["-T", &to_host, "-u", "none", "-U", "none"] {
         args.push(s.to_string());
     }
-    args
+    Ok(args)
 }
 
 /// Run `cmd` inside a pasta loopback-only network namespace.
@@ -202,8 +207,7 @@ pub fn wrap_localhost(
     app_ports: &[u16],
 ) -> Result<()> {
     let pasta = pasta_usable()?;
-    wrap_with(cmd, pasta, host_ports, app_ports, &listen_addresses());
-    Ok(())
+    wrap_with(cmd, pasta, host_ports, app_ports, &listen_addresses())
 }
 
 /// [`wrap_localhost`] with the pasta and the listening addresses given.
@@ -213,8 +217,8 @@ fn wrap_with(
     host_ports: &[u16],
     app_ports: &[u16],
     addresses: &[&str],
-) {
-    let mut args = pasta_args(host_ports, app_ports, addresses, pasta.auto_on_address);
+) -> Result<()> {
+    let mut args = pasta_args(host_ports, app_ports, addresses, pasta.auto_on_address)?;
     args.push("--".into());
     args.push(cmd.program.to_string_lossy().into_owned());
     args.append(&mut cmd.args);
@@ -236,6 +240,7 @@ fn wrap_with(
     if !pasta.auto_on_address {
         cmd.notes.push(sam_core::i18n::tr("The installed pasta cannot offer the app's own ports automatically on this computer alone, so SAM offers them only when they are listed in the app's settings (network.app_ports)."));
     }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -245,12 +250,12 @@ mod tests {
     /// With "this computer only", the app reaches only the ports on this computer the user lists.
     #[test]
     fn only_listed_host_ports() {
-        let a = pasta_args(&[], &[], &["127.0.0.1"], true);
+        let a = pasta_args(&[], &[], &["127.0.0.1"], true).unwrap();
         assert_eq!(a[a.iter().position(|x| x == "-T").unwrap() + 1], "none");
         assert!(
             a[a.iter().position(|x| x == "-t").unwrap() + 1].starts_with("127.0.0.1/auto,~1-1023")
         );
-        let a = pasta_args(&[11434, 1234], &[8080], &["127.0.0.1"], true);
+        let a = pasta_args(&[11434, 1234], &[8080], &["127.0.0.1"], true).unwrap();
         assert_eq!(
             a[a.iter().position(|x| x == "-T").unwrap() + 1],
             "11434,1234"
@@ -265,7 +270,7 @@ mod tests {
     /// only, for IPv4 and IPv6 alike, never on every address (audit L-F7).
     #[test]
     fn the_apps_ports_listen_on_loopback_only() {
-        let a = pasta_args(&[], &[8080, 9000], &["127.0.0.1", "::1"], true);
+        let a = pasta_args(&[], &[8080, 9000], &["127.0.0.1", "::1"], true).unwrap();
         let specs: Vec<&String> = a
             .iter()
             .enumerate()
@@ -274,6 +279,7 @@ mod tests {
             .collect();
         assert_eq!(specs, ["127.0.0.1/8080,9000", "::1/8080,9000"]);
         for spec in pasta_args(&[], &[], &listen_addresses(), true)
+            .unwrap()
             .iter()
             .filter(|s| s.contains("auto"))
         {
@@ -298,7 +304,7 @@ mod tests {
     /// are never taken over automatically.
     #[test]
     fn well_known_local_services_are_never_taken_over() {
-        let auto = &pasta_args(&[], &[], &["127.0.0.1"], true)[3];
+        let auto = &pasta_args(&[], &[], &["127.0.0.1"], true).unwrap()[3];
         for port in [
             22, 631, 9222, 9229, 6000, 4713, 5900, 9050, 2375, 11434, 3389, 1716,
         ] {
@@ -329,9 +335,9 @@ mod tests {
     #[test]
     fn an_older_pasta_offers_only_the_listed_ports_on_loopback() {
         let lo = ["127.0.0.1", "::1"];
-        let listed = pasta_args(&[11434], &[8080], &lo, false);
+        let listed = pasta_args(&[11434], &[8080], &lo, false).unwrap();
         assert_eq!(specs(&listed), ["127.0.0.1/8080", "::1/8080"]);
-        let none = pasta_args(&[], &[], &lo, false);
+        let none = pasta_args(&[], &[], &lo, false).unwrap();
         assert_eq!(specs(&none), ["none"]);
         for a in [&listed, &none] {
             assert!(!a.iter().any(|s| s.contains("auto")), "{a:?}");
@@ -350,7 +356,7 @@ mod tests {
             "none"
         );
         // The newer kind is unchanged: automatic, on each loopback address.
-        let auto = pasta_args(&[], &[], &lo, true);
+        let auto = pasta_args(&[], &[], &lo, true).unwrap();
         let auto_specs = specs(&auto);
         assert_eq!(auto_specs.len(), 2);
         assert!(
@@ -359,7 +365,7 @@ mod tests {
         );
         assert!(auto_specs[1].starts_with("::1/auto,~1-1023,"), "{auto:?}");
         assert_eq!(
-            specs(&pasta_args(&[], &[8080], &lo, true)),
+            specs(&pasta_args(&[], &[8080], &lo, true).unwrap()),
             ["127.0.0.1/8080", "::1/8080"]
         );
     }
@@ -426,6 +432,10 @@ mod tests {
             assert!(!offers_auto_on_an_address(unknown), "{unknown:?}");
         }
         assert!(offers_auto_on_an_address("  -t 127.0.0.1/auto\n"));
+        // Only an address counts, not a word that merely looks like one.
+        for word in ["dead/auto", "::g/auto", "1.2.3/auto"] {
+            assert!(!offers_auto_on_an_address(word), "{word}");
+        }
     }
 
     /// With the older kind the start note tells the person that the app's
@@ -443,7 +453,7 @@ mod tests {
                 path: "/usr/bin/pasta".into(),
                 auto_on_address,
             };
-            wrap_with(&mut cmd, pasta, &[], &[], &["127.0.0.1"]);
+            wrap_with(&mut cmd, pasta, &[], &[], &["127.0.0.1"]).unwrap();
             assert_eq!(cmd.program, PathBuf::from("/usr/bin/pasta"));
             assert!(cmd
                 .args
@@ -458,5 +468,21 @@ mod tests {
                 auto_on_address
             );
         }
+    }
+
+    /// Without a loopback address SAM refuses to build the command: pasta
+    /// without a `-t` option would offer the app's ports on every address.
+    #[test]
+    fn no_listening_address_is_refused_not_left_to_pastas_default() {
+        for auto_on_address in [false, true] {
+            assert!(pasta_args(&[], &[], &[], auto_on_address).is_err());
+            assert!(pasta_args(&[], &[8080], &[], auto_on_address).is_err());
+        }
+        let mut cmd = SandboxCommand::default();
+        let pasta = Pasta {
+            path: "/usr/bin/pasta".into(),
+            auto_on_address: true,
+        };
+        assert!(wrap_with(&mut cmd, pasta, &[], &[], &[]).is_err());
     }
 }

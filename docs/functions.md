@@ -9,7 +9,7 @@
 >
 > Test results are from the newest version report (2026-11-21 05:11:03).
 
-**43 functions:** 2 proven by passing tests, 40 with new tests not yet in a report, 0 with a failing test, 1 by scripted checks, 0 with a gap, 1340 tests in all.
+**43 functions:** 2 proven by passing tests, 40 with new tests not yet in a report, 0 with a failing test, 1 by scripted checks, 0 with a gap, 1341 tests in all.
 
 | | Function | Components | Tests | Result |
 |---|---|---|---|---|
@@ -25,7 +25,7 @@
 | 43 | [SAM never gives an app new access to /tmp or a known socket folder in it (tmux, SSH, the X server …) or a new extra folder written relative, offers a folder of the app's own instead, and keeps an older grant until you replace it.](#43) | sam-gtk, sam-jail-cli, sam-runner, sam-storage, sam-core | 16 | ✅ 🆕 16 new tests since the report |
 | 10 | [The app sees only a private home folder and the folders you grant.](#10) | sam-sandbox, sam-core | 69 | ✅ 🆕 58 new tests since the report |
 | 11 | [Keys, passwords and the files of your other apps stay hidden, even with full home access.](#11) | sam-sandbox, sam-core | 66 | ✅ 🆕 52 new tests since the report |
-| 12 | [Network: none, "This computer only" (selected ports), or full.](#12) | sam-runner, sam-sandbox | 14 | ✅ 🆕 6 new tests since the report |
+| 12 | [Network: none, "This computer only" (selected ports), or full.](#12) | sam-runner, sam-sandbox | 15 | ✅ 🆕 7 new tests since the report |
 | 13 | [The app reaches only allowed desktop services (a filtered D-Bus) and can't start programs outside its sandbox.](#13) | sam-runner, sam-sandbox, sam-core | 104 | ✅ 🆕 73 new tests since the report |
 | 14 | [Display: Wayland with a security context; X11 only when allowed, with its cost explained.](#14) | sam-runner, sam-sandbox, sam-core | 11 | ✅ 🆕 6 new tests since the report |
 | 15 | [Sound, GPU, camera and game controllers only when allowed.](#15) | sam-runner, sam-sandbox, sam-core | 37 | ✅ 🆕 23 new tests since the report |
@@ -558,12 +558,13 @@ The components are those of the [architecture](architecture.md#level-3-component
 | Test | Promise | Result |
 |---|---|---|
 | [`localhost_network_leaves_netns_to_pasta`](../crates/sam-sandbox/src/lib.rs#L4807) | With "this computer only", the network namespace is left to pasta. | ✅ |
-| [`only_listed_host_ports`](../crates/sam-runner/src/netns.rs#L246) | With "this computer only", the app reaches only the ports on this computer the user lists. | ✅ |
-| [`the_apps_ports_listen_on_loopback_only`](../crates/sam-runner/src/netns.rs#L266) | The app's ports are offered on this computer's loopback addresses only, for IPv4 and IPv6 alike, never on every address (audit L-F7). | ✅ |
-| [`well_known_local_services_are_never_taken_over`](../crates/sam-runner/src/netns.rs#L299) | Local services whose clients would hand an app control or secrets are never taken over automatically. | ✅ |
-| [`an_older_pasta_offers_only_the_listed_ports_on_loopback`](../crates/sam-runner/src/netns.rs#L329) | pasta 2026_01_20 (Ubuntu 26.04) refuses `127.0.0.1/auto`, and its only automatic form listens on every address. | 🆕 new |
-| [`the_pasta_kind_is_read_from_its_help`](../crates/sam-runner/src/netns.rs#L414) | SAM tells the two kinds apart by the help text it already reads: the newer one shows `auto` after an address. | 🆕 new |
-| [`the_start_note_names_an_older_pastas_limit`](../crates/sam-runner/src/netns.rs#L434) | With the older kind the start note tells the person that the app's own ports are offered only when listed; with the newer kind it does not. | 🆕 new |
+| [`only_listed_host_ports`](../crates/sam-runner/src/netns.rs#L251) | With "this computer only", the app reaches only the ports on this computer the user lists. | ✅ |
+| [`the_apps_ports_listen_on_loopback_only`](../crates/sam-runner/src/netns.rs#L271) | The app's ports are offered on this computer's loopback addresses only, for IPv4 and IPv6 alike, never on every address (audit L-F7). | ✅ |
+| [`well_known_local_services_are_never_taken_over`](../crates/sam-runner/src/netns.rs#L305) | Local services whose clients would hand an app control or secrets are never taken over automatically. | ✅ |
+| [`an_older_pasta_offers_only_the_listed_ports_on_loopback`](../crates/sam-runner/src/netns.rs#L335) | pasta 2026_01_20 (Ubuntu 26.04) refuses `127.0.0.1/auto`, and its only automatic form listens on every address. | 🆕 new |
+| [`the_pasta_kind_is_read_from_its_help`](../crates/sam-runner/src/netns.rs#L420) | SAM tells the two kinds apart by the help text it already reads: the newer one shows `auto` after an address. | 🆕 new |
+| [`the_start_note_names_an_older_pastas_limit`](../crates/sam-runner/src/netns.rs#L444) | With the older kind the start note tells the person that the app's own ports are offered only when listed; with the newer kind it does not. | 🆕 new |
+| [`no_listening_address_is_refused_not_left_to_pastas_default`](../crates/sam-runner/src/netns.rs#L475) | Without a loopback address SAM refuses to build the command: pasta without a `-t` option would offer the app's ports on every address. | 🆕 new |
 | [`diagnostics_name_the_kind_of_pasta`](../crates/sam-runner/src/doctor.rs#L1034) | Diagnostics name the kind of pasta: whether it offers an app's own ports automatically on this computer only, or only when they are listed in the app's settings. | 🆕 new |
 | [`the_apps_ports_are_offered_on_this_computer_only`](../crates/sam-jail-cli/tests/local_network.rs#L109) | The apps ports are offered on this computer only. | ✅ |
 | [`each_permission_grants_exactly_its_access_in_a_real_sandbox`](../crates/sam-runner/tests/matrix.rs#L169) | Inside a real sandbox, each permission grants exactly its access and nothing more. | ✅ |

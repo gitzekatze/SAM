@@ -157,7 +157,7 @@ pasta's --help shows auto after an address (for example -t ::1/auto) exactly whe
 - **When it breaks:** SAM falls back to less access.
 - **SAM functions that rely on it:** [12](functions.md#12)
 - **Quick check:** `pasta-auto-on-address`
-- **Tests:** `the_pasta_kind_is_read_from_its_help`, `an_older_pasta_offers_only_the_listed_ports_on_loopback`, `the_apps_ports_are_offered_on_this_computer_only` (partly: The older kind's refusal of an address before auto is known from passt's source, not run: the CI machines with that pasta check that the app starts, and the stand-in help texts are quoted from passt's source.)
+- **Tests:** `the_pasta_kind_is_read_from_its_help`, `an_older_pasta_offers_only_the_listed_ports_on_loopback`, `the_apps_ports_are_offered_on_this_computer_only`, `with_this_computer_only_the_sandbox_dies_with_its_launcher` (partly: The older kind's refusal of an address before auto is known from passt's source, not run. On Ubuntu 26.04 (the older kind) with_this_computer_only_the_sandbox_dies_with_its_launcher checks that the app starts, and the_apps_ports_are_offered_on_this_computer_only that a listed port is offered on loopback only; Fedora (the newer kind) checks automatic offering. The stand-in help texts are quoted from passt's source.)
 - **Covers:** `option:--help`
 - **If it breaks:** Help wording SAM does not know counts as the older kind: the app's own ports are then offered only when listed, never on every address. If a pasta shows auto after an address but refuses it, the app does not start under "This computer only" (the_apps_ports_are_offered_on_this_computer_only fails): adapt offers_auto_on_an_address in netns.rs.
 

@@ -481,14 +481,9 @@ msgid ""
 "'Full network' shares your internet connection with the app. 'This computer "
 "only' blocks the internet and the local network, but keeps the services on "
 "this computer that you list reachable (for example a local AI model), and "
-"the app's own web page opens in your browser. 'No network' gives the app no "
-"connection at all."
-msgstr ""
-"«Red completa» comparte tu conexión a internet con la aplicación. «Solo este "
-"equipo» bloquea internet y la red local, pero deja accesibles los servicios "
-"de este equipo que indiques (por ejemplo un modelo de IA local), y la página "
-"web propia de la aplicación se abre en tu navegador. «Sin red» no da ninguna "
-"conexión a la aplicación."
+"the app's own web page can open in your browser. 'No network' gives the app "
+"no connection at all."
+msgstr "«Red completa» comparte tu conexión a internet con la aplicación. «Solo este equipo» bloquea internet y la red local, pero deja accesibles los servicios de este equipo que indiques (por ejemplo un modelo de IA local), y la página web propia de la aplicación puede abrirse en tu navegador. «Sin red» no da ninguna conexión a la aplicación."
 
 #: crates/sam-core/src/permissions.rs:1255
 msgid "Local services the app may reach"
@@ -514,11 +509,7 @@ msgid ""
 "reachable from this computer. When empty, SAM detects them where the "
 "installed pasta can do so on this computer alone, except privileged ports "
 "and well-known local services."
-msgstr ""
-"Con «Solo este equipo»: puertos de la aplicación (por ejemplo su página web) "
-"accesibles desde este equipo. Si se deja vacío, SAM los detecta donde el "
-"pasta instalado puede hacerlo solo en este equipo, salvo los puertos "
-"privilegiados y los servicios locales conocidos."
+msgstr "Con «Solo este equipo»: puertos de la aplicación (por ejemplo su página web) accesibles desde este equipo. Si se deja vacío, SAM los detecta donde el pasta instalado puede hacerlo limitándolos a este equipo, salvo los puertos privilegiados y los servicios locales conocidos."
 
 #: crates/sam-core/src/permissions.rs:1259 crates/sam-core/src/risk.rs:293
 msgid "GPU acceleration"
@@ -4946,7 +4937,9 @@ msgstr "Ninguna conexión, ni siquiera con este equipo."
 msgid ""
 "No internet. The app can reach the services on this computer you list below, "
 "and its own web page can open in your browser."
-msgstr "Sin internet. La aplicación puede acceder a los servicios de este equipo que indiques abajo, y su propia página web puede abrirse en tu navegador."
+msgstr ""
+"Sin internet. La aplicación puede acceder a los servicios de este equipo que "
+"indiques abajo, y su propia página web puede abrirse en tu navegador."
 
 #: crates/sam-gtk/src/perms.rs:700
 msgid "The app uses your internet connection like any other program."
@@ -6853,9 +6846,7 @@ msgstr ""
 msgid ""
 "pasta with --splice-only ({path}); it offers the app's own ports "
 "automatically on this computer only"
-msgstr ""
-"pasta con --splice-only ({path}); ofrece los puertos propios de la "
-"aplicación automáticamente solo en este equipo"
+msgstr "pasta con --splice-only ({path}); ofrece automáticamente los puertos propios de la aplicación, limitados a este equipo"
 
 #. Keep the {placeholders}; their order may change.
 #: crates/sam-runner/src/doctor.rs:33
@@ -6863,10 +6854,7 @@ msgid ""
 "pasta with --splice-only ({path}); it cannot offer the app's own ports "
 "automatically on this computer alone, so SAM offers them only when they are "
 "listed in the app's settings (network.app_ports)"
-msgstr ""
-"pasta con --splice-only ({path}); no puede ofrecer los puertos propios de la "
-"aplicación automáticamente solo en este equipo, así que SAM los ofrece solo "
-"cuando figuran en los ajustes de la aplicación (network.app_ports)"
+msgstr "pasta con --splice-only ({path}); no puede ofrecer automáticamente los puertos propios de la aplicación limitándolos a este equipo, así que SAM los ofrece solo cuando figuran en los ajustes de la aplicación (network.app_ports)"
 
 #: crates/sam-runner/src/doctor.rs:89 crates/sam-runner/src/doctor.rs:121
 msgid "Bubblewrap"
@@ -7823,22 +7811,23 @@ msgstr ""
 "código fuera del entorno aislado; si aun así lo quieres, activa «Sonido sin "
 "el intermediario de SAM» para esta app."
 
-#: crates/sam-runner/src/netns.rs:59
+#: crates/sam-runner/src/netns.rs:55
 msgid ""
 "\"This computer only\" needs pasta (package \"passt\"), which is not "
 "installed"
 msgstr ""
 "«Solo este equipo» necesita pasta (paquete «passt»), que no está instalado"
 
-#: crates/sam-runner/src/netns.rs:237
+#: crates/sam-runner/src/netns.rs:171
+msgid "SAM found no loopback address for pasta to offer the app's ports on"
+msgstr "SAM no encontró ninguna dirección de bucle local en la que pasta pueda ofrecer los puertos de la aplicación"
+
+#: crates/sam-runner/src/netns.rs:241
 msgid ""
 "The installed pasta cannot offer the app's own ports automatically on this "
 "computer alone, so SAM offers them only when they are listed in the app's "
 "settings (network.app_ports)."
-msgstr ""
-"El pasta instalado no puede ofrecer los puertos propios de la aplicación "
-"automáticamente solo en este equipo, así que SAM los ofrece solo cuando "
-"figuran en los ajustes de la aplicación (network.app_ports)."
+msgstr "El pasta instalado no puede ofrecer automáticamente los puertos propios de la aplicación limitándolos a este equipo, así que SAM los ofrece solo cuando figuran en los ajustes de la aplicación (network.app_ports)."
 
 #. Keep the {placeholders}; their order may change.
 #: crates/sam-runner/src/ops/add.rs:43
@@ -10096,6 +10085,19 @@ msgstr ""
 #: crates/sam-storage/src/lib.rs:975
 msgid "unknown flat preset key '{other}'"
 msgstr "clave «{other}» desconocida en la plantilla plana"
+
+#~ msgid ""
+#~ "'Full network' shares your internet connection with the app. 'This "
+#~ "computer only' blocks the internet and the local network, but keeps the "
+#~ "services on this computer that you list reachable (for example a local AI "
+#~ "model), and the app's own web page opens in your browser. 'No network' "
+#~ "gives the app no connection at all."
+#~ msgstr ""
+#~ "«Red completa» comparte tu conexión a internet con la aplicación. «Solo "
+#~ "este equipo» bloquea internet y la red local, pero deja accesibles los "
+#~ "servicios de este equipo que indiques (por ejemplo un modelo de IA "
+#~ "local), y la página web propia de la aplicación se abre en tu navegador. "
+#~ "«Sin red» no da ninguna conexión a la aplicación."
 
 #~ msgid ""
 #~ "No internet. The app can reach the services on this computer you list "

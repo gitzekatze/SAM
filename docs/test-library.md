@@ -510,7 +510,7 @@ Run everything: `cargo test --workspace` (unit and integration tests),
 
 ## sam-runner: Operations: add, launch, verify, repair, update, group changes; the sandbox at run time
 
-629 tests.
+630 tests.
 
 | Promise | Test |
 |---|---|
@@ -626,12 +626,13 @@ Run everything: `cargo test --workspace` (unit and integration tests),
 | B2 R75, R77: a start that lacks a protection its settings ask for (SAM's helper missing for Landlock or the syscall filter, the Wayland security context refused) stops with its own code and names each missing layer; "Start anyway" lets that one start go on, and the sandbox check, which reports each layer itself, is never stopped. | [`a_start_without_a_protection_it_asks_for_stops_unless_started_anyway`](../crates/sam-runner/src/launch.rs#L3318) |
 | A program of a Cargo build whose helper is not built gets none, even when one is on PATH (an installed SAM or another build): the test then says it cannot run, instead of checking a different version. | [`a_build_never_takes_a_helper_from_path`](../crates/sam-runner/src/lib.rs#L110) |
 | A test program inside Cargo's build folder finds the helper of its own build, so tests that need it run instead of skipping; an installed program never looks above its own folder. | [`tests_find_the_helper_of_their_own_build`](../crates/sam-runner/src/lib.rs#L134) |
-| With "this computer only", the app reaches only the ports on this computer the user lists. | [`only_listed_host_ports`](../crates/sam-runner/src/netns.rs#L246) |
-| The app's ports are offered on this computer's loopback addresses only, for IPv4 and IPv6 alike, never on every address (audit L-F7). | [`the_apps_ports_listen_on_loopback_only`](../crates/sam-runner/src/netns.rs#L266) |
-| Local services whose clients would hand an app control or secrets are never taken over automatically. | [`well_known_local_services_are_never_taken_over`](../crates/sam-runner/src/netns.rs#L299) |
-| pasta 2026_01_20 (Ubuntu 26.04) refuses `127.0.0.1/auto`, and its only automatic form listens on every address. | [`an_older_pasta_offers_only_the_listed_ports_on_loopback`](../crates/sam-runner/src/netns.rs#L329) |
-| SAM tells the two kinds apart by the help text it already reads: the newer one shows `auto` after an address. | [`the_pasta_kind_is_read_from_its_help`](../crates/sam-runner/src/netns.rs#L414) |
-| With the older kind the start note tells the person that the app's own ports are offered only when listed; with the newer kind it does not. | [`the_start_note_names_an_older_pastas_limit`](../crates/sam-runner/src/netns.rs#L434) |
+| With "this computer only", the app reaches only the ports on this computer the user lists. | [`only_listed_host_ports`](../crates/sam-runner/src/netns.rs#L251) |
+| The app's ports are offered on this computer's loopback addresses only, for IPv4 and IPv6 alike, never on every address (audit L-F7). | [`the_apps_ports_listen_on_loopback_only`](../crates/sam-runner/src/netns.rs#L271) |
+| Local services whose clients would hand an app control or secrets are never taken over automatically. | [`well_known_local_services_are_never_taken_over`](../crates/sam-runner/src/netns.rs#L305) |
+| pasta 2026_01_20 (Ubuntu 26.04) refuses `127.0.0.1/auto`, and its only automatic form listens on every address. | [`an_older_pasta_offers_only_the_listed_ports_on_loopback`](../crates/sam-runner/src/netns.rs#L335) |
+| SAM tells the two kinds apart by the help text it already reads: the newer one shows `auto` after an address. | [`the_pasta_kind_is_read_from_its_help`](../crates/sam-runner/src/netns.rs#L420) |
+| With the older kind the start note tells the person that the app's own ports are offered only when listed; with the newer kind it does not. | [`the_start_note_names_an_older_pastas_limit`](../crates/sam-runner/src/netns.rs#L444) |
+| Without a loopback address SAM refuses to build the command: pasta without a `-t` option would offer the app's ports on every address. | [`no_listening_address_is_refused_not_left_to_pastas_default`](../crates/sam-runner/src/netns.rs#L475) |
 | An app without AppRun starts the program its menu entry names, found inside the app; a name that points outside it is never used. | [`the_entry_from_exec_stays_inside_the_app`](../crates/sam-runner/src/ops/add.rs#L620) |
 | "Unpack Again" of an AppImage whose content changed outside SAM places the new content in the same folder before it saves the record. | [`a_changed_appimage_still_asks_first_when_the_closing_save_fails`](../crates/sam-runner/src/ops/maintain.rs#L2430) |
 | A change works on the app's record as it is once it holds the app, not on the copy read when the change was asked for: another change may have saved in between (review L2). | [`a_change_works_on_the_record_as_it_is_under_the_lock`](../crates/sam-runner/src/ops/maintain.rs#L2541) |
@@ -1427,4 +1428,4 @@ Run everything: `cargo test --workspace` (unit and integration tests),
 | `crates/sam-runner/tests/fuzz.rs with SAM_FUZZ_ITERS=100000` | A long fuzzing session: hundreds of thousands of changed inputs for every parser of untrusted data, without a crash. |
 | `tests/real-apps/run.sh` | Real AppImages from the test sets start in their sandbox; results are compared with the last baseline. |
 
-Total: 1340 automated Rust tests plus 8 scripted checks.
+Total: 1341 automated Rust tests plus 8 scripted checks.

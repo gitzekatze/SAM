@@ -484,14 +484,9 @@ msgid ""
 "'Full network' shares your internet connection with the app. 'This computer "
 "only' blocks the internet and the local network, but keeps the services on "
 "this computer that you list reachable (for example a local AI model), and "
-"the app's own web page opens in your browser. 'No network' gives the app no "
-"connection at all."
-msgstr ""
-"„Volles Netzwerk“ teilt deine Internetverbindung mit der App. „Nur dieser "
-"Computer“ sperrt das Internet und das lokale Netzwerk, lässt aber die von "
-"dir aufgeführten Dienste auf diesem Computer erreichbar (zum Beispiel ein "
-"lokales KI-Modell), und die eigene Webseite der App öffnet sich in deinem "
-"Browser. „Kein Netzwerk“ gibt der App gar keine Verbindung."
+"the app's own web page can open in your browser. 'No network' gives the app "
+"no connection at all."
+msgstr "„Volles Netzwerk“ teilt deine Internetverbindung mit der App. „Nur dieser Computer“ sperrt das Internet und das lokale Netzwerk, lässt aber die von dir aufgeführten Dienste auf diesem Computer erreichbar (zum Beispiel ein lokales KI-Modell), und die eigene Webseite der App kann sich in deinem Browser öffnen. „Kein Netzwerk“ gibt der App gar keine Verbindung."
 
 #: crates/sam-core/src/permissions.rs:1255
 msgid "Local services the app may reach"
@@ -4931,7 +4926,9 @@ msgstr "Überhaupt keine Verbindung, nicht einmal zu diesem Computer."
 msgid ""
 "No internet. The app can reach the services on this computer you list below, "
 "and its own web page can open in your browser."
-msgstr "Kein Internet. Die App erreicht die unten aufgeführten Dienste auf diesem Computer, und ihre eigene Webseite kann sich in deinem Browser öffnen."
+msgstr ""
+"Kein Internet. Die App erreicht die unten aufgeführten Dienste auf diesem "
+"Computer, und ihre eigene Webseite kann sich in deinem Browser öffnen."
 
 #: crates/sam-gtk/src/perms.rs:700
 msgid "The app uses your internet connection like any other program."
@@ -7810,7 +7807,7 @@ msgstr ""
 "zu laden; wenn du das trotzdem willst, schalte für diese App „Ton ohne SAMs "
 "Vermittler“ ein."
 
-#: crates/sam-runner/src/netns.rs:59
+#: crates/sam-runner/src/netns.rs:55
 msgid ""
 "\"This computer only\" needs pasta (package \"passt\"), which is not "
 "installed"
@@ -7818,7 +7815,11 @@ msgstr ""
 "„Nur dieser Computer“ braucht pasta (Paket „passt“), das nicht installiert "
 "ist"
 
-#: crates/sam-runner/src/netns.rs:237
+#: crates/sam-runner/src/netns.rs:171
+msgid "SAM found no loopback address for pasta to offer the app's ports on"
+msgstr "SAM hat keine Loopback-Adresse gefunden, auf der pasta die Ports der App anbieten könnte"
+
+#: crates/sam-runner/src/netns.rs:241
 msgid ""
 "The installed pasta cannot offer the app's own ports automatically on this "
 "computer alone, so SAM offers them only when they are listed in the app's "
@@ -10085,6 +10086,19 @@ msgstr ""
 #: crates/sam-storage/src/lib.rs:975
 msgid "unknown flat preset key '{other}'"
 msgstr "unbekannter Schlüssel „{other}“ in der flachen Vorlage"
+
+#~ msgid ""
+#~ "'Full network' shares your internet connection with the app. 'This "
+#~ "computer only' blocks the internet and the local network, but keeps the "
+#~ "services on this computer that you list reachable (for example a local AI "
+#~ "model), and the app's own web page opens in your browser. 'No network' "
+#~ "gives the app no connection at all."
+#~ msgstr ""
+#~ "„Volles Netzwerk“ teilt deine Internetverbindung mit der App. „Nur dieser "
+#~ "Computer“ sperrt das Internet und das lokale Netzwerk, lässt aber die von "
+#~ "dir aufgeführten Dienste auf diesem Computer erreichbar (zum Beispiel ein "
+#~ "lokales KI-Modell), und die eigene Webseite der App öffnet sich in deinem "
+#~ "Browser. „Kein Netzwerk“ gibt der App gar keine Verbindung."
 
 #~ msgid ""
 #~ "No internet. The app can reach the services on this computer you list "

@@ -343,7 +343,7 @@ msgid "Network access"
 msgstr ""
 
 #: crates/sam-core/src/permissions.rs:1253
-msgid "'Full network' shares your internet connection with the app. 'This computer only' blocks the internet and the local network, but keeps the services on this computer that you list reachable (for example a local AI model), and the app's own web page opens in your browser. 'No network' gives the app no connection at all."
+msgid "'Full network' shares your internet connection with the app. 'This computer only' blocks the internet and the local network, but keeps the services on this computer that you list reachable (for example a local AI model), and the app's own web page can open in your browser. 'No network' gives the app no connection at all."
 msgstr ""
 
 #: crates/sam-core/src/permissions.rs:1255
@@ -5755,11 +5755,15 @@ msgstr ""
 msgid "The app has no sound: SAM's sound relay could not run ({why}). Sound straight from the sound server would let the app load code outside the sandbox; to allow that anyway, turn on \"Sound without SAM's relay\" for this app."
 msgstr ""
 
-#: crates/sam-runner/src/netns.rs:59
+#: crates/sam-runner/src/netns.rs:55
 msgid "\"This computer only\" needs pasta (package \"passt\"), which is not installed"
 msgstr ""
 
-#: crates/sam-runner/src/netns.rs:237
+#: crates/sam-runner/src/netns.rs:171
+msgid "SAM found no loopback address for pasta to offer the app's ports on"
+msgstr ""
+
+#: crates/sam-runner/src/netns.rs:241
 msgid "The installed pasta cannot offer the app's own ports automatically on this computer alone, so SAM offers them only when they are listed in the app's settings (network.app_ports)."
 msgstr ""
 

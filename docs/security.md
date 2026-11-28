@@ -727,10 +727,11 @@ databases, caches and local AI servers, also browser and Node.js debugging
 Docker and Kubernetes, Tor and other proxies, KDE Connect, Syncthing,
 Steam and Discord (`NEVER_FORWARD_FROM_APP` in `netns.rs`;
 `the_apps_ports_are_offered_on_this_computer_only`). An app that needs one
-of them gets it only when you list it in `network.app_ports`. A pasta that
-cannot offer an app's ports automatically on the loopback addresses alone
-(Ubuntu 26.04's) offers only the ports listed in `network.app_ports`; SAM
-says so when the app starts and in diagnostics.
+of them gets it only when you list it in `network.app_ports`. With a pasta
+that cannot offer an app's ports automatically on the loopback addresses
+alone (Ubuntu 26.04's), SAM offers only the ports listed in
+`network.app_ports`, and says so in the app's launch log, in
+`sam-jail command` and in diagnostics.
 
 ### Private `/dev/shm`
 
