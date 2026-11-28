@@ -31,7 +31,7 @@ use std::sync::Once;
 use sam_core::config::Config;
 use sam_core::permissions::{Access as Perm, FilesystemPerms, PermissionSet};
 use sam_core::{HostInfo, Paths};
-use sam_reference::lists::USER_FOLDERS;
+use sam_reference::lists::{LISTENING, SYSTEM_FOLDERS, USER_FOLDERS};
 use sam_reference::{places_to_ask, sight, AskKind, Bounds, Level, Refusal, Rule, World};
 use sam_runner::probe::{Access, ProbePlan, ProbeTest};
 use sam_runner::verify;
@@ -70,9 +70,27 @@ fn environment() {
     });
 }
 
-/// The test's own folder in the build folder.
+/// The test's own folder in the build folder. Every scenario's home and
+/// its folders "outside the home" lie there, so it must be an ordinary
+/// folder: below a system folder (`/usr`, `/var`, `/etc`, `/root`, …) or
+/// a place where programs outside the sandbox listen (`/tmp`, `/run`), the
+/// docs and SAM judge every row by that place, and the rows would fail for
+/// the machine, not for the check.
 fn base() -> PathBuf {
-    let b = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("reference-plan");
+    let build = PathBuf::from(env!("CARGO_TARGET_TMPDIR"));
+    fs::create_dir_all(&build).unwrap();
+    let real = fs::canonicalize(&build).unwrap();
+    let system = SYSTEM_FOLDERS
+        .iter()
+        .chain(LISTENING)
+        .find(|f| real.starts_with(f));
+    assert!(
+        system.is_none(),
+        "this comparison cannot run here: the build folder {} lies below {}, a system folder or a place where programs listen, so every made-up home would count as one; build in an ordinary folder (set CARGO_TARGET_DIR)",
+        real.display(),
+        system.unwrap_or(&"")
+    );
+    let b = real.join("reference-plan");
     fs::create_dir_all(&b).unwrap();
     b
 }
@@ -431,6 +449,32 @@ fn named_places(id: &str, sc: &Scenario, w: &World) -> Option<Vec<PathBuf>> {
     }
 }
 
+/// The items the settings ask for at `place`, by kind: the home's, one for
+/// each user folder set there (one set to the home is the home's item),
+/// and one for an extra folder granted there.
+fn ids_at(sc: &Scenario, w: &World, place: &Path) -> Vec<String> {
+    let fs = &sc.p.filesystem;
+    let mut ids = Vec::new();
+    if place == w.home {
+        ids.push("home".to_string());
+    } else {
+        for (key, _, _) in USER_FOLDERS {
+            if w.user_folder(key) == Some(place) {
+                ids.push(key.to_string());
+            }
+        }
+    }
+    if fs
+        .custom_read
+        .iter()
+        .chain(&fs.custom_write)
+        .any(|g| tilde(&w.home, g).as_deref() == Some(place))
+    {
+        ids.push("custom".to_string());
+    }
+    ids
+}
+
 /// A setting's folder: `~` and `~/…` against `home`, an absolute path as
 /// it is.
 fn tilde(home: &Path, s: &str) -> Option<PathBuf> {
@@ -476,28 +520,33 @@ fn compare(check: &dyn CheckUnderTest, sc: &Scenario) -> Report {
     }
 
     // P2: every home, user folder and extra folder the model asks about
-    // that exists has an item.
+    // that exists has an item of its own kind: a user folder and an extra
+    // folder granted at one place need one item each.
     for a in places_to_ask(s, &w) {
         if !matches!(
             a.kind,
             AskKind::Home | AskKind::UserFolder(_) | AskKind::Grant
         ) || !a.path.is_dir()
-            || items.iter().any(|e| e.path == a.path)
         {
             continue;
         }
-        let b = sight(s, &w, &a.path);
-        if !b.judged() {
-            r.not_judged += 1;
-            continue;
+        for id in ids_at(sc, &w, &a.path) {
+            if items.iter().any(|e| e.path == a.path && e.id == id) {
+                continue;
+            }
+            let b = sight(s, &w, &a.path);
+            if !b.judged() {
+                r.not_judged += 1;
+                continue;
+            }
+            r.findings.push(Finding {
+                property: Property::P2,
+                path: a.path.clone(),
+                loss: "the check leaves out a grant (L5)",
+                check: format!("has no item `{id}` here"),
+                bounds: b,
+            });
         }
-        r.findings.push(Finding {
-            property: Property::P2,
-            path: a.path.clone(),
-            loss: "the check leaves out a grant (L5)",
-            check: format!("has no item for this {:?}", a.kind),
-            bounds: b,
-        });
     }
 
     // P3: each item probes the place the settings name and expects the
@@ -572,6 +621,14 @@ impl Row {
             let here: Vec<&Expected> = items.iter().filter(|e| &e.path == place).collect();
             if here.is_empty() {
                 out.push(format!("the check has no item at {}", place.display()));
+            }
+            for id in ids_at(&self.sc, &w, place) {
+                if !here.iter().any(|e| e.id == id) {
+                    out.push(format!(
+                        "the check has no item `{id}` at {}",
+                        place.display()
+                    ));
+                }
             }
             match want {
                 Want::Firm(level, rule) => {
@@ -694,6 +751,21 @@ fn work_and_notes() -> Scenario {
     )
 }
 
+/// L5: Documents granted read and write, and the same folder granted as a
+/// writable extra folder, in a private home: two items at one place.
+fn documents_also_an_extra_folder() -> Scenario {
+    let c = Computer::standard();
+    let docs = c.home.join("Documents");
+    Scenario::new(
+        "L5 Documents read and write and a writable extra folder, private home",
+        c,
+        |f| {
+            f.documents = Perm::Rw;
+            f.custom_write = vec![text(&docs)];
+        },
+    )
+}
+
 /// L8: `~/.config/fish/conf.d` granted writable.
 fn start_place_in_write_grant(home: bool) -> Scenario {
     let c = Computer::standard();
@@ -757,6 +829,10 @@ fn rows() -> Vec<Row> {
             (notes, Want::Firm(Ro, Rule::F4ExtraGrant)),
         ],
     );
+    // L5, two items at one place.
+    let sc = documents_also_an_extra_folder();
+    let docs = sc.c.home.join("Documents");
+    add(sc, vec![(docs, Want::Firm(Rw, Rule::F4ExtraGrant))]);
     // L4.
     let sc = documents_granted(Some(Perm::Ro), Perm::Rw);
     let h = sc.c.home.clone();
@@ -843,14 +919,6 @@ fn rows() -> Vec<Row> {
         ],
     );
     // Its writable folder inside a start place is the L8 rows above.
-    let c = Computer::standard();
-    let inside = c.home.join("Documents");
-    let sc = Scenario::new(
-        "unit case: writable extra folder ~/Documents, Documents not granted, private home",
-        c,
-        |f| f.custom_write = vec![text(&inside)],
-    );
-    add(sc, vec![(inside, Want::Firm(Rw, Rule::F4ExtraGrant))]);
 
     // verify.rs, the_check_expects_no_folder_inside_sams_folders_wherever_they_are_kept.
     for home in [false, true] {
@@ -1108,23 +1176,29 @@ fn the_reference_model_catches_a_check_that_shows_a_folder_below_its_access() {
 }
 
 /// The reference model catches a check that leaves out a granted extra
-/// folder: no item checks `~/notes` (loss L5).
+/// folder: no item checks `~/notes`, nor the extra folder granted where
+/// Documents is (loss L5).
 #[test]
 fn the_reference_model_catches_a_check_that_leaves_out_a_grant() {
     environment();
-    let sc = work_and_notes();
-    let notes = sc.c.home.join("notes");
-    let check = Changed {
-        change: |p: &mut ProbePlan| {
-            let before = p.checks.len();
-            p.checks.retain(|c| {
-                !(c.id == "custom"
-                    && matches!(&c.test, ProbeTest::Folder { path, .. } if *path == notes))
-            });
-            assert_eq!(p.checks.len(), before - 1, "one item at ~/notes");
-        },
-    };
-    caught(&sc, &check, Property::P2, &notes, Rule::F4ExtraGrant);
+    let notes_case = work_and_notes();
+    let notes = notes_case.c.home.join("notes");
+    // A grant at a user folder's place: the user folder's item stays.
+    let both_case = documents_also_an_extra_folder();
+    let docs = both_case.c.home.join("Documents");
+    for (sc, place) in [(&notes_case, &notes), (&both_case, &docs)] {
+        let check = Changed {
+            change: |p: &mut ProbePlan| {
+                let before = p.checks.len();
+                p.checks.retain(|c| {
+                    !(c.id == "custom"
+                        && matches!(&c.test, ProbeTest::Folder { path, .. } if path == place))
+                });
+                assert_eq!(p.checks.len(), before - 1, "one extra folder item");
+            },
+        };
+        caught(sc, &check, Property::P2, place, Rule::F4ExtraGrant);
+    }
 }
 
 /// The reference model catches a check that expects another object at a

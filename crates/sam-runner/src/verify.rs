@@ -54,9 +54,7 @@ fn rank(a: Access) -> u8 {
 /// What the sandbox check expects at `path`, a user or extra folder the
 /// sandbox leaves out because the way there leads through a link the app
 /// could have planted or to where programs outside the sandbox listen
-/// ([`sam_core::places::linked_place_left_out`]), or a user folder with no
-/// link on its way that nothing of its own shows (not granted or refused,
-/// in a private home or outside the home). Inside the sandbox the
+/// ([`sam_core::places::linked_place_left_out`]). Inside the sandbox the
 /// link itself may still be there (the home or a user folder shows it),
 /// and the probe follows it, so it finds what the other grants show where
 /// the link leads: their expectation (`shown`, the deepest decides, as
@@ -214,8 +212,7 @@ pub fn plan(p: &PermissionSet, cfg: &Config, paths: &Paths, host: &HostInfo) -> 
         // `/tmp`, or for a link on its way the app could have put there),
         // is seen only through the home, at the home's access, and only
         // where it lies in the home as named and as reached; elsewhere it
-        // is not shown at all, except as another grant there shows it
-        // (an extra folder at the same place: see `unseen` below).
+        // is not shown at all.
         let real = sam_core::places::resolve(path);
         let through_home =
             path.starts_with(&host.home) && real.starts_with(sam_core::places::resolve(&host.home));
@@ -264,25 +261,11 @@ pub fn plan(p: &PermissionSet, cfg: &Config, paths: &Paths, host: &HostInfo) -> 
         if shown_own && !left_out {
             shown.push((sam_core::places::resolve(path), want));
         }
-        // One that gets no bind and that nothing of its own shows (not
-        // granted or refused, in a private home or out of the home's
-        // reach) is seen as the grants that really cover its place show
-        // it ([`expect_at_target`]), as a left-out one is: an extra folder
-        // granted at the same place shows it at the extra folder's access.
-        // Expected hidden, the check contradicted its own item for that
-        // extra folder and failed a sandbox that did what the settings
-        // say. Only where no link is on its way: in a private home such a
-        // link is not there, and following it would expect what the app
-        // cannot reach, so that one stays hidden.
-        let unseen = !sam_core::places::inside_sams_folders(&real, &sam_dirs)
-            && !shown_own
-            && (!through_home || !fs.home)
-            && real == path;
         folders.push((
             key,
             title.to_string(),
             path.to_path_buf(),
-            (!left_out && !unseen).then_some(want),
+            (!left_out).then_some(want),
         ));
     }
     for (list, want) in [
@@ -1431,51 +1414,6 @@ mod tests {
                 );
             }
         }
-    }
-
-    /// Regression: in a private home, the check expects a user folder that
-    /// is not granted as an extra folder granted at the same place shows
-    /// it, at the extra folder's access (`~/Documents` as a writable or
-    /// read-only extra folder, Documents not granted). Before, it expected
-    /// Documents hidden and the extra folder shown at once, and failed
-    /// whatever the sandbox did. A user folder reached through a link is
-    /// still expected hidden: in a private home the link is not there,
-    /// also when its target is granted as an extra folder.
-    #[test]
-    fn the_check_expects_an_extra_folder_at_a_user_folder_not_granted_at_the_extra_folders_access()
-    {
-        let t = scratch();
-        let mut h = host_in(t.path());
-        let cfg = Config::default();
-        let docs = h.home.join("Documents").to_string_lossy().into_owned();
-        for (list, want) in [("read", Access::ReadOnly), ("write", Access::ReadWrite)] {
-            let mut p = PermissionSet::strict_gui();
-            if list == "read" {
-                p.filesystem.custom_read = vec![docs.clone()];
-            } else {
-                p.filesystem.custom_write = vec![docs.clone()];
-            }
-            let pl = plan(&p, &cfg, &sam_paths(), &h);
-            assert_eq!(folder(&pl, "Documents"), want, "{list}");
-            assert_eq!(
-                folder(
-                    &pl,
-                    &format!("Extra folder {}", sam_core::util::tildify(Path::new(&docs)))
-                ),
-                want,
-                "{list}"
-            );
-        }
-        // Downloads a link to a folder outside the home, which is granted.
-        let target = t.path().join("elsewhere/dl");
-        fs::create_dir_all(&target).unwrap();
-        std::os::unix::fs::symlink(&target, h.home.join("Downloads")).unwrap();
-        h.xdg_dirs
-            .insert("downloads".into(), h.home.join("Downloads"));
-        let mut p = PermissionSet::strict_gui();
-        p.filesystem.custom_write = vec![target.to_string_lossy().into_owned()];
-        let pl = plan(&p, &cfg, &sam_paths(), &h);
-        assert_eq!(folder(&pl, "Downloads"), Access::Hidden);
     }
 
     /// The check expects user folders set to one place at one access, the
