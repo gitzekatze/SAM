@@ -90,15 +90,19 @@ fn sam(root: &Path, args: &[&str]) -> Output {
 
 /// `sam-jail-run` as the menu starts it, finding the stand-ins first (and
 /// trusting them: SAM runs a tool the user can change only from the folder
-/// a test names). With `window`, SAM runs from that AppImage file.
+/// a test names). With `window`, SAM runs from that AppImage file: its
+/// runtime sets `$APPIMAGE` and `$APPDIR`, the folder the program lies in.
 fn menu_start(root: &Path, args: &[&OsStr], window: Option<&Path>) -> Output {
     let tools = root.join("tools");
-    let mut c = isolated(env!("CARGO_BIN_EXE_sam-jail-run"), root);
+    let program = env!("CARGO_BIN_EXE_sam-jail-run");
+    let mut c = isolated(program, root);
     c.args(args)
         .env("PATH", format!("{}:/usr/bin:/bin", tools.display()))
-        .env("SAM_TRUST_TOOLS_IN", &tools);
+        .env("SAM_TRUST_TOOLS_IN", &tools)
+        .env_remove("APPDIR");
     if let Some(w) = window {
-        c.env("APPIMAGE", w);
+        c.env("APPIMAGE", w)
+            .env("APPDIR", Path::new(program).parent().unwrap());
     }
     c.output().unwrap()
 }
