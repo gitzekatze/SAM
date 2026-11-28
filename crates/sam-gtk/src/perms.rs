@@ -694,7 +694,7 @@ impl Editor {
                     json!("localhost"),
                     "This computer only",
                     &crate::i18n::tr(
-                        "No internet. The app can reach the services on this computer you list below, and its own web page opens in your browser.",
+                        "No internet. The app can reach the services on this computer you list below, and its own web page can open in your browser.",
                     ),
                 ),
                 opt(json!("full"), "Full network", "The app uses your internet connection like any other program."),
@@ -711,7 +711,7 @@ impl Editor {
         self.list(
             &g,
             "network.app_ports",
-            &crate::i18n::tr("Port of the app (empty = automatic)"),
+            &crate::i18n::tr("Port of the app (empty = automatic where possible)"),
             false,
             LocalNet,
         );

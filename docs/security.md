@@ -727,7 +727,11 @@ databases, caches and local AI servers, also browser and Node.js debugging
 Docker and Kubernetes, Tor and other proxies, KDE Connect, Syncthing,
 Steam and Discord (`NEVER_FORWARD_FROM_APP` in `netns.rs`;
 `the_apps_ports_are_offered_on_this_computer_only`). An app that needs one
-of them gets it only when you list it in `network.app_ports`.
+of them gets it only when you list it in `network.app_ports`. With a pasta
+that cannot offer an app's ports automatically on the loopback addresses
+alone (Ubuntu 26.04's), SAM offers only the ports listed in
+`network.app_ports`, and says so in the app's launch log, in
+`sam-jail command` and in diagnostics.
 
 ### Private `/dev/shm`
 
@@ -2290,8 +2294,8 @@ was easily misread.
   visible to it, because the portal hands over the host path. Grant the
   folder, or open the file with the app (which grants that one file).
 - **This computer only** forwards the app's own ports to this computer
-  (127.0.0.1 and ::1 only) automatically, except privileged ports and
-  well-known local services. Another local service that is not on SAM's
+  (127.0.0.1 and ::1 only) automatically where pasta can, except privileged
+  ports and well-known local services. Another local service that is not on SAM's
   list and starts after the app can find its port taken. List
   `network.app_ports` to restrict it further.
 - **Hostname:** the sandbox keeps the computer's hostname, because changing

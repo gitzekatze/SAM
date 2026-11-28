@@ -80,7 +80,7 @@ The **risk** of the current settings, in four words: *Harmless* (low), *Some acc
 ### Network
 
 - **No network:** no connection at all, not even to this computer.
-- **This computer only:** no internet, but the app can reach the services on this computer you list (for example port 11434 for Ollama), and its own web page opens in your browser.
+- **This computer only:** no internet, but the app can reach the services on this computer you list (for example port 11434 for Ollama), and its own web page can open in your browser.
 - **Full network:** the app uses your internet connection like any other program.
 
 ### Display

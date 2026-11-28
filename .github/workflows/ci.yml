@@ -306,6 +306,20 @@ jobs:
           : > "$RUNNER_TEMP/test-skips.log"
           SAM_REQUIRE_SANDBOX=1 SAM_ISOLATED=1 SAM_TEST_GPG=1 SAM_SKIP_LOG="$RUNNER_TEMP/test-skips.log" PATH="$PATH:$PWD/target/debug" python3 -I scripts/flaky-check.py --runs 2 2>&1 | tee "$RUNNER_TEMP/tests.log"
 
+      # When something failed: the kernel's AppArmor denials of this run, so
+      # a sandbox AppArmor stopped names the exact rule and program (Ubuntu
+      # ships AppArmor profiles for Bubblewrap). It only reads the kernel's
+      # log, into files below $RUNNER_TEMP.
+      - name: AppArmor denials
+        if: failure() && env.CODE == 'true'
+        run: |
+          sudo journalctl -k --no-pager | tee "$RUNNER_TEMP/kernel.log" > /dev/null
+          if grep -F 'apparmor="DENIED"' "$RUNNER_TEMP/kernel.log" > "$RUNNER_TEMP/apparmor-denials.log"; then
+            tail -n 300 "$RUNNER_TEMP/apparmor-denials.log"
+          else
+            echo "The kernel logged no AppArmor denial in this run."
+          fi
+
       # A test that does not apply to this machine passes without checking
       # anything. The summary names each one, and the job fails when one is
       # not on the agreed list for this system and processor
@@ -651,6 +665,9 @@ jobs:
             # in teardown, part of verify), and only PipeWire 1.2 and newer
             # refuses module loading (sound_relay). There they are listed as
             # not here (tests/expected-not-here.toml); here every one runs.
+            # Ubuntu 26.04 has --splice-only but no automatic offering of the
+            # ports of an app on loopback alone, so local_network proves that
+            # part only here.
             su tester -c "cd /src && SAM_REQUIRE_SANDBOX=1 SAM_SKIP_LOG=/src/target/fedora-skips.log PATH=\$PATH:/src/target/debug cargo test --locked -p sam-runner --test breakout --test evil --test matrix --test sandbox --test overlay_fallback --test fuzz --test fuzz_targets --test adversarial --test verify --test sound_relay --test room_service --test room_service_compare --test room_service_local --test room_service_glycin --test room_service_fd_limit --test room_service_fd_wait --test room_service_identity" 2>&1 | tee -a /src/target/fedora-tests.log
             su tester -c "cd /src && SAM_REQUIRE_SANDBOX=1 SAM_SKIP_LOG=/src/target/fedora-skips.log cargo test --locked -p sam-jail-cli --test teardown --test layers --test start_check --test local_network" 2>&1 | tee -a /src/target/fedora-tests.log
             su tester -c "cd /src && SAM_REQUIRE_SANDBOX=1 SAM_SKIP_LOG=/src/target/fedora-skips.log cargo test --locked -p sam-core --test terminal_fuzz" 2>&1 | tee -a /src/target/fedora-tests.log
