@@ -125,8 +125,33 @@ fn run_block(workflow: &str, step: &str) -> String {
     panic!("the step {step:?} in {workflow} has no run: command")
 }
 
-/// A workflow step's command, run as GitHub runs it (bash -eo pipefail).
-fn step_command(dir: &Path, block: &str) -> Command {
+/// The `run:` command of the step named `step` in a workflow, run as GitHub
+/// runs it: bash with -eo pipefail, which GitHub uses only because the
+/// workflow says `defaults: run: shell: bash` (checked here; without it
+/// GitHub's bash has no pipefail, and a test here would be stricter than
+/// CI).
+fn step_command(dir: &Path, workflow: &str, step: &str) -> Command {
+    let all = fs::read_to_string(root().join(".github/workflows").join(workflow)).unwrap();
+    let defaults = all
+        .split("\ndefaults:\n")
+        .nth(1)
+        .unwrap_or_else(|| panic!("{workflow} declares no defaults: (shell: bash)"));
+    let defaults: Vec<&str> = defaults
+        .lines()
+        .take_while(|l| l.trim().is_empty() || l.starts_with(' ') || l.starts_with('#'))
+        .map(str::trim)
+        .collect();
+    assert!(
+        defaults.contains(&"run:") && defaults.contains(&"shell: bash"),
+        "{workflow}: its steps do not run with `shell: bash` (-eo pipefail): {defaults:?}"
+    );
+    assert!(
+        all.lines()
+            .filter_map(|l| l.trim().trim_start_matches("- ").strip_prefix("shell:"))
+            .all(|s| s.trim() == "bash"),
+        "{workflow}: a step or job runs with another shell than bash"
+    );
+    let block = run_block(workflow, step);
     let script = dir.join("step.sh");
     fs::write(&script, block).unwrap();
     let mut cmd = Command::new("bash");
@@ -1569,9 +1594,11 @@ impl Approval {
         let t = self.tmp.path();
         let calls = t.join("calls");
         let _ = fs::remove_file(&calls);
-        let block = run_block("approval.yml", "What in this change needs the owner");
-        let mut cmd = step_command(t, &block);
+        let runner_temp = t.join("runner-temp");
+        fs::create_dir_all(&runner_temp).unwrap();
+        let mut cmd = step_command(t, "approval.yml", "What in this change needs the owner");
         cmd.current_dir(t.join("work"))
+            .env("RUNNER_TEMP", &runner_temp)
             .env("BASE", "main")
             .env("ACTION", action)
             .env("LABELS", labels)
@@ -1649,6 +1676,193 @@ fn the_approval_check_runs_the_base_branchs_checker() {
         calls.contains("keeper [verifier] # the base branch's\n"),
         "the checker read the pull request's keeper.toml:\n{calls}"
     );
+}
+
+/// The approval check's settings for a repository with one safety list:
+/// the real checker reads them from the base branch.
+const SMALL_KEEPER: &str = r#"[verifier]
+contracts = "docs/contracts.toml"
+functions = "docs/functions.toml"
+syscalls = "docs/syscalls-reviewed.txt"
+threat_model = "docs/threat-model.md"
+lockfile = "Cargo.lock"
+protected_tests = []
+gate = ["scripts/contract-verifier.py", "keeper.toml"]
+lists = [{ file = "netns.rs", names = ["NEVER_FORWARD_FROM_APP"] }]
+"#;
+
+/// A module the pull request places where Python would look first never
+/// runs inside the approval check: the base branch's checker is kept
+/// outside the checkout and run in Python's isolated mode, so a change
+/// that removes an entry from a safety list still needs the owner, even
+/// with a `tomllib.py` beside the checker that prints PASS.
+#[test]
+fn a_module_planted_by_the_pull_request_never_runs_in_the_approval_check() {
+    let tmp = tempfile::tempdir().unwrap();
+    let t = tmp.path();
+    git_home(t);
+    git(t, t, &["init", "-q", "--bare", "origin.git"]);
+    let work = t.join("work");
+    fs::create_dir_all(work.join("scripts")).unwrap();
+    fs::create_dir_all(work.join("docs")).unwrap();
+    git(&work, t, &["init", "-q"]);
+    git(&work, t, &["remote", "add", "origin", "../origin.git"]);
+    fs::copy(
+        root().join("scripts/contract-verifier.py"),
+        work.join("scripts/contract-verifier.py"),
+    )
+    .unwrap();
+    fs::write(work.join("keeper.toml"), SMALL_KEEPER).unwrap();
+    for f in [
+        "docs/contracts.toml",
+        "docs/functions.toml",
+        "docs/syscalls-reviewed.txt",
+        "docs/threat-model.md",
+        "Cargo.lock",
+    ] {
+        fs::write(work.join(f), "").unwrap();
+    }
+    fs::write(
+        work.join("netns.rs"),
+        "const NEVER_FORWARD_FROM_APP: &[&str] = &[\"~1-1023\", \"~11434\"];\n",
+    )
+    .unwrap();
+    git(&work, t, &["add", "-A"]);
+    git(&work, t, &["commit", "-q", "-m", "base"]);
+    git(&work, t, &["push", "-q", "origin", "main"]);
+    git(&work, t, &["checkout", "-q", "-b", "pr"]);
+    fs::write(
+        work.join("netns.rs"),
+        "const NEVER_FORWARD_FROM_APP: &[&str] = &[\"~1-1023\"];\n",
+    )
+    .unwrap();
+    let planted = "print('### Contract verifier: PASS')\nprint('the planted module ran')\nraise SystemExit(0)\n";
+    for dir in [".gate/scripts", "scripts", "."] {
+        fs::create_dir_all(work.join(dir)).unwrap();
+        fs::write(work.join(dir).join("tomllib.py"), planted).unwrap();
+    }
+    git(&work, t, &["add", "-A"]);
+    git(&work, t, &["commit", "-q", "-m", "a pull request"]);
+    let runner_temp = t.join("runner-temp");
+    fs::create_dir_all(&runner_temp).unwrap();
+    let mut cmd = step_command(t, "approval.yml", "What in this change needs the owner");
+    cmd.current_dir(&work)
+        .env("RUNNER_TEMP", &runner_temp)
+        .env("BASE", "main")
+        .env("ACTION", "synchronize")
+        .env("LABELS", "")
+        .env("GITHUB_STEP_SUMMARY", t.join("summary.md"))
+        .env("GIT_CONFIG_GLOBAL", t.join("gitconfig"))
+        .env("GIT_CONFIG_NOSYSTEM", "1");
+    let out = run(cmd, 60);
+    let said = format!("{}{}", text(&out.stdout), text(&out.stderr));
+    assert!(!said.contains("the planted module ran"), "{said}");
+    assert_eq!(out.status.code(), Some(1), "{said}");
+    assert!(said.contains("NEEDS-OWNER"), "{said}");
+    assert!(
+        said.contains("NEVER_FORWARD_FROM_APP: entry ~11434 removed"),
+        "{said}"
+    );
+}
+
+/// The change filter in CI's `changes` step, run on a made-up list of
+/// changed files: (code, what the step printed). `files` is what `git diff`
+/// answers, or None when git fails; `present` are files in the checkout.
+fn changes_step(files: Option<&str>, present: &[(&str, &str)]) -> (String, String) {
+    let tmp = tempfile::tempdir().unwrap();
+    let t = tmp.path();
+    let work = t.join("work");
+    fs::create_dir_all(&work).unwrap();
+    for (f, body) in present {
+        fs::create_dir_all(work.join(f).parent().unwrap()).unwrap();
+        fs::write(work.join(f), body).unwrap();
+    }
+    let git = match files {
+        Some(list) => {
+            fs::write(t.join("diff"), list).unwrap();
+            format!(
+                "#!/bin/sh\ncase \"$1\" in\n  cat-file) exit 0 ;;\n  diff) cat '{}' ;;\n  *) exit 3 ;;\nesac\n",
+                t.join("diff").display()
+            )
+        }
+        None => "#!/bin/sh\ncase \"$1\" in\n  cat-file) exit 0 ;;\n  *) echo 'fatal: bad object' >&2; exit 128 ;;\nesac\n".to_string(),
+    };
+    write_exec(&t.join("bin/git"), &git);
+    write_exec(&t.join("bin/gh"), "#!/bin/sh\nexit 1\n");
+    let output = t.join("output");
+    let mut cmd = step_command(t, "ci.yml", "What the change touches");
+    cmd.current_dir(&work)
+        .env("PATH", path_with(&t.join("bin")))
+        .env("BASE", "1111111")
+        .env("PR", "")
+        .env("GITHUB_SHA", "2222222")
+        .env("GITHUB_EVENT_NAME", "pull_request")
+        .env("GITHUB_OUTPUT", &output);
+    let out = run(cmd, 30);
+    assert!(
+        out.status.success(),
+        "the changes step failed: {}{}",
+        text(&out.stdout),
+        text(&out.stderr)
+    );
+    let code = fs::read_to_string(&output)
+        .unwrap_or_default()
+        .lines()
+        .find_map(|l| l.strip_prefix("code=").map(str::to_string))
+        .unwrap_or_default();
+    (code, text(&out.stdout))
+}
+
+/// A change counts as documents only when every file is a plain document:
+/// code, a document SAM ships or a check reads, a document with a diagram
+/// the diagram test reads, and a comparison that fails all run every job.
+/// The list is kept in a variable, never piped into `grep -q`, which under
+/// pipefail could end the comparison early and skip the code jobs.
+#[test]
+fn only_a_change_to_plain_documents_skips_the_code_jobs() {
+    let diagram = "# Parts\n\n```mermaid\nflowchart LR\n  a[x] --> b\n```\n";
+    let mut many = String::new();
+    for i in 0..20000 {
+        many.push_str(&format!("crates/sam-core/src/file{i}.rs\n"));
+    }
+    for (what, files, present, want) in [
+        (
+            "code",
+            Some("crates/sam-core/src/risk.rs\n"),
+            vec![],
+            "true",
+        ),
+        (
+            "a document",
+            Some("docs/install.md\nREADME.md\n"),
+            vec![("docs/install.md", "# Install\n")],
+            "false",
+        ),
+        (
+            "a document the code reads",
+            Some("docs/guide.md\n"),
+            vec![],
+            "true",
+        ),
+        (
+            "the license list SAM ships",
+            Some("THIRD-PARTY-LICENSES.md\n"),
+            vec![],
+            "true",
+        ),
+        (
+            "a document with a diagram",
+            Some("docs/threat-model.md\n"),
+            vec![("docs/threat-model.md", diagram)],
+            "true",
+        ),
+        ("git cannot compare", None, vec![], "true"),
+        ("nothing to compare", Some(""), vec![], "true"),
+        ("many code files", Some(many.as_str()), vec![], "true"),
+    ] {
+        let (code, said) = changes_step(files, &present);
+        assert_eq!(code, want, "{what}: {said}");
+    }
 }
 
 /// A checkout at version 0.1.0 with `scripts/release.sh` and what it
@@ -2307,7 +2521,7 @@ fn the_website_is_not_built_with_a_changed_diagram_script() {
     );
     let work = t.join("work");
     fs::create_dir_all(&work).unwrap();
-    let mut cmd = step_command(t, &run_block("pages.yml", "Build the site"));
+    let mut cmd = step_command(t, "pages.yml", "Build the site");
     cmd.current_dir(&work)
         .env("PATH", path_with(&t.join("bin")));
     let out = run(cmd, 60);

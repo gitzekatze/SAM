@@ -14,6 +14,12 @@ on:
 permissions:
   contents: read
 
+# Every step's shell is bash with -eo pipefail (scripts/workflow-check.py):
+# without it a failing command piped into tee would leave its step green.
+defaults:
+  run:
+    shell: bash
+
 jobs:
   # The distributions come from keeper.toml ([canary]).
   distributions:
@@ -95,7 +101,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          prev=$(gh run list --workflow canary.yml --status completed --limit 2 --json databaseId --jq '.[1].databaseId // empty')
+          # --event schedule: the nightly runs only, never a pull
+          # request's run of a changed canary.yml.
+          prev=$(gh run list --workflow canary.yml --event schedule --status completed --limit 2 --json databaseId --jq '.[1].databaseId // empty')
           mkdir -p previous
           [ -z "$prev" ] || gh run download "$prev" --pattern 'canary-*' --dir previous || true
 

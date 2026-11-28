@@ -13,6 +13,12 @@ on:
 permissions:
   contents: read
 
+# Every step's shell is bash with -eo pipefail (scripts/workflow-check.py):
+# without it a failing command piped into tee would leave its step green.
+defaults:
+  run:
+    shell: bash
+
 jobs:
   watch:
     # The kill switch (AUTOMATION.md): `off` stops the watch.

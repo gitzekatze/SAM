@@ -15,6 +15,12 @@ concurrency:
   group: approval-${{ github.ref }}
   cancel-in-progress: true
 
+# Every step's shell is bash with -eo pipefail (scripts/workflow-check.py):
+# without it a failing command piped into tee would leave its step green.
+defaults:
+  run:
+    shell: bash
+
 jobs:
   # An approval is for what the owner saw: a new push takes the label off
   # (audit P3), and the check below ignores it on that push. The same on
@@ -55,9 +61,14 @@ jobs:
           # the pull request's own copy: a change could otherwise rewrite
           # the check that judges it (audit P2). Changing them needs the
           # owner (keeper.toml verifier.gate).
-          mkdir -p .gate/scripts
-          git show "origin/$BASE:scripts/contract-verifier.py" > .gate/scripts/contract-verifier.py
-          git show "origin/$BASE:keeper.toml" > .gate/keeper.toml
+          # Both are kept outside the checkout, and Python runs the checker
+          # in isolated mode (-I): Python looks for the modules a script
+          # imports in the script's own folder first, so a module the pull
+          # request placed beside the checker would run in its place.
+          rm -rf "$RUNNER_TEMP/gate"
+          mkdir -p "$RUNNER_TEMP/gate/scripts"
+          git show "origin/$BASE:scripts/contract-verifier.py" > "$RUNNER_TEMP/gate/scripts/contract-verifier.py"
+          git show "origin/$BASE:keeper.toml" > "$RUNNER_TEMP/gate/keeper.toml"
           # The label counts only when a label was just set or taken off,
           # i.e. by someone looking at this very version; never on a push
           # or a reopening (see forget-approval above).
@@ -67,7 +78,7 @@ jobs:
               case ",$LABELS," in *,owner-approved,*) approved=--approved ;; esac ;;
           esac
           set +e
-          python3 .gate/scripts/contract-verifier.py "origin/$BASE" --head HEAD $approved > verdict.md
+          python3 -I "$RUNNER_TEMP/gate/scripts/contract-verifier.py" "origin/$BASE" --head HEAD $approved --keeper "$RUNNER_TEMP/gate/keeper.toml" > "$RUNNER_TEMP/gate/verdict.md"
           rc=$?
           set -e
           {
@@ -83,6 +94,6 @@ jobs:
               echo "## Nothing in this change needs your approval"
               echo
             fi
-            cat verdict.md
+            cat "$RUNNER_TEMP/gate/verdict.md"
           } | tee -a "$GITHUB_STEP_SUMMARY"
           exit $rc

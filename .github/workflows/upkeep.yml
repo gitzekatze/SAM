@@ -30,6 +30,12 @@ on:
 permissions:
   contents: read
 
+# Every step's shell is bash with -eo pipefail (scripts/workflow-check.py):
+# without it a failing command piped into tee would leave its step green.
+defaults:
+  run:
+    shell: bash
+
 jobs:
   mutants:
     # The kill switch (AUTOMATION.md): `off` stops the weekly runs.
@@ -172,7 +178,9 @@ jobs:
           SAM_AUTOMATION: ${{ vars.SAM_AUTOMATION }}
         run: |
           for part in mutants fuzz; do
-            src=$(find "artifacts/upkeep-$part" -type d -path "*results/$part" 2>/dev/null | head -n1)
+            # || true: a missing artifact (a job that did not finish) leaves
+            # find failing, and pipefail would end the summary here.
+            src=$(find "artifacts/upkeep-$part" -type d -path "*results/$part" 2>/dev/null | head -n1 || true)
             mkdir -p "results/$part"
             if [ -n "$src" ]; then cp -r "$src/." "results/$part/" || true; fi
           done

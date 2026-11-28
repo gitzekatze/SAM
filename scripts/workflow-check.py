@@ -19,6 +19,25 @@ Workflow safety:
    (audit P7).
 5. A file a workflow downloads is checked against a fixed checksum in the
    same step (audit P8).
+9. The approval check runs the base branch's checker from outside the
+   checkout, in Python's isolated mode: in a step that copies files from the
+   base branch (`git show "origin/...`), every copy goes below
+   $RUNNER_TEMP and every `python3` is `python3 -I "$RUNNER_TEMP/...`.
+   Python looks for imported modules in the script's own folder first, so
+   a module the pull request placed there would run inside the check.
+10. Every workflow runs its steps with `shell: bash` (`defaults: run:
+   shell: bash`, and no other shell anywhere): GitHub then runs bash with
+   `-eo pipefail`, so a checker piped into `tee` still fails its step.
+   Without it, GitHub's default for steps is bash without pipefail, and
+   the pipe's status is tee's.
+11. A skip log (SAM_SKIP_LOG) lies below $RUNNER_TEMP, or the step removes
+   it first (`rm -f` of the same path): the build folder is restored from
+   the cache, and lines from an older run would be judged again.
+12. Every `download-artifact` names what it takes (`name:` or `pattern:`):
+   a job of the run that went wrong could otherwise add a file of its own.
+13. Every `gh run list` names the event it looks for (`--event`): a fork's
+   pull request from a branch named `main` would otherwise count as a run
+   on main.
 
 What the checks cover:
 6. Every shell script in the repository is linted by shellcheck and parsed
@@ -26,7 +45,10 @@ What the checks cover:
    cover them all (audit P11, P12).
 7. A document the code reads (include_str!, a path joined in a test)
    counts as code in CI's change filter, so a change to it alone still runs
-   the tests (audit D-M11).
+   the tests (audit D-M11). A test that reads a whole folder
+   (`read_dir(....join("docs"))`) reads every file in it: each counts as
+   code (`code_docs`), or, for the documents whose diagrams the diagram
+   test reads, as code when it holds a diagram (`diagram_docs`).
 8. Every `cargo test` run by a workflow, a shell script, the Makefile or a
    Python script runs with SAM_REQUIRE_SANDBOX=1: a sandbox test that
    cannot build its sandbox fails instead of passing without testing
@@ -203,6 +225,70 @@ def workflow_problems(name, text):
     for first, body in run_blocks(lines):
         if re.search(r"\b(curl|wget)\b", body) and not re.search(r"sha256sum -c|SHA256\b|_SHA256=", body):
             errs.append(f"{name}:{first}: a download without a fixed checksum in the same step")
+    errs += gate_problems(name, lines) + shell_problems(name, lines) + skip_log_problems(name, lines)
+    for st in steps(lines):
+        if any(re.match(r"\s*(- )?uses:\s*actions/download-artifact@", l) for l in st) and not any(
+                re.match(r"\s*(name|pattern):\s*\S", l) for l in st[1:]):
+            errs.append(f"{name}: a download-artifact without name: or pattern: takes every artifact of the run")
+    for first, body in run_blocks(lines):
+        for k, l in enumerate(body.splitlines()):
+            if re.search(r"\bgh\s+run\s+list\b", l) and "--event" not in l:
+                errs.append(f"{name}:{first + k}: gh run list without --event can pick a fork's run")
+    return errs
+
+
+def gate_problems(name, lines):
+    """Rule 9."""
+    errs = []
+    for first, body in run_blocks(lines):
+        if 'git show "origin/' not in body:
+            continue
+        for k, l in enumerate(body.splitlines()):
+            s = l.strip()
+            if s.startswith("#"):
+                continue
+            m = re.search(r'git show "origin/[^"]*"\s*>\s*(\S+)', s)
+            if m and not m.group(1).startswith('"$RUNNER_TEMP/'):
+                errs.append(f"{name}:{first + k}: a base branch file copied into the checkout; copy it below $RUNNER_TEMP")
+            if re.search(r"\bpython3?\b", s) and not re.search(r'\bpython3 -I "\$RUNNER_TEMP/', s):
+                errs.append(f"{name}:{first + k}: the base branch's checker must run as python3 -I \"$RUNNER_TEMP/...\"")
+    return errs
+
+
+def shell_problems(name, lines):
+    """Rule 10."""
+    errs = []
+    top = False
+    for n, line in enumerate(lines):
+        if line.rstrip() == "defaults:":
+            b = [l for _, l in block(lines, n)]
+            top = any(l.strip() == "run:" for l in b) and any(re.match(r"\s*shell:\s*bash\s*$", l) for l in b)
+    if not top:
+        errs.append(f"{name}: no top-level `defaults: run: shell: bash` (steps would run without pipefail)")
+    for n, line in enumerate(lines):
+        m = re.match(r"\s*(- )?shell:\s*(.*?)\s*(#.*)?$", line)
+        if m and m.group(2) != "bash":
+            errs.append(f"{name}:{n + 1}: shell: {m.group(2)} (only bash, which GitHub runs with -eo pipefail)")
+    return errs
+
+
+def skip_log_problems(name, lines):
+    """Rule 11."""
+    errs = []
+    for first, body in run_blocks(lines):
+        for k, l in enumerate(body.splitlines()):
+            for m in re.finditer(r"\bSAM_SKIP_LOG=(\"[^\"]*\"|[^\s\"]+)", l):
+                value = m.group(1)
+                path = value.strip('"')
+                if path.startswith(("$RUNNER_TEMP/", "${{ runner.temp }}/")):
+                    continue
+                if not any(re.search(rf"\brm -f {re.escape(value)}(\s|$)", x)
+                           for x in body.splitlines()[:k]):
+                    errs.append(f"{name}:{first + k}: the skip log {path} is neither below $RUNNER_TEMP nor removed first")
+    for n, line in enumerate(lines):
+        m = re.match(r"\s*SAM_SKIP_LOG:\s*(.*?)\s*$", line)
+        if m and not unquote(m.group(1)).startswith(("$RUNNER_TEMP/", "${{ runner.temp }}/")):
+            errs.append(f"{name}:{n + 1}: the skip log {m.group(1)} is not below $RUNNER_TEMP")
     return errs
 
 
@@ -253,15 +339,23 @@ def code_doc_problems(ci, sources, tracked):
     code = re.search(r"^\s*code_docs='([^']+)'", ci, re.M)
     if not (docs and code):
         return ["ci.yml: the change filter (docs=, code_docs=) was not found"]
+    diagram = re.search(r"^\s*diagram_docs='([^']+)'", ci, re.M)
     docs, code = re.compile(docs.group(1)), re.compile(code.group(1))
+    diagram = re.compile(diagram.group(1)) if diagram else None
     for path, text in sorted(sources.items()):
         for n, line in enumerate(text.splitlines(), 1):
             if line.lstrip().startswith("//"):
                 continue
             for m in READ.finditer(line):
-                f = re.sub(r"^(\.\./)+", "", m.group(1))
+                f = re.sub(r"^(\.\./)+", "", m.group(1)).rstrip("/")
                 if f in tracked and docs.search(f) and not code.search(f):
                     errs.append(f"{path}:{n}: reads {f}, which ci.yml counts as a document only (add it to code_docs)")
+                elif "read_dir" in line:
+                    # A whole folder: every file directly in it is read.
+                    for g in sorted(x for x in tracked if x.startswith(f + "/") and "/" not in x[len(f) + 1:]):
+                        if docs.search(g) and not code.search(g) and not (diagram and diagram.search(g)):
+                            errs.append(f"{path}:{n}: reads every file in {f}/, and ci.yml counts {g} as a document "
+                                        "only (add it to code_docs or diagram_docs)")
     return errs
 
 
@@ -411,10 +505,10 @@ def python_sandbox_problems(name, text):
 
 
 def self_test():
-    wf = ("on: push\npermissions:\n  contents: read\njobs:\n  x:\n    runs-on: u\n    steps:\n"
+    wf = ("on: push\npermissions:\n  contents: read\ndefaults:\n  run:\n    shell: bash\njobs:\n  x:\n    runs-on: u\n    steps:\n"
           "      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7\n"
           "        with:\n          persist-credentials: false\n")
-    bad_target = "on: pull_request_target\njobs:\n  x:\n    steps:\n      - uses: actions/checkout@v7\n        with:\n          ref: ${{ github.event.pull_request.head.sha }}\n"
+    bad_target = "on: pull_request_target\ndefaults:\n  run:\n    shell: bash\njobs:\n  x:\n    steps:\n      - uses: actions/checkout@v7\n        with:\n          ref: ${{ github.event.pull_request.head.sha }}\n"
     cases = [
         ("pull_request_target with the PR's code", bad_target, 4),
         ("untrusted title inline", wf + "      - run: |\n          echo \"${{ github.event.issue.title }}\"\n", 1),
@@ -447,6 +541,37 @@ def self_test():
          wf + "  y:\n    uses: someone/repo/.github/workflows/w.yml@3d3c42e5aac5ba805825da76410c181273ba90b1\n", 0),
         ("a download without a checksum", wf + "      - run: curl -fsSL -o f https://x/f\n", 1),
         ("a download with a checksum", wf + "      - run: |\n          curl -fsSL -o f https://x/f\n          echo \"abc  f\" | sha256sum -c -\n", 0),
+        ("the base checker run from the checkout (as before)", wf + "      - run: |\n"
+         "          mkdir -p .gate/scripts\n"
+         "          git show \"origin/$BASE:scripts/contract-verifier.py\" > .gate/scripts/contract-verifier.py\n"
+         "          git show \"origin/$BASE:keeper.toml\" > .gate/keeper.toml\n"
+         "          python3 .gate/scripts/contract-verifier.py \"origin/$BASE\"\n", 3),
+        ("the base checker run from $RUNNER_TEMP without -I", wf + "      - run: |\n"
+         "          git show \"origin/$BASE:scripts/contract-verifier.py\" > \"$RUNNER_TEMP/gate/scripts/contract-verifier.py\"\n"
+         "          python3 \"$RUNNER_TEMP/gate/scripts/contract-verifier.py\" \"origin/$BASE\"\n", 1),
+        ("the base checker run isolated from $RUNNER_TEMP", wf + "      - run: |\n"
+         "          git show \"origin/$BASE:scripts/contract-verifier.py\" > \"$RUNNER_TEMP/gate/scripts/contract-verifier.py\"\n"
+         "          python3 -I \"$RUNNER_TEMP/gate/scripts/contract-verifier.py\" \"origin/$BASE\"\n", 0),
+        ("no default shell, a checker piped into tee",
+         wf.replace("defaults:\n  run:\n    shell: bash\n", "") + "      - run: python3 scripts/skips.py log | tee -a s\n", 1),
+        ("a step with another shell", wf + "      - shell: sh\n        run: true\n", 1),
+        ("a step with bash", wf + "      - shell: bash\n        run: true\n", 0),
+        ("a skip log in the cached build folder",
+         wf + "      - run: SAM_SKIP_LOG=\"$PWD/target/test-skips.log\" python3 scripts/flaky-check.py\n", 1),
+        ("a skip log below $RUNNER_TEMP",
+         wf + "      - run: SAM_SKIP_LOG=\"$RUNNER_TEMP/test-skips.log\" python3 scripts/flaky-check.py\n", 0),
+        ("a skip log removed first",
+         wf + "      - run: |\n          rm -f /src/target/s.log\n          SAM_SKIP_LOG=/src/target/s.log cargo build\n", 0),
+        ("a skip log in env: outside $RUNNER_TEMP",
+         wf + "      - env:\n          SAM_SKIP_LOG: target/s.log\n        run: true\n", 1),
+        ("a download of every artifact",
+         wf + "      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8\n"
+         "        with:\n          path: dist\n          merge-multiple: true\n", 1),
+        ("a download by pattern",
+         wf + "      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8\n"
+         "        with:\n          pattern: dist-*\n          path: dist\n", 0),
+        ("gh run list without --event", wf + "      - run: gh run list --workflow ci.yml --branch main --limit 1\n", 1),
+        ("gh run list with --event", wf + "      - run: gh run list --workflow ci.yml --branch main --event push --limit 1\n", 0),
     ]
     wrong = []
     for what, text, want in cases:
@@ -475,15 +600,20 @@ def self_test():
         got = lint_problems(c, sh, py, lambda p, sh=sh: exists(p, sh))
         if len(got) != want:
             wrong.append(f"lint coverage, {what}: {len(got)} problems, expected {want}: {got}")
-    tracked = {"docs/guide.md", "docs/permissions.md", "docs/contracts.md"}
+    tracked = {"docs/guide.md", "docs/permissions.md", "docs/contracts.md", "docs/handbook/x.md"}
+    with_diagrams = ci + "          diagram_docs='^docs/[^/]+\\.md$'\n"
     doc_cases = [
-        ("an included code doc", 'const G: &str = include_str!("../../../docs/guide.md");', 0),
-        ("a test reading a plain doc", 'let t = root.join("../../docs/permissions.md");', 1),
-        ("a doc named in a message", 'format!("see docs/contracts.md")', 0),
-        ("a doc in a comment", '// root.join("docs/permissions.md")', 0),
+        ("an included code doc", 'const G: &str = include_str!("../../../docs/guide.md");', ci, 0),
+        ("a test reading a plain doc", 'let t = root.join("../../docs/permissions.md");', ci, 1),
+        ("a doc named in a message", 'format!("see docs/contracts.md")', ci, 0),
+        ("a doc in a comment", '// root.join("docs/permissions.md")', ci, 0),
+        ("a test reading the whole docs folder",
+         'for e in fs::read_dir(root().join("docs")).unwrap() {', ci, 2),
+        ("a test reading the whole docs folder, diagrams counted",
+         'for e in fs::read_dir(root().join("docs")).unwrap() {', with_diagrams, 0),
     ]
-    for what, src, want in doc_cases:
-        got = code_doc_problems(ci, {"a.rs": src}, tracked)
+    for what, src, c, want in doc_cases:
+        got = code_doc_problems(c, {"a.rs": src}, tracked)
         if len(got) != want:
             wrong.append(f"code docs, {what}: {len(got)} problems, expected {want}: {got}")
     sb_cases = [

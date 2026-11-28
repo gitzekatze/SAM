@@ -18,6 +18,12 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
+# Every step's shell is bash with -eo pipefail (scripts/workflow-check.py):
+# without it a failing command piped into tee would leave its step green.
+defaults:
+  run:
+    shell: bash
+
 jobs:
   # Does the change touch anything but documents and the website? Text
   # cannot break SAM's code, so for a change that only touches documents
@@ -46,7 +52,8 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
-      - id: check
+      - name: What the change touches
+        id: check
         env:
           BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
           PR: ${{ github.event.pull_request.number }}
@@ -61,17 +68,36 @@ jobs:
             DRAFT=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" --jq .draft 2>/dev/null) || DRAFT=false
           fi
           docs='^(docs/|[^/]+\.md$|scripts/site\.py$|\.github/ISSUE_TEMPLATE/)'
-          # Documents SAM builds in or its checks read: they count as code.
-          code_docs='^docs/((guide|architecture|permissions|releasing|security)\.md|syscalls-reviewed\.txt|contracts\.toml|functions\.toml)$'
+          # Documents SAM builds in or ships, or its checks read: they count
+          # as code. THIRD-PARTY-LICENSES.md ships with SAM, and its check
+          # runs only with the code.
+          code_docs='^(docs/((guide|architecture|permissions|releasing|security)\.md|syscalls-reviewed\.txt|contracts\.toml|functions\.toml)|THIRD-PARTY-LICENSES\.md)$'
+          # Documents whose diagrams a test reads (architecture.rs reads
+          # every docs/*.md for its diagram labels): a changed one that
+          # holds a diagram counts as code.
+          diagram_docs='^docs/[^/]+\.md$'
           if [ "$DRAFT" = true ]; then
             code=false   # a draft: the quick checks only
           elif [ "$GITHUB_EVENT_NAME" = workflow_dispatch ] || ! git cat-file -e "$BASE^{commit}" 2>/dev/null; then
             code=true    # run by hand, or no earlier commit to compare with
-          elif git diff --name-only "$BASE" "$GITHUB_SHA" | grep -Ev "$docs" | grep -q . \
-            || git diff --name-only "$BASE" "$GITHUB_SHA" | grep -Eq "$code_docs"; then
-            code=true
+          elif ! files=$(git diff --name-only "$BASE" "$GITHUB_SHA") || [ -z "$files" ]; then
+            code=true    # the comparison failed or found nothing: every job runs
           else
+            # grep reads the list kept in $files, never a pipe: under
+            # pipefail an early `grep -q` could end the command before it
+            # with SIGPIPE and turn a code change into "documents only". Only
+            # grep's "no line found" (1) keeps a job skipped; any other
+            # answer, an error included, runs every job.
             code=false
+            rc=0; grep -Evq "$docs" <<<"$files" || rc=$?
+            [ "$rc" -eq 1 ] || code=true
+            rc=0; grep -Eq "$code_docs" <<<"$files" || rc=$?
+            [ "$rc" -eq 1 ] || code=true
+            while IFS= read -r f; do
+              if [[ "$f" =~ $diagram_docs ]] && [ -f "$f" ] && grep -qF '```mermaid' -- "$f"; then
+                code=true
+              fi
+            done <<<"$files"
           fi
           echo "code=$code" >> "$GITHUB_OUTPUT"
           if [ "$DRAFT" = true ]; then
@@ -195,7 +221,14 @@ jobs:
       # a failure can say what changed since the last green one.
       - name: Record the outside world
         if: env.CODE == 'true'
-        run: target/debug/sam-jail --json doctor --contracts | tail -n 1 > "$RUNNER_TEMP/contracts.json"
+        # Only a record, never a verdict: a broken contract fails the tests
+        # that prove it, so doctor's own exit status is reported here
+        # without failing the job, and the record keeps what it printed.
+        run: |
+          rc=0
+          target/debug/sam-jail --json doctor --contracts > "$RUNNER_TEMP/doctor.out" || rc=$?
+          [ "$rc" -eq 0 ] || echo "sam-jail doctor --contracts ended with status $rc; the record keeps what it printed."
+          tail -n 1 "$RUNNER_TEMP/doctor.out" > "$RUNNER_TEMP/contracts.json"
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: always() && env.CODE == 'true'
@@ -230,10 +263,12 @@ jobs:
         if: env.CODE == 'true'
         # SAM_REQUIRE_SANDBOX: a sandbox test that cannot run here fails
         # instead of skipping, so a green run always tested the sandbox.
-        # SAM_SKIP_LOG: every test that says "not here" is written down.
+        # SAM_SKIP_LOG: every test that says "not here" is written down,
+        # below $RUNNER_TEMP: the build folder comes from the cache, and
+        # an older run's lines there would be judged again.
         # SAM_ISOLATED: a fresh virtual machine nobody works at, where tests
         # that end processes by namespace or number may run.
-        run: SAM_REQUIRE_SANDBOX=1 SAM_ISOLATED=1 SAM_TEST_GPG=1 SAM_SKIP_LOG="$PWD/target/test-skips.log" PATH="$PWD/target/debug:$PATH" python3 scripts/flaky-check.py --runs 2
+        run: SAM_REQUIRE_SANDBOX=1 SAM_ISOLATED=1 SAM_TEST_GPG=1 SAM_SKIP_LOG="$RUNNER_TEMP/test-skips.log" PATH="$PWD/target/debug:$PATH" python3 scripts/flaky-check.py --runs 2
 
       # A test that does not apply to this machine passes without checking
       # anything. The summary names each one, and the job fails when one is
@@ -241,7 +276,7 @@ jobs:
       # proof cannot stop running here unnoticed.
       - name: Tests that did not run here
         if: always() && env.CODE == 'true'
-        run: python3 scripts/skips.py "$PWD/target/test-skips.log" --job "test-$RUNNER_ARCH" | tee -a "$GITHUB_STEP_SUMMARY"
+        run: python3 scripts/skips.py "$RUNNER_TEMP/test-skips.log" --job "test-$RUNNER_ARCH" | tee -a "$GITHUB_STEP_SUMMARY"
 
       # On the run page: which of SAM's functions the change touches, and
       # how their tests did (docs/functions.toml).
@@ -347,7 +382,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          prev=$(gh run list --workflow ci.yml --branch main --status success --limit 1 --json databaseId --jq '.[0].databaseId // empty')
+          # --event push: a fork's pull request from a branch named main
+          # would otherwise count as a run on main.
+          prev=$(gh run list --workflow ci.yml --branch main --event push --status success --limit 1 --json databaseId --jq '.[0].databaseId // empty')
           [ -z "$prev" ] || gh run download "$prev" --name "contracts-${{ runner.arch }}" --dir "$RUNNER_TEMP/previous" || true
           python3 scripts/contract-diff.py "$RUNNER_TEMP/previous/contracts.json" "$RUNNER_TEMP/contracts.json" | tee -a "$GITHUB_STEP_SUMMARY"
 
@@ -538,6 +575,9 @@ jobs:
             chown -R tester /src
             su tester -c "bwrap --ro-bind / / --dev /dev --proc /proc --unshare-all true"
             su tester -c "cd /src && cargo build --locked -p sam-jail-cli"
+            # A fresh checkout has no skip log; removed anyway, so no older
+            # line is ever judged again.
+            rm -f /src/target/fedora-skips.log
             # Also what Ubuntu 24.04 cannot prove: "This computer only" needs a
             # pasta with --splice-only (local_network, the launcher-kill test
             # in teardown, part of verify), and only PipeWire 1.2 and newer

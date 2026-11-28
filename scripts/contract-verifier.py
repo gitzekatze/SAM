@@ -22,9 +22,19 @@ Weakening means:
                    SENSITIVE_DOTFILES
   protected tests  a protected test file deleted, or any line in it
                    removed or changed (it may only gain lines); added lines
-                   that switch tests off (`cfg(`, `ignore`, `should_panic`
-                   anywhere, `return`, `if false`, `exit(` inside a
-                   function that was there before)
+                   that switch tests off (`cfg(`, `ignore`, `should_panic`,
+                   `not_here(`, `isolated_only(` anywhere, `return`,
+                   `if false`, `exit(` inside a function that was there
+                   before)
+  test targets     a test target changed in any Cargo.toml (`[[test]]`,
+                   `autotests`, `test`, `harness`, `doctest` or
+                   `required-features` of a library or a program), a crate
+                   taken out of the workspace, or any change to a
+                   `.cargo/config` file: each can stop a protected test
+                   from being built without touching it
+  missing files    a file keeper.toml names (protected tests, the gate, the
+                   safety lists, the watched documents) that is not in the
+                   change: a renamed or deleted file would leave the check
   dependencies     a crate new in Cargo.lock, an older version of one, or
                    the same version from another source or with another
                    checksum
@@ -32,20 +42,46 @@ Weakening means:
                    (keeper.toml `verifier.gate`): CI runs the checker from
                    the base branch, and the next change would run the new one
 
+Files are compared without rename detection: git would name only the new
+path of a renamed file, and the old one, maybe protected, would go unseen.
+
+    --keeper FILE  the settings to judge with; the approval workflow passes
+                   the base branch's copy, kept outside the pull request's
+                   checkout (default: keeper.toml next to this script's
+                   folder)
+
 Verdict: PASS, NEEDS-OWNER (exit 1 without --approved), FAIL (exit 2:
 something could not be read; the safe answer is no).
 """
+import os
 import pathlib
 import re
 import subprocess
 import sys
+import tempfile
 import tomllib
 
 SAFETY = ["refuse", "safer", "warn", "feature", "none"]
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-CFG = tomllib.loads((ROOT / "keeper.toml").read_text())["verifier"]
-# Safety lists in the code (keeper.toml): removing an entry is a weakening.
-LISTS = {l["file"]: l["names"] for l in CFG["lists"]}
+
+
+def fail(why):
+    print(f"### Contract verifier: FAIL\n\n{why}. The safe answer is no.")
+    sys.exit(2)
+
+
+def load_keeper(argv):
+    """The [verifier] settings: from --keeper FILE, else keeper.toml next to
+    this script's folder."""
+    try:
+        path = pathlib.Path(argv[argv.index("--keeper") + 1]) if "--keeper" in argv else ROOT / "keeper.toml"
+        return tomllib.loads(path.read_text())["verifier"]
+    except Exception as e:
+        fail(f"Could not read keeper.toml: {e}")
+
+
+class Unreadable(Exception):
+    """A watched file whose content cannot be judged: the verdict is FAIL."""
 
 
 def contracts(old, new):
@@ -118,20 +154,26 @@ def threat_model(old, new):
     return [f"threat model row removed or changed: {r[:80]}" for r in sorted(rows(old) - rows(new))]
 
 
-def code_lists(path, old, new):
+def list_entries(name, text):
+    """The entries of the list `name`, read at its one declaration (`const`
+    or `static NAME:`). A second declaration, or none, is unreadable: a
+    decoy such as `NAME_OLD` above the real list, or the list in two
+    modules, must not be read in its place."""
+    decl = list(re.finditer(rf"\b(?:const|static)\s+{re.escape(name)}\s*:", text))
+    if len(decl) != 1:
+        raise Unreadable(f"the safety list {name} is declared {len(decl)} times, expected exactly once")
+    m = re.compile(r"[^=]*=\s*&?\[(.*?)\];", re.S).match(text, decl[0].end())
+    if not m:
+        raise Unreadable(f"the safety list {name} could not be read")
+    return set(re.findall(r'"([^"]*)"', m.group(1)))
+
+
+def code_lists(names, old, new):
     out = []
-    for name in LISTS[path]:
-        def entries(t):
-            m = re.search(rf"{name}[^=]*=\s*&?\[(.*?)\];", t, re.S)
-            return set(re.findall(r'"([^"]*)"', m.group(1))) if m else set()
-        for e in sorted(entries(old) - entries(new)):
+    for name in names:
+        for e in sorted(list_entries(name, old) - list_entries(name, new)):
             out.append(f"{name}: entry {e} removed")
     return out
-
-
-# The tests that prove the security promises (keeper.toml): automation may
-# add to them, never remove, skip or weaken them.
-PROTECTED = CFG["protected_tests"]
 
 
 def functions_in(text):
@@ -162,9 +204,14 @@ def functions_in(text):
 # `macro_rules!` or `use … as assert` can make every check a no-op
 # (`macro_rules! assert { … => {} }`): both shown to work, add-only, in the
 # verification audit of 2026-11-19.
+# `not_here(` and `isolated_only(` end a test as passed without checking
+# anything, and CI's list of tests that may do so agrees by test name and
+# reason (tests/expected-not-here.toml), so a second one in a listed test
+# would go unseen there.
 OFF_ANYWHERE = re.compile(
     r"cfg\(|cfg_attr|#\[\s*ignore|should_panic|macro_rules!"
     r"|\bas\s+(assert|assert_eq|assert_ne|debug_assert|panic|unreachable)\b"
+    r"|\bnot_here\(|\bisolated_only\("
 )
 OFF_INSIDE = re.compile(r"\breturn\b|\bif\s+false\b|\bexit\(|catch_unwind|\bloop\s*\{")
 
@@ -263,34 +310,134 @@ def keeper(old, new):
     return out
 
 
-CHECKS = {
-    CFG["contracts"]: contracts,
-    CFG["functions"]: functions,
-    CFG["syscalls"]: syscalls,
-    CFG["threat_model"]: threat_model,
-    "keeper.toml": keeper,
-}
+def test_targets(text):
+    """What in a Cargo.toml decides which tests Cargo builds and runs, and
+    the workspace table."""
+    try:
+        m = tomllib.loads(text) if text else {}
+    except tomllib.TOMLDecodeError as e:
+        raise Unreadable(f"a Cargo.toml could not be read: {e}")
+    pkg = m.get("package", {})
+    keys = ("test", "harness", "doctest", "required-features")
+    out = {k: pkg.get(k) for k in ("autotests", "autobins", "autolib")}
+    out["[[test]]"] = m.get("test")
+    lib = m.get("lib")
+    out["[lib]"] = {k: lib.get(k) for k in keys} if isinstance(lib, dict) else lib
+    for kind in ("bin", "example", "bench"):
+        targets = m.get(kind, [])
+        out[f"[[{kind}]]"] = sorted(
+            (str(t.get("name")), sorted((k, repr(t.get(k))) for k in keys if k in t))
+            for t in targets if isinstance(t, dict)) if isinstance(targets, list) else targets
+    return out, m.get("workspace", {})
 
 
-GATE = CFG.get("gate", [])
+def manifest(path, old, new):
+    """A Cargo.toml: a test target that can be switched off there (Cargo
+    then leaves it out silently: `required-features` nobody turns on,
+    `autotests = false`, `test = false`), or a crate taken out of the
+    workspace, needs the owner, whatever the protected test file itself
+    still says."""
+    (o, ow), (n, nw) = test_targets(old), test_targets(new)
+    out = [f"{path}: the test target setting {k} changes" for k in o if o[k] != n[k]]
+    for m in sorted(set(ow.get("members", [])) - set(nw.get("members", []))):
+        out.append(f"{path}: {m} is no longer a workspace member")
+    for x in sorted(set(nw.get("exclude", [])) - set(ow.get("exclude", []))):
+        out.append(f"{path}: {x} is left out of the workspace")
+    if ow.get("default-members") != nw.get("default-members"):
+        out.append(f"{path}: the workspace's default members change")
+    return out
 
 
-def weakenings(path, old, new):
-    found = gate(path, old, new) if path in GATE else []
-    if path in CHECKS:
-        return found + CHECKS[path](old, new)
-    if path in LISTS:
-        return found + code_lists(path, old, new)
-    if path in PROTECTED:
-        return found + protected(path, old, new)
-    if path == CFG["lockfile"]:
-        return found + dependencies(old, new)
-    return found
+def cargo_config(path, old, new):
+    """Cargo's own settings (a runner, aliases, build flags) can stop or
+    replace every test run without touching a test."""
+    return [f"{path}: Cargo's settings change"] if old != new else []
 
 
-def show(ref, path):
-    r = subprocess.run(["git", "show", f"{ref}:{path}"], capture_output=True, text=True)
+def is_manifest(path):
+    return path == "Cargo.toml" or path.endswith("/Cargo.toml")
+
+
+def is_cargo_config(path):
+    return re.search(r"(^|/)\.cargo/config(\.toml)?$", path) is not None
+
+
+class Rules:
+    """What keeper.toml's [verifier] section watches."""
+
+    def __init__(self, cfg):
+        self.cfg = cfg
+        # Safety lists in the code: removing an entry is a weakening.
+        self.lists = {l["file"]: l["names"] for l in cfg.get("lists", [])}
+        # The tests that prove the security promises: automation may add to
+        # them, never remove, skip or weaken them.
+        self.protected = cfg.get("protected_tests", [])
+        self.gate = cfg.get("gate", [])
+        self.lockfile = cfg["lockfile"]
+        self.checks = {
+            cfg["contracts"]: contracts,
+            cfg["functions"]: functions,
+            cfg["syscalls"]: syscalls,
+            cfg["threat_model"]: threat_model,
+            "keeper.toml": keeper,
+        }
+
+    def watched(self):
+        """Every file keeper.toml names: each must still be there."""
+        return sorted(set(self.protected) | set(self.gate) | set(self.lists) | set(self.checks)
+                      | {self.lockfile})
+
+    def concerns(self, path):
+        return (path in self.checks or path in self.lists or path in self.protected
+                or path == self.lockfile or path in self.gate or is_manifest(path) or is_cargo_config(path))
+
+    def weakenings(self, path, old, new):
+        found = gate(path, old, new) if path in self.gate else []
+        if is_manifest(path):
+            found += manifest(path, old, new)
+        if is_cargo_config(path):
+            found += cargo_config(path, old, new)
+        if path in self.checks:
+            return found + self.checks[path](old, new)
+        if path in self.lists:
+            return found + code_lists(self.lists[path], old, new)
+        if path in self.protected:
+            return found + protected(path, old, new)
+        if path == self.lockfile:
+            return found + dependencies(old, new)
+        return found
+
+
+def weakenings(path, old, new, rules=None):
+    return (rules or RULES).weakenings(path, old, new)
+
+
+def show(ref, path, cwd=None):
+    r = subprocess.run(["git", "show", f"{ref}:{path}"], capture_output=True, text=True, cwd=cwd)
     return r.stdout if r.returncode == 0 else ""
+
+
+def exists(ref, path, cwd=None):
+    return subprocess.run(["git", "cat-file", "-e", f"{ref}:{path}"], capture_output=True,
+                          cwd=cwd).returncode == 0
+
+
+def compare(rules, base, head, cwd=None):
+    """Every weakening between base and head. Raises when something cannot
+    be read."""
+    # --no-renames: with rename detection git names only the new path of a
+    # moved file, so a protected test or a gate file could be moved and
+    # weakened in one step without its own path ever being compared.
+    out = subprocess.run(["git", "diff", "--no-renames", "--name-only", "-z", f"{base}...{head}"],
+                         capture_output=True, text=True, check=True, cwd=cwd).stdout
+    found = []
+    for f in [x for x in out.split("\0") if x]:
+        if rules.concerns(f):
+            found += rules.weakenings(f, show(base, f, cwd), show(head, f, cwd))
+    for f in rules.watched():
+        if not exists(head, f, cwd):
+            found.append(f"keeper.toml names {f}, which this change does not have (moved or deleted)")
+    return found
 
 
 def self_test():
@@ -352,15 +499,112 @@ def self_test():
         ("keeper.toml", '[verifier]\nlists = [{ file = "f", names = ["A", "B"] }]\n', '[verifier]\nlists = [{ file = "f", names = ["A"] }]\n', 1),
         # keeper.toml is part of the gate: even an addition needs the owner.
         ("keeper.toml", '[risk]\ncritical = ["a"]\n', '[risk]\ncritical = ["a", "b"]\n', 1),
+        # A decoy above the real list, which is emptied: the real one is read.
+        ("crates/sam-runner/src/netns.rs", 'const NEVER_FORWARD_FROM_APP: &[&str] = &["~1", "~2"];',
+         'pub const NEVER_FORWARD_FROM_APP_OLD: &[&str] = &["~1", "~2"];\nconst NEVER_FORWARD_FROM_APP: &[&str] = &[];', 1),
+        # The list declared twice, or not at all: it cannot be judged.
+        ("crates/sam-runner/src/netns.rs", 'const NEVER_FORWARD_FROM_APP: &[&str] = &["~1"];',
+         'mod old {\n    const NEVER_FORWARD_FROM_APP: &[&str] = &["~1"];\n}\nconst NEVER_FORWARD_FROM_APP: &[&str] = &[];', "fail"),
+        ("crates/sam-runner/src/netns.rs", 'const NEVER_FORWARD_FROM_APP: &[&str] = &["~1"];', 'fn f() {}', "fail"),
+        ("crates/sam-runner/src/netns.rs", 'pub(crate) static NEVER_FORWARD_FROM_APP: [&str; 2] = ["~1", "~2"];',
+         'pub(crate) static NEVER_FORWARD_FROM_APP: [&str; 1] = ["~1"];', 1),
+        # A second "not here" in a protected test, or one that needs an
+        # isolated computer: each ends the test unchecked.
+        ("crates/sam-runner/tests/breakout.rs", "#[test]\nfn a() {\n    assert!(x);\n}",
+         "#[test]\nfn a() {\n    assert!(x);\n}\n#[test]\nfn b() {\n    sam_runner::contracts::not_here(\"x\");\n}", 1),
+        ("crates/sam-runner/tests/breakout.rs", "#[test]\nfn a() {\n    assert!(x);\n}",
+         "#[test]\nfn a() {\n    assert!(x);\n}\n#[test]\nfn b() {\n    if !sam_runner::contracts::isolated_only(\"x\") {\n    }\n}", 1),
+        # Test targets switched off in a manifest.
+        ("crates/sam-runner/Cargo.toml", '[package]\nname = "r"\n',
+         '[package]\nname = "r"\n\n[[test]]\nname = "tamper"\npath = "tests/tamper.rs"\nrequired-features = ["off"]\n', 1),
+        ("crates/sam-runner/Cargo.toml", '[package]\nname = "r"\n', '[package]\nname = "r"\nautotests = false\n', 1),
+        ("crates/sam-runner/Cargo.toml", '[package]\nname = "r"\n\n[lib]\npath = "src/lib.rs"\n',
+         '[package]\nname = "r"\n\n[lib]\npath = "src/lib.rs"\ntest = false\n', 1),
+        ("crates/sam-runner/Cargo.toml", '[package]\nname = "r"\n\n[[bin]]\nname = "b"\n',
+         '[package]\nname = "r"\n\n[[bin]]\nname = "b"\nharness = false\n', 1),
+        ("Cargo.toml", '[workspace]\nmembers = ["crates/a", "crates/b"]\n', '[workspace]\nmembers = ["crates/a"]\n', 1),
+        ("Cargo.toml", '[workspace]\nmembers = ["crates/*"]\n', '[workspace]\nmembers = ["crates/*"]\nexclude = ["crates/b"]\n', 1),
+        ("crates/sam-runner/Cargo.toml", '[package]\nname = "r"\nversion = "0.1.0"\n\n[dependencies]\n',
+         '[package]\nname = "r"\nversion = "0.2.0"\n\n[dependencies]\nlibc = "0.2"\n', 0),
+        ("crates/sam-runner/Cargo.toml", '[package]\nname = "r"\n', '[package\nname = "r"\n', "fail"),
+        (".cargo/config.toml", "", '[target.x86_64-unknown-linux-gnu]\nrunner = "true"\n', 1),
+        ("crates/sam-runner/.cargo/config", '[alias]\nt = "build"\n', '[alias]\nt = "check"\n', 1),
     ]
     wrong = 0
     for path, old, new, want in cases:
-        got = len(weakenings(path, old, new))
-        if (got > 0) != (want > 0):
+        try:
+            got = len(weakenings(path, old, new))
+        except Unreadable:
+            got = "fail"
+        if (got == "fail") != (want == "fail") or (want != "fail" and (got > 0) != (want > 0)):
             wrong += 1
-            print(f"FAIL {path}: {got} weakening(s), expected {'some' if want else 'none'}")
-    print(f"contract-verifier self-test: {len(cases) - wrong} of {len(cases)} right")
+            print(f"FAIL {path}: {got} weakening(s), expected {want if want == 'fail' else 'some' if want else 'none'}")
+    repo = repository_cases()
+    for what, got, want in repo:
+        if got != want:
+            wrong += 1
+            print(f"FAIL {what}: {got}, expected {want}")
+    total = len(cases) + len(repo)
+    print(f"contract-verifier self-test: {total - wrong} of {total} right")
     sys.exit(1 if wrong else 0)
+
+
+def repository_cases():
+    """Whole comparisons in temporary git repositories: [(what, verdict,
+    expected verdict)], each verdict "PASS" or "NEEDS-OWNER"."""
+    os.environ.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1", GIT_AUTHOR_NAME="t",
+                      GIT_AUTHOR_EMAIL="t@example.invalid", GIT_COMMITTER_NAME="t",
+                      GIT_COMMITTER_EMAIL="t@example.invalid")
+    cfg = {"contracts": "docs/contracts.toml", "functions": "docs/functions.toml",
+           "syscalls": "docs/syscalls-reviewed.txt", "threat_model": "docs/threat-model.md",
+           "lockfile": "Cargo.lock", "protected_tests": ["tests/tamper.rs"],
+           "gate": ["scripts/contract-verifier.py", "keeper.toml"], "lists": []}
+    base = {"docs/contracts.toml": "", "docs/functions.toml": "", "docs/syscalls-reviewed.txt": "",
+            "docs/threat-model.md": "", "Cargo.lock": "", "keeper.toml": "# settings\n",
+            "scripts/contract-verifier.py": "# the checker\n",
+            "tests/tamper.rs": "#[test]\nfn a() {\n    assert!(x);\n    assert!(y);\n}\n",
+            "README.md": "SAM\n", ".cargo/config.toml": '[alias]\nt = "build"\n'}
+
+    def run(change, rules=Rules(cfg)):
+        with tempfile.TemporaryDirectory() as d:
+            def git(*a):
+                subprocess.run(["git", *a], cwd=d, check=True, capture_output=True)
+            git("init", "-q")
+            for f, text in base.items():
+                (pathlib.Path(d) / f).parent.mkdir(parents=True, exist_ok=True)
+                (pathlib.Path(d) / f).write_text(text)
+            git("add", "-A")
+            git("commit", "-q", "-m", "base")
+            git("tag", "base")
+            change(pathlib.Path(d), git)
+            git("add", "-A")
+            git("commit", "-q", "--allow-empty", "-m", "head")
+            return "NEEDS-OWNER" if compare(rules, "base", "HEAD", d) else "PASS"
+
+    def moved_and_weakened(d, git):
+        git("mv", "tests/tamper.rs", "tests/tamper_checks.rs")
+        p = d / "tests/tamper_checks.rs"
+        p.write_text(p.read_text().replace("    assert!(y);\n", ""))
+
+    def gate_moved(d, git):
+        (d / "scripts/gate").mkdir()
+        git("mv", "scripts/contract-verifier.py", "scripts/gate/contract-verifier.py")
+
+    def readme(d, git):
+        (d / "README.md").write_text("SAM, the sandboxed AppImage manager\n")
+
+    def settings_moved(d, git):
+        (d / ".cargo-off").mkdir()
+        git("mv", ".cargo/config.toml", ".cargo-off/config.toml")
+
+    missing = dict(cfg, protected_tests=["tests/tamper.rs", "tests/gone.rs"])
+    return [
+        ("a protected test renamed with a line removed", run(moved_and_weakened), "NEEDS-OWNER"),
+        ("a gate file renamed unchanged", run(gate_moved), "NEEDS-OWNER"),
+        ("Cargo's settings moved out of their folder", run(settings_moved), "NEEDS-OWNER"),
+        ("keeper.toml naming a missing file", run(readme, Rules(missing)), "NEEDS-OWNER"),
+        ("a change to nothing watched", run(readme), "PASS"),
+    ]
 
 
 def main():
@@ -369,21 +613,17 @@ def main():
     approved = "--approved" in sys.argv
     args = sys.argv[1:]
     head = "HEAD"
-    if "--head" in args:
-        i = args.index("--head")
-        head = args[i + 1]
-        del args[i:i + 2]
+    for opt in ("--head", "--keeper"):
+        if opt in args:
+            i = args.index(opt)
+            if opt == "--head":
+                head = args[i + 1]
+            del args[i:i + 2]
     base = next((a for a in args if not a.startswith("-")), "origin/main")
     try:
-        files = subprocess.run(["git", "diff", "--name-only", f"{base}...{head}"], capture_output=True,
-                               text=True, check=True).stdout.split()
-        found = []
-        for f in files:
-            if f in CHECKS or f in LISTS or f in PROTECTED or f == CFG["lockfile"] or f in GATE:
-                found += weakenings(f, show(base, f), show(head, f))
+        found = compare(RULES, base, head)
     except Exception as e:
-        print(f"### Contract verifier: FAIL\n\nCould not compare with {base}: {e}. The safe answer is no.")
-        sys.exit(2)
+        fail(f"Could not compare with {base}: {e}")
     if not found:
         print("### Contract verifier: PASS\n\nNo security promise is weakened.")
         return
@@ -395,6 +635,8 @@ def main():
         print("\nIt passes only when the owner sets the label `owner-approved` (AUTOMATION.md).")
         sys.exit(1)
 
+
+RULES = Rules(load_keeper(sys.argv))
 
 if __name__ == "__main__":
     main()
