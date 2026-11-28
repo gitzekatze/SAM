@@ -213,12 +213,19 @@ fn the_apps_ports_are_offered_on_this_computer_only() {
         .find(|l| l.starts_with("# command:"))
         .unwrap_or_default();
     if listed {
+        // Only the values pasta gets after `-t` are judged: a folder name
+        // elsewhere on the line (a runner's path with "/auto" in it) must
+        // not decide this test.
+        let words: Vec<&str> = command.split_whitespace().collect();
+        let offered: Vec<&str> = words
+            .windows(2)
+            .filter(|w| w[0] == "-t")
+            .map(|w| w[1].trim_matches('\''))
+            .collect();
         assert!(
-            command.contains(&format!("127.0.0.1/{own}"))
-                && !command
-                    .split_whitespace()
-                    .any(|w| w.trim_matches('\'') == "auto" || w.contains("/auto")),
-            "pasta did not get the listed port alone:\n{launch}"
+            offered.contains(&format!("127.0.0.1/{own}").as_str())
+                && !offered.iter().any(|v| v.contains("auto")),
+            "pasta did not get the listed port alone: {offered:?}\n{launch}"
         );
     }
     for (addr, port) in seen.iter().filter(|(_, p)| [own, 9222, 11434].contains(p)) {
