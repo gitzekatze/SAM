@@ -121,7 +121,7 @@ fn refused_in(text: &str) -> Vec<String> {
 
 /// The model reaches sam-core only, and inside it only the settings types
 /// and `Paths`: `cargo metadata` shows sam-core as its only SAM
-/// dependency, and a scan of its source refuses every name of SAM's file
+/// dependency (its tests also list the test guard), and a scan of its source refuses every name of SAM's file
 /// deciders.
 #[test]
 fn the_reference_model_uses_none_of_sams_deciders() {
@@ -167,11 +167,14 @@ fn the_reference_model_uses_none_of_sams_deciders() {
             )
         })
         .collect();
+    // The test guard, which every crate's tests list, stops a release
+    // build of tests and decides nothing: allowed for the tests only.
+    sams.retain(|d| d != "sam-test-guard (dev)");
     sams.sort();
     assert_eq!(
         sams,
         ["sam-core (normal)"],
-        "the reference model may depend on sam-core only"
+        "the reference model may depend on sam-core only (and its tests on the test guard)"
     );
     // Under its own name: a renamed sam-core would let the source scan
     // miss every path through it.

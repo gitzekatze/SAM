@@ -81,6 +81,7 @@ flowchart TB
     sandbox["sam-sandbox: Bubblewrap command from the permissions"]
     storage["sam-storage: app records, presets, logs"]
     core["sam-core: permission model, risk, warnings, configuration, file formats, host facts, translations, error codes"]
+    reference["sam-reference, for tests only: an independent reading of the file rules"]
     gtk -->|JSON| clic
     gtk --> core
     clic --> runner
@@ -102,12 +103,15 @@ flowchart TB
     profile --> core
     sandbox --> core
     storage --> core
+    reference --> core
 ```
 
 Every arrow is a real dependency; the test
 `the_component_diagram_shows_the_real_dependencies` fails when the diagram
 and the code disagree. The window uses sam-core only for shared names (the
 permission catalog); everything it does goes through `sam-jail --json`.
+Only SAM's tests use sam-reference: no program depends on it, and its own
+tests fail if one does.
 
 | Component | Responsibility | Untrusted input it handles |
 |---|---|---|
