@@ -484,9 +484,9 @@ pub(crate) enum PresetCmd {
     /// Print a preset (built-in or your own) as TOML.
     Show { name: String },
     /// Apply a preset to an app. A preset that needs a confirmation (it
-    /// removes something the app likely needs, or adds something rated
-    /// Think twice or Dangerous) is not applied until --yes, and the
-    /// command ends with exit code 3.
+    /// removes something the app likely needs or a folder it was
+    /// recommended, or adds something rated Think twice or Dangerous) is
+    /// not applied until --yes, and the command ends with exit code 3.
     Apply {
         name: String,
         app: String,
@@ -552,6 +552,11 @@ pub(crate) enum ProfileCmd {
         /// Dangerous.
         #[arg(long)]
         yes: bool,
+        /// Reset only to the recommendation that was shown: its
+        /// `recommended_fingerprint` from `sam-jail info`. Refused when it
+        /// changed since (code review-out-of-date).
+        #[arg(long, value_name = "FINGERPRINT")]
+        expect: Option<String>,
     },
 }
 

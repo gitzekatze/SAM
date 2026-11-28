@@ -2019,7 +2019,8 @@ downloads a file, and only when you ask:
 
 SAM's own AppImage updates the same way (*Check for SAM Updates*), from
 SAM's GitHub releases. SAM takes a file as its own AppImage only when the
-running program lies inside that AppImage's folder (`$APPDIR`), never a
+running program lies inside the folder that AppImage is mounted at while
+it runs (`$APPDIR`), never a
 `$APPIMAGE` inherited from another AppImage
 (`self_update_ignores_an_appimage_that_is_not_sams`). Like an app's update, it works from one copy it
 takes of SAM's AppImage at the start, in SAM's own folder: the update

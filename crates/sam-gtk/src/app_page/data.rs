@@ -501,10 +501,19 @@ impl AppPage {
 
     /// "Reset to Recommended": asks first when the recommendation adds
     /// something rated Think twice or Dangerous ([`reset_adds`]), as the
-    /// page asks before such a setting, then resets.
+    /// page asks before such a setting, then resets to exactly the
+    /// recommendation the page showed (its fingerprint). When it changed
+    /// since, SAM refuses the reset; the page is drawn again with a short
+    /// notice ([`reset_stale_notice`]).
     pub(super) fn reset_to_recommended(self: &Rc<Self>) {
         let Some(app) = self.app() else { return };
         let added = self.entry().map(|e| reset_adds(&e)).unwrap_or_default();
+        let shown = self
+            .info
+            .borrow()
+            .as_ref()
+            .map(|i| util::str_of(i, "recommended_fingerprint").to_string())
+            .unwrap_or_default();
         let me = self.clone();
         glib::spawn_future_local(async move {
             let asked = !added.is_empty();
@@ -531,9 +540,15 @@ impl AppPage {
                     return;
                 }
             }
-            let args = reset_args(&me.app_id, asked);
+            let args = reset_args(&me.app_id, asked, &shown);
             let refs: Vec<&str> = args.iter().map(String::as_str).collect();
             let r = app.backend.call(&refs, None).await;
+            if let Some(text) = r.as_ref().err().and_then(reset_stale_notice) {
+                app.toast(&text);
+                me.reload();
+                app.refresh_registered().await;
+                return;
+            }
             me.after_simple(&app, r, &tr("Settings reset"), false).await;
         });
     }
@@ -777,14 +792,33 @@ pub(super) fn reset_adds(entry: &Value) -> Vec<sam_core::risk::RiskItem> {
     }
 }
 
-/// The arguments of `profile reset` for app `id`, with --yes exactly when
-/// the window has asked first.
-pub(super) fn reset_args(id: &str, asked: bool) -> Vec<String> {
-    let mut args: Vec<String> = vec!["profile".into(), "reset".into(), id.into()];
+/// The arguments of `profile reset` for app `id`: only to the
+/// recommendation with the fingerprint `shown` (the one the page showed),
+/// and with --yes exactly when the window has asked first.
+pub(super) fn reset_args(id: &str, asked: bool, shown: &str) -> Vec<String> {
+    let mut args: Vec<String> = vec![
+        "profile".into(),
+        "reset".into(),
+        id.into(),
+        "--expect".into(),
+        shown.into(),
+    ];
     if asked {
         args.push("--yes".into());
     }
     args
+}
+
+/// What the window says when the command line refuses a reset because
+/// the page was out of date: the recommendation changed since it was shown
+/// (`review-out-of-date`), or now adds something the page did not ask
+/// about (`change-needs-yes`). SAM draws the page again, so the next click
+/// asks about what is there now; the command line's advice does not fit
+/// here.
+pub(super) fn reset_stale_notice(e: &crate::backend::CliError) -> Option<String> {
+    (e.is("review-out-of-date") || e.is("change-needs-yes")).then(|| {
+        crate::i18n::tr("The recommended settings changed. SAM shows the page again; choose Reset to Recommended once more to see what it changes.")
+    })
 }
 
 /// The arguments of `review` for app `id` as shown with the review

@@ -674,7 +674,8 @@ fn real_main(cli: Cli) -> Result<()> {
             out.emit(
                 &json!({"app": summary, "entry": e, "warnings": warnings, "selection": selection, "hints": hints, "repair_steps": steps, "repair_effects": effects, "compat_changes": compat_changes, "private_home": app.paths.app_home(&e.id), "running": app.running(&e.id).len(),
                     "check_current": e.last_check.as_ref().is_some_and(|c| c.key == sam_runner::verify::check_key(&e, &app.config, &app.paths, &host)),
-                    "review_fingerprint": sam_storage::review_fingerprint(&e)?}),
+                    "review_fingerprint": sam_storage::review_fingerprint(&e)?,
+                    "recommended_fingerprint": sam_storage::fingerprint(&e.recommended)?}),
                 || print_info(&e, &summary, &warnings, selection.as_ref()),
             );
         }
@@ -1238,9 +1239,14 @@ fn real_main(cli: Cli) -> Result<()> {
                     )
                 });
             }
-            ProfileCmd::Reset { app: q, yes } => {
-                // The yes is judged in `reset_profile`, under the record lock.
-                let e = app.reset_profile(&q, yes)?;
+            ProfileCmd::Reset {
+                app: q,
+                yes,
+                expect,
+            } => {
+                // The yes and the recommendation shown are judged in
+                // `reset_profile`, under the record lock.
+                let e = app.reset_profile(&q, yes, expect.as_deref())?;
                 out.emit(&AppSummary::from_entry(&e), || {
                     outln!(
                         "{}",

@@ -1041,6 +1041,7 @@ fn profile_set_adding_a_risk_needs_yes() {
 /// preset as it was checked: one changed since (here it also gives the
 /// whole network) is refused even with --yes, and nothing is applied.
 /// The window relies on this when it applies a preset after its question.
+/// The preset as it was checked is applied with that fingerprint.
 #[test]
 fn a_preset_changed_since_its_fingerprint_is_not_applied() {
     let e = Env::new();
@@ -1056,6 +1057,7 @@ fn a_preset_changed_since_its_fingerprint_is_not_applied() {
     assert_eq!(v["data"]["applied"], false, "{v}");
     let fingerprint = v["data"]["fingerprint"].as_str().unwrap().to_string();
     assert!(!fingerprint.is_empty());
+    let checked = p.clone();
     p["permissions"]["network"]["mode"] = "full".into();
     e.json(&["preset", "put"], Some(&p.to_string()));
     let before = e.json(&["get", &id], None);
@@ -1077,6 +1079,22 @@ fn a_preset_changed_since_its_fingerprint_is_not_applied() {
     assert_eq!(v["ok"], false, "{v}");
     assert_eq!(e.json(&["get", &id], None), before, "nothing applied");
     assert_eq!(e.json(&["get", &id, "network.mode"], None), "none");
+    // The preset as it was checked again: applied with that fingerprint.
+    e.json(&["preset", "put"], Some(&checked.to_string()));
+    let applied = e.json(
+        &[
+            "preset",
+            "apply",
+            "With camera",
+            &id,
+            "--yes",
+            "--expect",
+            &fingerprint,
+        ],
+        None,
+    );
+    assert_eq!(applied["applied"], true, "{applied}");
+    assert_eq!(e.json(&["get", &id, "devices.webcam"], None), true);
 }
 
 /// `list` refuses a filter word it does not know (exit status 2, naming
@@ -1106,4 +1124,43 @@ fn list_refuses_unknown_filter_words_and_says_when_none_matches() {
     assert!(text.contains("No app matches these filters."), "{text}");
     assert!(!text.contains("No apps are registered"), "{text}");
     assert!(!text.contains(&id), "{text}");
+}
+
+/// `profile reset --expect` takes the `recommended_fingerprint` that
+/// `info` showed: when the recommendation changed since (an update stored
+/// a wider one), the reset is refused with `review-out-of-date` even with
+/// --yes, and nothing changes. With the fingerprint as it is now, the
+/// reset is made.
+#[test]
+fn profile_reset_of_a_recommendation_no_longer_shown_is_refused() {
+    let e = Env::new();
+    let id = e.add(&e.fixture("apps", "Calculator", "Utility;"), true);
+    e.edit_record(&id, |a| {
+        a.recommended.network.mode = sam_core::permissions::NetworkMode::Full;
+    });
+    let shown = e.json(&["info", &id], None)["recommended_fingerprint"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    e.edit_record(&id, |a| a.recommended.display.x11 = true);
+    let before = e.json(&["get", &id], None);
+    let o = e.run(
+        &[
+            "--json", "profile", "reset", &id, "--yes", "--expect", &shown,
+        ],
+        None,
+    );
+    assert!(!o.status.success(), "refused");
+    let v: Value = serde_json::from_slice(&o.stdout).unwrap();
+    assert_eq!(v["code"], "review-out-of-date", "{v}");
+    assert_eq!(e.json(&["get", &id], None), before, "nothing changed");
+
+    let now = e.json(&["info", &id], None)["recommended_fingerprint"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    assert_ne!(now, shown);
+    e.json(&["profile", "reset", &id, "--yes", "--expect", &now], None);
+    assert_eq!(e.json(&["get", &id, "network.mode"], None), "full");
+    assert_eq!(e.json(&["get", &id, "display.x11"], None), true);
 }

@@ -4,7 +4,11 @@
   new version recommends. *Reset to Recommended* put that recommendation
   in place without a question. Now a reset that adds anything rated
   *Think twice* or *Dangerous* waits for a yes: the window asks first, and
-  `sam-jail profile reset` refuses it without `--yes`.
+  `sam-jail profile reset` refuses it without `--yes`. The window's reset
+  covers only the recommendation it showed.
+- Undoing the compatibility step after compatibility mode was turned off
+  leaves the settings as they are, instead of putting the recommendation
+  in place.
 - "Show the fix" after a failed start, `sam-jail self-update` and *Check
   for SAM Updates* use SAM's own AppImage only, never another AppImage
   that started SAM's programs.
