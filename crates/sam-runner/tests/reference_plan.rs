@@ -913,6 +913,18 @@ fn rows() -> Vec<Row> {
             ],
         );
     }
+    // Its Documents, read and write, without the whole home: the docs keep
+    // only extra folders read-only there, so the model leaves it open.
+    let mut c = Computer::standard();
+    c.paths.data_dir = c.root.join("elsewhere/data");
+    c.link(".config/sam", &c.home);
+    let docs = c.home.join("Documents");
+    let sc = Scenario::new(
+        "unit case: ~/.config/sam a link to the home, Documents read and write, private home",
+        c,
+        |f| f.documents = Perm::Rw,
+    );
+    add(sc, vec![(docs, Want::Open)]);
 
     // verify.rs, the_check_follows_the_sandbox_for_folders_named_like_sams_behind_links.
     for home in [true, false] {
