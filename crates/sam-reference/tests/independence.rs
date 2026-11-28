@@ -23,6 +23,12 @@ const FORBIDDEN: &[&str] = &[
     "protected_place",
     "write_grant_in",
     "inside_sams",
+    // Methods of the settings types whose answers the sandbox, its check
+    // and the warnings read: decisions, not data.
+    "ssh_given",
+    "gnupg_given",
+    "hidden_files_given",
+    "xdg_access",
     "HostInfo",
     "host::",
     "util::",
@@ -167,6 +173,19 @@ fn the_reference_model_uses_none_of_sams_deciders() {
         ["sam-core (normal)"],
         "the reference model may depend on sam-core only"
     );
+    // Under its own name: a renamed sam-core would let the source scan
+    // miss every path through it.
+    let renamed: Vec<String> = model["dependencies"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|d| !d["rename"].is_null())
+        .map(|d| format!("{} as {}", d["name"], d["rename"]))
+        .collect();
+    assert!(
+        renamed.is_empty(),
+        "the reference model renames a dependency: {renamed:?}"
+    );
 
     let mut files = Vec::new();
     rust_files(&crate_dir().join("src"), &mut files);
@@ -213,6 +232,11 @@ fn the_source_scan_finds_a_decider_call() {
             "if inside_sams_folders(&p, &dirs) {",
             "another imported decider",
         ),
+        (
+            "let a = s.xdg_access(\"documents\");",
+            "a deciding settings method",
+        ),
+        ("if s.ssh_given() {", "the ssh answer of the settings"),
     ] {
         assert!(
             !refused_in(text).is_empty(),

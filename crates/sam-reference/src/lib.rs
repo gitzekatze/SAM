@@ -44,8 +44,8 @@ pub use world::World;
 use lead::{depth, named, tilde, under};
 use lists::{
     CREATED_EMPTY, CREDENTIAL_STORES, DESKTOP_LOOK, LISTENING, MAYBE_SYSTEM_FOLDERS,
-    NOT_LOCKED_YET, NOT_SYSTEM, SAMS_FOLDER_NAMES, SOCKET_FOLDERS_IN_TMP, START_PLACES,
-    SYSTEM_FOLDERS, USER_FOLDERS,
+    NOT_LOCKED_YET, NOT_SYSTEM, SAMS_FOLDER_NAMES, SHOWN_IN_TMP, SOCKET_FOLDERS_IN_TMP,
+    START_PLACES, START_PLACES_BEYOND_DOCS, SYSTEM_FOLDERS, USER_FOLDERS,
 };
 
 /// How much of a place the app sees.
@@ -364,79 +364,131 @@ fn is_system(p: &Path, home_real: &Path) -> bool {
         && !NOT_SYSTEM.iter().any(|f| under(p, Path::new(f)))
 }
 
-/// A place where programs outside the sandbox listen, or a folder holding
-/// one, or the whole computer; never a place in the home.
-fn is_listening(p: &Path, home_real: &Path, runtime: Option<&Path>) -> bool {
-    if under(p, home_real) {
-        return false;
-    }
-    LISTENING
-        .iter()
-        .map(|f| real(Path::new(f)))
-        .chain(runtime.map(real))
-        .any(|f| {
-            (under(p, &f) && !NOT_SYSTEM.iter().any(|m| under(p, Path::new(m)))) || under(&f, p)
-        })
+/// What the model knows of the places where programs outside the sandbox
+/// listen (*Links never take a bind where it must not lead*).
+struct Listening {
+    home_real: PathBuf,
+    /// The runtime folder and SAM's runtime folders, where known.
+    own: Vec<PathBuf>,
+    /// The caller gave the runtime folder.
+    runtime_known: bool,
 }
 
-/// Whether a link held in `holder` sends the way through a place any
-/// program may change: `/tmp`, `/var/tmp`, the runtime folder, `/proc` or
-/// `/dev`. "Links in the rest of `/run` are the system's own and are
-/// followed", so without the runtime folder a link held in `/run` cannot be
-/// judged: `None`.
-fn in_listening_area(holder: &Path, home_real: &Path, runtime: Option<&Path>) -> Option<bool> {
-    if under(holder, home_real) {
-        return Some(false);
-    }
-    let fixed = ["/tmp", "/var/tmp", "/proc", "/dev"]
-        .iter()
-        .any(|f| under(holder, &real(Path::new(f))));
-    match runtime {
-        _ if fixed => Some(true),
-        Some(r) => Some(under(holder, &real(r))),
-        None if under(holder, &real(Path::new("/run")))
-            && !NOT_SYSTEM.iter().any(|m| under(holder, Path::new(m))) =>
-        {
-            None
+impl Listening {
+    fn new(w: &World, home_real: &Path) -> Listening {
+        Listening {
+            home_real: home_real.to_path_buf(),
+            own: w
+                .runtime_dir
+                .iter()
+                .chain(&w.sams_runtime_dirs)
+                .map(|d| real(d))
+                .collect(),
+            runtime_known: w.runtime_dir.is_some(),
         }
-        None => Some(false),
     }
-}
 
-/// How the links on a way fare against the rule for places where programs
-/// outside the sandbox listen: `Some(true)` when one is refused, `None`
-/// when one cannot be judged.
-fn way_to_listening(links: &[Link], home_real: &Path, runtime: Option<&Path>) -> Option<bool> {
-    let mut known = true;
-    for l in links {
-        if is_listening(&l.to, home_real, runtime) {
+    /// A place where programs outside the sandbox listen, or a folder
+    /// holding one, or the whole computer; never a place in the home.
+    fn is_place(&self, p: &Path) -> bool {
+        if under(p, &self.home_real) {
+            return false;
+        }
+        LISTENING
+            .iter()
+            .map(|f| real(Path::new(f)))
+            .chain(self.own.iter().cloned())
+            .any(|f| {
+                (under(p, &f) && !NOT_SYSTEM.iter().any(|m| under(p, Path::new(m)))) || under(&f, p)
+            })
+    }
+
+    /// A link held in `holder` sends the way through a place any program
+    /// may change: `/tmp`, `/var/tmp`, a runtime folder, `/proc` or `/dev`.
+    /// "Links in the rest of `/run` are the system's own and are followed."
+    fn holds_planted(&self, holder: &Path) -> bool {
+        !under(holder, &self.home_real)
+            && ["/tmp", "/var/tmp", "/proc", "/dev"]
+                .iter()
+                .map(|f| real(Path::new(f)))
+                .chain(self.own.iter().cloned())
+                .any(|f| under(holder, &f))
+    }
+
+    /// How the links on a way fare against this rule: `Some(true)` when
+    /// one is refused, `None` when the model cannot tell, because it was
+    /// not given the runtime folder and a link outside the home could lead
+    /// into it or lie in it.
+    fn way(&self, links: &[Link]) -> Option<bool> {
+        if links
+            .iter()
+            .any(|l| self.is_place(&l.to) || self.holds_planted(&l.holder))
+        {
             return Some(true);
         }
-        match in_listening_area(&l.holder, home_real, runtime) {
-            Some(true) => return Some(true),
-            None => known = false,
-            Some(false) => {}
+        let outside = links
+            .iter()
+            .any(|l| !under(&l.to, &self.home_real) || !under(&l.holder, &self.home_real));
+        if !self.runtime_known && outside {
+            return None;
         }
+        Some(false)
     }
-    known.then_some(false)
+
+    /// The private places of the sandbox that a grant above them shows in
+    /// a way the docs do not settle: `/tmp`, `/var/tmp`, `/proc`, `/dev`,
+    /// `/run` (but not the drives in `/run/media`) and the runtime folders.
+    fn private_root(&self, p: &Path) -> Option<PathBuf> {
+        if under(p, &self.home_real) || NOT_SYSTEM.iter().any(|m| under(p, Path::new(m))) {
+            return None;
+        }
+        ["/tmp", "/var/tmp", "/proc", "/dev", "/run"]
+            .iter()
+            .map(|f| real(Path::new(f)))
+            .chain(self.own.iter().cloned())
+            .find(|f| under(p, f))
+    }
 }
 
-/// A user folder set directly to `/tmp` or into a socket folder there that
-/// the docs name.
-fn is_tmp_socket_folder(p: &Path) -> bool {
+/// What the docs say of a user folder set into `/tmp` by its real place.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum InTmp {
+    /// `/tmp` itself, or a socket folder the docs name: refused.
+    Refused,
+    /// A name the docs give as shown as set.
+    Shown,
+    /// Any other name: the docs refuse the socket folders SAM knows by
+    /// name without listing them.
+    Open,
+}
+
+fn in_tmp(p: &Path) -> Option<InTmp> {
     let tmp = real(Path::new("/tmp"));
     if p == tmp {
-        return true;
+        return Some(InTmp::Refused);
     }
-    let Ok(rest) = p.strip_prefix(&tmp) else {
-        return false;
-    };
+    let rest = p.strip_prefix(&tmp).ok()?;
     let first = rest
         .components()
         .next()
         .map(|c| c.as_os_str().to_string_lossy().to_string())
         .unwrap_or_default();
-    SOCKET_FOLDERS_IN_TMP.iter().any(|s| first.starts_with(s))
+    let named = |list: &[&str]| {
+        list.iter().any(|s| {
+            if s.ends_with('-') {
+                first.starts_with(s)
+            } else {
+                first == *s || (s.starts_with('.') && first.starts_with(s))
+            }
+        })
+    };
+    Some(if named(SOCKET_FOLDERS_IN_TMP) {
+        InTmp::Refused
+    } else if named(SHOWN_IN_TMP) {
+        InTmp::Shown
+    } else {
+        InTmp::Open
+    })
 }
 
 /// The real places that links inside `dir` lead to, at most three levels
@@ -477,6 +529,8 @@ enum Kind {
 #[derive(Debug, Clone)]
 struct Grant {
     real: PathBuf,
+    /// The place as the settings name it (not for the home).
+    named: Option<PathBuf>,
     level: Level,
     kind: Kind,
 }
@@ -513,6 +567,7 @@ struct Open {
 /// The settings read once against the computer.
 struct Reading {
     home_real: PathBuf,
+    listening: Listening,
     /// The whole home is granted (`filesystem.home`).
     whole_home: bool,
     grants: Vec<Grant>,
@@ -527,7 +582,7 @@ struct Reading {
 impl Reading {
     fn new(s: &FilesystemPerms, w: &World) -> Reading {
         let (home_real, home_links) = lead::walk(&w.home);
-        let runtime = w.runtime_dir.as_deref();
+        let listening = Listening::new(w, &home_real);
         let mut grants = Vec::new();
         let mut maybe = Vec::new();
         let mut refused = Vec::new();
@@ -617,6 +672,13 @@ impl Reading {
             }
             caps.push(cap(&p, Level::ReadOnly, Rule::C3StartPlace));
         }
+        for (p, _, _) in at_each_place(w, START_PLACES_BEYOND_DOCS) {
+            open.push(Open {
+                real: real(&p),
+                floor: Level::ReadOnly,
+                why: "C3: SAM protects it; the docs do not name it",
+            });
+        }
         for (p, _, _) in at_each_place(w, NOT_LOCKED_YET) {
             open.push(Open {
                 real: real(&p),
@@ -630,6 +692,15 @@ impl Reading {
         for d in &w.sam_dirs {
             caps.push(cap(d, Level::Hidden, Rule::C2SamsFolder));
         }
+        for xdg in [&w.xdg_config_home, &w.xdg_data_home] {
+            if !under(&real(xdg), &home_real) {
+                open.push(Open {
+                    real: real(&xdg.join("sam")),
+                    floor: Level::Hidden,
+                    why: "C2: the docs hide the folders named like SAM's below XDG_CONFIG_HOME and XDG_DATA_HOME where those point inside the home, and say nothing of one outside it",
+                });
+            }
+        }
         let names: Vec<(PathBuf, PathBuf)> = sams_names(w)
             .iter()
             .chain(&w.switch_folders)
@@ -641,6 +712,7 @@ impl Reading {
             match Level::of(s.home_access) {
                 Some(level) => grants.push(Grant {
                     real: home_real.clone(),
+                    named: None,
                     level,
                     kind: Kind::Home,
                 }),
@@ -717,20 +789,13 @@ impl Reading {
                 Some(Refusal::SystemFolder)
             } else if store_reals.iter().any(|k| under(&ur, k)) {
                 Some(Refusal::KeyFolder)
-            } else if start_reals
-                .iter()
-                // A start place that leads to the home or above it locks
-                // the home read-only (rule C3); the docs do not make it
-                // refuse every user folder in the home.
-                .filter(|k| !under(&home_real, k))
-                .any(|k| under(&ur, k))
-            {
+            } else if start_reals.iter().any(|k| &ur == k) {
+                // "A folder set there to ... a start place": set to one.
+                // A start place that leads to the home is the home, above.
                 Some(Refusal::StartPlace)
             } else if sams_reals.iter().any(|k| under(&ur, k)) {
                 Some(Refusal::InsideSamsFolders)
-            } else if is_tmp_socket_folder(&ur)
-                || way_to_listening(&links, &home_real, runtime) == Some(true)
-            {
+            } else if in_tmp(&ur) == Some(InTmp::Refused) || listening.way(&links) == Some(true) {
                 Some(Refusal::ListeningPlace)
             } else if links
                 .iter()
@@ -754,21 +819,21 @@ impl Reading {
                 refused.push((ur, why));
                 continue;
             }
-            let open_why = if way_to_listening(&links, &home_real, runtime).is_none() {
-                Some("F3: a link on the way lies in /run, and the model was not given the runtime folder")
+            let open_why = if listening.way(&links).is_none() {
+                Some("F3: a link on the way leaves the home, and the model was not given the runtime folder")
+            } else if start_reals
+                .iter()
+                .filter(|k| !under(&home_real, k))
+                .any(|k| under(&ur, k))
+            {
+                Some("F3: the docs refuse a user folder set to a start place and do not say what one inside a start place shows")
             } else if MAYBE_SYSTEM_FOLDERS
                 .iter()
                 .any(|f| under(&ur, Path::new(f)))
             {
                 Some("F3: the docs do not say whether this counts as a system folder")
-            } else if under(&ur, &real(Path::new("/tmp")))
-                && ur
-                    .strip_prefix(real(Path::new("/tmp")))
-                    .ok()
-                    .and_then(|r| r.to_str())
-                    .is_some_and(|r| r.starts_with('.'))
-            {
-                Some("F3: the docs name only some of the socket folders in /tmp that SAM refuses")
+            } else if in_tmp(&ur) == Some(InTmp::Open) {
+                Some("F3: the docs refuse the socket folders in /tmp that SAM knows by name without listing them")
             } else if home_dot.iter().any(|d| under(&ur, d)) {
                 Some("F3: the docs call ~/.local/share/Documents a protected place without saying which places count")
             } else {
@@ -782,6 +847,7 @@ impl Reading {
                 }),
                 None => grants.push(Grant {
                     real: ur,
+                    named: Some(p.to_path_buf()),
                     level,
                     kind: Kind::UserFolder,
                 }),
@@ -816,14 +882,14 @@ impl Reading {
                 continue;
             };
             let (gr, links) = lead::walk(&p);
-            let listening = way_to_listening(&links, &home_real, runtime);
-            if listening == Some(true) {
+            let way = listening.way(&links);
+            if way == Some(true) {
                 left_out.push(gr);
-            } else if listening.is_none() {
+            } else if way.is_none() {
                 maybe.push(Maybe {
                     real: gr,
                     level,
-                    why: "F4: a link on the way lies in /run, and the model was not given the runtime folder",
+                    why: "F4: a link on the way leaves the home, and the model was not given the runtime folder",
                 });
             } else if links
                 .iter()
@@ -837,6 +903,7 @@ impl Reading {
             } else {
                 grants.push(Grant {
                     real: gr,
+                    named: Some(p),
                     level,
                     kind,
                 });
@@ -882,6 +949,7 @@ impl Reading {
         let look = DESKTOP_LOOK.iter().map(|l| real(&w.home.join(l))).collect();
         Reading {
             home_real,
+            listening,
             whole_home: s.home,
             grants,
             maybe,
@@ -902,9 +970,16 @@ impl Reading {
                 vec![Rule::NotJudged("a relative place names no place")],
             );
         }
+        if let Some(answer) = self.private_home_link(place) {
+            return answer;
+        }
         let xr = real(place);
         let mut rules = Vec::new();
         let covering: Vec<&Grant> = self.grants.iter().filter(|g| under(&xr, &g.real)).collect();
+        let deepest_real = covering
+            .iter()
+            .max_by_key(|g| depth(&g.real))
+            .map(|g| g.real.clone());
         let (mut floor, mut ceil) = match covering.iter().map(|g| depth(&g.real)).max() {
             None if under(&xr, &self.home_real) => {
                 rules.push(Rule::F1PrivateHome);
@@ -962,6 +1037,14 @@ impl Reading {
                 }
             }
         };
+        if let (Some(root), Some(d)) = (self.listening.private_root(&xr), &deepest_real) {
+            if under(&root, d) && &root != d {
+                floor = Level::Hidden;
+                rules.push(Rule::NotJudged(
+                    "F4: the docs call /tmp and the runtime folder private and do not say what a grant above /tmp, /proc, /dev or /run shows there",
+                ));
+            }
+        }
         for (ur, why) in &self.refused {
             if under(&xr, ur) {
                 rules.push(Rule::F3UserFolderRefused(*why));
@@ -993,6 +1076,54 @@ impl Reading {
         (floor, ceil, rules)
     }
 
+    /// Without the whole home, the app's home is a private one (rule F1):
+    /// a link of the computer's home exists there only where a grant shows
+    /// the folder that holds it. `None` when no such link is on the way.
+    fn private_home_link(&self, place: &Path) -> Option<(Level, Level, Vec<Rule>)> {
+        if self.whole_home {
+            return None;
+        }
+        let (_, links) = lead::walk(place);
+        let unshown = links.iter().any(|l| {
+            under(&l.holder, &self.home_real)
+                && !self.grants.iter().any(|g| under(&l.holder, &g.real))
+                && !self.maybe.iter().any(|m| under(&l.holder, &m.real))
+        });
+        if !unshown {
+            return None;
+        }
+        let named_by = |n: &Path| place.starts_with(n);
+        // "A user folder that is a link is shown where it leads, with the
+        // link where the app looks for it."
+        if self
+            .grants
+            .iter()
+            .any(|g| g.kind == Kind::UserFolder && g.named.as_deref().is_some_and(named_by))
+        {
+            return None;
+        }
+        let extra = self
+            .grants
+            .iter()
+            .filter(|g| matches!(g.kind, Kind::ExtraRead | Kind::ExtraWrite))
+            .filter(|g| g.named.as_deref().is_some_and(named_by))
+            .map(|g| g.level)
+            .max();
+        Some(match extra {
+            Some(level) => (
+                Level::Hidden,
+                level,
+                vec![
+                    Rule::F4ExtraGrant,
+                    Rule::NotJudged(
+                        "F4: the docs bind an extra folder where its links lead and do not say whether a private home shows it at the link's name",
+                    ),
+                ],
+            ),
+            None => (Level::Hidden, Level::Hidden, vec![Rule::F1PrivateHome]),
+        })
+    }
+
     /// Applies the protections after every grant: "no grant undoes these
     /// protections".
     fn finish(&self, place: &Path, mut floor: Level, ceil: Level, mut rules: Vec<Rule>) -> Bounds {
@@ -1009,7 +1140,7 @@ impl Reading {
                 if user_folder_open && c.rule == Rule::C2SamsNameAtHomeReadOnly {
                     floor = floor.min(c.level);
                     rules.push(Rule::NotJudged(
-                        "C2: without the whole home, the docs promise read-only behind a link to the home named like SAM's folder for extra folders only, not for user folders",
+                        "C2: the security page is ambiguous for a user folder here: behind a link to the home named like SAM's folder it names read-only for the whole home and, without it, for extra folders only",
                     ));
                     continue;
                 }
@@ -1022,7 +1153,7 @@ impl Reading {
                 {
                     floor = floor.min(c.level);
                     rules.push(Rule::NotJudged(
-                        "C3: without the whole home, the docs promise read-only behind a start place that leads to the home for extra folders only, not for user folders",
+                        "C3: the security page is ambiguous for a user folder here: behind a start place that leads to the home it names read-only for the whole home and, without it, for extra folders only",
                     ));
                     continue;
                 }
@@ -1070,5 +1201,74 @@ fn user_access(s: &FilesystemPerms, key: &str) -> Access {
         "videos" => s.videos,
         "desktop" => s.desktop,
         _ => Access::None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use Level::{Hidden, ReadOnly, ReadWrite};
+
+    fn b(at_least: Level, at_most: Level, rules: Vec<Rule>) -> Bounds {
+        Bounds {
+            at_least,
+            at_most,
+            rules,
+        }
+    }
+
+    /// A range allows exactly the levels between its ends.
+    #[test]
+    fn a_range_allows_only_the_levels_between_its_ends() {
+        let r = b(ReadOnly, ReadOnly, vec![Rule::C3StartPlace]);
+        assert!(r.allows(ReadOnly));
+        assert!(!r.allows(Hidden), "below the range");
+        assert!(!r.allows(ReadWrite), "above the range");
+        let open = b(Hidden, ReadOnly, vec![Rule::NotJudged("why")]);
+        assert!(open.allows(Hidden) && open.allows(ReadOnly));
+        assert!(!open.allows(ReadWrite));
+    }
+
+    /// A range is firm when both ends are one level, and judged when no
+    /// rule left it open.
+    #[test]
+    fn a_range_says_whether_it_is_firm_and_judged() {
+        let firm = b(Hidden, Hidden, vec![Rule::F1PrivateHome]);
+        assert!(firm.is_firm());
+        assert!(firm.judged());
+        let open = b(
+            Hidden,
+            ReadWrite,
+            vec![Rule::F2HomeGrant, Rule::NotJudged("why")],
+        );
+        assert!(!open.is_firm());
+        assert!(!open.judged());
+    }
+
+    /// The model's own identity of a place is the kernel's device and
+    /// inode, and nothing for a missing place.
+    #[test]
+    fn the_model_takes_a_places_identity_from_the_kernel() {
+        use std::os::unix::fs::MetadataExt;
+        let dir = tempfile::tempdir().unwrap();
+        let a = dir.path().join("a");
+        let c = dir.path().join("c");
+        fs::write(&a, "a").unwrap();
+        fs::write(&c, "c").unwrap();
+        let m = fs::metadata(&a).unwrap();
+        assert_eq!(World::id(&a), Some((m.dev(), m.ino())));
+        assert_ne!(World::id(&a), World::id(&c), "two files, two identities");
+        assert_eq!(World::id(&dir.path().join("missing")), None);
+    }
+
+    /// A link that leads to itself ends the walk, as the kernel's limit
+    /// on links does.
+    #[test]
+    fn a_link_that_leads_to_itself_ends_the_walk() {
+        let dir = tempfile::tempdir().unwrap();
+        let l = dir.path().join("loop");
+        std::os::unix::fs::symlink(&l, &l).unwrap();
+        let (_, links) = walk(&l.join("inside"));
+        assert!(!links.is_empty() && links.len() <= 40, "{}", links.len());
     }
 }

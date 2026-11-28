@@ -38,16 +38,6 @@ pub const START_PLACES: &[&str] = &[
     ".xinitrc",
     ".xsessionrc",
     ".config/plasma-workspace",
-    // Window managers and compositors start the programs their settings
-    // name at each login.
-    ".config/sway",
-    ".config/hypr",
-    ".config/i3",
-    ".config/niri",
-    ".config/labwc",
-    ".config/river",
-    ".config/wayfire.ini",
-    ".config/openbox",
     // The fish settings folder, named under *Folders are created empty
     // first*: fish's own start files live there.
     ".config/fish",
@@ -58,10 +48,6 @@ pub const START_PLACES: &[&str] = &[
     ".config/systemd",
     ".local/share/systemd",
     ".local/share/dbus-1",
-    // The sound services start the programs and modules their settings
-    // name.
-    ".config/pipewire",
-    ".config/wireplumber",
     // Kind "programs on $PATH": `~/.local/bin`, `~/bin`.
     ".local/bin",
     "bin",
@@ -90,6 +76,26 @@ pub const START_PLACES: &[&str] = &[
     ".tmux.conf",
     ".config/tmux",
     ".screenrc",
+];
+
+/// Places SAM's own list protects beyond the kinds the docs' table names:
+/// window managers and compositors, which start the programs their
+/// settings name at each login, and the sound services, which load the
+/// modules theirs name. The docs do not name them ("settings of programs
+/// not in the table" are not given), so the model does not judge them;
+/// `tests/lists_agree.rs` reports them as places SAM protects beyond the
+/// docs.
+pub const START_PLACES_BEYOND_DOCS: &[&str] = &[
+    ".config/sway",
+    ".config/hypr",
+    ".config/i3",
+    ".config/niri",
+    ".config/labwc",
+    ".config/river",
+    ".config/wayfire.ini",
+    ".config/openbox",
+    ".config/pipewire",
+    ".config/wireplumber",
 ];
 
 /// Start places the docs name as not locked yet (rule C3, *Not given
@@ -242,6 +248,12 @@ pub const MAYBE_SYSTEM_FOLDERS: &[&str] = &["/bin", "/sbin", "/lib", "/lib32", "
 /// docs name as refused for a user folder: `/tmp/tmux-1000`, `/tmp/ssh-…`,
 /// `/tmp/.X11-unix` (*User folders are only what they are*).
 pub const SOCKET_FOLDERS_IN_TMP: &[&str] = &["tmux-", "ssh-", ".X11-unix"];
+
+/// The folders in `/tmp` the docs name as shown as set for a user folder:
+/// `/tmp/downloads`, `/tmp/dl` and "a socket folder by another name such
+/// as `/tmp/tmate-1000`". The docs refuse "the socket folders SAM knows by
+/// name" without listing them, so any other name is not judged.
+pub const SHOWN_IN_TMP: &[&str] = &["downloads", "dl", "tmate-"];
 
 /// Where programs outside the sandbox listen, which a link never takes a
 /// bind to (*Links never take a bind where it must not lead*): anything in

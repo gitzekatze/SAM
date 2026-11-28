@@ -30,8 +30,13 @@ pub struct World {
     /// SAM's own programs (rule C4), as the caller finds them.
     pub programs: Vec<PathBuf>,
     /// The runtime folder (`XDG_RUNTIME_DIR`), where programs outside the
-    /// sandbox listen; `None` when the caller does not give it.
+    /// sandbox listen; `None` when the caller does not give it. Without it
+    /// the model does not judge a place a link outside the home leads to.
     pub runtime_dir: Option<PathBuf>,
+    /// SAM's runtime folders, which a link never takes a bind to ("SAM's
+    /// runtime folders wherever they are"): `Paths::runtime_root` when it
+    /// is set, else `sam` in the runtime folder.
+    pub sams_runtime_dirs: Vec<PathBuf>,
 }
 
 impl World {
@@ -62,6 +67,7 @@ impl World {
             switch_folders: Vec::new(),
             programs: Vec::new(),
             runtime_dir: None,
+            sams_runtime_dirs: paths.runtime_root.iter().cloned().collect(),
         }
     }
 
@@ -87,7 +93,16 @@ impl World {
 
     /// The same computer with its runtime folder at `dir`.
     pub fn with_runtime_dir(mut self, dir: PathBuf) -> World {
+        if self.sams_runtime_dirs.is_empty() {
+            self.sams_runtime_dirs.push(dir.join("sam"));
+        }
         self.runtime_dir = Some(dir);
+        self
+    }
+
+    /// The same computer with SAM's runtime folders at `dirs`.
+    pub fn with_sams_runtime_dirs(mut self, dirs: Vec<PathBuf>) -> World {
+        self.sams_runtime_dirs = dirs;
         self
     }
 

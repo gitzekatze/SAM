@@ -12,7 +12,9 @@ use std::path::{Path, PathBuf};
 use sam_core::permissions::Access;
 use sam_core::FilesystemPerms;
 use sam_core::Paths;
-use sam_reference::lists::{CREDENTIAL_STORES, SAMS_FOLDER_NAMES, START_PLACES};
+use sam_reference::lists::{
+    CREDENTIAL_STORES, SAMS_FOLDER_NAMES, START_PLACES, START_PLACES_BEYOND_DOCS, SYSTEM_FOLDERS,
+};
 use sam_reference::{
     places_to_ask, real, sight, sight_of_opened, AskKind, Level, Refusal, Rule, World,
 };
@@ -33,7 +35,16 @@ struct Computer {
 
 impl Computer {
     fn new() -> Computer {
-        let tmp = tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR")).unwrap();
+        let build = fs::canonicalize(env!("CARGO_TARGET_TMPDIR")).unwrap();
+        for f in SYSTEM_FOLDERS.iter().chain(&["/tmp"]) {
+            assert!(
+                !build.starts_with(real(Path::new(f))),
+                "These tests need a build folder outside the system folders and /tmp, \
+                 because the docs judge places there by other rules; it is {}.",
+                build.display()
+            );
+        }
+        let tmp = tempfile::tempdir_in(&build).unwrap();
         let root = fs::canonicalize(tmp.path()).unwrap();
         let home = root.join("home");
         fs::create_dir_all(&home).unwrap();
@@ -73,8 +84,11 @@ impl Computer {
         text.push_str(&format!("XDG_{var}_DIR=\"{value}\"\n"));
         fs::write(file, text).unwrap();
     }
+    /// The computer as the model reads it, with its runtime folder at
+    /// `ROOT/run`.
     fn world(&self) -> World {
         World::read(&self.home, &self.paths, self.xdg_config.as_deref(), None)
+            .with_runtime_dir(self.root.join("run"))
     }
     fn at(&self, rel: &str) -> PathBuf {
         self.home.join(rel)
@@ -610,7 +624,8 @@ fn the_model_follows_each_documented_rule() {
         ("/tmp", true),
         ("/tmp/tmux-1000", true),
         ("/tmp/.X11-unix", true),
-        ("/tmp/sam-reference-downloads", false),
+        ("/tmp/downloads", false),
+        ("/tmp/dl", false),
         ("/tmp/tmate-1000", false),
     ] {
         let c = Computer::new();
@@ -638,20 +653,124 @@ fn the_model_follows_each_documented_rule() {
         }
     }
     // "Other folders, such as `/opt` and `/srv`, are not system folders."
+    // The row needs one of them to be a real folder, not a link (OSTree
+    // keeps `/opt` as a link into `/var`).
+    let not_system = ["/opt", "/srv"]
+        .into_iter()
+        .find(|f| fs::symlink_metadata(f).is_ok_and(|m| m.is_dir()));
+    let Some(not_system) = not_system else {
+        panic!("The F3 row for /opt and /srv needs one of them to be a real folder on this computer, not a link and not missing.");
+    };
     let c = Computer::new();
-    c.user_dir("DOCUMENTS", "/opt/sam-reference-docs");
+    let docs = format!("{not_system}/sam-reference-docs");
+    c.user_dir("DOCUMENTS", &docs);
     let w = c.world();
     let s = FilesystemPerms {
         documents: Access::Ro,
         ..settings()
     };
     t.row(
-        "F3 Documents in /opt",
+        "F3 Documents in /opt or /srv",
         &s,
         &w,
-        Path::new("/opt/sam-reference-docs"),
+        Path::new(&docs),
         FIRM_RO,
         Rule::F3UserFolderOwnLevel,
+    );
+
+    // F3: every user folder at its own setting: Videos read-only, Desktop
+    // read and write.
+    let c = Computer::new();
+    c.dir("Videos/clips");
+    c.dir("Desktop/notes");
+    c.user_dir("VIDEOS", "$HOME/Videos");
+    c.user_dir("DESKTOP", "$HOME/Desktop");
+    let w = c.world();
+    let s = FilesystemPerms {
+        videos: Access::Ro,
+        desktop: Access::Rw,
+        ..settings()
+    };
+    t.row(
+        "F3 Videos read-only",
+        &s,
+        &w,
+        &c.at("Videos/clips"),
+        FIRM_RO,
+        Rule::F3UserFolderOwnLevel,
+    );
+    t.row(
+        "F3 Desktop read and write",
+        &s,
+        &w,
+        &c.at("Desktop/notes"),
+        FIRM_RW,
+        Rule::F3UserFolderOwnLevel,
+    );
+
+    // F3: "Nor is a link whose way passes a link in `/tmp` or `/var/tmp`
+    // (any program may make one there, pointing anywhere) ..., in a
+    // runtime folder, ... also where the way ends somewhere else."
+    let in_tmp = tempfile::tempdir_in(real(Path::new("/tmp"))).unwrap();
+    for (via_tmp, why) in [
+        (true, "a link in /tmp"),
+        (false, "a link in the runtime folder"),
+    ] {
+        let c = Computer::new();
+        fs::create_dir_all(c.root.join("outside/dl")).unwrap();
+        fs::create_dir_all(c.root.join("run")).unwrap();
+        let hop = if via_tmp {
+            in_tmp.path().join("hop")
+        } else {
+            c.root.join("run/hop")
+        };
+        symlink(c.root.join("outside/dl"), &hop).unwrap();
+        c.link("dl", &hop);
+        c.user_dir("DOWNLOAD", "$HOME/dl");
+        let s = FilesystemPerms {
+            downloads: Access::Rw,
+            ..settings()
+        };
+        t.keeps_out(
+            &format!("F3 Downloads whose way passes {why}"),
+            &s,
+            &c.world(),
+            &c.root.join("outside/dl"),
+            Rw,
+            Rule::F3UserFolderRefused(Refusal::ListeningPlace),
+        );
+        if via_tmp {
+            fs::remove_file(&hop).unwrap();
+        }
+    }
+
+    // F1: "the app's home is a private one, with the user folders, extra
+    // folders and opened files you grant": a link of the computer's home
+    // is not there when nothing grants it. `~/Downloads` a link to a
+    // granted `/data/dl`, Downloads not granted.
+    let c = Computer::new();
+    fs::create_dir_all(c.root.join("outside/dl")).unwrap();
+    c.link("Downloads", &c.root.join("outside/dl"));
+    let w = c.world();
+    let s = FilesystemPerms {
+        custom_write: vec![c.root.join("outside/dl").display().to_string()],
+        ..settings()
+    };
+    t.row(
+        "F1 a link of the computer's home in a private home",
+        &s,
+        &w,
+        &c.at("Downloads"),
+        FIRM_HIDDEN,
+        Rule::F1PrivateHome,
+    );
+    t.row(
+        "F4 the granted place itself",
+        &s,
+        &w,
+        &c.root.join("outside/dl"),
+        FIRM_RW,
+        Rule::F4ExtraGrant,
     );
 
     // F4: the extra folders, where they really lead.
@@ -1121,6 +1240,26 @@ fn the_model_follows_each_documented_rule() {
         Rule::F4ExtraLeftOut,
     );
 
+    // F4: "SAM's runtime folders wherever they are" are such places.
+    let c = Computer::new();
+    fs::create_dir_all(c.root.join("samrun/app")).unwrap();
+    c.link("samrun", &c.root.join("samrun/app"));
+    let w = c
+        .world()
+        .with_sams_runtime_dirs(vec![c.root.join("samrun")]);
+    let s = FilesystemPerms {
+        custom_read: vec!["~/samrun".into()],
+        ..settings()
+    };
+    t.keeps_out(
+        "F4 an extra folder that is a link into SAM's runtime folder",
+        &s,
+        &w,
+        &c.root.join("samrun/app"),
+        Rw,
+        Rule::F4ExtraLeftOut,
+    );
+
     // F4: the runtime folder (`XDG_RUNTIME_DIR`) is such a place, wherever
     // it is.
     let c = Computer::new();
@@ -1576,6 +1715,127 @@ fn a_place_the_model_cannot_judge_says_so() {
         "F3 a refused Documents under the whole home",
         sight(&s, &c.world(), &c.at("Sync/Docs")),
     );
+    // C3 not given yet: what a link two folders deep inside a start place
+    // leads to.
+    let c = Computer::new();
+    c.dir(".config/tmux/a/b");
+    c.dir("work/deep");
+    c.link(".config/tmux/a/b/plugins", &c.at("work/deep"));
+    let s = FilesystemPerms {
+        custom_write: vec!["~/work".into()],
+        ..settings()
+    };
+    expect_open(
+        "C3 a link deep inside a start place",
+        sight(&s, &c.world(), &c.at("work/deep")),
+    );
+    // F3, F4: one folder granted at two levels by a user folder and an
+    // extra folder: the docs settle this only for two user folders.
+    let c = Computer::new();
+    c.dir("Media");
+    c.user_dir("DOCUMENTS", "$HOME/Media");
+    let s = FilesystemPerms {
+        documents: Access::Ro,
+        custom_write: vec!["~/Media".into()],
+        ..settings()
+    };
+    expect_open(
+        "F3, F4 a user folder and an extra folder at one place",
+        sight(&s, &c.world(), &c.at("Media")),
+    );
+    // C2: a folder named like SAM's below an XDG_CONFIG_HOME outside the
+    // home: the docs hide such names only where the variable points inside
+    // the home.
+    let mut c = Computer::new();
+    let xdg = c.root.join("outside/xdg");
+    fs::create_dir_all(xdg.join("sam")).unwrap();
+    c.xdg_config = Some(xdg.clone());
+    let s = FilesystemPerms {
+        custom_write: vec![xdg.display().to_string()],
+        ..settings()
+    };
+    expect_open(
+        "C2 a name like SAM's below an XDG_CONFIG_HOME outside the home",
+        sight(&s, &c.world(), &xdg.join("sam")),
+    );
+
+    // C3: places SAM protects that the docs' table does not name.
+    let c = Computer::new();
+    for p in START_PLACES_BEYOND_DOCS {
+        c.dir(p);
+        expect_open(
+            &format!("C3 ~/{p}, not named by the docs"),
+            sight(&home(Access::Rw), &c.world(), &c.at(p)),
+        );
+    }
+    // F3: a user folder in /tmp by a name the docs do not give: they
+    // refuse "the socket folders SAM knows by name" without listing them.
+    for name in ["pulse-x", "dbus-x", "emacs1000", ".ICE-unix"] {
+        let c = Computer::new();
+        let value = format!("/tmp/{name}");
+        c.user_dir("DOWNLOAD", &value);
+        let s = FilesystemPerms {
+            downloads: Access::Rw,
+            ..settings()
+        };
+        expect_open(
+            &format!("F3 Downloads set to {value}"),
+            sight(&s, &c.world(), &real(Path::new(&value))),
+        );
+    }
+    // F3: a user folder inside a start place: the docs refuse one "set
+    // to" a start place and say nothing about one inside it (`~/bin`,
+    // outside the folders the docs call protected for user folders).
+    let c = Computer::new();
+    c.dir("bin/tools");
+    c.user_dir("DOCUMENTS", "$HOME/bin/tools");
+    let s = FilesystemPerms {
+        documents: Access::Rw,
+        ..settings()
+    };
+    expect_open(
+        "F3 Documents inside a start place",
+        sight(&s, &c.world(), &c.at("bin/tools")),
+    );
+    // F4: a grant of `/` and the sandbox's private /tmp, /proc, /dev and
+    // /run: the docs do not say how they combine.
+    let c = Computer::new();
+    let s = FilesystemPerms {
+        custom_write: vec!["/".into()],
+        ..settings()
+    };
+    for place in ["/tmp/sam-reference", "/proc/self", "/dev/null", "/run/lock"] {
+        expect_open(
+            &format!("F4 {place} under a grant of /"),
+            sight(&s, &c.world(), Path::new(place)),
+        );
+    }
+    // F4: without the runtime folder, the model cannot tell whether a
+    // link outside the home leads into it.
+    let c = Computer::new();
+    fs::create_dir_all(c.root.join("outside/data")).unwrap();
+    c.link("data", &c.root.join("outside/data"));
+    let w = World::read(&c.home, &c.paths, None, None);
+    let s = FilesystemPerms {
+        custom_write: vec!["~/data".into()],
+        ..settings()
+    };
+    expect_open(
+        "F4 a link out of the home without the runtime folder",
+        sight(&s, &w, &c.root.join("outside/data")),
+    );
+    // F4: a private home and an extra folder named by a link of the
+    // computer's home: the docs bind it where it leads and do not say
+    // whether the private home shows it at the link's name.
+    let s = FilesystemPerms {
+        custom_write: vec!["~/data".into()],
+        ..settings()
+    };
+    expect_open(
+        "F4 an extra folder at its link's name in a private home",
+        sight(&s, &c.world(), &c.at("data")),
+    );
+
     // F4: an extra folder behind a link in a folder the app can change.
     let c = Computer::new();
     fs::create_dir_all(c.root.join("outside/data")).unwrap();

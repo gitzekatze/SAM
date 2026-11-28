@@ -13,6 +13,10 @@
 //! every run; the test fails as soon as one is settled, so the list never
 //! outlives its reason. It is empty while the docs and SAM agree.
 //!
+//! Places SAM protects beyond the docs' table (`START_PLACES_BEYOND_DOCS`)
+//! are reported on every run without failing; the test fails when one of
+//! them is no longer protected by SAM.
+//!
 //! The places the docs name as not locked yet (`NOT_LOCKED_YET`) are
 //! compared too: SAM must not lock one while the docs still say it does
 //! not, so the docs and the model change together with SAM.
@@ -22,7 +26,9 @@
 use std::path::PathBuf;
 
 use sam_core::places::{sams_folders, PROTECTED_RO, SENSITIVE_DOTFILES};
-use sam_reference::lists::{CREDENTIAL_STORES, NOT_LOCKED_YET, SAMS_FOLDER_NAMES, START_PLACES};
+use sam_reference::lists::{
+    CREDENTIAL_STORES, NOT_LOCKED_YET, SAMS_FOLDER_NAMES, START_PLACES, START_PLACES_BEYOND_DOCS,
+};
 
 /// Places the model protects from the docs and SAM does not yet: the
 /// list, the entry, and why the docs cover it.
@@ -83,6 +89,19 @@ fn every_place_the_docs_protect_is_protected_by_sam_too() {
         .map(|e| plain(e))
         .collect();
     let sam: Vec<String> = PROTECTED_RO.iter().map(|e| plain(e)).collect();
+    // Places SAM protects beyond the docs' table are reported, not failed:
+    // the model leaves them open.
+    let beyond: Vec<String> = START_PLACES_BEYOND_DOCS.iter().map(|e| plain(e)).collect();
+    for b in &beyond {
+        if covered(b, &sam) {
+            println!("SAM protects more than the docs name, start place (C3): ~/{b}");
+        } else {
+            diff.push(format!(
+                "start place (C3): `~/{b}` is listed as protected by SAM beyond the docs, but SAM does not protect it: remove it from START_PLACES_BEYOND_DOCS"
+            ));
+        }
+    }
+    let sam: Vec<String> = sam.into_iter().filter(|s| !covered(s, &beyond)).collect();
     diff.extend(differences("start place (C3)", &model, &sam));
     for gap in NOT_LOCKED_YET {
         if covered(&plain(gap), &sam) {
