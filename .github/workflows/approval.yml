@@ -72,7 +72,7 @@ jobs:
           git show "origin/$BASE:scripts/contract-verifier.py" > "$RUNNER_TEMP/gate/scripts/contract-verifier.py"
           git show "origin/$BASE:keeper.toml" > "$RUNNER_TEMP/gate/keeper.toml"
           # The label counts only on the event that sets it (owner,
-          # 2026-11-28): the owner looked at this very version. A push, a
+          # 2026-11-28): it approves the version on the pull request then. A push, a
           # reopening, another label set or any label taken off never
           # approves, even with owner-approved still on the pull request
           # (a fork's pull request keeps it after a push, as its token

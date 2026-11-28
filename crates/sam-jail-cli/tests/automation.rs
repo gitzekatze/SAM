@@ -1786,7 +1786,7 @@ impl Approval {
 }
 
 /// The owner's label counts only on the event that sets it (owner,
-/// 2026-11-28), i.e. for the version the owner looked at: a push, a
+/// 2026-11-28), i.e. for the version on the pull request then: a push, a
 /// reopening, opening, another label set or any label taken off never
 /// approves, even with owner-approved still on the pull request (a fork's
 /// pull request keeps it after a push), and a separate job takes it off
