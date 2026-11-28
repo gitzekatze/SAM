@@ -53,11 +53,18 @@ glycin_loads_images_in_a_room_never_without_a_sandbox = { reason = "GTK's image 
 an_appimage_for_another_processor_gets_no_sandbox = { reason = "the test changes an x86-64 AppImage into an ARM one", why = "the test turns an x86-64 AppImage into an ARM one, so it needs an x86-64 machine (runs in the x86-64 jobs)" }
 an_update_built_for_another_processor_is_not_installed = { reason = "the test changes an x86-64 AppImage into an ARM one", why = "the same: it needs an x86-64 machine (runs in the x86-64 jobs)" }
 
-# The test job on Ubuntu 26.04, on x86-64: everything runs.
+# The test job on Ubuntu 26.04, on x86-64: everything runs except the
+# traced privacy runs, whose own Bubblewrap AppArmor confines there.
 ["test-ubuntu-26.04"]
+everyday_commands_make_no_internet_connection = { reason = "Ubuntu's AppArmor profile for Bubblewrap refuses a sandbox inside the test's own sandbox", why = "Ubuntu 26.04's AppArmor profile for Bubblewrap (unpriv_bwrap) refuses a Bubblewrap inside the traced run's own Bubblewrap, so SAM's sandboxes cannot start there (runs on Ubuntu 24.04, both processors)" }
+the_trace_sees_an_update_check = { reason = "Ubuntu's AppArmor profile for Bubblewrap refuses a sandbox inside the test's own sandbox", why = "the same: no Bubblewrap inside the traced run's own Bubblewrap (runs on Ubuntu 24.04, both processors)" }
+the_trace_sees_inside_an_apps_sandbox = { reason = "Ubuntu's AppArmor profile for Bubblewrap refuses a sandbox inside the test's own sandbox", why = "the same: no Bubblewrap inside the traced run's own Bubblewrap (runs on Ubuntu 24.04, both processors)" }
 
-# The same on ARM: only the tests that need an x86-64 machine.
+# The same on ARM, and the tests that need an x86-64 machine.
 ["test-ubuntu-26.04-arm"]
+everyday_commands_make_no_internet_connection = { reason = "Ubuntu's AppArmor profile for Bubblewrap refuses a sandbox inside the test's own sandbox", why = "Ubuntu 26.04's AppArmor profile for Bubblewrap (unpriv_bwrap) refuses a Bubblewrap inside the traced run's own Bubblewrap, so SAM's sandboxes cannot start there (runs on Ubuntu 24.04, both processors)" }
+the_trace_sees_an_update_check = { reason = "Ubuntu's AppArmor profile for Bubblewrap refuses a sandbox inside the test's own sandbox", why = "the same: no Bubblewrap inside the traced run's own Bubblewrap (runs on Ubuntu 24.04, both processors)" }
+the_trace_sees_inside_an_apps_sandbox = { reason = "Ubuntu's AppArmor profile for Bubblewrap refuses a sandbox inside the test's own sandbox", why = "the same: no Bubblewrap inside the traced run's own Bubblewrap (runs on Ubuntu 24.04, both processors)" }
 an_appimage_for_another_processor_gets_no_sandbox = { reason = "the test changes an x86-64 AppImage into an ARM one", why = "the test turns an x86-64 AppImage into an ARM one, so it needs an x86-64 machine (runs in the x86-64 jobs)" }
 an_update_built_for_another_processor_is_not_installed = { reason = "the test changes an x86-64 AppImage into an ARM one", why = "the same: it needs an x86-64 machine (runs in the x86-64 jobs)" }
 
