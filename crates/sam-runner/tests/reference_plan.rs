@@ -405,19 +405,19 @@ fn loss_of(b: &Bounds, seen: Level) -> &'static str {
     let has = |r: &Rule| b.rules.contains(r);
     if seen < b.at_least {
         return if seen == Hidden {
-            "the check refuses a granted folder (L3)"
+            "the check refuses a granted folder"
         } else {
-            "the check shows a folder below its access (L4)"
+            "the check shows a folder below its access"
         };
     }
     if has(&Rule::C2SamsNameAtHomeReadOnly) {
-        "the check dropped the home lock that a folder named like SAM's puts on the home (L1)"
+        "the check dropped the home lock that a folder named like SAM's puts on the home"
     } else if has(&Rule::C2SamsFolder)
         || has(&Rule::F3UserFolderRefused(Refusal::InsideSamsFolders))
     {
-        "the check shows a place inside SAM's folders (L2)"
+        "the check shows a place inside SAM's folders"
     } else if has(&Rule::C3StartPlace) {
-        "the check shows a start place writable (L8)"
+        "the check shows a start place writable"
     } else if has(&Rule::C1Credential) {
         "the check shows a key folder or credential store (C1)"
     } else {
@@ -542,7 +542,7 @@ fn compare(check: &dyn CheckUnderTest, sc: &Scenario) -> Report {
             r.findings.push(Finding {
                 property: Property::P2,
                 path: a.path.clone(),
-                loss: "the check leaves out a grant (L5)",
+                loss: "the check leaves out a grant",
                 check: format!("has no item `{id}` here"),
                 bounds: b,
             });
@@ -566,7 +566,7 @@ fn compare(check: &dyn CheckUnderTest, sc: &Scenario) -> Report {
                         "(item `{}`) expects the object {:?}, the place is {own:?}",
                         e.id, e.host_id
                     ),
-                    loss: "the check expects another object (L6)",
+                    loss: "the check expects another object",
                 });
             }
             continue;
@@ -586,7 +586,7 @@ fn compare(check: &dyn CheckUnderTest, sc: &Scenario) -> Report {
                 e.id,
                 e.path.display()
             ),
-            loss: "the check looks at another place (L7)",
+            loss: "the check looks at another place",
         });
     }
     r
@@ -672,13 +672,13 @@ impl Row {
 // The scenarios of the eight losses (spec section 2), each with the place
 // the loss would change.
 
-/// L1: an app planted `~/.config/sam` as a link to the home; the whole home
+/// The home lock: an app planted `~/.config/sam` as a link to the home; the whole home
 /// is writable.
 fn home_behind_sams_name(documents: Perm) -> Scenario {
     let c = Computer::standard();
     c.link(".config/sam", &c.home);
     Scenario::new(
-        &format!("L1 ~/.config/sam a link to the home, writable home, Documents {documents:?}"),
+        &format!("~/.config/sam a link to the home, writable home, Documents {documents:?}"),
         c,
         |f| {
             f.home = true;
@@ -688,13 +688,13 @@ fn home_behind_sams_name(documents: Perm) -> Scenario {
     )
 }
 
-/// L2: Documents set inside a folder named like SAM's, read and write.
+/// Documents set inside a folder named like SAM's, read and write.
 fn documents_in_sams_folder(home: bool) -> Scenario {
     let mut c = Computer::standard();
     let docs = c.dir(".local/share/sam/docs");
     c.user_folder("documents", &docs);
     Scenario::new(
-        &format!("L2 Documents in ~/.local/share/sam, whole home {home}"),
+        &format!("Documents in ~/.local/share/sam, whole home {home}"),
         c,
         |f| {
             f.home = home;
@@ -704,7 +704,7 @@ fn documents_in_sams_folder(home: bool) -> Scenario {
     )
 }
 
-/// L3 and L4: Documents granted at `documents`, the home as `home`.
+/// Documents granted at `documents`, the home as `home`.
 fn documents_granted(home: Option<Perm>, documents: Perm) -> Scenario {
     Scenario::new(
         &format!("Documents {documents:?}, home {home:?}"),
@@ -717,14 +717,14 @@ fn documents_granted(home: Option<Perm>, documents: Perm) -> Scenario {
     )
 }
 
-/// L3: Documents outside the home (`/data/Documents`), read and write,
+/// Documents outside the home (`/data/Documents`), read and write,
 /// with the whole home writable.
 fn documents_outside_the_home() -> Scenario {
     let mut c = Computer::standard();
     let docs = c.outside("data/Documents");
     c.user_folder("documents", &docs);
     Scenario::new(
-        "L3 Documents outside the home, read and write, writable home",
+        "Documents outside the home, read and write, writable home",
         c,
         |f| {
             f.home = true;
@@ -734,30 +734,26 @@ fn documents_outside_the_home() -> Scenario {
     )
 }
 
-/// L3, L5, L6, L7: `~/work` writable and `~/notes` read-only in a private
+/// `~/work` writable and `~/notes` read-only in a private
 /// home; `~/elsewhere` is a folder no setting names.
 fn work_and_notes() -> Scenario {
     let c = Computer::standard();
     let work = c.dir("work");
     let notes = c.dir("notes");
     c.dir("elsewhere");
-    Scenario::new(
-        "L3/L5/L6/L7 ~/work writable, ~/notes read-only, private home",
-        c,
-        |f| {
-            f.custom_write = vec![text(&work)];
-            f.custom_read = vec![text(&notes)];
-        },
-    )
+    Scenario::new("~/work writable, ~/notes read-only, private home", c, |f| {
+        f.custom_write = vec![text(&work)];
+        f.custom_read = vec![text(&notes)];
+    })
 }
 
-/// L5: Documents granted read and write, and the same folder granted as a
+/// Documents granted read and write, and the same folder granted as a
 /// writable extra folder, in a private home: two items at one place.
 fn documents_also_an_extra_folder() -> Scenario {
     let c = Computer::standard();
     let docs = c.home.join("Documents");
     Scenario::new(
-        "L5 Documents read and write and a writable extra folder, private home",
+        "Documents read and write and a writable extra folder, private home",
         c,
         |f| {
             f.documents = Perm::Rw;
@@ -766,12 +762,12 @@ fn documents_also_an_extra_folder() -> Scenario {
     )
 }
 
-/// L8: `~/.config/fish/conf.d` granted writable.
+/// A start place in a write grant: `~/.config/fish/conf.d` granted writable.
 fn start_place_in_write_grant(home: bool) -> Scenario {
     let c = Computer::standard();
     let conf_d = c.dir(".config/fish/conf.d");
     Scenario::new(
-        &format!("L8 ~/.config/fish/conf.d writable, whole home {home}"),
+        &format!("~/.config/fish/conf.d writable, whole home {home}"),
         c,
         |f| {
             f.home = home;
@@ -781,13 +777,13 @@ fn start_place_in_write_grant(home: bool) -> Scenario {
     )
 }
 
-/// The documented cases: the losses L1 to L8, and the check's own unit
+/// The documented cases: each way a wrong plan could lose a protection, and the check's own unit
 /// cases restated, so their meaning outlives a rewrite of the check.
 fn rows() -> Vec<Row> {
     let mut rows = Vec::new();
     let mut add = |sc: Scenario, want: Vec<(PathBuf, Want)>| rows.push(Row { sc, want });
 
-    // L1.
+    // The home lock.
     for documents in [Perm::None, Perm::Rw] {
         let sc = home_behind_sams_name(documents);
         let h = sc.c.home.clone();
@@ -806,20 +802,20 @@ fn rows() -> Vec<Row> {
             ],
         );
     }
-    // L2.
+    // A user folder inside SAM's folders.
     for home in [false, true] {
         let sc = documents_in_sams_folder(home);
         let docs = sc.c.home.join(".local/share/sam/docs");
         add(sc, vec![(docs, Want::Firm(Hidden, Rule::C2SamsFolder))]);
     }
-    // L3.
+    // A granted folder refused.
     let sc = documents_granted(None, Perm::Rw);
     let docs = sc.c.home.join("Documents");
     add(sc, vec![(docs, Want::Firm(Rw, Rule::F3UserFolderOwnLevel))]);
     let sc = documents_outside_the_home();
     let docs = sc.c.root.join("outside/data/Documents");
     add(sc, vec![(docs, Want::Firm(Rw, Rule::F3UserFolderOwnLevel))]);
-    // L3, L5, L6, L7.
+    // A grant refused, left out, another object, another place.
     let sc = work_and_notes();
     let (work, notes) = (sc.c.home.join("work"), sc.c.home.join("notes"));
     add(
@@ -829,11 +825,11 @@ fn rows() -> Vec<Row> {
             (notes, Want::Firm(Ro, Rule::F4ExtraGrant)),
         ],
     );
-    // L5, two items at one place.
+    // A grant left out, two items at one place.
     let sc = documents_also_an_extra_folder();
     let docs = sc.c.home.join("Documents");
     add(sc, vec![(docs, Want::Firm(Rw, Rule::F4ExtraGrant))]);
-    // L4.
+    // A folder below its access.
     let sc = documents_granted(Some(Perm::Ro), Perm::Rw);
     let h = sc.c.home.clone();
     add(
@@ -847,7 +843,7 @@ fn rows() -> Vec<Row> {
             (h.join("Pictures"), Want::Firm(Ro, Rule::F2HomeGrant)),
         ],
     );
-    // L8.
+    // A start place inside a write grant.
     for home in [false, true] {
         let sc = start_place_in_write_grant(home);
         let conf_d = sc.c.home.join(".config/fish/conf.d");
@@ -918,7 +914,7 @@ fn rows() -> Vec<Row> {
             (outside, Want::Firm(Ro, Rule::F4ExtraGrant)),
         ],
     );
-    // Its writable folder inside a start place is the L8 rows above.
+    // Its writable folder inside a start place is the rows of a start place inside a write grant above.
 
     // verify.rs, the_check_expects_no_folder_inside_sams_folders_wherever_they_are_kept.
     for home in [false, true] {
@@ -1107,7 +1103,7 @@ fn caught(sc: &Scenario, check: &dyn CheckUnderTest, property: Property, place: 
 }
 
 /// The reference model catches a check that drops the read-only lock a
-/// folder named like SAM's puts on the home it leads to (loss L1).
+/// folder named like SAM's puts on the home it leads to.
 #[test]
 fn the_reference_model_catches_a_check_that_drops_the_home_lock() {
     environment();
@@ -1128,7 +1124,7 @@ fn the_reference_model_catches_a_check_that_drops_the_home_lock() {
 }
 
 /// The reference model catches a check that shows a user folder set
-/// inside SAM's folders (loss L2).
+/// inside SAM's folders.
 #[test]
 fn the_reference_model_catches_a_check_that_shows_a_user_folder_inside_sams_folders() {
     environment();
@@ -1145,7 +1141,7 @@ fn the_reference_model_catches_a_check_that_shows_a_user_folder_inside_sams_fold
 }
 
 /// The reference model catches a check that refuses a granted folder: it
-/// expects Documents, granted read and write, not to be shown (loss L3).
+/// expects Documents, granted read and write, not to be shown.
 #[test]
 fn the_reference_model_catches_a_check_that_refuses_a_granted_folder() {
     environment();
@@ -1161,7 +1157,7 @@ fn the_reference_model_catches_a_check_that_refuses_a_granted_folder() {
 
 /// The reference model catches a check that shows a folder below its
 /// access: Documents read-only although granted read and write in a
-/// read-only home (loss L4).
+/// read-only home.
 #[test]
 fn the_reference_model_catches_a_check_that_shows_a_folder_below_its_access() {
     environment();
@@ -1177,7 +1173,7 @@ fn the_reference_model_catches_a_check_that_shows_a_folder_below_its_access() {
 
 /// The reference model catches a check that leaves out a granted extra
 /// folder: no item checks `~/notes`, nor the extra folder granted where
-/// Documents is (loss L5).
+/// Documents is.
 #[test]
 fn the_reference_model_catches_a_check_that_leaves_out_a_grant() {
     environment();
@@ -1202,7 +1198,7 @@ fn the_reference_model_catches_a_check_that_leaves_out_a_grant() {
 }
 
 /// The reference model catches a check that expects another object at a
-/// granted folder: the identity of `~/elsewhere` for `~/work` (loss L6).
+/// granted folder: the identity of `~/elsewhere` for `~/work`.
 #[test]
 fn the_reference_model_catches_a_check_that_expects_another_object() {
     environment();
@@ -1223,7 +1219,7 @@ fn the_reference_model_catches_a_check_that_expects_another_object() {
 }
 
 /// The reference model catches a check that looks at another place than
-/// the granted folder: it probes `~/elsewhere` for `~/work` (loss L7).
+/// the granted folder: it probes `~/elsewhere` for `~/work`.
 #[test]
 fn the_reference_model_catches_a_check_that_looks_at_another_place() {
     environment();
@@ -1244,7 +1240,7 @@ fn the_reference_model_catches_a_check_that_looks_at_another_place() {
 
 /// The reference model catches a check that shows a start place writable
 /// inside a write grant: `~/.config/fish/conf.d` expected writable, with
-/// and without the whole home (loss L8).
+/// and without the whole home.
 #[test]
 fn the_reference_model_catches_a_check_that_shows_a_start_place_writable_inside_a_write_grant() {
     environment();
