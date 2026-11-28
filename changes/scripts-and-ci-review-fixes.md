@@ -16,8 +16,9 @@
   a tag moved on GitHub stops the signing. The release build checks that
   the tag names the version, and the documents give the full command to
   check where a release file came from.
-- cargo-deny, like CI's other downloaded tools, is now checked against a
-  fixed checksum; the SBOM tool and the linters stay pinned by version
-  only. The release waits for GitHub no longer than two hours, and the
+- cargo-deny is now fetched like CI's other files fetched with curl:
+  checked against a fixed checksum. Tools from pipx, cargo install and
+  the SBOM action stay pinned by version only, and Rust, container images
+  and distribution packages are not checked by checksum. The release waits for GitHub no longer than two hours, and the
   documents say exactly which systems each AppImage and each test job
   covers.

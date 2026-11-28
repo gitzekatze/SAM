@@ -88,10 +88,10 @@ All of them run in CI and block a merge when they fail:
   computed matrix value goes straight into a shell command; every action is
   pinned to a full commit and no checkout keeps its token; workflows are
   read-only by default and only listed jobs may write; every file a `run:`
-  step downloads is checked against a fixed checksum (actionlint, the
-  AppImage runtime, the diagram script, cargo-deny), and cargo-deny's own
-  action, which fetches the program unchecked, is not used; every shell
-  and Python file is linted;
+  step fetches with curl or wget is checked against a fixed checksum
+  (actionlint, the AppImage runtime, the diagram script, cargo-deny), and
+  cargo-deny's own action, which fetches the program unchecked, is not
+  used; every shell and Python file is linted;
   every document the code reads counts as code in CI's change filter; and
   every `cargo test` a workflow, script or the Makefile runs fails instead
   of skipping where it cannot build a sandbox (`SAM_REQUIRE_SANDBOX=1`).
@@ -104,9 +104,12 @@ All of them run in CI and block a merge when they fail:
   release takes artifacts only by name, and each job of a matrix names
   its artifacts after its runner; and a look-up of an earlier run names
   its event, so a fork's run never counts.
-  Not checked against a fixed checksum, only pinned by version: the SBOM
-  action's syft, which the action downloads when it runs, and the linters
-  ruff and zizmor, which `pipx` fetches.
+  Not checked against a fixed checksum: the tools `pipx` fetches (ruff,
+  zizmor) and `cargo install` builds (cargo-mutants), and the SBOM
+  action's syft, each pinned by version; Rust through rustup (a fixed
+  version for releases, the newest stable in CI); container images, by
+  tag; and the distributions' packages from apt and dnf, trusted as their
+  distribution signs them.
 
 A weakening, a protected test with a line removed or changed (adding to it
 is fine), or a new dependency passes only when the owner sets the label
@@ -119,11 +122,14 @@ Every pull request shows this as its own check, **"Needs your approval"**:
 green when nothing needs the owner, waiting with a plain list of what to
 look at when something does. To approve: open the pull request, click
 **Labels** in the right sidebar, choose **owner-approved**; the check runs
-again by itself. The label counts for what you saw: only the event that
-sets it approves (owner, 2026-11-28). A later push, a reopening, another
-label set or any label taken off never approves, even with the label
-still on, so after a change you set it again (a push also takes it off
-where GitHub lets the workflow do so). Claude never sets this label,
+again by itself. The label counts for the version on the pull request at
+the moment you set it: only the event that sets it approves (owner,
+2026-11-28). A push that arrived while you were reading is approved too,
+so reload the pull request before you set the label. A later push, a
+reopening, another label set or any label taken off never approves, even
+with the label still on: the check turns red again, and you take
+owner-approved off and set it again (set other labels before approving).
+A push also takes the label off where GitHub lets the workflow do so. Claude never sets this label,
 although a local session could: the label is the owner's decision.
 
 One way around the check is still open: a pull request that rewrites the
@@ -147,7 +153,8 @@ Closed since 2026-11-28 (owner): a race right after a push, when
 setting or removing *another* label made a run that still saw
 `owner-approved`, and a fork's pull request, whose workflow token cannot
 take the label off, keeping it across pushes. Only the event that sets
-the label approves now.
+the label approves now. Still open: a push that lands while you read is
+approved with the label (see above).
 
 ## Where the rules live
 

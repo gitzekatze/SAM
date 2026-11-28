@@ -1815,8 +1815,30 @@ fn the_owners_label_counts_only_right_after_it_is_set() {
             "{action} of the label {label:?}: {calls}"
         );
     }
-    // The job that takes the label off on a push or a reopening.
+    // The step reads the event and the label that event set, and where
+    // the pull request's code comes from, from GitHub's own fields: a
+    // mapping to the labels still on the pull request would approve a
+    // push again.
     let flow = fs::read_to_string(root().join(".github/workflows/approval.yml")).unwrap();
+    let step = flow
+        .split("- name: What in this change needs the owner\n")
+        .nth(1)
+        .expect("the approval step")
+        .split("run: |")
+        .next()
+        .unwrap();
+    for mapping in [
+        "ACTION: ${{ github.event.action }}",
+        "LABEL: ${{ github.event.label.name }}",
+        "HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}",
+        "REPO: ${{ github.repository }}",
+    ] {
+        assert!(
+            step.contains(mapping),
+            "the approval step's env lacks {mapping}:\n{step}"
+        );
+    }
+    // The job that takes the label off on a push or a reopening.
     let job = flow
         .split("\n  forget-approval:\n")
         .nth(1)
