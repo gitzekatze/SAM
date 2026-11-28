@@ -1,4 +1,5 @@
-# Build, lint and test every push and pull request.
+# Build, lint and test every push to main and every pull request (a draft,
+# and a change to documents alone, run only the quick checks; see `changes`).
 name: CI
 
 on:

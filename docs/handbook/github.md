@@ -72,7 +72,9 @@ GitHub's computers. See it in the **Actions** tab. Its jobs:
 documents or the website, the build, test, window and sandbox steps are
 skipped (text cannot break the code) and the checks finish in about a
 minute; the website, the test library and the function map are still
-checked. Any change to code runs everything.
+checked. Any change to code runs everything, and so does a change to a
+document SAM ships or a test reads (the license list, a document with a
+diagram, the guide).
 
 A red cross means something failed: open the run, then the red job, and read
 the last lines of the red step. Ask Claude with a link to the run.

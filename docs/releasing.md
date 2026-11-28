@@ -104,7 +104,9 @@ itself), pushes
 the branch and the tag, and opens the pull request *Release X.Y.Z*. It waits
 for the *Release* workflow, seals the AppImages with
 `scripts/sign-release.sh`, waits for the pull request's checks and merges it
-with a merge commit. A merge commit keeps the tagged commit in `main`'s
+with a merge commit. Each wait for GitHub ends after at most two hours
+(`SAM_RELEASE_WAIT_SECONDS`); then the script stops with the address of
+the run or the pull request to look at. A merge commit keeps the tagged commit in `main`'s
 history; a squash merge would not, and the next release's upgrade test would
 not find the tag. It ends with the address of the draft release; publishing
 it is a person's click. If a step fails, it stops and says what, and nothing

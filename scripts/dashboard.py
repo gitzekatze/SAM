@@ -143,8 +143,8 @@ def build():
         L += [f"- **Mutation testing:** {F['mutants_tested'][0]} deliberate mistakes in SAM's code; "
               f"the tests caught {F['mutants_caught_percent'][0]} of those that could be built "
               f"([report]({F['mutants_tested'][1]}))."]
-    L += ["- **Breakout and hostile-AppImage tests:** run inside a real sandbox on every change, "
-          "on Ubuntu and Fedora ([threat model](docs/threat-model.md)).", ""]
+    L += ["- **Breakout and hostile-AppImage tests:** run inside a real sandbox on every code change, "
+          "on Ubuntu 24.04 and 26.04 and on Fedora ([threat model](docs/threat-model.md)).", ""]
 
     # ---- health of each part
     if latest:
