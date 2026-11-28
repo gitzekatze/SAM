@@ -1073,6 +1073,35 @@ fn the_model_follows_each_documented_rule() {
         FIRM_RO,
         Rule::C3StartPlace,
     );
+    // Without the whole home the docs promise this for an extra folder the
+    // app may write inside the home, and say nothing about user folders.
+    c.dir("work");
+    c.dir("Documents");
+    c.user_dir("DOCUMENTS", "$HOME/Documents");
+    let w = c.world();
+    let s = FilesystemPerms {
+        custom_write: vec!["~/work".into()],
+        ..settings()
+    };
+    t.row(
+        "C3 a start place leading to the home, an extra folder",
+        &s,
+        &w,
+        &c.at("work"),
+        FIRM_RO,
+        Rule::C3StartPlace,
+    );
+    let s = FilesystemPerms {
+        documents: Access::Rw,
+        ..settings()
+    };
+    let b = sight(&s, &w, &c.at("Documents"));
+    if b.is_firm() || b.judged() || !b.allows(Ro) || !b.allows(Rw) {
+        t.0.push(format!(
+            "C3 a start place leading to the home, a user folder: the docs give no firm answer without the whole home ({}); the model says {b:?}",
+            Rule::C3StartPlace.section()
+        ));
+    }
 
     // F4: "a link that leads to one of these places where programs outside
     // the sandbox listen is never followed, whoever made it".

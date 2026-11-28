@@ -717,7 +717,14 @@ impl Reading {
                 Some(Refusal::SystemFolder)
             } else if store_reals.iter().any(|k| under(&ur, k)) {
                 Some(Refusal::KeyFolder)
-            } else if start_reals.iter().any(|k| under(&ur, k)) {
+            } else if start_reals
+                .iter()
+                // A start place that leads to the home or above it locks
+                // the home read-only (rule C3); the docs do not make it
+                // refuse every user folder in the home.
+                .filter(|k| !under(&home_real, k))
+                .any(|k| under(&ur, k))
+            {
                 Some(Refusal::StartPlace)
             } else if sams_reals.iter().any(|k| under(&ur, k)) {
                 Some(Refusal::InsideSamsFolders)
@@ -1003,6 +1010,19 @@ impl Reading {
                     floor = floor.min(c.level);
                     rules.push(Rule::NotJudged(
                         "C2: without the whole home, the docs promise read-only behind a link to the home named like SAM's folder for extra folders only, not for user folders",
+                    ));
+                    continue;
+                }
+                // "The same holds for a start place (`~/.config/fish`,
+                // say) that leads to the home": the same promise, so the
+                // same limit for user folders without the whole home.
+                if user_folder_open
+                    && c.rule == Rule::C3StartPlace
+                    && under(&self.home_real, &c.real)
+                {
+                    floor = floor.min(c.level);
+                    rules.push(Rule::NotJudged(
+                        "C3: without the whole home, the docs promise read-only behind a start place that leads to the home for extra folders only, not for user folders",
                     ));
                     continue;
                 }
