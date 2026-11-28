@@ -110,6 +110,16 @@ jobs:
       - *userns
       - *rust
       - *cache
+      # The rounds are used in shell arithmetic, which would run a command
+      # hidden in the text ($((ROUNDS / 10))): only digits pass, as for the
+      # seed.
+      - name: Fuzz rounds are a number
+        env:
+          ROUNDS: ${{ inputs.fuzz_rounds || '100000' }}
+        run: |
+          case "$ROUNDS" in
+            ''|*[!0-9]*) echo "fuzz_rounds must be a number, not: $ROUNDS" >&2; exit 1 ;;
+          esac
       - name: Long fuzz run
         env:
           ROUNDS: ${{ inputs.fuzz_rounds || '100000' }}

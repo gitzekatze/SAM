@@ -88,8 +88,10 @@ Test before publishing: copy both files next to the PKGBUILD (or point
 
 ## Continuous integration
 
-`.github/workflows/ci.yml` runs on every push and pull request (Ubuntu
-24.04): build, format check, clippy with warnings as errors (every `unsafe`
+`.github/workflows/ci.yml` runs on every push to `main` and every pull
+request that is not a draft and changes more than documents (Ubuntu 24.04
+and 26.04, each on x86-64 and ARM, and the sandbox tests on Fedora):
+build, format check, clippy with warnings as errors (every `unsafe`
 block needs a `// SAFETY:` comment), and the whole test suite **twice**
 (`scripts/flaky-check.py`): a test whose result differs between the two runs
 is flaky and fails the job. The end-to-end sandbox tests run too (Ubuntu's

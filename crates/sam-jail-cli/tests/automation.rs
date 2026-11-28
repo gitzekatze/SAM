@@ -1400,6 +1400,10 @@ impl Draft {
 /// The release key's fingerprint in the signing tests.
 const SIGN_KEY: &str = "AFE940EDA5A0C5C4B94B0A3FB1764CFD72A238E6";
 
+/// One case of the tag checks: what is wrong, how the draft is changed to
+/// show it, and what the signing script then says.
+type TagCase<'a> = (&'a str, &'a dyn Fn(&Draft), &'a str);
+
 /// A tag moved on GitHub, a tag without the release key's signature, or
 /// files built and attested from another commit under the same tag name
 /// (or on a runner that is not GitHub's own) stop the signing before the
@@ -1408,7 +1412,7 @@ const SIGN_KEY: &str = "AFE940EDA5A0C5C4B94B0A3FB1764CFD72A238E6";
 #[test]
 fn a_moved_or_unsigned_tag_stops_the_signing() {
     let other = "deadbeefdeadbeefdeadbeefdeadbeefdeadbeef";
-    let cases: [(&str, &dyn Fn(&Draft), &str); 5] = [
+    let cases: [TagCase; 5] = [
         (
             "the tag moved on GitHub",
             &|d: &Draft| fs::write(d.path("remote-commit"), other).unwrap(),
@@ -2064,140 +2068,132 @@ fn a_tag_that_does_not_name_the_version_builds_nothing() {
     }
 }
 
-/// The distributions a document names in the phrase "the {arch} AppImage
-/// on A, B and C", as words.
-fn named_distributions(doc: &str, arch: &str) -> std::collections::BTreeSet<String> {
-    let flat = doc.split_whitespace().collect::<Vec<_>>().join(" ");
-    let start = format!("the {arch} AppImage on ");
-    let at = flat
-        .find(&start)
-        .unwrap_or_else(|| panic!("no \"{start}\" in the document"))
-        + start.len();
-    let rest = &flat[at..];
-    // "Ubuntu, Debian, Fedora, Arch and openSUSE": the list ends where the
-    // next architecture's starts (", the "), or at the sentence's end.
-    let cut = [", the ", ")", ";", "."]
-        .iter()
-        .filter_map(|m| rest.find(m))
-        .min()
-        .unwrap_or(rest.len());
-    let list = &rest[..cut];
-    list.replace(" and ", ", ")
-        .split(", ")
-        .map(|d| d.trim().to_string())
-        .filter(|d| !d.is_empty())
-        .collect()
-}
-
-/// What the coverage texts say is what CI and the release workflow do:
-/// every test program testing.md says runs on Fedora is in the Fedora
-/// job's list, and the distributions README.md and docs/releasing.md name
-/// for each AppImage are those release.yml tests it on.
+/// The one-command release never waits forever: when GitHub keeps
+/// answering "in progress" (or not at all), the wait for the release build
+/// and the wait for the pull request's checks end at their deadline and
+/// stop the release with the address to look at.
 #[test]
-fn the_coverage_texts_match_the_ci_jobs() {
-    let testing = fs::read_to_string(root().join("docs/testing.md")).unwrap();
-    let ci = fs::read_to_string(root().join(".github/workflows/ci.yml")).unwrap();
-    let fedora: Vec<&str> = ci
-        .split("--test ")
-        .skip(1)
-        .map(|r| r.split([' ', '"']).next().unwrap())
-        .collect();
-    for row in testing
-        .lines()
-        .filter(|l| l.starts_with('|') && l.contains("Fedora"))
-    {
-        let what = row.split('|').nth(2).unwrap_or("");
-        for (i, part) in what.split('`').enumerate() {
-            if i % 2 == 1 && part.chars().all(|c| c.is_ascii_lowercase() || c == '_') {
-                assert!(fedora.contains(&part), "testing.md says {part} runs on Fedora, but the Fedora job does not run it:\n{row}");
-            }
-        }
-    }
-    let release = fs::read_to_string(root().join(".github/workflows/release.yml")).unwrap();
-    let mut tested: std::collections::BTreeMap<&str, std::collections::BTreeSet<String>> =
-        Default::default();
-    let mut arch = "";
-    for l in release.lines() {
-        let l = l.trim();
-        if let Some(a) = l.strip_prefix("- arch: ") {
-            arch = if a == "x86_64" { "x86-64" } else { "ARM" };
-        }
-        if let Some(image) = l.strip_suffix("=works") {
-            let name = image.rsplit('/').next().unwrap().split(':').next().unwrap();
-            let name = match name {
-                "ubuntu" => "Ubuntu",
-                "debian" => "Debian",
-                "fedora" => "Fedora",
-                "archlinux" => "Arch",
-                "tumbleweed" => "openSUSE",
-                other => panic!("release.yml tests on {other}, which this test does not know"),
-            };
-            tested.entry(arch).or_default().insert(name.to_string());
-        }
-    }
-    assert_eq!(tested.len(), 2, "{tested:?}");
-    for doc in ["README.md", "docs/releasing.md"] {
-        let text = fs::read_to_string(root().join(doc)).unwrap();
-        for (arch, systems) in &tested {
-            assert_eq!(
-                &named_distributions(&text, arch),
-                systems,
-                "{doc}: the {arch} AppImage"
-            );
-        }
-    }
-}
-
-/// No public document gives a mutation testing command line of its own:
-/// scripts/mutants.sh holds the settings that make the result true, and a
-/// plain run of the tool misses the sandbox tests and counts cut-off
-/// changes as caught. The reports of past runs only say what was run.
-#[test]
-fn documents_point_to_the_mutation_script_for_mutation_testing() {
-    let tool = ["cargo", "mutants"].join(" ");
-    let mut docs = Vec::new();
-    let mut stack = vec![root()];
-    while let Some(dir) = stack.pop() {
-        for e in fs::read_dir(&dir).unwrap().flatten() {
-            let p = e.path();
-            let name = e.file_name().to_string_lossy().into_owned();
-            if p.is_dir() {
-                if !matches!(
-                    name.as_str(),
-                    "target" | ".git" | "reports" | "vendor" | "node_modules"
-                ) {
-                    stack.push(p);
-                }
-            } else if name.ends_with(".md") {
-                docs.push(p);
-            }
-        }
-    }
-    let mut bad = Vec::new();
-    for p in docs {
-        let text = fs::read_to_string(&p).unwrap_or_default();
-        for (n, line) in text.lines().enumerate() {
-            let mut rest = line;
-            while let Some(i) = rest.find(&tool) {
-                rest = &rest[i + tool.len()..];
-                // A command line: the tool with options or arguments after it.
-                if rest.starts_with(' ')
-                    && !rest.trim_start().is_empty()
-                    && !rest.trim_start().starts_with(['`', ')', ',', '.'])
-                {
-                    let first = rest.trim_start().split_whitespace().next().unwrap_or("");
-                    if first.starts_with('-') || first == "…" {
-                        bad.push(format!("{}:{}: {line}", p.display(), n + 1));
-                    }
-                }
-            }
-        }
-    }
-    assert!(
-        bad.is_empty(),
-        "plain mutation commands; point to scripts/mutants.sh:\n{}",
-        bad.join("\n")
+fn the_release_command_stops_waiting_at_its_deadline() {
+    let tmp = tempfile::tempdir().unwrap();
+    let t = tmp.path();
+    write_exec(
+        &t.join("bin/gh"),
+        "#!/bin/sh\ncase \"$1 $2 $*\" in\n\
+         *--jq\\ .url*) case \"$1\" in run) echo https://github.com/x/y/actions/runs/42 ;; *) echo https://github.com/x/y/pull/7 ;; esac ;;\n\
+         'run view'*) echo 'in_progress - 1 3' ;;\n\
+         'pr checks'*) sleep 600 ;;\n\
+         *) exit 2 ;;\nesac\n",
     );
+    for (call, says) in [
+        (
+            "wait_for_release_build 42",
+            "https://github.com/x/y/actions/runs/42",
+        ),
+        (
+            "wait_for_checks release-1.2.3 1.2.3",
+            "https://github.com/x/y/pull/7",
+        ),
+    ] {
+        let script = format!(
+            "set -eu\ndie() {{ echo \"new-version: $*\" >&2; exit 1; }}\n. '{}'\n{call}\necho waited-forever-or-passed\n",
+            root().join("scripts/release-wait.sh").display()
+        );
+        let mut cmd = Command::new("sh");
+        cmd.args(["-c", &script])
+            .env("PATH", path_with(&t.join("bin")))
+            .env("SAM_RELEASE_WAIT_SECONDS", "2");
+        let start = Instant::now();
+        let out = run(cmd, 60);
+        let err = text(&out.stderr);
+        assert!(!out.status.success(), "{call}: {}", text(&out.stdout));
+        assert!(
+            err.contains("did not finish within") && err.contains(says),
+            "{call}: {err}"
+        );
+        assert!(
+            start.elapsed() < Duration::from_secs(30),
+            "{call} waited {:?}",
+            start.elapsed()
+        );
+    }
+    // new-version.sh waits only through these.
+    let script = fs::read_to_string(root().join("scripts/new-version.sh")).unwrap();
+    assert!(script.contains(". \"$root/scripts/release-wait.sh\""));
+    assert!(
+        script.contains("wait_for_release_build \"$run\"")
+            && script.contains("wait_for_checks \"$branch\"")
+    );
+    assert!(
+        !script.contains("--watch"),
+        "new-version.sh watches without a deadline"
+    );
+}
+
+/// The test of the shipped AppImage passes its app start only when SAM's
+/// `run` succeeded and the test app printed its own line: an app that
+/// failed to start but printed something used to pass, because the
+/// output went through `tee` in a shell without pipefail. The step is run
+/// as it stands in tests/shipped/in-container.sh, with a stand-in AppImage.
+#[test]
+fn the_shipped_appimage_test_fails_when_the_app_does_not_start() {
+    let script = fs::read_to_string(root().join("tests/shipped/in-container.sh")).unwrap();
+    let from = script
+        .find("step \"the app starts in its sandbox\"\n")
+        .expect("the app start step");
+    let to = script[from..]
+        .find("step \"the sandbox check passes\"")
+        .unwrap()
+        + from;
+    let block = script[from..to].split_once('\n').unwrap().1;
+    for (status, prints, passes) in [
+        (1, "Hello running from /tmp/.mount_x", false),
+        (0, "something else", false),
+        (0, "Hello running from /tmp/.mount_x", true),
+    ] {
+        let tmp = tempfile::tempdir().unwrap();
+        let t = tmp.path();
+        write_exec(
+            &t.join("SAM.AppImage"),
+            &format!("#!/bin/sh\necho '{prints}'\nexit {status}\n"),
+        );
+        let test = format!("set -eu\nas_tester() {{ sh -c \"$1\"; }}\nid=appimage-hello-1\n{block}echo REACHED-THE-END\n");
+        let mut cmd = Command::new("sh");
+        cmd.args(["-c", &test]).current_dir(t);
+        let out = run(cmd, 30);
+        let said = text(&out.stdout);
+        assert_eq!(
+            out.status.success() && said.contains("REACHED-THE-END"),
+            passes,
+            "run exits {status} and prints {prints:?}:\n{said}{}",
+            text(&out.stderr)
+        );
+    }
+}
+
+/// The weekly fuzz run takes only a number of rounds: the value is used
+/// in shell arithmetic, where text like `a[$(command)]` would run the
+/// command.
+#[test]
+fn the_fuzz_rounds_are_only_a_number() {
+    for (rounds, ok) in [
+        ("100000", true),
+        ("", false),
+        ("1[$(touch ran)]", false),
+        ("10 ", false),
+    ] {
+        let tmp = tempfile::tempdir().unwrap();
+        let t = tmp.path();
+        let mut cmd = step_command(t, "upkeep.yml", "Fuzz rounds are a number");
+        cmd.current_dir(t).env("ROUNDS", rounds);
+        let out = run(cmd, 30);
+        assert_eq!(
+            out.status.success(),
+            ok,
+            "{rounds:?}: {}",
+            text(&out.stderr)
+        );
+        assert!(!t.join("ran").exists(), "{rounds:?} ran a command");
+    }
 }
 
 /// A checkout at version 0.1.0 with `scripts/release.sh` and what it
@@ -2567,11 +2563,13 @@ fn the_release_command_checks_for_a_test_program_before_it_starts() {
             format!("pub const RELEASE_KEYS: &[&str] = &[\n    \"{key}\",\n];\n"),
         )
         .unwrap();
-        fs::copy(
-            root().join("scripts/new-version.sh"),
-            repo.join("scripts/new-version.sh"),
-        )
-        .unwrap();
+        for script in ["new-version.sh", "release-wait.sh"] {
+            fs::copy(
+                root().join("scripts").join(script),
+                repo.join("scripts").join(script),
+            )
+            .unwrap();
+        }
         // The upgrade test of the checkout is a stand-in that passes and
         // leaves a mark: the mark says it ran on this computer.
         let ran_here = t.join("upgrade-test-ran-here");

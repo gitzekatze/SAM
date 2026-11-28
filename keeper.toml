@@ -38,6 +38,7 @@ critical = [
   "SECURITY.md",
   "scripts/release.sh",
   "scripts/new-version.sh",
+  "scripts/release-wait.sh",
   "scripts/sign-release.sh",
   "scripts/risk-class.py",
   "scripts/workflow-check.py",

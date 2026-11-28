@@ -625,9 +625,10 @@ jobs:
             su tester -c "bwrap --ro-bind / / --dev /dev --proc /proc --unshare-all true"
             su tester -c "cd /src && cargo build --locked -p sam-jail-cli"
             # A fresh checkout has no skip log; removed anyway, so no older
-            # line is ever judged again. The tests' output also goes to
-            # fedora-tests.log, whose lines `test NAME ... ok` say which
-            # tests passed here (scripts/skips.py --record).
+            # line is ever judged again. The output of the tests also goes
+            # to fedora-tests.log, whose lines "test NAME ... ok" say which
+            # tests passed here (scripts/skips.py --record). No apostrophe
+            # in these comments: they are inside a single-quoted script.
             rm -f /src/target/fedora-skips.log /src/target/fedora-tests.log
             # Also what Ubuntu 24.04 cannot prove: "This computer only" needs a
             # pasta with --splice-only (local_network, the launcher-kill test

@@ -42,6 +42,17 @@ Workflow safety:
    checksum when it runs, so the program is installed in a `run:` step and
    checked there instead (rule 5).
 
+What the documents say about CI (checked here, because this runs for
+changes to documents alone too):
+15. Every test program docs/testing.md says runs on Fedora is in the Fedora
+   job's `--test` list, and the distributions README.md and
+   docs/releasing.md name for each AppImage ("the x86-64 AppImage on ...",
+   "the ARM AppImage on ...") are those release.yml tests it on.
+16. No public document gives a mutation testing command line of its own
+   (the tool's name followed by options): scripts/mutants.sh holds the
+   settings that make the result true. Reports of past runs (docs/reports/)
+   only say what was run.
+
 What the checks cover:
 6. Every shell script in the repository is linted by shellcheck and parsed
    in CI, and every Python file is linted by ruff: the globs in ci.yml
@@ -513,6 +524,63 @@ def python_sandbox_problems(name, text):
     return sorted(set(errs))
 
 
+DISTRIBUTION_NAMES = {"ubuntu": "Ubuntu", "debian": "Debian", "fedora": "Fedora",
+                      "archlinux": "Arch", "tumbleweed": "openSUSE"}
+
+
+def named_distributions(doc, arch):
+    """The distributions a document names for an AppImage ("the x86-64
+    AppImage on Ubuntu, Debian and Fedora"), or None."""
+    flat = " ".join(doc.split())
+    m = re.search(rf"the {re.escape(arch)} AppImage on (.*?)(?:, the |[);.])", flat)
+    if not m:
+        return None
+    return {d.strip() for d in m.group(1).replace(" and ", ", ").split(", ") if d.strip()}
+
+
+def coverage_problems(testing, ci, release, docs):
+    """Rule 15. `docs` is {name: text} of README.md and docs/releasing.md."""
+    errs = []
+    fedora = set(re.findall(r"--test (\w+)", ci))
+    for row in testing.splitlines():
+        cells = row.split("|")
+        if row.startswith("|") and "Fedora" in row and len(cells) > 2:
+            for name in re.findall(r"`([a-z_]+)`", cells[2]):
+                if name not in fedora:
+                    errs.append(f"docs/testing.md: says {name} runs on Fedora, but the Fedora job does not run it")
+    tested, arch = {}, None
+    for line in release.splitlines():
+        line = line.strip()
+        if line.startswith("- arch: "):
+            arch = "x86-64" if line[8:] == "x86_64" else "ARM"
+        if line.endswith("=works") and arch:
+            image = line[:-len("=works")].rsplit("/", 1)[-1].split(":")[0]
+            tested.setdefault(arch, set()).add(DISTRIBUTION_NAMES.get(image, image))
+    if not tested:
+        errs.append("release.yml: no systems that test the AppImages were found")
+    for name, text in sorted(docs.items()):
+        for arch, systems in sorted(tested.items()):
+            said = named_distributions(text, arch)
+            if said != systems:
+                errs.append(f"{name}: says the {arch} AppImage is tested on {sorted(said) if said else 'nothing'}, "
+                            f"release.yml tests it on {sorted(systems)}")
+    return errs
+
+
+MUTATION_TOOL = "cargo " + "mutants"
+
+
+def mutation_command_problems(docs):
+    """Rule 16. `docs` is {path: text} of the public documents."""
+    errs = []
+    for path, text in sorted(docs.items()):
+        for n, line in enumerate(text.splitlines(), 1):
+            for m in re.finditer(re.escape(MUTATION_TOOL) + r" +(\S+)", line):
+                if m.group(1).startswith(("-", "…")):
+                    errs.append(f"{path}:{n}: a mutation testing command of its own; point to scripts/mutants.sh")
+    return errs
+
+
 def self_test():
     wf = ("on: push\npermissions:\n  contents: read\ndefaults:\n  run:\n    shell: bash\njobs:\n  x:\n    runs-on: u\n    steps:\n"
           "      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7\n"
@@ -665,7 +733,39 @@ def self_test():
         got = sandbox_problems("t", text, kind)
         if len(got) != want:
             wrong.append(f"required sandbox, {what}: {len(got)} problems, expected {want}: {got}")
-    total = len(cases) + 1 + len(lint_cases) + len(doc_cases) + len(sb_cases)
+    testing = ("| Kind | What | Run | When |\n|---|---|---|---|\n"
+               "| Attack tests | breakout (`breakout`, `evil`) | `make test` | every code change, on Ubuntu and Fedora |\n")
+    fedora_ci = "cargo test -p r --test breakout --test evil\n"
+    release = ("        include:\n          - arch: x86_64\n            systems: >-\n"
+               "              docker.io/library/ubuntu:24.04=works\n              docker.io/library/archlinux:latest=works\n"
+               "              docker.io/library/debian:12=too-old\n          - arch: aarch64\n            systems: >-\n"
+               "              docker.io/library/ubuntu:24.04=works\n")
+    right = "Tested on fresh systems (the x86-64 AppImage on Ubuntu and Arch, the ARM AppImage on Ubuntu)."
+    tool = MUTATION_TOOL
+    cover_cases = [
+        ("texts that match the jobs", testing, fedora_ci, release, {"README.md": right}, 0),
+        ("a Fedora test the job does not run", testing.replace("`evil`)", "`evil`, `adversarial`)"), fedora_ci, release,
+         {"README.md": right}, 1),
+        ("the ARM AppImage said to be tested on Arch", testing, fedora_ci, release,
+         {"README.md": right.replace("ARM AppImage on Ubuntu", "ARM AppImage on Ubuntu and Arch")}, 1),
+        ("no per-processor list at all", testing, fedora_ci, release,
+         {"README.md": "Tested on fresh Ubuntu, Debian, Fedora, Arch and openSUSE systems."}, 2),
+    ]
+    for what, te, c, r, d, want in cover_cases:
+        got = coverage_problems(te, c, r, d)
+        if len(got) != want:
+            wrong.append(f"coverage texts, {what}: {len(got)} problems, expected {want}: {got}")
+    mut_cases = [
+        ("a command line in a code block", {"a.md": f"```sh\n{tool} -p sam-runner --timeout 120\n```\n"}, 1),
+        ("an elided command in a table", {"a.md": f"| `{tool} …` | mutation testing |\n"}, 1),
+        ("the tool named in prose", {"a.md": f"never plain `{tool}`: its settings miss the sandbox tests\n"}, 0),
+        ("the script", {"a.md": "scripts/mutants.sh -o out crates/sam-runner/src/netns.rs\n"}, 0),
+    ]
+    for what, d, want in mut_cases:
+        got = mutation_command_problems(d)
+        if len(got) != want:
+            wrong.append(f"mutation commands, {what}: {len(got)} problems, expected {want}: {got}")
+    total = len(cases) + 1 + len(lint_cases) + len(doc_cases) + len(sb_cases) + len(cover_cases) + len(mut_cases)
     for w in wrong:
         print("  wrong:", w)
     print(f"workflow-check self-test: {total - len(wrong)} of {total} right")
@@ -714,6 +814,11 @@ def main():
     errs += lint_problems(ci, shell, [f for f in files if f.endswith(".py")], exists)
     sources = {f: (ROOT / f).read_text() for f in files if f.startswith("crates/") and f.endswith(".rs")}
     errs += code_doc_problems(ci, sources, set(files))
+    flows_dir = ROOT / ".github" / "workflows"
+    errs += coverage_problems((ROOT / "docs" / "testing.md").read_text(), ci, (flows_dir / "release.yml").read_text(),
+                              {d: (ROOT / d).read_text() for d in ("README.md", "docs/releasing.md")})
+    errs += mutation_command_problems({f: (ROOT / f).read_text() for f in files
+                                       if f.endswith(".md") and not f.startswith("docs/reports/")})
     for e in errs:
         print(" ", e)
     print("workflows ok" if not errs else "Workflow rules broken.")
