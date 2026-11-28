@@ -28,6 +28,11 @@ toml.workspace = true
 
 [dev-dependencies]
 sam-test-guard.workspace = true
+# The independent reading of the file rules that tests/reference_plan.rs
+# compares the sandbox check with: a path dependency for tests only, never
+# a workspace dependency a shipped program could name
+# (crates/sam-reference/tests/independence.rs).
+sam-reference = { path = "../sam-reference" }
 tempfile.workspace = true
 
 [lints]

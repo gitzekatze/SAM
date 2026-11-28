@@ -9,7 +9,7 @@
 >
 > Test results are from the newest version report (2026-11-21 05:11:03).
 
-**43 functions:** 2 proven by passing tests, 40 with new tests not yet in a report, 0 with a failing test, 1 by scripted checks, 0 with a gap, 1302 tests in all.
+**43 functions:** 2 proven by passing tests, 40 with new tests not yet in a report, 0 with a failing test, 1 by scripted checks, 0 with a gap, 1311 tests in all.
 
 | | Function | Components | Tests | Result |
 |---|---|---|---|---|
@@ -34,7 +34,7 @@
 | 18 | [Optional: a writable app folder (changes go to a separate layer); where that's impossible, a read-only start with an explanation.](#18) | sam-runner, sam-sandbox, sam-core | 10 | ✅ 🆕 6 new tests since the report |
 | 41 | [A program in an app that builds a sandbox of its own (such as GTK's image loader) gets it from SAM, built outside the app's sandbox (Room service): never with more than the app, never with less than it asked, always with SAM's protection layers, and never outliving the app.](#41) | sam-jail-cli, sam-runner, sam-core | 150 | ✅ 🆕 150 new tests since the report |
 | 19 | [Starting from SAM's window, from the menu, or from the terminal always goes through the sandbox.](#19) | sam-jail-cli, sam-runner, sam-intake, sam-core | 49 | ✅ 🆕 27 new tests since the report |
-| 20 | [SAM checks from inside the sandbox that every setting applies (the sandbox check).](#20) | sam-jail-cli, sam-runner, sam-sandbox | 56 | ✅ 🆕 42 new tests since the report |
+| 20 | [SAM checks from inside the sandbox that every setting applies (the sandbox check).](#20) | sam-jail-cli, sam-runner, sam-sandbox | 65 | ✅ 🆕 51 new tests since the report |
 | 21 | [A second start, closing, and stopping work cleanly and leave nothing behind.](#21) | sam-runner, sam-core | 31 | ✅ 🆕 23 new tests since the report |
 | 22 | [Logs of every start are kept, with old ones removed automatically.](#22) | sam-runner, sam-storage | 6 | ✅ 🆕 3 new tests since the report |
 | 23 | [After a failed start, SAM says what went wrong and offers a fix with one click.](#23) | sam-gtk, sam-runner | 23 | ✅ 🆕 16 new tests since the report |
@@ -1165,6 +1165,15 @@ The components are those of the [architecture](architecture.md#level-3-component
 | [`the_verify_summary_names_notes_apart_from_not_applicable`](../crates/sam-jail-cli/src/main.rs#L1736) | `sam-jail verify` names a note with its own word and never counts it as not applicable; without a note the line has no note count. | 🆕 new |
 | [`a_passed_check_with_a_note_is_not_called_complete`](../crates/sam-gtk/src/app_page/mod.rs#L1018) | The window qualifies "every setting applies" exactly when the check holds a note SAM adds, not for a check that could not run. | 🆕 new |
 | [`a_passed_check_with_a_note_says_so_in_every_text`](../crates/sam-gtk/src/app_page/mod.rs#L994) | A passed check with a note SAM adds never says, in its title, subtitle or badge tooltip, that every setting applies in full; one without a note does, both for a stored test and for a check of an AppImage without a sandbox. | 🆕 new |
+| [`the_check_expects_what_the_reference_model_allows_in_each_documented_case`](../crates/sam-runner/tests/reference_plan.rs#L965) | The sandbox check expects, in each case the docs and its own unit tests describe, what the reference model allows: each expectation lies in the model's range, every granted folder has an item, and each item probes the place the settings name. | 🆕 new |
+| [`the_reference_model_catches_a_check_that_drops_the_home_lock`](../crates/sam-runner/tests/reference_plan.rs#L1023) | The reference model catches a check that drops the read-only lock a folder named like SAM's puts on the home it leads to (loss L1). | 🆕 new |
+| [`the_reference_model_catches_a_check_that_shows_a_user_folder_inside_sams_folders`](../crates/sam-runner/tests/reference_plan.rs#L1044) | The reference model catches a check that shows a user folder set inside SAM's folders (loss L2). | 🆕 new |
+| [`the_reference_model_catches_a_check_that_refuses_a_granted_folder`](../crates/sam-runner/tests/reference_plan.rs#L1061) | The reference model catches a check that refuses a granted folder: it expects Documents, granted read and write, not to be shown (loss L3). | 🆕 new |
+| [`the_reference_model_catches_a_check_that_shows_a_folder_below_its_access`](../crates/sam-runner/tests/reference_plan.rs#L1077) | The reference model catches a check that shows a folder below its access: Documents read-only although granted read and write in a read-only home (loss L4). | 🆕 new |
+| [`the_reference_model_catches_a_check_that_leaves_out_a_grant`](../crates/sam-runner/tests/reference_plan.rs#L1092) | The reference model catches a check that leaves out a granted extra folder: no item checks `~/notes` (loss L5). | 🆕 new |
+| [`the_reference_model_catches_a_check_that_expects_another_object`](../crates/sam-runner/tests/reference_plan.rs#L1112) | The reference model catches a check that expects another object at a granted folder: the identity of `~/elsewhere` for `~/work` (loss L6). | 🆕 new |
+| [`the_reference_model_catches_a_check_that_looks_at_another_place`](../crates/sam-runner/tests/reference_plan.rs#L1133) | The reference model catches a check that looks at another place than the granted folder: it probes `~/elsewhere` for `~/work` (loss L7). | 🆕 new |
+| [`the_reference_model_catches_a_check_that_shows_a_start_place_writable_inside_a_write_grant`](../crates/sam-runner/tests/reference_plan.rs#L1154) | The reference model catches a check that shows a start place writable inside a write grant: `~/.config/fish/conf.d` expected writable, with and without the whole home (loss L8). | 🆕 new |
 
 **Code:** [`sam-runner/src/verify.rs`](../crates/sam-runner/src/verify.rs), [`sam-runner/src/probe.rs`](../crates/sam-runner/src/probe.rs), [`sam-runner/src/kernel.rs`](../crates/sam-runner/src/kernel.rs), [`sam-sandbox/src/lib.rs`](../crates/sam-sandbox/src/lib.rs), [`sam-jail-cli/src/bin/sam-jail-run.rs`](../crates/sam-jail-cli/src/bin/sam-jail-run.rs)
 

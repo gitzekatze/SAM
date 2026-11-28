@@ -169,6 +169,7 @@ gate = [
   "crates/sam-reference/tests/rules_table.rs",
   "crates/sam-reference/tests/independence.rs",
   "crates/sam-reference/tests/lists_agree.rs",
+  "crates/sam-runner/tests/reference_plan.rs",
 ]
 # Safety lists in the code: removing an entry is a weakening.
 lists = [

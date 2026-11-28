@@ -1164,6 +1164,7 @@ dependencies = [
  "sam-detect",
  "sam-intake",
  "sam-profile",
+ "sam-reference",
  "sam-sandbox",
  "sam-storage",
  "sam-test-guard",

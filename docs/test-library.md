@@ -509,7 +509,7 @@ Run everything: `cargo test --workspace` (unit and integration tests),
 
 ## sam-runner: Operations: add, launch, verify, repair, update, group changes; the sandbox at run time
 
-613 tests.
+622 tests.
 
 | Promise | Test |
 |---|---|
@@ -1012,6 +1012,15 @@ Run everything: `cargo test --workspace` (unit and integration tests),
 | With the home read-only, a credential kept as a link into a fonts folder (`~/.git-credentials` a link to `~/.fonts/dots/gc`) stays hidden: the read-only home shows the fonts, SAM binds them read-only, and the credential is hidden where its link leads after that bind. | [`a_credential_linked_into_the_fonts_stays_hidden_with_a_read_only_home`](../crates/sam-runner/tests/planted_bind_links.rs#L1500) |
 | With the whole home read-only and `~/.fonts` a link to `~/.local/share/fonts`, the app reads the fonts through the home, which shows the link and where it leads. | [`a_linked_font_folder_is_read_through_a_read_only_home`](../crates/sam-runner/tests/planted_bind_links.rs#L1529) |
 | Two real launches report each planted file once. | [`two_real_launches_report_each_planted_file_once`](../crates/sam-runner/tests/planted_once_alongside.rs#L68) |
+| The sandbox check expects, in each case the docs and its own unit tests describe, what the reference model allows: each expectation lies in the model's range, every granted folder has an item, and each item probes the place the settings name. | [`the_check_expects_what_the_reference_model_allows_in_each_documented_case`](../crates/sam-runner/tests/reference_plan.rs#L965) |
+| The reference model catches a check that drops the read-only lock a folder named like SAM's puts on the home it leads to (loss L1). | [`the_reference_model_catches_a_check_that_drops_the_home_lock`](../crates/sam-runner/tests/reference_plan.rs#L1023) |
+| The reference model catches a check that shows a user folder set inside SAM's folders (loss L2). | [`the_reference_model_catches_a_check_that_shows_a_user_folder_inside_sams_folders`](../crates/sam-runner/tests/reference_plan.rs#L1044) |
+| The reference model catches a check that refuses a granted folder: it expects Documents, granted read and write, not to be shown (loss L3). | [`the_reference_model_catches_a_check_that_refuses_a_granted_folder`](../crates/sam-runner/tests/reference_plan.rs#L1061) |
+| The reference model catches a check that shows a folder below its access: Documents read-only although granted read and write in a read-only home (loss L4). | [`the_reference_model_catches_a_check_that_shows_a_folder_below_its_access`](../crates/sam-runner/tests/reference_plan.rs#L1077) |
+| The reference model catches a check that leaves out a granted extra folder: no item checks `~/notes` (loss L5). | [`the_reference_model_catches_a_check_that_leaves_out_a_grant`](../crates/sam-runner/tests/reference_plan.rs#L1092) |
+| The reference model catches a check that expects another object at a granted folder: the identity of `~/elsewhere` for `~/work` (loss L6). | [`the_reference_model_catches_a_check_that_expects_another_object`](../crates/sam-runner/tests/reference_plan.rs#L1112) |
+| The reference model catches a check that looks at another place than the granted folder: it probes `~/elsewhere` for `~/work` (loss L7). | [`the_reference_model_catches_a_check_that_looks_at_another_place`](../crates/sam-runner/tests/reference_plan.rs#L1133) |
+| The reference model catches a check that shows a start place writable inside a write grant: `~/.config/fish/conf.d` expected writable, with and without the whole home (loss L8). | [`the_reference_model_catches_a_check_that_shows_a_start_place_writable_inside_a_write_grant`](../crates/sam-runner/tests/reference_plan.rs#L1154) |
 | A repair step is kept when it helps and undone when it does not. | [`a_repair_step_is_kept_when_it_helps_and_undone_when_it_does_not`](../crates/sam-runner/tests/repair_trial.rs#L30) |
 | Room service builds rooms that work, and no room ever gets more than its app: not under "No network" or the full network, not in an app whose Landlock and syscall filter are off, not in a shared home, not through messages written by hand past the stand-in, not by exchanging a folder for a link while rooms are built; and no room outlives its app. | [`room_service_builds_working_rooms_that_never_get_more_than_their_app`](../crates/sam-runner/tests/room_service.rs#L1168) |
 | Every room is within its app, for generated requests under no network, the full network, and in an app with Landlock and its syscall filter off: no room reads, writes or reaches anything its app cannot, and no room shows a folder of the computer its app is not shown. | [`every_room_is_a_subset_of_its_app`](../crates/sam-runner/tests/room_service_compare.rs#L171) |
@@ -1389,4 +1398,4 @@ Run everything: `cargo test --workspace` (unit and integration tests),
 | `crates/sam-runner/tests/fuzz.rs with SAM_FUZZ_ITERS=100000` | A long fuzzing session: hundreds of thousands of changed inputs for every parser of untrusted data, without a crash. |
 | `tests/real-apps/run.sh` | Real AppImages from the test sets start in their sandbox; results are compared with the last baseline. |
 
-Total: 1302 automated Rust tests plus 8 scripted checks.
+Total: 1311 automated Rust tests plus 8 scripted checks.
