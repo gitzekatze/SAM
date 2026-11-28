@@ -56,7 +56,9 @@ named with its reason in the same file's list `[no-ci-machine]` (the owner
 decides); it is empty today. Each job creates its skip log empty before
 its tests, so a log missing afterwards fails the job and leaves its record
 incomplete. The records come from jobs that run the pull request's own
-code, so they are only as honest as that code. The check goes by test name: a test that runs
+code: they catch mistakes, not a pull request that lies about its results,
+which the owner's label guards against ([AUTOMATION.md](../AUTOMATION.md)).
+The check goes by test name: a test that runs
 in one job but leaves out a part elsewhere (the permission matrix's check
 of Wayland security contexts, which the desktop job's KWin 5.27 cannot
 offer) counts as run.

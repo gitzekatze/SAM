@@ -1325,6 +1325,7 @@ tests = [
   "the_owners_label_counts_only_right_after_it_is_set",
   "the_approval_check_runs_the_base_branchs_checker",
   "a_module_planted_by_the_pull_request_never_runs_in_the_approval_check",
+  "a_change_from_another_copy_of_sam_needs_the_owners_label",
   "only_a_change_to_plain_documents_skips_the_code_jobs",
   "the_skip_gate_fails_its_job_for_a_test_that_did_not_run",
   "a_desktop_test_run_that_does_not_build_fails",

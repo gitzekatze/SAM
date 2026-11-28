@@ -2,7 +2,9 @@
 
 - The approval check runs its checker outside the pull request's files, so
   code a change brings along cannot run inside it, and the owner's label
-  counts only when it is set: after any change it must be set again. It now also sees a
+  counts only when it is set: after any change it must be set again. A
+  change from another copy of SAM always needs the label, because its
+  tests run its own code. It now also sees a
   protected test or watched file that was moved or deleted, a test switched
   off in a crate's build settings, and a decoy safety list placed next to
   the real one.

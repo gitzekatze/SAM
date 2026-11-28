@@ -98,8 +98,8 @@ All of them run in CI and block a merge when they fail:
   Every step runs in bash with pipefail, so a check piped into `tee` still
   fails; the approval check runs the base branch's checker from outside the
   checkout in Python's isolated mode, and every other Python script a
-  workflow runs uses that mode too, so no module a pull request adds runs
-  in the test runner or a check; SAM's own programs come after the
+  workflow runs uses that mode too, so a module a pull request places
+  beside a script does not run in its place; SAM's own programs come after the
   system's in `PATH`; skip logs never come from the cache; the draft
   release takes artifacts only by name, and each job of a matrix names
   its artifacts after its runner; and a look-up of an earlier run names
@@ -132,6 +132,16 @@ marked as needing the owner, but it is the rewritten workflow that says
 so. Closing this needs the workflow to run from the base branch
 (`pull_request_target`), which the owner switches on together with the
 required-check setting.
+
+**CI's tests catch mistakes; the owner's label catches bad intent**
+(owner, 2026-11-28). CI's test jobs, their skip checks and
+`every-test-ran` run the pull request's own code, so a pull request can
+make them report what it wants: with a module or program it plants, a
+build script, or a helper module a protected test uses. Their results
+guard against mistakes, not against a pull request that lies about them.
+Against that stand the approval check, which runs SAM's own copy of the
+checker, and the owner's label: a pull request from another copy of SAM
+(a fork) needs the label whatever the checker finds.
 
 Closed since 2026-11-28 (owner): a race right after a push, when
 setting or removing *another* label made a run that still saw

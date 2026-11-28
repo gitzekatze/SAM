@@ -25,8 +25,9 @@ Workflow safety:
    $RUNNER_TEMP and every `python3` is `python3 -I "$RUNNER_TEMP/...`.
    Python looks for imported modules in the script's own folder first, so
    a module the pull request placed there would run inside the check. Every
-   other script a workflow runs with python3 runs with `-I` too, so no
-   module the pull request adds runs inside the test runner or a gate.
+   other script a workflow runs with python3 runs with `-I` too, so a
+   module placed beside a script does not run in its place (the test jobs
+   still run the pull request's own code: AUTOMATION.md).
 10. Every workflow runs its steps with `shell: bash` (`defaults: run:
    shell: bash`, and no other shell anywhere): GitHub then runs bash with
    `-eo pipefail`, so a checker piped into `tee` still fails its step.

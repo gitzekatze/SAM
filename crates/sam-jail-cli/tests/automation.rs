@@ -1725,6 +1725,11 @@ fn git_home(home: &Path) {
 
 impl Approval {
     fn new() -> Approval {
+        Approval::with_base_verifier(BASE_VERIFIER)
+    }
+
+    /// The same, with `verifier` as the base branch's checker.
+    fn with_base_verifier(verifier: &str) -> Approval {
         let tmp = tempfile::tempdir().unwrap();
         let t = tmp.path();
         git_home(t);
@@ -1733,7 +1738,7 @@ impl Approval {
         fs::create_dir_all(work.join("scripts")).unwrap();
         git(&work, t, &["init", "-q"]);
         git(&work, t, &["remote", "add", "origin", "../origin.git"]);
-        fs::write(work.join("scripts/contract-verifier.py"), BASE_VERIFIER).unwrap();
+        fs::write(work.join("scripts/contract-verifier.py"), verifier).unwrap();
         fs::write(work.join("keeper.toml"), "[verifier] # the base branch's\n").unwrap();
         git(&work, t, &["add", "-A"]);
         git(&work, t, &["commit", "-q", "-m", "base"]);
@@ -1750,6 +1755,11 @@ impl Approval {
     /// event set or took off (empty for other events): (passed, the
     /// checkers that ran with their arguments).
     fn check(&self, action: &str, label: &str) -> (bool, String) {
+        self.check_from(action, label, "gitzekatze/SAM")
+    }
+
+    /// The same for a pull request whose code comes from `head_repo`.
+    fn check_from(&self, action: &str, label: &str, head_repo: &str) -> (bool, String) {
         let t = self.tmp.path();
         let calls = t.join("calls");
         let _ = fs::remove_file(&calls);
@@ -1761,6 +1771,8 @@ impl Approval {
             .env("BASE", "main")
             .env("ACTION", action)
             .env("LABEL", label)
+            .env("HEAD_REPO", head_repo)
+            .env("REPO", "gitzekatze/SAM")
             .env("CALLS", &calls)
             .env("GITHUB_STEP_SUMMARY", t.join("summary.md"))
             .env("GIT_CONFIG_GLOBAL", t.join("gitconfig"))
@@ -1839,6 +1851,43 @@ fn the_approval_check_runs_the_base_branchs_checker() {
         "the checker read the pull request's keeper.toml:\n{calls}"
     );
 }
+
+/// A change from another copy of SAM (a fork) needs the owner's label even
+/// when the checker finds nothing (owner, 2026-11-28): CI's test jobs run
+/// the pull request's own code, which can lie about its results, so only
+/// the label guards against bad intent. A change from SAM's own
+/// repository is judged by the checker alone, as before.
+#[test]
+fn a_change_from_another_copy_of_sam_needs_the_owners_label() {
+    let a = Approval::with_base_verifier(PASSING_VERIFIER);
+    for (action, label, head_repo, passes) in [
+        ("synchronize", "", "someone/SAM", false),
+        ("opened", "", "someone/SAM", false),
+        ("labeled", "bug", "someone/SAM", false),
+        ("labeled", "owner-approved", "someone/SAM", true),
+        ("synchronize", "", "gitzekatze/SAM", true),
+    ] {
+        let (passed, calls) = a.check_from(action, label, head_repo);
+        assert_eq!(
+            passed, passes,
+            "{action} {label:?} from {head_repo}: {calls}"
+        );
+        let summary = fs::read_to_string(a.tmp.path().join("summary.md")).unwrap_or_default();
+        assert_eq!(
+            summary.contains("comes from another copy of SAM"),
+            !passes,
+            "{action} {label:?} from {head_repo}: {summary}"
+        );
+        let _ = fs::remove_file(a.tmp.path().join("summary.md"));
+    }
+}
+
+/// A base branch's checker that finds nothing to weaken.
+const PASSING_VERIFIER: &str = r##"import os, sys
+with open(os.environ["CALLS"], "a") as f:
+    f.write("base " + " ".join(sys.argv[1:]) + "\n")
+print("Contract verifier: PASS")
+"##;
 
 /// The approval check's settings for a repository with one safety list:
 /// the real checker reads them from the base branch.

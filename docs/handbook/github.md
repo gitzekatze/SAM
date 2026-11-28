@@ -66,7 +66,7 @@ GitHub's computers. See it in the **Actions** tab. Its jobs:
 | **window-flows-gnome** | the same under GNOME's Mutter |
 | **deny** | dependencies: known security problems, licenses, where they come from |
 | **changes** | decides whether the change touches code; for documents only, the heavy jobs are skipped |
-| **Needs your approval** (workflow *Approval*) | the contract verifier: green unless the change weakens a promise, changes a protected test or adds a dependency; then it waits for your label `owner-approved` |
+| **Needs your approval** (workflow *Approval*) | the contract verifier: green unless the change weakens a promise, changes a protected test, adds a dependency or comes from another copy of SAM (a fork); then it waits for your label `owner-approved` |
 
 **Document-only changes are quick:** when a pull request changes only
 documents or the website, the build, test, window and sandbox steps are

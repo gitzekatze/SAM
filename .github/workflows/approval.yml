@@ -55,6 +55,8 @@ jobs:
           BASE: ${{ github.base_ref }}
           ACTION: ${{ github.event.action }}
           LABEL: ${{ github.event.label.name }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          REPO: ${{ github.repository }}
         run: |
           git fetch -q origin "$BASE"
           # The checker and its settings as the base branch has them, never
@@ -83,11 +85,26 @@ jobs:
           python3 -I "$RUNNER_TEMP/gate/scripts/contract-verifier.py" "origin/$BASE" --head HEAD $approved --keeper "$RUNNER_TEMP/gate/keeper.toml" > "$RUNNER_TEMP/gate/verdict.md"
           rc=$?
           set -e
+          # A change from another copy of SAM (a fork) needs the owner
+          # whatever the verifier says (owner, 2026-11-28): CI's test jobs
+          # run the pull request's own code, so their results catch
+          # mistakes, not a change whose code lies about its results. The
+          # owner's label is the check against bad intent.
+          fork=
+          if [ "$HEAD_REPO" != "$REPO" ] && [ -z "$approved" ] && [ $rc -eq 0 ]; then
+            fork=1
+            rc=1
+          fi
           {
-            if [ $rc -eq 1 ]; then
+            if [ -n "$fork" ]; then
+              echo "## This change comes from another copy of SAM; it needs your label"
+              echo
+              echo "Its tests ran its own code, so a green run says nothing about its intent. Read the change; if it is what you want, choose **owner-approved** under **Labels**. The label counts only when it is set: after a later change, set it again."
+              echo
+            elif [ $rc -eq 1 ]; then
               echo "## This change needs your decision"
               echo
-              echo "Read the list below. If it is what you want, open the pull request, click **Labels** in the right sidebar and choose **owner-approved**. Only this check runs again (a few seconds) and turns green. A later push takes the label off again."
+              echo "Read the list below. If it is what you want, open the pull request, click **Labels** in the right sidebar and choose **owner-approved**. Only this check runs again (a few seconds) and turns green. The label counts only when it is set: after a later change, set it again."
               echo
             elif [ $rc -eq 0 ] && [ -n "$approved" ]; then
               echo "## Approved by you (label owner-approved)"
