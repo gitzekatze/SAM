@@ -1320,7 +1320,7 @@ fn run_once(
     if let Some(p) = keeper_problem {
         let _ = writeln!(
             log,
-            "# warning: SAM's keeper does not watch every helper ({p}); they still end with their parent-death signals"
+            "# warning: SAM's keeper is limited here ({p}); every helper still has its parent-death signal"
         );
     }
     let _ = fs::write(

@@ -416,6 +416,18 @@ gaps = "Checked only indirectly, through the sandbox check in the matrix test."
 playbook = "The sandbox check then reports the setting as unknown instead of passed."
 
 [[contract]]
+id = "kernel-proc-handles"
+component = "kernel"
+assumes = "/proc/self names this process in the process namespace /proc shows, the fdinfo of a pidfd names its process on a Pid line, and /proc/PID/task/PID/children lists a process's children; SAM's keeper ends the sandbox command's children only when all three agree."
+covers = ["path:/proc/self", "path:/proc/self/fdinfo/"]
+functions = [21]
+probe = "none"
+tests = ["the_keeper_trusts_proc_only_in_its_own_process_namespace", "a_child_is_ended_only_when_its_handle_names_the_listed_process", "the_sandbox_commands_children_end_with_a_killed_launcher"]
+on_break = "feature"
+coverage = "full"
+playbook = "The keeper then ends only the sandbox command itself, as before; where a security module stops the signal from the dying command to the sandbox under it (seen on Fedora 45), that sandbox outlives a killed launcher."
+
+[[contract]]
 id = "fs-layout"
 component = "distribution"
 assumes = "Programs and libraries live under /usr (merged /usr, or the classic split with /bin, /lib and /lib64); /bin/sh is a POSIX shell; /tmp and /var/tmp are temporary."

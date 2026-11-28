@@ -72,7 +72,10 @@ impl Helpers {
             return (None, (!problems.is_empty()).then(|| problems.join("; ")));
         }
         match start_keeper(&self.held, self.sandbox) {
-            Ok(k) => (Some(k), (!problems.is_empty()).then(|| problems.join("; "))),
+            Ok((k, note)) => {
+                problems.extend(note);
+                (Some(k), (!problems.is_empty()).then(|| problems.join("; ")))
+            }
             Err(e) => {
                 problems.push(e);
                 (None, Some(problems.join("; ")))
@@ -159,7 +162,11 @@ struct Sandbox {
 /// the outer Bubblewrap); the list is read into a buffer on the stack.
 const MAX_CHILDREN: usize = 64;
 
-fn start_keeper(held: &[(u32, OwnedFd)], sandbox: Option<u32>) -> Result<Keeper, String> {
+/// The keeper, and a note for the launch log when it works with less.
+fn start_keeper(
+    held: &[(u32, OwnedFd)],
+    sandbox: Option<u32>,
+) -> Result<(Keeper, Option<String>), String> {
     let mut ends = [0; 2];
     // SAFETY: pipe2 writes two descriptors into `ends`. Close-on-exec: no
     // program SAM starts later gets a copy of the launcher's end, which
@@ -181,6 +188,20 @@ fn start_keeper(held: &[(u32, OwnedFd)], sandbox: Option<u32>) -> Result<Keeper,
     kept.push(read_end.as_raw_fd());
     kept.sort_unstable();
     let highest = highest_descriptor();
+    // The children step reads /proc, which must show the keeper's own
+    // process namespace: otherwise a number read there would name another
+    // process for pidfd_open, and an unrelated process could be ended.
+    let mut note = None;
+    let sandbox = sandbox.filter(|_| {
+        let own = proc_shows_own_namespace();
+        if !own {
+            note = Some(
+                "/proc does not show SAM's own process namespace, so the keeper does not end the sandbox command's children"
+                    .to_string(),
+            );
+        }
+        own
+    });
     let sandbox = sandbox.and_then(|pid| {
         let (_, fd) = held.iter().find(|(p, _)| *p == pid)?;
         Some(Sandbox {
@@ -190,10 +211,11 @@ fn start_keeper(held: &[(u32, OwnedFd)], sandbox: Option<u32>) -> Result<Keeper,
         })
     });
     #[expect(clippy::disallowed_methods, reason = "way out: a fork of the keeper")]
-    // SAFETY: the child runs only async-signal-safe system calls (signal,
-    // close_range or close, read, pidfd_send_signal, _exit) on memory made
-    // before the fork, so forking from this threaded process is sound; it
-    // never returns into Rust code.
+    // SAFETY: the child runs only async-signal-safe system calls (prctl,
+    // signal, close_range or close, open, read, poll, pidfd_open,
+    // pidfd_send_signal, _exit) on memory made before the fork or on the
+    // stack, so forking from this threaded process is sound; it never
+    // returns into Rust code.
     let pid = unsafe { libc::fork() };
     if pid < 0 {
         return Err(format!(
@@ -216,10 +238,49 @@ fn start_keeper(held: &[(u32, OwnedFd)], sandbox: Option<u32>) -> Result<Keeper,
     // The launcher keeps only its end of the pipe: its copies of the
     // handles and of the reading end close when `held` and `read_end` go.
     drop(read_end);
-    Ok(Keeper {
-        pid,
-        end: Some(write_end),
-    })
+    Ok((
+        Keeper {
+            pid,
+            end: Some(write_end),
+        },
+        note,
+    ))
+}
+
+/// Whether `/proc` is procfs and shows this process's own process
+/// namespace (`/proc/self` names this process's number there).
+fn proc_shows_own_namespace() -> bool {
+    // SAFETY: statfs writes into a zeroed local.
+    let procfs = unsafe {
+        let mut st: libc::statfs = std::mem::zeroed();
+        libc::statfs(c"/proc".as_ptr(), &mut st) == 0 && st.f_type == libc::PROC_SUPER_MAGIC
+    };
+    let link = std::fs::read_link("/proc/self").unwrap_or_default();
+    procfs && proc_is_own(link.as_os_str().as_encoded_bytes(), std::process::id())
+}
+
+/// Whether the target of `/proc/self` (`self_link`) is `own_pid`.
+fn proc_is_own(self_link: &[u8], own_pid: u32) -> bool {
+    number(self_link).is_some_and(|n| n == i64::from(own_pid))
+}
+
+/// A whole decimal number (an optional `-` and digits), nothing else.
+fn number(text: &[u8]) -> Option<i64> {
+    let (neg, digits) = match text.split_first() {
+        Some((b'-', rest)) => (true, rest),
+        _ => (false, text),
+    };
+    if digits.is_empty() {
+        return None;
+    }
+    let mut v: i64 = 0;
+    for &b in digits {
+        if !b.is_ascii_digit() {
+            return None;
+        }
+        v = v.checked_mul(10)?.checked_add(i64::from(b - b'0'))?;
+    }
+    Some(if neg { -v } else { v })
 }
 
 /// The highest descriptor number to close one by one where the kernel has
@@ -290,9 +351,15 @@ unsafe fn keeper_main(
 /// Ends the direct children of the sandbox command, each through a handle
 /// on that very process. A child is ended only when the command still ran
 /// before its list was read and after every child was checked (so its
-/// process number named it throughout and the list is its own), and the
-/// child's own parent is the command: a process number used again is never
-/// signalled. Async-signal-safe: no allocation, buffers on the stack.
+/// process number named it throughout and the list is its own), the
+/// handle names the listed number (`/proc/self/fdinfo`), and the child's
+/// own parent is the command: a process number used again is never
+/// signalled. A command that has already ended has its children skipped
+/// (the safe choice: its list could then be another process's). The list
+/// needs a kernel with `/proc/PID/task/PID/children` (CONFIG_PROC_CHILDREN,
+/// as on Fedora, Ubuntu and Arch); without it no child is found and only
+/// the command is ended, as before. Async-signal-safe: no allocation,
+/// buffers on the stack.
 ///
 /// # Safety
 /// For the keeper's child.
@@ -302,23 +369,16 @@ unsafe fn kill_children(s: &Sandbox) {
     }
     let mut list = [0u8; 4096];
     // SAFETY: a valid C string; reads into the stack buffer.
-    let n = unsafe {
-        let fd = libc::open(s.children.as_ptr(), libc::O_RDONLY | libc::O_CLOEXEC);
-        if fd < 0 {
-            return;
-        }
-        let n = libc::read(fd, list.as_mut_ptr().cast(), list.len());
-        libc::close(fd);
-        n
-    };
-    if n <= 0 {
+    let n = unsafe { read_small(s.children.as_bytes_with_nul(), &mut list) };
+    // SAFETY: as above.
+    if n == 0 || unsafe { handle_pid(s.pidfd) } != Some(i64::from(s.pid)) {
         return;
     }
     let mut kids = [-1 as RawFd; MAX_CHILDREN];
     let mut count = 0;
     let mut num: u32 = 0;
     let mut digits = false;
-    for &b in list[..n as usize].iter().chain(b" ") {
+    for &b in list[..n].iter().chain(b" ") {
         if b.is_ascii_digit() {
             num = num.saturating_mul(10).saturating_add(u32::from(b - b'0'));
             digits = true;
@@ -327,7 +387,8 @@ unsafe fn kill_children(s: &Sandbox) {
         if digits && count < MAX_CHILDREN {
             if let Ok(fd) = pidfd_open_raw(num) {
                 // SAFETY: as above.
-                if unsafe { parent_of(num) } == Some(s.pid) {
+                let (named, parent) = unsafe { (handle_pid(fd), parent_of(num)) };
+                if child_confirmed(num, named, parent, s.pid) {
                     kids[count] = fd;
                     count += 1;
                 } else {
@@ -346,6 +407,12 @@ unsafe fn kill_children(s: &Sandbox) {
     }
 }
 
+/// Whether a listed child may be ended: its handle names exactly the listed
+/// number, and its parent is the sandbox command.
+fn child_confirmed(listed: u32, named: Option<i64>, parent: Option<u32>, command: u32) -> bool {
+    named == Some(i64::from(listed)) && parent == Some(command)
+}
+
 /// Whether the process behind `pidfd` has ended. Async-signal-safe.
 fn ended(pidfd: RawFd) -> bool {
     let mut p = libc::pollfd {
@@ -358,20 +425,16 @@ fn ended(pidfd: RawFd) -> bool {
     r != 0
 }
 
-/// The parent of process `pid`, from `/proc/PID/stat` (the field after the
-/// state, which follows the last `)`). Async-signal-safe.
-///
-/// # Safety
-/// For the keeper's child.
-unsafe fn parent_of(pid: u32) -> Option<u32> {
-    let mut path = [0u8; 32];
-    let mut at = 0;
-    for &b in b"/proc/" {
-        path[at] = b;
-        at += 1;
-    }
+/// Writes `bytes` into `buf` at `at`; the new end.
+fn put(buf: &mut [u8], at: usize, bytes: &[u8]) -> usize {
+    buf[at..at + bytes.len()].copy_from_slice(bytes);
+    at + bytes.len()
+}
+
+/// Writes `n` in decimal into `buf` at `at`; the new end.
+fn put_num(buf: &mut [u8], at: usize, n: u32) -> usize {
     let mut digits = [0u8; 10];
-    let (mut len, mut rest) = (0, pid);
+    let (mut len, mut rest) = (0, n);
     loop {
         digits[len] = b'0' + (rest % 10) as u8;
         len += 1;
@@ -380,44 +443,79 @@ unsafe fn parent_of(pid: u32) -> Option<u32> {
             break;
         }
     }
-    for i in (0..len).rev() {
-        path[at] = digits[i];
-        at += 1;
-    }
-    for &b in b"/stat" {
-        path[at] = b;
-        at += 1;
-    }
-    let mut stat = [0u8; 1024];
-    // SAFETY: `path` ends in a zero byte; reads into the stack buffer.
-    let n = unsafe {
+    digits[..len].reverse();
+    put(buf, at, &digits[..len])
+}
+
+/// Reads at most `buf.len()` bytes of the file at `path` (ending in a zero
+/// byte) in one read; 0 on any failure. Async-signal-safe.
+///
+/// # Safety
+/// `path` must end in a zero byte.
+unsafe fn read_small(path: &[u8], buf: &mut [u8]) -> usize {
+    // SAFETY: a zero-terminated path; reads into `buf`.
+    unsafe {
         let fd = libc::open(path.as_ptr().cast(), libc::O_RDONLY | libc::O_CLOEXEC);
         if fd < 0 {
-            return None;
+            return 0;
         }
-        let n = libc::read(fd, stat.as_mut_ptr().cast(), stat.len());
+        let n = libc::read(fd, buf.as_mut_ptr().cast(), buf.len());
         libc::close(fd);
-        n
-    };
-    if n <= 0 {
-        return None;
+        usize::try_from(n).unwrap_or(0)
     }
-    let stat = &stat[..n as usize];
+}
+
+/// The process number a pidfd names, from its `Pid:` line in
+/// `/proc/self/fdinfo`. Async-signal-safe.
+///
+/// # Safety
+/// For the keeper's child (or any caller with a valid descriptor).
+unsafe fn handle_pid(pidfd: RawFd) -> Option<i64> {
+    let mut path = [0u8; 40];
+    let at = put(&mut path, 0, b"/proc/self/fdinfo/");
+    let at = put_num(&mut path, at, u32::try_from(pidfd).ok()?);
+    put(&mut path, at, b"\0");
+    let mut info = [0u8; 1024];
+    // SAFETY: `path` ends in a zero byte.
+    let n = unsafe { read_small(&path, &mut info) };
+    fdinfo_pid(&info[..n])
+}
+
+/// The number on the `Pid:` line of a pidfd's fdinfo text.
+fn fdinfo_pid(text: &[u8]) -> Option<i64> {
+    let line = text
+        .split(|&b| b == b'\n')
+        .find(|l| l.starts_with(b"Pid:"))?;
+    let value = &line[4..];
+    let first = value.iter().position(|b| !b.is_ascii_whitespace())?;
+    number(value[first..].trim_ascii_end())
+}
+
+/// The parent of process `pid`, from `/proc/PID/stat`. Async-signal-safe.
+///
+/// # Safety
+/// For the keeper's child.
+unsafe fn parent_of(pid: u32) -> Option<u32> {
+    let mut path = [0u8; 32];
+    let at = put(&mut path, 0, b"/proc/");
+    let at = put_num(&mut path, at, pid);
+    put(&mut path, at, b"/stat\0");
+    let mut stat = [0u8; 1024];
+    // SAFETY: `path` ends in a zero byte.
+    let n = unsafe { read_small(&path, &mut stat) };
+    stat_parent(&stat[..n])
+}
+
+/// The parent's number in a `/proc/PID/stat` text: the field after the
+/// state, which follows the last `)`.
+fn stat_parent(stat: &[u8]) -> Option<u32> {
     let close = stat.iter().rposition(|&b| b == b')')?;
     // ") S PPID ..."
     let mut fields = stat[close + 1..]
         .split(|&b| b == b' ')
         .filter(|f| !f.is_empty());
     fields.next()?;
-    let ppid = fields.next()?;
-    let mut v: u32 = 0;
-    for &b in ppid {
-        if !b.is_ascii_digit() {
-            return None;
-        }
-        v = v.checked_mul(10)?.checked_add(u32::from(b - b'0'))?;
-    }
-    Some(v)
+    u32::try_from(number(fields.next()?)?).ok()
 }
 
 /// Closes every descriptor except `kept` (sorted): the keeper holds no copy
@@ -730,7 +828,7 @@ mod tests {
         cmd.args([
             "-c",
             &format!(
-                "echo $$ > {d}/sandbox.pid; exec setpriv --pdeathsig clear -- sh -c 'sleep 300 & echo $! > {d}/child.pid; wait'"
+                "echo $$ > {d}/sandbox.pid; exec setpriv --pdeathsig clear -- sh -c 'sleep 300 & echo $! > {d}/child.tmp; mv {d}/child.tmp {d}/child.pid; wait'"
             ),
         ])
         .stdin(Stdio::null())
@@ -753,8 +851,8 @@ mod tests {
 
     /// When the launcher is killed, the keeper also ends the sandbox
     /// command's own children, before the command: a child that would not
-    /// end with the command (on Fedora 45, SELinux refused the outer
-    /// Bubblewrap the signal pasta sent as it died) is gone too. Each is
+    /// end with the command (on Fedora 45, SELinux stopped the signal that
+    /// pasta, as it died, sent to the outer Bubblewrap) is gone too. Each is
     /// checked to be the stand-in's own before the test looks.
     #[test]
     fn the_sandbox_commands_children_end_with_a_killed_launcher() {
@@ -839,6 +937,64 @@ mod tests {
             child_gone,
             "the sandbox command's child outlived its killed launcher"
         );
+    }
+
+    /// The keeper reads children from /proc only where /proc shows its own
+    /// process namespace (`/proc/self` names its own number): elsewhere a
+    /// number read there would name another process. The test container's
+    /// /proc is its own.
+    #[test]
+    fn the_keeper_trusts_proc_only_in_its_own_process_namespace() {
+        assert!(proc_is_own(b"4242", 4242));
+        assert!(!proc_is_own(b"17", 4242), "another namespace's number");
+        assert!(!proc_is_own(b"", 4242));
+        assert!(!proc_is_own(b"4242x", 4242));
+        assert!(!proc_is_own(b"thread-self", 4242));
+        assert!(proc_shows_own_namespace(), "this test's own /proc");
+    }
+
+    /// A listed child is ended only when the handle taken on its number
+    /// names exactly that number (fdinfo's `Pid:` line, -1 for a process
+    /// outside /proc's namespace) and its parent is the sandbox command.
+    /// Checked on stand-in texts and on a real handle.
+    #[test]
+    fn a_child_is_ended_only_when_its_handle_names_the_listed_process() {
+        let info =
+            b"pos:\t0\nflags:\t02000002\nmnt_id:\t15\nino:\t1057\nPid:\t4242\nNSpid:\t4242\n";
+        assert_eq!(fdinfo_pid(info), Some(4242));
+        assert_eq!(fdinfo_pid(b"Pid:\t-1\nNSpid:\t-1\n"), Some(-1));
+        assert_eq!(fdinfo_pid(b"pos:\t0\n"), None);
+        assert!(child_confirmed(4242, Some(4242), Some(100), 100));
+        assert!(
+            !child_confirmed(4242, Some(999), Some(100), 100),
+            "another process"
+        );
+        assert!(
+            !child_confirmed(4242, Some(-1), Some(100), 100),
+            "outside the namespace"
+        );
+        assert!(!child_confirmed(4242, None, Some(100), 100));
+        assert!(
+            !child_confirmed(4242, Some(4242), Some(101), 100),
+            "another parent"
+        );
+        assert!(!child_confirmed(4242, Some(4242), None, 100));
+        assert_eq!(stat_parent(b"4242 (a) b) S 100 4242 0"), Some(100));
+        assert_eq!(stat_parent(b"4242 (sleep) S"), None);
+        let mut child = Command::new("sleep")
+            .arg("300")
+            .stdin(Stdio::null())
+            .spawn()
+            .unwrap();
+        let fd = pidfd_open(child.id()).unwrap();
+        // SAFETY: a valid descriptor of this process.
+        let named = unsafe { handle_pid(fd.as_raw_fd()) };
+        // SAFETY: plain reads of /proc.
+        let parent = unsafe { parent_of(child.id()) };
+        child.kill().ok();
+        child.wait().ok();
+        assert_eq!(named, Some(i64::from(child.id())));
+        assert_eq!(parent, Some(std::process::id()));
     }
 
     /// When a launch ends normally, the keeper ends a helper that is still

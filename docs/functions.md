@@ -9,7 +9,7 @@
 >
 > Test results are from the newest version report (2026-11-21 05:11:03).
 
-**43 functions:** 2 proven by passing tests, 40 with new tests not yet in a report, 0 with a failing test, 1 by scripted checks, 0 with a gap, 1346 tests in all.
+**43 functions:** 2 proven by passing tests, 40 with new tests not yet in a report, 0 with a failing test, 1 by scripted checks, 0 with a gap, 1348 tests in all.
 
 | | Function | Components | Tests | Result |
 |---|---|---|---|---|
@@ -35,7 +35,7 @@
 | 41 | [A program in an app that builds a sandbox of its own (such as GTK's image loader) gets it from SAM, built outside the app's sandbox (Room service): never with more than the app, never with less than it asked, always with SAM's protection layers, and never outliving the app.](#41) | sam-jail-cli, sam-runner, sam-core | 150 | ✅ 🆕 150 new tests since the report |
 | 19 | [Starting from SAM's window, from the menu, or from the terminal always goes through the sandbox.](#19) | sam-jail-cli, sam-runner, sam-intake, sam-core | 50 | ✅ 🆕 28 new tests since the report |
 | 20 | [SAM checks from inside the sandbox that every setting applies (the sandbox check).](#20) | sam-jail-cli, sam-runner, sam-sandbox | 66 | ✅ 🆕 52 new tests since the report |
-| 21 | [A second start, closing, and stopping work cleanly and leave nothing behind.](#21) | sam-runner, sam-core | 36 | ✅ 🆕 28 new tests since the report |
+| 21 | [A second start, closing, and stopping work cleanly and leave nothing behind.](#21) | sam-runner, sam-core | 38 | ✅ 🆕 30 new tests since the report |
 | 22 | [Logs of every start are kept, with old ones removed automatically.](#22) | sam-runner, sam-storage | 6 | ✅ 🆕 3 new tests since the report |
 | 23 | [After a failed start, SAM says what went wrong and offers a fix with one click.](#23) | sam-gtk, sam-runner | 23 | ✅ 🆕 16 new tests since the report |
 | 24 | [Repair steps go from mild to strong, and each one can be undone.](#24) | sam-runner, sam-sandbox | 22 | ✅ 🆕 5 new tests since the report |
@@ -1211,11 +1211,13 @@ The components are those of the [architecture](architecture.md#level-3-component
 | [`leftovers_of_earlier_overlay_checks_are_removed`](../crates/sam-core/src/host.rs#L232) | Folders left by earlier checks whose process is gone are removed; one of a check still running stays. | ✅ |
 | [`without_network_the_sandbox_dies_with_its_launcher`](../crates/sam-jail-cli/tests/teardown.rs#L164) | Without network the sandbox dies with its launcher. | ✅ |
 | [`with_this_computer_only_the_sandbox_dies_with_its_launcher`](../crates/sam-jail-cli/tests/teardown.rs#L173) | With this computer only the sandbox dies with its launcher. | ✅ |
-| [`a_helper_whose_parent_death_signal_is_cleared_still_ends_with_its_launcher`](../crates/sam-runner/src/keeper.rs#L614) | A helper whose parent-death signal is gone (seen with pasta on Fedora 45 and Ubuntu 26.04) still ends when its launcher is killed with SIGKILL: SAM's keeper ends it. | 🆕 new |
-| [`a_launch_that_ends_leaves_no_helper_and_no_keeper`](../crates/sam-runner/src/keeper.rs#L846) | When a launch ends normally, the keeper ends a helper that is still there and is itself waited for: no helper and no keeper is left. | 🆕 new |
-| [`the_keeper_holds_no_other_descriptor_of_the_launcher`](../crates/sam-runner/src/keeper.rs#L893) | The keeper holds no descriptor of the launcher other than its own (it closes every other one at once): a pipe of the launcher reaches its end when the launcher closes its side, though the keeper was made while it was open. | 🆕 new |
-| [`a_keeper_that_does_not_end_is_ended_after_a_few_seconds`](../crates/sam-runner/src/keeper.rs#L936) | A keeper that does not end once the launcher has closed its end is ended after a few seconds and waited for, so the end of a launch never waits on it. | 🆕 new |
-| [`the_sandbox_commands_children_end_with_a_killed_launcher`](../crates/sam-runner/src/keeper.rs#L759) | When the launcher is killed, the keeper also ends the sandbox command's own children, before the command: a child that would not end with the command (on Fedora 45, SELinux refused the outer Bubblewrap the signal pasta sent as it died) is gone too. | 🆕 new |
+| [`a_helper_whose_parent_death_signal_is_cleared_still_ends_with_its_launcher`](../crates/sam-runner/src/keeper.rs#L712) | A helper whose parent-death signal is gone (seen with pasta on Fedora 45 and Ubuntu 26.04) still ends when its launcher is killed with SIGKILL: SAM's keeper ends it. | 🆕 new |
+| [`a_launch_that_ends_leaves_no_helper_and_no_keeper`](../crates/sam-runner/src/keeper.rs#L1002) | When a launch ends normally, the keeper ends a helper that is still there and is itself waited for: no helper and no keeper is left. | 🆕 new |
+| [`the_keeper_holds_no_other_descriptor_of_the_launcher`](../crates/sam-runner/src/keeper.rs#L1049) | The keeper holds no descriptor of the launcher other than its own (it closes every other one at once): a pipe of the launcher reaches its end when the launcher closes its side, though the keeper was made while it was open. | 🆕 new |
+| [`a_keeper_that_does_not_end_is_ended_after_a_few_seconds`](../crates/sam-runner/src/keeper.rs#L1092) | A keeper that does not end once the launcher has closed its end is ended after a few seconds and waited for, so the end of a launch never waits on it. | 🆕 new |
+| [`the_sandbox_commands_children_end_with_a_killed_launcher`](../crates/sam-runner/src/keeper.rs#L857) | When the launcher is killed, the keeper also ends the sandbox command's own children, before the command: a child that would not end with the command (on Fedora 45, SELinux stopped the signal that pasta, as it died, sent to the outer Bubblewrap) is gone too. | 🆕 new |
+| [`the_keeper_trusts_proc_only_in_its_own_process_namespace`](../crates/sam-runner/src/keeper.rs#L946) | The keeper reads children from /proc only where /proc shows its own process namespace (`/proc/self` names its own number): elsewhere a number read there would name another process. | 🆕 new |
+| [`a_child_is_ended_only_when_its_handle_names_the_listed_process`](../crates/sam-runner/src/keeper.rs#L960) | A listed child is ended only when the handle taken on its number names exactly that number (fdinfo's `Pid:` line, -1 for a process outside /proc's namespace) and its parent is the sandbox command. | 🆕 new |
 | [`logging_out_closes_a_menu_started_app_properly`](../crates/sam-jail-cli/tests/teardown.rs#L197) | Logging out sends SIGTERM to the launcher of an app started from the menu (audit L-F9). | ✅ |
 | [`an_app_that_ignores_logout_is_ended_after_the_grace_time`](../crates/sam-jail-cli/tests/teardown.rs#L294) | An app that ignores the request to quit at logout does not keep the launcher waiting: after the grace time (10 s) its sandbox is ended, and the start is still recorded as closed. | ✅ |
 | [`closing_a_this_computer_only_app_gives_it_time_to_save`](../crates/sam-jail-cli/tests/teardown.rs#L428) | Review 2026-11-23 F3: closing an app whose network is "This computer only" gives it its time to save, like any other. | 🆕 new |
