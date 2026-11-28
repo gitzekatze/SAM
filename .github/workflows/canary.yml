@@ -14,6 +14,12 @@ on:
 permissions:
   contents: read
 
+# Every step's shell is bash with -eo pipefail (scripts/workflow-check.py):
+# without it a failing command piped into tee would leave its step green.
+defaults:
+  run:
+    shell: bash
+
 jobs:
   # The distributions come from keeper.toml ([canary]).
   distributions:
@@ -27,7 +33,7 @@ jobs:
           persist-credentials: false
       - id: read
         run: |
-          python3 -c 'import json, tomllib; d = tomllib.load(open("keeper.toml", "rb"))["canary"]["distributions"]; print("matrix=" + json.dumps({"include": [{"name": x["name"], "image": x["image"]} for x in d]}))' >> "$GITHUB_OUTPUT"
+          python3 -I -c 'import json, tomllib; d = tomllib.load(open("keeper.toml", "rb"))["canary"]["distributions"]; print("matrix=" + json.dumps({"include": [{"name": x["name"], "image": x["image"]} for x in d]}))' >> "$GITHUB_OUTPUT"
 
   check:
     needs: distributions
@@ -95,7 +101,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          prev=$(gh run list --workflow canary.yml --status completed --limit 2 --json databaseId --jq '.[1].databaseId // empty')
+          # --event schedule: the nightly runs only, never a pull
+          # request's run of a changed canary.yml.
+          prev=$(gh run list --workflow canary.yml --event schedule --status completed --limit 2 --json databaseId --jq '.[1].databaseId // empty')
           mkdir -p previous
           [ -z "$prev" ] || gh run download "$prev" --pattern 'canary-*' --dir previous || true
 
@@ -107,4 +115,4 @@ jobs:
           for d in results/canary-* previous/canary-*; do
             [ -d "$d" ] && mv "$d" "$(dirname "$d")/out-${d##*/canary-}"
           done
-          python3 scripts/canary-report.py results --previous previous
+          python3 -I scripts/canary-report.py results --previous previous

@@ -17,14 +17,12 @@ use crate::util::{self, esc};
 use crate::window::{self, App};
 
 mod data;
+mod hero;
 mod render;
 mod wiring;
 
 /// How long "Test start" lets the app run.
 const TEST_SECONDS: u64 = 8;
-
-/// Header width from which Check and Launch sit side by side.
-const HERO_SIDE_BY_SIDE: i32 = 720;
 
 pub struct AppPage {
     pub page: adw::NavigationPage,
@@ -130,14 +128,14 @@ impl AppPage {
         header.pack_end(&menu_button);
         view.add_top_bar(&header);
 
-        let hero = gtk::Box::builder()
-            .orientation(gtk::Orientation::Horizontal)
-            .spacing(18)
-            .margin_start(24)
-            .margin_end(24)
-            .margin_top(4)
-            .margin_bottom(14)
-            .build();
+        // The icon, the column with the name and labels, then the buttons:
+        // hero.rs lays them out and puts the buttons side by side only in
+        // a wide header.
+        let hero = hero::header_box();
+        hero.set_margin_start(24);
+        hero.set_margin_end(24);
+        hero.set_margin_top(4);
+        hero.set_margin_bottom(14);
         hero.add_css_class("sam-hero");
         let icon_slot = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         // Icon, title and buttons line up at the top.
@@ -172,6 +170,13 @@ impl AppPage {
         badges.append(&state_badge);
         badges.append(&sandbox_badge);
         badges.append(&check_badge);
+        // Each label is shown whole wherever the column has room for it;
+        // only one wider than the whole column is cut short with "…", so
+        // the header never needs more width than its column has, whatever
+        // the language or the fonts.
+        for b in [&status_badge, &state_badge, &sandbox_badge, &check_badge] {
+            b.set_ellipsize(gtk::pango::EllipsizeMode::End);
+        }
         // The labels are not controls: none takes the keyboard focus.
         badges.set_can_focus(false);
         meta.append(&title);
@@ -182,19 +187,9 @@ impl AppPage {
         tags_box.set_margin_top(2);
         meta.append(&tags_box);
         hero.append(&meta);
-        // The trash button, Check and Launch (or Create Sandbox). The trash
-        // button stays away from Launch, so it is not hit by mistake.
-        let buttons = gtk::Box::builder()
-            .orientation(gtk::Orientation::Vertical)
-            .spacing(6)
-            .valign(gtk::Align::Start)
-            .build();
-        // Side by side; Check moves above Launch when the header is narrow
-        // (the breakpoint below).
-        let top_buttons = gtk::Box::builder()
-            .spacing(8)
-            .halign(gtk::Align::End)
-            .build();
+        // The trash button, Test and Launch (or Create Sandbox): side by
+        // side in a wide header, one above the other in a narrow one. The
+        // trash button stays away from Launch, so it is not hit by mistake.
         let check_button = gtk::Button::builder()
             .child(&button_content("security-high-symbolic", &crate::i18n::tr("Test")))
             .tooltip_text(tr("Test the sandbox: confirm from inside that every setting applies, then start the app for a few seconds to see that it runs"))
@@ -217,28 +212,10 @@ impl AppPage {
         same_height.add_widget(&remove_button);
         same_height.add_widget(&check_button);
         same_height.add_widget(&main_button);
-        top_buttons.append(&remove_button);
-        top_buttons.append(&check_button);
-        top_buttons.append(&main_button);
-        buttons.append(&top_buttons);
-        hero.append(&buttons);
-        let hero_bin = adw::BreakpointBin::builder()
-            .width_request(320)
-            .height_request(96)
-            .child(&hero)
-            .build();
-        let narrow = adw::Breakpoint::new(
-            adw::BreakpointCondition::parse(&format!("max-width: {}px", HERO_SIDE_BY_SIDE))
-                .expect("a fixed breakpoint condition parses"),
-        );
-        narrow.add_setter(
-            &top_buttons,
-            "orientation",
-            Some(&gtk::Orientation::Vertical.to_value()),
-        );
-        narrow.add_setter(&top_buttons, "spacing", Some(&6.to_value()));
-        hero_bin.add_breakpoint(narrow);
-        view.add_top_bar(&util::natural_height::Bin::new(&hero_bin));
+        hero.append(&remove_button);
+        hero.append(&check_button);
+        hero.append(&main_button);
+        view.add_top_bar(&hero);
         let progress = CreationProgress::new();
         view.add_top_bar(&progress.panel);
         let running_banner = adw::Banner::new("");
@@ -1076,6 +1053,44 @@ mod tests {
         assert!(
             super::data::stale_rating_notice(&CliError::coded("change-needs-yes", "x")).is_none()
         );
+    }
+
+    /// The window's decision helpers for "Reset to Recommended": the
+    /// question is due exactly when the recommendation adds something
+    /// rated Think twice or Dangerous (after an update it comes from the
+    /// new version); the reset carries --yes only when asked, always the
+    /// fingerprint of the recommendation shown, and a refusal for an out
+    /// of date page becomes a short notice, never the command line's
+    /// advice.
+    #[test]
+    fn the_window_confirms_a_reset_exactly_when_it_asked() {
+        use super::data::{reset_adds, reset_args, reset_stale_notice};
+        use crate::backend::CliError;
+        use sam_core::permissions::{NetworkMode, PermissionSet};
+        let entry = |now: &PermissionSet, recommended: &PermissionSet| json!({"profile": {"permissions": now}, "recommended": recommended});
+        let strict = PermissionSet::strict_gui();
+        let mut network = strict.clone();
+        network.network.mode = NetworkMode::Full;
+        let adds = reset_adds(&entry(&strict, &network));
+        assert!(
+            adds.iter().any(|i| i.key == "network.mode"),
+            "the whole network is named: {adds:?}"
+        );
+        assert!(reset_adds(&entry(&network, &strict)).is_empty());
+        assert!(reset_adds(&json!({})).is_empty());
+        assert_eq!(
+            reset_args("app-1", true, "f00d"),
+            ["profile", "reset", "app-1", "--expect", "f00d", "--yes"]
+        );
+        assert_eq!(
+            reset_args("app-1", false, "f00d"),
+            ["profile", "reset", "app-1", "--expect", "f00d"]
+        );
+        for code in ["review-out-of-date", "change-needs-yes"] {
+            let notice = reset_stale_notice(&CliError::coded(code, "x"));
+            assert!(notice.is_some_and(|t| !t.contains("--yes")), "{code}");
+        }
+        assert!(reset_stale_notice(&CliError::coded("tmp-grant-refused", "x")).is_none());
     }
 
     /// The window confirms a repair step for the command line with --yes

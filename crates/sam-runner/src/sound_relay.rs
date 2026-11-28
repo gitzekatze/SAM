@@ -113,8 +113,19 @@ pulse.properties = {{
 
 impl SoundRelay {
     /// Starts the relay in `runtime_dir/sound` and waits until its socket
-    /// accepts connections.
+    /// accepts connections, outside a launch (the sandbox check): no
+    /// keeper ends it, only its parent-death signal and its owner.
     pub fn start(host: &HostInfo, runtime_dir: &Path) -> Result<SoundRelay> {
+        Self::start_for_launch(host, runtime_dir, &mut crate::keeper::Helpers::default())
+    }
+
+    /// The same for a launch: the running relay is added to `helpers`,
+    /// whose keeper ends it when the launcher is gone.
+    pub fn start_for_launch(
+        host: &HostInfo,
+        runtime_dir: &Path,
+        helpers: &mut crate::keeper::Helpers,
+    ) -> Result<SoundRelay> {
         let tool = host.tools.pipewire.as_ref().context(sam_core::i18n::tr(
             "PipeWire is not installed, so SAM cannot run its sound relay",
         ))?;
@@ -188,6 +199,7 @@ impl SoundRelay {
             }
             std::thread::sleep(Duration::from_millis(20));
         }
+        helpers.add(&child);
         Ok(SoundRelay { child, socket })
     }
 }

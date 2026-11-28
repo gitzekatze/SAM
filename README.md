@@ -84,11 +84,12 @@ repository.
   the reason for each), and <!-- fact:apps_refused -->1<!-- /fact --> built for another processor
   is turned away with a clear message
   ([report of <!-- fact:apps_date -->2026-11-20<!-- /fact -->](docs/reports/real-apps-2026-11-20.md)).
-- **<!-- fact:tests -->1,302<!-- /fact --> automated tests guard <!-- fact:functions -->43<!-- /fact --> functions.**
+- **<!-- fact:tests -->1,350<!-- /fact --> automated tests guard <!-- fact:functions -->43<!-- /fact --> functions.**
   [Functions and their proofs](docs/functions.md) shows which tests prove
   which function. A fixed bug gets a test that fails without the fix.
 - **Every security promise is attacked by a test, most from inside a real sandbox.**
-  Breakout tests run on every change, on Ubuntu and on Fedora. The
+  Breakout tests run on every code change, on Ubuntu 24.04 and 26.04 and on
+  Fedora. The
   [threat model](docs/threat-model.md) lists each threat with what stops it,
   the test that proves it, and just as clearly what SAM does *not* protect
   against.
@@ -101,7 +102,8 @@ repository.
   damaged AppImages, programs and menu files go through them without a crash
   ([report](docs/reports/fuzz-2026-11-20.md)).
 - **Every release is tested and signed.** The finished AppImage is tested on
-  fresh Ubuntu, Debian, Fedora, Arch and openSUSE systems and signed with
+  fresh systems (the x86-64 AppImage on Ubuntu, Debian, Fedora, Arch and
+  openSUSE, the ARM AppImage on Ubuntu, Debian and Fedora) and signed with
   SAM's release key ([sam-release-key.asc](sam-release-key.asc)), the only key
   SAM accepts for updates of itself.
 
@@ -246,7 +248,8 @@ sam-jail set krita network.mode none            # change one permission
 sam-jail group set network.mode none krita gimp # one change for several apps
 sam-jail run krita                              # start it (or use the menu entry)
 sam-jail verify krita                           # check that every setting applies
-sam-jail remove krita                           # remove the sandbox; the AppImage stays
+sam-jail remove krita                           # remove the sandbox and the app's private home
+                                                # (--keep-data keeps it); the AppImage stays
 ```
 
 **When an app does not work:**

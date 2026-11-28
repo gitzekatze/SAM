@@ -25,6 +25,7 @@ where to look.
 | [bwrap-dev-links](#bwrap-dev-links) | Bubblewrap | Nothing breaks | partly |
 | [bwrap-overlay](#bwrap-overlay) | Bubblewrap | Loses a feature | fully |
 | [pasta-splice-only](#pasta-splice-only) | passt / pasta | Falls back to less | fully |
+| [pasta-auto-on-address](#pasta-auto-on-address) | passt / pasta | Falls back to less | partly |
 | [dbus-proxy-filter](#dbus-proxy-filter) | xdg-dbus-proxy | Falls back to less | fully |
 | [unpack-tools](#unpack-tools) | squashfs-tools (unsquashfs) | Falls back to less | fully |
 | [dwarfs](#dwarfs) | DwarFS (dwarfsextract) | Loses a feature | partly |
@@ -37,6 +38,7 @@ where to look.
 | [kernel-landlock](#kernel-landlock) | Linux kernel | Warns | fully |
 | [kernel-seccomp](#kernel-seccomp) | Linux kernel | Refuses | fully |
 | [kernel-procfs](#kernel-procfs) | Linux kernel | Warns | partly |
+| [kernel-proc-handles](#kernel-proc-handles) | Linux kernel | Loses a feature | partly |
 | [fs-layout](#fs-layout) | The distribution's file system layout | Loses a feature | partly |
 | [system-data](#system-data) | The distribution's file system layout | Loses a feature | partly |
 | [etc-identity-and-names](#etc-identity-and-names) | The distribution's file system layout | Loses a feature | partly |
@@ -59,7 +61,7 @@ where to look.
 | [printing-ssh-drives](#printing-ssh-drives) | freedesktop.org conventions (XDG folders, menus) | Loses a feature | partly |
 | [xdg-folders](#xdg-folders) | freedesktop.org conventions (XDG folders, menus) | Loses a feature | partly |
 
-17 of 40 contracts are tested fully; for the others the entry says what is not tested, mostly because CI machines have no sound, GPU, Wayland session or desktop services. The quick checks and the early-warning runs cover part of that.
+17 of 42 contracts are tested fully; for the others the entry says what is not tested, mostly because CI machines have no sound, GPU, Wayland session or desktop services. The quick checks and the early-warning runs cover part of that.
 
 ## bwrap-core
 
@@ -147,6 +149,18 @@ pasta --splice-only creates a network namespace with only loopback, forwards onl
 - **Checked first by:** `local_network.rs`, `matrix.rs`, `room_service_local.rs`, `teardown.rs` (a broken contract stops these tests with its name)
 - **Covers:** `program:pasta`, `option:--splice-only`, `option:-t`, `option:-T`, `option:-u`, `option:-U`, `option:--quiet`
 - **If it breaks:** A pasta without --splice-only is never used: the app starts with no network at all and a warning says why (tested in the matrix). If options change, adapt netns.rs and check that an unlisted host port stays unreachable.
+
+## pasta-auto-on-address
+
+pasta's --help shows auto after an address (for example -t ::1/auto) exactly when its -t option accepts an address before auto; pasta 2026_05_07 and newer do, 2026_01_20 does not and refuses such an argument.
+
+- **Component:** passt / pasta ([releases](https://passt.top/passt/about/))
+- **When it breaks:** SAM falls back to less access.
+- **SAM functions that rely on it:** [12](functions.md#12)
+- **Quick check:** `pasta-auto-on-address`
+- **Tests:** `the_pasta_kind_is_read_from_its_help`, `an_older_pasta_offers_only_the_listed_ports_on_loopback`, `the_apps_ports_are_offered_on_this_computer_only`, `with_this_computer_only_the_sandbox_dies_with_its_launcher` (partly: The older kind's refusal of an address before auto is known from passt's source, not run. On Ubuntu 26.04 (the older kind) with_this_computer_only_the_sandbox_dies_with_its_launcher checks that the app starts, and the_apps_ports_are_offered_on_this_computer_only that a listed port is offered on loopback only; Fedora (the newer kind) checks automatic offering. The stand-in help texts are quoted from passt's source.)
+- **Covers:** `option:--help`
+- **If it breaks:** Help wording SAM does not know counts as the older kind: the app's own ports are then offered only when listed, never on every address. If a pasta shows auto after an address but refuses it, the app does not start under "This computer only" (the_apps_ports_are_offered_on_this_computer_only fails): adapt offers_auto_on_an_address in netns.rs.
 
 ## dbus-proxy-filter
 
@@ -295,6 +309,18 @@ The baseline syscall filter loads, and the syscalls it blocks have the numbers l
 - **Tests:** `each_permission_grants_exactly_its_access_in_a_real_sandbox`, `a_start_file_left_by_a_killed_launcher_is_still_moved_aside` (partly: Checked only indirectly, through the sandbox check in the matrix test.)
 - **Covers:** `path:/proc`, `path:/proc/`, `path:/proc/self/status`, `path:/proc/self/fd`, `path:/proc/self/fd/0`, `path:/proc/self/fd/1`, `path:/proc/self/fd/2`, `path:/proc/net/*`, `path:/proc/sys/kernel/hostname`, `path:/proc/sys/kernel/osrelease`, `path:/proc/sys/kernel/random/boot_id`, `path:/proc/self/ns/`
 - **If it breaks:** The sandbox check then reports the setting as unknown instead of passed.
+
+## kernel-proc-handles
+
+/proc/self names this process in the process namespace /proc shows, the fdinfo of a pidfd names its process on a Pid line in the process namespace /proc shows, and /proc/PID/task/PID/children lists a process's children; SAM's keeper ends the sandbox command's children only when all three agree.
+
+- **Component:** Linux kernel ([releases](https://kernelnewbies.org/LinuxVersions))
+- **When it breaks:** one feature is unavailable; the sandbox is unaffected.
+- **SAM functions that rely on it:** [21](functions.md#21)
+- **Quick check:** none (only the tests below)
+- **Tests:** `the_keeper_trusts_proc_only_in_its_own_process_namespace`, `a_child_is_ended_only_when_its_handle_names_the_listed_process`, `the_sandbox_commands_children_end_with_a_killed_launcher` (partly: the tests check the decisions on stand-in texts and real handles in one process namespace; a /proc of another namespace is not set up in a test)
+- **Covers:** `path:/proc/self`, `path:/proc/self/fdinfo/`
+- **If it breaks:** The keeper then ends only the sandbox command itself, as before; where a security module stops the signal from the dying command to the sandbox under it (seen on Fedora 45), that sandbox outlives a killed launcher.
 
 ## fs-layout
 

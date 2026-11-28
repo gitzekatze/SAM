@@ -71,8 +71,16 @@ as_tester "./SAM.AppImage cli add Hello-1.0.AppImage --no-launcher"
 id=$(as_tester "./SAM.AppImage cli --json list" | grep -o '"id":"appimage-hello-[0-9a-f]*"' | head -n1 | cut -d'"' -f4)
 [ -n "$id" ] || { echo "FAIL: no sandbox was created"; exit 1; }
 step "the app starts in its sandbox"
-as_tester "./SAM.AppImage cli run $id" | tee /tmp/run.out
-grep -q . /tmp/run.out || { echo "FAIL: the app printed nothing"; exit 1; }
+# The output goes to a file, never through a pipe: this shell has no
+# pipefail, so `run | tee` kept tee's status and passed an app that failed
+# to start but printed something. The test app prints its own line
+# ("Hello running from ...", sam_intake::testkit).
+run_out=$(mktemp)
+rc=0
+as_tester "./SAM.AppImage cli run $id" > "$run_out" 2>&1 || rc=$?
+cat "$run_out"
+[ "$rc" -eq 0 ] || { echo "FAIL: the app did not start (status $rc)"; exit 1; }
+grep -q "^Hello running from " "$run_out" || { echo "FAIL: the test app's own line is missing"; exit 1; }
 step "the sandbox check passes"
 as_tester "./SAM.AppImage cli verify $id"
 step "the window program finds GTK 4 and libadwaita"

@@ -55,13 +55,13 @@
 
 **Right column**
 
-- **The header** shows the app, its file and labels for its state. Hover over a label to see what it means.
+- **The header** shows the app, its file and labels for its state. Hover over a label to see what it means. A label is cut short with "…" only when it is wider than the room beside the icon and the buttons, even with the buttons one above the other.
   - *Sandboxed* (green) or *Not sandboxed*.
   - *Sandbox unavailable* (red), only when Bubblewrap cannot run on this computer; *Diagnostics* says why.
   - The test state: *Not tested yet*, *Tested* with the date, *Test out of date* (the settings, SAM or the computer changed since) or *Test failed*.
   - Below them, the same permission tags as in the Permission Manager.
   - Anything that needs attention, such as *Needs review* or *May not start*. When the last start lacked a protection layer, a warning at the top of the page names it.
-- The round trash button, **Test** and **Launch** (or **Create Sandbox**) sit on the right of the header; the trash button stays away from Launch so it is not hit by mistake. In a narrow window, the buttons stack. Every button explains itself when you hover over it.
+- The round trash button, **Test** and **Launch** (or **Create Sandbox**) sit on the right of the header; the trash button stays away from Launch so it is not hit by mistake. In a narrow window, or where a long label needs the room beside them, the buttons stack. Every button explains itself when you hover over it.
 - While the app runs, a bar at the top of its page says that changed settings apply the next time it starts, and **Restart** closes the app (it may save first) and starts it again with the new settings.
 - **Below the header** come all settings and tools for the app, always visible. Settings that do not apply right now are greyed out, never hidden.
 - **SAM's logo** at the top left opens the start page (no AppImage selected).
@@ -80,7 +80,7 @@ The **risk** of the current settings, in four words: *Harmless* (low), *Some acc
 ### Network
 
 - **No network:** no connection at all, not even to this computer.
-- **This computer only:** no internet, but the app can reach the services on this computer you list (for example port 11434 for Ollama), and its own web page opens in your browser.
+- **This computer only:** no internet, but the app can reach the services on this computer you list (for example port 11434 for Ollama), and its own web page can open in your browser.
 - **Full network:** the app uses your internet connection like any other program.
 
 ### Display
@@ -219,7 +219,9 @@ sam-jail run app                            # start it
 sam-jail set app filesystem.documents ro    # change one setting
 sam-jail verify app                         # sandbox check
 sam-jail repair app --next                  # try the next repair step
-                                            # (one suggested by what the app printed needs --yes)
+                                            # (one rated Think twice or Dangerous, one that turns on
+                                            # compatibility mode, or one suggested by what the app
+                                            # printed needs --yes)
 sam-jail hints app --apply network --yes    # apply a first-run hint
                                             # (one rated Think twice or Dangerous needs --yes)
 sam-jail remove app --keep-data             # remove, keep its data

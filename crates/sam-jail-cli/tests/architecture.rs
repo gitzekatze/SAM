@@ -122,6 +122,7 @@ fn the_component_diagram_shows_the_real_dependencies() {
         ("sandbox", "sam-sandbox"),
         ("storage", "sam-storage"),
         ("core", "sam-core"),
+        ("reference", "sam-reference"),
     ]
     .into();
     let mut drawn: BTreeSet<(String, String)> = BTreeSet::new();
@@ -292,5 +293,97 @@ fn every_printed_line_goes_through_the_screen_filter() {
     assert!(
         bypass.is_empty(),
         "printing past the screen filter: {bypass:?}"
+    );
+}
+
+/// Every code a refusal carries is named in docs/json-interface.md, which
+/// promises that errors a program may need to recognize carry a code: each
+/// code SAM's program code hands to `CodedError::new`, written there or
+/// kept in a constant. The places that pass a code from a variable are
+/// listed here with the codes they pass, so a new one fails this test until
+/// it is listed (and its codes documented).
+#[test]
+fn every_error_code_is_named_in_the_json_interface() {
+    let doc = fs::read_to_string(root().join("docs/json-interface.md")).unwrap();
+    // In two halves, so this file does not name it.
+    let call = ["CodedError", "::new("].concat();
+    let sources: Vec<(PathBuf, String)> = rust_files(&root().join("crates"))
+        .into_iter()
+        .filter(|f| !f.components().any(|c| c.as_os_str() == "tests"))
+        .map(|f| {
+            let text = fs::read_to_string(&f).unwrap();
+            (f, text)
+        })
+        .collect();
+    // Codes kept in constants: `const NAME: &str = "code";`.
+    let mut consts = BTreeMap::new();
+    for (_, text) in &sources {
+        for line in text.lines() {
+            let Some((_, rest)) = line.split_once("const ") else {
+                continue;
+            };
+            if let Some((name, value)) = rest.split_once(": &str = \"") {
+                if let Some((value, _)) = value.split_once('"') {
+                    consts.insert(name.trim().to_string(), value.to_string());
+                }
+            }
+        }
+    }
+    let from_variables: BTreeMap<&str, &[&str]> = BTreeMap::from([
+        (
+            "crates/sam-runner/src/gate.rs",
+            &["hint-needs-yes", "step-needs-yes"][..],
+        ),
+        (
+            "crates/sam-runner/src/ops/maintain.rs",
+            &[
+                "signing-key-changed",
+                "signature-unchecked",
+                "signing-time-unknown",
+            ][..],
+        ),
+    ]);
+    let mut codes = BTreeSet::new();
+    let mut variable_sites = BTreeSet::new();
+    for (f, text) in &sources {
+        let rel = f
+            .strip_prefix(root())
+            .unwrap()
+            .to_string_lossy()
+            .into_owned();
+        for (at, _) in text.match_indices(&call) {
+            let arg = text[at + call.len()..]
+                .trim_start()
+                .split(',')
+                .next()
+                .unwrap()
+                .trim();
+            if let Some(code) = arg.strip_prefix('"') {
+                codes.insert(code.trim_end_matches('"').to_string());
+            } else if let Some(code) = consts.get(arg.rsplit("::").next().unwrap()) {
+                codes.insert(code.clone());
+            } else {
+                variable_sites.insert(rel.clone());
+            }
+        }
+    }
+    let listed: BTreeSet<String> = from_variables.keys().map(|k| k.to_string()).collect();
+    assert_eq!(
+        variable_sites, listed,
+        "places that pass a code from a variable"
+    );
+    codes.extend(
+        from_variables
+            .values()
+            .flat_map(|c| c.iter().map(|c| c.to_string())),
+    );
+    assert!(codes.len() > 10, "{codes:?}");
+    let missing: Vec<&String> = codes
+        .iter()
+        .filter(|c| !doc.contains(&format!("`{c}`")))
+        .collect();
+    assert!(
+        missing.is_empty(),
+        "codes not named in docs/json-interface.md: {missing:?}"
     );
 }

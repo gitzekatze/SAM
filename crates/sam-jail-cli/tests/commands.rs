@@ -36,8 +36,20 @@ impl Env {
     }
 
     fn run(&self, args: &[&str], stdin: Option<&str>) -> Output {
+        self.run_with(args, stdin, |_| {})
+    }
+
+    /// [`Env::run`] with the command changed by `more` first (more
+    /// variables, a different PATH).
+    fn run_with(
+        &self,
+        args: &[&str],
+        stdin: Option<&str>,
+        more: impl FnOnce(&mut Command),
+    ) -> Output {
         let r = self.root();
         let mut cmd = Command::new(env!("CARGO_BIN_EXE_sam-jail"));
+        more(&mut cmd);
         cmd.args(args)
             .env("SAM_CONFIG_DIR", r.join("config"))
             .env("SAM_DATA_DIR", r.join("data"))
@@ -861,4 +873,294 @@ fn set_refuses_tmp_even_with_yes_and_names_a_folder_of_its_own() {
         e.json(&["get", &id, "filesystem.custom_read"], None),
         serde_json::json!([own])
     );
+}
+
+/// `profile reset` waits for --yes when the recommendation adds something
+/// rated Think twice or Dangerous. After an update SAM keeps the app's
+/// settings and stores what the new version recommends; a reset then puts
+/// that recommendation in place. Here the record has no network and the
+/// recommendation the whole network, as a new version may ask for: without
+/// --yes the reset is refused with `change-needs-yes` and nothing changes;
+/// with it the network is on. A reset that only takes away needs no --yes.
+#[test]
+fn profile_reset_waits_for_a_yes_when_the_recommendation_adds_a_risk() {
+    let e = Env::new();
+    let id = e.add(&e.fixture("apps", "Calculator", "Utility;"), true);
+    assert_eq!(e.json(&["get", &id, "network.mode"], None), "none");
+    e.edit_record(&id, |a| {
+        a.recommended.network.mode = sam_core::permissions::NetworkMode::Full;
+    });
+    let before = e.json(&["get", &id], None);
+    let o = e.run(&["--json", "profile", "reset", &id], None);
+    assert!(!o.status.success(), "refused without --yes");
+    let v: Value = serde_json::from_slice(&o.stdout).unwrap();
+    assert_eq!(v["code"], "change-needs-yes", "{v}");
+    assert!(v["error"].as_str().unwrap().contains("--yes"), "{v}");
+    assert_eq!(e.json(&["get", &id], None), before, "nothing changed");
+
+    e.json(&["profile", "reset", &id, "--yes"], None);
+    assert_eq!(e.json(&["get", &id, "network.mode"], None), "full");
+
+    e.edit_record(&id, |a| {
+        a.recommended.network.mode = sam_core::permissions::NetworkMode::None;
+    });
+    e.json(&["profile", "reset", &id], None);
+    assert_eq!(e.json(&["get", &id, "network.mode"], None), "none");
+}
+
+/// `self-update` updates only SAM's own AppImage: a `$APPIMAGE` inherited
+/// from another AppImage (this program does not lie inside its `$APPDIR`)
+/// names a program that is not SAM. SAM says it does not run from an
+/// AppImage and reads nothing of that file, so it never asks the server
+/// that file names.
+#[test]
+fn self_update_ignores_an_appimage_that_is_not_sams() {
+    let e = Env::new();
+    let other = e.root().join("apps/Dock.AppImage");
+    fs::write(&other, "not SAM").unwrap();
+    for appdir in [None, Some(e.root().join("apps"))] {
+        let o = e.run_with(&["--json", "self-update", "--check"], None, |c| {
+            c.env("APPIMAGE", &other);
+            match &appdir {
+                Some(d) => c.env("APPDIR", d),
+                None => c.env_remove("APPDIR"),
+            };
+        });
+        assert!(!o.status.success(), "{appdir:?}");
+        let v: Value = serde_json::from_slice(&o.stdout).unwrap();
+        let msg = v["error"].as_str().unwrap();
+        assert!(
+            msg.contains("not running from an AppImage"),
+            "{appdir:?}: {msg}"
+        );
+    }
+}
+
+/// `cleanup --list` lists the unpacked copies no app uses, as `cleanup`
+/// would remove them, and removes nothing; `cleanup` then removes exactly
+/// those. The app's own copy and a temporary folder younger than an hour
+/// (another SAM may still be unpacking into it) are neither listed nor
+/// removed.
+#[test]
+fn cleanup_lists_what_it_would_remove_and_then_removes_it() {
+    let e = Env::new();
+    let id = e.add(&e.fixture("apps", "Kept", "Utility;"), true);
+    let root = e.root().join("data/extracted");
+    assert!(root.join(&id).is_dir(), "the app's copy is where expected");
+    let orphan = root.join("appimage-gone-1a2b");
+    let old_tmp = root.join(".unpack-old");
+    let new_tmp = root.join(".unpack-new");
+    for d in [&orphan, &old_tmp, &new_tmp] {
+        fs::create_dir_all(d.join("usr")).unwrap();
+    }
+    let two_hours_ago = std::time::SystemTime::now() - std::time::Duration::from_secs(2 * 3600);
+    fs::File::open(&old_tmp)
+        .unwrap()
+        .set_modified(two_hours_ago)
+        .unwrap();
+    // The folders' names: each must lie in the unpack folder.
+    let paths = |v: &Value| -> Vec<String> {
+        let mut p: Vec<String> = v
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|p| {
+                let p = Path::new(p.as_str().unwrap());
+                assert!(p.parent().unwrap().ends_with("data/extracted"), "{p:?}");
+                p.file_name().unwrap().to_string_lossy().into_owned()
+            })
+            .collect();
+        p.sort();
+        p
+    };
+    let expected = [".unpack-old", "appimage-gone-1a2b"];
+
+    assert_eq!(paths(&e.json(&["cleanup", "--list"], None)), expected);
+    let text = e.text(&["cleanup", "--list"]);
+    assert!(
+        text.contains("Would remove 2 unused unpacked copies"),
+        "{text}"
+    );
+    assert!(text.contains("appimage-gone-1a2b"), "{text}");
+    for d in [&orphan, &old_tmp, &new_tmp] {
+        assert!(d.is_dir(), "a listing removes nothing: {}", d.display());
+    }
+
+    assert_eq!(paths(&e.json(&["cleanup"], None)), expected);
+    assert!(!orphan.exists() && !old_tmp.exists());
+    assert!(new_tmp.is_dir() && root.join(&id).is_dir());
+    assert!(e
+        .json(&["cleanup", "--list"], None)
+        .as_array()
+        .unwrap()
+        .is_empty());
+}
+
+/// `compat APP on` without --yes is refused with `compat-needs-yes` and
+/// leaves compatibility mode off: its whole session bus is a way out of
+/// the sandbox. The refusal is made on the command line, so this test
+/// fails when that check is left out.
+#[test]
+fn compat_on_without_yes_is_refused_and_changes_nothing() {
+    let e = Env::new();
+    let id = e.add(&e.fixture("apps", "Kept", "Utility;"), true);
+    let before = e.json(&["get", &id], None);
+    let o = e.run(&["--json", "compat", &id, "on"], None);
+    assert!(!o.status.success(), "refused without --yes");
+    let v: Value = serde_json::from_slice(&o.stdout).unwrap();
+    assert_eq!(v["code"], "compat-needs-yes", "{v}");
+    let info = e.json(&["info", &id], None);
+    assert_eq!(
+        info["entry"]["profile"]["compatibility_mode"], false,
+        "{info}"
+    );
+    assert_eq!(e.json(&["get", &id], None), before, "nothing changed");
+}
+
+/// `profile set APP` with a whole set that adds the whole home folder
+/// (rated Dangerous) without --yes is refused with `change-needs-yes`, and
+/// the settings stay as they were; with --yes the set is stored.
+#[test]
+fn profile_set_adding_a_risk_needs_yes() {
+    let e = Env::new();
+    let id = e.add(&e.fixture("apps", "Kept", "Utility;"), true);
+    let before = e.json(&["get", &id], None);
+    let mut asked = before.clone();
+    asked["filesystem"]["home"] = true.into();
+    asked["filesystem"]["home_access"] = "rw".into();
+    let o = e.run(&["--json", "profile", "set", &id], Some(&asked.to_string()));
+    assert!(!o.status.success(), "refused without --yes");
+    let v: Value = serde_json::from_slice(&o.stdout).unwrap();
+    assert_eq!(v["code"], "change-needs-yes", "{v}");
+    assert_eq!(e.json(&["get", &id], None), before, "nothing changed");
+    e.json(&["profile", "set", &id, "--yes"], Some(&asked.to_string()));
+    assert_eq!(e.json(&["get", &id, "filesystem.home"], None), true);
+}
+
+/// `preset apply NAME APP --yes --expect FINGERPRINT` applies only the
+/// preset as it was checked: one changed since (here it also gives the
+/// whole network) is refused even with --yes, and nothing is applied.
+/// The window relies on this when it applies a preset after its question.
+/// The preset as it was checked is applied with that fingerprint.
+#[test]
+fn a_preset_changed_since_its_fingerprint_is_not_applied() {
+    let e = Env::new();
+    let id = e.add(&e.fixture("apps", "Kept", "Utility;"), true);
+    let mut p = e.json(&["preset", "template"], None);
+    p["name"] = "With camera".into();
+    p["permissions"]["devices"]["webcam"] = true.into();
+    e.json(&["preset", "put"], Some(&p.to_string()));
+    // Not applied without --yes (the webcam is rated Think twice), but
+    // checked: the reply names the preset as checked.
+    let o = e.run(&["--json", "preset", "apply", "With camera", &id], None);
+    let v: Value = serde_json::from_slice(&o.stdout).unwrap();
+    assert_eq!(v["data"]["applied"], false, "{v}");
+    let fingerprint = v["data"]["fingerprint"].as_str().unwrap().to_string();
+    assert!(!fingerprint.is_empty());
+    let checked = p.clone();
+    p["permissions"]["network"]["mode"] = "full".into();
+    e.json(&["preset", "put"], Some(&p.to_string()));
+    let before = e.json(&["get", &id], None);
+    let o = e.run(
+        &[
+            "--json",
+            "preset",
+            "apply",
+            "With camera",
+            &id,
+            "--yes",
+            "--expect",
+            &fingerprint,
+        ],
+        None,
+    );
+    assert!(!o.status.success(), "a changed preset is refused");
+    let v: Value = serde_json::from_slice(&o.stdout).unwrap();
+    assert_eq!(v["ok"], false, "{v}");
+    assert_eq!(e.json(&["get", &id], None), before, "nothing applied");
+    assert_eq!(e.json(&["get", &id, "network.mode"], None), "none");
+    // The preset as it was checked again: applied with that fingerprint.
+    e.json(&["preset", "put"], Some(&checked.to_string()));
+    let applied = e.json(
+        &[
+            "preset",
+            "apply",
+            "With camera",
+            &id,
+            "--yes",
+            "--expect",
+            &fingerprint,
+        ],
+        None,
+    );
+    assert_eq!(applied["applied"], true, "{applied}");
+    assert_eq!(e.json(&["get", &id, "devices.webcam"], None), true);
+}
+
+/// `list` refuses a filter word it does not know (exit status 2, naming
+/// the words that work) instead of matching nothing, so a misspelt badge
+/// never reads as "no app has it". When apps are registered but none
+/// matches, it says so, not that no app is registered.
+#[test]
+fn list_refuses_unknown_filter_words_and_says_when_none_matches() {
+    let e = Env::new();
+    let id = e.add(&e.fixture("apps", "Kept", "Utility;"), true);
+    for (flag, word, named) in [
+        ("--badge", "usafe", "protection-missing"),
+        ("--sort", "recnt", "recent"),
+        ("--risk", "risky", "think-twice"),
+    ] {
+        let o = e.run(&["--json", "list", flag, word], None);
+        assert_eq!(o.status.code(), Some(2), "{flag} {word}");
+        let err = String::from_utf8_lossy(&o.stderr);
+        assert!(err.contains(named), "{flag} {word}: {err}");
+    }
+    assert_eq!(
+        e.list(&["--badge", "changed-outside"]),
+        Vec::<String>::new()
+    );
+    assert_eq!(e.list(&["--risk", "think twice"]), Vec::<String>::new());
+    let text = e.text(&["list", "--badge", "unsafe"]);
+    assert!(text.contains("No app matches these filters."), "{text}");
+    assert!(!text.contains("No apps are registered"), "{text}");
+    assert!(!text.contains(&id), "{text}");
+}
+
+/// `profile reset --expect` takes the `recommended_fingerprint` that
+/// `info` showed: when the recommendation changed since (an update stored
+/// a wider one), the reset is refused with `review-out-of-date` even with
+/// --yes, and nothing changes. With the fingerprint as it is now, the
+/// reset is made.
+#[test]
+fn profile_reset_of_a_recommendation_no_longer_shown_is_refused() {
+    let e = Env::new();
+    let id = e.add(&e.fixture("apps", "Calculator", "Utility;"), true);
+    e.edit_record(&id, |a| {
+        a.recommended.network.mode = sam_core::permissions::NetworkMode::Full;
+    });
+    let shown = e.json(&["info", &id], None)["recommended_fingerprint"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    e.edit_record(&id, |a| a.recommended.display.x11 = true);
+    let before = e.json(&["get", &id], None);
+    let o = e.run(
+        &[
+            "--json", "profile", "reset", &id, "--yes", "--expect", &shown,
+        ],
+        None,
+    );
+    assert!(!o.status.success(), "refused");
+    let v: Value = serde_json::from_slice(&o.stdout).unwrap();
+    assert_eq!(v["code"], "review-out-of-date", "{v}");
+    assert_eq!(e.json(&["get", &id], None), before, "nothing changed");
+
+    let now = e.json(&["info", &id], None)["recommended_fingerprint"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    assert_ne!(now, shown);
+    e.json(&["profile", "reset", &id, "--yes", "--expect", &now], None);
+    assert_eq!(e.json(&["get", &id, "network.mode"], None), "full");
+    assert_eq!(e.json(&["get", &id, "display.x11"], None), true);
 }

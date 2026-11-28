@@ -1,0 +1,23 @@
+[package]
+name = "sam-reference"
+description = "An independent second reading of SAM's file settings, written from docs/security.md, for SAM's tests only"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+# Its only SAM dependency is sam-core, for the settings types. The sandbox
+# and the runner stay out of reach, so their file decisions cannot be
+# linked; the source scan in tests/independence.rs covers the deciders that
+# sam-core still holds.
+[dependencies]
+sam-core.workspace = true
+
+[dev-dependencies]
+sam-test-guard.workspace = true
+serde_json.workspace = true
+tempfile.workspace = true
+toml.workspace = true
+
+[lints]
+workspace = true

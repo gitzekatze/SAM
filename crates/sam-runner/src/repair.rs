@@ -877,12 +877,19 @@ pub fn revert_step(e: &mut AppEntry, r: &sam_core::model::AppliedRepair) -> anyh
             }
         }
         FixAction::Compat => {
-            e.profile.permissions = e
-                .profile
-                .before_compat
-                .take()
-                .unwrap_or_else(|| e.recommended.clone());
-            e.profile.compatibility_mode = false;
+            // Only while compatibility mode is still on. Turned off
+            // meanwhile, its settings from before are back already, and
+            // the settings stay as they are: never the recommendation,
+            // which after an update comes from the new version and is put
+            // in place only with a yes.
+            if e.profile.compatibility_mode {
+                e.profile.permissions = e
+                    .profile
+                    .before_compat
+                    .take()
+                    .unwrap_or_else(|| e.recommended.clone());
+                e.profile.compatibility_mode = false;
+            }
         }
         FixAction::AddArg { .. } => {
             if let Some(v) = &r.added {

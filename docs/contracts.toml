@@ -254,6 +254,19 @@ coverage = "full"
 playbook = "A pasta without --splice-only is never used: the app starts with no network at all and a warning says why (tested in the matrix). If options change, adapt netns.rs and check that an unlisted host port stays unreachable."
 
 [[contract]]
+id = "pasta-auto-on-address"
+component = "passt"
+assumes = "pasta's --help shows auto after an address (for example -t ::1/auto) exactly when its -t option accepts an address before auto; pasta 2026_05_07 and newer do, 2026_01_20 does not and refuses such an argument."
+covers = ["option:--help"]
+functions = [12]
+probe = "pasta-auto-on-address"
+tests = ["the_pasta_kind_is_read_from_its_help", "an_older_pasta_offers_only_the_listed_ports_on_loopback", "the_apps_ports_are_offered_on_this_computer_only", "with_this_computer_only_the_sandbox_dies_with_its_launcher"]
+on_break = "safer"
+coverage = "partial"
+gaps = "The older kind's refusal of an address before auto is known from passt's source, not run. On Ubuntu 26.04 (the older kind) with_this_computer_only_the_sandbox_dies_with_its_launcher checks that the app starts, and the_apps_ports_are_offered_on_this_computer_only that a listed port is offered on loopback only; Fedora (the newer kind) checks automatic offering. The stand-in help texts are quoted from passt's source."
+playbook = "Help wording SAM does not know counts as the older kind: the app's own ports are then offered only when listed, never on every address. If a pasta shows auto after an address but refuses it, the app does not start under \"This computer only\" (the_apps_ports_are_offered_on_this_computer_only fails): adapt offers_auto_on_an_address in netns.rs."
+
+[[contract]]
 id = "dbus-proxy-filter"
 component = "xdg-dbus-proxy"
 assumes = "xdg-dbus-proxy filters the session bus by the --talk, --own, --call and --broadcast rules, allows nothing else once --filter is given, and logs with --log."
@@ -401,6 +414,19 @@ on_break = "warn"
 coverage = "partial"
 gaps = "Checked only indirectly, through the sandbox check in the matrix test."
 playbook = "The sandbox check then reports the setting as unknown instead of passed."
+
+[[contract]]
+id = "kernel-proc-handles"
+component = "kernel"
+assumes = "/proc/self names this process in the process namespace /proc shows, the fdinfo of a pidfd names its process on a Pid line in the process namespace /proc shows, and /proc/PID/task/PID/children lists a process's children; SAM's keeper ends the sandbox command's children only when all three agree."
+covers = ["path:/proc/self", "path:/proc/self/fdinfo/"]
+functions = [21]
+probe = "none"
+tests = ["the_keeper_trusts_proc_only_in_its_own_process_namespace", "a_child_is_ended_only_when_its_handle_names_the_listed_process", "the_sandbox_commands_children_end_with_a_killed_launcher"]
+on_break = "feature"
+coverage = "partial"
+gaps = "the tests check the decisions on stand-in texts and real handles in one process namespace; a /proc of another namespace is not set up in a test"
+playbook = "The keeper then ends only the sandbox command itself, as before; where a security module stops the signal from the dying command to the sandbox under it (seen on Fedora 45), that sandbox outlives a killed launcher."
 
 [[contract]]
 id = "fs-layout"

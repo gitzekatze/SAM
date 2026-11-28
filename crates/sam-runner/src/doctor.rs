@@ -15,6 +15,32 @@ fn check(id: &str, label: &str, status: CheckStatus, detail: impl Into<String>) 
     DiagnosticCheck::new(id, &tr(label), status, tr(&detail.into()))
 }
 
+/// The "This computer only" line: the pasta SAM uses and which kind it is
+/// (whether it offers an app's ports automatically on this computer alone,
+/// owner decision C of 2026-11-28), or why there is none.
+fn pasta_check(pasta: &anyhow::Result<crate::netns::Pasta>) -> DiagnosticCheck {
+    match pasta {
+        Ok(p) if p.auto_on_address => check(
+            "pasta",
+            "This computer only",
+            CheckStatus::Ok,
+            sam_core::i18n::trf("pasta with --splice-only ({path}); it offers the app's own ports automatically on this computer only", &[("path", &tildify(&p.path))]),
+        ),
+        Ok(p) => check(
+            "pasta",
+            "This computer only",
+            CheckStatus::Ok,
+            sam_core::i18n::trf("pasta with --splice-only ({path}); it cannot offer the app's own ports automatically on this computer alone, so SAM offers them only when they are listed in the app's settings (network.app_ports)", &[("path", &tildify(&p.path))]),
+        ),
+        Err(e) => check(
+            "pasta",
+            "This computer only",
+            CheckStatus::Warn,
+            format!("{e:#}"),
+        ),
+    }
+}
+
 /// Quick functional test: can bwrap actually create a sandbox here?
 pub fn bwrap_functional(host: &HostInfo) -> Result<(), String> {
     let Some(b) = &host.tools.bwrap else {
@@ -352,20 +378,7 @@ pub fn system_report(app: &Sam, host: &HostInfo) -> DiagnosticReport {
     } else {
         check("overlay", "Writable app folder", CheckStatus::Info, "needs Bubblewrap 0.11 or newer; app folders stay read-only")
     });
-    c.push(match crate::netns::pasta_usable() {
-        Ok(p) => check(
-            "pasta",
-            "This computer only",
-            CheckStatus::Ok,
-            format!("pasta with --splice-only ({})", tildify(&p)),
-        ),
-        Err(e) => check(
-            "pasta",
-            "This computer only",
-            CheckStatus::Warn,
-            format!("{e:#}"),
-        ),
-    });
+    c.push(pasta_check(&crate::netns::pasta_usable()));
     c.push(match crate::find_helper() {
         Some(p) => check("helper", "sam-jail-run", CheckStatus::Ok, tildify(&p)),
         None => check(
@@ -1014,6 +1027,38 @@ fn tmp_grants(apps: &[AppEntry]) -> DiagnosticCheck {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Diagnostics name the kind of pasta: whether it offers an app's own
+    /// ports automatically on this computer only, or only when they are
+    /// listed in the app's settings.
+    #[test]
+    fn diagnostics_name_the_kind_of_pasta() {
+        let pasta = |auto_on_address| {
+            Ok(crate::netns::Pasta {
+                path: "/usr/bin/pasta".into(),
+                auto_on_address,
+            })
+        };
+        let newer = pasta_check(&pasta(true));
+        assert_eq!(newer.status, CheckStatus::Ok);
+        assert!(newer.detail.contains("/usr/bin/pasta"), "{}", newer.detail);
+        assert!(
+            newer.detail.contains("automatically on this computer only"),
+            "{}",
+            newer.detail
+        );
+        let older = pasta_check(&pasta(false));
+        assert_eq!(older.status, CheckStatus::Ok);
+        assert!(older.detail.contains("cannot offer"), "{}", older.detail);
+        assert!(
+            older.detail.contains("network.app_ports"),
+            "{}",
+            older.detail
+        );
+        let none = pasta_check(&Err(anyhow::anyhow!("no pasta here")));
+        assert_eq!(none.status, CheckStatus::Warn);
+        assert_eq!(none.detail, "no pasta here");
+    }
 
     /// Diagnostics name each app that sees /tmp or a known socket folder in
     /// it through an older grant, and no other app (one with a grant

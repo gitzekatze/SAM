@@ -22,7 +22,9 @@
 # 4. Pushes the branch and the tag and opens the pull request "Release
 #    X.Y.Z". GitHub builds and tests the AppImages from the tag and makes a
 #    draft release (about 45 minutes); waits for it and shows a spinner with
-#    the minutes and the jobs done meanwhile.
+#    the minutes and the jobs done meanwhile. Every wait has a deadline
+#    (scripts/release-wait.sh, 120 minutes): then the script stops with
+#    the run's or the pull request's address.
 # 5. scripts/sign-release.sh: seals the draft's AppImages with the key.
 # 6. Waits for the pull request's checks and merges it with a merge commit,
 #    so the tagged commit is part of main's history (a squash merge would
@@ -36,45 +38,10 @@ set -eu
 die() { echo; echo "new-version: $*" >&2; exit 1; }
 step() { echo; echo "== $*"; }
 
-# Waits for a GitHub Actions run and shows that it is still going: a
-# spinner with the minutes and the jobs done, updated in place (a line every
-# 5 minutes when the output is not a terminal). Fails if the run fails.
-wait_for_run() {
-    run=$1 what=$2
-    start=$(date +%s) i=0 info="starting"
-    while :; do
-        state=$(gh run view "$run" --json status,conclusion,jobs \
-            --jq '[.status, (if (.conclusion // "") == "" then "-" else .conclusion end), ([.jobs[]|select(.status=="completed")]|length), (.jobs|length)] | map(tostring) | join(" ")' 2>/dev/null || echo "unknown")
-        set -- $state
-        status=${1:-unknown} conclusion=${2:-} done_jobs=${3:-0} all_jobs=${4:-0}
-        if [ "$status" = completed ]; then
-            [ -t 1 ] && printf '\r\033[K'
-            mins=$(( ($(date +%s) - start) / 60 ))
-            if [ "$conclusion" = success ]; then
-                echo "✓ $what: finished after $mins min."
-                return 0
-            fi
-            echo "✗ $what: $conclusion after $mins min."
-            return 1
-        fi
-        [ "$all_jobs" -gt 0 ] && info="$done_jobs of $all_jobs jobs done" || info="starting"
-        # Show the spinner for 30 seconds, then ask GitHub again.
-        for _ in $(seq 30); do
-            mins=$(( ($(date +%s) - start) / 60 ))
-            if [ -t 1 ]; then
-                i=$(( (i + 1) % 10 ))
-                case $i in 0) f=⠋ ;; 1) f=⠙ ;; 2) f=⠹ ;; 3) f=⠸ ;; 4) f=⠼ ;; 5) f=⠴ ;; 6) f=⠦ ;; 7) f=⠧ ;; 8) f=⠇ ;; *) f=⠏ ;; esac
-                printf '\r\033[K%s %s: %s min, %s' "$f" "$what" "$mins" "$info"
-            elif [ $(( ($(date +%s) - start) % 300 )) -lt 1 ]; then
-                echo "  still running: $mins min, $info"
-            fi
-            sleep 1
-        done
-    done
-}
-
 root=$(cd "$(dirname "$0")/.." && pwd)
 cd "$root"
+# The waits for GitHub, each with a deadline (SAM_RELEASE_WAIT_SECONDS).
+. "$root/scripts/release-wait.sh"
 new=${1:-}
 dry=${2:-}
 echo "$new" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' || die "usage: scripts/new-version.sh X.Y.Z [--dry-run]"
@@ -123,7 +90,7 @@ gh auth status >/dev/null 2>&1 || die "gh is not signed in: run 'gh auth login'"
 git fetch -q origin main
 git ls-remote --exit-code --heads origin "$branch" >/dev/null 2>&1 && die "the branch $branch exists on GitHub already; delete it there if it is left over from a failed try"
 [ "$(git rev-parse HEAD)" = "$(git rev-parse origin/main)" ] || die "main differs from GitHub: push or pull first"
-ci=$(gh run list --workflow ci.yml --branch main --commit "$(git rev-parse HEAD)" --json conclusion --jq '.[0].conclusion' 2>/dev/null || true)
+ci=$(gh run list --workflow ci.yml --branch main --event push --commit "$(git rev-parse HEAD)" --json conclusion --jq '.[0].conclusion' 2>/dev/null || true)
 [ "$ci" = success ] || die "the CI run for the current commit has not passed (status: ${ci:-none yet}); wait for it or fix it first"
 gpg --batch --list-secret-keys "$key" >/dev/null 2>&1 || die "the release key $key is not on this computer (import it from your backup: gpg --import; see docs/handbook/care.md)"
 python3 scripts/changes.py has-notes || die "nothing to release: no notes in changes/ and none under '## Unreleased' in CHANGELOG.md"
@@ -191,7 +158,7 @@ for _ in $(seq 60); do
     sleep 10
 done
 [ -n "$run" ] || die "GitHub did not start the release build for $tag; look at the Actions tab and tell Claude"
-wait_for_run "$run" "GitHub is building and testing" || die "GitHub's release build failed: nothing was published. Tell Claude (run $run)"
+wait_for_release_build "$run"
 [ "$(gh release view "$tag" --json isDraft --jq .isDraft 2>/dev/null)" = true ] || die "the build passed but no draft release $tag exists; tell Claude"
 
 step "Sealing the AppImages with the release key"
@@ -199,8 +166,7 @@ SIGN_KEY="$key" scripts/sign-release.sh "$tag"
 
 step "Waiting for the pull request's checks, then merging it into main"
 sleep 20
-gh pr checks "$branch" --watch --fail-fast --interval 60 >/dev/null 2>&1 \
-    || die "the checks of the pull request 'Release $new' failed; the draft release is ready but main does not have the release yet. Tell Claude"
+wait_for_checks "$branch" "$new"
 gh pr merge "$branch" --merge --delete-branch >/dev/null \
     || die "the pull request 'Release $new' could not be merged; merge it on GitHub with 'Create a merge commit'"
 git switch -q main

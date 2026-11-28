@@ -25,6 +25,7 @@ pub mod doctor;
 pub mod gate;
 pub mod home_live;
 pub mod home_shared;
+pub mod keeper;
 pub mod kernel;
 pub mod launch;
 pub mod netns;

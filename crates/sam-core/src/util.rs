@@ -193,7 +193,11 @@ pub fn own_appimage() -> Option<PathBuf> {
 /// [`own_appimage`] for the values of `$APPIMAGE` and `$APPDIR` and the
 /// running program `exe`: the AppImage file only when it exists and the
 /// program lies inside `$APPDIR`. Values inherited from another AppImage
-/// (a terminal shipped as one) point elsewhere and are not SAM's.
+/// (a terminal shipped as one) point elsewhere and are not SAM's. Both
+/// must be absolute paths, and `$APPDIR` a folder other than `/`: an empty
+/// or relative value, or the root that holds every program, names no
+/// AppImage. The program is compared with `$APPDIR` as it really is
+/// (links resolved), as the running program's own path is.
 fn appimage_running(
     appimage: Option<std::ffi::OsString>,
     appdir: Option<std::ffi::OsString>,
@@ -201,7 +205,13 @@ fn appimage_running(
 ) -> Option<PathBuf> {
     let appimage = PathBuf::from(appimage?);
     let appdir = PathBuf::from(appdir?);
+    if !appimage.is_absolute() || !appdir.is_absolute() {
+        return None;
+    }
+    let appdir = fs::canonicalize(&appdir).ok()?;
+    appdir.parent()?;
     let exe = exe?;
+    let exe = fs::canonicalize(&exe).unwrap_or(exe);
     (exe.starts_with(&appdir) && appimage.is_file()).then_some(appimage)
 }
 
@@ -1079,6 +1089,8 @@ mod tests {
         let mount = tmp.path().join(".mount_SAM");
         fs::create_dir(&mount).unwrap();
         let exe = mount.join("usr/bin/sam-jail");
+        fs::create_dir_all(exe.parent().unwrap()).unwrap();
+        fs::write(&exe, "").unwrap();
         let file = tmp.path().join("SAM.AppImage");
         fs::write(&file, "AppImage").unwrap();
         let other = tmp.path().join(".mount_Term");
@@ -1104,6 +1116,29 @@ mod tests {
             None
         );
         assert_eq!(appimage_running(Some(file.into()), None, Some(exe)), None);
+    }
+
+    /// Only absolute `$APPIMAGE` and `$APPDIR` values name SAM's own
+    /// AppImage: a relative file (found from wherever the program runs),
+    /// an empty or relative `$APPDIR`, or `/` (which holds every program)
+    /// do not, even when the file exists.
+    #[test]
+    fn only_absolute_appimage_values_name_sams_own() {
+        let tmp = tempfile::tempdir().unwrap();
+        let file = tmp.path().join("SAM.AppImage");
+        fs::write(&file, "AppImage").unwrap();
+        let exe = std::env::current_exe().unwrap();
+        let got = |img: &OsStr, dir: &OsStr| {
+            appimage_running(Some(img.into()), Some(dir.into()), Some(exe.clone()))
+        };
+        let here = exe.parent().unwrap().as_os_str();
+        assert_eq!(got(file.as_os_str(), here), Some(file.clone()), "control");
+        // A file that exists relative to the folder the tests run in.
+        assert!(Path::new("Cargo.toml").is_file());
+        assert_eq!(got(OsStr::new("Cargo.toml"), here), None, "relative file");
+        for dir in ["", "/", ".", "target"] {
+            assert_eq!(got(file.as_os_str(), OsStr::new(dir)), None, "{dir:?}");
+        }
     }
 
     /// Sizes are shown in the largest unit up to TiB, also for sizes far

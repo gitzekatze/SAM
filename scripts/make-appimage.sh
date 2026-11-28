@@ -129,7 +129,8 @@ glibc=$(objdump -T "$app"/usr/bin/* | grep -o 'GLIBC_[0-9][0-9.]*' | sed 's/GLIB
 sed -i "s/@GLIBC_NEEDED@/$glibc/" "$app/AppRun"
 chmod 755 "$app/AppRun"
 
-# Reproducible image: fixed owner and times.
+# Fixed owner and times, so that the same tag aims for the same image
+# (nothing builds an AppImage twice to compare).
 epoch=$(git log -1 --format=%ct "v$version" 2>/dev/null || git log -1 --format=%ct 2>/dev/null || echo 0)
 mksquashfs "$app" "$work/fs.squashfs" -root-owned -noappend -no-xattrs -all-time "$epoch" -mkfs-time "$epoch" \
     -comp zstd -Xcompression-level 19 -quiet

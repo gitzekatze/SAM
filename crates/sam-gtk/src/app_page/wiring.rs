@@ -73,10 +73,7 @@ impl AppPage {
             "reset",
             Box::new(|me| {
                 if me.sandboxed() {
-                    me.simple(
-                        vec!["profile".into(), "reset".into(), me.app_id.clone()],
-                        &crate::i18n::tr("Settings reset"),
-                    );
+                    me.reset_to_recommended();
                 } else {
                     me.reload();
                 }

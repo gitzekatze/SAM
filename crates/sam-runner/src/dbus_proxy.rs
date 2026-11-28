@@ -182,13 +182,15 @@ fn filter_args(
 }
 
 impl DbusProxy {
-    /// `may_own`: see [`filter_args`].
+    /// `may_own`: see [`filter_args`]. The running proxy is added to
+    /// `helpers`, whose keeper ends it when the launcher is gone.
     pub fn start(
         host: &HostInfo,
         perms: &DbusBusPerms,
         runtime_dir: &Path,
         app_id: &str,
         may_own: &dyn Fn(&str) -> bool,
+        helpers: &mut crate::keeper::Helpers,
     ) -> Result<DbusProxy> {
         let tool = host.tools.xdg_dbus_proxy.as_ref().context(sam_core::i18n::tr("xdg-dbus-proxy is not installed, so SAM cannot give the app filtered access to desktop services (file dialogs, notifications, the tray). Install the package xdg-dbus-proxy, or turn the app's session bus to No access."))?;
         let address = host
@@ -296,6 +298,7 @@ impl DbusProxy {
             }
             std::thread::sleep(Duration::from_millis(20));
         }
+        helpers.add(&child);
         Ok(DbusProxy {
             child,
             socket,

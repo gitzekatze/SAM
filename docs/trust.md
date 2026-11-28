@@ -13,7 +13,7 @@ results.
   clearly, what it does not.
 - **[Functions and their tests](functions.md):** all <!-- fact:functions -->43<!-- /fact -->
   functions SAM promises, each with the tests that prove it.
-- **[Test library](test-library.md):** every one of the <!-- fact:tests -->1,302<!-- /fact -->
+- **[Test library](test-library.md):** every one of the <!-- fact:tests -->1,350<!-- /fact -->
   tests and the promise it keeps.
 - **[Real AppImages](reports/real-apps-2026-11-20.md):** how each of the <!-- fact:apps_total -->240<!-- /fact --> test AppImages did in its sandbox.
 - **[Mutation testing](reports/mutants-2026-11-20.md):** <!-- fact:mutants_tested -->1,364<!-- /fact -->
@@ -41,8 +41,9 @@ results.
   of them from inside a real sandbox; the [test library](test-library.md)
   links each test to its code, so you can see which test checks what and
   how.
-- **Watch the tests run.** The tests run on every change on GitHub, on Ubuntu
-  and Fedora, and the results are public in the repository's
+- **Watch the tests run.** The tests run on every code change on GitHub, on
+  Ubuntu 24.04 and 26.04 (x86-64 and ARM) and Fedora, and the results are
+  public in the repository's
   [Actions](https://github.com/gitzekatze/SAM/actions) tab.
 - **Check a download.** Releases are signed, and
   [SECURITY.md](../SECURITY.md#checking-a-download) shows how to check one.

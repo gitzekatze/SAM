@@ -1,12 +1,12 @@
 .ie \n(.g .ds Aq \(aq
 .el .ds Aq '
-.TH sam-jail-preset-apply 1 2026-11-23 "SAM 0.1.0" "SAM - Sandboxed AppImage Manager"
+.TH sam-jail-preset-apply 1 2026-11-28 "SAM 0.1.0" "SAM - Sandboxed AppImage Manager"
 .SH NAME
-sam\-jail\-preset\-apply \- Apply a preset to an app (asks for confirmation when it conflicts)
+sam\-jail\-preset\-apply \- Apply a preset to an app. A preset that needs a confirmation (it removes something the app likely needs or a folder it was recommended, or adds something rated Think twice or Dangerous) is not applied until \-\-yes, and the command ends with exit code 3
 .SH SYNOPSIS
 \fBsam\-jail preset apply\fR [\fB\-y\fR|\fB\-\-yes\fR] [\fB\-\-expect\fR] [\fB\-h\fR|\fB\-\-help\fR] <\fINAME\fR> <\fIAPP\fR> 
 .SH DESCRIPTION
-Apply a preset to an app (asks for confirmation when it conflicts)
+Apply a preset to an app. A preset that needs a confirmation (it removes something the app likely needs or a folder it was recommended, or adds something rated Think twice or Dangerous) is not applied until \-\-yes, and the command ends with exit code 3
 .SH OPTIONS
 .TP
 \fB\-y\fR, \fB\-\-yes\fR

@@ -727,7 +727,11 @@ databases, caches and local AI servers, also browser and Node.js debugging
 Docker and Kubernetes, Tor and other proxies, KDE Connect, Syncthing,
 Steam and Discord (`NEVER_FORWARD_FROM_APP` in `netns.rs`;
 `the_apps_ports_are_offered_on_this_computer_only`). An app that needs one
-of them gets it only when you list it in `network.app_ports`.
+of them gets it only when you list it in `network.app_ports`. With a pasta
+that cannot offer an app's ports automatically on the loopback addresses
+alone (Ubuntu 26.04's), SAM offers only the ports listed in
+`network.app_ports`, and says so in the app's launch log, in
+`sam-jail command` and in diagnostics.
 
 ### Private `/dev/shm`
 
@@ -1706,6 +1710,22 @@ through a link never counts
 (`sams_own_program_and_its_parent_are_never_signalled`,
 `a_lock_reached_through_a_link_is_never_taken`).
 
+When SAM's launcher is killed or crashes, the sandbox ends with it:
+Bubblewrap's `--die-with-parent`, and a parent-death signal on each helper
+SAM starts (pasta with "This computer only" or Bubblewrap, the D-Bus
+filter, the sound relay)
+(`without_network_the_sandbox_dies_with_its_launcher`,
+`with_this_computer_only_the_sandbox_dies_with_its_launcher`). On Fedora
+45 and Ubuntu 26.04 pasta did not end with a killed launcher although SAM
+had set its parent-death signal, so SAM also ends these helpers itself,
+through a handle on each of them that a small process of the launcher
+holds, whatever drops that signal
+(`a_helper_whose_parent_death_signal_is_cleared_still_ends_with_its_launcher`).
+On Fedora 45 SELinux also refused the signal that pasta, as it dies, sends
+to the sandbox under it, so SAM ends the sandbox command's own children
+too, each checked to be that command's child
+(`the_sandbox_commands_children_end_with_a_killed_launcher`).
+
 An app started with its input from a pipe or a file (`cat data.json |
 sam-jail run jq .`, `< file`, a script), or with its output going to a
 file or a pipe (`sam-jail run jq . data.json > out.json`), gets no terminal
@@ -2008,7 +2028,9 @@ downloads a file, and only when you ask:
   afterwards is noticed like any changed AppImage.
 - The app keeps its sandbox. When the new version asks for more (another
   category, the network, a folder), the app page shows it, and nothing
-  changes until you switch it on yourself.
+  changes until you switch it on yourself. A reset to the recommendation
+  that adds anything rated *Think twice* or *Dangerous* asks first as well
+  (`profile_reset_waits_for_a_yes_when_the_recommendation_adds_a_risk`).
 - Downloading only the changed parts (zsync) reuses blocks of the old file
   and fetches the rest by HTTP range requests; the assembled file must still
   match the published SHA-1, or it is discarded and the whole file is
@@ -2016,7 +2038,11 @@ downloads a file, and only when you ask:
   never through a link, and is on the disk before SAM uses it.
 
 SAM's own AppImage updates the same way (*Check for SAM Updates*), from
-SAM's GitHub releases. Like an app's update, it works from one copy it
+SAM's GitHub releases. SAM takes a file as its own AppImage only when the
+running program lies inside the folder that AppImage is mounted at while
+it runs (`$APPDIR`), never a
+`$APPIMAGE` inherited from another AppImage
+(`self_update_ignores_an_appimage_that_is_not_sams`). Like an app's update, it works from one copy it
 takes of SAM's AppImage at the start, in SAM's own folder: the update
 source, the old version's parts and the running version's signature come
 from that copy. The file in your folder is only moved to the backups at the
@@ -2284,8 +2310,8 @@ was easily misread.
   visible to it, because the portal hands over the host path. Grant the
   folder, or open the file with the app (which grants that one file).
 - **This computer only** forwards the app's own ports to this computer
-  (127.0.0.1 and ::1 only) automatically, except privileged ports and
-  well-known local services. Another local service that is not on SAM's
+  (127.0.0.1 and ::1 only) automatically where pasta can, except privileged
+  ports and well-known local services. Another local service that is not on SAM's
   list and starts after the app can find its port taken. List
   `network.app_ports` to restrict it further.
 - **Hostname:** the sandbox keeps the computer's hostname, because changing
@@ -2324,8 +2350,9 @@ was easily misread.
 
 - [Security review 2026-11-10](reports/security-review-2026-11-10.md): every promise
   on this page checked by a breakout test, with the fixes it led to.
-- The breakout tests run in CI on every push
-  (`crates/sam-runner/tests/breakout.rs`).
+- The breakout tests run in CI on every code change: every push to `main`
+  and every pull request that is not a draft and changes more than
+  documents (`crates/sam-runner/tests/breakout.rs`).
 - The audit of 2026-11-16 (an outside, automated code audit): its points
   were checked against the code; what held was fixed with a test, including
   a sandbox that outlived a killed launcher with "This computer only". See

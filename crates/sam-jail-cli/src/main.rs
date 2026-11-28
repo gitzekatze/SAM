@@ -2,7 +2,8 @@
 //!
 //! Every command supports `--json`, which prints a single JSON envelope
 //! (`{"ok": true, "data": ...}` or `{"ok": false, "error": "..."}`). The GUI
-//! uses this mode as its API.
+//! uses this mode as its API. A wrong command line (exit status 2),
+//! `--help` and `--version` print no envelope: clap answers them first.
 
 // The privacy check (crates/sam-jail-cli/tests/network_use.rs): every way
 // this program could reach the network or start a program is an #[expect]
@@ -598,6 +599,7 @@ fn real_main(cli: Cli) -> Result<()> {
                 .iter()
                 .map(AppSummary::from_entry)
                 .collect();
+            let registered = apps.len();
             if let Some(s) = search {
                 let s = s.to_lowercase();
                 apps.retain(|a| {
@@ -607,27 +609,26 @@ fn real_main(cli: Cli) -> Result<()> {
                 });
             }
             if let Some(b) = badge {
-                apps.retain(|a| {
-                    serde_json::to_value(a.badge)
-                        .ok()
-                        .and_then(|v| v.as_str().map(|s| s == b))
-                        .unwrap_or(false)
-                });
+                apps.retain(|a| BadgeFilter::of(a.badge) == b);
             }
             if let Some(r) = risk {
-                apps.retain(|a| a.risk.level.is_named(&r));
+                apps.retain(|a| a.risk.level == r);
             }
             if let Some(c) = category {
                 apps.retain(|a| a.category == c);
             }
-            match sort.as_str() {
-                "recent" => apps.sort_by_key(|a| std::cmp::Reverse(a.last_launched)),
-                "added" => apps.sort_by_key(|a| std::cmp::Reverse(a.added_at)),
-                _ => {}
+            match sort {
+                ListSort::Recent => apps.sort_by_key(|a| std::cmp::Reverse(a.last_launched)),
+                ListSort::Added => apps.sort_by_key(|a| std::cmp::Reverse(a.added_at)),
+                ListSort::Name => {}
             }
             out.emit(&apps, || {
-                if apps.is_empty() {
+                if apps.is_empty() && registered == 0 {
                     outln!("{}", sam_core::i18n::tr("No apps are registered. Add one with `sam-jail add <file.AppImage>` or `sam-jail scan --add`."));
+                    return;
+                }
+                if apps.is_empty() {
+                    outln!("{}", sam_core::i18n::tr("No app matches these filters."));
                     return;
                 }
                 let w = apps.iter().map(|a| a.id.len()).max().unwrap_or(10);
@@ -673,7 +674,8 @@ fn real_main(cli: Cli) -> Result<()> {
             out.emit(
                 &json!({"app": summary, "entry": e, "warnings": warnings, "selection": selection, "hints": hints, "repair_steps": steps, "repair_effects": effects, "compat_changes": compat_changes, "private_home": app.paths.app_home(&e.id), "running": app.running(&e.id).len(),
                     "check_current": e.last_check.as_ref().is_some_and(|c| c.key == sam_runner::verify::check_key(&e, &app.config, &app.paths, &host)),
-                    "review_fingerprint": sam_storage::review_fingerprint(&e)?}),
+                    "review_fingerprint": sam_storage::review_fingerprint(&e)?,
+                    "recommended_fingerprint": sam_storage::fingerprint(&e.recommended)?}),
                 || print_info(&e, &summary, &warnings, selection.as_ref()),
             );
         }
@@ -810,9 +812,10 @@ fn real_main(cli: Cli) -> Result<()> {
             });
         }
         Cmd::SelfUpdate { check } => {
-            let appimage = std::env::var_os("APPIMAGE")
-                .map(std::path::PathBuf::from)
-                .unwrap_or_default();
+            // Only SAM's own AppImage: a `$APPIMAGE` inherited from another
+            // AppImage (a terminal shipped as one) names a program that is
+            // not SAM, and its update information names another server.
+            let appimage = sam_core::util::own_appimage().unwrap_or_default();
             #[expect(clippy::disallowed_methods, reason = "way out: sam-jail self-update")]
             let r = app.self_update(&appimage, check)?;
             out.emit(&r, || {
@@ -1236,8 +1239,14 @@ fn real_main(cli: Cli) -> Result<()> {
                     )
                 });
             }
-            ProfileCmd::Reset { app: q } => {
-                let e = app.reset_profile(&q)?;
+            ProfileCmd::Reset {
+                app: q,
+                yes,
+                expect,
+            } => {
+                // The yes and the recommendation shown are judged in
+                // `reset_profile`, under the record lock.
+                let e = app.reset_profile(&q, yes, expect.as_deref())?;
                 out.emit(&AppSummary::from_entry(&e), || {
                     outln!(
                         "{}",
@@ -1580,16 +1589,35 @@ fn real_main(cli: Cli) -> Result<()> {
                     },
                 );
             } else {
-                let removed = if list { vec![] } else { app.cleanup()? };
-                out.emit(&removed, || {
+                // The same folders either way: listed, or removed.
+                let found = if list {
+                    app.unused_unpacked()?
+                } else {
+                    app.cleanup()?
+                };
+                out.emit(&found, || {
+                    if list {
+                        for p in &found {
+                            outln!("{}", tildify(p));
+                        }
+                    }
                     outln!(
                         "{}",
-                        sam_core::i18n::trn(
-                            "Removed {n} unused unpacked copy",
-                            "Removed {n} unused unpacked copies",
-                            removed.len() as u64,
-                            &[]
-                        )
+                        if list {
+                            sam_core::i18n::trn(
+                                "Would remove {n} unused unpacked copy",
+                                "Would remove {n} unused unpacked copies",
+                                found.len() as u64,
+                                &[],
+                            )
+                        } else {
+                            sam_core::i18n::trn(
+                                "Removed {n} unused unpacked copy",
+                                "Removed {n} unused unpacked copies",
+                                found.len() as u64,
+                                &[],
+                            )
+                        }
                     );
                 });
             }

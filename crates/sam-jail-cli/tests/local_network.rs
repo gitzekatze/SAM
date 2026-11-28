@@ -4,6 +4,9 @@
 //! tcp6) to see where SAM's pasta offers them. Skipped where Bubblewrap
 //! cannot run; not run where pasta has no --splice-only (SAM then never
 //! starts "This computer only").
+//! Where SAM's own check finds a pasta that cannot offer the app's ports
+//! automatically on loopback only (Ubuntu 26.04's), the test lists the
+//! app's own port in its settings instead, and checks the same.
 #![allow(clippy::unwrap_used, clippy::panic)] // a test: a panic is a failed test
 
 use std::collections::BTreeSet;
@@ -115,6 +118,12 @@ fn the_apps_ports_are_offered_on_this_computer_only() {
         );
         return;
     }
+    // The same check SAM uses: an older pasta (2026_01_20, Ubuntu 26.04)
+    // would listen on every address with automatic offering, so SAM offers
+    // only listed ports there, and the test lists the app's own port.
+    let listed = !sam_runner::netns::pasta_usable()
+        .unwrap_or_else(|e| panic!("{e:#}"))
+        .auto_on_address;
     let _contracts = sam_runner::contracts::guard(&["bwrap-core", "pasta-splice-only"])
         .unwrap_or_else(|e| panic!("{e}"));
     let tmp = tempfile::tempdir().unwrap();
@@ -161,6 +170,9 @@ fn the_apps_ports_are_offered_on_this_computer_only() {
     .unwrap();
     let id = v["data"]["app"]["id"].as_str().unwrap().to_string();
     sam(root, &["set", &id, "network.mode", "localhost"]);
+    if listed {
+        sam(root, &["set", &id, "network.app_ports", &own.to_string()]);
+    }
 
     let before = listening();
     let mut launcher = cmd(root, &["run", &id])
@@ -193,6 +205,29 @@ fn the_apps_ports_are_offered_on_this_computer_only() {
         "the app's own port was not offered on this computer: {seen:?}\n{}",
         String::from_utf8_lossy(&log.stdout)
     );
+    // With listed ports, pasta gets them per loopback address and never
+    // "auto" in any form.
+    let launch = String::from_utf8_lossy(&log.stdout);
+    let command = launch
+        .lines()
+        .find(|l| l.starts_with("# command:"))
+        .unwrap_or_default();
+    if listed {
+        // Only the values pasta gets after `-t` are judged: a folder name
+        // elsewhere on the line (a runner's path with "/auto" in it) must
+        // not decide this test.
+        let words: Vec<&str> = command.split_whitespace().collect();
+        let offered: Vec<&str> = words
+            .windows(2)
+            .filter(|w| w[0] == "-t")
+            .map(|w| w[1].trim_matches('\''))
+            .collect();
+        assert!(
+            offered.contains(&format!("127.0.0.1/{own}").as_str())
+                && !offered.iter().any(|v| v.contains("auto")),
+            "pasta did not get the listed port alone: {offered:?}\n{launch}"
+        );
+    }
     for (addr, port) in seen.iter().filter(|(_, p)| [own, 9222, 11434].contains(p)) {
         assert!(
             is_loopback(addr),

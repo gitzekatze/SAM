@@ -43,7 +43,7 @@ Use these keys with `sam-jail set <app> <key> <value>`, or edit the `[permission
 | `advanced.host_runtime` | `minimal` / `full` |
 | `advanced.persistent_home`, `advanced.seccomp_strict`, `advanced.allow_userns`, `advanced.host_themes` | `true` / `false` |
 | `advanced.landlock` | `true` / `false` (unset = follow the global setting) |
-| `network.app_ports` | list of the app's own ports reachable from this computer with `localhost` (empty: SAM detects them) |
+| `network.app_ports` | list of the app's own ports reachable from this computer with `localhost` (empty: SAM detects them where the installed pasta can do so on this computer alone) |
 | `network.host_ports` | list of host ports reachable with `localhost`, e.g. `"11434"` |
 | `integrations.screen_sharing` | `true` / `false`: screen sharing through the portal (asks each time) |
 | `advanced.seccomp_baseline` | `true` / `false`: baseline syscall filter for this app |
@@ -98,6 +98,7 @@ or on the app's page, and apply them with `sam-jail preset apply NAME APP`.
 
 `sam-jail group set KEY VALUE APP…` sets one permission for several apps.
 With `--dry-run` it only lists what each app would lose that it likely needs.
-It prints the settings from before as `previous`; `sam-jail group restore`
-reads that object on stdin and puts them back. `sam-jail group list` shows
+It prints the change as `undo` and the settings from before as `previous`;
+`sam-jail group restore` reads the `undo` object on stdin and takes back only
+that change. `sam-jail group list` shows
 every sandboxed app with its permission tags.

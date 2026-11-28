@@ -38,6 +38,7 @@ critical = [
   "SECURITY.md",
   "scripts/release.sh",
   "scripts/new-version.sh",
+  "scripts/release-wait.sh",
   "scripts/sign-release.sh",
   "scripts/risk-class.py",
   "scripts/workflow-check.py",
@@ -159,6 +160,20 @@ gate = [
   "crates/sam-runner/src/contracts.rs",
   "tests/expected-not-here.toml",
   "scripts/skips.py",
+  # The desktop session's sandbox tests: it decides that they must find
+  # Wayland and sound, and which programs they test.
+  "tests/gui/desktop-sandbox.sh",
+  # The reference model: an independent reading of the file rules that
+  # SAM's tests compare the sandbox check with, and its own tests.
+  "crates/sam-reference/Cargo.toml",
+  "crates/sam-reference/src/lib.rs",
+  "crates/sam-reference/src/lead.rs",
+  "crates/sam-reference/src/lists.rs",
+  "crates/sam-reference/src/world.rs",
+  "crates/sam-reference/tests/rules_table.rs",
+  "crates/sam-reference/tests/independence.rs",
+  "crates/sam-reference/tests/lists_agree.rs",
+  "crates/sam-runner/tests/reference_plan.rs",
 ]
 # Safety lists in the code: removing an entry is a weakening.
 lists = [
@@ -166,6 +181,7 @@ lists = [
   { file = "crates/sam-core/src/permissions.rs", names = ["DANGEROUS_BUS_NAMES"] },
   { file = "crates/sam-core/src/risk.rs", names = ["SENSITIVE_PATHS"] },
   { file = "crates/sam-core/src/places.rs", names = ["PROTECTED_RO", "SENSITIVE_DOTFILES"] },
+  { file = "crates/sam-reference/src/lists.rs", names = ["START_PLACES", "CREDENTIAL_STORES", "SAMS_FOLDER_NAMES"] },
 ]
 
 # The contract map (scripts/contract-map.py).

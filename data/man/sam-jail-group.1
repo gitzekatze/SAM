@@ -1,6 +1,6 @@
 .ie \n(.g .ds Aq \(aq
 .el .ds Aq '
-.TH sam-jail-group 1 2026-11-23 "SAM 0.1.0" "SAM - Sandboxed AppImage Manager"
+.TH sam-jail-group 1 2026-11-28 "SAM 0.1.0" "SAM - Sandboxed AppImage Manager"
 .SH NAME
 sam\-jail\-group \- Change permissions of several sandboxed apps at once
 .SH SYNOPSIS
@@ -17,7 +17,7 @@ sam\-jail\-group\-list(1)
 Every sandboxed app with its permissions and permission tags
 .TP
 sam\-jail\-group\-set(1)
-Set one permission to the same value for several apps. Prints the settings from before as "previous", for `group restore`
+Set one permission to the same value for several apps. Prints the change as "undo", for `group restore`, and the settings from before as "previous"
 .TP
 sam\-jail\-group\-restore(1)
 Undo a `group set`: reads the "undo" object it printed (JSON on stdin) and takes back only that change

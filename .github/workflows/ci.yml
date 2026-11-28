@@ -1,4 +1,5 @@
-# Build, lint and test every push and pull request.
+# Build, lint and test every push to main and every pull request (a draft,
+# and a change to documents alone, run only the quick checks; see `changes`).
 name: CI
 
 on:
@@ -17,6 +18,12 @@ permissions:
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
+
+# Every step's shell is bash with -eo pipefail (scripts/workflow-check.py):
+# without it a failing command piped into tee would leave its step green.
+defaults:
+  run:
+    shell: bash
 
 jobs:
   # Does the change touch anything but documents and the website? Text
@@ -46,7 +53,8 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
-      - id: check
+      - name: What the change touches
+        id: check
         env:
           BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
           PR: ${{ github.event.pull_request.number }}
@@ -61,17 +69,38 @@ jobs:
             DRAFT=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" --jq .draft 2>/dev/null) || DRAFT=false
           fi
           docs='^(docs/|[^/]+\.md$|scripts/site\.py$|\.github/ISSUE_TEMPLATE/)'
-          # Documents SAM builds in or its checks read: they count as code.
-          code_docs='^docs/((guide|architecture|permissions|releasing|security)\.md|syscalls-reviewed\.txt|contracts\.toml|functions\.toml)$'
+          # Documents SAM builds in or ships, or its checks read: they count
+          # as code. THIRD-PARTY-LICENSES.md ships with SAM, and its check
+          # runs only with the code.
+          code_docs='^(docs/((guide|architecture|json-interface|permissions|releasing|security)\.md|syscalls-reviewed\.txt|contracts\.toml|functions\.toml)|THIRD-PARTY-LICENSES\.md)$'
+          # Documents whose diagrams a test reads (architecture.rs reads
+          # every docs/*.md for its diagram labels): a changed one that
+          # holds a diagram counts as code.
+          diagram_docs='^docs/[^/]+\.md$'
           if [ "$DRAFT" = true ]; then
             code=false   # a draft: the quick checks only
           elif [ "$GITHUB_EVENT_NAME" = workflow_dispatch ] || ! git cat-file -e "$BASE^{commit}" 2>/dev/null; then
             code=true    # run by hand, or no earlier commit to compare with
-          elif git diff --name-only "$BASE" "$GITHUB_SHA" | grep -Ev "$docs" | grep -q . \
-            || git diff --name-only "$BASE" "$GITHUB_SHA" | grep -Eq "$code_docs"; then
-            code=true
+          # --no-renames: git would name only the new path of a moved
+          # file, so code moved into docs/ would count as documents only.
+          elif ! files=$(git diff --no-renames --name-only "$BASE" "$GITHUB_SHA") || [ -z "$files" ]; then
+            code=true    # the comparison failed or found nothing: every job runs
           else
+            # grep reads the list kept in $files, never a pipe: under
+            # pipefail an early `grep -q` could end the command before it
+            # with SIGPIPE and turn a code change into "documents only". Only
+            # grep's "no line found" (1) keeps a job skipped; any other
+            # answer, an error included, runs every job.
             code=false
+            rc=0; grep -Evq "$docs" <<<"$files" || rc=$?
+            [ "$rc" -eq 1 ] || code=true
+            rc=0; grep -Eq "$code_docs" <<<"$files" || rc=$?
+            [ "$rc" -eq 1 ] || code=true
+            while IFS= read -r f; do
+              if [[ "$f" =~ $diagram_docs ]] && [ -f "$f" ] && grep -qF '```mermaid' -- "$f"; then
+                code=true
+              fi
+            done <<<"$files"
           fi
           echo "code=$code" >> "$GITHUB_OUTPUT"
           if [ "$DRAFT" = true ]; then
@@ -122,20 +151,33 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      - uses: EmbarkStudios/cargo-deny-action@17aeb3c839e42274e2b8adf721c8c65edfdc74dd # v2
-        with:
-          command: check
-          arguments: --locked
+      # cargo-deny's release build, checked against the checksum GitHub
+      # lists for this file of its release (the action fetched it without
+      # one). The job keeps its name, deny: it is a required check.
+      - name: cargo-deny
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/cargo-deny.tar.gz" https://github.com/EmbarkStudios/cargo-deny/releases/download/0.22.0/cargo-deny-0.22.0-x86_64-unknown-linux-musl.tar.gz
+          echo "98c56e6a408bfa5c3c60744b6015aaa6aa08f743fdeb88386d06fca035bb1786  $RUNNER_TEMP/cargo-deny.tar.gz" | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/cargo-deny"
+          tar -xzf "$RUNNER_TEMP/cargo-deny.tar.gz" -C "$RUNNER_TEMP/cargo-deny" --strip-components=1
+          "$RUNNER_TEMP/cargo-deny/cargo-deny" --version
+      - name: Advisories, licences, banned crates, sources (deny.toml)
+        run: |
+          "$RUNNER_TEMP/cargo-deny/cargo-deny" --locked check
 
   test:
     needs: changes
     if: ${{ !cancelled() }}
     # x86_64, and aarch64 (GitHub's free arm64 runners are for public
-    # repositories, so that one starts once SAM is public).
+    # repositories, so that one starts once SAM is public). Ubuntu 24.04
+    # proves SAM with older tools; Ubuntu 26.04 has what 24.04 lacks
+    # (Bubblewrap 0.11 with overlays, a pasta with --splice-only for "This
+    # computer only", PipeWire 1.2 or newer, glycin), so the tests that say
+    # "not here" on 24.04 run there (owner, 2026-11-28).
     strategy:
       fail-fast: false
       matrix:
-        runner: ${{ fromJSON(github.event.repository.private && '["ubuntu-24.04"]' || '["ubuntu-24.04", "ubuntu-24.04-arm"]') }}
+        runner: ${{ fromJSON(github.event.repository.private && '["ubuntu-24.04", "ubuntu-26.04"]' || '["ubuntu-24.04", "ubuntu-24.04-arm", "ubuntu-26.04", "ubuntu-26.04-arm"]') }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 45
     # Not skipped as a whole: a skipped matrix job reports one check named
@@ -143,6 +185,9 @@ jobs:
     # one by one instead (env.CODE).
     env:
       CODE: ${{ needs.changes.outputs.code != 'false' }}
+      # This job's name in tests/expected-not-here.toml and in its
+      # artifacts: the runner's label, one per system and processor.
+      JOB: test-${{ matrix.runner }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -160,7 +205,13 @@ jobs:
         run: |
           # Mirror choice and time limits: see the script.
           # The whole suite's packages: one list, shared with the weekly runs.
-          scripts/ci-packages.sh --suite
+          # Ubuntu 26.04 also has glycin, GTK's sandboxed image loading,
+          # which the Room service test of glycin needs; 24.04 has none.
+          . /etc/os-release
+          extra=
+          [ "$VERSION_ID" = 24.04 ] || extra="glycin-loaders gir1.2-gdkpixbuf-2.0"
+          # shellcheck disable=SC2086 # extra is split into words on purpose.
+          scripts/ci-packages.sh --suite $extra
 
       # Ubuntu restricts unprivileged user namespaces through AppArmor, so
       # Bubblewrap cannot run and the end-to-end sandbox tests would skip.
@@ -183,8 +234,10 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             target
-          key: cargo-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Cargo.lock') }}
-          restore-keys: cargo-${{ runner.os }}-${{ runner.arch }}-
+          # Per runner: Ubuntu 24.04 and 26.04 build against different
+          # system libraries, and Cargo would reuse the other's results.
+          key: cargo-${{ runner.os }}-${{ matrix.runner }}-${{ hashFiles('Cargo.lock') }}
+          restore-keys: cargo-${{ runner.os }}-${{ matrix.runner }}-
 
       - name: Build
         if: env.CODE == 'true'
@@ -195,12 +248,19 @@ jobs:
       # a failure can say what changed since the last green one.
       - name: Record the outside world
         if: env.CODE == 'true'
-        run: target/debug/sam-jail --json doctor --contracts | tail -n 1 > "$RUNNER_TEMP/contracts.json"
+        # Only a record, never a verdict: a broken contract fails the tests
+        # that prove it, so doctor's own exit status is reported here
+        # without failing the job, and the record keeps what it printed.
+        run: |
+          rc=0
+          target/debug/sam-jail --json doctor --contracts > "$RUNNER_TEMP/doctor.out" || rc=$?
+          [ "$rc" -eq 0 ] || echo "sam-jail doctor --contracts ended with status $rc; the record keeps what it printed."
+          tail -n 1 "$RUNNER_TEMP/doctor.out" > "$RUNNER_TEMP/contracts.json"
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: always() && env.CODE == 'true'
         with:
-          name: contracts-${{ runner.arch }}
+          name: contracts-${{ matrix.runner }}
           path: ${{ runner.temp }}/contracts.json
           if-no-files-found: ignore
 
@@ -230,24 +290,61 @@ jobs:
         if: env.CODE == 'true'
         # SAM_REQUIRE_SANDBOX: a sandbox test that cannot run here fails
         # instead of skipping, so a green run always tested the sandbox.
-        # SAM_SKIP_LOG: every test that says "not here" is written down.
+        # SAM_SKIP_LOG: every test that says "not here" is written down,
+        # below $RUNNER_TEMP: the build folder comes from the cache, and
+        # an older run's lines there would be judged again.
         # SAM_ISOLATED: a fresh virtual machine nobody works at, where tests
         # that end processes by namespace or number may run.
-        run: SAM_REQUIRE_SANDBOX=1 SAM_ISOLATED=1 SAM_TEST_GPG=1 SAM_SKIP_LOG="$PWD/target/test-skips.log" PATH="$PWD/target/debug:$PATH" python3 scripts/flaky-check.py --runs 2
+        # The output is also kept in $RUNNER_TEMP/tests.log, whose lines
+        # `test NAME ... ok` say which tests passed here (scripts/skips.py
+        # --record).
+        # The skip log starts empty: one missing later was deleted, which
+        # the record counts as a failure. SAM's own programs come after the
+        # system's in PATH, so no file in the checkout can take the place of
+        # python3, cargo or another tool.
+        run: |
+          : > "$RUNNER_TEMP/test-skips.log"
+          SAM_REQUIRE_SANDBOX=1 SAM_ISOLATED=1 SAM_TEST_GPG=1 SAM_SKIP_LOG="$RUNNER_TEMP/test-skips.log" PATH="$PATH:$PWD/target/debug" python3 -I scripts/flaky-check.py --runs 2 2>&1 | tee "$RUNNER_TEMP/tests.log"
+
+      # When something failed: the kernel's AppArmor denials of this run, so
+      # a sandbox AppArmor stopped names the exact rule and program (Ubuntu
+      # ships AppArmor profiles for Bubblewrap). It only reads the kernel's
+      # log, into files below $RUNNER_TEMP.
+      - name: AppArmor denials
+        if: failure() && env.CODE == 'true'
+        run: |
+          sudo journalctl -k --no-pager | tee "$RUNNER_TEMP/kernel.log" > /dev/null
+          if grep -F 'apparmor="DENIED"' "$RUNNER_TEMP/kernel.log" > "$RUNNER_TEMP/apparmor-denials.log"; then
+            tail -n 300 "$RUNNER_TEMP/apparmor-denials.log"
+          else
+            echo "The kernel logged no AppArmor denial in this run."
+          fi
 
       # A test that does not apply to this machine passes without checking
       # anything. The summary names each one, and the job fails when one is
-      # not on the agreed list for it (tests/expected-not-here.toml), so a
-      # proof cannot stop running here unnoticed.
+      # not on the agreed list for this system and processor
+      # (tests/expected-not-here.toml), so a proof cannot stop running here
+      # unnoticed. The record of what did not run and what passed goes to
+      # the final job, every-test-ran, which checks that each test that did
+      # not run here passed in another job.
       - name: Tests that did not run here
         if: always() && env.CODE == 'true'
-        run: python3 scripts/skips.py "$PWD/target/test-skips.log" --job "test-$RUNNER_ARCH" | tee -a "$GITHUB_STEP_SUMMARY"
+        run: |
+          python3 -I scripts/skips.py --record "$RUNNER_TEMP/test-record" "$JOB" "$RUNNER_TEMP/test-skips.log" "$RUNNER_TEMP/tests.log"
+          python3 -I scripts/skips.py "$RUNNER_TEMP/test-skips.log" --job "$JOB" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always() && env.CODE == 'true'
+        with:
+          name: record-test-${{ matrix.runner }}
+          path: ${{ runner.temp }}/test-record
+          if-no-files-found: error
 
       # On the run page: which of SAM's functions the change touches, and
       # how their tests did (docs/functions.toml).
       - name: Summary of the change
         if: always() && env.CODE == 'true'
-        run: python3 scripts/push-summary.py "${{ github.event.pull_request.base.sha || github.event.before }}" "${{ github.sha }}"
+        run: python3 -I scripts/push-summary.py "${{ github.event.pull_request.base.sha || github.event.before }}" "${{ github.sha }}"
 
       - name: Desktop file and metainfo
         if: env.CODE == 'true'
@@ -268,7 +365,7 @@ jobs:
         if: always() && env.CODE == 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: window-screenshots-${{ runner.arch }}
+          name: window-screenshots-${{ matrix.runner }}
           path: |
             ${{ runner.temp }}/gui/*.png
             ${{ runner.temp }}/gui/*.log
@@ -277,37 +374,37 @@ jobs:
       - name: The website builds, with no broken links
         run: |
           sudo apt-get update -q -o Acquire::Retries=3 && sudo apt-get install -y -q --no-install-recommends -o Acquire::Retries=3 python3-markdown
-          python3 scripts/site.py "$RUNNER_TEMP/site"
+          python3 -I scripts/site.py "$RUNNER_TEMP/site"
 
       - name: Shell scripts parse
         run: for f in scripts/*.sh tests/*/*.sh; do sh -n "$f" || exit 1; done
 
       - name: Test library is up to date
-        run: python3 scripts/test-library.py --check
+        run: python3 -I scripts/test-library.py --check
 
       - name: Numbers in the documents are up to date
-        run: python3 scripts/facts.py --check
+        run: python3 -I scripts/facts.py --check
 
       - name: Function map is complete and up to date
-        run: python3 scripts/function-map.py --check
+        run: python3 -I scripts/function-map.py --check
 
       - name: Contract map covers every outside assumption
-        run: python3 scripts/contract-map.py --check
+        run: python3 -I scripts/contract-map.py --check
 
       # AUTOMATION.md: the rules every workflow keeps (scripts/workflow-check.py), and
       # every pull request shows its risk class.
       - name: Workflow rules, and the automation rules work
         run: |
-          python3 scripts/workflow-check.py
-          python3 scripts/workflow-check.py --self-test
-          python3 scripts/risk-class.py --self-test
-          python3 scripts/upstream-watch.py --self-test
-          python3 scripts/contract-verifier.py --self-test
-          python3 scripts/flaky-check.py --self-test
-          python3 scripts/skips.py --self-test
-          python3 scripts/changelog-check.py --self-test
-          python3 scripts/pr-size.py --self-test
-          python3 scripts/changes.py --self-test
+          python3 -I scripts/workflow-check.py
+          python3 -I scripts/workflow-check.py --self-test
+          python3 -I scripts/risk-class.py --self-test
+          python3 -I scripts/upstream-watch.py --self-test
+          python3 -I scripts/contract-verifier.py --self-test
+          python3 -I scripts/flaky-check.py --self-test
+          python3 -I scripts/skips.py --self-test
+          python3 -I scripts/changelog-check.py --self-test
+          python3 -I scripts/pr-size.py --self-test
+          python3 -I scripts/changes.py --self-test
 
       - name: Risk class of this change
         if: github.event_name == 'pull_request'
@@ -315,21 +412,21 @@ jobs:
           BASE: ${{ github.base_ref }}
         run: |
           git fetch -q origin "$BASE"
-          python3 scripts/risk-class.py "origin/$BASE" | tee -a "$GITHUB_STEP_SUMMARY"
+          python3 -I scripts/risk-class.py "origin/$BASE" | tee -a "$GITHUB_STEP_SUMMARY"
           # A behaviour change without a changelog line is flagged, never failed.
-          python3 scripts/changelog-check.py "origin/$BASE"
+          python3 -I scripts/changelog-check.py "origin/$BASE"
           # A pull request too large for one good review is flagged, never failed.
-          python3 scripts/pr-size.py "origin/$BASE"
+          python3 -I scripts/pr-size.py "origin/$BASE"
 
 
       - name: Third-party licenses are up to date
         if: env.CODE == 'true'
-        run: python3 scripts/third-party-licenses.py --check
+        run: python3 -I scripts/third-party-licenses.py --check
 
       - name: Translations are complete and compile
         if: env.CODE == 'true'
         run: |
-          python3 scripts/i18n.py check
+          python3 -I scripts/i18n.py check
           make mo
 
       - name: Man pages are up to date
@@ -346,10 +443,13 @@ jobs:
         if: failure() && env.CODE == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
+          RECORD: contracts-${{ matrix.runner }}
         run: |
-          prev=$(gh run list --workflow ci.yml --branch main --status success --limit 1 --json databaseId --jq '.[0].databaseId // empty')
-          [ -z "$prev" ] || gh run download "$prev" --name "contracts-${{ runner.arch }}" --dir "$RUNNER_TEMP/previous" || true
-          python3 scripts/contract-diff.py "$RUNNER_TEMP/previous/contracts.json" "$RUNNER_TEMP/contracts.json" | tee -a "$GITHUB_STEP_SUMMARY"
+          # --event push: a fork's pull request from a branch named main
+          # would otherwise count as a run on main.
+          prev=$(gh run list --workflow ci.yml --branch main --event push --status success --limit 1 --json databaseId --jq '.[0].databaseId // empty')
+          [ -z "$prev" ] || gh run download "$prev" --name "$RECORD" --dir "$RUNNER_TEMP/previous" || true
+          python3 -I scripts/contract-diff.py "$RUNNER_TEMP/previous/contracts.json" "$RUNNER_TEMP/contracts.json" | tee -a "$GITHUB_STEP_SUMMARY"
 
   # The sandbox tests (breakout, evil AppImages, permission matrix, end to
   # end) on Fedora as well: another distribution, other versions of
@@ -419,11 +519,25 @@ jobs:
       # so the display and sound checks that bare CI machines skip run on
       # every change.
       - name: Sandbox tests in a desktop session (Wayland, sound)
-        run: SAM_SESSION=kwin SAM_TEST_AUDIO=1 SAM_SKIP_LOG="$RUNNER_TEMP/desktop-skips.log" sh tests/gui/desktop-sandbox.sh "$RUNNER_TEMP/gui-desktop"
+        # The skip log starts empty, as in the test job.
+        run: |
+          : > "$RUNNER_TEMP/desktop-skips.log"
+          SAM_SESSION=kwin SAM_TEST_AUDIO=1 SAM_SKIP_LOG="$RUNNER_TEMP/desktop-skips.log" sh tests/gui/desktop-sandbox.sh "$RUNNER_TEMP/gui-desktop"
 
+      # As in the test job: the agreed list for this job, and the record
+      # for every-test-ran (the tests' output is in gui-desktop/tests.log).
       - name: Tests that did not run in the desktop session
         if: always()
-        run: python3 scripts/skips.py "$RUNNER_TEMP/desktop-skips.log" --job desktop | tee -a "$GITHUB_STEP_SUMMARY"
+        run: |
+          python3 -I scripts/skips.py --record "$RUNNER_TEMP/test-record" desktop "$RUNNER_TEMP/desktop-skips.log" "$RUNNER_TEMP/gui-desktop/tests.log"
+          python3 -I scripts/skips.py "$RUNNER_TEMP/desktop-skips.log" --job desktop | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: record-desktop
+          path: ${{ runner.temp }}/test-record
+          if-no-files-found: error
 
       - name: Window test logs
         if: failure()
@@ -526,7 +640,7 @@ jobs:
       # sandbox test would skip and the job would pass without testing.
       - name: Sandbox tests on Fedora
         run: |
-          docker run --rm --privileged -v "$PWD:/src" registry.fedoraproject.org/fedora:latest bash -euxc '
+          docker run --rm --privileged -v "$PWD:/src" registry.fedoraproject.org/fedora:latest bash -euxo pipefail -c '
             dnf install -y --setopt=install_weak_deps=False \
               rust cargo gcc glibc-static pkgconf-pkg-config \
               bubblewrap xdg-dbus-proxy passt bsdtar squashfs-tools \
@@ -538,14 +652,62 @@ jobs:
             chown -R tester /src
             su tester -c "bwrap --ro-bind / / --dev /dev --proc /proc --unshare-all true"
             su tester -c "cd /src && cargo build --locked -p sam-jail-cli"
+            # A fresh checkout has no skip log; removed anyway, so no older
+            # line is ever judged again. The output of the tests also goes
+            # to fedora-tests.log, whose lines "test NAME ... ok" say which
+            # tests passed here (scripts/skips.py --record). No apostrophe
+            # in these comments: they are inside a single-quoted script.
+            rm -f /src/target/fedora-skips.log /src/target/fedora-tests.log
+            # The skip log starts empty: one missing later was deleted.
+            su tester -c ": > /src/target/fedora-skips.log"
             # Also what Ubuntu 24.04 cannot prove: "This computer only" needs a
             # pasta with --splice-only (local_network, the launcher-kill test
             # in teardown, part of verify), and only PipeWire 1.2 and newer
             # refuses module loading (sound_relay). There they are listed as
             # not here (tests/expected-not-here.toml); here every one runs.
-            su tester -c "cd /src && SAM_REQUIRE_SANDBOX=1 SAM_SKIP_LOG=/src/target/fedora-skips.log PATH=/src/target/debug:\$PATH cargo test --locked -p sam-runner --test breakout --test evil --test matrix --test sandbox --test overlay_fallback --test fuzz --test verify --test sound_relay --test room_service --test room_service_compare --test room_service_local --test room_service_glycin --test room_service_fd_limit --test room_service_fd_wait --test room_service_identity"
-            su tester -c "cd /src && SAM_REQUIRE_SANDBOX=1 SAM_SKIP_LOG=/src/target/fedora-skips.log cargo test --locked -p sam-jail-cli --test teardown --test layers --test start_check --test local_network"
+            # Ubuntu 26.04 has --splice-only but no automatic offering of the
+            # ports of an app on loopback alone, so local_network proves that
+            # part only here.
+            su tester -c "cd /src && SAM_REQUIRE_SANDBOX=1 SAM_SKIP_LOG=/src/target/fedora-skips.log PATH=\$PATH:/src/target/debug cargo test --locked -p sam-runner --test breakout --test evil --test matrix --test sandbox --test overlay_fallback --test fuzz --test fuzz_targets --test adversarial --test verify --test sound_relay --test room_service --test room_service_compare --test room_service_local --test room_service_glycin --test room_service_fd_limit --test room_service_fd_wait --test room_service_identity" 2>&1 | tee -a /src/target/fedora-tests.log
+            su tester -c "cd /src && SAM_REQUIRE_SANDBOX=1 SAM_SKIP_LOG=/src/target/fedora-skips.log cargo test --locked -p sam-jail-cli --test teardown --test layers --test start_check --test local_network" 2>&1 | tee -a /src/target/fedora-tests.log
+            su tester -c "cd /src && SAM_REQUIRE_SANDBOX=1 SAM_SKIP_LOG=/src/target/fedora-skips.log cargo test --locked -p sam-core --test terminal_fuzz" 2>&1 | tee -a /src/target/fedora-tests.log
           '
       - name: Tests that did not run on Fedora
         if: always()
-        run: python3 scripts/skips.py "$PWD/target/fedora-skips.log" --job fedora | tee -a "$GITHUB_STEP_SUMMARY"
+        run: |
+          python3 -I scripts/skips.py --record "$RUNNER_TEMP/test-record" fedora "$PWD/target/fedora-skips.log" "$PWD/target/fedora-tests.log"
+          python3 -I scripts/skips.py "$PWD/target/fedora-skips.log" --job fedora | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: record-fedora
+          path: ${{ runner.temp }}/test-record
+          if-no-files-found: error
+
+  # Every test that did not run in one job ("not here") passed in another:
+  # the jobs above each record what did not run there and what passed
+  # there, and this job reads them all. A test that ran nowhere fails it,
+  # unless tests/expected-not-here.toml ([no-ci-machine], the owner's list)
+  # says why no CI machine can run it; a job whose record is missing fails
+  # it too. Meant as a required check: the owner adds it in GitHub's
+  # settings (docs/handbook/github.md). Each record is only as honest as
+  # the job that wrote it, which ran the pull request's code.
+  every-test-ran:
+    needs: [changes, test, window-flows, sandbox-fedora]
+    # Runs unless the change is known to touch documents only (fail-safe).
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          # Each record into a folder of its own (record-JOB/JOB/): no
+          # artifact can overwrite another job's record.
+          pattern: record-*
+          path: ${{ runner.temp }}/records
+      - name: Every test ran in some job
+        run: python3 -I scripts/skips.py --every-job "$RUNNER_TEMP/records" | tee -a "$GITHUB_STEP_SUMMARY"
