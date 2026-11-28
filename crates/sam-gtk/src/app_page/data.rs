@@ -817,7 +817,7 @@ pub(super) fn reset_args(id: &str, asked: bool, shown: &str) -> Vec<String> {
 /// here.
 pub(super) fn reset_stale_notice(e: &crate::backend::CliError) -> Option<String> {
     (e.is("review-out-of-date") || e.is("change-needs-yes")).then(|| {
-        crate::i18n::tr("The recommended settings changed. SAM shows the page again; choose Reset to Recommended once more to see what it changes.")
+        crate::i18n::tr("The app's settings or SAM's recommendation changed since this page was shown. SAM shows the page again; choose Reset to Recommended once more to see what it changes.")
     })
 }
 

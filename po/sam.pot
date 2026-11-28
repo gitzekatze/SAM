@@ -1931,7 +1931,7 @@ msgid "The rating of this repair step changed. SAM shows the page again; apply i
 msgstr ""
 
 #: crates/sam-gtk/src/app_page/data.rs:820
-msgid "The recommended settings changed. SAM shows the page again; choose Reset to Recommended once more to see what it changes."
+msgid "The app's settings or SAM's recommendation changed since this page was shown. SAM shows the page again; choose Reset to Recommended once more to see what it changes."
 msgstr ""
 
 #: crates/sam-gtk/src/app_page/mod.rs:128

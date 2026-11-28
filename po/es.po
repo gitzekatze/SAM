@@ -2874,9 +2874,10 @@ msgstr ""
 
 #: crates/sam-gtk/src/app_page/data.rs:820
 msgid ""
-"The recommended settings changed. SAM shows the page again; choose Reset to "
-"Recommended once more to see what it changes."
-msgstr "Los ajustes recomendados cambiaron. SAM vuelve a mostrar la página; elige otra vez «Volver a lo recomendado» para ver qué cambia."
+"The app's settings or SAM's recommendation changed since this page was "
+"shown. SAM shows the page again; choose Reset to Recommended once more to "
+"see what it changes."
+msgstr "Los ajustes de la app o la recomendación de SAM cambiaron desde que se mostró esta página. SAM vuelve a mostrar la página; elige otra vez «Volver a lo recomendado» para ver qué cambia."
 
 #: crates/sam-gtk/src/app_page/mod.rs:128
 msgid "More"
@@ -8458,7 +8459,9 @@ msgstr ""
 msgid ""
 "The recommended settings of {app} changed since they were shown. Nothing was "
 "changed: look at them again, then reset."
-msgstr "Los ajustes recomendados de {app} cambiaron desde que se mostraron. No se cambió nada: míralos otra vez y luego restablece."
+msgstr ""
+"Los ajustes recomendados de {app} cambiaron desde que se mostraron. No se "
+"cambió nada: míralos otra vez y luego restablece."
 
 #: crates/sam-runner/src/ops/profiles.rs:356
 msgid ""
@@ -10060,6 +10063,13 @@ msgstr ""
 #: crates/sam-storage/src/lib.rs:975
 msgid "unknown flat preset key '{other}'"
 msgstr "clave «{other}» desconocida en la plantilla plana"
+
+#~ msgid ""
+#~ "The recommended settings changed. SAM shows the page again; choose Reset "
+#~ "to Recommended once more to see what it changes."
+#~ msgstr ""
+#~ "Los ajustes recomendados cambiaron. SAM vuelve a mostrar la página; elige "
+#~ "otra vez «Volver a lo recomendado» para ver qué cambia."
 
 #~ msgid ""
 #~ "SAM downloads {version} from the address the AppImage names, checks it "
