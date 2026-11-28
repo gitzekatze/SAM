@@ -2,7 +2,8 @@
 //!
 //! Every command supports `--json`, which prints a single JSON envelope
 //! (`{"ok": true, "data": ...}` or `{"ok": false, "error": "..."}`). The GUI
-//! uses this mode as its API.
+//! uses this mode as its API. A wrong command line (exit status 2),
+//! `--help` and `--version` print no envelope: clap answers them first.
 
 // The privacy check (crates/sam-jail-cli/tests/network_use.rs): every way
 // this program could reach the network or start a program is an #[expect]
@@ -598,6 +599,7 @@ fn real_main(cli: Cli) -> Result<()> {
                 .iter()
                 .map(AppSummary::from_entry)
                 .collect();
+            let registered = apps.len();
             if let Some(s) = search {
                 let s = s.to_lowercase();
                 apps.retain(|a| {
@@ -607,27 +609,26 @@ fn real_main(cli: Cli) -> Result<()> {
                 });
             }
             if let Some(b) = badge {
-                apps.retain(|a| {
-                    serde_json::to_value(a.badge)
-                        .ok()
-                        .and_then(|v| v.as_str().map(|s| s == b))
-                        .unwrap_or(false)
-                });
+                apps.retain(|a| BadgeFilter::of(a.badge) == b);
             }
             if let Some(r) = risk {
-                apps.retain(|a| a.risk.level.is_named(&r));
+                apps.retain(|a| a.risk.level == r);
             }
             if let Some(c) = category {
                 apps.retain(|a| a.category == c);
             }
-            match sort.as_str() {
-                "recent" => apps.sort_by_key(|a| std::cmp::Reverse(a.last_launched)),
-                "added" => apps.sort_by_key(|a| std::cmp::Reverse(a.added_at)),
-                _ => {}
+            match sort {
+                ListSort::Recent => apps.sort_by_key(|a| std::cmp::Reverse(a.last_launched)),
+                ListSort::Added => apps.sort_by_key(|a| std::cmp::Reverse(a.added_at)),
+                ListSort::Name => {}
             }
             out.emit(&apps, || {
-                if apps.is_empty() {
+                if apps.is_empty() && registered == 0 {
                     outln!("{}", sam_core::i18n::tr("No apps are registered. Add one with `sam-jail add <file.AppImage>` or `sam-jail scan --add`."));
+                    return;
+                }
+                if apps.is_empty() {
+                    outln!("{}", sam_core::i18n::tr("No app matches these filters."));
                     return;
                 }
                 let w = apps.iter().map(|a| a.id.len()).max().unwrap_or(10);

@@ -1204,6 +1204,7 @@ tests = [
   "list_filters_and_sorts_the_apps",
   "a_name_an_app_chose_cannot_take_over_another_apps_query",
   "the_header_is_not_green_while_a_protection_layer_was_missing",
+  "list_refuses_unknown_filter_words_and_says_when_none_matches",
 ]
 checks = ["tests/gui/session.sh"]
 
@@ -1299,6 +1300,7 @@ tests = ["times_are_shown_without_a_date_library", "the_permission_model_depends
   "private_services_end_with_the_test_process_that_started_them",
   "a_test_that_fails_partway_leaves_no_gpg_agent_running",
   "every_man_page_named_is_written",
+  "every_error_code_is_named_in_the_json_interface",
 ]
 
 [[function]]

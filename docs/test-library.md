@@ -1161,7 +1161,7 @@ Run everything: `cargo test --workspace` (unit and integration tests),
 
 ## sam-jail-cli: The command line and its JSON interface
 
-176 tests.
+178 tests.
 
 | Promise | Test |
 |---|---|
@@ -1173,12 +1173,12 @@ Run everything: `cargo test --workspace` (unit and integration tests),
 | The terminal question "Start it anyway, this one time? | [`start_anyway_at_the_terminal_needs_a_whole_yes`](../crates/sam-jail-cli/src/bin/sam-jail-run.rs#L697) |
 | "Show the fix" opens SAM's own AppImage when SAM runs from one; with no SAM window anywhere there is no button (a plain notice), never a button that runs nothing. | [`the_fix_button_opens_sam_only_when_sam_is_found`](../crates/sam-jail-cli/src/bin/sam-jail-run.rs#L727) |
 | Review K-4: a start from the menu is told at once when it lacks a protection layer, and the notification names each missing layer. | [`a_menu_start_is_told_when_a_protection_layer_is_missing`](../crates/sam-jail-cli/src/bin/sam-jail-run.rs#L775) |
-| `sam-jail verify` names a note with its own word and never counts it as not applicable; without a note the line has no note count. | [`the_verify_summary_names_notes_apart_from_not_applicable`](../crates/sam-jail-cli/src/main.rs#L1757) |
-| Each command's errors name the SAM function it carries out (docs/functions.md), and the commands outside SAM's functions name none (mutation run: every answer could be dropped or be any number). | [`each_command_names_its_sam_function`](../crates/sam-jail-cli/src/main.rs#L1779) |
-| The progress lines: the first report of each step and the last one always pass, more reports of the same step only every 100 ms (the window's bar moves, and the per-file reports do not flood it). | [`progress_lines_pass_new_steps_and_the_end_and_thin_out_the_rest`](../crates/sam-jail-cli/src/main.rs#L1810) |
-| `selftest` passes a start that ended well or kept running until the time was up, and fails one that ended badly or was killed early, with a second's grace for a kill from outside SAM (mutation run: every comparison here could be turned around unnoticed). | [`selftest_passes_starts_that_ended_well_or_kept_running`](../crates/sam-jail-cli/src/main.rs#L1856) |
-| Compatibility mode goes on only with --yes, and the refusal says why (audit D-H5); turning it off needs nothing. | [`compatibility_mode_needs_yes_and_says_why`](../crates/sam-jail-cli/src/main.rs#L1899) |
-| A step from the app's own output needs --yes; SAM's own steps do not (audit U-M2). | [`a_step_from_the_apps_output_needs_yes`](../crates/sam-jail-cli/src/main.rs#L1911) |
+| `sam-jail verify` names a note with its own word and never counts it as not applicable; without a note the line has no note count. | [`the_verify_summary_names_notes_apart_from_not_applicable`](../crates/sam-jail-cli/src/main.rs#L1758) |
+| Each command's errors name the SAM function it carries out (docs/functions.md), and the commands outside SAM's functions name none (mutation run: every answer could be dropped or be any number). | [`each_command_names_its_sam_function`](../crates/sam-jail-cli/src/main.rs#L1780) |
+| The progress lines: the first report of each step and the last one always pass, more reports of the same step only every 100 ms (the window's bar moves, and the per-file reports do not flood it). | [`progress_lines_pass_new_steps_and_the_end_and_thin_out_the_rest`](../crates/sam-jail-cli/src/main.rs#L1811) |
+| `selftest` passes a start that ended well or kept running until the time was up, and fails one that ended badly or was killed early, with a second's grace for a kill from outside SAM (mutation run: every comparison here could be turned around unnoticed). | [`selftest_passes_starts_that_ended_well_or_kept_running`](../crates/sam-jail-cli/src/main.rs#L1857) |
+| Compatibility mode goes on only with --yes, and the refusal says why (audit D-H5); turning it off needs nothing. | [`compatibility_mode_needs_yes_and_says_why`](../crates/sam-jail-cli/src/main.rs#L1900) |
+| A step from the app's own output needs --yes; SAM's own steps do not (audit U-M2). | [`a_step_from_the_apps_output_needs_yes`](../crates/sam-jail-cli/src/main.rs#L1912) |
 | Every page a man page names (`sam-jail-config-get(1)`) is written too (audit: `sam-jail-config.1` named six pages that did not exist). | [`every_man_page_named_is_written`](../crates/sam-jail-cli/src/man.rs#L79) |
 | `info` shows every permission of the catalogue with its value, also the ones it left out before (audit G-F14). | [`info_shows_every_permission_with_its_value`](../crates/sam-jail-cli/src/output.rs#L380) |
 | Every state, risk level and warning severity is shown in its own words: `list`, `info`, `add`, `set` and `evaluate` tell the user an app is Unsafe, Dangerous or lacks its protection only through these. | [`every_state_risk_and_severity_is_shown_in_its_own_words`](../crates/sam-jail-cli/src/output.rs#L444) |
@@ -1198,6 +1198,7 @@ Run everything: `cargo test --workspace` (unit and integration tests),
 | Every box and arrow label in the documents' diagrams is quoted, so GitHub draws them: unquoted brackets or semicolons inside a label are a parse error there (the component diagram once failed that way). | [`diagram_labels_are_quoted_so_github_draws_them`](../crates/sam-jail-cli/tests/architecture.rs#L155) |
 | SHA-1 and MD4 are broken as protection against tampering. | [`the_weak_hashes_stay_in_the_zsync_update_code`](../crates/sam-jail-cli/tests/architecture.rs#L206) |
 | Everything SAM prints goes through one place that removes escape codes and hidden characters from it (`sam_core::terminal::for_screen`, audit G-F5): the plain print macros are refused by the code check (clippy.toml), and in SAM's program code only that one file may allow them. | [`every_printed_line_goes_through_the_screen_filter`](../crates/sam-jail-cli/tests/architecture.rs#L268) |
+| Every code a refusal carries is named in docs/json-interface.md, which promises that errors a program may need to recognize carry a code: each code SAM's program code hands to `CodedError::new`, written there or kept in a constant. | [`every_error_code_is_named_in_the_json_interface`](../crates/sam-jail-cli/tests/architecture.rs#L304) |
 | Release builds use one fixed rust and stop on overflow. | [`release_builds_use_one_fixed_rust_and_stop_on_overflow`](../crates/sam-jail-cli/tests/automation.rs#L139) |
 | SAM's developer variables and test hooks (SAM_CLI, SAM_RUN, SAM_LOCALE_DIR, SAM_DBUS_LOG, SAM_TRUST_TOOLS_IN, and the folder variables SAM_CONFIG_DIR, SAM_DATA_DIR, SAM_APPLICATIONS_DIR and SAM_RUNTIME_DIR) work only where debug assertions are on (owner decision 16 of 2026-11-23). | [`release_builds_never_turn_on_debug_assertions`](../crates/sam-jail-cli/tests/automation.rs#L336) |
 | The package builds unpack the vendor tarball next to the source, and with it the Cargo configuration `scripts/make-release.sh` writes (`cargo vendor`'s answer): it only points Cargo at the vendored crates, so it passes. | [`cargo_config_only_replaces_sources`](../crates/sam-jail-cli/tests/automation.rs#L529) |
@@ -1250,6 +1251,7 @@ Run everything: `cargo test --workspace` (unit and integration tests),
 | `compat APP on` without --yes is refused with `compat-needs-yes` and leaves compatibility mode off: its whole session bus is a way out of the sandbox. | [`compat_on_without_yes_is_refused_and_changes_nothing`](../crates/sam-jail-cli/tests/commands.rs#L1003) |
 | `profile set APP` with a whole set that adds the whole home folder (rated Dangerous) without --yes is refused with `change-needs-yes`, and the settings stay as they were; with --yes the set is stored. | [`profile_set_adding_a_risk_needs_yes`](../crates/sam-jail-cli/tests/commands.rs#L1023) |
 | `preset apply NAME APP --yes --expect FINGERPRINT` applies only the preset as it was checked: one changed since (here it also gives the whole network) is refused even with --yes, and nothing is applied. | [`a_preset_changed_since_its_fingerprint_is_not_applied`](../crates/sam-jail-cli/tests/commands.rs#L1044) |
+| `list` refuses a filter word it does not know (exit status 2, naming the words that work) instead of matching nothing, so a misspelt badge never reads as "no app has it". | [`list_refuses_unknown_filter_words_and_says_when_none_matches`](../crates/sam-jail-cli/tests/commands.rs#L1086) |
 | The quick checks notice a broken or missing tool. | [`the_quick_checks_notice_a_broken_or_missing_tool`](../crates/sam-jail-cli/tests/contracts.rs#L48) |
 | A full disk in the unpack sandbox stops unpacking. | [`a_full_disk_in_the_unpack_sandbox_stops_unpacking`](../crates/sam-jail-cli/tests/disk_full.rs#L46) |
 | `compat` takes on and off in any case and refuses anything else. | [`compat_takes_on_and_off_in_any_case_and_nothing_else`](../crates/sam-jail-cli/tests/exit_codes.rs#L100) |
@@ -1399,4 +1401,4 @@ Run everything: `cargo test --workspace` (unit and integration tests),
 | `crates/sam-runner/tests/fuzz.rs with SAM_FUZZ_ITERS=100000` | A long fuzzing session: hundreds of thousands of changed inputs for every parser of untrusted data, without a crash. |
 | `tests/real-apps/run.sh` | Real AppImages from the test sets start in their sandbox; results are compared with the last baseline. |
 
-Total: 1312 automated Rust tests plus 8 scripted checks.
+Total: 1314 automated Rust tests plus 8 scripted checks.

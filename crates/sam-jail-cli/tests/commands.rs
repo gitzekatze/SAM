@@ -1078,3 +1078,32 @@ fn a_preset_changed_since_its_fingerprint_is_not_applied() {
     assert_eq!(e.json(&["get", &id], None), before, "nothing applied");
     assert_eq!(e.json(&["get", &id, "network.mode"], None), "none");
 }
+
+/// `list` refuses a filter word it does not know (exit status 2, naming
+/// the words that work) instead of matching nothing, so a misspelt badge
+/// never reads as "no app has it". When apps are registered but none
+/// matches, it says so, not that no app is registered.
+#[test]
+fn list_refuses_unknown_filter_words_and_says_when_none_matches() {
+    let e = Env::new();
+    let id = e.add(&e.fixture("apps", "Kept", "Utility;"), true);
+    for (flag, word, named) in [
+        ("--badge", "usafe", "protection-missing"),
+        ("--sort", "recnt", "recent"),
+        ("--risk", "risky", "think-twice"),
+    ] {
+        let o = e.run(&["--json", "list", flag, word], None);
+        assert_eq!(o.status.code(), Some(2), "{flag} {word}");
+        let err = String::from_utf8_lossy(&o.stderr);
+        assert!(err.contains(named), "{flag} {word}: {err}");
+    }
+    assert_eq!(
+        e.list(&["--badge", "changed-outside"]),
+        Vec::<String>::new()
+    );
+    assert_eq!(e.list(&["--risk", "think twice"]), Vec::<String>::new());
+    let text = e.text(&["list", "--badge", "unsafe"]);
+    assert!(text.contains("No app matches these filters."), "{text}");
+    assert!(!text.contains("No apps are registered"), "{text}");
+    assert!(!text.contains(&id), "{text}");
+}

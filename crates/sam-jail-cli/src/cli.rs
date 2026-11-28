@@ -16,6 +16,70 @@ pub(crate) struct Cli {
     pub(crate) cmd: Cmd,
 }
 
+/// A badge `list --badge` selects: the `badge` of an app summary. A word
+/// that names no badge is refused (exit status 2), never taken as a filter
+/// that matches nothing.
+#[derive(Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
+pub(crate) enum BadgeFilter {
+    Ready,
+    NeedsReview,
+    CompatibilityMode,
+    CompatibilityRisk,
+    Stale,
+    Broken,
+    Unsafe,
+    Missing,
+    ChangedOutside,
+    ProtectionMissing,
+}
+
+impl BadgeFilter {
+    /// The filter that selects badge `b`. Every badge has one: a new badge
+    /// does not build until it is added here.
+    pub(crate) fn of(b: sam_core::model::Badge) -> Self {
+        use sam_core::model::Badge;
+        match b {
+            Badge::Ready => Self::Ready,
+            Badge::NeedsReview => Self::NeedsReview,
+            Badge::CompatibilityMode => Self::CompatibilityMode,
+            Badge::CompatibilityRisk => Self::CompatibilityRisk,
+            Badge::Stale => Self::Stale,
+            Badge::Broken => Self::Broken,
+            Badge::Unsafe => Self::Unsafe,
+            Badge::Missing => Self::Missing,
+            Badge::ChangedOutside => Self::ChangedOutside,
+            Badge::ProtectionMissing => Self::ProtectionMissing,
+        }
+    }
+}
+
+/// The order of `list`.
+#[derive(Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
+pub(crate) enum ListSort {
+    Name,
+    Recent,
+    Added,
+}
+
+/// The risk level `list --risk` names, in the words people see or the
+/// level's own name ([`sam_core::risk::RiskLevel::is_named`]); another word
+/// is refused (exit status 2), naming the words that work.
+pub(crate) fn risk_level(word: &str) -> Result<sam_core::risk::RiskLevel, String> {
+    use sam_core::risk::RiskLevel;
+    [
+        RiskLevel::Low,
+        RiskLevel::Medium,
+        RiskLevel::High,
+        RiskLevel::Dangerous,
+    ]
+    .into_iter()
+    .find(|l| l.is_named(word))
+    .ok_or_else(|| {
+        "use harmless, some-access, think-twice or dangerous (low, medium and high also work)"
+            .to_string()
+    })
+}
+
 #[derive(Clone, Copy, clap::ValueEnum)]
 pub(crate) enum MenuAction {
     /// List unsandboxed menu entries that start this app's AppImage.
@@ -124,18 +188,18 @@ pub(crate) enum Cmd {
     List {
         #[arg(long)]
         search: Option<String>,
-        /// Filter by badge (ready, needs-review, compatibility-mode,
-        /// compatibility-risk, stale, broken, unsafe, missing, protection-missing).
-        #[arg(long)]
-        badge: Option<String>,
+        /// Filter by badge (the `badge` of each app in JSON).
+        #[arg(long, value_enum)]
+        badge: Option<BadgeFilter>,
         /// Filter by risk: harmless, some-access, think-twice or dangerous (low, medium and high also work).
-        #[arg(long)]
-        risk: Option<String>,
+        #[arg(long, value_parser = risk_level)]
+        risk: Option<sam_core::risk::RiskLevel>,
         #[arg(long)]
         category: Option<String>,
-        /// Sort by: name, recent, added.
-        #[arg(long, default_value = "name")]
-        sort: String,
+        /// Sort by name, by the last start (recent) or by when the app was
+        /// added.
+        #[arg(long, value_enum, default_value_t = ListSort::Name)]
+        sort: ListSort,
     },
     /// Show details about an app.
     Info { app: String },
@@ -345,7 +409,9 @@ pub(crate) enum Cmd {
         app: String,
         #[arg(long, default_value_t = 30)]
         timeout: u64,
-        /// Apply low-risk fixes automatically.
+        /// Apply low-risk fixes automatically, when the setting
+        /// dependencies.automatic_low_risk_fixes is on; otherwise nothing
+        /// is applied.
         #[arg(long)]
         apply: bool,
     },
@@ -368,7 +434,8 @@ pub(crate) enum Cmd {
         #[arg(long)]
         list: bool,
     },
-    /// First-run onboarding status.
+    /// First-run onboarding status: "done" marks it done, "reset" not
+    /// done; another word changes nothing.
     Onboarding { action: Option<String> },
     /// Developer tools.
     #[command(hide = true)]
@@ -383,7 +450,8 @@ pub(crate) enum GroupCmd {
     /// Every sandboxed app with its permissions and permission tags.
     List,
     /// Set one permission to the same value for several apps. Prints the
-    /// settings from before as "previous", for `group restore`.
+    /// change as "undo", for `group restore`, and the settings from before
+    /// as "previous".
     Set {
         /// Permission key, e.g. network.mode or filesystem.documents.
         key: String,
@@ -415,7 +483,10 @@ pub(crate) enum PresetCmd {
     List,
     /// Print a preset (built-in or your own) as TOML.
     Show { name: String },
-    /// Apply a preset to an app (asks for confirmation when it conflicts).
+    /// Apply a preset to an app. A preset that needs a confirmation (it
+    /// removes something the app likely needs, or adds something rated
+    /// Think twice or Dangerous) is not applied until --yes, and the
+    /// command ends with exit code 3.
     Apply {
         name: String,
         app: String,
@@ -449,7 +520,7 @@ pub(crate) enum PresetCmd {
 
 #[derive(Subcommand)]
 pub(crate) enum ProfileCmd {
-    /// Print an app's permissions as JSON.
+    /// Print an app's whole profile (its permissions and more) as JSON.
     Get { app: String },
     /// Replace permissions from JSON (a PermissionSet) on stdin.
     Set {

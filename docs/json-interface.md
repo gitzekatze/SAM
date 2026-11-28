@@ -16,6 +16,9 @@ A command prints exactly one JSON object on the last line of stdout:
 {"ok": false, "error": "…", "code": "signing-key-changed", "function": 28}
 ```
 
+A wrong command line (exit status 2), `--help` and `--version` print no JSON
+object, also with `--json`: their text is for people.
+
 The exit status says how it went, the same with and without `--json`:
 
 | Status | Meaning |
@@ -42,6 +45,12 @@ a `code`, which stays the same in every language:
 | `unpack-needs-sandbox` | SAM unpacks only inside a sandbox, and none can be built here (no Bubblewrap, or SAM's `sam-jail` is not next to the program) |
 | `signature-unchecked` | `update`: the installed version was signed and checked, but the new file's signature cannot be checked (GnuPG missing); `--accept-key-change` installs exactly that file anyway |
 | `signing-time-unknown` | `update`: both versions are signed with the same key, but when one of them was signed cannot be read, so SAM cannot tell whether the update is an older version; `--accept-key-change` installs exactly that file anyway |
+| `older-version` | `update`: the download was signed before the installed version, so it is an older version; it is deleted and nothing changes |
+| `appimage-incomplete` | the AppImage file is shorter than its contents need (the download probably broke off); SAM makes no sandbox for it |
+| `protection-missing` | `run`: a protection the app's settings ask for cannot be set up this time; `run --start-anyway` starts it once without it |
+| `sandbox-check-failed` | a start stopped because the sandbox check before it (`security.check_before_launch`) found a setting that does not apply |
+| `app-being-changed` | a start refused because the app's sandbox is being changed right now (unpacked again, updated or removed); try again when that is done |
+| `review-out-of-date` | `review --seen`: the app changed since the fingerprint was read; nothing is confirmed |
 
 Every error also names the **SAM function** it happened in, as `function`:
 the number in [SAM's functions](functions.md), so a script or a bug report
@@ -128,24 +137,24 @@ dotted form shown there (`network.mode`, `audio.pipewire`, …).
 | `discover` | `{apps: [discovered AppImage]}` |
 | `scan [DIR…] [--add]` | `{found, added}` |
 | `list [filters]` | `[app summary]` |
-| `info APP` | the full app record: profile, detection, warnings, logs, … |
+| `info APP` | the full app record: profile, detection, warnings, logs, …; its `last_launch` has `missing_layers` (protection layers the last start lacked, for example `["Landlock"]`) and `moved_aside` (what the app left in places that would run something later, and where SAM moved it); also `repair_effects` (step id → what the step changes and costs) and `compat_changes` (the switches compatibility mode turns on, or turned on) |
 | `preview PATH [--permissions-stdin]` | recommendation for an AppImage without a sandbox |
 | `add PATH [--permissions-stdin] [--progress] […]` | `{app, entry, relocated, needs_fallback_consent, warnings}`; settings (or a preset) that give the app `/tmp` or a known socket folder in it (tmux, SSH, the X server …, see [security](security.md)) are refused with the code `tmp-grant-refused`, and an extra folder written relative (without a leading `/` or `~`) with the code `relative-grant-refused`, before anything is unpacked or added |
 | `remove APP [--keep-data] [--stop]` | `{removed, warnings}` |
 | `stop APP` | `{stopped}` (number of processes) |
-| `run APP [ARGS]` | the launch record; an app whose settings nobody has confirmed yet (added without `--accept`) is refused until `review APP`; a start stops with the code `own-tmp-folder-unsafe` when the app's folder of its own in `/tmp` is not a folder, is a link, belongs to another account or others can open it, or a grant of it leads elsewhere through a link on the way, or `/tmp` does not belong to root with the sticky bit. The app's own output goes to stderr, so stdout holds the envelope alone |
+| `run [--start-anyway] APP [ARGS]` | the launch record; an app whose settings nobody has confirmed yet (added without `--accept`) is refused until `review APP`; a start stops with the code `own-tmp-folder-unsafe` when the app's folder of its own in `/tmp` is not a folder, is a link, belongs to another account or others can open it, or a grant of it leads elsewhere through a link on the way, or `/tmp` does not belong to root with the sticky bit. The app's own output goes to stderr, so stdout holds the envelope alone |
 | `command APP` | the generated Bubblewrap command (preview) |
 | `set APP KEY VALUE [--yes]` | `{key, value, risk, warnings}`; a change that adds anything rated *Think twice* or *Dangerous* is refused with the code `change-needs-yes` unless `--yes` is given. A new grant of `/tmp` or of a known socket folder in it (tmux, SSH, the X server …, see [security](security.md)) is refused with the code `tmp-grant-refused`, also with `--yes`, and nothing changes; the refusal names the folder of the app's own (`/tmp/sam-<app id>`) and the command that grants it, which carries `--yes` for a writable folder (rated *Think twice*). A new extra folder written relative (without a leading `/` or `~`) is refused the same way with the code `relative-grant-refused` |
 | `get APP [KEY]` | the value, or the whole profile |
 | `profile change APP [--yes]` | reads `{"from": permissions, "to": permissions}` on stdin and applies only what differs between the two to what the app has now, so changes made elsewhere in the meantime stay; a setting changed elsewhere to another value is refused with the code `changed-meanwhile` and nothing changes; `--yes` and `tmp-grant-refused` and `relative-grant-refused` as for `set` |
 | `profile get/set/reset APP [--yes]` | profile; `set` reads it on stdin and, like `set`, needs `--yes` for a change that adds anything rated *Think twice* or *Dangerous* (code `change-needs-yes`); `tmp-grant-refused` and `relative-grant-refused` as for `set`. `reset` puts back SAM's recommendation, which after an update comes from the new version; a reset that adds anything rated *Think twice* or *Dangerous* is refused with the code `change-needs-yes` unless `--yes` is given, and nothing changes |
 | `evaluate APP` | risk and warnings for a profile on stdin |
-| `compat APP on --yes / off` | app summary (`on`/`off` in any case; another word is refused); `on` without `--yes` is refused with the code `compat-needs-yes` (the whole session bus is a way out) |
+| `compat APP on --yes / off` | app summary (`on`/`off` in any case, also `true`/`false`, `yes`/`no` and `1`/`0`; another word is refused); `on` without `--yes` is refused with the code `compat-needs-yes` (the whole session bus is a way out) |
 | `args APP --stdin` | the launch arguments (JSON array on stdin) |
-| `review APP` | app summary |
+| `review APP [--seen FINGERPRINT]` | app summary; with `--seen` (the `review_fingerprint` of `info`) only the state shown is confirmed, and an app changed since is refused with the code `review-out-of-date` |
 | `verify APP` or `verify PATH --permissions-stdin` | `{report, record}`: every check with expected and observed result |
 | `hints APP [--apply ID] [--yes]` | `{hints}`; a hint rated *Think twice* or *Dangerous*, or one that turns on compatibility mode, is refused with the code `hint-needs-yes` unless `--yes` is given. A hint's `action` has a `kind`: `set`, `add`, `compat`, `add-arg`, `none`, or `replace` (`{key, from, to}`: replaces `from` with `to` in a list; the hint `tmp-own-folder` replaces an older grant of `/tmp` with the folder of the app's own) |
-| `repair APP [--next/--undo/--apply ID]` | `{applied, findings, steps, applied_steps, can_undo}` |
+| `repair APP [--apply ID / --next / --undo / --undo-step ID] [--yes]` | `{applied, findings, steps, applied_steps, can_undo}`; `--undo-step` switches off one applied step and keeps the others; a step suggested by what the app printed is refused with the code `repair-needs-yes` unless `--yes` is given; any other step rated *Think twice* or *Dangerous*, or one that turns on compatibility mode (also with `--next`), is refused with the code `step-needs-yes` unless `--yes` is given; a first-run hint applied here (same id, also a step reached with `--next` whose id matches a hint offered for the app, such as `x11`) is refused like `hints --apply`, with the code `hint-needs-yes`; the hint `tmp-own-folder` applied here is never on trial, so a failed start does not undo it |
 | `selftest [APP…]` | `{results}` |
 | `menu list/hide/restore APP` | `{visible, hidden}` |
 | `reextract`, `redetect`, `refresh`, `relocate` | app summary plus what changed |
@@ -157,8 +166,6 @@ dotted form shown there (`network.mode`, `audio.pipewire`, …).
 | `report APP` | `{report}`: redacted text for a bug report |
 | `preset list/show/template/apply/save/delete/duplicate/import/export/put` | the user's preset objects; `put` reads one on stdin; `import` never replaces a preset of the same name: the object it returns carries the name it got (`NAME (imported)`); a preset that holds `/tmp` or a known socket folder in it (tmux, SSH, the X server …, see [security](security.md)) is neither saved nor imported (code `tmp-grant-refused`), nor one that holds an extra folder written relative (code `relative-grant-refused`) |
 | `preset apply NAME APP [--yes] [--expect FINGERPRINT]` | `{preset, check, applied, fingerprint}`; `fingerprint` names the preset's permissions as checked, and `--expect` applies only that preset: one changed since is refused and nothing is applied; `tmp-grant-refused` and `relative-grant-refused` as for `set`, also with `--yes` |
-| `info APP` | the app's record; its `last_launch` has `missing_layers` (protection layers the last start lacked, for example `["Landlock"]`) and `moved_aside` (what the app left in places that would run something later, and where SAM moved it); also `repair_effects` (step id → what the step changes and costs) and `compat_changes` (the switches compatibility mode turns on, or turned on) |
-| `repair APP [--apply ID / --next / --undo / --undo-step ID] [--yes]` | `--undo-step` switches off one applied step and keeps the others; a step suggested by what the app printed is refused with the code `repair-needs-yes` unless `--yes` is given; any other step rated *Think twice* or *Dangerous*, or one that turns on compatibility mode (also with `--next`), is refused with the code `step-needs-yes` unless `--yes` is given; a first-run hint applied here (same id, also a step reached with `--next` whose id matches a hint offered for the app, such as `x11`) is refused like `hints --apply`, with the code `hint-needs-yes`; the hint `tmp-own-folder` applied here is never on trial, so a failed start does not undo it |
 | `group list` | every sandboxed app: the app summary plus `permissions`, `tags: [{key, label, family, level, read_only}]`, `running`, `needs_review`, `may_not_start` |
 | `group set KEY VALUE APP… [--dry-run] [--yes]` | `{key, value, applied, apps: [{id, name, check, running, changed}], previous: {id: permissions}, undo: {id: {from, to}}}`; without `--yes` a change that adds anything rated *Think twice* or *Dangerous* to any of the apps is refused with the code `change-needs-yes` (`check.adds_dangerous` of a dry run lists it); a new grant of `/tmp` or of a known socket folder in it (tmux, SSH, the X server …, see [security](security.md)) is refused with the code `tmp-grant-refused` (an extra folder written relative with `relative-grant-refused`), also with `--yes` and in a dry run, and no app is changed |
 | `group restore [--yes]` | reads `undo` on stdin and takes back only that change → `{restored}`; a later change to the same setting refuses the whole undo (code `changed-meanwhile`); an undo that adds something rated *Think twice* or *Dangerous* back needs `--yes` (code `change-needs-yes`); an undo that gives an app `/tmp` back is refused (code `tmp-grant-refused`) |
@@ -170,7 +177,7 @@ dotted form shown there (`network.mode`, `audio.pipewire`, …).
 | `space [APP]` | `{apps: [{id, name, unpacked, home, overlay, logs, previous, total, can_free}], total}` (bytes) |
 | `free-space APP` | `{freed}` (bytes) |
 | `cleanup [--data] [--list]` | without `--data`: `[path]`, the unpacked copies no app uses, removed, or with `--list` only listed (nothing is removed). With `--data`: `{apps, total, removed}`, the private data that apps removed with `--keep-data` left behind, removed, or with `--list` only listed (`removed: false`) |
-| `onboarding [done]` | `{done}` |
+| `onboarding [done / reset]` | `{done}`; `done` marks the first-run introduction as done, `reset` as not done; another word changes nothing |
 | `uninstall [--keep-data] [--yes]` | `{done, apps, files, dirs, problems}` |
 
 `sam-jail <command> --help` and `man sam-jail-<command>` describe the
