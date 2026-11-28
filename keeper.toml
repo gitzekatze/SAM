@@ -160,6 +160,9 @@ gate = [
   "crates/sam-runner/src/contracts.rs",
   "tests/expected-not-here.toml",
   "scripts/skips.py",
+  # The desktop session's sandbox tests: it decides that they must find
+  # Wayland and sound, and which programs they test.
+  "tests/gui/desktop-sandbox.sh",
 ]
 # Safety lists in the code: removing an entry is a weakening.
 lists = [

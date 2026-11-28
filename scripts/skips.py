@@ -23,7 +23,10 @@ test as the skip log does. --every-job reads every job's record and fails
 when a test did not run in some job and passed in no job, unless the list
 `no-ci-machine` in tests/expected-not-here.toml names it with its reason.
 A job named in that file whose record is missing fails the check too: what
-cannot be read cannot be counted as proven.
+cannot be read cannot be counted as proven. CI creates each skip log empty
+before the tests, so with --job or --record a missing log means it was
+deleted: the job's check fails and its record is incomplete. Each record is
+read from DIR/record-NAME/NAME/, the folder its own artifact unpacks to.
 """
 import pathlib
 import re
@@ -62,7 +65,10 @@ def judge(lines, expected, log_found=True):
     seen = Counter(entries(lines))
     md, ok = ["### Tests that did not run on this machine", ""], True
     if not seen:
-        md.append("Every test ran." if log_found else "No skip log was written, so no test said it did not run.")
+        md.append("Every test ran." if log_found else
+                  "**No skip log was found.** CI creates it empty before the tests, so it was deleted, "
+                  "and nothing says which tests did not run here.")
+        ok = log_found
     else:
         md += ["| Test | Why | Agreed |", "|---|---|---|"]
     for (test, reason), n in sorted(seen.items()):
@@ -102,7 +108,11 @@ def record(out_dir, job, skip_log, test_logs):
     d = pathlib.Path(out_dir) / job
     d.mkdir(parents=True, exist_ok=True)
     skip_log = pathlib.Path(skip_log)
-    lines = [l for l in skip_log.read_text().splitlines() if l.strip()] if skip_log.exists() else []
+    if not skip_log.is_file():
+        # CI creates it empty before the tests: missing, it was deleted.
+        print(f"{job}: no skip log at {skip_log}; the record is incomplete")
+        return None
+    lines = [l for l in skip_log.read_text().splitlines() if l.strip()]
     (d / "skips.log").write_text("".join(l + "\n" for l in lines))
     missing = [x for x in test_logs if not pathlib.Path(x).is_file()]
     if missing:
@@ -149,7 +159,8 @@ def read_records(d, jobs):
     """{job: (skip lines, passed tests)} for each job with a whole record."""
     out = {}
     for job in jobs:
-        s, p = pathlib.Path(d) / job / "skips.log", pathlib.Path(d) / job / "passed.txt"
+        folder = pathlib.Path(d) / f"record-{job}" / job
+        s, p = folder / "skips.log", folder / "passed.txt"
         if s.is_file() and p.is_file():
             out[job] = ([l for l in s.read_text().splitlines() if l.strip()],
                         [l.strip() for l in p.read_text().splitlines() if l.strip()])
@@ -202,26 +213,33 @@ def self_test():
         tests = pathlib.Path(d) / "tests.log"
         tests.write_text("running 3 tests\ntest a ... ok\ntest m::b ... ok\ntest c ... FAILED\n"
                          "test d ... ignored\ntest result: FAILED.\n")
+        empty = pathlib.Path(d) / "empty.log"
+        empty.write_text("")
         # "a" said not here in job one: there it passed without checking.
-        one = record(pathlib.Path(d) / "rec", "one", log, [tests])
-        out = record(pathlib.Path(d) / "rec", "two", pathlib.Path(d) / "none.log", [tests])
+        one = record(pathlib.Path(d) / "rec" / "record-one", "one", log, [tests])
+        out = record(pathlib.Path(d) / "rec" / "record-two", "two", empty, [tests])
         recs = read_records(pathlib.Path(d) / "rec", ["one", "two", "three"])
         if one != ["m::b"] or out != ["a", "m::b"] or set(recs) != {"one", "two"} \
                 or recs["one"][0] != ["a: not here: no pasta"]:
             bad += 1
             print(f"WRONG the record: passed {out}, records {recs}")
-        if record(pathlib.Path(d) / "rec", "three", log, [pathlib.Path(d) / "no-output.log"]) is not None \
-                or "three" in read_records(pathlib.Path(d) / "rec", ["three"]):
+        if record(pathlib.Path(d) / "rec" / "record-three", "three", log, [pathlib.Path(d) / "no-output.log"]) \
+                is not None or "three" in read_records(pathlib.Path(d) / "rec", ["three"]):
             bad += 1
             print("WRONG a record without the tests' output counts as whole")
-        shutil.rmtree(pathlib.Path(d) / "rec" / "two")
+        # A skip log deleted by the tests: the record is incomplete.
+        if record(pathlib.Path(d) / "rec" / "record-four", "four", pathlib.Path(d) / "deleted.log", [tests]) \
+                is not None or "four" in read_records(pathlib.Path(d) / "rec", ["four"]):
+            bad += 1
+            print("WRONG a record without its skip log counts as whole")
+        shutil.rmtree(pathlib.Path(d) / "rec" / "record-two")
         if every_job(read_records(pathlib.Path(d) / "rec", ["one", "two"]), ["one", "two"], {})[1]:
             bad += 1
             print("WRONG a missing record passes")
-    md, _ = judge([], exp, log_found=False)
-    if not any("No skip log" in line for line in md):
+    md, ok = judge([], exp, log_found=False)
+    if ok or not any("No skip log" in line for line in md):
         bad += 1
-        print("WRONG a missing skip log reads as if every test ran")
+        print("WRONG a missing skip log passes a job's check, or reads as if every test ran")
     jobs = tomllib.loads(EXPECTED.read_text())
     if not all(isinstance(v, dict) and all(
             isinstance(e, dict) and set(e) == ({"why"} if k == NOWHERE else {"reason", "why"})

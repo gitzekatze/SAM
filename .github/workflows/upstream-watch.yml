@@ -35,4 +35,4 @@ jobs:
       - name: Newest versions and their release notes
         env:
           GH_TOKEN: ${{ github.token }}
-        run: python3 scripts/upstream-watch.py
+        run: python3 -I scripts/upstream-watch.py

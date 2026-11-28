@@ -67,10 +67,14 @@ All of them run in CI and block a merge when they fail:
   at its old path; a file `keeper.toml` names that is missing needs the
   owner; and so does a changed test target in any `Cargo.toml` (such as
   `required-features` or `autotests = false`, which make Cargo leave a test
-  out silently), a crate taken out of the workspace, or any change to
-  Cargo's config files.
+  out silently), a crate taken out of the workspace, any change to
+  Cargo's config files, or any file in the build folder `target/` (CI runs
+  SAM's programs from there).
+  A second declaration of a safety list fails the check outright; the
+  label cannot pass it.
 - **The test machinery:** the CI workflow, the script that runs the tests
-  there (`scripts/flaky-check.py`), the rule for when a sandbox test may
+  there (`scripts/flaky-check.py`), the desktop session's sandbox tests
+  (`tests/gui/desktop-sandbox.sh`), the rule for when a sandbox test may
   skip (`crates/sam-runner/src/contracts.rs`), the list of tests that may
   say "not here" on a CI machine, with the agreed reason
   (`tests/expected-not-here.toml`), and its checks (each job's, and
@@ -83,17 +87,26 @@ All of them run in CI and block a merge when they fail:
   secrets; no text from issues or pull requests, no input, step output or
   computed matrix value goes straight into a shell command; every action is
   pinned to a full commit and no checkout keeps its token; workflows are
-  read-only by default and only listed jobs may write; every download is
-  checked against a fixed checksum, and no action that downloads its
-  program unchecked is used; every shell and Python file is linted;
+  read-only by default and only listed jobs may write; every file a `run:`
+  step downloads is checked against a fixed checksum (actionlint, the
+  AppImage runtime, the diagram script, cargo-deny), and cargo-deny's own
+  action, which fetches the program unchecked, is not used; every shell
+  and Python file is linted;
   every document the code reads counts as code in CI's change filter; and
   every `cargo test` a workflow, script or the Makefile runs fails instead
   of skipping where it cannot build a sandbox (`SAM_REQUIRE_SANDBOX=1`).
   Every step runs in bash with pipefail, so a check piped into `tee` still
   fails; the approval check runs the base branch's checker from outside the
-  checkout in Python's isolated mode; skip logs never come from the cache;
-  the draft release takes artifacts only by name; and a look-up of an
-  earlier run names its event, so a fork's run never counts.
+  checkout in Python's isolated mode, and every other Python script a
+  workflow runs uses that mode too, so no module a pull request adds runs
+  in the test runner or a check; SAM's own programs come after the
+  system's in `PATH`; skip logs never come from the cache; the draft
+  release takes artifacts only by name, and each job of a matrix names
+  its artifacts after its runner; and a look-up of an earlier run names
+  its event, so a fork's run never counts.
+  Not checked against a fixed checksum, only pinned by version: the SBOM
+  action's syft, which the action downloads when it runs, and the linters
+  ruff and zizmor, which `pipx` fetches.
 
 A weakening, a protected test with a line removed or changed (adding to it
 is fine), or a new dependency passes only when the owner sets the label
@@ -106,9 +119,11 @@ Every pull request shows this as its own check, **"Needs your approval"**:
 green when nothing needs the owner, waiting with a plain list of what to
 look at when something does. To approve: open the pull request, click
 **Labels** in the right sidebar, choose **owner-approved**; the check runs
-again by itself. The label counts for what you saw: it counts only right
-after it is set, and a later push or reopening the pull request takes it
-off. Claude never sets this label,
+again by itself. The label counts for what you saw: only the event that
+sets it approves (owner, 2026-11-28). A later push, a reopening, another
+label set or any label taken off never approves, even with the label
+still on, so after a change you set it again (a push also takes it off
+where GitHub lets the workflow do so). Claude never sets this label,
 although a local session could: the label is the owner's decision.
 
 One way around the check is still open: a pull request that rewrites the
@@ -118,12 +133,11 @@ so. Closing this needs the workflow to run from the base branch
 (`pull_request_target`), which the owner switches on together with the
 required-check setting.
 
-A second one is a race: right after a push, the label is still on the pull
-request until the small job takes it off (seconds), and setting or removing
-*another* label in that moment makes a run that still sees
-`owner-approved`. Its workflow-wide `cancel-in-progress` can even cancel the
-job that takes the label off. Closing it is also the owner's decision (the
-label would count only when it is itself the label just set).
+Closed since 2026-11-28 (owner): a race right after a push, when
+setting or removing *another* label made a run that still saw
+`owner-approved`, and a fork's pull request, whose workflow token cannot
+take the label off, keeping it across pushes. Only the event that sets
+the label approves now.
 
 ## Where the rules live
 

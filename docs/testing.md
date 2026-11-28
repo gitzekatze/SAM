@@ -10,9 +10,9 @@ checks a person still does by hand.
 | Logic tests | every rule with known inputs and the exact expected result | `make test` | every code change on GitHub, twice, on Ubuntu 24.04 and 26.04 (x86-64 and ARM) |
 | Real sandbox tests | start real Bubblewrap sandboxes and check from inside what an app can see, reach and change (`matrix`, `sandbox`, `verify`) | `make test` | every code change, on Ubuntu 24.04 and 26.04 (x86-64 and ARM) and Fedora |
 | Attack tests | breakout attempts, hostile AppImages and fuzzing (`breakout`, `evil`, `adversarial`, `fuzz`, `fuzz_targets`, `terminal_fuzz`) | `make test` | every code change, on Ubuntu 24.04 and 26.04 (x86-64 and ARM) and Fedora |
-| Update tests | real updates from a local HTTPS server (`update_server`) | `make test` | every change |
-| Window tests | open every page, and click through the window like a person (`tests/gui/`) | `tests/gui/smoke.sh OUTDIR`, `tests/gui/flow-atspi.sh OUTDIR` | every change |
-| Desktop sandbox tests | the sandbox tests (permission matrix, sandbox check, breakout, hostile AppImages) inside a hidden KWin with PipeWire, where they must find Wayland and sound (`tests/gui/desktop-sandbox.sh`) | `SAM_SESSION=kwin SAM_TEST_AUDIO=1 tests/gui/desktop-sandbox.sh OUTDIR` | every change |
+| Update tests | real updates from a local HTTPS server (`update_server`) | `make test` | every code change |
+| Window tests | open every page, and click through the window like a person (`tests/gui/`) | `tests/gui/smoke.sh OUTDIR`, `tests/gui/flow-atspi.sh OUTDIR` | every code change |
+| Desktop sandbox tests | the sandbox tests (permission matrix, sandbox check, breakout, hostile AppImages) inside a hidden KWin with PipeWire, where they must find Wayland and sound (`tests/gui/desktop-sandbox.sh`) | `SAM_SESSION=kwin SAM_TEST_AUDIO=1 tests/gui/desktop-sandbox.sh OUTDIR` | every code change |
 | Upgrade test | data from the previous version still works (`tests/upgrade/run.sh`) | `tests/upgrade/run.sh vX.Y.Z WORKDIR` | before every release |
 | Real AppImages | 120 real AppImages through SAM's whole flow (`tests/real-apps/`) | see below | before every release |
 | Mutation testing | deliberate mistakes in the code that the tests must notice | `make mutants-diff`; `scripts/mutants.sh FILE…` for whole parts (never plain `cargo mutants`: its settings miss the sandbox tests); each test program in its own memory compartment where systemd allows it (`tests/mutants/memory-compartments.sh` checks that) | per change for security code; whole parts before every release |
@@ -53,7 +53,10 @@ tests that did not run there and of those that passed, and CI's final job,
 `every-test-ran`, fails when a test did not run in one job and passed in
 none, or when a job's record is missing. A test no CI machine can run is
 named with its reason in the same file's list `[no-ci-machine]` (the owner
-decides); it is empty today. The check goes by test name: a test that runs
+decides); it is empty today. Each job creates its skip log empty before
+its tests, so a log missing afterwards fails the job and leaves its record
+incomplete. The records come from jobs that run the pull request's own
+code, so they are only as honest as that code. The check goes by test name: a test that runs
 in one job but leaves out a part elsewhere (the permission matrix's check
 of Wayland security contexts, which the desktop job's KWin 5.27 cannot
 offer) counts as run.

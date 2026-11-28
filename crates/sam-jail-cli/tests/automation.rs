@@ -1225,12 +1225,15 @@ const COMMIT: &str = "c0ffee00c0ffee00c0ffee00c0ffee00c0ffee00";
 
 /// git in the maintainer's checkout: the tag's signature as `git
 /// verify-tag --raw` reports it ($FAKE/tag-status, empty when the tag is not
-/// signed), the tag's commit here ($FAKE/local-commit) and on GitHub
-/// ($FAKE/remote-commit).
+/// signed), the signed tag object ($FAKE/tag-object), Cargo.toml at the
+/// tag's commit ($FAKE/cargo-toml), the tag's commit here
+/// ($FAKE/local-commit) and on GitHub ($FAKE/remote-commit).
 const GIT: &str = r#"#!/bin/sh
 [ "$1" = -C ] && shift 2
 case "$1" in
 verify-tag) cat "$FAKE/tag-status" >&2; [ -s "$FAKE/tag-status" ] ;;
+cat-file) cat "$FAKE/tag-object" ;;
+show) cat "$FAKE/cargo-toml" ;;
 rev-parse) cat "$FAKE/local-commit" ;;
 ls-remote) printf '0000000000000000000000000000000000000001\trefs/tags/v1.2.3\n%s\trefs/tags/v1.2.3^{}\n' "$(cat "$FAKE/remote-commit")" ;;
 *) echo "git stand-in: unexpected: $*" >&2; exit 2 ;;
@@ -1299,6 +1302,16 @@ impl Draft {
         fs::write(
             t.join("tag-status"),
             format!("[GNUPG:] GOODSIG B1764CFD72A238E6 SAM release key\n[GNUPG:] VALIDSIG {SIGN_KEY} 2026-11-28 1764288000 0 4 0 22 10 00 {SIGN_KEY}\n"),
+        )
+        .unwrap();
+        fs::write(
+            t.join("tag-object"),
+            format!("object {COMMIT}\ntype commit\ntag {TAG}\ntagger T <t@example.invalid> 1764288000 +0000\n\nSAM 1.2.3\n"),
+        )
+        .unwrap();
+        fs::write(
+            t.join("cargo-toml"),
+            "[workspace.package]\nversion = \"1.2.3\"\n",
         )
         .unwrap();
         fs::write(t.join("local-commit"), format!("{COMMIT}\n")).unwrap();
@@ -1412,7 +1425,29 @@ type TagCase<'a> = (&'a str, &'a dyn Fn(&Draft), &'a str);
 #[test]
 fn a_moved_or_unsigned_tag_stops_the_signing() {
     let other = "deadbeefdeadbeefdeadbeefdeadbeefdeadbeef";
-    let cases: [TagCase; 5] = [
+    let cases: [TagCase; 7] = [
+        (
+            "another release's signed tag under this name",
+            &|d: &Draft| {
+                fs::write(
+                    d.path("tag-object"),
+                    format!("object {COMMIT}\ntype commit\ntag v1.2.2\n\nSAM 1.2.2\n"),
+                )
+                .unwrap()
+            },
+            "is the tag v1.2.2",
+        ),
+        (
+            "the tag's commit has another version",
+            &|d: &Draft| {
+                fs::write(
+                    d.path("cargo-toml"),
+                    "[workspace.package]\nversion = \"1.2.2\"\n",
+                )
+                .unwrap()
+            },
+            "has the version 1.2.2",
+        ),
         (
             "the tag moved on GitHub",
             &|d: &Draft| fs::write(d.path("remote-commit"), other).unwrap(),
@@ -1711,9 +1746,10 @@ impl Approval {
         Approval { tmp }
     }
 
-    /// The approval workflow's check for one event: (passed, the checkers
-    /// that ran with their arguments).
-    fn check(&self, action: &str, labels: &str) -> (bool, String) {
+    /// The approval workflow's check for one event, with the label that
+    /// event set or took off (empty for other events): (passed, the
+    /// checkers that ran with their arguments).
+    fn check(&self, action: &str, label: &str) -> (bool, String) {
         let t = self.tmp.path();
         let calls = t.join("calls");
         let _ = fs::remove_file(&calls);
@@ -1724,7 +1760,7 @@ impl Approval {
             .env("RUNNER_TEMP", &runner_temp)
             .env("BASE", "main")
             .env("ACTION", action)
-            .env("LABELS", labels)
+            .env("LABEL", label)
             .env("CALLS", &calls)
             .env("GITHUB_STEP_SUMMARY", t.join("summary.md"))
             .env("GIT_CONFIG_GLOBAL", t.join("gitconfig"))
@@ -1737,31 +1773,34 @@ impl Approval {
     }
 }
 
-/// The owner's label counts only on the event of setting or removing a
-/// label, i.e. for the version the owner looked at: after a push, a
-/// reopening or on opening, a label still on the pull request is ignored,
-/// and a separate job takes it off (audit P3).
+/// The owner's label counts only on the event that sets it (owner,
+/// 2026-11-28), i.e. for the version the owner looked at: a push, a
+/// reopening, opening, another label set or any label taken off never
+/// approves, even with owner-approved still on the pull request (a fork's
+/// pull request keeps it after a push), and a separate job takes it off
+/// after a push (audit P3).
 #[test]
 fn the_owners_label_counts_only_right_after_it_is_set() {
     let a = Approval::new();
-    for (action, labels, counts) in [
-        ("synchronize", "owner-approved", false),
-        ("reopened", "owner-approved", false),
-        ("opened", "owner-approved", false),
-        ("labeled", "bug,owner-approved", true),
-        ("unlabeled", "owner-approved", true),
+    for (action, label, counts) in [
+        ("synchronize", "", false),
+        ("reopened", "", false),
+        ("opened", "", false),
+        ("labeled", "owner-approved", true),
         ("labeled", "bug", false),
+        ("unlabeled", "owner-approved", false),
+        ("unlabeled", "bug", false),
         ("labeled", "owner-approved-later", false),
     ] {
-        let (passed, calls) = a.check(action, labels);
+        let (passed, calls) = a.check(action, label);
         assert_eq!(
             passed, counts,
-            "{action} with labels {labels:?}: checker calls:\n{calls}"
+            "{action} of the label {label:?}: checker calls:\n{calls}"
         );
         assert_eq!(
             calls.contains("--approved"),
             counts,
-            "{action} with labels {labels:?}: {calls}"
+            "{action} of the label {label:?}: {calls}"
         );
     }
     // The job that takes the label off on a push or a reopening.
@@ -1873,7 +1912,7 @@ fn a_module_planted_by_the_pull_request_never_runs_in_the_approval_check() {
         .env("RUNNER_TEMP", &runner_temp)
         .env("BASE", "main")
         .env("ACTION", "synchronize")
-        .env("LABELS", "")
+        .env("LABEL", "")
         .env("GITHUB_STEP_SUMMARY", t.join("summary.md"))
         .env("GIT_CONFIG_GLOBAL", t.join("gitconfig"))
         .env("GIT_CONFIG_NOSYSTEM", "1");
@@ -1891,6 +1930,8 @@ fn a_module_planted_by_the_pull_request_never_runs_in_the_approval_check() {
 /// The change filter in CI's `changes` step, run on a made-up list of
 /// changed files: (code, what the step printed). `files` is what `git diff`
 /// answers, or None when git fails; `present` are files in the checkout.
+/// A line "old => new" in `files` is a moved file: git names both paths
+/// with --no-renames, and only the new one without it.
 fn changes_step(files: Option<&str>, present: &[(&str, &str)]) -> (String, String) {
     let tmp = tempfile::tempdir().unwrap();
     let t = tmp.path();
@@ -1902,10 +1943,25 @@ fn changes_step(files: Option<&str>, present: &[(&str, &str)]) -> (String, Strin
     }
     let git = match files {
         Some(list) => {
-            fs::write(t.join("diff"), list).unwrap();
+            let (mut all, mut moved) = (String::new(), String::new());
+            for l in list.lines() {
+                match l.split_once(" => ") {
+                    Some((old, new)) => {
+                        all.push_str(&format!("{old}\n{new}\n"));
+                        moved.push_str(&format!("{new}\n"));
+                    }
+                    None => {
+                        all.push_str(&format!("{l}\n"));
+                        moved.push_str(&format!("{l}\n"));
+                    }
+                }
+            }
+            fs::write(t.join("diff"), all).unwrap();
+            fs::write(t.join("diff-renames"), moved).unwrap();
             format!(
-                "#!/bin/sh\ncase \"$1\" in\n  cat-file) exit 0 ;;\n  diff) cat '{}' ;;\n  *) exit 3 ;;\nesac\n",
-                t.join("diff").display()
+                "#!/bin/sh\ncase \"$1\" in\n  cat-file) exit 0 ;;\n  diff) case \" $* \" in *\" --no-renames \"*) cat '{}' ;; *) cat '{}' ;; esac ;;\n  *) exit 3 ;;\nesac\n",
+                t.join("diff").display(),
+                t.join("diff-renames").display()
             )
         }
         None => "#!/bin/sh\ncase \"$1\" in\n  cat-file) exit 0 ;;\n  *) echo 'fatal: bad object' >&2; exit 128 ;;\nesac\n".to_string(),
@@ -1936,11 +1992,12 @@ fn changes_step(files: Option<&str>, present: &[(&str, &str)]) -> (String, Strin
     (code, text(&out.stdout))
 }
 
-/// A change counts as documents only when every file is a plain document:
-/// code, a document SAM ships or a check reads, a document with a diagram
-/// the diagram test reads, and a comparison that fails all run every job.
-/// The list is kept in a variable, never piped into `grep -q`, which under
-/// pipefail could end the comparison early and skip the code jobs.
+/// A change counts as documents only when every path it touches, the old
+/// path of a moved file included, is a plain document: code, a document
+/// SAM ships or a check reads, a document with a diagram the diagram test
+/// reads, code moved into docs/, and a comparison that fails all run every
+/// job. The list is kept in a variable, never piped into `grep -q`, which
+/// under pipefail could end the comparison early and skip the code jobs.
 #[test]
 fn only_a_change_to_plain_documents_skips_the_code_jobs() {
     let diagram = "# Parts\n\n```mermaid\nflowchart LR\n  a[x] --> b\n```\n";
@@ -1979,6 +2036,12 @@ fn only_a_change_to_plain_documents_skips_the_code_jobs() {
             vec![("docs/threat-model.md", diagram)],
             "true",
         ),
+        (
+            "a test moved into docs/",
+            Some("crates/sam-runner/tests/tamper.rs => docs/tamper.md\n"),
+            vec![("docs/tamper.md", "#[test]\n")],
+            "true",
+        ),
         ("git cannot compare", None, vec![], "true"),
         ("nothing to compare", Some(""), vec![], "true"),
         ("many code files", Some(many.as_str()), vec![], "true"),
@@ -1993,7 +2056,9 @@ fn only_a_change_to_plain_documents_skips_the_code_jobs() {
 /// pipefail, which the workflow declares, carries the checker's status
 /// through that pipe. Before, the job stayed green while its summary said
 /// a test did not run. The record for every-test-ran is written first,
-/// and a test that said "not here" never counts as passed there.
+/// and a test that said "not here" never counts as passed there. The job's
+/// name comes from the workflow (the runner's label), never from the
+/// computer the step runs on.
 #[test]
 fn the_skip_gate_fails_its_job_for_a_test_that_did_not_run() {
     let tmp = tempfile::tempdir().unwrap();
@@ -2014,7 +2079,7 @@ fn the_skip_gate_fails_its_job_for_a_test_that_did_not_run() {
     let mut cmd = step_command(t, "ci.yml", "Tests that did not run here");
     cmd.current_dir(root())
         .env("RUNNER_TEMP", &runner_temp)
-        .env("RUNNER_ARCH", "X64")
+        .env("JOB", "test-ubuntu-24.04")
         .env("GITHUB_OUTPUT", &output)
         .env("GITHUB_STEP_SUMMARY", &summary);
     let out = run(cmd, 60);
@@ -2026,19 +2091,14 @@ fn the_skip_gate_fails_its_job_for_a_test_that_did_not_run() {
             .contains("`a_test_nobody_agreed_to`"),
         "{said}"
     );
-    let key = fs::read_to_string(&output)
-        .unwrap()
-        .lines()
-        .find_map(|l| l.strip_prefix("key=").map(str::to_string))
-        .expect("the step names its job");
     let passed = fs::read_to_string(
         runner_temp
             .join("test-record")
-            .join(&key)
+            .join("test-ubuntu-24.04")
             .join("passed.txt"),
     )
     .unwrap();
-    assert_eq!(passed, "another_test\n", "{key}");
+    assert_eq!(passed, "another_test\n", "{said}");
 }
 
 /// The release workflow builds only from a tag that names the version in

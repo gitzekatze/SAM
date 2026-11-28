@@ -54,7 +54,7 @@ jobs:
         env:
           BASE: ${{ github.base_ref }}
           ACTION: ${{ github.event.action }}
-          LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
+          LABEL: ${{ github.event.label.name }}
         run: |
           git fetch -q origin "$BASE"
           # The checker and its settings as the base branch has them, never
@@ -69,14 +69,16 @@ jobs:
           mkdir -p "$RUNNER_TEMP/gate/scripts"
           git show "origin/$BASE:scripts/contract-verifier.py" > "$RUNNER_TEMP/gate/scripts/contract-verifier.py"
           git show "origin/$BASE:keeper.toml" > "$RUNNER_TEMP/gate/keeper.toml"
-          # The label counts only when a label was just set or taken off,
-          # i.e. by someone looking at this very version; never on a push
-          # or a reopening (see forget-approval above).
+          # The label counts only on the event that sets it (owner,
+          # 2026-11-28): the owner looked at this very version. A push, a
+          # reopening, another label set or any label taken off never
+          # approves, even with owner-approved still on the pull request
+          # (a fork's pull request keeps it after a push, as its token
+          # cannot take it off). After a change it must be set again.
           approved=
-          case "$ACTION" in
-            labeled|unlabeled)
-              case ",$LABELS," in *,owner-approved,*) approved=--approved ;; esac ;;
-          esac
+          if [ "$ACTION" = labeled ] && [ "$LABEL" = owner-approved ]; then
+            approved=--approved
+          fi
           set +e
           python3 -I "$RUNNER_TEMP/gate/scripts/contract-verifier.py" "origin/$BASE" --head HEAD $approved --keeper "$RUNNER_TEMP/gate/keeper.toml" > "$RUNNER_TEMP/gate/verdict.md"
           rc=$?

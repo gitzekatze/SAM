@@ -35,6 +35,9 @@ Weakening means:
   missing files    a file keeper.toml names (protected tests, the gate, the
                    safety lists, the watched documents) that is not in the
                    change: a renamed or deleted file would leave the check
+  build output     any file under target/ in the repository: CI runs SAM's
+                   programs from there, and a committed one would run as
+                   them
   dependencies     a crate new in Cargo.lock, an older version of one, or
                    the same version from another source or with another
                    checksum
@@ -437,6 +440,10 @@ def compare(rules, base, head, cwd=None):
     for f in rules.watched():
         if not exists(head, f, cwd):
             found.append(f"keeper.toml names {f}, which this change does not have (moved or deleted)")
+    built = subprocess.run(["git", "ls-tree", "-r", "-z", "--name-only", head, "--", "target"],
+                           capture_output=True, text=True, check=True, cwd=cwd).stdout
+    for f in sorted(x for x in built.split("\0") if x):
+        found.append(f"{f}: a file in the build folder target/, where CI runs SAM's programs from")
     return found
 
 
@@ -593,6 +600,11 @@ def repository_cases():
     def readme(d, git):
         (d / "README.md").write_text("SAM, the sandboxed AppImage manager\n")
 
+    def build_output(d, git):
+        (d / "target/debug").mkdir(parents=True)
+        (d / "target/debug/python3").write_text("#!/bin/sh\nexit 0\n")
+        git("add", "-f", "target/debug/python3")
+
     def settings_moved(d, git):
         (d / ".cargo-off").mkdir()
         git("mv", ".cargo/config.toml", ".cargo-off/config.toml")
@@ -602,6 +614,7 @@ def repository_cases():
         ("a protected test renamed with a line removed", run(moved_and_weakened), "NEEDS-OWNER"),
         ("a gate file renamed unchanged", run(gate_moved), "NEEDS-OWNER"),
         ("Cargo's settings moved out of their folder", run(settings_moved), "NEEDS-OWNER"),
+        ("a file committed to the build folder", run(build_output), "NEEDS-OWNER"),
         ("keeper.toml naming a missing file", run(readme, Rules(missing)), "NEEDS-OWNER"),
         ("a change to nothing watched", run(readme), "PASS"),
     ]

@@ -33,7 +33,7 @@ jobs:
           persist-credentials: false
       - id: read
         run: |
-          python3 -c 'import json, tomllib; d = tomllib.load(open("keeper.toml", "rb"))["canary"]["distributions"]; print("matrix=" + json.dumps({"include": [{"name": x["name"], "image": x["image"]} for x in d]}))' >> "$GITHUB_OUTPUT"
+          python3 -I -c 'import json, tomllib; d = tomllib.load(open("keeper.toml", "rb"))["canary"]["distributions"]; print("matrix=" + json.dumps({"include": [{"name": x["name"], "image": x["image"]} for x in d]}))' >> "$GITHUB_OUTPUT"
 
   check:
     needs: distributions
@@ -115,4 +115,4 @@ jobs:
           for d in results/canary-* previous/canary-*; do
             [ -d "$d" ] && mv "$d" "$(dirname "$d")/out-${d##*/canary-}"
           done
-          python3 scripts/canary-report.py results --previous previous
+          python3 -I scripts/canary-report.py results --previous previous

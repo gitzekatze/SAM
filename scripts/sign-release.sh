@@ -9,9 +9,11 @@
 # before the release key touches any (a draft can be edited, and the release
 # key must never sign anything else; audit P1):
 #   - the tag must carry the release key's signature (scripts/release.sh
-#     signs it) and point to the same commit here and on GitHub: whoever
-#     could move the tag on GitHub would choose the workflow that builds
-#     and vouches for the draft's files;
+#     signs it), name itself (not another release's signed tag under this
+#     name), point to a commit whose Cargo.toml has its version, and point
+#     to the same commit here and on GitHub: whoever could move the tag on
+#     GitHub would choose the workflow that builds and vouches for the
+#     draft's files;
 #   - each AppImage, and every file this script does not write itself (the
 #     SBOM, for example), must be the file the release build of this very
 #     tag made (GitHub's build provenance, bound to refs/tags/vX.Y.Z and to
@@ -50,6 +52,13 @@ status=$(git -C "$root" verify-tag --raw "$tag" 2>&1) || die "the tag $tag carri
 printf '%s\n' "$status" | grep -q "^\[GNUPG:\] VALIDSIG .*$SIGN_KEY" \
     || die "the tag $tag is not signed with the release key $SIGN_KEY; nothing signed"
 commit=$(git -C "$root" rev-parse --verify "$tag^{commit}") || die "no commit for the tag $tag; nothing signed"
+# The signed tag object names this very tag, and its commit has this
+# version: another release's signed tag placed under this name would pass
+# the signature check, with an older commit and workflow.
+named=$(git -C "$root" cat-file tag "$tag" | sed -n 's/^tag //p' | head -n 1)
+[ "$named" = "$tag" ] || die "the signed tag object of $tag is the tag ${named:-of nothing}; nothing signed"
+version=$(git -C "$root" show "$commit:Cargo.toml" | sed -n 's/^version = "\(.*\)"/\1/p' | head -n 1)
+[ "$version" = "${tag#v}" ] || die "Cargo.toml at the tag's commit has the version ${version:-none}, not ${tag#v}; nothing signed"
 remote=$(git -C "$root" ls-remote --tags origin | awk -v r="refs/tags/$tag^{}" '$2 == r { print $1 }')
 [ "$remote" = "$commit" ] \
     || die "the tag $tag points to ${remote:-nothing} on GitHub but to $commit here; nothing signed"

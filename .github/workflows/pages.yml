@@ -41,7 +41,7 @@ jobs:
           # The site shows the download steps and the release key: the
           # script it serves must be exactly the one checked (audit P8).
           echo "a43bc1afd446f9c4cc66ac5dd45d02e8d65e26fc5344ec0ef787f88d6ddb6f9e  target/site/assets/mermaid.min.js" | sha256sum -c -
-          python3 scripts/site.py target/site
+          python3 -I scripts/site.py target/site
       - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5
         with:

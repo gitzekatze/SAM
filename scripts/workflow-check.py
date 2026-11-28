@@ -24,7 +24,9 @@ Workflow safety:
    base branch (`git show "origin/...`), every copy goes below
    $RUNNER_TEMP and every `python3` is `python3 -I "$RUNNER_TEMP/...`.
    Python looks for imported modules in the script's own folder first, so
-   a module the pull request placed there would run inside the check.
+   a module the pull request placed there would run inside the check. Every
+   other script a workflow runs with python3 runs with `-I` too, so no
+   module the pull request adds runs inside the test runner or a gate.
 10. Every workflow runs its steps with `shell: bash` (`defaults: run:
    shell: bash`, and no other shell anywhere): GitHub then runs bash with
    `-eo pipefail`, so a checker piped into `tee` still fails its step.
@@ -35,6 +37,8 @@ Workflow safety:
    the cache, and lines from an older run would be judged again.
 12. Every `download-artifact` names what it takes (`name:` or `pattern:`):
    a job of the run that went wrong could otherwise add a file of its own.
+   An `upload-artifact` in a matrix job has a name with a matrix value in
+   it: a second job of the matrix would fail on the same name.
 13. Every `gh run list` names the event it looks for (`--event`): a fork's
    pull request from a branch named `main` would otherwise count as a run
    on main.
@@ -246,6 +250,14 @@ def workflow_problems(name, text):
         if re.search(r"\b(curl|wget)\b", body) and not re.search(r"sha256sum -c|SHA256\b|_SHA256=", body):
             errs.append(f"{name}:{first}: a download without a fixed checksum in the same step")
     errs += gate_problems(name, lines) + shell_problems(name, lines) + skip_log_problems(name, lines)
+    for job, (_, jl) in the_jobs.items():
+        if not any(re.match(r"\s*matrix:", l) for l in jl):
+            continue
+        for st in steps(jl):
+            if any(re.match(r"\s*(- )?uses:\s*actions/upload-artifact@", l) for l in st):
+                names = [l for l in st if re.match(r"\s*name:\s*\S", l) and "uses:" not in l]
+                if not any("matrix." in l for l in names[-1:]):
+                    errs.append(f"{name}: job {job} uploads an artifact whose name has no matrix value")
     for st in steps(lines):
         if any(re.match(r"\s*(- )?uses:\s*actions/download-artifact@", l) for l in st) and not any(
                 re.match(r"\s*(name|pattern):\s*\S", l) for l in st[1:]):
@@ -272,6 +284,10 @@ def gate_problems(name, lines):
                 errs.append(f"{name}:{first + k}: a base branch file copied into the checkout; copy it below $RUNNER_TEMP")
             if re.search(r"\bpython3?\b", s) and not re.search(r'\bpython3 -I "\$RUNNER_TEMP/', s):
                 errs.append(f"{name}:{first + k}: the base branch's checker must run as python3 -I \"$RUNNER_TEMP/...\"")
+    for first, body in run_blocks(lines):
+        for k, l in enumerate(body.splitlines()):
+            if not l.strip().startswith("#") and re.search(r'\bpython3 +(?!-I\b)(-c\b|"?scripts/)', l):
+                errs.append(f"{name}:{first + k}: python3 without -I would run a module the pull request adds")
     return errs
 
 
@@ -541,7 +557,8 @@ def named_distributions(doc, arch):
 def coverage_problems(testing, ci, release, docs):
     """Rule 15. `docs` is {name: text} of README.md and docs/releasing.md."""
     errs = []
-    fedora = set(re.findall(r"--test (\w+)", ci))
+    fedora_job = re.search(r"^  sandbox-fedora:\n((?:    .*\n|\n)*)", ci, re.M)
+    fedora = set(re.findall(r"--test (\w+)", fedora_job.group(1) if fedora_job else ""))
     for row in testing.splitlines():
         cells = row.split("|")
         if row.startswith("|") and "Fedora" in row and len(cells) > 2:
@@ -630,13 +647,13 @@ def self_test():
          "          git show \"origin/$BASE:scripts/contract-verifier.py\" > \"$RUNNER_TEMP/gate/scripts/contract-verifier.py\"\n"
          "          python3 -I \"$RUNNER_TEMP/gate/scripts/contract-verifier.py\" \"origin/$BASE\"\n", 0),
         ("no default shell, a checker piped into tee",
-         wf.replace("defaults:\n  run:\n    shell: bash\n", "") + "      - run: python3 scripts/skips.py log | tee -a s\n", 1),
+         wf.replace("defaults:\n  run:\n    shell: bash\n", "") + "      - run: python3 -I scripts/skips.py log | tee -a s\n", 1),
         ("a step with another shell", wf + "      - shell: sh\n        run: true\n", 1),
         ("a step with bash", wf + "      - shell: bash\n        run: true\n", 0),
         ("a skip log in the cached build folder",
-         wf + "      - run: SAM_SKIP_LOG=\"$PWD/target/test-skips.log\" python3 scripts/flaky-check.py\n", 1),
+         wf + "      - run: SAM_SKIP_LOG=\"$PWD/target/test-skips.log\" python3 -I scripts/flaky-check.py\n", 1),
         ("a skip log below $RUNNER_TEMP",
-         wf + "      - run: SAM_SKIP_LOG=\"$RUNNER_TEMP/test-skips.log\" python3 scripts/flaky-check.py\n", 0),
+         wf + "      - run: SAM_SKIP_LOG=\"$RUNNER_TEMP/test-skips.log\" python3 -I scripts/flaky-check.py\n", 0),
         ("a skip log removed first",
          wf + "      - run: |\n          rm -f /src/target/s.log\n          SAM_SKIP_LOG=/src/target/s.log cargo build\n", 0),
         ("a skip log in env: outside $RUNNER_TEMP",
@@ -649,6 +666,17 @@ def self_test():
          "        with:\n          pattern: dist-*\n          path: dist\n", 0),
         ("gh run list without --event", wf + "      - run: gh run list --workflow ci.yml --branch main --limit 1\n", 1),
         ("gh run list with --event", wf + "      - run: gh run list --workflow ci.yml --branch main --event push --limit 1\n", 0),
+        ("a script without -I", wf + "      - run: python3 scripts/skips.py --self-test\n", 1),
+        ("python3 -c without -I", wf + "      - run: python3 -c 'import json'\n", 1),
+        ("a script with -I", wf + "      - run: python3 -I scripts/skips.py --self-test\n", 0),
+        ("an artifact of a matrix job named without a matrix value",
+         wf.replace("    runs-on: u\n", "    strategy:\n      matrix:\n        runner: [a, b]\n    runs-on: u\n")
+         + "      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7\n"
+         "        with:\n          name: contracts-${{ runner.arch }}\n          path: x\n", 1),
+        ("an artifact of a matrix job named with its matrix value",
+         wf.replace("    runs-on: u\n", "    strategy:\n      matrix:\n        runner: [a, b]\n    runs-on: u\n")
+         + "      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7\n"
+         "        with:\n          name: contracts-${{ matrix.runner }}\n          path: x\n", 0),
         ("an action that downloads without a checksum",
          wf + "      - uses: EmbarkStudios/cargo-deny-action@17aeb3c839e42274e2b8adf721c8c65edfdc74dd # v2\n", 1),
     ]
@@ -735,7 +763,8 @@ def self_test():
             wrong.append(f"required sandbox, {what}: {len(got)} problems, expected {want}: {got}")
     testing = ("| Kind | What | Run | When |\n|---|---|---|---|\n"
                "| Attack tests | breakout (`breakout`, `evil`) | `make test` | every code change, on Ubuntu and Fedora |\n")
-    fedora_ci = "cargo test -p r --test breakout --test evil\n"
+    fedora_ci = ("  test:\n    run: cargo test --test adversarial\n"
+                 "  sandbox-fedora:\n    steps:\n      - run: cargo test -p r --test breakout --test evil\n")
     release = ("        include:\n          - arch: x86_64\n            systems: >-\n"
                "              docker.io/library/ubuntu:24.04=works\n              docker.io/library/archlinux:latest=works\n"
                "              docker.io/library/debian:12=too-old\n          - arch: aarch64\n            systems: >-\n"
@@ -744,8 +773,8 @@ def self_test():
     tool = MUTATION_TOOL
     cover_cases = [
         ("texts that match the jobs", testing, fedora_ci, release, {"README.md": right}, 0),
-        ("a Fedora test the job does not run", testing.replace("`evil`)", "`evil`, `adversarial`)"), fedora_ci, release,
-         {"README.md": right}, 1),
+        ("a Fedora test the job does not run (another job does)",
+         testing.replace("`evil`)", "`evil`, `adversarial`)"), fedora_ci, release, {"README.md": right}, 1),
         ("the ARM AppImage said to be tested on Arch", testing, fedora_ci, release,
          {"README.md": right.replace("ARM AppImage on Ubuntu", "ARM AppImage on Ubuntu and Arch")}, 1),
         ("no per-processor list at all", testing, fedora_ci, release,

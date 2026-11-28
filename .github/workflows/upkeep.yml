@@ -179,7 +179,7 @@ jobs:
       - name: Generated pages against the code
         run: |
           mkdir -p results
-          for g in test-library function-map contract-map facts; do python3 "scripts/$g.py" > /dev/null; done
+          for g in test-library function-map contract-map facts; do python3 -I "scripts/$g.py" > /dev/null; done
           git status --porcelain -- docs README.md | awk '{print $2}' > results/drift.txt
           cat results/drift.txt
       - name: The weekly summary
@@ -194,4 +194,4 @@ jobs:
             mkdir -p "results/$part"
             if [ -n "$src" ]; then cp -r "$src/." "results/$part/" || true; fi
           done
-          python3 scripts/weekly-summary.py results
+          python3 -I scripts/weekly-summary.py results

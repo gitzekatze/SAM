@@ -110,7 +110,8 @@ weakens a security promise, changes a protected test or adds a dependency
 passes only when you set the label **`owner-approved`** on it. Every pull
 request shows a check **"Needs your approval"**: green when nothing needs
 you; otherwise its summary lists what to look at. To approve: pull request
-→ **Labels** (right sidebar) → **owner-approved**.
+→ **Labels** (right sidebar) → **owner-approved**. The label counts only
+when you set it: after any later change, take it off and set it again.
 
 ## Issues, suggestions and security reports
 

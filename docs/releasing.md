@@ -193,8 +193,9 @@ built program ([Packaging](packaging.md)).
    ```
 
    First it checks the tag: it must carry the release key's signature
-   (`git verify-tag`) and point to the same commit on this computer and on
-   GitHub. Whoever could move the tag on GitHub would choose the workflow
+   (`git verify-tag`), name itself (not another release's signed tag placed
+   under this name), point to a commit whose `Cargo.toml` has its version,
+   and point to the same commit on this computer and on GitHub. Whoever could move the tag on GitHub would choose the workflow
    that builds and vouches for the draft's files. Then it downloads the
    draft's files and checks every one of them, before the key signs
    anything (a draft can be edited, and the release key must never sign
