@@ -1240,6 +1240,11 @@ fn crate_roots() -> Vec<String> {
         if p["name"] == "sam-test-guard" {
             continue;
         }
+        // The reference model is test-only as well: no program depends on
+        // it (crates/sam-reference/tests/independence.rs).
+        if p["name"] == "sam-reference" {
+            continue;
+        }
         for t in p["targets"].as_array().unwrap() {
             let kinds: Vec<&str> = t["kind"]
                 .as_array()
@@ -1284,6 +1289,9 @@ fn program_files() -> Vec<(String, bool)> {
     let mut files = Vec::new();
     for c in fs::read_dir(root().join("crates")).unwrap().flatten() {
         if c.file_name() == "sam-test-guard" {
+            continue;
+        }
+        if c.file_name() == "sam-reference" {
             continue;
         }
         walk(&c.path().join("src"), &mut files);
@@ -2147,6 +2155,7 @@ const LIBRARIES: &[(&str, &str)] = &[
     ("sam-intake", ""),
     ("sam-jail-cli", ""),
     ("sam-profile", ""),
+    ("sam-reference", ""),
     ("sam-runner", ""),
     ("sam-sandbox", ""),
     ("sam-storage", ""),

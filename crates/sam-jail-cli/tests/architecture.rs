@@ -122,6 +122,7 @@ fn the_component_diagram_shows_the_real_dependencies() {
         ("sandbox", "sam-sandbox"),
         ("storage", "sam-storage"),
         ("core", "sam-core"),
+        ("reference", "sam-reference"),
     ]
     .into();
     let mut drawn: BTreeSet<(String, String)> = BTreeSet::new();
