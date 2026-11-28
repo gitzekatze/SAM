@@ -149,11 +149,12 @@ fn start_anyway_first(args: Vec<String>) -> (bool, Vec<String>) {
 }
 
 /// SAM's window: SAM's own AppImage, next to this program, or on $PATH.
+/// SAM's own AppImage only when this program runs from it
+/// ([`sam_core::util::own_appimage`]): a `$APPIMAGE` inherited from
+/// another AppImage (a dock or launcher shipped as one) names a program
+/// that is not SAM, which "Show the fix" would run outside any sandbox.
 fn sam_gui() -> Option<PathBuf> {
-    if let Some(a) = std::env::var_os("APPIMAGE")
-        .map(PathBuf::from)
-        .filter(|p| p.is_file())
-    {
+    if let Some(a) = sam_core::util::own_appimage() {
         return Some(a);
     }
     let here = std::env::current_exe()
@@ -672,8 +673,11 @@ mod tests {
 
     /// "Show the fix" opens SAM's own AppImage when SAM runs from one; with
     /// no SAM window anywhere there is no button (a plain notice), never a
-    /// button that runs nothing. The only test here that changes the
-    /// environment, and the others do not read it.
+    /// button that runs nothing. A `$APPIMAGE` inherited from another
+    /// AppImage (this program does not lie inside its `$APPDIR`) is not
+    /// taken: that program is not SAM, and the button would run it outside
+    /// any sandbox. The only test here that changes the environment, and
+    /// the others do not read it.
     #[test]
     fn the_fix_button_opens_sam_only_when_sam_is_found() {
         let tmp = tempfile::tempdir().unwrap();
@@ -689,19 +693,34 @@ mod tests {
             "no SAM window next to the test program"
         );
         let path = std::env::var_os("PATH");
+        let appdir = std::env::var_os("APPDIR");
         std::env::set_var("PATH", &empty);
+        // As SAM's own AppImage runs this program: it lies inside $APPDIR.
+        let own_dir = std::env::current_exe().unwrap();
+        std::env::set_var("APPDIR", own_dir.parent().unwrap());
         std::env::set_var("APPIMAGE", &gui);
         let found = sam_gui();
         std::env::set_var("APPIMAGE", tmp.path().join("gone.AppImage"));
         let missing = sam_gui();
+        // Inherited from another AppImage: its $APPDIR, or none at all.
+        std::env::set_var("APPIMAGE", &gui);
+        std::env::set_var("APPDIR", &empty);
+        let other = sam_gui();
+        std::env::remove_var("APPDIR");
+        let without_appdir = sam_gui();
         std::env::remove_var("APPIMAGE");
         let unset = sam_gui();
         match path {
             Some(p) => std::env::set_var("PATH", p),
             None => std::env::remove_var("PATH"),
         }
+        if let Some(d) = appdir {
+            std::env::set_var("APPDIR", d);
+        }
         assert_eq!(found, Some(gui));
         assert_eq!(missing, None, "a missing AppImage file is no SAM window");
+        assert_eq!(other, None, "another AppImage is no SAM window");
+        assert_eq!(without_appdir, None, "nor is one without $APPDIR");
         assert_eq!(unset, None);
     }
 

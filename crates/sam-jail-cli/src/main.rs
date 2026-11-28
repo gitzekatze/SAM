@@ -810,9 +810,10 @@ fn real_main(cli: Cli) -> Result<()> {
             });
         }
         Cmd::SelfUpdate { check } => {
-            let appimage = std::env::var_os("APPIMAGE")
-                .map(std::path::PathBuf::from)
-                .unwrap_or_default();
+            // Only SAM's own AppImage: a `$APPIMAGE` inherited from another
+            // AppImage (a terminal shipped as one) names a program that is
+            // not SAM, and its update information names another server.
+            let appimage = sam_core::util::own_appimage().unwrap_or_default();
             #[expect(clippy::disallowed_methods, reason = "way out: sam-jail self-update")]
             let r = app.self_update(&appimage, check)?;
             out.emit(&r, || {
@@ -1236,8 +1237,9 @@ fn real_main(cli: Cli) -> Result<()> {
                     )
                 });
             }
-            ProfileCmd::Reset { app: q } => {
-                let e = app.reset_profile(&q)?;
+            ProfileCmd::Reset { app: q, yes } => {
+                // The yes is judged in `reset_profile`, under the record lock.
+                let e = app.reset_profile(&q, yes)?;
                 out.emit(&AppSummary::from_entry(&e), || {
                     outln!(
                         "{}",

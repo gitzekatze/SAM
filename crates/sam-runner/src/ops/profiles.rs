@@ -287,9 +287,24 @@ impl Sam {
     /// argument (`--no-sandbox`) that a step listed with its own record
     /// added. Steps applied by SAM 0.1.0 are listed by name only, so their
     /// arguments are not covered.
-    pub fn reset_profile(&self, query: &str) -> Result<AppEntry> {
+    ///
+    /// The recommendation may come from a newer version of the AppImage
+    /// (an update keeps the settings and only stores what it recommends),
+    /// so a reset that adds something rated Think twice or Dangerous waits
+    /// for a yes (`confirmed`) like any other change of settings, code
+    /// `change-needs-yes`. It is judged here, on the record under the lock,
+    /// so every front end must ask. A reset that only takes away needs no
+    /// yes.
+    pub fn reset_profile(&self, query: &str, confirmed: bool) -> Result<AppEntry> {
         let id = self.resolve(query)?.id;
         self.change_profile(&id, Grants::PutBack, |e| {
+            crate::gate::confirm(
+                &crate::gate::Change::Settings {
+                    before: &e.profile.permissions,
+                    after: &e.recommended,
+                },
+                confirmed,
+            )?;
             let added_args: Vec<String> = e
                 .applied_repairs
                 .iter()
@@ -1193,7 +1208,7 @@ mod record_lock_tests {
                 "a reset",
                 base.clone(),
                 Box::new(|s| {
-                    s.reset_profile(ID).unwrap();
+                    s.reset_profile(ID, true).unwrap();
                 }),
             ),
             (
@@ -1350,6 +1365,42 @@ mod record_lock_tests {
         sam.registry().save_confirmed(&mut e).unwrap();
     }
 
+    /// A reset to a recommendation that adds something rated Think twice
+    /// (here the whole network, as an updated AppImage may ask for) waits
+    /// for a yes in SAM's own code, whichever front end asks for it:
+    /// without one it is refused with `change-needs-yes` and nothing
+    /// changes; with one it is made. A reset that only takes away needs no
+    /// yes.
+    #[test]
+    fn a_reset_that_adds_a_risk_waits_for_a_yes() {
+        let t = tempfile::tempdir().unwrap();
+        let sam = Sam::with_paths(Paths::rooted(t.path())).unwrap();
+        const ID: &str = "appimage-reset-1a2b";
+        strict_app(&sam, ID);
+        let mut e = sam.resolve(ID).unwrap();
+        e.recommended.network.mode = sam_core::permissions::NetworkMode::Full;
+        sam.registry().save_confirmed(&mut e).unwrap();
+        let refused = sam.reset_profile(ID, false).unwrap_err();
+        assert_eq!(
+            sam_core::error::code_of(&refused),
+            Some("change-needs-yes"),
+            "{refused:#}"
+        );
+        let kept = sam.resolve(ID).unwrap();
+        assert_eq!(kept.profile.permissions, PermissionSet::strict_gui());
+        let reset = sam.reset_profile(ID, true).unwrap();
+        assert_eq!(
+            reset.profile.permissions.network.mode,
+            sam_core::permissions::NetworkMode::Full
+        );
+        // Back to a narrower recommendation: no yes needed.
+        let mut e = sam.resolve(ID).unwrap();
+        e.recommended = PermissionSet::strict_gui();
+        sam.registry().save_confirmed(&mut e).unwrap();
+        let narrowed = sam.reset_profile(ID, false).unwrap();
+        assert_eq!(narrowed.profile.permissions, PermissionSet::strict_gui());
+    }
+
     /// Two repair steps applied at the same time (the window and
     /// `sam-jail repair` from a terminal) are both applied and both
     /// listed. Before, the switches were saved one by one but the list of
@@ -1439,7 +1490,7 @@ mod record_lock_tests {
         type Writer = fn(&Sam, &str) -> Result<AppEntry>;
         let writers: [(&str, Writer); 2] = [
             ("\"Undo repairs\"", |s, id| s.undo_repairs(id)),
-            ("a reset", |s, id| s.reset_profile(id)),
+            ("a reset", |s, id| s.reset_profile(id, true)),
         ];
         for (what, write) in writers {
             let t = tempfile::tempdir().unwrap();
@@ -1738,7 +1789,7 @@ mod tmp_grant_tests {
         sam.registry().save_confirmed(&mut e).unwrap();
         sam.undo_repairs(ID).unwrap();
         still("an older record's undo of all steps");
-        let back = sam.reset_profile(ID).unwrap();
+        let back = sam.reset_profile(ID, true).unwrap();
         let f = &back.profile.permissions.filesystem;
         assert!(
             f.custom_read.is_empty() && f.custom_write.is_empty(),

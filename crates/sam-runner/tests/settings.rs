@@ -152,7 +152,7 @@ fn reset_to_recommendation_brings_back_the_recommended_settings() {
     sam.set_permission(&id, "filesystem.documents", "rw")
         .unwrap();
     sam.set_compat(&id, true).unwrap();
-    let e = sam.reset_profile(&id).unwrap();
+    let e = sam.reset_profile(&id, false).unwrap();
     assert_eq!(e.profile.permissions, e.recommended);
     assert!(!e.profile.compatibility_mode);
     assert_ne!(e.profile.permissions.network.mode, NetworkMode::Full);

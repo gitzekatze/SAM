@@ -1078,6 +1078,32 @@ mod tests {
         );
     }
 
+    /// "Reset to Recommended" asks first, and only then confirms the reset
+    /// for the command line with --yes, when the recommendation adds
+    /// something rated Think twice or Dangerous (after an update it comes
+    /// from the new version); a reset that only takes away goes without.
+    #[test]
+    fn the_window_confirms_a_reset_exactly_when_it_asked() {
+        use super::data::{reset_adds, reset_args};
+        use sam_core::permissions::{NetworkMode, PermissionSet};
+        let entry = |now: &PermissionSet, recommended: &PermissionSet| json!({"profile": {"permissions": now}, "recommended": recommended});
+        let strict = PermissionSet::strict_gui();
+        let mut network = strict.clone();
+        network.network.mode = NetworkMode::Full;
+        let adds = reset_adds(&entry(&strict, &network));
+        assert!(
+            adds.iter().any(|i| i.key == "network.mode"),
+            "the whole network is named: {adds:?}"
+        );
+        assert!(reset_adds(&entry(&network, &strict)).is_empty());
+        assert!(reset_adds(&json!({})).is_empty());
+        assert_eq!(
+            reset_args("app-1", true),
+            ["profile", "reset", "app-1", "--yes"]
+        );
+        assert_eq!(reset_args("app-1", false), ["profile", "reset", "app-1"]);
+    }
+
     /// The window confirms a repair step for the command line with --yes
     /// exactly when it has asked, as it does for a hint: a step rated
     /// Think twice or Dangerous, one that turns on compatibility mode, or

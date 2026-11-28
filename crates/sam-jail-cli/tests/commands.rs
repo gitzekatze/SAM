@@ -36,8 +36,20 @@ impl Env {
     }
 
     fn run(&self, args: &[&str], stdin: Option<&str>) -> Output {
+        self.run_with(args, stdin, |_| {})
+    }
+
+    /// [`Env::run`] with the command changed by `more` first (more
+    /// variables, a different PATH).
+    fn run_with(
+        &self,
+        args: &[&str],
+        stdin: Option<&str>,
+        more: impl FnOnce(&mut Command),
+    ) -> Output {
         let r = self.root();
         let mut cmd = Command::new(env!("CARGO_BIN_EXE_sam-jail"));
+        more(&mut cmd);
         cmd.args(args)
             .env("SAM_CONFIG_DIR", r.join("config"))
             .env("SAM_DATA_DIR", r.join("data"))
@@ -861,4 +873,65 @@ fn set_refuses_tmp_even_with_yes_and_names_a_folder_of_its_own() {
         e.json(&["get", &id, "filesystem.custom_read"], None),
         serde_json::json!([own])
     );
+}
+
+/// `profile reset` waits for --yes when the recommendation adds something
+/// rated Think twice or Dangerous. After an update SAM keeps the app's
+/// settings and stores what the new version recommends; a reset then puts
+/// that recommendation in place. Here the record has no network and the
+/// recommendation the whole network, as a new version may ask for: without
+/// --yes the reset is refused with `change-needs-yes` and nothing changes;
+/// with it the network is on. A reset that only takes away needs no --yes.
+#[test]
+fn profile_reset_waits_for_a_yes_when_the_recommendation_adds_a_risk() {
+    let e = Env::new();
+    let id = e.add(&e.fixture("apps", "Calculator", "Utility;"), true);
+    assert_eq!(e.json(&["get", &id, "network.mode"], None), "none");
+    e.edit_record(&id, |a| {
+        a.recommended.network.mode = sam_core::permissions::NetworkMode::Full;
+    });
+    let before = e.json(&["get", &id], None);
+    let o = e.run(&["--json", "profile", "reset", &id], None);
+    assert!(!o.status.success(), "refused without --yes");
+    let v: Value = serde_json::from_slice(&o.stdout).unwrap();
+    assert_eq!(v["code"], "change-needs-yes", "{v}");
+    assert!(v["error"].as_str().unwrap().contains("--yes"), "{v}");
+    assert_eq!(e.json(&["get", &id], None), before, "nothing changed");
+
+    e.json(&["profile", "reset", &id, "--yes"], None);
+    assert_eq!(e.json(&["get", &id, "network.mode"], None), "full");
+
+    e.edit_record(&id, |a| {
+        a.recommended.network.mode = sam_core::permissions::NetworkMode::None;
+    });
+    e.json(&["profile", "reset", &id], None);
+    assert_eq!(e.json(&["get", &id, "network.mode"], None), "none");
+}
+
+/// `self-update` updates only SAM's own AppImage: a `$APPIMAGE` inherited
+/// from another AppImage (this program does not lie inside its `$APPDIR`)
+/// names a program that is not SAM. SAM says it does not run from an
+/// AppImage and reads nothing of that file, so it never asks the server
+/// that file names.
+#[test]
+fn self_update_ignores_an_appimage_that_is_not_sams() {
+    let e = Env::new();
+    let other = e.root().join("apps/Dock.AppImage");
+    fs::write(&other, "not SAM").unwrap();
+    for appdir in [None, Some(e.root().join("apps"))] {
+        let o = e.run_with(&["--json", "self-update", "--check"], None, |c| {
+            c.env("APPIMAGE", &other);
+            match &appdir {
+                Some(d) => c.env("APPDIR", d),
+                None => c.env_remove("APPDIR"),
+            };
+        });
+        assert!(!o.status.success(), "{appdir:?}");
+        let v: Value = serde_json::from_slice(&o.stdout).unwrap();
+        let msg = v["error"].as_str().unwrap();
+        assert!(
+            msg.contains("not running from an AppImage"),
+            "{appdir:?}: {msg}"
+        );
+    }
 }

@@ -188,6 +188,9 @@ tests = ["set_and_get_keys", "an_empty_list_left_out_of_the_saved_form_takes_com
   "an_apps_own_name_never_captures_a_reference_to_another_app",
   "a_preset_changed_after_the_question_is_not_applied",
   "a_changed_switch_marks_the_profile_as_changed_and_undoing_it_clears_the_mark",
+  "a_reset_that_adds_a_risk_waits_for_a_yes",
+  "profile_reset_waits_for_a_yes_when_the_recommendation_adds_a_risk",
+  "the_window_confirms_a_reset_exactly_when_it_asked",
 ]
 checks = ["tests/gui/permissions-atspi.sh"]
 
@@ -1090,6 +1093,7 @@ tests = ["both_forms_of_update_information_are_understood", "update_wildcards_ma
   "a_folder_need_is_granted_only_at_the_level_asked",
   "a_note_kept_through_a_change_goes_with_got_it",
   "reading_the_app_again_keeps_an_unseen_need",
+  "self_update_ignores_an_appimage_that_is_not_sams",
 ]
 
 [[function]]

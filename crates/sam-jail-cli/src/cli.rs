@@ -471,8 +471,17 @@ pub(crate) enum ProfileCmd {
         #[arg(long)]
         yes: bool,
     },
-    /// Reset to the recommended profile.
-    Reset { app: String },
+    /// Reset to the recommended profile. After an update the
+    /// recommendation comes from the new version, so a reset that adds
+    /// something rated Think twice or Dangerous is refused (code
+    /// change-needs-yes) until --yes.
+    Reset {
+        app: String,
+        /// Confirm a reset that adds something rated Think twice or
+        /// Dangerous.
+        #[arg(long)]
+        yes: bool,
+    },
 }
 
 #[derive(Subcommand)]

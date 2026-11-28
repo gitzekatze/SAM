@@ -499,6 +499,45 @@ impl AppPage {
         self.simple_with(args, ok_text, false)
     }
 
+    /// "Reset to Recommended": asks first when the recommendation adds
+    /// something rated Think twice or Dangerous ([`reset_adds`]), as the
+    /// page asks before such a setting, then resets.
+    pub(super) fn reset_to_recommended(self: &Rc<Self>) {
+        let Some(app) = self.app() else { return };
+        let added = self.entry().map(|e| reset_adds(&e)).unwrap_or_default();
+        let me = self.clone();
+        glib::spawn_future_local(async move {
+            let asked = !added.is_empty();
+            if asked {
+                let lines: Vec<String> = added
+                    .iter()
+                    .map(|i| format!("• {} ({})", i.title, i.level.words()))
+                    .collect();
+                let body = format!(
+                    "{}\n\n{}\n{}",
+                    tr("The recommended settings give this app more than it has now. After an update they come from the new version."),
+                    tr("This adds:"),
+                    lines.join("\n")
+                );
+                if !window::confirm(
+                    &app.window,
+                    &tr("Reset to Recommended?"),
+                    &body,
+                    &tr("Reset"),
+                    true,
+                )
+                .await
+                {
+                    return;
+                }
+            }
+            let args = reset_args(&me.app_id, asked);
+            let refs: Vec<&str> = args.iter().map(String::as_str).collect();
+            let r = app.backend.call(&refs, None).await;
+            me.after_simple(&app, r, &tr("Settings reset"), false).await;
+        });
+    }
+
     /// `full`: the change affects what is found on disk (menu entries),
     /// so every AppImage is looked at again.
     pub(super) fn simple_with(self: &Rc<Self>, args: Vec<String>, ok_text: &str, full: bool) {
@@ -713,6 +752,35 @@ pub(super) fn stale_rating_notice(e: &crate::backend::CliError) -> Option<String
 pub(super) fn apply_args(app_id: &str, id: &str, as_repair: bool, asked: bool) -> Vec<String> {
     let command = if as_repair { "repair" } else { "hints" };
     let mut args: Vec<String> = vec![command.into(), app_id.into(), "--apply".into(), id.into()];
+    if asked {
+        args.push("--yes".into());
+    }
+    args
+}
+
+/// What a reset of the app record `entry` to SAM's recommendation adds
+/// that is rated Think twice or Dangerous ([`sam_core::risk::new_risks`]).
+/// After an update the recommendation comes from the new version, so a
+/// reset can add more than the app has now. The window asks first when
+/// this is not empty, and only then confirms the reset with --yes; the
+/// command line refuses such a reset without it (code `change-needs-yes`).
+/// Settings it cannot read add nothing here, so the command line decides.
+pub(super) fn reset_adds(entry: &Value) -> Vec<sam_core::risk::RiskItem> {
+    let perms = |key: &str| {
+        util::get(entry, key).and_then(|v| {
+            serde_json::from_value::<sam_core::permissions::PermissionSet>(v.clone()).ok()
+        })
+    };
+    match (perms("profile.permissions"), perms("recommended")) {
+        (Some(now), Some(recommended)) => sam_core::risk::new_risks(&now, &recommended),
+        _ => Vec::new(),
+    }
+}
+
+/// The arguments of `profile reset` for app `id`, with --yes exactly when
+/// the window has asked first.
+pub(super) fn reset_args(id: &str, asked: bool) -> Vec<String> {
+    let mut args: Vec<String> = vec!["profile".into(), "reset".into(), id.into()];
     if asked {
         args.push("--yes".into());
     }
