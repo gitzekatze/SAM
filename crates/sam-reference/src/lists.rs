@@ -1,5 +1,6 @@
 //! The model's own lists of protected places, written from the kinds and
-//! examples in docs/security.md. Every entry is relative to the home.
+//! examples in docs/security.md. Every entry is relative to the home
+//! unless it starts with `/`.
 //!
 //! The docs name kinds with examples and leave the full lists to SAM's
 //! code. So each entry here comes from a kind the docs name, and
@@ -85,11 +86,42 @@ pub const START_PLACES: &[&str] = &[
     ".vimrc",
     ".gvimrc",
     ".exrc",
-    ".vim",
     ".config/nvim",
     ".tmux.conf",
     ".config/tmux",
     ".screenrc",
+];
+
+/// Start places the docs name as not locked yet (rule C3, *Not given
+/// yet*, from *Not covered by these locks*): Vim's own folders, where it
+/// also reads its start file and the plugins it runs, Neovim's plugin
+/// folder and Mercurial's settings folder. The model does not judge them.
+pub const NOT_LOCKED_YET: &[&str] = &[".vim", ".config/vim", ".local/share/nvim", ".config/hg"];
+
+/// Start places that exist at every start with something writable around
+/// them: *Folders are created empty first* names them. The others are
+/// moved aside when they appear, a moment after, so a missing one is not
+/// judged (rule C3, *Not given yet*: "the moment before SAM moves a file
+/// aside").
+pub const CREATED_EMPTY: &[&str] = &[
+    ".local/share/applications",
+    ".config/autostart",
+    ".config/systemd",
+    ".config/environment.d",
+    ".local/bin",
+    ".local/share/dbus-1",
+    ".local/share/kwin",
+    ".local/share/plasma",
+    ".config/fish",
+    ".config/git",
+    ".config/nvim",
+    ".config/tmux",
+    ".local/share/kio/servicemenus",
+    ".bashrc",
+    ".profile",
+    ".gitconfig",
+    ".config/mimeapps.list",
+    ".config/user-dirs.dirs",
 ];
 
 /// Keys and credential stores: hidden unless allowed (rule C1). From
@@ -174,7 +206,8 @@ pub const SAMS_FOLDER_NAMES: &[&str] = &[".config/sam", ".local/share/sam"];
 
 /// Fonts and the desktop's look, shown read-only in the private home (rule
 /// F1, *Inside the sandbox*, *Files*). The docs end the list with "and
-/// similar", so the model does not judge these places yet (RM-5).
+/// similar", and rule F2 names their gaps, so the model does not judge
+/// these places.
 pub const DESKTOP_LOOK: &[&str] = &[
     ".local/share/fonts",
     ".fonts",
@@ -188,17 +221,35 @@ pub const DESKTOP_LOOK: &[&str] = &[
     ".local/share/themes",
 ];
 
-/// Folders of the system (rule F3: a user folder set to "a system folder"
-/// is not shown). The docs give no list; these are the folders no person
-/// keeps their own files in.
+/// System folders (rules F3 and F5). The docs list them under *Files named
+/// on the command line*: "`/etc`, `/usr`, `/boot`, `/root`, `/var`,
+/// `/proc`, `/sys`, `/dev` and `/run` (but not `/run/media` and the drives
+/// in it), where they are not part of the home". They also say "Other
+/// folders, such as `/opt` and `/srv`, are not system folders".
 pub const SYSTEM_FOLDERS: &[&str] = &[
-    "/bin", "/boot", "/dev", "/etc", "/lib", "/lib32", "/lib64", "/libx32", "/proc", "/run",
-    "/sbin", "/sys", "/usr",
+    "/etc", "/usr", "/boot", "/root", "/var", "/proc", "/sys", "/dev", "/run",
 ];
 
-/// Folders the docs leave open for rule F3: they may or may not count as
-/// "a system folder", so a user folder there is not judged.
-pub const MAYBE_SYSTEM_FOLDERS: &[&str] = &["/opt", "/root", "/srv", "/var"];
+/// The one part of a system folder that is not one: drives.
+pub const NOT_SYSTEM: &[&str] = &["/run/media"];
+
+/// Folders the docs neither list as system folders nor exclude. On most
+/// systems they are links into `/usr`; where they are real folders, the
+/// model does not judge a user folder there.
+pub const MAYBE_SYSTEM_FOLDERS: &[&str] = &["/bin", "/sbin", "/lib", "/lib32", "/lib64", "/libx32"];
+
+/// The beginnings of the names of the socket folders in `/tmp` that the
+/// docs name as refused for a user folder: `/tmp/tmux-1000`, `/tmp/ssh-…`,
+/// `/tmp/.X11-unix` (*User folders are only what they are*).
+pub const SOCKET_FOLDERS_IN_TMP: &[&str] = &["tmux-", "ssh-", ".X11-unix"];
+
+/// Where programs outside the sandbox listen, which a link never takes a
+/// bind to (*Links never take a bind where it must not lead*): anything in
+/// these folders, except drives under `/run/media`. The whole computer
+/// (`/`) and a folder holding one of them count too. The runtime folder
+/// is usually `/run/user/<uid>`; one kept elsewhere is not known to the
+/// model.
+pub const LISTENING: &[&str] = &["/tmp", "/var/tmp", "/run", "/proc", "/dev"];
 
 /// The user folders: the settings key, its `user-dirs.dirs` name and the
 /// folder name used when that file has no entry.

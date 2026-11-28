@@ -23,6 +23,10 @@ pub struct World {
     /// Each user folder's key and the place `user-dirs.dirs` names for it
     /// (`None` when the file has no usable entry).
     pub user_dirs: Vec<(&'static str, Option<PathBuf>)>,
+    /// The folders that `SAM_CONFIG_DIR` and `SAM_DATA_DIR` name in this
+    /// start's environment (rule C2): hidden by the rules for the folders
+    /// named like SAM's, whatever their own name.
+    pub switch_folders: Vec<PathBuf>,
     /// SAM's own programs (rule C4), as the caller finds them.
     pub programs: Vec<PathBuf>,
 }
@@ -52,6 +56,7 @@ impl World {
             xdg_data_home,
             sam_dirs: paths.sam_dirs(""),
             user_dirs,
+            switch_folders: Vec::new(),
             programs: Vec::new(),
         }
     }
@@ -60,6 +65,13 @@ impl World {
     /// unpack folder: the caller passes `paths.sam_dirs(location)`).
     pub fn with_sam_dirs(mut self, dirs: Vec<PathBuf>) -> World {
         self.sam_dirs = dirs;
+        self
+    }
+
+    /// The same computer with the folders SAM's folder switches name
+    /// (rule C2).
+    pub fn with_switch_folders(mut self, folders: Vec<PathBuf>) -> World {
+        self.switch_folders = folders;
         self
     }
 

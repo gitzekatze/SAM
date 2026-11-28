@@ -15,9 +15,11 @@ members = [
     # dependency of a shipped program; tests/independence.rs checks it).
     "crates/sam-reference",
 ]
-# Everything but the test guard: a plain `cargo build --release` in this
-# folder builds SAM's programs and libraries, not the guard, which stops
-# every build without debug assertions (crates/sam-test-guard/src/lib.rs).
+# Everything but the test-only crates: a plain `cargo build --release` in
+# this folder builds SAM's programs and libraries, not the test guard,
+# which stops every build without debug assertions
+# (crates/sam-test-guard/src/lib.rs), and not the reference model, which
+# only SAM's tests use (crates/sam-reference).
 default-members = [
     "crates/sam-core",
     "crates/sam-storage",

@@ -7,8 +7,8 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-/// Names that make a file decision in SAM (spec section 4.2, "must not
-/// share"): the sandbox, the runner and the deciders sam-core still holds.
+/// Names that make a file decision in SAM: the sandbox, the runner and the
+/// deciders sam-core still holds.
 const FORBIDDEN: &[&str] = &[
     "places::",
     "PROTECTED",

@@ -1,6 +1,6 @@
 //! The reference model's lists against SAM's own. This is the only place
-//! that reads SAM's lists (spec RM-1), and it reads them only to compare:
-//! the model never takes an entry from SAM at run time.
+//! that reads SAM's lists, and it reads them only to compare: the model
+//! never takes an entry from SAM at run time.
 //!
 //! An entry counts as protected by a side when that side names it or a
 //! folder that holds it. Each entry one side protects and the other does
@@ -11,30 +11,22 @@
 //! reading the docs, protects a place SAM does not. They wait for a
 //! decision (SAM protects them, or the docs say why not) and are named on
 //! every run; the test fails as soon as one is settled, so the list never
-//! outlives its reason.
+//! outlives its reason. It is empty while the docs and SAM agree.
+//!
+//! The places the docs name as not locked yet (`NOT_LOCKED_YET`) are
+//! compared too: SAM must not lock one while the docs still say it does
+//! not, so the docs and the model change together with SAM.
 #![allow(clippy::unwrap_used, clippy::panic)] // a test: a panic is a failed test
+#![allow(clippy::disallowed_macros)] // a test's own notes, not SAM's output
 
 use std::path::PathBuf;
 
 use sam_core::places::{sams_folders, PROTECTED_RO, SENSITIVE_DOTFILES};
-use sam_reference::lists::{CREDENTIAL_STORES, SAMS_FOLDER_NAMES, START_PLACES};
+use sam_reference::lists::{CREDENTIAL_STORES, NOT_LOCKED_YET, SAMS_FOLDER_NAMES, START_PLACES};
 
 /// Places the model protects from the docs and SAM does not yet: the
 /// list, the entry, and why the docs cover it.
-const WAITING: &[(&str, &str, &str)] = &[
-    (
-        "start place (C3)",
-        ".vim",
-        "the docs name vim among the configs that run commands; vim reads \
-         ~/.vim/vimrc when there is no ~/.vimrc and runs ~/.vim/plugin at each start",
-    ),
-    (
-        "credential store (C1)",
-        ".config/git/credentials",
-        "the docs name Git credentials; this is git's own second place for \
-         them, and the docs' example hides it only where ~/.git-credentials leads",
-    ),
-];
+const WAITING: &[(&str, &str, &str)] = &[];
 
 /// An entry relative to the home, without `~/`, a leading or trailing `/`.
 fn plain(e: &str) -> String {
@@ -92,6 +84,13 @@ fn every_place_the_docs_protect_is_protected_by_sam_too() {
         .collect();
     let sam: Vec<String> = PROTECTED_RO.iter().map(|e| plain(e)).collect();
     diff.extend(differences("start place (C3)", &model, &sam));
+    for gap in NOT_LOCKED_YET {
+        if covered(&plain(gap), &sam) {
+            diff.push(format!(
+                "start place (C3): SAM locks `~/{gap}`, which the docs name as not locked yet: update the docs and NOT_LOCKED_YET"
+            ));
+        }
+    }
 
     // `~/.ssh` and `~/.gnupg` have switches of their own; the rest share
     // `hidden_files`. Each side's own two are left out of this list.
