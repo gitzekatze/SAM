@@ -1143,6 +1143,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "sam-reference"
+version = "0.1.0"
+dependencies = [
+ "sam-core",
+ "serde_json",
+ "tempfile",
+ "toml",
+]
+
+[[package]]
 name = "sam-runner"
 version = "0.1.0"
 dependencies = [
@@ -1154,6 +1164,7 @@ dependencies = [
  "sam-detect",
  "sam-intake",
  "sam-profile",
+ "sam-reference",
  "sam-sandbox",
  "sam-storage",
  "sam-test-guard",

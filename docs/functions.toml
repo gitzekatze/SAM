@@ -885,6 +885,15 @@ tests = ["a_check_reports_what_it_finds_not_what_it_hopes", "a_skipped_check_is_
   "a_passed_check_with_a_note_is_not_called_complete",
   "a_passed_check_with_a_note_says_so_in_every_text",
   "start_anyway_at_the_terminal_needs_a_whole_yes",
+  "the_check_expects_what_the_reference_model_allows_in_each_documented_case",
+  "the_reference_model_catches_a_check_that_drops_the_home_lock",
+  "the_reference_model_catches_a_check_that_shows_a_user_folder_inside_sams_folders",
+  "the_reference_model_catches_a_check_that_refuses_a_granted_folder",
+  "the_reference_model_catches_a_check_that_shows_a_folder_below_its_access",
+  "the_reference_model_catches_a_check_that_leaves_out_a_grant",
+  "the_reference_model_catches_a_check_that_expects_another_object",
+  "the_reference_model_catches_a_check_that_looks_at_another_place",
+  "the_reference_model_catches_a_check_that_shows_a_start_place_writable_inside_a_write_grant",
 ]
 checks = ["tests/real-apps/run.sh"]
 
