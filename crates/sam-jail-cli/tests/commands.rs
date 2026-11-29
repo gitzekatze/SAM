@@ -1164,3 +1164,204 @@ fn profile_reset_of_a_recommendation_no_longer_shown_is_refused() {
     assert_eq!(e.json(&["get", &id, "network.mode"], None), "full");
     assert_eq!(e.json(&["get", &id, "display.x11"], None), true);
 }
+
+/// `remove APP` without --yes removes nothing: it lists what it would
+/// remove (the app's private home with its size among it), says that
+/// --yes removes it, and the app, its record and its private home stay.
+/// With --yes the app and its private home are removed. `remove APP
+/// --keep-data` removes the sandbox without --yes and keeps the private
+/// home.
+#[test]
+fn remove_deletes_the_private_home_only_with_yes() {
+    let e = Env::new();
+    let id = e.add(&e.fixture("apps", "Notes", "Utility;"), true);
+    let home = e.root().join("data/homes").join(&id);
+    fs::create_dir_all(&home).unwrap();
+    fs::write(home.join("notes.txt"), "kept until a yes").unwrap();
+
+    let listed = e.json(&["remove", &id], None);
+    assert_eq!(listed["done"], false, "{listed}");
+    assert_eq!(listed["id"], id.as_str(), "{listed}");
+    assert_eq!(
+        Path::new(listed["private_home"].as_str().unwrap()),
+        home,
+        "{listed}"
+    );
+    assert!(
+        listed["private_home_size"].as_u64().unwrap() > 0,
+        "{listed}"
+    );
+    let dirs: Vec<&str> = listed["dirs"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|d| d.as_str().unwrap())
+        .collect();
+    assert!(dirs.contains(&home.to_str().unwrap()), "{listed}");
+    let text = e.text(&["remove", &id]);
+    assert!(text.contains("This would remove"), "{text}");
+    assert!(text.contains("--yes"), "{text}");
+    assert!(home.join("notes.txt").is_file(), "the private home stays");
+    assert_eq!(e.json(&["info", &id], None)["app"]["id"], id.as_str());
+
+    let removed = e.json(&["remove", &id, "--yes"], None);
+    assert_eq!(removed["done"], true, "{removed}");
+    assert_eq!(removed["removed"], id.as_str(), "{removed}");
+    assert!(!home.exists(), "removed with --yes");
+    assert!(e.list(&[]).is_empty(), "no app left");
+
+    let other = e.add(&e.fixture("apps", "Diary", "Utility;"), true);
+    let kept = e.root().join("data/homes").join(&other);
+    fs::create_dir_all(&kept).unwrap();
+    fs::write(kept.join("diary.txt"), "kept").unwrap();
+    let removed = e.json(&["remove", &other, "--keep-data"], None);
+    assert_eq!(removed["done"], true, "{removed}");
+    assert!(e.list(&[]).is_empty(), "the sandbox is removed");
+    assert!(kept.join("diary.txt").is_file(), "its private home is kept");
+}
+
+/// `cleanup --data` without --yes deletes nothing: it lists the private
+/// data that apps removed with --keep-data left behind and says that
+/// --yes deletes it; with --list it deletes nothing even with --yes. With
+/// --yes the data is deleted.
+#[test]
+fn cleanup_deletes_kept_data_only_with_yes() {
+    let e = Env::new();
+    let id = e.add(&e.fixture("apps", "Notes", "Utility;"), true);
+    let home = e.root().join("data/homes").join(&id);
+    fs::create_dir_all(&home).unwrap();
+    fs::write(home.join("notes.txt"), "kept until a yes").unwrap();
+    e.json(&["remove", &id, "--keep-data"], None);
+
+    let listed = e.json(&["cleanup", "--data"], None);
+    assert_eq!(listed["done"], false, "{listed}");
+    assert_eq!(listed["removed"], false, "{listed}");
+    assert_eq!(listed["apps"][0]["id"], id.as_str(), "{listed}");
+    let text = e.text(&["cleanup", "--data"]);
+    assert!(text.contains("--yes"), "{text}");
+    let listed = e.json(&["cleanup", "--data", "--list", "--yes"], None);
+    assert_eq!(listed["done"], false, "--list never deletes: {listed}");
+    assert!(home.join("notes.txt").is_file(), "the kept data stays");
+
+    let deleted = e.json(&["cleanup", "--data", "--yes"], None);
+    assert_eq!(deleted["done"], true, "{deleted}");
+    assert_eq!(deleted["apps"][0]["id"], id.as_str(), "{deleted}");
+    assert!(!home.exists(), "deleted with --yes");
+}
+
+/// The code of a `--json` command that must be refused.
+fn refusal_code(e: &Env, args: &[&str], stdin: Option<&str>) -> String {
+    let mut a = vec!["--json"];
+    a.extend_from_slice(args);
+    let o = e.run(&a, stdin);
+    assert!(!o.status.success(), "{args:?} must be refused");
+    let v: Value = serde_json::from_slice(&o.stdout).unwrap();
+    assert_eq!(v["ok"], false, "{v}");
+    v["code"].as_str().unwrap_or_default().to_string()
+}
+
+/// Whether SAM kept anything of an add: a record, or an unpacked copy (or
+/// a half-made one) in its unpack folder.
+fn anything_added(e: &Env) -> bool {
+    let entries = |d: &str| -> Vec<String> {
+        fs::read_dir(e.root().join(d))
+            .map(|rd| {
+                rd.flatten()
+                    .map(|x| x.file_name().to_string_lossy().into_owned())
+                    .filter(|n| n != ".sam-unpack-folder")
+                    .collect()
+            })
+            .unwrap_or_default()
+    };
+    !entries("data/apps").is_empty() || !entries("data/extracted").is_empty()
+}
+
+/// `add --permissions-stdin` with settings that add the whole home folder,
+/// writable (rated Dangerous), to SAM's recommendation is refused with
+/// `change-needs-yes` before anything is unpacked: no record and no
+/// unpacked copy are left. With --yes the app is added with those
+/// settings. The recommendation itself, handed in unchanged, needs no yes.
+#[test]
+fn add_with_settings_riskier_than_the_recommendation_needs_yes() {
+    let e = Env::new();
+    let img = e.fixture("apps", "Notes", "Utility;");
+    let img = img.to_str().unwrap();
+    let recommended = e.json(&["preview", img], None)["recommended"].clone();
+    let mut asked = recommended.clone();
+    asked["filesystem"]["home"] = true.into();
+    asked["filesystem"]["home_access"] = "rw".into();
+    let args = ["add", img, "--no-launcher", "--permissions-stdin"];
+    assert_eq!(
+        refusal_code(&e, &args, Some(&asked.to_string())),
+        "change-needs-yes"
+    );
+    assert!(!anything_added(&e), "nothing is unpacked or saved");
+
+    let added = e.json(
+        &["add", img, "--no-launcher", "--permissions-stdin", "--yes"],
+        Some(&asked.to_string()),
+    );
+    let id = added["entry"]["id"].as_str().unwrap().to_string();
+    assert_eq!(e.json(&["get", &id, "filesystem.home"], None), true);
+    assert_eq!(e.json(&["get", &id, "filesystem.home_access"], None), "rw");
+
+    let other = e.fixture("apps", "Diary", "Utility;");
+    let other = other.to_str().unwrap();
+    let recommended = e.json(&["preview", other], None)["recommended"].clone();
+    e.json(
+        &["add", other, "--no-launcher", "--permissions-stdin"],
+        Some(&recommended.to_string()),
+    );
+}
+
+/// `add --preset NAME` with a preset that adds the webcam (rated Think
+/// twice) to SAM's recommendation is refused with `change-needs-yes`
+/// before anything is unpacked, and added with --yes. A preset with SAM's
+/// strictest settings needs no yes. An unknown preset is refused before
+/// anything is unpacked as well.
+#[test]
+fn add_with_a_preset_riskier_than_the_recommendation_needs_yes() {
+    let e = Env::new();
+    let mut strict = e.json(&["preset", "template"], None);
+    strict["name"] = "My strictest".into();
+    e.json(&["preset", "put"], Some(&strict.to_string()));
+    let mut camera = strict.clone();
+    camera["name"] = "With camera".into();
+    camera["permissions"]["devices"]["webcam"] = true.into();
+    e.json(&["preset", "put"], Some(&camera.to_string()));
+    let img = e.fixture("apps", "Notes", "Utility;");
+    let img = img.to_str().unwrap();
+
+    let args = ["add", img, "--no-launcher", "--preset", "With camera"];
+    assert_eq!(refusal_code(&e, &args, None), "change-needs-yes");
+    assert!(!anything_added(&e), "nothing is unpacked or saved");
+    let unknown = ["add", img, "--no-launcher", "--preset", "No such preset"];
+    refusal_code(&e, &unknown, None);
+    assert!(!anything_added(&e), "nothing is unpacked or saved");
+
+    let added = e.json(
+        &[
+            "add",
+            img,
+            "--no-launcher",
+            "--preset",
+            "With camera",
+            "--yes",
+        ],
+        None,
+    );
+    let id = added["entry"]["id"].as_str().unwrap().to_string();
+    assert_eq!(e.json(&["get", &id, "devices.webcam"], None), true);
+
+    let other = e.fixture("apps", "Diary", "Utility;");
+    e.json(
+        &[
+            "add",
+            other.to_str().unwrap(),
+            "--no-launcher",
+            "--preset",
+            "My strictest",
+        ],
+        None,
+    );
+}

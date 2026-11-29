@@ -84,7 +84,7 @@ repository.
   the reason for each), and <!-- fact:apps_refused -->1<!-- /fact --> built for another processor
   is turned away with a clear message
   ([report of <!-- fact:apps_date -->2026-11-20<!-- /fact -->](docs/reports/real-apps-2026-11-20.md)).
-- **<!-- fact:tests -->1,350<!-- /fact --> automated tests guard <!-- fact:functions -->43<!-- /fact --> functions.**
+- **<!-- fact:tests -->1,362<!-- /fact --> automated tests guard <!-- fact:functions -->43<!-- /fact --> functions.**
   [Functions and their proofs](docs/functions.md) shows which tests prove
   which function. A fixed bug gets a test that fails without the fix.
 - **Every security promise is attacked by a test, most from inside a real sandbox.**
@@ -248,8 +248,9 @@ sam-jail set krita network.mode none            # change one permission
 sam-jail group set network.mode none krita gimp # one change for several apps
 sam-jail run krita                              # start it (or use the menu entry)
 sam-jail verify krita                           # check that every setting applies
-sam-jail remove krita                           # remove the sandbox and the app's private home
-                                                # (--keep-data keeps it); the AppImage stays
+sam-jail remove krita --yes                     # remove the sandbox and the app's private home
+                                                # (without --yes: only list it; --keep-data keeps
+                                                # the private home); the AppImage stays
 ```
 
 **When an app does not work:**

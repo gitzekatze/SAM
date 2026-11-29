@@ -14,6 +14,14 @@ impl Drop for RemovedAtEnd {
     }
 }
 
+/// The moment after the AppImage was unpacked and before its settings are
+/// written into the record, where a test lets another SAM process change
+/// a preset; outside tests nothing happens here.
+fn after_unpacking() {
+    #[cfg(test)]
+    tests::after_unpacking();
+}
+
 impl Sam {
     // ------------------------------------------------------------------ add
 
@@ -21,14 +29,15 @@ impl Sam {
     /// settings (adjusted or a preset) that give it `/tmp` or a known
     /// socket folder in it (code `tmp-grant-refused`) or an extra folder
     /// written relative (code `relative-grant-refused`), owner decision 10
-    /// of 2026-11-23.
-    fn refuse_tmp_grants_at_add(&self, path: &Path, opts: &AddOptions) -> Result<()> {
+    /// of 2026-11-23. `preset` is the one copy `add` read.
+    fn refuse_tmp_grants_at_add(
+        &self,
+        path: &Path,
+        preset: Option<&Preset>,
+        opts: &AddOptions,
+    ) -> Result<()> {
         let mut asked: Vec<PermissionSet> = Vec::new();
-        if let Some(name) = &opts.preset {
-            if let Some(p) = find_preset(&self.paths, name)? {
-                asked.push(p.permissions);
-            }
-        }
+        asked.extend(preset.map(|p| p.permissions.clone()));
         asked.extend(opts.permissions.clone());
         let home = sam_core::util::home_dir();
         let none = PermissionSet::default();
@@ -67,8 +76,62 @@ impl Sam {
         Ok(())
     }
 
+    /// SAM's recommendation for the AppImage `source` from its metadata
+    /// alone (nothing is unpacked), as `preview` shows it: what settings
+    /// handed in (`opts.permissions`, `opts.preset`) are compared with.
+    /// Each set that adds something rated Think twice or Dangerous to it
+    /// is refused with `change-needs-yes` unless `opts.yes`, through the
+    /// one gate, as `profile set` is (owner decision A of 2026-11-29).
+    /// `preset` is the one copy `add` read. Called before anything is
+    /// unpacked or written, so a refusal leaves no record and no unpacked
+    /// copy. `None` when no settings were handed in: SAM's own
+    /// recommendation needs no yes.
+    fn confirm_settings_at_add(
+        &self,
+        source: &Path,
+        preset: Option<&Preset>,
+        opts: &AddOptions,
+    ) -> Result<Option<PermissionSet>> {
+        if opts.permissions.is_none() && preset.is_none() {
+            return Ok(None);
+        }
+        let md = self
+            .peek_file(source)
+            .map(|p| p.metadata)
+            .unwrap_or_default();
+        let file_name = source
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        let seen = sam_profile::recommend(&md, &file_name, None).permissions;
+        let mut asked: Vec<PermissionSet> = Vec::new();
+        asked.extend(preset.map(|p| p.permissions.clone()));
+        asked.extend(opts.permissions.clone());
+        for after in &asked {
+            crate::gate::confirm(
+                &crate::gate::Change::Settings {
+                    before: &seen,
+                    after,
+                },
+                opts.yes,
+            )?;
+        }
+        Ok(Some(seen))
+    }
+
     pub fn add(&self, path: &Path, opts: &AddOptions) -> Result<AddOutcome> {
-        self.refuse_tmp_grants_at_add(path, opts)?;
+        // The preset is read once, before anything is unpacked: the
+        // refusals, the yes and the record all use this copy, so a preset
+        // changed while the app is unpacked (`preset put` from another SAM)
+        // is never applied unchecked. An unknown one is refused at once.
+        let preset = match &opts.preset {
+            Some(name) => Some(
+                find_preset(&self.paths, name)?
+                    .with_context(|| format!("unknown preset '{name}'"))?,
+            ),
+            None => None,
+        };
+        self.refuse_tmp_grants_at_add(path, preset.as_ref(), opts)?;
         let source = fs::canonicalize(path).with_context(|| {
             sam_core::i18n::trf("{file} does not exist", &[("file", &path.display())])
         })?;
@@ -95,6 +158,7 @@ impl Sam {
                 )
             );
         }
+        let seen = self.confirm_settings_at_add(&source, preset.as_ref(), opts)?;
         pr.step(
             ADD_STEPS,
             0,
@@ -278,30 +342,19 @@ impl Sam {
             }
         }
 
-        if let Some(preset) = &opts.preset {
-            if let Some(p) = find_preset(&self.paths, preset)? {
-                entry.profile.permissions = p.permissions.clone();
-                entry.profile.preset = Some(p.name.clone());
-            } else {
-                bail!("unknown preset '{preset}'");
-            }
+        after_unpacking();
+        if let Some(p) = &preset {
+            entry.profile.permissions = p.permissions.clone();
+            entry.profile.preset = Some(p.name.clone());
         }
-        if let Some(p) = &opts.permissions {
+        if let (Some(p), Some(seen)) = (&opts.permissions, &seen) {
             // `p` is the preview the user adjusted. The preview only knew the
             // metadata; the full recommendation also knows what the unpacked
             // app links (GPU, audio, X11, …). Keep every change the user made
-            // and take the full recommendation for everything else.
-            let canonical = fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
-            let md = self
-                .peek_file(&canonical)
-                .map(|p| p.metadata)
-                .unwrap_or_default();
-            let file_name = canonical
-                .file_name()
-                .map(|n| n.to_string_lossy().into_owned())
-                .unwrap_or_default();
-            let seen = sam_profile::recommend(&md, &file_name, None).permissions;
-            entry.profile.permissions = merge_adjustments(&seen, p, &entry.recommended);
+            // and take the full recommendation for everything else. `seen`
+            // is the preview's recommendation the gate above compared `p`
+            // with, so what is kept is what was confirmed.
+            entry.profile.permissions = merge_adjustments(seen, p, &entry.recommended);
             entry.profile.preset = None;
             entry.profile.user_modified = entry.profile.permissions != entry.recommended;
         }
@@ -647,6 +700,78 @@ mod entry_tests {
             entry_from_exec(&app, "folder"),
             None,
             "a folder is no program"
+        );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::cell::RefCell;
+
+    thread_local! {
+        /// What another SAM process does after the AppImage was unpacked
+        /// and before its settings are written into the record.
+        static AFTER_UNPACKING: RefCell<Option<Box<dyn FnOnce()>>> = const { RefCell::new(None) };
+    }
+
+    /// Called by `add` right before it writes the settings into the record.
+    pub(super) fn after_unpacking() {
+        if let Some(h) = AFTER_UNPACKING.with(|h| h.borrow_mut().take()) {
+            h();
+        }
+    }
+
+    /// `add --preset NAME` writes into the record the preset it checked
+    /// before unpacking: when another SAM process replaces the preset with
+    /// one that gives the whole home writable while the app is unpacked,
+    /// the new sandbox still gets the settings that were checked, not the
+    /// replacement, which no one confirmed.
+    #[test]
+    fn add_applies_the_preset_it_checked_even_when_it_changes_meanwhile() {
+        if crate::doctor::bwrap_functional(&HostInfo::probe()).is_err() {
+            crate::contracts::skip(
+                "bubblewrap is not functional here (SAM unpacks inside a sandbox)",
+            )
+            .unwrap_or_else(|e| panic!("{e}"));
+            return;
+        }
+        use sam_intake::testkit::{build, FixtureSpec};
+        let t = tempfile::tempdir().unwrap();
+        let img = t.path().join("Tool.AppImage");
+        build(&img, &FixtureSpec::hello("Tool")).unwrap();
+        let paths = Paths::rooted(&t.path().join("sam"));
+        let sam = Sam::with_paths(paths.clone()).unwrap();
+        let mut preset = sam_profile::preset_template();
+        preset.name = "Work".into();
+        let file = paths.presets_dir().join("work.toml");
+        fs::create_dir_all(paths.presets_dir()).unwrap();
+        fs::write(&file, sam_storage::preset_to_toml(&preset).unwrap()).unwrap();
+        let mut wider = preset.clone();
+        wider.permissions.filesystem.home = true;
+        wider.permissions.filesystem.home_access = sam_core::permissions::Access::Rw;
+        let replacement = sam_storage::preset_to_toml(&wider).unwrap();
+        AFTER_UNPACKING.with(|h| {
+            *h.borrow_mut() = Some(Box::new(move || fs::write(&file, replacement).unwrap()))
+        });
+        let added = sam
+            .add(
+                &img,
+                &AddOptions {
+                    launcher: Some(false),
+                    preset: Some("Work".into()),
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+        assert!(
+            AFTER_UNPACKING.with(|h| h.borrow().is_none()),
+            "the preset was replaced while the app was unpacked"
+        );
+        let stored = sam.resolve(&added.entry.id).unwrap();
+        assert_eq!(
+            stored.profile.permissions, preset.permissions,
+            "the checked preset is applied, not the replacement"
         );
     }
 }

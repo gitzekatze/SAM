@@ -407,8 +407,9 @@ fn may_run_in(p: &Path, dev: &DeveloperVars) -> bool {
 }
 
 /// Whether the user can change neither `real` (links resolved) nor any
-/// folder above it; see [`may_run`].
-fn unchanged_by_user(real: &Path) -> bool {
+/// folder above it; see [`may_run`]. The translations SAM reads pass the
+/// same check ([`crate::i18n::locale_dir`]).
+pub(crate) fn unchanged_by_user(real: &Path) -> bool {
     use std::os::unix::fs::MetadataExt;
     // SAFETY: getuid has no preconditions and cannot fail.
     let me = unsafe { libc::getuid() };

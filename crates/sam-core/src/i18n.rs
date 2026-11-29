@@ -78,31 +78,210 @@ pub fn init(set_locale: bool) {
 }
 
 /// Where the compiled translations are: `SAM_LOCALE_DIR` (developer builds
-/// only), next to the program (`../share/locale`, also inside SAM's
-/// AppImage), a source checkout's `target/locale`, or the system's.
+/// only), a folder next to the program that no app can change (also inside
+/// SAM's AppImage), a source checkout's `target/locale` for a developer
+/// build, or the system's ([`locale_dir_in`]).
 pub fn locale_dir() -> PathBuf {
     locale_dir_in(&crate::util::DeveloperVars::of_this_build())
 }
+
+/// The system's folder of compiled translations, which SAM takes when no
+/// folder next to the program may be used and it passes the same check.
+const SYSTEM_LOCALE_DIR: &str = "/usr/share/locale";
+
+/// Where SAM points gettext when no folder of translations may be used, so
+/// that every text stays English: a device file, under which no one can
+/// make a folder, so no catalogue can ever be found there.
+const NO_CATALOGUES: &str = "/dev/null";
 
 /// [`locale_dir`] with the developer variables `dev`. A release build never
 /// takes `SAM_LOCALE_DIR`: a variable planted in the desktop's environment
 /// would otherwise give SAM's questions an attacker's wording (owner
 /// decision 16 of 2026-11-23).
+///
+/// A folder next to the program is used only when no app can change it,
+/// as apps run as the user (owner decision of 2026-11-29): the user cannot
+/// change the folder, any language folder in it, their `LC_MESSAGES`
+/// folders, SAM's catalogues there, or any folder above them, links
+/// resolved ([`crate::util::unchanged_by_user`], the check SAM's programs
+/// pass), or it lies inside SAM's own AppImage on a read-only file system.
+/// A catalogue in `~/.local/share/locale` or `~/.cargo/share/locale`, next
+/// to a SAM installed into the home, could be an app's, rewording SAM's
+/// questions and refusals. Otherwise SAM takes the next folder, at the end
+/// the system's when it passes the same check, else none (English). A
+/// source checkout's
+/// `target/locale` is used without the check only by a developer build
+/// that cargo built there; a release build there goes through the rule
+/// like any other.
 fn locale_dir_in(dev: &crate::util::DeveloperVars) -> PathBuf {
     if let Some(d) = dev.get("SAM_LOCALE_DIR") {
         return d.into();
     }
-    if let Some(d) = std::env::current_exe()
+    let exe_dir = std::env::current_exe()
         .ok()
-        .and_then(|e| e.parent().map(Path::to_path_buf))
-    {
-        for c in program_locale_dirs(&d) {
-            if has_catalogs(&c) {
-                return c;
-            }
+        .and_then(|e| e.parent().map(Path::to_path_buf));
+    // `$APPDIR` counts only when this program lies inside it
+    // (`own_appimage`), so a value inherited from another AppImage, or one
+    // planted in the environment, names no folder SAM trusts.
+    let appdir = crate::util::own_appimage()
+        .and(std::env::var_os("APPDIR"))
+        .and_then(|d| std::fs::canonicalize(d).ok());
+    locale_dir_for(dev, exe_dir.as_deref(), appdir.as_deref())
+}
+
+/// [`locale_dir_in`] for a program in `exe_dir` and SAM's own AppImage
+/// mounted at `appdir` (links resolved), with the real checks.
+fn locale_dir_for(
+    dev: &crate::util::DeveloperVars,
+    exe_dir: Option<&Path>,
+    appdir: Option<&Path>,
+) -> PathBuf {
+    let candidates = exe_dir
+        .map(|d| candidates_beside(d, dev.developer_build()))
+        .unwrap_or_default();
+    let unchanged = |d: &Path| every_catalogue_place(d, &crate::util::unchanged_by_user);
+    let read_only = |d: &Path| {
+        appdir
+            .is_some_and(|a| every_catalogue_place(d, &|p| p.starts_with(a) && on_read_only_fs(p)))
+    };
+    choose_locale_dir(
+        &candidates,
+        appdir,
+        &CatalogueChecks {
+            has_catalogs: &has_catalogs,
+            unchanged_by_user: &unchanged,
+            read_only: &read_only,
+        },
+    )
+}
+
+/// A folder next to the program where SAM's translations may lie, as it
+/// really is (links resolved).
+struct Candidate {
+    dir: PathBuf,
+    /// A source checkout's `target/locale` next to a developer build that
+    /// cargo built there: used without the check.
+    developer_checkout: bool,
+}
+
+/// The candidates of [`program_locale_dirs`] that exist, in order, links
+/// resolved; the checkout's `target/locale` is marked only for a
+/// `developer_build`.
+fn candidates_beside(dir: &Path, developer_build: bool) -> Vec<Candidate> {
+    let checkout =
+        (developer_build && built_by_cargo(dir)).then(|| dir.join("../../target/locale"));
+    program_locale_dirs(dir)
+        .into_iter()
+        .filter_map(|c| {
+            let developer_checkout = checkout.as_ref() == Some(&c);
+            std::fs::canonicalize(&c).ok().map(|dir| Candidate {
+                dir,
+                developer_checkout,
+            })
+        })
+        .collect()
+}
+
+/// The checks [`choose_locale_dir`] makes of a candidate: the real ones in
+/// SAM, stand-ins in tests.
+struct CatalogueChecks<'a> {
+    /// Whether the folder holds a compiled SAM translation.
+    has_catalogs: &'a dyn Fn(&Path) -> bool,
+    /// Whether the user can change nothing in the folder that gettext reads.
+    unchanged_by_user: &'a dyn Fn(&Path) -> bool,
+    /// Whether everything in the folder that gettext reads lies on a
+    /// read-only file system inside SAM's AppImage.
+    read_only: &'a dyn Fn(&Path) -> bool,
+}
+
+/// The first of `candidates` that holds SAM's translations and may be used
+/// ([`locale_dir_in`]): a developer checkout, a folder the user cannot
+/// change, or one inside SAM's AppImage mounted at `appdir` on a read-only
+/// file system. Without one, the system's folder when the user cannot
+/// change it either, else [`NO_CATALOGUES`].
+fn choose_locale_dir(
+    candidates: &[Candidate],
+    appdir: Option<&Path>,
+    checks: &CatalogueChecks,
+) -> PathBuf {
+    let system = Path::new(SYSTEM_LOCALE_DIR);
+    // The system's folder is often the first candidate (SAM in /usr/bin):
+    // its answer is kept, so the folder is walked once.
+    let mut system_unchanged = None;
+    for c in candidates {
+        if !(checks.has_catalogs)(&c.dir) {
+            continue;
+        }
+        if c.developer_checkout {
+            return c.dir.clone();
+        }
+        let unchanged = (checks.unchanged_by_user)(&c.dir);
+        if c.dir == system {
+            system_unchanged = Some(unchanged);
+        }
+        if unchanged || (appdir.is_some_and(|a| c.dir.starts_with(a)) && (checks.read_only)(&c.dir))
+        {
+            return c.dir.clone();
         }
     }
-    PathBuf::from("/usr/share/locale")
+    if system_unchanged.unwrap_or_else(|| (checks.unchanged_by_user)(system)) {
+        system.to_path_buf()
+    } else {
+        PathBuf::from(NO_CATALOGUES)
+    }
+}
+
+/// Whether `ok` holds for the catalogue folder `dir` and for everything in
+/// it that gettext may read: each language folder, its `LC_MESSAGES` folder
+/// and SAM's catalogue there, each as it really is (links resolved). What
+/// is missing passes, as its folder (which passed) keeps it from being
+/// made; a link that leads nowhere fails, as what it names could be made
+/// later.
+fn every_catalogue_place(dir: &Path, ok: &dyn Fn(&Path) -> bool) -> bool {
+    // The place as it really is when it passes, `None` when it is missing.
+    let passes = |p: &Path| -> Result<Option<PathBuf>, ()> {
+        match std::fs::symlink_metadata(p) {
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+            Err(_) => Err(()),
+            Ok(_) => match std::fs::canonicalize(p) {
+                Ok(real) if ok(&real) => Ok(Some(real)),
+                _ => Err(()),
+            },
+        }
+    };
+    let walk = || -> Result<(), ()> {
+        let Some(dir) = passes(dir)? else {
+            return Err(());
+        };
+        for entry in std::fs::read_dir(&dir).map_err(|_| ())? {
+            let Some(lang) = passes(&entry.map_err(|_| ())?.path())? else {
+                return Err(());
+            };
+            if !lang.is_dir() {
+                continue;
+            }
+            if let Some(msgs) = passes(&lang.join("LC_MESSAGES"))? {
+                if msgs.is_dir() {
+                    passes(&msgs.join(format!("{DOMAIN}.mo")))?;
+                }
+            }
+        }
+        Ok(())
+    };
+    walk().is_ok()
+}
+
+/// Whether `p` lies on a file system mounted read-only.
+fn on_read_only_fs(p: &Path) -> bool {
+    let Ok(c) = CString::new(p.as_os_str().as_encoded_bytes()) else {
+        return false;
+    };
+    // SAFETY: `c` is a valid NUL-terminated path and `st` a writable
+    // statvfs that statvfs fills in; both live for the call.
+    unsafe {
+        let mut st: libc::statvfs = std::mem::zeroed();
+        libc::statvfs(c.as_ptr(), &mut st) == 0 && st.f_flag & libc::ST_RDONLY != 0
+    }
 }
 
 /// Where translations may lie next to a program in `dir`. A source
@@ -112,17 +291,21 @@ fn locale_dir_in(dev: &crate::util::DeveloperVars) -> PathBuf {
 /// could fill with its own wording for SAM's questions (audit U-L11).
 fn program_locale_dirs(dir: &Path) -> Vec<PathBuf> {
     let mut out = vec![dir.join("../share/locale"), dir.join("../locale")];
-    let built_by_cargo = dir
-        .file_name()
+    if built_by_cargo(dir) {
+        out.push(dir.join("../../target/locale"));
+    }
+    out
+}
+
+/// Whether `dir` is a folder cargo builds programs into
+/// (`target/debug`, `target/release`).
+fn built_by_cargo(dir: &Path) -> bool {
+    dir.file_name()
         .is_some_and(|n| n == "debug" || n == "release")
         && dir
             .parent()
             .and_then(Path::file_name)
-            .is_some_and(|n| n == "target");
-    if built_by_cargo {
-        out.push(dir.join("../../target/locale"));
-    }
-    out
+            .is_some_and(|n| n == "target")
 }
 
 /// Whether `dir` holds at least one compiled SAM translation.
@@ -317,6 +500,258 @@ mod tests {
         let release = locale_dir_in(&DeveloperVars::new(false, &env));
         assert_ne!(release, planted, "a release build read SAM_LOCALE_DIR");
         assert_eq!(locale_dir_in(&DeveloperVars::new(true, &env)), planted);
+    }
+
+    /// Stand-in checks for [`choose_locale_dir`]: folders under `/sys`
+    /// and the system's folder count as unchanged by the user, folders
+    /// under `/ro` as read-only, and every folder holds translations unless
+    /// it ends in `empty`.
+    fn stand_in_checks<'a>() -> CatalogueChecks<'a> {
+        CatalogueChecks {
+            has_catalogs: &|d| !d.ends_with("empty"),
+            unchanged_by_user: &|d| d.starts_with("/sys") || d == Path::new(SYSTEM_LOCALE_DIR),
+            read_only: &|d| d.starts_with("/ro"),
+        }
+    }
+
+    /// When the user can change the system's folder of translations too
+    /// (one language folder in it would do), SAM points gettext at a place
+    /// that can never hold a catalogue and speaks English; it never falls
+    /// back to a folder it has refused.
+    #[test]
+    fn a_system_folder_the_user_can_change_is_not_used_either() {
+        let refused = CatalogueChecks {
+            has_catalogs: &|_| true,
+            unchanged_by_user: &|d| d.starts_with("/sys"),
+            read_only: &|_| false,
+        };
+        for candidates in [
+            vec![],
+            vec![installed(SYSTEM_LOCALE_DIR)],
+            vec![installed("/home/ann/.local/share/locale")],
+        ] {
+            assert_eq!(
+                choose_locale_dir(&candidates, None, &refused),
+                PathBuf::from(NO_CATALOGUES),
+                "{:?}",
+                candidates.iter().map(|c| &c.dir).collect::<Vec<_>>()
+            );
+        }
+        assert_eq!(
+            choose_locale_dir(&[], None, &stand_in_checks()),
+            PathBuf::from(SYSTEM_LOCALE_DIR),
+            "a system folder the user cannot change"
+        );
+        assert!(!has_catalogs(Path::new(NO_CATALOGUES)));
+        assert!(std::fs::symlink_metadata(Path::new(NO_CATALOGUES).join("de")).is_err());
+    }
+
+    fn installed(dir: &str) -> Candidate {
+        Candidate {
+            dir: dir.into(),
+            developer_checkout: false,
+        }
+    }
+
+    /// SAM takes the first folder next to its program that holds its
+    /// translations and that the user (and so every app) cannot change: a
+    /// folder with translations that the user can change is passed over,
+    /// as is one without translations, and without any such folder SAM
+    /// takes the system's.
+    #[test]
+    fn the_first_folder_with_translations_no_app_can_change_is_used() {
+        let checks = stand_in_checks();
+        let found = choose_locale_dir(
+            &[
+                installed("/sys/empty"),
+                installed("/home/ann/.local/share/locale"),
+                installed("/sys/a/locale"),
+                installed("/sys/b/locale"),
+            ],
+            None,
+            &checks,
+        );
+        assert_eq!(found, PathBuf::from("/sys/a/locale"));
+        let none = choose_locale_dir(
+            &[
+                installed("/home/ann/.local/share/locale"),
+                installed("/sys/empty"),
+            ],
+            None,
+            &checks,
+        );
+        assert_eq!(none, PathBuf::from(SYSTEM_LOCALE_DIR));
+    }
+
+    /// A folder the user owns on a read-only file system counts only inside
+    /// SAM's own AppImage, where the read-only mount keeps every app from
+    /// changing it; outside it, or without SAM's AppImage, it is passed
+    /// over, and inside it a folder that is not read-only is too.
+    #[test]
+    fn a_read_only_folder_counts_only_inside_sams_own_appimage() {
+        let checks = stand_in_checks();
+        let mount = Path::new("/ro/.mount_SAM");
+        let inside = [installed("/ro/.mount_SAM/usr/share/locale")];
+        assert_eq!(
+            choose_locale_dir(&inside, Some(mount), &checks),
+            PathBuf::from("/ro/.mount_SAM/usr/share/locale")
+        );
+        let system = PathBuf::from(SYSTEM_LOCALE_DIR);
+        assert_eq!(
+            choose_locale_dir(&inside, None, &checks),
+            system,
+            "no AppImage"
+        );
+        assert_eq!(
+            choose_locale_dir(&inside, Some(Path::new("/ro/.mount_other")), &checks),
+            system,
+            "outside SAM's AppImage"
+        );
+        let writable = [installed("/tmp/.mount_SAM/usr/share/locale")];
+        assert_eq!(
+            choose_locale_dir(&writable, Some(Path::new("/tmp/.mount_SAM")), &checks),
+            system,
+            "not read-only"
+        );
+    }
+
+    /// A source checkout's `target/locale` is used without the check only
+    /// by a developer build that cargo built there; a release build that
+    /// cargo built in `target/release` goes through the rule like any
+    /// other, and so does every other folder of a developer build.
+    #[test]
+    fn only_a_developer_build_skips_the_check_for_its_checkout() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = std::fs::canonicalize(tmp.path()).unwrap();
+        for d in [
+            "target/debug",
+            "target/release",
+            "target/locale",
+            "share/locale",
+        ] {
+            std::fs::create_dir_all(root.join(d)).unwrap();
+        }
+        let checkout = root.join("target/locale");
+        let marked = |dir: &str, developer: bool| -> Vec<PathBuf> {
+            candidates_beside(&root.join(dir), developer)
+                .into_iter()
+                .filter(|c| c.developer_checkout)
+                .map(|c| c.dir)
+                .collect()
+        };
+        assert_eq!(
+            marked("target/debug", true),
+            std::slice::from_ref(&checkout)
+        );
+        assert_eq!(marked("target/release", true), [checkout]);
+        assert!(
+            marked("target/release", false).is_empty(),
+            "a release build"
+        );
+        assert!(marked("target/debug", false).is_empty(), "a release build");
+        assert!(marked("bin", true).is_empty(), "not built by cargo");
+        let checks = stand_in_checks();
+        let found = choose_locale_dir(
+            &[Candidate {
+                dir: "/home/ann/src/sam/target/locale".into(),
+                developer_checkout: true,
+            }],
+            None,
+            &checks,
+        );
+        assert_eq!(found, PathBuf::from("/home/ann/src/sam/target/locale"));
+    }
+
+    /// Translations in a temporary folder the test's user can change,
+    /// next to a program installed there, are refused by the real rule:
+    /// SAM takes the system's instead (or none, where the system's fails
+    /// the check too), in a release build, in a developer build that cargo
+    /// did not build there, and with SAM's AppImage named at that folder,
+    /// which is not read-only. The test needs that folder to be one the
+    /// user can change (owned by a user who is not root, or below a folder
+    /// such as /tmp that others may write) and fails when it is not.
+    #[test]
+    fn translations_in_a_folder_the_user_owns_are_never_used() {
+        use crate::util::DeveloperVars;
+        let tmp = tempfile::tempdir().unwrap();
+        let root = std::fs::canonicalize(tmp.path()).unwrap();
+        assert!(
+            !crate::util::unchanged_by_user(&root),
+            "the test needs a temporary folder its user can change, not {}",
+            root.display()
+        );
+        let bin = root.join("bin");
+        let msgs = root.join("share/locale/de/LC_MESSAGES");
+        std::fs::create_dir_all(&bin).unwrap();
+        std::fs::create_dir_all(&msgs).unwrap();
+        std::fs::write(msgs.join("sam.mo"), b"planted").unwrap();
+        assert!(has_catalogs(&root.join("share/locale")));
+        let none = |_: &str| None;
+        let elsewhere =
+            |d: &Path| d == Path::new(SYSTEM_LOCALE_DIR) || d == Path::new(NO_CATALOGUES);
+        for developer in [false, true] {
+            let dev = DeveloperVars::new(developer, &none);
+            let found = locale_dir_for(&dev, Some(&bin), None);
+            assert!(elsewhere(&found), "{developer}: {}", found.display());
+            let found = locale_dir_for(&dev, Some(&bin), Some(&root));
+            assert!(
+                elsewhere(&found),
+                "as an AppImage, {developer}: {}",
+                found.display()
+            );
+        }
+    }
+
+    /// A language folder, an `LC_MESSAGES` folder or a catalogue that is a
+    /// link into a folder the user can change is refused, even where the
+    /// catalogue folder itself passes: gettext follows the link. A link
+    /// that leads nowhere is refused too; a plain file beside the language
+    /// folders, and a link to a place that passes, are not. The folder
+    /// `system` stands in for one the user cannot change; the real check
+    /// judges everything else, so the test needs its temporary folder to
+    /// be one the user can change (owned by a user who is not root, or
+    /// below a folder such as /tmp that others may write) and fails when
+    /// it is not.
+    #[test]
+    fn a_link_into_a_folder_the_user_can_change_is_refused() {
+        use std::os::unix::fs::symlink;
+        let tmp = tempfile::tempdir().unwrap();
+        let root = std::fs::canonicalize(tmp.path()).unwrap();
+        assert!(
+            !crate::util::unchanged_by_user(&root),
+            "the test needs a temporary folder its user can change, not {}",
+            root.display()
+        );
+        let system = root.join("system");
+        let ok = |p: &Path| p.starts_with(&system) || crate::util::unchanged_by_user(p);
+        let home = root.join("home/msgs");
+        std::fs::create_dir_all(&home).unwrap();
+        std::fs::write(home.join("sam.mo"), b"planted").unwrap();
+        let fresh = |name: &str| {
+            let dir = system.join(name);
+            std::fs::create_dir_all(dir.join("fr/LC_MESSAGES")).unwrap();
+            std::fs::write(dir.join("fr/LC_MESSAGES/sam.mo"), b"x").unwrap();
+            std::fs::write(dir.join("locale.alias"), b"x").unwrap();
+            std::fs::create_dir(dir.join("de")).unwrap();
+            dir
+        };
+        let good = fresh("good");
+        symlink(good.join("fr"), good.join("fr_FR")).unwrap();
+        assert!(every_catalogue_place(&good, &ok), "every place passes");
+        let msgs_link = fresh("msgs-link");
+        symlink(&home, msgs_link.join("de/LC_MESSAGES")).unwrap();
+        assert!(!every_catalogue_place(&msgs_link, &ok), "LC_MESSAGES");
+        let lang_link = fresh("lang-link");
+        symlink(root.join("home"), lang_link.join("es")).unwrap();
+        assert!(!every_catalogue_place(&lang_link, &ok), "a language folder");
+        let mo_link = fresh("mo-link");
+        std::fs::create_dir(mo_link.join("de/LC_MESSAGES")).unwrap();
+        symlink(home.join("sam.mo"), mo_link.join("de/LC_MESSAGES/sam.mo")).unwrap();
+        assert!(!every_catalogue_place(&mo_link, &ok), "a catalogue");
+        let dangling = fresh("dangling");
+        symlink(root.join("home/later"), dangling.join("de/LC_MESSAGES")).unwrap();
+        assert!(!every_catalogue_place(&dangling, &ok), "a link to nowhere");
+        assert!(!every_catalogue_place(&system.join("missing"), &ok));
     }
 
     #[test]

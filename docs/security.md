@@ -1852,6 +1852,21 @@ metadata. SAM treats both as untrusted.
   and menu entries name SAM's launcher by its whole path, so the desktop
   never looks it up on `$PATH`. A newer helper you installed in your home
   yourself is not used; install it for the whole system instead.
+- **Translations in your home.** Translations word SAM's questions and
+  refusals, so SAM reads a folder of translations next to its programs
+  only when you can change neither that folder, nor what SAM reads in it,
+  nor any folder on their way, links followed, or when it lies inside
+  SAM's own AppImage on a read-only file system. Otherwise it takes the
+  system's translations when they pass the same check, and else speaks
+  English; so does SAM's AppImage when it runs unpacked
+  (`--appimage-extract-and-run`). A developer build also reads the
+  translations of the source checkout it was built in
+  (`translations_in_a_folder_the_user_owns_are_never_used`,
+  `a_link_into_a_folder_the_user_can_change_is_refused`,
+  `the_first_folder_with_translations_no_app_can_change_is_used`,
+  `a_read_only_folder_counts_only_inside_sams_own_appimage`,
+  `only_a_developer_build_skips_the_check_for_its_checkout`,
+  `a_system_folder_the_user_can_change_is_not_used_either`).
 - **Developer variables.** `SAM_CLI` and `SAM_RUN` (another `sam-jail` or
   `sam-jail-run` for the window), `SAM_LOCALE_DIR` (another folder of
   translations), `SAM_DBUS_LOG` (a log of every D-Bus call) and the test
@@ -2241,7 +2256,9 @@ not change when SAM asks first: that stays from *Think twice* on.
 **One rule for asking.** A change that adds anything rated *Think twice* or
 *Dangerous* asks first, wherever it is made: a switch in the window, the
 Permission Manager for several apps at once, a preset, or the command line
-(`sam-jail set`, `profile set`, `group set` refuse it without `--yes`). A
+(`sam-jail set`, `profile set`, `group set` refuse it without `--yes`, and
+so does `add` for settings or a preset handed in that add it to SAM's
+recommendation). A
 first-run hint rated *Think twice* or *Dangerous* asks in the same way
 (`sam-jail hints APP --apply ID` and `repair APP --apply ID` refuse it
 without `--yes`), and a hint or repair step is never rated below what
