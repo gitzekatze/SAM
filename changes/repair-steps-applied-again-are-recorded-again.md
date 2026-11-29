@@ -6,8 +6,12 @@
   steps* then took back the first folder, and the second stayed
   writable with no step left to switch it off. SAM now records every
   apply that changes something and takes all of them back.
-- A folder, service or switch a repair step changed and SAM took back
-  no longer comes back when compatibility mode is turned off later.
+- A folder or service a repair step added to a list, or a switch it
+  set, no longer comes back when compatibility mode is turned off after
+  SAM took the step back.
+- When such a step was applied again and the next start still fails,
+  SAM takes back only that second apply, without a note, and may offer
+  the step again after the next failed start.
 - The app's page shows such a step as one switch that names every
   folder or service it added.
 - A step listed by a record saved by SAM 0.1.0 is handled as before.
