@@ -3,6 +3,7 @@ warnings about files:
   (none)
 sandbox check:
   home (Your home folder stays private): $ROOT/home folder, expects Hidden
+    identity: $ROOT/home
 landlock reads:
   /
 landlock writes:
@@ -19,9 +20,13 @@ warnings about files:
   (none)
 sandbox check:
   home (Your home folder stays private): $ROOT/home folder, expects Hidden
+    identity: $ROOT/home
   documents (Documents): $ROOT/home/Documents folder, expects ReadWrite
+    identity: $ROOT/home/Documents
   pictures (Pictures): $ROOT/home/Pics folder, expects ReadOnly
+    identity: $ROOT/home/Media/Pictures
   videos (Videos): $ROOT/home/.local/share/sam/videos folder, expects Hidden
+    identity: $ROOT/home/.local/share/sam/videos
 landlock reads:
   /
 landlock writes:
@@ -39,10 +44,15 @@ warnings about files:
   Danger full-home filesystem.home: Full home access: The app can read and write every file in your home folder, including other apps' settings and files that programs outside the sandbox read, so it could make them run its code later. SAM protects the usual places (shell startup, autostart, menu entries), not every one. Only for apps you trust.
 sandbox check:
   home (Your home folder): $ROOT/home folder, expects ReadOnly
+    identity: $ROOT/home
   documents (Documents): $ROOT/home/Documents folder, expects ReadWrite
+    identity: $ROOT/home/Documents
   custom (Extra folder ~/work): $ROOT/home/work folder, expects ReadWrite
+    identity: $ROOT/home/work
   keys (SSH keys): $ROOT/home/.ssh folder, expects Hidden
+    identity: $ROOT/home/.ssh
   keys (GnuPG keys): $ROOT/home/.gnupg folder, expects Hidden
+    identity: $ROOT/home/.gnupg
   persist (Autostart entries cannot be created): $ROOT/home/.config/autostart not writable
 landlock reads:
   /
@@ -61,10 +71,15 @@ warnings about files:
   Danger full-home filesystem.home: Full home access: The app can read and write every file in your home folder, including other apps' settings and files that programs outside the sandbox read, so it could make them run its code later. SAM protects the usual places (shell startup, autostart, menu entries), not every one. Only for apps you trust.
 sandbox check:
   home (Your home folder): $ROOT/home folder, expects ReadWrite
+    identity: $ROOT/home
   documents (Documents): $ROOT/home/Documents folder, expects ReadWrite
+    identity: $ROOT/home/Documents
   custom (Extra folder ~/.fonts/licensed): $ROOT/home/.fonts/licensed folder, expects ReadWrite
+    identity: $ROOT/home/.fonts/licensed
   keys (SSH keys): $ROOT/home/.ssh folder, expects Hidden
+    identity: $ROOT/home/.ssh
   keys (GnuPG keys): $ROOT/home/.gnupg folder, expects Hidden
+    identity: $ROOT/home/.gnupg
   persist (Autostart entries cannot be created): $ROOT/home/.config/autostart not writable
   persist (Menu entries cannot be created): $ROOT/home/.local/share/applications not writable
 landlock reads:
@@ -84,6 +99,7 @@ warnings about files:
   Danger full-home filesystem.home: Full home access: The app can read and write every file in your home folder, including other apps' settings and files that programs outside the sandbox read, so it could make them run its code later. SAM protects the usual places (shell startup, autostart, menu entries), not every one. Only for apps you trust.
 sandbox check:
   home (Your home folder): $ROOT/home folder, expects ReadWrite
+    identity: $ROOT/home
 landlock reads:
   /
 landlock writes:
@@ -100,7 +116,9 @@ warnings about files:
   Danger full-home filesystem.home: Full home access: The app can read and write every file in your home folder, including other apps' settings and files that programs outside the sandbox read, so it could make them run its code later. SAM protects the usual places (shell startup, autostart, menu entries), not every one. Only for apps you trust.
 sandbox check:
   home (Your home folder): $ROOT/home folder, expects ReadWrite
+    identity: $ROOT/data/u
   documents (Documents): $ROOT/home/Documents folder, expects ReadOnly
+    identity: $ROOT/data/u/Documents
   persist (Autostart entries cannot be created): $ROOT/home/.config/autostart not writable
 landlock reads:
   /
@@ -118,7 +136,9 @@ warnings about files:
   Danger sensitive-path filesystem.custom_read: Sensitive path exposed: '~/.config' contains system or credential data. Exposing it weakens the sandbox significantly.
 sandbox check:
   home (Your home folder stays private): $ROOT/home folder, expects Hidden
+    identity: $ROOT/data/u
   custom (Extra folder ~/.config): $ROOT/home/.config folder, expects ReadOnly
+    identity: $ROOT/data/u/.config
 landlock reads:
   /
 landlock writes:
@@ -136,7 +156,9 @@ warnings about files:
   Info own-place-links -: Fonts or theme files behind a link: SAM does not bind ~/.config/fontconfig (a link to ~/dotfiles/fontconfig) for this app on its own: each is a link, or lies behind a link, in your home, and SAM does not follow such a link for your fonts and theme files. The app still sees what its other folders show there. SAM keeps ~/dotfiles/fontconfig read-only where the app's other folders show them.
 sandbox check:
   home (Your home folder): $ROOT/home folder, expects ReadWrite
+    identity: $ROOT/home
   keys (GnuPG keys): $ROOT/home/.gnupg folder, expects Hidden
+    identity: $ROOT/home/dotfiles/gnupg
 landlock reads:
   /
 landlock writes:
@@ -156,8 +178,11 @@ warnings about files:
   Danger sensitive-path filesystem.custom_write: Sensitive path exposed: '~/.config/fish/conf.d' contains system or credential data. Exposing it weakens the sandbox significantly.
 sandbox check:
   home (Your home folder stays private): $ROOT/home folder, expects Hidden
+    identity: $ROOT/home
   custom (Extra folder ~/.config/autostart): $ROOT/home/.config/autostart folder, expects ReadOnly
+    identity: $ROOT/home/.config/autostart
   custom (Extra folder ~/.config/fish/conf.d): $ROOT/home/.config/fish/conf.d folder, expects ReadOnly
+    identity: $ROOT/home/.config/fish/conf.d
 landlock reads:
   /
 landlock writes:
@@ -177,8 +202,11 @@ warnings about files:
   Danger sensitive-path filesystem.custom_write: Sensitive path exposed: '~/.config/fish/conf.d' contains system or credential data. Exposing it weakens the sandbox significantly.
 sandbox check:
   home (Your home folder stays private): $ROOT/home folder, expects Hidden
+    identity: $ROOT/home
   custom (Extra folder ~/work): $ROOT/home/work folder, expects ReadWrite
+    identity: $ROOT/home/work
   custom (Extra folder ~/.config/fish/conf.d): $ROOT/home/.config/fish/conf.d folder, expects ReadOnly
+    identity: $ROOT/home/work/fishconf
 landlock reads:
   /
 landlock writes:
@@ -197,10 +225,15 @@ warnings about files:
   (none)
 sandbox check:
   home (Your home folder stays private): $ROOT/home folder, expects Hidden
+    identity: $ROOT/home
   custom (Extra folder ~/open/lnk): $ROOT/home/open/lnk folder, expects ReadOnly
+    identity: $ROOT/elsewhere/data
   custom (Extra folder ~/proj): $ROOT/home/proj folder, expects ReadWrite
+    identity: $ROOT/home/proj
   custom (Extra folder ~/proj/sub): $ROOT/home/proj/sub folder, expects ReadWrite
+    identity: $ROOT/home/proj/sub
   custom (Extra folder ~/open/inner): $ROOT/home/open/inner folder, expects ReadWrite
+    identity: $ROOT/home/open/inner
 landlock reads:
   /
 landlock writes:
@@ -225,10 +258,15 @@ warnings about files:
   Danger sensitive-path filesystem.custom_read: Sensitive path exposed: '~/.local/share/sam/y' contains system or credential data. Exposing it weakens the sandbox significantly.
 sandbox check:
   home (Your home folder stays private): $ROOT/home folder, expects Hidden
+    identity: $ROOT/home
   custom (Extra folder ~/.local/share/sam/y): $ROOT/home/.local/share/sam/y folder, expects Hidden
+    identity: $ROOT/home/.local/share/sam/y
   custom (Extra folder ~/notes): $ROOT/home/notes folder, expects ReadOnly
+    identity: $ROOT/home/notes
   custom (Extra folder ~/.config/sam/x): $ROOT/home/.config/sam/x folder, expects Hidden
+    identity: $ROOT/home/.config/sam/x
   custom (Extra folder ~/.local/share/sam): $ROOT/home/.local/share/sam folder, expects Hidden
+    identity: $ROOT/home/.local/share/sam
 landlock reads:
   /
 landlock writes:
@@ -247,8 +285,11 @@ warnings about files:
   (none)
 sandbox check:
   home (Your home folder stays private): $ROOT/home folder, expects Hidden
+    identity: $ROOT/home
   custom (Extra folder ~/shared): $ROOT/home/shared folder, expects ReadOnly
+    identity: $ROOT/home/shared
   keys (GnuPG keys): $ROOT/home/.gnupg folder, expects Hidden
+    identity: $ROOT/home/Sync/gnupg
 landlock reads:
   /
 landlock writes:
@@ -269,8 +310,11 @@ warnings about files:
   (none)
 sandbox check:
   home (Your home folder stays private): $ROOT/home folder, expects Hidden
+    identity: $ROOT/home
   custom (Extra folder ~/shared): $ROOT/home/shared folder, expects ReadOnly
+    identity: $ROOT/home/shared
   keys (GnuPG keys): $ROOT/home/.gnupg folder, expects Hidden
+    identity: $ROOT/home/Sync/gnupg
 landlock reads:
   /
 landlock writes:
@@ -287,8 +331,11 @@ warnings about files:
   (none)
 sandbox check:
   home (Your home folder stays private): $ROOT/home folder, expects Hidden
+    identity: $ROOT/home
   custom (Extra folder ~/shared): $ROOT/home/shared folder, expects ReadOnly
+    identity: $ROOT/home/shared
   keys (GnuPG keys): $ROOT/home/.gnupg folder, expects Hidden
+    identity: $ROOT/home/Sync/gnupg
 landlock reads:
   /
 landlock writes:
@@ -305,7 +352,9 @@ warnings about files:
   (none)
 sandbox check:
   home (Your home folder stays private): $ROOT/home folder, expects Hidden
+    identity: $ROOT/home
   documents (Documents): /etc folder, expects Hidden
+    identity: /etc
 landlock reads:
   /
 landlock writes:
@@ -323,7 +372,9 @@ warnings about files:
   Danger full-home filesystem.home: Full home access: The app can read and write every file in your home folder, including other apps' settings and files that programs outside the sandbox read, so it could make them run its code later. SAM protects the usual places (shell startup, autostart, menu entries), not every one. Only for apps you trust.
 sandbox check:
   home (Your home folder): $ROOT/home folder, expects ReadWrite
+    identity: $ROOT/home
   documents (Documents): /etc folder, expects Hidden
+    identity: /etc
 landlock reads:
   /
 landlock writes:
@@ -341,8 +392,11 @@ warnings about files:
   Danger full-home filesystem.home: Full home access: The app can read and write every file in your home folder, including other apps' settings and files that programs outside the sandbox read, so it could make them run its code later. SAM protects the usual places (shell startup, autostart, menu entries), not every one. Only for apps you trust.
 sandbox check:
   home (Your home folder): $ROOT/home folder, expects ReadWrite
+    identity: $ROOT/home
   documents (Documents): $ROOT/data/Documents folder, expects ReadOnly
+    identity: $ROOT/data/Documents
   music (Music): $ROOT/data/MusicLink folder, expects ReadWrite
+    identity: $ROOT/data/Music
 landlock reads:
   /
 landlock writes:
@@ -360,9 +414,13 @@ warnings about files:
   Danger full-home filesystem.home: Full home access: The app can read and write every file in your home folder, including other apps' settings and files that programs outside the sandbox read, so it could make them run its code later. SAM protects the usual places (shell startup, autostart, menu entries), not every one. Only for apps you trust.
 sandbox check:
   home (Your home folder): $ROOT/home folder, expects ReadWrite
+    identity: $ROOT/home
   documents (Documents): $ROOT/home/Documents folder, expects ReadOnly
+    identity: $ROOT/home/Documents
   downloads (Downloads): $ROOT/home/Sync/Downloads folder, expects ReadOnly
+    identity: $ROOT/home/Sync/Downloads
   custom (Extra folder ~/Documents/proj): $ROOT/home/Documents/proj folder, expects ReadWrite
+    identity: $ROOT/home/Documents/proj
 landlock reads:
   /
 landlock writes:
@@ -380,8 +438,11 @@ warnings about files:
   (none)
 sandbox check:
   home (Your home folder stays private): $ROOT/home folder, expects Hidden
+    identity: $ROOT/home
   custom (Extra folder ~/diag/lnk): $ROOT/home/diag/lnk folder, expects ReadOnly
+    identity: $ROOT/elsewhere/data
   custom (Extra folder ~/diag/inner): $ROOT/home/diag/inner folder, expects ReadWrite
+    identity: $ROOT/home/diag/inner
 landlock reads:
   /
 landlock writes:
@@ -400,7 +461,9 @@ warnings about files:
   Danger full-home filesystem.home: Full home access: The app can read and write every file in your home folder, including other apps' settings and files that programs outside the sandbox read, so it could make them run its code later. SAM protects the usual places (shell startup, autostart, menu entries), not every one. Only for apps you trust.
 sandbox check:
   home (Your home folder): $ROOT/home folder, expects ReadOnly
+    identity: $ROOT/home
   custom (Extra folder ~/work): $ROOT/home/work folder, expects ReadWrite
+    identity: $ROOT/home/work
 landlock reads:
   /
 landlock writes:
@@ -417,6 +480,7 @@ warnings about files:
   Info own-place-links -: Fonts or theme files behind a link: SAM does not bind ~/.local/share/fonts, ~/.local/share/icons (behind ~/.local/share, a link to ~/dotfiles/local-share); ~/.fonts (a link to $ROOT/elsewhere/fonts); ~/.config/gtk-3.0 (a link to ~/dotfiles/gtk-3.0); ~/.icons (a link to /tmp/tmux-sam-golden-icons, where programs outside the sandbox listen); ~/.themes (a link to gone, which leads nowhere now) for this app on its own: each is a link, or lies behind a link, in your home, and SAM does not follow such a link for your fonts and theme files. The app still sees what its other folders show there. If you made the link yourself, keeping the real files at that place lets SAM show them.
 sandbox check:
   home (Your home folder stays private): $ROOT/home folder, expects Hidden
+    identity: $ROOT/home
 landlock reads:
   /
 landlock writes:
@@ -434,7 +498,9 @@ warnings about files:
   Info own-place-links -: Fonts or theme files behind a link: SAM does not bind ~/.fonts (a link to ~/dotfiles/fonts); ~/.config/fontconfig (a link to ~/dotfiles/fc/.config/fontconfig) for this app on its own: each is a link, or lies behind a link, in your home, and SAM does not follow such a link for your fonts and theme files. The app still sees what its other folders show there. SAM keeps ~/dotfiles/fonts, ~/dotfiles/fc/.config/fontconfig read-only where the app's other folders show them.
 sandbox check:
   home (Your home folder): $ROOT/home folder, expects ReadOnly
+    identity: $ROOT/home
   custom (Extra folder ~/dotfiles): $ROOT/home/dotfiles folder, expects ReadWrite
+    identity: $ROOT/home/dotfiles
 landlock reads:
   /
 landlock writes:
@@ -451,10 +517,15 @@ warnings about files:
   Danger full-home filesystem.home: Full home access: The app can read and write every file in your home folder, including other apps' settings and files that programs outside the sandbox read, so it could make them run its code later. SAM protects the usual places (shell startup, autostart, menu entries), not every one. Only for apps you trust.
 sandbox check:
   home (Your home folder): $ROOT/home folder, expects ReadWrite
+    identity: $ROOT/home
   custom (Extra folder ~/shared): $ROOT/home/shared folder, expects Hidden
+    identity: $ROOT/elsewhere/shared
   custom (Extra folder $ROOT/elsewhere/direct): $ROOT/elsewhere/direct folder, expects ReadOnly
+    identity: $ROOT/elsewhere/direct
   custom (Extra folder ~/inhome): $ROOT/home/inhome folder, expects ReadWrite
+    identity: $ROOT/home/real-in-home
   custom (Extra folder ~/out): $ROOT/home/out folder, expects Hidden
+    identity: $ROOT/elsewhere/out
 landlock reads:
   /
 landlock writes:
@@ -477,8 +548,11 @@ warnings about files:
   Warning user-folder-not-shown filesystem.pictures: Not shown: pictures folder is set to $ROOT/home/Pics, whose way leads through the link $ROOT/home/Pics in a folder the app can change, so the app may have put it there; not bound
 sandbox check:
   home (Your home folder): $ROOT/home folder, expects ReadWrite
+    identity: $ROOT/home
   documents (Documents): $ROOT/home/Docs folder, expects Hidden
+    identity: $ROOT/elsewhere/Docs
   pictures (Pictures): $ROOT/home/Pics folder, expects ReadWrite
+    identity: $ROOT/home/Media/Pics
 landlock reads:
   /
 landlock writes:
@@ -497,8 +571,11 @@ warnings about files:
   Warning user-folders-one-place filesystem.music: Shown read-only: The music, pictures folders are all set to ~/Media, some read and write, some read-only. The stricter setting wins: the app sees ~/Media read-only. To let it write there, set each of these folders to read and write, or give them places of their own.
 sandbox check:
   home (Your home folder stays private): $ROOT/home folder, expects Hidden
+    identity: $ROOT/home
   pictures (Pictures): $ROOT/home/Media folder, expects ReadOnly
+    identity: $ROOT/home/Media
   music (Music): $ROOT/home/Media folder, expects ReadOnly
+    identity: $ROOT/home/Media
 landlock reads:
   /
 landlock writes:
@@ -516,8 +593,11 @@ warnings about files:
   Warning user-folders-one-place filesystem.music: Shown read-only: The music, pictures folders are all set to ~/Media, some read and write, some read-only. The stricter setting wins: the app sees ~/Media read-only. To let it write there, set each of these folders to read and write, or give them places of their own.
 sandbox check:
   home (Your home folder): $ROOT/home folder, expects ReadWrite
+    identity: $ROOT/home
   pictures (Pictures): $ROOT/home/Media folder, expects ReadOnly
+    identity: $ROOT/home/Media
   music (Music): $ROOT/home/Media folder, expects ReadOnly
+    identity: $ROOT/home/Media
 landlock reads:
   /
 landlock writes:
@@ -534,9 +614,13 @@ warnings about files:
   (none)
 sandbox check:
   home (Your home folder stays private): $ROOT/home folder, expects Hidden
+    identity: $ROOT/home
   custom (Extra folder ~/Sync): $ROOT/home/Sync folder, expects ReadOnly
+    identity: $ROOT/home/Sync
   keys (SSH keys): $ROOT/home/.ssh folder, expects Hidden
+    identity: $ROOT/home/Sync/ssh
   keys (GnuPG keys): $ROOT/home/.gnupg folder, expects Hidden
+    identity: $ROOT/home/Sync/gnupg
 landlock reads:
   /
 landlock writes:
@@ -553,6 +637,7 @@ warnings about files:
   Danger full-home filesystem.home: Full home access: The app can read and write every file in your home folder, including other apps' settings and files that programs outside the sandbox read, so it could make them run its code later. SAM protects the usual places (shell startup, autostart, menu entries), not every one. Only for apps you trust.
 sandbox check:
   home (Your home folder): $ROOT/home folder, expects ReadWrite
+    identity: $ROOT/home
 landlock reads:
   /
 landlock writes:
@@ -569,10 +654,15 @@ warnings about files:
   Warning start-place-read-only filesystem.custom_write: Not shown: ~/cfg/sam/w lies inside SAM's own folders, which apps never see; SAM does not show it.
 sandbox check:
   home (Your home folder stays private): $ROOT/home folder, expects Hidden
+    identity: $ROOT/home
   custom (Extra folder ~/cfg/sam/x): $ROOT/home/cfg/sam/x folder, expects Hidden
+    identity: $ROOT/home/cfg/sam/x
   custom (Extra folder ~/dat/sam/y): $ROOT/home/dat/sam/y folder, expects Hidden
+    identity: $ROOT/home/dat/sam/y
   custom (Extra folder ~/notes): $ROOT/home/notes folder, expects ReadOnly
+    identity: $ROOT/home/notes
   custom (Extra folder ~/cfg/sam/w): $ROOT/home/cfg/sam/w folder, expects Hidden
+    identity: $ROOT/home/cfg/sam/w
 landlock reads:
   /
 landlock writes:
@@ -590,8 +680,11 @@ warnings about files:
   Danger sensitive-path filesystem.custom_read: Sensitive path exposed: '~/.local/share/notes' contains system or credential data. Exposing it weakens the sandbox significantly.
 sandbox check:
   home (Your home folder stays private): $ROOT/home folder, expects Hidden
+    identity: $ROOT/home
   custom (Extra folder $ROOT/devcfg/sub): $ROOT/devcfg/sub folder, expects Hidden
+    identity: $ROOT/devcfg/sub
   custom (Extra folder ~/.local/share/notes): $ROOT/home/.local/share/notes folder, expects Hidden
+    identity: $ROOT/home/.local/share/notes
 landlock reads:
   /
 landlock writes:
@@ -610,7 +703,9 @@ warnings about files:
   Warning start-place-read-only filesystem.custom_write: Shown read-only: SAM shows ~/work read-only to this app because ~/.config/sam, a folder SAM protects, is not a real folder but a shortcut to your home folder or a folder above it. Another app may have made this shortcut. If you did not make it yourself, delete the shortcut ~/.config/sam; your files stay where they are. In a file manager, Ctrl+H shows hidden folders, whose names begin with a dot.
 sandbox check:
   home (Your home folder): $ROOT/home folder, expects ReadOnly
+    identity: $ROOT/home
   custom (Extra folder ~/work): $ROOT/home/work folder, expects ReadOnly
+    identity: $ROOT/home/work
 landlock reads:
   /
 landlock writes:
@@ -628,7 +723,9 @@ warnings about files:
   Danger sensitive-path filesystem.custom_read: Sensitive path exposed: 'rel-notes' contains system or credential data. Exposing it weakens the sandbox significantly.
 sandbox check:
   home (Your home folder stays private): $ROOT/home folder, expects Hidden
+    identity: $ROOT/home
   custom (Extra folder rel-notes): rel-notes folder, expects ReadOnly
+    identity: $ROOT/home/rel-notes
 landlock reads:
   /
 landlock writes:
@@ -647,7 +744,9 @@ warnings about files:
   (none)
 sandbox check:
   home (Your home folder stays private): $ROOT/home folder, expects Hidden
+    identity: $ROOT/home
   custom (Extra folder ~/work): $ROOT/home/work folder, expects ReadWrite
+    identity: $ROOT/home/work
   socket (Socket $ROOT/rs/app.sock): $ROOT/rs/app.sock present: true
   socket (Socket ~/work/s.sock): $ROOT/home/work/s.sock present: true
   socket (Socket ~/work/lnk.sock): $ROOT/home/work/lnk.sock present: true
@@ -676,11 +775,17 @@ warnings about files:
   Danger sensitive-path filesystem.custom_read: Sensitive path exposed: '~/.local/share/sam/shared' contains system or credential data. Exposing it weakens the sandbox significantly.
 sandbox check:
   home (Your home folder stays private): $ROOT/home folder, expects Hidden
+    identity: $ROOT/home
   documents (Documents): $ROOT/home/Documents folder, expects ReadOnly
+    identity: $ROOT/home/Documents
   custom (Extra folder ~/notes): $ROOT/home/notes folder, expects ReadOnly
+    identity: $ROOT/home/notes
   custom (Extra folder ~/.local/share/sam/shared): $ROOT/home/.local/share/sam/shared folder, expects Hidden
+    identity: $ROOT/home/.local/share/sam/shared
   custom (Extra folder ~/work): $ROOT/home/work folder, expects ReadWrite
+    identity: $ROOT/home/work
   custom (Extra folder ~/.local/share/sam/saves): $ROOT/home/.local/share/sam/saves folder, expects Hidden
+    identity: $ROOT/home/.local/share/sam/saves
 landlock reads:
   /
 landlock writes:
@@ -699,6 +804,7 @@ warnings about files:
   Danger full-home filesystem.home: Full home access: The app can read and write every file in your home folder, including other apps' settings and files that programs outside the sandbox read, so it could make them run its code later. SAM protects the usual places (shell startup, autostart, menu entries), not every one. Only for apps you trust.
 sandbox check:
   home (Your home folder): $ROOT/home folder, expects ReadWrite
+    identity: $ROOT/home
 landlock reads:
   /
 landlock writes:
@@ -716,8 +822,11 @@ warnings about files:
   Danger sensitive-path filesystem.custom_write: Sensitive path exposed: '~/.local/share/sam/x' contains system or credential data. Exposing it weakens the sandbox significantly.
 sandbox check:
   home (Your home folder stays private): $ROOT/home folder, expects Hidden
+    identity: $ROOT/home
   custom (Extra folder ~/Sync/sam/sub): $ROOT/home/Sync/sam/sub folder, expects ReadOnly
+    identity: $ROOT/home/Sync/sam/sub
   custom (Extra folder ~/.local/share/sam/x): $ROOT/home/.local/share/sam/x folder, expects ReadOnly
+    identity: $ROOT/home/Sync/sam/x
 landlock reads:
   /
 landlock writes:
@@ -735,6 +844,7 @@ warnings about files:
   Danger full-home filesystem.home: Full home access: The app can read and write every file in your home folder, including other apps' settings and files that programs outside the sandbox read, so it could make them run its code later. SAM protects the usual places (shell startup, autostart, menu entries), not every one. Only for apps you trust.
 sandbox check:
   home (Your home folder): $ROOT/home folder, expects ReadWrite
+    identity: $ROOT/home
 landlock reads:
   /
 landlock writes:
@@ -751,6 +861,7 @@ warnings about files:
   (none)
 sandbox check:
   home (Your home folder stays private): $ROOT/home folder, expects Hidden
+    identity: $ROOT/home
 landlock reads:
   /
 landlock writes:
@@ -767,6 +878,7 @@ warnings about files:
   Danger full-home filesystem.home: Full home access: The app can read and write every file in your home folder, including other apps' settings and files that programs outside the sandbox read, so it could make them run its code later. SAM protects the usual places (shell startup, autostart, menu entries), not every one. Only for apps you trust.
 sandbox check:
   home (Your home folder): $ROOT/home folder, expects ReadWrite
+    identity: $ROOT/home
 landlock reads:
   /
 landlock writes:
@@ -783,6 +895,7 @@ warnings about files:
   (none)
 sandbox check:
   home (Your home folder stays private): $ROOT/home folder, expects Hidden
+    identity: $ROOT/home
 landlock reads:
   /
 landlock writes:
@@ -801,8 +914,11 @@ warnings about files:
   Danger secrets-exposed -: Private keys exposed: SSH keys, GnuPG keys or other credential stores are visible to the app.
 sandbox check:
   home (Your home folder): $ROOT/home folder, expects ReadWrite
+    identity: $ROOT/home
   keys (SSH keys): $ROOT/home/.ssh folder, expects ReadWrite
+    identity: $ROOT/home/.ssh
   keys (GnuPG keys): $ROOT/home/.gnupg folder, expects Hidden
+    identity: $ROOT/home/.gnupg
 landlock reads:
   /
 landlock writes:
@@ -820,9 +936,13 @@ warnings about files:
   Warning user-folder-not-shown filesystem.music: Not shown: SAM leaves out the writable user folder ~/MusicLink for this app because the way there leads through the link ~/MusicLink, which lies in a folder the app can change, to a place the home does not show writable or one inside another user folder or an extra folder set read-only: the app may have made that link. The app still sees what its other folders show there. If you made the link yourself, set this user folder to the place it leads to in ~/.config/user-dirs.dirs.
 sandbox check:
   home (Your home folder): $ROOT/home folder, expects ReadWrite
+    identity: $ROOT/home
   documents (Documents): $ROOT/home/Documents folder, expects ReadOnly
+    identity: $ROOT/home/Documents
   music (Music): $ROOT/home/MusicLink folder, expects ReadOnly
+    identity: $ROOT/home/Documents/Music
   custom (Extra folder ~/x): $ROOT/home/x folder, expects ReadOnly
+    identity: $ROOT/home/Documents/Taxes
 landlock reads:
   /
 landlock writes:
@@ -841,6 +961,7 @@ warnings about files:
   (none)
 sandbox check:
   home (Your home folder stays private): $ROOT/home folder, expects Hidden
+    identity: $ROOT/home
 landlock reads:
   /
 landlock writes:
@@ -857,7 +978,9 @@ warnings about files:
   Danger sensitive-path filesystem.custom_write: Sensitive path exposed: '~/.config' contains system or credential data. Exposing it weakens the sandbox significantly.
 sandbox check:
   home (Your home folder stays private): $ROOT/home folder, expects Hidden
+    identity: $ROOT/home
   custom (Extra folder ~/.config): $ROOT/home/.config folder, expects ReadWrite
+    identity: $ROOT/home/.config
 landlock reads:
   /
 landlock writes:
@@ -875,7 +998,9 @@ warnings about files:
   (none)
 sandbox check:
   home (Your home folder stays private): $ROOT/home folder, expects Hidden
+    identity: $ROOT/home
   custom (Extra folder ~/.fonts): $ROOT/home/.fonts folder, expects ReadWrite
+    identity: $ROOT/home/.fonts
 landlock reads:
   /
 landlock writes:
@@ -893,6 +1018,7 @@ warnings about files:
   (none)
 sandbox check:
   home (Your home folder stays private): $ROOT/home folder, expects Hidden
+    identity: $ROOT/home
 landlock reads:
   /
 landlock writes:
@@ -910,7 +1036,9 @@ warnings about files:
   Danger socket-folder filesystem.custom_read: Connections to other programs exposed: '/tmp/tmux-sam-golden-old' holds connections to programs outside the sandbox (terminal sessions, SSH connections, the X server). The app can use them to run commands outside the sandbox, even with read-only access.
 sandbox check:
   home (Your home folder stays private): $ROOT/home folder, expects Hidden
+    identity: $ROOT/home
   custom (Extra folder /tmp): /tmp folder, expects ReadOnly
+    identity: /tmp
 landlock reads:
   /
 landlock writes:
@@ -927,7 +1055,9 @@ warnings about files:
   (none)
 sandbox check:
   home (Your home folder stays private): $ROOT/home folder, expects Hidden
+    identity: $ROOT/home
   custom (Extra folder ~/work): $ROOT/home/work folder, expects ReadWrite
+    identity: $ROOT/home/work
 landlock reads:
   /
 landlock writes:
@@ -945,9 +1075,13 @@ warnings about files:
   Warning user-folders-one-place filesystem.music: Shown read-only: The music, pictures folders are all set to ~/Games/sam/media, some read and write, some read-only. The stricter setting wins: the app sees ~/Games/sam/media read-only. To let it write there, set each of these folders to read and write, or give them places of their own.
 sandbox check:
   home (Your home folder stays private): $ROOT/home folder, expects Hidden
+    identity: $ROOT/home
   documents (Documents): $ROOT/home/Games/sam/docs folder, expects Hidden
+    identity: $ROOT/home/Games/sam/docs
   pictures (Pictures): $ROOT/home/Games/sam/media folder, expects Hidden
+    identity: $ROOT/home/Games/sam/media
   music (Music): $ROOT/home/Games/sam/media folder, expects Hidden
+    identity: $ROOT/home/Games/sam/media
 landlock reads:
   /
 landlock writes:
@@ -964,6 +1098,7 @@ warnings about files:
   (none)
 sandbox check:
   home (Your home folder stays private): $ROOT/home folder, expects Hidden
+    identity: $ROOT/home
   socket (Socket ~/Games/sam/run/app.sock): $ROOT/home/Games/sam/run/app.sock present: true
   socket (Socket ~/Games/sam/lnk.sock): $ROOT/home/Games/sam/lnk.sock present: true
 landlock reads:

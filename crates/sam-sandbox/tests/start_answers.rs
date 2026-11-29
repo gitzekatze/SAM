@@ -17,13 +17,15 @@ use scenarios::{Norm, Record, Scenario};
 /// The record this test holds the answers to.
 const RECORDED: &str = include_str!("start_answers.golden");
 
-/// Every answer SAM's per-start code gives for each recorded start stays
-/// exactly as recorded in `start_answers.golden`. The record holds, for
+/// Every answer SAM's per-start code gives about the files of each recorded
+/// start stays exactly as recorded in `start_answers.golden`. The record
+/// holds, for
 /// each start, in the order a start asks them (sam-runner's `prepare`):
 /// whether it can write a start place, what preparing the home protection
 /// made, the home watch (`HomeWatch::to_lines`, its paths decoded), the
 /// sandbox's mounts and settings that name the start's files (each option
-/// with its values, in the order Bubblewrap gets them) or the reason it
+/// with its values, in the order Bubblewrap gets them; also any that names
+/// exactly a folder above the start's own, such as `/`) or the reason it
 /// refuses, its notes, and the lists the start line and the sandbox check
 /// take (`opened_paths`, `withheld_opened_paths`, `shown_extra_folders`,
 /// `shown_user_folders`, `sams_folders`). Mounts of the computer's own
@@ -38,11 +40,10 @@ const RECORDED: &str = include_str!("start_answers.golden");
 #[test]
 fn every_start_answer_stays_as_recorded() {
     let base = PathBuf::from(env!("CARGO_TARGET_TMPDIR"));
-    let own_home = std::env::var_os("HOME");
     let (_keep, root) = scenarios::start_folder(&base);
     let record: String = scenarios::all(&root)
         .iter()
-        .map(|s| answers(s, &Norm::new(s, own_home.as_deref())))
+        .map(|s| answers(s, &Norm::new(s)))
         .collect();
     scenarios::compare(
         RECORDED,

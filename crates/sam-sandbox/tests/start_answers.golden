@@ -22,6 +22,7 @@ mounts and settings:
   --setenv HOME $ROOT/home
   --setenv OWD $ROOT/home
   --chdir $ROOT/home
+  --remount-ro /
 notes:
   filtered D-Bus requested but no proxy is running (install xdg-dbus-proxy); session bus disabled
 opened paths:
@@ -57,6 +58,7 @@ mounts and settings:
   --setenv HOME $ROOT/home
   --setenv OWD $ROOT/home
   --chdir $ROOT/home
+  --remount-ro /
 notes:
   downloads folder does not exist on the host; not bound
   videos folder is set to $ROOT/home/.local/share/sam/videos, which shows more than a user folder (the home, a folder above it, a system or SAM folder, or a protected place); not bound
@@ -101,6 +103,7 @@ mounts and settings:
   --setenv HOME $ROOT/home
   --setenv OWD $ROOT/home
   --chdir $ROOT/home
+  --remount-ro /
 notes:
   filtered D-Bus requested but no proxy is running (install xdg-dbus-proxy); session bus disabled
 opened paths:
@@ -227,6 +230,7 @@ mounts and settings:
   --setenv HOME $ROOT/home
   --setenv OWD $ROOT/home
   --chdir $ROOT/home
+  --remount-ro /
 notes:
   filtered D-Bus requested but no proxy is running (install xdg-dbus-proxy); session bus disabled
 opened paths:
@@ -346,6 +350,7 @@ mounts and settings:
   --setenv HOME $ROOT/home
   --setenv OWD $ROOT/home
   --chdir $ROOT/home
+  --remount-ro /
 notes:
   filtered D-Bus requested but no proxy is running (install xdg-dbus-proxy); session bus disabled
 opened paths:
@@ -468,6 +473,7 @@ mounts and settings:
   --setenv HOME $ROOT/home
   --setenv OWD $ROOT/home
   --chdir $ROOT/home
+  --remount-ro /
 notes:
   filtered D-Bus requested but no proxy is running (install xdg-dbus-proxy); session bus disabled
 opened paths:
@@ -506,6 +512,7 @@ mounts and settings:
   --setenv HOME $ROOT/home
   --setenv OWD $ROOT/home
   --chdir $ROOT/home
+  --remount-ro /
 notes:
   filtered D-Bus requested but no proxy is running (install xdg-dbus-proxy); session bus disabled
 opened paths:
@@ -628,6 +635,7 @@ mounts and settings:
   --setenv HOME $ROOT/home
   --setenv OWD $ROOT/home
   --chdir $ROOT/home
+  --remount-ro /
 notes:
   SAM does not bind ~/.config/fontconfig (a link to ~/dotfiles/fontconfig) for this app on its own: each is a link, or lies behind a link, in your home, and SAM does not follow such a link for your fonts and theme files. The app still sees what its other folders show there. SAM keeps ~/dotfiles/fontconfig read-only where the app's other folders show them.
   filtered D-Bus requested but no proxy is running (install xdg-dbus-proxy); session bus disabled
@@ -663,6 +671,7 @@ mounts and settings:
   --setenv HOME $ROOT/home
   --setenv OWD $ROOT/home
   --chdir $ROOT/home
+  --remount-ro /
 notes:
   ~/.config/autostart is a place SAM protects because changing it can make your computer run programs or change what SAM does; SAM shows it read-only.
   ~/.config/fish/conf.d is inside ~/.config/fish, which SAM protects because changing it can make your computer run programs or change what SAM does; SAM shows it read-only.
@@ -700,6 +709,7 @@ mounts and settings:
   --setenv HOME $ROOT/home
   --setenv OWD $ROOT/home
   --chdir $ROOT/home
+  --remount-ro /
 notes:
   ~/.config/fish/conf.d is inside ~/.config/fish, which SAM protects because changing it can make your computer run programs or change what SAM does; SAM shows it read-only.
   filtered D-Bus requested but no proxy is running (install xdg-dbus-proxy); session bus disabled
@@ -736,6 +746,7 @@ mounts and settings:
   --setenv HOME $ROOT/home
   --setenv OWD $ROOT/home/open
   --chdir $ROOT/home/open
+  --remount-ro /
   -- /opt/app/AppRun $ROOT/home/open
 notes:
   SAM leaves out the extra folder ~/open/lnk for this app because the way there leads through the link ~/open/lnk, which lies in a folder the app can change, to a place the home and the user folders do not show: the app may have made that link. The app still sees what its other folders show there. If you made the link yourself, list the place it leads to as an extra folder instead of this one.
@@ -778,6 +789,7 @@ mounts and settings:
   --setenv HOME $ROOT/home
   --setenv OWD $ROOT/home/notes-link
   --chdir $ROOT/home/notes-link
+  --remount-ro /
 notes:
   ~/.config/sam/x lies inside SAM's own folders, which apps never see; SAM does not show it.
   ~/.local/share/sam lies inside SAM's own folders, which apps never see; SAM does not show it.
@@ -817,6 +829,7 @@ mounts and settings:
   --setenv HOME $ROOT/home
   --setenv OWD $ROOT/home/proj
   --chdir $ROOT/home/proj
+  --remount-ro /
   -- /opt/app/AppRun -x  rel.txt $ROOT/home/notes.txt $ROOT/home/link-notes $ROOT/home/proj $ROOT/home/proj/sub/deep.txt $ROOT/home/a/b.txt $ROOT/home/a $ROOT/home/.bashrc $ROOT/home/.local/share/sam/apps.json $ROOT/home/.config $ROOT/home/shared/a.txt $ROOT/home/missing.txt $ROOT/home/s.sock $ROOT/home/Sync $ROOT/home/Sync/gnupg/key $ROOT/home/loop $ROOT/home/etc-link $ROOT/home $ROOT/outside/file.txt $ROOT/outside/dir
 notes:
   granted access to the opened file $ROOT/home/notes.txt
@@ -862,6 +875,7 @@ mounts and settings:
   --setenv HOME $ROOT/home
   --setenv OWD $ROOT/home/proj
   --chdir $ROOT/home/proj
+  --remount-ro /
   -- /opt/app/AppRun -x  rel.txt $ROOT/home/notes.txt $ROOT/home/link-notes $ROOT/home/proj $ROOT/home/proj/sub/deep.txt $ROOT/home/a/b.txt $ROOT/home/a $ROOT/home/.bashrc $ROOT/home/.local/share/sam/apps.json $ROOT/home/.config $ROOT/home/shared/a.txt $ROOT/home/missing.txt $ROOT/home/s.sock $ROOT/home/Sync $ROOT/home/Sync/gnupg/key $ROOT/home/loop $ROOT/home/etc-link $ROOT/home $ROOT/outside/file.txt $ROOT/outside/dir
 notes:
   granted access to the opened file $ROOT/home/notes.txt
@@ -903,6 +917,7 @@ mounts and settings:
   --setenv HOME $ROOT/home
   --setenv OWD $ROOT/home
   --chdir $ROOT/home
+  --remount-ro /
   -- /opt/app/AppRun -x  rel.txt $ROOT/home/notes.txt $ROOT/home/link-notes $ROOT/home/proj $ROOT/home/proj/sub/deep.txt $ROOT/home/a/b.txt $ROOT/home/a $ROOT/home/.bashrc $ROOT/home/.local/share/sam/apps.json $ROOT/home/.config $ROOT/home/shared/a.txt $ROOT/home/missing.txt $ROOT/home/s.sock $ROOT/home/Sync $ROOT/home/Sync/gnupg/key $ROOT/home/loop $ROOT/home/etc-link $ROOT/home $ROOT/outside/file.txt $ROOT/outside/dir
 notes:
   did not share $ROOT/home/notes.txt, named when starting the app: files you open with this app are set to No access
@@ -943,6 +958,7 @@ mounts and settings:
   --setenv HOME $ROOT/home
   --setenv OWD $ROOT/home
   --chdir $ROOT/home
+  --remount-ro /
 notes:
   documents folder is set to /etc, which shows more than a user folder (the home, a folder above it, a system or SAM folder, or a protected place); not bound
   filtered D-Bus requested but no proxy is running (install xdg-dbus-proxy); session bus disabled
@@ -1063,6 +1079,7 @@ mounts and settings:
   --setenv HOME $ROOT/home
   --setenv OWD $ROOT/home
   --chdir $ROOT/home
+  --remount-ro /
 notes:
   filtered D-Bus requested but no proxy is running (install xdg-dbus-proxy); session bus disabled
 opened paths:
@@ -1186,6 +1203,7 @@ mounts and settings:
   --setenv HOME $ROOT/home
   --setenv OWD $ROOT/home
   --chdir $ROOT/home
+  --remount-ro /
 notes:
   filtered D-Bus requested but no proxy is running (install xdg-dbus-proxy); session bus disabled
 opened paths:
@@ -1310,6 +1328,7 @@ mounts and settings:
   --setenv HOME $ROOT/home
   --setenv OWD $ROOT/home
   --chdir $ROOT/home
+  --remount-ro /
 notes:
   filtered D-Bus requested but no proxy is running (install xdg-dbus-proxy); session bus disabled
 opened paths:
@@ -1345,6 +1364,7 @@ mounts and settings:
   --setenv HOME $ROOT/home
   --setenv OWD $ROOT/home
   --chdir $ROOT/home
+  --remount-ro /
 notes:
   SAM leaves out the extra folder ~/diag/lnk for this app because the way there leads through the link ~/diag/lnk, which lies in a folder the app can change, to a place the home and the user folders do not show: the app may have made that link. The app still sees what its other folders show there. If you made the link yourself, list the place it leads to as an extra folder instead of this one.
   ~/diag/inner lies inside ~/diag, which the app can already change, so SAM does not bind it a second time.
@@ -1443,6 +1463,7 @@ mounts and settings:
   --setenv HOME $ROOT/home
   --setenv OWD $ROOT/home
   --chdir $ROOT/home
+  --remount-ro /
 notes:
   filtered D-Bus requested but no proxy is running (install xdg-dbus-proxy); session bus disabled
 opened paths:
@@ -1475,6 +1496,7 @@ mounts and settings:
   --setenv HOME $ROOT/home
   --setenv OWD $ROOT/home
   --chdir $ROOT/home
+  --remount-ro /
 notes:
   SAM does not bind ~/.local/share/fonts, ~/.local/share/icons (behind ~/.local/share, a link to ~/dotfiles/local-share); ~/.fonts (a link to $ROOT/elsewhere/fonts); ~/.config/gtk-3.0 (a link to ~/dotfiles/gtk-3.0); ~/.icons (a link to /tmp/tmux-sam-golden-icons, where programs outside the sandbox listen); ~/.themes (a link to gone, which leads nowhere now) for this app on its own: each is a link, or lies behind a link, in your home, and SAM does not follow such a link for your fonts and theme files. The app still sees what its other folders show there. If you made the link yourself, keeping the real files at that place lets SAM show them.
   filtered D-Bus requested but no proxy is running (install xdg-dbus-proxy); session bus disabled
@@ -1515,6 +1537,7 @@ mounts and settings:
   --setenv HOME $ROOT/home
   --setenv OWD $ROOT/home
   --chdir $ROOT/home
+  --remount-ro /
 notes:
   SAM does not bind ~/.fonts (a link to ~/dotfiles/fonts); ~/.config/fontconfig (a link to ~/dotfiles/fc/.config/fontconfig) for this app on its own: each is a link, or lies behind a link, in your home, and SAM does not follow such a link for your fonts and theme files. The app still sees what its other folders show there. SAM keeps ~/dotfiles/fonts, ~/dotfiles/fc/.config/fontconfig read-only where the app's other folders show them.
   filtered D-Bus requested but no proxy is running (install xdg-dbus-proxy); session bus disabled
@@ -1637,6 +1660,7 @@ mounts and settings:
   --setenv HOME $ROOT/home
   --setenv OWD $ROOT/home
   --chdir $ROOT/home
+  --remount-ro /
 notes:
   SAM leaves out the extra folder ~/shared for this app because the way there leads through the link ~/shared, which lies in a folder the app can change, to a place the home and the user folders do not show: the app may have made that link. The app still sees what its other folders show there. If you made the link yourself, list the place it leads to as an extra folder instead of this one.
   SAM leaves out the extra folder ~/sockdir for this app because it leads through a link to /tmp/tmux-sam-golden-x, where programs outside the sandbox listen: through them the app could run commands outside the sandbox. The app still sees what its other folders show there.
@@ -1761,6 +1785,7 @@ mounts and settings:
   --setenv HOME $ROOT/home
   --setenv OWD $ROOT/home
   --chdir $ROOT/home
+  --remount-ro /
 notes:
   SAM leaves out the user folder ~/Docs for this app because the way there leads through the link ~/Docs, which lies in a folder the app can change, to a place the home does not show: the app may have made that link. The app still sees what its other folders show there. If you made the link yourself, set this user folder to the place it leads to in ~/.config/user-dirs.dirs.
   downloads folder is set to /tmp/tmux-sam-golden-dl, where programs outside the sandbox listen; not bound. The app sees its own empty /tmp there instead, and what it saves there is gone when it quits. Set the folder to one of its own, such as /tmp/downloads, to keep what the app saves.
@@ -1799,6 +1824,7 @@ mounts and settings:
   --setenv HOME $ROOT/home
   --setenv OWD $ROOT/home
   --chdir $ROOT/home
+  --remount-ro /
 notes:
   The music, pictures folders are all set to ~/Media, some read and write, some read-only. The stricter setting wins: the app sees ~/Media read-only. To let it write there, set each of these folders to read and write, or give them places of their own.
   filtered D-Bus requested but no proxy is running (install xdg-dbus-proxy); session bus disabled
@@ -1921,6 +1947,7 @@ mounts and settings:
   --setenv HOME $ROOT/home
   --setenv OWD $ROOT/home
   --chdir $ROOT/home
+  --remount-ro /
 notes:
   The music, pictures folders are all set to ~/Media, some read and write, some read-only. The stricter setting wins: the app sees ~/Media read-only. To let it write there, set each of these folders to read and write, or give them places of their own.
   filtered D-Bus requested but no proxy is running (install xdg-dbus-proxy); session bus disabled
@@ -1960,6 +1987,7 @@ mounts and settings:
   --setenv HOME $ROOT/home
   --setenv OWD $ROOT/home
   --chdir $ROOT/home
+  --remount-ro /
 notes:
   filtered D-Bus requested but no proxy is running (install xdg-dbus-proxy); session bus disabled
 opened paths:
@@ -2121,6 +2149,7 @@ mounts and settings:
   --setenv HOME $ROOT/home
   --setenv OWD $ROOT/home
   --chdir $ROOT/home
+  --remount-ro /
 notes:
   filtered D-Bus requested but no proxy is running (install xdg-dbus-proxy); session bus disabled
 opened paths:
@@ -2162,6 +2191,7 @@ mounts and settings:
   --setenv HOME $ROOT/home
   --setenv OWD $ROOT/home
   --chdir $ROOT/home
+  --remount-ro /
 notes:
   ~/cfg/sam/w lies inside SAM's own folders, which apps never see; SAM does not show it.
   filtered D-Bus requested but no proxy is running (install xdg-dbus-proxy); session bus disabled
@@ -2203,6 +2233,7 @@ mounts and settings:
   --setenv HOME $ROOT/home
   --setenv OWD $ROOT/home
   --chdir $ROOT/home
+  --remount-ro /
 notes:
   SAM does not bind ~/.local/share/fonts for this app on its own because it lies in ~/.local/share, a place SAM protects (your keys or passwords, files the desktop runs, or SAM's own files). The app still sees what its other folders show there.
   filtered D-Bus requested but no proxy is running (install xdg-dbus-proxy); session bus disabled
@@ -2326,6 +2357,7 @@ mounts and settings:
   --setenv HOME $ROOT/home
   --setenv OWD $ROOT/home
   --chdir $ROOT/home
+  --remount-ro /
 notes:
   SAM shows ~/work read-only to this app because ~/.config/sam, a folder SAM protects, is not a real folder but a shortcut to your home folder or a folder above it. Another app may have made this shortcut. If you did not make it yourself, delete the shortcut ~/.config/sam; your files stay where they are. In a file manager, Ctrl+H shows hidden folders, whose names begin with a dot.
   SAM shows your home folder read-only to this app because ~/.config/sam, a folder SAM protects, is not a real folder but a shortcut to your whole home folder. Another app may have made this shortcut. If you did not make it yourself, delete the shortcut ~/.config/sam; your files stay where they are. In a file manager, Ctrl+H shows hidden folders, whose names begin with a dot.
@@ -2365,6 +2397,7 @@ mounts and settings:
   --setenv HOME $ROOT/home
   --setenv OWD $ROOT/home
   --chdir $ROOT/home
+  --remount-ro /
 notes:
   filtered D-Bus requested but no proxy is running (install xdg-dbus-proxy); session bus disabled
 opened paths:
@@ -2402,6 +2435,7 @@ mounts and settings:
   --setenv HOME $ROOT/home
   --setenv OWD $ROOT/home
   --chdir $ROOT/home
+  --remount-ro /
 notes:
   filtered D-Bus requested but no proxy is running (install xdg-dbus-proxy); session bus disabled
   $ROOT/home/work/s.sock lies below a folder the app can change, so the app could swap it for another socket during the start; this setting does not pass it in. Where the app may use that folder, it still reaches the socket there.
@@ -2445,6 +2479,7 @@ mounts and settings:
   --setenv HOME $ROOT/home
   --setenv OWD $ROOT/home
   --chdir $ROOT/home
+  --remount-ro /
 notes:
   ~/.local/share/sam/saves lies inside SAM's own folders, which apps never see; SAM does not show it.
   granted access to the opened file $ROOT/home/plan.txt
@@ -2546,6 +2581,7 @@ mounts and settings:
   --setenv HOME $ROOT/home
   --setenv OWD $ROOT/home
   --chdir $ROOT/home
+  --remount-ro /
 notes:
   filtered D-Bus requested but no proxy is running (install xdg-dbus-proxy); session bus disabled
 opened paths:
@@ -2580,6 +2616,7 @@ mounts and settings:
   --setenv HOME $ROOT/home
   --setenv OWD $ROOT/home
   --chdir $ROOT/home
+  --remount-ro /
 notes:
   ~/.local/share/sam/x is inside ~/.local/share/sam, which SAM protects because changing it can make your computer run programs or change what SAM does; SAM shows it read-only.
   filtered D-Bus requested but no proxy is running (install xdg-dbus-proxy); session bus disabled
@@ -2705,6 +2742,7 @@ mounts and settings:
   --setenv HOME $ROOT/home
   --setenv OWD $ROOT/home
   --chdir $ROOT/home
+  --remount-ro /
 notes:
   filtered D-Bus requested but no proxy is running (install xdg-dbus-proxy); session bus disabled
 opened paths:
@@ -2839,6 +2877,7 @@ mounts and settings:
   --setenv HOME $ROOT/home
   --setenv OWD $ROOT/home
   --chdir $ROOT/home
+  --remount-ro /
   -- /opt/app/AppRun $ROOT/cfg-out/app/x.conf $ROOT/elsewhere/ok.txt $ROOT/home/.config/fish/conf.d/x.fish
 notes:
   granted access to the opened file $ROOT/elsewhere/ok.txt
@@ -2959,6 +2998,7 @@ mounts and settings:
   --setenv HOME $ROOT/home
   --setenv OWD $ROOT/home
   --chdir $ROOT/home
+  --remount-ro /
 notes:
   filtered D-Bus requested but no proxy is running (install xdg-dbus-proxy); session bus disabled
 opened paths:
@@ -3079,6 +3119,7 @@ mounts and settings:
   --setenv HOME $ROOT/home
   --setenv OWD $ROOT/home
   --chdir $ROOT/home
+  --remount-ro /
 notes:
   SAM leaves out the writable user folder ~/MusicLink for this app because the way there leads through the link ~/MusicLink, which lies in a folder the app can change, to a place the home does not show writable or one inside another user folder or an extra folder set read-only: the app may have made that link. The app still sees what its other folders show there. If you made the link yourself, set this user folder to the place it leads to in ~/.config/user-dirs.dirs.
   SAM leaves out the writable folder ~/x for this app because the way there leads through the link ~/x, which lies in a folder the app can change, to a place the home, the user folders and the extra read-only folders let the app read at most: the app may have made that link. The app still sees what its other folders show there. If you made the link yourself, list the place it leads to as an extra folder instead of this one.
@@ -3114,6 +3155,7 @@ mounts and settings:
   --setenv HOME $ROOT/home
   --setenv OWD $ROOT/home
   --chdir $ROOT/home
+  --remount-ro /
 notes:
   SAM does not bind ~/.fonts for this app on its own because it holds ~/.fonts/dots/git-credentials, which is or leads to your keys or passwords, a place SAM protects or SAM's own files. The app still sees what its other folders show there.
   filtered D-Bus requested but no proxy is running (install xdg-dbus-proxy); session bus disabled
@@ -3222,6 +3264,7 @@ mounts and settings:
   --setenv HOME $ROOT/home
   --setenv OWD $ROOT/home
   --chdir $ROOT/home
+  --remount-ro /
 notes:
   filtered D-Bus requested but no proxy is running (install xdg-dbus-proxy); session bus disabled
 opened paths:
@@ -3318,6 +3361,7 @@ mounts and settings:
   --setenv HOME $ROOT/home
   --setenv OWD $ROOT/home
   --chdir $ROOT/home
+  --remount-ro /
 notes:
   filtered D-Bus requested but no proxy is running (install xdg-dbus-proxy); session bus disabled
 opened paths:
@@ -3374,6 +3418,7 @@ mounts and settings:
   --setenv HOME $ROOT/home
   --setenv OWD $ROOT/home
   --chdir $ROOT/home
+  --remount-ro /
 notes:
   filtered D-Bus requested but no proxy is running (install xdg-dbus-proxy); session bus disabled
 opened paths:
@@ -3428,6 +3473,7 @@ mounts and settings:
   --setenv HOME $ROOT/home
   --setenv OWD $ROOT/home
   --chdir $ROOT/home
+  --remount-ro /
 notes:
   documents folder is set to $ROOT/home/Games/sam/docs, which shows more than a user folder (the home, a folder above it, a system or SAM folder, or a protected place); not bound
   music folder is set to $ROOT/home/Games/sam/media, which shows more than a user folder (the home, a folder above it, a system or SAM folder, or a protected place); not bound
@@ -3465,6 +3511,7 @@ mounts and settings:
   --setenv HOME $ROOT/home
   --setenv OWD $ROOT/home
   --chdir $ROOT/home
+  --remount-ro /
 notes:
   filtered D-Bus requested but no proxy is running (install xdg-dbus-proxy); session bus disabled
   $ROOT/home/Games/sam/run/app.sock lies below a folder the app can change, so the app could swap it for another socket during the start; this setting does not pass it in. Where the app may use that folder, it still reaches the socket there.

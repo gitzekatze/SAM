@@ -236,10 +236,35 @@ fn link(target: impl AsRef<Path>, at: &Path) {
     std::os::unix::fs::symlink(target, at).unwrap();
 }
 
-/// A listening socket's file at `p` (it stays when the listener is gone).
+/// The most characters a socket's address holds (`sun_path`, less its
+/// closing zero).
+const SOCKET_PATH_MAX: usize = 107;
+
+/// A listening socket's file at `p` (it stays when the listener is gone),
+/// made through a short name of its folder (`/proc/self/fd/N/name`): the
+/// whole path, below a build folder of any length, may be longer than a
+/// socket's address holds.
 fn socket(p: &Path) {
-    dir(p.parent().unwrap());
-    std::os::unix::net::UnixListener::bind(p).unwrap();
+    use std::os::fd::AsRawFd;
+    let (folder, name) = (p.parent().unwrap(), p.file_name().unwrap());
+    dir(folder);
+    let handle = std::fs::File::open(folder)
+        .unwrap_or_else(|e| panic!("cannot open {} for a socket in it: {e}", folder.display()));
+    let short = Path::new("/proc/self/fd")
+        .join(handle.as_raw_fd().to_string())
+        .join(name);
+    assert!(
+        short.as_os_str().len() <= SOCKET_PATH_MAX,
+        "the socket name {} is longer than a socket's address holds ({SOCKET_PATH_MAX} characters)",
+        short.display()
+    );
+    std::os::unix::net::UnixListener::bind(&short).unwrap_or_else(|e| {
+        panic!(
+            "cannot make the socket {} through {} (a socket's address holds at most {SOCKET_PATH_MAX} characters): {e}",
+            p.display(),
+            short.display()
+        )
+    });
 }
 
 fn text(p: &Path) -> String {
@@ -1087,28 +1112,30 @@ fn sockets_in_sams_folders(s: &mut Scenario) {
 /// is the same on every computer.
 pub struct Norm {
     root: String,
-    home: Option<String>,
+    /// The folders above the start's folder, `/` among them.
+    above: Vec<String>,
     exact: Vec<String>,
     below: Vec<String>,
 }
 
 impl Norm {
-    /// For the start `s`; `home`: the test account's own `HOME`, read
-    /// before any start set it.
-    pub fn new(s: &Scenario, home: Option<&OsStr>) -> Norm {
+    /// For the start `s`.
+    pub fn new(s: &Scenario) -> Norm {
         Norm {
             root: text(&s.root),
-            home: home
-                .map(|h| h.to_string_lossy().into_owned())
-                .filter(|h| h.len() > 1),
+            above: s.root.ancestors().skip(1).map(text).collect(),
             exact: s.exact.iter().map(|p| text(p)).collect(),
             below: s.below.iter().map(|p| text(p)).collect(),
         }
     }
 
-    /// Whether `value` names the start's folder or a place it names itself.
+    /// Whether `value` names the start's folder, a place it names itself,
+    /// or exactly a folder above the start's folder (a bind of `/`, of
+    /// `/home` or of the build folder would show far more than any grant;
+    /// `--remount-ro /` names it on every computer).
     pub fn names(&self, value: &str) -> bool {
         value.contains(&self.root)
+            || self.above.iter().any(|a| a == value)
             || self.exact.iter().any(|e| e == value)
             || self.below.iter().any(|b| {
                 value == b
@@ -1120,10 +1147,7 @@ impl Norm {
 
     /// `value` as the record writes it.
     pub fn text(&self, value: &str) -> String {
-        let mut out = replace_path(value, &self.root, "$ROOT");
-        if let Some(h) = &self.home {
-            out = replace_path(&out, h, "$HOME");
-        }
+        let out = replace_path(value, &self.root, "$ROOT");
         // One record line per value: a line break stays visible.
         out.replace('\n', "\\n").replace('\x1b', "\\e")
     }
@@ -1156,15 +1180,17 @@ fn replace_path(text: &str, from: &str, to: &str) -> String {
 /// What lies below `root` on disk, links not followed: each path with its
 /// kind.
 pub fn files(root: &Path) -> BTreeMap<PathBuf, &'static str> {
+    // Every start's folder is the test's own: what cannot be read there
+    // fails the test, never goes missing from the record.
     fn walk(dir: &Path, out: &mut BTreeMap<PathBuf, &'static str>) {
-        let Ok(rd) = std::fs::read_dir(dir) else {
-            return;
-        };
-        for e in rd.flatten() {
-            let p = e.path();
-            let Ok(m) = std::fs::symlink_metadata(&p) else {
-                continue;
-            };
+        let rd = std::fs::read_dir(dir)
+            .unwrap_or_else(|e| panic!("cannot read the folder {}: {e}", dir.display()));
+        for e in rd {
+            let p = e
+                .unwrap_or_else(|e| panic!("cannot read the folder {}: {e}", dir.display()))
+                .path();
+            let m = std::fs::symlink_metadata(&p)
+                .unwrap_or_else(|e| panic!("cannot read {}: {e}", p.display()));
             let t = m.file_type();
             let kind = if t.is_symlink() {
                 "link"
@@ -1183,6 +1209,22 @@ pub fn files(root: &Path) -> BTreeMap<PathBuf, &'static str> {
     }
     let mut out = BTreeMap::new();
     walk(root, &mut out);
+    out
+}
+
+/// Every place below `root`, and `root` itself, by its device and inode
+/// (links not followed), the first in path order: what an identity the
+/// sandbox check expects names.
+pub fn identities(root: &Path) -> BTreeMap<(u64, u64), PathBuf> {
+    use std::os::unix::fs::MetadataExt;
+    let mut out = BTreeMap::new();
+    for p in std::iter::once(root.to_path_buf()).chain(files(root).into_keys()) {
+        let m = std::fs::symlink_metadata(&p)
+            .unwrap_or_else(|e| panic!("cannot read {}: {e}", p.display()));
+        if !m.file_type().is_symlink() {
+            out.entry((m.dev(), m.ino())).or_insert(p);
+        }
+    }
     out
 }
 
@@ -1246,6 +1288,14 @@ pub fn start_folder(base: &Path) -> (tempfile::TempDir, PathBuf) {
         .tempdir_in(base)
         .unwrap();
     let root = std::fs::canonicalize(t.path()).unwrap();
+    // Anything in `/tmp` or `/var/tmp` counts as a place where programs
+    // outside the sandbox listen: every start there would answer for that
+    // rule instead of its own.
+    assert!(
+        !root.starts_with("/tmp") && !root.starts_with("/var/tmp"),
+        "the build folder lies in a temp folder ({}): set CARGO_TARGET_DIR to a folder outside /tmp and /var/tmp",
+        root.display()
+    );
     (t, root)
 }
 

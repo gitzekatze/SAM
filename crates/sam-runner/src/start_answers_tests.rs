@@ -8,6 +8,7 @@
 //! the sandbox gives for the same starts. Declared inside `launch`, so the
 //! test calls the launcher's own functions as they are.
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use sam_core::warnings::{evaluate, WarningContext};
@@ -61,11 +62,10 @@ fn every_consumer_answer_stays_as_recorded() {
         return;
     }
     let base = build_tmp();
-    let own_home = std::env::var_os("HOME");
     let (_keep, root) = scenarios::start_folder(&base);
     let record: String = scenarios::all(&root)
         .iter()
-        .map(|s| answers(s, &Norm::new(s, own_home.as_deref())))
+        .map(|s| answers(s, &Norm::new(s)))
         .collect();
     scenarios::compare(
         RECORDED,
@@ -132,12 +132,20 @@ fn answers(s: &Scenario, norm: &Norm) -> String {
                 ))
             }),
     );
+    // The places the start's checks may name by identity: its own folder
+    // and what lies below it, and the places outside it it names itself.
+    let mut known = scenarios::identities(&s.root);
+    for p in s.exact.iter().chain(&s.below) {
+        if let Some(id) = crate::probe::identity(p) {
+            known.entry(id).or_insert_with(|| p.clone());
+        }
+    }
     r.list(
         "sandbox check",
         crate::verify::plan(perms, &cfg, &s.paths, host)
             .checks
             .iter()
-            .filter_map(|c| check(&c.id, &c.title, &c.test, norm)),
+            .flat_map(|c| check(&c.id, &c.title, &c.test, &known, norm)),
     );
     // The start, as `prepare` runs it: the home protection made first
     // (the home watch and the other answers before Landlock's places only
@@ -180,10 +188,30 @@ const FILE_CHECKS: &[&str] = &[
 /// A check of the sandbox check about the start's files, as the record
 /// writes it; `None` for the others. Not the place's device and inode,
 /// which differ at each run.
-fn check(id: &str, title: &str, test: &ProbeTest, norm: &Norm) -> Option<String> {
+/// A folder check also says which place's identity (device and inode,
+/// which differ at each run) it expects: the place in `known` with it,
+/// none, or one outside the start.
+fn check(
+    id: &str,
+    title: &str,
+    test: &ProbeTest,
+    known: &BTreeMap<(u64, u64), PathBuf>,
+    norm: &Norm,
+) -> Vec<String> {
     if !FILE_CHECKS.contains(&id) {
-        return None;
+        return Vec::new();
     }
+    let identity = match test {
+        ProbeTest::Folder {
+            host_id: Some(id), ..
+        } => Some(
+            known
+                .get(id)
+                .map_or("a place outside the start".to_string(), |p| norm.path(p)),
+        ),
+        ProbeTest::Folder { host_id: None, .. } => Some("none".to_string()),
+        _ => None,
+    };
     let (what, path): (String, &Path) = match test {
         ProbeTest::Folder { path, expect, .. } => {
             (format!("folder, expects {expect:?}"), path.as_path())
@@ -191,9 +219,11 @@ fn check(id: &str, title: &str, test: &ProbeTest, norm: &Norm) -> Option<String>
         ProbeTest::NotWritable { path } => ("not writable".into(), path.as_path()),
         ProbeTest::Unreadable { path } => ("unreadable".into(), path.as_path()),
         ProbeTest::Present { path, expect } => (format!("present: {expect}"), path.as_path()),
-        _ => return None,
+        _ => return Vec::new(),
     };
-    Some(norm.text(&format!("{id} ({title}): {} {what}", path.display())))
+    std::iter::once(norm.text(&format!("{id} ({title}): {} {what}", path.display())))
+        .chain(identity.map(|i| format!("  identity: {i}")))
+        .collect()
 }
 
 /// The run of this test in a process of its own. Test code only, as the
@@ -207,6 +237,10 @@ mod own_process {
 
     /// How long that run may take (it takes about ten seconds).
     const DEADLINE: Duration = Duration::from_secs(600);
+
+    /// How long its output may still take once it has ended: a process it
+    /// started could hold the pipes open (none does).
+    const OUTPUT_DEADLINE: Duration = Duration::from_secs(10);
 
     /// Runs the test named exactly `name` alone, in a new process of this
     /// test program with the variable `var` set. Fails with the first line
@@ -243,7 +277,18 @@ mod own_process {
             }
             std::thread::sleep(Duration::from_millis(50));
         };
-        let said = out.join().unwrap_or_default() + &err.join().unwrap_or_default();
+        let ended = Instant::now();
+        while !(out.is_finished() && err.is_finished()) && ended.elapsed() < OUTPUT_DEADLINE {
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        let take = |reader: std::thread::JoinHandle<String>| {
+            if reader.is_finished() {
+                reader.join().unwrap_or_default()
+            } else {
+                "(its output was still held open by another process)".to_string()
+            }
+        };
+        let said = take(out) + &take(err);
         let Some(status) = status else {
             panic!(
                 "the run of this test in a process of its own was not done after {} s and was ended:\n{said}",
