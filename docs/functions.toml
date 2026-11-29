@@ -1351,6 +1351,7 @@ tests = [
   "the_release_command_stops_waiting_at_its_deadline",
   "the_shipped_appimage_test_fails_when_the_app_does_not_start",
   "the_shipped_appimage_test_confirms_the_review_it_meets",
+  "the_shipped_appimage_test_runs_only_in_a_container",
   "the_fuzz_rounds_are_only_a_number",
   "only_the_signing_tool_signs_a_release",
   "a_signing_tool_that_follows_developer_variables_signs_nothing",
