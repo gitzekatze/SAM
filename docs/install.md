@@ -94,4 +94,10 @@ sudo make install PREFIX=/usr
 SAM then appears in your application menu. To remove it later, see
 [Removing SAM](guide.md#removing-sam).
 
+SAM installed into a folder in your home (for example with
+`PREFIX=$HOME/.local`) speaks English unless its translations lie in a
+folder only the system can change, as `sudo make install PREFIX=/usr`
+installs them: every app with write access to your home could change
+translations there and reword SAM's questions.
+
 </details>

@@ -121,6 +121,11 @@ make && sudo make install PREFIX=/usr
 make install DESTDIR=/tmp/stage PREFIX=/usr
 ```
 
+Install the translations (`share/locale/*/LC_MESSAGES/sam.mo`) owned by
+root, in folders only root can write: SAM uses a folder of translations
+next to its programs only when the user can change neither it nor anything
+in it.
+
 ## AppImage
 
 `make appimage RUNTIME=/path/to/runtime-ARCH` writes
