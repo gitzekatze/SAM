@@ -2256,7 +2256,9 @@ not change when SAM asks first: that stays from *Think twice* on.
 **One rule for asking.** A change that adds anything rated *Think twice* or
 *Dangerous* asks first, wherever it is made: a switch in the window, the
 Permission Manager for several apps at once, a preset, or the command line
-(`sam-jail set`, `profile set`, `group set` refuse it without `--yes`). A
+(`sam-jail set`, `profile set`, `group set` refuse it without `--yes`, and
+so does `add` for settings or a preset handed in that add it to SAM's
+recommendation). A
 first-run hint rated *Think twice* or *Dangerous* asks in the same way
 (`sam-jail hints APP --apply ID` and `repair APP --apply ID` refuse it
 without `--yes`), and a hint or repair step is never rated below what

@@ -1145,6 +1145,86 @@ mod tests {
         }
     }
 
+    /// Creating a sandbox confirms the page's settings for the command line
+    /// with --yes exactly when they add something rated Think twice or
+    /// Dangerous to the preview's recommendation, which the settings editor
+    /// asked about; settings equal to the recommendation, unreadable ones,
+    /// or a page without its preview go without --yes, so the command line
+    /// decides. Removing an app goes
+    /// with --yes after the page's own dialog, with and without its data.
+    #[test]
+    fn the_window_confirms_a_new_sandbox_and_a_removal_exactly_when_it_asked() {
+        use super::data::{add_args, create_adds, create_args, remove_args};
+        use sam_core::permissions::{NetworkMode, PermissionSet};
+        let strict = PermissionSet::strict_gui();
+        let mut network = strict.clone();
+        network.network.mode = NetworkMode::Full;
+        let preview = json!({"recommended": strict, "permissions": strict});
+        let adds = create_adds(&preview, &json!(network));
+        assert!(
+            adds.iter().any(|i| i.key == "network.mode"),
+            "the whole network is named: {adds:?}"
+        );
+        assert!(create_adds(&preview, &json!(strict)).is_empty());
+        assert!(create_adds(&json!({}), &json!(network)).is_empty());
+        assert!(create_adds(&preview, &json!("not settings")).is_empty());
+        assert_eq!(
+            add_args("/a/App.AppImage", false, true),
+            [
+                "add",
+                "/a/App.AppImage",
+                "--accept",
+                "--permissions-stdin",
+                "--progress",
+                "--yes"
+            ]
+        );
+        assert_eq!(
+            add_args("/a/App.AppImage", true, false),
+            [
+                "add",
+                "/a/App.AppImage",
+                "--accept",
+                "--permissions-stdin",
+                "--hide-duplicates",
+                "--progress"
+            ]
+        );
+        // What Create sends: --yes exactly for settings that add a risk to
+        // the preview's recommendation, never without a preview.
+        let yes = |args: Vec<String>| args.iter().any(|a| a == "--yes");
+        assert!(yes(create_args(
+            Some(&preview),
+            &json!(network),
+            "/a/App.AppImage",
+            false
+        )));
+        assert!(!yes(create_args(
+            Some(&preview),
+            &json!(strict),
+            "/a/App.AppImage",
+            false
+        )));
+        assert!(!yes(create_args(
+            None,
+            &json!(network),
+            "/a/App.AppImage",
+            false
+        )));
+        assert_eq!(
+            create_args(Some(&preview), &json!(strict), "/a/App.AppImage", true),
+            add_args("/a/App.AppImage", true, false)
+        );
+        assert_eq!(
+            remove_args("app-1", false, false),
+            ["remove", "app-1", "--yes"]
+        );
+        assert_eq!(
+            remove_args("app-1", true, true),
+            ["remove", "app-1", "--keep-data", "--stop", "--yes"]
+        );
+    }
+
     /// "Confirm Settings" names what the changed settings let the app do
     /// before it may start again: full home and X11 written into the record
     /// from outside appear in the question (audit G-F12/13: one click

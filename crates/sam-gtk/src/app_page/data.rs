@@ -241,13 +241,7 @@ impl AppPage {
         let Some(perms) = self.pending.borrow().clone() else {
             return;
         };
-        let mut args: Vec<String> = vec![
-            "add".into(),
-            self.path.clone(),
-            "--accept".into(),
-            "--permissions-stdin".into(),
-        ];
-        if self.hide_duplicates.get()
+        let hide = self.hide_duplicates.get()
             && self
                 .found()
                 .and_then(|f| {
@@ -255,11 +249,8 @@ impl AppPage {
                         .and_then(Value::as_array)
                         .map(|m| !m.is_empty())
                 })
-                .unwrap_or(false)
-        {
-            args.push("--hide-duplicates".into());
-        }
-        args.push("--progress".into());
+                .unwrap_or(false);
+        let args = create_args(self.preview.borrow().as_ref(), &perms, &self.path, hide);
         let name = self.name();
         self.main_button.set_sensitive(false);
         // The settings below would not take effect while it is created.
@@ -413,13 +404,8 @@ impl AppPage {
                 return;
             }
             let keep_data = choice == "sandbox";
-            let mut args = vec!["remove", &me.app_id];
-            if keep_data {
-                args.push("--keep-data");
-            }
-            if running {
-                args.push("--stop");
-            }
+            let args = remove_args(&me.app_id, keep_data, running);
+            let args: Vec<&str> = args.iter().map(String::as_str).collect();
             match app.backend.call(&args, None).await {
                 Ok(r) => {
                     let warnings = util::list_of(&r, "warnings");
@@ -770,6 +756,80 @@ pub(super) fn apply_args(app_id: &str, id: &str, as_repair: bool, asked: bool) -
     if asked {
         args.push("--yes".into());
     }
+    args
+}
+
+/// What the settings `pending` of a page without a sandbox add to the
+/// recommendation of its preview `preview` that is rated Think twice or
+/// Dangerous ([`sam_core::risk::new_risks`]): the settings editor asked
+/// before each of them. Settings it cannot read add nothing here, so the
+/// command line decides.
+pub(super) fn create_adds(preview: &Value, pending: &Value) -> Vec<sam_core::risk::RiskItem> {
+    let perms = |v: Option<&Value>| {
+        v.and_then(|v| {
+            serde_json::from_value::<sam_core::permissions::PermissionSet>(v.clone()).ok()
+        })
+    };
+    match (perms(preview.get("recommended")), perms(Some(pending))) {
+        (Some(recommended), Some(asked)) => sam_core::risk::new_risks(&recommended, &asked),
+        _ => Vec::new(),
+    }
+}
+
+/// The arguments of `add` when the person creates the sandbox of the
+/// AppImage `path` with the page's settings `pending`, shown with the
+/// preview `preview`. The settings editor asked before each risky setting
+/// the person switched on since the preview's recommendation (the page has
+/// no other way to change the settings before Create), so --yes goes with
+/// them exactly when they add something rated Think twice or Dangerous to
+/// that recommendation ([`create_adds`]).
+pub(super) fn create_args(
+    preview: Option<&Value>,
+    pending: &Value,
+    path: &str,
+    hide: bool,
+) -> Vec<String> {
+    let asked = preview.is_some_and(|pv| !create_adds(pv, pending).is_empty());
+    add_args(path, hide, asked)
+}
+
+/// The arguments of `add` for the AppImage `path` with the page's settings
+/// on stdin: `--hide-duplicates` when `hide`, and --yes exactly when the
+/// window has asked about what the settings add (`asked`). Without it the
+/// command line refuses settings that add something rated Think twice or
+/// Dangerous to its own recommendation (code `change-needs-yes`), for
+/// example when the file changed after the page was shown.
+pub(super) fn add_args(path: &str, hide: bool, asked: bool) -> Vec<String> {
+    let mut args: Vec<String> = vec![
+        "add".into(),
+        path.into(),
+        "--accept".into(),
+        "--permissions-stdin".into(),
+    ];
+    if hide {
+        args.push("--hide-duplicates".into());
+    }
+    args.push("--progress".into());
+    if asked {
+        args.push("--yes".into());
+    }
+    args
+}
+
+/// The arguments of `remove` for the app `id` after the page's own dialog,
+/// where the person chose between keeping and deleting its data: --yes
+/// confirms that choice for the command line, which otherwise only lists
+/// what it would remove. `--stop` closes the app first when `running`.
+pub(super) fn remove_args(id: &str, keep_data: bool, running: bool) -> Vec<String> {
+    let mut args: Vec<String> = vec!["remove".into(), id.into()];
+    if keep_data {
+        args.push("--keep-data".into());
+    }
+    if running {
+        args.push("--stop".into());
+    }
+    // Confirmed in the dialog above; the command line needs --yes.
+    args.push("--yes".into());
     args
 }
 
