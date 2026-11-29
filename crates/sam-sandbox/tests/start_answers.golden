@@ -3413,3 +3413,76 @@ SAM's folders:
 made after the home protection:
   (none)
 
+## user folders set inside SAM's own folders kept in ~/Games/sam, a private home
+writes start places: false
+made by the home protection:
+  (none)
+home watch: none
+command: built
+mounts and settings:
+  --bind $ROOT/home/Games/sam/homes/appimage-hello-1234 $ROOT/home
+  --dir $ROOT/home/.config
+  --dir $ROOT/home/.cache
+  --dir $ROOT/home/.local/share
+  --dir $ROOT/home/.local/state
+  --setenv HOME $ROOT/home
+  --setenv OWD $ROOT/home
+  --chdir $ROOT/home
+notes:
+  documents folder is set to $ROOT/home/Games/sam/docs, which shows more than a user folder (the home, a folder above it, a system or SAM folder, or a protected place); not bound
+  music folder is set to $ROOT/home/Games/sam/media, which shows more than a user folder (the home, a folder above it, a system or SAM folder, or a protected place); not bound
+  pictures folder is set to $ROOT/home/Games/sam/media, which shows more than a user folder (the home, a folder above it, a system or SAM folder, or a protected place); not bound
+  filtered D-Bus requested but no proxy is running (install xdg-dbus-proxy); session bus disabled
+opened paths:
+  (none)
+withheld opened paths:
+  (none)
+shown extra folders:
+  (none)
+shown user folders:
+  (none)
+SAM's folders:
+  $ROOT/home/Games/sam-config
+  $ROOT/home/Games/sam
+  $ROOT/home/Games/sam/extracted
+  $ROOT/home/.config/sam
+  $ROOT/home/.local/share/sam
+made after the home protection:
+  (none)
+
+## extra sockets in SAM's own folders kept in ~/Games/sam
+writes start places: false
+made by the home protection:
+  (none)
+home watch: none
+command: built
+mounts and settings:
+  --bind $ROOT/home/Games/sam/homes/appimage-hello-1234 $ROOT/home
+  --dir $ROOT/home/.config
+  --dir $ROOT/home/.cache
+  --dir $ROOT/home/.local/share
+  --dir $ROOT/home/.local/state
+  --setenv HOME $ROOT/home
+  --setenv OWD $ROOT/home
+  --chdir $ROOT/home
+notes:
+  filtered D-Bus requested but no proxy is running (install xdg-dbus-proxy); session bus disabled
+  $ROOT/home/Games/sam/run/app.sock lies below a folder the app can change, so the app could swap it for another socket during the start; this setting does not pass it in. Where the app may use that folder, it still reaches the socket there.
+  $ROOT/home/Games/sam/lnk.sock is reached through a link in a folder the app can change; it is not passed into the sandbox. List the socket by its real place.
+opened paths:
+  (none)
+withheld opened paths:
+  (none)
+shown extra folders:
+  (none)
+shown user folders:
+  (none)
+SAM's folders:
+  $ROOT/home/Games/sam-config
+  $ROOT/home/Games/sam
+  $ROOT/home/Games/sam/extracted
+  $ROOT/home/.config/sam
+  $ROOT/home/.local/share/sam
+made after the home protection:
+  (none)
+

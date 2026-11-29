@@ -437,6 +437,14 @@ const STARTS: &[(&str, Setup)] = &[
         "raw Bubblewrap arguments that end inside an option",
         unfinished_raw_arguments,
     ),
+    (
+        "user folders set inside SAM's own folders kept in ~/Games/sam, a private home",
+        user_folders_in_sams_folders,
+    ),
+    (
+        "extra sockets in SAM's own folders kept in ~/Games/sam",
+        sockets_in_sams_folders,
+    ),
 ];
 
 fn private_home_with_fonts(s: &mut Scenario) {
@@ -1041,6 +1049,35 @@ fn unfinished_raw_arguments(s: &mut Scenario) {
     dir(&s.at("work"));
     s.fs().custom_write = vec![tilde("work")];
     s.ctx.permissions.advanced.extra_bwrap_args = vec!["--bind".to_string(), "/".to_string()];
+}
+
+/// SAM keeps its folders in `~/Games/sam` (and its settings beside it), a
+/// place not named like SAM's folders, so only the list of SAM's folders
+/// of this start refuses what lies there.
+fn sam_in_games(s: &mut Scenario) {
+    let (config, data) = (s.at("Games/sam-config"), s.at("Games/sam"));
+    s.keep_sam_at(config, data);
+    dir(&s.home);
+    s.make_sams_folders();
+}
+
+fn user_folders_in_sams_folders(s: &mut Scenario) {
+    sam_in_games(s);
+    dir(&s.at("Games/sam/docs"));
+    dir(&s.at("Games/sam/media"));
+    s.user_folder("documents", s.at("Games/sam/docs"), Access::Ro);
+    // Two set to one place at different access.
+    s.user_folder("music", s.at("Games/sam/media"), Access::Rw);
+    s.user_folder("pictures", s.at("Games/sam/media"), Access::Ro);
+}
+
+fn sockets_in_sams_folders(s: &mut Scenario) {
+    sam_in_games(s);
+    socket(&s.at("Games/sam/run/app.sock"));
+    socket(&s.out("rs/x.sock"));
+    link(s.out("rs/x.sock"), &s.at("Games/sam/lnk.sock"));
+    s.ctx.permissions.sockets.custom =
+        vec![tilde("Games/sam/run/app.sock"), tilde("Games/sam/lnk.sock")];
 }
 
 // ------------------------------------------------------------------ record

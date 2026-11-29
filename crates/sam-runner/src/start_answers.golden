@@ -940,3 +940,42 @@ landlock writes:
   $ROOT/home/work
 start line: \e[2msam-jail: Hello runs sandboxed, in a terminal of its own. It sees ~/work and its private home (files it saves anywhere else stay there). It cannot type into this shell or use the clipboard through the terminal.\e[0m
 
+## user folders set inside SAM's own folders kept in ~/Games/sam, a private home
+warnings about files:
+  Warning user-folders-one-place filesystem.music: Shown read-only: The music, pictures folders are all set to ~/Games/sam/media, some read and write, some read-only. The stricter setting wins: the app sees ~/Games/sam/media read-only. To let it write there, set each of these folders to read and write, or give them places of their own.
+sandbox check:
+  home (Your home folder stays private): $ROOT/home folder, expects Hidden
+  documents (Documents): $ROOT/home/Games/sam/docs folder, expects Hidden
+  pictures (Pictures): $ROOT/home/Games/sam/media folder, expects Hidden
+  music (Music): $ROOT/home/Games/sam/media folder, expects Hidden
+landlock reads:
+  /
+landlock writes:
+  /tmp
+  /var/tmp
+  /dev
+  /proc
+  /run/user/1000
+  $ROOT/home
+start line: \e[2msam-jail: Hello runs sandboxed, in a terminal of its own. It sees only its private home (files it saves anywhere else stay there). It cannot type into this shell or use the clipboard through the terminal.\e[0m
+
+## extra sockets in SAM's own folders kept in ~/Games/sam
+warnings about files:
+  (none)
+sandbox check:
+  home (Your home folder stays private): $ROOT/home folder, expects Hidden
+  socket (Socket ~/Games/sam/run/app.sock): $ROOT/home/Games/sam/run/app.sock present: true
+  socket (Socket ~/Games/sam/lnk.sock): $ROOT/home/Games/sam/lnk.sock present: true
+landlock reads:
+  /
+landlock writes:
+  /tmp
+  /var/tmp
+  /dev
+  /proc
+  /run/user/1000
+  $ROOT/home
+  $ROOT/home/Games/sam/run/app.sock
+  $ROOT/home/Games/sam/lnk.sock
+start line: \e[2msam-jail: Hello runs sandboxed, in a terminal of its own. It sees only its private home (files it saves anywhere else stay there). It cannot type into this shell or use the clipboard through the terminal.\e[0m
+

@@ -3,7 +3,7 @@
 Nothing changes for users; these are tests.
 
 - Two new tests write down what SAM decides about your files at each
-  start, for 49 kinds of starts: a private home or the whole home, user
+  start, for 51 kinds of starts: a private home or the whole home, user
   folders and extra folders inside and outside the home, links in the
   home, files opened with the app, SAM's own folders and settings
   folders moved elsewhere. They record what the sandbox shows and at

@@ -46,6 +46,8 @@ const NAME: &str = "launch::start_answers_tests::every_consumer_answer_stays_as_
 /// one test), because each start sets `HOME`, `XDG_CONFIG_HOME`,
 /// `XDG_DATA_HOME`, `SAM_CONFIG_DIR`, `SAM_DATA_DIR` and the current folder,
 /// which the other tests of this program, running at the same time, read.
+/// That process is ended, and the test fails, when it is not done within
+/// ten minutes (it takes about ten seconds).
 ///
 /// A change that alters any of these answers fails here with the first
 /// line that differs, and the whole new record is written to the build
@@ -55,26 +57,7 @@ const NAME: &str = "launch::start_answers_tests::every_consumer_answer_stays_as_
 #[test]
 fn every_consumer_answer_stays_as_recorded() {
     if std::env::var_os(CHILD).is_none() {
-        let out = std::process::Command::new(std::env::current_exe().unwrap())
-            .arg(NAME)
-            .env(CHILD, "1")
-            .output()
-            .unwrap();
-        let said = format!(
-            "{}{}",
-            String::from_utf8_lossy(&out.stdout),
-            String::from_utf8_lossy(&out.stderr)
-        );
-        let first = said
-            .lines()
-            .skip_while(|l| !l.contains("panicked at"))
-            .nth(1)
-            .unwrap_or("the run of this test in a process of its own failed");
-        assert!(
-            out.status.success() && said.contains("1 passed"),
-            "{first}\n\nThe run in a process of its own ended with {}:\n{said}",
-            out.status
-        );
+        own_process::run(NAME, CHILD);
         return;
     }
     let base = build_tmp();
@@ -211,4 +194,70 @@ fn check(id: &str, title: &str, test: &ProbeTest, norm: &Norm) -> Option<String>
         _ => return None,
     };
     Some(norm.text(&format!("{id} ({title}): {} {what}", path.display())))
+}
+
+/// The run of this test in a process of its own. Test code only, as the
+/// whole module; marked here as well, so SAM's checks of its program code
+/// read it as test code.
+#[cfg(test)]
+mod own_process {
+    use std::io::Read;
+    use std::process::{Command, Stdio};
+    use std::time::{Duration, Instant};
+
+    /// How long that run may take (it takes about ten seconds).
+    const DEADLINE: Duration = Duration::from_secs(600);
+
+    /// Runs the test named exactly `name` alone, in a new process of this
+    /// test program with the variable `var` set. Fails with the first line
+    /// of its failure when it fails, and ends it and fails when it is not
+    /// done by the deadline.
+    pub fn run(name: &str, var: &str) {
+        let mut child = Command::new(std::env::current_exe().unwrap())
+            .args([name, "--exact"])
+            .env(var, "1")
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        // Read while it runs, so a full pipe never holds it up.
+        let read = |mut from: Box<dyn Read + Send>| {
+            std::thread::spawn(move || {
+                let mut text = String::new();
+                let _ = from.read_to_string(&mut text);
+                text
+            })
+        };
+        let out = read(Box::new(child.stdout.take().unwrap()));
+        let err = read(Box::new(child.stderr.take().unwrap()));
+        let start = Instant::now();
+        let status = loop {
+            if let Some(status) = child.try_wait().unwrap() {
+                break Some(status);
+            }
+            if start.elapsed() > DEADLINE {
+                let _ = child.kill();
+                let _ = child.wait();
+                break None;
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        };
+        let said = out.join().unwrap_or_default() + &err.join().unwrap_or_default();
+        let Some(status) = status else {
+            panic!(
+                "the run of this test in a process of its own was not done after {} s and was ended:\n{said}",
+                DEADLINE.as_secs()
+            );
+        };
+        let first = said
+            .lines()
+            .skip_while(|l| !l.contains("panicked at"))
+            .nth(1)
+            .unwrap_or("the run of this test in a process of its own failed");
+        assert!(
+            status.success() && said.contains("1 passed"),
+            "{first}\n\nThe run in a process of its own ended with {status}:\n{said}"
+        );
+    }
 }
