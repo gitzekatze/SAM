@@ -2863,9 +2863,10 @@ fn test_scripts_run_only_where_no_desktop_session_is_at_stake() {
 }
 
 /// tests/upgrade/run.sh, tests/real-apps/run.sh and
-/// tests/real-apps/test-one.sh read tests/not-on-a-desktop.sh before they
-/// do anything. In a desktop session each stops with status 2 and names
-/// itself before it makes a folder, builds SAM or starts a program. When
+/// tests/real-apps/test-one.sh stop in a desktop session before they make
+/// a folder, build SAM or start a program, because they read
+/// tests/not-on-a-desktop.sh before anything else: each stops with status 2
+/// and names itself. When
 /// the check's file is missing, each stops there too: under bash, whose
 /// `.` lets a script go on, with status 2; under `/bin/sh`, whichever shell
 /// that is, with an error status. In a container of its own and in a
