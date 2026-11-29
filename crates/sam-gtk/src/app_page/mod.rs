@@ -916,15 +916,21 @@ impl CreationProgress {
 /// per step id, in the order first applied: a step applied again for
 /// another folder or service has a record for each time, but one switch,
 /// and switching it off (`repair --undo-step`) takes back all of them.
+/// Such a step keeps no explanation, which names the first folder only:
+/// its effect line names each one.
 fn applied_steps(applied: &[Value]) -> Vec<Value> {
     let mut seen: Vec<&str> = Vec::new();
-    let mut out = Vec::new();
+    let mut out: Vec<Value> = Vec::new();
     for step in applied
         .iter()
         .filter_map(|a| a.get("step").filter(|s| !s.is_null()))
     {
         let id = util::str_of(step, "id");
-        if !seen.contains(&id) {
+        if let Some(i) = seen.iter().position(|s| *s == id) {
+            if let Some(o) = out[i].as_object_mut() {
+                o.insert("explanation".into(), Value::String(String::new()));
+            }
+        } else {
             seen.push(id);
             out.push(step.clone());
         }
@@ -1023,21 +1029,23 @@ mod tests {
 
     /// A repair step applied for two folders has two records but one
     /// switch on the app's page, in the order the steps were first
-    /// applied; a damaged record without its step draws none.
+    /// applied, without the explanation that names the first folder only;
+    /// a damaged record without its step draws none.
     #[test]
     fn a_step_applied_twice_has_one_switch() {
-        let rec = |id: &str, dir: &str| json!({"step": {"id": id, "action": {"value": dir}}});
+        let rec = |id: &str, dir: &str| json!({"step": {"id": id, "explanation": format!("Grant {dir}."), "action": {"value": dir}}});
         let applied = [
             rec("grant-folder", "~/A"),
             rec("userns", ""),
             rec("grant-folder", "~/B"),
             json!({"step": null}),
         ];
-        let ids: Vec<String> = super::applied_steps(&applied)
-            .iter()
-            .map(|s| crate::util::str_of(s, "id").to_string())
-            .collect();
+        let steps = super::applied_steps(&applied);
+        let ids: Vec<&str> = steps.iter().map(|s| crate::util::str_of(s, "id")).collect();
         assert_eq!(ids, ["grant-folder", "userns"]);
+        // The first folder's explanation alone would hide the second.
+        assert_eq!(crate::util::str_of(&steps[0], "explanation"), "");
+        assert_eq!(crate::util::str_of(&steps[1], "explanation"), "Grant .");
     }
 
     /// "Confirm Settings" names the note of an update's needs, which the

@@ -727,47 +727,46 @@ pub fn effect(s: &Suggestion, p: &PermissionSet) -> String {
 
 /// What the applied repair step `id` changed, over every record of it, for
 /// its one switch: a step applied again for another folder, service or
-/// argument names each of them, since switching it off takes back all of
-/// them. Empty when the step has no record of its own.
+/// argument names each one it added, since switching it off takes back all
+/// of them. A value that was there before the step is not named: switching
+/// the step off does not take it back. Empty when the step has no record
+/// of its own.
 pub fn applied_effect(e: &AppEntry, id: &str) -> String {
-    let steps: Vec<&Suggestion> = e
+    let records: Vec<(&sam_core::model::AppliedRepair, &Suggestion)> = e
         .applied_repairs
         .iter()
-        .filter_map(|r| r.step.as_ref())
-        .filter(|s| s.id == id)
+        .filter_map(|r| r.step.as_ref().map(|s| (r, s)))
+        .filter(|(_, s)| s.id == id)
         .collect();
-    let Some(first) = steps.first() else {
+    let Some(&(_, first)) = records.first() else {
         return String::new();
     };
     let p = &e.profile.permissions;
-    // Each added to the same list: one sentence naming every value.
-    let values: Option<Vec<String>> = steps
+    // Each added to the same list: one sentence naming every value added.
+    let same_list = records
         .iter()
-        .map(|s| match (&s.action, &first.action) {
-            (FixAction::Add { key, value }, FixAction::Add { key: k, .. }) if key == k => {
-                Some(value.clone())
-            }
-            (FixAction::AddArg { value }, FixAction::AddArg { .. }) => Some(value.clone()),
-            _ => None,
-        })
-        .collect();
-    if let Some(values) = values {
-        let mut unique: Vec<String> = Vec::new();
-        for v in values {
-            if !unique.contains(&v) {
-                unique.push(v);
+        .all(|(_, s)| match (&s.action, &first.action) {
+            (FixAction::Add { key, .. }, FixAction::Add { key: k, .. }) => key == k,
+            (FixAction::AddArg { .. }, FixAction::AddArg { .. }) => true,
+            _ => false,
+        });
+    if same_list {
+        let mut added: Vec<String> = Vec::new();
+        for v in records.iter().filter_map(|(r, _)| r.added.as_ref()) {
+            if !added.contains(v) {
+                added.push(v.clone());
             }
         }
-        if unique.len() > 1 {
-            let mut merged = (*first).clone();
+        if !added.is_empty() {
+            let mut merged = first.clone();
             if let FixAction::Add { value, .. } | FixAction::AddArg { value } = &mut merged.action {
-                *value = unique.join(", ");
+                *value = added.join(", ");
             }
             return effect(&merged, p);
         }
     }
     let mut out: Vec<String> = Vec::new();
-    for s in steps {
+    for (_, s) in records {
         let one = effect(s, p);
         if !out.contains(&one) {
             out.push(one);
@@ -900,6 +899,19 @@ pub fn revert_step(e: &mut AppEntry, r: &sam_core::model::AppliedRepair) -> anyh
                         .set_key(key, &serde_json::to_string(old)?)?;
                 }
             }
+            // The same in the settings kept for compatibility mode, which
+            // turning it off puts back: a copy made while the step was on
+            // holds the step's value, and turning compatibility mode off
+            // brought the setting back with no step left to switch it off.
+            if let Some(kept) = e.profile.before_compat.as_mut() {
+                let mut by_step = kept.clone();
+                by_step.set_key(set, value)?;
+                for (key, old) in &r.before {
+                    if kept.get_key(key)? == by_step.get_key(key)? {
+                        kept.set_key(key, &serde_json::to_string(old)?)?;
+                    }
+                }
+            }
         }
         FixAction::Add { key, .. } => {
             if let Some(v) = &r.added {
@@ -909,6 +921,16 @@ pub fn revert_step(e: &mut AppEntry, r: &sam_core::model::AppliedRepair) -> anyh
                 e.profile
                     .permissions
                     .set_key(key, &serde_json::to_string(&list)?)?;
+                // Also from the settings kept for compatibility mode, which
+                // turning it off puts back: otherwise the folder or service
+                // came back then, with no step left to switch it off.
+                if let Some(kept) = e.profile.before_compat.as_mut() {
+                    let mut list = list_of(kept, key);
+                    if list.contains(v) {
+                        list.retain(|x| x != v);
+                        kept.set_key(key, &serde_json::to_string(&list)?)?;
+                    }
+                }
             }
         }
         FixAction::Replace { key, from, to } => {
@@ -974,7 +996,8 @@ pub fn has_record(e: &AppEntry, id: &str) -> bool {
 /// (`worked`), or undone and remembered as tried when it failed (owner
 /// decision of 2026-11-18; night run N3). Newest first, so each step finds
 /// the settings it changed. Returns the titles of the undone steps, each
-/// once.
+/// once. A step applied more than once counts as undone, and as tried,
+/// only when its last record is taken back.
 pub fn judge_trials(e: &mut AppEntry, worked: bool) -> Vec<String> {
     let mut undone = Vec::new();
     let mut i = e.applied_repairs.len();
@@ -994,10 +1017,17 @@ pub fn judge_trials(e: &mut AppEntry, worked: bool) -> Vec<String> {
             .map(|s| (s.id.clone(), s.title.clone()))
             .unwrap_or_default();
         if revert_step(e, &r).is_ok() {
+            // A step applied again for another folder or service whose
+            // earlier apply stays is still on: it is neither marked as
+            // tried nor named as switched off, since its switch stays on.
+            // Only with its last record gone does it count as undone (and
+            // a step applied twice is named once).
+            if has_record(e, &id) {
+                continue;
+            }
             if !e.tried_repairs.contains(&id) {
                 e.tried_repairs.push(id);
             }
-            // A step applied twice is named once.
             if !undone.contains(&title) {
                 undone.push(title);
             }
@@ -1256,8 +1286,9 @@ mod tests {
     }
 
     /// The one switch of a step applied for two folders names both, since
-    /// switching it off takes back both; a step applied once says what it
-    /// says alone, and a step with no record of its own says nothing.
+    /// switching it off takes back both, and not a folder that was there
+    /// before; a step applied once says what it says alone, and a step
+    /// with no record of its own says nothing.
     #[test]
     fn the_switch_of_a_step_applied_twice_names_both_folders() {
         let grant = |dir: &str| sam_core::model::AppliedRepair {
@@ -1286,6 +1317,16 @@ mod tests {
         assert!(
             twice.starts_with("Adds ~/Projects/A, ~/Projects/B to "),
             "{twice}"
+        );
+        // A folder that was there before the step is not named: switching
+        // the step off does not take it back.
+        let mut there = grant("~/Before");
+        there.added = None;
+        e.applied_repairs.insert(0, there);
+        let named = applied_effect(&e, "grant-folder");
+        assert!(
+            named.starts_with("Adds ~/Projects/A, ~/Projects/B to "),
+            "{named}"
         );
     }
 
