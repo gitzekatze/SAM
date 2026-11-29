@@ -250,16 +250,7 @@ impl AppPage {
                         .map(|m| !m.is_empty())
                 })
                 .unwrap_or(false);
-        // The settings editor asked before each risky setting the person
-        // switched on since the preview's recommendation (the page has no
-        // other way to change the settings before Create), so the window
-        // confirms them for the command line exactly then.
-        let asked = self
-            .preview
-            .borrow()
-            .as_ref()
-            .is_some_and(|pv| !create_adds(pv, &perms).is_empty());
-        let args = add_args(&self.path, hide, asked);
+        let args = create_args(self.preview.borrow().as_ref(), &perms, &self.path, hide);
         let name = self.name();
         self.main_button.set_sensitive(false);
         // The settings below would not take effect while it is created.
@@ -783,6 +774,23 @@ pub(super) fn create_adds(preview: &Value, pending: &Value) -> Vec<sam_core::ris
         (Some(recommended), Some(asked)) => sam_core::risk::new_risks(&recommended, &asked),
         _ => Vec::new(),
     }
+}
+
+/// The arguments of `add` when the person creates the sandbox of the
+/// AppImage `path` with the page's settings `pending`, shown with the
+/// preview `preview`. The settings editor asked before each risky setting
+/// the person switched on since the preview's recommendation (the page has
+/// no other way to change the settings before Create), so --yes goes with
+/// them exactly when they add something rated Think twice or Dangerous to
+/// that recommendation ([`create_adds`]).
+pub(super) fn create_args(
+    preview: Option<&Value>,
+    pending: &Value,
+    path: &str,
+    hide: bool,
+) -> Vec<String> {
+    let asked = preview.is_some_and(|pv| !create_adds(pv, pending).is_empty());
+    add_args(path, hide, asked)
 }
 
 /// The arguments of `add` for the AppImage `path` with the page's settings

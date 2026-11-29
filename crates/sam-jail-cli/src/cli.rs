@@ -210,8 +210,8 @@ pub(crate) enum Cmd {
     Info { app: String },
     /// Remove an app, its extraction, launcher and (unless --keep-data) its
     /// private home. Without --keep-data, lists what it would remove and
-    /// removes nothing until --yes. Refuses while the app runs, unless
-    /// --stop.
+    /// removes nothing until --yes. The removal refuses while the app runs,
+    /// unless --stop.
     Remove {
         app: String,
         /// Keep the app's private data; then --yes is not needed.
@@ -220,8 +220,9 @@ pub(crate) enum Cmd {
         /// Close the app first if it is running (instead of refusing).
         #[arg(long)]
         stop: bool,
-        /// Remove the private home too; without it, SAM only lists what it
-        /// would remove.
+        /// Confirm the removal, private home included; not needed with
+        /// --keep-data, which keeps it. Without either, SAM only lists what
+        /// it would remove.
         #[arg(long)]
         yes: bool,
     },

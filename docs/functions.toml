@@ -197,6 +197,7 @@ tests = ["set_and_get_keys", "an_empty_list_left_out_of_the_saved_form_takes_com
   "profile_reset_of_a_recommendation_no_longer_shown_is_refused",
   "add_with_settings_riskier_than_the_recommendation_needs_yes",
   "add_with_a_preset_riskier_than_the_recommendation_needs_yes",
+  "add_applies_the_preset_it_checked_even_when_it_changes_meanwhile",
 ]
 checks = ["tests/gui/permissions-atspi.sh"]
 

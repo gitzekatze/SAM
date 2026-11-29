@@ -606,19 +606,23 @@ impl Sam {
     /// `query`, read without deleting or locking anything: its menu entry,
     /// its unpacked copy (only inside SAM's own unpack folder, as `remove`
     /// checks), its private home with its size, logs, writable app folder
-    /// layer and the version an update replaced, each when it exists now.
+    /// layer, the version an update replaced, a download that waits for an
+    /// answer, its icons and its runtime folder, each when it exists now.
     /// `remove APP` without `--yes` shows this and stops.
     pub fn removal(&self, query: &str) -> Result<Removal> {
         let entry = self.resolve(query)?;
-        let files: Vec<PathBuf> = [
+        let mut files: Vec<PathBuf> = vec![
             self.paths.launcher_file(&entry.id),
             self.paths
                 .desktop_dir()
                 .join(format!("sam-{}.desktop", entry.id)),
-        ]
-        .into_iter()
-        .filter(|p| p.exists())
-        .collect();
+        ];
+        files.extend(["png", "svg", "xpm"].iter().map(|ext| {
+            self.paths
+                .icons_dir()
+                .join(format!("sam-{}.{ext}", entry.id))
+        }));
+        files.retain(|p| p.exists());
         let mut dirs = Vec::new();
         if let Some(x) = &entry.extraction {
             if let (Ok(root), Ok(base)) = (
@@ -636,6 +640,8 @@ impl Sam {
             self.paths.app_logs_dir(&entry.id),
             self.paths.data_dir.join("overlays").join(&entry.id),
             self.paths.data_dir.join("update-backups").join(&entry.id),
+            self.paths.data_dir.join("update-consent").join(&entry.id),
+            self.paths.runtime_dir(&entry.id),
         ] {
             if d.exists() {
                 dirs.push(d);

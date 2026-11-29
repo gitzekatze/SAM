@@ -1148,12 +1148,13 @@ mod tests {
     /// Creating a sandbox confirms the page's settings for the command line
     /// with --yes exactly when they add something rated Think twice or
     /// Dangerous to the preview's recommendation, which the settings editor
-    /// asked about; settings equal to the recommendation, or unreadable,
-    /// go without --yes, so the command line decides. Removing an app goes
+    /// asked about; settings equal to the recommendation, unreadable ones,
+    /// or a page without its preview go without --yes, so the command line
+    /// decides. Removing an app goes
     /// with --yes after the page's own dialog, with and without its data.
     #[test]
     fn the_window_confirms_a_new_sandbox_and_a_removal_exactly_when_it_asked() {
-        use super::data::{add_args, create_adds, remove_args};
+        use super::data::{add_args, create_adds, create_args, remove_args};
         use sam_core::permissions::{NetworkMode, PermissionSet};
         let strict = PermissionSet::strict_gui();
         let mut network = strict.clone();
@@ -1188,6 +1189,31 @@ mod tests {
                 "--hide-duplicates",
                 "--progress"
             ]
+        );
+        // What Create sends: --yes exactly for settings that add a risk to
+        // the preview's recommendation, never without a preview.
+        let yes = |args: Vec<String>| args.iter().any(|a| a == "--yes");
+        assert!(yes(create_args(
+            Some(&preview),
+            &json!(network),
+            "/a/App.AppImage",
+            false
+        )));
+        assert!(!yes(create_args(
+            Some(&preview),
+            &json!(strict),
+            "/a/App.AppImage",
+            false
+        )));
+        assert!(!yes(create_args(
+            None,
+            &json!(network),
+            "/a/App.AppImage",
+            false
+        )));
+        assert_eq!(
+            create_args(Some(&preview), &json!(strict), "/a/App.AppImage", true),
+            add_args("/a/App.AppImage", true, false)
         );
         assert_eq!(
             remove_args("app-1", false, false),
