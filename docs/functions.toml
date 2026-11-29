@@ -1355,7 +1355,7 @@ id = 42
 area = "I"
 internal = true
 promise = "SAM is checked and released as it says: the release key signs only files the release build of that very tag made, source files that match the package recipe and checksum lists the signing script writes itself; a failed release build leaves no tag; the owner's approval counts only for the version on the pull request when the label is set and is judged by the base branch's checker; the CI scripts fail when the tests could not run; the programs SAM ships contain none of its test and release tools, and every path that builds or uses a program SAM ships or signs (the AppImage build, which the release workflow runs through make appimage, the release and signing scripts and the package recipes' build steps, which builders cannot skip like their test steps, but not the Makefile's cli target, which a developer runs for local use) refuses a built program that follows SAM's developer variables, checked with an empty environment and every folder in a temporary folder; and every workflow keeps pinned actions, least rights and a fixed checksum for every file it fetches with curl or wget."
-code = ["scripts/sign-release.sh", "scripts/release.sh", "scripts/workflow-check.py", ".github/workflows/approval.yml", ".github/workflows/release.yml", ".github/workflows/pages.yml", "tests/gui/desktop-sandbox.sh", "Cargo.toml", "sam-test-guard/src/lib.rs", "scripts/make-appimage.sh", "tests/shipped/in-container.sh", "packaging/arch/PKGBUILD", "packaging/fedora/sam-jail.spec", "scripts/check-release-build.sh", "Makefile"]
+code = ["scripts/sign-release.sh", "scripts/release.sh", "scripts/workflow-check.py", ".github/workflows/approval.yml", ".github/workflows/release.yml", ".github/workflows/pages.yml", "tests/gui/desktop-sandbox.sh", "Cargo.toml", "sam-test-guard/src/lib.rs", "scripts/make-appimage.sh", "tests/shipped/in-container.sh", "tests/not-on-a-desktop.sh", "packaging/arch/PKGBUILD", "packaging/fedora/sam-jail.spec", "scripts/check-release-build.sh", "Makefile"]
 tests = [
   "the_release_key_signs_no_appimage_the_release_build_did_not_make",
   "an_appimage_built_for_an_older_release_is_not_signed",
@@ -1366,6 +1366,8 @@ tests = [
   "the_shipped_appimage_test_fails_when_the_app_does_not_start",
   "the_shipped_appimage_test_confirms_the_review_it_meets",
   "the_shipped_appimage_test_runs_only_in_a_container",
+  "test_scripts_run_only_where_no_desktop_session_is_at_stake",
+  "the_upgrade_and_real_app_scripts_check_where_they_run_first",
   "the_fuzz_rounds_are_only_a_number",
   "only_the_signing_tool_signs_a_release",
   "a_signing_tool_that_follows_developer_variables_signs_nothing",

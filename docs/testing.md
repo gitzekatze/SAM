@@ -11,10 +11,10 @@ checks a person still does by hand.
 | Real sandbox tests | start real Bubblewrap sandboxes and check from inside what an app can see, reach and change (`matrix`, `sandbox`, `verify`) | `make test` | every code change, on Ubuntu 24.04 and 26.04 (x86-64 and ARM) and Fedora |
 | Attack tests | breakout attempts, hostile AppImages and fuzzing (`breakout`, `evil`, `adversarial`, `fuzz`, `fuzz_targets`, `terminal_fuzz`) | `make test` | every code change, on Ubuntu 24.04 and 26.04 (x86-64 and ARM) and Fedora |
 | Update tests | real updates from a local HTTPS server (`update_server`) | `make test` | every code change |
-| Window tests | open every page, and click through the window like a person (`tests/gui/`) | `tests/gui/smoke.sh OUTDIR`, `tests/gui/flow-atspi.sh OUTDIR` | every code change |
+| Window tests | open every page, and click through the window like a person (`tests/gui/`) | `tests/gui/session.sh OUT tests/gui/smoke.sh OUTDIR`, `tests/gui/flow-atspi.sh OUTDIR` | every code change |
 | Desktop sandbox tests | the sandbox tests (permission matrix, sandbox check, breakout, hostile AppImages) inside a hidden KWin with PipeWire, where they must find Wayland and sound (`tests/gui/desktop-sandbox.sh`) | `SAM_SESSION=kwin SAM_TEST_AUDIO=1 tests/gui/desktop-sandbox.sh OUTDIR` | every code change |
-| Upgrade test | data from the previous version still works (`tests/upgrade/run.sh`) | `tests/upgrade/run.sh vX.Y.Z WORKDIR` | before every release |
-| Real AppImages | 120 real AppImages through SAM's whole flow (`tests/real-apps/`) | see below | before every release |
+| Upgrade test | data from the previous version still works (`tests/upgrade/run.sh`) | `tests/upgrade/run.sh vX.Y.Z WORKDIR`, in a container of its own or an account without a desktop session (see "Where the test scripts run" below) | before every release |
+| Real AppImages | 120 real AppImages through SAM's whole flow (`tests/real-apps/`) | see below; in a container of its own or an account without a desktop session | before every release |
 | Mutation testing | deliberate mistakes in the code that the tests must notice | `make mutants-diff`; `scripts/mutants.sh FILE…` for whole parts (never plain `cargo mutants`: its settings miss the sandbox tests); each test program in its own memory compartment where systemd allows it (`tests/mutants/memory-compartments.sh` checks that) | per change for security code; whole parts before every release |
 | Install tests | the finished AppImage on fresh distributions, as a new user meets it: a test app added on the command line is refused until its settings are confirmed, then starts in its sandbox and passes the sandbox check; and mounted through FUSE on the runner itself, where it must use its own translations (`tests/shipped/on-host.sh`) | `scripts/test-shipped.sh APPIMAGE`, only on GitHub-hosted runners (it refuses to run anywhere else) | every release build |
 | Contract checks | SAM's assumptions about the outside world hold here (`sam-jail doctor --contracts`), and the code uses nothing no contract covers (`scripts/contract-map.py`) | see [contracts](contracts.md) | every change |
@@ -86,6 +86,23 @@ display and bus: they are the test's own (`SAM_TEST_SESSION=1`). A test that
 does not apply to a computer at all (another processor, a pasta version SAM
 refuses) says so in the skip list (`contracts::not_here`) and never fails.
 
+**Where the test scripts run:** the upgrade test (`tests/upgrade/run.sh`)
+and the real-app run (`tests/real-apps/run.sh` and its step for one app,
+`test-one.sh`) start SAM's programs, sandboxes and AppImages on the computer
+they run on, so they run only where no person's desktop session is at
+stake: in a container of its own (Podman or Docker; a toolbox or distrobox
+container shares the computer's processes and home and does not count), or
+in an account other than root, seen without a user namespace, that has no
+graphical session and no session at a seat on that computer, as
+systemd-logind lists them (`loginctl`), such as a separate test account or
+a virtual machine reached over SSH. Anywhere else, and wherever `loginctl`
+cannot tell, they stop before they do anything and say why
+(`tests/not-on-a-desktop.sh`). The check guards against starting them by
+mistake: it has no switch of its own, but it trusts the `id` and `loginctl`
+it finds, so someone who sets out to get past it can. A remote desktop that
+systemd-logind lists as a session without a seat and of no graphical type
+is not recognised as a desktop.
+
 **How CI judges the tests:** it runs the whole suite twice
 (`scripts/flaky-check.py`). A test whose result differs between the two runs
 is *flaky*: its answer depends on timing or on other tests, not only on the
@@ -140,8 +157,10 @@ summary and a column.
 or with a baseline only what changed. The smoke subset (one app per family,
 16 apps) passed every check on 2026-11-15.
 
-These checks need a real desktop session: real AppImages, PipeWire, a GPU, an
-unfiltered session bus, and packages that may not be installed. They
+These checks need real AppImages, PipeWire, a GPU, an unfiltered session
+bus (the run's own) and packages that may not be installed. The run starts
+its own hidden desktop session and refuses to run in an account that has a
+desktop session (see "Where the test scripts run" above). These checks
 complement `cargo test --workspace` (unit tests plus the end-to-end sandbox
 test).
 
@@ -254,7 +273,9 @@ found in 0.8 s cold and 30 ms warm; with 40 sandboxes `list`, `doctor` and
 
 `WORK=… tests/real-apps/run.sh App.AppImage …` runs the whole flow
 (recommendation, Create Sandbox, sandbox check, test start, hints, repair
-steps) on real AppImages in an invisible KWin session with a fake home;
+steps) on real AppImages in an invisible KWin session with a fake home,
+in a container of its own or an account without a desktop session (see
+"Where the test scripts run" above);
 `python3 tests/real-apps/analyze.py "$WORK"` summarises it. The
 [version reports](reports/) record the results of each full run.
 

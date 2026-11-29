@@ -18,9 +18,15 @@ set -eu
 # Only ever inside a container: the script installs packages, creates the
 # user `tester` and starts SAM as root, which must never happen on a real
 # computer. Podman marks its containers with /run/.containerenv, Docker
-# with /.dockerenv; nothing switches this check off.
+# with /.dockerenv. A toolbox (/run/.toolboxenv) or distrobox (the
+# computer's root at /run/host) container shares the computer's processes
+# and home, so it does not count. Nothing switches this check off.
 if [ ! -e /run/.containerenv ] && [ ! -e /.dockerenv ]; then
     echo "in-container.sh refuses to run: this is not a container (neither /run/.containerenv nor /.dockerenv exists). scripts/test-shipped.sh starts it in a fresh container." >&2
+    exit 2
+fi
+if [ -e /run/.toolboxenv ] || [ -e /run/host ]; then
+    echo "in-container.sh refuses to run: this is a toolbox or distrobox container (/run/.toolboxenv or /run/host exists), which shares this computer's processes and home. scripts/test-shipped.sh starts it in a fresh container." >&2
     exit 2
 fi
 EXPECT=${EXPECT:-works}
