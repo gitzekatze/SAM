@@ -11,8 +11,8 @@
   container of its own. Anywhere else, and wherever `loginctl` cannot
   tell, they stop with status 2 before they do anything and say why. The
   check is one file, `tests/not-on-a-desktop.sh`, which each of the three
-  scripts reads first; [testing](../docs/testing.md) describes it under
-  "Where the test scripts run".
+  scripts reads first; the testing guide (`docs/testing.md`) describes it
+  under "Where the test scripts run".
 - The test of the shipped AppImage (`tests/shipped/in-container.sh`) also
   refuses to run in a toolbox or distrobox container.
 - The contributing guide names the right helper for the window tests'
