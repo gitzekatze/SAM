@@ -919,8 +919,13 @@ impl AppPage {
     ) -> adw::ActionRow {
         let title = util::str_of(s, "title").to_string();
         let mut sub = util::str_of(s, "explanation").to_string();
+        // A step applied more than once has no explanation of its own:
+        // its effect line alone, without a blank line above it.
         if !effect.is_empty() {
-            sub.push_str(&format!("\n{effect}"));
+            if !sub.is_empty() {
+                sub.push('\n');
+            }
+            sub.push_str(effect);
         }
         let row = adw::ActionRow::builder()
             .title(esc(&title))

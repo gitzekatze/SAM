@@ -2608,7 +2608,7 @@ msgid "Start"
 msgstr "Démarrage"
 
 #: crates/sam-gtk/src/app_page/data.rs:102
-#: crates/sam-gtk/src/app_page/render.rs:1249 crates/sam-gtk/src/pages.rs:359
+#: crates/sam-gtk/src/app_page/render.rs:1254 crates/sam-gtk/src/pages.rs:359
 #: crates/sam-runner/src/progress.rs:36
 msgid "Unpacking"
 msgstr "Décompression"
@@ -2716,7 +2716,7 @@ msgid "Close and Free Space"
 msgstr "Fermer et libérer l’espace"
 
 #: crates/sam-gtk/src/app_page/data.rs:344
-#: crates/sam-gtk/src/app_page/render.rs:1312
+#: crates/sam-gtk/src/app_page/render.rs:1317
 msgid "Free Space"
 msgstr "Libérer l’espace"
 
@@ -3746,37 +3746,37 @@ msgstr ""
 "le bac à sable : {entries}"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-gtk/src/app_page/render.rs:937
+#: crates/sam-gtk/src/app_page/render.rs:942
 msgid "Repair step: {step}"
 msgstr "Étape de réparation : {step}"
 
-#: crates/sam-gtk/src/app_page/render.rs:955
+#: crates/sam-gtk/src/app_page/render.rs:960
 msgid "Repair step switched off"
 msgstr "Étape de réparation désactivée"
 
-#: crates/sam-gtk/src/app_page/render.rs:986
+#: crates/sam-gtk/src/app_page/render.rs:991
 msgid "Fix and start"
 msgstr "Corriger et démarrer"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-gtk/src/app_page/render.rs:1044
+#: crates/sam-gtk/src/app_page/render.rs:1049
 msgid "Enforced: {what}"
 msgstr "Appliqué : {what}"
 
-#: crates/sam-gtk/src/app_page/render.rs:1049
+#: crates/sam-gtk/src/app_page/render.rs:1054
 msgid "Not started yet"
 msgstr "Pas encore lancée"
 
-#: crates/sam-gtk/src/app_page/render.rs:1052
+#: crates/sam-gtk/src/app_page/render.rs:1057
 msgid "Last start"
 msgstr "Dernier démarrage"
 
-#: crates/sam-gtk/src/app_page/render.rs:1062
+#: crates/sam-gtk/src/app_page/render.rs:1067
 msgid "Go back to the previous version"
 msgstr "Revenir à la version précédente"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-gtk/src/app_page/render.rs:1063
+#: crates/sam-gtk/src/app_page/render.rs:1068
 msgid ""
 "Puts {prev} back in place of the updated AppImage. The updated file is kept, "
 "so you can switch again."
@@ -3784,15 +3784,15 @@ msgstr ""
 "Remet {prev} à la place de l’AppImage mis à jour. Le fichier mis à jour est "
 "conservé, tu peux donc rebasculer."
 
-#: crates/sam-gtk/src/app_page/render.rs:1072
+#: crates/sam-gtk/src/app_page/render.rs:1077
 msgid "Back to the previous version"
 msgstr "Retour à la version précédente"
 
-#: crates/sam-gtk/src/app_page/render.rs:1082
+#: crates/sam-gtk/src/app_page/render.rs:1087
 msgid "Check the setup"
 msgstr "Vérifier l’installation"
 
-#: crates/sam-gtk/src/app_page/render.rs:1083
+#: crates/sam-gtk/src/app_page/render.rs:1088
 msgid ""
 "Is the AppImage still there, unpacked and intact, is the menu entry valid, "
 "and how did the last start end."
@@ -3800,21 +3800,21 @@ msgstr ""
 "L’AppImage est-il toujours là, décompressé et intact, l’entrée de menu est-"
 "elle valide, et comment s’est terminé le dernier démarrage ?"
 
-#: crates/sam-gtk/src/app_page/render.rs:1116
+#: crates/sam-gtk/src/app_page/render.rs:1121
 msgid "Switch off all repair steps"
 msgstr "Désactiver toutes les étapes de réparation"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-gtk/src/app_page/render.rs:1117
+#: crates/sam-gtk/src/app_page/render.rs:1122
 msgid "Puts back the settings from before the first step. Applied: {applied}"
 msgstr ""
 "Rétablit les réglages d’avant la première étape. Appliquées : {applied}"
 
-#: crates/sam-gtk/src/app_page/render.rs:1124
+#: crates/sam-gtk/src/app_page/render.rs:1129
 msgid "Repairs undone"
 msgstr "Réparations annulées"
 
-#: crates/sam-gtk/src/app_page/render.rs:1133
+#: crates/sam-gtk/src/app_page/render.rs:1138
 msgid ""
 "Inspects the app again and updates SAM's recommendation. Your settings are "
 "kept; anything new is listed above."
@@ -3822,56 +3822,56 @@ msgstr ""
 "Analyse de nouveau l’application et met à jour la recommandation de SAM. Tes "
 "réglages sont conservés ; les nouveautés sont listées ci-dessus."
 
-#: crates/sam-gtk/src/app_page/render.rs:1135
+#: crates/sam-gtk/src/app_page/render.rs:1140
 msgid "Detection finished"
 msgstr "Détection terminée"
 
-#: crates/sam-gtk/src/app_page/render.rs:1141
+#: crates/sam-gtk/src/app_page/render.rs:1146
 msgid "Diagnose missing resources"
 msgstr "Diagnostiquer les ressources manquantes"
 
-#: crates/sam-gtk/src/app_page/render.rs:1142
+#: crates/sam-gtk/src/app_page/render.rs:1147
 msgid "Runs the app once under strace (if installed) and suggests fixes."
 msgstr ""
 "Exécute l’application une fois sous strace (s’il est installé) et suggère "
 "des solutions."
 
-#: crates/sam-gtk/src/app_page/render.rs:1145
+#: crates/sam-gtk/src/app_page/render.rs:1150
 msgid "Starting a diagnostic run (closes after 30 s)…"
 msgstr "Lancement d’une exécution de diagnostic (se ferme après 30 s)…"
 
-#: crates/sam-gtk/src/app_page/render.rs:1148
+#: crates/sam-gtk/src/app_page/render.rs:1153
 msgid "Diagnostic run finished"
 msgstr "Exécution de diagnostic terminée"
 
-#: crates/sam-gtk/src/app_page/render.rs:1156
+#: crates/sam-gtk/src/app_page/render.rs:1161
 msgid "Copy bug report"
 msgstr "Copier le rapport de bogue"
 
-#: crates/sam-gtk/src/app_page/render.rs:1157
+#: crates/sam-gtk/src/app_page/render.rs:1162
 msgid "A redacted report (home path, user and host names removed)."
 msgstr ""
 "Un rapport expurgé (chemin du dossier personnel, noms d’utilisateur et de "
 "machine retirés)."
 
-#: crates/sam-gtk/src/app_page/render.rs:1165
+#: crates/sam-gtk/src/app_page/render.rs:1170
 msgid "Bug report copied"
 msgstr "Rapport de bogue copié"
 
-#: crates/sam-gtk/src/app_page/render.rs:1192
+#: crates/sam-gtk/src/app_page/render.rs:1197
 msgid "Setup check: everything is in order"
 msgstr "Vérification de l’installation : tout est en ordre"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-gtk/src/app_page/render.rs:1194
+#: crates/sam-gtk/src/app_page/render.rs:1199
 msgid "Setup check: {bad} things to look at"
 msgstr "Vérification de l’installation : {bad} points à examiner"
 
-#: crates/sam-gtk/src/app_page/render.rs:1220
+#: crates/sam-gtk/src/app_page/render.rs:1225
 msgid "Recognized as"
 msgstr "Reconnue comme"
 
-#: crates/sam-gtk/src/app_page/render.rs:1223
+#: crates/sam-gtk/src/app_page/render.rs:1228
 msgid ""
 "SAM's recommendation starts from what apps of this kind usually need, then "
 "adjusts it to what it found in this app."
@@ -3880,34 +3880,34 @@ msgstr ""
 "habituellement besoin, puis l’ajuste à ce qu’il a trouvé dans cette "
 "application."
 
-#: crates/sam-gtk/src/app_page/render.rs:1231
+#: crates/sam-gtk/src/app_page/render.rs:1236
 msgid "AppImage type"
 msgstr "Type d’AppImage"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-gtk/src/app_page/render.rs:1240
+#: crates/sam-gtk/src/app_page/render.rs:1245
 msgid "{n} file via {method}"
 msgid_plural "{n} files via {method}"
 msgstr[0] "{n} fichier via {method}"
 msgstr[1] "{n} fichiers via {method}"
 
-#: crates/sam-gtk/src/app_page/render.rs:1247
+#: crates/sam-gtk/src/app_page/render.rs:1252
 msgid "Not unpacked"
 msgstr "Non décompressé"
 
-#: crates/sam-gtk/src/app_page/render.rs:1252
+#: crates/sam-gtk/src/app_page/render.rs:1257
 msgid "Not checked"
 msgstr "Non vérifié"
 
-#: crates/sam-gtk/src/app_page/render.rs:1255
+#: crates/sam-gtk/src/app_page/render.rs:1260
 msgid "Signature"
 msgstr "Signature"
 
-#: crates/sam-gtk/src/app_page/render.rs:1262 crates/sam-gtk/src/pages.rs:324
+#: crates/sam-gtk/src/app_page/render.rs:1267 crates/sam-gtk/src/pages.rs:324
 msgid "Updates"
 msgstr "Mises à jour"
 
-#: crates/sam-gtk/src/app_page/render.rs:1264
+#: crates/sam-gtk/src/app_page/render.rs:1269
 msgid ""
 "Not checked yet. Checking contacts the update source this AppImage names "
 "(GitHub or its own server) and the servers it points to."
@@ -3917,33 +3917,33 @@ msgstr ""
 "vers lesquels elle renvoie."
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-gtk/src/app_page/render.rs:1266
+#: crates/sam-gtk/src/app_page/render.rs:1271
 msgid "{detail} (checked {time})"
 msgstr "{detail} (vérifié {time})"
 
-#: crates/sam-gtk/src/app_page/render.rs:1277
+#: crates/sam-gtk/src/app_page/render.rs:1282
 msgid "Check for Updates"
 msgstr "Rechercher des mises à jour"
 
-#: crates/sam-gtk/src/app_page/render.rs:1279
+#: crates/sam-gtk/src/app_page/render.rs:1284
 msgid "Ask the update source whether a newer version is published"
 msgstr ""
 "Demander à la source de mises à jour si une version plus récente est publiée"
 
-#: crates/sam-gtk/src/app_page/render.rs:1299
+#: crates/sam-gtk/src/app_page/render.rs:1304
 msgid "Update check done"
 msgstr "Recherche de mises à jour terminée"
 
-#: crates/sam-gtk/src/app_page/render.rs:1307
+#: crates/sam-gtk/src/app_page/render.rs:1312
 msgid "Disk space"
 msgstr "Espace disque"
 
-#: crates/sam-gtk/src/app_page/render.rs:1308 crates/sam-gtk/src/pages.rs:1077
+#: crates/sam-gtk/src/app_page/render.rs:1313 crates/sam-gtk/src/pages.rs:1077
 #: crates/sam-gtk/src/pages.rs:1124
 msgid "Checking…"
 msgstr "Vérification…"
 
-#: crates/sam-gtk/src/app_page/render.rs:1315
+#: crates/sam-gtk/src/app_page/render.rs:1320
 msgid ""
 "Delete the unpacked copy. Settings and files stay; the next start unpacks "
 "the AppImage again."
@@ -3951,28 +3951,28 @@ msgstr ""
 "Supprimer la copie décompressée. Les réglages et fichiers restent ; au "
 "prochain démarrage, l’AppImage est de nouveau décompressé."
 
-#: crates/sam-gtk/src/app_page/render.rs:1324
+#: crates/sam-gtk/src/app_page/render.rs:1329
 msgid "Space freed; the next start unpacks the AppImage again"
 msgstr ""
 "Espace libéré ; au prochain démarrage, l’AppImage est de nouveau décompressé"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-gtk/src/app_page/render.rs:1339
+#: crates/sam-gtk/src/app_page/render.rs:1344
 msgid ""
 "{total} in total: unpacked app {unpacked}, private home {home}, logs {logs}"
 msgstr ""
 "{total} au total : application décompressée {unpacked}, dossier personnel "
 "propre {home}, journaux {logs}"
 
-#: crates/sam-gtk/src/app_page/render.rs:1362
+#: crates/sam-gtk/src/app_page/render.rs:1367
 msgid "SHA-256 of the file you added"
 msgstr "SHA-256 du fichier que tu as ajouté"
 
-#: crates/sam-gtk/src/app_page/render.rs:1372
+#: crates/sam-gtk/src/app_page/render.rs:1377
 msgid "Locate the AppImage"
 msgstr "Retrouver l’AppImage"
 
-#: crates/sam-gtk/src/app_page/render.rs:1382
+#: crates/sam-gtk/src/app_page/render.rs:1387
 msgid "Location updated"
 msgstr "Emplacement mis à jour"
 
