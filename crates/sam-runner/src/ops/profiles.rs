@@ -2381,6 +2381,50 @@ mod repeated_step_tests {
         assert!(now.iter().any(|x| x == before), "{now:?}");
     }
 
+    /// A step that sets one switch (here X11) and is taken back while
+    /// compatibility mode is on, by switching the step off or by "Undo
+    /// repairs", is taken back in the settings kept for compatibility mode
+    /// too: turning compatibility mode off afterwards leaves the switch as
+    /// it was before the step. Before, turning it off put the kept copy
+    /// back, with X11 on and no step left to switch it off.
+    #[test]
+    fn turning_compatibility_mode_off_after_an_undo_brings_no_setting_back() {
+        let x11 = Suggestion {
+            id: "x11".into(),
+            title: "x11".into(),
+            explanation: String::new(),
+            action: FixAction::Set {
+                key: "display.x11".into(),
+                value: "true".into(),
+            },
+            risk: RiskLevel::High,
+            from_app_output: false,
+        };
+        type Undo = fn(&Sam);
+        let undos: [(&str, Undo); 2] = [
+            ("switching the step off", |s| {
+                s.undo_repair_step(ID, "x11").unwrap();
+            }),
+            ("\"Undo repairs\"", |s| {
+                s.undo_repairs(ID).unwrap();
+            }),
+        ];
+        for (what, undo) in undos {
+            let t = tempfile::tempdir().unwrap();
+            let sam = Sam::with_paths(Paths::rooted(t.path())).unwrap();
+            app(&sam, STEPS[0].1, STEPS[0].2[0]);
+            assert!(!sam.resolve(ID).unwrap().profile.permissions.display.x11);
+            sam.apply_suggestion(ID, &x11, true, true).unwrap();
+            sam.set_compat(ID, true).unwrap();
+            undo(&sam);
+            let back = sam.set_compat(ID, false).unwrap();
+            assert!(
+                !back.profile.permissions.display.x11,
+                "{what}: X11 is back after compatibility mode was turned off"
+            );
+        }
+    }
+
     /// A record saved by SAM 0.1.0 lists a step by id with no record of
     /// its own, and while no step of the app has a record of its own,
     /// "Undo repairs" puts back the copy from before the first step.

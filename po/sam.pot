@@ -666,7 +666,7 @@ msgstr ""
 msgid "Read-only access to GTK/Qt/KDE theme configuration so apps match your desktop."
 msgstr ""
 
-#: crates/sam-core/src/permissions.rs:1335 crates/sam-core/src/risk.rs:409 crates/sam-runner/src/doctor.rs:370 crates/sam-runner/src/doctor.rs:372 crates/sam-runner/src/doctor.rs:379 crates/sam-runner/src/repair.rs:1072
+#: crates/sam-core/src/permissions.rs:1335 crates/sam-core/src/risk.rs:409 crates/sam-runner/src/doctor.rs:370 crates/sam-runner/src/doctor.rs:372 crates/sam-runner/src/doctor.rs:379 crates/sam-runner/src/repair.rs:1085
 msgid "Writable app folder"
 msgstr ""
 
@@ -6750,47 +6750,47 @@ msgstr ""
 msgid "damaged repair record"
 msgstr ""
 
-#: crates/sam-runner/src/repair.rs:1037
+#: crates/sam-runner/src/repair.rs:1050
 msgid "Show all of /usr"
 msgstr ""
 
-#: crates/sam-runner/src/repair.rs:1037
+#: crates/sam-runner/src/repair.rs:1050
 msgid "Most crashes at start are a system file hidden by SAM's minimal view."
 msgstr ""
 
-#: crates/sam-runner/src/repair.rs:1044
+#: crates/sam-runner/src/repair.rs:1057
 msgid "Turn on X11"
 msgstr ""
 
-#: crates/sam-runner/src/repair.rs:1044
+#: crates/sam-runner/src/repair.rs:1057
 msgid "For apps without Wayland support, or whose window does not appear."
 msgstr ""
 
-#: crates/sam-runner/src/repair.rs:1051
+#: crates/sam-runner/src/repair.rs:1064
 msgid "Turn on GPU acceleration"
 msgstr ""
 
-#: crates/sam-runner/src/repair.rs:1051
+#: crates/sam-runner/src/repair.rs:1064
 msgid "Some apps refuse to start without hardware graphics."
 msgstr ""
 
-#: crates/sam-runner/src/repair.rs:1058
+#: crates/sam-runner/src/repair.rs:1071
 msgid "Allow nested namespaces"
 msgstr ""
 
-#: crates/sam-runner/src/repair.rs:1058
+#: crates/sam-runner/src/repair.rs:1071
 msgid "Needed by apps that start their own sandbox (Chromium, Electron, WebKit)."
 msgstr ""
 
-#: crates/sam-runner/src/repair.rs:1065
+#: crates/sam-runner/src/repair.rs:1078
 msgid "Turn off the baseline syscall filter"
 msgstr ""
 
-#: crates/sam-runner/src/repair.rs:1065
+#: crates/sam-runner/src/repair.rs:1078
 msgid "Rarely needed: some apps use kernel interfaces the filter blocks."
 msgstr ""
 
-#: crates/sam-runner/src/repair.rs:1072
+#: crates/sam-runner/src/repair.rs:1085
 msgid "For apps that save next to themselves."
 msgstr ""
 

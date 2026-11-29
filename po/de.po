@@ -1020,7 +1020,7 @@ msgstr ""
 
 #: crates/sam-core/src/permissions.rs:1335 crates/sam-core/src/risk.rs:409
 #: crates/sam-runner/src/doctor.rs:370 crates/sam-runner/src/doctor.rs:372
-#: crates/sam-runner/src/doctor.rs:379 crates/sam-runner/src/repair.rs:1072
+#: crates/sam-runner/src/doctor.rs:379 crates/sam-runner/src/repair.rs:1085
 msgid "Writable app folder"
 msgstr "Beschreibbarer App-Ordner"
 
@@ -9269,54 +9269,54 @@ msgstr ""
 msgid "damaged repair record"
 msgstr "beschädigter Reparatureintrag"
 
-#: crates/sam-runner/src/repair.rs:1037
+#: crates/sam-runner/src/repair.rs:1050
 msgid "Show all of /usr"
 msgstr "Ganz /usr zeigen"
 
-#: crates/sam-runner/src/repair.rs:1037
+#: crates/sam-runner/src/repair.rs:1050
 msgid "Most crashes at start are a system file hidden by SAM's minimal view."
 msgstr ""
 "Die meisten Abstürze beim Start sind eine Systemdatei, die SAMs minimale "
 "Ansicht verbirgt."
 
-#: crates/sam-runner/src/repair.rs:1044
+#: crates/sam-runner/src/repair.rs:1057
 msgid "Turn on X11"
 msgstr "X11 einschalten"
 
-#: crates/sam-runner/src/repair.rs:1044
+#: crates/sam-runner/src/repair.rs:1057
 msgid "For apps without Wayland support, or whose window does not appear."
 msgstr ""
 "Für Apps ohne Wayland-Unterstützung oder deren Fenster nicht erscheint."
 
-#: crates/sam-runner/src/repair.rs:1051
+#: crates/sam-runner/src/repair.rs:1064
 msgid "Turn on GPU acceleration"
 msgstr "GPU-Beschleunigung einschalten"
 
-#: crates/sam-runner/src/repair.rs:1051
+#: crates/sam-runner/src/repair.rs:1064
 msgid "Some apps refuse to start without hardware graphics."
 msgstr "Manche Apps starten ohne Hardwaregrafik nicht."
 
-#: crates/sam-runner/src/repair.rs:1058
+#: crates/sam-runner/src/repair.rs:1071
 msgid "Allow nested namespaces"
 msgstr "Verschachtelte Namensräume erlauben"
 
-#: crates/sam-runner/src/repair.rs:1058
+#: crates/sam-runner/src/repair.rs:1071
 msgid ""
 "Needed by apps that start their own sandbox (Chromium, Electron, WebKit)."
 msgstr ""
 "Nötig für Apps, die ihre eigene Sandbox starten (Chromium, Electron, WebKit)."
 
-#: crates/sam-runner/src/repair.rs:1065
+#: crates/sam-runner/src/repair.rs:1078
 msgid "Turn off the baseline syscall filter"
 msgstr "Grundlegenden Systemaufruf-Filter ausschalten"
 
-#: crates/sam-runner/src/repair.rs:1065
+#: crates/sam-runner/src/repair.rs:1078
 msgid "Rarely needed: some apps use kernel interfaces the filter blocks."
 msgstr ""
 "Selten nötig: Manche Apps nutzen Kernel-Schnittstellen, die der Filter "
 "sperrt."
 
-#: crates/sam-runner/src/repair.rs:1072
+#: crates/sam-runner/src/repair.rs:1085
 msgid "For apps that save next to themselves."
 msgstr "Für Apps, die neben sich speichern."
 

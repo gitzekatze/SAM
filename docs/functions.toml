@@ -984,6 +984,7 @@ tests = ["steps_that_add_are_undone_and_tried_steps_are_no_hints", "only_an_ordi
   "a_step_applied_twice_has_one_switch",
   "turning_compatibility_mode_off_after_an_undo_brings_no_folder_back",
   "info_names_every_folder_a_step_applied_twice_added",
+  "turning_compatibility_mode_off_after_an_undo_brings_no_setting_back",
 ]
 
 [[function]]

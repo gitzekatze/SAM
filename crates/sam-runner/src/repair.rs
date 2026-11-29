@@ -899,6 +899,19 @@ pub fn revert_step(e: &mut AppEntry, r: &sam_core::model::AppliedRepair) -> anyh
                         .set_key(key, &serde_json::to_string(old)?)?;
                 }
             }
+            // The same in the settings kept for compatibility mode, which
+            // turning it off puts back: a copy made while the step was on
+            // holds the step's value, and turning compatibility mode off
+            // brought the setting back with no step left to switch it off.
+            if let Some(kept) = e.profile.before_compat.as_mut() {
+                let mut by_step = kept.clone();
+                by_step.set_key(set, value)?;
+                for (key, old) in &r.before {
+                    if kept.get_key(key)? == by_step.get_key(key)? {
+                        kept.set_key(key, &serde_json::to_string(old)?)?;
+                    }
+                }
+            }
         }
         FixAction::Add { key, .. } => {
             if let Some(v) = &r.added {
