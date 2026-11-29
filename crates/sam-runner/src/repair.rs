@@ -1273,8 +1273,9 @@ mod tests {
     }
 
     /// The one switch of a step applied for two folders names both, since
-    /// switching it off takes back both; a step applied once says what it
-    /// says alone, and a step with no record of its own says nothing.
+    /// switching it off takes back both, and not a folder that was there
+    /// before; a step applied once says what it says alone, and a step
+    /// with no record of its own says nothing.
     #[test]
     fn the_switch_of_a_step_applied_twice_names_both_folders() {
         let grant = |dir: &str| sam_core::model::AppliedRepair {
@@ -1303,6 +1304,16 @@ mod tests {
         assert!(
             twice.starts_with("Adds ~/Projects/A, ~/Projects/B to "),
             "{twice}"
+        );
+        // A folder that was there before the step is not named: switching
+        // the step off does not take it back.
+        let mut there = grant("~/Before");
+        there.added = None;
+        e.applied_repairs.insert(0, there);
+        let named = applied_effect(&e, "grant-folder");
+        assert!(
+            named.starts_with("Adds ~/Projects/A, ~/Projects/B to "),
+            "{named}"
         );
     }
 
