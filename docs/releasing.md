@@ -157,8 +157,8 @@ The *Release* workflow checks that the tag names the version in
 `Cargo.toml`, builds the AppImages for x86_64 and aarch64 from the tag,
 tests them on fresh containers (the x86-64 AppImage on Ubuntu, Debian,
 Fedora, Arch and openSUSE, the ARM AppImage on Ubuntu, Debian and Fedora)
-and mounted through FUSE on the build machine itself, where they must use
-their own translations, and makes a **draft** release with the files and
+and mounted through FUSE on the runner itself, where they must use their
+own translations (this check runs only on CI runners), and makes a **draft** release with the files and
 the changelog as notes. The build jobs themselves add build provenance for every file they
 made, the unsigned AppImages included: GitHub's signed statement that this
 workflow built them from this tag. The SBOM is made in a job of its own that

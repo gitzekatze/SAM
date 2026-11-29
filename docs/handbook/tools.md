@@ -45,7 +45,7 @@ The release key itself is described in [Keeping SAM healthy](care.md#the-release
 | `scripts/mutants.sh …` | mutation testing of whole parts (hours), with the settings that make its result true | once per version ([releasing](../releasing.md)) |
 | `scripts/contract-diff.py OLD NEW` | what changed outside SAM between two runs (versions, contract states) | CI runs it on a failure |
 | Actions → Early warning → Run workflow | the contracts on tomorrow's distributions, now instead of at night | after fixing an early-warning issue |
-| `make test-shipped APPIMAGE=…` | the finished AppImage on fresh distributions, and mounted through FUSE on this computer with a throwaway home | before publishing |
+| `make test-shipped APPIMAGE=…` | the finished AppImage on fresh distributions; the check of the AppImage mounted through FUSE runs only on CI runners, never on your computer, and the script says it did not run | before publishing |
 
 ## Generated pages
 

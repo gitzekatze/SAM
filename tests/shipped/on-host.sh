@@ -11,7 +11,9 @@
 #   tests/shipped/on-host.sh dist/SAM-0.1.0-x86_64.AppImage
 #
 # scripts/test-shipped.sh starts it, as an ordinary user, before the
-# containers. It needs /dev/fuse, a fusermount3 or fusermount that is
+# containers, and only on a CI runner (GITHUB_ACTIONS=true): it refuses to
+# run anywhere else, because SAM's own tests never run on a developer's
+# computer. It needs /dev/fuse, a fusermount3 or fusermount that is
 # setuid root (the AppImage runtime looks for one on $PATH), a locale other
 # than C (glibc's gettext ignores LANGUAGE in C and in C.UTF-8) and
 # python3 (to ask statvfs, as SAM does, whether the mount is read-only).
@@ -26,6 +28,8 @@ set -eu
 fail() { echo "FAIL (mounted AppImage): $*" >&2; exit 1; }
 step() { echo "-- $1"; }
 
+[ "${GITHUB_ACTIONS:-}" = true ] ||
+    { echo "this check runs SAM's AppImage on this computer; it runs only on CI runners (GITHUB_ACTIONS=true)" >&2; exit 2; }
 [ $# -eq 1 ] || { echo "usage: $0 APPIMAGE" >&2; exit 2; }
 appimage=$(cd "$(dirname "$1")" && pwd)/$(basename "$1")
 [ -f "$appimage" ] || fail "no such AppImage: $appimage"
