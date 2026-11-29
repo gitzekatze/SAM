@@ -140,6 +140,8 @@ fn killing_the_launcher_ends_the_sandbox(network: &str) {
         Some(0),
         "a killed launch still counts as running ({network})"
     );
+    ok(sam(root).args(["remove", &id]));
+    // Without --yes, `remove` only lists what it would remove.
     ok(sam(root).args(["remove", &id, "--yes"]));
     let runtime = std::env::var_os("XDG_RUNTIME_DIR")
         .filter(|v| !v.is_empty())
