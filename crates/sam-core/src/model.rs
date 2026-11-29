@@ -449,7 +449,7 @@ pub struct AppEntry {
     pub last_error: Option<String>,
     /// Profile before the first repair step, for "Undo repairs".
     pub repair_backup: Option<SandboxProfile>,
-    /// Repair step ids already applied (the ladder skips them).
+    /// Repair step ids already applied (the ladder skips them), each once.
     pub repairs_applied: Vec<String>,
     /// Checksum SAM writes with every save of this record (see
     /// sam_storage::integrity_of). Records without one predate the check.
@@ -473,7 +473,9 @@ pub struct AppEntry {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub content_changed_outside: bool,
     /// The applied repair steps with what each changed, so each one can be
-    /// switched off on its own.
+    /// switched off on its own. A step applied again for another folder or
+    /// service has a record for each time, under the same id; switching the
+    /// step off takes back all of them.
     pub applied_repairs: Vec<AppliedRepair>,
     /// Repair steps tried that did not help, so SAM undid them; the ladder
     /// does not offer them again (until "Undo repairs").

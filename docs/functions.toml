@@ -974,6 +974,14 @@ tests = ["steps_that_add_are_undone_and_tried_steps_are_no_hints", "only_an_ordi
   "undoing_one_repair_step_keeps_a_step_applied_meanwhile",
   "undoing_repairs_or_a_reset_turns_back_an_argument_a_step_added_meanwhile",
   "undoing_the_compatibility_step_after_it_was_turned_off_keeps_the_settings",
+  "undo_repairs_takes_back_a_step_applied_again_for_another_folder_or_service",
+  "switching_off_a_step_applied_twice_takes_back_both_folders_or_services",
+  "a_failed_start_undoes_both_applies_of_a_step_on_trial",
+  "a_step_applied_again_that_fails_its_trial_keeps_the_first_apply_listed",
+  "a_step_listed_by_sam_0_1_0_and_applied_again_is_still_undone_from_the_copy",
+  "applying_the_same_folder_twice_adds_no_second_record",
+  "the_switch_of_a_step_applied_twice_names_both_folders",
+  "a_step_applied_twice_has_one_switch",
 ]
 
 [[function]]

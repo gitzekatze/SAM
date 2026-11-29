@@ -166,6 +166,8 @@ pub(crate) enum Cmd {
         #[arg(long, conflicts_with_all = ["apply", "next"])]
         undo: bool,
         /// Switch off one applied repair step (by id), keeping the others.
+        /// A step applied more than once is taken back every time it was
+        /// applied.
         #[arg(long, conflicts_with_all = ["apply", "next", "undo"])]
         undo_step: Option<String>,
         /// Also apply a step rated Think twice or Dangerous, one that turns
