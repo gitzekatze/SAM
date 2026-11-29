@@ -97,9 +97,11 @@ graphical session and no session at a seat on that computer, as
 systemd-logind lists them (`loginctl`), such as a separate test account or
 a virtual machine reached over SSH. Anywhere else, and wherever `loginctl`
 cannot tell, they stop before they do anything and say why
-(`tests/not-on-a-desktop.sh`); no setting or variable switches this check
-off. A remote desktop that systemd-logind lists as a text session without
-a seat is not recognised as a desktop.
+(`tests/not-on-a-desktop.sh`). The check guards against starting them by
+mistake: it has no switch of its own, but it trusts the `id` and `loginctl`
+it finds, so someone who sets out to get past it can. A remote desktop that
+systemd-logind lists as a session without a seat and of no graphical type
+is not recognised as a desktop.
 
 **How CI judges the tests:** it runs the whole suite twice
 (`scripts/flaky-check.py`). A test whose result differs between the two runs

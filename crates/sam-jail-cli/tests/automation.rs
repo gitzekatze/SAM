@@ -2815,16 +2815,20 @@ fn test_scripts_run_only_where_no_desktop_session_is_at_stake() {
         }
         session_stand_ins(&bin, !p.no_loginctl);
         let mut cmd = Command::new("/bin/sh");
-        cmd.args(["-c", "set -eu; . \"$1\"; echo PAST-THE-GUARD", "sh"])
-            .arg(repo.join("tests/not-on-a-desktop.sh"))
-            .current_dir(t)
-            .env_clear()
-            .env("PATH", &bin)
-            .env("STATE", t)
-            .env("SESSIONS", p.sessions)
-            .env("PROPS", p.props)
-            .env("SHOW_FAILS", p.show_fails)
-            .envs(p.env.iter().copied());
+        cmd.args([
+            "-c",
+            "set -eu; . \"$1\" || exit 2; echo PAST-THE-GUARD",
+            "sh",
+        ])
+        .arg(repo.join("tests/not-on-a-desktop.sh"))
+        .current_dir(t)
+        .env_clear()
+        .env("PATH", &bin)
+        .env("STATE", t)
+        .env("SESSIONS", p.sessions)
+        .env("PROPS", p.props)
+        .env("SHOW_FAILS", p.show_fails)
+        .envs(p.env.iter().copied());
         if let Some(u) = p.uid {
             cmd.env("ID_U", u);
         }
@@ -2860,12 +2864,13 @@ fn test_scripts_run_only_where_no_desktop_session_is_at_stake() {
 
 /// tests/upgrade/run.sh, tests/real-apps/run.sh and
 /// tests/real-apps/test-one.sh read tests/not-on-a-desktop.sh before they
-/// do anything: in a desktop session, and when the check's file is missing
-/// (also under bash, whose `.` does not end the script), each stops with
-/// status 2 before it makes a folder, builds SAM or starts a program, and
-/// names itself; in a container of its own and in a separate account
-/// without a desktop session the same script goes past the check to its
-/// first step. Each runs as it stands from a temporary checkout, with
+/// do anything. In a desktop session each stops with status 2 and names
+/// itself before it makes a folder, builds SAM or starts a program. When
+/// the check's file is missing, each stops there too: under bash, whose
+/// `.` lets a script go on, with status 2; under `/bin/sh`, whichever shell
+/// that is, with an error status. In a container of its own and in a
+/// separate account without a desktop session the same script goes past
+/// the check to its first step. Each runs as it stands from a temporary checkout, with
 /// stand-ins that write down every call for the programs the scripts start
 /// (and for mkdir and basename, which their first steps use).
 #[test]
@@ -2876,14 +2881,22 @@ fn the_upgrade_and_real_app_scripts_check_where_they_run_first() {
         ("tests/real-apps/test-one.sh", &["App.AppImage"]),
     ];
     for (script, args) in scripts {
-        for place in ["desktop", "no check file", "container", "separate account"] {
+        for place in [
+            "desktop",
+            "no check file, bash",
+            "no check file, /bin/sh",
+            "container",
+            "separate account",
+        ] {
             let tmp = tempfile::tempdir().unwrap();
             let t = tmp.path();
             let (repo, marks, bin) = (t.join("repo"), t.join("marks"), t.join("bin"));
             desktop_guard_copy(&repo, &marks);
             match place {
                 "container" => fs::write(marks.join("containerenv"), "").unwrap(),
-                "no check file" => fs::remove_file(repo.join("tests/not-on-a-desktop.sh")).unwrap(),
+                "no check file, bash" | "no check file, /bin/sh" => {
+                    fs::remove_file(repo.join("tests/not-on-a-desktop.sh")).unwrap()
+                }
                 _ => {}
             }
             let copy = repo.join(script);
@@ -2913,7 +2926,7 @@ fn the_upgrade_and_real_app_scripts_check_where_they_run_first() {
                 (DESKTOP_SESSIONS, DESKTOP_PROPS)
             };
             let calls = t.join("calls");
-            let shell = if place == "no check file" {
+            let shell = if place == "no check file, bash" {
                 real_tool("bash")
             } else {
                 PathBuf::from("/bin/sh")
@@ -2944,11 +2957,18 @@ fn the_upgrade_and_real_app_scripts_check_where_they_run_first() {
                     "{script}, {place}: {err}"
                 );
             } else {
-                assert_eq!(
-                    out.status.code(),
-                    Some(2),
-                    "{script}, {place}: stopped with status 2:\n{said}{err}"
-                );
+                if place == "no check file, /bin/sh" {
+                    assert!(
+                        !out.status.success(),
+                        "{script}, {place}: stopped with an error status:\n{said}{err}"
+                    );
+                } else {
+                    assert_eq!(
+                        out.status.code(),
+                        Some(2),
+                        "{script}, {place}: stopped with status 2:\n{said}{err}"
+                    );
+                }
                 assert_eq!(
                     made, "",
                     "{script}, {place}: ran something before the check:\n{said}{err}"

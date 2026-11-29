@@ -19,8 +19,10 @@
 #   account, or a virtual machine reached over SSH.
 #
 # When it cannot tell (no loginctl, or loginctl cannot list the sessions or
-# describe one that is still listed), it refuses. No setting or variable
-# switches this check off.
+# describe one that is still listed), it refuses. It guards against
+# starting these scripts by mistake: it has no switch of its own, but it
+# trusts the `id` and `loginctl` the shell finds, so someone who sets out to
+# get past it can.
 
 guard_refuse() {
     echo "$0 refuses to run here: $1. It starts SAM's programs and sandboxes on this computer, so it runs only in a container of its own or in an account without a desktop session, such as a separate test account or a virtual machine reached over SSH (docs/testing.md, \"Where the test scripts run\")." >&2
@@ -60,7 +62,7 @@ else
             guard_gone=yes
             while read -r guard_id guard_rest; do
                 [ "$guard_id" != "$guard_s" ] || guard_gone=
-            done <<GUARD_AGAIN
+            done <<GUARD_AGAIN || guard_refuse "it cannot read loginctl's list of sessions"
 $guard_again
 GUARD_AGAIN
             [ -n "$guard_gone" ] || guard_refuse "loginctl cannot describe session $guard_s"
@@ -75,7 +77,7 @@ GUARD_AGAIN
         esac
         [ -z "$guard_seat" ] ||
             guard_refuse "this account has a session at $guard_seat on this computer (session $guard_s, ${guard_type:-no type})"
-    done <<GUARD_LIST
+    done <<GUARD_LIST || guard_refuse "it cannot read loginctl's list of sessions"
 $guard_list
 GUARD_LIST
     unset guard_uid guard_a guard_b guard_c guard_list guard_s guard_rest \
