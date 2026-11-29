@@ -186,11 +186,10 @@ const FILE_CHECKS: &[&str] = &[
 ];
 
 /// A check of the sandbox check about the start's files, as the record
-/// writes it; `None` for the others. Not the place's device and inode,
-/// which differ at each run.
-/// A folder check also says which place's identity (device and inode,
-/// which differ at each run) it expects: the place in `known` with it,
-/// none, or one outside the start.
+/// writes it; nothing for the other checks. A folder check gets a second
+/// line naming the place whose identity it expects (its device and inode,
+/// which differ at each run, are written as that place): the place in
+/// `known` with it, `none`, or a place outside the start.
 fn check(
     id: &str,
     title: &str,

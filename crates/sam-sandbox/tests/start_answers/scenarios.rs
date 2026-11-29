@@ -1279,6 +1279,12 @@ impl Record {
     }
 }
 
+/// The folders of drives, where the sandbox shares a folder named on the
+/// command line outside the home: a copy of the list in `on_drive` of
+/// `shareable_paths_with` (crates/sam-sandbox/src/lib.rs), which the test
+/// cannot reach. When that list changes, change this one with it.
+const DRIVES: [&str; 3] = ["/media", "/mnt", "/run/media"];
+
 /// A folder of its own for the starts of one test run, below `base` (a
 /// build folder, never `/tmp`), with its links resolved.
 pub fn start_folder(base: &Path) -> (tempfile::TempDir, PathBuf) {
@@ -1289,13 +1295,18 @@ pub fn start_folder(base: &Path) -> (tempfile::TempDir, PathBuf) {
         .unwrap();
     let root = std::fs::canonicalize(t.path()).unwrap();
     // Anything in `/tmp` or `/var/tmp` counts as a place where programs
-    // outside the sandbox listen: every start there would answer for that
-    // rule instead of its own.
-    assert!(
-        !root.starts_with("/tmp") && !root.starts_with("/var/tmp"),
-        "the build folder lies in a temp folder ({}): set CARGO_TARGET_DIR to a folder outside /tmp and /var/tmp",
-        root.display()
-    );
+    // outside the sandbox listen, and a folder named on the command line
+    // outside the home is shared only on a drive: every start in one of
+    // these would answer for that rule instead of its own.
+    let refused = ["/tmp", "/var/tmp"].iter().chain(&DRIVES);
+    if let Some(d) = refused.clone().find(|d| root.starts_with(d)) {
+        let all: Vec<&str> = refused.copied().collect();
+        panic!(
+            "the build folder {} lies in {d}: set CARGO_TARGET_DIR to a folder outside {}",
+            root.display(),
+            all.join(", ")
+        );
+    }
     (t, root)
 }
 
