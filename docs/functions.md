@@ -1729,7 +1729,7 @@ The components are those of the [architecture](architecture.md#level-3-component
 
 **Code:** [`sam-core/src/i18n.rs`](../crates/sam-core/src/i18n.rs), [`sam-gtk/src/i18n.rs`](../crates/sam-gtk/src/i18n.rs), [`scripts/i18n.py`](../scripts/i18n.py), [`po/de.po`](../po/de.po), [`po/es.po`](../po/es.po), [`po/fr.po`](../po/fr.po)
 
-**Also tried by:** [`tests/gui/flow-atspi.sh`](../tests/gui/flow-atspi.sh), [`scripts/i18n.py`](../scripts/i18n.py)
+**Also tried by:** [`tests/gui/flow-atspi.sh`](../tests/gui/flow-atspi.sh), [`scripts/i18n.py`](../scripts/i18n.py), [`tests/shipped/on-host.sh`](../tests/shipped/on-host.sh)
 
 <a id="40"></a>
 ### 40. The window can be used with the keyboard alone and with a screen reader: every control has a name it can say and takes keyboard focus.

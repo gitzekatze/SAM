@@ -15,6 +15,13 @@
 # start, by a release build of sam-jail with the dev-tools feature (needs
 # cargo):
 # the shipped AppImage has no test tools, and the containers no Rust.
+#
+# Before the containers start, the AppImage also runs on this computer,
+# mounted through FUSE as its users run it, with a throwaway home
+# (tests/shipped/on-host.sh): the containers have no FUSE and run it
+# unpacked, so only this run shows that the mounted AppImage reads its own
+# translations. It needs FUSE (fusermount3 or fusermount) and a locale
+# other than C; it fails without them.
 set -eu
 here=$(cd "$(dirname "$0")/.." && pwd)
 appimage=$(cd "$(dirname "$1")" && pwd)/$(basename "$1")
@@ -41,6 +48,9 @@ if [ $# -eq 0 ]; then
 fi
 
 failed=""
+# A failure here is reported with the containers' results, so one run
+# shows both.
+sh "$here/tests/shipped/on-host.sh" "$appimage" || failed=" this-computer-mounted"
 for pair in "$@"; do
     image=${pair%=*}
     expect=${pair##*=}
@@ -58,4 +68,4 @@ if [ -n "$failed" ]; then
     echo "FAILED on:$failed" >&2
     exit 1
 fi
-echo "The AppImage passed on every system."
+echo "The AppImage passed on every system, and mounted on this computer."

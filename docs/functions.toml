@@ -1268,7 +1268,7 @@ tests = [
   "a_system_folder_the_user_can_change_is_not_used_either",
   "every_text_the_window_builds_is_translated",
 ]
-checks = ["tests/gui/flow-atspi.sh", "scripts/i18n.py"]
+checks = ["tests/gui/flow-atspi.sh", "scripts/i18n.py", "tests/shipped/on-host.sh"]
 
 [[function]]
 id = 40
