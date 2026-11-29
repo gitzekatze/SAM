@@ -617,11 +617,34 @@ impl Sam {
                 on_trial: as_repair && !safety,
                 ..Default::default()
             };
+            let before = (
+                e.profile.permissions.clone(),
+                e.profile.args.clone(),
+                e.profile.compatibility_mode,
+            );
             crate::repair::apply_step(e, sug, &mut undo)?;
             e.profile.preset = None;
-            if as_repair && !e.repairs_applied.contains(&sug.id) {
-                e.repairs_applied.push(sug.id.clone());
-                e.applied_repairs.push(undo);
+            if as_repair {
+                let changed = (
+                    &e.profile.permissions,
+                    &e.profile.args,
+                    e.profile.compatibility_mode,
+                ) != (&before.0, &before.1, before.2);
+                if !e.repairs_applied.contains(&sug.id) {
+                    e.repairs_applied.push(sug.id.clone());
+                    e.applied_repairs.push(undo);
+                } else if changed && crate::repair::has_record(e, &sug.id) {
+                    // A step applied again for another folder, service or
+                    // argument gets a record of its own, so switching the
+                    // step off and "Undo repairs" take that back too:
+                    // without it, the second folder stayed writable with no
+                    // step left to switch it off. A step listed with no
+                    // record of its own (saved by SAM 0.1.0) gets none:
+                    // "Undo repairs" then still puts back the whole copy
+                    // from before the first step, which covers this apply
+                    // too.
+                    e.applied_repairs.push(undo);
+                }
             }
             Ok(())
         })
@@ -652,24 +675,33 @@ impl Sam {
     }
 
     /// Switches off one applied repair step: puts back exactly what that
-    /// step changed and keeps the other steps.
+    /// step changed and keeps the other steps. A step applied more than
+    /// once (a second folder or service) has a record for each time, and
+    /// every one of them is taken back, newest first, so each finds the
+    /// settings it changed.
     pub fn undo_repair_step(&self, query: &str, step_id: &str) -> Result<AppEntry> {
         let id = self.resolve(query)?.id;
         // On the record as it is under the record lock, as for applying a
         // step: a step applied meanwhile keeps its entry in the list.
         self.change_profile(&id, Grants::PutBack, |e| {
-            let i = e
-                .applied_repairs
-                .iter()
-                .position(|r| r.step.as_ref().is_some_and(|s| s.id == step_id))
-                .with_context(|| {
+            if !crate::repair::has_record(e, step_id) {
+                bail!(
+                    "{}",
                     sam_core::i18n::trf(
                         "the repair step '{step_id}' is not applied",
                         &[("step_id", &step_id)],
                     )
-                })?;
-            let r = e.applied_repairs.remove(i);
-            crate::repair::revert_step(e, &r)
+                );
+            }
+            while let Some(i) = e
+                .applied_repairs
+                .iter()
+                .rposition(|r| r.step.as_ref().is_some_and(|s| s.id == step_id))
+            {
+                let r = e.applied_repairs.remove(i);
+                crate::repair::revert_step(e, &r)?;
+            }
+            Ok(())
         })
     }
 
@@ -2121,5 +2153,219 @@ mod tmp_grant_tests {
             "{text}"
         );
         assert!(!folder.exists(), "nothing made");
+    }
+}
+
+#[cfg(test)]
+mod repeated_step_tests {
+    use super::*;
+
+    const ID: &str = "appimage-again-1a2b";
+
+    /// The two steps that add one more entry each time they are applied:
+    /// the id, the list they add to, an entry the person had before the
+    /// first step, and the two entries two failed starts asked for.
+    const STEPS: [(&str, &str, [&str; 3]); 2] = [
+        (
+            "grant-folder",
+            "filesystem.custom_write",
+            ["~/Before", "~/Projects/A", "~/Projects/B"],
+        ),
+        (
+            "dbus-name",
+            "dbus.session.allow",
+            ["org.example.Before", "org.example.One", "org.example.Two"],
+        ),
+    ];
+
+    /// The step as a finding from what the app printed offers it.
+    fn add(id: &str, key: &str, value: &str) -> Suggestion {
+        Suggestion {
+            id: id.into(),
+            title: id.into(),
+            explanation: String::new(),
+            action: FixAction::Add {
+                key: key.into(),
+                value: value.into(),
+            },
+            risk: RiskLevel::High,
+            from_app_output: true,
+        }
+    }
+
+    fn list(e: &AppEntry, key: &str) -> Vec<String> {
+        serde_json::from_value(e.profile.permissions.get_key(key).unwrap()).unwrap()
+    }
+
+    /// A confirmed record with SAM's strict settings plus `before` in `key`.
+    fn app(sam: &Sam, key: &str, before: &str) {
+        let mut e = AppEntry {
+            id: ID.into(),
+            name: "Again".into(),
+            recommended: PermissionSet::strict_gui(),
+            ..Default::default()
+        };
+        e.profile.permissions = PermissionSet::strict_gui();
+        e.profile
+            .permissions
+            .set_key(key, &serde_json::to_string(&[before]).unwrap())
+            .unwrap();
+        sam.registry().save_confirmed(&mut e).unwrap();
+    }
+
+    /// The step applied for the first entry, then again for the second, as
+    /// two failed starts in a row offer it (the window's finding row, or
+    /// `sam-jail repair --apply`).
+    fn applied_twice(sam: &Sam, (id, key, [before, one, two]): (&str, &str, [&str; 3])) {
+        app(sam, key, before);
+        sam.apply_suggestion(ID, &add(id, key, one), true, true)
+            .unwrap();
+        sam.apply_suggestion(ID, &add(id, key, two), true, true)
+            .unwrap();
+        let e = sam.resolve(ID).unwrap();
+        assert!(list(&e, key).iter().any(|x| x == two), "{id}: applied");
+    }
+
+    /// "Undo repairs" after a step was applied for a second folder or
+    /// service takes back both, and keeps what was there before the first
+    /// step. Before, the second apply wrote no record: the undo took back
+    /// the first folder only, and the second stayed writable with no step
+    /// listed to switch it off.
+    #[test]
+    fn undo_repairs_takes_back_a_step_applied_again_for_another_folder_or_service() {
+        for step in STEPS {
+            let (id, key, [before, one, two]) = step;
+            let t = tempfile::tempdir().unwrap();
+            let sam = Sam::with_paths(Paths::rooted(t.path())).unwrap();
+            applied_twice(&sam, step);
+            let back = sam.undo_repairs(ID).unwrap();
+            let now = list(&back, key);
+            assert!(
+                !now.iter().any(|x| x == one || x == two),
+                "{id}: still granted after \"Undo repairs\": {now:?}"
+            );
+            assert!(now.iter().any(|x| x == before), "{id}: {now:?}");
+            assert!(back.repairs_applied.is_empty() && back.applied_repairs.is_empty());
+        }
+    }
+
+    /// Switching off a step applied for two folders or services takes back
+    /// both; the step is no longer listed, and what was there before the
+    /// first step stays. Before, only the first apply was taken back.
+    #[test]
+    fn switching_off_a_step_applied_twice_takes_back_both_folders_or_services() {
+        for step in STEPS {
+            let (id, key, [before, one, two]) = step;
+            let t = tempfile::tempdir().unwrap();
+            let sam = Sam::with_paths(Paths::rooted(t.path())).unwrap();
+            applied_twice(&sam, step);
+            let back = sam.undo_repair_step(ID, id).unwrap();
+            let now = list(&back, key);
+            assert!(
+                !now.iter().any(|x| x == one || x == two),
+                "{id}: still granted after switching the step off: {now:?}"
+            );
+            assert!(now.iter().any(|x| x == before), "{id}: {now:?}");
+            assert!(
+                !back.repairs_applied.iter().any(|r| r == id) && back.applied_repairs.is_empty(),
+                "{id}: still listed: {:?}",
+                back.repairs_applied
+            );
+        }
+    }
+
+    /// A failed start with a step applied twice on trial takes back both
+    /// applies and leaves nothing listed, as SAM's trial of repair steps
+    /// promises for a step that did not help.
+    #[test]
+    fn a_failed_start_undoes_both_applies_of_a_step_on_trial() {
+        let step = STEPS[0];
+        let (_, key, [before, one, two]) = step;
+        let t = tempfile::tempdir().unwrap();
+        let sam = Sam::with_paths(Paths::rooted(t.path())).unwrap();
+        applied_twice(&sam, step);
+        let mut e = sam.resolve(ID).unwrap();
+        let undone = crate::repair::judge_trials(&mut e, false);
+        assert_eq!(undone, ["grant-folder"], "named once");
+        let now = list(&e, key);
+        assert!(!now.iter().any(|x| x == one || x == two), "{now:?}");
+        assert!(now.iter().any(|x| x == before), "{now:?}");
+        assert!(e.repairs_applied.is_empty() && e.applied_repairs.is_empty());
+    }
+
+    /// When the start after the first apply worked (the step is kept) and
+    /// the step applied again for another folder fails its trial, only the
+    /// second apply is taken back: the first folder stays and the step
+    /// stays listed, so its switch and the list agree.
+    #[test]
+    fn a_step_applied_again_that_fails_its_trial_keeps_the_first_apply_listed() {
+        let (id, key, [before, one, two]) = STEPS[0];
+        let t = tempfile::tempdir().unwrap();
+        let sam = Sam::with_paths(Paths::rooted(t.path())).unwrap();
+        app(&sam, key, before);
+        sam.apply_suggestion(ID, &add(id, key, one), true, true)
+            .unwrap();
+        let mut e = sam.resolve(ID).unwrap();
+        crate::repair::judge_trials(&mut e, true);
+        sam.registry().save_confirmed(&mut e).unwrap();
+        sam.apply_suggestion(ID, &add(id, key, two), true, true)
+            .unwrap();
+        let mut e = sam.resolve(ID).unwrap();
+        crate::repair::judge_trials(&mut e, false);
+        let now = list(&e, key);
+        assert!(!now.iter().any(|x| x == two), "{now:?}");
+        assert!(now.iter().any(|x| x == one), "the kept apply: {now:?}");
+        assert_eq!(e.repairs_applied, [id], "still listed");
+        assert_eq!(e.applied_repairs.len(), 1);
+    }
+
+    /// A record saved by SAM 0.1.0 lists a step by id with no record of
+    /// its own, and "Undo repairs" puts back the copy from before the first
+    /// step. Applying the step again there writes no record either, so the
+    /// undo still puts back that copy and no folder outlives it. A record
+    /// of the second apply alone would switch the undo to taking back that
+    /// record only, and the folder the 0.1.0 step added would stay.
+    #[test]
+    fn a_step_listed_by_sam_0_1_0_and_applied_again_is_still_undone_from_the_copy() {
+        let (id, key, [before, one, two]) = STEPS[0];
+        let t = tempfile::tempdir().unwrap();
+        let sam = Sam::with_paths(Paths::rooted(t.path())).unwrap();
+        app(&sam, key, before);
+        let mut e = sam.resolve(ID).unwrap();
+        e.repair_backup = Some(e.profile.clone());
+        e.profile
+            .permissions
+            .set_key(key, &serde_json::to_string(&[before, one]).unwrap())
+            .unwrap();
+        e.repairs_applied = vec![id.into()];
+        e.applied_repairs.clear();
+        sam.registry().save_confirmed(&mut e).unwrap();
+
+        sam.apply_suggestion(ID, &add(id, key, two), true, true)
+            .unwrap();
+        let e = sam.resolve(ID).unwrap();
+        assert!(e.applied_repairs.is_empty(), "{:?}", e.applied_repairs);
+        assert_eq!(e.repairs_applied, [id]);
+        let back = sam.undo_repairs(ID).unwrap();
+        let now = list(&back, key);
+        assert_eq!(now, [before], "the copy from before the first step");
+    }
+
+    /// Applying a step for a folder it already granted changes nothing and
+    /// adds no second record: the step has one record, and switching it
+    /// off takes the folder back once.
+    #[test]
+    fn applying_the_same_folder_twice_adds_no_second_record() {
+        let (id, key, [before, one, _]) = STEPS[0];
+        let t = tempfile::tempdir().unwrap();
+        let sam = Sam::with_paths(Paths::rooted(t.path())).unwrap();
+        app(&sam, key, before);
+        sam.apply_suggestion(ID, &add(id, key, one), true, true)
+            .unwrap();
+        sam.apply_suggestion(ID, &add(id, key, one), true, true)
+            .unwrap();
+        let e = sam.resolve(ID).unwrap();
+        assert_eq!(e.applied_repairs.len(), 1, "{:?}", e.applied_repairs);
+        assert_eq!(e.repairs_applied, [id]);
     }
 }

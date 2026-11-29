@@ -725,6 +725,57 @@ pub fn effect(s: &Suggestion, p: &PermissionSet) -> String {
     }
 }
 
+/// What the applied repair step `id` changed, over every record of it, for
+/// its one switch: a step applied again for another folder, service or
+/// argument names each of them, since switching it off takes back all of
+/// them. Empty when the step has no record of its own.
+pub fn applied_effect(e: &AppEntry, id: &str) -> String {
+    let steps: Vec<&Suggestion> = e
+        .applied_repairs
+        .iter()
+        .filter_map(|r| r.step.as_ref())
+        .filter(|s| s.id == id)
+        .collect();
+    let Some(first) = steps.first() else {
+        return String::new();
+    };
+    let p = &e.profile.permissions;
+    // Each added to the same list: one sentence naming every value.
+    let values: Option<Vec<String>> = steps
+        .iter()
+        .map(|s| match (&s.action, &first.action) {
+            (FixAction::Add { key, value }, FixAction::Add { key: k, .. }) if key == k => {
+                Some(value.clone())
+            }
+            (FixAction::AddArg { value }, FixAction::AddArg { .. }) => Some(value.clone()),
+            _ => None,
+        })
+        .collect();
+    if let Some(values) = values {
+        let mut unique: Vec<String> = Vec::new();
+        for v in values {
+            if !unique.contains(&v) {
+                unique.push(v);
+            }
+        }
+        if unique.len() > 1 {
+            let mut merged = (*first).clone();
+            if let FixAction::Add { value, .. } | FixAction::AddArg { value } = &mut merged.action {
+                *value = unique.join(", ");
+            }
+            return effect(&merged, p);
+        }
+    }
+    let mut out: Vec<String> = Vec::new();
+    for s in steps {
+        let one = effect(s, p);
+        if !out.contains(&one) {
+            out.push(one);
+        }
+    }
+    out.join(" ")
+}
+
 /// The catalog title of a key (for a switch being turned off).
 fn words_plain(key: &str) -> String {
     sam_core::permissions::permission_catalog()
@@ -898,17 +949,32 @@ pub fn revert_step(e: &mut AppEntry, r: &sam_core::model::AppliedRepair) -> anyh
         }
         FixAction::None => {}
     }
-    e.repairs_applied.retain(|id| *id != step.id);
+    // A step applied again for another folder or service has a record for
+    // each time: it stays listed until its last record is taken back, so
+    // the list and the records never disagree (and the ladder does not
+    // offer a step that is still on).
+    if !has_record(e, &step.id) {
+        e.repairs_applied.retain(|id| *id != step.id);
+    }
     if e.applied_repairs.is_empty() {
         e.repair_backup = None;
     }
     Ok(())
 }
 
+/// Whether the app's record holds a record of its own of the applied
+/// repair step `id` (SAM 0.1.0 listed steps by id only, with none).
+pub fn has_record(e: &AppEntry, id: &str) -> bool {
+    e.applied_repairs
+        .iter()
+        .any(|r| r.step.as_ref().is_some_and(|s| s.id == id))
+}
+
 /// After a start: repair steps on trial that the start proved are kept
 /// (`worked`), or undone and remembered as tried when it failed (owner
 /// decision of 2026-11-18; night run N3). Newest first, so each step finds
-/// the settings it changed. Returns the titles of the undone steps.
+/// the settings it changed. Returns the titles of the undone steps, each
+/// once.
 pub fn judge_trials(e: &mut AppEntry, worked: bool) -> Vec<String> {
     let mut undone = Vec::new();
     let mut i = e.applied_repairs.len();
@@ -931,7 +997,10 @@ pub fn judge_trials(e: &mut AppEntry, worked: bool) -> Vec<String> {
             if !e.tried_repairs.contains(&id) {
                 e.tried_repairs.push(id);
             }
-            undone.push(title);
+            // A step applied twice is named once.
+            if !undone.contains(&title) {
+                undone.push(title);
+            }
         } else {
             // Could not be undone (damaged record): keep it, judged.
             let mut r = r;
@@ -1184,6 +1253,40 @@ mod tests {
             ..x11
         };
         assert!(effect(&compat, &p).contains("Full network"));
+    }
+
+    /// The one switch of a step applied for two folders names both, since
+    /// switching it off takes back both; a step applied once says what it
+    /// says alone, and a step with no record of its own says nothing.
+    #[test]
+    fn the_switch_of_a_step_applied_twice_names_both_folders() {
+        let grant = |dir: &str| sam_core::model::AppliedRepair {
+            step: Some(Suggestion {
+                id: "grant-folder".into(),
+                title: "Access to a folder was denied".into(),
+                explanation: String::new(),
+                action: FixAction::Add {
+                    key: "filesystem.custom_write".into(),
+                    value: dir.into(),
+                },
+                risk: RiskLevel::High,
+                from_app_output: true,
+            }),
+            added: Some(dir.into()),
+            ..Default::default()
+        };
+        let mut e = AppEntry::default();
+        e.profile.permissions = PermissionSet::strict_gui();
+        assert_eq!(applied_effect(&e, "grant-folder"), "");
+        e.applied_repairs = vec![grant("~/Projects/A")];
+        let once = applied_effect(&e, "grant-folder");
+        assert!(once.starts_with("Adds ~/Projects/A to "), "{once}");
+        e.applied_repairs.push(grant("~/Projects/B"));
+        let twice = applied_effect(&e, "grant-folder");
+        assert!(
+            twice.starts_with("Adds ~/Projects/A, ~/Projects/B to "),
+            "{twice}"
+        );
     }
 
     /// What the app prints never gets it a bus name, whatever name it

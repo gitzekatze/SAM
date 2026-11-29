@@ -663,11 +663,16 @@ fn real_main(cli: Cli) -> Result<()> {
             // what compatibility mode turns on (or turned on).
             let p = &e.profile.permissions;
             let mut effects = serde_json::Map::new();
-            for s in steps
-                .iter()
-                .chain(e.applied_repairs.iter().filter_map(|r| r.step.as_ref()))
-            {
+            for s in &steps {
                 effects.insert(s.id.clone(), json!(sam_runner::repair::effect(s, p)));
+            }
+            // An applied step has one switch, also when it was applied
+            // again for another folder or service: its text names each.
+            for s in e.applied_repairs.iter().filter_map(|r| r.step.as_ref()) {
+                effects.insert(
+                    s.id.clone(),
+                    json!(sam_runner::repair::applied_effect(&e, &s.id)),
+                );
             }
             let compat_changes = match (&e.profile.compatibility_mode, &e.profile.before_compat) {
                 (true, Some(before)) => sam_runner::repair::compat_changes(before),

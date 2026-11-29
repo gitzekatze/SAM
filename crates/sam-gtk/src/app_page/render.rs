@@ -625,9 +625,12 @@ impl AppPage {
                 .collect();
             // Night run N3: what the steps cost together, and the steps the
             // last start showed did not help, which SAM switched off.
-            let costs: Vec<String> = applied
+            // One switch per step: a step applied again for another folder
+            // or service has a record for each time, and its one switch
+            // takes back all of them.
+            let applied_steps = applied_steps(&applied);
+            let costs: Vec<String> = applied_steps
                 .iter()
-                .filter_map(|a| a.get("step").filter(|s| !s.is_null()))
                 .map(|st| {
                     let effect = util::str_of(&effects, util::str_of(st, "id"));
                     if effect.is_empty() {
@@ -669,16 +672,14 @@ impl AppPage {
                 self.add_dynamic(&self.hints, &row);
                 advice += 1;
             }
-            for a in &applied {
-                if let Some(step) = a.get("step").filter(|s| !s.is_null()) {
-                    let row = self.repair_switch(
-                        step,
-                        true,
-                        util::str_of(&effects, util::str_of(step, "id")),
-                    );
-                    self.add_dynamic(&self.hints, &row);
-                    advice += 1;
-                }
+            for step in &applied_steps {
+                let row = self.repair_switch(
+                    step,
+                    true,
+                    util::str_of(&effects, util::str_of(step, "id")),
+                );
+                self.add_dynamic(&self.hints, &row);
+                advice += 1;
             }
             for s in steps
                 .iter()
