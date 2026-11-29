@@ -150,11 +150,12 @@ fn sam_refuses_a_forged_update_that_carries_its_release_key() {
         .status();
 }
 
-/// The tests of this file run one at a time. The local server sets
-/// process-wide variables (CURL_CA_BUNDLE). And a program one test starts
-/// (gpg, objcopy) holds a copy of every open file of this process, the
-/// lock of an update of SAM among them, until it has started: a second
-/// update taken right after the first ended was then refused as "already
+/// The local server sets process-wide variables (CURL_CA_BUNDLE): the
+/// tests that use it run one at a time.
+/// So does the forged-update test: a program one test starts (gpg,
+/// objcopy) holds a copy of every open file of this process, the lock of
+/// an update of SAM among them, until it has started, and a second update
+/// taken right after the first ended was then refused as "already
 /// updating" on slow runners.
 static ONE_AT_A_TIME: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
