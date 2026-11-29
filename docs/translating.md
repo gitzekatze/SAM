@@ -31,7 +31,7 @@ msginit -i po/sam.pot -o po/it.po -l it   # start a new language, then add "it" 
 python3 scripts/i18n.py stats             # how much of each language is done
 python3 scripts/i18n.py check             # complete, and placeholders kept
 make mo                                   # compile into target/locale
-LANGUAGE=it target/release/sam-jail-gui   # try it
+cargo build && LANGUAGE=it target/debug/sam-jail-gui   # try it in a developer build
 ```
 
 Edit a `.po` file with any PO editor (Poedit, Lokalize, GNOME Translation
