@@ -88,6 +88,7 @@ fn download(dir: &Path, name: &str) -> PathBuf {
 /// update honestly signed with any other key.
 #[test]
 fn sam_refuses_a_forged_update_that_carries_its_release_key() {
+    let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
     if std::env::var("SAM_TEST_GPG").as_deref() != Ok("1") {
         eprintln!("skipping: set SAM_TEST_GPG=1 (with gpg, gpgv and objcopy installed)");
         return;
@@ -151,6 +152,11 @@ fn sam_refuses_a_forged_update_that_carries_its_release_key() {
 
 /// The local server sets process-wide variables (CURL_CA_BUNDLE): the
 /// tests that use it run one at a time.
+/// So does the forged-update test: a program one test starts (gpg,
+/// objcopy) holds a copy of every open file of this process, the lock of
+/// an update of SAM among them, until it has started, and a second update
+/// taken right after the first ended was then refused as "already
+/// updating" on slow runners.
 static ONE_AT_A_TIME: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 /// A stand-in for SAM's releases: a GnuPG home with a release key made in
