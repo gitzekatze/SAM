@@ -3424,3 +3424,9 @@ mod helper_missing_tests {
         }
     }
 }
+
+/// What the sandbox check, Landlock, a terminal app's start line and the
+/// app page say about the files of each recorded start, held to its record.
+#[cfg(test)]
+#[path = "start_answers_tests.rs"]
+mod start_answers_tests;

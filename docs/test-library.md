@@ -366,7 +366,7 @@ Run everything: `cargo test --workspace` (unit and integration tests),
 
 ## sam-sandbox: Building the Bubblewrap command from the permissions
 
-143 tests.
+144 tests.
 
 | Promise | Test |
 |---|---|
@@ -513,10 +513,11 @@ Run everything: `cargo test --workspace` (unit and integration tests),
 | SAM's runtime folders are this start's folder and the two above it, never a folder at the top of the computer: with the runtime base there (`XDG_RUNTIME_DIR=/` gives `/sam`, `SAM_RUNTIME_DIR=/srv`), counting `/usr` as one left out every extra folder that leads anywhere in it (`/usr/share`) as a place where programs outside the sandbox listen. | [`a_runtime_base_at_the_top_of_the_computer_never_counts_as_sams_runtime_folder`](../crates/sam-sandbox/src/lib.rs#L11179) |
 | A config folder whose name is not text stops the start. | [`a_config_folder_whose_name_is_not_text_stops_the_start`](../crates/sam-sandbox/tests/odd_config_folder.rs#L12) |
 | With the whole home writable, the sandbox puts an empty folder in place of `~/cfg/sam` and `~/dat/sam` by name, also when its list of SAM's folders is empty, and a writable grant inside one is not bound: the sandbox check expects that grant hidden. | [`sams_folders_under_other_config_folders_are_hidden_not_only_read_only`](../crates/sam-sandbox/tests/sams_folders_under_other_config_folders.rs#L66) |
+| Every answer SAM's per-start code gives about the files of each recorded start stays exactly as recorded in `start_answers.golden`. | [`every_start_answer_stays_as_recorded`](../crates/sam-sandbox/tests/start_answers.rs#L40) |
 
 ## sam-runner: Operations: add, launch, verify, repair, update, group changes; the sandbox at run time
 
-647 tests.
+648 tests.
 
 | Promise | Test |
 |---|---|
@@ -885,6 +886,7 @@ Run everything: `cargo test --workspace` (unit and integration tests),
 | A relay that never opens its socket stops the start's sound within moments instead of holding the start; one that does is stopped, and its socket removed, when the start ends. | [`a_hanging_relay_gives_up_and_a_finished_start_ends_its_relay`](../crates/sam-runner/src/sound_relay.rs#L360) |
 | Nothing in the relay's sandbox can make a user namespace: the relay reads what the app sends and, on PipeWire before 1.2, loads the modules the app asks for, and its sandbox let it make one (found while checking review K-2). | [`nothing_in_the_sound_relay_can_make_a_user_namespace`](../crates/sam-runner/src/sound_relay.rs#L403) |
 | Sound reaches the app through the relay where PipeWire runs; without PipeWire only when the person allowed sound without the relay. | [`sound_reaches_the_app_through_the_relay_or_only_when_allowed`](../crates/sam-runner/src/sound_relay.rs#L433) |
+| Every answer the sandbox check, Landlock, a terminal app's start line and the app page's warnings give about the files of each recorded start stays exactly as recorded in `start_answers.golden`, for the same starts as sam-sandbox's record of the sandbox itself. | [`every_consumer_answer_stays_as_recorded`](../crates/sam-runner/src/start_answers_tests.rs#L58) |
 | TEST-LEAK (2026-11-23): a test process killed while it holds private services takes them along, and they never held one of its descriptors: a pipe the test process inherited reaches its end once the test process is gone, and both services have ended. | [`private_services_end_with_the_test_process_that_started_them`](../crates/sam-runner/src/testenv.rs#L275) |
 | The download itself refuses an address that is not HTTPS, before curl runs: the check of the update description is one layer, this is the second (verification audit 2026-11-19: no test noticed it gone, as curl then failed with a different error). | [`a_download_from_plain_http_is_refused_before_curl_runs`](../crates/sam-runner/src/updates.rs#L1208) |
 | The checksum of a downloaded update is SHA-1 of the whole file, read in pieces; a file larger than one piece gives the same result. | [`the_download_checksum_is_sha1_of_the_whole_file`](../crates/sam-runner/src/updates.rs#L1240) |
@@ -1463,4 +1465,4 @@ Run everything: `cargo test --workspace` (unit and integration tests),
 | `tests/real-apps/run.sh` | Real AppImages from the test sets start in their sandbox; results are compared with the last baseline. |
 | `tests/shipped/on-host.sh` | The finished AppImage, mounted through FUSE on a GitHub-hosted runner (the check refuses to run anywhere else), speaks German when asked; the same AppImage run unpacked, with the same wish, speaks English, because SAM uses the translations inside its AppImage only when they lie on the read-only mount. |
 
-Total: 1375 automated Rust tests plus 9 scripted checks.
+Total: 1377 automated Rust tests plus 9 scripted checks.
