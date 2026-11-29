@@ -1254,6 +1254,11 @@ tests = [
   "a_value_is_never_filled_in_again",
   "only_a_program_cargo_built_reads_a_checkouts_translations",
   "a_release_build_ignores_a_translation_folder_from_the_environment",
+  "the_first_folder_with_translations_no_app_can_change_is_used",
+  "a_read_only_folder_counts_only_inside_sams_own_appimage",
+  "only_a_developer_build_skips_the_check_for_its_checkout",
+  "translations_in_a_folder_the_user_owns_are_never_used",
+  "a_link_into_a_folder_the_user_can_change_is_refused",
   "every_text_the_window_builds_is_translated",
 ]
 checks = ["tests/gui/flow-atspi.sh", "scripts/i18n.py"]
