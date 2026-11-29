@@ -1035,7 +1035,7 @@ msgstr ""
 
 #: crates/sam-core/src/permissions.rs:1335 crates/sam-core/src/risk.rs:409
 #: crates/sam-runner/src/doctor.rs:370 crates/sam-runner/src/doctor.rs:372
-#: crates/sam-runner/src/doctor.rs:379 crates/sam-runner/src/repair.rs:1055
+#: crates/sam-runner/src/doctor.rs:379 crates/sam-runner/src/repair.rs:1072
 msgid "Writable app folder"
 msgstr "Dossier de l’application modifiable"
 
@@ -3014,7 +3014,7 @@ msgstr ""
 #: crates/sam-gtk/src/app_page/mod.rs:292
 #: crates/sam-gtk/src/app_page/render.rs:181 crates/sam-gtk/src/pages.rs:286
 #: crates/sam-gtk/src/window.rs:1802 crates/sam-runner/src/ops/overview.rs:108
-#: crates/sam-runner/src/repair.rs:791
+#: crates/sam-runner/src/repair.rs:790
 msgid "Compatibility mode"
 msgstr "Mode de compatibilité"
 
@@ -3224,30 +3224,30 @@ msgstr "Création du bac à sable…"
 msgid "Step {n} of {total}: {step}"
 msgstr "Étape {n} sur {total} : {step}"
 
-#: crates/sam-gtk/src/app_page/mod.rs:953
+#: crates/sam-gtk/src/app_page/mod.rs:959
 msgid "The setting applies"
 msgid_plural "All {n} settings apply"
 msgstr[0] "Le réglage s’applique"
 msgstr[1] "Les {n} réglages s’appliquent"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-gtk/src/app_page/mod.rs:954
+#: crates/sam-gtk/src/app_page/mod.rs:960
 msgid "Tested {when}."
 msgstr "Testé {when}."
 
-#: crates/sam-gtk/src/app_page/mod.rs:955
+#: crates/sam-gtk/src/app_page/mod.rs:961
 msgid "The test confirmed that every setting applies; see Test below"
 msgstr ""
 "Le test a confirmé que chaque réglage s’applique ; voir « Test » ci-dessous"
 
-#: crates/sam-gtk/src/app_page/mod.rs:958
+#: crates/sam-gtk/src/app_page/mod.rs:964
 msgid "The setting applies, with a note"
 msgid_plural "All {n} settings apply, with a note"
 msgstr[0] "Le réglage s’applique, avec une note"
 msgstr[1] "Les {n} réglages s’appliquent, avec une note"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-gtk/src/app_page/mod.rs:964
+#: crates/sam-gtk/src/app_page/mod.rs:970
 msgid ""
 "Tested {when}. Every setting applies, except where a note of the test says "
 "otherwise."
@@ -3255,7 +3255,7 @@ msgstr ""
 "Testé {when}. Chaque réglage s’applique, sauf là où une note du test dit "
 "autre chose."
 
-#: crates/sam-gtk/src/app_page/mod.rs:968
+#: crates/sam-gtk/src/app_page/mod.rs:974
 msgid ""
 "The test confirmed every setting, except where a note says otherwise; see "
 "Test below"
@@ -3263,21 +3263,21 @@ msgstr ""
 "Le test a confirmé chaque réglage, sauf là où une note dit autre chose ; "
 "voir « Test » ci-dessous"
 
-#: crates/sam-gtk/src/app_page/mod.rs:971
-#: crates/sam-gtk/src/app_page/mod.rs:976
+#: crates/sam-gtk/src/app_page/mod.rs:977
+#: crates/sam-gtk/src/app_page/mod.rs:982
 msgid "The check passed"
 msgid_plural "All {n} checks passed"
 msgstr[0] "La vérification a réussi"
 msgstr[1] "Les {n} vérifications ont réussi"
 
-#: crates/sam-gtk/src/app_page/mod.rs:972
+#: crates/sam-gtk/src/app_page/mod.rs:978
 msgid ""
 "Every setting below applies. Not stored: the sandbox does not exist yet."
 msgstr ""
 "Chaque réglage ci-dessous s’applique. Non enregistré : le bac à sable "
 "n’existe pas encore."
 
-#: crates/sam-gtk/src/app_page/mod.rs:973
+#: crates/sam-gtk/src/app_page/mod.rs:979
 msgid ""
 "The sandbox check confirmed that every setting applies; see Sandbox Check "
 "below"
@@ -3285,7 +3285,7 @@ msgstr ""
 "La vérification du bac à sable a confirmé que chaque réglage s’applique ; "
 "voir « Vérification du bac à sable » ci-dessous"
 
-#: crates/sam-gtk/src/app_page/mod.rs:977
+#: crates/sam-gtk/src/app_page/mod.rs:983
 msgid ""
 "Every setting below applies, except where a note below says otherwise. Not "
 "stored: the sandbox does not exist yet."
@@ -3293,7 +3293,7 @@ msgstr ""
 "Chaque réglage ci-dessous s’applique, sauf là où une note ci-dessous dit "
 "autre chose. Non enregistré : le bac à sable n’existe pas encore."
 
-#: crates/sam-gtk/src/app_page/mod.rs:978
+#: crates/sam-gtk/src/app_page/mod.rs:984
 msgid ""
 "The sandbox check confirmed every setting, except where a note says "
 "otherwise; see Sandbox Check below"
@@ -3589,7 +3589,7 @@ msgstr "Confirmer les réglages"
 
 #. Keep the {placeholders}; their order may change.
 #: crates/sam-gtk/src/app_page/render.rs:498
-#: crates/sam-runner/src/ops/profiles.rs:764
+#: crates/sam-runner/src/ops/profiles.rs:768
 msgid ""
 "{app} changed since this page showed it. Look at it again, then confirm."
 msgstr ""
@@ -4765,7 +4765,7 @@ msgid "Remove unused unpacked copies"
 msgstr "Supprimer les copies décompressées inutilisées"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-gtk/src/pages.rs:1064 crates/sam-jail-cli/src/main.rs:1682
+#: crates/sam-gtk/src/pages.rs:1064 crates/sam-jail-cli/src/main.rs:1671
 msgid "Removed {n} unused unpacked copy"
 msgid_plural "Removed {n} unused unpacked copies"
 msgstr[0] "{n} copie décompressée inutilisée supprimée"
@@ -6253,8 +6253,8 @@ msgid "No other menu entries start {app}."
 msgstr "Aucune autre entrée de menu ne lance {app}."
 
 #: crates/sam-jail-cli/src/main.rs:518 crates/sam-jail-cli/src/main.rs:542
-#: crates/sam-jail-cli/src/main.rs:1257 crates/sam-jail-cli/src/main.rs:1325
-#: crates/sam-jail-cli/src/main.rs:1370
+#: crates/sam-jail-cli/src/main.rs:1246 crates/sam-jail-cli/src/main.rs:1314
+#: crates/sam-jail-cli/src/main.rs:1359
 msgid "expected a PermissionSet as JSON on stdin"
 msgstr "un PermissionSet était attendu en JSON sur stdin"
 
@@ -6285,21 +6285,21 @@ msgid "No app matches these filters."
 msgstr "Aucune app ne correspond à ces filtres."
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-jail-cli/src/main.rs:709
+#: crates/sam-jail-cli/src/main.rs:698
 msgid "This would remove {name} ({id}):"
 msgstr "Ceci retirerait {name} ({id}) :"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-jail-cli/src/main.rs:723
+#: crates/sam-jail-cli/src/main.rs:712
 msgid "Its private home {folder} holds {size}."
 msgstr "Son dossier privé {folder} contient {size}."
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-jail-cli/src/main.rs:735
+#: crates/sam-jail-cli/src/main.rs:724
 msgid "The menu entry {entry} comes back."
 msgstr "L’entrée de menu {entry} revient."
 
-#: crates/sam-jail-cli/src/main.rs:741
+#: crates/sam-jail-cli/src/main.rs:730
 msgid ""
 "Nothing was removed. Run again with --yes to remove it, or with --keep-data "
 "to remove only the sandbox and keep its private data."
@@ -6308,16 +6308,16 @@ msgstr ""
 "--keep-data pour ne retirer que le bac à sable et garder ses données privées."
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-jail-cli/src/main.rs:756
+#: crates/sam-jail-cli/src/main.rs:745
 msgid "Removed {name} ({id}); its private data was kept"
 msgstr "{name} ({id}) retiré ; ses données privées ont été conservées"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-jail-cli/src/main.rs:764
+#: crates/sam-jail-cli/src/main.rs:753
 msgid "Removed {name} ({id})"
 msgstr "{name} ({id}) retiré"
 
-#: crates/sam-jail-cli/src/main.rs:786
+#: crates/sam-jail-cli/src/main.rs:775
 msgid ""
 "Nothing is due: updates.check_on_start is off, or every app was checked "
 "today."
@@ -6325,56 +6325,56 @@ msgstr ""
 "Rien à faire : updates.check_on_start est désactivé, ou chaque application a "
 "été vérifiée aujourd’hui."
 
-#: crates/sam-jail-cli/src/main.rs:793
+#: crates/sam-jail-cli/src/main.rs:782
 msgid "no update source"
 msgstr "aucune source de mises à jour"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-jail-cli/src/main.rs:823
+#: crates/sam-jail-cli/src/main.rs:812
 msgid "The update of {app} that waited for your answer was deleted."
 msgstr "La mise à jour de {app} qui attendait ta réponse a été supprimée."
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-jail-cli/src/main.rs:831
+#: crates/sam-jail-cli/src/main.rs:820
 msgid "No update of {app} waits for your answer."
 msgstr "Aucune mise à jour de {app} n’attend ta réponse."
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-jail-cli/src/main.rs:856
+#: crates/sam-jail-cli/src/main.rs:845
 msgid "{app} is back to {file}."
 msgstr "{app} est revenue à {file}."
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-jail-cli/src/main.rs:918
+#: crates/sam-jail-cli/src/main.rs:907
 msgid "Freed {size}; the next start unpacks the AppImage again."
 msgstr ""
 "{size} libérés ; au prochain démarrage, l’AppImage est de nouveau "
 "décompressé."
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-jail-cli/src/main.rs:930
+#: crates/sam-jail-cli/src/main.rs:919
 msgid "Man pages written to {folder}."
 msgstr "Pages de manuel écrites dans {folder}."
 
-#: crates/sam-jail-cli/src/main.rs:943
+#: crates/sam-jail-cli/src/main.rs:932
 msgid "Removed from SAM:"
 msgstr "Supprimé de SAM :"
 
-#: crates/sam-jail-cli/src/main.rs:944
+#: crates/sam-jail-cli/src/main.rs:933
 msgid "Removed from SAM (settings and app data kept):"
 msgstr "Supprimé de SAM (réglages et données des applications conservés) :"
 
-#: crates/sam-jail-cli/src/main.rs:945
+#: crates/sam-jail-cli/src/main.rs:934
 msgid "This would remove from SAM:"
 msgstr "Ceci serait supprimé de SAM :"
 
-#: crates/sam-jail-cli/src/main.rs:946
+#: crates/sam-jail-cli/src/main.rs:935
 msgid "This would remove from SAM (keeping settings and app data):"
 msgstr ""
 "Ceci serait supprimé de SAM (en conservant réglages et données des "
 "applications) :"
 
-#: crates/sam-jail-cli/src/main.rs:960
+#: crates/sam-jail-cli/src/main.rs:949
 msgid ""
 "Anything you keep in the folders listed here can be removed with them. Run "
 "again with --yes to remove SAM."
@@ -6382,102 +6382,102 @@ msgstr ""
 "Ce que tu gardes dans les dossiers listés ici peut être supprimé avec eux. "
 "Relance avec --yes pour supprimer SAM."
 
-#: crates/sam-jail-cli/src/main.rs:962
+#: crates/sam-jail-cli/src/main.rs:951
 msgid "Remove the SAM package or AppImage to finish."
 msgstr "Supprime le paquet ou l’AppImage de SAM pour terminer."
 
-#: crates/sam-jail-cli/src/main.rs:970
+#: crates/sam-jail-cli/src/main.rs:959
 msgid "Not running"
 msgstr "Pas en cours d’exécution"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-jail-cli/src/main.rs:974
+#: crates/sam-jail-cli/src/main.rs:963
 msgid "Closed {n} running launch"
 msgid_plural "Closed {n} running launches"
 msgstr[0] "{n} lancement en cours fermé"
 msgstr[1] "{n} lancements en cours fermés"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-jail-cli/src/main.rs:1062 crates/sam-runner/src/launch.rs:1808
+#: crates/sam-jail-cli/src/main.rs:1051 crates/sam-runner/src/launch.rs:1808
 msgid "set by SAM's helper for the app, after its layers: {variables}"
 msgstr ""
 "définies par l’assistant de SAM pour l’application, après ses couches de "
 "protection : {variables}"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-jail-cli/src/main.rs:1146
+#: crates/sam-jail-cli/src/main.rs:1135
 msgid "unknown log kind '{kind}'"
 msgstr "type de journal inconnu « {kind} »"
 
-#: crates/sam-jail-cli/src/main.rs:1169
+#: crates/sam-jail-cli/src/main.rs:1158
 msgid "not a log file of this app"
 msgstr "pas un fichier journal de cette application"
 
-#: crates/sam-jail-cli/src/main.rs:1181
+#: crates/sam-jail-cli/src/main.rs:1170
 msgid "no logs yet for this app"
 msgstr "pas encore de journaux pour cette application"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-jail-cli/src/main.rs:1272 crates/sam-jail-cli/src/main.rs:1297
+#: crates/sam-jail-cli/src/main.rs:1261 crates/sam-jail-cli/src/main.rs:1286
 msgid "Updated permissions for {app}."
 msgstr "Autorisations de {app} mises à jour."
 
-#: crates/sam-jail-cli/src/main.rs:1281
+#: crates/sam-jail-cli/src/main.rs:1270
 msgid ""
 "expected {\"from\": …, \"to\": …} with two PermissionSets as JSON on stdin"
 msgstr ""
 "{\"from\": …, \"to\": …} attendu avec deux PermissionSets en JSON sur stdin"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-jail-cli/src/main.rs:1315
+#: crates/sam-jail-cli/src/main.rs:1304
 msgid "{app} is back to the recommended settings."
 msgstr "{app} a de nouveau les réglages recommandés."
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-jail-cli/src/main.rs:1344
+#: crates/sam-jail-cli/src/main.rs:1333
 msgid "Compatibility mode turned on for {name}"
 msgstr "Mode de compatibilité activé pour {name}"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-jail-cli/src/main.rs:1352
+#: crates/sam-jail-cli/src/main.rs:1341
 msgid "Compatibility mode turned off for {name}"
 msgstr "Mode de compatibilité désactivé pour {name}"
 
-#: crates/sam-jail-cli/src/main.rs:1408
+#: crates/sam-jail-cli/src/main.rs:1397
 msgid "expected a JSON list of strings on stdin"
 msgstr "une liste JSON de chaînes était attendue sur stdin"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-jail-cli/src/main.rs:1417
+#: crates/sam-jail-cli/src/main.rs:1406
 msgid "No extra arguments for {app}."
 msgstr "Aucun argument supplémentaire pour {app}."
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-jail-cli/src/main.rs:1432
+#: crates/sam-jail-cli/src/main.rs:1421
 msgid "{app} marked as reviewed [{state}]"
 msgstr "{app} marquée comme vérifiée [{state}]"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-jail-cli/src/main.rs:1461
+#: crates/sam-jail-cli/src/main.rs:1450
 msgid "Dependency detection finished for {app}."
 msgstr "Détection des dépendances terminée pour {app}."
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-jail-cli/src/main.rs:1491
+#: crates/sam-jail-cli/src/main.rs:1480
 msgid "{app} now points to {file} [{state}]"
 msgstr "{app} pointe désormais vers {file} [{state}]"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-jail-cli/src/main.rs:1526
+#: crates/sam-jail-cli/src/main.rs:1515
 msgid "Launcher installed: {path}"
 msgstr "Lanceur installé : {path}"
 
-#: crates/sam-jail-cli/src/main.rs:1528
+#: crates/sam-jail-cli/src/main.rs:1517
 msgid "Launcher removed"
 msgstr "Lanceur supprimé"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-jail-cli/src/main.rs:1541
+#: crates/sam-jail-cli/src/main.rs:1530
 msgid ""
 "Starting {app} in diagnostic mode for up to {seconds} s. Use the app "
 "normally, then close it."
@@ -6486,64 +6486,64 @@ msgstr ""
 "l’application normalement, puis ferme-la."
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-jail-cli/src/main.rs:1551
+#: crates/sam-jail-cli/src/main.rs:1540
 msgid "Diagnostic run: {summary}"
 msgstr "Exécution de diagnostic : {summary}"
 
-#: crates/sam-jail-cli/src/main.rs:1557
+#: crates/sam-jail-cli/src/main.rs:1546
 msgid "No missing resources were detected."
 msgstr "Aucune ressource manquante n’a été détectée."
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-jail-cli/src/main.rs:1589
+#: crates/sam-jail-cli/src/main.rs:1578
 msgid "The full trace is in {file}."
 msgstr "La trace complète se trouve dans {file}."
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-jail-cli/src/main.rs:1639
+#: crates/sam-jail-cli/src/main.rs:1628
 msgid "Left behind by {n} app: {size}"
 msgid_plural "Left behind by {n} apps: {size}"
 msgstr[0] "Laissé par {n} application : {size}"
 msgstr[1] "Laissé par {n} applications : {size}"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-jail-cli/src/main.rs:1646
+#: crates/sam-jail-cli/src/main.rs:1635
 msgid "Removed the data of {n} app: {size}"
 msgid_plural "Removed the data of {n} apps: {size}"
 msgstr[0] "Données de {n} application supprimées : {size}"
 msgstr[1] "Données de {n} applications supprimées : {size}"
 
-#: crates/sam-jail-cli/src/main.rs:1655
+#: crates/sam-jail-cli/src/main.rs:1644
 msgid "Nothing was deleted. Run again with --yes to delete this data."
 msgstr ""
 "Rien n’a été supprimé. Relance la commande avec --yes pour supprimer ces "
 "données."
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-jail-cli/src/main.rs:1675
+#: crates/sam-jail-cli/src/main.rs:1664
 msgid "Would remove {n} unused unpacked copy"
 msgid_plural "Would remove {n} unused unpacked copies"
 msgstr[0] "{n} copie décompressée inutilisée serait supprimée"
 msgstr[1] "{n} copies décompressées inutilisées seraient supprimées"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-jail-cli/src/main.rs:1788
+#: crates/sam-jail-cli/src/main.rs:1777
 msgid "kept running for {seconds}s"
 msgstr "s’est maintenue {seconds} s"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-jail-cli/src/main.rs:1790
+#: crates/sam-jail-cli/src/main.rs:1779
 msgid "ran in its sandbox and ended by itself ({summary})"
 msgstr ""
 "s’est exécutée dans son bac à sable et s’est terminée d’elle-même ({summary})"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-jail-cli/src/main.rs:1806
+#: crates/sam-jail-cli/src/main.rs:1795
 msgid "{passed} passed, {failed} failed, {skipped} not applicable"
 msgstr "{passed} réussies, {failed} échouées, {skipped} non applicables"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-jail-cli/src/main.rs:1817
+#: crates/sam-jail-cli/src/main.rs:1806
 msgid "{counts}, {n} note"
 msgid_plural "{counts}, {n} notes"
 msgstr[0] "{counts}, {n} note"
@@ -8643,17 +8643,17 @@ msgid "sandbox check failed: {list}"
 msgstr "échec de la vérification du bac à sable : {list}"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-runner/src/ops/profiles.rs:690
+#: crates/sam-runner/src/ops/profiles.rs:694
 msgid "the repair step '{step_id}' is not applied"
 msgstr "l’étape de réparation « {step_id} » n’est pas appliquée"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-runner/src/ops/profiles.rs:728
+#: crates/sam-runner/src/ops/profiles.rs:732
 msgid "no repair steps to undo for {app}"
 msgstr "aucune étape de réparation à annuler pour {app}"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-runner/src/ops/profiles.rs:802
+#: crates/sam-runner/src/ops/profiles.rs:806
 msgid ""
 "the preset “{preset}” changed after it was checked; nothing was applied. "
 "Check it again."
@@ -8662,7 +8662,7 @@ msgstr ""
 "appliqué. Vérifie-le à nouveau."
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-runner/src/ops/profiles.rs:811
+#: crates/sam-runner/src/ops/profiles.rs:815
 msgid "applying the preset “{preset}”"
 msgstr "application du modèle « {preset} »"
 
@@ -8913,7 +8913,7 @@ msgstr ""
 "n’a pas été installée"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-runner/src/repair.rs:78 crates/sam-runner/src/repair.rs:819
+#: crates/sam-runner/src/repair.rs:78 crates/sam-runner/src/repair.rs:818
 msgid "{key} is not a list"
 msgstr "{key} n’est pas une liste"
 
@@ -9349,7 +9349,7 @@ msgstr ""
 msgid "Starts the app with {value} every time."
 msgstr "Lance l’application à chaque fois avec {value}."
 
-#: crates/sam-runner/src/repair.rs:791
+#: crates/sam-runner/src/repair.rs:790
 msgid ""
 "Grants broad access: the network, all of /usr, X11, GPU, sound and the full "
 "session bus. Through the full session bus the app can ask desktop services "
@@ -9362,60 +9362,60 @@ msgstr ""
 "donc une porte de sortie. Seulement si rien d'autre n'aide, et seulement "
 "pour des apps de confiance."
 
-#: crates/sam-runner/src/repair.rs:889
+#: crates/sam-runner/src/repair.rs:888
 msgid "damaged repair record"
 msgstr "enregistrement de réparation endommagé"
 
-#: crates/sam-runner/src/repair.rs:1020
+#: crates/sam-runner/src/repair.rs:1037
 msgid "Show all of /usr"
 msgstr "Afficher tout /usr"
 
-#: crates/sam-runner/src/repair.rs:1020
+#: crates/sam-runner/src/repair.rs:1037
 msgid "Most crashes at start are a system file hidden by SAM's minimal view."
 msgstr ""
 "La plupart des plantages au démarrage viennent d’un fichier système caché "
 "par la vue minimale de SAM."
 
-#: crates/sam-runner/src/repair.rs:1027
+#: crates/sam-runner/src/repair.rs:1044
 msgid "Turn on X11"
 msgstr "Activer X11"
 
-#: crates/sam-runner/src/repair.rs:1027
+#: crates/sam-runner/src/repair.rs:1044
 msgid "For apps without Wayland support, or whose window does not appear."
 msgstr ""
 "Pour les applications sans prise en charge de Wayland, ou dont la fenêtre "
 "n’apparaît pas."
 
-#: crates/sam-runner/src/repair.rs:1034
+#: crates/sam-runner/src/repair.rs:1051
 msgid "Turn on GPU acceleration"
 msgstr "Activer l’accélération GPU"
 
-#: crates/sam-runner/src/repair.rs:1034
+#: crates/sam-runner/src/repair.rs:1051
 msgid "Some apps refuse to start without hardware graphics."
 msgstr "Certaines applications refusent de démarrer sans graphismes matériels."
 
-#: crates/sam-runner/src/repair.rs:1041
+#: crates/sam-runner/src/repair.rs:1058
 msgid "Allow nested namespaces"
 msgstr "Autoriser les espaces de noms imbriqués"
 
-#: crates/sam-runner/src/repair.rs:1041
+#: crates/sam-runner/src/repair.rs:1058
 msgid ""
 "Needed by apps that start their own sandbox (Chromium, Electron, WebKit)."
 msgstr ""
 "Nécessaire pour les applications qui lancent leur propre bac à sable "
 "(Chromium, Electron, WebKit)."
 
-#: crates/sam-runner/src/repair.rs:1048
+#: crates/sam-runner/src/repair.rs:1065
 msgid "Turn off the baseline syscall filter"
 msgstr "Désactiver le filtre de base des appels système"
 
-#: crates/sam-runner/src/repair.rs:1048
+#: crates/sam-runner/src/repair.rs:1065
 msgid "Rarely needed: some apps use kernel interfaces the filter blocks."
 msgstr ""
 "Rarement nécessaire : certaines applications utilisent des interfaces du "
 "noyau que le filtre bloque."
 
-#: crates/sam-runner/src/repair.rs:1055
+#: crates/sam-runner/src/repair.rs:1072
 msgid "For apps that save next to themselves."
 msgstr "Pour les applications qui enregistrent à côté d’elles."
 
