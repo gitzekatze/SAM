@@ -1,3 +1,4 @@
+# shellcheck shell=sh
 # Read as the first step (`. tests/not-on-a-desktop.sh || exit 2`) by
 # SAM's test scripts that start SAM's programs, sandboxes and AppImages on
 # the computer they run on: tests/upgrade/run.sh, tests/real-apps/run.sh
@@ -60,6 +61,7 @@ else
             guard_again=$(loginctl list-sessions --no-legend --no-pager 2>/dev/null </dev/null) ||
                 guard_refuse "loginctl cannot list the sessions on this computer"
             guard_gone=yes
+            # shellcheck disable=SC2034 # the rest of each line is dropped
             while read -r guard_id guard_rest; do
                 [ "$guard_id" != "$guard_s" ] || guard_gone=
             done <<GUARD_AGAIN || guard_refuse "it cannot read loginctl's list of sessions"

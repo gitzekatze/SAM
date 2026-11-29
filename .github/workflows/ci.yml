@@ -125,7 +125,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Shell scripts
-        run: shellcheck -S warning scripts/*.sh tests/*/*.sh
+        run: shellcheck -S warning scripts/*.sh tests/*.sh tests/*/*.sh
       - name: Python scripts
         run: pipx run ruff==0.17.5 check scripts tests
       - name: Workflows
@@ -377,7 +377,7 @@ jobs:
           python3 -I scripts/site.py "$RUNNER_TEMP/site"
 
       - name: Shell scripts parse
-        run: for f in scripts/*.sh tests/*/*.sh; do sh -n "$f" || exit 1; done
+        run: for f in scripts/*.sh tests/*.sh tests/*/*.sh; do sh -n "$f" || exit 1; done
 
       - name: Test library is up to date
         run: python3 -I scripts/test-library.py --check
