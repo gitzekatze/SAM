@@ -143,6 +143,10 @@ jobs:
           name: dist-${{ matrix.arch }}
           path: dist
 
+      # The artifact's zip file keeps no executable bit: every file comes back as 644.
+      - name: Make the AppImages executable again
+        run: chmod +x dist/*.AppImage
+
       # The runner's kernel restricts user namespaces for ordinary users
       # through AppArmor, which the sandboxes inside the containers need.
       - name: Allow user namespaces on the runner
@@ -163,7 +167,8 @@ jobs:
       # have no FUSE and run it unpacked, so only this run shows that the
       # mounted AppImage reads its own, read-only translations
       # (tests/shipped/on-host.sh). It needs FUSE's setuid fusermount3 and
-      # a locale other than C, in which gettext follows LANGUAGE.
+      # a locale other than C, in which gettext follows LANGUAGE. The script
+      # runs only on GitHub-hosted runners.
       - name: FUSE and a locale for the mounted run
         run: |
           # Mirror choice and time limits: see the script.

@@ -88,6 +88,8 @@ dashboard:
 
 # A finished AppImage on fresh systems (podman or docker), e.g.
 # make test-shipped APPIMAGE=dist/SAM-0.1.0-x86_64.AppImage
+# It runs only on GitHub-hosted runners (the release workflow) and refuses
+# to run anywhere else: it runs SAM's programs on the computer itself.
 test-shipped:
 	sh scripts/test-shipped.sh $(APPIMAGE)
 

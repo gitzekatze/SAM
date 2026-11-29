@@ -16,16 +16,23 @@
 # cargo):
 # the shipped AppImage has no test tools, and the containers no Rust.
 #
-# On a CI runner (GITHUB_ACTIONS=true), before the containers start, the
-# AppImage also runs on the runner itself, mounted through FUSE as its
-# users run it, with a throwaway home (tests/shipped/on-host.sh): the
-# containers have no FUSE and run it unpacked, so only this run shows that
-# the mounted AppImage reads its own translations. It needs FUSE
-# (fusermount3 or fusermount) and a locale other than C; it fails without
-# them. Anywhere else this check does not run, and the script says so:
-# SAM's own tests never run on a developer's computer, and the release
-# workflow's run is the gate.
+# Before the containers start, the AppImage also runs on the runner
+# itself, mounted through FUSE as its users run it, with a throwaway home
+# (tests/shipped/on-host.sh): the containers have no FUSE and run it
+# unpacked, so only this run shows that the mounted AppImage reads its own
+# translations. It needs FUSE (fusermount3 or fusermount) and a locale
+# other than C; it fails without them.
+#
+# It runs only on a GitHub-hosted runner (GITHUB_ACTIONS=true and
+# RUNNER_ENVIRONMENT=github-hosted), in the release workflow, and refuses
+# to run anywhere else: it runs SAM's programs (the test app's maker, the
+# AppImage itself) on the computer it runs on, and SAM's own tests never
+# run on a developer's computer.
 set -eu
+if [ "${GITHUB_ACTIONS:-}" != true ] || [ "${RUNNER_ENVIRONMENT:-}" != github-hosted ]; then
+    echo "scripts/test-shipped.sh runs SAM's programs on this computer; it runs only on GitHub-hosted runners, in the release workflow (GITHUB_ACTIONS=true, RUNNER_ENVIRONMENT=github-hosted)" >&2
+    exit 2
+fi
 here=$(cd "$(dirname "$0")/.." && pwd)
 appimage=$(cd "$(dirname "$1")" && pwd)/$(basename "$1")
 shift
@@ -53,13 +60,7 @@ fi
 failed=""
 # A failure here is reported with the containers' results, so one run
 # shows both.
-if [ "${GITHUB_ACTIONS:-}" = true ]; then
-    host=" and mounted through FUSE on this runner"
-    sh "$here/tests/shipped/on-host.sh" "$appimage" || failed=" this-runner-mounted"
-else
-    host="; the FUSE check of the mounted AppImage was not run (it runs only on CI runners)"
-    echo "The FUSE check of the mounted AppImage did not run: it runs SAM's AppImage on this computer, so it runs only on CI runners (GITHUB_ACTIONS=true)."
-fi
+sh "$here/tests/shipped/on-host.sh" "$appimage" || failed=" this-runner-mounted"
 for pair in "$@"; do
     image=${pair%=*}
     expect=${pair##*=}
@@ -77,4 +78,4 @@ if [ -n "$failed" ]; then
     echo "FAILED on:$failed" >&2
     exit 1
 fi
-echo "The AppImage passed on every system$host."
+echo "The AppImage passed on every system, and mounted through FUSE on this runner."
