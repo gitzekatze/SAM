@@ -2,8 +2,9 @@
 # Tests SAM's finished AppImage on a fresh system, as a new user would get
 # it: only the packages SAM's README asks for are installed, then an
 # ordinary user starts the AppImage, creates a sandbox for a test app,
-# starts it and checks it, and the window program must find GTK 4 and
-# libadwaita.
+# sees SAM refuse to start it until its settings are confirmed, confirms
+# them, starts it and checks it, and the window program must find GTK 4
+# and libadwaita.
 #
 # Runs as root inside a fresh, privileged container of the distribution
 # (scripts/test-shipped.sh starts it), with the AppImage at /shipped/SAM.AppImage
@@ -70,6 +71,38 @@ install -o tester -m 755 /shipped/Hello-1.0.AppImage /home/tester/Hello-1.0.AppI
 as_tester "./SAM.AppImage cli add Hello-1.0.AppImage --no-launcher"
 id=$(as_tester "./SAM.AppImage cli --json list" | grep -o '"id":"appimage-hello-[0-9a-f]*"' | head -n1 | cut -d'"' -f4)
 [ -n "$id" ] || { echo "FAIL: no sandbox was created"; exit 1; }
+step "the app waits until a person has confirmed its settings"
+# Added on the command line without --accept, the app's settings came
+# partly from what the app says about itself: SAM refuses to start it until
+# a person has looked at them. This is the shipped build's own gate, so
+# the test meets it the way a new user does and checks that it holds.
+refused_out=$(mktemp)
+rc=0
+as_tester "./SAM.AppImage cli run $id" > "$refused_out" 2>&1 || rc=$?
+echo "SAM answered (status $rc):"
+cat "$refused_out"
+[ "$rc" -ne 0 ] || { echo "FAIL: SAM started the app before its settings were confirmed"; exit 1; }
+if grep -q "^Hello running from " "$refused_out"; then
+    echo "FAIL: the test app ran before its settings were confirmed"; exit 1
+fi
+grep -q "have not been confirmed yet" "$refused_out" || { echo "FAIL: the start was refused, but not with the message that the settings wait for a review"; exit 1; }
+step "a person confirms the settings SAM showed"
+# The window confirms with `review --seen` and the fingerprint of the state
+# it showed (`review_fingerprint` in `sam-jail --json info`); SAM refuses
+# the confirmation when the app changed since. The test does the same and
+# fails when the fingerprint is missing, never skipping the confirmation.
+info_out=$(mktemp)
+rc=0
+as_tester "./SAM.AppImage cli --json info $id" > "$info_out" 2>&1 || rc=$?
+[ "$rc" -eq 0 ] || { cat "$info_out"; echo "FAIL: sam-jail info did not answer (status $rc)"; exit 1; }
+fingerprint=$(grep -o '"review_fingerprint":"[0-9a-f]*"' "$info_out" | head -n1 | cut -d'"' -f4)
+echo "review fingerprint read from sam-jail info: '$fingerprint'"
+[ "${#fingerprint}" -eq 64 ] || { cat "$info_out"; echo "FAIL: sam-jail info named no review fingerprint of 64 hexadecimal digits"; exit 1; }
+review_out=$(mktemp)
+rc=0
+as_tester "./SAM.AppImage cli review $id --seen $fingerprint" > "$review_out" 2>&1 || rc=$?
+cat "$review_out"
+[ "$rc" -eq 0 ] || { echo "FAIL: SAM did not accept the confirmation of what it showed (status $rc)"; exit 1; }
 step "the app starts in its sandbox"
 # The output goes to a file, never through a pipe: this shell has no
 # pipefail, so `run | tee` kept tee's status and passed an app that failed
