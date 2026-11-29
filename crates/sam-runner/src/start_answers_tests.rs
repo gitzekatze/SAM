@@ -1,0 +1,214 @@
+//! What SAM's other parts answer about the files of a start, for the
+//! starts of sam-sandbox's `tests/start_answers/scenarios.rs`, recorded in
+//! `start_answers.golden` next to this file: the sandbox check's file
+//! checks (`verify::plan`), the places Landlock lets the app write
+//! (`kernel::landlock_spec`), a terminal app's start line
+//! (`terminal_banner`) and the app page's warnings about files
+//! (`sam_core::warnings::evaluate`). sam-sandbox's own record holds what
+//! the sandbox gives for the same starts. Declared inside `launch`, so the
+//! test calls the launcher's own functions as they are.
+
+use std::path::{Path, PathBuf};
+
+use sam_core::warnings::{evaluate, WarningContext};
+use sam_core::{AppEntry, Config};
+
+use crate::probe::ProbeTest;
+
+#[cfg(test)]
+#[path = "../../sam-sandbox/tests/start_answers/scenarios.rs"]
+mod scenarios;
+
+use scenarios::{Norm, Record, Scenario};
+
+/// The record this test holds the answers to.
+const RECORDED: &str = include_str!("start_answers.golden");
+
+/// Set for the run of this test in a process of its own.
+const CHILD: &str = "SAM_START_ANSWERS_CHILD";
+
+/// This test's full name, for that run.
+const NAME: &str = "launch::start_answers_tests::every_consumer_answer_stays_as_recorded";
+
+/// Every answer the sandbox check, Landlock, a terminal app's start line
+/// and the app page's warnings give about the files of each recorded start
+/// stays exactly as recorded in `start_answers.golden`, for the same
+/// starts as sam-sandbox's record of the sandbox itself. The record holds,
+/// for each start: the app page's warnings about files and the sandbox
+/// check's file checks (both asked before the start prepares anything, as
+/// `verify` and `prepare` ask them), then the places Landlock lets the app
+/// write and a terminal app's start line (asked after the home protection
+/// was prepared, as `prepare` and the start ask them). The answers about
+/// the computer's devices, network and desktop are left out: they differ
+/// from computer to computer.
+///
+/// It runs in a process of its own (this test program, started for this
+/// one test), because each start sets `HOME`, `XDG_CONFIG_HOME`,
+/// `XDG_DATA_HOME`, `SAM_CONFIG_DIR`, `SAM_DATA_DIR` and the current folder,
+/// which the other tests of this program, running at the same time, read.
+///
+/// A change that alters any of these answers fails here with the first
+/// line that differs, and the whole new record is written to the build
+/// folder's `tmp` (`target/tmp/sam-runner-start_answers.golden`). When the
+/// change is meant, copy that file over `start_answers.golden`; the pull
+/// request then names each changed line and why it changed.
+#[test]
+fn every_consumer_answer_stays_as_recorded() {
+    if std::env::var_os(CHILD).is_none() {
+        let out = std::process::Command::new(std::env::current_exe().unwrap())
+            .arg(NAME)
+            .env(CHILD, "1")
+            .output()
+            .unwrap();
+        let said = format!(
+            "{}{}",
+            String::from_utf8_lossy(&out.stdout),
+            String::from_utf8_lossy(&out.stderr)
+        );
+        let first = said
+            .lines()
+            .skip_while(|l| !l.contains("panicked at"))
+            .nth(1)
+            .unwrap_or("the run of this test in a process of its own failed");
+        assert!(
+            out.status.success() && said.contains("1 passed"),
+            "{first}\n\nThe run in a process of its own ended with {}:\n{said}",
+            out.status
+        );
+        return;
+    }
+    let base = build_tmp();
+    let own_home = std::env::var_os("HOME");
+    let (_keep, root) = scenarios::start_folder(&base);
+    let record: String = scenarios::all(&root)
+        .iter()
+        .map(|s| answers(s, &Norm::new(s, own_home.as_deref())))
+        .collect();
+    scenarios::compare(
+        RECORDED,
+        &record,
+        &base.join("sam-runner-start_answers.golden"),
+    );
+}
+
+/// The build folder's `tmp` (cargo's `CARGO_TARGET_TMPDIR`, which it gives
+/// only to integration tests): this program lies below the build folder's
+/// `debug`, the profile of every test build. Never `/tmp`, where a place
+/// reached through a link counts as one where programs outside the sandbox
+/// listen.
+fn build_tmp() -> PathBuf {
+    let exe = std::env::current_exe().unwrap();
+    let target = exe
+        .ancestors()
+        .find(|a| a.file_name().is_some_and(|n| n == "debug"))
+        .and_then(Path::parent)
+        .unwrap_or_else(|| exe.parent().unwrap());
+    target.join("tmp")
+}
+
+/// The answers of the start `s`.
+fn answers(s: &Scenario, norm: &Norm) -> String {
+    s.enter();
+    let ctx = &s.ctx;
+    let perms = &ctx.permissions;
+    let host = &ctx.host;
+    let cfg = Config::default();
+    let mut r = Record::start(s.name);
+    let running = s.running();
+    // Before the start: the app page (and `prepare`, first of all) and
+    // the sandbox check (before it prepares its start).
+    let sam_runtime = super::sam_runtime_folders(&s.paths);
+    let page = WarningContext {
+        app_needs_network: None,
+        host: Some(host),
+        warn_x11: cfg.security.warn_x11,
+        warn_full_home: cfg.security.warn_full_home,
+        terminal_program: s.terminal,
+        sam_dirs: &ctx.sam_dirs,
+        sam_runtime: &sam_runtime,
+    };
+    r.list(
+        "warnings about files",
+        evaluate(perms, &page)
+            .into_iter()
+            .filter(|w| {
+                w.key
+                    .as_deref()
+                    .is_some_and(|k| k.starts_with("filesystem."))
+                    || ["own-place-links", "secrets-exposed", "terminal-program"]
+                        .contains(&w.code.as_str())
+            })
+            .map(|w| {
+                norm.text(&format!(
+                    "{:?} {} {}: {}: {}",
+                    w.severity,
+                    w.code,
+                    w.key.as_deref().unwrap_or("-"),
+                    w.title,
+                    w.message
+                ))
+            }),
+    );
+    r.list(
+        "sandbox check",
+        crate::verify::plan(perms, &cfg, &s.paths, host)
+            .checks
+            .iter()
+            .filter_map(|c| check(&c.id, &c.title, &c.test, norm)),
+    );
+    // The start, as `prepare` runs it: the home protection made first
+    // (the home watch and the other answers before Landlock's places only
+    // read), then Landlock's places; the start line comes after it.
+    sam_sandbox::prepare_home_protection_alongside(ctx, &running);
+    let landlock = crate::kernel::landlock_spec(
+        perms,
+        host,
+        &format!("/run/user/{}", host.uid),
+        &super::launch_writable_paths(ctx),
+    );
+    r.list("landlock reads", landlock.read.iter().map(|p| norm.path(p)));
+    r.list(
+        "landlock writes",
+        landlock.write.iter().map(|p| norm.path(p)),
+    );
+    let app = AppEntry {
+        name: ctx.app_name.clone(),
+        ..Default::default()
+    };
+    r.line("start line", norm.text(&super::terminal_banner(&app, ctx)));
+    r.end()
+}
+
+/// The ids of the sandbox check's checks about files.
+const FILE_CHECKS: &[&str] = &[
+    "home",
+    "documents",
+    "downloads",
+    "pictures",
+    "music",
+    "videos",
+    "desktop",
+    "custom",
+    "keys",
+    "persist",
+    "socket",
+];
+
+/// A check of the sandbox check about the start's files, as the record
+/// writes it; `None` for the others. Not the place's device and inode,
+/// which differ at each run.
+fn check(id: &str, title: &str, test: &ProbeTest, norm: &Norm) -> Option<String> {
+    if !FILE_CHECKS.contains(&id) {
+        return None;
+    }
+    let (what, path): (String, &Path) = match test {
+        ProbeTest::Folder { path, expect, .. } => {
+            (format!("folder, expects {expect:?}"), path.as_path())
+        }
+        ProbeTest::NotWritable { path } => ("not writable".into(), path.as_path()),
+        ProbeTest::Unreadable { path } => ("unreadable".into(), path.as_path()),
+        ProbeTest::Present { path, expect } => (format!("present: {expect}"), path.as_path()),
+        _ => return None,
+    };
+    Some(norm.text(&format!("{id} ({title}): {} {what}", path.display())))
+}

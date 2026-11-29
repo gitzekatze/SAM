@@ -9,7 +9,7 @@
 >
 > Test results are from the newest version report (2026-11-21 05:11:03).
 
-**43 functions:** 2 proven by passing tests, 40 with new tests not yet in a report, 0 with a failing test, 1 by scripted checks, 0 with a gap, 1375 tests in all.
+**43 functions:** 2 proven by passing tests, 40 with new tests not yet in a report, 0 with a failing test, 1 by scripted checks, 0 with a gap, 1377 tests in all.
 
 | | Function | Components | Tests | Result |
 |---|---|---|---|---|
@@ -23,7 +23,7 @@
 | 8 | [You can change permissions per app, for several apps at once, or through your own presets.](#8) | sam-runner, sam-profile, sam-storage, sam-core | 45 | ✅ 🆕 20 new tests since the report |
 | 9 | [Things an app printed can never grant it access on their own; SAM always asks.](#9) | sam-runner | 6 | ✅ 🆕 3 new tests since the report |
 | 43 | [SAM never gives an app new access to /tmp or a known socket folder in it (tmux, SSH, the X server …) or a new extra folder written relative, offers a folder of the app's own instead, and keeps an older grant until you replace it.](#43) | sam-gtk, sam-jail-cli, sam-runner, sam-storage, sam-core | 16 | ✅ 🆕 16 new tests since the report |
-| 10 | [The app sees only a private home folder and the folders you grant.](#10) | sam-sandbox, sam-core | 69 | ✅ 🆕 58 new tests since the report |
+| 10 | [The app sees only a private home folder and the folders you grant.](#10) | sam-sandbox, sam-core | 71 | ✅ 🆕 60 new tests since the report |
 | 11 | [Keys, passwords and the files of your other apps stay hidden, even with full home access.](#11) | sam-sandbox, sam-core | 66 | ✅ 🆕 52 new tests since the report |
 | 12 | [Network: none, "This computer only" (selected ports), or full.](#12) | sam-runner, sam-sandbox | 15 | ✅ 🆕 7 new tests since the report |
 | 13 | [The app reaches only allowed desktop services (a filtered D-Bus) and can't start programs outside its sandbox.](#13) | sam-runner, sam-sandbox, sam-core | 104 | ✅ 🆕 73 new tests since the report |
@@ -34,7 +34,7 @@
 | 18 | [Optional: a writable app folder (changes go to a separate layer); where that's impossible, a read-only start with an explanation.](#18) | sam-runner, sam-sandbox, sam-core | 10 | ✅ 🆕 6 new tests since the report |
 | 41 | [A program in an app that builds a sandbox of its own (such as GTK's image loader) gets it from SAM, built outside the app's sandbox (Room service): never with more than the app, never with less than it asked, always with SAM's protection layers, and never outliving the app.](#41) | sam-jail-cli, sam-runner, sam-core | 150 | ✅ 🆕 150 new tests since the report |
 | 19 | [Starting from SAM's window, from the menu, or from the terminal always goes through the sandbox.](#19) | sam-jail-cli, sam-runner, sam-intake, sam-core | 50 | ✅ 🆕 28 new tests since the report |
-| 20 | [SAM checks from inside the sandbox that every setting applies (the sandbox check).](#20) | sam-jail-cli, sam-runner, sam-sandbox | 66 | ✅ 🆕 52 new tests since the report |
+| 20 | [SAM checks from inside the sandbox that every setting applies (the sandbox check).](#20) | sam-jail-cli, sam-runner, sam-sandbox | 67 | ✅ 🆕 53 new tests since the report |
 | 21 | [A second start, closing, and stopping work cleanly and leave nothing behind.](#21) | sam-runner, sam-core | 38 | ✅ 🆕 30 new tests since the report |
 | 22 | [Logs of every start are kept, with old ones removed automatically.](#22) | sam-runner, sam-storage | 6 | ✅ 🆕 3 new tests since the report |
 | 23 | [After a failed start, SAM says what went wrong and offers a fix with one click.](#23) | sam-gtk, sam-runner | 23 | ✅ 🆕 16 new tests since the report |
@@ -478,6 +478,8 @@ The components are those of the [architecture](architecture.md#level-3-component
 | [`a_terminal_apps_start_line_names_only_the_folders_it_sees`](../crates/sam-runner/src/launch.rs#L3110) | A terminal app's start line names the extra folders the sandbox shows, never one inside SAM's own folders, which the sandbox leaves out wherever SAM keeps them (SAM's data in `~/Games/sam`): read-only or writable, it was listed as seen (independent review of decision 9). | 🆕 new |
 | [`private_folders_and_logs_are_for_the_user_only`](../crates/sam-jail-cli/tests/launch_hygiene.rs#L348) | Review F4 and audit A2: an app's private home and its own layer of the app folder, and the start's log, are for the user only, also with the usual umask (022) and when an older SAM made their folders readable for everyone. | 🆕 new |
 | [`private_dirs_stops_below_its_base`](../crates/sam-core/src/util.rs#L823) | Review F4: `private_dirs` makes the folders from `dir` up to `base` private, those that exist already too, and never `base` or a folder above it: SAM's data folder and the person's own folders keep their modes. | 🆕 new |
+| [`every_start_answer_stays_as_recorded`](../crates/sam-sandbox/tests/start_answers.rs#L38) | Every answer SAM's per-start code gives for each recorded start stays exactly as recorded in `start_answers.golden`. | 🆕 new |
+| [`every_consumer_answer_stays_as_recorded`](../crates/sam-runner/src/start_answers_tests.rs#L55) | Every answer the sandbox check, Landlock, a terminal app's start line and the app page's warnings give about the files of each recorded start stays exactly as recorded in `start_answers.golden`, for the same starts as sam-sandbox's record of the sandbox itself. | 🆕 new |
 
 **Code:** [`sam-sandbox/src/lib.rs`](../crates/sam-sandbox/src/lib.rs), [`sam-core/src/host.rs`](../crates/sam-core/src/host.rs), [`sam-core/src/util.rs`](../crates/sam-core/src/util.rs)
 
@@ -1191,6 +1193,7 @@ The components are those of the [architecture](architecture.md#level-3-component
 | [`the_reference_model_catches_a_check_that_expects_another_object`](../crates/sam-runner/tests/reference_plan.rs#L1205) | The reference model catches a check that expects another object at a granted folder: the identity of `~/elsewhere` for `~/work`. | 🆕 new |
 | [`the_reference_model_catches_a_check_that_looks_at_another_place`](../crates/sam-runner/tests/reference_plan.rs#L1226) | The reference model catches a check that looks at another place than the granted folder: it probes `~/elsewhere` for `~/work`. | 🆕 new |
 | [`the_reference_model_catches_a_check_that_shows_a_start_place_writable_inside_a_write_grant`](../crates/sam-runner/tests/reference_plan.rs#L1247) | The reference model catches a check that shows a start place writable inside a write grant: `~/.config/fish/conf.d` expected writable, with and without the whole home. | 🆕 new |
+| [`every_consumer_answer_stays_as_recorded`](../crates/sam-runner/src/start_answers_tests.rs#L55) | Every answer the sandbox check, Landlock, a terminal app's start line and the app page's warnings give about the files of each recorded start stays exactly as recorded in `start_answers.golden`, for the same starts as sam-sandbox's record of the sandbox itself. | 🆕 new |
 
 **Code:** [`sam-runner/src/verify.rs`](../crates/sam-runner/src/verify.rs), [`sam-runner/src/probe.rs`](../crates/sam-runner/src/probe.rs), [`sam-runner/src/kernel.rs`](../crates/sam-runner/src/kernel.rs), [`sam-sandbox/src/lib.rs`](../crates/sam-sandbox/src/lib.rs), [`sam-jail-cli/src/bin/sam-jail-run.rs`](../crates/sam-jail-cli/src/bin/sam-jail-run.rs)
 
