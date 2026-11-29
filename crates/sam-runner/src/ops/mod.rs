@@ -47,6 +47,10 @@ pub struct AddOptions {
     pub permissions: Option<PermissionSet>,
     /// Where the steps report how far they are (`progress::ADD_STEPS`).
     pub progress: crate::progress::ProgressSink,
+    /// The person confirmed `permissions` or `preset` although they add
+    /// something rated Think twice or Dangerous to SAM's recommendation;
+    /// without it `Sam::add` refuses them with `change-needs-yes`.
+    pub yes: bool,
 }
 
 /// An AppImage found on disk, sandboxed or not (the overview).
@@ -413,6 +417,21 @@ pub struct Uninstall {
     pub files: Vec<PathBuf>,
     pub dirs: Vec<PathBuf>,
     pub problems: Vec<String>,
+}
+
+/// What `Sam::remove` of one app deletes when its private data goes too,
+/// as `Sam::removal` lists it without deleting anything: the files and
+/// folders that exist now, the private home with its size, and the menu
+/// entries SAM hid for the app, which come back.
+#[derive(Debug, Default, Serialize)]
+pub struct Removal {
+    pub id: String,
+    pub name: String,
+    pub files: Vec<PathBuf>,
+    pub dirs: Vec<PathBuf>,
+    pub private_home: PathBuf,
+    pub private_home_size: u64,
+    pub menu_entries: Vec<PathBuf>,
 }
 
 /// Refuses folders that cannot be SAM's alone: `/`, the home folder or an

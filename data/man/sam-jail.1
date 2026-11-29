@@ -1,6 +1,6 @@
 .ie \n(.g .ds Aq \(aq
 .el .ds Aq '
-.TH sam-jail 1 2026-11-28 "SAM 0.1.0" "SAM - Sandboxed AppImage Manager"
+.TH sam-jail 1 2026-11-29 "SAM 0.1.0" "SAM - Sandboxed AppImage Manager"
 .SH NAME
 sam\-jail \- SAM \- Sandboxed AppImage Manager: Flatseal\-style permission manager and sandbox launcher for AppImages
 .SH SYNOPSIS
@@ -50,7 +50,7 @@ sam\-jail\-info(1)
 Show details about an app
 .TP
 sam\-jail\-remove(1)
-Remove an app, its extraction, launcher and (unless \-\-keep\-data) its private home. Refuses while the app runs, unless \-\-stop
+Remove an app, its extraction, launcher and (unless \-\-keep\-data) its private home. Without \-\-keep\-data, lists what it would remove and removes nothing until \-\-yes. Refuses while the app runs, unless \-\-stop
 .TP
 sam\-jail\-stop(1)
 Close a running app (it gets the chance to save and quit first)

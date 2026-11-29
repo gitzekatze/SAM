@@ -1189,7 +1189,8 @@ pub fn diagnostics(app: &Rc<App>) -> adw::NavigationPage {
             {
                 return;
             }
-            match app.backend.call(&["cleanup", "--data"], None).await {
+            // Confirmed in the dialog above; the command line needs --yes.
+            match app.backend.call(&["cleanup", "--data", "--yes"], None).await {
                 Ok(r) => {
                     app.toast(&crate::i18n::trf("Deleted {size}", &[("size", &glib::format_size(util::get(&r, "total").and_then(Value::as_u64).unwrap_or(0)))]))
                 }

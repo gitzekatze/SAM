@@ -129,6 +129,11 @@ pub(crate) enum Cmd {
         /// {"progress": {"step", "steps", "title", "detail", "fraction"}}.
         #[arg(long)]
         progress: bool,
+        /// Confirm settings (from --permissions-stdin or --preset) that add
+        /// something rated Think twice or Dangerous to SAM's recommendation;
+        /// without it they are refused before anything is unpacked.
+        #[arg(long)]
+        yes: bool,
     },
     /// Settings SAM would use for an AppImage without a sandbox (nothing is
     /// unpacked). With --permissions-stdin, evaluates adjusted settings.
@@ -204,14 +209,21 @@ pub(crate) enum Cmd {
     /// Show details about an app.
     Info { app: String },
     /// Remove an app, its extraction, launcher and (unless --keep-data) its
-    /// private home. Refuses while the app runs, unless --stop.
+    /// private home. Without --keep-data, lists what it would remove and
+    /// removes nothing until --yes. Refuses while the app runs, unless
+    /// --stop.
     Remove {
         app: String,
+        /// Keep the app's private data; then --yes is not needed.
         #[arg(long)]
         keep_data: bool,
         /// Close the app first if it is running (instead of refusing).
         #[arg(long)]
         stop: bool,
+        /// Remove the private home too; without it, SAM only lists what it
+        /// would remove.
+        #[arg(long)]
+        yes: bool,
     },
     /// Close a running app (it gets the chance to save and quit first).
     Stop { app: String },
@@ -427,12 +439,16 @@ pub(crate) enum Cmd {
     /// Remove extraction leftovers not referenced by any app.
     Cleanup {
         /// Also (or with --list: only list) the private data of apps whose
-        /// sandbox was removed with --keep-data.
+        /// sandbox was removed with --keep-data. Without --yes, that data
+        /// is only listed.
         #[arg(long)]
         data: bool,
         /// Only list what would be removed.
         #[arg(long)]
         list: bool,
+        /// Delete the data that --data lists; without it, SAM only lists it.
+        #[arg(long)]
+        yes: bool,
     },
     /// First-run onboarding status: "done" marks it done, "reset" not
     /// done; another word changes nothing.

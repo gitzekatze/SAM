@@ -602,6 +602,60 @@ impl Sam {
         Ok((entry, problems))
     }
 
+    /// What [`Self::remove`] without `keep_data` would delete for the app
+    /// `query`, read without deleting or locking anything: its menu entry,
+    /// its unpacked copy (only inside SAM's own unpack folder, as `remove`
+    /// checks), its private home with its size, logs, writable app folder
+    /// layer and the version an update replaced, each when it exists now.
+    /// `remove APP` without `--yes` shows this and stops.
+    pub fn removal(&self, query: &str) -> Result<Removal> {
+        let entry = self.resolve(query)?;
+        let files: Vec<PathBuf> = [
+            self.paths.launcher_file(&entry.id),
+            self.paths
+                .desktop_dir()
+                .join(format!("sam-{}.desktop", entry.id)),
+        ]
+        .into_iter()
+        .filter(|p| p.exists())
+        .collect();
+        let mut dirs = Vec::new();
+        if let Some(x) = &entry.extraction {
+            if let (Ok(root), Ok(base)) = (
+                fs::canonicalize(&x.root),
+                fs::canonicalize(self.extracted_root()),
+            ) {
+                if root.starts_with(&base) && root != base {
+                    dirs.push(root);
+                }
+            }
+        }
+        let home = self.paths.app_home(&entry.id);
+        for d in [
+            home.clone(),
+            self.paths.app_logs_dir(&entry.id),
+            self.paths.data_dir.join("overlays").join(&entry.id),
+            self.paths.data_dir.join("update-backups").join(&entry.id),
+        ] {
+            if d.exists() {
+                dirs.push(d);
+            }
+        }
+        Ok(Removal {
+            id: entry.id.clone(),
+            name: entry.display_name().to_string(),
+            files,
+            dirs,
+            private_home_size: tree_size(&home),
+            private_home: home,
+            menu_entries: entry
+                .hidden_entries
+                .iter()
+                .map(|h| h.original.clone())
+                .collect(),
+        })
+    }
+
     /// Removes SAM from this computer: closes and removes, one after
     /// another, every app whose record it can read (menu entries SAM hid for
     /// them come back), SAM's menu entries, its own taskbar entry and icon, its

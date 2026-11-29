@@ -67,6 +67,53 @@ impl Sam {
         Ok(())
     }
 
+    /// SAM's recommendation for the AppImage `source` from its metadata
+    /// alone (nothing is unpacked), as `preview` shows it: what settings
+    /// handed in (`opts.permissions`, `opts.preset`) are compared with.
+    /// Each set that adds something rated Think twice or Dangerous to it
+    /// is refused with `change-needs-yes` unless `opts.yes`, through the
+    /// one gate, as `profile set` is (owner decision A of 2026-11-29); an
+    /// unknown preset is refused here too. Called before anything is
+    /// unpacked or written, so a refusal leaves no record and no unpacked
+    /// copy. `None` when no settings were handed in: SAM's own
+    /// recommendation needs no yes.
+    fn confirm_settings_at_add(
+        &self,
+        source: &Path,
+        opts: &AddOptions,
+    ) -> Result<Option<PermissionSet>> {
+        if opts.permissions.is_none() && opts.preset.is_none() {
+            return Ok(None);
+        }
+        let md = self
+            .peek_file(source)
+            .map(|p| p.metadata)
+            .unwrap_or_default();
+        let file_name = source
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        let seen = sam_profile::recommend(&md, &file_name, None).permissions;
+        let mut asked: Vec<PermissionSet> = Vec::new();
+        if let Some(name) = &opts.preset {
+            match find_preset(&self.paths, name)? {
+                Some(p) => asked.push(p.permissions),
+                None => bail!("unknown preset '{name}'"),
+            }
+        }
+        asked.extend(opts.permissions.clone());
+        for after in &asked {
+            crate::gate::confirm(
+                &crate::gate::Change::Settings {
+                    before: &seen,
+                    after,
+                },
+                opts.yes,
+            )?;
+        }
+        Ok(Some(seen))
+    }
+
     pub fn add(&self, path: &Path, opts: &AddOptions) -> Result<AddOutcome> {
         self.refuse_tmp_grants_at_add(path, opts)?;
         let source = fs::canonicalize(path).with_context(|| {
@@ -95,6 +142,7 @@ impl Sam {
                 )
             );
         }
+        let seen = self.confirm_settings_at_add(&source, opts)?;
         pr.step(
             ADD_STEPS,
             0,
@@ -286,22 +334,14 @@ impl Sam {
                 bail!("unknown preset '{preset}'");
             }
         }
-        if let Some(p) = &opts.permissions {
+        if let (Some(p), Some(seen)) = (&opts.permissions, &seen) {
             // `p` is the preview the user adjusted. The preview only knew the
             // metadata; the full recommendation also knows what the unpacked
             // app links (GPU, audio, X11, …). Keep every change the user made
-            // and take the full recommendation for everything else.
-            let canonical = fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
-            let md = self
-                .peek_file(&canonical)
-                .map(|p| p.metadata)
-                .unwrap_or_default();
-            let file_name = canonical
-                .file_name()
-                .map(|n| n.to_string_lossy().into_owned())
-                .unwrap_or_default();
-            let seen = sam_profile::recommend(&md, &file_name, None).permissions;
-            entry.profile.permissions = merge_adjustments(&seen, p, &entry.recommended);
+            // and take the full recommendation for everything else. `seen`
+            // is the preview's recommendation the gate above compared `p`
+            // with, so what is kept is what was confirmed.
+            entry.profile.permissions = merge_adjustments(seen, p, &entry.recommended);
             entry.profile.preset = None;
             entry.profile.user_modified = entry.profile.permissions != entry.recommended;
         }

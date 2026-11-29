@@ -534,6 +534,7 @@ fn real_main(cli: Cli) -> Result<()> {
             hide_duplicates,
             permissions_stdin,
             progress,
+            yes,
         } => {
             let permissions: Option<PermissionSet> = if permissions_stdin {
                 Some(
@@ -558,6 +559,7 @@ fn real_main(cli: Cli) -> Result<()> {
                     hide_duplicates,
                     permissions,
                     progress,
+                    yes,
                 },
             )?;
             let summary = AppSummary::from_entry(&o.entry);
@@ -683,33 +685,88 @@ fn real_main(cli: Cli) -> Result<()> {
             app: q,
             keep_data,
             stop,
+            yes,
         } => {
+            // The app's private data is deleted only after a yes, as
+            // `uninstall` does (owner decision A of 2026-11-29). Decided
+            // here, once, for the stop and the removal: every front end,
+            // the window included, removes an app through this command,
+            // and `Sam::remove` stays the step `uninstall` runs after its
+            // own yes. Without --keep-data and --yes, nothing is stopped
+            // or deleted: SAM lists what would go.
+            if !keep_data && !yes {
+                let r = app.removal(&q)?;
+                out.emit(
+                    &json!({"done": false, "id": r.id, "name": r.name, "files": r.files, "dirs": r.dirs, "private_home": r.private_home, "private_home_size": r.private_home_size, "menu_entries": r.menu_entries}),
+                    || {
+                        outln!(
+                            "{}",
+                            sam_core::i18n::trf(
+                                "This would remove {name} ({id}):",
+                                &[("name", &r.name), ("id", &r.id)]
+                            )
+                        );
+                        for f in &r.files {
+                            outln!("  {}", tildify(f));
+                        }
+                        for d in &r.dirs {
+                            outln!("  {}/", tildify(d));
+                        }
+                        if r.private_home.exists() {
+                            outln!(
+                                "{}",
+                                sam_core::i18n::trf(
+                                    "Its private home {folder} holds {size}.",
+                                    &[
+                                        ("folder", &tildify(&r.private_home)),
+                                        ("size", &human_size(r.private_home_size))
+                                    ]
+                                )
+                            );
+                        }
+                        for m in &r.menu_entries {
+                            outln!(
+                                "  {}",
+                                sam_core::i18n::trf(
+                                    "The menu entry {entry} comes back.",
+                                    &[("entry", &tildify(m))]
+                                )
+                            );
+                        }
+                        outln!("{}", tr("Nothing was removed. Run again with --yes to remove it, or with --keep-data to remove only the sandbox and keep its private data."));
+                    },
+                );
+                return Ok(());
+            }
             if stop {
                 app.stop(&q)?;
             }
             let (e, problems) = app.remove(&q, keep_data)?;
-            out.emit(&json!({"removed": e.id, "warnings": problems}), || {
-                if keep_data {
-                    outln!(
-                        "{}",
-                        sam_core::i18n::trf(
-                            "Removed {name} ({id}); its private data was kept",
-                            &[("name", &e.display_name()), ("id", &e.id)]
-                        )
-                    );
-                } else {
-                    outln!(
-                        "{}",
-                        sam_core::i18n::trf(
-                            "Removed {name} ({id})",
-                            &[("name", &e.display_name()), ("id", &e.id)]
-                        )
-                    );
-                };
-                for p in &problems {
-                    errln!("{} {p}", paint("warning:", "33"));
-                }
-            });
+            out.emit(
+                &json!({"done": true, "removed": e.id, "warnings": problems}),
+                || {
+                    if keep_data {
+                        outln!(
+                            "{}",
+                            sam_core::i18n::trf(
+                                "Removed {name} ({id}); its private data was kept",
+                                &[("name", &e.display_name()), ("id", &e.id)]
+                            )
+                        );
+                    } else {
+                        outln!(
+                            "{}",
+                            sam_core::i18n::trf(
+                                "Removed {name} ({id})",
+                                &[("name", &e.display_name()), ("id", &e.id)]
+                            )
+                        );
+                    };
+                    for p in &problems {
+                        errln!("{} {p}", paint("warning:", "33"));
+                    }
+                },
+            );
         }
         Cmd::Version => {} // answered above
         Cmd::Updates { app: q, if_due } => {
@@ -1554,23 +1611,26 @@ fn real_main(cli: Cli) -> Result<()> {
                 }
             });
         }
-        Cmd::Cleanup { data, list } => {
+        Cmd::Cleanup { data, list, yes } => {
             if data {
-                let items = if list {
-                    app.leftover_data()?
-                } else {
+                // Personal data is deleted only after a yes (owner
+                // decision A of 2026-11-29); --list never deletes.
+                let delete = yes && !list;
+                let items = if delete {
                     app.remove_leftover_data()?
+                } else {
+                    app.leftover_data()?
                 };
                 let total: u64 = items.iter().map(|d| d.size).sum();
                 out.emit(
-                    &json!({"apps": items, "total": total, "removed": !list}),
+                    &json!({"apps": items, "total": total, "removed": delete, "done": delete}),
                     || {
                         for d in &items {
                             outln!("{:<40} {:>10}", d.id, human_size(d.size));
                         }
                         outln!(
                             "{}",
-                            if list {
+                            if !delete {
                                 trn(
                                     "Left behind by {n} app: {size}",
                                     "Left behind by {n} apps: {size}",
@@ -1586,6 +1646,9 @@ fn real_main(cli: Cli) -> Result<()> {
                                 )
                             }
                         );
+                        if !list && !yes && !items.is_empty() {
+                            outln!("{}", tr("Nothing was deleted. Run again with --yes to delete this data."));
+                        }
                     },
                 );
             } else {
