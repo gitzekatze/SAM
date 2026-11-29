@@ -1856,14 +1856,17 @@ metadata. SAM treats both as untrusted.
   refusals, so SAM reads a folder of translations next to its programs
   only when you can change neither that folder, nor what SAM reads in it,
   nor any folder on their way, links followed, or when it lies inside
-  SAM's own AppImage on a read-only file system. Otherwise it
-  takes the system's translations or speaks English. A developer build
-  also reads the translations of the source checkout it was built in
+  SAM's own AppImage on a read-only file system. Otherwise it takes the
+  system's translations when they pass the same check, and else speaks
+  English; so does SAM's AppImage when it runs unpacked
+  (`--appimage-extract-and-run`). A developer build also reads the
+  translations of the source checkout it was built in
   (`translations_in_a_folder_the_user_owns_are_never_used`,
   `a_link_into_a_folder_the_user_can_change_is_refused`,
   `the_first_folder_with_translations_no_app_can_change_is_used`,
   `a_read_only_folder_counts_only_inside_sams_own_appimage`,
-  `only_a_developer_build_skips_the_check_for_its_checkout`).
+  `only_a_developer_build_skips_the_check_for_its_checkout`,
+  `a_system_folder_the_user_can_change_is_not_used_either`).
 - **Developer variables.** `SAM_CLI` and `SAM_RUN` (another `sam-jail` or
   `sam-jail-run` for the window), `SAM_LOCALE_DIR` (another folder of
   translations), `SAM_DBUS_LOG` (a log of every D-Bus call) and the test

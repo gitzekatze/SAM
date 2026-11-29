@@ -1240,7 +1240,7 @@ checks = ["tests/gui/permissions-atspi.sh"]
 [[function]]
 id = 37
 area = "H"
-promise = "SAM speaks English, German, Spanish and French: every text in the window and every message from SAM's core. You can choose SAM's language in the main menu; apps keep the system's."
+promise = "SAM speaks English, German, Spanish and French: every text in the window and every message from SAM's core. You can choose SAM's language in the main menu; apps keep the system's. A SAM installed into a home folder, or an AppImage run unpacked, speaks English unless its translations are installed for the whole system (docs/install.md)."
 code = ["sam-core/src/i18n.rs", "sam-gtk/src/i18n.rs", "scripts/i18n.py", "po/de.po", "po/es.po", "po/fr.po"]
 tests = [
   "texts_without_a_translation_come_back_with_their_values",
@@ -1259,6 +1259,7 @@ tests = [
   "only_a_developer_build_skips_the_check_for_its_checkout",
   "translations_in_a_folder_the_user_owns_are_never_used",
   "a_link_into_a_folder_the_user_can_change_is_refused",
+  "a_system_folder_the_user_can_change_is_not_used_either",
   "every_text_the_window_builds_is_translated",
 ]
 checks = ["tests/gui/flow-atspi.sh", "scripts/i18n.py"]
