@@ -2301,6 +2301,89 @@ fn the_shipped_appimage_test_fails_when_the_app_does_not_start() {
     }
 }
 
+/// The test of the shipped AppImage meets SAM's review gate as a new user
+/// does: the first start of an app added without `--accept` must be
+/// refused with the message that its settings wait for a review, and the
+/// test then confirms them with `review --seen` and the fingerprint
+/// `sam-jail --json info` showed, as the window does. A start that is not
+/// refused, a refusal for another reason, a missing fingerprint or a
+/// refused confirmation fails the test instead of being skipped. The steps
+/// are run as they stand in tests/shipped/in-container.sh, with a stand-in
+/// AppImage; `an_app_nobody_has_confirmed_does_not_start` and
+/// `a_review_confirms_only_what_was_shown` (start_check.rs) tie the
+/// stand-in's answers to the real program.
+#[test]
+fn the_shipped_appimage_test_confirms_the_review_it_meets() {
+    let script = fs::read_to_string(root().join("tests/shipped/in-container.sh")).unwrap();
+    let from = script
+        .find("step \"the app waits until a person has confirmed its settings\"\n")
+        .expect("the review gate step");
+    let to = script[from..]
+        .find("step \"the app starts in its sandbox\"")
+        .unwrap()
+        + from;
+    let block = script[from..to].split_once('\n').unwrap().1;
+    let shown = "5f".repeat(32);
+    let other = "0e".repeat(32);
+    let gate = "error: The settings of Hello have not been confirmed yet: SAM chose them partly from what the app says about itself.";
+    let info = format!("{{\"ok\":true,\"data\":{{\"app\":{{\"id\":\"appimage-hello-1\"}},\"recommended_fingerprint\":\"{other}\",\"review_fingerprint\":\"{shown}\"}}}}");
+    let no_fp = format!("{{\"ok\":true,\"data\":{{\"recommended_fingerprint\":\"{other}\"}}}}");
+    let short = "{\"ok\":true,\"data\":{\"review_fingerprint\":\"5f5f\"}}";
+    // (what the stand-in's start says, its status, what info says, the
+    // status of the confirmation, whether the steps pass)
+    let cases: [(&str, i32, &str, i32, bool); 6] = [
+        (gate, 1, &info, 0, true),
+        ("Hello running from /tmp/.mount_x", 0, &info, 0, false),
+        ("error: Bubblewrap is missing.", 1, &info, 0, false),
+        (gate, 1, &no_fp, 0, false),
+        (gate, 1, short, 0, false),
+        (gate, 1, &info, 1, false),
+    ];
+    for (says, status, info_says, review_status, passes) in cases {
+        let tmp = tempfile::tempdir().unwrap();
+        let t = tmp.path();
+        write_exec(
+            &t.join("SAM.AppImage"),
+            "#!/bin/sh\necho \"$*\" >> \"$CALLS\"\ncase \"$*\" in\n\
+             \"cli run \"*) printf '%s\\n' \"$RUN_SAYS\"; exit \"$RUN_STATUS\" ;;\n\
+             \"cli --json info \"*) printf '%s\\n' \"$INFO_SAYS\"; exit 0 ;;\n\
+             \"cli review \"*) echo 'Hello marked as reviewed'; exit \"$REVIEW_STATUS\" ;;\n\
+             esac\necho \"unexpected call: $*\" >&2\nexit 99\n",
+        );
+        let calls = t.join("calls");
+        let test = format!("set -eu\nas_tester() {{ sh -c \"$1\"; }}\nstep() {{ echo \"-- $1\"; }}\nid=appimage-hello-1\n{block}echo REACHED-THE-END\n");
+        let mut cmd = Command::new("sh");
+        cmd.args(["-c", &test])
+            .current_dir(t)
+            .env("CALLS", &calls)
+            .env("RUN_SAYS", says)
+            .env("RUN_STATUS", status.to_string())
+            .env("INFO_SAYS", info_says)
+            .env("REVIEW_STATUS", review_status.to_string());
+        let out = run(cmd, 30);
+        let said = text(&out.stdout);
+        let made = fs::read_to_string(&calls).unwrap_or_default();
+        assert_eq!(
+            out.status.success() && said.contains("REACHED-THE-END"),
+            passes,
+            "start says {says:?} ({status}), info says {info_says:?}, confirmation {review_status}:\n{said}{}\ncalls:\n{made}",
+            text(&out.stderr)
+        );
+        // Only the fingerprint SAM showed is confirmed, and nothing is
+        // confirmed without it.
+        let reviews: Vec<&str> = made
+            .lines()
+            .filter(|l| l.starts_with("cli review "))
+            .collect();
+        let want = if says == gate && info_says == info {
+            vec![format!("cli review appimage-hello-1 --seen {shown}")]
+        } else {
+            Vec::new()
+        };
+        assert_eq!(reviews, want, "{says:?}, {info_says:?}:\n{said}");
+    }
+}
+
 /// The weekly fuzz run takes only a number of rounds: the value is used
 /// in shell arithmetic, where text like `a[$(command)]` would run the
 /// command.
