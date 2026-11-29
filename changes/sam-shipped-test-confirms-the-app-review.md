@@ -8,3 +8,5 @@
   window does, before it starts the app and runs the sandbox check.
 - The test fails, and never skips the confirmation, when SAM names no
   fingerprint or does not accept the confirmation.
+- The test refuses to run anywhere but in a container, before it installs
+  anything or creates its test user, because it starts SAM as root.

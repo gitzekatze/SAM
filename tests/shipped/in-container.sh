@@ -15,6 +15,14 @@
 #   EXPECT=too-old      the system is older than SAM supports: the AppImage
 #                       must refuse with its plain message, not a loader error
 set -eu
+# Only ever inside a container: the script installs packages, creates the
+# user `tester` and starts SAM as root, which must never happen on a real
+# computer. Podman marks its containers with /run/.containerenv, Docker
+# with /.dockerenv; nothing switches this check off.
+if [ ! -e /run/.containerenv ] && [ ! -e /.dockerenv ]; then
+    echo "in-container.sh refuses to run: this is not a container (neither /run/.containerenv nor /.dockerenv exists). scripts/test-shipped.sh starts it in a fresh container." >&2
+    exit 2
+fi
 EXPECT=${EXPECT:-works}
 . /etc/os-release
 echo "== $PRETTY_NAME (expect: $EXPECT)"
@@ -85,7 +93,7 @@ cat "$refused_out"
 if grep -q "^Hello running from " "$refused_out"; then
     echo "FAIL: the test app ran before its settings were confirmed"; exit 1
 fi
-grep -q "have not been confirmed yet" "$refused_out" || { echo "FAIL: the start was refused, but not with the message that the settings wait for a review"; exit 1; }
+grep -q "have not been confirmed" "$refused_out" || { echo "FAIL: the start was refused, but not with the message that the settings wait for a review"; exit 1; }
 step "a person confirms the settings SAM showed"
 # The window confirms with `review --seen` and the fingerprint of the state
 # it showed (`review_fingerprint` in `sam-jail --json info`); SAM refuses

@@ -350,6 +350,13 @@ fn a_review_confirms_only_what_was_shown() {
         .unwrap()
         .to_string();
     assert_eq!(shown.len(), 64, "{shown}");
+    // The test of the shipped AppImage (tests/shipped/in-container.sh)
+    // reads it without a JSON parser, as this exact text.
+    let raw = String::from_utf8_lossy(&sam(root, &["--json", "info", &id]).stdout).into_owned();
+    assert!(
+        raw.contains(&format!("\"review_fingerprint\":\"{shown}\"")),
+        "{raw}"
+    );
     // Changed again after it was shown.
     change("usb");
     let late = sam(root, &["review", &id, "--seen", &shown]);

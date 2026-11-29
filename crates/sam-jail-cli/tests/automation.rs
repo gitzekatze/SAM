@@ -2290,6 +2290,8 @@ fn the_shipped_appimage_test_fails_when_the_app_does_not_start() {
         let test = format!("set -eu\nas_tester() {{ sh -c \"$1\"; }}\nid=appimage-hello-1\n{block}echo REACHED-THE-END\n");
         let mut cmd = Command::new("sh");
         cmd.args(["-c", &test]).current_dir(t);
+        // The step's temporary files go into this test's own folder.
+        cmd.env("TMPDIR", t);
         let out = run(cmd, 30);
         let said = text(&out.stdout);
         assert_eq!(
@@ -2309,9 +2311,11 @@ fn the_shipped_appimage_test_fails_when_the_app_does_not_start() {
 /// refused, a refusal for another reason, a missing fingerprint or a
 /// refused confirmation fails the test instead of being skipped. The steps
 /// are run as they stand in tests/shipped/in-container.sh, with a stand-in
-/// AppImage; `an_app_nobody_has_confirmed_does_not_start` and
-/// `a_review_confirms_only_what_was_shown` (start_check.rs) tie the
-/// stand-in's answers to the real program.
+/// AppImage. Two tests in start_check.rs tie the parts the script reads to
+/// the real program: `an_app_nobody_has_confirmed_does_not_start` the
+/// words "have not been confirmed" of the refusal, and
+/// `a_review_confirms_only_what_was_shown` the form
+/// `"review_fingerprint":"…"` in the output of `sam-jail --json info`.
 #[test]
 fn the_shipped_appimage_test_confirms_the_review_it_meets() {
     let script = fs::read_to_string(root().join("tests/shipped/in-container.sh")).unwrap();
@@ -2326,14 +2330,19 @@ fn the_shipped_appimage_test_confirms_the_review_it_meets() {
     let shown = "5f".repeat(32);
     let other = "0e".repeat(32);
     let gate = "error: The settings of Hello have not been confirmed yet: SAM chose them partly from what the app says about itself.";
+    let gate_and_hello = format!("Hello running from /tmp/.mount_x\n{gate}");
     let info = format!("{{\"ok\":true,\"data\":{{\"app\":{{\"id\":\"appimage-hello-1\"}},\"recommended_fingerprint\":\"{other}\",\"review_fingerprint\":\"{shown}\"}}}}");
     let no_fp = format!("{{\"ok\":true,\"data\":{{\"recommended_fingerprint\":\"{other}\"}}}}");
     let short = "{\"ok\":true,\"data\":{\"review_fingerprint\":\"5f5f\"}}";
     // (what the stand-in's start says, its status, what info says, the
-    // status of the confirmation, whether the steps pass)
-    let cases: [(&str, i32, &str, i32, bool); 6] = [
+    // status of the confirmation, whether the steps pass). Each of the
+    // three refusal checks (the status, the app's own line, the message)
+    // has a case that only it catches.
+    let cases: [(&str, i32, &str, i32, bool); 8] = [
         (gate, 1, &info, 0, true),
         ("Hello running from /tmp/.mount_x", 0, &info, 0, false),
+        (gate, 0, &info, 0, false),
+        (&gate_and_hello, 1, &info, 0, false),
         ("error: Bubblewrap is missing.", 1, &info, 0, false),
         (gate, 1, &no_fp, 0, false),
         (gate, 1, short, 0, false),
@@ -2359,7 +2368,8 @@ fn the_shipped_appimage_test_confirms_the_review_it_meets() {
             .env("RUN_SAYS", says)
             .env("RUN_STATUS", status.to_string())
             .env("INFO_SAYS", info_says)
-            .env("REVIEW_STATUS", review_status.to_string());
+            .env("REVIEW_STATUS", review_status.to_string())
+            .env("TMPDIR", t);
         let out = run(cmd, 30);
         let said = text(&out.stdout);
         let made = fs::read_to_string(&calls).unwrap_or_default();
@@ -2375,12 +2385,63 @@ fn the_shipped_appimage_test_confirms_the_review_it_meets() {
             .lines()
             .filter(|l| l.starts_with("cli review "))
             .collect();
-        let want = if says == gate && info_says == info {
+        let want = if says == gate && status != 0 && info_says == info {
             vec![format!("cli review appimage-hello-1 --seen {shown}")]
         } else {
             Vec::new()
         };
         assert_eq!(reviews, want, "{says:?}, {info_says:?}:\n{said}");
+    }
+}
+
+/// The test of the shipped AppImage installs packages, creates a user and
+/// starts SAM as root, so it refuses to run anywhere but in a container
+/// (Podman's `/run/.containerenv` or Docker's `/.dockerenv`), before it
+/// does anything else. The script's opening lines up to its first step are
+/// run as they stand, with the two marks moved into a temporary folder.
+#[test]
+fn the_shipped_appimage_test_runs_only_in_a_container() {
+    let script = fs::read_to_string(root().join("tests/shipped/in-container.sh")).unwrap();
+    let head = &script[..script
+        .find("EXPECT=${EXPECT:-works}\n")
+        .expect("the first line after the check")];
+    assert!(
+        head.contains("/run/.containerenv") && head.contains("/.dockerenv"),
+        "the container check comes before the script does anything:\n{head}"
+    );
+    for mark in [None, Some("containerenv"), Some("dockerenv")] {
+        let tmp = tempfile::tempdir().unwrap();
+        let t = tmp.path();
+        if let Some(m) = mark {
+            fs::write(t.join(m), "").unwrap();
+        }
+        let test = format!(
+            "{}echo PAST-THE-CHECK\n",
+            head.replace(
+                "/run/.containerenv",
+                &t.join("containerenv").to_string_lossy()
+            )
+            .replace("/.dockerenv", &t.join("dockerenv").to_string_lossy())
+        );
+        let mut cmd = Command::new("sh");
+        cmd.args(["-c", &test]).current_dir(t);
+        let out = run(cmd, 30);
+        let (said, err) = (text(&out.stdout), text(&out.stderr));
+        if mark.is_some() {
+            assert!(
+                out.status.success() && said.contains("PAST-THE-CHECK"),
+                "{mark:?}: runs in a container:\n{said}{err}"
+            );
+        } else {
+            assert!(
+                !out.status.success() && !said.contains("PAST-THE-CHECK"),
+                "refused outside a container:\n{said}{err}"
+            );
+            assert!(
+                err.contains("this is not a container"),
+                "and says why: {err}"
+            );
+        }
     }
 }
 
