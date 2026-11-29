@@ -17,7 +17,7 @@ Bubblewrap and others) are not part of SAM's files and are not listed.
 | anstyle | 1.0.14 | MIT OR Apache-2.0 |
 | anstyle-parse | 1.0.0 | MIT OR Apache-2.0 |
 | anstyle-query | 1.1.5 | MIT OR Apache-2.0 |
-| anyhow | 1.0.104 | MIT OR Apache-2.0 |
+| anyhow | 1.0.105 | MIT OR Apache-2.0 |
 | backhand | 0.25.5 | MIT OR Apache-2.0 |
 | bitflags | 2.13.2 | MIT OR Apache-2.0 |
 | bitvec | 1.1.1 | MIT |
@@ -25,8 +25,8 @@ Bubblewrap and others) are not part of SAM's files and are not listed.
 | cairo-rs | 0.22.9 | MIT |
 | cairo-sys-rs | 0.22.9 | MIT |
 | cfg-if | 1.0.5 | MIT OR Apache-2.0 |
-| clap | 4.6.9 | MIT OR Apache-2.0 |
-| clap_builder | 4.6.7 | MIT OR Apache-2.0 |
+| clap | 4.6.10 | MIT OR Apache-2.0 |
+| clap_builder | 4.6.10 | MIT OR Apache-2.0 |
 | clap_derive | 4.6.9 | MIT OR Apache-2.0 |
 | clap_lex | 1.1.1 | MIT OR Apache-2.0 |
 | clap_mangen | 0.3.4 | MIT OR Apache-2.0 |
@@ -83,7 +83,7 @@ Bubblewrap and others) are not part of SAM's files and are not listed.
 | indexmap | 2.14.2 | Apache-2.0 OR MIT |
 | is_terminal_polyfill | 1.70.2 | MIT OR Apache-2.0 |
 | itoa | 1.0.18 | MIT OR Apache-2.0 |
-| landlock | 0.4.7 | MIT OR Apache-2.0 |
+| landlock | 0.4.8 | MIT OR Apache-2.0 |
 | libadwaita | 0.9.2 | MIT |
 | libadwaita-sys | 0.9.2 | MIT |
 | libc | 0.2.191 | MIT OR Apache-2.0 |
@@ -119,7 +119,7 @@ Bubblewrap and others) are not part of SAM's files and are not listed.
 | serde_json | 1.0.154 | MIT OR Apache-2.0 |
 | serde_spanned | 1.1.3 | MIT OR Apache-2.0 |
 | sha1 | 0.11.0 | MIT OR Apache-2.0 |
-| sha2 | 0.11.1 | MIT OR Apache-2.0 |
+| sha2 | 0.11.2 | MIT OR Apache-2.0 |
 | slab | 0.4.12 | MIT |
 | smallvec | 1.16.5 | MIT OR Apache-2.0 |
 | solana-nohash-hasher | 0.2.1 | Apache-2.0 OR MIT |
@@ -130,10 +130,10 @@ Bubblewrap and others) are not part of SAM's files and are not listed.
 | tempfile | 3.27.0 | MIT OR Apache-2.0 |
 | thiserror | 2.0.21 | MIT OR Apache-2.0 |
 | thiserror-impl | 2.0.21 | MIT OR Apache-2.0 |
-| toml | 1.2.1+spec-1.1.0 | MIT OR Apache-2.0 |
+| toml | 1.2.3+spec-1.1.0 | MIT OR Apache-2.0 |
 | toml_datetime | 1.1.3+spec-1.1.0 | MIT OR Apache-2.0 |
 | toml_edit | 0.25.19+spec-1.1.0 | MIT OR Apache-2.0 |
-| toml_parser | 1.1.5+spec-1.1.0 | MIT OR Apache-2.0 |
+| toml_parser | 1.1.7+spec-1.1.0 | MIT OR Apache-2.0 |
 | toml_writer | 1.2.0+spec-1.1.0 | MIT OR Apache-2.0 |
 | typenum | 1.20.1 | MIT OR Apache-2.0 |
 | unicase | 2.10.0 | MIT OR Apache-2.0 |
@@ -205,7 +205,7 @@ The text is printed once below, as shared text 1.
 
 The text is printed once below, as shared text 2.
 
-## anyhow 1.0.104
+## anyhow 1.0.105
 
 License: MIT OR Apache-2.0
 Source: https://github.com/dtolnay/anyhow
@@ -347,7 +347,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-## clap 4.6.9
+## clap 4.6.10
 
 License: MIT OR Apache-2.0
 Source: https://github.com/clap-rs/clap
@@ -360,7 +360,7 @@ The text is printed once below, as shared text 11.
 
 The text is printed once below, as shared text 2.
 
-## clap_builder 4.6.7
+## clap_builder 4.6.10
 
 License: MIT OR Apache-2.0
 Source: https://github.com/clap-rs/clap
@@ -2039,7 +2039,7 @@ The text is printed once below, as shared text 3.
 
 The text is printed once below, as shared text 4.
 
-## landlock 0.4.7
+## landlock 0.4.8
 
 License: MIT OR Apache-2.0
 Source: https://github.com/landlock-lsm/rust-landlock
@@ -3321,7 +3321,7 @@ The text is printed once below, as shared text 8.
 
 The text is printed once below, as shared text 20.
 
-## sha2 0.11.1
+## sha2 0.11.2
 
 License: MIT OR Apache-2.0
 Source: https://github.com/RustCrypto/hashes
@@ -3595,7 +3595,7 @@ The text is printed once below, as shared text 3.
 
 The text is printed once below, as shared text 4.
 
-## toml 1.2.1+spec-1.1.0
+## toml 1.2.3+spec-1.1.0
 
 License: MIT OR Apache-2.0
 Source: https://github.com/toml-rs/toml
@@ -3634,7 +3634,7 @@ The text is printed once below, as shared text 11.
 
 The text is printed once below, as shared text 2.
 
-## toml_parser 1.1.5+spec-1.1.0
+## toml_parser 1.1.7+spec-1.1.0
 
 License: MIT OR Apache-2.0
 Source: https://github.com/toml-rs/toml
