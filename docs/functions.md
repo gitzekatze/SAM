@@ -9,7 +9,7 @@
 >
 > Test results are from the newest version report (2026-11-21 05:11:03).
 
-**43 functions:** 2 proven by passing tests, 40 with new tests not yet in a report, 0 with a failing test, 1 by scripted checks, 0 with a gap, 1377 tests in all.
+**43 functions:** 2 proven by passing tests, 40 with new tests not yet in a report, 0 with a failing test, 1 by scripted checks, 0 with a gap, 1379 tests in all.
 
 | | Function | Components | Tests | Result |
 |---|---|---|---|---|
