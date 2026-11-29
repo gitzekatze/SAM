@@ -1866,7 +1866,10 @@ metadata. SAM treats both as untrusted.
   `the_first_folder_with_translations_no_app_can_change_is_used`,
   `a_read_only_folder_counts_only_inside_sams_own_appimage`,
   `only_a_developer_build_skips_the_check_for_its_checkout`,
-  `a_system_folder_the_user_can_change_is_not_used_either`).
+  `a_system_folder_the_user_can_change_is_not_used_either`). Every release
+  build runs SAM's AppImage mounted through FUSE and checks that it speaks
+  German when asked, and English when the same AppImage runs unpacked
+  (`tests/shipped/on-host.sh`).
 - **Developer variables.** `SAM_CLI` and `SAM_RUN` (another `sam-jail` or
   `sam-jail-run` for the window), `SAM_LOCALE_DIR` (another folder of
   translations), `SAM_DBUS_LOG` (a log of every D-Bus call) and the test

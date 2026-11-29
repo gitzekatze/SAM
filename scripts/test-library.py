@@ -40,6 +40,7 @@ GUI_CHECKS = [
     ("tests/gui/taskbar-kwin.sh", "In a hidden KWin session, a sandboxed app's window is named after SAM's menu entry, so the taskbar shows the app's own icon and name."),
     ("crates/sam-runner/tests/fuzz.rs with SAM_FUZZ_ITERS=100000", "A long fuzzing session: hundreds of thousands of changed inputs for every parser of untrusted data, without a crash."),
     ("tests/real-apps/run.sh", "Real AppImages from the test sets start in their sandbox; results are compared with the last baseline."),
+    ("tests/shipped/on-host.sh", "The finished AppImage, mounted through FUSE on a CI runner (the check refuses to run anywhere else), speaks German when asked; the same AppImage run unpacked, with the same wish, speaks English, because SAM uses the translations inside its AppImage only from the read-only mount."),
 ]
 
 
