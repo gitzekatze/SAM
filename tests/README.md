@@ -14,5 +14,7 @@ lists every test with the promise it keeps.
 | `canary/` | the early warning: SAM's contracts and sandbox tests in a container of an upcoming distribution (used nightly by `.github/workflows/canary.yml`) | `docker run --privileged -v $PWD:/src:ro -v OUT:/out IMAGE sh /src/tests/canary/in-container.sh` |
 | `appimages/` | a place for your own real AppImages (not committed) | |
 
-Window and real-app tests start their own hidden sessions and never touch
-your desktop.
+Window and real-app tests start their own hidden sessions. The real-app run
+and the upgrade test run only in a container of its own or in an account
+without a desktop session, and refuse to run anywhere else
+([docs/testing.md](../docs/testing.md), "Where the test scripts run").

@@ -17,13 +17,13 @@
 # apps are removed when the run ends (they take gigabytes per app); the
 # results and the launch logs stay. KEEP_DATA=1 keeps them.
 #
-# It runs only in a container, on a GitHub-hosted runner or in an account
-# without a desktop session (a separate test account; a virtual machine
-# reached over SSH), and in a desktop session it stops before anything
-# else (tests/not-on-a-desktop.sh).
+# It runs only in a container of its own or in an account without a
+# desktop session (a separate test account; a virtual machine reached over
+# SSH), and anywhere else it stops before anything else
+# (tests/not-on-a-desktop.sh).
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
-. "$here/../not-on-a-desktop.sh"
+. "$here/../not-on-a-desktop.sh" || exit 2
 : "${WORK:?set WORK to a scratch folder}"
 mkdir -p "$WORK"
 R=$(cd "$WORK" && pwd)

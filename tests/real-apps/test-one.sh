@@ -15,10 +15,11 @@
 # German, a start with display scaling 2; "missing" adds a diagnostic run
 # under strace (if installed) that lists files the app looked for in vain. Always: the start time (until the
 # first window) and the memory of the app after 20 s.
-# Like run.sh, it stops before anything else in a desktop session
-# (tests/not-on-a-desktop.sh).
+# Like run.sh, it runs only in a container of its own or in an account
+# without a desktop session, and anywhere else it stops before anything
+# else (tests/not-on-a-desktop.sh).
 set -u
-. "$(dirname "$0")/../not-on-a-desktop.sh"
+. "$(dirname "$0")/../not-on-a-desktop.sh" || exit 2
 CHECKS=${CHECKS:-}
 # What KWin shows: one line per window (title), via a KWin script.
 windows() {

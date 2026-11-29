@@ -26,16 +26,15 @@ the steps; the list says what it does and what stays a person's job.
    ```
 
 3. **Real apps:** the 120-AppImage test set runs without a new failure
-   (`tests/real-apps/run.sh`, in a container or an account without a
-   desktop session, see [testing](testing.md)).
+   (`tests/real-apps/run.sh`, in a container of its own or an account
+   without a desktop session, see [testing](testing.md)).
 4. **Upgrades work:** `tests/upgrade/run.sh vLAST target/upgrade-test` builds
    this checkout's SAM and the last released version, creates apps, settings
    and a preset with the last one, and checks that this checkout's build
    keeps them and still starts the apps. SAM asks once for a review of
    each app whose record has no checksum (0.1.0 saves none); the test
-   confirms it as a person does. It runs only in a container, on a
-   GitHub-hosted runner or in an account without a desktop session
-   ([testing](testing.md)).
+   confirms it as a person does. It runs only in a container of its own
+   or in an account without a desktop session ([testing](testing.md)).
    `scripts/new-version.sh` hands it to the program
    `SAM_RELEASE_UPGRADE_COMMAND` names (see below).
 5. **Translations are complete:** `python3 scripts/i18n.py check`.
