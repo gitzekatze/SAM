@@ -10,7 +10,7 @@ lists every test with the promise it keeps.
 | `gui/` | the window: every page opens cleanly (`smoke.sh`), and click-through tests through the accessibility interface (`*-atspi.sh`) | `tests/gui/smoke.sh OUTDIR`, `tests/gui/flow-atspi.sh OUTDIR`; CI runs them |
 | `real-apps/` | real AppImages through SAM's whole flow, in an invisible KWin session with a private D-Bus and a fake home | `WORK=… tests/real-apps/run.sh App.AppImage …` |
 | `upgrade/` | data made by an older SAM still works with this one | `tests/upgrade/run.sh vX.Y.Z WORKDIR` |
-| `shipped/` | the finished AppImage on fresh distributions (used by `scripts/test-shipped.sh`) | `make test-shipped APPIMAGE=…` |
+| `shipped/` | the finished AppImage on fresh distributions, and mounted through FUSE on the runner (used by `scripts/test-shipped.sh`) | the release workflow runs `sh scripts/test-shipped.sh APPIMAGE IMAGE=EXPECT …`; it runs only on GitHub-hosted runners |
 | `canary/` | the early warning: SAM's contracts and sandbox tests in a container of an upcoming distribution (used nightly by `.github/workflows/canary.yml`) | `docker run --privileged -v $PWD:/src:ro -v OUT:/out IMAGE sh /src/tests/canary/in-container.sh` |
 | `appimages/` | a place for your own real AppImages (not committed) | |
 

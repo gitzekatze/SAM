@@ -974,6 +974,17 @@ tests = ["steps_that_add_are_undone_and_tried_steps_are_no_hints", "only_an_ordi
   "undoing_one_repair_step_keeps_a_step_applied_meanwhile",
   "undoing_repairs_or_a_reset_turns_back_an_argument_a_step_added_meanwhile",
   "undoing_the_compatibility_step_after_it_was_turned_off_keeps_the_settings",
+  "undo_repairs_takes_back_a_step_applied_again_for_another_folder_or_service",
+  "switching_off_a_step_applied_twice_takes_back_both_folders_or_services",
+  "a_failed_start_undoes_both_applies_of_a_step_on_trial",
+  "a_step_applied_again_that_fails_its_trial_keeps_the_first_apply_listed",
+  "a_step_listed_by_sam_0_1_0_and_applied_again_is_still_undone_from_the_copy",
+  "applying_the_same_folder_twice_adds_no_second_record",
+  "the_switch_of_a_step_applied_twice_names_both_folders",
+  "a_step_applied_twice_has_one_switch",
+  "turning_compatibility_mode_off_after_an_undo_brings_no_folder_back",
+  "info_names_every_folder_a_step_applied_twice_added",
+  "turning_compatibility_mode_off_after_an_undo_brings_no_setting_back",
 ]
 
 [[function]]
@@ -1268,7 +1279,7 @@ tests = [
   "a_system_folder_the_user_can_change_is_not_used_either",
   "every_text_the_window_builds_is_translated",
 ]
-checks = ["tests/gui/flow-atspi.sh", "scripts/i18n.py"]
+checks = ["tests/gui/flow-atspi.sh", "scripts/i18n.py", "tests/shipped/on-host.sh"]
 
 [[function]]
 id = 40
@@ -1350,6 +1361,8 @@ tests = [
   "a_tag_that_does_not_name_the_version_builds_nothing",
   "the_release_command_stops_waiting_at_its_deadline",
   "the_shipped_appimage_test_fails_when_the_app_does_not_start",
+  "the_shipped_appimage_test_confirms_the_review_it_meets",
+  "the_shipped_appimage_test_runs_only_in_a_container",
   "the_fuzz_rounds_are_only_a_number",
   "only_the_signing_tool_signs_a_release",
   "a_signing_tool_that_follows_developer_variables_signs_nothing",

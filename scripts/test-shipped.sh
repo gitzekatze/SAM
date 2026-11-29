@@ -15,7 +15,24 @@
 # start, by a release build of sam-jail with the dev-tools feature (needs
 # cargo):
 # the shipped AppImage has no test tools, and the containers no Rust.
+#
+# Before the containers start, the AppImage also runs on the runner
+# itself, mounted through FUSE as its users run it, with a throwaway home
+# (tests/shipped/on-host.sh): the containers have no FUSE and run it
+# unpacked, so only this run shows that the mounted AppImage reads its own
+# translations. It needs FUSE (fusermount3 or fusermount) and a locale
+# other than C; it fails without them.
+#
+# It runs only on a GitHub-hosted runner (GITHUB_ACTIONS=true and
+# RUNNER_ENVIRONMENT=github-hosted), in the release workflow, and refuses
+# to run anywhere else: it runs SAM's programs (the test app's maker, the
+# AppImage itself) on the computer it runs on, and SAM's own tests never
+# run on a developer's computer.
 set -eu
+if [ "${GITHUB_ACTIONS:-}" != true ] || [ "${RUNNER_ENVIRONMENT:-}" != github-hosted ]; then
+    echo "scripts/test-shipped.sh runs SAM's programs on this computer; it runs only on GitHub-hosted runners, in the release workflow (GITHUB_ACTIONS=true, RUNNER_ENVIRONMENT=github-hosted)" >&2
+    exit 2
+fi
 here=$(cd "$(dirname "$0")/.." && pwd)
 appimage=$(cd "$(dirname "$1")" && pwd)/$(basename "$1")
 shift
@@ -41,6 +58,9 @@ if [ $# -eq 0 ]; then
 fi
 
 failed=""
+# A failure here is reported with the containers' results, so one run
+# shows both.
+sh "$here/tests/shipped/on-host.sh" "$appimage" || failed=" this-runner-mounted"
 for pair in "$@"; do
     image=${pair%=*}
     expect=${pair##*=}
@@ -58,4 +78,4 @@ if [ -n "$failed" ]; then
     echo "FAILED on:$failed" >&2
     exit 1
 fi
-echo "The AppImage passed on every system."
+echo "The AppImage passed on every system, and mounted through FUSE on this runner."

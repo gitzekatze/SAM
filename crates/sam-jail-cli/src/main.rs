@@ -662,13 +662,7 @@ fn real_main(cli: Cli) -> Result<()> {
             // What each repair step changes and costs, for the step switches;
             // what compatibility mode turns on (or turned on).
             let p = &e.profile.permissions;
-            let mut effects = serde_json::Map::new();
-            for s in steps
-                .iter()
-                .chain(e.applied_repairs.iter().filter_map(|r| r.step.as_ref()))
-            {
-                effects.insert(s.id.clone(), json!(sam_runner::repair::effect(s, p)));
-            }
+            let effects = repair_effects(&e, &steps);
             let compat_changes = match (&e.profile.compatibility_mode, &e.profile.before_compat) {
                 (true, Some(before)) => sam_runner::repair::compat_changes(before),
                 _ => sam_runner::repair::compat_changes(p),
@@ -1960,9 +1954,62 @@ mod main_tests {
     }
 }
 
+/// What each repair step changes and costs, by step id, for the step
+/// switches of `info`: the steps offered, then the applied ones. An
+/// applied step has one switch, also when it was applied again for another
+/// folder or service, and its text names each one it added.
+fn repair_effects(
+    e: &sam_core::AppEntry,
+    steps: &[sam_core::Suggestion],
+) -> serde_json::Map<String, serde_json::Value> {
+    let p = &e.profile.permissions;
+    let mut effects = serde_json::Map::new();
+    for s in steps {
+        effects.insert(s.id.clone(), json!(sam_runner::repair::effect(s, p)));
+    }
+    for s in e.applied_repairs.iter().filter_map(|r| r.step.as_ref()) {
+        effects.insert(
+            s.id.clone(),
+            json!(sam_runner::repair::applied_effect(e, &s.id)),
+        );
+    }
+    effects
+}
+
 #[cfg(test)]
 mod repair_tests {
     use super::{compat_allowed, may_apply};
+
+    /// `sam-jail info` says, for the switch of a step applied for two
+    /// folders, that it added both: switching it off takes back both.
+    #[test]
+    fn info_names_every_folder_a_step_applied_twice_added() {
+        let grant = |dir: &str| sam_core::model::AppliedRepair {
+            step: Some(Suggestion {
+                id: "grant-folder".into(),
+                title: "Access to a folder was denied".into(),
+                explanation: String::new(),
+                action: FixAction::Add {
+                    key: "filesystem.custom_write".into(),
+                    value: dir.into(),
+                },
+                risk: sam_core::risk::RiskLevel::High,
+                from_app_output: true,
+            }),
+            added: Some(dir.into()),
+            ..Default::default()
+        };
+        let e = sam_core::AppEntry {
+            applied_repairs: vec![grant("~/Projects/A"), grant("~/Projects/B")],
+            ..Default::default()
+        };
+        let effects = super::repair_effects(&e, &[]);
+        let text = effects["grant-folder"].as_str().unwrap_or_default();
+        assert!(
+            text.contains("~/Projects/A") && text.contains("~/Projects/B"),
+            "{text}"
+        );
+    }
 
     /// Compatibility mode goes on only with --yes, and the refusal says why
     /// (audit D-H5); turning it off needs nothing.

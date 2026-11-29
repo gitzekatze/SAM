@@ -105,8 +105,9 @@ jobs:
           path: dist/*
 
   # Test what we ship: the finished AppImage in fresh containers of the
-  # supported distributions, plus a plain refusal on older ones. No draft
-  # release is made unless every system passes.
+  # supported distributions, plus a plain refusal on older ones, and
+  # mounted through FUSE on the runner itself. No draft release is made
+  # unless every system passes.
   test-shipped:
     needs: appimage
     strategy:
@@ -142,6 +143,10 @@ jobs:
           name: dist-${{ matrix.arch }}
           path: dist
 
+      # The artifact's zip file keeps no executable bit: every file comes back as 644.
+      - name: Make the AppImages executable again
+        run: chmod +x dist/*.AppImage
+
       # The runner's kernel restricts user namespaces for ordinary users
       # through AppArmor, which the sandboxes inside the containers need.
       - name: Allow user namespaces on the runner
@@ -156,6 +161,19 @@ jobs:
         run: |
           rustup toolchain install "$RUST_VERSION" --profile minimal
           rustup default "$RUST_VERSION"
+
+      # Before the containers, the script runs the AppImage on the runner
+      # itself, mounted through FUSE as its users run it: the containers
+      # have no FUSE and run it unpacked, so only this run shows that the
+      # mounted AppImage reads its own, read-only translations
+      # (tests/shipped/on-host.sh). It needs FUSE's setuid fusermount3 and
+      # a locale other than C, in which gettext follows LANGUAGE. The script
+      # runs only on GitHub-hosted runners.
+      - name: FUSE and a locale for the mounted run
+        run: |
+          # Mirror choice and time limits: see the script.
+          scripts/ci-packages.sh fuse3 locales
+          sudo locale-gen en_US.UTF-8
 
       - name: Test the AppImage on every system
         run: sh scripts/test-shipped.sh dist/SAM-*-${{ matrix.arch }}.AppImage ${{ matrix.systems }}
