@@ -37,8 +37,8 @@ The release key itself is described in [Keeping SAM healthy](care.md#the-release
 
 | Command | What it does | When |
 |---|---|---|
-| `tests/upgrade/run.sh vX.Y.Z WORKDIR` | builds this SAM and an older one, makes data with the older one, checks that this SAM keeps it | before a release (`new-version.sh` hands it to the program `SAM_RELEASE_UPGRADE_COMMAND` names) |
-| `tests/real-apps/run.sh` with `WORK=…` | runs real AppImages through SAM's whole flow in a hidden session | before a release; see [testing](../testing.md) |
+| `tests/upgrade/run.sh vX.Y.Z WORKDIR` | builds this SAM and an older one, makes data with the older one, checks that this SAM keeps it; runs only in a container, on a GitHub-hosted runner or in an account without a desktop session ([testing](../testing.md)) | before a release (`new-version.sh` hands it to the program `SAM_RELEASE_UPGRADE_COMMAND` names) |
+| `tests/real-apps/run.sh` with `WORK=…` | runs real AppImages through SAM's whole flow in a hidden session; runs only in a container, on a GitHub-hosted runner or in an account without a desktop session | before a release; see [testing](../testing.md) |
 | `python3 -I tests/real-apps/table.py WORKDIR KINDS` | summarises a real-app run in a table | after a real-app run |
 | `tests/gui/*-atspi.sh OUTDIR` | clicks through the window in a hidden session | after changing the window (CI runs them too) |
 | `tests/gui/smoke.sh OUTDIR` | opens every page and fails on warnings | after changing the window |

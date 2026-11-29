@@ -50,9 +50,9 @@ real sandbox (`crates/sam-runner/tests/breakout.rs`, `evil.rs`,
 [docs/architecture.md](docs/architecture.md).
 
 **Window tests** (`tests/gui/smoke.sh`) run in an invisible session of
-their own (`tests/real-apps/run.sh` with `SESSION_SCRIPT`), never in your
-desktop session: a private D-Bus started with your real runtime folder can
-stop the desktop portals that Flatpak apps rely on.
+their own (`tests/gui/session.sh`), never in your desktop session: a
+private D-Bus started with your real runtime folder can stop the desktop
+portals that Flatpak apps rely on.
 
 ## Tests for every change
 
