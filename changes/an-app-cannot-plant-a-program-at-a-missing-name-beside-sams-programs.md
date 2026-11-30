@@ -12,8 +12,9 @@
   the sandbox.
 - Before a start that shows that folder writable, SAM now makes each
   missing name an empty file that cannot run, and keeps it read-only for
-  the app like its programs. SAM takes such a file for missing, so a
-  menu start's notice never offers a button that runs nothing.
+  the app like its programs. SAM's lookup of its D-Bus filter and a menu
+  start's notice take such a file for missing, so the notice never offers
+  a button that runs nothing.
 - SAM makes nothing where it cannot write itself (a system-wide install
   or its AppImage), nothing through a link, and leaves a link or a folder
   at such a name as it is. A link there is still not guarded: an app that

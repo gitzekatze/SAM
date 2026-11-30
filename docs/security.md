@@ -1024,8 +1024,10 @@ line, and SAM's D-Bus filter `sam-xdg-dbus-proxy`. Before a start that
 shows that folder writable, SAM makes each missing name an empty file that
 cannot run and keeps it read-only for the app like its programs, so the
 app cannot put a program of its own there
-(`a_missing_program_name_beside_sams_programs_cannot_be_planted`). SAM
-takes such a file for missing. It makes nothing where it cannot write
+(`a_missing_program_name_beside_sams_programs_cannot_be_planted`). SAM's
+lookup of its D-Bus filter and a menu start's notice take such a file for
+missing: SAM then has no D-Bus filter, as before, and the notice offers no
+button that runs nothing. It makes nothing where it cannot write
 itself (a system-wide install), and nothing where another app that is
 running expects the place to stay empty; such a place stays watched as a
 start place does. Installing the real program later with `make install`
@@ -1035,8 +1037,9 @@ link or a folder at one of these names stays as it is, and SAM makes
 nothing through such a link. Not covered: the link itself cannot be
 locked, so an app that may write the folder can replace a link there (one
 you made to a program kept elsewhere, say), or create the file that a link
-leading nowhere points to, where it may write. SAM keeps only the programs of the copy that
-runs read-only this way: another copy of SAM that your menu entries run (an
+leading nowhere points to, where it may write. SAM keeps only the programs
+of the copy that runs read-only this way: another copy of SAM that your
+menu entries run (an
 older AppImage in `~/Downloads`) gets no such lock in starts that this copy
 makes. A fix is planned. After SAM updates itself, SAM does not promise
 that its new AppImage is locked until SAM has restarted. A second name of SAM's
