@@ -943,18 +943,7 @@ pub fn prepare(
         )
     })?;
     let mut command = sam_sandbox::Bubblewrap.build(&ctx)?;
-    // A place to check that SAM did not expect when it chose whether its
-    // helper comes (a file named on the command line made in between):
-    // nothing would check it, so this start does not go on.
-    if !command.checked_places.is_empty() && !wanted.helper && !opts.preview {
-        bail!(
-            "{}",
-            sam_core::i18n::trf(
-                "SAM did not start {app}: a place it binds changed while SAM prepared the start. Try again.",
-                &[("app", &sam_core::util::display_safe(app.display_name(), 80))]
-            )
-        );
-    }
+    refuse_unexpected_unchecked_places(&command, &ctx, places_expected, opts)?;
     if let (Some(mut spec), Some(helper)) = (helper_spec, &ctx.helper) {
         spec.env = command.exec_env.clone();
         // Checked first inside the sandbox, before every layer and the app.
@@ -1202,6 +1191,32 @@ pub(crate) fn die_with_launcher(cmd: &mut Command) {
             Ok(())
         });
     }
+}
+
+/// Stops a start whose command binds places that SAM's helper will not
+/// check (no helper in this sandbox) and that SAM did not expect when it
+/// asked about missing protections (`expected`): a file named on the
+/// command line made in between, say. "Start anyway" for another missing
+/// layer (Landlock) never covers such a place, which the person was not
+/// told about. A start whose places were expected and whose helper is
+/// missing has been refused before, or the person chose to start it anyway
+/// without the check; a preview starts nothing.
+fn refuse_unexpected_unchecked_places(
+    command: &SandboxCommand,
+    ctx: &LaunchContext,
+    expected: bool,
+    opts: &LaunchOptions,
+) -> Result<()> {
+    if command.checked_places.is_empty() || ctx.helper.is_some() || expected || opts.preview {
+        return Ok(());
+    }
+    bail!(
+        "{}",
+        sam_core::i18n::trf(
+            "SAM did not start {app}: a place it binds changed while SAM prepared the start. Try again.",
+            &[("app", &sam_core::util::display_safe(&ctx.app_name, 80))]
+        )
+    )
 }
 
 /// SAM's own soft limit of open files, raised for the handles of the
@@ -3549,6 +3564,55 @@ mod tests {
 #[cfg(test)]
 mod helper_missing_tests {
     use super::*;
+
+    /// A place in the command that SAM did not expect when it asked about
+    /// missing protections is never bound without SAM's helper: also not
+    /// when the person chose "Start anyway" for another missing layer
+    /// (Landlock wanted, the helper missing), which said nothing about the
+    /// place check. With the helper in the sandbox, with the places
+    /// expected (refused before, or started anyway without the check), and
+    /// in a preview, the start goes on.
+    #[test]
+    fn a_place_nobody_expected_is_never_bound_without_the_check() {
+        let mut ctx = sam_core::sandbox::sample_context();
+        let place = sam_core::sandbox::CheckedPlace {
+            at: "/home/tester/work".into(),
+            expect: sam_core::place_check::Expect::MountOf { dev: 1, ino: 2 },
+            filesystem: 0,
+            folder: true,
+        };
+        let with = SandboxCommand {
+            checked_places: vec![place],
+            ..Default::default()
+        };
+        let without = SandboxCommand::default();
+        let anyway = LaunchOptions {
+            start_anyway: true,
+            ..Default::default()
+        };
+        let preview = LaunchOptions {
+            preview: true,
+            ..Default::default()
+        };
+        // No helper in the sandbox (missing, started anyway for Landlock).
+        ctx.helper = None;
+        let e = refuse_unexpected_unchecked_places(&with, &ctx, false, &anyway)
+            .expect_err("an unexpected place without the helper stops the start");
+        assert!(format!("{e:#}").contains("Try again"), "{e:#}");
+        assert!(
+            refuse_unexpected_unchecked_places(&with, &ctx, false, &LaunchOptions::default())
+                .is_err()
+        );
+        assert!(refuse_unexpected_unchecked_places(&with, &ctx, true, &anyway).is_ok());
+        assert!(refuse_unexpected_unchecked_places(&with, &ctx, false, &preview).is_ok());
+        assert!(refuse_unexpected_unchecked_places(&without, &ctx, false, &anyway).is_ok());
+        // The helper in the sandbox checks it.
+        ctx.helper = Some(sam_core::sandbox::SandboxHelper {
+            binary: "/usr/bin/sam-jail-run".into(),
+            spec: "/run/sandbox.json".into(),
+        });
+        assert!(refuse_unexpected_unchecked_places(&with, &ctx, false, &anyway).is_ok());
+    }
 
     /// SAM's helper goes into the sandbox for each of its jobs on its own
     /// (Landlock, the syscall filter, a probe, Room service), so an app
