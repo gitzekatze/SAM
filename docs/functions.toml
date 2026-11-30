@@ -604,6 +604,7 @@ code = ["sam-sandbox/src/lib.rs", "sam-runner/src/kernel.rs", "sam-core/src/util
 tests = [
   "a_link_the_app_left_in_its_own_home_is_named_when_it_ends_the_start",
   "a_place_that_changed_during_the_start_offers_only_to_try_again",
+  "a_start_the_place_check_ended_keeps_what_sam_moved_aside_in_the_record",
   "a_place_nobody_expected_is_never_bound_without_the_check",
   "a_start_with_places_to_check_stops_without_the_helper",
   "a_write_grant_swapped_for_a_link_after_sams_look_never_reaches_the_app",
@@ -962,9 +963,12 @@ about = "When an app fails, SAM says why and offers fixes from mild to strong, e
 id = 23
 area = "E"
 promise = "After a failed start, SAM says what went wrong and offers a fix with one click."
-code = ["sam-runner/src/repair.rs", "sam-runner/src/gate.rs", "sam-runner/src/launch.rs", "sam-gtk/src/app_page/render.rs"]
+code = ["sam-runner/src/repair.rs", "sam-runner/src/gate.rs", "sam-runner/src/launch.rs", "sam-gtk/src/app_page/render.rs", "sam-gtk/src/app_page/mod.rs", "sam-gtk/src/window.rs"]
 tests = [
   "a_place_that_changed_during_the_start_offers_only_to_try_again",
+  "a_start_the_place_check_ended_offers_no_repair_step",
+  "a_start_the_place_check_ended_leaves_a_broken_app_broken",
+  "the_window_answers_a_start_from_sams_record_not_from_the_exit_code",
   "a_step_from_the_apps_output_needs_yes",
   "the_apps_own_words_never_give_it_a_bus_name",
   "a_start_without_bubblewrap_stops_before_anything_runs",
