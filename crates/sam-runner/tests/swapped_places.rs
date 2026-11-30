@@ -97,6 +97,75 @@ impl World {
         self.sam.set_permissions(&id, p).unwrap()
     }
 
+    /// A stand-in Bubblewrap that is the computer's own, except that SAM's
+    /// start waits inside the finished sandbox, right before SAM's helper,
+    /// while a program of the stand-in's own outside looks whether SAM (the
+    /// program that started the stand-in) holds an open handle of `place`
+    /// at that moment; it leaves `held` if so, and `leaked` if Bubblewrap
+    /// itself got one. Everything else SAM asks Bubblewrap goes straight to
+    /// the computer's own.
+    fn bwrap_that_looks_at_handles(&self, place: &Path, held: &Path, leaked: &Path) -> PathBuf {
+        let at = self.root.join("bwrap-looks");
+        let sync = self.root.join("sync");
+        fs::create_dir_all(&sync).unwrap();
+        fs::write(
+            &at,
+            format!(
+                r#"#!/usr/bin/python3
+import os, sys, time
+real = {real:?}
+a = sys.argv[1:]
+if a[:1] != ['--json-status-fd']:
+    os.execv(real, [real] + a)
+def holds(pid):
+    try:
+        names = os.listdir(f'/proc/{{pid}}/fd')
+    except OSError:
+        return False
+    for n in names:
+        try:
+            if os.readlink(f'/proc/{{pid}}/fd/{{n}}') == {place:?}:
+                return True
+        except OSError:
+            pass
+    return False
+if holds(os.getpid()):
+    open({leaked:?}, 'w').close()
+launcher = os.getppid()
+end = a.index('--')
+wait = (': > /sync/ready; n=0; '
+        'while [ ! -e /sync/go ] && [ $n -lt 3000 ]; do /usr/bin/sleep 0.01; n=$((n+1)); done; '
+        'exec "$@"')
+out = ['--bind', {sync:?}, '/sync'] + a[:end] + ['--', '/bin/sh', '-c', wait, 'sh'] + a[end + 1:]
+if os.fork() == 0:
+    if os.fork() == 0:
+        until = time.time() + 30
+        while not os.path.exists({ready:?}):
+            if time.time() > until:
+                os._exit(1)
+            time.sleep(0.01)
+        if holds(launcher):
+            open({held:?}, 'w').close()
+        open({go:?}, 'w').close()
+        os._exit(0)
+    os._exit(0)
+os.wait()
+os.execv(real, [real] + out)
+"#,
+                real = self.bwrap.to_string_lossy(),
+                place = place.to_string_lossy(),
+                held = held.to_string_lossy(),
+                leaked = leaked.to_string_lossy(),
+                sync = sync.to_string_lossy(),
+                ready = sync.join("ready").to_string_lossy(),
+                go = sync.join("go").to_string_lossy(),
+            ),
+        )
+        .unwrap();
+        fs::set_permissions(&at, fs::Permissions::from_mode(0o755)).unwrap();
+        at
+    }
+
     /// A stand-in Bubblewrap named `name` that runs the shell commands
     /// `swap` right before the computer's own Bubblewrap builds the app's
     /// sandbox (SAM's start, which passes its status channel first), and
@@ -283,10 +352,11 @@ fn an_opened_file_swapped_for_a_link_to_a_key_is_never_shown() {
 /// it ends the start before the app runs: the mark the app would leave in
 /// the folder it sees is never written, and the ending names the folder.
 /// The same start without the swap runs the app, its record says how many
-/// places SAM's helper checked, and so does SAM's sandbox check; SAM holds
-/// its handle of the place while Bubblewrap mounts it (so a filesystem
-/// that makes up inode numbers keeps the one SAM noted), never hands it
-/// to Bubblewrap, and gives it back by the end of the start.
+/// places SAM's helper checked, and so does SAM's sandbox check. SAM still
+/// holds its handle of the place once Bubblewrap has built the sandbox,
+/// right before its helper checks the place (so a filesystem that makes up
+/// inode numbers keeps the one SAM noted), never hands it to Bubblewrap,
+/// and gives it back by the end of the start.
 #[test]
 fn the_start_ends_before_the_app_runs_when_a_place_is_not_what_sam_judged() {
     let _turn = TURN.lock().unwrap_or_else(|e| e.into_inner());
@@ -307,22 +377,15 @@ fn the_start_ends_before_the_app_runs_when_a_place_is_not_what_sam_judged() {
     );
     let mut failures = Vec::new();
 
-    // The control's stand-in also looks whether SAM (the program that
-    // started it) holds its handle of the place at that moment, and
-    // whether one reached Bubblewrap itself.
+    // The control's stand-in also looks whether SAM holds its handle of
+    // the place once the sandbox is built, right before SAM's helper checks
+    // it, and whether one reached Bubblewrap itself.
     let (held, leaked) = (w.root.join("held"), w.root.join("leaked"));
-    let look = format!(
-        "for f in /proc/$PPID/fd/*; do [ \"$(readlink \"$f\")\" = {p} ] && : > {held}; done\n\
-         for f in /proc/$$/fd/*; do [ \"$(readlink \"$f\")\" = {p} ] && : > {leaked}; done\n:",
-        p = proj.display(),
-        held = held.display(),
-        leaked = leaked.display()
-    );
-    let still = w.bwrap_that_swaps("bwrap-still", &look);
+    let still = w.bwrap_that_looks_at_handles(&proj, &held, &leaked);
     let rec = w.start(&mut e, &[], &still);
     if !held.exists() || leaked.exists() {
         failures.push(format!(
-            "SAM holds its handle of the place, and only SAM, until the sandbox exists: held {}, passed on {}",
+            "SAM holds its handle of the place, and only SAM, until its helper checks it: held {}, passed on {}",
             held.exists(),
             leaked.exists()
         ));

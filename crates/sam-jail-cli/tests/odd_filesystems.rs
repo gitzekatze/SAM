@@ -2,12 +2,13 @@
 //! goes: an overlay across two filesystems without `xino` numbers each
 //! folder by when the kernel first met it, not by the folder itself (as
 //! FUSE without `use_ino`, FAT and CIFS with `noserverino` do). A start
-//! whose granted folder lies there passes the check: SAM notes the number
-//! through the handle it holds until the sandbox exists, and Bubblewrap's
-//! mount shows that same folder object. Whether a filesystem would drop an
-//! unused number in that moment depends on the kernel's memory, which no
-//! test controls; `swapped_places.rs` shows that SAM holds the handle while
-//! Bubblewrap mounts the place.
+//! whose granted folder lies there passes the check while the folder stays
+//! in the kernel's memory: SAM notes the number, and Bubblewrap's mount
+//! shows that same folder object. This test does not show that the handle
+//! SAM holds keeps the number when the kernel would drop the folder from
+//! its memory: when that happens depends on memory, which no test here
+//! controls. `swapped_places.rs` shows that SAM holds the handle until its
+//! helper checks the place.
 //!
 //! Needs Bubblewrap and util-linux's `unshare` with user namespaces (the
 //! overlay is mounted in namespaces of the test's own); with
@@ -80,9 +81,9 @@ fn json(o: &Output) -> serde_json::Value {
 /// A granted folder on an overlay that makes up the folder's inode number
 /// (another number than its layer has for it) is checked by SAM's helper
 /// and passes: the app runs and writes into it, and the start's record
-/// says one place was checked. The check compares the number SAM noted
-/// with the one the sandbox shows, so on such a filesystem it holds only
-/// while the folder object stays the same, which SAM's held handle keeps.
+/// says one place was checked: the check compares the number SAM noted
+/// with the one the sandbox shows, and on such a filesystem both are the
+/// number of one folder object in the kernel's memory.
 #[test]
 fn a_granted_folder_on_a_filesystem_that_makes_up_inode_numbers_passes_the_place_check() {
     // Beside the test program, never below /tmp, where SAM refuses grants.

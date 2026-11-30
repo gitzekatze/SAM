@@ -386,13 +386,18 @@ says so
 `a_start_without_a_protection_it_asks_for_stops_unless_started_anyway`,
 `a_start_with_places_to_check_stops_without_the_helper`).
 
-SAM holds its handle of each such place from its look at least until its
-helper has checked it, so a filesystem that makes up inode numbers as it
-goes (FUSE without `use_ino`, such as sshfs; FAT; CIFS with
-`noserverino`; an overlay across filesystems without `xino`) keeps the
-number SAM noted, and opens a folder as Bubblewrap mounts it, so an
-automount point is mounted first
-(`a_granted_folder_on_a_filesystem_that_makes_up_inode_numbers_passes_the_place_check`).
+SAM holds its handle of each such place from its look until its helper
+has checked it, and Bubblewrap never gets it
+(`the_start_ends_before_the_app_runs_when_a_place_is_not_what_sam_judged`
+looks while the finished sandbox waits before SAM's helper). While the
+handle is open, a filesystem that makes up inode numbers as it goes (FUSE
+without `use_ino`, such as sshfs; FAT; CIFS with `noserverino`; an overlay
+across filesystems without `xino`) keeps the number SAM noted. A start
+whose granted folder lies on such an overlay passes the check
+(`a_granted_folder_on_a_filesystem_that_makes_up_inode_numbers_passes_the_place_check`);
+that the held handle keeps the number when the kernel would otherwise drop
+the folder from its memory, and folders that a program mounts on demand
+(automount), are not tested.
 
 **Not covered.**
 - The check is made once, at the start: a program outside the sandbox that
