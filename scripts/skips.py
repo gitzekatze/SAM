@@ -41,6 +41,14 @@ EXPECTED = ROOT / "tests" / "expected-not-here.toml"
 # The section of tests no CI machine can run; every other section is a job.
 NOWHERE = "no-ci-machine"
 PASSED = re.compile(r"^test (\S+) \.\.\. ok$")
+# A test that writes straight to stderr (past the harness's capture) can put
+# its own text between `test NAME ... ` and `ok`, which then stands alone on
+# a later line (the same reading as scripts/flaky-check.py). Another test's
+# line, a summary, a new program or cargo's word that the program ended
+# ends the wait: that `ok` belongs to no waiting test.
+STARTED = re.compile(r"^test (\S+) \.\.\.(?: |$)")
+ALONE_OK = re.compile(r"^ok$")
+ENDS_WAIT = re.compile(r"^test result: |^\s*Running |^\s*Doc-tests |^error: test failed|^\s*process didn't exit successfully")
 
 
 def entries(lines):
@@ -96,10 +104,20 @@ def passed_tests(test_logs, skipped):
     the skip log: they passed without checking anything."""
     out = set()
     for log in test_logs:
+        waiting = None
         for line in log.splitlines():
-            m = PASSED.match(line.rstrip())
+            line = line.rstrip()
+            m = PASSED.match(line)
             if m:
                 out.add(m.group(1))
+                waiting = None
+            elif m := STARTED.match(line):
+                waiting = m.group(1)
+            elif ENDS_WAIT.match(line):
+                waiting = None
+            elif waiting and ALONE_OK.match(line):
+                out.add(waiting)
+                waiting = None
     return sorted(out - skipped)
 
 
@@ -223,6 +241,17 @@ def self_test():
                 or recs["one"][0] != ["a: not here: no pasta"]:
             bad += 1
             print(f"WRONG the record: passed {out}, records {recs}")
+        # A test's own stderr text between its name and `ok` (seen in CI):
+        # it passed. A waiting test never takes an `ok` after another
+        # test's line or after its program ended.
+        tests.write_text("running 4 tests\ntest e ... its own text\nmore of it\nok\n"
+                         "test f ... from f\ntest g ... ok\nok\n"
+                         "test h ... from h\nerror: test failed\nok\ntest result: ok.\n")
+        spread = record(pathlib.Path(d) / "rec" / "record-spread", "spread", empty, [tests])
+        shutil.rmtree(pathlib.Path(d) / "rec" / "record-spread")
+        if spread != ["e", "g"]:
+            bad += 1
+            print(f"WRONG a result after the test's own output: passed {spread}")
         if record(pathlib.Path(d) / "rec" / "record-three", "three", log, [pathlib.Path(d) / "no-output.log"]) \
                 is not None or "three" in read_records(pathlib.Path(d) / "rec", ["three"]):
             bad += 1
@@ -248,7 +277,7 @@ def self_test():
         bad += 1
         print("WRONG tests/expected-not-here.toml: every entry needs its agreed reason and why, "
               f"and the list [{NOWHERE}] its why")
-    total = len(cases) + len(every) + 5
+    total = len(cases) + len(every) + 6
     print(f"{total - bad} of {total} cases right")
     sys.exit(1 if bad else 0)
 
