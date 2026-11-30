@@ -58,13 +58,15 @@ if [ $# -eq 0 ]; then
 fi
 
 failed=""
+# The xdg-dbus-proxy version the AppImage must bring (in-container.sh).
+proxy_version=$(sh "$here/scripts/build-dbus-proxy.sh" --pin | cut -d' ' -f1)
 # A failure here is reported with the containers' results, so one run
 # shows both.
 sh "$here/tests/shipped/on-host.sh" "$appimage" || failed=" this-runner-mounted"
 for pair in "$@"; do
     image=${pair%=*}
     expect=${pair##*=}
-    if "$engine" run --rm --privileged -e EXPECT="$expect" \
+    if "$engine" run --rm --privileged -e EXPECT="$expect" -e SAM_DBUS_PROXY_VERSION="$proxy_version" \
         -v "$appimage:/shipped/SAM.AppImage:ro" \
         -v "$fixture:/shipped/Hello-1.0.AppImage:ro" \
         -v "$here/tests/shipped/in-container.sh:/shipped/in-container.sh:ro" \

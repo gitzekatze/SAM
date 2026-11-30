@@ -36,6 +36,9 @@ program = "pasta"
 repology = "passt"
 upstream = "https://passt.top/passt/about/"
 
+# SAM's AppImage and `make install` bring their own copy
+# (sam-xdg-dbus-proxy, scripts/build-dbus-proxy.sh); the version recorded is
+# that of the copy SAM runs (owner decision of 2026-11-30).
 [[component]]
 id = "xdg-dbus-proxy"
 name = "xdg-dbus-proxy"
@@ -270,13 +273,26 @@ playbook = "Help wording SAM does not know counts as the older kind: the app's o
 id = "dbus-proxy-filter"
 component = "xdg-dbus-proxy"
 assumes = "xdg-dbus-proxy filters the session bus by the --talk, --own, --call and --broadcast rules, allows nothing else once --filter is given, and logs with --log."
-covers = ["path:/usr/bin/xdg-dbus-proxy", "option:--talk=", "option:--own=", "option:--call=", "option:--broadcast=", "option:--filter", "option:--log"]
+covers = ["path:/usr/bin/xdg-dbus-proxy", "program:xdg-dbus-proxy", "program:sam-xdg-dbus-proxy", "option:--talk=", "option:--own=", "option:--call=", "option:--broadcast=", "option:--filter", "option:--log"]
 functions = [13]
 probe = "dbus-proxy-present"
 tests = ["every_hostile_appimage_fails_to_escape", "each_permission_grants_exactly_its_access_in_a_real_sandbox"]
 on_break = "safer"
 coverage = "full"
 playbook = "Without the proxy the app gets no session bus at all. If the rule syntax changes, adapt dbus_proxy.rs; the evil suite shows whether blocked services stay blocked."
+
+[[contract]]
+id = "dbus-proxy-own-copy"
+component = "xdg-dbus-proxy"
+assumes = "The D-Bus filter SAM runs in its AppImage, after make install and in developer builds is SAM's own copy of xdg-dbus-proxy, built from upstream's pinned fixed release by scripts/build-dbus-proxy.sh (in a developer build, the one in its build folder or the copy SAM_DBUS_PROXY names, judged by the same pinned version), and it starts against this computer's GLib; cargo install and distribution packages use the system's copy."
+covers = ["program:sam-xdg-dbus-proxy", "option:--version"]
+functions = [13]
+probe = "dbus-proxy-own"
+tests = ["the_own_copy_check_names_its_version", "a_beside_build_takes_only_the_copy_beside_it", "a_beside_build_without_its_copy_has_no_doorman", "a_debug_build_takes_only_its_own_builds_copy", "another_build_takes_the_systems_copy_only_through_may_run", "no_folder_above_the_program_is_searched", "every_hostile_appimage_fails_to_escape"]
+on_break = "safer"
+coverage = "partial"
+gaps = "That the copy starts against a system's GLib is shown on the systems the release tests the shipped AppImage on (tests/shipped) and in every CI job that builds it (scripts/build-dbus-proxy.sh --check); on other computers only by this quick check and doctor."
+playbook = "Rebuild with the script; check the pinned release and the hash. A copy that is missing or does not start gives apps with filtered D-Bus no session bus at all, never the system's copy; doctor says which copy SAM uses."
 
 [[contract]]
 id = "unpack-tools"
@@ -401,6 +417,19 @@ tests = ["every_breakout_attempt_from_a_real_sandbox_fails", "every_known_syscal
 on_break = "refuse"
 coverage = "full"
 playbook = "A filter that fails to load stops the start. When the syscall review check reports a new syscall, decide whether the baseline blocks it (kernel.rs) and add it to docs/syscalls-reviewed.txt."
+
+[[contract]]
+id = "kernel-place-check"
+component = "kernel"
+assumes = "openat2 (Linux 5.6) opens a path without following any link (RESOLVE_NO_SYMLINKS), and statx (Linux 5.8) says whether a place is the root of a mount (STATX_ATTR_MOUNT_ROOT); a bind mount shows the device and inode of the place it binds. SAM opens each place it binds as it judged it this way, and its helper checks each one with them inside the finished sandbox before the app starts."
+covers = []
+functions = [10, 16, 41]
+probe = "none"
+tests = ["a_place_that_is_not_the_one_sam_chose_ends_the_start", "the_start_ends_before_the_app_runs_when_a_place_is_not_what_sam_judged", "a_bind_whose_way_holds_a_link_at_emission_stops_the_build", "the_same_object_at_the_root_of_a_mount_passes", "a_place_that_is_not_the_root_of_a_mount_is_refused_where_a_mount_is_expected", "the_mount_root_answer_reads_only_the_mount_root_bit", "a_granted_folder_on_a_filesystem_that_makes_up_inode_numbers_passes_the_place_check"]
+on_break = "refuse"
+coverage = "partial"
+gaps = "A kernel older than 5.8 is not tested: there the refusal is checked on its verdict and its message alone. A filesystem whose inode numbers come from the path (mergerfs) or repeat across a server's filesystems (a CIFS share spanning several) is not tested; the check can miss a swap there. That the held handle keeps a made-up inode number when the kernel would drop the folder from its memory, and automount points, are not tested: the overlay test shows only that such a filesystem passes while the folder stays in memory."
+playbook = "Without openat2 SAM cannot open a place without following links, and the start stops naming the place; without the mount-root attribute SAM's helper stops the start and says that Linux 5.8 is needed. A filesystem whose bind mounts show another device or inode than the place would stop every start that binds a place on it: the message names both filesystems; check how that filesystem numbers its inodes and add a test on it."
 
 [[contract]]
 id = "kernel-procfs"

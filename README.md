@@ -84,7 +84,7 @@ repository.
   the reason for each), and <!-- fact:apps_refused -->1<!-- /fact --> built for another processor
   is turned away with a clear message
   ([report of <!-- fact:apps_date -->2026-11-20<!-- /fact -->](docs/reports/real-apps-2026-11-20.md)).
-- **<!-- fact:tests -->1,380<!-- /fact --> automated tests guard <!-- fact:functions -->43<!-- /fact --> functions.**
+- **<!-- fact:tests -->1,421<!-- /fact --> automated tests guard <!-- fact:functions -->43<!-- /fact --> functions.**
   [Functions and their proofs](docs/functions.md) shows which tests prove
   which function. A fixed bug gets a test that fails without the fix.
 - **Every security promise is attacked by a test, most from inside a real sandbox.**
@@ -133,7 +133,8 @@ report it privately ([SECURITY.md](SECURITY.md)).
 | Bubblewrap | Private home per app, read-only system, no capabilities, private `/dev/shm`. There is no unsandboxed mode: if Bubblewrap cannot run, SAM says why and starts nothing. |
 | Landlock | Writes are allowed only where the profile allows them, even if a mount were wrong. Also blocks abstract sockets outside the sandbox (kernel 6.12+; on older kernels Diagnostics warns). |
 | Syscall filter | A baseline filter, on by default. Without nested sandboxes it blocks what Flatpak's default filter blocks except `ptrace`, some `personality` values and `modify_ldt` (crash reporters and Wine use them), and more (`io_uring`, BPF, `userfaultfd`, `kexec`, rare socket types); nested sandboxes (for apps with a sandbox of their own) open the namespace and mount calls. Plus an optional strict filter. |
-| D-Bus filter | The session bus goes through `xdg-dbus-proxy`; the app sees only the names it is allowed to. The system bus cannot be filtered, so it is either hidden or fully open (dangerous, off by default). |
+| Place check | Before the app starts, SAM's helper checks inside the sandbox that each extra writable folder and each file or folder you open is exactly the one SAM chose. If another program swapped one during the start, the start ends and SAM names it. |
+| D-Bus filter | The session bus goes through `xdg-dbus-proxy`, in the AppImage and after `make install` SAM's own copy built from upstream's fixed release; the app sees only the names it is allowed to. The system bus cannot be filtered, so it is either hidden or fully open (dangerous, off by default). |
 | Portal filter | Opening links, file dialogs, notifications and printing work. Screenshots, autostart, menu-entry installation, location and remote desktop are blocked. |
 
 ### Permissions

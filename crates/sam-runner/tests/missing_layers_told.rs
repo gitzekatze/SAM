@@ -3,8 +3,10 @@
 //! from the menu has no terminal, and the app may run for hours. Here the
 //! compositor refuses the Wayland security context (a stand-in that hangs
 //! up), the layer goes missing, and the start's hook is called while the
-//! app still waits for it. In its own file because it sets `HOME` for the
-//! whole test process.
+//! app still waits for it. The start also binds a folder SAM's helper
+//! checks before the app runs: that check is a protection of its own, and
+//! it is not told as missing when the helper made it. In its own file
+//! because it sets `HOME` for the whole test process.
 #![allow(clippy::unwrap_used, clippy::panic)] // a test: a panic is a failed test
 
 use std::fs;
@@ -76,6 +78,9 @@ fn a_missing_layer_is_told_while_the_app_runs() {
     let mut p = PermissionSet::strict_gui();
     p.display.wayland = true;
     p.display.wayland_privileged = false;
+    let work = home.join("work");
+    fs::create_dir_all(&work).unwrap();
+    p.filesystem.custom_write = vec![work.display().to_string()];
     let mut e = app.set_permissions(&id, p).unwrap();
 
     // A compositor that hangs up at once: no security context.
@@ -117,5 +122,19 @@ fn a_missing_layer_is_told_while_the_app_runs() {
         *TOLD.lock().unwrap(),
         rec.missing_layers,
         "told exactly what the record says"
+    );
+    // SAM's helper checked the granted folder: the place check is in
+    // place, so it is neither recorded nor told as missing.
+    assert!(
+        rec.enforcement
+            .as_deref()
+            .is_some_and(|e| e.contains("places: 1 checked")),
+        "{:?}",
+        rec.enforcement
+    );
+    assert!(
+        !rec.missing_layers.contains(&"place check".to_string()),
+        "{:?}",
+        rec.missing_layers
     );
 }

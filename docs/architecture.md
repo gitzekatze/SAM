@@ -14,11 +14,11 @@ shows which functions each component carries.
 ```mermaid
 flowchart LR
     user(["Person using the desktop"])
-    sam["SAM: creates sandboxes for AppImages and starts apps in them"]
+    sam["SAM: creates sandboxes for AppImages and starts apps in them; brings its own D-Bus filter (xdg-dbus-proxy)"]
     appimage[("AppImage files: untrusted programs from the internet")]
     desktop["Desktop session: Wayland compositor, session D-Bus with portals, PipeWire"]
     kernel["Linux kernel: namespaces, seccomp, Landlock"]
-    tools["System tools: Bubblewrap, xdg-dbus-proxy, pasta"]
+    tools["System tools: Bubblewrap, pasta"]
     updates["Update servers named by the AppImage, only when the user checks"]
     user -->|"chooses permissions, starts apps"| sam
     sam -->|"reads, unpacks, never runs outside a sandbox"| appimage
@@ -33,7 +33,9 @@ with only the access that person allows. SAM treats every AppImage as
 untrusted: it reads and unpacks the file itself and never runs it outside a
 sandbox. The sandbox is built by Bubblewrap from the kernel's namespaces,
 with a syscall filter and Landlock on top. Desktop services reach the app
-only through filters: xdg-dbus-proxy for the session bus, a Wayland security
+only through filters: xdg-dbus-proxy for the session bus (SAM's own copy,
+built from upstream's pinned fixed release; with `cargo install` or a
+distribution package, the system's), a Wayland security
 context for the compositor, and pasta for "this computer only". SAM goes
 online only when the user asks for an update check or an update
 ([Network use by SAM itself](security.md#network-use-by-sam-itself)).
@@ -48,7 +50,7 @@ flowchart TB
     cfg[("~/.config/sam: settings, the user's presets, logs")]
     data[("~/.local/share/sam: app records, unpacked apps, private homes, icons")]
     menu[("~/.local/share/applications: SAM's menu entries")]
-    box["The sandbox at run time: Bubblewrap with the app, plus xdg-dbus-proxy, pasta and a terminal relay"]
+    box["The sandbox at run time: Bubblewrap with the app, plus SAM's own xdg-dbus-proxy, pasta and a terminal relay"]
     gui -->|"sam-jail --json …, one call per action"| cli
     cli --> cfg
     cli --> data

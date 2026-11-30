@@ -7,6 +7,7 @@ pkgbase = sam-jail
 	arch = aarch64
 	license = GPL-3.0-or-later
 	checkdepends = bubblewrap
+	checkdepends = xdg-dbus-proxy
 	makedepends = cargo
 	makedepends = gtk4
 	makedepends = libadwaita

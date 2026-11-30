@@ -313,6 +313,13 @@ fn main() {
                 notify(&sam_core::i18n::tr("SAM could not start the app"), &message);
                 std::process::exit(1);
             }
+            // A place SAM binds changed while the start was prepared: the
+            // only way on is a new start, which checks again; nothing to
+            // repair, nothing to start anyway.
+            if sam_core::error::code_of(&e) == Some(sam_runner::launch::PLACE_CHANGED) {
+                notify(&sam_core::i18n::tr("SAM did not start the app"), &message);
+                std::process::exit(sam_core::error::EXIT_PLACE_CHANGED);
+            }
             // A protection is missing for this start: the person decides.
             if sam_core::error::code_of(&e) == Some(sam_runner::launch::PROTECTION_MISSING) {
                 notify_start_anyway(
@@ -363,7 +370,14 @@ fn missing_layers_notice(app_name: &str, missing: &[String]) -> (String, String)
         ),
         sam_core::i18n::trf(
             "This start runs without {layers}, which its settings ask for. It still runs in its sandbox. SAM's page for the app says why.",
-            &[("layers", &missing.join(", "))],
+            &[(
+                "layers",
+                &missing
+                    .iter()
+                    .map(|l| sam_core::model::layer_shown(l))
+                    .collect::<Vec<_>>()
+                    .join(", "),
+            )],
         ),
     )
 }
@@ -771,7 +785,8 @@ mod tests {
     }
 
     /// Review K-4: a start from the menu is told at once when it lacks a
-    /// protection layer, and the notification names each missing layer.
+    /// protection layer, and the notification names each missing layer,
+    /// the check of the granted folders and opened files among them.
     #[test]
     fn a_menu_start_is_told_when_a_protection_layer_is_missing() {
         let opts = launch_options(vec!["a.txt".into()], false);
@@ -783,5 +798,9 @@ mod tests {
         let (title, body) = missing_layers_notice("Notes", &["Landlock".into(), "seccomp".into()]);
         assert!(title.contains("Notes"), "{title}");
         assert!(body.contains("Landlock, seccomp"), "{body}");
+        let missing = sam_runner::launch::missing_layers(None, true, false, false, true);
+        assert_eq!(missing, ["Landlock", "place check"]);
+        let (_, body) = missing_layers_notice("Notes", &missing);
+        assert!(body.contains("Landlock, place check"), "{body}");
     }
 }

@@ -1405,19 +1405,53 @@ impl App {
         }
         let w = Rc::downgrade(self);
         let id2 = id.to_string();
-        match self.backend.launch(id, &[], move |code| {
+        let began = sam_core::util::now();
+        match self.backend.launch(id, &[], move |code, pid| {
             let Some(me) = w.upgrade() else { return };
-            let m2 = me.clone();
-            glib::spawn_future_local(async move { m2.refresh_registered().await });
+            glib::spawn_future_local(async move {
+                me.refresh_registered().await;
+                if code == 0 {
+                    return;
+                }
+                // What the start's end means comes from SAM's record of the
+                // app, never from the code alone: an app may end with any
+                // code itself, those of SAM's endings among them.
+                let end = match me.backend.call(&["info", &id2], None).await {
+                    Ok(i) => start_end(code, pid, began, i.get("entry")),
+                    Err(_) => StartEnd::AppError(code),
+                };
+                me.answer_start_end(&id2, end);
+            });
+        }) {
+            Ok(()) => self.toast(&tr("Starting in sandbox…")),
+            Err(e) => self.report_error(&e),
+        }
+    }
+
+    /// The window's answer when a start from it has ended ([`start_end`]).
+    fn answer_start_end(self: &Rc<Self>, id: &str, end: StartEnd) {
+        match end {
+            StartEnd::Fine => {}
             // Not started for a missing protection (B2 R75, R77): the
             // launcher's notification says which and offers "Start anyway".
-            if code == sam_core::error::EXIT_PROTECTION_MISSING {
-                me.toast(&crate::i18n::tr(
-                    "SAM did not start the app: a protection its settings ask for is missing. The notification lets you start it anyway, this one time.",
-                ));
-                return;
-            }
-            if code != 0 {
+            StartEnd::ProtectionMissing => self.toast(&crate::i18n::tr(
+                "SAM did not start the app: a protection its settings ask for is missing. The notification lets you start it anyway, this one time.",
+            )),
+            // Ended before the app ran, because a place SAM shows the app
+            // changed while the start was prepared: only starting again
+            // helps, which checks again (owner decision A1).
+            StartEnd::PlaceChanged { own_link: None } => self.toast(&crate::i18n::tr(
+                "SAM did not start the app: a place it shows the app changed while the start was prepared. Start the app again.",
+            )),
+            // A link the app left in its own home ends every start until
+            // it is removed: still only a new start, after that.
+            StartEnd::PlaceChanged {
+                own_link: Some(link),
+            } => self.toast(&crate::i18n::trf(
+                "SAM did not start the app: the home SAM keeps for it holds a link at {link} on the way to a place SAM shows the app. Remove that link, then start the app again.",
+                &[("link", &util::plain(&util::tildify(&link)))],
+            )),
+            StartEnd::AppError(code) => {
                 let t = adw::Toast::builder()
                     .title(crate::i18n::trf(
                         "The app stopped with an error (code {code}).",
@@ -1426,17 +1460,15 @@ impl App {
                     .button_label(crate::i18n::tr("Fix It"))
                     .timeout(8)
                     .build();
-                let w2 = Rc::downgrade(&me);
+                let w = Rc::downgrade(self);
+                let id = id.to_string();
                 t.connect_button_clicked(move |_| {
-                    if let Some(me) = w2.upgrade() {
-                        me.open_app(&id2);
+                    if let Some(me) = w.upgrade() {
+                        me.open_app(&id);
                     }
                 });
-                me.toasts.add_toast(t);
+                self.toasts.add_toast(t);
             }
-        }) {
-            Ok(()) => self.toast(&tr("Starting in sandbox…")),
-            Err(e) => self.report_error(&e),
         }
     }
 
@@ -1969,8 +2001,126 @@ fn preset_confirm_text(c: &Value) -> String {
     text
 }
 
+/// What a start from the window ended with, as the window answers it
+/// ([`App::answer_start_end`]).
+#[derive(Debug, PartialEq)]
+enum StartEnd {
+    /// It ended well: nothing to say.
+    Fine,
+    /// SAM did not start it: a protection its settings ask for is missing.
+    ProtectionMissing,
+    /// SAM's helper ended it before the app ran: a place SAM shows the
+    /// app was not the one SAM chose. `own_link`: a link the app left in
+    /// the home SAM keeps for it, which only removing helps.
+    PlaceChanged { own_link: Option<String> },
+    /// The app ended with an error: the window offers "Fix It".
+    AppError(i32),
+}
+
+/// Decides what a start from the window ended with: from the exit code of
+/// SAM's launcher (`code`, its process id `pid`) together with SAM's record
+/// of the app (`entry`, read after the end), never from the code alone, as
+/// an app may end with any code itself, those of SAM's endings (75, 76)
+/// among them. A try the place check stopped is this start's only when the
+/// record's `stopped_try` names this launcher, begun at `began` or later; a
+/// start SAM did not begin for a missing protection left no record of a
+/// start begun since.
+fn start_end(code: i32, pid: Option<u32>, began: i64, entry: Option<&Value>) -> StartEnd {
+    if code == 0 {
+        return StartEnd::Fine;
+    }
+    let since = |v: &Value| {
+        util::get(v, "started_at")
+            .and_then(Value::as_i64)
+            .is_some_and(|t| t >= began)
+    };
+    let stopped = entry
+        .and_then(|e| e.get("stopped_try"))
+        .filter(|t| !t.is_null() && since(t))
+        .filter(|t| {
+            pid.is_some_and(|p| util::get(t, "launcher").and_then(Value::as_u64) == Some(p.into()))
+        });
+    let ran = entry
+        .and_then(|e| e.get("last_launch"))
+        .is_some_and(|l| !l.is_null() && since(l));
+    match (code, stopped) {
+        (sam_core::error::EXIT_PLACE_CHANGED, Some(t)) => StartEnd::PlaceChanged {
+            own_link: t.get("own_link").and_then(Value::as_str).map(String::from),
+        },
+        (sam_core::error::EXIT_PROTECTION_MISSING, None) if !ran => StartEnd::ProtectionMissing,
+        _ => StartEnd::AppError(code),
+    }
+}
+
 #[cfg(test)]
 mod tests {
+    use super::StartEnd;
+
+    /// The window's answer to a start's end comes from SAM's record, never
+    /// from the exit code alone: an app that ends with 76 or 75 itself
+    /// gets the plain "stopped with an error" with "Fix It", not SAM's
+    /// endings. A try the place check stopped is this start's only when
+    /// the record's `stopped_try` names this launcher's process, begun
+    /// since the click: then only "start again", naming a link in the
+    /// app's own home when there is one. A try left from an older start,
+    /// or by another launcher, is not this one. A start SAM did not begin
+    /// for a missing protection (no record of a start since) gets that
+    /// answer.
+    #[test]
+    fn the_window_answers_a_start_from_sams_record_not_from_the_exit_code() {
+        use serde_json::json;
+        let (began, pid) = (1_000, Some(4_242));
+        let stopped = |launcher: u32, at: i64| {
+            json!({"stopped_try": {
+                "started_at": at,
+                "launcher": launcher,
+                "place": "/home/u/work/proj",
+                "summary": "SAM stopped the start before the app ran",
+            }})
+        };
+        let this_try = stopped(4_242, 1_000);
+        let linked = json!({"stopped_try": {
+            "started_at": 1_002,
+            "launcher": 4_242,
+            "place": "/home/u/work/proj",
+            "own_link": "/data/sam/homes/x/work",
+        }});
+        let app_ended =
+            json!({"last_launch": {"started_at": 1_001, "success": false, "exit_code": 76}});
+        let end = |code, e: Option<&serde_json::Value>| super::start_end(code, pid, began, e);
+        assert_eq!(end(0, Some(&app_ended)), StartEnd::Fine);
+        assert_eq!(
+            end(76, Some(&this_try)),
+            StartEnd::PlaceChanged { own_link: None }
+        );
+        assert_eq!(
+            end(76, Some(&linked)),
+            StartEnd::PlaceChanged {
+                own_link: Some("/data/sam/homes/x/work".into())
+            }
+        );
+        // The app's own 76; a try of an older start, or of another
+        // launcher; no record at all; no process id known.
+        assert_eq!(end(76, Some(&app_ended)), StartEnd::AppError(76));
+        assert_eq!(end(76, Some(&stopped(4_242, 999))), StartEnd::AppError(76));
+        assert_eq!(end(76, Some(&stopped(17, 1_000))), StartEnd::AppError(76));
+        assert_eq!(end(76, None), StartEnd::AppError(76));
+        assert_eq!(
+            super::start_end(76, None, began, Some(&this_try)),
+            StartEnd::AppError(76)
+        );
+        // SAM's 75 leaves no record of a start since; the app's own 75 does.
+        assert_eq!(
+            end(75, Some(&stopped(17, 999))),
+            StartEnd::ProtectionMissing
+        );
+        assert_eq!(end(75, None), StartEnd::ProtectionMissing);
+        let app_75 =
+            json!({"last_launch": {"started_at": 1_000, "success": false, "exit_code": 75}});
+        assert_eq!(end(75, Some(&app_75)), StartEnd::AppError(75));
+        assert_eq!(end(1, Some(&this_try)), StartEnd::AppError(1));
+    }
+
     /// The question before a preset names the risk before and after in
     /// the words the badges use ("Harmless", "Some access"), never the
     /// JSON's level names (owner decision 17 of 2026-11-23).
