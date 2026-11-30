@@ -2395,25 +2395,50 @@ fn the_shipped_appimage_test_confirms_the_review_it_meets() {
 }
 
 /// The test of the shipped AppImage installs packages, creates a user and
-/// starts SAM as root, so it refuses to run anywhere but in a container
-/// (Podman's `/run/.containerenv` or Docker's `/.dockerenv`), before it
-/// does anything else. The script's opening lines up to its first step are
-/// run as they stand, with the two marks moved into a temporary folder.
+/// starts SAM as root, so it refuses to run anywhere but in a container of
+/// its own (Podman's `/run/.containerenv` or Docker's `/.dockerenv`), before
+/// it does anything else. A toolbox (`/run/.toolboxenv`) or distrobox (the
+/// computer's root at `/run/host`) container shares the computer's
+/// processes and home, so it is refused too. The script's opening lines up
+/// to its first step are run as they stand, with the four marks moved into
+/// a temporary folder.
 #[test]
 fn the_shipped_appimage_test_runs_only_in_a_container() {
     let script = fs::read_to_string(root().join("tests/shipped/in-container.sh")).unwrap();
     let head = &script[..script
         .find("EXPECT=${EXPECT:-works}\n")
         .expect("the first line after the check")];
-    assert!(
-        head.contains("/run/.containerenv") && head.contains("/.dockerenv"),
-        "the container check comes before the script does anything:\n{head}"
-    );
-    for mark in [None, Some("containerenv"), Some("dockerenv")] {
+    for mark in [
+        "/run/.containerenv",
+        "/.dockerenv",
+        "/run/.toolboxenv",
+        "/run/host",
+    ] {
+        assert!(
+            head.contains(mark),
+            "the container check looks at {mark} before the script does anything:\n{head}"
+        );
+    }
+    // (the marks that exist, whether the script goes on, what it says when
+    // it stops)
+    let toolbox = "this is a toolbox or distrobox container";
+    let cases: [(&[&str], bool, &str); 6] = [
+        (&[], false, "this is not a container"),
+        (&["containerenv"], true, ""),
+        (&["dockerenv"], true, ""),
+        (&["containerenv", "toolboxenv"], false, toolbox),
+        (&["containerenv", "host"], false, toolbox),
+        (&["dockerenv", "host"], false, toolbox),
+    ];
+    for (marks, runs, says) in cases {
         let tmp = tempfile::tempdir().unwrap();
         let t = tmp.path();
-        if let Some(m) = mark {
-            fs::write(t.join(m), "").unwrap();
+        for m in marks {
+            if *m == "host" {
+                fs::create_dir(t.join(m)).unwrap();
+            } else {
+                fs::write(t.join(m), "").unwrap();
+            }
         }
         let test = format!(
             "{}echo PAST-THE-CHECK\n",
@@ -2422,25 +2447,541 @@ fn the_shipped_appimage_test_runs_only_in_a_container() {
                 &t.join("containerenv").to_string_lossy()
             )
             .replace("/.dockerenv", &t.join("dockerenv").to_string_lossy())
+            .replace("/run/.toolboxenv", &t.join("toolboxenv").to_string_lossy())
+            .replace("/run/host", &t.join("host").to_string_lossy())
         );
         let mut cmd = Command::new("sh");
         cmd.args(["-c", &test]).current_dir(t);
         let out = run(cmd, 30);
         let (said, err) = (text(&out.stdout), text(&out.stderr));
-        if mark.is_some() {
+        if runs {
             assert!(
                 out.status.success() && said.contains("PAST-THE-CHECK"),
-                "{mark:?}: runs in a container:\n{said}{err}"
+                "{marks:?}: runs in a container of its own:\n{said}{err}"
             );
         } else {
             assert!(
                 !out.status.success() && !said.contains("PAST-THE-CHECK"),
-                "refused outside a container:\n{said}{err}"
+                "{marks:?}: refused:\n{said}{err}"
             );
+            assert!(err.contains(says), "{marks:?}: and says why: {err}");
+        }
+    }
+}
+
+/// The paths tests/not-on-a-desktop.sh reads to learn where it runs, and
+/// the names a test gives them in its own temporary folder.
+const GUARD_PATHS: [(&str, &str); 5] = [
+    ("/run/.containerenv", "containerenv"),
+    ("/.dockerenv", "dockerenv"),
+    ("/run/.toolboxenv", "toolboxenv"),
+    ("/run/host", "host"),
+    ("/proc/self/uid_map", "uid_map"),
+];
+
+/// The user-ID map of an account seen without a user namespace.
+const OWN_UID_MAP: &str = "         0          0 4294967295\n";
+
+/// A copy of tests/not-on-a-desktop.sh at `repo/tests/`, with the paths it
+/// reads to learn where it runs (GUARD_PATHS) moved into `marks`, so the
+/// test decides which of them exist; `marks/uid_map` starts as the map of
+/// an account seen without a user namespace.
+fn desktop_guard_copy(repo: &Path, marks: &Path) {
+    let mut guard = fs::read_to_string(root().join("tests/not-on-a-desktop.sh")).unwrap();
+    for (path, name) in GUARD_PATHS {
+        assert!(guard.contains(path), "the guard reads {path}");
+        guard = guard.replace(path, &marks.join(name).to_string_lossy());
+    }
+    let dest = repo.join("tests/not-on-a-desktop.sh");
+    fs::create_dir_all(dest.parent().unwrap()).unwrap();
+    fs::write(dest, guard).unwrap();
+    fs::create_dir_all(marks).unwrap();
+    fs::write(marks.join("uid_map"), OWN_UID_MAP).unwrap();
+}
+
+/// The real program `name` on this test's PATH.
+fn real_tool(name: &str) -> PathBuf {
+    std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default())
+        .map(|d| d.join(name))
+        .find(|p| p.is_file())
+        .unwrap_or_else(|| panic!("{name} is not on PATH"))
+}
+
+/// Links the real program `name` from this test's PATH into `bin`.
+fn link_real_tool(bin: &Path, name: &str) {
+    fs::create_dir_all(bin).unwrap();
+    std::os::unix::fs::symlink(real_tool(name), bin.join(name)).unwrap();
+}
+
+/// Stand-ins in `bin` for the programs tests/not-on-a-desktop.sh asks.
+/// `id -u` prints $ID_U and fails without it. `loginctl list-sessions`
+/// prints $SESSIONS (after its first call $SESSIONS_AFTER, when that is
+/// set), with the table's heading line unless `--no-legend` is given, and
+/// fails when $LIST_FAILS is set; it notes its calls in $STATE.
+/// `loginctl show-session S --property=P` prints the value of the line
+/// "S P=value" in $PROPS (nothing when there is none), as `P=value` unless
+/// `--value` is given, and fails as loginctl does for a session with no
+/// "S User=" line there and for the session named in $SHOW_FAILS. These
+/// follow systemd 262's loginctl. Without `loginctl`, `bin` has none.
+fn session_stand_ins(bin: &Path, loginctl: bool) {
+    write_exec(
+        &bin.join("id"),
+        "#!/bin/sh\n[ \"$*\" = -u ] && [ -n \"${ID_U:-}\" ] || exit 1\necho \"$ID_U\"\n",
+    );
+    if loginctl {
+        write_exec(
+            &bin.join("loginctl"),
+            "#!/bin/sh\n\
+             case \"$1\" in\n\
+             list-sessions)\n\
+             [ -z \"${LIST_FAILS:-}\" ] || exit 1\n\
+             case \" $* \" in *' --no-legend '*) ;; *) echo 'SESSION  UID USER   SEAT  LEADER CLASS   TTY  IDLE SINCE' ;; esac\n\
+             if [ -e \"$STATE/listed\" ] && [ -n \"${SESSIONS_AFTER+set}\" ]; then printf '%s' \"$SESSIONS_AFTER\"; else printf '%s' \"${SESSIONS:-}\"; fi\n\
+             : > \"$STATE/listed\" ;;\n\
+             show-session)\n\
+             s=$2; p=${3#--property=}; known=; v=\n\
+             [ \"${SHOW_FAILS:-}\" != \"$s\" ] || exit 1\n\
+             while IFS= read -r l; do\n\
+             case $l in \"$s User=\"*) known=1 ;; esac\n\
+             case $l in \"$s $p=\"*) v=${l#\"$s $p=\"} ;; esac\n\
+             done <<EOF\n\
+             ${PROPS:-}\n\
+             EOF\n\
+             [ -n \"$known\" ] || { echo \"Failed to get path for session '$s': No session '$s' known\" >&2; exit 1; }\n\
+             case \" $* \" in *' --value '*) printf '%s\\n' \"$v\" ;; *) printf '%s=%s\\n' \"$p\" \"$v\" ;; esac ;;\n\
+             *) exit 1 ;;\n\
+             esac\n",
+        );
+    }
+}
+
+/// The session list of an account (id 4242) logged in to a Wayland
+/// desktop at seat0, with the session of its service manager, as systemd
+/// 262's loginctl prints them, and the properties loginctl gives for them.
+const DESKTOP_SESSIONS: &str =
+    "2 4242 tester seat0 1885 user tty2 no -\n3 4242 tester - 1892 manager - no -\n";
+const DESKTOP_PROPS: &str =
+    "2 User=4242\n2 Type=wayland\n2 Seat=seat0\n3 User=4242\n3 Type=unspecified\n3 Seat=\n";
+
+/// The session list of a computer where another account (id 1000) has a
+/// Wayland desktop at seat0 and the account 4242 only its service manager,
+/// as for a separate test account.
+const OTHER_DESKTOP_SESSIONS: &str =
+    "2 1000 owner seat0 1885 user tty2 no -\n10 4242 tester - 3002 manager - no -\n";
+const OTHER_DESKTOP_PROPS: &str =
+    "2 User=1000\n2 Type=wayland\n2 Seat=seat0\n10 User=4242\n10 Type=unspecified\n10 Seat=\n";
+
+/// SAM's upgrade and real-app test scripts start SAM's programs on the
+/// computer they run on, so they run only where no desktop session is at
+/// stake: in a container of its own (Podman's `/run/.containerenv` or
+/// Docker's `/.dockerenv`, but not a toolbox or distrobox container, which
+/// shares the computer's processes and home), or in an account other than
+/// root, seen without a user namespace, that has no graphical session and
+/// no session at a seat, as systemd-logind lists them (a separate test
+/// account; a virtual machine reached over SSH). Everywhere else, and
+/// wherever loginctl cannot tell, tests/not-on-a-desktop.sh stops the
+/// script with status 2 and says why; GitHub's variables do not switch it
+/// off, and a session that ended while it ran is no reason to stop. It runs
+/// as it stands under `set -eu`, with stand-ins for `id` and `loginctl` and
+/// the paths it reads moved into a temporary folder.
+#[test]
+fn test_scripts_run_only_where_no_desktop_session_is_at_stake() {
+    #[derive(Default)]
+    struct Place<'a> {
+        name: &'a str,
+        marks: &'a [&'a str],
+        env: &'a [(&'a str, &'a str)],
+        uid: Option<&'a str>,
+        uid_map: Option<&'a str>,
+        no_uid_map: bool,
+        no_loginctl: bool,
+        list_fails: bool,
+        sessions: &'a str,
+        sessions_after: Option<&'a str>,
+        props: &'a str,
+        show_fails: &'a str,
+        runs: bool,
+        says: &'a str,
+    }
+    let me = Some("4242");
+    let desktop = "this account has a desktop session on this computer (session 2, wayland)";
+    let places = [
+        Place {
+            name: "a Podman container, even as root next to a desktop",
+            marks: &["containerenv"],
+            uid: Some("0"),
+            sessions: DESKTOP_SESSIONS,
+            props: DESKTOP_PROPS,
+            runs: true,
+            ..Default::default()
+        },
+        Place {
+            name: "a Docker container",
+            marks: &["dockerenv"],
+            uid: me,
+            sessions: DESKTOP_SESSIONS,
+            props: DESKTOP_PROPS,
+            runs: true,
+            ..Default::default()
+        },
+        Place {
+            name: "a toolbox container in a desktop session",
+            marks: &["containerenv", "toolboxenv"],
+            uid: me,
+            sessions: DESKTOP_SESSIONS,
+            props: DESKTOP_PROPS,
+            says: desktop,
+            ..Default::default()
+        },
+        Place {
+            name: "a distrobox container in a desktop session",
+            marks: &["dockerenv", "host"],
+            uid: me,
+            sessions: DESKTOP_SESSIONS,
+            props: DESKTOP_PROPS,
+            says: desktop,
+            ..Default::default()
+        },
+        Place {
+            name: "root in a toolbox container",
+            marks: &["containerenv", "toolboxenv", "host"],
+            uid: Some("0"),
+            says: "it runs as root outside a container of its own",
+            ..Default::default()
+        },
+        Place {
+            name: "GitHub's variables in a desktop session",
+            env: &[
+                ("GITHUB_ACTIONS", "true"),
+                ("RUNNER_ENVIRONMENT", "github-hosted"),
+            ],
+            uid: me,
+            sessions: DESKTOP_SESSIONS,
+            props: DESKTOP_PROPS,
+            says: desktop,
+            ..Default::default()
+        },
+        Place {
+            name: "this account's Wayland desktop",
+            uid: me,
+            sessions: DESKTOP_SESSIONS,
+            props: DESKTOP_PROPS,
+            says: desktop,
+            ..Default::default()
+        },
+        Place {
+            name: "an X11 session without a seat, in an older loginctl's table",
+            uid: me,
+            sessions: "c4 4242 tester  pts/3\n",
+            props: "c4 User=4242\nc4 Type=x11\nc4 Seat=\n",
+            says: "(session c4, x11)",
+            ..Default::default()
+        },
+        Place {
+            name: "a Mir session without a seat",
+            uid: me,
+            sessions: "8 4242 tester - 2002 user - no -\n",
+            props: "8 User=4242\n8 Type=mir\n8 Seat=\n",
+            says: "this account has a desktop session on this computer (session 8, mir)",
+            ..Default::default()
+        },
+        Place {
+            name: "a text console at seat0",
+            uid: me,
+            sessions: "7 4242 tester seat0 2001 user tty3 no -\n",
+            props: "7 User=4242\n7 Type=tty\n7 Seat=seat0\n",
+            says: "this account has a session at seat0 on this computer (session 7, tty)",
+            ..Default::default()
+        },
+        Place {
+            name: "a separate account, or SSH into a virtual machine",
+            uid: me,
+            sessions: "2 1000 owner seat0 1885 user tty2 no -\n\
+                       9 4242 tester - 3001 user pts/0 no -\n\
+                       10 4242 tester - 3002 manager - no -\n",
+            props: "2 User=1000\n2 Type=wayland\n2 Seat=seat0\n\
+                    9 User=4242\n9 Type=tty\n9 Seat=\n\
+                    10 User=4242\n10 Type=unspecified\n10 Seat=\n",
+            runs: true,
+            ..Default::default()
+        },
+        Place {
+            name: "a computer where nobody is logged in",
+            uid: me,
+            runs: true,
+            ..Default::default()
+        },
+        Place {
+            name: "root outside a container",
+            uid: Some("0"),
+            says: "it runs as root outside a container of its own",
+            ..Default::default()
+        },
+        Place {
+            name: "id fails",
+            says: "it cannot tell which account runs it",
+            ..Default::default()
+        },
+        Place {
+            name: "a user namespace that hides the account's number",
+            uid: Some("65534"),
+            uid_map: Some("         0       4242          1\n"),
+            sessions: DESKTOP_SESSIONS,
+            props: DESKTOP_PROPS,
+            says: "it runs in a user namespace outside a container of its own",
+            ..Default::default()
+        },
+        Place {
+            name: "a user namespace with two ranges",
+            uid: me,
+            uid_map: Some("         0       4242          1\n         1     100000      65536\n"),
+            says: "it runs in a user namespace outside a container of its own",
+            ..Default::default()
+        },
+        Place {
+            name: "no user-ID map to read",
+            uid: me,
+            no_uid_map: true,
+            // The copy reads the map from the test's folder.
+            says: "it cannot read ",
+            ..Default::default()
+        },
+        Place {
+            name: "no loginctl",
+            uid: me,
+            no_loginctl: true,
+            says: "loginctl is missing",
+            ..Default::default()
+        },
+        Place {
+            name: "loginctl cannot list the sessions",
+            uid: me,
+            list_fails: true,
+            says: "loginctl cannot list the sessions on this computer",
+            ..Default::default()
+        },
+        Place {
+            name: "loginctl cannot describe a session that is still listed",
+            uid: me,
+            sessions: DESKTOP_SESSIONS,
+            props: DESKTOP_PROPS,
+            show_fails: "2",
+            says: "loginctl cannot describe session 2",
+            ..Default::default()
+        },
+        Place {
+            name: "a listed session that loginctl does not know",
+            uid: me,
+            sessions: "5 4242 tester seat0 1885 user tty2 no -\n",
+            says: "loginctl cannot describe session 5",
+            ..Default::default()
+        },
+        Place {
+            name: "a desktop session that ended while the check ran",
+            uid: me,
+            sessions: DESKTOP_SESSIONS,
+            sessions_after: Some("3 4242 tester - 1892 manager - no -\n"),
+            props: DESKTOP_PROPS,
+            show_fails: "2",
+            runs: true,
+            ..Default::default()
+        },
+        Place {
+            name: "a session without an account",
+            uid: me,
+            sessions: "6 4242 tester seat0 1885 user tty2 no -\n",
+            props: "6 User=\n6 Type=wayland\n6 Seat=seat0\n",
+            says: "loginctl names no account for session 6",
+            ..Default::default()
+        },
+    ];
+    for p in places {
+        let tmp = tempfile::tempdir().unwrap();
+        let t = tmp.path();
+        let (repo, marks, bin) = (t.join("repo"), t.join("marks"), t.join("bin"));
+        desktop_guard_copy(&repo, &marks);
+        for m in p.marks {
+            if *m == "host" {
+                fs::create_dir(marks.join(m)).unwrap();
+            } else {
+                fs::write(marks.join(m), "").unwrap();
+            }
+        }
+        if let Some(map) = p.uid_map {
+            fs::write(marks.join("uid_map"), map).unwrap();
+        }
+        if p.no_uid_map {
+            fs::remove_file(marks.join("uid_map")).unwrap();
+        }
+        session_stand_ins(&bin, !p.no_loginctl);
+        let mut cmd = Command::new("/bin/sh");
+        cmd.args([
+            "-c",
+            "set -eu; . \"$1\" || exit 2; echo PAST-THE-GUARD",
+            "sh",
+        ])
+        .arg(repo.join("tests/not-on-a-desktop.sh"))
+        .current_dir(t)
+        .env_clear()
+        .env("PATH", &bin)
+        .env("STATE", t)
+        .env("SESSIONS", p.sessions)
+        .env("PROPS", p.props)
+        .env("SHOW_FAILS", p.show_fails)
+        .envs(p.env.iter().copied());
+        if let Some(u) = p.uid {
+            cmd.env("ID_U", u);
+        }
+        if let Some(after) = p.sessions_after {
+            cmd.env("SESSIONS_AFTER", after);
+        }
+        if p.list_fails {
+            cmd.env("LIST_FAILS", "1");
+        }
+        let out = run(cmd, 30);
+        let (said, err) = (text(&out.stdout), text(&out.stderr));
+        let name = p.name;
+        if p.runs {
             assert!(
-                err.contains("this is not a container"),
-                "and says why: {err}"
+                out.status.success() && said.contains("PAST-THE-GUARD") && err.is_empty(),
+                "{name}: the script goes on, quietly:\n{said}{err}"
             );
+        } else {
+            assert_eq!(
+                out.status.code(),
+                Some(2),
+                "{name}: stopped with status 2:\n{said}{err}"
+            );
+            assert!(!said.contains("PAST-THE-GUARD"), "{name}: went on:\n{said}");
+            assert!(
+                err.contains("refuses to run here") && err.contains(p.says),
+                "{name}: says why ({:?}): {err}",
+                p.says
+            );
+        }
+    }
+}
+
+/// tests/upgrade/run.sh, tests/real-apps/run.sh and
+/// tests/real-apps/test-one.sh stop in a desktop session before they make
+/// a folder, build SAM or start a program, because they read
+/// tests/not-on-a-desktop.sh before anything else: each stops with status 2
+/// and names itself. When
+/// the check's file is missing, each stops there too: under bash, whose
+/// `.` lets a script go on, with status 2; under `/bin/sh`, whichever shell
+/// that is, with an error status. In a container of its own and in a
+/// separate account without a desktop session the same script goes past
+/// the check to its first step. Each runs as it stands from a temporary checkout, with
+/// stand-ins that write down every call for the programs the scripts start
+/// (and for mkdir and basename, which their first steps use).
+#[test]
+fn the_upgrade_and_real_app_scripts_check_where_they_run_first() {
+    let scripts: [(&str, &[&str]); 3] = [
+        ("tests/upgrade/run.sh", &["v0.1.0", "work"]),
+        ("tests/real-apps/run.sh", &["App.AppImage"]),
+        ("tests/real-apps/test-one.sh", &["App.AppImage"]),
+    ];
+    for (script, args) in scripts {
+        for place in [
+            "desktop",
+            "no check file, bash",
+            "no check file, /bin/sh",
+            "container",
+            "separate account",
+        ] {
+            let tmp = tempfile::tempdir().unwrap();
+            let t = tmp.path();
+            let (repo, marks, bin) = (t.join("repo"), t.join("marks"), t.join("bin"));
+            desktop_guard_copy(&repo, &marks);
+            match place {
+                "container" => fs::write(marks.join("containerenv"), "").unwrap(),
+                "no check file, bash" | "no check file, /bin/sh" => {
+                    fs::remove_file(repo.join("tests/not-on-a-desktop.sh")).unwrap()
+                }
+                _ => {}
+            }
+            let copy = repo.join(script);
+            fs::create_dir_all(copy.parent().unwrap()).unwrap();
+            fs::copy(root().join(script), &copy).unwrap();
+            session_stand_ins(&bin, true);
+            link_real_tool(&bin, "dirname");
+            for tool in [
+                "mkdir",
+                "basename",
+                "cargo",
+                "git",
+                "sam-jail",
+                "kwin_wayland",
+                "dbus-run-session",
+                "systemd-run",
+                "python3",
+            ] {
+                write_exec(
+                    &bin.join(tool),
+                    &format!("#!/bin/sh\necho \"{tool} $*\" >> \"$CALLS\"\nexit 1\n"),
+                );
+            }
+            let (sessions, props) = if place == "separate account" {
+                (OTHER_DESKTOP_SESSIONS, OTHER_DESKTOP_PROPS)
+            } else {
+                (DESKTOP_SESSIONS, DESKTOP_PROPS)
+            };
+            let calls = t.join("calls");
+            let shell = if place == "no check file, bash" {
+                real_tool("bash")
+            } else {
+                PathBuf::from("/bin/sh")
+            };
+            let mut cmd = Command::new(shell);
+            cmd.arg(&copy)
+                .args(args)
+                .current_dir(t)
+                .env_clear()
+                .env("PATH", &bin)
+                .env("CALLS", &calls)
+                .env("STATE", t)
+                .env("ID_U", "4242")
+                .env("SESSIONS", sessions)
+                .env("PROPS", props)
+                .env("WORK", t.join("work"))
+                .env("R", t.join("r"));
+            let out = run(cmd, 60);
+            let (said, err) = (text(&out.stdout), text(&out.stderr));
+            let made = fs::read_to_string(&calls).unwrap_or_default();
+            if matches!(place, "container" | "separate account") {
+                assert!(
+                    !made.is_empty(),
+                    "{script}, {place}: goes past the check to its first step:\n{said}{err}"
+                );
+                assert!(
+                    !err.contains("refuses to run here"),
+                    "{script}, {place}: {err}"
+                );
+            } else {
+                if place == "no check file, /bin/sh" {
+                    assert!(
+                        !out.status.success(),
+                        "{script}, {place}: stopped with an error status:\n{said}{err}"
+                    );
+                } else {
+                    assert_eq!(
+                        out.status.code(),
+                        Some(2),
+                        "{script}, {place}: stopped with status 2:\n{said}{err}"
+                    );
+                }
+                assert_eq!(
+                    made, "",
+                    "{script}, {place}: ran something before the check:\n{said}{err}"
+                );
+            }
+            if place == "desktop" {
+                assert!(
+                    err.contains(&format!("{} refuses to run here", copy.display()))
+                        && err.contains("desktop session on this computer"),
+                    "{script}: names itself and why: {err}"
+                );
+            }
         }
     }
 }
@@ -2992,6 +3533,13 @@ fn the_upgrade_test_builds_the_sam_it_checks() {
         let script = repo.join("tests/upgrade/run.sh");
         fs::create_dir_all(script.parent().unwrap()).unwrap();
         fs::copy(root().join("tests/upgrade/run.sh"), &script).unwrap();
+        // The check of where the script runs sees a container mark in a
+        // temporary folder, so this test passes or fails alike wherever it
+        // runs.
+        let marks = t.join("marks");
+        fs::create_dir_all(&marks).unwrap();
+        fs::write(marks.join("containerenv"), "").unwrap();
+        desktop_guard_copy(&repo, &marks);
         fs::write(repo.join(".gitignore"), "target/\nbuild-elsewhere/\n").unwrap();
         git(&repo, t, &["init", "-q"]);
         git(&repo, t, &["add", "-A"]);

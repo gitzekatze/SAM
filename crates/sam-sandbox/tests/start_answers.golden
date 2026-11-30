@@ -1,0 +1,3535 @@
+## a private home kept between starts, with fonts and theme files
+writes start places: false
+made by the home protection:
+  (none)
+home watch: none
+command: built
+mounts and settings:
+  --bind $ROOT/home/.local/share/sam/homes/appimage-hello-1234 $ROOT/home
+  --dir $ROOT/home/.config
+  --dir $ROOT/home/.cache
+  --ro-bind-try $ROOT/home/.fonts $ROOT/home/.fonts
+  --ro-bind-try $ROOT/home/.gtkrc-2.0 $ROOT/home/.gtkrc-2.0
+  --ro-bind-try $ROOT/home/.icons $ROOT/home/.icons
+  --dir $ROOT/home/.local/share
+  --dir $ROOT/home/.local/state
+  --ro-bind-try $ROOT/home/.config/fontconfig $ROOT/home/.config/fontconfig
+  --ro-bind-try $ROOT/home/.config/gtk-3.0 $ROOT/home/.config/gtk-3.0
+  --ro-bind-try $ROOT/home/.config/gtk-4.0 $ROOT/home/.config/gtk-4.0
+  --ro-bind-try $ROOT/home/.local/share/fonts $ROOT/home/.local/share/fonts
+  --ro-bind /dev/null $ROOT/home/.config/gtk-3.0/bookmarks
+  --ro-bind /dev/null $ROOT/home/.config/gtk-4.0/servers
+  --setenv HOME $ROOT/home
+  --setenv OWD $ROOT/home
+  --chdir $ROOT/home
+  --remount-ro /
+notes:
+  filtered D-Bus requested but no proxy is running (install xdg-dbus-proxy); session bus disabled
+opened paths:
+  (none)
+withheld opened paths:
+  (none)
+shown extra folders:
+  (none)
+shown user folders:
+  (none)
+SAM's folders:
+  $ROOT/home/.config/sam
+  $ROOT/home/.local/share/sam
+  $ROOT/home/.local/share/sam/extracted
+made after the home protection:
+  (none)
+
+## a private home made new at each start, with user folders
+writes start places: false
+made by the home protection:
+  (none)
+home watch: none
+command: built
+mounts and settings:
+  --tmpfs $ROOT/home
+  --dir $ROOT/home/.config
+  --dir $ROOT/home/.cache
+  --bind-try $ROOT/home/Documents $ROOT/home/Documents
+  --symlink $ROOT/home/Media/Pictures $ROOT/home/Pics
+  --dir $ROOT/home/.local/share
+  --dir $ROOT/home/.local/state
+  --ro-bind-try $ROOT/home/Media/Pictures $ROOT/home/Media/Pictures
+  --setenv HOME $ROOT/home
+  --setenv OWD $ROOT/home
+  --chdir $ROOT/home
+  --remount-ro /
+notes:
+  downloads folder does not exist on the host; not bound
+  videos folder is set to $ROOT/home/.local/share/sam/videos, which shows more than a user folder (the home, a folder above it, a system or SAM folder, or a protected place); not bound
+  desktop folder is set to $ROOT/home, which shows more than a user folder (the home, a folder above it, a system or SAM folder, or a protected place); not bound
+  filtered D-Bus requested but no proxy is running (install xdg-dbus-proxy); session bus disabled
+opened paths:
+  (none)
+withheld opened paths:
+  (none)
+shown extra folders:
+  (none)
+shown user folders:
+  $ROOT/home/Documents
+  $ROOT/home/Downloads
+  $ROOT/home/Pics
+SAM's folders:
+  $ROOT/home/.config/sam
+  $ROOT/home/.local/share/sam
+  $ROOT/home/.local/share/sam/extracted
+made after the home protection:
+  (none)
+
+## the whole home read-only
+writes start places: false
+made by the home protection:
+  (none)
+home watch: none
+command: built
+mounts and settings:
+  --ro-bind $ROOT/home $ROOT/home
+  --bind-try $ROOT/home/Documents $ROOT/home/Documents
+  --ro-bind-try $ROOT/home/.fonts $ROOT/home/.fonts
+  --bind-try $ROOT/home/work $ROOT/home/work
+  --tmpfs $ROOT/home/.config/sam
+  --tmpfs $ROOT/home/.local/share/sam
+  --tmpfs $ROOT/home/.ssh
+  --tmpfs $ROOT/home/.gnupg
+  --tmpfs $ROOT/home/.aws
+  --ro-bind /dev/null $ROOT/home/.netrc
+  --tmpfs $ROOT/home/.config/sam
+  --tmpfs $ROOT/home/.local/share/sam
+  --setenv HOME $ROOT/home
+  --setenv OWD $ROOT/home
+  --chdir $ROOT/home
+  --remount-ro /
+notes:
+  filtered D-Bus requested but no proxy is running (install xdg-dbus-proxy); session bus disabled
+opened paths:
+  (none)
+withheld opened paths:
+  (none)
+shown extra folders:
+  ~/work
+shown user folders:
+  $ROOT/home/Documents
+SAM's folders:
+  $ROOT/home/.config/sam
+  $ROOT/home/.local/share/sam
+  $ROOT/home/.local/share/sam/extracted
+made after the home protection:
+  (none)
+
+## the whole home writable
+writes start places: true
+made by the home protection:
+  $ROOT/home/.config/environment.d (folder)
+  $ROOT/home/.config/fish (folder)
+  $ROOT/home/.config/mimeapps.list (file)
+  $ROOT/home/.config/nvim (folder)
+  $ROOT/home/.config/plasma-workspace (folder)
+  $ROOT/home/.config/systemd (folder)
+  $ROOT/home/.config/tmux (folder)
+  $ROOT/home/.config/user-dirs.dirs (file)
+  $ROOT/home/.gitconfig (file)
+  $ROOT/home/.local/bin (folder)
+  $ROOT/home/.local/share/dbus-1 (folder)
+  $ROOT/home/.local/share/kio (folder)
+  $ROOT/home/.local/share/kio/servicemenus (folder)
+  $ROOT/home/.local/share/kservices5 (folder)
+  $ROOT/home/.local/share/kwin (folder)
+  $ROOT/home/.local/share/nautilus (folder)
+  $ROOT/home/.local/share/nautilus/scripts (folder)
+  $ROOT/home/.local/share/plasma (folder)
+  $ROOT/home/.profile (file)
+home watch:
+  home $ROOT/home
+  absent .bash_profile
+  absent .zshrc
+  absent .zprofile
+  absent .xinitrc
+  absent .xprofile
+  absent bin
+  absent .vimrc
+  absent .pam_environment
+  absent .bash_login
+  absent .bash_logout
+  absent .zshenv
+  absent .zlogin
+  absent .zlogout
+  absent .xsessionrc
+  absent .xsession
+  absent .gvimrc
+  absent .exrc
+  absent .tmux.conf
+  absent .screenrc
+  absent .hgrc
+  absent .local/share/systemd
+  absent .config/pipewire
+  absent .config/wireplumber
+  absent .bash_aliases
+  absent .bash_completion
+  absent .config/autostart-scripts
+  absent .config/sway
+  absent .config/hypr
+  absent .config/i3
+  absent .config/niri
+  absent .config/labwc
+  absent .config/river
+  absent .config/wayfire.ini
+  absent .config/openbox
+command: built
+mounts and settings:
+  --bind $ROOT/home $ROOT/home
+  --bind $ROOT/home $ROOT/home
+  --ro-bind-try $ROOT/home/.fonts $ROOT/home/.fonts
+  --bind $ROOT/home/.config $ROOT/home/.config
+  --bind $ROOT/home/.local $ROOT/home/.local
+  --bind $ROOT/home/Applications $ROOT/home/Applications
+  --bind $ROOT/home/tools $ROOT/home/tools
+  --ro-bind-try $ROOT/home/.fonts/licensed $ROOT/home/.fonts/licensed
+  --bind $ROOT/home/.local/share $ROOT/home/.local/share
+  --bind $ROOT/home/.config/git $ROOT/home/.config/git
+  --bind $ROOT/home/.local/share/kio $ROOT/home/.local/share/kio
+  --bind $ROOT/home/.local/share/nautilus $ROOT/home/.local/share/nautilus
+  --bind $ROOT/home/.local/share/sam $ROOT/home/.local/share/sam
+  --tmpfs $ROOT/home/.config/sam
+  --tmpfs $ROOT/home/.local/share/sam
+  --ro-bind-try $ROOT/home/.local/share/applications $ROOT/home/.local/share/applications
+  --ro-bind-try $ROOT/home/.config/autostart $ROOT/home/.config/autostart
+  --ro-bind-try $ROOT/home/.config/systemd $ROOT/home/.config/systemd
+  --ro-bind-try $ROOT/home/.bashrc $ROOT/home/.bashrc
+  --ro-bind-try $ROOT/home/.profile $ROOT/home/.profile
+  --ro-bind-try $ROOT/home/.config/fish $ROOT/home/.config/fish
+  --ro-bind-try $ROOT/home/.config/environment.d $ROOT/home/.config/environment.d
+  --ro-bind-try $ROOT/home/.config/plasma-workspace $ROOT/home/.config/plasma-workspace
+  --ro-bind-try $ROOT/home/.local/bin $ROOT/home/.local/bin
+  --ro-bind-try $ROOT/home/.local/share/dbus-1 $ROOT/home/.local/share/dbus-1
+  --ro-bind-try $ROOT/home/.config/mimeapps.list $ROOT/home/.config/mimeapps.list
+  --ro-bind-try $ROOT/home/.config/user-dirs.dirs $ROOT/home/.config/user-dirs.dirs
+  --ro-bind-try $ROOT/home/.local/share/kwin $ROOT/home/.local/share/kwin
+  --ro-bind-try $ROOT/home/.local/share/plasma $ROOT/home/.local/share/plasma
+  --ro-bind-try $ROOT/home/.local/share/kservices5 $ROOT/home/.local/share/kservices5
+  --ro-bind-try $ROOT/home/.local/share/kio/servicemenus $ROOT/home/.local/share/kio/servicemenus
+  --ro-bind-try $ROOT/home/.local/share/nautilus/scripts $ROOT/home/.local/share/nautilus/scripts
+  --ro-bind-try $ROOT/home/.gitconfig $ROOT/home/.gitconfig
+  --ro-bind-try $ROOT/home/.config/git $ROOT/home/.config/git
+  --ro-bind-try $ROOT/home/.config/nvim $ROOT/home/.config/nvim
+  --ro-bind-try $ROOT/home/.config/tmux $ROOT/home/.config/tmux
+  --tmpfs $ROOT/home/.ssh
+  --tmpfs $ROOT/home/.gnupg
+  --tmpfs $ROOT/home/.aws
+  --ro-bind /dev/null $ROOT/home/.git-credentials
+  --ro-bind /dev/null $ROOT/home/.config/git/credentials
+  --ro-bind /dev/null $ROOT/home/.bitwarden-ssh-agent.sock
+  --ro-bind-try $ROOT/home/Applications/SAM.AppImage $ROOT/home/Applications/SAM.AppImage
+  --ro-bind-try $ROOT/home/tools/sam-jail-run $ROOT/home/tools/sam-jail-run
+  --tmpfs $ROOT/home/.config/sam
+  --tmpfs $ROOT/home/.local/share/sam
+  --setenv HOME $ROOT/home
+  --setenv OWD $ROOT/home
+  --chdir $ROOT/home
+  --remount-ro /
+notes:
+  filtered D-Bus requested but no proxy is running (install xdg-dbus-proxy); session bus disabled
+opened paths:
+  (none)
+withheld opened paths:
+  (none)
+shown extra folders:
+  ~/.fonts/licensed
+shown user folders:
+  $ROOT/home/Documents
+SAM's folders:
+  $ROOT/home/.config/sam
+  $ROOT/home/.local/share/sam
+  $ROOT/home/.local/share/sam/extracted
+made after the home protection:
+  (none)
+
+## a new home without ~/.config, the whole home writable
+writes start places: true
+made by the home protection:
+  $ROOT/home/.bashrc (file)
+  $ROOT/home/.config (folder)
+  $ROOT/home/.config/autostart (folder)
+  $ROOT/home/.config/environment.d (folder)
+  $ROOT/home/.config/fish (folder)
+  $ROOT/home/.config/git (folder)
+  $ROOT/home/.config/mimeapps.list (file)
+  $ROOT/home/.config/nvim (folder)
+  $ROOT/home/.config/plasma-workspace (folder)
+  $ROOT/home/.config/systemd (folder)
+  $ROOT/home/.config/tmux (folder)
+  $ROOT/home/.config/user-dirs.dirs (file)
+  $ROOT/home/.gitconfig (file)
+  $ROOT/home/.local (folder)
+  $ROOT/home/.local/bin (folder)
+  $ROOT/home/.local/share (folder)
+  $ROOT/home/.local/share/applications (folder)
+  $ROOT/home/.local/share/dbus-1 (folder)
+  $ROOT/home/.local/share/kio (folder)
+  $ROOT/home/.local/share/kio/servicemenus (folder)
+  $ROOT/home/.local/share/kservices5 (folder)
+  $ROOT/home/.local/share/kwin (folder)
+  $ROOT/home/.local/share/nautilus (folder)
+  $ROOT/home/.local/share/nautilus/scripts (folder)
+  $ROOT/home/.local/share/plasma (folder)
+  $ROOT/home/.profile (file)
+home watch:
+  home $ROOT/home
+  absent .config/sam
+  absent .local/share/sam
+  absent .bash_profile
+  absent .zshrc
+  absent .zprofile
+  absent .xinitrc
+  absent .xprofile
+  absent bin
+  absent .vimrc
+  absent .pam_environment
+  absent .bash_login
+  absent .bash_logout
+  absent .zshenv
+  absent .zlogin
+  absent .zlogout
+  absent .xsessionrc
+  absent .xsession
+  absent .gvimrc
+  absent .exrc
+  absent .tmux.conf
+  absent .screenrc
+  absent .hgrc
+  absent .local/share/systemd
+  absent .config/pipewire
+  absent .config/wireplumber
+  absent .bash_aliases
+  absent .bash_completion
+  absent .config/autostart-scripts
+  absent .config/sway
+  absent .config/hypr
+  absent .config/i3
+  absent .config/niri
+  absent .config/labwc
+  absent .config/river
+  absent .config/wayfire.ini
+  absent .config/openbox
+  absent .ssh
+  absent .gnupg
+command: built
+mounts and settings:
+  --bind $ROOT/home $ROOT/home
+  --bind $ROOT/home/.config $ROOT/home/.config
+  --bind $ROOT/home/.local $ROOT/home/.local
+  --bind $ROOT/home/.local/share $ROOT/home/.local/share
+  --bind $ROOT/home/.config/git $ROOT/home/.config/git
+  --bind $ROOT/home/.local/share/kio $ROOT/home/.local/share/kio
+  --bind $ROOT/home/.local/share/nautilus $ROOT/home/.local/share/nautilus
+  --ro-bind-try $ROOT/home/.local/share/applications $ROOT/home/.local/share/applications
+  --ro-bind-try $ROOT/home/.config/autostart $ROOT/home/.config/autostart
+  --ro-bind-try $ROOT/home/.config/systemd $ROOT/home/.config/systemd
+  --ro-bind-try $ROOT/home/.bashrc $ROOT/home/.bashrc
+  --ro-bind-try $ROOT/home/.profile $ROOT/home/.profile
+  --ro-bind-try $ROOT/home/.config/fish $ROOT/home/.config/fish
+  --ro-bind-try $ROOT/home/.config/environment.d $ROOT/home/.config/environment.d
+  --ro-bind-try $ROOT/home/.config/plasma-workspace $ROOT/home/.config/plasma-workspace
+  --ro-bind-try $ROOT/home/.local/bin $ROOT/home/.local/bin
+  --ro-bind-try $ROOT/home/.local/share/dbus-1 $ROOT/home/.local/share/dbus-1
+  --ro-bind-try $ROOT/home/.config/mimeapps.list $ROOT/home/.config/mimeapps.list
+  --ro-bind-try $ROOT/home/.config/user-dirs.dirs $ROOT/home/.config/user-dirs.dirs
+  --ro-bind-try $ROOT/home/.local/share/kwin $ROOT/home/.local/share/kwin
+  --ro-bind-try $ROOT/home/.local/share/plasma $ROOT/home/.local/share/plasma
+  --ro-bind-try $ROOT/home/.local/share/kservices5 $ROOT/home/.local/share/kservices5
+  --ro-bind-try $ROOT/home/.local/share/kio/servicemenus $ROOT/home/.local/share/kio/servicemenus
+  --ro-bind-try $ROOT/home/.local/share/nautilus/scripts $ROOT/home/.local/share/nautilus/scripts
+  --ro-bind-try $ROOT/home/.gitconfig $ROOT/home/.gitconfig
+  --ro-bind-try $ROOT/home/.config/git $ROOT/home/.config/git
+  --ro-bind-try $ROOT/home/.config/nvim $ROOT/home/.config/nvim
+  --ro-bind-try $ROOT/home/.config/tmux $ROOT/home/.config/tmux
+  --setenv HOME $ROOT/home
+  --setenv OWD $ROOT/home
+  --chdir $ROOT/home
+  --remount-ro /
+notes:
+  filtered D-Bus requested but no proxy is running (install xdg-dbus-proxy); session bus disabled
+opened paths:
+  (none)
+withheld opened paths:
+  (none)
+shown extra folders:
+  (none)
+shown user folders:
+  (none)
+SAM's folders:
+  $ROOT/sam/config
+  $ROOT/sam/data
+  $ROOT/sam/data/extracted
+  $ROOT/home/.config/sam
+  $ROOT/home/.local/share/sam
+made after the home protection:
+  (none)
+
+## a home kept behind a link, the whole home writable
+writes start places: true
+made by the home protection:
+  $ROOT/data/u/.config/environment.d (folder)
+  $ROOT/data/u/.config/fish (folder)
+  $ROOT/data/u/.config/git (folder)
+  $ROOT/data/u/.config/mimeapps.list (file)
+  $ROOT/data/u/.config/nvim (folder)
+  $ROOT/data/u/.config/plasma-workspace (folder)
+  $ROOT/data/u/.config/systemd (folder)
+  $ROOT/data/u/.config/tmux (folder)
+  $ROOT/data/u/.config/user-dirs.dirs (file)
+  $ROOT/data/u/.gitconfig (file)
+  $ROOT/data/u/.local/bin (folder)
+  $ROOT/data/u/.local/share/applications (folder)
+  $ROOT/data/u/.local/share/dbus-1 (folder)
+  $ROOT/data/u/.local/share/kio (folder)
+  $ROOT/data/u/.local/share/kio/servicemenus (folder)
+  $ROOT/data/u/.local/share/kservices5 (folder)
+  $ROOT/data/u/.local/share/kwin (folder)
+  $ROOT/data/u/.local/share/nautilus (folder)
+  $ROOT/data/u/.local/share/nautilus/scripts (folder)
+  $ROOT/data/u/.local/share/plasma (folder)
+  $ROOT/data/u/.profile (file)
+home watch:
+  home $ROOT/home
+  absent .bash_profile
+  absent .zshrc
+  absent .zprofile
+  absent .xinitrc
+  absent .xprofile
+  absent bin
+  absent .vimrc
+  absent .pam_environment
+  absent .bash_login
+  absent .bash_logout
+  absent .zshenv
+  absent .zlogin
+  absent .zlogout
+  absent .xsessionrc
+  absent .xsession
+  absent .gvimrc
+  absent .exrc
+  absent .tmux.conf
+  absent .screenrc
+  absent .hgrc
+  absent .local/share/systemd
+  absent .config/pipewire
+  absent .config/wireplumber
+  absent .bash_aliases
+  absent .bash_completion
+  absent .config/autostart-scripts
+  absent .config/sway
+  absent .config/hypr
+  absent .config/i3
+  absent .config/niri
+  absent .config/labwc
+  absent .config/river
+  absent .config/wayfire.ini
+  absent .config/openbox
+  absent .ssh
+  absent .gnupg
+command: built
+mounts and settings:
+  --bind $ROOT/home $ROOT/home
+  --bind $ROOT/home $ROOT/home
+  --ro-bind-try $ROOT/home/.fonts $ROOT/home/.fonts
+  --bind $ROOT/home/.config $ROOT/home/.config
+  --bind $ROOT/home/.local $ROOT/home/.local
+  --ro-bind-try $ROOT/data/u/Documents $ROOT/data/u/Documents
+  --bind $ROOT/home/.local/share $ROOT/home/.local/share
+  --bind $ROOT/home/.config/git $ROOT/home/.config/git
+  --bind $ROOT/home/.local/share/kio $ROOT/home/.local/share/kio
+  --bind $ROOT/home/.local/share/nautilus $ROOT/home/.local/share/nautilus
+  --bind $ROOT/home/.local/share/sam $ROOT/home/.local/share/sam
+  --tmpfs $ROOT/home/.config/sam
+  --tmpfs $ROOT/home/.local/share/sam
+  --ro-bind-try $ROOT/home/.local/share/applications $ROOT/home/.local/share/applications
+  --ro-bind-try $ROOT/home/.config/autostart $ROOT/home/.config/autostart
+  --ro-bind-try $ROOT/home/.config/systemd $ROOT/home/.config/systemd
+  --ro-bind-try $ROOT/home/.bashrc $ROOT/home/.bashrc
+  --ro-bind-try $ROOT/home/.profile $ROOT/home/.profile
+  --ro-bind-try $ROOT/home/.config/fish $ROOT/home/.config/fish
+  --ro-bind-try $ROOT/home/.config/environment.d $ROOT/home/.config/environment.d
+  --ro-bind-try $ROOT/home/.config/plasma-workspace $ROOT/home/.config/plasma-workspace
+  --ro-bind-try $ROOT/home/.local/bin $ROOT/home/.local/bin
+  --ro-bind-try $ROOT/home/.local/share/dbus-1 $ROOT/home/.local/share/dbus-1
+  --ro-bind-try $ROOT/home/.config/mimeapps.list $ROOT/home/.config/mimeapps.list
+  --ro-bind-try $ROOT/home/.config/user-dirs.dirs $ROOT/home/.config/user-dirs.dirs
+  --ro-bind-try $ROOT/home/.local/share/kwin $ROOT/home/.local/share/kwin
+  --ro-bind-try $ROOT/home/.local/share/plasma $ROOT/home/.local/share/plasma
+  --ro-bind-try $ROOT/home/.local/share/kservices5 $ROOT/home/.local/share/kservices5
+  --ro-bind-try $ROOT/home/.local/share/kio/servicemenus $ROOT/home/.local/share/kio/servicemenus
+  --ro-bind-try $ROOT/home/.local/share/nautilus/scripts $ROOT/home/.local/share/nautilus/scripts
+  --ro-bind-try $ROOT/home/.gitconfig $ROOT/home/.gitconfig
+  --ro-bind-try $ROOT/home/.config/git $ROOT/home/.config/git
+  --ro-bind-try $ROOT/home/.config/nvim $ROOT/home/.config/nvim
+  --ro-bind-try $ROOT/home/.config/tmux $ROOT/home/.config/tmux
+  --tmpfs $ROOT/home/.config/sam
+  --tmpfs $ROOT/home/.local/share/sam
+  --setenv HOME $ROOT/home
+  --setenv OWD $ROOT/home
+  --chdir $ROOT/home
+  --remount-ro /
+notes:
+  filtered D-Bus requested but no proxy is running (install xdg-dbus-proxy); session bus disabled
+opened paths:
+  (none)
+withheld opened paths:
+  (none)
+shown extra folders:
+  (none)
+shown user folders:
+  $ROOT/home/Documents
+SAM's folders:
+  $ROOT/home/.config/sam
+  $ROOT/home/.local/share/sam
+  $ROOT/home/.local/share/sam/extracted
+made after the home protection:
+  (none)
+
+## a home kept behind a link, a private home, with fonts
+writes start places: false
+made by the home protection:
+  (none)
+home watch: none
+command: built
+mounts and settings:
+  --bind $ROOT/home/.local/share/sam/homes/appimage-hello-1234 $ROOT/home
+  --dir $ROOT/home/.config
+  --dir $ROOT/home/.cache
+  --ro-bind-try $ROOT/home/.fonts $ROOT/home/.fonts
+  --dir $ROOT/home/.local/share
+  --dir $ROOT/home/.local/state
+  --ro-bind-try $ROOT/home/.config/fontconfig $ROOT/home/.config/fontconfig
+  --ro-bind-try $ROOT/data/u/.config $ROOT/data/u/.config
+  --ro-bind-try $ROOT/data/u/.config/fontconfig $ROOT/data/u/.config/fontconfig
+  --tmpfs $ROOT/data/u/.config/sam
+  --tmpfs $ROOT/data/u/.config/sam
+  --setenv HOME $ROOT/home
+  --setenv OWD $ROOT/home
+  --chdir $ROOT/home
+  --remount-ro /
+notes:
+  filtered D-Bus requested but no proxy is running (install xdg-dbus-proxy); session bus disabled
+opened paths:
+  (none)
+withheld opened paths:
+  (none)
+shown extra folders:
+  ~/.config
+shown user folders:
+  (none)
+SAM's folders:
+  $ROOT/home/.config/sam
+  $ROOT/home/.local/share/sam
+  $ROOT/home/.local/share/sam/extracted
+made after the home protection:
+  (none)
+
+## start files kept as links into ~/dotfiles, the whole home writable
+writes start places: true
+made by the home protection:
+  $ROOT/home/.config/autostart (folder)
+  $ROOT/home/.config/environment.d (folder)
+  $ROOT/home/.config/git (folder)
+  $ROOT/home/.config/mimeapps.list (file)
+  $ROOT/home/.config/nvim (folder)
+  $ROOT/home/.config/plasma-workspace (folder)
+  $ROOT/home/.config/systemd (folder)
+  $ROOT/home/.config/tmux (folder)
+  $ROOT/home/.config/user-dirs.dirs (file)
+  $ROOT/home/.gitconfig (file)
+  $ROOT/home/.local/bin (folder)
+  $ROOT/home/.local/share/applications (folder)
+  $ROOT/home/.local/share/dbus-1 (folder)
+  $ROOT/home/.local/share/kio (folder)
+  $ROOT/home/.local/share/kio/servicemenus (folder)
+  $ROOT/home/.local/share/kservices5 (folder)
+  $ROOT/home/.local/share/kwin (folder)
+  $ROOT/home/.local/share/nautilus (folder)
+  $ROOT/home/.local/share/nautilus/scripts (folder)
+  $ROOT/home/.local/share/plasma (folder)
+home watch:
+  home $ROOT/home
+  absent .bash_profile
+  absent .zshrc
+  absent .zprofile
+  absent .xinitrc
+  absent .xprofile
+  absent bin
+  absent .vimrc
+  absent .pam_environment
+  absent .bash_login
+  absent .bash_logout
+  absent .zshenv
+  absent .zlogin
+  absent .zlogout
+  absent .xsessionrc
+  absent .xsession
+  absent .gvimrc
+  absent .exrc
+  absent .tmux.conf
+  absent .screenrc
+  absent .hgrc
+  absent .local/share/systemd
+  absent .config/pipewire
+  absent .config/wireplumber
+  absent .bash_aliases
+  absent .bash_completion
+  absent .config/autostart-scripts
+  absent .config/sway
+  absent .config/hypr
+  absent .config/i3
+  absent .config/niri
+  absent .config/labwc
+  absent .config/river
+  absent .config/wayfire.ini
+  absent .config/openbox
+  absent .ssh
+  absent dotfiles/profile
+  link .bashrc -> dotfiles/bashrc
+  link .profile -> dotfiles/profile
+  link .config/fish -> $ROOT/home/dotfiles/fish
+  link .gnupg -> dotfiles/gnupg
+command: built
+mounts and settings:
+  --bind $ROOT/home $ROOT/home
+  --bind $ROOT/home/.config $ROOT/home/.config
+  --bind $ROOT/home/.local $ROOT/home/.local
+  --bind $ROOT/home/dotfiles $ROOT/home/dotfiles
+  --ro-bind-try $ROOT/home/dotfiles/fontconfig $ROOT/home/dotfiles/fontconfig
+  --bind $ROOT/home/.local/share $ROOT/home/.local/share
+  --bind $ROOT/home/.config/git $ROOT/home/.config/git
+  --bind $ROOT/home/.local/share/kio $ROOT/home/.local/share/kio
+  --bind $ROOT/home/.local/share/nautilus $ROOT/home/.local/share/nautilus
+  --bind $ROOT/home/.local/share/sam $ROOT/home/.local/share/sam
+  --tmpfs $ROOT/home/.config/sam
+  --tmpfs $ROOT/home/.local/share/sam
+  --ro-bind-try $ROOT/home/.local/share/applications $ROOT/home/.local/share/applications
+  --ro-bind-try $ROOT/home/.config/autostart $ROOT/home/.config/autostart
+  --ro-bind-try $ROOT/home/.config/systemd $ROOT/home/.config/systemd
+  --ro-bind-try $ROOT/home/dotfiles/bashrc $ROOT/home/dotfiles/bashrc
+  --ro-bind-try $ROOT/home/dotfiles/fish $ROOT/home/dotfiles/fish
+  --ro-bind-try $ROOT/home/.config/environment.d $ROOT/home/.config/environment.d
+  --ro-bind-try $ROOT/home/.config/plasma-workspace $ROOT/home/.config/plasma-workspace
+  --ro-bind-try $ROOT/home/.local/bin $ROOT/home/.local/bin
+  --ro-bind-try $ROOT/home/.local/share/dbus-1 $ROOT/home/.local/share/dbus-1
+  --ro-bind-try $ROOT/home/.config/mimeapps.list $ROOT/home/.config/mimeapps.list
+  --ro-bind-try $ROOT/home/.config/user-dirs.dirs $ROOT/home/.config/user-dirs.dirs
+  --ro-bind-try $ROOT/home/.local/share/kwin $ROOT/home/.local/share/kwin
+  --ro-bind-try $ROOT/home/.local/share/plasma $ROOT/home/.local/share/plasma
+  --ro-bind-try $ROOT/home/.local/share/kservices5 $ROOT/home/.local/share/kservices5
+  --ro-bind-try $ROOT/home/.local/share/kio/servicemenus $ROOT/home/.local/share/kio/servicemenus
+  --ro-bind-try $ROOT/home/.local/share/nautilus/scripts $ROOT/home/.local/share/nautilus/scripts
+  --ro-bind-try $ROOT/home/.gitconfig $ROOT/home/.gitconfig
+  --ro-bind-try $ROOT/home/.config/git $ROOT/home/.config/git
+  --ro-bind-try $ROOT/home/.config/nvim $ROOT/home/.config/nvim
+  --ro-bind-try $ROOT/home/.config/tmux $ROOT/home/.config/tmux
+  --tmpfs $ROOT/home/dotfiles/gnupg
+  --tmpfs $ROOT/home/.config/sam
+  --tmpfs $ROOT/home/.local/share/sam
+  --setenv HOME $ROOT/home
+  --setenv OWD $ROOT/home
+  --chdir $ROOT/home
+  --remount-ro /
+notes:
+  SAM does not bind ~/.config/fontconfig (a link to ~/dotfiles/fontconfig) for this app on its own: each is a link, or lies behind a link, in your home, and SAM does not follow such a link for your fonts and theme files. The app still sees what its other folders show there. SAM keeps ~/dotfiles/fontconfig read-only where the app's other folders show them.
+  filtered D-Bus requested but no proxy is running (install xdg-dbus-proxy); session bus disabled
+opened paths:
+  (none)
+withheld opened paths:
+  (none)
+shown extra folders:
+  (none)
+shown user folders:
+  (none)
+SAM's folders:
+  $ROOT/home/.config/sam
+  $ROOT/home/.local/share/sam
+  $ROOT/home/.local/share/sam/extracted
+made after the home protection:
+  (none)
+
+## extra writable folders that are a start place or lie in one
+writes start places: false
+made by the home protection:
+  (none)
+home watch: none
+command: built
+mounts and settings:
+  --bind $ROOT/home/.local/share/sam/homes/appimage-hello-1234 $ROOT/home
+  --dir $ROOT/home/.config
+  --dir $ROOT/home/.cache
+  --dir $ROOT/home/.local/share
+  --dir $ROOT/home/.local/state
+  --ro-bind-try $ROOT/home/.config/autostart $ROOT/home/.config/autostart
+  --ro-bind-try $ROOT/home/.config/fish/conf.d $ROOT/home/.config/fish/conf.d
+  --setenv HOME $ROOT/home
+  --setenv OWD $ROOT/home
+  --chdir $ROOT/home
+  --remount-ro /
+notes:
+  ~/.config/autostart is a place SAM protects because changing it can make your computer run programs or change what SAM does; SAM shows it read-only.
+  ~/.config/fish/conf.d is inside ~/.config/fish, which SAM protects because changing it can make your computer run programs or change what SAM does; SAM shows it read-only.
+  filtered D-Bus requested but no proxy is running (install xdg-dbus-proxy); session bus disabled
+opened paths:
+  (none)
+withheld opened paths:
+  (none)
+shown extra folders:
+  ~/.config/autostart
+  ~/.config/fish/conf.d
+shown user folders:
+  (none)
+SAM's folders:
+  $ROOT/home/.config/sam
+  $ROOT/home/.local/share/sam
+  $ROOT/home/.local/share/sam/extracted
+made after the home protection:
+  (none)
+
+## an extra writable folder that reaches a start place through a link
+writes start places: false
+made by the home protection:
+  (none)
+home watch: none
+command: built
+mounts and settings:
+  --bind $ROOT/home/.local/share/sam/homes/appimage-hello-1234 $ROOT/home
+  --dir $ROOT/home/.config
+  --dir $ROOT/home/.cache
+  --bind-try $ROOT/home/work $ROOT/home/work
+  --dir $ROOT/home/.local/share
+  --dir $ROOT/home/.local/state
+  --ro-bind-try $ROOT/home/work/fishconf $ROOT/home/work/fishconf
+  --setenv HOME $ROOT/home
+  --setenv OWD $ROOT/home
+  --chdir $ROOT/home
+  --remount-ro /
+notes:
+  ~/.config/fish/conf.d is inside ~/.config/fish, which SAM protects because changing it can make your computer run programs or change what SAM does; SAM shows it read-only.
+  filtered D-Bus requested but no proxy is running (install xdg-dbus-proxy); session bus disabled
+opened paths:
+  (none)
+withheld opened paths:
+  (none)
+shown extra folders:
+  ~/work
+  ~/.config/fish/conf.d
+shown user folders:
+  (none)
+SAM's folders:
+  $ROOT/home/.config/sam
+  $ROOT/home/.local/share/sam
+  $ROOT/home/.local/share/sam/extracted
+made after the home protection:
+  (none)
+
+## extra writable folders below another writable grant or an opened folder
+writes start places: false
+made by the home protection:
+  (none)
+home watch: none
+command: built
+mounts and settings:
+  --bind $ROOT/home/.local/share/sam/homes/appimage-hello-1234 $ROOT/home
+  --dir $ROOT/home/.config
+  --dir $ROOT/home/.cache
+  --bind-try $ROOT/home/proj $ROOT/home/proj
+  --bind-try $ROOT/home/open $ROOT/home/open
+  --dir $ROOT/home/.local/share
+  --dir $ROOT/home/.local/state
+  --setenv HOME $ROOT/home
+  --setenv OWD $ROOT/home/open
+  --chdir $ROOT/home/open
+  --remount-ro /
+  -- /opt/app/AppRun $ROOT/home/open
+notes:
+  SAM leaves out the extra folder ~/open/lnk for this app because the way there leads through the link ~/open/lnk, which lies in a folder the app can change, to a place the home and the user folders do not show: the app may have made that link. The app still sees what its other folders show there. If you made the link yourself, list the place it leads to as an extra folder instead of this one.
+  ~/proj/sub lies inside ~/proj, which the app can already change, so SAM does not bind it a second time.
+  ~/open/inner lies inside ~/open, which the app can already change, so SAM does not bind it a second time.
+  granted access to the opened folder $ROOT/home/open
+  filtered D-Bus requested but no proxy is running (install xdg-dbus-proxy); session bus disabled
+opened paths:
+  $ROOT/home/open read-write
+withheld opened paths:
+  (none)
+shown extra folders:
+  ~/proj
+  ~/proj/sub
+  ~/open/inner
+shown user folders:
+  (none)
+SAM's folders:
+  $ROOT/home/.config/sam
+  $ROOT/home/.local/share/sam
+  $ROOT/home/.local/share/sam/extracted
+made after the home protection:
+  (none)
+
+## extra folders inside SAM's own folders
+writes start places: false
+made by the home protection:
+  (none)
+home watch: none
+command: built
+mounts and settings:
+  --bind $ROOT/home/.local/share/sam/homes/appimage-hello-1234 $ROOT/home
+  --dir $ROOT/home/.config
+  --dir $ROOT/home/.cache
+  --ro-bind-try $ROOT/home/notes $ROOT/home/notes
+  --dir $ROOT/home/.local/share
+  --dir $ROOT/home/.local/state
+  --ro-bind-try $ROOT/home/.local/share/sam/y $ROOT/home/.local/share/sam/y
+  --tmpfs $ROOT/home/.local/share/sam
+  --setenv HOME $ROOT/home
+  --setenv OWD $ROOT/home/notes-link
+  --chdir $ROOT/home/notes-link
+  --remount-ro /
+notes:
+  ~/.config/sam/x lies inside SAM's own folders, which apps never see; SAM does not show it.
+  ~/.local/share/sam lies inside SAM's own folders, which apps never see; SAM does not show it.
+  filtered D-Bus requested but no proxy is running (install xdg-dbus-proxy); session bus disabled
+opened paths:
+  (none)
+withheld opened paths:
+  (none)
+shown extra folders:
+  ~/notes
+shown user folders:
+  (none)
+SAM's folders:
+  $ROOT/home/.config/sam
+  $ROOT/home/.local/share/sam
+  $ROOT/home/.local/share/sam/extracted
+made after the home protection:
+  (none)
+
+## files and folders named on the command line, shared read and write
+writes start places: false
+made by the home protection:
+  (none)
+home watch: none
+command: built
+mounts and settings:
+  --bind $ROOT/home/.local/share/sam/homes/appimage-hello-1234 $ROOT/home
+  --dir $ROOT/home/.config
+  --dir $ROOT/home/.cache
+  --ro-bind-try $ROOT/home/shared $ROOT/home/shared
+  --bind-try $ROOT/home/notes.txt $ROOT/home/notes.txt
+  --bind-try $ROOT/home/proj $ROOT/home/proj
+  --bind-try $ROOT/home/a $ROOT/home/a
+  --bind-try $ROOT/outside/file.txt $ROOT/outside/file.txt
+  --dir $ROOT/home/.local/share
+  --dir $ROOT/home/.local/state
+  --setenv HOME $ROOT/home
+  --setenv OWD $ROOT/home/proj
+  --chdir $ROOT/home/proj
+  --remount-ro /
+  -- /opt/app/AppRun -x  rel.txt $ROOT/home/notes.txt $ROOT/home/link-notes $ROOT/home/proj $ROOT/home/proj/sub/deep.txt $ROOT/home/a/b.txt $ROOT/home/a $ROOT/home/.bashrc $ROOT/home/.local/share/sam/apps.json $ROOT/home/.config $ROOT/home/shared/a.txt $ROOT/home/missing.txt $ROOT/home/s.sock $ROOT/home/Sync $ROOT/home/Sync/gnupg/key $ROOT/home/loop $ROOT/home/etc-link $ROOT/home $ROOT/outside/file.txt $ROOT/outside/dir
+notes:
+  granted access to the opened file $ROOT/home/notes.txt
+  granted access to the opened folder $ROOT/home/proj
+  granted access to the opened folder $ROOT/home/a
+  granted access to the opened file $ROOT/outside/file.txt
+  filtered D-Bus requested but no proxy is running (install xdg-dbus-proxy); session bus disabled
+opened paths:
+  $ROOT/home/notes.txt read-write
+  $ROOT/home/proj read-write
+  $ROOT/home/a read-write
+  $ROOT/outside/file.txt read-write
+withheld opened paths:
+  (none)
+shown extra folders:
+  ~/shared
+shown user folders:
+  (none)
+SAM's folders:
+  $ROOT/home/.config/sam
+  $ROOT/home/.local/share/sam
+  $ROOT/home/.local/share/sam/extracted
+made after the home protection:
+  (none)
+
+## files and folders named on the command line, shared read-only
+writes start places: false
+made by the home protection:
+  (none)
+home watch: none
+command: built
+mounts and settings:
+  --bind $ROOT/home/.local/share/sam/homes/appimage-hello-1234 $ROOT/home
+  --dir $ROOT/home/.config
+  --dir $ROOT/home/.cache
+  --ro-bind-try $ROOT/home/shared $ROOT/home/shared
+  --ro-bind-try $ROOT/home/notes.txt $ROOT/home/notes.txt
+  --ro-bind-try $ROOT/home/proj $ROOT/home/proj
+  --ro-bind-try $ROOT/home/a $ROOT/home/a
+  --ro-bind-try $ROOT/outside/file.txt $ROOT/outside/file.txt
+  --dir $ROOT/home/.local/share
+  --dir $ROOT/home/.local/state
+  --setenv HOME $ROOT/home
+  --setenv OWD $ROOT/home/proj
+  --chdir $ROOT/home/proj
+  --remount-ro /
+  -- /opt/app/AppRun -x  rel.txt $ROOT/home/notes.txt $ROOT/home/link-notes $ROOT/home/proj $ROOT/home/proj/sub/deep.txt $ROOT/home/a/b.txt $ROOT/home/a $ROOT/home/.bashrc $ROOT/home/.local/share/sam/apps.json $ROOT/home/.config $ROOT/home/shared/a.txt $ROOT/home/missing.txt $ROOT/home/s.sock $ROOT/home/Sync $ROOT/home/Sync/gnupg/key $ROOT/home/loop $ROOT/home/etc-link $ROOT/home $ROOT/outside/file.txt $ROOT/outside/dir
+notes:
+  granted access to the opened file $ROOT/home/notes.txt
+  granted access to the opened folder $ROOT/home/proj
+  granted access to the opened folder $ROOT/home/a
+  granted access to the opened file $ROOT/outside/file.txt
+  filtered D-Bus requested but no proxy is running (install xdg-dbus-proxy); session bus disabled
+opened paths:
+  $ROOT/home/notes.txt read-only
+  $ROOT/home/proj read-only
+  $ROOT/home/a read-only
+  $ROOT/outside/file.txt read-only
+withheld opened paths:
+  (none)
+shown extra folders:
+  ~/shared
+shown user folders:
+  (none)
+SAM's folders:
+  $ROOT/home/.config/sam
+  $ROOT/home/.local/share/sam
+  $ROOT/home/.local/share/sam/extracted
+made after the home protection:
+  (none)
+
+## files and folders named on the command line, set to No access
+writes start places: false
+made by the home protection:
+  (none)
+home watch: none
+command: built
+mounts and settings:
+  --bind $ROOT/home/.local/share/sam/homes/appimage-hello-1234 $ROOT/home
+  --dir $ROOT/home/.config
+  --dir $ROOT/home/.cache
+  --ro-bind-try $ROOT/home/shared $ROOT/home/shared
+  --dir $ROOT/home/.local/share
+  --dir $ROOT/home/.local/state
+  --setenv HOME $ROOT/home
+  --setenv OWD $ROOT/home
+  --chdir $ROOT/home
+  --remount-ro /
+  -- /opt/app/AppRun -x  rel.txt $ROOT/home/notes.txt $ROOT/home/link-notes $ROOT/home/proj $ROOT/home/proj/sub/deep.txt $ROOT/home/a/b.txt $ROOT/home/a $ROOT/home/.bashrc $ROOT/home/.local/share/sam/apps.json $ROOT/home/.config $ROOT/home/shared/a.txt $ROOT/home/missing.txt $ROOT/home/s.sock $ROOT/home/Sync $ROOT/home/Sync/gnupg/key $ROOT/home/loop $ROOT/home/etc-link $ROOT/home $ROOT/outside/file.txt $ROOT/outside/dir
+notes:
+  did not share $ROOT/home/notes.txt, named when starting the app: files you open with this app are set to No access
+  did not share $ROOT/home/proj, named when starting the app: files you open with this app are set to No access
+  did not share $ROOT/home/a, named when starting the app: files you open with this app are set to No access
+  did not share $ROOT/outside/file.txt, named when starting the app: files you open with this app are set to No access
+  filtered D-Bus requested but no proxy is running (install xdg-dbus-proxy); session bus disabled
+opened paths:
+  (none)
+withheld opened paths:
+  $ROOT/home/notes.txt
+  $ROOT/home/proj
+  $ROOT/home/a
+  $ROOT/outside/file.txt
+shown extra folders:
+  ~/shared
+shown user folders:
+  (none)
+SAM's folders:
+  $ROOT/home/.config/sam
+  $ROOT/home/.local/share/sam
+  $ROOT/home/.local/share/sam/extracted
+made after the home protection:
+  (none)
+
+## Documents set to /etc, a private home
+writes start places: false
+made by the home protection:
+  (none)
+home watch: none
+command: built
+mounts and settings:
+  --bind $ROOT/home/.local/share/sam/homes/appimage-hello-1234 $ROOT/home
+  --dir $ROOT/home/.config
+  --dir $ROOT/home/.cache
+  --dir $ROOT/home/.local/share
+  --dir $ROOT/home/.local/state
+  --setenv HOME $ROOT/home
+  --setenv OWD $ROOT/home
+  --chdir $ROOT/home
+  --remount-ro /
+notes:
+  documents folder is set to /etc, which shows more than a user folder (the home, a folder above it, a system or SAM folder, or a protected place); not bound
+  filtered D-Bus requested but no proxy is running (install xdg-dbus-proxy); session bus disabled
+opened paths:
+  (none)
+withheld opened paths:
+  (none)
+shown extra folders:
+  (none)
+shown user folders:
+  (none)
+SAM's folders:
+  $ROOT/home/.config/sam
+  $ROOT/home/.local/share/sam
+  $ROOT/home/.local/share/sam/extracted
+made after the home protection:
+  (none)
+
+## Documents set to /etc, the whole home writable
+writes start places: true
+made by the home protection:
+  $ROOT/home/.bashrc (file)
+  $ROOT/home/.config/autostart (folder)
+  $ROOT/home/.config/environment.d (folder)
+  $ROOT/home/.config/fish (folder)
+  $ROOT/home/.config/git (folder)
+  $ROOT/home/.config/mimeapps.list (file)
+  $ROOT/home/.config/nvim (folder)
+  $ROOT/home/.config/plasma-workspace (folder)
+  $ROOT/home/.config/systemd (folder)
+  $ROOT/home/.config/tmux (folder)
+  $ROOT/home/.config/user-dirs.dirs (file)
+  $ROOT/home/.gitconfig (file)
+  $ROOT/home/.local/bin (folder)
+  $ROOT/home/.local/share/applications (folder)
+  $ROOT/home/.local/share/dbus-1 (folder)
+  $ROOT/home/.local/share/kio (folder)
+  $ROOT/home/.local/share/kio/servicemenus (folder)
+  $ROOT/home/.local/share/kservices5 (folder)
+  $ROOT/home/.local/share/kwin (folder)
+  $ROOT/home/.local/share/nautilus (folder)
+  $ROOT/home/.local/share/nautilus/scripts (folder)
+  $ROOT/home/.local/share/plasma (folder)
+  $ROOT/home/.profile (file)
+home watch:
+  home $ROOT/home
+  absent .bash_profile
+  absent .zshrc
+  absent .zprofile
+  absent .xinitrc
+  absent .xprofile
+  absent bin
+  absent .vimrc
+  absent .pam_environment
+  absent .bash_login
+  absent .bash_logout
+  absent .zshenv
+  absent .zlogin
+  absent .zlogout
+  absent .xsessionrc
+  absent .xsession
+  absent .gvimrc
+  absent .exrc
+  absent .tmux.conf
+  absent .screenrc
+  absent .hgrc
+  absent .local/share/systemd
+  absent .config/pipewire
+  absent .config/wireplumber
+  absent .bash_aliases
+  absent .bash_completion
+  absent .config/autostart-scripts
+  absent .config/sway
+  absent .config/hypr
+  absent .config/i3
+  absent .config/niri
+  absent .config/labwc
+  absent .config/river
+  absent .config/wayfire.ini
+  absent .config/openbox
+  absent .ssh
+  absent .gnupg
+command: built
+mounts and settings:
+  --bind $ROOT/home $ROOT/home
+  --bind $ROOT/home/.config $ROOT/home/.config
+  --bind $ROOT/home/.local $ROOT/home/.local
+  --bind $ROOT/home/.local/share $ROOT/home/.local/share
+  --bind $ROOT/home/.config/git $ROOT/home/.config/git
+  --bind $ROOT/home/.local/share/kio $ROOT/home/.local/share/kio
+  --bind $ROOT/home/.local/share/nautilus $ROOT/home/.local/share/nautilus
+  --bind $ROOT/home/.local/share/sam $ROOT/home/.local/share/sam
+  --tmpfs $ROOT/home/.config/sam
+  --tmpfs $ROOT/home/.local/share/sam
+  --ro-bind-try $ROOT/home/.local/share/applications $ROOT/home/.local/share/applications
+  --ro-bind-try $ROOT/home/.config/autostart $ROOT/home/.config/autostart
+  --ro-bind-try $ROOT/home/.config/systemd $ROOT/home/.config/systemd
+  --ro-bind-try $ROOT/home/.bashrc $ROOT/home/.bashrc
+  --ro-bind-try $ROOT/home/.profile $ROOT/home/.profile
+  --ro-bind-try $ROOT/home/.config/fish $ROOT/home/.config/fish
+  --ro-bind-try $ROOT/home/.config/environment.d $ROOT/home/.config/environment.d
+  --ro-bind-try $ROOT/home/.config/plasma-workspace $ROOT/home/.config/plasma-workspace
+  --ro-bind-try $ROOT/home/.local/bin $ROOT/home/.local/bin
+  --ro-bind-try $ROOT/home/.local/share/dbus-1 $ROOT/home/.local/share/dbus-1
+  --ro-bind-try $ROOT/home/.config/mimeapps.list $ROOT/home/.config/mimeapps.list
+  --ro-bind-try $ROOT/home/.config/user-dirs.dirs $ROOT/home/.config/user-dirs.dirs
+  --ro-bind-try $ROOT/home/.local/share/kwin $ROOT/home/.local/share/kwin
+  --ro-bind-try $ROOT/home/.local/share/plasma $ROOT/home/.local/share/plasma
+  --ro-bind-try $ROOT/home/.local/share/kservices5 $ROOT/home/.local/share/kservices5
+  --ro-bind-try $ROOT/home/.local/share/kio/servicemenus $ROOT/home/.local/share/kio/servicemenus
+  --ro-bind-try $ROOT/home/.local/share/nautilus/scripts $ROOT/home/.local/share/nautilus/scripts
+  --ro-bind-try $ROOT/home/.gitconfig $ROOT/home/.gitconfig
+  --ro-bind-try $ROOT/home/.config/git $ROOT/home/.config/git
+  --ro-bind-try $ROOT/home/.config/nvim $ROOT/home/.config/nvim
+  --ro-bind-try $ROOT/home/.config/tmux $ROOT/home/.config/tmux
+  --tmpfs $ROOT/home/.config/sam
+  --tmpfs $ROOT/home/.local/share/sam
+  --setenv HOME $ROOT/home
+  --setenv OWD $ROOT/home
+  --chdir $ROOT/home
+  --remount-ro /
+notes:
+  filtered D-Bus requested but no proxy is running (install xdg-dbus-proxy); session bus disabled
+opened paths:
+  (none)
+withheld opened paths:
+  (none)
+shown extra folders:
+  (none)
+shown user folders:
+  (none)
+SAM's folders:
+  $ROOT/home/.config/sam
+  $ROOT/home/.local/share/sam
+  $ROOT/home/.local/share/sam/extracted
+made after the home protection:
+  (none)
+
+## user folders outside the home, the whole home writable
+writes start places: true
+made by the home protection:
+  $ROOT/home/.bashrc (file)
+  $ROOT/home/.config/autostart (folder)
+  $ROOT/home/.config/environment.d (folder)
+  $ROOT/home/.config/fish (folder)
+  $ROOT/home/.config/git (folder)
+  $ROOT/home/.config/mimeapps.list (file)
+  $ROOT/home/.config/nvim (folder)
+  $ROOT/home/.config/plasma-workspace (folder)
+  $ROOT/home/.config/systemd (folder)
+  $ROOT/home/.config/tmux (folder)
+  $ROOT/home/.config/user-dirs.dirs (file)
+  $ROOT/home/.gitconfig (file)
+  $ROOT/home/.local/bin (folder)
+  $ROOT/home/.local/share/applications (folder)
+  $ROOT/home/.local/share/dbus-1 (folder)
+  $ROOT/home/.local/share/kio (folder)
+  $ROOT/home/.local/share/kio/servicemenus (folder)
+  $ROOT/home/.local/share/kservices5 (folder)
+  $ROOT/home/.local/share/kwin (folder)
+  $ROOT/home/.local/share/nautilus (folder)
+  $ROOT/home/.local/share/nautilus/scripts (folder)
+  $ROOT/home/.local/share/plasma (folder)
+  $ROOT/home/.profile (file)
+home watch:
+  home $ROOT/home
+  absent .bash_profile
+  absent .zshrc
+  absent .zprofile
+  absent .xinitrc
+  absent .xprofile
+  absent bin
+  absent .vimrc
+  absent .pam_environment
+  absent .bash_login
+  absent .bash_logout
+  absent .zshenv
+  absent .zlogin
+  absent .zlogout
+  absent .xsessionrc
+  absent .xsession
+  absent .gvimrc
+  absent .exrc
+  absent .tmux.conf
+  absent .screenrc
+  absent .hgrc
+  absent .local/share/systemd
+  absent .config/pipewire
+  absent .config/wireplumber
+  absent .bash_aliases
+  absent .bash_completion
+  absent .config/autostart-scripts
+  absent .config/sway
+  absent .config/hypr
+  absent .config/i3
+  absent .config/niri
+  absent .config/labwc
+  absent .config/river
+  absent .config/wayfire.ini
+  absent .config/openbox
+  absent .ssh
+  absent .gnupg
+command: built
+mounts and settings:
+  --bind $ROOT/home $ROOT/home
+  --ro-bind-try $ROOT/data/Documents $ROOT/data/Documents
+  --bind-try $ROOT/data/Music $ROOT/data/Music
+  --symlink $ROOT/data/Music $ROOT/data/MusicLink
+  --ro-bind-try $ROOT/data/Missing $ROOT/data/Missing
+  --bind $ROOT/home/.config $ROOT/home/.config
+  --bind $ROOT/home/.local $ROOT/home/.local
+  --bind $ROOT/home/.local/share $ROOT/home/.local/share
+  --bind $ROOT/home/.config/git $ROOT/home/.config/git
+  --bind $ROOT/home/.local/share/kio $ROOT/home/.local/share/kio
+  --bind $ROOT/home/.local/share/nautilus $ROOT/home/.local/share/nautilus
+  --bind $ROOT/home/.local/share/sam $ROOT/home/.local/share/sam
+  --tmpfs $ROOT/home/.config/sam
+  --tmpfs $ROOT/home/.local/share/sam
+  --ro-bind-try $ROOT/home/.local/share/applications $ROOT/home/.local/share/applications
+  --ro-bind-try $ROOT/home/.config/autostart $ROOT/home/.config/autostart
+  --ro-bind-try $ROOT/home/.config/systemd $ROOT/home/.config/systemd
+  --ro-bind-try $ROOT/home/.bashrc $ROOT/home/.bashrc
+  --ro-bind-try $ROOT/home/.profile $ROOT/home/.profile
+  --ro-bind-try $ROOT/home/.config/fish $ROOT/home/.config/fish
+  --ro-bind-try $ROOT/home/.config/environment.d $ROOT/home/.config/environment.d
+  --ro-bind-try $ROOT/home/.config/plasma-workspace $ROOT/home/.config/plasma-workspace
+  --ro-bind-try $ROOT/home/.local/bin $ROOT/home/.local/bin
+  --ro-bind-try $ROOT/home/.local/share/dbus-1 $ROOT/home/.local/share/dbus-1
+  --ro-bind-try $ROOT/home/.config/mimeapps.list $ROOT/home/.config/mimeapps.list
+  --ro-bind-try $ROOT/home/.config/user-dirs.dirs $ROOT/home/.config/user-dirs.dirs
+  --ro-bind-try $ROOT/home/.local/share/kwin $ROOT/home/.local/share/kwin
+  --ro-bind-try $ROOT/home/.local/share/plasma $ROOT/home/.local/share/plasma
+  --ro-bind-try $ROOT/home/.local/share/kservices5 $ROOT/home/.local/share/kservices5
+  --ro-bind-try $ROOT/home/.local/share/kio/servicemenus $ROOT/home/.local/share/kio/servicemenus
+  --ro-bind-try $ROOT/home/.local/share/nautilus/scripts $ROOT/home/.local/share/nautilus/scripts
+  --ro-bind-try $ROOT/home/.gitconfig $ROOT/home/.gitconfig
+  --ro-bind-try $ROOT/home/.config/git $ROOT/home/.config/git
+  --ro-bind-try $ROOT/home/.config/nvim $ROOT/home/.config/nvim
+  --ro-bind-try $ROOT/home/.config/tmux $ROOT/home/.config/tmux
+  --tmpfs $ROOT/home/.config/sam
+  --tmpfs $ROOT/home/.local/share/sam
+  --setenv HOME $ROOT/home
+  --setenv OWD $ROOT/home
+  --chdir $ROOT/home
+  --remount-ro /
+notes:
+  filtered D-Bus requested but no proxy is running (install xdg-dbus-proxy); session bus disabled
+opened paths:
+  (none)
+withheld opened paths:
+  (none)
+shown extra folders:
+  (none)
+shown user folders:
+  $ROOT/data/Documents
+  $ROOT/data/MusicLink
+  $ROOT/data/Missing
+SAM's folders:
+  $ROOT/home/.config/sam
+  $ROOT/home/.local/share/sam
+  $ROOT/home/.local/share/sam/extracted
+made after the home protection:
+  (none)
+
+## a read-only Documents in the writable home
+writes start places: true
+made by the home protection:
+  $ROOT/home/.bashrc (file)
+  $ROOT/home/.config/autostart (folder)
+  $ROOT/home/.config/environment.d (folder)
+  $ROOT/home/.config/fish (folder)
+  $ROOT/home/.config/git (folder)
+  $ROOT/home/.config/mimeapps.list (file)
+  $ROOT/home/.config/nvim (folder)
+  $ROOT/home/.config/plasma-workspace (folder)
+  $ROOT/home/.config/systemd (folder)
+  $ROOT/home/.config/tmux (folder)
+  $ROOT/home/.config/user-dirs.dirs (file)
+  $ROOT/home/.gitconfig (file)
+  $ROOT/home/.local/bin (folder)
+  $ROOT/home/.local/share/applications (folder)
+  $ROOT/home/.local/share/dbus-1 (folder)
+  $ROOT/home/.local/share/kio (folder)
+  $ROOT/home/.local/share/kio/servicemenus (folder)
+  $ROOT/home/.local/share/kservices5 (folder)
+  $ROOT/home/.local/share/kwin (folder)
+  $ROOT/home/.local/share/nautilus (folder)
+  $ROOT/home/.local/share/nautilus/scripts (folder)
+  $ROOT/home/.local/share/plasma (folder)
+home watch:
+  home $ROOT/home
+  absent .bash_profile
+  absent .zshrc
+  absent .zprofile
+  absent .xinitrc
+  absent .xprofile
+  absent bin
+  absent .vimrc
+  absent .pam_environment
+  absent .bash_login
+  absent .bash_logout
+  absent .zshenv
+  absent .zlogin
+  absent .zlogout
+  absent .xsessionrc
+  absent .xsession
+  absent .gvimrc
+  absent .exrc
+  absent .tmux.conf
+  absent .screenrc
+  absent .hgrc
+  absent .local/share/systemd
+  absent .config/pipewire
+  absent .config/wireplumber
+  absent .bash_aliases
+  absent .bash_completion
+  absent .config/autostart-scripts
+  absent .config/sway
+  absent .config/hypr
+  absent .config/i3
+  absent .config/niri
+  absent .config/labwc
+  absent .config/river
+  absent .config/wayfire.ini
+  absent .config/openbox
+  absent .ssh
+  absent .gnupg
+  link .profile -> Documents/profile
+command: built
+mounts and settings:
+  --bind $ROOT/home $ROOT/home
+  --ro-bind-try $ROOT/home/Documents $ROOT/home/Documents
+  --bind $ROOT/home/.config $ROOT/home/.config
+  --bind $ROOT/home/.local $ROOT/home/.local
+  --bind $ROOT/home/Sync $ROOT/home/Sync
+  --ro-bind-try $ROOT/home/Sync/Downloads $ROOT/home/Sync/Downloads
+  --bind-try $ROOT/home/Documents/proj $ROOT/home/Documents/proj
+  --bind $ROOT/home/.local/share $ROOT/home/.local/share
+  --bind $ROOT/home/.config/git $ROOT/home/.config/git
+  --bind $ROOT/home/.local/share/kio $ROOT/home/.local/share/kio
+  --bind $ROOT/home/.local/share/nautilus $ROOT/home/.local/share/nautilus
+  --bind $ROOT/home/.local/share/sam $ROOT/home/.local/share/sam
+  --tmpfs $ROOT/home/.config/sam
+  --tmpfs $ROOT/home/.local/share/sam
+  --ro-bind-try $ROOT/home/.local/share/applications $ROOT/home/.local/share/applications
+  --ro-bind-try $ROOT/home/.config/autostart $ROOT/home/.config/autostart
+  --ro-bind-try $ROOT/home/.config/systemd $ROOT/home/.config/systemd
+  --ro-bind-try $ROOT/home/.bashrc $ROOT/home/.bashrc
+  --ro-bind-try $ROOT/home/.config/fish $ROOT/home/.config/fish
+  --ro-bind-try $ROOT/home/.config/environment.d $ROOT/home/.config/environment.d
+  --ro-bind-try $ROOT/home/.config/plasma-workspace $ROOT/home/.config/plasma-workspace
+  --ro-bind-try $ROOT/home/.local/bin $ROOT/home/.local/bin
+  --ro-bind-try $ROOT/home/.local/share/dbus-1 $ROOT/home/.local/share/dbus-1
+  --ro-bind-try $ROOT/home/.config/mimeapps.list $ROOT/home/.config/mimeapps.list
+  --ro-bind-try $ROOT/home/.config/user-dirs.dirs $ROOT/home/.config/user-dirs.dirs
+  --ro-bind-try $ROOT/home/.local/share/kwin $ROOT/home/.local/share/kwin
+  --ro-bind-try $ROOT/home/.local/share/plasma $ROOT/home/.local/share/plasma
+  --ro-bind-try $ROOT/home/.local/share/kservices5 $ROOT/home/.local/share/kservices5
+  --ro-bind-try $ROOT/home/.local/share/kio/servicemenus $ROOT/home/.local/share/kio/servicemenus
+  --ro-bind-try $ROOT/home/.local/share/nautilus/scripts $ROOT/home/.local/share/nautilus/scripts
+  --ro-bind-try $ROOT/home/.gitconfig $ROOT/home/.gitconfig
+  --ro-bind-try $ROOT/home/.config/git $ROOT/home/.config/git
+  --ro-bind-try $ROOT/home/.config/nvim $ROOT/home/.config/nvim
+  --ro-bind-try $ROOT/home/.config/tmux $ROOT/home/.config/tmux
+  --tmpfs $ROOT/home/.config/sam
+  --tmpfs $ROOT/home/.local/share/sam
+  --setenv HOME $ROOT/home
+  --setenv OWD $ROOT/home
+  --chdir $ROOT/home
+  --remount-ro /
+notes:
+  filtered D-Bus requested but no proxy is running (install xdg-dbus-proxy); session bus disabled
+opened paths:
+  (none)
+withheld opened paths:
+  (none)
+shown extra folders:
+  ~/Documents/proj
+shown user folders:
+  $ROOT/home/Documents
+  $ROOT/home/Sync/Downloads
+SAM's folders:
+  $ROOT/home/.config/sam
+  $ROOT/home/.local/share/sam
+  $ROOT/home/.local/share/sam/extracted
+made after the home protection:
+  (none)
+
+## a bind of SAM's own (a diagnostic run)
+writes start places: false
+made by the home protection:
+  (none)
+home watch: none
+command: built
+mounts and settings:
+  --bind $ROOT/home/.local/share/sam/homes/appimage-hello-1234 $ROOT/home
+  --dir $ROOT/home/.config
+  --dir $ROOT/home/.cache
+  --dir $ROOT/home/.local/share
+  --dir $ROOT/home/.local/state
+  --bind $ROOT/home/diag /run/sam-diag
+  --tmpfs /run/sam-diag/sam-config
+  --setenv HOME $ROOT/home
+  --setenv OWD $ROOT/home
+  --chdir $ROOT/home
+  --remount-ro /
+notes:
+  SAM leaves out the extra folder ~/diag/lnk for this app because the way there leads through the link ~/diag/lnk, which lies in a folder the app can change, to a place the home and the user folders do not show: the app may have made that link. The app still sees what its other folders show there. If you made the link yourself, list the place it leads to as an extra folder instead of this one.
+  ~/diag/inner lies inside ~/diag, which the app can already change, so SAM does not bind it a second time.
+  filtered D-Bus requested but no proxy is running (install xdg-dbus-proxy); session bus disabled
+opened paths:
+  (none)
+withheld opened paths:
+  (none)
+shown extra folders:
+  ~/diag/inner
+shown user folders:
+  (none)
+SAM's folders:
+  $ROOT/home/diag/sam-config
+  $ROOT/home/.local/share/sam
+  $ROOT/home/.local/share/sam/extracted
+  $ROOT/home/.config/sam
+made after the home protection:
+  (none)
+
+## a start file kept as a link into a writable ~/work, the whole home read-only
+writes start places: true
+made by the home protection:
+  (none)
+home watch:
+  home $ROOT/home
+  absent .local/share/applications
+  absent .config/autostart
+  absent .config/systemd
+  absent .bash_profile
+  absent .profile
+  absent .zshrc
+  absent .zprofile
+  absent .config/fish
+  absent .config/environment.d
+  absent .config/plasma-workspace
+  absent .xinitrc
+  absent .xprofile
+  absent .local/bin
+  absent bin
+  absent .local/share/dbus-1
+  absent .config/mimeapps.list
+  absent .config/user-dirs.dirs
+  absent .local/share/kwin
+  absent .local/share/plasma
+  absent .local/share/kservices5
+  absent .local/share/kio/servicemenus
+  absent .local/share/nautilus/scripts
+  absent .gitconfig
+  absent .config/git
+  absent .vimrc
+  absent .config/nvim
+  absent .pam_environment
+  absent .bash_login
+  absent .bash_logout
+  absent .zshenv
+  absent .zlogin
+  absent .zlogout
+  absent .xsessionrc
+  absent .xsession
+  absent .gvimrc
+  absent .exrc
+  absent .tmux.conf
+  absent .config/tmux
+  absent .screenrc
+  absent .hgrc
+  absent .local/share/systemd
+  absent .config/pipewire
+  absent .config/wireplumber
+  absent .bash_aliases
+  absent .bash_completion
+  absent .config/autostart-scripts
+  absent .config/sway
+  absent .config/hypr
+  absent .config/i3
+  absent .config/niri
+  absent .config/labwc
+  absent .config/river
+  absent .config/wayfire.ini
+  absent .config/openbox
+  absent .local/share/kio
+  absent .local/share/nautilus
+  absent .ssh
+  absent .gnupg
+  link .bashrc -> work/dotfiles/bashrc
+command: built
+mounts and settings:
+  --ro-bind $ROOT/home $ROOT/home
+  --bind-try $ROOT/home/work $ROOT/home/work
+  --bind $ROOT/home/work/dotfiles $ROOT/home/work/dotfiles
+  --tmpfs $ROOT/home/.config/sam
+  --tmpfs $ROOT/home/.local/share/sam
+  --ro-bind-try $ROOT/home/work/dotfiles/bashrc $ROOT/home/work/dotfiles/bashrc
+  --tmpfs $ROOT/home/.config/sam
+  --tmpfs $ROOT/home/.local/share/sam
+  --setenv HOME $ROOT/home
+  --setenv OWD $ROOT/home
+  --chdir $ROOT/home
+  --remount-ro /
+notes:
+  filtered D-Bus requested but no proxy is running (install xdg-dbus-proxy); session bus disabled
+opened paths:
+  (none)
+withheld opened paths:
+  (none)
+shown extra folders:
+  ~/work
+shown user folders:
+  (none)
+SAM's folders:
+  $ROOT/home/.config/sam
+  $ROOT/home/.local/share/sam
+  $ROOT/home/.local/share/sam/extracted
+made after the home protection:
+  (none)
+
+## fonts and theme files behind links, a private home
+writes start places: false
+made by the home protection:
+  (none)
+home watch: none
+command: built
+mounts and settings:
+  --bind $ROOT/sam/data/homes/appimage-hello-1234 $ROOT/home
+  --dir $ROOT/home/.config
+  --dir $ROOT/home/.cache
+  --dir $ROOT/home/.local/share
+  --dir $ROOT/home/.local/state
+  --setenv HOME $ROOT/home
+  --setenv OWD $ROOT/home
+  --chdir $ROOT/home
+  --remount-ro /
+notes:
+  SAM does not bind ~/.local/share/fonts, ~/.local/share/icons (behind ~/.local/share, a link to ~/dotfiles/local-share); ~/.fonts (a link to $ROOT/elsewhere/fonts); ~/.config/gtk-3.0 (a link to ~/dotfiles/gtk-3.0); ~/.icons (a link to /tmp/tmux-sam-golden-icons, where programs outside the sandbox listen); ~/.themes (a link to gone, which leads nowhere now) for this app on its own: each is a link, or lies behind a link, in your home, and SAM does not follow such a link for your fonts and theme files. The app still sees what its other folders show there. If you made the link yourself, keeping the real files at that place lets SAM show them.
+  filtered D-Bus requested but no proxy is running (install xdg-dbus-proxy); session bus disabled
+opened paths:
+  (none)
+withheld opened paths:
+  (none)
+shown extra folders:
+  (none)
+shown user folders:
+  (none)
+SAM's folders:
+  $ROOT/sam/config
+  $ROOT/sam/data
+  $ROOT/sam/data/extracted
+  $ROOT/home/.config/sam
+  $ROOT/home/.local/share/sam
+made after the home protection:
+  (none)
+
+## font links whose targets a writable grant shows
+writes start places: false
+made by the home protection:
+  (none)
+home watch: none
+command: built
+mounts and settings:
+  --ro-bind $ROOT/home $ROOT/home
+  --bind-try $ROOT/home/dotfiles $ROOT/home/dotfiles
+  --ro-bind-try $ROOT/home/dotfiles/fonts $ROOT/home/dotfiles/fonts
+  --bind $ROOT/home/dotfiles/fc $ROOT/home/dotfiles/fc
+  --bind $ROOT/home/dotfiles/fc/.config $ROOT/home/dotfiles/fc/.config
+  --ro-bind-try $ROOT/home/dotfiles/fc/.config/fontconfig $ROOT/home/dotfiles/fc/.config/fontconfig
+  --tmpfs $ROOT/home/.config/sam
+  --tmpfs $ROOT/home/.local/share/sam
+  --tmpfs $ROOT/home/.config/sam
+  --tmpfs $ROOT/home/.local/share/sam
+  --setenv HOME $ROOT/home
+  --setenv OWD $ROOT/home
+  --chdir $ROOT/home
+  --remount-ro /
+notes:
+  SAM does not bind ~/.fonts (a link to ~/dotfiles/fonts); ~/.config/fontconfig (a link to ~/dotfiles/fc/.config/fontconfig) for this app on its own: each is a link, or lies behind a link, in your home, and SAM does not follow such a link for your fonts and theme files. The app still sees what its other folders show there. SAM keeps ~/dotfiles/fonts, ~/dotfiles/fc/.config/fontconfig read-only where the app's other folders show them.
+  filtered D-Bus requested but no proxy is running (install xdg-dbus-proxy); session bus disabled
+opened paths:
+  (none)
+withheld opened paths:
+  (none)
+shown extra folders:
+  ~/dotfiles
+shown user folders:
+  (none)
+SAM's folders:
+  $ROOT/home/.config/sam
+  $ROOT/home/.local/share/sam
+  $ROOT/home/.local/share/sam/extracted
+made after the home protection:
+  (none)
+
+## extra folders reached through links in the writable home
+writes start places: true
+made by the home protection:
+  $ROOT/home/.bashrc (file)
+  $ROOT/home/.config/autostart (folder)
+  $ROOT/home/.config/environment.d (folder)
+  $ROOT/home/.config/fish (folder)
+  $ROOT/home/.config/git (folder)
+  $ROOT/home/.config/mimeapps.list (file)
+  $ROOT/home/.config/nvim (folder)
+  $ROOT/home/.config/plasma-workspace (folder)
+  $ROOT/home/.config/systemd (folder)
+  $ROOT/home/.config/tmux (folder)
+  $ROOT/home/.config/user-dirs.dirs (file)
+  $ROOT/home/.gitconfig (file)
+  $ROOT/home/.local/bin (folder)
+  $ROOT/home/.local/share/applications (folder)
+  $ROOT/home/.local/share/dbus-1 (folder)
+  $ROOT/home/.local/share/kio (folder)
+  $ROOT/home/.local/share/kio/servicemenus (folder)
+  $ROOT/home/.local/share/kservices5 (folder)
+  $ROOT/home/.local/share/kwin (folder)
+  $ROOT/home/.local/share/nautilus (folder)
+  $ROOT/home/.local/share/nautilus/scripts (folder)
+  $ROOT/home/.local/share/plasma (folder)
+  $ROOT/home/.profile (file)
+home watch:
+  home $ROOT/home
+  absent .bash_profile
+  absent .zshrc
+  absent .zprofile
+  absent .xinitrc
+  absent .xprofile
+  absent bin
+  absent .vimrc
+  absent .pam_environment
+  absent .bash_login
+  absent .bash_logout
+  absent .zshenv
+  absent .zlogin
+  absent .zlogout
+  absent .xsessionrc
+  absent .xsession
+  absent .gvimrc
+  absent .exrc
+  absent .tmux.conf
+  absent .screenrc
+  absent .hgrc
+  absent .local/share/systemd
+  absent .config/pipewire
+  absent .config/wireplumber
+  absent .bash_aliases
+  absent .bash_completion
+  absent .config/autostart-scripts
+  absent .config/sway
+  absent .config/hypr
+  absent .config/i3
+  absent .config/niri
+  absent .config/labwc
+  absent .config/river
+  absent .config/wayfire.ini
+  absent .config/openbox
+  absent .ssh
+  absent .gnupg
+command: built
+mounts and settings:
+  --bind $ROOT/home $ROOT/home
+  --ro-bind-try $ROOT/elsewhere/direct $ROOT/elsewhere/direct
+  --ro-bind-try $ROOT/home/real-in-home $ROOT/home/real-in-home
+  --bind $ROOT/home/.config $ROOT/home/.config
+  --bind $ROOT/home/.local $ROOT/home/.local
+  --bind $ROOT/home/.local/share $ROOT/home/.local/share
+  --bind $ROOT/home/.config/git $ROOT/home/.config/git
+  --bind $ROOT/home/.local/share/kio $ROOT/home/.local/share/kio
+  --bind $ROOT/home/.local/share/nautilus $ROOT/home/.local/share/nautilus
+  --bind $ROOT/home/.local/share/sam $ROOT/home/.local/share/sam
+  --tmpfs $ROOT/home/.config/sam
+  --tmpfs $ROOT/home/.local/share/sam
+  --ro-bind-try $ROOT/home/.local/share/applications $ROOT/home/.local/share/applications
+  --ro-bind-try $ROOT/home/.config/autostart $ROOT/home/.config/autostart
+  --ro-bind-try $ROOT/home/.config/systemd $ROOT/home/.config/systemd
+  --ro-bind-try $ROOT/home/.bashrc $ROOT/home/.bashrc
+  --ro-bind-try $ROOT/home/.profile $ROOT/home/.profile
+  --ro-bind-try $ROOT/home/.config/fish $ROOT/home/.config/fish
+  --ro-bind-try $ROOT/home/.config/environment.d $ROOT/home/.config/environment.d
+  --ro-bind-try $ROOT/home/.config/plasma-workspace $ROOT/home/.config/plasma-workspace
+  --ro-bind-try $ROOT/home/.local/bin $ROOT/home/.local/bin
+  --ro-bind-try $ROOT/home/.local/share/dbus-1 $ROOT/home/.local/share/dbus-1
+  --ro-bind-try $ROOT/home/.config/mimeapps.list $ROOT/home/.config/mimeapps.list
+  --ro-bind-try $ROOT/home/.config/user-dirs.dirs $ROOT/home/.config/user-dirs.dirs
+  --ro-bind-try $ROOT/home/.local/share/kwin $ROOT/home/.local/share/kwin
+  --ro-bind-try $ROOT/home/.local/share/plasma $ROOT/home/.local/share/plasma
+  --ro-bind-try $ROOT/home/.local/share/kservices5 $ROOT/home/.local/share/kservices5
+  --ro-bind-try $ROOT/home/.local/share/kio/servicemenus $ROOT/home/.local/share/kio/servicemenus
+  --ro-bind-try $ROOT/home/.local/share/nautilus/scripts $ROOT/home/.local/share/nautilus/scripts
+  --ro-bind-try $ROOT/home/.gitconfig $ROOT/home/.gitconfig
+  --ro-bind-try $ROOT/home/.config/git $ROOT/home/.config/git
+  --ro-bind-try $ROOT/home/.config/nvim $ROOT/home/.config/nvim
+  --ro-bind-try $ROOT/home/.config/tmux $ROOT/home/.config/tmux
+  --tmpfs $ROOT/home/.config/sam
+  --tmpfs $ROOT/home/.local/share/sam
+  --setenv HOME $ROOT/home
+  --setenv OWD $ROOT/home
+  --chdir $ROOT/home
+  --remount-ro /
+notes:
+  SAM leaves out the extra folder ~/shared for this app because the way there leads through the link ~/shared, which lies in a folder the app can change, to a place the home and the user folders do not show: the app may have made that link. The app still sees what its other folders show there. If you made the link yourself, list the place it leads to as an extra folder instead of this one.
+  SAM leaves out the extra folder ~/sockdir for this app because it leads through a link to /tmp/tmux-sam-golden-x, where programs outside the sandbox listen: through them the app could run commands outside the sandbox. The app still sees what its other folders show there.
+  SAM leaves out the writable folder ~/out for this app because the way there leads through the link ~/out, which lies in a folder the app can change, to a place the home, the user folders and the extra read-only folders let the app read at most: the app may have made that link. The app still sees what its other folders show there. If you made the link yourself, list the place it leads to as an extra folder instead of this one.
+  SAM leaves out the writable folder ~/sockout for this app because it leads through a link to /tmp/tmux-sam-golden-w, where programs outside the sandbox listen: through them the app could run commands outside the sandbox. The app still sees what its other folders show there.
+  filtered D-Bus requested but no proxy is running (install xdg-dbus-proxy); session bus disabled
+opened paths:
+  (none)
+withheld opened paths:
+  (none)
+shown extra folders:
+  $ROOT/elsewhere/direct
+  ~/inhome
+shown user folders:
+  (none)
+SAM's folders:
+  $ROOT/home/.config/sam
+  $ROOT/home/.local/share/sam
+  $ROOT/home/.local/share/sam/extracted
+made after the home protection:
+  (none)
+
+## user folders refused for links or for listening programs
+writes start places: true
+made by the home protection:
+  $ROOT/home/.bashrc (file)
+  $ROOT/home/.config/autostart (folder)
+  $ROOT/home/.config/environment.d (folder)
+  $ROOT/home/.config/fish (folder)
+  $ROOT/home/.config/git (folder)
+  $ROOT/home/.config/mimeapps.list (file)
+  $ROOT/home/.config/nvim (folder)
+  $ROOT/home/.config/plasma-workspace (folder)
+  $ROOT/home/.config/systemd (folder)
+  $ROOT/home/.config/tmux (folder)
+  $ROOT/home/.config/user-dirs.dirs (file)
+  $ROOT/home/.gitconfig (file)
+  $ROOT/home/.local/bin (folder)
+  $ROOT/home/.local/share/applications (folder)
+  $ROOT/home/.local/share/dbus-1 (folder)
+  $ROOT/home/.local/share/kio (folder)
+  $ROOT/home/.local/share/kio/servicemenus (folder)
+  $ROOT/home/.local/share/kservices5 (folder)
+  $ROOT/home/.local/share/kwin (folder)
+  $ROOT/home/.local/share/nautilus (folder)
+  $ROOT/home/.local/share/nautilus/scripts (folder)
+  $ROOT/home/.local/share/plasma (folder)
+  $ROOT/home/.profile (file)
+home watch:
+  home $ROOT/home
+  absent .bash_profile
+  absent .zshrc
+  absent .zprofile
+  absent .xinitrc
+  absent .xprofile
+  absent bin
+  absent .vimrc
+  absent .pam_environment
+  absent .bash_login
+  absent .bash_logout
+  absent .zshenv
+  absent .zlogin
+  absent .zlogout
+  absent .xsessionrc
+  absent .xsession
+  absent .gvimrc
+  absent .exrc
+  absent .tmux.conf
+  absent .screenrc
+  absent .hgrc
+  absent .local/share/systemd
+  absent .config/pipewire
+  absent .config/wireplumber
+  absent .bash_aliases
+  absent .bash_completion
+  absent .config/autostart-scripts
+  absent .config/sway
+  absent .config/hypr
+  absent .config/i3
+  absent .config/niri
+  absent .config/labwc
+  absent .config/river
+  absent .config/wayfire.ini
+  absent .config/openbox
+  absent .ssh
+  absent .gnupg
+command: built
+mounts and settings:
+  --bind $ROOT/home $ROOT/home
+  --bind $ROOT/home/.config $ROOT/home/.config
+  --bind $ROOT/home/.local $ROOT/home/.local
+  --bind $ROOT/home/.local/share $ROOT/home/.local/share
+  --bind $ROOT/home/.config/git $ROOT/home/.config/git
+  --bind $ROOT/home/.local/share/kio $ROOT/home/.local/share/kio
+  --bind $ROOT/home/.local/share/nautilus $ROOT/home/.local/share/nautilus
+  --bind $ROOT/home/.local/share/sam $ROOT/home/.local/share/sam
+  --tmpfs $ROOT/home/.config/sam
+  --tmpfs $ROOT/home/.local/share/sam
+  --ro-bind-try $ROOT/home/.local/share/applications $ROOT/home/.local/share/applications
+  --ro-bind-try $ROOT/home/.config/autostart $ROOT/home/.config/autostart
+  --ro-bind-try $ROOT/home/.config/systemd $ROOT/home/.config/systemd
+  --ro-bind-try $ROOT/home/.bashrc $ROOT/home/.bashrc
+  --ro-bind-try $ROOT/home/.profile $ROOT/home/.profile
+  --ro-bind-try $ROOT/home/.config/fish $ROOT/home/.config/fish
+  --ro-bind-try $ROOT/home/.config/environment.d $ROOT/home/.config/environment.d
+  --ro-bind-try $ROOT/home/.config/plasma-workspace $ROOT/home/.config/plasma-workspace
+  --ro-bind-try $ROOT/home/.local/bin $ROOT/home/.local/bin
+  --ro-bind-try $ROOT/home/.local/share/dbus-1 $ROOT/home/.local/share/dbus-1
+  --ro-bind-try $ROOT/home/.config/mimeapps.list $ROOT/home/.config/mimeapps.list
+  --ro-bind-try $ROOT/home/.config/user-dirs.dirs $ROOT/home/.config/user-dirs.dirs
+  --ro-bind-try $ROOT/home/.local/share/kwin $ROOT/home/.local/share/kwin
+  --ro-bind-try $ROOT/home/.local/share/plasma $ROOT/home/.local/share/plasma
+  --ro-bind-try $ROOT/home/.local/share/kservices5 $ROOT/home/.local/share/kservices5
+  --ro-bind-try $ROOT/home/.local/share/kio/servicemenus $ROOT/home/.local/share/kio/servicemenus
+  --ro-bind-try $ROOT/home/.local/share/nautilus/scripts $ROOT/home/.local/share/nautilus/scripts
+  --ro-bind-try $ROOT/home/.gitconfig $ROOT/home/.gitconfig
+  --ro-bind-try $ROOT/home/.config/git $ROOT/home/.config/git
+  --ro-bind-try $ROOT/home/.config/nvim $ROOT/home/.config/nvim
+  --ro-bind-try $ROOT/home/.config/tmux $ROOT/home/.config/tmux
+  --tmpfs $ROOT/home/.config/sam
+  --tmpfs $ROOT/home/.local/share/sam
+  --setenv HOME $ROOT/home
+  --setenv OWD $ROOT/home
+  --chdir $ROOT/home
+  --remount-ro /
+notes:
+  SAM leaves out the user folder ~/Docs for this app because the way there leads through the link ~/Docs, which lies in a folder the app can change, to a place the home does not show: the app may have made that link. The app still sees what its other folders show there. If you made the link yourself, set this user folder to the place it leads to in ~/.config/user-dirs.dirs.
+  downloads folder is set to /tmp/tmux-sam-golden-dl, where programs outside the sandbox listen; not bound. The app sees its own empty /tmp there instead, and what it saves there is gone when it quits. Set the folder to one of its own, such as /tmp/downloads, to keep what the app saves.
+  SAM leaves out the writable user folder ~/MusicLink for this app because it leads through a link to /tmp/tmux-sam-golden-music, where programs outside the sandbox listen: through them the app could run commands outside the sandbox. The app still sees what its other folders show there.
+  pictures folder is set to $ROOT/home/Pics, whose way leads through the link $ROOT/home/Pics in a folder the app can change, so the app may have put it there; not bound
+  filtered D-Bus requested but no proxy is running (install xdg-dbus-proxy); session bus disabled
+opened paths:
+  (none)
+withheld opened paths:
+  (none)
+shown extra folders:
+  (none)
+shown user folders:
+  (none)
+SAM's folders:
+  $ROOT/home/.config/sam
+  $ROOT/home/.local/share/sam
+  $ROOT/home/.local/share/sam/extracted
+made after the home protection:
+  (none)
+
+## two user folders set to one place, a private home
+writes start places: false
+made by the home protection:
+  (none)
+home watch: none
+command: built
+mounts and settings:
+  --bind $ROOT/home/.local/share/sam/homes/appimage-hello-1234 $ROOT/home
+  --dir $ROOT/home/.config
+  --dir $ROOT/home/.cache
+  --ro-bind-try $ROOT/home/Media $ROOT/home/Media
+  --ro-bind-try $ROOT/home/Media $ROOT/home/Media
+  --dir $ROOT/home/.local/share
+  --dir $ROOT/home/.local/state
+  --setenv HOME $ROOT/home
+  --setenv OWD $ROOT/home
+  --chdir $ROOT/home
+  --remount-ro /
+notes:
+  The music, pictures folders are all set to ~/Media, some read and write, some read-only. The stricter setting wins: the app sees ~/Media read-only. To let it write there, set each of these folders to read and write, or give them places of their own.
+  filtered D-Bus requested but no proxy is running (install xdg-dbus-proxy); session bus disabled
+opened paths:
+  (none)
+withheld opened paths:
+  (none)
+shown extra folders:
+  (none)
+shown user folders:
+  $ROOT/home/Media
+  $ROOT/home/Media
+SAM's folders:
+  $ROOT/home/.config/sam
+  $ROOT/home/.local/share/sam
+  $ROOT/home/.local/share/sam/extracted
+made after the home protection:
+  (none)
+
+## two user folders set to one place, the whole home writable
+writes start places: true
+made by the home protection:
+  $ROOT/home/.bashrc (file)
+  $ROOT/home/.config/autostart (folder)
+  $ROOT/home/.config/environment.d (folder)
+  $ROOT/home/.config/fish (folder)
+  $ROOT/home/.config/git (folder)
+  $ROOT/home/.config/mimeapps.list (file)
+  $ROOT/home/.config/nvim (folder)
+  $ROOT/home/.config/plasma-workspace (folder)
+  $ROOT/home/.config/systemd (folder)
+  $ROOT/home/.config/tmux (folder)
+  $ROOT/home/.config/user-dirs.dirs (file)
+  $ROOT/home/.gitconfig (file)
+  $ROOT/home/.local/bin (folder)
+  $ROOT/home/.local/share/applications (folder)
+  $ROOT/home/.local/share/dbus-1 (folder)
+  $ROOT/home/.local/share/kio (folder)
+  $ROOT/home/.local/share/kio/servicemenus (folder)
+  $ROOT/home/.local/share/kservices5 (folder)
+  $ROOT/home/.local/share/kwin (folder)
+  $ROOT/home/.local/share/nautilus (folder)
+  $ROOT/home/.local/share/nautilus/scripts (folder)
+  $ROOT/home/.local/share/plasma (folder)
+  $ROOT/home/.profile (file)
+home watch:
+  home $ROOT/home
+  absent .bash_profile
+  absent .zshrc
+  absent .zprofile
+  absent .xinitrc
+  absent .xprofile
+  absent bin
+  absent .vimrc
+  absent .pam_environment
+  absent .bash_login
+  absent .bash_logout
+  absent .zshenv
+  absent .zlogin
+  absent .zlogout
+  absent .xsessionrc
+  absent .xsession
+  absent .gvimrc
+  absent .exrc
+  absent .tmux.conf
+  absent .screenrc
+  absent .hgrc
+  absent .local/share/systemd
+  absent .config/pipewire
+  absent .config/wireplumber
+  absent .bash_aliases
+  absent .bash_completion
+  absent .config/autostart-scripts
+  absent .config/sway
+  absent .config/hypr
+  absent .config/i3
+  absent .config/niri
+  absent .config/labwc
+  absent .config/river
+  absent .config/wayfire.ini
+  absent .config/openbox
+  absent .ssh
+  absent .gnupg
+command: built
+mounts and settings:
+  --bind $ROOT/home $ROOT/home
+  --ro-bind-try $ROOT/home/Media $ROOT/home/Media
+  --bind $ROOT/home/.config $ROOT/home/.config
+  --bind $ROOT/home/.local $ROOT/home/.local
+  --bind $ROOT/home/.local/share $ROOT/home/.local/share
+  --bind $ROOT/home/.config/git $ROOT/home/.config/git
+  --bind $ROOT/home/.local/share/kio $ROOT/home/.local/share/kio
+  --bind $ROOT/home/.local/share/nautilus $ROOT/home/.local/share/nautilus
+  --bind $ROOT/home/.local/share/sam $ROOT/home/.local/share/sam
+  --tmpfs $ROOT/home/.config/sam
+  --tmpfs $ROOT/home/.local/share/sam
+  --ro-bind-try $ROOT/home/.local/share/applications $ROOT/home/.local/share/applications
+  --ro-bind-try $ROOT/home/.config/autostart $ROOT/home/.config/autostart
+  --ro-bind-try $ROOT/home/.config/systemd $ROOT/home/.config/systemd
+  --ro-bind-try $ROOT/home/.bashrc $ROOT/home/.bashrc
+  --ro-bind-try $ROOT/home/.profile $ROOT/home/.profile
+  --ro-bind-try $ROOT/home/.config/fish $ROOT/home/.config/fish
+  --ro-bind-try $ROOT/home/.config/environment.d $ROOT/home/.config/environment.d
+  --ro-bind-try $ROOT/home/.config/plasma-workspace $ROOT/home/.config/plasma-workspace
+  --ro-bind-try $ROOT/home/.local/bin $ROOT/home/.local/bin
+  --ro-bind-try $ROOT/home/.local/share/dbus-1 $ROOT/home/.local/share/dbus-1
+  --ro-bind-try $ROOT/home/.config/mimeapps.list $ROOT/home/.config/mimeapps.list
+  --ro-bind-try $ROOT/home/.config/user-dirs.dirs $ROOT/home/.config/user-dirs.dirs
+  --ro-bind-try $ROOT/home/.local/share/kwin $ROOT/home/.local/share/kwin
+  --ro-bind-try $ROOT/home/.local/share/plasma $ROOT/home/.local/share/plasma
+  --ro-bind-try $ROOT/home/.local/share/kservices5 $ROOT/home/.local/share/kservices5
+  --ro-bind-try $ROOT/home/.local/share/kio/servicemenus $ROOT/home/.local/share/kio/servicemenus
+  --ro-bind-try $ROOT/home/.local/share/nautilus/scripts $ROOT/home/.local/share/nautilus/scripts
+  --ro-bind-try $ROOT/home/.gitconfig $ROOT/home/.gitconfig
+  --ro-bind-try $ROOT/home/.config/git $ROOT/home/.config/git
+  --ro-bind-try $ROOT/home/.config/nvim $ROOT/home/.config/nvim
+  --ro-bind-try $ROOT/home/.config/tmux $ROOT/home/.config/tmux
+  --tmpfs $ROOT/home/.config/sam
+  --tmpfs $ROOT/home/.local/share/sam
+  --setenv HOME $ROOT/home
+  --setenv OWD $ROOT/home
+  --chdir $ROOT/home
+  --remount-ro /
+notes:
+  The music, pictures folders are all set to ~/Media, some read and write, some read-only. The stricter setting wins: the app sees ~/Media read-only. To let it write there, set each of these folders to read and write, or give them places of their own.
+  filtered D-Bus requested but no proxy is running (install xdg-dbus-proxy); session bus disabled
+opened paths:
+  (none)
+withheld opened paths:
+  (none)
+shown extra folders:
+  (none)
+shown user folders:
+  $ROOT/home/Media
+  $ROOT/home/Media
+SAM's folders:
+  $ROOT/home/.config/sam
+  $ROOT/home/.local/share/sam
+  $ROOT/home/.local/share/sam/extracted
+made after the home protection:
+  (none)
+
+## key folders and stores behind links, without the whole home, all key switches on
+writes start places: false
+made by the home protection:
+  (none)
+home watch: none
+command: built
+mounts and settings:
+  --bind $ROOT/home/.local/share/sam/homes/appimage-hello-1234 $ROOT/home
+  --dir $ROOT/home/.config
+  --dir $ROOT/home/.cache
+  --ro-bind-try $ROOT/home/Sync $ROOT/home/Sync
+  --dir $ROOT/home/.local/share
+  --dir $ROOT/home/.local/state
+  --tmpfs $ROOT/home/Sync/ssh
+  --tmpfs $ROOT/home/Sync/gnupg
+  --tmpfs $ROOT/home/Sync/aws
+  --ro-bind /dev/null $ROOT/home/Sync/netrc
+  --setenv HOME $ROOT/home
+  --setenv OWD $ROOT/home
+  --chdir $ROOT/home
+  --remount-ro /
+notes:
+  filtered D-Bus requested but no proxy is running (install xdg-dbus-proxy); session bus disabled
+opened paths:
+  (none)
+withheld opened paths:
+  (none)
+shown extra folders:
+  ~/Sync
+shown user folders:
+  (none)
+SAM's folders:
+  $ROOT/home/.config/sam
+  $ROOT/home/.local/share/sam
+  $ROOT/home/.local/share/sam/extracted
+made after the home protection:
+  (none)
+
+## a moved settings and data folder in the home, the whole home writable
+writes start places: true
+made by the home protection:
+  $ROOT/home/.bashrc (file)
+  $ROOT/home/.config (folder)
+  $ROOT/home/.config/autostart (folder)
+  $ROOT/home/.config/environment.d (folder)
+  $ROOT/home/.config/fish (folder)
+  $ROOT/home/.config/git (folder)
+  $ROOT/home/.config/mimeapps.list (file)
+  $ROOT/home/.config/nvim (folder)
+  $ROOT/home/.config/plasma-workspace (folder)
+  $ROOT/home/.config/systemd (folder)
+  $ROOT/home/.config/tmux (folder)
+  $ROOT/home/.config/user-dirs.dirs (file)
+  $ROOT/home/.gitconfig (file)
+  $ROOT/home/.local (folder)
+  $ROOT/home/.local/bin (folder)
+  $ROOT/home/.local/share (folder)
+  $ROOT/home/.local/share/applications (folder)
+  $ROOT/home/.local/share/dbus-1 (folder)
+  $ROOT/home/.local/share/kio (folder)
+  $ROOT/home/.local/share/kio/servicemenus (folder)
+  $ROOT/home/.local/share/kservices5 (folder)
+  $ROOT/home/.local/share/kwin (folder)
+  $ROOT/home/.local/share/nautilus (folder)
+  $ROOT/home/.local/share/nautilus/scripts (folder)
+  $ROOT/home/.local/share/plasma (folder)
+  $ROOT/home/.profile (file)
+  $ROOT/home/cfg/user-dirs.dirs (file)
+home watch:
+  home $ROOT/home
+  absent .config/sam
+  absent .local/share/sam
+  absent .bash_profile
+  absent .zshrc
+  absent .zprofile
+  absent .xinitrc
+  absent .xprofile
+  absent bin
+  absent .vimrc
+  absent .pam_environment
+  absent .bash_login
+  absent .bash_logout
+  absent .zshenv
+  absent .zlogin
+  absent .zlogout
+  absent .xsessionrc
+  absent .xsession
+  absent .gvimrc
+  absent .exrc
+  absent .tmux.conf
+  absent .screenrc
+  absent .hgrc
+  absent .local/share/systemd
+  absent .config/pipewire
+  absent .config/wireplumber
+  absent .bash_aliases
+  absent .bash_completion
+  absent .config/autostart-scripts
+  absent .config/sway
+  absent .config/hypr
+  absent .config/i3
+  absent .config/niri
+  absent .config/labwc
+  absent .config/river
+  absent .config/wayfire.ini
+  absent .config/openbox
+  absent cfg/systemd
+  absent cfg/environment.d
+  absent cfg/plasma-workspace
+  absent cfg/mimeapps.list
+  absent cfg/nvim
+  absent cfg/tmux
+  absent cfg/pipewire
+  absent cfg/wireplumber
+  absent cfg/autostart-scripts
+  absent cfg/sway
+  absent cfg/hypr
+  absent cfg/i3
+  absent cfg/niri
+  absent cfg/labwc
+  absent cfg/river
+  absent cfg/wayfire.ini
+  absent cfg/openbox
+  absent dat/applications
+  absent dat/dbus-1
+  absent dat/kwin
+  absent dat/plasma
+  absent dat/kservices5
+  absent dat/kio/servicemenus
+  absent dat/nautilus/scripts
+  absent dat/systemd
+  absent dat/kio
+  absent dat/nautilus
+  absent .ssh
+  absent .gnupg
+command: built
+mounts and settings:
+  --bind $ROOT/home $ROOT/home
+  --bind $ROOT/home/.config $ROOT/home/.config
+  --bind $ROOT/home/.local $ROOT/home/.local
+  --bind $ROOT/home/cfg $ROOT/home/cfg
+  --bind $ROOT/home/dat $ROOT/home/dat
+  --bind $ROOT/home/.local/share $ROOT/home/.local/share
+  --bind $ROOT/home/.config/git $ROOT/home/.config/git
+  --bind $ROOT/home/cfg/git $ROOT/home/cfg/git
+  --bind $ROOT/home/.local/share/kio $ROOT/home/.local/share/kio
+  --bind $ROOT/home/.local/share/nautilus $ROOT/home/.local/share/nautilus
+  --ro-bind-try $ROOT/home/.local/share/applications $ROOT/home/.local/share/applications
+  --ro-bind-try $ROOT/home/.config/autostart $ROOT/home/.config/autostart
+  --ro-bind-try $ROOT/home/.config/systemd $ROOT/home/.config/systemd
+  --ro-bind-try $ROOT/home/.bashrc $ROOT/home/.bashrc
+  --ro-bind-try $ROOT/home/.profile $ROOT/home/.profile
+  --ro-bind-try $ROOT/home/.config/fish $ROOT/home/.config/fish
+  --ro-bind-try $ROOT/home/.config/environment.d $ROOT/home/.config/environment.d
+  --ro-bind-try $ROOT/home/.config/plasma-workspace $ROOT/home/.config/plasma-workspace
+  --ro-bind-try $ROOT/home/.local/bin $ROOT/home/.local/bin
+  --ro-bind-try $ROOT/home/.local/share/dbus-1 $ROOT/home/.local/share/dbus-1
+  --ro-bind-try $ROOT/home/.config/mimeapps.list $ROOT/home/.config/mimeapps.list
+  --ro-bind-try $ROOT/home/.config/user-dirs.dirs $ROOT/home/.config/user-dirs.dirs
+  --ro-bind-try $ROOT/home/.local/share/kwin $ROOT/home/.local/share/kwin
+  --ro-bind-try $ROOT/home/.local/share/plasma $ROOT/home/.local/share/plasma
+  --ro-bind-try $ROOT/home/.local/share/kservices5 $ROOT/home/.local/share/kservices5
+  --ro-bind-try $ROOT/home/.local/share/kio/servicemenus $ROOT/home/.local/share/kio/servicemenus
+  --ro-bind-try $ROOT/home/.local/share/nautilus/scripts $ROOT/home/.local/share/nautilus/scripts
+  --ro-bind-try $ROOT/home/.gitconfig $ROOT/home/.gitconfig
+  --ro-bind-try $ROOT/home/.config/git $ROOT/home/.config/git
+  --ro-bind-try $ROOT/home/.config/nvim $ROOT/home/.config/nvim
+  --ro-bind-try $ROOT/home/.config/tmux $ROOT/home/.config/tmux
+  --tmpfs $ROOT/home/cfg/sam
+  --ro-bind-try $ROOT/home/cfg/autostart $ROOT/home/cfg/autostart
+  --ro-bind-try $ROOT/home/cfg/fish $ROOT/home/cfg/fish
+  --ro-bind-try $ROOT/home/cfg/user-dirs.dirs $ROOT/home/cfg/user-dirs.dirs
+  --ro-bind-try $ROOT/home/cfg/git $ROOT/home/cfg/git
+  --tmpfs $ROOT/home/dat/sam
+  --ro-bind /dev/null $ROOT/home/cfg/git/credentials
+  --tmpfs $ROOT/home/cfg/gh
+  --tmpfs $ROOT/home/dat/keyrings
+  --tmpfs $ROOT/home/cfg/sam
+  --tmpfs $ROOT/home/dat/sam
+  --setenv HOME $ROOT/home
+  --setenv OWD $ROOT/home
+  --chdir $ROOT/home
+  --remount-ro /
+notes:
+  filtered D-Bus requested but no proxy is running (install xdg-dbus-proxy); session bus disabled
+opened paths:
+  (none)
+withheld opened paths:
+  (none)
+shown extra folders:
+  (none)
+shown user folders:
+  (none)
+SAM's folders:
+  $ROOT/sam/config
+  $ROOT/sam/data
+  $ROOT/sam/data/extracted
+  $ROOT/home/.config/sam
+  $ROOT/home/.local/share/sam
+  $ROOT/home/cfg/sam
+  $ROOT/home/dat/sam
+made after the home protection:
+  (none)
+
+## folders named like SAM's in a moved settings folder, without the whole home
+writes start places: false
+made by the home protection:
+  (none)
+home watch: none
+command: built
+mounts and settings:
+  --bind $ROOT/sam/data/homes/appimage-hello-1234 $ROOT/home
+  --dir $ROOT/home/.config
+  --dir $ROOT/home/.cache
+  --ro-bind-try $ROOT/home/notes $ROOT/home/notes
+  --dir $ROOT/home/.local/share
+  --dir $ROOT/home/.local/state
+  --ro-bind-try $ROOT/home/cfg/sam/x $ROOT/home/cfg/sam/x
+  --ro-bind-try $ROOT/home/dat/sam/y $ROOT/home/dat/sam/y
+  --tmpfs $ROOT/home/cfg/sam
+  --tmpfs $ROOT/home/dat/sam
+  --setenv HOME $ROOT/home
+  --setenv OWD $ROOT/home
+  --chdir $ROOT/home
+  --remount-ro /
+notes:
+  ~/cfg/sam/w lies inside SAM's own folders, which apps never see; SAM does not show it.
+  filtered D-Bus requested but no proxy is running (install xdg-dbus-proxy); session bus disabled
+opened paths:
+  (none)
+withheld opened paths:
+  (none)
+shown extra folders:
+  ~/notes
+shown user folders:
+  (none)
+SAM's folders:
+  $ROOT/sam/config
+  $ROOT/sam/data
+  $ROOT/sam/data/extracted
+  $ROOT/home/.config/sam
+  $ROOT/home/.local/share/sam
+  $ROOT/home/cfg/sam
+  $ROOT/home/dat/sam
+made after the home protection:
+  (none)
+
+## folders named by SAM's folder switches
+writes start places: false
+made by the home protection:
+  (none)
+home watch: none
+command: built
+mounts and settings:
+  --bind $ROOT/home/.local/share/sam/homes/appimage-hello-1234 $ROOT/home
+  --dir $ROOT/home/.config
+  --dir $ROOT/home/.cache
+  --ro-bind-try $ROOT/devcfg/sub $ROOT/devcfg/sub
+  --dir $ROOT/home/.local/share
+  --dir $ROOT/home/.local/state
+  --ro-bind-try $ROOT/home/.local/share/notes $ROOT/home/.local/share/notes
+  --tmpfs $ROOT/devcfg
+  --tmpfs $ROOT/home/.local/share
+  --setenv HOME $ROOT/home
+  --setenv OWD $ROOT/home
+  --chdir $ROOT/home
+  --remount-ro /
+notes:
+  SAM does not bind ~/.local/share/fonts for this app on its own because it lies in ~/.local/share, a place SAM protects (your keys or passwords, files the desktop runs, or SAM's own files). The app still sees what its other folders show there.
+  filtered D-Bus requested but no proxy is running (install xdg-dbus-proxy); session bus disabled
+opened paths:
+  (none)
+withheld opened paths:
+  (none)
+shown extra folders:
+  (none)
+shown user folders:
+  (none)
+SAM's folders:
+  $ROOT/home/.config/sam
+  $ROOT/home/.local/share/sam
+  $ROOT/home/.local/share/sam/extracted
+  $ROOT/devcfg
+  $ROOT/home/.local/share
+made after the home protection:
+  (none)
+
+## ~/.config/sam made a link to the home, the whole home writable
+writes start places: true
+made by the home protection:
+  $ROOT/home/.bashrc (file)
+  $ROOT/home/.config/autostart (folder)
+  $ROOT/home/.config/environment.d (folder)
+  $ROOT/home/.config/fish (folder)
+  $ROOT/home/.config/git (folder)
+  $ROOT/home/.config/mimeapps.list (file)
+  $ROOT/home/.config/nvim (folder)
+  $ROOT/home/.config/plasma-workspace (folder)
+  $ROOT/home/.config/systemd (folder)
+  $ROOT/home/.config/tmux (folder)
+  $ROOT/home/.config/user-dirs.dirs (file)
+  $ROOT/home/.gitconfig (file)
+  $ROOT/home/.local (folder)
+  $ROOT/home/.local/bin (folder)
+  $ROOT/home/.local/share (folder)
+  $ROOT/home/.local/share/applications (folder)
+  $ROOT/home/.local/share/dbus-1 (folder)
+  $ROOT/home/.local/share/kio (folder)
+  $ROOT/home/.local/share/kio/servicemenus (folder)
+  $ROOT/home/.local/share/kservices5 (folder)
+  $ROOT/home/.local/share/kwin (folder)
+  $ROOT/home/.local/share/nautilus (folder)
+  $ROOT/home/.local/share/nautilus/scripts (folder)
+  $ROOT/home/.local/share/plasma (folder)
+  $ROOT/home/.profile (file)
+home watch:
+  home $ROOT/home
+  absent .local/share/sam
+  absent .bash_profile
+  absent .zshrc
+  absent .zprofile
+  absent .xinitrc
+  absent .xprofile
+  absent bin
+  absent .vimrc
+  absent .pam_environment
+  absent .bash_login
+  absent .bash_logout
+  absent .zshenv
+  absent .zlogin
+  absent .zlogout
+  absent .xsessionrc
+  absent .xsession
+  absent .gvimrc
+  absent .exrc
+  absent .tmux.conf
+  absent .screenrc
+  absent .hgrc
+  absent .local/share/systemd
+  absent .config/pipewire
+  absent .config/wireplumber
+  absent .bash_aliases
+  absent .bash_completion
+  absent .config/autostart-scripts
+  absent .config/sway
+  absent .config/hypr
+  absent .config/i3
+  absent .config/niri
+  absent .config/labwc
+  absent .config/river
+  absent .config/wayfire.ini
+  absent .config/openbox
+  absent .ssh
+  absent .gnupg
+  link .config/sam -> ..
+command: built
+mounts and settings:
+  --bind $ROOT/home $ROOT/home
+  --ro-bind-try $ROOT/home/work $ROOT/home/work
+  --bind $ROOT/home/.config $ROOT/home/.config
+  --bind $ROOT/home/.local $ROOT/home/.local
+  --bind $ROOT/home/.local/share $ROOT/home/.local/share
+  --bind $ROOT/home/.config/git $ROOT/home/.config/git
+  --bind $ROOT/home/.local/share/kio $ROOT/home/.local/share/kio
+  --bind $ROOT/home/.local/share/nautilus $ROOT/home/.local/share/nautilus
+  --ro-bind-try $ROOT/home $ROOT/home
+  --ro-bind-try $ROOT/home/.local/share/applications $ROOT/home/.local/share/applications
+  --ro-bind-try $ROOT/home/.config/autostart $ROOT/home/.config/autostart
+  --ro-bind-try $ROOT/home/.config/systemd $ROOT/home/.config/systemd
+  --ro-bind-try $ROOT/home/.bashrc $ROOT/home/.bashrc
+  --ro-bind-try $ROOT/home/.profile $ROOT/home/.profile
+  --ro-bind-try $ROOT/home/.config/fish $ROOT/home/.config/fish
+  --ro-bind-try $ROOT/home/.config/environment.d $ROOT/home/.config/environment.d
+  --ro-bind-try $ROOT/home/.config/plasma-workspace $ROOT/home/.config/plasma-workspace
+  --ro-bind-try $ROOT/home/.local/bin $ROOT/home/.local/bin
+  --ro-bind-try $ROOT/home/.local/share/dbus-1 $ROOT/home/.local/share/dbus-1
+  --ro-bind-try $ROOT/home/.config/mimeapps.list $ROOT/home/.config/mimeapps.list
+  --ro-bind-try $ROOT/home/.config/user-dirs.dirs $ROOT/home/.config/user-dirs.dirs
+  --ro-bind-try $ROOT/home/.local/share/kwin $ROOT/home/.local/share/kwin
+  --ro-bind-try $ROOT/home/.local/share/plasma $ROOT/home/.local/share/plasma
+  --ro-bind-try $ROOT/home/.local/share/kservices5 $ROOT/home/.local/share/kservices5
+  --ro-bind-try $ROOT/home/.local/share/kio/servicemenus $ROOT/home/.local/share/kio/servicemenus
+  --ro-bind-try $ROOT/home/.local/share/nautilus/scripts $ROOT/home/.local/share/nautilus/scripts
+  --ro-bind-try $ROOT/home/.gitconfig $ROOT/home/.gitconfig
+  --ro-bind-try $ROOT/home/.config/git $ROOT/home/.config/git
+  --ro-bind-try $ROOT/home/.config/nvim $ROOT/home/.config/nvim
+  --ro-bind-try $ROOT/home/.config/tmux $ROOT/home/.config/tmux
+  --setenv HOME $ROOT/home
+  --setenv OWD $ROOT/home
+  --chdir $ROOT/home
+  --remount-ro /
+notes:
+  SAM shows ~/work read-only to this app because ~/.config/sam, a folder SAM protects, is not a real folder but a shortcut to your home folder or a folder above it. Another app may have made this shortcut. If you did not make it yourself, delete the shortcut ~/.config/sam; your files stay where they are. In a file manager, Ctrl+H shows hidden folders, whose names begin with a dot.
+  SAM shows your home folder read-only to this app because ~/.config/sam, a folder SAM protects, is not a real folder but a shortcut to your whole home folder. Another app may have made this shortcut. If you did not make it yourself, delete the shortcut ~/.config/sam; your files stay where they are. In a file manager, Ctrl+H shows hidden folders, whose names begin with a dot.
+  filtered D-Bus requested but no proxy is running (install xdg-dbus-proxy); session bus disabled
+opened paths:
+  (none)
+withheld opened paths:
+  (none)
+shown extra folders:
+  ~/work
+shown user folders:
+  (none)
+SAM's folders:
+  $ROOT/sam/config
+  $ROOT/sam/data
+  $ROOT/sam/data/extracted
+  $ROOT/home/.local/share/sam
+made after the home protection:
+  (none)
+
+## extra folders that do not exist, or written relative
+writes start places: false
+made by the home protection:
+  (none)
+home watch: none
+command: built
+mounts and settings:
+  --bind $ROOT/home/.local/share/sam/homes/appimage-hello-1234 $ROOT/home
+  --dir $ROOT/home/.config
+  --dir $ROOT/home/.cache
+  --ro-bind-try $ROOT/home/not-here $ROOT/home/not-here
+  --ro-bind-try $ROOT/home/rel-notes $ROOT/home/rel-notes
+  --bind-try $ROOT/home/not-yet $ROOT/home/not-yet
+  --dir $ROOT/home/.local/share
+  --dir $ROOT/home/.local/state
+  --bind-try $ROOT/elsewhere/missing/deeper $ROOT/elsewhere/missing/deeper
+  --setenv HOME $ROOT/home
+  --setenv OWD $ROOT/home
+  --chdir $ROOT/home
+  --remount-ro /
+notes:
+  filtered D-Bus requested but no proxy is running (install xdg-dbus-proxy); session bus disabled
+opened paths:
+  (none)
+withheld opened paths:
+  (none)
+shown extra folders:
+  ~/not-here
+  rel-notes
+  ~/not-yet
+  $ROOT/elsewhere/missing/deeper
+shown user folders:
+  (none)
+SAM's folders:
+  $ROOT/home/.config/sam
+  $ROOT/home/.local/share/sam
+  $ROOT/home/.local/share/sam/extracted
+made after the home protection:
+  (none)
+
+## extra sockets
+writes start places: false
+made by the home protection:
+  (none)
+home watch: none
+command: built
+mounts and settings:
+  --bind $ROOT/home/.local/share/sam/homes/appimage-hello-1234 $ROOT/home
+  --dir $ROOT/home/.config
+  --dir $ROOT/home/.cache
+  --bind-try $ROOT/home/work $ROOT/home/work
+  --dir $ROOT/home/.local/share
+  --dir $ROOT/home/.local/state
+  --bind-try $ROOT/rs/app.sock $ROOT/rs/app.sock
+  --setenv HOME $ROOT/home
+  --setenv OWD $ROOT/home
+  --chdir $ROOT/home
+  --remount-ro /
+notes:
+  filtered D-Bus requested but no proxy is running (install xdg-dbus-proxy); session bus disabled
+  $ROOT/home/work/s.sock lies below a folder the app can change, so the app could swap it for another socket during the start; this setting does not pass it in. Where the app may use that folder, it still reaches the socket there.
+  $ROOT/home/work/lnk.sock is reached through a link in a folder the app can change; it is not passed into the sandbox. List the socket by its real place.
+  $ROOT/home/notes.txt is not a socket; it is not passed into the sandbox
+  $ROOT/rs/docker.sock leads elsewhere: $ROOT/rs/bus is a D-Bus socket, which bypasses SAM's D-Bus filter. It is not passed into the sandbox; list that socket by its real place if the app needs it.
+  $ROOT/rs/missing.sock is not a socket; it is not passed into the sandbox
+opened paths:
+  (none)
+withheld opened paths:
+  (none)
+shown extra folders:
+  ~/work
+shown user folders:
+  (none)
+SAM's folders:
+  $ROOT/home/.config/sam
+  $ROOT/home/.local/share/sam
+  $ROOT/home/.local/share/sam/extracted
+made after the home protection:
+  (none)
+
+## a terminal app
+writes start places: false
+made by the home protection:
+  (none)
+home watch: none
+command: built
+mounts and settings:
+  --bind $ROOT/home/.local/share/sam/homes/appimage-hello-1234 $ROOT/home
+  --dir $ROOT/home/.config
+  --dir $ROOT/home/.cache
+  --ro-bind-try $ROOT/home/Documents $ROOT/home/Documents
+  --ro-bind-try $ROOT/home/notes $ROOT/home/notes
+  --bind-try $ROOT/home/work $ROOT/home/work
+  --ro-bind-try $ROOT/home/plan.txt $ROOT/home/plan.txt
+  --dir $ROOT/home/.local/share
+  --dir $ROOT/home/.local/state
+  --ro-bind-try $ROOT/home/.local/share/sam/shared $ROOT/home/.local/share/sam/shared
+  --tmpfs $ROOT/home/.local/share/sam
+  --setenv HOME $ROOT/home
+  --setenv OWD $ROOT/home
+  --chdir $ROOT/home
+  --remount-ro /
+notes:
+  ~/.local/share/sam/saves lies inside SAM's own folders, which apps never see; SAM does not show it.
+  granted access to the opened file $ROOT/home/plan.txt
+  filtered D-Bus requested but no proxy is running (install xdg-dbus-proxy); session bus disabled
+opened paths:
+  $ROOT/home/plan.txt read-only
+withheld opened paths:
+  (none)
+shown extra folders:
+  ~/notes
+  ~/work
+shown user folders:
+  $ROOT/home/Documents
+SAM's folders:
+  $ROOT/home/.config/sam
+  $ROOT/home/.local/share/sam
+  $ROOT/home/.local/share/sam/extracted
+made after the home protection:
+  (none)
+
+## a start beside another start that watches the home
+writes start places: true
+made by the home protection:
+  (none)
+home watch:
+  home $ROOT/home
+  absent .local/share/applications
+  absent .config/autostart
+  absent .config/systemd
+  absent .bash_profile
+  absent .profile
+  absent .zshrc
+  absent .zprofile
+  absent .config/fish
+  absent .config/environment.d
+  absent .config/plasma-workspace
+  absent .xinitrc
+  absent .xprofile
+  absent .local/bin
+  absent bin
+  absent .local/share/dbus-1
+  absent .config/mimeapps.list
+  absent .config/user-dirs.dirs
+  absent .local/share/kwin
+  absent .local/share/plasma
+  absent .local/share/kservices5
+  absent .local/share/kio/servicemenus
+  absent .local/share/nautilus/scripts
+  absent .gitconfig
+  absent .config/git
+  absent .vimrc
+  absent .config/nvim
+  absent .pam_environment
+  absent .bash_login
+  absent .bash_logout
+  absent .zshenv
+  absent .zlogin
+  absent .zlogout
+  absent .xsessionrc
+  absent .xsession
+  absent .gvimrc
+  absent .exrc
+  absent .tmux.conf
+  absent .config/tmux
+  absent .screenrc
+  absent .hgrc
+  absent .local/share/systemd
+  absent .config/pipewire
+  absent .config/wireplumber
+  absent .bash_aliases
+  absent .bash_completion
+  absent .config/autostart-scripts
+  absent .config/sway
+  absent .config/hypr
+  absent .config/i3
+  absent .config/niri
+  absent .config/labwc
+  absent .config/river
+  absent .config/wayfire.ini
+  absent .config/openbox
+  absent .local/share/kio
+  absent .local/share/nautilus
+  absent .ssh
+  absent .gnupg
+  absent evil
+command: built
+mounts and settings:
+  --bind $ROOT/home $ROOT/home
+  --bind $ROOT/home/.config $ROOT/home/.config
+  --bind $ROOT/home/.local $ROOT/home/.local
+  --bind $ROOT/home/.local/share $ROOT/home/.local/share
+  --bind $ROOT/home/.local/share/sam $ROOT/home/.local/share/sam
+  --tmpfs $ROOT/home/.config/sam
+  --tmpfs $ROOT/home/.local/share/sam
+  --ro-bind-try $ROOT/home/.bashrc $ROOT/home/.bashrc
+  --ro-bind-try $ROOT/home/.bash_profile $ROOT/home/.bash_profile
+  --tmpfs $ROOT/home/.config/sam
+  --tmpfs $ROOT/home/.local/share/sam
+  --setenv HOME $ROOT/home
+  --setenv OWD $ROOT/home
+  --chdir $ROOT/home
+  --remount-ro /
+notes:
+  filtered D-Bus requested but no proxy is running (install xdg-dbus-proxy); session bus disabled
+opened paths:
+  (none)
+withheld opened paths:
+  (none)
+shown extra folders:
+  (none)
+shown user folders:
+  (none)
+SAM's folders:
+  $ROOT/home/.config/sam
+  $ROOT/home/.local/share/sam
+  $ROOT/home/.local/share/sam/extracted
+made after the home protection:
+  (none)
+
+## a folder named like SAM's kept as a link to a folder shown only in part
+writes start places: false
+made by the home protection:
+  (none)
+home watch: none
+command: built
+mounts and settings:
+  --bind $ROOT/sam/data/homes/appimage-hello-1234 $ROOT/home
+  --dir $ROOT/home/.config
+  --dir $ROOT/home/.cache
+  --dir $ROOT/home/.local/share
+  --dir $ROOT/home/.local/state
+  --ro-bind-try $ROOT/home/Sync/sam/sub $ROOT/home/Sync/sam/sub
+  --ro-bind-try $ROOT/home/Sync/sam/x $ROOT/home/Sync/sam/x
+  --setenv HOME $ROOT/home
+  --setenv OWD $ROOT/home
+  --chdir $ROOT/home
+  --remount-ro /
+notes:
+  ~/.local/share/sam/x is inside ~/.local/share/sam, which SAM protects because changing it can make your computer run programs or change what SAM does; SAM shows it read-only.
+  filtered D-Bus requested but no proxy is running (install xdg-dbus-proxy); session bus disabled
+opened paths:
+  (none)
+withheld opened paths:
+  (none)
+shown extra folders:
+  ~/Sync/sam/sub
+  ~/.local/share/sam/x
+shown user folders:
+  (none)
+SAM's folders:
+  $ROOT/sam/config
+  $ROOT/sam/data
+  $ROOT/sam/data/extracted
+  $ROOT/home/.config/sam
+made after the home protection:
+  (none)
+
+## the settings folder is the home itself, the whole home writable
+writes start places: true
+made by the home protection:
+  $ROOT/home/.bashrc (file)
+  $ROOT/home/.config/autostart (folder)
+  $ROOT/home/.config/environment.d (folder)
+  $ROOT/home/.config/fish (folder)
+  $ROOT/home/.config/git (folder)
+  $ROOT/home/.config/mimeapps.list (file)
+  $ROOT/home/.config/nvim (folder)
+  $ROOT/home/.config/plasma-workspace (folder)
+  $ROOT/home/.config/systemd (folder)
+  $ROOT/home/.config/tmux (folder)
+  $ROOT/home/.config/user-dirs.dirs (file)
+  $ROOT/home/.gitconfig (file)
+  $ROOT/home/.local/bin (folder)
+  $ROOT/home/.local/share/applications (folder)
+  $ROOT/home/.local/share/dbus-1 (folder)
+  $ROOT/home/.local/share/kio (folder)
+  $ROOT/home/.local/share/kio/servicemenus (folder)
+  $ROOT/home/.local/share/kservices5 (folder)
+  $ROOT/home/.local/share/kwin (folder)
+  $ROOT/home/.local/share/nautilus (folder)
+  $ROOT/home/.local/share/nautilus/scripts (folder)
+  $ROOT/home/.local/share/plasma (folder)
+  $ROOT/home/.profile (file)
+  $ROOT/home/user-dirs.dirs (file)
+home watch:
+  home $ROOT/home
+  absent .bash_profile
+  absent .zshrc
+  absent .zprofile
+  absent .xinitrc
+  absent .xprofile
+  absent bin
+  absent .vimrc
+  absent .pam_environment
+  absent .bash_login
+  absent .bash_logout
+  absent .zshenv
+  absent .zlogin
+  absent .zlogout
+  absent .xsessionrc
+  absent .xsession
+  absent .gvimrc
+  absent .exrc
+  absent .tmux.conf
+  absent .screenrc
+  absent .hgrc
+  absent .local/share/systemd
+  absent .config/pipewire
+  absent .config/wireplumber
+  absent .bash_aliases
+  absent .bash_completion
+  absent .config/autostart-scripts
+  absent .config/sway
+  absent .config/hypr
+  absent .config/i3
+  absent .config/niri
+  absent .config/labwc
+  absent .config/river
+  absent .config/wayfire.ini
+  absent .config/openbox
+  absent .ssh
+  absent .gnupg
+command: built
+mounts and settings:
+  --bind $ROOT/home $ROOT/home
+  --bind $ROOT/home/.config $ROOT/home/.config
+  --bind $ROOT/home/.local $ROOT/home/.local
+  --bind $ROOT/home/.local/share $ROOT/home/.local/share
+  --bind $ROOT/home/.config/git $ROOT/home/.config/git
+  --bind $ROOT/home/.local/share/kio $ROOT/home/.local/share/kio
+  --bind $ROOT/home/.local/share/nautilus $ROOT/home/.local/share/nautilus
+  --bind $ROOT/home/.local/share/sam $ROOT/home/.local/share/sam
+  --tmpfs $ROOT/home/.config/sam
+  --tmpfs $ROOT/home/.local/share/sam
+  --ro-bind-try $ROOT/home/.local/share/applications $ROOT/home/.local/share/applications
+  --ro-bind-try $ROOT/home/.config/autostart $ROOT/home/.config/autostart
+  --ro-bind-try $ROOT/home/.config/systemd $ROOT/home/.config/systemd
+  --ro-bind-try $ROOT/home/.bashrc $ROOT/home/.bashrc
+  --ro-bind-try $ROOT/home/.profile $ROOT/home/.profile
+  --ro-bind-try $ROOT/home/.config/fish $ROOT/home/.config/fish
+  --ro-bind-try $ROOT/home/.config/environment.d $ROOT/home/.config/environment.d
+  --ro-bind-try $ROOT/home/.config/plasma-workspace $ROOT/home/.config/plasma-workspace
+  --ro-bind-try $ROOT/home/.local/bin $ROOT/home/.local/bin
+  --ro-bind-try $ROOT/home/.local/share/dbus-1 $ROOT/home/.local/share/dbus-1
+  --ro-bind-try $ROOT/home/.config/mimeapps.list $ROOT/home/.config/mimeapps.list
+  --ro-bind-try $ROOT/home/.config/user-dirs.dirs $ROOT/home/.config/user-dirs.dirs
+  --ro-bind-try $ROOT/home/.local/share/kwin $ROOT/home/.local/share/kwin
+  --ro-bind-try $ROOT/home/.local/share/plasma $ROOT/home/.local/share/plasma
+  --ro-bind-try $ROOT/home/.local/share/kservices5 $ROOT/home/.local/share/kservices5
+  --ro-bind-try $ROOT/home/.local/share/kio/servicemenus $ROOT/home/.local/share/kio/servicemenus
+  --ro-bind-try $ROOT/home/.local/share/nautilus/scripts $ROOT/home/.local/share/nautilus/scripts
+  --ro-bind-try $ROOT/home/.gitconfig $ROOT/home/.gitconfig
+  --ro-bind-try $ROOT/home/.config/git $ROOT/home/.config/git
+  --ro-bind-try $ROOT/home/.config/nvim $ROOT/home/.config/nvim
+  --ro-bind-try $ROOT/home/.config/tmux $ROOT/home/.config/tmux
+  --ro-bind-try $ROOT/home/user-dirs.dirs $ROOT/home/user-dirs.dirs
+  --tmpfs $ROOT/home/gh
+  --tmpfs $ROOT/home/.config/sam
+  --tmpfs $ROOT/home/.local/share/sam
+  --setenv HOME $ROOT/home
+  --setenv OWD $ROOT/home
+  --chdir $ROOT/home
+  --remount-ro /
+notes:
+  filtered D-Bus requested but no proxy is running (install xdg-dbus-proxy); session bus disabled
+opened paths:
+  (none)
+withheld opened paths:
+  (none)
+shown extra folders:
+  (none)
+shown user folders:
+  (none)
+SAM's folders:
+  $ROOT/home/.config/sam
+  $ROOT/home/.local/share/sam
+  $ROOT/home/.local/share/sam/extracted
+made after the home protection:
+  (none)
+
+## a settings folder whose name holds ..
+writes start places: false
+made by the home protection:
+  (none)
+home watch: none
+command: refused: SAM cannot pass on $ROOT/home/x/../cfg: its name holds "..". Set the folder without "..", then start the app again.
+opened paths:
+  (none)
+withheld opened paths:
+  (none)
+shown extra folders:
+  (none)
+shown user folders:
+  (none)
+SAM's folders:
+  $ROOT/home/.config/sam
+  $ROOT/home/.local/share/sam
+  $ROOT/home/.local/share/sam/extracted
+made after the home protection:
+  (none)
+
+## a start file kept behind a name that is not valid text
+writes start places: true
+made by the home protection:
+  $ROOT/home/.config/autostart (folder)
+  $ROOT/home/.config/environment.d (folder)
+  $ROOT/home/.config/fish (folder)
+  $ROOT/home/.config/git (folder)
+  $ROOT/home/.config/mimeapps.list (file)
+  $ROOT/home/.config/nvim (folder)
+  $ROOT/home/.config/plasma-workspace (folder)
+  $ROOT/home/.config/systemd (folder)
+  $ROOT/home/.config/tmux (folder)
+  $ROOT/home/.config/user-dirs.dirs (file)
+  $ROOT/home/.gitconfig (file)
+  $ROOT/home/.local/bin (folder)
+  $ROOT/home/.local/share/applications (folder)
+  $ROOT/home/.local/share/dbus-1 (folder)
+  $ROOT/home/.local/share/kio (folder)
+  $ROOT/home/.local/share/kio/servicemenus (folder)
+  $ROOT/home/.local/share/kservices5 (folder)
+  $ROOT/home/.local/share/kwin (folder)
+  $ROOT/home/.local/share/nautilus (folder)
+  $ROOT/home/.local/share/nautilus/scripts (folder)
+  $ROOT/home/.local/share/plasma (folder)
+  $ROOT/home/.profile (file)
+home watch:
+  home $ROOT/home
+  absent .bash_profile
+  absent .zshrc
+  absent .zprofile
+  absent .xinitrc
+  absent .xprofile
+  absent bin
+  absent .vimrc
+  absent .pam_environment
+  absent .bash_login
+  absent .bash_logout
+  absent .zshenv
+  absent .zlogin
+  absent .zlogout
+  absent .xsessionrc
+  absent .xsession
+  absent .gvimrc
+  absent .exrc
+  absent .tmux.conf
+  absent .screenrc
+  absent .hgrc
+  absent .local/share/systemd
+  absent .config/pipewire
+  absent .config/wireplumber
+  absent .bash_aliases
+  absent .bash_completion
+  absent .config/autostart-scripts
+  absent .config/sway
+  absent .config/hypr
+  absent .config/i3
+  absent .config/niri
+  absent .config/labwc
+  absent .config/river
+  absent .config/wayfire.ini
+  absent .config/openbox
+  absent .ssh
+  absent .gnupg
+  link .bashrc -> dots�/bashrc
+command: refused: SAM cannot pass on $ROOT/home/dots�: its name is not valid text. Rename it, then start the app again.
+opened paths:
+  (none)
+withheld opened paths:
+  (none)
+shown extra folders:
+  (none)
+shown user folders:
+  (none)
+SAM's folders:
+  $ROOT/home/.config/sam
+  $ROOT/home/.local/share/sam
+  $ROOT/home/.local/share/sam/extracted
+made after the home protection:
+  (none)
+
+## files named on the command line in a settings folder outside the home
+writes start places: false
+made by the home protection:
+  (none)
+home watch: none
+command: built
+mounts and settings:
+  --bind $ROOT/home/.local/share/sam/homes/appimage-hello-1234 $ROOT/home
+  --dir $ROOT/home/.config
+  --dir $ROOT/home/.cache
+  --bind-try $ROOT/elsewhere/ok.txt $ROOT/elsewhere/ok.txt
+  --dir $ROOT/home/.local/share
+  --dir $ROOT/home/.local/state
+  --setenv HOME $ROOT/home
+  --setenv OWD $ROOT/home
+  --chdir $ROOT/home
+  --remount-ro /
+  -- /opt/app/AppRun $ROOT/cfg-out/app/x.conf $ROOT/elsewhere/ok.txt $ROOT/home/.config/fish/conf.d/x.fish
+notes:
+  granted access to the opened file $ROOT/elsewhere/ok.txt
+  filtered D-Bus requested but no proxy is running (install xdg-dbus-proxy); session bus disabled
+opened paths:
+  $ROOT/elsewhere/ok.txt read-write
+withheld opened paths:
+  (none)
+shown extra folders:
+  (none)
+shown user folders:
+  (none)
+SAM's folders:
+  $ROOT/home/.config/sam
+  $ROOT/home/.local/share/sam
+  $ROOT/home/.local/share/sam/extracted
+made after the home protection:
+  (none)
+
+## the whole home writable with some key switches on
+writes start places: true
+made by the home protection:
+  $ROOT/home/.bashrc (file)
+  $ROOT/home/.config/autostart (folder)
+  $ROOT/home/.config/environment.d (folder)
+  $ROOT/home/.config/fish (folder)
+  $ROOT/home/.config/git (folder)
+  $ROOT/home/.config/mimeapps.list (file)
+  $ROOT/home/.config/nvim (folder)
+  $ROOT/home/.config/plasma-workspace (folder)
+  $ROOT/home/.config/systemd (folder)
+  $ROOT/home/.config/tmux (folder)
+  $ROOT/home/.config/user-dirs.dirs (file)
+  $ROOT/home/.gitconfig (file)
+  $ROOT/home/.local/bin (folder)
+  $ROOT/home/.local/share/applications (folder)
+  $ROOT/home/.local/share/dbus-1 (folder)
+  $ROOT/home/.local/share/kio (folder)
+  $ROOT/home/.local/share/kio/servicemenus (folder)
+  $ROOT/home/.local/share/kservices5 (folder)
+  $ROOT/home/.local/share/kwin (folder)
+  $ROOT/home/.local/share/nautilus (folder)
+  $ROOT/home/.local/share/nautilus/scripts (folder)
+  $ROOT/home/.local/share/plasma (folder)
+  $ROOT/home/.profile (file)
+home watch:
+  home $ROOT/home
+  absent .bash_profile
+  absent .zshrc
+  absent .zprofile
+  absent .xinitrc
+  absent .xprofile
+  absent bin
+  absent .vimrc
+  absent .pam_environment
+  absent .bash_login
+  absent .bash_logout
+  absent .zshenv
+  absent .zlogin
+  absent .zlogout
+  absent .xsessionrc
+  absent .xsession
+  absent .gvimrc
+  absent .exrc
+  absent .tmux.conf
+  absent .screenrc
+  absent .hgrc
+  absent .local/share/systemd
+  absent .config/pipewire
+  absent .config/wireplumber
+  absent .bash_aliases
+  absent .bash_completion
+  absent .config/autostart-scripts
+  absent .config/sway
+  absent .config/hypr
+  absent .config/i3
+  absent .config/niri
+  absent .config/labwc
+  absent .config/river
+  absent .config/wayfire.ini
+  absent .config/openbox
+command: built
+mounts and settings:
+  --bind $ROOT/home $ROOT/home
+  --bind $ROOT/home/.config $ROOT/home/.config
+  --bind $ROOT/home/.local $ROOT/home/.local
+  --bind $ROOT/home/.local/share $ROOT/home/.local/share
+  --bind $ROOT/home/.config/git $ROOT/home/.config/git
+  --bind $ROOT/home/.local/share/kio $ROOT/home/.local/share/kio
+  --bind $ROOT/home/.local/share/nautilus $ROOT/home/.local/share/nautilus
+  --bind $ROOT/home/.local/share/sam $ROOT/home/.local/share/sam
+  --tmpfs $ROOT/home/.config/sam
+  --tmpfs $ROOT/home/.local/share/sam
+  --ro-bind-try $ROOT/home/.local/share/applications $ROOT/home/.local/share/applications
+  --ro-bind-try $ROOT/home/.config/autostart $ROOT/home/.config/autostart
+  --ro-bind-try $ROOT/home/.config/systemd $ROOT/home/.config/systemd
+  --ro-bind-try $ROOT/home/.bashrc $ROOT/home/.bashrc
+  --ro-bind-try $ROOT/home/.profile $ROOT/home/.profile
+  --ro-bind-try $ROOT/home/.config/fish $ROOT/home/.config/fish
+  --ro-bind-try $ROOT/home/.config/environment.d $ROOT/home/.config/environment.d
+  --ro-bind-try $ROOT/home/.config/plasma-workspace $ROOT/home/.config/plasma-workspace
+  --ro-bind-try $ROOT/home/.local/bin $ROOT/home/.local/bin
+  --ro-bind-try $ROOT/home/.local/share/dbus-1 $ROOT/home/.local/share/dbus-1
+  --ro-bind-try $ROOT/home/.config/mimeapps.list $ROOT/home/.config/mimeapps.list
+  --ro-bind-try $ROOT/home/.config/user-dirs.dirs $ROOT/home/.config/user-dirs.dirs
+  --ro-bind-try $ROOT/home/.local/share/kwin $ROOT/home/.local/share/kwin
+  --ro-bind-try $ROOT/home/.local/share/plasma $ROOT/home/.local/share/plasma
+  --ro-bind-try $ROOT/home/.local/share/kservices5 $ROOT/home/.local/share/kservices5
+  --ro-bind-try $ROOT/home/.local/share/kio/servicemenus $ROOT/home/.local/share/kio/servicemenus
+  --ro-bind-try $ROOT/home/.local/share/nautilus/scripts $ROOT/home/.local/share/nautilus/scripts
+  --ro-bind-try $ROOT/home/.gitconfig $ROOT/home/.gitconfig
+  --ro-bind-try $ROOT/home/.config/git $ROOT/home/.config/git
+  --ro-bind-try $ROOT/home/.config/nvim $ROOT/home/.config/nvim
+  --ro-bind-try $ROOT/home/.config/tmux $ROOT/home/.config/tmux
+  --tmpfs $ROOT/home/.gnupg
+  --tmpfs $ROOT/home/.config/sam
+  --tmpfs $ROOT/home/.local/share/sam
+  --setenv HOME $ROOT/home
+  --setenv OWD $ROOT/home
+  --chdir $ROOT/home
+  --remount-ro /
+notes:
+  filtered D-Bus requested but no proxy is running (install xdg-dbus-proxy); session bus disabled
+opened paths:
+  (none)
+withheld opened paths:
+  (none)
+shown extra folders:
+  (none)
+shown user folders:
+  (none)
+SAM's folders:
+  $ROOT/home/.config/sam
+  $ROOT/home/.local/share/sam
+  $ROOT/home/.local/share/sam/extracted
+made after the home protection:
+  (none)
+
+## writable folders linked into a read-only user folder, the whole home writable
+writes start places: true
+made by the home protection:
+  $ROOT/home/.bashrc (file)
+  $ROOT/home/.config/autostart (folder)
+  $ROOT/home/.config/environment.d (folder)
+  $ROOT/home/.config/fish (folder)
+  $ROOT/home/.config/git (folder)
+  $ROOT/home/.config/mimeapps.list (file)
+  $ROOT/home/.config/nvim (folder)
+  $ROOT/home/.config/plasma-workspace (folder)
+  $ROOT/home/.config/systemd (folder)
+  $ROOT/home/.config/tmux (folder)
+  $ROOT/home/.config/user-dirs.dirs (file)
+  $ROOT/home/.gitconfig (file)
+  $ROOT/home/.local/bin (folder)
+  $ROOT/home/.local/share/applications (folder)
+  $ROOT/home/.local/share/dbus-1 (folder)
+  $ROOT/home/.local/share/kio (folder)
+  $ROOT/home/.local/share/kio/servicemenus (folder)
+  $ROOT/home/.local/share/kservices5 (folder)
+  $ROOT/home/.local/share/kwin (folder)
+  $ROOT/home/.local/share/nautilus (folder)
+  $ROOT/home/.local/share/nautilus/scripts (folder)
+  $ROOT/home/.local/share/plasma (folder)
+  $ROOT/home/.profile (file)
+home watch:
+  home $ROOT/home
+  absent .bash_profile
+  absent .zshrc
+  absent .zprofile
+  absent .xinitrc
+  absent .xprofile
+  absent bin
+  absent .vimrc
+  absent .pam_environment
+  absent .bash_login
+  absent .bash_logout
+  absent .zshenv
+  absent .zlogin
+  absent .zlogout
+  absent .xsessionrc
+  absent .xsession
+  absent .gvimrc
+  absent .exrc
+  absent .tmux.conf
+  absent .screenrc
+  absent .hgrc
+  absent .local/share/systemd
+  absent .config/pipewire
+  absent .config/wireplumber
+  absent .bash_aliases
+  absent .bash_completion
+  absent .config/autostart-scripts
+  absent .config/sway
+  absent .config/hypr
+  absent .config/i3
+  absent .config/niri
+  absent .config/labwc
+  absent .config/river
+  absent .config/wayfire.ini
+  absent .config/openbox
+  absent .ssh
+  absent .gnupg
+command: built
+mounts and settings:
+  --bind $ROOT/home $ROOT/home
+  --ro-bind-try $ROOT/home/Documents $ROOT/home/Documents
+  --bind $ROOT/home/.config $ROOT/home/.config
+  --bind $ROOT/home/.local $ROOT/home/.local
+  --bind $ROOT/home/.local/share $ROOT/home/.local/share
+  --bind $ROOT/home/.config/git $ROOT/home/.config/git
+  --bind $ROOT/home/.local/share/kio $ROOT/home/.local/share/kio
+  --bind $ROOT/home/.local/share/nautilus $ROOT/home/.local/share/nautilus
+  --bind $ROOT/home/.local/share/sam $ROOT/home/.local/share/sam
+  --tmpfs $ROOT/home/.config/sam
+  --tmpfs $ROOT/home/.local/share/sam
+  --ro-bind-try $ROOT/home/.local/share/applications $ROOT/home/.local/share/applications
+  --ro-bind-try $ROOT/home/.config/autostart $ROOT/home/.config/autostart
+  --ro-bind-try $ROOT/home/.config/systemd $ROOT/home/.config/systemd
+  --ro-bind-try $ROOT/home/.bashrc $ROOT/home/.bashrc
+  --ro-bind-try $ROOT/home/.profile $ROOT/home/.profile
+  --ro-bind-try $ROOT/home/.config/fish $ROOT/home/.config/fish
+  --ro-bind-try $ROOT/home/.config/environment.d $ROOT/home/.config/environment.d
+  --ro-bind-try $ROOT/home/.config/plasma-workspace $ROOT/home/.config/plasma-workspace
+  --ro-bind-try $ROOT/home/.local/bin $ROOT/home/.local/bin
+  --ro-bind-try $ROOT/home/.local/share/dbus-1 $ROOT/home/.local/share/dbus-1
+  --ro-bind-try $ROOT/home/.config/mimeapps.list $ROOT/home/.config/mimeapps.list
+  --ro-bind-try $ROOT/home/.config/user-dirs.dirs $ROOT/home/.config/user-dirs.dirs
+  --ro-bind-try $ROOT/home/.local/share/kwin $ROOT/home/.local/share/kwin
+  --ro-bind-try $ROOT/home/.local/share/plasma $ROOT/home/.local/share/plasma
+  --ro-bind-try $ROOT/home/.local/share/kservices5 $ROOT/home/.local/share/kservices5
+  --ro-bind-try $ROOT/home/.local/share/kio/servicemenus $ROOT/home/.local/share/kio/servicemenus
+  --ro-bind-try $ROOT/home/.local/share/nautilus/scripts $ROOT/home/.local/share/nautilus/scripts
+  --ro-bind-try $ROOT/home/.gitconfig $ROOT/home/.gitconfig
+  --ro-bind-try $ROOT/home/.config/git $ROOT/home/.config/git
+  --ro-bind-try $ROOT/home/.config/nvim $ROOT/home/.config/nvim
+  --ro-bind-try $ROOT/home/.config/tmux $ROOT/home/.config/tmux
+  --tmpfs $ROOT/home/.config/sam
+  --tmpfs $ROOT/home/.local/share/sam
+  --setenv HOME $ROOT/home
+  --setenv OWD $ROOT/home
+  --chdir $ROOT/home
+  --remount-ro /
+notes:
+  SAM leaves out the writable user folder ~/MusicLink for this app because the way there leads through the link ~/MusicLink, which lies in a folder the app can change, to a place the home does not show writable or one inside another user folder or an extra folder set read-only: the app may have made that link. The app still sees what its other folders show there. If you made the link yourself, set this user folder to the place it leads to in ~/.config/user-dirs.dirs.
+  SAM leaves out the writable folder ~/x for this app because the way there leads through the link ~/x, which lies in a folder the app can change, to a place the home, the user folders and the extra read-only folders let the app read at most: the app may have made that link. The app still sees what its other folders show there. If you made the link yourself, list the place it leads to as an extra folder instead of this one.
+  filtered D-Bus requested but no proxy is running (install xdg-dbus-proxy); session bus disabled
+opened paths:
+  (none)
+withheld opened paths:
+  (none)
+shown extra folders:
+  (none)
+shown user folders:
+  $ROOT/home/Documents
+SAM's folders:
+  $ROOT/home/.config/sam
+  $ROOT/home/.local/share/sam
+  $ROOT/home/.local/share/sam/extracted
+made after the home protection:
+  (none)
+
+## a font folder that holds a credential store kept as a link, a private home
+writes start places: false
+made by the home protection:
+  (none)
+home watch: none
+command: built
+mounts and settings:
+  --bind $ROOT/home/.local/share/sam/homes/appimage-hello-1234 $ROOT/home
+  --dir $ROOT/home/.config
+  --dir $ROOT/home/.cache
+  --dir $ROOT/home/.local/share
+  --dir $ROOT/home/.local/state
+  --ro-bind-try $ROOT/home/.local/share/fonts $ROOT/home/.local/share/fonts
+  --setenv HOME $ROOT/home
+  --setenv OWD $ROOT/home
+  --chdir $ROOT/home
+  --remount-ro /
+notes:
+  SAM does not bind ~/.fonts for this app on its own because it holds ~/.fonts/dots/git-credentials, which is or leads to your keys or passwords, a place SAM protects or SAM's own files. The app still sees what its other folders show there.
+  filtered D-Bus requested but no proxy is running (install xdg-dbus-proxy); session bus disabled
+opened paths:
+  (none)
+withheld opened paths:
+  (none)
+shown extra folders:
+  (none)
+shown user folders:
+  (none)
+SAM's folders:
+  $ROOT/home/.config/sam
+  $ROOT/home/.local/share/sam
+  $ROOT/home/.local/share/sam/extracted
+made after the home protection:
+  (none)
+
+## an extra writable ~/.config without the whole home
+writes start places: true
+made by the home protection:
+  $ROOT/home/.config/autostart (folder)
+  $ROOT/home/.config/environment.d (folder)
+  $ROOT/home/.config/fish (folder)
+  $ROOT/home/.config/git (folder)
+  $ROOT/home/.config/mimeapps.list (file)
+  $ROOT/home/.config/nvim (folder)
+  $ROOT/home/.config/plasma-workspace (folder)
+  $ROOT/home/.config/systemd (folder)
+  $ROOT/home/.config/tmux (folder)
+  $ROOT/home/.config/user-dirs.dirs (file)
+home watch:
+  home $ROOT/home
+  absent .local/share/applications
+  absent .bashrc
+  absent .bash_profile
+  absent .profile
+  absent .zshrc
+  absent .zprofile
+  absent .xinitrc
+  absent .xprofile
+  absent .local/bin
+  absent bin
+  absent .local/share/dbus-1
+  absent .local/share/kwin
+  absent .local/share/plasma
+  absent .local/share/kservices5
+  absent .local/share/kio/servicemenus
+  absent .local/share/nautilus/scripts
+  absent .gitconfig
+  absent .vimrc
+  absent .pam_environment
+  absent .bash_login
+  absent .bash_logout
+  absent .zshenv
+  absent .zlogin
+  absent .zlogout
+  absent .xsessionrc
+  absent .xsession
+  absent .gvimrc
+  absent .exrc
+  absent .tmux.conf
+  absent .screenrc
+  absent .hgrc
+  absent .local/share/systemd
+  absent .config/pipewire
+  absent .config/wireplumber
+  absent .bash_aliases
+  absent .bash_completion
+  absent .config/autostart-scripts
+  absent .config/sway
+  absent .config/hypr
+  absent .config/i3
+  absent .config/niri
+  absent .config/labwc
+  absent .config/river
+  absent .config/wayfire.ini
+  absent .config/openbox
+  absent .local/share/kio
+  absent .local/share/nautilus
+  absent .ssh
+  absent .gnupg
+command: built
+mounts and settings:
+  --bind $ROOT/home/.local/share/sam/homes/appimage-hello-1234 $ROOT/home
+  --dir $ROOT/home/.config
+  --dir $ROOT/home/.cache
+  --bind-try $ROOT/home/.config $ROOT/home/.config
+  --bind $ROOT/home/.config $ROOT/home/.config
+  --dir $ROOT/home/.local/share
+  --dir $ROOT/home/.local/state
+  --ro-bind-try $ROOT/home/.config/fontconfig $ROOT/home/.config/fontconfig
+  --bind $ROOT/home/.config/git $ROOT/home/.config/git
+  --tmpfs $ROOT/home/.config/sam
+  --ro-bind-try $ROOT/home/.config/autostart $ROOT/home/.config/autostart
+  --ro-bind-try $ROOT/home/.config/systemd $ROOT/home/.config/systemd
+  --ro-bind-try $ROOT/home/.config/fish $ROOT/home/.config/fish
+  --ro-bind-try $ROOT/home/.config/environment.d $ROOT/home/.config/environment.d
+  --ro-bind-try $ROOT/home/.config/plasma-workspace $ROOT/home/.config/plasma-workspace
+  --ro-bind-try $ROOT/home/.config/mimeapps.list $ROOT/home/.config/mimeapps.list
+  --ro-bind-try $ROOT/home/.config/user-dirs.dirs $ROOT/home/.config/user-dirs.dirs
+  --ro-bind-try $ROOT/home/.config/git $ROOT/home/.config/git
+  --ro-bind-try $ROOT/home/.config/nvim $ROOT/home/.config/nvim
+  --ro-bind-try $ROOT/home/.config/tmux $ROOT/home/.config/tmux
+  --tmpfs $ROOT/home/.config/sam
+  --setenv HOME $ROOT/home
+  --setenv OWD $ROOT/home
+  --chdir $ROOT/home
+  --remount-ro /
+notes:
+  filtered D-Bus requested but no proxy is running (install xdg-dbus-proxy); session bus disabled
+opened paths:
+  (none)
+withheld opened paths:
+  (none)
+shown extra folders:
+  ~/.config
+shown user folders:
+  (none)
+SAM's folders:
+  $ROOT/home/.config/sam
+  $ROOT/home/.local/share/sam
+  $ROOT/home/.local/share/sam/extracted
+made after the home protection:
+  (none)
+
+## a font folder granted writable, with a start file kept as a link inside
+writes start places: true
+made by the home protection:
+  (none)
+home watch:
+  home $ROOT/home
+  absent .local/share/applications
+  absent .config/autostart
+  absent .config/systemd
+  absent .bash_profile
+  absent .profile
+  absent .zshrc
+  absent .zprofile
+  absent .config/fish
+  absent .config/environment.d
+  absent .config/plasma-workspace
+  absent .xinitrc
+  absent .xprofile
+  absent .local/bin
+  absent bin
+  absent .local/share/dbus-1
+  absent .config/mimeapps.list
+  absent .config/user-dirs.dirs
+  absent .local/share/kwin
+  absent .local/share/plasma
+  absent .local/share/kservices5
+  absent .local/share/kio/servicemenus
+  absent .local/share/nautilus/scripts
+  absent .gitconfig
+  absent .config/git
+  absent .vimrc
+  absent .config/nvim
+  absent .pam_environment
+  absent .bash_login
+  absent .bash_logout
+  absent .zshenv
+  absent .zlogin
+  absent .zlogout
+  absent .xsessionrc
+  absent .xsession
+  absent .gvimrc
+  absent .exrc
+  absent .tmux.conf
+  absent .config/tmux
+  absent .screenrc
+  absent .hgrc
+  absent .local/share/systemd
+  absent .config/pipewire
+  absent .config/wireplumber
+  absent .bash_aliases
+  absent .bash_completion
+  absent .config/autostart-scripts
+  absent .config/sway
+  absent .config/hypr
+  absent .config/i3
+  absent .config/niri
+  absent .config/labwc
+  absent .config/river
+  absent .config/wayfire.ini
+  absent .config/openbox
+  absent .local/share/kio
+  absent .local/share/nautilus
+  absent .ssh
+  absent .gnupg
+  link .bashrc -> .fonts/dots/bashrc
+command: built
+mounts and settings:
+  --bind $ROOT/home/.local/share/sam/homes/appimage-hello-1234 $ROOT/home
+  --dir $ROOT/home/.config
+  --dir $ROOT/home/.cache
+  --ro-bind-try $ROOT/home/.fonts $ROOT/home/.fonts
+  --bind-try $ROOT/home/.fonts $ROOT/home/.fonts
+  --dir $ROOT/home/.local/share
+  --dir $ROOT/home/.local/state
+  --bind $ROOT/home/.fonts/dots $ROOT/home/.fonts/dots
+  --ro-bind-try $ROOT/home/.fonts/dots/bashrc $ROOT/home/.fonts/dots/bashrc
+  --setenv HOME $ROOT/home
+  --setenv OWD $ROOT/home
+  --chdir $ROOT/home
+  --remount-ro /
+notes:
+  filtered D-Bus requested but no proxy is running (install xdg-dbus-proxy); session bus disabled
+opened paths:
+  (none)
+withheld opened paths:
+  (none)
+shown extra folders:
+  ~/.fonts
+shown user folders:
+  (none)
+SAM's folders:
+  $ROOT/home/.config/sam
+  $ROOT/home/.local/share/sam
+  $ROOT/home/.local/share/sam/extracted
+made after the home protection:
+  (none)
+
+## a settings folder whose name is not valid text
+writes start places: false
+made by the home protection:
+  (none)
+home watch: none
+command: refused: SAM cannot pass on $ROOT/home/dat-�: its name is not valid text. Rename it, then start the app again.
+opened paths:
+  (none)
+withheld opened paths:
+  (none)
+shown extra folders:
+  (none)
+shown user folders:
+  (none)
+SAM's folders:
+  $ROOT/home/.config/sam
+  $ROOT/home/.local/share/sam
+  $ROOT/home/.local/share/sam/extracted
+made after the home protection:
+  (none)
+
+## older extra folders in /tmp, kept from before SAM refused them
+writes start places: false
+made by the home protection:
+  (none)
+home watch: none
+command: built
+mounts and settings:
+  --tmpfs /tmp
+  --ro-bind-try /tmp /tmp
+  --ro-bind-try /tmp/tmux-sam-golden-old /tmp/tmux-sam-golden-old
+  --bind $ROOT/home/.local/share/sam/homes/appimage-hello-1234 $ROOT/home
+  --dir $ROOT/home/.config
+  --dir $ROOT/home/.cache
+  --dir $ROOT/home/.local/share
+  --dir $ROOT/home/.local/state
+  --setenv HOME $ROOT/home
+  --setenv OWD $ROOT/home
+  --chdir $ROOT/home
+  --remount-ro /
+notes:
+  filtered D-Bus requested but no proxy is running (install xdg-dbus-proxy); session bus disabled
+opened paths:
+  (none)
+withheld opened paths:
+  (none)
+shown extra folders:
+  /tmp
+  /tmp/tmux-sam-golden-old
+shown user folders:
+  (none)
+SAM's folders:
+  $ROOT/home/.config/sam
+  $ROOT/home/.local/share/sam
+  $ROOT/home/.local/share/sam/extracted
+made after the home protection:
+  (none)
+
+## raw Bubblewrap arguments that end inside an option
+writes start places: false
+made by the home protection:
+  (none)
+home watch: none
+command: refused: the extra Bubblewrap arguments end with --bind, which needs more values; SAM does not start the app until the setting is complete
+opened paths:
+  (none)
+withheld opened paths:
+  (none)
+shown extra folders:
+  ~/work
+shown user folders:
+  (none)
+SAM's folders:
+  $ROOT/home/.config/sam
+  $ROOT/home/.local/share/sam
+  $ROOT/home/.local/share/sam/extracted
+made after the home protection:
+  (none)
+
+## user folders set inside SAM's own folders kept in ~/Games/sam, a private home
+writes start places: false
+made by the home protection:
+  (none)
+home watch: none
+command: built
+mounts and settings:
+  --bind $ROOT/home/Games/sam/homes/appimage-hello-1234 $ROOT/home
+  --dir $ROOT/home/.config
+  --dir $ROOT/home/.cache
+  --dir $ROOT/home/.local/share
+  --dir $ROOT/home/.local/state
+  --setenv HOME $ROOT/home
+  --setenv OWD $ROOT/home
+  --chdir $ROOT/home
+  --remount-ro /
+notes:
+  documents folder is set to $ROOT/home/Games/sam/docs, which shows more than a user folder (the home, a folder above it, a system or SAM folder, or a protected place); not bound
+  music folder is set to $ROOT/home/Games/sam/media, which shows more than a user folder (the home, a folder above it, a system or SAM folder, or a protected place); not bound
+  pictures folder is set to $ROOT/home/Games/sam/media, which shows more than a user folder (the home, a folder above it, a system or SAM folder, or a protected place); not bound
+  filtered D-Bus requested but no proxy is running (install xdg-dbus-proxy); session bus disabled
+opened paths:
+  (none)
+withheld opened paths:
+  (none)
+shown extra folders:
+  (none)
+shown user folders:
+  (none)
+SAM's folders:
+  $ROOT/home/Games/sam-config
+  $ROOT/home/Games/sam
+  $ROOT/home/Games/sam/extracted
+  $ROOT/home/.config/sam
+  $ROOT/home/.local/share/sam
+made after the home protection:
+  (none)
+
+## extra sockets in SAM's own folders kept in ~/Games/sam
+writes start places: false
+made by the home protection:
+  (none)
+home watch: none
+command: built
+mounts and settings:
+  --bind $ROOT/home/Games/sam/homes/appimage-hello-1234 $ROOT/home
+  --dir $ROOT/home/.config
+  --dir $ROOT/home/.cache
+  --dir $ROOT/home/.local/share
+  --dir $ROOT/home/.local/state
+  --setenv HOME $ROOT/home
+  --setenv OWD $ROOT/home
+  --chdir $ROOT/home
+  --remount-ro /
+notes:
+  filtered D-Bus requested but no proxy is running (install xdg-dbus-proxy); session bus disabled
+  $ROOT/home/Games/sam/run/app.sock lies below a folder the app can change, so the app could swap it for another socket during the start; this setting does not pass it in. Where the app may use that folder, it still reaches the socket there.
+  $ROOT/home/Games/sam/lnk.sock is reached through a link in a folder the app can change; it is not passed into the sandbox. List the socket by its real place.
+opened paths:
+  (none)
+withheld opened paths:
+  (none)
+shown extra folders:
+  (none)
+shown user folders:
+  (none)
+SAM's folders:
+  $ROOT/home/Games/sam-config
+  $ROOT/home/Games/sam
+  $ROOT/home/Games/sam/extracted
+  $ROOT/home/.config/sam
+  $ROOT/home/.local/share/sam
+made after the home protection:
+  (none)
+

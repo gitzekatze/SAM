@@ -15,8 +15,12 @@
 # check and the start. An app whose record has the checksum must not ask.
 # Prints one line per check and "RESULT pass" or "RESULT fail". Needs bwrap
 # and cargo; uses only WORKDIR (and its own SAM_* folders) for data.
+# It runs only in a container of its own or in an account without a
+# desktop session, and anywhere else it stops before anything else
+# (tests/not-on-a-desktop.sh).
 set -eu
 here=$(cd "$(dirname "$0")/../.." && pwd)
+. "$here/tests/not-on-a-desktop.sh" || exit 2
 if [ $# -ge 2 ]; then ref=$1; shift; else ref=v0.1.0; fi
 work=$(mkdir -p "${1:?usage: run.sh [OLD_REF] WORKDIR}" && cd "$1" && pwd)
 # This checkout's sam-jail, built now: a build left in the build folder
