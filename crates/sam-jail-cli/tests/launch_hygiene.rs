@@ -228,8 +228,9 @@ fn the_leak_tests_descriptor_reaches_the_child_under_its_own_number() {
     // only async-signal-safe calls on the child's own descriptor table.
     unsafe {
         c.pre_exec(move || {
-            // The pipe at 7 with its close-on-exec mark, before the hand-over.
-            if libc::dup3(w, 7, libc::O_CLOEXEC) < 0 {
+            // The pipe at 7 with its close-on-exec mark, before the hand-over;
+            // already so when pipe2 gave it 7 (dup3 refuses equal numbers).
+            if w != 7 && libc::dup3(w, 7, libc::O_CLOEXEC) < 0 {
                 return Err(std::io::Error::last_os_error());
             }
             hand_over(7, 7)
