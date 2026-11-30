@@ -48,34 +48,38 @@ Workflow safety:
 14. No action in UNCHECKED_DOWNLOADS: each fetches a program with no
    checksum when it runs, so the program is installed in a `run:` step and
    checked there instead (rule 5).
-17. The jobs that build never vouch (R127). A job that may vouch for files
-   (write `attestations`, or ask for an identity token with `id-token`):
-   - has no checkout, no job-level `uses:`, `container:` or `services:`,
-     and uses only the actions in VOUCHING_ACTIONS, with the inputs
-     VOUCHING_INPUTS allows: a download by a fixed name from this run into
-     a fixed folder, an attestation of `FOLDER/*`;
-   - runs only `run:` texts this check can read (`run: *NAME` is read as
-     the `run: &NAME |` text it names): no here-document, function, `$(`,
-     backtick, `$'`, `$"`, `<(`, `>(` or `${{ }}`, no quote, brace or
-     expansion inside `${...}`, and no `${...}` that evaluates a subscript,
-     a name or an offset (`[`, `!`, `@`, `${x:...}`); each command starts
-     with a shell keyword, an assignment, `set -f` or a word in
-     VOUCHING_COMMANDS; `sort` gets no argument but `-u` (files come
-     through `<`), `printf` a fixed format that is not an option, `read`
-     only `-r` and plain names, `test` and `[` a fixed operator (never -v
-     or -R) with quoted operands; the words `.`, `eval`, `exec` and
-     `source` appear nowhere;
-   - sets no variable of VOUCHING_ENV (in the job or in the workflow's
-     own `env:`; plain, quoted or in a flow mapping), writes no
-     $GITHUB_ENV or $GITHUB_PATH, has no `continue-on-error`, and outside
-     its run: texts uses no YAML alias, merge key, complex key, escape in a
-     quoted text or step written as a flow mapping.
-   A job that may write `attestations` also runs `sha256sum -c` on the
-   outputs of the jobs it needs (passed through `env:`), in a step without
-   `if:`, before its attest step. Not checked here: VOUCHING_ENV lists the
-   variables known to make a program load a file, so one missing from it
-   passes; and whether the comparison checks the right folders against the
-   right lists (the test of release.yml checks that).
+17. Every job that may write is a reviewed text (R127). This check reads
+   workflows line by line, not as YAML, so it pins instead of parsing:
+   - Pinned: every job that may write (in WRITES; a permission level other
+     than read or none counts as a write), and the workflow's own `env:`
+     when it has such a job, must be, byte for byte, the text whose
+     SHA-256 REVIEWED_JOBS lists (job_text: the job's lines as they stand,
+     comments and run: texts included; only blank lines and comment lines
+     at the job's own indent or less at its end are left out). Any other
+     run: text, step, action, input or comment fails. A pin is changed on
+     purpose by a reviewed change of REVIEWED_JOBS; `--pins` prints the
+     current values.
+   - Read as written: in every workflow, the top-level keys and job names
+     are plain words, no job name comes twice, there is no document marker
+     and, outside run: texts, no quoted key, no space before a key's `:`,
+     no merge key and no complex key. In a job that may write, outside its
+     run: texts, there is also no anchor, alias, flow mapping, escape in a
+     double-quoted text, and no `env:` or `with:` given on one line: the
+     pinned text is then the whole job as GitHub reads it.
+   - A job that may vouch for files (write `attestations`, or ask for an
+     identity token with `id-token`) also has no job-level `uses:`,
+     `container:` or `services:`; uses only the actions in
+     VOUCHING_ACTIONS with the inputs VOUCHING_INPUTS allows (a download by
+     a fixed name into a fixed folder, an attestation of `FOLDER/*`); sets
+     no variable of VOUCHING_ENV, here or in the workflow's own `env:`;
+     writes no $GITHUB_ENV or $GITHUB_PATH; writes no `${{ }}` into a run:
+     text; has no `continue-on-error`; and, when it may write
+     `attestations`, runs `sha256sum -c` on the outputs of the jobs it
+     needs (passed through `env:`), in a step without `if:`, before its
+     attest step.
+   Not checked here: what a pinned run: text does (the review of the pin
+   decides, and for release.yml its test); VOUCHING_ENV lists the variables
+   known to make a program load a file, so one missing from it passes.
 
 What the documents say about CI (checked here, because this runs for
 changes to documents alone too):
@@ -105,9 +109,12 @@ What the checks cover:
 
     scripts/workflow-check.py              check the repository
     scripts/workflow-check.py --self-test  check the rules on made-up files
+    scripts/workflow-check.py --pins       print the SHA-256 of every job
+                                           that may write (rule 17)
 """
 import ast
 import fnmatch
+import hashlib
 import pathlib
 import re
 import subprocess
@@ -133,44 +140,54 @@ WRITES = {
     ("upkeep.yml", "report"): {"issues"},
     ("upstream-watch.yml", "watch"): {"issues"},
 }
-# Rule 17: what a job that may vouch for files may use and run, and the
-# inputs each action may take: download only by a fixed name from this run
-# into a fixed folder, attest only the files of a fixed folder.
+# Rule 17: (workflow, job) -> the SHA-256 of the reviewed text of every job
+# that may write, and (workflow, "env:") -> that of the workflow's own env:
+# when it has such a job (job_text, env_text). Change a value only after a
+# review of the job as it now stands: `scripts/workflow-check.py --pins`
+# prints the current ones.
+REVIEWED_JOBS = {
+    # The approval check takes the owner's label off after a change.
+    ("approval.yml", "forget-approval"): "29ed000ffe0287178bf771f142a7ab1d855747b1024abe251874ca7a11aef8fe",
+    # The nightly canary's issue.
+    ("canary.yml", "report"): "1be894909c3995e2ad70c6a46bf2588272d806459ede9324b4827b2ab9532698",
+    # The website's publication.
+    ("pages.yml", "deploy"): "984458dda7c9ef4d43a48c0a3f18cd9d3c7b7ca335416f59526ca44eda5801cd",
+    # The draft release: the comparison, then gh release create.
+    ("release.yml", "draft"): "8c6bf0f185641052df49500ea9bf7b0639f3088edbc22b0f01ef5b57a600f9fd",
+    # The SBOM's file name.
+    ("release.yml", "env:"): "b8d03fa9b4d3cc9140095e64d41d32b54f081a773045f0b1b53eba48b77fef2f",
+    # Build provenance: three downloads, the comparison, three attest steps.
+    ("release.yml", "provenance"): "ce4584a030c168d28e1263b57765bbaa766ce24aeba8a1528227fbcefd8c8373",
+    # The weekly upkeep's issue.
+    ("upkeep.yml", "report"): "6cb724452d9a70402c9cc9a5bf6d480c39269df8081dfa343d9de7a3ef2f1aa2",
+    # The daily watch of the programs SAM ships.
+    ("upstream-watch.yml", "watch"): "fb716f079e8a8ea26309400ca5abc624a800ca1c43d5b534bd3ea1ac597bd9e3",
+}
+# The permission levels that write nothing; any other value counts as a
+# write (rules 4 and 17), so that a level this check cannot read is not
+# taken for read.
+READ_LEVELS = {"read", "none", "read-all", ""}
+# What a job that may vouch for files may use, and the inputs each action
+# may take: download only by a fixed name from this run into a fixed
+# folder, attest only the files of a fixed folder.
 VOUCHING_ACTIONS = {"actions/download-artifact", "actions/attest-build-provenance", "actions/deploy-pages"}
 VOUCHING_INPUTS = {
     "actions/download-artifact": {"name": r"[A-Za-z0-9][\w.-]*", "path": r"[A-Za-z0-9][\w.-]*"},
     "actions/attest-build-provenance": {"subject-path": r"[A-Za-z0-9][\w.-]*/\*"},
 }
-VOUCHING_COMMANDS = {"cd", "printf", "read", "test", "[", "sha256sum", "sort", "comm", "cmp", "ls",
-                     "exit", "true", "false"}
-# In such a job's YAML text (outside its run: texts): command and process
-# substitution, the prompt expansion ${x@P}, and the builtins that run a
-# text or a file as code. In its run: texts the same is judged word by word
-# (shell_word_problem).
-VOUCHING_NEVER = re.compile(r"\$\(|`|<\(|>\(|@P\}|(?<![\w./-])(eval|exec|source|\.)(?![\w./-])")
 # Variables that make bash, the dynamic loader, glibc or node load a file of
-# their choice before any command of the step runs, found as a key anywhere
-# in such a job or in the workflow's own env: (plain, quoted, or inside a
-# flow mapping). A list of the ones known: a variable missing here is not
-# refused.
-VOUCHING_ENV = re.compile(r"(?<![\w-])[\"']?(BASH_\w+|ENV|PATH|LD_\w+|NODE_\w+|SHELLOPTS|BASHOPTS|PS4"
-                          r"|PROMPT_COMMAND|GCONV_PATH|GLIBC_TUNABLES|LOCPATH)[\"']?\s*:")
-# The YAML forms this check cannot follow, refused in such a job and in the
-# workflow's own env: an alias or merge key (its text lives elsewhere), a
-# complex key (`? KEY`), a step written as a flow mapping, an escape in a
-# double-quoted text (`"BASH_ENV"`).
-YAML_UNREAD = re.compile(r"(?:^|[\s\[{,:-])\*[\w.-]+|<<\s*:|^\s*\?\s|^\s*-\s*\{|^\s*steps:\s*\S|\"[^\"\n]*\\")
-# The unary and binary operators `test` and `[` may use in such a job: never
-# -v or -R, which evaluate the subscript of an array name.
-TEST_UNARY = {"-z", "-n", "-e", "-f", "-d", "-L", "-h", "-s", "-r", "-w", "-x"}
-TEST_BINARY = {"=", "==", "!="}
-# The reserved words after which a command starts, and those that end one.
-SHELL_OPENERS = {"if", "then", "else", "elif", "while", "until", "do", "!", "{"}
-SHELL_CLOSERS = {"fi", "done", "}"}
-SHELL_OPERATORS = (";;&", "&>>", ";;", ";&", "&&", "||", "|&", "<<<", "<<", ">>", ">&", "<&", "&>", ">|", "<>",
-                   "\n", ";", "&", "|", "(", ")", "<", ">")
-REDIRECTIONS = {"<", ">", ">>", ">&", "<&", "&>", "&>>", ">|", "<>", "<<<"}
-ASSIGNMENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*\+?=")
+# their choice before any command of the step runs, as keys of such a job's
+# env: or the workflow's own. A list of the ones known: a variable missing
+# here is not refused.
+VOUCHING_ENV = re.compile(r"^\s*(BASH_\w+|ENV|PATH|LD_\w+|NODE_\w+|SHELLOPTS|BASHOPTS|PS4"
+                          r"|PROMPT_COMMAND|GCONV_PATH|GLIBC_TUNABLES|LOCPATH):")
+# Keys this check reads only when they are written plainly (rule 17): a
+# quoted key, a space before the `:`, a merge key, a complex key.
+ODD_KEY = re.compile(r"""^\s*(-\s+)?(["'][^"']*["']\s*:(\s|$)|[\w-]+\s+:(\s|$)|<<\s*:|\?(\s|$))""")
+# In a job that may write, outside its run: texts: an anchor, an alias, a
+# flow mapping (not GitHub's ${{ }}), an escape in a double-quoted text, an
+# env: or with: given on one line.
+WRITER_FORM = re.compile(r"""(^|[\s:\[{,-])[&*][\w.-]+|(?<![${])\{(?!\{)|"[^"\n]*\\|^\s*(-\s+)?(env|with):\s*\S""")
 
 
 def indent(line):
@@ -258,8 +275,9 @@ def permissions(lines):
 
 
 def written(job_lines):
-    """The rights a job may write ("*" for write-all)."""
-    return {r for r, level in (permissions(job_lines) or {}).items() if level in ("write", "write-all")}
+    """The rights a job may write ("*" for write-all, or for a level this
+    check cannot read, such as an alias)."""
+    return {r for r, level in (permissions(job_lines) or {}).items() if level not in READ_LEVELS}
 
 
 def step_uses(st):
@@ -288,268 +306,6 @@ def step_with(st):
     return {}
 
 
-def expand_run_aliases(lines):
-    """The lines with every `run: *NAME` replaced by the text of the
-    `run: &NAME |` it names (a YAML alias of a step's command, written once
-    and run by several jobs), so that each job's commands are read where
-    they run. An alias of anything else stays as it is."""
-    texts, out = {}, []
-
-    def key_indent(line):
-        return indent(line) + (2 if line.lstrip().startswith("- ") else 0)
-    for n, line in enumerate(lines):
-        m = re.match(r"(\s*(?:- )?run:\s*)&([\w.-]+)\s+(\|[-+]?\d*)\s*$", line)
-        if m:
-            texts[m.group(2)] = (key_indent(line), [x for _, x in block(lines, n)])
-            out.append(m.group(1) + m.group(3))
-            continue
-        m = re.match(r"(\s*(?:- )?run:\s*)\*([\w.-]+)\s*$", line)
-        if m and m.group(2) in texts:
-            base, body = texts[m.group(2)]
-            shift = key_indent(line) - base
-            out.append(m.group(1) + "|")
-            out += [" " * shift + x if shift >= 0 else x[-shift:] for x in body]
-            continue
-        out.append(line)
-    return out
-
-
-def scan_dollar_brace(text, i):
-    """The end of the `${...}` that starts at text[i], or -1 when it holds a
-    quote, a backslash, a brace or another expansion, which this check
-    cannot follow."""
-    j = text.find("}", i)
-    if j < 0 or re.search(r"[\"'`\\{$]", text[i + 2:j]):
-        return -1
-    return j
-
-
-def shell_words(text):
-    """A shell text as ("word", text) and ("op", operator) pairs, roughly as
-    bash reads it: quotes, ${...}, comments and continued lines are
-    understood. A text it cannot read safely (an open quote, `$(` or a
-    backtick outside double quotes, `$'`, a `${...}` with quotes or nested
-    expansions) ends in the operator "?"; `<(` and `>(` reach
-    shell_commands as a redirection followed by `(`, which it refuses."""
-    out, word, i, n = [], None, 0, len(text)
-    while i < n:
-        c = text[i]
-        if c == "#" and word is None:
-            j = text.find("\n", i)
-            i = n if j < 0 else j
-            continue
-        if c == "`" or text.startswith(("$(", "$'"), i):
-            return out + [("op", "?")]
-        if c == "\\":
-            if text[i + 1:i + 2] != "\n":
-                word = (word or "") + text[i:i + 2]
-            i += 2
-        elif c == "'":
-            j = text.find("'", i + 1)
-            if j < 0:
-                return out + [("op", "?")]
-            word = (word or "") + text[i:j + 1]
-            i = j + 1
-        elif c == '"':
-            j = i + 1
-            while j < n and text[j] != '"':
-                if text[j] == "\\":
-                    j += 2
-                elif text.startswith("${", j):
-                    k = scan_dollar_brace(text, j)
-                    if k < 0:
-                        return out + [("op", "?")]
-                    j = k + 1
-                else:
-                    j += 1
-            if j >= n:
-                return out + [("op", "?")]
-            word = (word or "") + text[i:j + 1]
-            i = j + 1
-        elif text.startswith("${", i):
-            j = scan_dollar_brace(text, i)
-            if j < 0:
-                return out + [("op", "?")]
-            word = (word or "") + text[i:j + 1]
-            i = j + 1
-        elif c in " \t\n;&|()<>":
-            if word is not None:
-                out.append(("word", word))
-                word = None
-            if c in " \t":
-                i += 1
-            else:
-                op = next(o for o in SHELL_OPERATORS if text.startswith(o, i))
-                out.append(("op", op))
-                i += len(op)
-        else:
-            word = (word or "") + c
-            i += 1
-    if word is not None:
-        out.append(("word", word))
-    return out
-
-
-def shell_commands(pairs):
-    """The commands of shell_words() pairs, each as its list of words (the
-    command first, without assignments and redirections); the patterns of
-    a `case` and the words of a `for` header are not commands. None when
-    the text cannot be read safely (a here-document, a function, an
-    unbalanced `case` or parenthesis)."""
-    cmds, cur, start, skip, depth, cases = [], None, True, False, 0, []
-    for kind, tok in pairs:
-        state = cases[-1] if cases else None
-        if kind == "op":
-            if tok in ("?", "<<") or skip or state in ("subject", "in"):
-                return None
-            if state == "pattern":
-                if tok == ")":
-                    cases[-1], start, cur = "body", True, None
-                elif tok not in ("\n", "|", "("):
-                    return None
-            elif tok in REDIRECTIONS:
-                skip = True
-            elif tok in (";;", ";&", ";;&"):
-                if state != "body" or depth:
-                    return None
-                cases[-1], start, cur = "pattern", True, None
-            elif tok == "(":
-                if not start:
-                    return None
-                depth += 1
-            elif tok == ")":
-                if not depth:
-                    return None
-                depth, start, cur = depth - 1, False, None
-            else:
-                start, cur = True, None
-            continue
-        if skip:
-            skip = False
-        elif state == "subject":
-            cases[-1] = "in"
-        elif state == "in":
-            if tok != "in":
-                return None
-            cases[-1] = "pattern"
-        elif state == "pattern":
-            if tok == "esac":
-                cases.pop()
-                start, cur = False, None
-        elif not start:
-            if cur is not None:
-                cur.append(tok)
-        elif tok in SHELL_OPENERS or ASSIGNMENT.match(tok):
-            pass
-        elif tok in SHELL_CLOSERS or tok == "for" or (tok == "esac" and state == "body"):
-            if tok == "esac":
-                if depth:
-                    return None
-                cases.pop()
-            start, cur = False, None
-        elif tok == "case":
-            cases.append("subject")
-            start, cur = False, None
-        else:
-            cur = [tok]
-            cmds.append(cur)
-            start = False
-    if cases or depth or skip:
-        return None
-    return cmds
-
-
-def shell_unquote(word):
-    """(value, expandable, open) of a shell word: its text without quotes;
-    the parts bash expands (outside single quotes); and whether a part
-    outside any quotes holds `$`, a glob character or a brace, which can
-    make the word something else when it runs (an option, several words)."""
-    value, expandable, open_, i = [], [], False, 0
-    while i < len(word):
-        c = word[i]
-        if c == "'":
-            j = word.index("'", i + 1)
-            value.append(word[i + 1:j])
-            i = j + 1
-        elif c == '"':
-            j = i + 1
-            while word[j] != '"':
-                j += 2 if word[j] == "\\" else 1
-            value.append(word[i + 1:j])
-            expandable.append(word[i + 1:j])
-            i = j + 1
-        elif c == "\\":
-            value.append(word[i + 1:i + 2])
-            i += 2
-        else:
-            open_ = open_ or c in "$*?[{"
-            value.append(c)
-            expandable.append(c)
-            i += 1
-    return "".join(value), "".join(expandable), open_
-
-
-def shell_word_problem(word):
-    """Why a word of a vouching job's run: text could run a text or a file
-    as code, or None: a command substitution, a backtick, an expansion of
-    `${...}` that evaluates a subscript, a name or an offset (`[`, `!`,
-    `@`, `${x:...}`), or the builtins `.`, `eval`, `exec`, `source`."""
-    value, expandable, _ = shell_unquote(word)
-    if "$(" in expandable or "`" in expandable:
-        return "a command substitution"
-    for inner in re.findall(r"\$\{([^}]*)\}", expandable):
-        if re.search(r"[\[!@]", inner) or re.match(r"#?[A-Za-z_]\w*:", inner):
-            return f"the expansion ${{{inner}}}"
-    if value in (".", "eval", "exec", "source"):
-        return f"the builtin {value}"
-    return None
-
-
-def test_shape_ok(args):
-    """Whether `test`/`[` arguments are one plain text, `OP X` with a fixed
-    unary operator, or `X OP Y` with a fixed binary one, after any `!`, and
-    no argument outside quotes holds `$`, a glob or a brace: bash's test
-    evaluates array subscripts with -v and -R, and an unquoted value could
-    become such an operator."""
-    words = [shell_unquote(a) for a in args]
-    if any(w[2] for w in words):
-        return False
-    values = [w[0] for w in words]
-    fixed = ["$" not in a for a in args]
-    if values and values[-1] == "]":
-        values, fixed = values[:-1], fixed[:-1]
-    while values and values[0] == "!" and fixed[0]:
-        values, fixed = values[1:], fixed[1:]
-    if len(values) == 1:
-        return fixed[0] and values[0] not in ("-v", "-R")
-    if len(values) == 2:
-        return fixed[0] and values[0] in TEST_UNARY
-    if len(values) == 3:
-        return fixed[1] and values[1] in TEST_BINARY
-    return False
-
-
-def command_problem(cmd):
-    """Why a command of a vouching job's run: text is refused, or None."""
-    name, args = cmd[0], cmd[1:]
-    if name == "set":
-        return None if args == ["-f"] else "runs set with more than -f"
-    if name not in VOUCHING_COMMANDS:
-        return (f"runs {name}; its commands may start only with {', '.join(sorted(VOUCHING_COMMANDS))}, "
-                "set -f or shell keywords")
-    if name == "sort" and any(a != "-u" for a in args):
-        return f"passes sort more than -u (files come through <): {' '.join(cmd)}"
-    if name == "printf" and args:
-        value, _, open_ = shell_unquote(args[0])
-        if open_ or "$" in args[0] or value.startswith("-"):
-            return f"gives printf a format that is not a fixed text (printf -v evaluates subscripts): {' '.join(cmd)}"
-    if name == "read" and any(a != "-r" and not re.fullmatch(r"[A-Za-z_]\w*", a) for a in args):
-        return f"gives read more than -r and plain names (a subscript is evaluated): {' '.join(cmd)}"
-    if name in ("test", "[") and not test_shape_ok(args):
-        return f"gives {name} a form other than a fixed operator with quoted operands: {' '.join(cmd)}"
-    return None
-
-
 def run_lines(job_lines):
     """The numbers of the lines of a job that belong to its run: texts."""
     out = set()
@@ -559,14 +315,114 @@ def run_lines(job_lines):
     return out
 
 
-def vouch_problems(name, lines):
-    """Rule 17. `run: *NAME` aliases are read as the text they stand for."""
+def pinned_text(lines, start, base):
+    """lines[start] and the lines after it up to the next line at indent
+    `base` or less that is neither blank nor a comment (YAML goes on with
+    the same mapping after a comment, whatever its indent); blank lines and
+    comments at indent `base` or less at the end are left out, since YAML
+    cannot read them as part of it. Joined with newlines, nothing else
+    changed."""
+    out = [lines[start]]
+    for line in lines[start + 1:]:
+        if line.strip() and not line.strip().startswith("#") and indent(line) <= base:
+            break
+        out.append(line)
+    while len(out) > 1 and (not out[-1].strip() or (out[-1].strip().startswith("#") and indent(out[-1]) <= base)):
+        out.pop()
+    return "\n".join(out) + "\n"
+
+
+def job_text(lines, job):
+    """The text of the job `job` under `jobs:` (rule 17), or None."""
+    found = jobs(lines).get(job)
+    return None if found is None else pinned_text(lines, found[0], 2)
+
+
+def env_text(lines):
+    """The text of the workflow's own `env:` (rule 17), or None."""
+    at = next((n for n, l in enumerate(lines) if re.match(r"env:", l)), None)
+    return None if at is None else pinned_text(lines, at, 0)
+
+
+def sha256(text):
+    return hashlib.sha256(text.encode()).hexdigest()
+
+
+def pins_of(name, text):
+    """{(workflow, job or "env:"): SHA-256} of every job of a workflow that
+    may write, and of its own env: when it has such a job (rule 17)."""
+    lines, base = text.splitlines(), name.rsplit("/", 1)[-1]
+    out = {(base, job): sha256(job_text(lines, job)) for job, (_, jl) in jobs(lines).items() if written(jl)}
+    if out and env_text(lines) is not None:
+        out[(base, "env:")] = sha256(env_text(lines))
+    return out
+
+
+def pin_problems(name, lines, pins):
+    """Rule 17: every job that may write, and the workflow's own env: then,
+    is the reviewed text `pins` lists."""
+    errs, base = [], name.rsplit("/", 1)[-1]
+    now = pins_of(name, "\n".join(lines))
+    keys = set(now)
+    # A pinned env: that is gone is a change too.
+    if any(k[1] != "env:" for k in now) and (base, "env:") in pins:
+        keys.add((base, "env:"))
+    for key in sorted(keys):
+        what = "its own env:" if key[1] == "env:" else f"job {key[1]}"
+        got, want = now.get(key, sha256("")), pins.get(key)
+        if want is None:
+            errs.append(f"{name}: {what} may write, or belongs to a workflow with a job that may, and is not pinned: "
+                        f"review it and add {key}: \"{got}\" to workflow-check.py REVIEWED_JOBS")
+        elif got != want:
+            errs.append(f"{name}: {what} is not the reviewed text pinned in workflow-check.py REVIEWED_JOBS "
+                        f"(its SHA-256 is now {got}): review the change, then update the pin")
+    return errs
+
+
+def form_problems(name, lines):
+    """Rule 17: the forms this check reads only when they are written
+    plainly (see the docstring)."""
     errs = []
-    lines = expand_run_aliases(lines)
-    top_env = []
+    job_keys = []
+    in_jobs = False
     for n, line in enumerate(lines):
-        if re.match(r"env:", line):
-            top_env = [line] + [x for _, x in block(lines, n)]
+        if not line.strip() or line.lstrip().startswith("#"):
+            continue
+        if indent(line) == 0:
+            in_jobs = line.rstrip() == "jobs:"
+            if re.match(r"(---|\.\.\.)(\s|$)", line):
+                errs.append(f"{name}:{n + 1}: a YAML document marker, which this check cannot follow")
+            elif not re.match(r"[A-Za-z_][\w-]*:(\s|$)", line) or (re.match(r"jobs:", line) and line.rstrip() != "jobs:"):
+                errs.append(f"{name}:{n + 1}: a top-level key that is not a plain word with nothing after jobs:")
+        elif in_jobs and indent(line) == 2:
+            if not re.match(r"  [A-Za-z_][\w-]*:$", line.rstrip()):
+                errs.append(f"{name}:{n + 1}: a job name that is not a plain word on a line of its own")
+            job_keys.append(line.strip())
+    for key in sorted({k for k in job_keys if job_keys.count(k) > 1}):
+        errs.append(f"{name}: the job {key[:-1]} is defined twice")
+    the_jobs = jobs(lines)
+    in_run = set()
+    for _, (m, jl) in the_jobs.items():
+        in_run |= {m + 1 + k for k in run_lines(jl)}
+    for n, line in enumerate(lines):
+        if n not in in_run and not line.lstrip().startswith("#") and ODD_KEY.match(line):
+            errs.append(f"{name}:{n + 1}: a quoted key, a space before a key's colon, a merge or a complex key, "
+                        f"which this check reads only when written plainly: {line.strip()}")
+    for job, (m, jl) in the_jobs.items():
+        if not written(jl):
+            continue
+        in_job_run = run_lines(jl)
+        for k, line in enumerate(jl):
+            if k not in in_job_run and not line.lstrip().startswith("#") and WRITER_FORM.search(line):
+                errs.append(f"{name}:{m + 2 + k}: job {job} may write and uses an anchor, an alias, a flow "
+                            f"mapping, an escape or an env: or with: on one line: {line.strip()}")
+    return errs
+
+
+def vouch_problems(name, lines):
+    """Rule 17, what a job that may vouch for files may do."""
+    errs = []
+    top_env = (env_text(lines) or "").splitlines()
     for job, (_, jl) in jobs(lines).items():
         writes = written(jl)
         if not writes & {"attestations", "id-token", "*"}:
@@ -580,17 +436,10 @@ def vouch_problems(name, lines):
             m = re.match(r"\s*([\w-]+):", l)
             if m and indent(l) == keys and m.group(1) in ("uses", "container", "services"):
                 errs.append(f"{where}, and its `{m.group(1)}:` runs code of another's choice in it")
-        for l in code + top_env:
-            m = VOUCHING_ENV.search(l)
+        for l in yaml + top_env:
+            m = VOUCHING_ENV.match(l)
             if m:
                 errs.append(f"{where}, and sets {m.group(1)}, which makes a program load a file")
-        for l in yaml + top_env:
-            if YAML_UNREAD.search(l):
-                errs.append(f"{where}, and uses a YAML form this check cannot follow (an alias, a merge or "
-                            f"complex key, a step as a flow mapping, an escape): {l.strip()}")
-        for l in yaml:
-            if VOUCHING_NEVER.search(l):
-                errs.append(f"{where}, and runs a text or a file as code: {l.strip()}")
         for l in code:
             if re.search(r"\bGITHUB_(ENV|PATH)\b", l):
                 errs.append(f"{where}, and changes the environment of its later steps: {l.strip()}")
@@ -612,29 +461,9 @@ def vouch_problems(name, lines):
             if action == "actions/attest-build-provenance" and attest is None:
                 attest = i
             for _, body in run_blocks(st):
-                # A literal block (`run: |`) is the script as it is; a folded
-                # one (`run: >`) is read as a redirection first, which this
-                # check refuses or reads more strictly than bash.
-                script = re.sub(r"\A\s*\|[-+]?\d*\s*\n", "\n", body)
-                if "${{" in script:
+                if "${{" in body:
                     errs.append(f"{where}, and writes ${{{{ }}}} into its run: text, which GitHub replaces "
                                 "before bash reads it; values go through env:")
-                    continue
-                pairs = shell_words(script)
-                cmds = shell_commands(pairs)
-                if cmds is None:
-                    errs.append(f"{where}, and its run: text cannot be read safely (a here-document, a function, "
-                                f"`$(`, `$'`, a quote or brace inside ${{...}}, an open quote or case): "
-                                f"{' '.join(script.split())[:60]}")
-                    continue
-                for kind, word in pairs:
-                    why = kind == "word" and shell_word_problem(word)
-                    if why:
-                        errs.append(f"{where}, and runs a text or a file as code: {why} in {word}")
-                for cmd in cmds:
-                    why = command_problem(cmd)
-                    if why:
-                        errs.append(f"{where}, and {why}")
             env = "\n".join(st)
             if (compare is None and re.search(r"\bsha256sum\s+(-c|--check)\b", env)
                     and re.search(r"^\s*[\w-]+:\s*\$\{\{\s*needs\.[\w-]+\.outputs\.[\w-]+\s*\}\}\s*$", env, re.M)):
@@ -647,8 +476,9 @@ def vouch_problems(name, lines):
     return errs
 
 
-def workflow_problems(name, text):
-    """Rules 1 to 5 for one workflow file."""
+def workflow_problems(name, text, pins=None):
+    """The workflow rules for one workflow file; `pins` replaces
+    REVIEWED_JOBS (the self-test's made-up files)."""
     errs = []
     lines = text.splitlines()
     base = name.rsplit("/", 1)[-1]
@@ -697,12 +527,12 @@ def workflow_problems(name, text):
     top = top_level(lines)
     if top is None:
         errs.append(f"{name}: no top-level permissions (they default to whatever the repository allows)")
-    elif any(v in ("write", "write-all") for v in top.values()):
+    elif any(v not in READ_LEVELS for v in top.values()):
         errs.append(f"{name}: write rights for every job; give them to the job that needs them")
     for job, (_, jl) in the_jobs.items():
         p = permissions(jl) or {}
         for right, level in p.items():
-            if level in ("write", "write-all") and right not in WRITES.get((base, job), set()):
+            if level not in READ_LEVELS and right not in WRITES.get((base, job), set()):
                 errs.append(f"{name}: job {job} may write {right}, which is not in workflow-check.py WRITES")
     for first, body in run_blocks(lines):
         if re.search(r"\b(curl|wget)\b", body) and not re.search(r"sha256sum -c|SHA256\b|_SHA256=", body):
@@ -727,7 +557,8 @@ def workflow_problems(name, text):
             elif writes & {"contents", "attestations", "id-token", "*"} and "name" not in w:
                 errs.append(f"{name}: job {job} may write {', '.join(sorted(writes))} and takes artifacts by "
                             "pattern; it must take each by name:")
-    errs += vouch_problems(name, lines)
+    errs += form_problems(name, lines) + vouch_problems(name, lines)
+    errs += pin_problems(name, lines, REVIEWED_JOBS if pins is None else pins)
     for first, body in run_blocks(lines):
         for k, l in enumerate(body.splitlines()):
             if re.search(r"\bgh\s+run\s+list\b", l) and "--event" not in l:
@@ -1092,7 +923,8 @@ def self_test():
         ("no top-level permissions", wf.replace("permissions:\n  contents: read\n", ""), 1),
         ("top-level write", wf.replace("contents: read", "contents: write"), 1),
         ("a job writing what it may not", wf.replace("    runs-on: u\n", "    runs-on: u\n    permissions:\n      contents: write\n"), 1),
-        ("a job writing through a flow mapping", wf.replace("    runs-on: u\n", "    runs-on: u\n    permissions: { contents: write }\n"), 1),
+        # Rule 4 reads the flow mapping; rule 17 refuses it in a writing job.
+        ("a job writing through a flow mapping", wf.replace("    runs-on: u\n", "    runs-on: u\n    permissions: { contents: write }\n"), 2),
         ("a quoted write", wf.replace("    runs-on: u\n", "    runs-on: u\n    permissions:\n      contents: \"write\"\n"), 1),
         ("a quoted top-level write", wf.replace("contents: read", "contents: 'write'"), 1),
         # write-all includes id-token and attestations, so rule 17 finds
@@ -1150,45 +982,57 @@ def self_test():
     ]
     wrong = []
     for what, text, want in cases:
-        got = workflow_problems("t.yml", text)
+        # Pinned as they stand: these cases test the other rules.
+        got = workflow_problems("t.yml", text, pins_of("t.yml", text))
         if len(got) != want:
             wrong.append(f"{what}: {len(got)} problems, expected {want}: {got}")
     # Allowed writes are per workflow and job.
     allowed = wf.replace("  x:\n", "  draft:\n").replace("    runs-on: u\n", "    runs-on: u\n    permissions:\n      contents: write\n")
-    if workflow_problems("release.yml", allowed) or not workflow_problems("other.yml", allowed):
+    if workflow_problems("release.yml", allowed, pins_of("release.yml", allowed)) \
+            or not workflow_problems("other.yml", allowed, pins_of("other.yml", allowed)):
         wrong.append("WRITES is not read per workflow and job")
+    # A permission level this check cannot read (an alias) counts as a write.
+    if written(["    permissions: *w"]) != {"*"} or written(["    permissions:", "      contents: none"]):
+        wrong.append("a permission level that is not read or none does not count as a write")
 
     # Rule 17 (and rule 12 for the jobs that may write), on a made-up
-    # release.yml whose job `provenance` may vouch.
+    # release.yml whose job `provenance` may vouch. Each case must be found,
+    # and only by its own rule (the part of the message given), so that it
+    # tests that rule. A case is pinned as it stands (as if its text had
+    # been reviewed), so the pins find nothing in it; the cases of the pins
+    # use the pins of `good`.
     head = wf.split("jobs:\n")[0] + "jobs:\n"
-    # The comparison written once, in a job that may not vouch (`&compare`),
-    # and run by the vouching job through `run: *compare`.
-    shared = ("  check:\n    runs-on: u\n    steps:\n"
-              "      - name: Compare\n        env:\n          FILES: ${{ needs.build.outputs.files }}\n"
-              "        run: &compare |\n          set -f\n          for entry in $FILES; do\n"
-              "            case $entry in\n              *[!0-9a-f:]*) exit 1 ;;\n              *:*)\n"
-              "                printf '%s  x86_64/%s\\n' \"${entry%%:*}\" \"${entry#*:}\" >> \"$RUNNER_TEMP/s\" ;;\n"
-              "            esac\n          done\n          ls -A x86_64 | sort -u > \"$RUNNER_TEMP/found\"\n"
-              "          if ! sha256sum -c --strict \"$RUNNER_TEMP/s\"; then exit 1; fi\n")
     download = ("      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8\n"
                 "        with:\n          name: dist-x86_64\n          path: x86_64\n")
     compare = ("      - name: The files are the ones the build declared\n"
-               "        env:\n          FILES: ${{ needs.build.outputs.files }}\n        run: *compare\n")
+               "        env:\n          FILES: ${{ needs.build.outputs.files }}\n        run: |\n"
+               "          set -f\n          for entry in $FILES; do\n"
+               "            case $entry in\n              *[!0-9a-f:]*) exit 1 ;;\n              *:*)\n"
+               "                printf '%s  x86_64/%s\\n' \"${entry%%:*}\" \"${entry#*:}\" >> \"$RUNNER_TEMP/s\" ;;\n"
+               "            esac\n          done\n"
+               "          if ! sha256sum -c --strict \"$RUNNER_TEMP/s\"; then exit 1; fi\n")
     attest = ("      - name: Build provenance\n        if: ${{ startsWith(github.ref, 'refs/tags/') }}\n"
               "        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4\n"
               "        with:\n          subject-path: x86_64/*\n")
     vouch = ("  provenance:\n    needs: build\n    runs-on: u\n    permissions:\n      contents: read\n"
              "      id-token: write\n      attestations: write\n    steps:\n")
-    good = head + shared + vouch + download + compare + attest
+    other = "  other:\n    runs-on: u\n"
+    good = head + other + vouch + download + compare + attest
+    reviewed = pins_of("release.yml", good)
 
     def before_attest(step):
         return good.replace(attest, step + attest)
 
     def job_has(extra):
-        return head + shared + vouch.replace("    steps:\n", extra + "    steps:\n") + download + compare + attest
+        return good.replace(vouch, vouch.replace("    steps:\n", extra + "    steps:\n"))
 
     def run(script):
         return before_attest("      - run: |\n" + "".join(f"          {l}\n" for l in script.split("\n")))
+
+    def rule17(text, pins=None):
+        lines = text.splitlines()
+        return (form_problems("release.yml", lines) + vouch_problems("release.yml", lines)
+                + pin_problems("release.yml", lines, pins_of("release.yml", text) if pins is None else pins))
     checkout = ("      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7\n"
                 "        with:\n          persist-credentials: false\n")
     # Today's (2026-11-30) build job, which built and attested in one.
@@ -1198,116 +1042,100 @@ def self_test():
              + attest.replace("x86_64/*", "dist/*")
              + "      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7\n"
              "        with:\n          name: dist-x86_64\n          path: dist/*\n")
-    # Each case must be found, and only by its own rule (the part of the
-    # message given), so that it tests that rule.
     action, job_key, env = "it may use only", "runs code of another's choice", "makes a program load a file"
-    form, code, later = "YAML form this check cannot follow", "runs a text or a file as code", "its later steps"
-    inputs, unread, cmd = "inputs other than", "cannot be read safely", "its commands may start only with"
+    unpinned, pinned = "is not pinned", "is not the reviewed text"
+    plain, writer = "written plainly", "may write and uses an anchor"
+    inputs, later = "inputs other than", "its later steps"
     must_fail = [
-        ("today's build job that attests", today, None),
-        ("a vouching job with a checkout", before_attest(checkout), action),
+        ("today's build job that attests", today, None, None),
+        # The pins.
+        ("a writing job without a pin", good, unpinned, {}),
+        ("a byte changed in a pinned run: text", good.replace("exit 1 ;;", "exit 0 ;;"), pinned, reviewed),
+        ("a step added to a pinned job", before_attest("      - run: true\n"), pinned, reviewed),
+        ("another commit of an action in a pinned job",
+         good.replace("9000827ccba6bdab643e8b6fd33ac0654aef8333", "1" * 40), pinned, reviewed),
+        ("a comment changed in a pinned job", good.replace("    steps:\n", "    # x\n    steps:\n"), pinned, reviewed),
+        # YAML goes on with the job after a comment, whatever its indent.
+        ("a step after a comment at column 0", good + "# x\n      - run: true\n", pinned, reviewed),
+        ("the workflow's own env: added", good.replace("jobs:\n", "env:\n  X: y\njobs:\n"), unpinned, reviewed),
+        ("the workflow's own env: changed", good.replace("jobs:\n", "env:\n  X: z\njobs:\n"), pinned,
+         pins_of("release.yml", good.replace("jobs:\n", "env:\n  X: y\njobs:\n"))),
+        # The forms this check reads only when written plainly.
+        ("a quoted key", job_has("    \"continue-on-error\": true\n"), plain, None),
+        ("a quoted run: key", before_attest("      - \"run\": sh x86_64/x\n"), plain, None),
+        ("a quoted uses: key", before_attest("      - 'uses': someone/action@" + "1" * 40 + "\n"), plain, None),
+        ("a space before a key's colon", job_has("    continue-on-error : true\n"), plain, None),
+        ("a merge key", good.replace(other, other + "    <<: x\n"), plain, None),
+        ("a complex key", good.replace(other, other + "    ? x\n    : y\n"), plain, None),
+        ("an anchor in a writing job", job_has("    env: &e\n      X: y\n"), writer, None),
+        ("an alias in a writing job", good.replace(other, other + "    env: &e\n      BASH_ENV: x\n").replace(
+            vouch, vouch.replace("    steps:\n", "    env: *e\n    steps:\n")), writer, None),
+        ("a flow mapping in a writing job", job_has("    env: { BASH_ENV: x86_64/x }\n"), writer, None),
+        ("an escape in a quoted text of a writing job", job_has("    env:\n      X: \"a\\u0041\"\n"), writer, None),
+        ("an env: given as an expression", job_has("    env: ${{ fromJSON(needs.build.outputs.env) }}\n"), writer,
+         None),
+        ("jobs: written on one line", head.replace("jobs:\n", "jobs: {x: {runs-on: u}}\n"), "top-level key", None),
+        ("a job written on one line", good.replace(other, "  other: {runs-on: u}\n"), "job name", None),
+        ("a job defined twice", good + vouch + download + compare + attest, "defined twice", None),
+        ("a second YAML document", good + "---\nx: y\n", "document marker", None),
+        # What a job that may vouch for files may do.
+        ("a vouching job with a checkout", before_attest(checkout), action, None),
+        ("a vouching job with an action not on the list",
+         before_attest("      - uses: someone/action@3d3c42e5aac5ba805825da76410c181273ba90b1\n"), action, None),
         ("a job that may ask for an identity token and calls a workflow",
          head + "  deploy:\n    runs-on: u\n    permissions:\n      id-token: write\n"
-         "    uses: ./.github/workflows/release-build.yml\n", job_key),
+         "    uses: ./.github/workflows/release-build.yml\n", job_key, None),
         ("a vouching job in a container of another's choice", job_has("    container: docker.io/library/ubuntu:24.04\n"),
-         job_key),
-        ("a vouching job with service containers", job_has("    services:\n      db:\n        image: x\n"), job_key),
-        ("a vouching job that runs a downloaded file with sh", run("sh x86_64/x"), cmd),
-        ("a vouching job that starts a downloaded AppImage", run("./x86_64/SAM.AppImage"), cmd),
-        ("a vouching job that makes a file executable", run("chmod +x x86_64/a"), cmd),
-        ("a vouching job with find -execdir", run("find x86_64 -execdir sh {} +"), cmd),
-        ("a vouching job with a subshell that runs a file", run("( cd x86_64 && ./x )"), cmd),
-        ("a vouching job that hides a command in a case", run("case $x in\n  a) ./x86_64/x ;;\nesac"), cmd),
-        ("a shared text that runs a downloaded file", good.replace("          set -f\n", "          set -f\n"
-                                                                   "          sh x86_64/x\n"), cmd),
-        ("a vouching job with set beyond -f", run("set -o posix"), "runs set with more than"),
-        ("a vouching job with eval anywhere", run("printf '%s' eval"), code),
-        ("a vouching job with . anywhere", run("printf '%s' ."), code),
-        ("a vouching job with source anywhere", run("printf '%s' source"), code),
-        ("a vouching job with a command substitution in quotes", run("printf '%s' \"$(./x)\""), code),
-        ("a vouching job with a backtick in quotes", run("printf '%s' \"`./x`\""), code),
-        ("a $( on a line starting with # inside quotes", run("printf '%s' \"a\n# $(./x)\nb\""), code),
-        ("a vouching job with a prompt expansion", run("printf '%s' \"${FILES@P}\""), code),
-        ("a vouching job with an array subscript", run("printf '%s' \"${a[0]}\""), code),
-        ("a vouching job with an indirect expansion", run("printf '%s' \"${!FILES}\""), code),
-        ("a vouching job with an offset", run("printf '%s' \"${FILES:1}\""), code),
-        ("a vouching job with a process substitution", run("cmp a <(./x)"), unread),
-        ("a vouching job with a command substitution outside quotes", run("x=$(true)"), unread),
-        ("a vouching job with a backtick outside quotes", run("x=`true`"), unread),
-        # bash reads $'\'' as one quote; read as '...' it would hide ./x
-        # inside a quoted text up to the \' at the end.
-        ("a vouching job with $'...'", run("printf '%s' $'\\'' ; ./x ; printf '%s' \\'"), unread),
-        # bash ends ${x-"}"} at the second brace; read up to the first it
-        # would hide ./x inside a quoted text.
-        ("a vouching job with a quote inside ${...}",
-         run("printf '%s' ${x-\"}\"} ; ./x ; printf '%s' ${y-\"}\"}"), unread),
-        ("a vouching job with a here-document", run("printf '%s' x <<true\ntrue"), unread),
-        ("a vouching job with a function", run("true() { true; }"), unread),
+         job_key, None),
+        ("a vouching job with service containers", job_has("    services:\n      db:\n        image: x\n"), job_key,
+         None),
+        ("a vouching job that downloads from another run",
+         good.replace("          path: x86_64\n", "          path: x86_64\n          run-id: 1\n"), inputs, None),
+        ("a vouching job that downloads by pattern", good.replace("          name: dist-x86_64\n",
+                                                                  "          pattern: dist-*\n"), inputs, None),
+        ("a vouching job that downloads a name a job chose",
+         good.replace("name: dist-x86_64", "name: ${{ needs.build.outputs.name }}"), inputs, None),
+        ("a vouching job that attests a digest a job chose",
+         good.replace("          subject-path: x86_64/*\n", "          subject-digest: sha256:0\n"
+                      "          subject-name: x\n"), inputs, None),
+        ("a vouching job that attests a path a job chose",
+         good.replace("subject-path: x86_64/*", "subject-path: ${{ needs.build.outputs.path }}"), inputs, None),
+        ("a vouching job that sets BASH_ENV", job_has("    env:\n      BASH_ENV: x86_64/x\n"), env, None),
+        ("a vouching job that sets GCONV_PATH", job_has("    env:\n      GCONV_PATH: x86_64\n"), env, None),
+        ("a workflow that sets LD_PRELOAD for the vouching job",
+         good.replace("jobs:\n", "env:\n  LD_PRELOAD: x86_64/x\njobs:\n"), env, None),
+        ("a vouching job that writes $GITHUB_ENV", run("printf 'X=y\\n' >> \"$GITHUB_ENV\""), later, None),
+        ("a vouching job that writes $GITHUB_PATH", run("printf 'x86_64\\n' >> \"$GITHUB_PATH\""), later, None),
         # GitHub replaces ${{ }} before bash reads the text: a value with a
         # quote would end the quoted text and run what follows.
         ("a vouching job with ${{ }} in its run: text", run("printf '%s' '${{ github.sha }}'"),
-         "into its run: text"),
-        ("a vouching job with sort's program option", run("sort --compress-program=x < a"), "passes sort more"),
-        ("a vouching job with sort's option in quotes", run("sort \"--compress-program=sh\" < a"), "passes sort more"),
-        ("a vouching job with sort's options in a variable", run("sort $opts < a"), "passes sort more"),
-        ("a vouching job with printf -v", run("printf -v 'a[x]' '%s' y"), "gives printf a format"),
-        ("a vouching job with printf's format in a variable", run("printf \"$x\""), "gives printf a format"),
-        ("a vouching job that reads into a subscript", run("read -r 'a[x]' < f"), "gives read more"),
-        ("a vouching job with test -v", run("[ -v 'a[x]' ]"), "a form other than a fixed operator"),
-        ("a vouching job with an unquoted test operand", run("[ $x ]"), "a form other than a fixed operator"),
-        ("a vouching job whose test operator is a variable", run("test \"$op\" \"$x\""),
-         "a form other than a fixed operator"),
-        ("a vouching job that downloads from another run",
-         good.replace("          path: x86_64\n", "          path: x86_64\n          run-id: 1\n"), inputs),
-        ("a vouching job that downloads by pattern", good.replace("          name: dist-x86_64\n",
-                                                                  "          pattern: dist-*\n"), inputs),
-        ("a vouching job that downloads a name a job chose",
-         good.replace("name: dist-x86_64", "name: ${{ needs.build.outputs.name }}"), inputs),
-        ("a vouching job that attests a digest a job chose",
-         good.replace("          subject-path: x86_64/*\n", "          subject-digest: sha256:0\n"
-                      "          subject-name: x\n"), inputs),
-        ("a vouching job that attests a path a job chose",
-         good.replace("subject-path: x86_64/*", "subject-path: ${{ needs.build.outputs.path }}"), inputs),
-        ("a vouching job with an action not on the list",
-         before_attest("      - uses: someone/action@3d3c42e5aac5ba805825da76410c181273ba90b1\n"), action),
-        ("a vouching job with a step written as a flow mapping",
-         before_attest("      - { uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 }\n"), form),
-        ("a job that may ask for an identity token with its steps as a flow sequence",
-         head + "  deploy:\n    runs-on: u\n    permissions:\n      id-token: write\n"
-         "    steps: [{uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1}]\n", form),
-        ("a vouching job with $( in its YAML text", job_has("    env:\n      X: $(./x)\n"), code),
-        ("a vouching job that attests without comparing", good.replace(compare, ""), "does not compare"),
-        ("a vouching job that compares after attesting", head + shared + vouch + download + attest + compare,
-         "does not compare"),
+         "into its run: text", None),
+        ("a vouching job that attests without comparing", good.replace(compare, ""), "does not compare", None),
+        ("a vouching job that compares after attesting", head + other + vouch + download + attest + compare,
+         "does not compare", None),
         ("a vouching job that compares only under a condition",
          good.replace(compare, compare.replace("        env:", "        if: false\n        env:")),
-         "only under a condition"),
+         "only under a condition", None),
         ("a vouching job whose comparison may fail",
          good.replace(compare, compare.replace("        run:", "        continue-on-error: true\n        run:")),
-         "lets a step fail"),
-        ("a vouching job that sets BASH_ENV", job_has("    env:\n      BASH_ENV: x86_64/x\n"), env),
-        ("a vouching job that sets BASH_ENV in a flow mapping", job_has("    env: { BASH_ENV: x86_64/x }\n"), env),
-        ("a vouching job that sets BASH_ENV as a quoted key", job_has("    env:\n      \"BASH_ENV\": x86_64/x\n"),
-         env),
-        ("a vouching job that sets GCONV_PATH", job_has("    env:\n      GCONV_PATH: x86_64\n"), env),
-        ("a workflow that sets LD_PRELOAD for the vouching job", good.replace("jobs:\n", "env:\n  LD_PRELOAD: x86_64/x\n"
-                                                                              "jobs:\n"), env),
-        ("a vouching job with an escape in a quoted key", job_has("    env:\n      \"BASH\\u005fENV\": x86_64/x\n"),
-         form),
-        ("a vouching job with a complex key", job_has("    env:\n      ? BASH_ENV\n      : x86_64/x\n"), form),
-        ("a vouching job whose env: is an alias", job_has("    env: *e\n").replace(
-            "  check:\n", "  check:\n    env: &e\n      BASH_ENV: x86_64/x\n"), form),
-        ("a vouching job with a merge key", job_has("    env:\n      <<: *e\n").replace(
-            "  check:\n", "  check:\n    env: &e\n      BASH_ENV: x86_64/x\n"), form),
-        ("a vouching job that writes $GITHUB_ENV", run("printf 'X=y\\n' >> \"$GITHUB_ENV\""), later),
-        ("a vouching job that writes $GITHUB_PATH", run("printf 'x86_64\\n' >> \"$GITHUB_PATH\""), later),
+         "lets a step fail", None),
     ]
-    for what, text, own in must_fail:
-        got = vouch_problems("release.yml", text.splitlines())
+    for what, text, own, pins in must_fail:
+        got = rule17(text, pins)
         if not got:
             wrong.append(f"rule 17, {what}: no problem found")
         elif own and not all(own in g for g in got):
             wrong.append(f"rule 17, {what}: found by another rule than its own ({own!r}): {got}")
+    must_pass = [
+        ("the pinned job as reviewed", good, reviewed),
+        ("a comment after the pinned job at its own indent", good + "  # x\n", reviewed),
+        ("a job that may not write, with an anchor and an alias",
+         good.replace(other, other + "    env: &e\n      X: y\n  more:\n    runs-on: u\n    env: *e\n"), None),
+    ]
+    for what, text, pins in must_pass:
+        got = rule17(text, pins)
+        if got:
+            wrong.append(f"rule 17, {what}: {got}")
     draft = ("  draft:\n    runs-on: u\n    permissions:\n      contents: write\n    steps:\n"
              "      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8\n"
              "        with:\n          pattern: dist-*\n          path: dist\n          merge-multiple: true\n")
@@ -1328,7 +1156,7 @@ def self_test():
         ("the upkeep report", "upkeep.yml", head + report.replace("canary", "upkeep"), 0),
     ]
     for what, base, text, want in vouch_cases:
-        got = workflow_problems(base, text)
+        got = workflow_problems(base, text, pins_of(base, text))
         if len(got) != want:
             wrong.append(f"rule 17, {what}: {len(got)} problems, expected {want}: {got}")
 
@@ -1436,8 +1264,8 @@ def self_test():
         got = mutation_command_problems(d)
         if len(got) != want:
             wrong.append(f"mutation commands, {what}: {len(got)} problems, expected {want}: {got}")
-    total = (len(cases) + 1 + len(must_fail) + len(vouch_cases) + len(lint_cases) + len(doc_cases) + len(sb_cases)
-             + len(cover_cases) + len(mut_cases))
+    total = (len(cases) + 2 + len(must_fail) + len(must_pass) + len(vouch_cases) + len(lint_cases) + len(doc_cases)
+             + len(sb_cases) + len(cover_cases) + len(mut_cases))
     for w in wrong:
         print("  wrong:", w)
     print(f"workflow-check self-test: {total - len(wrong)} of {total} right")
@@ -1463,8 +1291,15 @@ def is_shell(f):
 def main():
     if "--self-test" in sys.argv:
         self_test()
-    errs = []
     flows = sorted((ROOT / ".github" / "workflows").glob("*.yml"))
+    if "--pins" in sys.argv:
+        # For a reviewed change of REVIEWED_JOBS (rule 17): the values as
+        # the workflows stand now, to be compared with the review.
+        for f in flows:
+            for key, value in sorted(pins_of(f.name, f.read_text()).items()):
+                print(f"    {key}: \"{value}\",")
+        sys.exit(0)
+    errs = []
     for f in flows:
         name = str(f.relative_to(ROOT))
         errs += workflow_problems(name, f.read_text())

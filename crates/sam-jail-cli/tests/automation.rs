@@ -99,44 +99,46 @@ fn literal_block(lines: &[&str], i: usize) -> String {
         + "\n"
 }
 
-/// The `run:` command of the step named `step` in a workflow, as the shell
-/// gets it. A command written once and named (`run: &NAME |`) is reused
-/// elsewhere as `run: *NAME`: both give the named text.
-fn run_block(workflow: &str, step: &str) -> String {
+/// The `run:` commands of every step named `step` in a workflow, as the
+/// shell gets them, in the order of the file.
+fn step_runs(workflow: &str, step: &str) -> Vec<String> {
     let file = root().join(".github/workflows").join(workflow);
     let all = fs::read_to_string(&file).unwrap();
     let lines: Vec<&str> = all.lines().collect();
     let want = format!("name: {step}");
-    let at = lines
-        .iter()
-        .position(|l| l.trim_start().trim_start_matches("- ").trim() == want)
-        .unwrap_or_else(|| panic!("no step {step:?} in {workflow}"));
-    let step_indent = indent(lines[at]);
-    for (i, l) in lines.iter().enumerate().skip(at + 1) {
-        if l.trim().is_empty() {
-            continue;
-        }
-        if indent(l) <= step_indent {
+    let mut out = Vec::new();
+    for at in
+        (0..lines.len()).filter(|&n| lines[n].trim_start().trim_start_matches("- ").trim() == want)
+    {
+        let step_indent = indent(lines[at]);
+        for (i, l) in lines.iter().enumerate().skip(at + 1) {
+            if l.trim().is_empty() {
+                continue;
+            }
+            if indent(l) <= step_indent {
+                panic!("the step {step:?} in {workflow} has no run: command");
+            }
+            let Some(rest) = l.trim_start().strip_prefix("run:") else {
+                continue;
+            };
+            out.push(if rest.trim() == "|" {
+                literal_block(&lines, i)
+            } else {
+                format!("{}\n", rest.trim())
+            });
             break;
         }
-        let Some(rest) = l.trim_start().strip_prefix("run:") else {
-            continue;
-        };
-        let rest = rest.trim();
-        if rest == "|" || (rest.starts_with('&') && rest.ends_with(" |")) {
-            return literal_block(&lines, i);
-        }
-        if let Some(name) = rest.strip_prefix('*') {
-            let anchor = format!("run: &{name} |");
-            let j = lines
-                .iter()
-                .position(|d| d.trim_start().trim_start_matches("- ") == anchor)
-                .unwrap_or_else(|| panic!("{workflow}: no `{anchor}` for the step {step:?}"));
-            return literal_block(&lines, j);
-        }
-        return format!("{rest}\n");
     }
-    panic!("the step {step:?} in {workflow} has no run: command")
+    out
+}
+
+/// The `run:` command of the first step named `step` in a workflow, as the
+/// shell gets it.
+fn run_block(workflow: &str, step: &str) -> String {
+    step_runs(workflow, step)
+        .into_iter()
+        .next()
+        .unwrap_or_else(|| panic!("no step {step:?} in {workflow}"))
 }
 
 /// The `run:` command of the step named `step` in a workflow, run as GitHub
@@ -2320,25 +2322,26 @@ fn unchanged<'a>() -> FolderChange<'a> {
 
 /// The jobs that build never vouch (R127): each build declares the
 /// SHA-256 of every file it made (release-build.yml, "The build declares
-/// its files"), and one comparison, written once in release.yml and run by
-/// the container tests, the job that vouches (`provenance`, which runs none
-/// of the builds' code) and the draft, takes a job's files only when its
-/// artifact holds exactly those files. A changed byte, a file more or less,
-/// a link or a folder, a name that is not a plain file name (`/`, `..`,
-/// `*`, a hidden file), a name declared twice or by two jobs, an empty
-/// list, an entry that is not a lowercase 64-digit SHA-256 and an SBOM of
-/// another name each stop it. The container tests run it before anything
-/// else, so the files attested later are the tested ones.
+/// its files"), and one comparison, the same text in the container tests,
+/// the job that vouches (`provenance`, which runs none of the builds' code)
+/// and the draft, takes a job's files only when its artifact holds exactly
+/// those files. A changed byte, a file more or less, a link or a folder, a
+/// name that is not a plain file name (`/`, `..`, `*`, a hidden file), a
+/// name declared twice or by two jobs, an empty list, an entry that is not
+/// a lowercase 64-digit SHA-256 and an SBOM of another name each stop it.
+/// The container tests run it right before the tests, in a job that builds
+/// nothing (the test app comes from a job of its own), so the files
+/// attested later are the tested ones.
 #[test]
 fn the_vouching_job_attests_only_the_files_the_builds_declared() {
     let tmp = tempfile::tempdir().unwrap();
     let t = tmp.path();
 
     // The wiring only a run on GitHub uses: each output comes from its
-    // declaring step, each job that takes the files runs the one comparison
-    // on the folders it downloaded by name, with the outputs of the jobs
-    // that made them, and provenance attests exactly the folders it
-    // checked, only after the tests.
+    // declaring step, each job that takes the files runs the comparison on
+    // the folders it downloaded by name, with the outputs of the jobs that
+    // made them, and provenance attests exactly the folders it checked,
+    // only after the tests.
     let x86_64_files = "X86_64: ${{ needs.appimage-x86_64.outputs.files }}";
     let aarch64_files = "AARCH64: ${{ needs.appimage-aarch64.outputs.files }}";
     let sbom_files = "SBOM_FILES: ${{ needs.sbom.outputs.sbom-sha256 }}";
@@ -2351,14 +2354,20 @@ fn the_vouching_job_attests_only_the_files_the_builds_declared() {
         ),
         (
             "release.yml",
+            "test-app",
+            &["name: test-app-${{ matrix.arch }}"][..],
+        ),
+        (
+            "release.yml",
             "test-shipped",
             &[
+                "needs: [appimage-x86_64, appimage-aarch64, test-app]",
                 "name: dist-${{ matrix.arch }}",
                 "path: ${{ matrix.arch }}",
+                "name: test-app-${{ matrix.arch }}",
                 "FOLDERS: ${{ matrix.arch }}",
                 x86_64_files,
                 aarch64_files,
-                "run: &compare-files |",
             ][..],
         ),
         (
@@ -2378,7 +2387,6 @@ fn the_vouching_job_attests_only_the_files_the_builds_declared() {
                 x86_64_files,
                 aarch64_files,
                 sbom_files,
-                "run: *compare-files",
                 "name: dist-x86_64",
                 "path: x86_64",
                 "name: dist-aarch64",
@@ -2398,7 +2406,6 @@ fn the_vouching_job_attests_only_the_files_the_builds_declared() {
                 x86_64_files,
                 aarch64_files,
                 sbom_files,
-                "run: *compare-files",
                 "path: x86_64",
                 "path: aarch64",
                 "path: sbom",
@@ -2414,22 +2421,43 @@ fn the_vouching_job_attests_only_the_files_the_builds_declared() {
             );
         }
     }
-    // Where it runs: the tests compare right after their download, before
-    // anything else; the draft before it makes the draft from those folders.
+    // The comparison is written out in each of the three jobs (a job that
+    // may write runs no text from elsewhere): the same text each time.
+    let compare_step = "The files are the ones the builds declared";
+    let copies = step_runs("release.yml", compare_step);
+    assert!(
+        copies.len() == 3 && copies.iter().all(|c| *c == copies[0]),
+        "the comparison is not the same text in test-shipped, provenance and the draft"
+    );
+    // Where it runs: in the tests right before the test step, in a job that
+    // builds nothing; in the draft before it makes the draft from those
+    // folders.
     let at = |job: &str, line: &str| -> usize {
         job_text("release.yml", job)
             .iter()
             .position(|l| l.contains(line))
             .unwrap_or_else(|| panic!("release.yml, job {job}: no line with `{line}`"))
     };
-    let compare_step = "name: The files are the ones the builds declared";
+    let shipped = job_text("release.yml", "test-shipped");
+    let steps: Vec<&String> = shipped.iter().filter(|l| l.starts_with("- ")).collect();
+    let compare_at = steps
+        .iter()
+        .position(|l| l.ends_with(compare_step))
+        .expect("test-shipped has no comparison");
     assert!(
-        at("test-shipped", "uses: actions/download-artifact@") < at("test-shipped", compare_step)
-            && at("test-shipped", compare_step)
-                < at("test-shipped", "name: Make the AppImages executable again")
-            && at("test-shipped", "name: Make the AppImages executable again")
-                < at("test-shipped", "name: Test the AppImage on every system"),
-        "test-shipped does not compare its files with the build's list before it tests them"
+        steps
+            .get(compare_at + 1)
+            .is_some_and(|l| l.ends_with("Test the AppImage on every system")),
+        "test-shipped does not compare its files with the build's list right before the tests: {steps:?}"
+    );
+    assert!(
+        !shipped
+            .iter()
+            .any(|l| l.contains("cargo") || l.contains("rustup") || l.contains("make-test-app"))
+            && shipped.iter().any(|l| l.starts_with(
+                "run: sh scripts/test-shipped.sh --test-app test-app/Hello-1.0.AppImage "
+            )),
+        "test-shipped builds something, or does not test with the test app made in its own job"
     );
     assert!(
         at("draft", compare_step) < at("draft", "name: Draft release")
@@ -3133,6 +3161,74 @@ fn the_shipped_appimage_test_runs_only_in_a_container() {
             assert!(err.contains(says), "{marks:?}: and says why: {err}");
         }
     }
+}
+
+/// The release workflow makes the test app in a job of its own and hands
+/// it to scripts/test-shipped.sh with --test-app (R127): then the script
+/// builds nothing, so no crate's build code runs in the job between its
+/// check of the AppImage against the build's list and the tests, and every
+/// container gets exactly that test app. Without --test-app it still makes
+/// the test app itself. Stand-ins only: cargo and podman record their
+/// calls, and `sh` records the scripts the test would start on the runner.
+#[test]
+fn the_shipped_appimage_test_builds_nothing_with_a_test_app_handed_in() {
+    let tmp = tempfile::tempdir().unwrap();
+    let t = tmp.path();
+    let (bin, log) = (t.join("bin"), t.join("calls"));
+    for tool in ["cargo", "podman"] {
+        write_exec(
+            &bin.join(tool),
+            &format!(
+                "#!/bin/sh\necho \"{tool} $*\" >> '{}'\n[ {tool} = podman ]\n",
+                log.display()
+            ),
+        );
+    }
+    write_exec(
+        &bin.join("sh"),
+        &format!(
+            "#!/bin/bash\necho \"sh $*\" >> '{}'\necho '0.1.9 address checksum'\n",
+            log.display()
+        ),
+    );
+    let app = t.join("test-app/Hello-1.0.AppImage");
+    let appimage = t.join("x86_64/SAM-1.2.3-x86_64.AppImage");
+    write_exec(&app, "#!/bin/sh\n");
+    write_exec(&appimage, "#!/bin/sh\n");
+    let shipped = |handed_in: bool| -> (Output, String) {
+        let _ = fs::remove_file(&log);
+        let mut cmd = Command::new("/bin/sh");
+        cmd.arg(root().join("scripts/test-shipped.sh"));
+        if handed_in {
+            cmd.arg("--test-app").arg(&app);
+        }
+        cmd.arg(&appimage)
+            .arg("docker.io/library/ubuntu:24.04=works")
+            .env("PATH", path_with(&bin))
+            .env("GITHUB_ACTIONS", "true")
+            .env("RUNNER_ENVIRONMENT", "github-hosted")
+            .env("TMPDIR", t);
+        let out = run(cmd, 30);
+        (out, fs::read_to_string(&log).unwrap_or_default())
+    };
+    let (out, calls) = shipped(true);
+    assert!(out.status.success(), "{}{calls}", text(&out.stderr));
+    assert!(
+        !calls.contains("cargo"),
+        "the test built something although the test app was handed in:\n{calls}"
+    );
+    assert!(
+        calls.contains(&format!(
+            "-v {}:/shipped/Hello-1.0.AppImage:ro",
+            app.display()
+        )),
+        "the containers did not get the test app handed in:\n{calls}"
+    );
+    let (out, calls) = shipped(false);
+    assert!(
+        !out.status.success() && calls.contains("cargo build"),
+        "without --test-app the test does not make its test app:\n{calls}"
+    );
 }
 
 /// The paths tests/not-on-a-desktop.sh reads to learn where it runs, and

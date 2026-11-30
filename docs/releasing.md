@@ -191,20 +191,27 @@ running the steps of `.github/workflows/release-build.yml`), which runs the
 crates' build scripts and upstream's tests and may write nothing: it only
 declares the SHA-256 of every file it made, as its job output. The SBOM is
 made in a job of its own that can change nothing and declares its file the
-same way. One comparison, written once in `release.yml`, checks a job's
-files against its declaration: each artifact taken by name into a folder of
-its own must hold exactly the declared files (no file more or less, no link
-or folder, the same SHA-256, no name twice, the SBOM only under its own
-name). The container tests run it first, so they test exactly the declared
-files. After they passed, the job `provenance`, which has no checkout and
-runs none of the builds' code, runs it on both builds and the SBOM and only
-then adds build provenance for every file, the unsigned AppImages included:
-GitHub's signed statement that this workflow built them from this tag. The
-job that makes the draft runs it once more, so it takes exactly these
-checked files or makes no draft; it is the only job that may write release
-contents. Started by hand on a branch, the workflow runs all of these checks
-but adds no provenance and makes no draft; started by hand on a tag, it runs
-as for a pushed tag.
+same way. One comparison checks a job's files against its declaration: each
+artifact taken by name into a folder of its own must hold exactly the
+declared files (no file more or less, no link or folder, the same SHA-256,
+no name twice, the SBOM only under its own name). It is written out, the
+same text, in the three jobs that run it (a test checks that). The
+container tests run it right before the tests, in a job that builds
+nothing: the test app comes from a job of its own (`test-app`), so no
+crate's build code runs there after the check. During the tests themselves
+the AppImage under test and the distributions' test containers run on the
+runner. After the tests passed, the job `provenance`, which has no checkout
+and runs none of the builds' code, runs the comparison on both builds and
+the SBOM and only then adds build provenance for every file, the unsigned
+AppImages included: GitHub's signed statement that this workflow built them
+from this tag. The job that makes the draft runs it once more, so it takes
+exactly these checked files or makes no draft; it is the only job that may
+write release contents. The jobs that may write are pinned:
+`scripts/workflow-check.py` accepts each only as the reviewed text whose
+SHA-256 it lists, so a change to one of them needs a reviewed change of
+that list. Started by hand on a branch, the workflow runs all of these
+checks but adds no provenance and makes no draft; started by hand on a tag,
+it runs as for a pushed tag.
 
 The AppImages' programs contain no test or release tools
 ([Testing](testing.md)): the AppImage build writes the update information

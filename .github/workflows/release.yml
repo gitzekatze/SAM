@@ -7,14 +7,15 @@
 # file against what its job declared, without build provenance and without
 # making a draft; started by hand on a tag, it runs as for a pushed tag.
 #
-# The jobs that build never vouch (R127): the two build jobs and the SBOM
-# job run third-party code (crates' build scripts, upstream's tests, the
-# SBOM action) and may write nothing; each only declares the SHA-256 of the
-# files it made. The tests, the job that adds build provenance and the
-# draft each take a file only when it is exactly the declared one (one
-# comparison, written once below as `&compare-files`); the job that adds
-# build provenance runs none of that code (scripts/workflow-check.py,
-# rule 17).
+# The jobs that build never vouch (R127): the two build jobs, the job that
+# makes the test app and the SBOM job run third-party code (crates' build
+# scripts, upstream's tests, the SBOM action) and may write nothing; the
+# builds and the SBOM job only declare the SHA-256 of the files they made.
+# The tests, the job that adds build provenance and the draft each take a
+# file only when it is exactly the declared one: the same comparison,
+# written out in each of the three jobs (a test checks that the three are
+# the same text). The jobs that may write are pinned: workflow-check.py
+# accepts each only as the reviewed text whose SHA-256 it lists (rule 17).
 name: Release
 
 on:
@@ -63,12 +64,50 @@ jobs:
       runner: ubuntu-24.04-arm
       runtime_sha256: 9a72a744d221576c9347ec074243acc5c3c7568896b12714e0e82e9f0bf47900
 
+  # The test app of the container tests: a synthetic AppImage made by a
+  # release build of SAM's test tools (scripts/test-shipped.sh). In a job
+  # of its own, so that the job that tests the AppImages runs no crate's
+  # build code between its check of the AppImages and the tests. It may
+  # write nothing.
+  test-app:
+    strategy:
+      matrix:
+        include:
+          - arch: x86_64
+            runner: ubuntu-24.04
+          - arch: aarch64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      # The same Rust as the build's (release-build.yml; keep both
+      # RUST_VERSION equal).
+      - name: Rust for the test app
+        env:
+          RUST_VERSION: "1.100.0"
+        run: |
+          rustup toolchain install "$RUST_VERSION" --profile minimal
+          rustup default "$RUST_VERSION"
+
+      - name: The test app
+        run: sh scripts/test-shipped.sh --make-test-app "$RUNNER_TEMP/Hello-1.0.AppImage"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: test-app-${{ matrix.arch }}
+          path: ${{ runner.temp }}/Hello-1.0.AppImage
+
   # Test what we ship: the finished AppImage in fresh containers of the
   # supported distributions, plus a plain refusal on older ones, and
   # mounted through FUSE on the runner itself. No draft release is made
-  # unless every system passes.
+  # unless every system passes. This job builds nothing: the test app comes
+  # from the job test-app.
   test-shipped:
-    needs: [appimage-x86_64, appimage-aarch64]
+    needs: [appimage-x86_64, appimage-aarch64, test-app]
     strategy:
       fail-fast: false
       matrix:
@@ -101,27 +140,52 @@ jobs:
         with:
           name: dist-${{ matrix.arch }}
           path: ${{ matrix.arch }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: test-app-${{ matrix.arch }}
+          path: test-app
 
-      # The comparison every job that takes the builds' files runs first:
-      # written once here (`&compare-files`) and reused by provenance and
-      # the draft. FOLDERS names the folders to check, each holding one
-      # job's artifact: x86_64 and aarch64 (the builds) and sbom. The lists
-      # come from the jobs that run third-party code, so every entry
+      # The artifact's zip file keeps no executable bit: every file comes back as 644.
+      - name: Make the AppImages executable again
+        run: chmod +x ${{ matrix.arch }}/*.AppImage test-app/*.AppImage
+
+      # The runner's kernel restricts user namespaces for ordinary users
+      # through AppArmor, which the sandboxes inside the containers need.
+      - name: Allow user namespaces on the runner
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+
+      # Before the containers, the script runs the AppImage on the runner
+      # itself, mounted through FUSE as its users run it: the containers
+      # have no FUSE and run it unpacked, so only this run shows that the
+      # mounted AppImage reads its own, read-only translations
+      # (tests/shipped/on-host.sh). It needs FUSE's setuid fusermount3 and
+      # a locale other than C, in which gettext follows LANGUAGE. The script
+      # runs only on GitHub-hosted runners.
+      - name: FUSE and a locale for the mounted run
+        run: |
+          # Mirror choice and time limits: see the script.
+          scripts/ci-packages.sh fuse3 locales
+          sudo locale-gen en_US.UTF-8
+
+      # The comparison of every job that takes the builds' files, here
+      # right before the tests: the files tested are the declared ones.
+      # FOLDERS names the folders to check, each holding one job's
+      # artifact: x86_64 and aarch64 (the builds) and sbom. The lists come
+      # from the jobs that run third-party code, so every entry
       # SHA256:NAME is checked before it is used: a lowercase hexadecimal
       # SHA-256 (sha256sum --strict takes only 64 digits, and fails on an
       # empty list), a plain name, no name twice in any folder or in two of
       # them, and the SBOM only under its own name. Each folder must then
       # hold exactly the declared names, as plain files (no link, no
       # folder), with the declared SHA-256. Nothing here runs, reads in or
-      # makes executable a downloaded file.
-      # Here, before anything runs: the files tested are the declared ones,
-      # so the files provenance attests later are the tested ones.
+      # makes executable a downloaded file. The same text runs in
+      # provenance and in the draft.
       - name: The files are the ones the builds declared
         env:
           FOLDERS: ${{ matrix.arch }}
           X86_64: ${{ needs.appimage-x86_64.outputs.files }}
           AARCH64: ${{ needs.appimage-aarch64.outputs.files }}
-        run: &compare-files |
+        run: |
           set -f
           if [ -z "$FOLDERS" ]; then
             printf 'No folder named to check; the files are refused.\n' >&2
@@ -189,41 +253,8 @@ jobs:
           done
           printf 'Every file is the one its job declared.\n'
 
-      # The artifact's zip file keeps no executable bit: every file comes back as 644.
-      - name: Make the AppImages executable again
-        run: chmod +x ${{ matrix.arch }}/*.AppImage
-
-      # The runner's kernel restricts user namespaces for ordinary users
-      # through AppArmor, which the sandboxes inside the containers need.
-      - name: Allow user namespaces on the runner
-        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-
-      # The test app is made from this source by SAM's test tools, which
-      # the shipped AppImage does not contain (scripts/test-shipped.sh).
-      # The same Rust as the build's (release-build.yml; keep both
-      # RUST_VERSION equal).
-      - name: Rust for the test app
-        env:
-          RUST_VERSION: "1.100.0"
-        run: |
-          rustup toolchain install "$RUST_VERSION" --profile minimal
-          rustup default "$RUST_VERSION"
-
-      # Before the containers, the script runs the AppImage on the runner
-      # itself, mounted through FUSE as its users run it: the containers
-      # have no FUSE and run it unpacked, so only this run shows that the
-      # mounted AppImage reads its own, read-only translations
-      # (tests/shipped/on-host.sh). It needs FUSE's setuid fusermount3 and
-      # a locale other than C, in which gettext follows LANGUAGE. The script
-      # runs only on GitHub-hosted runners.
-      - name: FUSE and a locale for the mounted run
-        run: |
-          # Mirror choice and time limits: see the script.
-          scripts/ci-packages.sh fuse3 locales
-          sudo locale-gen en_US.UTF-8
-
       - name: Test the AppImage on every system
-        run: sh scripts/test-shipped.sh ${{ matrix.arch }}/SAM-*-${{ matrix.arch }}.AppImage ${{ matrix.systems }}
+        run: sh scripts/test-shipped.sh --test-app test-app/Hello-1.0.AppImage ${{ matrix.arch }}/SAM-*-${{ matrix.arch }}.AppImage ${{ matrix.systems }}
 
   # The software bill of materials (SBOM): every component built into SAM,
   # with its version and license, in the SPDX format that tools for
@@ -311,10 +342,10 @@ jobs:
   # built by this workflow from this tag; the signing script checks every
   # file this way before the release key signs it (audit P1). Made only
   # here, in a job that runs no code of the repository and none of the
-  # builds' or the SBOM action's (no checkout; scripts/workflow-check.py,
-  # rule 17), only after the AppImages passed their tests, and only for
-  # files that are exactly the ones each job declared. The artifacts are
-  # taken by name, each into a folder of its own.
+  # builds' or the SBOM action's (no checkout), only after the AppImages
+  # passed their tests, and only for files that are exactly the ones each
+  # job declared. The artifacts are taken by name, each into a folder of its
+  # own. This job's text is pinned (scripts/workflow-check.py, rule 17).
   provenance:
     needs: [appimage-x86_64, appimage-aarch64, test-shipped, sbom]
     runs-on: ubuntu-24.04
@@ -337,14 +368,80 @@ jobs:
           name: sbom
           path: sbom
 
-      # The comparison of test-shipped (`&compare-files`), for all three.
+      # The comparison of test-shipped, the same text, for all three.
       - name: The files are the ones the builds declared
         env:
           FOLDERS: x86_64 aarch64 sbom
           X86_64: ${{ needs.appimage-x86_64.outputs.files }}
           AARCH64: ${{ needs.appimage-aarch64.outputs.files }}
           SBOM_FILES: ${{ needs.sbom.outputs.sbom-sha256 }}
-        run: *compare-files
+        run: |
+          set -f
+          if [ -z "$FOLDERS" ]; then
+            printf 'No folder named to check; the files are refused.\n' >&2
+            exit 1
+          fi
+          seen=" "
+          for dir in $FOLDERS; do
+            only=
+            case $dir in
+              x86_64) list=$X86_64 ;;
+              aarch64) list=$AARCH64 ;;
+              sbom) list=$SBOM_FILES only=$SBOM ;;
+              *)
+                printf 'No declared list for %s/; the files are refused.\n' "$dir" >&2
+                exit 1 ;;
+            esac
+            here=" "
+            printf '' > "$RUNNER_TEMP/$dir.sums"
+            printf '' > "$RUNNER_TEMP/$dir.names"
+            for entry in $list; do
+              sum=${entry%%:*}
+              name=${entry#*:}
+              case $sum in
+                *[!0-9a-f]*)
+                  printf '%s/: its job declared %s, whose SHA-256 is not lowercase hexadecimal; the files are refused.\n' "$dir" "$entry" >&2
+                  exit 1 ;;
+              esac
+              case $name in
+                [!A-Za-z0-9]* | *[!A-Za-z0-9._+-]*)
+                  printf '%s/: its job declared the name %s, which the release does not take; the files are refused.\n' "$dir" "$name" >&2
+                  exit 1 ;;
+              esac
+              case $seen in
+                *" $name "*)
+                  printf 'The name %s was declared twice; the files are refused.\n' "$name" >&2
+                  exit 1 ;;
+              esac
+              seen="$seen$name "
+              here="$here$name "
+              printf '%s  %s/%s\n' "$sum" "$dir" "$name" >> "$RUNNER_TEMP/$dir.sums"
+              printf '%s\n' "$name" >> "$RUNNER_TEMP/$dir.names"
+            done
+            if [ -n "$only" ] && [ "$here" != " $only " ]; then
+              printf '%s/: its job declared%s, not the one file %s; the files are refused.\n' "$dir" "$here" "$only" >&2
+              exit 1
+            fi
+            sort < "$RUNNER_TEMP/$dir.names" > "$RUNNER_TEMP/$dir.declared"
+            # shellcheck disable=SC2012 # a name ls shows otherwise than declared fails the comparison, the safe answer.
+            ls -A "$dir" | sort > "$RUNNER_TEMP/$dir.found"
+            if ! cmp -s "$RUNNER_TEMP/$dir.declared" "$RUNNER_TEMP/$dir.found"; then
+              printf '%s/ does not hold exactly the declared files (first column: declared only, second: found only); the files are refused.\n' "$dir" >&2
+              comm -3 "$RUNNER_TEMP/$dir.declared" "$RUNNER_TEMP/$dir.found" >&2
+              exit 1
+            fi
+            while IFS= read -r name; do
+              if [ -L "$dir/$name" ] || [ ! -f "$dir/$name" ]; then
+                printf '%s/%s is a link or a folder, not the declared file; the files are refused.\n' "$dir" "$name" >&2
+                exit 1
+              fi
+            done < "$RUNNER_TEMP/$dir.declared"
+            if ! sha256sum -c --strict --quiet "$RUNNER_TEMP/$dir.sums"; then
+              printf '%s/: the SHA-256 check failed (above: a changed file, no files declared, or a SHA-256 that is not 64 digits); the files are refused.\n' "$dir" >&2
+              exit 1
+            fi
+          done
+          printf 'Every file is the one its job declared.\n'
 
       # GitHub offers it for public repositories only, and only a tag's
       # files get it: a run started by hand on a branch checks everything
@@ -369,8 +466,10 @@ jobs:
         with:
           subject-path: sbom/*
 
-  # The only job that may write: it makes the draft release from the files
-  # the build jobs made and the provenance job attested, and the SBOM.
+  # The only job that may write release contents: it makes the draft
+  # release from the files the build jobs made and the provenance job
+  # attested, and the SBOM. This job's text is pinned
+  # (scripts/workflow-check.py, rule 17).
   draft:
     needs: [appimage-x86_64, appimage-aarch64, sbom, provenance]
     if: startsWith(github.ref, 'refs/tags/')
@@ -401,14 +500,81 @@ jobs:
 
       # Every job of the run holds the token that can replace an artifact,
       # also after provenance checked it: the draft takes exactly the files
-      # that check passed (`&compare-files` again), or none.
+      # that check passed (the comparison of test-shipped, the same text),
+      # or none.
       - name: The files are the ones the builds declared
         env:
           FOLDERS: x86_64 aarch64 sbom
           X86_64: ${{ needs.appimage-x86_64.outputs.files }}
           AARCH64: ${{ needs.appimage-aarch64.outputs.files }}
           SBOM_FILES: ${{ needs.sbom.outputs.sbom-sha256 }}
-        run: *compare-files
+        run: |
+          set -f
+          if [ -z "$FOLDERS" ]; then
+            printf 'No folder named to check; the files are refused.\n' >&2
+            exit 1
+          fi
+          seen=" "
+          for dir in $FOLDERS; do
+            only=
+            case $dir in
+              x86_64) list=$X86_64 ;;
+              aarch64) list=$AARCH64 ;;
+              sbom) list=$SBOM_FILES only=$SBOM ;;
+              *)
+                printf 'No declared list for %s/; the files are refused.\n' "$dir" >&2
+                exit 1 ;;
+            esac
+            here=" "
+            printf '' > "$RUNNER_TEMP/$dir.sums"
+            printf '' > "$RUNNER_TEMP/$dir.names"
+            for entry in $list; do
+              sum=${entry%%:*}
+              name=${entry#*:}
+              case $sum in
+                *[!0-9a-f]*)
+                  printf '%s/: its job declared %s, whose SHA-256 is not lowercase hexadecimal; the files are refused.\n' "$dir" "$entry" >&2
+                  exit 1 ;;
+              esac
+              case $name in
+                [!A-Za-z0-9]* | *[!A-Za-z0-9._+-]*)
+                  printf '%s/: its job declared the name %s, which the release does not take; the files are refused.\n' "$dir" "$name" >&2
+                  exit 1 ;;
+              esac
+              case $seen in
+                *" $name "*)
+                  printf 'The name %s was declared twice; the files are refused.\n' "$name" >&2
+                  exit 1 ;;
+              esac
+              seen="$seen$name "
+              here="$here$name "
+              printf '%s  %s/%s\n' "$sum" "$dir" "$name" >> "$RUNNER_TEMP/$dir.sums"
+              printf '%s\n' "$name" >> "$RUNNER_TEMP/$dir.names"
+            done
+            if [ -n "$only" ] && [ "$here" != " $only " ]; then
+              printf '%s/: its job declared%s, not the one file %s; the files are refused.\n' "$dir" "$here" "$only" >&2
+              exit 1
+            fi
+            sort < "$RUNNER_TEMP/$dir.names" > "$RUNNER_TEMP/$dir.declared"
+            # shellcheck disable=SC2012 # a name ls shows otherwise than declared fails the comparison, the safe answer.
+            ls -A "$dir" | sort > "$RUNNER_TEMP/$dir.found"
+            if ! cmp -s "$RUNNER_TEMP/$dir.declared" "$RUNNER_TEMP/$dir.found"; then
+              printf '%s/ does not hold exactly the declared files (first column: declared only, second: found only); the files are refused.\n' "$dir" >&2
+              comm -3 "$RUNNER_TEMP/$dir.declared" "$RUNNER_TEMP/$dir.found" >&2
+              exit 1
+            fi
+            while IFS= read -r name; do
+              if [ -L "$dir/$name" ] || [ ! -f "$dir/$name" ]; then
+                printf '%s/%s is a link or a folder, not the declared file; the files are refused.\n' "$dir" "$name" >&2
+                exit 1
+              fi
+            done < "$RUNNER_TEMP/$dir.declared"
+            if ! sha256sum -c --strict --quiet "$RUNNER_TEMP/$dir.sums"; then
+              printf '%s/: the SHA-256 check failed (above: a changed file, no files declared, or a SHA-256 that is not 64 digits); the files are refused.\n' "$dir" >&2
+              exit 1
+            fi
+          done
+          printf 'Every file is the one its job declared.\n'
 
       - name: Draft release
         env:
