@@ -1038,21 +1038,36 @@ takes only a program that can run, and never a link at that name
 the empty file counts as missing, so SAM uses the copy it would use
 without it or says that the program is missing, and the notice offers no
 button that runs nothing. Where a start does not show that folder
-writable (a system-wide install), SAM makes nothing there. Where it shows
-the folder writable but SAM cannot make a missing name there (no space
-left, no right to write the folder), SAM does not start the app and names
+writable (a system-wide install), SAM makes nothing there. Nor where it
+shows the folder writable but neither SAM nor the app can write in it: on
+a read-only filesystem, or in a folder of another user, such as
+`/usr/bin` with `/usr` granted; the app, which runs as you, cannot put a
+program there, and the start goes on as before
+(`a_name_in_a_folder_the_app_cannot_write_either_stops_nothing`,
+`a_start_goes_on_unguarded_only_where_the_app_cannot_write_either`).
+Where the app could write the folder but SAM cannot make a missing name
+there (no space left, or a folder of yours that you made read-only, which
+the app could make writable again), SAM does not start the app and names
 that place: a start never goes on with such a name unguarded
 (`missing_program_names_are_made_and_locked_where_an_app_could_plant_them`).
 SAM makes nothing where another app that is running expects the place to
 stay empty; such a place stays watched as a start place does. A link at
-one of these names, also one that leads nowhere, stops such a start too:
-SAM cannot lock a link itself, so an app that may write the folder could
-replace it with a program of its own, which SAM would then run as its
-own. SAM leaves the link as it is, names it and says what to do: remove
-the link, or take back the app's write access to that folder
+one of these names, also one that leads nowhere, stops such a start too
+where the app could write the folder: SAM cannot lock a link itself, so
+the app could replace it with a program of its own, which SAM would then
+run as its own. SAM leaves the link as it is, names it and says what to
+do: remove the link, or take back the app's write access to that folder
 (`a_link_at_a_program_name_stops_a_real_start_and_is_left_as_it_is`). In
 both cases the app's record keeps its last start, and nothing is offered
-to repair or to start anyway. Installing the real program later with
+to repair or to start anyway, also when *Check the sandbox before each
+start* runs its check first
+(`a_stop_the_check_before_each_start_meets_first_ends_the_start_as_a_stopped_try`).
+The empty files are read-only for everyone whatever your umask
+(`the_empty_files_at_missing_program_names_are_0444_whatever_the_umask`).
+Where SAM finds no launcher beside its program or on `PATH` and a link
+lies at the launcher's name there, SAM writes no menu entry that would
+run the link, and says why
+(`no_menu_entry_names_a_link_at_the_launchers_name`). Installing the real program later with
 `make install` or `install` puts it in the empty file's place (contract
 `install-replaces-the-empty-file`); `cargo install` refuses to overwrite a
 file it did not install, so it then asks for `--force`. Not covered: SAM
@@ -1831,7 +1846,8 @@ C4 are added after every grant (see *No grant undoes these protections*).
   programs missing there is made an empty file that cannot run before such
   a start, and is read-only too. So is a folder or anything else at such a
   name that is not a link. A link at such a name, or a missing name SAM
-  cannot make, stops such a start: the app does not run.
+  cannot make, stops such a start where the app could write that folder:
+  the app does not run.
 
   *Not given yet:* another copy of SAM that your menu entries run; the new
   AppImage of SAM's update of itself, until SAM has restarted; a change a

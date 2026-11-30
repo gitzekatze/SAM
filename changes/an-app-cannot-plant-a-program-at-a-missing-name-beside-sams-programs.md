@@ -21,17 +21,25 @@
   missing: a start never fails at running it, menu entries take a
   system-wide launcher instead where there is one, and the notice never
   offers a button that runs nothing. A menu entry whose launcher exists but
-  cannot run is now reported.
+  cannot run is now reported. Where SAM finds no launcher at all and a
+  link lies at the launcher's name beside its program, SAM writes no menu
+  entry that would run the link, and says why.
 - SAM makes nothing where a start does not show that folder writable (a
-  system-wide install), and nothing through a link. Where a start shows the
-  folder writable and a link lies at one of these names, SAM does not
-  start the app: it cannot lock a link, so the app could replace it with a
-  program of its own. SAM leaves the link as it is and says which link it
-  is and what to do: remove it, or take back the app's write access to
-  that folder. A missing name SAM cannot make there (no space left, no
-  right to write the folder) stops the start the same way, naming the
-  place. The app keeps the record of its last start, and nothing is
-  offered to repair.
+  system-wide install), and nothing through a link. Nor where neither SAM
+  nor the app can write the folder (a read-only filesystem, or a folder of
+  another user, such as `/usr/bin` with `/usr` granted): the app cannot
+  put a program there, and the start goes on as before. Where the app
+  could write the folder and a link lies at one of these names, SAM does
+  not start the app: it cannot lock a link, so the app could replace it
+  with a program of its own. SAM leaves the link as it is and says which
+  link it is and what to do: remove it, or take back the app's write
+  access to that folder. A missing name SAM cannot make there (no space
+  left, or a folder of yours that you made read-only, which the app could
+  make writable again) stops the start the same way, naming the place. The
+  app keeps the record of its last start, and nothing is offered to
+  repair, also when *Check the sandbox before each start* runs its check
+  first.
+- The empty files are read-only for everyone, whatever your umask.
 - SAM cannot tell a program an app put at one of these names before this
   version from its own. If you keep SAM's programs in a folder an app could
   write, delete each of these names there that you did not install, and
