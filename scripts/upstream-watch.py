@@ -14,8 +14,8 @@ The programs SAM ships (SHIPPED, today xdg-dbus-proxy), every day:
     contain SECURITY_RULE (below). An issue that is open already gains the
     label when the notes match later; an issue closed while the pin is
     still older is reopened. An old AppImage keeps its old copy, so a fix
-    upstream reaches people only through a SAM update (spec decision 8.2
-    of 2026-11-29: the release watch runs daily).
+    upstream reaches people only through a SAM update; checking daily lets
+    a security fix wait at most a day before an issue asks for it.
 
 The contracts, every week (Mondays):
   - asks Repology (a public database of package versions across
@@ -333,7 +333,7 @@ def check_shipped(issues, dry):
             print(f"  issue #{number} was closed, but SAM still pins {pin}: the watch reopens it")
             gh("issue", "reopen", number, "--comment", reopen_comment(prog, pin, tag), dry=dry)
         # GitHub's label names ignore case, so a label "Security" counts too.
-        if security and SECURITY_LABEL not in {name.lower() for name in existing["labels"]}:
+        if security and SECURITY_LABEL not in {label.lower() for label in existing["labels"]}:
             print(f"  issue #{number} gains the label {SECURITY_LABEL}")
             ensure_security_label(dry)
             gh("issue", "edit", number, "--add-label", SECURITY_LABEL, dry=dry)
@@ -557,8 +557,14 @@ def self_test():
         ("security: an open issue gains the label",
          (did(now_security, "issue", "edit"), did(now_security, "issue", "create")),
          ([("issue", "edit", "7", "--add-label", SECURITY_LABEL)], [])),
-        ("security: a labelled issue is left alone", did(still_security, "issue", "edit"), []),
-        ("security: a label in another case counts", did(other_case, "issue", "edit"), []),
+        # Each checks the whole run, not only that nothing was edited: a run
+        # that stopped early would edit nothing too.
+        ("security: a labelled issue is left alone",
+         (still_security["code"], did(still_security, "issue", "create"), did(still_security, "issue", "reopen"),
+          did(still_security, "issue", "edit"), shipped_reads(still_security)), (0, [], [], [], 1)),
+        ("security: a label in another case counts",
+         (other_case["code"], did(other_case, "issue", "create"), did(other_case, "issue", "reopen"),
+          did(other_case, "issue", "edit"), shipped_reads(other_case)), (0, [], [], [], 1)),
         ("security: a reopened issue gains the label",
          (len(did(closed_security, "issue", "reopen")), did(closed_security, "issue", "edit")),
          (1, [("issue", "edit", "7", "--add-label", SECURITY_LABEL)])),
