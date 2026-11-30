@@ -16,9 +16,14 @@ The short version is the weekly routine in
 - **Issues labelled `early-warning` or `upstream-change`:** a contract broke
   on an upcoming distribution, or release notes mention something SAM relies
   on. Not urgent, but early: follow the playbook in
-  [When something outside SAM changes](outside.md). An `upstream-change`
-  issue "Shipped program: …" labelled `security` is urgent: a program SAM
-  ships has a security fix that reaches people only through a SAM update.
+  [When something outside SAM changes](outside.md). Every `upstream-change`
+  issue "Shipped program: …" is urgent, with or without the label
+  `security`: SAM ships that program to filter what apps can reach, and a
+  fix in it reaches people only through a SAM update. The label `security`
+  only says that the release's title or notes contain a CVE number, a GHSA
+  advisory number, the word "security" or a word that starts with
+  "vulnerab", "exploit" or "bypass"; a fix without those words is a fix
+  all the same.
 - **Actions → the newest run on `main`:** green means all is well. Red on
   `main` means something outside SAM changed (a dependency, a distribution);
   look at it soon.
