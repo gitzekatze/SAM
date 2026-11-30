@@ -58,8 +58,10 @@ Workflow safety:
    PINNED_WORKFLOWS; `--pins` prints the values as git stores the files.
    The other rules read workflows line by line, not as YAML: in a
    read-only workflow they catch the forms they know (a permission rule 4
-   cannot read counts as a write, and a job name that is not a plain word
-   is refused), and a form they miss is left to the review of that file.
+   cannot read counts as a write; a `jobs:` key not written plainly and
+   once, jobs not at an indent of two and a job name that is not a plain
+   word are refused), and a form they miss is left to the review of that
+   file.
    Not pinned: the scripts the pinned workflows run from the checkout.
 
 What the documents say about CI (checked here, because this runs for
@@ -178,12 +180,26 @@ def jobs(lines):
 
 
 def job_name_problems(name, lines):
-    """Rule 4 reads a job only under a plain name: a line at the indent of
-    the job names that is anything else (a quoted name, a job on one line)
-    could hide a job's rights from it."""
+    """Rule 4 reads jobs only under one plain top-level `jobs:` (nothing
+    after the colon), at an indent of two, each under a plain name: any
+    other spelling of the key (a comment after it, quoted, a flow mapping,
+    a space before the colon, written twice), jobs at another indent, or a
+    job name that is not a plain word (quoted, a job on one line) could
+    hide a job's rights from it."""
     errs = []
+    keys = [n for n, line in enumerate(lines) if re.match(r"""["']?jobs["']?\s*:""", line)]
+    for n in keys:
+        if lines[n].rstrip() != "jobs:":
+            errs.append(f"{name}:{n + 1}: the jobs: key written otherwise than plainly: {lines[n].strip()}")
+    if len(keys) > 1:
+        errs.append(f"{name}: the jobs: key is written {len(keys)} times")
+    if not keys:
+        errs.append(f"{name}: no jobs: key at the top level (a workflow written as one flow mapping, as JSON?)")
     for n, line in enumerate(lines):
         if line.rstrip() == "jobs:":
+            first = next((l for _, l in block(lines, n) if l.strip() and not l.lstrip().startswith("#")), None)
+            if first is not None and indent(first) != 2:
+                errs.append(f"{name}:{n + 2}: the jobs are not at an indent of two: {first.strip()}")
             for m, l in block(lines, n):
                 if (l.strip() and not l.lstrip().startswith("#") and indent(l) == 2
                         and not re.match(r"\s*[\w-]+:\s*(#.*)?$", l)):
@@ -793,6 +809,18 @@ def self_test():
         ("a writing job whose name carries a comment",
          wf + "  evil: # x\n    runs-on: u\n    permissions:\n      id-token: write\n", 1),
         ("a quoted job name", wf + "  \"evil\":\n    runs-on: u\n", 1),
+        # The jobs: key only plainly, once, with the jobs at an indent of
+        # two: otherwise rule 4 would see no job at all.
+        ("jobs: with a comment after it", wf.replace("jobs:\n", "jobs: # x\n"), 1),
+        ("a quoted jobs: key", wf.replace("jobs:\n", "\"jobs\":\n"), 1),
+        ("jobs: with a space before the colon", wf.replace("jobs:\n", "jobs :\n"), 1),
+        ("jobs as a flow mapping", wf.split("jobs:\n")[0] + "jobs: {x: {runs-on: u, permissions: write-all}}\n", 1),
+        ("jobs: twice", wf + "jobs:\n  y:\n    runs-on: u\n", 1),
+        ("jobs at an indent of four",
+         wf.replace("  x:\n    runs-on: u\n    steps:\n", "    x:\n      runs-on: u\n      steps:\n"), 1),
+        # No top-level permissions, no defaults, and no jobs: key.
+        ("a workflow written as one flow mapping",
+         '{"on": "push", "permissions": {"contents": "read"}, "jobs": {"x": {"permissions": "write-all"}}}\n', 3),
         ("a top-level write-all on the next line", wf.replace("permissions:\n  contents: read\n",
                                                               "permissions:\n  write-all\n"), 1),
         ("a permission with an empty level", wf.replace("    runs-on: u\n", "    runs-on: u\n    permissions:\n"
