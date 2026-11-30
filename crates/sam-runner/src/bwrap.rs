@@ -63,9 +63,11 @@ mod tests {
     /// When the system forbids user namespaces, the message explains that and
     /// never claims Bubblewrap is missing: the user already has it, and an
     /// "install bubblewrap" hint would send them the wrong way. It never
-    /// advises switching user namespaces on for every program (that would make
-    /// the computer less safe than without SAM), but a setuid Bubblewrap,
-    /// which gives the right to Bubblewrap only.
+    /// advises switching user namespaces on for every program, nor installing
+    /// a setuid Bubblewrap, which every program can run as root: either would
+    /// make the computer less safe than without SAM (owner decision "SAM
+    /// stops advising setuid Bubblewrap" of 2026-11-30). It says SAM cannot
+    /// build a sandbox there.
     #[test]
     fn disabled_user_namespaces_are_explained_not_called_missing() {
         let mut host = sample_context().host;
@@ -82,17 +84,23 @@ mod tests {
             "never: switch user namespaces on for every program: {msg}"
         );
         assert!(
-            msg.contains("bubblewrap-suid") && msg.contains("only Bubblewrap"),
-            "the narrower way, for Bubblewrap only: {msg}"
+            !msg.contains("bubblewrap-suid") && !msg.contains("4755"),
+            "never: install Bubblewrap setuid: {msg}"
         );
+        assert!(msg.contains("SAM cannot build a sandbox here"), "{msg}");
         host.userns.unprivileged_clone = None;
         host.userns.max_user_namespaces = Some(0);
         let msg = check(&host).unwrap_err().to_string();
-        assert!(msg.contains("bubblewrap-suid"), "{msg}");
+        assert!(
+            !msg.contains("bubblewrap-suid") && !msg.contains("4755"),
+            "never: install Bubblewrap setuid: {msg}"
+        );
+        assert!(msg.contains("SAM cannot build a sandbox here"), "{msg}");
     }
 
-    /// A setuid Bubblewrap works without unprivileged user namespaces, so
-    /// SAM does not refuse it.
+    /// A setuid Bubblewrap someone installed is still used without
+    /// unprivileged user namespaces, so SAM does not refuse it: refusing it
+    /// would not take away its risk, which doctor names instead.
     #[test]
     fn setuid_bubblewrap_works_without_user_namespaces() {
         let mut host = sample_context().host;
