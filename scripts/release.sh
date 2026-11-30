@@ -15,9 +15,11 @@
 #    AppImage, unsigned; puts the checksums into the PKGBUILD and .SRCINFO
 #    and commits.
 # 6. Checks that the two commits hold only the release's own changes
-#    (release_changes_check in scripts/release-guard.sh), then tags the
-#    release commit vX.Y.Z (annotated, with the notes), only after
-#    everything was built: a failed build leaves no tag behind (audit P14).
+#    (release_changes_check in scripts/release-guard.sh) and the contents
+#    it wrote before any build code ran, then tags exactly the approved
+#    release commit vX.Y.Z (annotated, with the notes), only when that is
+#    the commit it made and only after everything was built: a failed build
+#    leaves no tag behind (audit P14).
 #
 # The release key stays locked while anything is built or tested (owner
 # decision R129 of 2026-11-30): the script makes GnuPG forget its
@@ -118,6 +120,15 @@ sed -i "s|<releases>|<releases>\n    <release version=\"$new\" date=\"$date\"/>|
 sed -i -e "s/^Version: .*/Version:        $new/" -e "s/^Release: .*/Release:        1%{?dist}/" \
     -e "s/^%changelog$/%changelog\n* $rpmdate $who - $new-1\n- SAM $new, see CHANGELOG.md.\n/" packaging/fedora/sam-jail.spec
 sed -i -e "s/^pkgver=.*/pkgver=$new/" -e "s/^pkgrel=.*/pkgrel=1/" packaging/arch/PKGBUILD
+# Every file the release edits, except the man pages the built sam-jail
+# writes, is final here, before the first build code runs. The release
+# commit must hold exactly these contents, so build code cannot change one
+# of them unnoticed (the notes in CHANGELOG.md included).
+pinned=
+for f in Cargo.toml Cargo.lock CHANGELOG.md data/io.github.gitzekatze.SAM.metainfo.xml \
+    packaging/fedora/sam-jail.spec packaging/arch/PKGBUILD; do
+    pinned="$pinned $f=$(git hash-object --no-filters -- "$f")"
+done
 cargo build --release --locked -p sam-jail-cli >/dev/null
 sh scripts/check-release-build.sh target/release/sam-jail >/dev/null
 SAM_MAN_DATE=$date target/release/sam-jail man data/man >/dev/null
@@ -166,9 +177,22 @@ git commit -q -m "PKGBUILD: checksums for the $new release files"
 
 # 6. The change check, then the tag on the release commit. The tag vouches
 # for the release commit, and build code ran in this checkout since the
-# start: only the release's own changes may be in the commits.
-release_changes_check "$base" "$(git rev-parse HEAD)" \
+# start: only the release's own changes may be in the commits. The branch
+# is read once; the tag goes on exactly the release commit the check
+# approved, and only when that is the commit this script made, with the
+# contents it wrote before any build code ran. Nothing build code can
+# write (a script make runs, the working tree) chooses the signed commit.
+tip=$(git rev-parse --verify HEAD)
+release_changes_check "$base" "$tip" \
     || die "the release commits hold more than the release's own changes (see the line above): something changed the checkout while the release was built and tested, so nothing is tagged"
+approved=$(git rev-parse --verify "$tip^1")
+[ "$approved" = "$release_commit" ] \
+    || die "the change check approved the release commit $approved, but this script made $release_commit: something rewrote the branch while the release was built, so nothing is tagged"
+for pin in $pinned; do
+    f=${pin%%=*}
+    [ "$(rc_git rev-parse --verify "$approved:$f")" = "${pin#*=}" ] \
+        || die "$f in the release commit differs from what this script wrote before any build code ran: something changed it while the release was built and tested, so nothing is tagged"
+done
 if [ -n "${SIGN_KEY:-}" ]; then
     # The only moment this script unlocks the release key: GnuPG asks for
     # the passphrase for this one signature and forgets it right after,
@@ -177,14 +201,16 @@ if [ -n "${SIGN_KEY:-}" ]; then
     key_prompt_terminal
     echo "GnuPG now asks for the release key's passphrase to sign the tag v$new; it forgets it right after."
     signed=0
-    git tag -s -u "$SIGN_KEY" "v$new" -m "SAM $new" -m "$notes" "$release_commit" || signed=$?
+    git tag -s -u "$SIGN_KEY" "v$new" -m "SAM $new" -m "$notes" "$approved" || signed=$?
     [ "$signed" != 0 ] || tagged=1
     key_forget "$SIGN_KEY" || die "GnuPG still holds the release key's passphrase after the tag's signature (see the line above); end its agent with: gpgconf --kill gpg-agent"
     [ "$signed" = 0 ] || die "the tag v$new was not signed (a wrong passphrase or a cancelled prompt), and nothing was pushed. Start again: git switch main, git branch -D $(git branch --show-current), then scripts/new-version.sh $new (by hand: git reset --hard $base)"
 else
-    git tag -a "v$new" -m "SAM $new" -m "$notes" "$release_commit"
+    git tag -a "v$new" -m "SAM $new" -m "$notes" "$approved"
     tagged=1
 fi
+[ "$(git rev-parse --verify "v$new^{commit}")" = "$approved" ] \
+    || die "the tag v$new does not point to the checked release commit $approved; do not push it"
 
 echo
 echo "SAM $new is ready (not pushed). Next:"

@@ -21,7 +21,10 @@
 #     its own name: a file from an older release's build, from a build of
 #     another commit under the same tag name, or vouched for under another
 #     file's name, is refused too);
-#   - the source tarballs must match the checksums in the PKGBUILD (P13);
+#   - the source tarballs must match the checksums in the PKGBUILD (P13), as
+#     the commit right after the tag's commit holds them (the PKGBUILD
+#     commit scripts/release.sh makes), never the working tree's copy,
+#     which build code may have changed;
 #   - SHA256SUMS and each AppImage's .zsync and .sha256 are written again
 #     here from the checked files, never taken from the draft.
 # A file that passes none of these stops the script before anything is
@@ -36,13 +39,22 @@
 # the first signature, asks for it once for all the signatures, and
 # forgets it right after the last one, before anything is uploaded, and
 # whenever this script stops.
+#
+# scripts/new-version.sh runs this script as the checked commit holds it,
+# from a folder of its own, and names the checkout (SAM_RELEASE_REPO), the
+# checked PKGBUILD commit (SAM_RELEASE_HEAD) and the checked release commit
+# (SAM_RELEASE_COMMIT, which the tag must point to). By hand, the checkout
+# is the one this script lies in, and the PKGBUILD commit is the commit in
+# its history whose only parent is the tag's commit.
 set -eu
 die() { echo "sign-release: $*" >&2; exit 1; }
 tag=${1:-}
 echo "$tag" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$' || die "usage: SIGN_KEY=<fingerprint> scripts/sign-release.sh vX.Y.Z"
 : "${SIGN_KEY:?set SIGN_KEY to the fingerprint of the release key}"
-root=$(cd "$(dirname "$0")/.." && pwd)
-. "$root/scripts/release-guard.sh"
+# This script's own folder (its helpers lie there), and the checkout.
+own=$(cd "$(dirname "$0")/.." && pwd)
+root=$(cd "${SAM_RELEASE_REPO:-$own}" && pwd)
+. "$own/scripts/release-guard.sh"
 key_check_tools "$SIGN_KEY" || die "the release key cannot be kept locked here (see the line above); nothing signed"
 key_traps "$SIGN_KEY"
 key_forget "$SIGN_KEY" || die "GnuPG still holds the release key's passphrase (see the line above); nothing signed"
@@ -54,7 +66,7 @@ sam="$root/target/sign-tools/release/sam-jail"
 # Cargo settings from outside the repository can still turn the developer
 # variables on in a release build: the tool must show that it ignores them
 # before the release key is used.
-sh "$root/scripts/check-release-build.sh" "$sam" \
+sh "$own/scripts/check-release-build.sh" "$sam" \
     || die "the signing tool follows SAM's developer variables; build it again with the command in docs/releasing.md, without changed Cargo settings; nothing signed"
 gpg --batch --list-secret-keys "$SIGN_KEY" >/dev/null 2>&1 || die "no secret GPG key '$SIGN_KEY'"
 # The tag: signed with the release key, and the same commit on GitHub. A
@@ -74,6 +86,16 @@ version=$(git -C "$root" show "$commit:Cargo.toml" | sed -n 's/^version = "\(.*\
 remote=$(git -C "$root" ls-remote --tags origin | awk -v r="refs/tags/$tag^{}" '$2 == r { print $1 }')
 [ "$remote" = "$commit" ] \
     || die "the tag $tag points to ${remote:-nothing} on GitHub but to $commit here; nothing signed"
+# The release commit new-version.sh checked, when it names one.
+[ -z "${SAM_RELEASE_COMMIT:-}" ] || [ "$commit" = "$SAM_RELEASE_COMMIT" ] \
+    || die "the tag $tag points to $commit, not to the checked release commit $SAM_RELEASE_COMMIT; nothing signed"
+# The package recipe's checksums come from the PKGBUILD commit, the one
+# commit whose only parent is the tag's commit, never from the working tree.
+pkg_commit=${SAM_RELEASE_HEAD:-$(git -C "$root" rev-list --parents HEAD | awk -v c="$commit" 'NF == 2 && $2 == c { print $1 }')}
+[ -n "$pkg_commit" ] && [ "$(git -C "$root" rev-parse --verify "$pkg_commit^1" 2>/dev/null)" = "$commit" ] \
+    || die "found no commit right after the tag's commit $commit that holds the package recipe's checksums (run this on the release branch, or set SAM_RELEASE_HEAD to that commit); nothing signed"
+pkgbuild=$(git -C "$root" cat-file blob "$pkg_commit:packaging/arch/PKGBUILD") \
+    || die "the commit $pkg_commit holds no packaging/arch/PKGBUILD; nothing signed"
 [ "$(gh release view "$tag" --json isDraft --jq .isDraft)" = true ] || die "$tag is not a draft release"
 
 dir="$root/dist/signed-$tag"
@@ -120,8 +142,8 @@ for f in ./*; do
         # local build (scripts/release.sh); the draft's must be the same files.
         ./sam-*-vendor.tar.xz | ./sam-*.tar.gz)
             sum=$(sha256sum "$f" | cut -d' ' -f1)
-            grep -q "$sum" "$root/packaging/arch/PKGBUILD" \
-                || die "$(basename "$f") differs from the local build (PKGBUILD checksum); compare dist/SHA256SUMS" ;;
+            printf '%s\n' "$pkgbuild" | grep -q "$sum" \
+                || die "$(basename "$f") differs from the local build (the PKGBUILD checksum in $pkg_commit); compare dist/SHA256SUMS" ;;
         *)
             made_by_release "$f" \
                 || die "$(basename "$f") is not a file the release build of $tag made; nothing signed" ;;

@@ -103,8 +103,14 @@ key_forget_quiet() {
 }
 
 # Whether the release key KEY can be guarded on this computer: the agent's
-# tools are installed and GnuPG names the key's keygrips. For the checks a
-# script runs before anything else, so the dry run reports what is missing.
+# tools are installed, GnuPG names the key's keygrips, and the agent lets no
+# passphrase prompt keep the passphrase in a password manager. A copy kept
+# there ("Save in password manager") answers the agent without asking, and
+# the agent's KEYINFO answer cannot see it, so "forgotten" would mean
+# nothing; `no-allow-external-cache` in gpg-agent.conf takes the box away.
+# Reading the setting (gpgconf --list-options) starts no agent and changes
+# nothing. For the checks a script runs before anything else, so the dry
+# run reports what is missing.
 key_check_tools() {
     for kt in gpg-connect-agent gpgconf; do
         command -v "$kt" >/dev/null 2>&1 || {
@@ -116,20 +122,26 @@ key_check_tools() {
         echo "GnuPG names no keygrip of the key $1 in the form SAM checks (gpg --with-keygrip --list-secret-keys), so its agent cannot be told to forget the key" >&2
         return 1
     }
+    kt_cache=$(gpgconf --list-options gpg-agent 2>/dev/null | awk -F: '$1 == "no-allow-external-cache" { print $10 }')
+    [ "$kt_cache" = 1 ] || {
+        echo "GnuPG's passphrase prompt may keep the passphrase in a password manager (\"Save in password manager\"), where the release scripts can neither see nor forget it: add the line no-allow-external-cache to ~/.gnupg/gpg-agent.conf, then run gpgconf --reload gpg-agent (docs/handbook/care.md)" >&2
+        return 1
+    }
 }
 
 # key_traps KEY [AT_EXIT]: the agent forgets KEY whenever the calling
-# script ends, and a closed terminal (HUP), Ctrl-C (INT) or TERM ends it
-# with 129, 130 or 143 after forgetting, so it never goes on after them.
-# AT_EXIT names a function of the caller to run at the end as well. dash,
-# the sh of Debian and Ubuntu, runs no EXIT trap when an untrapped signal
-# ends it, hence the three signal traps.
+# script ends, and a closed terminal (HUP), Ctrl-C (INT), Ctrl-\ (QUIT) or
+# TERM ends it with 129, 130, 131 or 143 after forgetting, so it never goes
+# on after them. AT_EXIT names a function of the caller to run at the end
+# as well. dash, the sh of Debian and Ubuntu, runs no EXIT trap when an
+# untrapped signal ends it, hence the signal traps.
 key_traps() {
     key_trap_key=$1
     key_trap_then=${2:-:}
     trap 'key_forget_quiet "$key_trap_key"; $key_trap_then' EXIT
     trap 'key_forget_quiet "$key_trap_key"; exit 129' HUP
     trap 'key_forget_quiet "$key_trap_key"; exit 130' INT
+    trap 'key_forget_quiet "$key_trap_key"; exit 131' QUIT
     trap 'key_forget_quiet "$key_trap_key"; exit 143' TERM
 }
 
@@ -253,7 +265,7 @@ rc_lines() {
             } else if (rule == "sums") {
                 if (nr != na || nr == 0) why = "lines were added or removed"
                 for (i = 1; i <= nr; i++) {
-                    if (r[i] !~ /^sha256sums=\(\047[^\047]*\047$/ && r[i] !~ /^ +\047[^\047]*\047\)?$/) why = "a line other than a checksum was removed: " r[i]
+                    if (r[i] !~ /^sha256sums=\(\047[0123456789abcdef]*\047$/ && r[i] !~ /^ +\047[0123456789abcdef]*\047\)?$/) why = "a line other than a checksum was removed: " r[i]
                     s = a[i]; sub(/^(sha256sums=\(| +)\047/, "", s); sub(/\047\)?$/, "", s)
                     if (!hex64(s) || (a[i] !~ /^sha256sums=\(\047/ && a[i] !~ /^ +\047/)) why = "a line other than a checksum was added: " a[i]
                 }

@@ -30,8 +30,9 @@
 #    jobs done meanwhile. Every wait has a deadline
 #    (scripts/release-wait.sh, 120 minutes): then the script stops with
 #    the run's or the pull request's address.
-# 5. scripts/sign-release.sh: seals the draft's AppImages with the key
-#    (the terminal bell says that GnuPG asks now).
+# 5. scripts/sign-release.sh, as the checked commit holds it (never the
+#    working tree's copy): seals the draft's AppImages with the key (the
+#    terminal bell says that GnuPG asks now).
 # 6. Waits for the pull request's checks and merges it with a merge commit,
 #    so the tagged commit is part of main's history (a squash merge would
 #    leave the tag outside main, and the next release's upgrade test could
@@ -99,19 +100,24 @@ gh auth status >/dev/null 2>&1 || die "gh is not signed in: run 'gh auth login'"
 git fetch -q origin main
 git ls-remote --exit-code --heads origin "$branch" >/dev/null 2>&1 && die "the branch $branch exists on GitHub already; delete it there if it is left over from a failed try"
 [ "$(git rev-parse HEAD)" = "$(git rev-parse origin/main)" ] || die "main differs from GitHub: push or pull first"
-ci=$(gh run list --workflow ci.yml --branch main --event push --commit "$(git rev-parse HEAD)" --json conclusion --jq '.[0].conclusion' 2>/dev/null || true)
+# The commit the release starts from, fixed right here, where it matches
+# GitHub, before any build code runs (the upgrade program below already
+# runs SAM's build code): the release commits must sit right on it.
+base=$(git rev-parse --verify HEAD)
+ci=$(gh run list --workflow ci.yml --branch main --event push --commit "$base" --json conclusion --jq '.[0].conclusion' 2>/dev/null || true)
 [ "$ci" = success ] || die "the CI run for the current commit has not passed (status: ${ci:-none yet}); wait for it or fix it first"
 gpg --batch --list-secret-keys "$key" >/dev/null 2>&1 || die "the release key $key is not on this computer (import it from your backup: gpg --import; see docs/handbook/care.md)"
 key_check_tools "$key" || die "the release key cannot be kept locked here (see the line above): the release makes GnuPG forget its passphrase after each signature"
 python3 scripts/changes.py has-notes || die "nothing to release: no notes in changes/ and none under '## Unreleased' in CHANGELOG.md"
-if [ "$dry" != --dry-run ]; then
-    # From here on the release key stays locked until the tag: the upgrade
-    # program below already runs SAM's build code. The traps make GnuPG
-    # forget the passphrase whenever this script ends, and end it on a
-    # closed terminal, Ctrl-C or TERM (owner decision R129 of 2026-11-30).
-    key_traps "$key"
-    key_forget "$key" || die "GnuPG still holds the release key's passphrase (see the line above); nothing was changed"
-fi
+# From here on the release key stays locked until the tag, in a dry run
+# too: the upgrade program below already runs SAM's build code. The traps
+# make GnuPG forget the passphrase whenever this script ends, and end it on
+# a closed terminal, Ctrl-C, Ctrl-\ or TERM (owner decision R129 of
+# 2026-11-30); the folder the sealing runs from goes too.
+seal=
+new_version_cleanup() { [ -z "$seal" ] || rm -rf "$seal"; }
+key_traps "$key" new_version_cleanup
+key_forget "$key" || die "GnuPG still holds the release key's passphrase (see the line above); nothing was changed"
 # The upgrade test, handed to the program SAM_RELEASE_UPGRADE_COMMAND names
 # (see above). The program gets this checkout's path and the last release's
 # tag, and should run `tests/upgrade/run.sh TAG WORKDIR` in that checkout,
@@ -136,15 +142,15 @@ elif [ -n "$last" ]; then
     [ -z "$(git status --porcelain)" ] || die "the upgrade program SAM_RELEASE_UPGRADE_COMMAND=$upgrade_command changed the checkout (see git status); the release starts only from a clean checkout: undo the changes, and keep the program's files outside the checkout or in target/"
     grep -c '^ok' "$log" | sed 's/^/upgrade checks passed: /'
 fi
+# A commit made meanwhile (by the upgrade program, say) leaves the
+# checkout clean, but it is not the commit matched with GitHub.
+[ "$(git rev-parse HEAD)" = "$base" ] || die "the checkout moved from $base, the commit matched with GitHub, to $(git rev-parse HEAD) while the checks ran (the upgrade program SAM_RELEASE_UPGRADE_COMMAND, say); the release starts only from the matched commit: undo the commit, and keep the program's files outside the checkout or in target/"
 echo "Version $old -> $new, release key $key: ready."
 if [ "$dry" = --dry-run ]; then
     echo "Dry run: nothing was changed."
     exit 0
 fi
 
-# The commit the release starts from: the one just matched with GitHub and
-# its passed CI run. The release commits must sit right on it.
-base=$(git rev-parse HEAD)
 # The upgrade program ran build code since the last forget.
 key_forget "$key" || die "GnuPG still holds the release key's passphrase (see the line above); nothing was changed"
 echo "The release key stays locked while SAM is built and tested. GnuPG asks for its passphrase twice: to sign the tag after the tests, and to seal the AppImages about 45 minutes later. A passphrase prompt at any other moment does not come from this release: cancel it."
@@ -158,13 +164,15 @@ step "Checking the release commits, pushing them to GitHub and opening the pull 
 # (a program its build code left running, say) is not pushed. Exactly the
 # checked commits and the tag object go to GitHub, by their names, never
 # whatever the branch or the tag points to later.
-head=$(git rev-parse HEAD)
+head=$(git rev-parse --verify HEAD)
 release_changes_check "$base" "$head" || die "the branch $branch holds more than the release's own changes since $base (see the line above); nothing was pushed"
+release_commit=$(git rev-parse --verify "$head^1")
 tag_object=$(git rev-parse -q --verify "refs/tags/$tag") || die "there is no tag $tag; nothing was pushed"
-[ "$(git rev-parse "$tag_object^{commit}")" = "$(git rev-parse "$head^1")" ] || die "the tag $tag does not point to the release commit $(git rev-parse "$head^1"); nothing was pushed"
+[ "$(git rev-parse "$tag_object^{commit}")" = "$release_commit" ] || die "the tag $tag does not point to the release commit $release_commit; nothing was pushed"
 git push -q origin "$head:refs/heads/$branch"
 git push -q origin "$tag_object:refs/tags/$tag"
-notes=$(awk '/^## \[?'"$new"'/{f=1; next} /^## /{f=0} f' CHANGELOG.md | sed -e '/./,$!d')
+# The notes from the checked commit, not from the working tree.
+notes=$(rc_git cat-file blob "$head:CHANGELOG.md" | awk '/^## \[?'"$new"'/{f=1; next} /^## /{f=0} f' | sed -e '/./,$!d')
 gh pr create --base main --head "$branch" --title "Release $new" \
     --body "$(printf 'SAM %s. Made by scripts/new-version.sh; merge it with a merge commit (the script does).\n\n%s' "$new" "$notes")" >/dev/null \
     || die "the pull request could not be opened; open it for the branch $branch on GitHub and tell Claude"
@@ -181,11 +189,22 @@ wait_for_release_build "$run"
 [ "$(gh release view "$tag" --json isDraft --jq .isDraft 2>/dev/null)" = true ] || die "the build passed but no draft release $tag exists; tell Claude"
 
 step "Sealing the AppImages with the release key"
+# The signing script of the checked commit, extracted into a fresh folder,
+# never the working tree's: build code ran in the checkout after the
+# release commit, and a changed script would ask for the passphrase at the
+# very moment GnuPG is expected to. It reads the package recipe from the
+# checked commit too, and seals only the tag on the checked release commit.
+seal=$(mktemp -d "${TMPDIR:-/tmp}/sam-seal.XXXXXX")
+mkdir "$seal/scripts"
+for s in $(rc_git ls-tree "$head" scripts/ | awk '$2 == "blob" { print $4 }'); do
+    rc_git cat-file blob "$head:$s" > "$seal/$s" || die "$s could not be read from the checked commit $head"
+done
 # The terminal bell: GnuPG's prompt for the passphrase comes now.
 printf '\a'
 echo "GnuPG asks for the release key's passphrase now, to seal the AppImages; it forgets it right after the last signature."
-SIGN_KEY="$key" scripts/sign-release.sh "$tag" \
-    || die "the AppImages were not sealed (a wrong passphrase, a cancelled prompt or a failed check; see above), and nothing was uploaded. Finish by hand: SIGN_KEY=$key scripts/sign-release.sh $tag, then merge the pull request 'Release $new' with a merge commit"
+SIGN_KEY="$key" SAM_RELEASE_REPO="$root" SAM_RELEASE_HEAD="$head" SAM_RELEASE_COMMIT="$release_commit" \
+    sh "$seal/scripts/sign-release.sh" "$tag" \
+    || die "the sealing stopped (a wrong passphrase, a cancelled prompt or a failed check; see above). The script uploads only after the last signature: if the draft on GitHub shows no new files, finish by hand: SIGN_KEY=$key scripts/sign-release.sh $tag on the branch $branch, then merge the pull request 'Release $new' with a merge commit"
 
 step "Waiting for the pull request's checks, then merging it into main"
 sleep 20

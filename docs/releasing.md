@@ -123,22 +123,29 @@ after the tests and to seal the AppImages about 45 minutes later (the
 terminal bell rings first), and forgets it right after each signature. The
 scripts make GnuPG's agent forget the passphrase before any build code runs,
 right before and right after each signature, and whenever they stop (a
-closed terminal, Ctrl-C or TERM included), and they count it as forgotten
-only when the agent says so for each part of the key
-(`scripts/release-guard.sh`); otherwise they stop. A passphrase prompt at
-any other moment does not come from the release: cancel it. The scripts
-never read or pass the passphrase; GnuPG's own prompt asks for it.
+closed terminal, Ctrl-C, Ctrl-\ or TERM included; the dry run too), and
+they count it as forgotten only when the agent says so for each part of the
+key (`scripts/release-guard.sh`); otherwise they stop. They also stop until
+GnuPG's prompt can no longer keep the passphrase in a password manager
+(`no-allow-external-cache`, see [care](handbook/care.md#the-release-key)).
+A passphrase prompt at any other moment does not come from the release:
+cancel it. The scripts never read or pass the passphrase; GnuPG's own
+prompt asks for it.
 
-Then it makes a branch `release-X.Y.Z` (`main` is protected and takes
-changes only through pull requests), runs `scripts/release.sh` there (set
-`SAM_RELEASE_TEST_COMMAND` first, see below: that script runs no tests
-itself), checks again that the branch holds only the release's own changes
-(see below), pushes exactly those commits and the tag, and opens the pull
-request *Release X.Y.Z*. It waits
-for the *Release* workflow, seals the AppImages with
-`scripts/sign-release.sh`, waits for the pull request's checks and merges it
-with a merge commit, only while the pull request still ends at the commit
-it pushed. Each wait for GitHub ends after at most two hours
+The commit the release starts from is fixed right where the script matched
+it with GitHub, before any build code runs; a commit made meanwhile (by the
+upgrade program, say) stops the release. Then it makes a branch
+`release-X.Y.Z` (`main` is protected and takes changes only through pull
+requests), runs `scripts/release.sh` there (set `SAM_RELEASE_TEST_COMMAND`
+first, see below: that script runs no tests itself), checks again that the
+branch holds only the release's own changes (see below), pushes exactly
+those commits and the tag, and opens the pull request *Release X.Y.Z* with
+the notes of the checked commit. It waits for the *Release* workflow, seals
+the AppImages with `scripts/sign-release.sh` as the checked commit holds it
+(taken from that commit into a folder of its own, never the working tree's
+copy, which build code may have changed), waits for the pull request's
+checks and merges it with a merge commit, only while the pull request still
+ends at the commit it pushed. Each wait for GitHub ends after at most two hours
 (`SAM_RELEASE_WAIT_SECONDS`); then the script stops with the address of
 the run or the pull request to look at. A merge commit keeps the tagged commit in `main`'s
 history; a squash merge would not, and the next release's upgrade test would
@@ -149,7 +156,8 @@ is published.
 If GnuPG does not sign the tag (a wrong passphrase or a cancelled prompt),
 nothing has been pushed: start again with `git switch main`,
 `git branch -D release-X.Y.Z`, then `scripts/new-version.sh X.Y.Z`. If the
-sealing fails the same way, nothing is uploaded: finish by hand with
+sealing fails the same way, nothing is uploaded (the script uploads only
+after its last signature): on the branch `release-X.Y.Z`, finish by hand with
 `SIGN_KEY=AFE940EDA5A0C5C4B94B0A3FB1764CFD72A238E6 scripts/sign-release.sh vX.Y.Z`,
 then merge the pull request *Release X.Y.Z* with a merge commit.
 
@@ -169,14 +177,20 @@ change files in the checkout. Before the tag is signed, and again before
 anything is pushed, the scripts read the release commits (never the working
 tree, with git's attributes, external diff programs and text conversions
 switched off) and allow only the release's own changes: the version line
-in `Cargo.toml` and the version lines of SAM's packages in `Cargo.lock`, the
-changelog, the notes deleted from `changes/`, one `<release>` line in the
-metainfo file, the Fedora spec's Version and Release lines and its new
-changelog entry, `pkgver` and `pkgrel` in the PKGBUILD, the man pages'
-`.TH` and version lines, and in the commit after it only the checksums of
-the PKGBUILD and `.SRCINFO` with its version lines. Any other change, an
-added file, a changed file mode or a link stops the release with the
-file's name, before the key is unlocked.
+in `Cargo.toml` and version lines in `Cargo.lock`, the changelog, the notes
+deleted from `changes/`, one `<release>` line in the metainfo file, the
+Fedora spec's Version and Release lines and its new changelog entry,
+`pkgver` and `pkgrel` in the PKGBUILD, the man pages' `.TH` and version
+lines, and in the commit after it only the checksums of the PKGBUILD and
+`.SRCINFO` with its version lines. Any other change, an added file, a
+changed file mode or a link stops the release with the file's name, before
+the key is unlocked. `scripts/release.sh` also notes the contents of every
+file it edits, except the man pages, before the first build code runs, and
+the release commit must hold exactly these (so no build code adds a line to
+the notes). It reads the branch once, and tags exactly the release commit
+the check approved, and only when that is the commit it made itself; the
+tag must point to it afterwards, and the push, the sealing and the merge
+each compare against it.
 
 The sections below are what it does, step by step, for when a step has to be
 repeated by hand.
@@ -196,11 +210,13 @@ X.Y.Z", builds the source files and, with `RUNTIME` set, an unsigned
 AppImage, commits the PKGBUILD's checksums, runs the change check against
 the commit it started from (`SAM_RELEASE_BASE`, which `new-version.sh`
 sets; by hand the commit checked out at the start), and only then makes the
-signed tag `vX.Y.Z`. GnuPG asks for the passphrase for this one signature
-and forgets it right after. The tag is the only thing the script signs: the
-files of the release are signed by `scripts/sign-release.sh`, after GitHub
-built them, and `scripts/make-appimage.sh` refuses `SIGN_KEY` when it names
-the release key. It pushes nothing.
+signed tag `vX.Y.Z` on the release commit the check approved. GnuPG asks
+for the passphrase for this one signature and forgets it right after. The
+tag is the only thing the script signs: no file built on this computer is
+signed with the release key; the files of the release are signed by
+`scripts/sign-release.sh`, after GitHub built them, and
+`scripts/make-appimage.sh` refuses `SIGN_KEY` when it names the release
+key. It pushes nothing.
 
 The script never runs the test suite itself: it hands it to the program
 `SAM_RELEASE_TEST_COMMAND` names. The tests start real sandboxes and SAM's
@@ -286,7 +302,9 @@ built program ([Packaging](packaging.md)).
      `gh` matches the content alone, so a statement made for another file
      (the SBOM, say) never vouches for an AppImage with the same content;
    - the source tarballs must have the checksums `scripts/release.sh` wrote
-     into the PKGBUILD;
+     into the PKGBUILD, as the commit right after the tag's commit holds
+     them, never the working tree's copy (run it on the branch
+     `release-X.Y.Z`);
    - `SHA256SUMS` and the AppImages' `.zsync` and `.sha256` files are
      written again from the checked files, never taken from the draft.
 

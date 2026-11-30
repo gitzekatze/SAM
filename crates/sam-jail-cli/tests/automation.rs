@@ -1236,19 +1236,35 @@ esac
 
 /// The commit the tag points to, here and on GitHub.
 const COMMIT: &str = "c0ffee00c0ffee00c0ffee00c0ffee00c0ffee00";
+/// The PKGBUILD commit right after it, which holds the package recipe's
+/// checksums.
+const PKG_COMMIT: &str = "f00df00df00df00df00df00df00df00df00df00d";
 
 /// git in the maintainer's checkout: the tag's signature as `git
 /// verify-tag --raw` reports it ($FAKE/tag-status, empty when the tag is not
 /// signed), the signed tag object ($FAKE/tag-object), Cargo.toml at the
 /// tag's commit ($FAKE/cargo-toml), the tag's commit here
-/// ($FAKE/local-commit) and on GitHub ($FAKE/remote-commit).
+/// ($FAKE/local-commit) and on GitHub ($FAKE/remote-commit), and the
+/// checkout's history: the PKGBUILD commit ($FAKE/pkg-commit), its parent
+/// ($FAKE/pkg-parent) and the package recipe it holds ($FAKE/pkgbuild).
 const GIT: &str = r#"#!/bin/sh
 [ "$1" = -C ] && shift 2
+for last; do :; done
 case "$1" in
 verify-tag) cat "$FAKE/tag-status" >&2; [ -s "$FAKE/tag-status" ] ;;
-cat-file) cat "$FAKE/tag-object" ;;
+cat-file)
+    case "$2 $last" in
+        "blob $(cat "$FAKE/pkg-commit"):packaging/arch/PKGBUILD") cat "$FAKE/pkgbuild" ;;
+        blob*) exit 128 ;;
+        *) cat "$FAKE/tag-object" ;;
+    esac ;;
 show) cat "$FAKE/cargo-toml" ;;
-rev-parse) cat "$FAKE/local-commit" ;;
+rev-parse)
+    case "$last" in
+        *^1) [ "${last%^1}" = "$(cat "$FAKE/pkg-commit")" ] && cat "$FAKE/pkg-parent" || exit 128 ;;
+        *) cat "$FAKE/local-commit" ;;
+    esac ;;
+rev-list) printf '%s %s\n' "$(cat "$FAKE/pkg-commit")" "$(cat "$FAKE/pkg-parent")" ;;
 ls-remote) printf '0000000000000000000000000000000000000001\trefs/tags/v1.2.3\n%s\trefs/tags/v1.2.3^{}\n' "$(cat "$FAKE/remote-commit")" ;;
 *) echo "git stand-in: unexpected: $*" >&2; exit 2 ;;
 esac
@@ -1334,6 +1350,8 @@ impl Draft {
         .unwrap();
         fs::write(t.join("local-commit"), format!("{COMMIT}\n")).unwrap();
         fs::write(t.join("remote-commit"), COMMIT).unwrap();
+        fs::write(t.join("pkg-commit"), PKG_COMMIT).unwrap();
+        fs::write(t.join("pkg-parent"), format!("{COMMIT}\n")).unwrap();
         let draft = t.join("draft");
         fs::create_dir_all(&draft).unwrap();
         for (name, content) in [
@@ -1355,12 +1373,14 @@ impl Draft {
         }
         fs::write(t.join("attestations"), "").unwrap();
         let d = Draft { tmp };
-        // The checksums release.sh wrote into the package recipe.
+        // The checksums release.sh wrote into the package recipe, in the
+        // PKGBUILD commit and, as it was left, in the working tree.
         let pkgbuild = format!(
             "pkgver=1.2.3\nsha256sums=('{}'\n            '{}')\n",
             sha256(&draft.join(SOURCE)),
             sha256(&draft.join(VENDOR))
         );
+        fs::write(d.path("pkgbuild"), &pkgbuild).unwrap();
         fs::create_dir_all(repo.join("packaging/arch")).unwrap();
         fs::write(repo.join("packaging/arch/PKGBUILD"), pkgbuild).unwrap();
         d
@@ -1430,6 +1450,9 @@ impl Draft {
             .env("HOME", self.tmp.path())
             .env_remove("SIGNAL_AT_ZSYNC")
             .env_remove("FAIL_AT_ZSYNC")
+            .env_remove("SAM_RELEASE_REPO")
+            .env_remove("SAM_RELEASE_HEAD")
+            .env_remove("SAM_RELEASE_COMMIT")
             .env(
                 "PATH",
                 path_without_gnupg(self.tmp.path(), &self.path("bin")),
@@ -1700,6 +1723,72 @@ fn source_files_that_differ_from_the_package_recipe_are_not_signed() {
     );
 }
 
+/// The signing script takes the package recipe's checksums from the
+/// PKGBUILD commit, the one commit whose only parent is the tag's commit,
+/// never from the working tree, which build code that ran after the
+/// release commit can change: a swapped source tarball whose checksum
+/// stands only in the working tree's PKGBUILD is refused. A tag that does
+/// not point to the release commit new-version.sh checked
+/// (SAM_RELEASE_COMMIT), or a PKGBUILD commit (SAM_RELEASE_HEAD) that does
+/// not sit right on the tag's commit, stops it too, before the key signs
+/// anything.
+#[test]
+fn the_signing_script_reads_the_package_recipe_from_the_checked_commit() {
+    let other = "deadbeefdeadbeefdeadbeefdeadbeefdeadbeef";
+    let d = Draft::new();
+    d.attest_all();
+    fs::write(d.path("draft").join(SOURCE), "a swapped source").unwrap();
+    fs::write(
+        d.path("repo/packaging/arch/PKGBUILD"),
+        format!(
+            "pkgver=1.2.3\nsha256sums=('{}'\n            '{}')\n",
+            sha256(&d.path("draft").join(SOURCE)),
+            sha256(&d.path("draft").join(VENDOR))
+        ),
+    )
+    .unwrap();
+    let out = d.sign();
+    d.assert_nothing_signed(&out);
+    assert!(
+        text(&out.stderr).contains(&format!("the PKGBUILD checksum in {PKG_COMMIT}")),
+        "{}",
+        text(&out.stderr)
+    );
+
+    // (what, the setting, how the history is changed, what it says)
+    type Case<'a> = (&'a str, (&'a str, &'a str), Option<&'a str>, &'a str);
+    let cases: [Case; 2] = [
+        (
+            "another checked release commit",
+            ("SAM_RELEASE_COMMIT", other),
+            None,
+            "not to the checked release commit",
+        ),
+        (
+            "a PKGBUILD commit on another commit",
+            ("SAM_RELEASE_HEAD", PKG_COMMIT),
+            Some(other),
+            "found no commit right after the tag's commit",
+        ),
+    ];
+    for (what, (name, value), parent, says) in cases {
+        let d = Draft::new();
+        d.attest_all();
+        if let Some(p) = parent {
+            fs::write(d.path("pkg-parent"), p).unwrap();
+        }
+        let mut cmd = d.sign_command();
+        cmd.env(name, value);
+        let out = run(cmd, 60);
+        d.assert_nothing_signed(&out);
+        assert!(
+            text(&out.stderr).contains(says),
+            "{what}: {}",
+            text(&out.stderr)
+        );
+    }
+}
+
 /// A draft whose files all check out is signed, and the checksum lists the
 /// release key signs are written here from the checked files: a swapped
 /// SHA256SUMS or .sha256 in the draft never gets SAM's signature (audit
@@ -1781,7 +1870,9 @@ note() { printf '%s|%s|%s\n' "$1" "$(mark)" "$2" >> "$S/log"; }
 /// keygrips lower-case, one digit short or absent. A signature leaves the
 /// signing subkey's mark (the agent keeps the passphrase it asked for) and
 /// is logged as "gpg-sign-asked" (a prompt) or "gpg-sign-cached"; it fails
-/// with "Bad passphrase" while $S/bad-passphrase exists. git's tag
+/// with "Bad passphrase" while $S/bad-passphrase exists, and while
+/// $S/stick-after-sign exists the agent says "1" for every keygrip after
+/// the signature, whatever it is told (KEYINFO "one"). git's tag
 /// signature (`-bsau`) gets the SIG_CREATED status git waits for; a
 /// signature of piped input (`--output -`, as sign-appimage asks) goes to
 /// standard output; a file's goes to FILE.asc, and the file is written
@@ -1836,6 +1927,8 @@ case " $* " in
     if [ -e "$S/cached-@GRIP_SIGN@" ]; then how=cached; else how=asked; fi
     : > "$S/cached-@GRIP_SIGN@"
     note "gpg-sign-$how" "$*"
+    # From here on the agent keeps saying it holds the passphrase.
+    [ ! -e "$S/stick-after-sign" ] || echo one > "$S/keyinfo"
     case " $* " in
         *" -bsau "*)
             cat > /dev/null
@@ -1889,7 +1982,11 @@ esac
 /// Stand-ins in `bin` for GnuPG's programs, their state in `state` (the
 /// scripts get it as GNUPG_STATE): gpg (GNUPG_GPG), gpg-connect-agent
 /// (GNUPG_AGENT), gpgconf, whose `--reload gpg-agent` removes every mark
-/// unless $S/reload says "useless", and gpg-preset-passphrase, which only
+/// unless $S/reload says "useless" and whose `--list-options gpg-agent`
+/// shows `no-allow-external-cache` set, as GnuPG 2.4 does with that line in
+/// gpg-agent.conf, unless $S/external-cache says "allowed" (checked
+/// against the real gpgconf in `the_agent_forgets_only_the_key_it_is_told`),
+/// and gpg-preset-passphrase, which only
 /// records that it ran. Every run starts with the release key unlocked
 /// (both its keygrips marked), as if another program had unlocked it.
 fn gnupg_stand_ins(bin: &Path, state: &Path) {
@@ -1907,7 +2004,12 @@ fn gnupg_stand_ins(bin: &Path, state: &Path) {
     write_exec(
         &bin.join("gpgconf"),
         "#!/bin/sh\n. \"$GNUPG_STATE/lib.sh\"\nnote gpgconf \"$*\"\n\
-         if [ \"$*\" = '--reload gpg-agent' ] && [ \"$(cat \"$S/reload\" 2>/dev/null)\" != useless ]; then rm -f \"$S\"/cached-*; fi\n",
+         if [ \"$*\" = '--reload gpg-agent' ] && [ \"$(cat \"$S/reload\" 2>/dev/null)\" != useless ]; then rm -f \"$S\"/cached-*; fi\n\
+         if [ \"$*\" = '--list-options gpg-agent' ]; then\n\
+         v=1; [ \"$(cat \"$S/external-cache\" 2>/dev/null)\" != allowed ] || v=\n\
+         echo 'default-cache-ttl:24:0:expire cached PINs after N seconds:3:3:N:600::'\n\
+         echo \"no-allow-external-cache:8:0:disallow the use of an external password cache:0:0::::$v\"\n\
+         fi\n",
     );
     write_exec(
         &bin.join("gpg-preset-passphrase"),
@@ -2051,8 +2153,9 @@ fn sign_appimage_gpg_args() -> Vec<String> {
 /// the script starts, is forgotten before the checks and again right
 /// before the first signature; GnuPG asks once for all of them; the key is
 /// forgotten right after the last one, before anything is uploaded. A
-/// closed terminal (HUP), Ctrl-C (INT) or TERM while it seals ends the
-/// script with 129, 130 or 143, forgets the key and uploads nothing, and so
+/// closed terminal (HUP), Ctrl-C (INT), Ctrl-\ (QUIT) or TERM while it
+/// seals ends the script with 129, 130, 131 or 143, forgets the key and
+/// uploads nothing, and so
 /// does a failed first signature (a wrong passphrase) or a step that fails
 /// right after a signature. The signing tool's
 /// stand-in signs through gpg with the real sign-appimage's arguments.
@@ -2150,7 +2253,8 @@ fn the_sealing_unlocks_the_key_only_while_it_signs() {
     );
     assert!(!unlocked(state), "the release key stayed unlocked");
     assert!(
-        !log.iter().any(|c| c.tool == "gpgconf"),
+        !log.iter()
+            .any(|c| c.tool == "gpgconf" && c.args.starts_with("--reload")),
         "the fallback was needed:\n{}",
         log_text(state)
     );
@@ -2165,7 +2269,7 @@ fn the_sealing_unlocks_the_key_only_while_it_signs() {
 
     // A closed terminal, Ctrl-C or TERM while it seals, right after the
     // AppImage's signature.
-    for (signal, code) in [("HUP", 129), ("INT", 130), ("TERM", 143)] {
+    for (signal, code) in [("HUP", 129), ("INT", 130), ("QUIT", 131), ("TERM", 143)] {
         let d = Draft::new();
         d.attest_all();
         let mut cmd = d.sign_command();
@@ -3566,7 +3670,8 @@ const SRCINFO: &str = "pkgbase = sam-jail\n\tpkgver = 0.1.0\n\tpkgrel = 1\n\tsou
 /// that writes man pages, and `make dist` breaks. Besides what release.sh
 /// changes, it holds a source file, a note in changes/, a dependency in
 /// Cargo.lock with the same version as SAM, a man page with its version
-/// line and a package recipe with a build step, for the change check.
+/// line, a package recipe with a build step, and a note and a man page in
+/// deeper folders, for the change check.
 fn release_checkout(t: &Path) -> PathBuf {
     git_home(t);
     let repo = t.join("repo");
@@ -3583,6 +3688,12 @@ fn release_checkout(t: &Path) -> PathBuf {
         ),
         ("changes/README.md", "# Notes\n"),
         ("changes/a-note.md", "### A note\n\n- noted\n"),
+        // Files in deeper folders, which the release never touches.
+        ("changes/archive/old.md", "### An old note\n\n- kept\n"),
+        (
+            "data/man/extra/sam-jail-extra.1",
+            ".TH sam-jail-extra 1 2026-01-01 \"SAM 0.1.0\" \"SAM - Sandboxed AppImage Manager\"\n",
+        ),
         (
             "data/io.github.gitzekatze.SAM.metainfo.xml",
             "<component>\n  <releases>\n  </releases>\n</component>\n",
@@ -4242,15 +4353,20 @@ impl ReleaseKit {
             &t.join("bin-tests/run-the-upgrade-test"),
             &format!(
                 "#!/bin/sh\n. \"$GNUPG_STATE/lib.sh\"\nnote upgrade-program \"$*\"\n\
-                 : > \"$S/cached-{GRIP_SIGN}\"\necho 'ok   a check'\necho 'RESULT pass'\n"
+                 : > \"$S/cached-{GRIP_SIGN}\"\n\
+                 [ \"${{TAMPER_AT:-}}\" != upgrade ] || (cd \"$1\" && sh -c \"$TAMPER\")\n\
+                 echo 'ok   a check'\necho 'RESULT pass'\n"
             ),
         );
         let scripts = repo.join("scripts");
         fs::rename(scripts.join("release.sh"), scripts.join("release-real.sh")).unwrap();
         write_exec(&scripts.join("release.sh"), KIT_RELEASE);
+        // The signing script notes its arguments and the commits it was
+        // told about.
         write_exec(
             &scripts.join("sign-release.sh"),
-            "#!/bin/sh\n. \"$GNUPG_STATE/lib.sh\"\nnote sign-release.sh \"$*\"\n",
+            "#!/bin/sh\n. \"$GNUPG_STATE/lib.sh\"\n\
+             note sign-release.sh \"$* head=${SAM_RELEASE_HEAD:-} commit=${SAM_RELEASE_COMMIT:-}\"\n",
         );
         for script in ["new-version.sh", "release-wait.sh"] {
             fs::copy(root().join("scripts").join(script), scripts.join(script)).unwrap();
@@ -4302,6 +4418,9 @@ impl ReleaseKit {
             "TAMPER_AT",
             "AFTER_RELEASE",
             "GH_WAITS",
+            "SAM_RELEASE_REPO",
+            "SAM_RELEASE_HEAD",
+            "SAM_RELEASE_COMMIT",
         ] {
             cmd.env_remove(name);
         }
@@ -4439,7 +4558,8 @@ fn the_release_key_is_locked_whenever_build_code_runs() {
         "the tag is not signed"
     );
     assert!(
-        !log.iter().any(|c| c.tool == "gpgconf"),
+        !log.iter()
+            .any(|c| c.tool == "gpgconf" && c.args.starts_with("--reload")),
         "the fallback was needed:\n{}",
         log_text(&state)
     );
@@ -4457,9 +4577,9 @@ fn the_release_key_is_locked_whenever_build_code_runs() {
 /// and sign-release.sh each start with the key locked; new-version.sh
 /// itself signs nothing (the one signature is release.sh's tag) and keeps
 /// nothing unlocked in the background (no `sleep 300`). It merges only
-/// while the pull request ends at the commit it pushed. It used to unlock
-/// the key with a signature of its own and keep it unlocked every 5
-/// minutes.
+/// while the pull request ends at the commit it pushed. A dry run starts
+/// the upgrade program with the key locked too. It used to unlock the key
+/// with a signature of its own and keep it unlocked every 5 minutes.
 #[test]
 fn new_version_unlocks_nothing_before_the_tag() {
     let kit = ReleaseKit::new();
@@ -4528,6 +4648,30 @@ fn new_version_unlocks_nothing_before_the_tag() {
         text(&out.stdout)
     );
     assert_no_passphrase_handed(&state, "new-version.sh");
+
+    // A dry run keeps the key locked for the upgrade program too.
+    let kit = ReleaseKit::new();
+    git(
+        &kit.path("repo"),
+        kit.tmp.path(),
+        &["tag", "v0.1.0", "HEAD~1"],
+    );
+    let mut cmd = kit.command("scripts/new-version.sh", &["0.2.0", "--dry-run"]);
+    cmd.env(
+        "SAM_RELEASE_UPGRADE_COMMAND",
+        kit.path("bin-tests/run-the-upgrade-test"),
+    );
+    let out = run(cmd, 120);
+    assert!(out.status.success(), "{}", text(&out.stderr));
+    let upgrade = calls(&kit.state())
+        .into_iter()
+        .find(|c| c.tool == "upgrade-program")
+        .expect("the dry run did not run the upgrade program");
+    assert!(
+        !upgrade.unlocked,
+        "the dry run started the upgrade program with the key unlocked:\n{}",
+        log_text(&kit.state())
+    );
 }
 
 /// A release stopped while it waits for GitHub ends right there (hole 3 of
@@ -4613,9 +4757,13 @@ fn an_interrupted_release_forgets_the_key_and_stops() {
 /// or uploads, and new-version.sh before it starts release.sh: a KEYINFO
 /// answer without an S line, an error, a line for another keygrip, "1"
 /// despite the forget, too few words or a failed call; a keygrip in lower
-/// case, one digit short or none at all; no gpg-connect-agent; and a
-/// forget whose fallback (gpgconf --reload gpg-agent) does not help
-/// either. A fallback that helps lets the release go on.
+/// case, one digit short or none at all; no gpg-connect-agent; a forget
+/// whose fallback (gpgconf --reload gpg-agent) does not help either; and a
+/// GnuPG whose prompt may keep the passphrase in a password manager (no
+/// `no-allow-external-cache`), where no forget reaches it. A fallback that
+/// helps lets the release go on. When the agent will not forget the key
+/// right after a signature, release.sh fails after its tag and the signing
+/// script uploads nothing.
 #[test]
 fn forgotten_counts_only_on_a_positive_answer() {
     const HOLDS: &str = "GnuPG still holds the release key's passphrase";
@@ -4649,6 +4797,12 @@ fn forgotten_counts_only_on_a_positive_answer() {
         ("a short keygrip", &[("grips", "short")], true, NO_GUARD),
         ("no keygrip", &[("grips", "none")], true, NO_GUARD),
         ("no gpg-connect-agent", &[], false, NO_GUARD),
+        (
+            "a prompt that may save the passphrase in a password manager",
+            &[("external-cache", "allowed")],
+            true,
+            "Save in password manager",
+        ),
         (
             "a forget whose fallback does not help",
             &[("clear", "ignored"), ("reload", "useless")],
@@ -4750,6 +4904,30 @@ fn forgotten_counts_only_on_a_positive_answer() {
         log_text(&kit.state())
     );
     assert!(!unlocked(&kit.state()), "the release key stayed unlocked");
+
+    // The agent will not forget the key right after its signature: the
+    // forget right after the tag fails release.sh (the forget when it ends
+    // only warns), and the signing script uploads nothing.
+    let kit = ReleaseKit::new();
+    fs::write(kit.state().join("stick-after-sign"), "").unwrap();
+    let out = run(kit.release(), 120);
+    let err = text(&out.stderr);
+    assert!(!out.status.success(), "release.sh passed:\n{err}");
+    assert!(
+        err.contains("GnuPG still holds the release key's passphrase after the tag's signature"),
+        "{err}"
+    );
+    let d = Draft::new();
+    d.attest_all();
+    fs::write(d.path("stick-after-sign"), "").unwrap();
+    let out = d.sign();
+    let err = text(&out.stderr);
+    assert!(!out.status.success(), "sign-release.sh passed:\n{err}");
+    assert!(!d.path("uploaded").exists(), "files were uploaded:\n{err}");
+    assert!(
+        err.contains("after the signatures") && err.contains("nothing was uploaded"),
+        "{err}"
+    );
 }
 
 /// The signed tag vouches only for the release's own changes: build code
@@ -4757,17 +4935,44 @@ fn forgotten_counts_only_on_a_positive_answer() {
 /// the checkout, and such a change must never reach the tag. A changed
 /// source file, a new file, a line besides the version in Cargo.toml or
 /// Cargo.lock, a man page's body, a package recipe made executable or with
-/// a changed build step, or a commit added to the branch each stop the
-/// release before the release key signs anything, and nothing is pushed.
+/// a changed build step, a commit added to the branch, the release commit
+/// rewritten (even into one the check would approve), or a line added to
+/// the notes in CHANGELOG.md each stop the release before the release key
+/// signs anything, and nothing is pushed. A commit the upgrade program
+/// makes stops new-version.sh before release.sh, and release.sh by hand
+/// stops when the checkout is not at the commit it is told to start from.
 /// A commit added after release.sh, or a tag moved off the release commit,
-/// stops new-version.sh before the push. A clean release passes, and its
-/// pull request is merged only at the commit pushed.
+/// stops new-version.sh before the push. A clean release passes, its pull
+/// request is merged only at the commit pushed, and the sealing runs the
+/// signing script of the checked commit with that commit's notes, never a
+/// copy that build code changed in the working tree.
 #[test]
 fn the_tag_vouches_only_for_the_release_changes() {
     // (what, when, the change, what the output names, whether release.sh's
     // tag was made)
     type Case<'a> = (&'a str, &'a str, &'a str, &'a str, bool);
     let cases: &[Case] = &[
+        (
+            "a rewritten release commit",
+            "make",
+            "git commit -q --amend --allow-empty -m swapped",
+            "but this script made",
+            false,
+        ),
+        (
+            "a line added to the notes",
+            "tests",
+            "echo '- planted' >> CHANGELOG.md",
+            "CHANGELOG.md in the release commit differs",
+            false,
+        ),
+        (
+            "a commit made by the upgrade program",
+            "upgrade",
+            "git commit -q --allow-empty -m planted",
+            "the checkout moved from",
+            false,
+        ),
         ("a changed source file", "tests", "echo '// changed' >> src/lib.rs", "src/lib.rs", false),
         ("a new file", "tests", "echo 'fn main() {}' > planted.rs", "planted.rs", false),
         (
@@ -4831,6 +5036,18 @@ fn the_tag_vouches_only_for_the_release_changes() {
         let kit = ReleaseKit::new();
         let state = kit.state();
         let mut cmd = kit.new_version();
+        if when == "upgrade" {
+            // A released version, so the upgrade program runs.
+            git(
+                &kit.path("repo"),
+                kit.tmp.path(),
+                &["tag", "v0.1.0", "HEAD~1"],
+            );
+            cmd.env(
+                "SAM_RELEASE_UPGRADE_COMMAND",
+                kit.path("bin-tests/run-the-upgrade-test"),
+            );
+        }
         if when == "after" {
             cmd.env("AFTER_RELEASE", change);
         } else {
@@ -4857,10 +5074,10 @@ fn the_tag_vouches_only_for_the_release_changes() {
             log_text(&state)
         );
         assert!(
-            all.contains(if tagged {
-                "nothing was pushed"
-            } else {
-                "nothing is tagged"
+            all.contains(match (when, tagged) {
+                ("upgrade", _) => "the release starts only from the matched commit",
+                (_, true) => "nothing was pushed",
+                _ => "nothing is tagged",
             }),
             "{what}:\n{all}"
         );
@@ -4870,15 +5087,63 @@ fn the_tag_vouches_only_for_the_release_changes() {
         assert!(!unlocked(&state), "{what}: the release key stayed unlocked");
     }
 
-    // A clean release.
+    // release.sh by hand, told to start from another commit than the one
+    // checked out.
     let kit = ReleaseKit::new();
-    let out = run(kit.new_version(), 180);
+    let mut cmd = kit.release();
+    cmd.env("SAM_RELEASE_BASE", kit.git_says(&["rev-parse", "HEAD~1"]));
+    let out = run(cmd, 120);
+    let err = text(&out.stderr);
+    assert!(!out.status.success(), "it went on:\n{err}");
+    assert!(
+        err.contains("not at the commit the release starts from"),
+        "{err}"
+    );
+    assert!(
+        !calls(&kit.state())
+            .iter()
+            .any(|c| runs_build_code(c) || c.tool.starts_with("gpg-sign")),
+        "it went on:\n{}",
+        log_text(&kit.state())
+    );
+
+    // The notes of the pull request come from the checked commit, while
+    // build code adds a note to the working tree after the release commit
+    // (the dirty tree stops the script later, at its switch back to main).
+    let kit = ReleaseKit::new();
+    let mut cmd = kit.new_version();
+    cmd.env("TAMPER_AT", "make").env(
+        "TAMPER",
+        "sed -i 's/^## 0.2.0 - .*$/&\\n\\n- a planted note/' CHANGELOG.md",
+    );
+    let out = run(cmd, 180);
+    let opened = log_text(&kit.state());
+    assert!(
+        opened.contains("|pr create ") && !opened.contains("a planted note"),
+        "{}\n{opened}",
+        text(&out.stderr)
+    );
+
+    // A clean release, while build code changes the signing script in the
+    // working tree after the release commit.
+    let kit = ReleaseKit::new();
+    let mut cmd = kit.new_version();
+    cmd.env("TAMPER_AT", "make").env(
+        "TAMPER",
+        "printf '#!/bin/sh\\n. \"$GNUPG_STATE/lib.sh\"\\nnote planted-signing \"$*\"\\n' > scripts/sign-release.sh",
+    );
+    let out = run(cmd, 180);
     assert!(
         out.status.success(),
         "{}{}\n{}",
         text(&out.stdout),
         text(&out.stderr),
         log_text(&kit.state())
+    );
+    let log = log_text(&kit.state());
+    assert!(
+        !log.contains("planted"),
+        "the sealing ran or read what build code changed:\n{log}"
     );
     let pushed = kit.on_github("refs/heads/release-0.2.0");
     let head = pushed
@@ -4901,6 +5166,161 @@ fn the_tag_vouches_only_for_the_release_changes() {
         "{}",
         merge.args
     );
+    // The sealing got the checked commits.
+    let sealed = calls(&kit.state())
+        .into_iter()
+        .find(|c| c.tool == "sign-release.sh")
+        .expect("the sealing did not run");
+    assert_eq!(
+        sealed.args,
+        format!("v0.2.0 head={head} commit={release_commit}")
+    );
+    // The working tree still holds what build code wrote: the sealing ran
+    // the checked commit's script, not the working tree's.
+    assert!(
+        fs::read_to_string(kit.path("repo/scripts/sign-release.sh"))
+            .unwrap()
+            .contains("planted-signing"),
+        "the planted script was not there to ignore"
+    );
+}
+
+/// The change check by itself (release_changes_check in
+/// scripts/release-guard.sh), on the commits of a real release run with one
+/// change slipped into the release commit or the PKGBUILD commit each time:
+/// a `%post` section or a line after the changelog entry in the Fedora
+/// spec, a second `<release>` line in the metainfo file, a changed
+/// changes/README.md, an added note, a note deleted in a deeper folder of
+/// changes/, a man page in a deeper folder of data/man, a link, a changed
+/// or added line in .SRCINFO, and another file in the PKGBUILD commit are
+/// each refused, with the file's name; the release's own commits pass.
+#[test]
+fn the_change_check_allows_only_the_release_own_changes() {
+    let kit = ReleaseKit::new();
+    let out = run(kit.release(), 120);
+    assert!(out.status.success(), "{}", text(&out.stderr));
+    let t = kit.tmp.path();
+    let repo = kit.path("repo");
+    let rev = |r: &str| kit.git_says(&["rev-parse", r]);
+    let (base, release, pkgbuild) = (rev("HEAD~2"), rev("HEAD~1"), rev("HEAD"));
+    let in_repo = |script: &str, args: &[&str]| -> Output {
+        let mut cmd = Command::new("sh");
+        cmd.args(["-c", script, "sh"])
+            .args(args)
+            .current_dir(&repo)
+            .env("HOME", t)
+            .env("GIT_CONFIG_GLOBAL", t.join("gitconfig"))
+            .env("GIT_CONFIG_NOSYSTEM", "1")
+            .env("PATH", path_without_gnupg(t, &kit.path("bin")));
+        run(cmd, 60)
+    };
+    let check = |tip: &str| {
+        in_repo(
+            ". scripts/release-guard.sh; release_changes_check \"$1\" \"$2\"",
+            &[&base, tip],
+        )
+    };
+    let out = check(&pkgbuild);
+    assert!(
+        out.status.success(),
+        "the release's own commits were refused: {}",
+        text(&out.stderr)
+    );
+    // (what, the commit changed, the change, the file named)
+    let cases: &[(&str, &str, &str, &str)] = &[
+        (
+            "a %post section in the Fedora spec",
+            "release",
+            "sed -i 's/^%changelog$/%post\\n\\/bin\\/true\\n\\n%changelog/' packaging/fedora/sam-jail.spec",
+            "packaging/fedora/sam-jail.spec",
+        ),
+        (
+            "a line after the Fedora changelog entry",
+            "release",
+            "echo '- planted' >> packaging/fedora/sam-jail.spec",
+            "packaging/fedora/sam-jail.spec",
+        ),
+        (
+            "a second release line in the metainfo file",
+            "release",
+            "sed -i 's|  </releases>|    <release version=\"9.9.9\" date=\"2026-01-01\"/>\\n  </releases>|' data/io.github.gitzekatze.SAM.metainfo.xml",
+            "data/io.github.gitzekatze.SAM.metainfo.xml",
+        ),
+        (
+            "a changed changes/README.md",
+            "release",
+            "echo planted >> changes/README.md",
+            "changes/README.md",
+        ),
+        (
+            "an added note",
+            "release",
+            "printf '### Planted\\n' > changes/planted.md",
+            "changes/planted.md",
+        ),
+        (
+            "a note deleted in a deeper folder",
+            "release",
+            "git rm -q changes/archive/old.md",
+            "changes/archive/old.md",
+        ),
+        (
+            "a man page in a deeper folder",
+            "release",
+            "sed -i 's/2026-01-01/2026-02-02/' data/man/extra/sam-jail-extra.1",
+            "data/man/extra/sam-jail-extra.1",
+        ),
+        (
+            "a link",
+            "release",
+            "ln -s ../../src/lib.rs data/man/sam-jail-link.1",
+            "data/man/sam-jail-link.1",
+        ),
+        (
+            "a changed line in .SRCINFO",
+            "pkgbuild",
+            "sed -i 's/^\\tdepends = sam-jail-cli=.*$/\\tdepends = planted/' packaging/arch/.SRCINFO",
+            "packaging/arch/.SRCINFO",
+        ),
+        (
+            "an added line in .SRCINFO",
+            "pkgbuild",
+            "printf '\\tinstall = planted.install\\n' >> packaging/arch/.SRCINFO",
+            "packaging/arch/.SRCINFO",
+        ),
+        (
+            "another file in the PKGBUILD commit",
+            "pkgbuild",
+            "echo '// planted' >> src/lib.rs",
+            "src/lib.rs",
+        ),
+    ];
+    for &(what, commit, change, names) in cases {
+        let at = if commit == "release" {
+            &release
+        } else {
+            &pkgbuild
+        };
+        git(&repo, t, &["checkout", "-q", "--detach", at]);
+        let out = in_repo(change, &[]);
+        assert!(out.status.success(), "{what}: {}", text(&out.stderr));
+        git(&repo, t, &["add", "-A"]);
+        git(
+            &repo,
+            t,
+            &["commit", "-q", "--amend", "--no-edit", "--allow-empty"],
+        );
+        if commit == "release" {
+            git(&repo, t, &["cherry-pick", "--allow-empty", &pkgbuild]);
+        }
+        let out = check(&rev("HEAD"));
+        assert!(!out.status.success(), "{what}: the change check passed");
+        assert!(
+            text(&out.stderr).contains(&format!("the change check: {names}")),
+            "{what}: {}",
+            text(&out.stderr)
+        );
+    }
 }
 
 /// The AppImage build never signs with a release key (owner decision R129
@@ -5039,7 +5459,9 @@ fn no_release_script_hands_gnupg_a_passphrase() {
 /// second does not. A wrong CLEAR_PASSPHRASE mode would leave the first
 /// key cached, and the fallback would forget the second too. Each key has
 /// a passphrase of its own: GnuPG's agent unlocks a key with a passphrase
-/// it holds for another key that shares it (docs/handbook/care.md). Runs
+/// it holds for another key that shares it (docs/handbook/care.md). The
+/// guard also reads GnuPG's own setting for the prompt's password manager:
+/// it refuses until gpg-agent.conf says `no-allow-external-cache`. Runs
 /// only with SAM_TEST_GPG=1 (CI sets it; then missing tools fail the
 /// test).
 #[test]
@@ -5172,6 +5594,25 @@ fn the_agent_forgets_only_the_key_it_is_told() {
     };
     let (a, b) = (&keys[0], &keys[1]);
     let (grips_a, grips_b) = (grips(a), grips(b));
+    // The guard reads GnuPG's own setting: the prompt may keep the
+    // passphrase in a password manager until gpg-agent.conf says
+    // no-allow-external-cache.
+    let out = guard("key_check_tools", a);
+    assert!(
+        !out.status.success() && text(&out.stderr).contains("Save in password manager"),
+        "the guard did not see that the external cache is allowed: {}",
+        text(&out.stderr)
+    );
+    let conf = home.join("gpg-agent.conf");
+    let mut settings = fs::read_to_string(&conf).unwrap();
+    settings.push_str("no-allow-external-cache\n");
+    fs::write(&conf, settings).unwrap();
+    let out = guard("key_check_tools", a);
+    assert!(
+        out.status.success(),
+        "the guard did not see no-allow-external-cache: {}",
+        text(&out.stderr)
+    );
     // Start from an agent that holds nothing (the key generation's
     // passphrases included).
     let mut cmd = Command::new(real_tool("gpgconf"));

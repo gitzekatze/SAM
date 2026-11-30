@@ -78,13 +78,14 @@ passphrase never go into the repository, the chat or GitHub.
   45 minutes later (the terminal bell rings first). Each time GnuPG forgets
   it again right after the signature. A passphrase prompt at any other
   moment does not come from the release: cancel it.
-- **Never tick "Save in password manager"** in GnuPG's passphrase prompt.
-  A copy saved there answers GnuPG without asking you, and the release
+- **No "Save in password manager".** A copy of the passphrase saved there
+  from GnuPG's prompt answers GnuPG without asking you, and the release
   scripts cannot see it, so the key would stay unlocked for every program
-  of yours. If you ticked it once, delete the entry the prompt saved in your
-  desktop's keyring. To take the box away for good, add the line
-  `no-allow-external-cache` to `~/.gnupg/gpg-agent.conf` and run
-  `gpgconf --reload gpg-agent`.
+  of yours. The release scripts therefore stop until the box is gone: add
+  the line `no-allow-external-cache` to `~/.gnupg/gpg-agent.conf` and run
+  `gpgconf --reload gpg-agent` (the dry run says whether it is there). If
+  you ticked the box before, also delete the entry the prompt saved in your
+  desktop's keyring; the scripts cannot see whether one is there.
 - **A passphrase of its own.** Use the release key's passphrase for no
   other key. GnuPG's agent unlocks a key with a passphrase it holds for
   another key that shares it, without asking and without the release
