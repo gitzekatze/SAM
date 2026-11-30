@@ -492,8 +492,8 @@ fn beyond_the_apps_reach(refused: &std::io::Error, owner: Option<u32>, me: u32) 
 /// does ([`sam_core::error::ChangedPlace`], marked as a program name): the
 /// app's record keeps its last start that ran and holds this try beside
 /// it, and nothing is offered to repair or to start anyway, since only
-/// removing the link, or taking back the app's write access to that
-/// folder, helps (owner decision of 2026-11-30).
+/// removing the link, fixing what the error names, or taking back the
+/// app's write access to that folder helps (owner decision of 2026-11-30).
 pub fn program_name_stop(at: &Path, error: Option<&std::io::Error>) -> anyhow::Error {
     let path = sam_core::util::tildify(at);
     let folder = at.parent().map(sam_core::util::tildify).unwrap_or_default();
@@ -6498,8 +6498,9 @@ mod guard_tests {
     /// programs there stay as they are. Nothing is made, and nothing
     /// tried, where the start does not show the folder writable (a
     /// system-wide install). Where the start shows it writable but SAM
-    /// itself cannot make a missing name there (a folder of mode 0555),
-    /// the start stops, naming that name, and nothing is made: it never
+    /// itself cannot make a missing name in a folder of this user's (one
+    /// of mode 0555), the start stops, naming that name, and nothing is
+    /// made: it never
     /// goes on with the name unguarded (owner decision of 2026-11-30).
     #[test]
     fn missing_program_names_are_made_and_locked_where_an_app_could_plant_them() {
@@ -6539,8 +6540,9 @@ mod guard_tests {
             assert!(locked(&a, p), "{p:?} is not locked: {a:?}");
         }
 
-        // A folder SAM cannot write, which the start shows writable: the
-        // start stops at the first missing name, and nothing is made.
+        // A folder of this user's that SAM cannot write, which the start
+        // shows writable: the start stops at the first missing name, and
+        // nothing is made.
         let system = home.join("system");
         fs::create_dir_all(&system).unwrap();
         let only = program_at(&system.join("sam-jail"), "#!/bin/sh\n");
@@ -6701,13 +6703,11 @@ mod guard_tests {
             assert_eq!(names_at(&locked), without, "made in another user's folder");
         }
 
-        // The system's program folder (where `/bin/sh` lies), with the
-        // folder above it granted writable.
-        let system = fs::canonicalize("/bin/sh")
-            .unwrap()
-            .parent()
-            .unwrap()
-            .to_path_buf();
+        // The system's program folder `/usr/bin`, with the folder above it
+        // granted writable. Named directly, not found through `/bin/sh`:
+        // where `/bin` is not merged into `/usr`, the folder above `/bin`
+        // is `/` itself.
+        let system = fs::canonicalize("/usr/bin").unwrap();
         let mut usr = PermissionSet::strict_gui();
         usr.filesystem.custom_write = vec![s(system.parent().unwrap())];
         let ctx = start_beside(&usr, &home, &system);
@@ -6794,7 +6794,7 @@ mod guard_tests {
     /// `install-replaces-the-empty-file`): installing SAM's window or its
     /// D-Bus filter later beside SAM's programs works, and the lookup
     /// beside SAM's programs then takes the real program: the empty file
-    /// never stands in the way of installing SAM.
+    /// never stands in the way of `make install` or `install`.
     #[test]
     fn installing_a_program_replaces_the_empty_file_at_its_name() {
         use std::os::unix::fs::PermissionsExt;

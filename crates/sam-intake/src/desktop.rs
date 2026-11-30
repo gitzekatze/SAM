@@ -410,9 +410,11 @@ mod tests {
     /// Menu entries never run the empty, read-only file a start makes at a
     /// missing `sam-jail-run` beside SAM's program, so that an app cannot
     /// put a program of its own there, nor a link at that name: they run
-    /// the one on `$PATH` the user cannot change instead, and a launcher
-    /// that exists yet cannot run is reported, so a click on a menu entry
-    /// never runs nothing or a program an app pointed the link at.
+    /// the one on `$PATH` the user cannot change instead. With no launcher
+    /// anywhere, the entry names the place the launcher belongs, where the
+    /// empty file lies, and SAM reports that the launcher there cannot
+    /// run, so a click on a menu entry never runs a program an app pointed
+    /// the link at.
     #[test]
     fn menu_entries_never_run_the_empty_file_at_the_launchers_name() {
         use std::os::unix::fs::{symlink, PermissionsExt};

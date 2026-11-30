@@ -3395,8 +3395,9 @@ mod tests {
     /// ending that names the place and what to do, the last start that ran
     /// unchanged with its verdicts, and the try kept beside it, marked as
     /// stopped at a program's name, so the window answers it as such: only
-    /// removing the link, or taking back the app's write access, helps
-    /// there. Never a failed start, which would offer repair steps.
+    /// removing the link, fixing what the error names, or taking back the
+    /// app's write access helps there. Never a failed start, which would
+    /// offer repair steps.
     #[test]
     fn a_program_name_sam_cannot_guard_keeps_the_last_start_and_records_a_stopped_try() {
         let at = PathBuf::from("/home/tester/.cargo/bin/sam-jail-gui");

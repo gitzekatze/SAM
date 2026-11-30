@@ -62,8 +62,9 @@ pub struct ChangedPlace {
     /// `place` is a name of SAM's programs beside its own, in a folder the
     /// start would let the app write, that SAM could not guard: a link lies
     /// there, or SAM could not make its empty file there. Every try ends
-    /// there until the person removes the link, or takes back the app's
-    /// write access to that folder ([`crate::model::StoppedTry::program_name`]).
+    /// there until the person removes the link, fixes what the error names,
+    /// or takes back the app's write access to that folder
+    /// ([`crate::model::StoppedTry::program_name`]).
     pub program_name: bool,
 }
 

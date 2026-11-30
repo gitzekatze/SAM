@@ -611,6 +611,7 @@ fn added_app(cli: &Path, root: &Path, name: &str, script: &str, home_access: &st
 /// its last start that ran and holds the try beside it, marked as stopped
 /// at a program's name. Never a failed check, whose notice says to open
 /// SAM and repair it, and which keeps no try. The link stays as it is.
+/// The stopped try's log shows that the check ran before the start.
 #[test]
 fn a_stop_the_check_before_each_start_meets_first_ends_the_start_as_a_stopped_try() {
     if !bwrap_works() {
@@ -681,6 +682,15 @@ fn a_stop_the_check_before_each_start_meets_first_ends_the_start_as_a_stopped_tr
         || entry["stopped_try"]["program_name"] != true
     {
         failures.push(format!("the app's record: {entry}"));
+    }
+    // The stopped try's log shows that the check ran before the start:
+    // without the check, the start's own stop would end the same way.
+    let log = entry["stopped_try"]["log_file"]
+        .as_str()
+        .and_then(|p| fs::read_to_string(p).ok())
+        .unwrap_or_default();
+    if !log.contains("# the sandbox check before the start") {
+        failures.push(format!("the stopped try's log: {log:?}"));
     }
     assert_eq!(fs::read_link(&link).ok(), Some(target), "the link changed");
     assert!(failures.is_empty(), "{}", failures.join("\n"));
