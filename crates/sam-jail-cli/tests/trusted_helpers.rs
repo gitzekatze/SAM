@@ -380,3 +380,163 @@ fn a_missing_program_name_beside_sams_programs_cannot_be_planted() {
         }
     }
 }
+
+/// The app of the starts below: it only says that it ran.
+const SAYS_IT_RAN: &str = "#!/bin/sh\necho \"the app ran\"\n";
+
+/// The last line of `o`'s output, read as JSON (`--json`).
+fn last_json(o: &Output) -> serde_json::Value {
+    let line = o
+        .stdout
+        .split(|b| *b == b'\n')
+        .rfind(|l| !l.is_empty())
+        .unwrap_or_else(|| panic!("no output: {}", String::from_utf8_lossy(&o.stderr)));
+    serde_json::from_slice(line).unwrap()
+}
+
+/// SAM installed into a folder of the user's (`~/.cargo/bin`, with the
+/// command line and the launcher), and at the window's name `sam-jail-gui`
+/// there a link to a program elsewhere, which no way of installing SAM
+/// makes. A real start that shows that folder writable (the whole home,
+/// read and write) does not start the app: SAM cannot lock the link, so
+/// the app could replace it with a program of its own. The start ends as
+/// a stopped try, names the link and what to do, and leaves the link as it
+/// is; the app's record keeps its last start that ran and holds the try
+/// beside it, marked as stopped at a program's name. The menu's launcher,
+/// the sandbox check and the preview of the start stop the same way. A
+/// start that does not show the folder writable (the home read-only) runs
+/// the app and leaves the link as it is (owner decision of 2026-11-30: a
+/// link there stops the start).
+#[test]
+fn a_link_at_a_program_name_stops_a_real_start_and_is_left_as_it_is() {
+    if !bwrap_works() {
+        sam_runner::contracts::skip("bubblewrap cannot run here").unwrap_or_else(|e| panic!("{e}"));
+        return;
+    }
+    let _contracts =
+        sam_runner::contracts::guard(&["bwrap-core"]).unwrap_or_else(|e| panic!("{e}"));
+    let tmp = tempfile::tempdir().unwrap();
+    let root = fs::canonicalize(tmp.path()).unwrap();
+    let root = root.as_path();
+    for d in ["config", "home/elsewhere"] {
+        fs::create_dir_all(root.join(d)).unwrap();
+    }
+    let bin = root.join("home/.cargo/bin");
+    fs::create_dir_all(&bin).unwrap();
+    for (name, built) in [
+        ("sam-jail", env!("CARGO_BIN_EXE_sam-jail")),
+        ("sam-jail-run", env!("CARGO_BIN_EXE_sam-jail-run")),
+    ] {
+        let to = bin.join(name);
+        if fs::hard_link(built, &to).is_err() {
+            fs::copy(built, &to).unwrap();
+        }
+    }
+    let target = root.join("home/elsewhere/sam-jail-gui");
+    fs::write(&target, "#!/bin/sh\necho elsewhere\n").unwrap();
+    fs::set_permissions(&target, fs::Permissions::from_mode(0o755)).unwrap();
+    let link = bin.join("sam-jail-gui");
+    std::os::unix::fs::symlink(&target, &link).unwrap();
+    let left_as_it_is = |when: &str| {
+        assert_eq!(
+            fs::read_link(&link).ok(),
+            Some(target.clone()),
+            "{when}: the link changed"
+        );
+        assert_eq!(
+            fs::read_to_string(&target).unwrap(),
+            "#!/bin/sh\necho elsewhere\n",
+            "{when}: where the link leads changed"
+        );
+    };
+    let cli = bin.join("sam-jail");
+    let ok = |o: Output| {
+        assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
+        o
+    };
+    let script = root.join("apprun");
+    fs::write(&script, SAYS_IT_RAN).unwrap();
+    fs::set_permissions(&script, fs::Permissions::from_mode(0o755)).unwrap();
+    let img = root.join("Says-1.0-x86_64.AppImage");
+    let (img_s, script_s) = (img.to_str().unwrap(), script.to_str().unwrap());
+    ok(sam_at(
+        &cli,
+        root,
+        &[
+            "dev",
+            "make-fixture",
+            "--name",
+            "Says",
+            "--apprun",
+            script_s,
+            img_s,
+        ],
+    ));
+    let added = last_json(&ok(sam_at(
+        &cli,
+        root,
+        &["--json", "add", img_s, "--accept"],
+    )));
+    let id = added["data"]["app"]["id"].as_str().unwrap().to_string();
+    let set = |key: &str, value: &str| {
+        ok(sam_at(&cli, root, &["set", &id, key, value, "--yes"]));
+    };
+    set("filesystem.home", "true");
+
+    // The home read-only: the folder is not shown writable, the app runs.
+    set("filesystem.home_access", "ro");
+    let ran = sam_at(&cli, root, &["run", &id]);
+    assert!(
+        ran.status.success() && String::from_utf8_lossy(&ran.stdout).contains("the app ran"),
+        "control: the app did not run with the home read-only: {}",
+        String::from_utf8_lossy(&ran.stderr)
+    );
+    left_as_it_is("the home read-only");
+
+    // The home writable: no start, from any of SAM's ways.
+    set("filesystem.home_access", "rw");
+    let mut failures = Vec::new();
+    let names_it = |said: &str| {
+        said.contains("~/.cargo/bin/sam-jail-gui")
+            && said.contains("Remove the link")
+            && said.contains("take back the app's write access to ~/.cargo/bin")
+    };
+    for (what, program, args) in [
+        ("command line", &cli, vec!["run", id.as_str()]),
+        (
+            "menu",
+            &bin.join("sam-jail-run"),
+            vec!["--app-id", id.as_str()],
+        ),
+        ("sandbox check", &cli, vec!["verify", id.as_str()]),
+        ("preview", &cli, vec!["command", id.as_str()]),
+    ] {
+        let o = sam_at(program, root, &args);
+        let said = format!(
+            "{}{}",
+            String::from_utf8_lossy(&o.stdout),
+            String::from_utf8_lossy(&o.stderr)
+        );
+        if o.status.success() || said.contains("the app ran") || !names_it(&said) {
+            failures.push(format!("{what}: {:?}: {said}", o.status.code()));
+        }
+        if what == "menu" && o.status.code() != Some(sam_core::error::EXIT_PLACE_CHANGED) {
+            failures.push(format!("{what}: exit code {:?}", o.status.code()));
+        }
+        left_as_it_is(what);
+    }
+    let answer = last_json(&sam_at(&cli, root, &["--json", "run", &id]));
+    if answer["code"] != "place-changed" {
+        failures.push(format!("--json: {answer}"));
+    }
+    left_as_it_is("--json");
+    let info = last_json(&ok(sam_at(&cli, root, &["--json", "info", &id])));
+    let entry = &info["data"]["entry"];
+    if entry["last_launch"]["success"] != true
+        || entry["stopped_try"]["place"] != link.to_str().unwrap()
+        || entry["stopped_try"]["program_name"] != true
+    {
+        failures.push(format!("the app's record: {entry}"));
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}

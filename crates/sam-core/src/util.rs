@@ -276,7 +276,8 @@ fn programs_beside(exe: Option<&Path>, appimage: Option<PathBuf>) -> Vec<PathBuf
 /// start protects those that exist ([`own_programs`]); before a start
 /// that shows their folder writable, SAM makes each one missing there an
 /// empty file that cannot run and locks it too, and locks a folder or any
-/// other file at such a name that is not a link (sam-sandbox,
+/// other file at such a name that is not a link; a link there, or a
+/// missing name it cannot make, stops such a start (sam-sandbox,
 /// `prepare_program_names`). SAM takes a program by one of these names
 /// only through [`beside_program`].
 pub fn own_program_names() -> [&'static str; 4] {
@@ -298,8 +299,9 @@ pub fn own_program_names() -> [&'static str; 4] {
 /// at the name counts as missing too, also one that leads to a program:
 /// no way SAM is installed puts one there, and a start can lock only what
 /// a link leads to, never the link itself, so an app that may write the
-/// folder could point it at a program of its own. A folder or anything
-/// else there counts as missing as well.
+/// folder could point it at a program of its own; a start that shows that
+/// folder writable stops at such a link. A folder or anything else there
+/// counts as missing as well.
 pub fn beside_program(dir: &Path, name: &str) -> Option<PathBuf> {
     let p = dir.join(name);
     is_program_file(&p).then_some(p)

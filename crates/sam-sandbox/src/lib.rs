@@ -277,9 +277,11 @@ fn watched_places(p: &PermissionSet, home: &Path) -> Vec<String> {
 /// Creates the missing protected paths of `PROTECTED_CREATE_*` in the real
 /// home, and `user-dirs.dirs` where it follows `XDG_CONFIG_HOME` inside
 /// the home, that this start would show writable
-/// ([`writes_start_places`]), so they can be mounted read-only.
-pub fn prepare_home_protection(ctx: &LaunchContext) {
-    prepare_home_protection_alongside(ctx, &[]);
+/// ([`writes_start_places`]), so they can be mounted read-only. An error
+/// stops the start: a name of SAM's programs it cannot guard
+/// ([`program_name_stop`]).
+pub fn prepare_home_protection(ctx: &LaunchContext) -> anyhow::Result<()> {
+    prepare_home_protection_alongside(ctx, &[])
 }
 
 /// [`prepare_home_protection`] while other launches that watch the same home
@@ -291,8 +293,12 @@ pub fn prepare_home_protection(ctx: &LaunchContext) {
 /// empty and watched by every launch, as the places SAM never makes
 /// (`.bash_profile`) are. Also SAM's program names missing beside the
 /// running program, whatever the start shows of the home
-/// ([`prepare_program_names`]).
-pub fn prepare_home_protection_alongside(ctx: &LaunchContext, running: &[HomeWatch]) {
+/// ([`prepare_program_names`]); a name there that SAM cannot guard ends
+/// the start with its error, before the start places are made.
+pub fn prepare_home_protection_alongside(
+    ctx: &LaunchContext,
+    running: &[HomeWatch],
+) -> anyhow::Result<()> {
     let home = &ctx.host.home;
     // A folder above the place counts too: a record from an older SAM may
     // not name every place this one makes.
@@ -304,9 +310,9 @@ pub fn prepare_home_protection_alongside(ctx: &LaunchContext, running: &[HomeWat
                     .any(|a| a == place || place.starts_with(&format!("{a}/")))
         })
     };
-    prepare_program_names(ctx, &watched_empty);
+    prepare_program_names(ctx, &watched_empty)?;
     if !writes_start_places(ctx) {
-        return;
+        return Ok(());
     }
     let views = Views::base(ctx);
     for d in PROTECTED_CREATE_DIRS {
@@ -346,6 +352,7 @@ pub fn prepare_home_protection_alongside(ctx: &LaunchContext, running: &[HomeWat
                 .open(&path);
         }
     }
+    Ok(())
 }
 
 /// Makes each of SAM's program names that is missing beside the running
@@ -367,32 +374,43 @@ pub fn prepare_home_protection_alongside(ctx: &LaunchContext, running: &[HomeWat
 /// such a file counts as missing there.
 ///
 /// - Made with `create_new` (`O_CREAT | O_EXCL`), which never follows a
-///   link at the name, also not one that leads nowhere, and makes nothing
-///   where anything is already there: a program, a link or a folder stays
-///   as it is, and a link is neither followed nor bound onto. A folder or
-///   any other file there that is not a link is locked like a program
-///   ([`programs_to_guard`]); the lookups take a link at the name for
-///   missing.
-/// - Nothing is made where SAM itself cannot write (a system-wide install,
-///   the AppImage's own folder): the error is left, and nothing changes.
+///   link at the name and makes nothing where anything is already there:
+///   a program, a folder or a link stays as it is. A folder or any other
+///   file there that is not a link is locked like a program
+///   ([`programs_to_guard`]); the lookups take it for missing.
+/// - A link at one of these names (also one that leads nowhere) then ends
+///   the start ([`program_name_stop`]; owner decision of 2026-11-30, "stop
+///   the start"): a start cannot lock a link itself, so the app could
+///   replace it with a program of its own, which SAM would run as its own.
+///   SAM leaves the link as it is: the person removes it, or takes back
+///   the app's write access to that folder.
+/// - A name SAM cannot make (no space left, no right to write the folder,
+///   any error but "it is there already") ends the start the same way,
+///   naming the place: the start never goes on with the name unguarded.
+///   Where the start does not show the folder writable (a system-wide
+///   install), nothing is tried and nothing changes.
 /// - Nothing is made where a launch of the same home that is running
 ///   watches the place as empty (`watched_empty`), as for the start
 ///   places: its watch would move the file aside at once.
-/// - Read-only for everyone: `install` (and with it `make install`) and
-///   Cargo's build replace it, while a copy made with `cp` over it fails
-///   with a message instead of leaving a program that cannot run.
-fn prepare_program_names(ctx: &LaunchContext, watched_empty: &dyn Fn(&str) -> bool) {
+/// - Read-only for everyone: `install`, as `make install` runs it, puts the
+///   real program in its place (contract `install-replaces-the-empty-file`),
+///   as does Cargo's build.
+fn prepare_program_names(
+    ctx: &LaunchContext,
+    watched_empty: &dyn Fn(&str) -> bool,
+) -> anyhow::Result<()> {
     use std::os::unix::fs::OpenOptionsExt;
     let Some(folder) = &ctx.sam_program_folder else {
-        return;
+        return Ok(());
     };
     let views = Views::of(ctx);
+    let shown: Vec<PathBuf> = sam_core::util::own_program_names()
+        .iter()
+        .map(|name| folder.join(name))
+        .filter(|path| shown_writable(&views, path))
+        .collect();
     let homes = [ctx.host.home.clone(), resolve(&ctx.host.home)];
-    for name in sam_core::util::own_program_names() {
-        let path = folder.join(name);
-        if !shown_writable(&views, &path) {
-            continue;
-        }
+    for path in &shown {
         let in_home = homes
             .iter()
             .find_map(|h| path.strip_prefix(h).ok())
@@ -400,12 +418,58 @@ fn prepare_program_names(ctx: &LaunchContext, watched_empty: &dyn Fn(&str) -> bo
         if in_home.is_some_and(watched_empty) {
             continue;
         }
-        let _ = fs::OpenOptions::new()
+        match fs::OpenOptions::new()
             .write(true)
             .create_new(true)
             .mode(0o444)
-            .open(&path);
+            .open(path)
+        {
+            Ok(_) => {}
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
+            Err(e) => return Err(program_name_stop(path, Some(&e))),
+        }
     }
+    // After the names are made, so that a link made meanwhile is found
+    // too, and at every name this start shows writable, also one a
+    // running launch watches.
+    match shown
+        .iter()
+        .find(|p| fs::symlink_metadata(p).is_ok_and(|m| m.file_type().is_symlink()))
+    {
+        Some(link) => Err(program_name_stop(link, None)),
+        None => Ok(()),
+    }
+}
+
+/// The error that ends a start which shows the folder holding SAM's
+/// programs writable where SAM cannot guard one of their names `at`
+/// ([`prepare_program_names`]): a link lies there (`error` is `None`), or
+/// SAM could not make its empty file there (`error`). It names the place
+/// and what the person can do, and ends the start as a place that changed
+/// does ([`sam_core::error::ChangedPlace`], marked as a program name): the
+/// app's record keeps its last start that ran and holds this try beside
+/// it, and nothing is offered to repair or to start anyway, since only
+/// removing the link, or taking back the app's write access to that
+/// folder, helps (owner decision of 2026-11-30).
+pub fn program_name_stop(at: &Path, error: Option<&std::io::Error>) -> anyhow::Error {
+    let path = sam_core::util::tildify(at);
+    let folder = at.parent().map(sam_core::util::tildify).unwrap_or_default();
+    let message = match error {
+        None => sam_core::i18n::trf(
+            "SAM did not start the app: {path} is a link at the name of one of SAM's programs, in a folder this start would let the app write. The app could replace the link with a program of its own, which SAM would run outside the sandbox. Remove the link, or take back the app's write access to {folder}.",
+            &[("path", &path), ("folder", &folder)],
+        ),
+        Some(e) => sam_core::i18n::trf(
+            "SAM did not start the app: it could not make an empty file at {path}, the name of one of SAM's programs, in a folder this start would let the app write ({error}). The app could put a program of its own there, which SAM would run outside the sandbox. Free space there or let SAM write the folder, or take back the app's write access to {folder}.",
+            &[("path", &path), ("error", e), ("folder", &folder)],
+        ),
+    };
+    anyhow::Error::new(sam_core::error::ChangedPlace {
+        place: at.to_path_buf(),
+        message,
+        moved_aside: Vec::new(),
+        program_name: true,
+    })
 }
 
 /// SAM's programs this start keeps out of the app's reach: those SAM found
@@ -420,7 +484,9 @@ fn prepare_program_names(ctx: &LaunchContext, watched_empty: &dyn Fn(&str) -> bo
 /// mount point that cannot be removed or renamed, with nothing inside
 /// writable. A link is not added here: a start cannot lock the link
 /// itself, and the lookups take a link at these names for missing
-/// ([`sam_core::util::beside_program`]). Where it leads is locked only
+/// ([`sam_core::util::beside_program`]); where the start shows the folder
+/// writable, such a link has stopped it already ([`program_name_stop`]).
+/// Where it leads is locked only
 /// when SAM's list of its programs held it already (links followed, as
 /// SAM always kept them), never a place that appears there afterwards,
 /// which another program may have chosen.
@@ -2631,7 +2697,7 @@ pub fn changed_place_error(place: &Path, e: &std::io::Error) -> anyhow::Error {
         anyhow::Error::new(sam_core::error::ChangedPlace {
             place: place.to_path_buf(),
             message,
-            moved_aside: Vec::new(),
+            ..Default::default()
         })
     } else {
         anyhow::anyhow!("{message}")
@@ -6377,11 +6443,12 @@ mod guard_tests {
     /// writable, as empty files that cannot run, and that start locks them
     /// read-only like SAM's programs: an app could otherwise put a program
     /// of its own there, which SAM would run outside the sandbox. SAM's
-    /// programs there stay as they are. Nothing is made where the start
-    /// does not show the folder writable, nor where SAM itself cannot
-    /// write it (a system-wide install). `install`, which `make install`
-    /// and the build of SAM's D-Bus filter use, puts the real program in
-    /// the place of such a file (owner decision of 2026-11-30).
+    /// programs there stay as they are. Nothing is made, and nothing
+    /// tried, where the start does not show the folder writable (a
+    /// system-wide install). Where the start shows it writable but SAM
+    /// itself cannot make a missing name there (a folder of mode 0555),
+    /// the start stops, naming that name, and nothing is made: it never
+    /// goes on with the name unguarded (owner decision of 2026-11-30).
     #[test]
     fn missing_program_names_are_made_and_locked_where_an_app_could_plant_them() {
         use std::os::unix::fs::PermissionsExt;
@@ -6399,7 +6466,7 @@ mod guard_tests {
         let mut read_only = full_rw();
         read_only.filesystem.home_access = Access::Ro;
         for p in [read_only, PermissionSet::strict_gui()] {
-            prepare_home_protection(&start_beside(&p, &home, &bin));
+            prepare_home_protection(&start_beside(&p, &home, &bin)).unwrap();
             for m in &missing {
                 assert!(
                     fs::symlink_metadata(m).is_err(),
@@ -6410,7 +6477,7 @@ mod guard_tests {
 
         // The whole home writable.
         let ctx = start_beside(&full_rw(), &home, &bin);
-        prepare_home_protection(&ctx);
+        prepare_home_protection(&ctx).unwrap();
         for m in &missing {
             assert_placeholder(m);
         }
@@ -6420,26 +6487,8 @@ mod guard_tests {
             assert!(locked(&a, p), "{p:?} is not locked: {a:?}");
         }
 
-        // The real program, installed later, takes its place.
-        let built = program_at(&t.path().join("built"), "#!/bin/sh\necho real\n");
-        let out = std::process::Command::new("install")
-            .arg("-m755")
-            .arg(&built)
-            .arg(&missing[0])
-            .output()
-            .unwrap();
-        assert!(
-            out.status.success(),
-            "{}",
-            String::from_utf8_lossy(&out.stderr)
-        );
-        assert!(sam_core::util::is_executable(&missing[0]));
-        assert_eq!(
-            fs::read_to_string(&missing[0]).unwrap(),
-            "#!/bin/sh\necho real\n"
-        );
-
-        // A folder SAM cannot write: nothing is made, nothing changes.
+        // A folder SAM cannot write, which the start shows writable: the
+        // start stops at the first missing name, and nothing is made.
         let system = home.join("system");
         fs::create_dir_all(&system).unwrap();
         let only = program_at(&system.join("sam-jail"), "#!/bin/sh\n");
@@ -6459,7 +6508,7 @@ mod guard_tests {
             sam_core::errln!("skipped (last part): {why}");
             return;
         }
-        prepare_home_protection(&start_beside(&full_rw(), &home, &system));
+        let stop = prepare_home_protection(&start_beside(&full_rw(), &home, &system));
         let names: Vec<_> = fs::read_dir(&system)
             .unwrap()
             .map(|e| e.unwrap().file_name())
@@ -6467,6 +6516,130 @@ mod guard_tests {
         fs::set_permissions(&system, fs::Permissions::from_mode(0o755)).unwrap();
         assert_eq!(names, ["sam-jail"], "made in a folder SAM cannot write");
         assert_eq!(fs::read_to_string(&only).unwrap(), "#!/bin/sh\n");
+        let stop = stop.expect_err("the start went on with a name it could not guard");
+        let first = system.join("sam-jail-run");
+        assert_program_name_stop(&stop, &first, "could not make an empty file");
+    }
+
+    /// `stop` is the stop at a name of SAM's programs it could not guard
+    /// ([`program_name_stop`]): it ends the start as a place that changed,
+    /// marked as a program's name, at `at`, and its message names `at`,
+    /// says `why`, and tells to take back the app's write access to the
+    /// folder that holds it.
+    fn assert_program_name_stop(stop: &anyhow::Error, at: &Path, why: &str) {
+        let c = sam_core::error::changed_place_of(stop)
+            .unwrap_or_else(|| panic!("not a stopped try: {stop:#}"));
+        assert!(c.program_name, "not marked as a program's name: {c:?}");
+        assert_eq!(c.place, at);
+        let folder = sam_core::util::tildify(at.parent().unwrap());
+        assert!(
+            c.message.contains(&sam_core::util::tildify(at))
+                && c.message.contains(why)
+                && c.message
+                    .contains(&format!("take back the app's write access to {folder}")),
+            "{}",
+            c.message
+        );
+    }
+
+    /// A link at one of SAM's program names beside its programs, one that
+    /// leads to a program as well as one that leads nowhere, stops a start
+    /// that shows that folder writable, through the whole home or only an
+    /// extra writable folder: a start cannot lock the link itself, so the
+    /// app could replace it with a program of its own, which SAM would run
+    /// outside the sandbox. The stop names the link and what to do, and
+    /// SAM leaves the link as it is and makes nothing where it leads. A
+    /// start that does not show the folder writable goes on and changes
+    /// nothing there (owner decision of 2026-11-30: a link there stops the
+    /// start).
+    #[test]
+    fn a_link_at_a_program_name_stops_a_start_that_shows_its_folder_writable() {
+        let t = tempfile::tempdir().unwrap();
+        let home = fs::canonicalize(t.path()).unwrap().join("home");
+        fs::create_dir_all(home.join("elsewhere")).unwrap();
+        let real = program_at(&home.join("elsewhere/sam-jail-run"), "#!/bin/sh\n");
+        let nowhere = home.join(".var/app/program");
+        let s = |p: &Path| p.to_string_lossy().into_owned();
+        let mut read_only = full_rw();
+        read_only.filesystem.home_access = Access::Ro;
+        // SAM's programs in `~/<folder>/bin`, with a link at `name` that
+        // leads to `to`.
+        for (what, folder, name, to) in [
+            ("a link to a program", "cargo", "sam-jail-run", &real),
+            ("a link to nothing", "tools", "sam-jail-gui", &nowhere),
+        ] {
+            let bin = home.join(folder).join("bin");
+            fs::create_dir_all(&bin).unwrap();
+            program_at(&bin.join("sam-jail"), "#!/bin/sh\n");
+            let link = bin.join(name);
+            std::os::unix::fs::symlink(to, &link).unwrap();
+            let mut extra = PermissionSet::strict_gui();
+            extra.filesystem.custom_write = vec![s(&home.join(folder))];
+            for (start, p) in [
+                ("the whole home", full_rw()),
+                ("an extra writable folder", extra),
+            ] {
+                let stop = prepare_home_protection(&start_beside(&p, &home, &bin))
+                    .expect_err(&format!("{what}, {start}: the start went on"));
+                assert_program_name_stop(&stop, &link, "Remove the link");
+                assert_eq!(
+                    fs::read_link(&link).ok().as_ref(),
+                    Some(to),
+                    "{what}, {start}: the link changed"
+                );
+                assert!(
+                    fs::symlink_metadata(&nowhere).is_err(),
+                    "{what}, {start}: made where the link leads"
+                );
+            }
+            // A start that does not show the folder writable goes on and
+            // changes nothing there.
+            prepare_home_protection(&start_beside(&read_only, &home, &bin))
+                .unwrap_or_else(|e| panic!("{what}, the home read-only: {e:#}"));
+            assert_eq!(fs::read_link(&link).ok().as_ref(), Some(to), "{what}");
+            assert!(fs::symlink_metadata(&nowhere).is_err(), "{what}");
+        }
+        assert_eq!(fs::read_to_string(&real).unwrap(), "#!/bin/sh\n");
+    }
+
+    /// `install -Dm755`, as `make install` and the build of SAM's D-Bus
+    /// filter run it, puts a program in the place of the empty, read-only
+    /// file SAM keeps at a missing name of its programs (contract
+    /// `install-replaces-the-empty-file`): installing SAM's window or its
+    /// D-Bus filter later beside SAM's programs works, and the lookup
+    /// beside SAM's programs then takes the real program (owner decision
+    /// of 2026-11-30).
+    #[test]
+    fn installing_a_program_replaces_the_empty_file_at_its_name() {
+        use std::os::unix::fs::PermissionsExt;
+        let t = tempfile::tempdir().unwrap();
+        let home = fs::canonicalize(t.path()).unwrap().join("home");
+        let bin = home.join(".cargo/bin");
+        fs::create_dir_all(&bin).unwrap();
+        program_at(&bin.join("sam-jail"), "#!/bin/sh\n");
+        prepare_home_protection(&start_beside(&full_rw(), &home, &bin)).unwrap();
+        let built = program_at(&t.path().join("built"), "#!/bin/sh\necho real\n");
+        for name in ["sam-jail-gui", "sam-xdg-dbus-proxy"] {
+            let at = bin.join(name);
+            assert_placeholder(&at);
+            assert_eq!(sam_core::util::beside_program(&bin, name), None, "control");
+            let out = std::process::Command::new("install")
+                .arg("-Dm755")
+                .arg(&built)
+                .arg(&at)
+                .output()
+                .unwrap();
+            assert!(
+                out.status.success(),
+                "install refused to replace the empty file at {name}: {}",
+                String::from_utf8_lossy(&out.stderr)
+            );
+            let md = fs::symlink_metadata(&at).unwrap();
+            assert!(md.file_type().is_file(), "{name}");
+            assert_eq!(md.permissions().mode() & 0o7777, 0o755, "{name}");
+            assert_eq!(fs::read_to_string(&at).unwrap(), "#!/bin/sh\necho real\n");
+            assert_eq!(sam_core::util::beside_program(&bin, name), Some(at));
+        }
     }
 
     /// `m` is the file SAM makes at a missing program name: a regular file,
@@ -6487,12 +6660,13 @@ mod guard_tests {
     /// else that is not a link (a socket, say), is locked read-only like
     /// SAM's programs: the lookups take it for missing, and an app that may
     /// write the folder could otherwise remove it and put a program of its
-    /// own in its place. A link at such a name that leads nowhere is left
-    /// as it is: SAM makes nothing there, follows no link to make the place
-    /// it leads to (where an app could then write its program), and binds
-    /// nothing onto the link, nor where it leads once that place appears
-    /// after SAM listed its programs. The names that are missing are still
-    /// made (owner decision of 2026-11-30).
+    /// own in its place. A link at such a name that leads nowhere stops the
+    /// start and is left as it is: SAM makes nothing there and follows no
+    /// link to make the place it leads to (where an app could then write
+    /// its program); the command built for such a start would bind nothing
+    /// onto the link, nor where it leads once that place appears after SAM
+    /// listed its programs. The names that are missing are still made
+    /// (owner decision of 2026-11-30).
     #[test]
     fn a_folder_at_a_program_name_is_locked_and_a_link_left_as_it_is() {
         let t = tempfile::tempdir().unwrap();
@@ -6507,7 +6681,8 @@ mod guard_tests {
         let folder = bin.join("sam-jail");
         fs::create_dir(&folder).unwrap();
         let ctx = start_beside(&full_rw(), &home, &bin);
-        prepare_home_protection(&ctx);
+        let stop = prepare_home_protection(&ctx).expect_err("a link at a name stops the start");
+        assert_program_name_stop(&stop, &link, "Remove the link");
         assert!(
             fs::symlink_metadata(&target).is_err(),
             "made where the link leads"
@@ -6535,7 +6710,7 @@ mod guard_tests {
         let socket = other.join("sam-jail-gui");
         let _listener = std::os::unix::net::UnixListener::bind(&socket).unwrap();
         let ctx = start_beside(&full_rw(), &home, &other);
-        prepare_home_protection(&ctx);
+        prepare_home_protection(&ctx).unwrap();
         let a = args_of(&ctx);
         assert!(
             has_seq(&a, &["--ro-bind-try", &s(&socket), &s(&socket)]),
@@ -6577,7 +6752,7 @@ mod guard_tests {
                 !writes_start_places(&ctx),
                 "{what}: control: this start shows a start place writable"
             );
-            prepare_home_protection(&ctx);
+            prepare_home_protection(&ctx).unwrap();
             for m in &missing {
                 assert_placeholder(m);
             }
@@ -6614,12 +6789,12 @@ mod guard_tests {
             format!("absent {}", hex_of(Path::new(".local/bin"))).as_str(),
         ])
         .unwrap();
-        prepare_home_protection_alongside(&ctx, std::slice::from_ref(&running));
+        prepare_home_protection_alongside(&ctx, std::slice::from_ref(&running)).unwrap();
         assert!(
             fs::symlink_metadata(&gui).is_err(),
             "made although a running launch watches it as empty"
         );
-        prepare_home_protection(&ctx);
+        prepare_home_protection(&ctx).unwrap();
         assert_placeholder(&gui);
     }
 
@@ -6644,12 +6819,12 @@ mod guard_tests {
             format!("absent {}", hex_of(Path::new(".local/bin"))).as_str(),
         ])
         .unwrap();
-        prepare_home_protection_alongside(&ctx, std::slice::from_ref(&running));
+        prepare_home_protection_alongside(&ctx, std::slice::from_ref(&running)).unwrap();
         assert!(
             fs::symlink_metadata(&gui).is_err(),
             "made although a running launch watches it as empty"
         );
-        prepare_home_protection(&ctx);
+        prepare_home_protection(&ctx).unwrap();
         assert!(gui.is_file(), "made without such a launch");
     }
 
@@ -8278,13 +8453,13 @@ mod guard_tests {
             .insert("documents".into(), home.join("Documents"));
         assert!(!writes_start_places(&ctx));
         assert!(HomeWatch::before(&ctx).is_none());
-        prepare_home_protection(&ctx);
+        prepare_home_protection(&ctx).unwrap();
         assert!(!home.join(".config/autostart").exists(), "left alone");
         ctx.permissions.filesystem.custom_write =
             vec![home.join(".config").to_string_lossy().into()];
         assert!(writes_start_places(&ctx));
         let w = HomeWatch::before(&ctx).expect("watched");
-        prepare_home_protection(&ctx);
+        prepare_home_protection(&ctx).unwrap();
         assert!(
             home.join(".config/autostart").is_dir(),
             "made, so it can be locked"
@@ -8336,13 +8511,13 @@ mod guard_tests {
         let (aside_a, aside_b) = (t.path().join("aside-a"), t.path().join("aside-b"));
 
         // A starts: `~/.local/bin` is not shown, so not made.
-        prepare_home_protection(&ctx_a);
+        prepare_home_protection(&ctx_a).unwrap();
         let a = HomeWatch::before(&ctx_a).expect("A watches");
         assert!(fs::symlink_metadata(home.join(".local/bin")).is_err());
 
         // B starts while A runs.
         let running = std::slice::from_ref(&a);
-        prepare_home_protection_alongside(&ctx_b, running);
+        prepare_home_protection_alongside(&ctx_b, running).unwrap();
         let b = HomeWatch::before_alongside(&ctx_b, running).expect("B watches");
         for d in [".local/bin", ".local"] {
             assert!(
@@ -8368,7 +8543,7 @@ mod guard_tests {
             format!("absent {}", hex_of(Path::new(".local/bin"))).as_str(),
         ])
         .unwrap();
-        prepare_home_protection_alongside(&ctx_b, std::slice::from_ref(&elsewhere));
+        prepare_home_protection_alongside(&ctx_b, std::slice::from_ref(&elsewhere)).unwrap();
         assert!(home.join(".local/bin").is_dir(), "another home's record");
         // A record that names only a folder above the place (an older SAM).
         fs::remove_dir_all(home.join(".local")).unwrap();
@@ -8377,7 +8552,7 @@ mod guard_tests {
             format!("absent {}", hex_of(Path::new(".local"))).as_str(),
         ])
         .unwrap();
-        prepare_home_protection_alongside(&ctx_b, std::slice::from_ref(&older));
+        prepare_home_protection_alongside(&ctx_b, std::slice::from_ref(&older)).unwrap();
         assert!(
             fs::symlink_metadata(home.join(".local")).is_err(),
             "below a watched place"
@@ -8443,7 +8618,7 @@ mod guard_tests {
             "read-only"
         );
         let empty = tempfile::tempdir().unwrap();
-        prepare_home_protection(&ctx_for(&ctx.permissions, empty.path()));
+        prepare_home_protection(&ctx_for(&ctx.permissions, empty.path())).unwrap();
         assert!(
             empty.path().join(".config/user-dirs.dirs").is_file(),
             "created empty when missing, so an app cannot create it"
@@ -9958,13 +10133,13 @@ mod guard_tests {
         let mut p = sample_context().permissions;
         p.filesystem.home = true;
         p.filesystem.home_access = Access::Ro;
-        prepare_home_protection(&ctx_for(&p, home));
+        prepare_home_protection(&ctx_for(&p, home)).unwrap();
         assert!(
             !home.join(".config/autostart").exists(),
             "a read-only home is left alone"
         );
         p.filesystem.home_access = Access::Rw;
-        prepare_home_protection(&ctx_for(&p, home));
+        prepare_home_protection(&ctx_for(&p, home)).unwrap();
         assert!(home.join(".config/autostart").is_dir() && home.join(".bashrc").is_file());
     }
 
