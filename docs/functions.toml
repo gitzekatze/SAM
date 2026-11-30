@@ -656,6 +656,7 @@ tests = ["output_shown_in_a_terminal_is_filtered_without_the_relay", "a_pipe_int
   "an_old_log_shows_only_its_text",
   "a_descriptor_sam_inherited_never_reaches_the_app",
   "without_close_range_each_descriptor_above_the_standard_three_is_marked",
+  "an_app_without_the_syscall_filter_cannot_type_into_the_shell_that_started_it",
 ]
 
 [[function]]

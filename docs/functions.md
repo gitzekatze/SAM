@@ -9,7 +9,7 @@
 >
 > Test results are from the newest version report (2026-11-21 05:11:03).
 
-**43 functions:** 2 proven by passing tests, 40 with new tests not yet in a report, 0 with a failing test, 1 by scripted checks, 0 with a gap, 1421 tests in all.
+**43 functions:** 2 proven by passing tests, 40 with new tests not yet in a report, 0 with a failing test, 1 by scripted checks, 0 with a gap, 1422 tests in all.
 
 | | Function | Components | Tests | Result |
 |---|---|---|---|---|
@@ -30,7 +30,7 @@
 | 14 | [Display: Wayland with a security context; X11 only when allowed, with its cost explained.](#14) | sam-runner, sam-sandbox, sam-core | 11 | ✅ 🆕 6 new tests since the report |
 | 15 | [Sound, GPU, camera and game controllers only when allowed.](#15) | sam-runner, sam-sandbox, sam-core | 37 | ✅ 🆕 23 new tests since the report |
 | 16 | [The app can't make itself start later outside the sandbox (autostart, shell startup files, menu entries).](#16) | sam-runner, sam-sandbox, sam-core | 75 | ✅ 🆕 56 new tests since the report |
-| 17 | [The app can't type into your terminal.](#17) | sam-runner, sam-sandbox, sam-core | 46 | ✅ 🆕 2 new tests since the report |
+| 17 | [The app can't type into your terminal.](#17) | sam-runner, sam-sandbox, sam-core | 47 | ✅ 🆕 3 new tests since the report |
 | 18 | [Optional: a writable app folder (changes go to a separate layer); where that's impossible, a read-only start with an explanation.](#18) | sam-runner, sam-sandbox, sam-core | 10 | ✅ 🆕 6 new tests since the report |
 | 41 | [A program in an app that builds a sandbox of its own (such as GTK's image loader) gets it from SAM, built outside the app's sandbox (Room service): never with more than the app, never with less than it asked, always with SAM's protection layers, and never outliving the app.](#41) | sam-jail-cli, sam-runner, sam-core | 150 | ✅ 🆕 150 new tests since the report |
 | 19 | [Starting from SAM's window, from the menu, or from the terminal always goes through the sandbox.](#19) | sam-jail-cli, sam-runner, sam-intake, sam-core | 50 | ✅ 🆕 28 new tests since the report |
@@ -915,6 +915,7 @@ The components are those of the [architecture](architecture.md#level-3-component
 | [`an_old_log_shows_only_its_text`](../crates/sam-runner/src/launch.rs#L2932) | A log written before SAM kept only the text, or edited by hand, still shows only text (audit L-F3): `sam-jail logs` and bug reports read it through `tail`. | ✅ |
 | [`a_descriptor_sam_inherited_never_reaches_the_app`](../crates/sam-jail-cli/tests/launch_hygiene.rs#L255) | Review F6 and the audit's open item: a descriptor SAM inherited (a terminal's or launcher's leak; here a pipe at number 7 without its close-on-exec mark) never reaches the app, which could otherwise write to whatever it leads to; nor does any other descriptor above the standard three. | 🆕 new |
 | [`without_close_range_each_descriptor_above_the_standard_three_is_marked`](../crates/sam-core/src/util.rs#L979) | Review F6 on kernels before 5.11, which have no close_range: the way through `/proc/self/fd` marks an inherited descriptor close-on-exec, keeps the mark on one that has it, and leaves the standard three alone, which a started program needs. | 🆕 new |
+| [`an_app_without_the_syscall_filter_cannot_type_into_the_shell_that_started_it`](../crates/sam-jail-cli/tests/terminal_typing.rs#L230) | An app started from a terminal with the syscall filter off cannot type a command into the person's shell. | 🆕 new |
 
 **Code:** [`sam-runner/src/pty.rs`](../crates/sam-runner/src/pty.rs), [`sam-runner/src/kernel.rs`](../crates/sam-runner/src/kernel.rs), [`sam-sandbox/src/lib.rs`](../crates/sam-sandbox/src/lib.rs), [`sam-core/src/util.rs`](../crates/sam-core/src/util.rs)
 
