@@ -424,7 +424,7 @@ tests = [
 [[function]]
 id = 13
 area = "C"
-promise = "The app reaches only allowed desktop services (a filtered D-Bus) and can't start programs outside its sandbox; a signal it sends to its whole process group never reaches SAM."
+promise = "The app reaches only allowed desktop services (a filtered D-Bus) and can't start programs outside its sandbox; a signal it sends to its whole process group never ends SAM itself; started on SAM's terminal, it can end only its own sandbox."
 code = ["sam-runner/src/dbus_proxy.rs", "sam-sandbox/src/lib.rs", "sam-core/src/permissions.rs", "sam-runner/src/kernel.rs", "sam-core/src/host.rs", "sam-runner/src/launch.rs", "sam-runner/src/pty.rs"]
 tests = [
   "the_sockets_follow_the_sessions_variables",

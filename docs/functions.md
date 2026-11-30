@@ -26,7 +26,7 @@
 | 10 | [The app sees only a private home folder and the folders you grant.](#10) | sam-runner, sam-sandbox, sam-core | 83 | ✅ 🆕 72 new tests since the report |
 | 11 | [Keys, passwords and the files of your other apps stay hidden, even with full home access.](#11) | sam-sandbox, sam-core | 67 | ✅ 🆕 53 new tests since the report |
 | 12 | [Network: none, "This computer only" (selected ports), or full.](#12) | sam-runner, sam-sandbox | 15 | ✅ 🆕 7 new tests since the report |
-| 13 | [The app reaches only allowed desktop services (a filtered D-Bus) and can't start programs outside its sandbox; a signal it sends to its whole process group never reaches SAM.](#13) | sam-runner, sam-sandbox, sam-core | 125 | ✅ 🆕 94 new tests since the report |
+| 13 | [The app reaches only allowed desktop services (a filtered D-Bus) and can't start programs outside its sandbox; a signal it sends to its whole process group never ends SAM itself; started on SAM's terminal, it can end only its own sandbox.](#13) | sam-runner, sam-sandbox, sam-core | 125 | ✅ 🆕 94 new tests since the report |
 | 14 | [Display: Wayland with a security context; X11 only when allowed, with its cost explained.](#14) | sam-runner, sam-sandbox, sam-core | 11 | ✅ 🆕 6 new tests since the report |
 | 15 | [Sound, GPU, camera and game controllers only when allowed.](#15) | sam-runner, sam-sandbox, sam-core | 37 | ✅ 🆕 23 new tests since the report |
 | 16 | [The app can't make itself start later outside the sandbox (autostart, shell startup files, menu entries).](#16) | sam-runner, sam-sandbox, sam-core | 75 | ✅ 🆕 56 new tests since the report |
@@ -594,7 +594,7 @@ The components are those of the [architecture](architecture.md#level-3-component
 **Code:** [`sam-sandbox/src/lib.rs`](../crates/sam-sandbox/src/lib.rs), [`sam-runner/src/netns.rs`](../crates/sam-runner/src/netns.rs)
 
 <a id="13"></a>
-### 13. The app reaches only allowed desktop services (a filtered D-Bus) and can't start programs outside its sandbox; a signal it sends to its whole process group never reaches SAM.
+### 13. The app reaches only allowed desktop services (a filtered D-Bus) and can't start programs outside its sandbox; a signal it sends to its whole process group never ends SAM itself; started on SAM's terminal, it can end only its own sandbox.
 
 | Test | Promise | Result |
 |---|---|---|
@@ -1683,7 +1683,7 @@ The components are those of the [architecture](architecture.md#level-3-component
 | [`doctor_warns_about_a_setuid_bubblewrap`](../crates/sam-runner/src/doctor.rs#L1422) | Doctor warns about a setuid Bubblewrap, naming the risk for the whole computer (every program can run it as root), and only where there is one; where only unprivileged user namespaces are switched off, the user namespace line never says "enabled" nor promises that SAM's sandboxes start, and points to the sandbox test. | 🆕 new |
 | [`no_bubblewrap_gets_past_a_user_namespace_limit_of_zero`](../crates/sam-runner/src/bwrap.rs#L123) | Where the limit of user namespaces is 0, no Bubblewrap builds SAM's sandbox, a setuid one included: the limit stops root too (namespaces(7)), and each sandbox in which SAM starts an app, unpacks an AppImage or relays sound makes a user namespace of its own. | 🆕 new |
 | [`the_sandbox_test_uses_the_user_namespace_options_of_sams_sandboxes`](../crates/sam-runner/src/doctor.rs#L1546) | Doctor's sandbox test passes Bubblewrap the user namespace options every sandbox of SAM's uses (`--unshare-user`, `--disable-userns`), so it fails where they keep SAM's sandboxes from starting and never shows a working sandbox there. | 🆕 new |
-| [`the_system_check_says_to_keep_a_deliberate_hardening`](../crates/sam-runner/src/doctor.rs#L1499) | Where a system switches unprivileged user namespaces off on purpose (`kernel.unprivileged_userns_clone = 0`), the system check's user namespace line says to keep that hardening, with a setuid Bubblewrap and without one, and never only points to another check. | 🆕 new |
+| [`the_system_check_says_to_keep_a_deliberate_hardening`](../crates/sam-runner/src/doctor.rs#L1499) | Where a system switches unprivileged user namespaces off on purpose (`kernel.unprivileged_userns_clone = 0`), the system check's user namespace line says to keep that hardening, with a setuid Bubblewrap and without one. | 🆕 new |
 
 **Code:** [`sam-runner/src/doctor.rs`](../crates/sam-runner/src/doctor.rs), [`sam-runner/src/bwrap.rs`](../crates/sam-runner/src/bwrap.rs), [`sam-runner/src/dbus_check.rs`](../crates/sam-runner/src/dbus_check.rs), [`sam-core/src/host.rs`](../crates/sam-core/src/host.rs)
 

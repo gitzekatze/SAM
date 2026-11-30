@@ -1491,7 +1491,7 @@ mod tests {
     /// Where a system switches unprivileged user namespaces off on purpose
     /// (`kernel.unprivileged_userns_clone = 0`), the system check's user
     /// namespace line says to keep that hardening, with a setuid Bubblewrap
-    /// and without one, and never only points to another check. With a
+    /// and without one. With a
     /// setuid Bubblewrap it names the sandboxes that need the sandbox test
     /// to pass (app starts, unpacking, sound), not every sandbox: curl's
     /// download sandbox makes no user namespace (batch review 3 of the
