@@ -407,9 +407,14 @@ pub struct LaunchRecord {
 /// A try to start the app that SAM's helper stopped before the app ran,
 /// because a place the start binds was not the one SAM chose, or that SAM
 /// stopped because it could not guard a name of its programs in a folder
-/// the start would let the app write ([`StoppedTry::program_name`])
-/// ([`AppEntry::stopped_try`]). It is kept beside the record of the last
-/// start that ran, never in its place (owner decision A of 2026-11-30).
+/// the start would let the app write ([`StoppedTry::program_name`]), or
+/// that SAM's look before the sandbox is set up stopped: a place the
+/// sandbox builder would make inside a folder of the app is a link, or
+/// could not be looked at, or has a part `.` or `..`, or the person's raw
+/// Bubblewrap arguments cannot be read (owner decision of 2026-11-30,
+/// part B) ([`AppEntry::stopped_try`]). It is kept beside the record of the
+/// last start that ran, never in its place (owner decision A of
+/// 2026-11-30).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(default)]
 pub struct StoppedTry {
@@ -419,7 +424,10 @@ pub struct StoppedTry {
     /// started it knows this try by it.
     pub launcher: u32,
     /// The place SAM named: an extra writable folder, or a file or folder
-    /// opened with the app.
+    /// opened with the app; for a stop of the look before setup, the link
+    /// or the folder it could not look at in a folder of the app, or the
+    /// place with a part `.` or `..`, and empty where the raw Bubblewrap
+    /// arguments cannot be read.
     pub place: PathBuf,
     /// A link the app left in the home SAM keeps for it, on the way to the
     /// place: every try ends there until it is removed.

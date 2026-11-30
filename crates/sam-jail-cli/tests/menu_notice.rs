@@ -347,7 +347,11 @@ fn a_link_planted_in_the_private_home_that_the_check_meets_first_ends_the_start_
         failures.push(format!("menu: {:?}: {said}", menu.status.code()));
     }
     let seen = read(&root.join("notices"));
-    if !seen.contains("is a link") || seen.contains("→ Test") || seen.contains("was not started")
+    // The notice names the link by its path.
+    if !seen.contains(link)
+        || !seen.contains("is a link")
+        || seen.contains("→ Test")
+        || seen.contains("was not started")
     {
         failures.push(format!("the menu's notice: {seen:?}"));
     }
