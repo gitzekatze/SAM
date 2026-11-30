@@ -2191,7 +2191,8 @@ fn guard_home(a: &mut Args, home: &Path, fsp: &FilesystemPerms, views: &Views, s
 /// `~/dotfiles`, opening `~/dotfiles` would share the real start file
 /// (audit D-M2, S-F13). Bubblewrap follows that path again when it
 /// mounts it; a second program that swaps a part of the way for a link
-/// in between is not covered (docs/security.md).
+/// in between ends the start before the app runs, as SAM's helper checks
+/// each place bound this way first ([`Args::bind_held`], docs/security.md).
 pub fn opened_paths(ctx: &LaunchContext) -> Vec<(PathBuf, bool)> {
     opened_paths_in(ctx, &Views::base(ctx))
 }

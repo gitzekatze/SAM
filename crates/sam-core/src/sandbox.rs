@@ -284,7 +284,8 @@ enum ExpectDef {
 }
 
 /// The launcher's open handles (`O_PATH`, closed on exec) of the places a
-/// start checks, held from SAM's look until the sandbox is spawned. While
+/// start checks, held from SAM's look at least until SAM's helper has
+/// checked them inside the sandbox. While
 /// one is open the kernel keeps its file or folder in memory, so a
 /// filesystem that makes up inode numbers as it goes (FUSE without
 /// `use_ino`, FAT, overlays across filesystems) keeps the number SAM
