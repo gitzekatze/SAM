@@ -602,6 +602,7 @@ area = "C"
 promise = "The app can't make itself start later outside the sandbox (autostart, shell startup files, menu entries)."
 code = ["sam-sandbox/src/lib.rs", "sam-runner/src/kernel.rs", "sam-core/src/util.rs", "sam-runner/src/home_shared.rs", "sam-runner/src/home_live.rs", "sam-core/src/places.rs", "sam-core/src/warnings.rs", "sam-core/src/place_check.rs", "sam-runner/src/launch.rs"]
 tests = [
+  "a_link_the_app_left_in_its_own_home_is_named_when_it_ends_the_start",
   "a_place_that_changed_during_the_start_offers_only_to_try_again",
   "a_place_nobody_expected_is_never_bound_without_the_check",
   "a_start_with_places_to_check_stops_without_the_helper",

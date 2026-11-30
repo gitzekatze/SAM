@@ -495,3 +495,52 @@ fn the_start_ends_before_the_app_runs_when_a_place_is_not_what_sam_judged() {
     assert_refused_at(&refused, "~/work/proj", &rec, &mut failures);
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
+
+/// An app with a private home kept between starts can leave a link in that
+/// home on the way to a place SAM binds there (`~/work` made a link to a
+/// folder of its own). The sandbox follows that link at every start, so
+/// the place check ends every start, and trying again cannot help: the
+/// ending names the link in SAM's copy of the app's home and says to
+/// remove it.
+#[test]
+fn a_link_the_app_left_in_its_own_home_is_named_when_it_ends_the_start() {
+    let _turn = TURN.lock().unwrap_or_else(|e| e.into_inner());
+    let Some((w, _guard)) = world() else { return };
+    let proj = w.home.join("work/proj");
+    fs::create_dir_all(&proj).unwrap();
+    let mut p = PermissionSet::strict_gui();
+    p.filesystem.home = false;
+    p.advanced.persistent_home = true;
+    p.filesystem.custom_write = vec!["~/work/proj".into()];
+    let mut e = w.app(
+        "OwnLink",
+        "#!/bin/sh\n: > \"$HOME/work/proj/ran\" && echo MARK=yes\necho END=1\n",
+        p,
+    );
+    let still = w.bwrap_that_swaps("bwrap-still", ":");
+    let rec = w.start(&mut e, &[], &still);
+    assert!(proj.join("ran").exists(), "control: {}", log_of(&rec));
+    fs::remove_file(proj.join("ran")).unwrap();
+    // The app's own home, as SAM keeps it, now holds the link (in place of
+    // the folders Bubblewrap made there for the bind).
+    let own = w.sam.paths.app_home(&e.id);
+    let _ = fs::remove_dir_all(own.join("work"));
+    fs::create_dir_all(own.join("elsewhere")).unwrap();
+    std::os::unix::fs::symlink("elsewhere", own.join("work")).unwrap();
+    let mut failures = Vec::new();
+    let refused = w.refused(&mut e, &[], &still);
+    let link = own.join("work").display().to_string();
+    if !(refused.message.contains(&link) && refused.message.contains("Remove that link")) {
+        failures.push(format!("the ending names the link: {}", refused.message));
+    }
+    if refused.message.contains("while the start was prepared") {
+        failures.push(format!(
+            "the ending names a false cause: {}",
+            refused.message
+        ));
+    }
+    if refused.code != Some(sam_runner::launch::PLACE_CHANGED) || refused.log.contains("END=1") {
+        failures.push(format!("{:?}: {}", refused.code, refused.log));
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}

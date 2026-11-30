@@ -149,12 +149,21 @@ impl PlaceRefusal {
     /// What SAM tells the person: the place as they know it, that the
     /// start ended before the app ran, the filesystems where they differ,
     /// and that a new start checks again ("Try again", the only way on).
-    pub fn message(&self, places: &[CheckedPlace]) -> String {
+    /// With `own_link`, the link the app left in its own home on the way to
+    /// the place ([`link_in_private_home`]): then trying again does not help
+    /// until that link is gone, and the message says so instead.
+    pub fn message(&self, places: &[CheckedPlace], own_link: Option<&Path>) -> String {
         let place = places.get(self.index);
         let named = place.map_or_else(
             || sam_core::i18n::tr("a granted place"),
             |p| sam_core::util::tildify(&p.at),
         );
+        if let Some(link) = own_link.filter(|_| self.why == PlaceWhy::Link) {
+            return sam_core::i18n::trf(
+                "SAM stopped the start before the app ran: the home SAM keeps for the app holds a link at {link} on the way to {place}, so {place} cannot be shown as SAM chose it. Remove that link, then start the app again.",
+                &[("link", &link.display()), ("place", &named)],
+            );
+        }
         if self.why == PlaceWhy::KernelCannotTell {
             return sam_core::i18n::trf(
                 "SAM stopped the start before the app ran: this kernel does not say whether {place} is shown through the mount SAM made there, so SAM cannot check it (Linux 5.8 or newer is needed).",
@@ -190,6 +199,25 @@ impl PlaceRefusal {
         text.push_str(&sam_core::i18n::tr("Try again."));
         text
     }
+}
+
+/// The link that the app left in the private home SAM keeps for it
+/// between starts (`private_home`, shown at `home`) on the way to `place`,
+/// if there is one. Such a link lies in the app's own files, so the
+/// sandbox follows it at every start and the place check ends every start
+/// there; only removing it helps.
+pub fn link_in_private_home(private_home: &Path, home: &Path, place: &Path) -> Option<PathBuf> {
+    let rel = place.strip_prefix(home).ok()?;
+    let mut at = private_home.to_path_buf();
+    for part in rel.components() {
+        at.push(part);
+        match std::fs::symlink_metadata(&at) {
+            Ok(m) if m.file_type().is_symlink() => return Some(at),
+            Ok(_) => {}
+            Err(_) => return None,
+        }
+    }
+    None
 }
 
 /// Step 0 of [`sandbox_exec`]: whether each place SAM bound is exactly
@@ -1899,7 +1927,7 @@ mod place_check_tests {
             why: PlaceWhy::Link,
             found_filesystem: Some(0x0102_1994),
         };
-        let text = swapped.message(&chosen);
+        let text = swapped.message(&chosen, None);
         for words in [
             "~/work/proj is not the folder SAM chose for this start",
             "something changed it while the start was prepared",
@@ -1916,16 +1944,35 @@ mod place_check_tests {
             ..swapped.clone()
         };
         assert!(
-            !same_fs.message(&chosen).contains("btrfs"),
+            !same_fs.message(&chosen, None).contains("btrfs"),
             "named only where they differ"
         );
         let file = [place(&work, 1, 2, 0, false)];
-        assert!(swapped.message(&file).contains("is not the file SAM chose"));
+        assert!(swapped
+            .message(&file, None)
+            .contains("is not the file SAM chose"));
+        // A link the app left in its own home: named, with what helps.
+        let own = tmp.path().join("own-home");
+        std::fs::create_dir_all(own.join("w")).unwrap();
+        std::os::unix::fs::symlink("/tmp", own.join("w/proj")).unwrap();
+        let link = link_in_private_home(&own, &home, &home.join("w/proj/sub"));
+        assert_eq!(link.as_deref(), Some(own.join("w/proj").as_path()));
+        assert_eq!(
+            link_in_private_home(&own, &home, &home.join("w/other")),
+            None
+        );
+        let told = swapped.message(&chosen, link.as_deref());
+        let link_named = own.join("w/proj").display().to_string();
+        assert!(
+            told.contains("Remove that link") && told.contains(&link_named),
+            "{told}"
+        );
+        assert!(!told.contains("something changed it"), "{told}");
         let kernel = PlaceRefusal {
             why: PlaceWhy::KernelCannotTell,
             ..swapped.clone()
         };
-        assert!(kernel.message(&chosen).contains("Linux 5.8"));
+        assert!(kernel.message(&chosen, None).contains("Linux 5.8"));
         // A kernel without openat2 cannot check either.
         let no_openat2 = sam_core::place_check::Mismatch::NotReached(
             std::io::Error::from_raw_os_error(libc::ENOSYS),

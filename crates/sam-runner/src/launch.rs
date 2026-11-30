@@ -1737,9 +1737,24 @@ fn run_once(
         // stays in the record for scripts.
         outcome.success = true;
     }
+    // With a private home kept between starts, a link the app left there
+    // on the way to the place is named: trying again cannot help then.
+    let own_link = |r: &kernel::PlaceRefusal| {
+        let p = &prepared.context.permissions;
+        let place = prepared.command.checked_places.get(r.index)?;
+        (p.advanced.persistent_home && !p.filesystem.home)
+            .then(|| {
+                kernel::link_in_private_home(
+                    &prepared.context.private_home,
+                    &prepared.context.host.home,
+                    &place.at,
+                )
+            })
+            .flatten()
+    };
     let place_refused = refused
         .as_ref()
-        .map(|r| r.message(&prepared.command.checked_places));
+        .map(|r| r.message(&prepared.command.checked_places, own_link(r).as_deref()));
     if let Some(message) = &place_refused {
         outcome.success = false;
         outcome.sandbox_failure = true;

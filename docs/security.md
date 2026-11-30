@@ -415,6 +415,12 @@ the folder from its memory, and folders that a program mounts on demand
   the check can miss a swap there.
 - The check relies on Bubblewrap building the sandbox as it says; a flaw
   in Bubblewrap itself is not covered by it.
+- An app with a private home kept between starts can leave a link in that
+  home on the way to a place SAM binds there. Every later start then ends
+  before the app runs, and trying again does not help until you remove
+  that link; where the check finds it, SAM names it in the home it keeps
+  for the app
+  (`a_link_the_app_left_in_its_own_home_is_named_when_it_ends_the_start`).
 
 ### Nested sandboxes are off by default
 
