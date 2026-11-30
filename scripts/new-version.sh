@@ -30,9 +30,10 @@
 #    jobs done meanwhile. Every wait has a deadline
 #    (scripts/release-wait.sh, 120 minutes): then the script stops with
 #    the run's or the pull request's address.
-# 5. scripts/sign-release.sh, as the checked commit holds it (never the
-#    working tree's copy): seals the draft's AppImages with the key (the
-#    terminal bell says that GnuPG asks now).
+# 5. scripts/sign-release.sh, from a fresh copy of the tag's commit (never
+#    the working tree's copy), with a signing tool it builds from such a
+#    copy: seals the draft's AppImages with the key (the terminal bell says
+#    that GnuPG asks now).
 # 6. Waits for the pull request's checks and merges it with a merge commit,
 #    so the tagged commit is part of main's history (a squash merge would
 #    leave the tag outside main, and the next release's upgrade test could
@@ -189,22 +190,23 @@ wait_for_release_build "$run"
 [ "$(gh release view "$tag" --json isDraft --jq .isDraft 2>/dev/null)" = true ] || die "the build passed but no draft release $tag exists; tell Claude"
 
 step "Sealing the AppImages with the release key"
-# The signing script of the checked commit, extracted into a fresh folder,
-# never the working tree's: build code ran in the checkout after the
-# release commit, and a changed script would ask for the passphrase at the
-# very moment GnuPG is expected to. It reads the package recipe from the
-# checked commit too, and seals only the tag on the checked release commit.
+# The signing script of the checked commit, from a fresh copy of the tag's
+# commit in a folder of its own, never the working tree's: build code ran
+# in the checkout after the release commit, and a changed script would ask
+# for the passphrase at the very moment GnuPG is expected to. The script
+# builds its signing tool from such a copy too, reads the package recipe
+# from the checked commit, and seals only the tag on the checked release
+# commit. By hand, the same command (docs/releasing.md):
+by_hand="d=\$(mktemp -d) && GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 git -c core.hooksPath=/dev/null clone -q --no-local --depth 1 --branch $tag file://$root \"\$d/src\" && SIGN_KEY=$key SAM_RELEASE_REPO=$root SAM_RELEASE_HEAD=$head SAM_RELEASE_COMMIT=$release_commit sh \"\$d/src/scripts/sign-release.sh\" $tag; rm -rf \"\$d\""
 seal=$(mktemp -d "${TMPDIR:-/tmp}/sam-seal.XXXXXX")
-mkdir "$seal/scripts"
-for s in $(rc_git ls-tree "$head" scripts/ | awk '$2 == "blob" { print $4 }'); do
-    rc_git cat-file blob "$head:$s" > "$seal/$s" || die "$s could not be read from the checked commit $head"
-done
+checked_clone "$root" "$tag" "$release_commit" "$seal/src" \
+    || die "no fresh copy of the tag $tag on the checked release commit could be made (see the line above); nothing was sealed"
 # The terminal bell: GnuPG's prompt for the passphrase comes now.
 printf '\a'
 echo "GnuPG asks for the release key's passphrase now, to seal the AppImages; it forgets it right after the last signature."
 SIGN_KEY="$key" SAM_RELEASE_REPO="$root" SAM_RELEASE_HEAD="$head" SAM_RELEASE_COMMIT="$release_commit" \
-    sh "$seal/scripts/sign-release.sh" "$tag" \
-    || die "the sealing stopped (a wrong passphrase, a cancelled prompt or a failed check; see above). The script uploads only after the last signature: if the draft on GitHub shows no new files, finish by hand: SIGN_KEY=$key scripts/sign-release.sh $tag on the branch $branch, then merge the pull request 'Release $new' with a merge commit"
+    sh "$seal/src/scripts/sign-release.sh" "$tag" \
+    || die "the sealing stopped (a wrong passphrase, a cancelled prompt or a failed check; see above). The script uploads only after the last signature: if the draft on GitHub shows no new files, finish by hand with: $by_hand; then merge the pull request 'Release $new' with a merge commit"
 
 step "Waiting for the pull request's checks, then merging it into main"
 sleep 20

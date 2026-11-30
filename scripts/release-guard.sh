@@ -108,9 +108,12 @@ key_forget_quiet() {
 # there ("Save in password manager") answers the agent without asking, and
 # the agent's KEYINFO answer cannot see it, so "forgotten" would mean
 # nothing; `no-allow-external-cache` in gpg-agent.conf takes the box away.
-# Reading the setting (gpgconf --list-options) starts no agent and changes
-# nothing. For the checks a script runs before anything else, so the dry
-# run reports what is missing.
+# Only the file is read (gpgconf --list-options, which starts no agent and
+# changes nothing): a running agent cannot be asked for this setting
+# (GnuPG 2.4.4's GETINFO has no such question, checked) and takes it up
+# only when it starts or reloads, so the message says to reload it. For the
+# checks a script runs before anything else, so the dry run reports what is
+# missing.
 key_check_tools() {
     for kt in gpg-connect-agent gpgconf; do
         command -v "$kt" >/dev/null 2>&1 || {
@@ -124,7 +127,24 @@ key_check_tools() {
     }
     kt_cache=$(gpgconf --list-options gpg-agent 2>/dev/null | awk -F: '$1 == "no-allow-external-cache" { print $10 }')
     [ "$kt_cache" = 1 ] || {
-        echo "GnuPG's passphrase prompt may keep the passphrase in a password manager (\"Save in password manager\"), where the release scripts can neither see nor forget it: add the line no-allow-external-cache to ~/.gnupg/gpg-agent.conf, then run gpgconf --reload gpg-agent (docs/handbook/care.md)" >&2
+        echo "GnuPG's passphrase prompt may keep the passphrase in a password manager (\"Save in password manager\"), where the release scripts can neither see nor forget it: add the line no-allow-external-cache to ~/.gnupg/gpg-agent.conf, then run gpgconf --reload gpg-agent so the running agent takes it up (only the file can be checked; docs/handbook/care.md)" >&2
+        return 1
+    }
+}
+
+# checked_clone REPO TAG COMMIT DEST: a fresh copy, in the new folder DEST,
+# of the commit COMMIT that the tag TAG of the repository REPO points to,
+# and nothing else. It goes through git's own transfer (--no-local), which
+# names every object by its content, so an object build code planted in
+# REPO's .git cannot pass for another; without any git settings, hooks or
+# attributes of this computer or of REPO; and only when the copy's commit
+# is COMMIT. The release's signing script and its signing tool come from
+# such a copy, never from the checkout build code ran in.
+checked_clone() {
+    GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 git -c core.hooksPath=/dev/null \
+        clone -q --no-local --depth 1 --branch "$2" -- "file://$1" "$4" || return 1
+    [ "$(GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 git -C "$4" rev-parse --verify HEAD)" = "$3" ] || {
+        echo "the copy of the tag $2 holds the commit $(git -C "$4" rev-parse HEAD 2>/dev/null), not the checked release commit $3" >&2
         return 1
     }
 }

@@ -72,6 +72,11 @@ base=$(git rev-parse -q --verify "${SAM_RELEASE_BASE:-HEAD}^{commit}") || die "S
 if [ -n "${SIGN_KEY:-}" ]; then
     gpg --batch --list-secret-keys "$SIGN_KEY" >/dev/null 2>&1 || die "no secret GPG key '$SIGN_KEY'"
     key_check_tools "$SIGN_KEY" || die "the release key cannot be kept locked here (see the line above)"
+    # GnuPG's program as PATH names it now, before any build code runs: git
+    # signs and verifies the tag with it, whatever git's settings in
+    # .git/config (which build code can write) name.
+    gpg_bin=$(command -v gpg) || die "GnuPG is not installed"
+    case $gpg_bin in /*) ;; *) die "GnuPG's program is not a file on PATH ($gpg_bin)" ;; esac
 elif [ "${UNSIGNED:-}" != 1 ]; then
     die "set SIGN_KEY=<gpg key id> to sign the release (or UNSIGNED=1 for an unsigned test release)"
 fi
@@ -148,9 +153,12 @@ if [ "${SKIP_TESTS:-}" != 1 ]; then
     }
 fi
 
-# 4. Commit. The tag comes last, after the build (step 6).
+# 4. Commit. The tag comes last, after the build (step 6). Build code ran
+# in this checkout and can write .git: the commits run no hooks and sign
+# nothing, whatever .git/config says.
+release_git() { git -c core.hooksPath=/dev/null -c commit.gpgSign=false -c tag.gpgSign=false "$@"; }
 git add -A
-git commit -q -m "Release $new" -m "$notes"
+release_git commit --no-verify -q -m "Release $new" -m "$notes"
 release_commit=$(git rev-parse HEAD)
 
 # 5. Release files, AppImage, PKGBUILD checksums (built from the release
@@ -173,7 +181,7 @@ awk -v a="$src" -v b="$vendor" '
 mv packaging/arch/PKGBUILD.new packaging/arch/PKGBUILD
 (cd packaging/arch && makepkg --printsrcinfo > .SRCINFO)
 git add packaging/arch/PKGBUILD packaging/arch/.SRCINFO
-git commit -q -m "PKGBUILD: checksums for the $new release files"
+release_git commit --no-verify -q -m "PKGBUILD: checksums for the $new release files"
 
 # 6. The change check, then the tag on the release commit. The tag vouches
 # for the release commit, and build code ran in this checkout since the
@@ -200,13 +208,21 @@ if [ -n "${SIGN_KEY:-}" ]; then
     key_forget "$SIGN_KEY" || die "GnuPG still holds the release key's passphrase (see the line above); nothing is tagged"
     key_prompt_terminal
     echo "GnuPG now asks for the release key's passphrase to sign the tag v$new; it forgets it right after."
+    # git signs with the gpg found before any build code ran, in OpenPGP's
+    # format and with this key, whatever .git/config names.
     signed=0
-    git tag -s -u "$SIGN_KEY" "v$new" -m "SAM $new" -m "$notes" "$approved" || signed=$?
+    release_git -c gpg.format=openpgp -c gpg.program="$gpg_bin" -c gpg.openpgp.program="$gpg_bin" \
+        tag -s -u "$SIGN_KEY" "v$new" -m "SAM $new" -m "$notes" "$approved" || signed=$?
     [ "$signed" != 0 ] || tagged=1
     key_forget "$SIGN_KEY" || die "GnuPG still holds the release key's passphrase after the tag's signature (see the line above); end its agent with: gpgconf --kill gpg-agent"
     [ "$signed" = 0 ] || die "the tag v$new was not signed (a wrong passphrase or a cancelled prompt), and nothing was pushed. Start again: git switch main, git branch -D $(git branch --show-current), then scripts/new-version.sh $new (by hand: git reset --hard $base)"
+    # The tag carries the release key's valid signature, checked with the
+    # same gpg (the key is locked again: checking needs no passphrase).
+    release_git -c gpg.format=openpgp -c gpg.program="$gpg_bin" -c gpg.openpgp.program="$gpg_bin" \
+        verify-tag --raw "v$new" 2>&1 | grep -q "^\[GNUPG:\] VALIDSIG .*$SIGN_KEY" \
+        || die "the tag v$new does not carry a valid signature of the release key $SIGN_KEY; do not push it: git tag -d v$new"
 else
-    git tag -a "v$new" -m "SAM $new" -m "$notes" "$approved"
+    release_git tag -a "v$new" -m "SAM $new" -m "$notes" "$approved"
     tagged=1
 fi
 [ "$(git rev-parse --verify "v$new^{commit}")" = "$approved" ] \
@@ -215,7 +231,7 @@ fi
 echo
 echo "SAM $new is ready (not pushed). Next:"
 echo "  git push origin $(git branch --show-current) v$new, then a pull request into main, merged with a merge commit"
-echo "  GitHub's release build makes the draft release v$new from the tag; then seal it with scripts/sign-release.sh v$new (docs/releasing.md), which signs every file of the draft"
+echo "  GitHub's release build makes the draft release v$new from the tag; then seal it with the signing script of a fresh copy of the tag, as docs/releasing.md shows (Sign the AppImages)"
 echo "  The files built here, to compare with the draft's:"
 for f in dist/*"$new"*; do [ -e "$f" ] && echo "    ${f#dist/}"; done
 echo "  AUR: copy packaging/arch/PKGBUILD and .SRCINFO into the AUR repository and push"

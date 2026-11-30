@@ -35,17 +35,25 @@
 #
 # The release key is unlocked only while it signs (owner decision R129 of
 # 2026-11-30; scripts/release-guard.sh): GnuPG forgets its passphrase
-# before the checks (they start the signing tool) and again right before
-# the first signature, asks for it once for all the signatures, and
+# before the checks (they build and start the signing tool) and again right
+# before the first signature, asks for it once for all the signatures, and
 # forgets it right after the last one, before anything is uploaded, and
 # whenever this script stops.
 #
+# Nothing that build code left in the checkout runs or is read while the
+# key is unlocked: the signing tool is built for this sealing, from a fresh
+# copy of the tag's commit (checked_clone), into a fresh folder that this
+# script removes when it ends; the draft's files lie there too; git
+# verifies the tag with the gpg found before this script built anything,
+# never with a signing program git's settings name; and the package
+# recipe comes from a commit, never from the working tree.
+#
 # scripts/new-version.sh runs this script as the checked commit holds it,
-# from a folder of its own, and names the checkout (SAM_RELEASE_REPO), the
-# checked PKGBUILD commit (SAM_RELEASE_HEAD) and the checked release commit
-# (SAM_RELEASE_COMMIT, which the tag must point to). By hand, the checkout
-# is the one this script lies in, and the PKGBUILD commit is the commit in
-# its history whose only parent is the tag's commit.
+# from a fresh copy of its own, and names the checkout (SAM_RELEASE_REPO),
+# the checked PKGBUILD commit (SAM_RELEASE_HEAD) and the checked release
+# commit (SAM_RELEASE_COMMIT, which the tag must point to). By hand, run it
+# the same way (docs/releasing.md); the PKGBUILD commit is then the commit
+# in the checkout's history whose only parent is the tag's commit.
 set -eu
 die() { echo "sign-release: $*" >&2; exit 1; }
 tag=${1:-}
@@ -56,23 +64,21 @@ own=$(cd "$(dirname "$0")/.." && pwd)
 root=$(cd "${SAM_RELEASE_REPO:-$own}" && pwd)
 . "$own/scripts/release-guard.sh"
 key_check_tools "$SIGN_KEY" || die "the release key cannot be kept locked here (see the line above); nothing signed"
-key_traps "$SIGN_KEY"
+# The folder of this sealing: the signing tool's source and build, and the
+# draft's files. It goes whenever this script ends.
+work=$(mktemp -d "${TMPDIR:-/tmp}/sam-sign.XXXXXX")
+sign_cleanup() { rm -rf "$work"; }
+key_traps "$SIGN_KEY" sign_cleanup
 key_forget "$SIGN_KEY" || die "GnuPG still holds the release key's passphrase (see the line above); nothing signed"
-# The signing tool is a release build with SAM's release tools switched
-# on, so it runs like the shipped program (developer variables off; owner
-# decision 2026-11-27). A plain release build no longer has the tools.
-sam="$root/target/sign-tools/release/sam-jail"
-[ -x "$sam" ] || die "build the signing tool first: cargo build --release --locked --target-dir target/sign-tools -p sam-jail-cli --features dev-tools"
-# Cargo settings from outside the repository can still turn the developer
-# variables on in a release build: the tool must show that it ignores them
-# before the release key is used.
-sh "$own/scripts/check-release-build.sh" "$sam" \
-    || die "the signing tool follows SAM's developer variables; build it again with the command in docs/releasing.md, without changed Cargo settings; nothing signed"
-gpg --batch --list-secret-keys "$SIGN_KEY" >/dev/null 2>&1 || die "no secret GPG key '$SIGN_KEY'"
+# GnuPG's program as PATH names it now, before this script runs any build
+# code; git verifies the tag with it, whatever git's settings say.
+gpg_bin=$(command -v gpg) || die "GnuPG is not installed; nothing signed"
+case $gpg_bin in /*) ;; *) die "GnuPG's program is not a file on PATH ($gpg_bin); nothing signed" ;; esac
 # The tag: signed with the release key, and the same commit on GitHub. A
 # tag moved on GitHub after it was pushed would let another commit's
 # release.yml build and vouch for the draft.
-status=$(git -C "$root" verify-tag --raw "$tag" 2>&1) || die "the tag $tag carries no valid signature; nothing signed"
+status=$(git -C "$root" -c gpg.format=openpgp -c gpg.program="$gpg_bin" -c gpg.openpgp.program="$gpg_bin" \
+    verify-tag --raw "$tag" 2>&1) || die "the tag $tag carries no valid signature; nothing signed"
 printf '%s\n' "$status" | grep -q "^\[GNUPG:\] VALIDSIG .*$SIGN_KEY" \
     || die "the tag $tag is not signed with the release key $SIGN_KEY; nothing signed"
 commit=$(git -C "$root" rev-parse --verify "$tag^{commit}") || die "no commit for the tag $tag; nothing signed"
@@ -96,10 +102,27 @@ pkg_commit=${SAM_RELEASE_HEAD:-$(git -C "$root" rev-list --parents HEAD | awk -v
     || die "found no commit right after the tag's commit $commit that holds the package recipe's checksums (run this on the release branch, or set SAM_RELEASE_HEAD to that commit); nothing signed"
 pkgbuild=$(git -C "$root" cat-file blob "$pkg_commit:packaging/arch/PKGBUILD") \
     || die "the commit $pkg_commit holds no packaging/arch/PKGBUILD; nothing signed"
+# The signing tool: a release build with SAM's release tools switched on,
+# so it runs like the shipped program (developer variables off; owner
+# decision 2026-11-27), built here from a fresh copy of the tag's commit
+# into an empty folder; never a program build code could have left in the
+# checkout's target/.
+checked_clone "$root" "$tag" "$commit" "$work/src" \
+    || die "no fresh copy of the tag's commit $commit could be made (see the line above); nothing signed"
+(cd "$work/src" && cargo build --release --locked --target-dir "$work/target" -p sam-jail-cli --features dev-tools) >&2 \
+    || die "the signing tool could not be built from the tag's commit; nothing signed"
+sam="$work/target/release/sam-jail"
+[ -x "$sam" ] || die "the build made no signing tool $sam; nothing signed"
+# Cargo settings from outside the repository can still turn the developer
+# variables on in a release build: the tool must show that it ignores them
+# before the release key is used.
+sh "$own/scripts/check-release-build.sh" "$sam" \
+    || die "the signing tool follows SAM's developer variables; build it again without changed Cargo settings (docs/releasing.md); nothing signed"
+gpg --batch --list-secret-keys "$SIGN_KEY" >/dev/null 2>&1 || die "no secret GPG key '$SIGN_KEY'"
 [ "$(gh release view "$tag" --json isDraft --jq .isDraft)" = true ] || die "$tag is not a draft release"
 
-dir="$root/dist/signed-$tag"
-rm -rf "$dir"; mkdir -p "$dir"
+dir="$work/draft"
+mkdir "$dir"
 gh release download "$tag" --dir "$dir" --pattern '*'
 cd "$dir"
 rm -f ./*.asc

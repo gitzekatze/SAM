@@ -141,11 +141,13 @@ first, see below: that script runs no tests itself), checks again that the
 branch holds only the release's own changes (see below), pushes exactly
 those commits and the tag, and opens the pull request *Release X.Y.Z* with
 the notes of the checked commit. It waits for the *Release* workflow, seals
-the AppImages with `scripts/sign-release.sh` as the checked commit holds it
-(taken from that commit into a folder of its own, never the working tree's
-copy, which build code may have changed), waits for the pull request's
-checks and merges it with a merge commit, only while the pull request still
-ends at the commit it pushed. Each wait for GitHub ends after at most two hours
+the AppImages with `scripts/sign-release.sh` from a fresh copy of the tag's
+commit (made through git's own transfer, which names every object by its
+content, into a new folder, never the working tree's copy), waits for the
+pull request's checks and merges it with a merge commit, only while the
+pull request still ends at the commit it pushed. The signing script builds
+its signing tool for each sealing from such a copy, into a fresh folder,
+and never takes one from the checkout's `target/`. Each wait for GitHub ends after at most two hours
 (`SAM_RELEASE_WAIT_SECONDS`); then the script stops with the address of
 the run or the pull request to look at. A merge commit keeps the tagged commit in `main`'s
 history; a squash merge would not, and the next release's upgrade test would
@@ -157,19 +159,27 @@ If GnuPG does not sign the tag (a wrong passphrase or a cancelled prompt),
 nothing has been pushed: start again with `git switch main`,
 `git branch -D release-X.Y.Z`, then `scripts/new-version.sh X.Y.Z`. If the
 sealing fails the same way, nothing is uploaded (the script uploads only
-after its last signature): on the branch `release-X.Y.Z`, finish by hand with
-`SIGN_KEY=AFE940EDA5A0C5C4B94B0A3FB1764CFD72A238E6 scripts/sign-release.sh vX.Y.Z`,
+after its last signature): finish by hand with the sealing below (*Sign the
+AppImages*), which `new-version.sh` also prints with the commits filled in,
 then merge the pull request *Release X.Y.Z* with a merge commit.
 
-**What the locked key does not stop.** The release builds SAM on this
-computer as you before the tag, and everyday builds do too; that build code
-comes from more than 150 outside crates. A program such code leaves running
-as you can still sign during the two short moments the key is unlocked, or
-change what the scripts call (the programs on PATH, git's settings, the
-passphrase prompt) and copy the passphrase. No script can stop a program
-that already runs as you. Likewise, GnuPG's agent unlocks the release key
-with a passphrase it holds for another of your keys when both keys share
-it, so the release key's passphrase must be used for no other key
+**What holds, and what the locked key does not stop.** The release builds
+SAM on this computer as you before the tag, and everyday builds do too;
+that build code comes from more than 150 outside crates. Files the
+release's build steps change cannot end up signed (the change check below),
+and nothing they leave in the checkout runs while the key is unlocked: the
+tag is signed and checked with the gpg found before any build code ran,
+never a signing program, hook or signing setting from `.git/config` or
+`.git/hooks`, and the sealing runs its script and a signing tool built for
+it from a fresh copy of the tag's commit, never the checkout's scripts or
+`target/`. What stays is a program that build code leaves running as you:
+it can still sign during the two short moments the key is unlocked, or
+change what the scripts call from outside the checkout (the programs on
+PATH, your git and GnuPG settings, the passphrase prompt) and copy the
+passphrase. No script can stop a program that already runs as you.
+Likewise, GnuPG's agent unlocks the release key with a passphrase it holds
+for another of your keys when both keys share it, so the release key's
+passphrase must be used for no other key
 ([care](handbook/care.md#the-release-key)).
 
 **The change check.** Build code that runs during the release could also
@@ -210,11 +220,13 @@ X.Y.Z", builds the source files and, with `RUNTIME` set, an unsigned
 AppImage, commits the PKGBUILD's checksums, runs the change check against
 the commit it started from (`SAM_RELEASE_BASE`, which `new-version.sh`
 sets; by hand the commit checked out at the start), and only then makes the
-signed tag `vX.Y.Z` on the release commit the check approved. GnuPG asks
-for the passphrase for this one signature and forgets it right after. The
-tag is the only thing the script signs: no file built on this computer is
-signed with the release key; the files of the release are signed by
-`scripts/sign-release.sh`, after GitHub built them, and
+signed tag `vX.Y.Z` on the release commit the check approved, with the gpg
+it found before any build code ran, and checks the tag's signature. GnuPG
+asks for the passphrase for this one signature and forgets it right after.
+Its commits run no hooks and sign nothing, whatever `.git/config` says. The
+tag is the only thing the script signs: no file of the release built on this
+computer is signed with the release key; the files of the release are
+signed by `scripts/sign-release.sh`, after GitHub built them, and
 `scripts/make-appimage.sh` refuses `SIGN_KEY` when it names the release
 key. It pushes nothing.
 
@@ -277,14 +289,24 @@ assertions turned on by Cargo settings from outside the repository);
 because a developer builds with it for local use and the check starts the
 built program ([Packaging](packaging.md)).
 
-1. **Sign the AppImages** on this computer, so the key never goes to GitHub:
+1. **Sign the AppImages** on this computer, so the key never goes to GitHub.
+   In the checkout, on the branch `release-X.Y.Z`, run the signing script
+   of a fresh copy of the tag's commit, never the checkout's own copy
+   (build code ran in the checkout):
 
    ```sh
-   cargo build --release --locked --target-dir target/sign-tools -p sam-jail-cli --features dev-tools
-   SIGN_KEY=AFE940EDA5A0C5C4B94B0A3FB1764CFD72A238E6 scripts/sign-release.sh vX.Y.Z
+   d=$(mktemp -d) && GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 \
+     git -c core.hooksPath=/dev/null clone -q --no-local --depth 1 \
+     --branch vX.Y.Z "file://$PWD" "$d/src" && \
+   SIGN_KEY=AFE940EDA5A0C5C4B94B0A3FB1764CFD72A238E6 SAM_RELEASE_REPO="$PWD" \
+     sh "$d/src/scripts/sign-release.sh" vX.Y.Z; rm -rf "$d"
    ```
 
-   First it checks the tag: it must carry the release key's signature
+   The script builds its signing tool itself, from another fresh copy of
+   the tag's commit, into a new folder it removes when it ends; no program
+   in the checkout's `target/` runs. First it checks the tag, with the gpg
+   it found before it built anything (never a signing program git's
+   settings name): it must carry the release key's signature
    (`git verify-tag`), name itself (not another release's signed tag placed
    under this name), point to a commit whose `Cargo.toml` has its version,
    and point to the same commit on this computer and on GitHub. Whoever could move the tag on GitHub would choose the workflow
@@ -303,16 +325,15 @@ built program ([Packaging](packaging.md)).
      (the SBOM, say) never vouches for an AppImage with the same content;
    - the source tarballs must have the checksums `scripts/release.sh` wrote
      into the PKGBUILD, as the commit right after the tag's commit holds
-     them, never the working tree's copy (run it on the branch
-     `release-X.Y.Z`);
+     them, never the working tree's copy;
    - `SHA256SUMS` and the AppImages' `.zsync` and `.sha256` files are
      written again from the checked files, never taken from the draft.
 
    A file that passes none of these (one added to the draft, say) stops the
    script with its name; remove it from the draft and start again. The
    release key stays locked through all these checks: the script makes
-   GnuPG forget its passphrase first, since the checks start the signing
-   tool. Then it makes GnuPG forget it again, says how many AppImages and
+   GnuPG forget its passphrase first, since it builds and starts the
+   signing tool. Then it makes GnuPG forget it again, says how many AppImages and
    files it signs, writes the signature into each AppImage and checks it,
    adds a detached `.asc` signature to every file (GnuPG asks once, at the
    first signature), makes GnuPG forget the passphrase right after the last
