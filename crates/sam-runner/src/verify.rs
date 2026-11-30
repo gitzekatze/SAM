@@ -1101,6 +1101,9 @@ pub fn verify(app: &AppEntry, cfg: &Config, paths: &Paths, host: &HostInfo) -> R
         reason = "way out: bwrap, the sandbox check"
     )]
     let mut command = Command::new(&cmd.program);
+    if let Some(limit) = &prepared.file_limit {
+        limit.give_back_to(&mut command);
+    }
     command
         .args(&cmd.args)
         .stdin(Stdio::null())

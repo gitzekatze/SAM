@@ -2543,15 +2543,22 @@ fn changed_place_refusal(place: &Path, e: &std::io::Error) -> String {
 /// with the app), as `build` decides it: SAM's helper goes into such a
 /// start's sandbox for the check, also when no kernel layer asks for it.
 pub fn binds_checked_places(ctx: &LaunchContext) -> bool {
+    places_to_check(ctx) > 0
+}
+
+/// How many places this start binds for SAM's helper to check, as `build`
+/// decides them: each extra writable folder it binds (writable, or
+/// read-only for a start place) and each file or folder opened with the
+/// app. SAM holds one handle per place while the sandbox is built, so the
+/// launcher makes room for that many open files first.
+pub fn places_to_check(ctx: &LaunchContext) -> usize {
     let writes = write_grants(ctx);
-    if writes
+    let bound = writes
         .iter()
-        .any(|g| matches!(g.how, WriteBind::Writable | WriteBind::ReadOnly(_)))
-    {
-        return true;
-    }
+        .filter(|g| matches!(g.how, WriteBind::Writable | WriteBind::ReadOnly(_)))
+        .count();
     let base = Views::of_writes(ctx, &writes);
-    !opened_paths_in(ctx, &base).is_empty()
+    bound + opened_paths_in(ctx, &base).len()
 }
 
 /// The Bubblewrap command, one part per method (see `Bubblewrap::build`).
@@ -11574,7 +11581,8 @@ mod checked_place_tests {
     /// whether it is a folder, in the order Bubblewrap mounts them. Each
     /// is bound as before, and SAM holds one handle per record, closed on
     /// exec, so no program SAM starts gets one. Whether a start binds such
-    /// a place is known before the command is built, for SAM's helper.
+    /// a place, and how many, is known before the command is built, for
+    /// SAM's helper and for the number of files SAM may hold open.
     #[test]
     fn each_judged_bind_is_recorded_with_what_sam_judged() {
         let (_t, root) = scratch();
@@ -11595,6 +11603,7 @@ mod checked_place_tests {
         c.permissions.filesystem.custom_write =
             vec![st(&home.join("work")), st(&home.join(".config/autostart"))];
         c.args = vec![st(&home.join("notes.txt")), st(&home.join("proj"))];
+        assert_eq!(places_to_check(&c), 4, "one handle per place");
         let cmd = Bubblewrap.build(&c).unwrap();
         let a = &cmd.args;
         let (work, autostart, notes, proj) = (

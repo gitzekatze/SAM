@@ -123,6 +123,9 @@ pub struct Prepared {
     wayland: Option<crate::wayland_ctx::WaylandContext>,
     /// Room service for this start, if the app has it.
     rooms: Option<crate::room_service::RoomService>,
+    /// SAM's own limit of open files, raised for the handles of the places
+    /// this start checks ([`FileLimit`]).
+    pub(crate) file_limit: Option<FileLimit>,
     _runtime: RuntimeDir,
 }
 
@@ -659,7 +662,8 @@ pub fn prepare(
     let (want_landlock, want_seccomp) = wanted_layers(perms, cfg, host);
     // The places this start binds as SAM judges them, which SAM's helper
     // checks inside the finished sandbox before the app runs.
-    let places_expected = sam_sandbox::binds_checked_places(&ctx);
+    let places_to_check = sam_sandbox::places_to_check(&ctx);
+    let places_expected = places_to_check > 0;
     let wanted = helper_wanted(
         want_landlock,
         want_seccomp,
@@ -923,6 +927,21 @@ pub fn prepare(
         }
         }
     }
+    // SAM holds one open handle per checked place while the sandbox is
+    // built: room for them first, or a plain refusal.
+    let file_limit = FileLimit::for_handles(places_to_check).map_err(|limit| {
+        anyhow::anyhow!(
+            "{}",
+            sam_core::i18n::trf(
+                "SAM did not start {app}: it would hold {count} files and folders open to check them, more than this computer lets one program open ({limit}). Open fewer files with the app at once.",
+                &[
+                    ("app", &sam_core::util::display_safe(app.display_name(), 80)),
+                    ("count", &places_to_check.to_string()),
+                    ("limit", &limit.to_string()),
+                ]
+            )
+        )
+    })?;
     let mut command = sam_sandbox::Bubblewrap.build(&ctx)?;
     // A place to check that SAM did not expect when it chose whether its
     // helper comes (a file named on the command line made in between):
@@ -1032,6 +1051,7 @@ pub fn prepare(
             && perms.network.mode == sam_core::permissions::NetworkMode::Full
             && host.landlock_abi.is_some_and(|v| v >= 6),
         wanted_places,
+        file_limit: Some(file_limit),
         terminal,
         proxy,
         sound,
@@ -1184,6 +1204,99 @@ pub(crate) fn die_with_launcher(cmd: &mut Command) {
     }
 }
 
+/// SAM's own soft limit of open files, raised for the handles of the
+/// places a start checks (one per place, held while the sandbox is built),
+/// and put back when the handles are given back. The programs SAM starts
+/// get the limit SAM had ([`FileLimit::give_back_to`]): a program that
+/// waits on its files with `select()` must not see numbers above 1024.
+pub(crate) struct FileLimit {
+    /// The limit SAM had, when SAM raised it.
+    original: Option<libc::rlimit>,
+    /// The soft limit SAM set.
+    raised_to: libc::rlim_t,
+}
+
+/// Open files kept free besides the handles: what a start opens on its own
+/// (its log, pipes, sockets, the helpers' channels).
+const FILES_KEPT_FREE: usize = 64;
+
+impl FileLimit {
+    /// Room for `handles` more open files: the soft limit is raised toward
+    /// the hard one when the files open now, the handles and the room a
+    /// start needs besides do not fit. `Err` with the hard limit when even
+    /// that is too small.
+    pub(crate) fn for_handles(handles: usize) -> Result<FileLimit, libc::rlim_t> {
+        let open = fs::read_dir("/proc/self/fd").map_or(FILES_KEPT_FREE, |d| d.count());
+        // SAFETY: getrlimit writes the struct given.
+        let mut lim: libc::rlimit = unsafe { std::mem::zeroed() };
+        // SAFETY: getrlimit writes the struct given.
+        if unsafe { libc::getrlimit(libc::RLIMIT_NOFILE, &mut lim) } != 0 {
+            return Ok(FileLimit {
+                original: None,
+                raised_to: 0,
+            });
+        }
+        let need =
+            libc::rlim_t::try_from(open + handles + FILES_KEPT_FREE).unwrap_or(libc::rlim_t::MAX);
+        if handles == 0 || need <= lim.rlim_cur {
+            return Ok(FileLimit {
+                original: None,
+                raised_to: lim.rlim_cur,
+            });
+        }
+        if need > lim.rlim_max {
+            return Err(lim.rlim_max);
+        }
+        let raised = libc::rlimit {
+            rlim_cur: need,
+            rlim_max: lim.rlim_max,
+        };
+        // SAFETY: setrlimit reads the struct given.
+        if unsafe { libc::setrlimit(libc::RLIMIT_NOFILE, &raised) } != 0 {
+            return Err(lim.rlim_cur);
+        }
+        Ok(FileLimit {
+            original: Some(lim),
+            raised_to: need,
+        })
+    }
+
+    /// The program `cmd` starts with the limit SAM had before it raised it.
+    pub(crate) fn give_back_to(&self, cmd: &mut Command) {
+        if let Some(original) = self.original {
+            // SAFETY: runs between fork and exec and calls only setrlimit,
+            // which is async-signal-safe, with a struct made before the
+            // fork. A lower soft limit closes nothing.
+            unsafe {
+                cmd.pre_exec(move || {
+                    if libc::setrlimit(libc::RLIMIT_NOFILE, &original) != 0 {
+                        return Err(std::io::Error::last_os_error());
+                    }
+                    Ok(())
+                });
+            }
+        }
+    }
+}
+
+impl Drop for FileLimit {
+    /// SAM's limit as it was, unless something else changed it since.
+    fn drop(&mut self) {
+        let Some(original) = self.original else {
+            return;
+        };
+        // SAFETY: getrlimit writes the struct given.
+        let mut now: libc::rlimit = unsafe { std::mem::zeroed() };
+        // SAFETY: getrlimit writes the struct given; setrlimit reads one.
+        unsafe {
+            if libc::getrlimit(libc::RLIMIT_NOFILE, &mut now) == 0 && now.rlim_cur == self.raised_to
+            {
+                libc::setrlimit(libc::RLIMIT_NOFILE, &original);
+            }
+        }
+    }
+}
+
 /// Starts the sandbox command and adds it to the launch's `helpers`, so
 /// the keeper ends it when the launcher is gone.
 pub(crate) fn spawn_sandbox(
@@ -1304,6 +1417,9 @@ fn run_once(
     let mut cmd = Command::new(&prepared.command.program);
     cmd.args(channels.args.as_ref().unwrap_or(&prepared.command.args));
     die_with_launcher(&mut cmd);
+    if let Some(limit) = &prepared.file_limit {
+        limit.give_back_to(&mut cmd);
+    }
     // The app never gets the user's terminal itself (see `pty`).
     let mode = prepared.terminal;
     let pty = match mode {
@@ -1449,7 +1565,10 @@ fn run_once(
     // it is gone): while Bubblewrap mounts a place, its folder object stays
     // the one SAM noted, also where a filesystem makes up inode numbers.
     // Without a report from SAM's helper, until the start has ended.
-    let mut held = Some(std::mem::take(&mut prepared.command.held));
+    let mut held = Some((
+        std::mem::take(&mut prepared.command.held),
+        prepared.file_limit.take(),
+    ));
     let helper_status_reader = match channels.helper_status {
         Some(r) => {
             let reader = read_fd_in_thread(r, child_done.clone(), None);
