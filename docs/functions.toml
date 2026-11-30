@@ -969,6 +969,8 @@ tests = [
   "a_stopped_try_is_shown_apart_from_the_last_start_that_ran",
   "a_stopped_try_leaves_the_last_start_and_its_verdicts",
   "a_stopped_try_keeps_the_verdicts_of_the_last_start_that_ran",
+  "a_link_at_the_bind_keeps_the_last_start_and_records_a_stopped_try",
+  "an_unexpected_place_keeps_the_last_start_and_records_a_stopped_try",
   "a_stopped_try_is_its_own_field_and_leaves_the_last_starts_badge",
   "the_window_answers_a_start_from_sams_record_not_from_the_exit_code",
   "a_step_from_the_apps_output_needs_yes",
