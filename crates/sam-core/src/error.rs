@@ -46,18 +46,24 @@ impl fmt::Display for CodedError {
 impl std::error::Error for CodedError {}
 
 /// A start SAM stopped itself, before the sandbox was built, because a
-/// place it binds was not the one it chose: a link lay on its way when SAM
-/// opened it, or a place to check appeared that SAM had not expected. The
-/// launcher ends such a start with its code `place-changed` and keeps the
-/// try as it keeps a stop by its helper (owner decision A of 2026-11-30):
-/// with the place, and with what SAM's first look at the home moved aside
-/// before (`moved_aside`, "place → where it is now"). A start that shows
-/// the folder holding SAM's programs writable ends the same way where SAM
-/// cannot guard one of their names there (`program_name`).
+/// place it binds was not the one it chose, or not what SAM requires: a
+/// link lay on its way when SAM opened it, a place to check appeared that
+/// SAM had not expected, or Bubblewrap would walk a link the app planted in
+/// a folder it can write. The launcher ends such a start with its code
+/// `place-changed` and keeps the try as it keeps a stop by its helper
+/// (owner decision A of 2026-11-30): with the place, a link the app left in
+/// the home SAM keeps for it (`own_link`), and what SAM's first look at the
+/// home moved aside before (`moved_aside`, "place → where it is now"). A
+/// start that shows the folder holding SAM's programs writable ends the
+/// same way where SAM cannot guard one of their names there
+/// (`program_name`).
 #[derive(Debug, Clone, Default)]
 pub struct ChangedPlace {
     pub place: std::path::PathBuf,
     pub message: String,
+    /// A link the app left in the home SAM keeps for it, which every start
+    /// meets until it is gone (`StoppedTry::own_link`).
+    pub own_link: Option<std::path::PathBuf>,
     pub moved_aside: Vec<String>,
     /// `place` is a name of SAM's programs beside its own, in a folder the
     /// start would let the app write, that SAM could not guard: a link lies

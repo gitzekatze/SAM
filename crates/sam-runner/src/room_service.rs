@@ -33,7 +33,9 @@ use anyhow::{bail, Context, Result};
 
 use crate::kernel::{LandlockSpec, SeccompSpec};
 use crate::room_rules::{self, AppFacts, DeviceAccess, Entry, FloorPlan, RoomPlan, Source, Step};
-use sam_core::place_check::{identity, open_beneath, open_no_link, open_path};
+use sam_core::place_check::{
+    identity, open_beneath, open_no_link, open_path, TreeStop, WritableTree,
+};
 
 /// Where the service listens inside the app's sandbox.
 pub const SOCKET_INSIDE: &str = "/run/sam/rooms";
@@ -142,6 +144,10 @@ pub struct RoomContext {
     /// SAM's filter for rooms: the app's, never weaker than the baseline,
     /// never allowing nested sandboxes.
     pub seccomp: SeccompSpec,
+    /// The folders of the computer the app can write in which Bubblewrap
+    /// makes places (its private home): a room's Bubblewrap never walks a
+    /// link the app planted below one it shows ([`refuse_planted_links`]).
+    pub writable_trees: Vec<PathBuf>,
 }
 
 /// The context with the floor plan's sources, opened once when the app
@@ -1077,6 +1083,10 @@ fn run_room(
     let mut capped_here: Vec<String> = Vec::new();
     // Device places left out because they changed since the app started.
     let mut left_out: Vec<String> = Vec::new();
+    // The places of the app the room shows that lie in a folder the app can
+    // write (its private home): where each option stands among the room's
+    // arguments, where its handle stands among `handles`, and its path.
+    let mut in_trees: Vec<(usize, usize, PathBuf)> = Vec::new();
     for (i, step) in room.steps.iter().enumerate() {
         let shown_in_room = !room_rules::covered_later(&room.steps, i);
         match step {
@@ -1115,6 +1125,24 @@ fn run_room(
                     ));
                 }
                 let writable = *writable && can;
+                let shown_from = ctx
+                    .plan
+                    .entries
+                    .get(source.entry)
+                    .and_then(Entry::source)
+                    .map(|s| {
+                        if source.rel.as_os_str().is_empty() {
+                            s.to_path_buf()
+                        } else {
+                            s.join(&source.rel)
+                        }
+                    });
+                if let Some(from) =
+                    shown_from.filter(|f| ctx.writable_trees.iter().any(|t| f.starts_with(t)))
+                {
+                    // Its handle goes into `handles` below, at this index.
+                    in_trees.push((args.len(), handles.len(), from));
+                }
                 let n = number(&mut numbers);
                 args.push(
                     if writable {
@@ -1179,6 +1207,7 @@ fn run_room(
             Step::Args(a) => args.extend(a.iter().cloned()),
         }
     }
+    refuse_planted_links(&args, &in_trees, &handles)?;
     let spec = room_spec(ctx, &room, status_n, filter_n, &shown_ids)?;
     fill_memfd(&handles[spec_at], &spec)?;
     args.extend([
@@ -1779,6 +1808,82 @@ fn open_source(source: &Source, sources: &[Option<SourceHandle>]) -> std::io::Re
         return Ok(top);
     }
     open_beneath(&top, &source.rel)
+}
+
+/// Refuses a room whose Bubblewrap would walk a link planted in a folder
+/// the app can write (owner decision of 2026-11-30, part B). A room's
+/// Bubblewrap is the computer's, and before 0.12.0 it follows a link on the
+/// way to a place it makes, and so makes folders or files outside the
+/// room, where the link leads. A room never places anything inside a place
+/// the app can write ([`room_rules`]), but it does make SAM's own places
+/// again below the other folders of the private home it shows (the empty
+/// folder over SAM's folders below a read-only `~/.config`, say), and a
+/// link there would be walked as at a start. So the look every start makes
+/// comes first here too: the room's arguments `args` read as Bubblewrap
+/// reads them, and the way to every place below a folder of the private
+/// home the room shows (`in_trees`: where its option stands among `args`,
+/// where its handle stands among `handles`, and its path) looked at from
+/// the handle of the very folder shown, one part at a time, without
+/// following any link. A link on the way, or at a place that is not exactly
+/// SAM's own link, refuses the room, naming it; so does a folder that
+/// cannot be looked into and any other error. Nothing is made or moved.
+fn refuse_planted_links(
+    args: &[String],
+    in_trees: &[(usize, usize, PathBuf)],
+    handles: &[OwnedFd],
+) -> Result<()> {
+    if in_trees.is_empty() {
+        return Ok(());
+    }
+    let places = sam_core::sandbox::bwrap_places(args).map_err(|e| {
+        anyhow::anyhow!("the room's own arguments cannot be read as Bubblewrap reads them: {e:?}")
+    })?;
+    // Each folder looked from, opened (a copy of its handle) only when a
+    // place lies below it.
+    let mut trees: Vec<Option<WritableTree>> = in_trees.iter().map(|_| None).collect();
+    for p in places {
+        let Some(under) = &p.under else {
+            continue;
+        };
+        let Some(k) = in_trees.iter().position(|(at, ..)| *at == under.index) else {
+            continue;
+        };
+        let tree = match &mut trees[k] {
+            Some(t) => t,
+            empty => {
+                let (_, handle, path) = &in_trees[k];
+                let top = handles
+                    .get(*handle)
+                    .ok_or_else(|| anyhow::anyhow!("{} is not held for the room", path.display()))?
+                    .try_clone()?;
+                empty.insert(WritableTree::from_handle(top, path.clone()))
+            }
+        };
+        let parts: Vec<String> = sam_core::sandbox::path_parts(&p.at)
+            .get(sam_core::sandbox::path_parts(&under.at).len()..)
+            .unwrap_or_default()
+            .iter()
+            .map(|s| s.to_string())
+            .collect();
+        if parts.is_empty() {
+            continue;
+        }
+        tree.walk(&parts, p.link_to.as_deref())
+            .map_err(|stop| match stop {
+                TreeStop::Link(at) | TreeStop::LinkBelow(at) => anyhow::anyhow!(
+                    "{} is a link the app left in a folder it can write: a room never lets Bubblewrap follow one",
+                    at.display()
+                ),
+                TreeStop::Unsearchable(at) => anyhow::anyhow!(
+                    "{} cannot be looked into, so the room's places below it cannot be checked",
+                    at.display()
+                ),
+                TreeStop::Failed(at, e) => {
+                    anyhow::anyhow!("{} cannot be checked for the room: {e}", at.display())
+                }
+            })?;
+    }
+    Ok(())
 }
 
 /// Device and inode of what `p` names, through links (as Bubblewrap shows
@@ -3092,6 +3197,7 @@ mod process_tests {
             bwrap: PathBuf::from("/usr/bin/bwrap"),
             landlock: LandlockSpec::default(),
             seccomp: SeccompSpec::default(),
+            writable_trees: Vec::new(),
         };
         let room = |name: &str| RoomPlan {
             steps: Vec::new(),
@@ -4265,6 +4371,7 @@ mod service_tests {
                 write: write.to_vec(),
             },
             seccomp: SeccompSpec::default(),
+            writable_trees: Vec::new(),
         }
     }
 
@@ -5012,6 +5119,83 @@ exec "$@"
                 "{op} through a link: {a}"
             );
         }
+    }
+
+    /// A link planted in the app's private home, on the way to a place a
+    /// room's Bubblewrap makes there, refuses the room before that
+    /// Bubblewrap starts. A room never places anything inside a place the
+    /// app can write, so a room of the whole home (writable for the app) is
+    /// refused for that already. A room of `~/.config`, which the app sees
+    /// read-only, gets SAM's empty folder over `~/.config/sam/state` again;
+    /// with `sam` there a link to a folder of the computer (as Bubblewrap
+    /// reaches it while it sets up, below `/oldroot`), the computer's
+    /// Bubblewrap would make `state` where it leads. Room service refuses
+    /// that room, naming the link, and the folder it leads to stays empty.
+    /// With the folder itself back in its place, the same room is built. A
+    /// link the room only shows (not on the way to a place it makes) is no
+    /// reason to refuse it.
+    #[test]
+    fn a_room_never_lets_bubblewrap_walk_a_link_the_app_planted_in_its_home() {
+        let tmp = tempfile::tempdir().unwrap();
+        let own = tmp.path().join("homes/app");
+        let outside = tmp.path().join("outside");
+        std::fs::create_dir_all(own.join(".config/kept")).unwrap();
+        std::fs::create_dir_all(&outside).unwrap();
+        std::os::unix::fs::symlink(
+            Path::new("/oldroot").join(outside.strip_prefix("/").unwrap()),
+            own.join(".config/sam"),
+        )
+        .unwrap();
+        std::os::unix::fs::symlink("/oldroot/etc", own.join(".config/kept/shown")).unwrap();
+        let (bwrap, log) = fake_bwrap(tmp.path());
+        let state = state_with_budget(1000);
+        let o = own.to_str().unwrap();
+        let config = own.join(".config");
+        let ctx = RoomContext {
+            plan: FloorPlan::from_bwrap_args(&s(&[
+                "--bind",
+                o,
+                "/home/me",
+                "--ro-bind",
+                config.to_str().unwrap(),
+                "/home/me/.config",
+                "--tmpfs",
+                "/home/me/.config/sam/state",
+                "--",
+                "x",
+            ]))
+            .unwrap(),
+            writable_trees: vec![own.clone()],
+            ..context(&own, &bwrap, &[])
+        };
+        let served = served(ctx);
+        let exit7 = ["/bin/sh", "-c", "exit 7"];
+        let ask =
+            |at: &str| ask_directly(&state, &served, &request(&[&["--ro-bind", at, at]], &exit7));
+        let a = ask("/home/me");
+        let e = a["error"].as_str().unwrap_or_default();
+        assert!(e.contains("a place the app can write"), "{a}");
+        let a = ask("/home/me/.config");
+        let e = a["error"].as_str().unwrap_or_default();
+        let link = own.join(".config/sam").display().to_string();
+        assert!(
+            e.contains(&format!(
+                "{link} is a link the app left in a folder it can write"
+            )),
+            "{a}"
+        );
+        assert!(!log.exists(), "the room's Bubblewrap started");
+        assert_eq!(std::fs::read_dir(&outside).unwrap().count(), 0);
+        // The control: the folder itself in its place.
+        std::fs::remove_file(own.join(".config/sam")).unwrap();
+        std::fs::create_dir(own.join(".config/sam")).unwrap();
+        let a = ask("/home/me/.config");
+        assert_eq!(a["exit"], 7, "{a}");
+        let args = std::fs::read_to_string(&log).unwrap();
+        assert!(
+            args.lines().any(|l| l == "/home/me/.config/sam/state"),
+            "{args}"
+        );
     }
 
     /// A place asked for writable is writable in the room only where the

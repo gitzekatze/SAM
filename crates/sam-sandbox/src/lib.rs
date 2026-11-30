@@ -510,6 +510,7 @@ pub fn program_name_stop(at: &Path, error: Option<&std::io::Error>) -> anyhow::E
     anyhow::Error::new(sam_core::error::ChangedPlace {
         place: at.to_path_buf(),
         message,
+        own_link: None,
         moved_aside: Vec::new(),
         program_name: true,
     })
@@ -2596,6 +2597,9 @@ impl Bubblewrap {
         // values would take them, and a word where an option belongs would
         // run instead of the app; either way the root would stay writable
         // without a word (review B2 R58, independent review of PR 133).
+        // `--args` hides more arguments in a descriptor, where SAM's look
+        // at the places Bubblewrap makes cannot read them (owner decision
+        // of 2026-11-30, part B).
         if let Some(problem) = raw_problem(&ctx.permissions.advanced.extra_bwrap_args) {
             anyhow::bail!(
                 "{}",
@@ -2611,6 +2615,12 @@ impl Bubblewrap {
                     RawProblem::Unknown(option) => sam_core::i18n::trf(
                         "the extra Bubblewrap arguments hold {option}, an option SAM does not know; SAM does not start the app until the setting is changed",
                         &[("option", &option)]
+                    ),
+                    RawProblem::FromDescriptor(option) => sam_core::sandbox::arguments_unreadable(
+                        &ctx.app_name,
+                        &sam_core::sandbox::TreeReadError::Unreadable(
+                            sam_core::sandbox::BwrapReadError::FromDescriptor(option)
+                        )
                     ),
                 }
             );
@@ -2983,10 +2993,13 @@ impl Section<'_> {
             }
             _ => a.op2("--ro-bind", &ctx.appdir, &ctx.sandbox_appdir),
         }
-        // Bundled libraries replaced by the system's copy, read-only.
-        for (host, inside) in system_library_binds(ctx) {
+        // Bundled libraries replaced by the system's copy, read-only; the
+        // notes name each one SAM had to leave the app's own.
+        let (binds, left) = system_library_plan(ctx);
+        for (host, inside) in binds {
             a.op2("--ro-bind", host, inside);
         }
+        self.notes.extend(left);
         if let Some(img) = &ctx.appimage_path {
             if let Some(name) = img.file_name() {
                 a.op2(
@@ -4107,6 +4120,11 @@ enum RawProblem {
     NotAnOption(String),
     /// An option SAM does not know: how many values follow is unknown.
     Unknown(String),
+    /// `--args`: Bubblewrap reads more arguments from a descriptor, which
+    /// no reader of the arguments sees, so SAM could not look at the
+    /// places they make before Bubblewrap makes them (owner decision of
+    /// 2026-11-30, part B).
+    FromDescriptor(String),
 }
 
 /// The first problem in the raw arguments `args`, if any.
@@ -4115,6 +4133,9 @@ fn raw_problem(args: &[String]) -> Option<RawProblem> {
     while let Some(word) = args.get(i) {
         if word == "--" || !word.starts_with("--") {
             return Some(RawProblem::NotAnOption(word.clone()));
+        }
+        if word == "--args" {
+            return Some(RawProblem::FromDescriptor(word.clone()));
         }
         let Some(n) = sam_core::sandbox::bwrap_values(word) else {
             return Some(RawProblem::Unknown(word.clone()));
@@ -4130,9 +4151,32 @@ fn raw_problem(args: &[String]) -> Option<RawProblem> {
 /// `(system copy, place inside the sandbox)` for every bundled library in
 /// `advanced.system_libraries`. Only plain library names count, the
 /// system copy must exist and resolve to a file under /usr or /lib, and
-/// only libraries the app really bundles are replaced.
+/// only libraries the app really bundles are replaced: files the app
+/// folder as SAM unpacked it holds itself, reached through no link that
+/// leaves it ([`real_place_walk`]). Each bind is made once.
+///
+/// Without a writable app folder the system's copy is bound at the name
+/// the app uses, as always: the app folder is shown read-only, and a link
+/// of its own on the way leads Bubblewrap to the same file inside it. With
+/// a writable app folder it is bound at the file's real place in the app
+/// as SAM unpacked it, so no link lies on the way: SAM's look before setup
+/// stops at a link the overlay shows on the way to a place Bubblewrap
+/// makes there, and it checks that real place as every other (owner
+/// decision of 2026-11-30, part B).
 pub fn system_library_binds(ctx: &LaunchContext) -> Vec<(PathBuf, PathBuf)> {
-    let mut out = Vec::new();
+    system_library_plan(ctx).0
+}
+
+/// [`system_library_binds`], and a note for each library the system has
+/// but SAM replaces nowhere because the app reaches its own copy only
+/// through a link that leads out of the app or to no file: the person who
+/// asked for the system's copy (a repair step does) learns that it did
+/// not take effect, and why. A library the app does not bundle stays
+/// unnamed, as before.
+fn system_library_plan(ctx: &LaunchContext) -> (Vec<(PathBuf, PathBuf)>, Vec<String>) {
+    let layered = ctx.appdir_overlay.is_some() && ctx.permissions.advanced.writable_appdir;
+    let mut out: Vec<(PathBuf, PathBuf)> = Vec::new();
+    let mut notes = Vec::new();
     for name in &ctx.permissions.advanced.system_libraries {
         if !is_library_name(name) {
             continue;
@@ -4144,14 +4188,152 @@ pub fn system_library_binds(ctx: &LaunchContext) -> Vec<(PathBuf, PathBuf)> {
         else {
             continue;
         };
+        let mut bound = false;
+        let mut why = NoRealPlace::Absent;
         for d in BUNDLED_LIB_DIRS {
             let rel = Path::new(d).join(name);
-            if fs::symlink_metadata(ctx.appdir.join(&rel)).is_ok() {
-                out.push((host.clone(), ctx.sandbox_appdir.join(&rel)));
+            let real = match real_place_walk(&ctx.appdir, &rel) {
+                Ok(real) => real,
+                // A link out of the app weighs more than one to no file.
+                Err(w) => {
+                    why = why.max(w);
+                    continue;
+                }
+            };
+            bound = true;
+            let bind = (
+                host.clone(),
+                ctx.sandbox_appdir.join(if layered { &real } else { &rel }),
+            );
+            if !out.contains(&bind) {
+                out.push(bind);
+            }
+        }
+        if !bound {
+            notes.extend(library_left_note(name, why));
+        }
+    }
+    (out, notes)
+}
+
+/// The start's note for a library SAM did not replace, in plain words;
+/// none where the app simply does not bundle it.
+fn library_left_note(name: &str, why: NoRealPlace) -> Option<String> {
+    match why {
+        NoRealPlace::Absent => None,
+        NoRealPlace::LeadsToNoFile => Some(sam_core::i18n::trf(
+            "SAM did not replace the app's own copy of {library} with the system's copy, because the app reaches its copy through a link that leads to no file.",
+            &[("library", &name)],
+        )),
+        NoRealPlace::LeadsOut => Some(sam_core::i18n::trf(
+            "SAM did not replace the app's own copy of {library} with the system's copy, because the app reaches its copy through a link that leads out of the app.",
+            &[("library", &name)],
+        )),
+    }
+}
+
+/// Why a path in the app folder has no real place inside it
+/// ([`real_place_walk`]), from the least to the most telling.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum NoRealPlace {
+    /// Nothing at a name the path itself gives: the app does not bundle the
+    /// file there.
+    Absent,
+    /// A link on the way leads to nothing, in a loop, or to something that
+    /// is not a plain file.
+    LeadsToNoFile,
+    /// A link on the way leads out of the app folder: an absolute link, or
+    /// a `..` above its top.
+    LeadsOut,
+}
+
+/// How many links one path may pass through, as Linux counts them
+/// (`MAXSYMLINKS`); more is taken as a loop.
+const MAX_LINKS: usize = 40;
+
+/// The real place of the file at `rel` in the app folder as SAM unpacked
+/// it, at `appdir`, below that folder: `rel` with every link on the way,
+/// and a link at the file itself, resolved one name at a time inside that
+/// folder alone. None where that leaves the folder (a `..` above its
+/// top), meets an absolute link (SAM keeps them when it unpacks, and in
+/// the sandbox they lead elsewhere than on the computer), passes more than
+/// [`MAX_LINKS`] links (a loop), leads nowhere, or ends at anything but a
+/// plain file. Bubblewrap follows such a link while it binds the system's
+/// copy at that name and, before 0.12.0, makes the file where it leads,
+/// outside the sandbox. Only the app as SAM unpacked it is read, which no
+/// app can change, never the layer that takes the changes to a writable
+/// app folder (owner decision of 2026-11-30, part B).
+///
+/// Where there is none, the error says why, for the start's notes: a
+/// `..` above the top or an absolute link leads out of the app; a name a
+/// link gave that leads nowhere, a loop, or a place a link gave that is
+/// not a plain file is a link that leads to no file; a missing name the
+/// path itself gives is a file the app does not bundle there.
+fn real_place_walk(appdir: &Path, rel: &Path) -> Result<PathBuf, NoRealPlace> {
+    use std::ffi::OsString;
+    use std::path::Component;
+    /// The names still to walk, the next one last, each with whether a
+    /// link gave it; `None` is a `..`.
+    type Ahead = Vec<(Option<OsString>, bool)>;
+    fn push_parts(ahead: &mut Ahead, p: &Path, from_link: bool) {
+        for c in p.components().rev() {
+            match c {
+                Component::Normal(n) => ahead.push((Some(n.to_os_string()), from_link)),
+                Component::ParentDir => ahead.push((None, from_link)),
+                Component::CurDir | Component::RootDir | Component::Prefix(_) => {}
             }
         }
     }
-    out
+    if rel.has_root() {
+        return Err(NoRealPlace::LeadsOut);
+    }
+    let mut real = PathBuf::new();
+    let mut ahead = Ahead::new();
+    push_parts(&mut ahead, rel, false);
+    let mut links = 0;
+    let mut missing = NoRealPlace::Absent;
+    while let Some((part, from_link)) = ahead.pop() {
+        missing = if from_link {
+            NoRealPlace::LeadsToNoFile
+        } else {
+            NoRealPlace::Absent
+        };
+        let Some(name) = part else {
+            // `..`: the folder above, never above the app folder's top.
+            if !real.pop() {
+                return Err(NoRealPlace::LeadsOut);
+            }
+            continue;
+        };
+        let here = real.join(&name);
+        let meta = fs::symlink_metadata(appdir.join(&here)).map_err(|_| missing)?;
+        if meta.file_type().is_symlink() {
+            links += 1;
+            let target =
+                fs::read_link(appdir.join(&here)).map_err(|_| NoRealPlace::LeadsToNoFile)?;
+            if target.has_root() {
+                return Err(NoRealPlace::LeadsOut);
+            }
+            if links > MAX_LINKS || target.as_os_str().is_empty() {
+                return Err(NoRealPlace::LeadsToNoFile);
+            }
+            push_parts(&mut ahead, &target, true);
+        } else if meta.is_dir() {
+            real = here;
+        } else if meta.is_file() && ahead.is_empty() {
+            return Ok(here);
+        } else {
+            return Err(missing);
+        }
+    }
+    // The way ended at a folder.
+    Err(missing)
+}
+
+/// [`real_place_walk`]'s real place alone, for the tests.
+#[cfg(test)]
+fn real_place_inside(appdir: &Path, rel: &Path) -> Option<PathBuf> {
+    real_place_walk(appdir, rel).ok()
 }
 
 /// Whether `p` (a resolved path) may replace a bundled library: a plain
@@ -5314,6 +5496,53 @@ mod tests {
         assert_eq!(String::from_utf8_lossy(&out.stdout).trim(), "ran");
     }
 
+    /// `--args` among the extra Bubblewrap arguments stops the start, with
+    /// the text for arguments SAM cannot read, which names it: Bubblewrap
+    /// would read more arguments from a descriptor, which SAM's look at
+    /// the places Bubblewrap makes in the trees the app can write cannot
+    /// see. The reader of the arguments refuses it too, wherever it
+    /// stands. Every other option keeps its values as before.
+    #[test]
+    fn raw_args_from_a_descriptor_are_refused() {
+        let mut ctx = sample_context();
+        for raw in [
+            &["--args", "3"][..],
+            &["--setenv", "A", "1", "--args", "0"],
+            &["--args"],
+        ] {
+            ctx.permissions.advanced.extra_bwrap_args = raw.iter().map(|s| s.to_string()).collect();
+            assert_eq!(
+                raw_problem(&ctx.permissions.advanced.extra_bwrap_args),
+                Some(RawProblem::FromDescriptor("--args".into())),
+                "{raw:?}"
+            );
+            let e = Bubblewrap
+                .build(&ctx)
+                .map(|c| c.args)
+                .unwrap_err()
+                .to_string();
+            assert!(
+                e.starts_with("SAM did not start Hello: it could not read the arguments")
+                    && e.contains("--args reads more arguments from a descriptor")
+                    && e.contains("raw Bubblewrap arguments"),
+                "{raw:?}: {e}"
+            );
+        }
+        // Read as Bubblewrap reads them, SAM's own command with `--args`
+        // anywhere is unreadable too.
+        ctx.permissions.advanced.extra_bwrap_args.clear();
+        let mut args = Bubblewrap.build(&ctx).unwrap().args;
+        sam_core::sandbox::bwrap_places(&args).unwrap();
+        args.insert(1, "--args".into());
+        args.insert(2, "3".into());
+        assert_eq!(
+            sam_core::sandbox::bwrap_places(&args),
+            Err(sam_core::sandbox::BwrapReadError::FromDescriptor(
+                "--args".into()
+            ))
+        );
+    }
+
     /// Extra Bubblewrap arguments that end with an option missing its
     /// values stop the start: the option would take SAM's `--remount-ro /`
     /// after it, and the root would stay writable (review B2 R58).
@@ -5921,6 +6150,265 @@ mod tests {
         assert_eq!(binds.len(), 1, "{binds:?}");
         assert_eq!(binds[0].1, ctx.sandbox_appdir.join("usr/lib/libc.so.6"));
         assert!(binds[0].0.starts_with("/usr") || binds[0].0.starts_with("/lib"));
+    }
+
+    /// A bundled library the system's copy replaces is one the app folder
+    /// as SAM unpacked it holds itself. Where the AppImage names it through
+    /// a link that leads out of the app folder (an absolute link, which SAM
+    /// keeps when it unpacks, here to `/oldroot/…` as Bubblewrap would reach
+    /// the computer while it sets up) or nowhere, at the library's place or
+    /// on its way, nothing is bound there: Bubblewrap would follow the link
+    /// and, before 0.12.0, make the file outside the sandbox. A link that
+    /// stays inside the app folder (a versioned name, a folder of its own)
+    /// is bound as before.
+    #[test]
+    fn a_bundled_library_named_through_a_link_out_of_the_app_folder_is_never_replaced() {
+        use std::os::unix::fs::symlink;
+        let tmp = tempfile::tempdir().unwrap();
+        let mut ctx = sample_context();
+        ctx.appdir = tmp.path().join("AppDir");
+        // A system copy SAM would bind, found as [`system_library_binds`]
+        // finds it: one that merely exists may not count.
+        let libc = SYSTEM_LIB_DIRS
+            .iter()
+            .filter_map(|d| fs::canonicalize(Path::new(d).join("libc.so.6")).ok())
+            .find(|p| system_copy_ok(p));
+        let Some(_) = libc else {
+            assert!(
+                std::env::var("SAM_REQUIRE_SANDBOX").as_deref() != Ok("1"),
+                "SAM_REQUIRE_SANDBOX=1, but no libc.so.6 SAM would bind in {SYSTEM_LIB_DIRS:?}"
+            );
+            sam_core::errln!("skipped: no libc.so.6 SAM would bind in {SYSTEM_LIB_DIRS:?}");
+            return;
+        };
+        let outside = tmp.path().join("outside");
+        fs::create_dir_all(&outside).unwrap();
+        fs::write(outside.join("libc.so.6"), "outside").unwrap();
+        let inside = ctx.sandbox_appdir.clone();
+        ctx.permissions.advanced.system_libraries = vec!["libc.so.6".into()];
+        // At the library's place: a link out (absolute, to the computer's
+        // folder as Bubblewrap reaches it), and one to nothing.
+        fs::create_dir_all(ctx.appdir.join("usr/lib")).unwrap();
+        symlink(
+            Path::new("/oldroot").join(outside.strip_prefix("/").unwrap().join("libc.so.6")),
+            ctx.appdir.join("usr/lib/libc.so.6"),
+        )
+        .unwrap();
+        assert_eq!(system_library_binds(&ctx), vec![]);
+        fs::remove_file(ctx.appdir.join("usr/lib/libc.so.6")).unwrap();
+        symlink(
+            outside.join("libc.so.6"),
+            ctx.appdir.join("usr/lib/libc.so.6"),
+        )
+        .unwrap();
+        assert_eq!(
+            system_library_binds(&ctx),
+            vec![],
+            "a link to a file outside"
+        );
+        // On the way: `lib` a link out of the app folder.
+        fs::remove_file(ctx.appdir.join("usr/lib/libc.so.6")).unwrap();
+        symlink(&outside, ctx.appdir.join("lib")).unwrap();
+        assert_eq!(system_library_binds(&ctx), vec![], "a folder on the way");
+        // The control: links inside the app folder, a versioned name and a
+        // folder of its own, are bound at the names the app uses.
+        fs::remove_file(ctx.appdir.join("lib")).unwrap();
+        fs::create_dir_all(ctx.appdir.join("shared/lib")).unwrap();
+        fs::write(ctx.appdir.join("shared/lib/libc-2.31.so"), "bundled").unwrap();
+        symlink("libc-2.31.so", ctx.appdir.join("shared/lib/libc.so.6")).unwrap();
+        symlink("shared/lib", ctx.appdir.join("lib")).unwrap();
+        symlink("../../lib/libc.so.6", ctx.appdir.join("usr/lib/libc.so.6")).unwrap();
+        let at: Vec<PathBuf> = system_library_binds(&ctx)
+            .into_iter()
+            .map(|(_, at)| at)
+            .collect();
+        assert_eq!(
+            at,
+            [
+                inside.join("usr/lib/libc.so.6"),
+                inside.join("lib/libc.so.6")
+            ]
+        );
+    }
+
+    /// A system library SAM does not put in place of the app's own copy,
+    /// because the app reaches that copy through a link that leads out of
+    /// the app or to no file, is named in the start's notes with the
+    /// reason, so the person who asked for the system's copy learns it
+    /// did not take effect. An ordinary bind (also one beside a link out of
+    /// the app at another of the library's places), and a library the app
+    /// does not bundle, add no such note.
+    #[test]
+    fn a_system_library_left_for_a_link_out_of_the_app_is_named_in_the_notes() {
+        use std::os::unix::fs::symlink;
+        let tmp = tempfile::tempdir().unwrap();
+        let mut ctx = sample_context();
+        ctx.appdir = tmp.path().join("AppDir");
+        // A system copy SAM would bind, found as [`system_library_binds`]
+        // finds it.
+        let libc = SYSTEM_LIB_DIRS
+            .iter()
+            .filter_map(|d| fs::canonicalize(Path::new(d).join("libc.so.6")).ok())
+            .find(|p| system_copy_ok(p));
+        let Some(libc) = libc else {
+            assert!(
+                std::env::var("SAM_REQUIRE_SANDBOX").as_deref() != Ok("1"),
+                "SAM_REQUIRE_SANDBOX=1, but no libc.so.6 SAM would bind in {SYSTEM_LIB_DIRS:?}"
+            );
+            sam_core::errln!("skipped: no libc.so.6 SAM would bind in {SYSTEM_LIB_DIRS:?}");
+            return;
+        };
+        let outside = tmp.path().join("outside");
+        fs::create_dir_all(&outside).unwrap();
+        fs::write(outside.join("libc.so.6"), "outside").unwrap();
+        fs::create_dir_all(ctx.appdir.join("usr/lib")).unwrap();
+        ctx.permissions.advanced.system_libraries = vec!["libc.so.6".into()];
+        let place = ctx.appdir.join("usr/lib/libc.so.6");
+        let inside = ctx.sandbox_appdir.join("usr/lib/libc.so.6");
+        let s = |p: &Path| p.display().to_string();
+        let left = |cmd: &SandboxCommand| -> Vec<String> {
+            cmd.notes
+                .iter()
+                .filter(|n| n.contains("libc.so.6"))
+                .cloned()
+                .collect()
+        };
+        let out = "SAM did not replace the app's own copy of libc.so.6 with the system's copy, because the app reaches its copy through a link that leads out of the app.";
+        let nowhere = "SAM did not replace the app's own copy of libc.so.6 with the system's copy, because the app reaches its copy through a link that leads to no file.";
+        // A link out of the app: absolute, and a `..` above its top.
+        symlink(outside.join("libc.so.6"), &place).unwrap();
+        let cmd = Bubblewrap.build(&ctx).unwrap();
+        assert_eq!(left(&cmd), [out], "{:?}", cmd.notes);
+        fs::remove_file(&place).unwrap();
+        symlink("../../../outside/libc.so.6", &place).unwrap();
+        let cmd = Bubblewrap.build(&ctx).unwrap();
+        assert_eq!(left(&cmd), [out], "{:?}", cmd.notes);
+        // A link to no file.
+        fs::remove_file(&place).unwrap();
+        symlink("libc-2.31.so", &place).unwrap();
+        let cmd = Bubblewrap.build(&ctx).unwrap();
+        assert_eq!(left(&cmd), [nowhere], "{:?}", cmd.notes);
+        // The controls: an ordinary bind, and no copy in the app at all,
+        // say nothing about the library.
+        fs::remove_file(&place).unwrap();
+        fs::write(&place, "bundled").unwrap();
+        let cmd = Bubblewrap.build(&ctx).unwrap();
+        assert!(
+            has_seq(&cmd.args, &["--ro-bind", &s(&libc), &s(&inside)]),
+            "{:?}",
+            cmd.args
+        );
+        assert_eq!(left(&cmd), Vec::<String>::new());
+        // Replaced at one place, a link out of the app at another: the
+        // system's copy took effect, so nothing is said either.
+        symlink(&outside, ctx.appdir.join("lib")).unwrap();
+        let cmd = Bubblewrap.build(&ctx).unwrap();
+        assert!(
+            has_seq(&cmd.args, &["--ro-bind", &s(&libc), &s(&inside)]),
+            "{:?}",
+            cmd.args
+        );
+        assert_eq!(left(&cmd), Vec::<String>::new());
+        fs::remove_file(ctx.appdir.join("lib")).unwrap();
+        fs::remove_file(&place).unwrap();
+        let cmd = Bubblewrap.build(&ctx).unwrap();
+        assert_eq!(left(&cmd), Vec::<String>::new());
+    }
+
+    /// A bundled library's real place is found in the app folder as SAM
+    /// unpacked it alone, one name at a time, as the kernel would follow
+    /// the links there: a link folder on the way, a library file that is a
+    /// link to its versioned name, a link to a link and a `..` in a link
+    /// all lead to the plain file inside, and a `..` goes up from where a
+    /// link led, not from the name. A `..` that leaves the app folder (also
+    /// one that comes back in by the folder's own name, and one that,
+    /// stopped at the top, would name a folder inside), an absolute link
+    /// (also one naming the app folder's own path on the computer, and one
+    /// that, read from the top, would name a folder inside), a loop, a link
+    /// to nothing, and a place that is not a plain file have no real place
+    /// there. Forty links on one way are followed, the forty-first is taken
+    /// as a loop, as Linux counts them.
+    #[test]
+    fn a_bundled_librarys_real_place_is_found_inside_the_app_folder_alone() {
+        use std::os::unix::fs::symlink;
+        let tmp = tempfile::tempdir().unwrap();
+        let root = fs::canonicalize(tmp.path()).unwrap();
+        let app = root.join("AppDir");
+        fs::create_dir_all(app.join("shared/lib")).unwrap();
+        fs::create_dir_all(app.join("shared/bin")).unwrap();
+        fs::create_dir_all(app.join("usr")).unwrap();
+        fs::create_dir_all(app.join("a/b")).unwrap();
+        fs::create_dir_all(root.join("outside")).unwrap();
+        fs::write(app.join("shared/lib/libz-1.2.so"), "bundled").unwrap();
+        fs::write(app.join("shared/bin/libq.so"), "bundled").unwrap();
+        fs::write(root.join("outside/libz.so.1"), "outside").unwrap();
+        symlink("libz-1.2.so", app.join("shared/lib/libz.so.1")).unwrap();
+        symlink("../shared/lib", app.join("usr/lib")).unwrap();
+        symlink("usr/lib", app.join("lib")).unwrap();
+        symlink("../../shared", app.join("a/b/up")).unwrap();
+        // Out of the app folder, out and back in by its own name, and a
+        // `..` above the top that, stopped there, would name a folder
+        // inside.
+        symlink("../outside", app.join("out")).unwrap();
+        symlink("../AppDir/shared/lib", app.join("back")).unwrap();
+        symlink("../shared/lib", app.join("climb")).unwrap();
+        // Absolute: to the computer's folder as Bubblewrap reaches it while
+        // it sets up, to the app folder's own path on the computer, and to
+        // a path that, read from the app folder's top, would name a folder
+        // inside.
+        symlink("/oldroot/outside", app.join("abs")).unwrap();
+        symlink(app.join("shared/lib"), app.join("own")).unwrap();
+        symlink("/shared/lib", app.join("rooted")).unwrap();
+        // A loop, a link to itself, and links to nothing.
+        symlink("loop2", app.join("loop1")).unwrap();
+        symlink("loop1", app.join("loop2")).unwrap();
+        symlink("self", app.join("self")).unwrap();
+        symlink("missing", app.join("gone")).unwrap();
+        symlink("libnothing.so", app.join("shared/lib/libgone.so")).unwrap();
+        // Forty links on the way to the file, and forty-one.
+        symlink("shared/lib/libz-1.2.so", app.join("chain40")).unwrap();
+        for i in (1..40).rev() {
+            symlink(format!("chain{}", i + 1), app.join(format!("chain{i}"))).unwrap();
+        }
+        symlink("chain1", app.join("chain0")).unwrap();
+        let found = |rel: &str| real_place_inside(&app, Path::new(rel));
+        let real = Some(PathBuf::from("shared/lib/libz-1.2.so"));
+        for rel in [
+            "shared/lib/libz-1.2.so",
+            "shared/lib/libz.so.1",
+            "usr/lib/libz.so.1",
+            "lib/libz.so.1",
+            "a/b/up/lib/libz.so.1",
+            "chain1",
+        ] {
+            assert_eq!(found(rel), real, "{rel}");
+        }
+        // `..` after a link goes up from where it led: `usr/lib` is
+        // `shared/lib`, so `usr/lib/..` is `shared`.
+        assert_eq!(
+            found("usr/lib/../bin/libq.so"),
+            Some(PathBuf::from("shared/bin/libq.so"))
+        );
+        for rel in [
+            "out/libz.so.1",
+            "back/libz.so.1",
+            "climb/libz.so.1",
+            "../AppDir/shared/lib/libz.so.1",
+            "abs/libz.so.1",
+            "own/libz.so.1",
+            "rooted/libz.so.1",
+            "loop1/libz.so.1",
+            "self",
+            "gone/libz.so.1",
+            "shared/lib/libgone.so",
+            "shared/lib/libnone.so",
+            "shared/lib",
+            "shared/lib/libz-1.2.so/x",
+            "chain0",
+            "/shared/lib/libz-1.2.so",
+        ] {
+            assert_eq!(found(rel), None, "{rel}");
+        }
     }
 }
 

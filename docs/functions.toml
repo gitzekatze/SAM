@@ -53,6 +53,7 @@ promise = "SAM unpacks an AppImage safely: without running it, inside a sandbox,
 code = ["sam-intake/src/extract.rs", "sam-intake/src/normalize.rs", "sam-runner/src/progress.rs"]
 tests = ["an_appimages_own_extractor_cannot_open_the_kernels_rarely_used_doors", "the_self_unpack_question_names_the_sandbox_and_the_reason", "an_unpacking_tool_cannot_open_the_kernels_rarely_used_doors", "unpacking_refuses_to_start_without_enough_free_space", "a_full_disk_during_unpacking_is_recognized", "a_failed_swap_keeps_the_old_app", "an_unpack_box_with_locked_folders_is_removed", "every_unpacking_tool_meets_the_limits_while_it_runs", "a_full_disk_in_the_unpack_sandbox_stops_unpacking", "unpacking_stops_at_the_time_limit", "symlinks_pointing_outside_the_app_are_recognized", "paths_climbing_out_of_the_image_are_refused", "an_entry_named_dot_dot_writes_nothing_outside_the_app", "unpacking_removes_setuid_bits", "unpacking_stops_at_the_file_limit", "a_built_appimage_is_detected_and_unpacked_safely", "size_limit_aborts_and_cleans_up", "fractions_follow_the_step_weights", "bytes_written_are_counted", "unpacking_stops_exactly_at_its_limits", "only_an_exceeded_limit_counts_as_one", "the_unpacking_limits_hold_at_their_exact_edge", "folders_gone_or_unreadable_meanwhile_are_still_counted", "a_folder_swapped_for_a_link_is_not_opened", "removing_a_missing_box_succeeds", "no_memory_limit_lets_the_tool_run", "a_failed_tool_is_told_apart_from_a_limit_and_a_full_disk", "without_consent_the_appimages_own_unpacker_never_runs",
   "a_menu_start_after_free_space_unpacks_inside_a_sandbox",
+  "a_link_that_stays_inside_the_app_is_kept_when_unpacking",
   "without_the_command_line_a_menu_start_refuses_to_unpack",
   "sams_programs_never_unpack_without_a_sandbox",
   "a_release_build_of_any_name_never_unpacks_without_a_sandbox",
@@ -248,8 +249,31 @@ about = "Inside the sandbox an app sees only what you allowed: files, network, d
 id = 10
 area = "C"
 promise = "The app sees only a private home folder and the folders you grant."
-code = ["sam-sandbox/src/lib.rs", "sam-core/src/host.rs", "sam-core/src/util.rs", "sam-core/src/place_check.rs", "sam-core/src/sandbox.rs", "sam-runner/src/kernel.rs"]
+code = ["sam-sandbox/src/lib.rs", "sam-core/src/host.rs", "sam-core/src/util.rs", "sam-core/src/place_check.rs", "sam-core/src/sandbox.rs", "sam-runner/src/kernel.rs", "sam-runner/src/launch.rs"]
 tests = [
+  "a_link_planted_in_the_private_home_never_makes_bubblewrap_create_anything_outside",
+  "a_link_planted_in_the_app_folders_upper_layer_never_makes_bubblewrap_create_anything_outside",
+  "a_link_planted_where_the_apps_own_link_leads_never_makes_bubblewrap_create_anything_outside",
+  "a_bundled_library_named_through_a_link_out_of_the_app_folder_is_never_replaced",
+  "a_bundled_librarys_real_place_is_found_inside_the_app_folder_alone",
+  "a_system_library_left_for_a_link_out_of_the_app_is_named_in_the_notes",
+  "the_places_match_hand_written_expectations",
+  "a_link_is_told_from_a_file_without_following_it",
+  "an_unsearchable_folder_on_the_way_stops_the_start",
+  "any_other_error_on_the_way_stops_the_start",
+  "dot_and_dotdot_parts_stop_the_start",
+  "sams_own_link_from_an_earlier_start_passes",
+  "a_try_bind_whose_source_is_missing_is_still_checked",
+  "a_raw_chmod_through_a_planted_link_stops_the_start",
+  "raw_args_from_a_descriptor_are_refused",
+  "the_reader_takes_every_option_a_start_may_use",
+  "a_whiteout_in_the_upper_layer_counts_as_missing",
+  "a_place_in_a_host_folder_bound_into_the_home_is_not_judged",
+  "the_walk_needs_no_openat2",
+  "the_walks_struct_and_numbers_are_the_c_librarys",
+  "the_sandbox_check_and_the_preview_stop_too",
+  "a_planted_link_keeps_the_last_start_and_records_a_stopped_try",
+  "each_stop_names_the_exact_place_and_suggests_no_removal",
   "a_start_with_more_opened_files_than_the_soft_limit_checks_each_of_them",
   "a_start_with_places_to_check_stops_without_the_helper",
   "a_granted_folder_on_a_filesystem_that_makes_up_inode_numbers_passes_the_place_check",
@@ -674,7 +698,7 @@ id = 18
 area = "C"
 promise = "Optional: a writable app folder (changes go to a separate layer); where that's impossible, a read-only start with an explanation."
 code = ["sam-sandbox/src/lib.rs", "sam-runner/src/launch.rs", "sam-core/src/host.rs"]
-tests = ["the_overlay_check_believes_bubblewraps_answer", "the_overlay_checks_match_the_real_bubblewrap", "writable_appdir_uses_overlay", "an_app_starts_read_only_when_its_writable_app_folder_cannot_work", "a_writable_app_folder_is_offered_only_where_it_can_work", "the_app_folder_stays_read_only_unless_writable_is_granted", "overlays_count_where_bubblewrap_lists_the_option", "an_option_counts_only_as_a_word_of_its_own", "empty_help_or_an_empty_option_lists_nothing", "bubblewrap_options_come_from_a_successful_help_on_standard_output"]
+tests = ["a_link_planted_in_the_app_folders_upper_layer_never_makes_bubblewrap_create_anything_outside", "a_link_planted_where_the_apps_own_link_leads_never_makes_bubblewrap_create_anything_outside", "a_link_of_the_unpacked_app_folder_on_the_way_stops_the_start", "a_link_the_unpacked_app_carries_stops_only_a_start_with_a_writable_app_folder", "a_library_reached_through_the_apps_own_link_is_bound_at_its_real_place", "a_whiteout_in_the_upper_layer_counts_as_missing", "the_overlay_check_believes_bubblewraps_answer", "the_overlay_checks_match_the_real_bubblewrap", "writable_appdir_uses_overlay", "an_app_starts_read_only_when_its_writable_app_folder_cannot_work", "a_writable_app_folder_is_offered_only_where_it_can_work", "the_app_folder_stays_read_only_unless_writable_is_granted", "overlays_count_where_bubblewrap_lists_the_option", "an_option_counts_only_as_a_word_of_its_own", "empty_help_or_an_empty_option_lists_nothing", "bubblewrap_options_come_from_a_successful_help_on_standard_output"]
 
 [[function]]
 id = 41
@@ -760,6 +784,8 @@ tests = [
   "an_answer_to_a_stand_in_that_left_returns_at_once",
   "a_room_of_exactly_the_most_places_is_not_refused_for_their_number",
   "a_room_leaves_out_only_missing_paths_asked_with_try_and_never_follows_a_link",
+  "a_room_never_lets_bubblewrap_walk_a_link_the_app_planted_in_its_home",
+  "a_room_of_a_real_start_never_lets_bubblewrap_walk_a_link_the_app_planted_in_its_home",
   "a_place_is_writable_in_a_room_only_where_the_app_can_write",
   "rooms_one_after_another_never_run_out_of_slots",
   "every_room_ends_with_the_start_whatever_other_rooms_did_before",
@@ -914,6 +940,7 @@ promise = "SAM checks from inside the sandbox that every setting applies (the sa
 code = ["sam-runner/src/verify.rs", "sam-runner/src/probe.rs", "sam-runner/src/kernel.rs", "sam-sandbox/src/lib.rs", "sam-jail-cli/src/bin/sam-jail-run.rs"]
 tests = [
   "the_start_ends_before_the_app_runs_when_a_place_is_not_what_sam_judged",
+  "the_sandbox_check_and_the_preview_stop_too",
   "a_check_reports_what_it_finds_not_what_it_hopes", "a_skipped_check_is_neither_passed_nor_failed", "the_check_expects_each_folder_as_its_settings_show_it", "the_check_expects_a_user_folder_at_its_own_access_with_the_whole_home", "the_check_expects_a_refused_user_folder_as_not_shown", "the_check_expects_user_folders_at_one_place_at_one_access", "the_check_expects_no_folder_inside_sams_folders_wherever_they_are_kept", "the_check_never_takes_the_home_for_sams_folder_through_a_link", "the_check_follows_the_sandbox_for_folders_named_like_sams_behind_links", "the_check_expects_an_extra_folder_behind_a_planted_link_as_not_shown", "the_check_expects_a_left_out_extra_folder_as_its_target_is_shown", "the_check_expects_a_user_folder_behind_a_planted_link_as_its_target_is_shown", "the_check_expects_a_user_folder_linked_to_sams_runtime_folder_as_not_shown", "the_check_expects_a_left_out_extra_folder_inside_an_ungranted_user_folder_as_the_grant_around_it_shows_it", "the_check_expects_a_left_out_extra_folder_inside_a_refused_user_folder_as_the_rest_shows_it", "the_check_judges_a_writable_extra_folder_by_what_is_shown_writable", "the_check_expects_each_desktop_service_as_the_filter_shows_it", "the_check_expects_the_rest_where_setting_and_computer_allow_it", "folder_check_tells_real_from_private", "the_sandbox_check_passes_and_catches_mismatches", "a_wanted_layer_that_was_not_applied_is_reported_missing", "a_start_without_the_helper_reports_its_missing_layers", "a_start_without_a_wanted_protection_layer_is_marked", "a_syscall_filter_that_fails_to_load_stops_the_start",
   "sam_jail_run_refuses_a_sandbox_whose_settings_do_not_apply",
   "the_wanted_layers_follow_the_apps_switches",

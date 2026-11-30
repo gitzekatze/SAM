@@ -182,6 +182,102 @@ readable or writable, and the start names it.
 - A font or theme file that is a hard link to another file of yours is no
   link to SAM and is shown like any file.
 
+### Bubblewrap never walks a link the app planted
+
+Bubblewrap before 0.12.0 follows a link it meets on the way to a place it
+makes while it sets up a sandbox, and so makes folders or files outside the
+sandbox, where the link leads. An app can leave such a link for a later
+start in the two folders of its own it can write: its private home kept
+between starts, and the layer that takes the changes to its writable app
+folder. Such a link also reaches a room that Room service builds for it
+with the computer's Bubblewrap. A room makes places only below folders the
+app sees read-only, so the link there comes from an earlier start, or from
+the same folder shown writable at another place while the app runs (your
+own raw Bubblewrap arguments can show a folder of the private home a
+second time).
+
+Before Bubblewrap runs, SAM reads the arguments it hands Bubblewrap as
+Bubblewrap reads them, and looks at every place Bubblewrap makes in these
+two folders, one part at a time, without following any link. In the
+writable app folder it looks at what the sandbox shows there: what the
+layer holds hides the app as SAM unpacked it, and a part the layer does
+not hold is looked at in the unpacked app. A link on the way to such a
+place stops the start, in the layer or in the unpacked app, and so does a
+link at the place itself, unless Bubblewrap makes a link there and the
+link already leads exactly where Bubblewrap's would (SAM's own link from
+an earlier start). With a writable app folder, SAM binds a system library
+that the AppImage names through a link of its own (`usr/lib -> ../lib`, or
+a library file that is a link to its versioned name) at the file's real
+place in the app as SAM unpacked it, so no link lies on the way and the
+look checks that real place like every other. A
+folder SAM cannot look into, a part `.` or `..` in a place, and any other
+error stop the start too. A start, the sandbox check and `sam-jail command`
+stop alike. A room never places anything inside a folder the app can
+write; below the other folders of the private home a room shows, Room
+service looks the same way, from the folder it shows, at every place the
+room's Bubblewrap makes, before that Bubblewrap starts, and refuses the
+room, naming the link. SAM names what
+stopped it and says what you can do, and never asks you to remove
+anything: the window, the menu's notification and the command line show
+the stop's own text, and so does a stop by SAM's helper at a link the app
+left in its home. The look changes no argument and makes, moves or changes
+nothing. A start stopped this way is kept beside the last start that ran,
+as a try the place check stopped is (see
+[The places SAM binds are checked before the app starts](#the-places-sam-binds-are-checked-before-the-app-starts)).
+SAM refuses the raw Bubblewrap argument `--args`, which reads more
+arguments from a descriptor SAM cannot see. SAM puts a system library in
+place of a bundled one only where the app as SAM unpacked it holds that
+file itself, reached only through links that stay inside the app, never
+through an absolute link, a `..` out of it, a loop or a link to nothing;
+where that leaves a library you asked for replaced nowhere, the start's
+notes name it and say whether the link leads out of the app or to no file
+(`a_link_planted_in_the_private_home_never_makes_bubblewrap_create_anything_outside`,
+`a_link_planted_in_the_app_folders_upper_layer_never_makes_bubblewrap_create_anything_outside`,
+`a_link_planted_where_the_apps_own_link_leads_never_makes_bubblewrap_create_anything_outside`,
+`a_room_of_a_real_start_never_lets_bubblewrap_walk_a_link_the_app_planted_in_its_home`,
+each from a real sandbox;
+`a_link_of_the_unpacked_app_folder_on_the_way_stops_the_start`,
+`a_link_the_unpacked_app_carries_stops_only_a_start_with_a_writable_app_folder`,
+`a_library_reached_through_the_apps_own_link_is_bound_at_its_real_place`,
+`a_room_never_lets_bubblewrap_walk_a_link_the_app_planted_in_its_home`,
+`a_bundled_library_named_through_a_link_out_of_the_app_folder_is_never_replaced`,
+`a_bundled_librarys_real_place_is_found_inside_the_app_folder_alone`,
+`a_system_library_left_for_a_link_out_of_the_app_is_named_in_the_notes`,
+`the_places_match_hand_written_expectations`,
+`a_link_is_told_from_a_file_without_following_it`,
+`an_unsearchable_folder_on_the_way_stops_the_start`,
+`any_other_error_on_the_way_stops_the_start`,
+`dot_and_dotdot_parts_stop_the_start`,
+`sams_own_link_from_an_earlier_start_passes`,
+`a_try_bind_whose_source_is_missing_is_still_checked`,
+`a_raw_chmod_through_a_planted_link_stops_the_start`,
+`raw_args_from_a_descriptor_are_refused`,
+`the_reader_takes_every_option_a_start_may_use`,
+`a_whiteout_in_the_upper_layer_counts_as_missing`,
+`a_place_in_a_host_folder_bound_into_the_home_is_not_judged`,
+`the_walk_needs_no_openat2`,
+`the_sandbox_check_and_the_preview_stop_too`,
+`a_planted_link_keeps_the_last_start_and_records_a_stopped_try`,
+`each_stop_names_the_exact_place_and_suggests_no_removal`,
+`a_link_the_app_left_in_its_own_home_is_named_when_it_ends_the_start`,
+`the_window_answers_a_start_from_sams_record_not_from_the_exit_code`).
+
+**Not covered.**
+- A second running copy of the app, or another program that can write
+  these folders, can plant a link in the moment between SAM's look and
+  Bubblewrap's setup, for a start or for a room. The check of the places
+  SAM binds, after setup, does not see the folders Bubblewrap made on the
+  way. Bubblewrap 0.12.0 closes this.
+- A place below a folder of your computer that SAM shows in the sandbox
+  lies in that folder, and this look does not judge it: a user folder,
+  your fonts, and also a folder of yours the app may write (a writable
+  grant, the whole home), where the app can leave a link while it runs,
+  for its next start or for a room.
+- Without a writable app folder, the app as SAM unpacked it is shown
+  read-only and no app can change it; places your own raw Bubblewrap
+  arguments make there are not looked at.
+- Other flaws of Bubblewrap are not covered by this look.
+
 ### Processes
 
 - **Namespaces:** user, PID and UTS are always separate, and the cgroup
@@ -439,10 +535,11 @@ the folder from its memory, and folders that a program mounts on demand
   in Bubblewrap itself is not covered by it.
 - An app with a private home kept between starts can leave a link in that
   home on the way to a place SAM binds there. Every later start then ends
-  before the app runs, and trying again does not help until you remove
-  that link; where the check finds it, SAM names it in the home it keeps
-  for the app
-  (`a_link_the_app_left_in_its_own_home_is_named_when_it_ends_the_start`).
+  before the app runs, and trying again does not help until that link is
+  gone; SAM's look at the places Bubblewrap makes in that home finds it
+  before Bubblewrap runs and names it in the home it keeps for the app (see
+  [Bubblewrap never walks a link the app planted](#bubblewrap-never-walks-a-link-the-app-planted);
+  `a_link_the_app_left_in_its_own_home_is_named_when_it_ends_the_start`).
 
 ### Nested sandboxes are off by default
 
@@ -488,7 +585,15 @@ rule: **no more than the app, no less than asked.**
     names the place.
     A path the request names below a source is opened without following
     any link (a link the app made could lead to a place it sees protected
-    or hidden); such a request is refused. SAM's room helper then checks,
+    or hidden); such a request is refused. Before the room's Bubblewrap
+    starts, Room service also looks at the way to every place that
+    Bubblewrap makes below a folder of the app's private home the room
+    shows (only below one the app sees read-only: nothing is placed inside
+    a place the app can write), from that folder's handle and without
+    following any link, and refuses the room at a link there (see
+    [Bubblewrap never walks a link the app planted](#bubblewrap-never-walks-a-link-the-app-planted);
+    `a_room_never_lets_bubblewrap_walk_a_link_the_app_planted_in_its_home`).
+    SAM's room helper then checks,
     before anything else, that every place shown by handle is exactly the
     file or folder SAM opened (same device and inode), reached without
     following any link, and still the root of the mount Bubblewrap made

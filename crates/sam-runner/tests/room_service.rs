@@ -1047,6 +1047,7 @@ fn rooms_end_with_the_service(w: &World) -> Vec<String> {
             write: vec![],
         },
         seccomp: sam_runner::kernel::SeccompSpec::default(),
+        writable_trees: vec![],
     });
     let sleep = format!("{}.25", 4000 + std::process::id() % 1000);
     let mut ops = vec![vec!["--ro-bind".to_string(), "/usr".into(), "/usr".into()]];
@@ -1125,6 +1126,7 @@ fn rooms_end_with_the_service(w: &World) -> Vec<String> {
                     write: vec![],
                 },
                 seccomp: sam_runner::kernel::SeccompSpec::default(),
+                writable_trees: vec![],
             },
             "no floor plan".into(),
         );

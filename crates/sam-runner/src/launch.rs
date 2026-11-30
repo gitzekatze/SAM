@@ -967,6 +967,13 @@ pub fn prepare(
         .map_err(|e| with_moved(e, &moved_at_start))?;
     refuse_unexpected_unchecked_places(&command, &ctx, places_expected, opts)
         .map_err(|e| with_moved(e, &moved_at_start))?;
+    // Bubblewrap never walks a link the app planted in a tree it can write
+    // (owner decision of 2026-11-30, part B): for every start, the sandbox
+    // check and the preview alike, once the command is built and before
+    // Bubblewrap runs, Room service serves the start or "This computer
+    // only" wraps the command. The D-Bus filter and the sound relay already
+    // run by now; a stop here ends them with the rest of the start.
+    refuse_planted_links(&command, &ctx).map_err(|e| with_moved(e, &moved_at_start))?;
     if let (Some(mut spec), Some(helper)) = (helper_spec, &ctx.helper) {
         spec.env = command.exec_env.clone();
         // Checked first inside the sandbox, before every layer and the app.
@@ -1001,6 +1008,9 @@ pub fn prepare(
                 // there ends it, never passes unfiltered.
                 i386: false,
             },
+            // A room's Bubblewrap walks no link the app planted in them
+            // either (owner decision of 2026-11-30, part B).
+            writable_trees: writable_trees(&ctx).into_iter().map(|(t, _)| t).collect(),
         };
         match plan {
             Ok(_) => {
@@ -1248,6 +1258,185 @@ fn refuse_unexpected_unchecked_places(
     }))
 }
 
+/// The trees of folders this start's app can write in which Bubblewrap
+/// makes places: the private home SAM keeps for it, and the layer that
+/// takes the changes to its writable app folder, with the app folder as
+/// SAM unpacked it below that layer (the overlay shows both).
+fn writable_trees(ctx: &LaunchContext) -> Vec<(PathBuf, Option<PathBuf>)> {
+    let mut out = vec![(ctx.private_home.clone(), None)];
+    if ctx.permissions.advanced.writable_appdir {
+        if let Some(base) = &ctx.appdir_overlay {
+            out.push((base.join("upper"), Some(ctx.appdir.clone())));
+        }
+    }
+    out
+}
+
+/// Stops the start when Bubblewrap would walk a link the app planted in a
+/// tree it can write (owner decision of 2026-11-30, part B). Bubblewrap
+/// before 0.12.0 follows such a link on the way to a place it makes, and
+/// so makes folders or files outside the sandbox, where the link leads.
+/// SAM reads the command as Bubblewrap reads it
+/// ([`sam_core::sandbox::places_in_trees`]), opens each tree's top once
+/// and looks at the way to every place Bubblewrap makes there without
+/// following any link ([`sam_core::place_check::WritableTree`]). The
+/// command never changes, and nothing is made or moved.
+///
+/// Every such stop ends the start as a place that is not what SAM requires
+/// ([`sam_core::error::ChangedPlace`]): the launcher keeps it as a stopped
+/// try beside the last start that ran, whose record, protection status and
+/// findings stay as they were (owner decision A of 2026-11-30).
+fn refuse_planted_links(command: &SandboxCommand, ctx: &LaunchContext) -> Result<()> {
+    planted_link_stop(
+        &command.args,
+        &writable_trees(ctx),
+        &ctx.app_name,
+        &ctx.permissions.advanced.extra_bwrap_args,
+    )
+}
+
+/// [`refuse_planted_links`] for the Bubblewrap arguments `args`, the trees
+/// `trees` (each with what lies below it, see [`writable_trees`]), the app
+/// named `app` and the person's own raw Bubblewrap arguments `raw`.
+fn planted_link_stop(
+    args: &[String],
+    trees: &[(PathBuf, Option<PathBuf>)],
+    app: &str,
+    raw: &[String],
+) -> Result<()> {
+    use sam_core::sandbox::TreeReadError;
+    let tops: Vec<PathBuf> = trees.iter().map(|(t, _)| t.clone()).collect();
+    let places = sam_core::sandbox::places_in_trees(args, &tops).map_err(|e| {
+        let (place, message) = match &e {
+            // A place of SAM's own (a user folder written with `..` in
+            // `user-dirs.dirs`, say), which no raw argument names: its
+            // own text, never one that sends the person to raw arguments
+            // they never set.
+            TreeReadError::DotParts(p) if !raw.contains(p) => (
+                PathBuf::from(p),
+                sam_core::i18n::trf(
+                    "SAM did not start {app}: {place}, where SAM would make a place for this app's sandbox, has a part \".\" or \"..\", so SAM cannot tell which folder the sandbox builder would walk. Where you set that folder (for a user folder, in ~/.config/user-dirs.dirs), write it without \".\" and \"..\", then start the app again.",
+                    &[
+                        ("app", &sam_core::util::display_safe(app, 80)),
+                        ("place", &sam_core::util::display_safe(p, 200)),
+                    ],
+                ),
+            ),
+            TreeReadError::DotParts(p) => (
+                PathBuf::from(p),
+                sam_core::sandbox::arguments_unreadable(app, &e),
+            ),
+            TreeReadError::Unreadable(_) => {
+                (PathBuf::new(), sam_core::sandbox::arguments_unreadable(app, &e))
+            }
+        };
+        anyhow::Error::new(sam_core::error::ChangedPlace {
+            place,
+            message,
+            own_link: None,
+            moved_aside: Vec::new(),
+            program_name: false,
+        })
+    })?;
+    let mut opened: Vec<Option<sam_core::place_check::WritableTree>> =
+        trees.iter().map(|_| None).collect();
+    for p in places {
+        let (top, below) = &trees[p.tree];
+        let layer = below.is_some();
+        let tree = match &mut opened[p.tree] {
+            Some(t) => t,
+            empty => {
+                let tree = match below {
+                    None => sam_core::place_check::WritableTree::open(top),
+                    Some(unpacked) => {
+                        sam_core::place_check::WritableTree::open_layer(top, unpacked)
+                    }
+                };
+                match tree {
+                    Ok(t) => empty.insert(t),
+                    Err(e) => {
+                        let stop = sam_core::place_check::TreeStop::Failed(top.clone(), e);
+                        return Err(planted_link_error(stop, layer, app));
+                    }
+                }
+            }
+        };
+        tree.walk(&p.parts, p.link_to.as_deref())
+            .map_err(|stop| planted_link_error(stop, layer, app))?;
+    }
+    Ok(())
+}
+
+/// The stop for a place in a tree the app can write that Bubblewrap must
+/// not walk (`stop`; `layer`: in the writable app folder's layer), for
+/// the app named `app`: the exact place, and what the person can do. No
+/// text suggests removing anything. A link in the private home is a link
+/// the app left in the home SAM keeps for it, which every start meets until
+/// it is gone: the try names it as such (`own_link`), as a stop by SAM's
+/// helper at such a link does. A link the app folder as SAM unpacked it
+/// carries, which the writable app folder's overlay shows on the way, has
+/// a text of its own: the app did not make it while it ran.
+fn planted_link_error(
+    stop: sam_core::place_check::TreeStop,
+    layer: bool,
+    app: &str,
+) -> anyhow::Error {
+    use sam_core::place_check::TreeStop;
+    let app = sam_core::util::display_safe(app, 80);
+    let own_link = match &stop {
+        TreeStop::Link(p) if !layer => Some(p.clone()),
+        _ => None,
+    };
+    let (place, message) = match stop {
+        TreeStop::Link(p) if layer => {
+            let message = sam_core::i18n::trf(
+                "SAM did not start {app}: the changes this app made to its own app folder hold a link at {place}, and SAM never lets the sandbox builder follow it. Turn off \"Writable app folder\" for this app, then start it again.",
+                &[("app", &app), ("place", &sam_core::util::tildify(&p))],
+            );
+            (p, message)
+        }
+        TreeStop::LinkBelow(p) => {
+            let message = sam_core::i18n::trf(
+                "SAM did not start {app}: the app folder this app brings holds a link at {place}, and SAM never lets the sandbox builder follow it while the app folder is writable. Turn off \"Writable app folder\" for this app, or change its \"Raw Bubblewrap arguments\" so that they make no place in the app folder, then start it again.",
+                &[("app", &app), ("place", &sam_core::util::tildify(&p))],
+            );
+            (p, message)
+        }
+        TreeStop::Link(p) => {
+            let message = sam_core::i18n::trf(
+                "SAM did not start {app}: {place}, inside a folder of this app, is a link, and SAM never lets the sandbox builder follow a link there. Look at it in your file manager: if you made it, put the folder itself in its place; if you did not, the app made it.",
+                &[("app", &app), ("place", &sam_core::util::tildify(&p))],
+            );
+            (p, message)
+        }
+        TreeStop::Unsearchable(p) => {
+            let message = sam_core::i18n::trf(
+                "SAM did not start {app}: it cannot look into the folder {place}, inside a folder of this app. Give that folder back your usual rights to read, write and open it (for example in your file manager's Properties), then start the app again.",
+                &[("app", &app), ("place", &sam_core::util::tildify(&p))],
+            );
+            (p, message)
+        }
+        TreeStop::Failed(p, e) => {
+            let message = sam_core::i18n::trf(
+                "SAM did not start {app}: it could not check {place} ({error}). Start it again; if this stays, report it.",
+                &[
+                    ("app", &app),
+                    ("place", &sam_core::util::tildify(&p)),
+                    ("error", &e.to_string()),
+                ],
+            );
+            (p, message)
+        }
+    };
+    anyhow::Error::new(sam_core::error::ChangedPlace {
+        place,
+        message,
+        own_link,
+        moved_aside: Vec::new(),
+        program_name: false,
+    })
+}
+
 /// `e` with what SAM's first look at the home moved aside (`moved`) when
 /// it ends the start at a place that changed
 /// ([`sam_core::error::ChangedPlace`]), so the stopped try names them; any
@@ -1295,7 +1484,7 @@ fn end_unprepared_start(
             started_at,
             launcher: std::process::id(),
             place: c.place.clone(),
-            own_link: None,
+            own_link: c.own_link.clone(),
             program_name: c.program_name,
             moved_aside: c.moved_aside.clone(),
             summary: c.message.clone(),
@@ -3461,6 +3650,650 @@ mod tests {
         };
         let e = refuse_unexpected_unchecked_places(&with, &ctx, false, &anyway).unwrap_err();
         assert_kept_as_a_stopped_try(e, &at);
+    }
+
+    /// Bubblewrap's arguments `words` with every `@` replaced by the tree
+    /// `top`'s path.
+    fn with_top(words: &[&str], top: &Path) -> Vec<String> {
+        let t = top.to_str().unwrap();
+        words.iter().map(|w| w.replace('@', t)).collect()
+    }
+
+    /// The place and the message a stop for a planted link ends a start
+    /// with, or why it did not stop that way.
+    fn stopped_at(r: Result<()>) -> (PathBuf, String) {
+        let e = r.expect_err("the start goes on");
+        let c = sam_core::error::changed_place_of(&e)
+            .unwrap_or_else(|| panic!("not kept as a stopped try: {e:#}"));
+        (c.place.clone(), c.message.clone())
+    }
+
+    /// A start that Bubblewrap would make walk a link the app planted in a
+    /// tree it can write ends as a place that is not what SAM requires:
+    /// the last start that ran keeps its verdicts, the
+    /// try is kept with the exact place and what SAM's first look moved
+    /// aside, never as a failed start that would replace that record.
+    #[test]
+    fn a_planted_link_keeps_the_last_start_and_records_a_stopped_try() {
+        let tmp = tempfile::tempdir().unwrap();
+        let home = tmp.path().join("home");
+        fs::create_dir_all(&home).unwrap();
+        std::os::unix::fs::symlink("/oldroot/tmp", home.join(".local")).unwrap();
+        let args = with_top(
+            &["--bind", "@", "/home/u", "--dir", "/home/u/.local/share"],
+            &home,
+        );
+        let e = planted_link_stop(&args, &[(home.clone(), None)], "Probe", &[]).unwrap_err();
+        assert_kept_as_a_stopped_try(e, &home.join(".local"));
+    }
+
+    /// Each stop names the exact place in the tree the app can write and
+    /// what the person can do, and never suggests removing anything: a
+    /// link in the private home, a link in the writable app folder's layer
+    /// (which sends the person to the setting instead of SAM's hidden
+    /// folder), a link the app folder as SAM unpacked it carries below that
+    /// layer (the same setting and the raw Bubblewrap arguments that make
+    /// a place there, without blaming the app's changes), a
+    /// folder SAM cannot look into, and any other error. Only a link in the
+    /// private home is kept as the app's own link in the home SAM keeps for
+    /// it, as a stop by SAM's helper keeps one.
+    #[test]
+    fn each_stop_names_the_exact_place_and_suggests_no_removal() {
+        use sam_core::place_check::TreeStop;
+        let at = PathBuf::from("/data/sam/homes/appimage-x-1/.local");
+        let named = sam_core::util::tildify(&at);
+        let told = |stop: TreeStop, layer: bool| {
+            let own = matches!(stop, TreeStop::Link(_)) && !layer;
+            let e = planted_link_error(stop, layer, "Krita");
+            let c = sam_core::error::changed_place_of(&e).unwrap();
+            assert_eq!(c.place, at);
+            // A link in the private home is the app's own link there, as a
+            // stop by SAM's helper names it; nothing else is.
+            assert_eq!(c.own_link, own.then(|| at.clone()), "{}", c.message);
+            assert!(
+                c.message.starts_with("SAM did not start Krita: ") && c.message.contains(&named),
+                "{}",
+                c.message
+            );
+            let lower = c.message.to_lowercase();
+            assert!(
+                !lower.contains("remove") && !lower.contains("delete"),
+                "{}",
+                c.message
+            );
+            c.message.clone()
+        };
+        let home = told(TreeStop::Link(at.clone()), false);
+        assert!(
+            home.contains("inside a folder of this app, is a link"),
+            "{home}"
+        );
+        assert!(home.contains("Look at it in your file manager"), "{home}");
+        let layer = told(TreeStop::Link(at.clone()), true);
+        assert!(
+            layer.contains("its own app folder hold a link at"),
+            "{layer}"
+        );
+        assert!(
+            layer.contains("Turn off \"Writable app folder\""),
+            "{layer}"
+        );
+        let below = told(TreeStop::LinkBelow(at.clone()), true);
+        assert!(
+            below.contains("the app folder this app brings holds a link at")
+                && below.contains("Turn off \"Writable app folder\"")
+                && below.contains("\"Raw Bubblewrap arguments\"")
+                && !below.contains("changes this app made"),
+            "{below}"
+        );
+        let locked = told(TreeStop::Unsearchable(at.clone()), false);
+        assert!(locked.contains("cannot look into the folder"), "{locked}");
+        assert_eq!(told(TreeStop::Unsearchable(at.clone()), true), locked);
+        let eio = std::io::Error::from_raw_os_error(libc::EIO);
+        let other = told(TreeStop::Failed(at.clone(), eio), false);
+        assert!(
+            other.contains("could not check") && other.contains("os error 5"),
+            "{other}"
+        );
+    }
+
+    /// The places SAM looks at in the trees the app can write, for a start
+    /// with the private home, the person's raw `--dir`, `--bind` and
+    /// `--symlink` in the home, a raw `--tmpfs` that covers a later
+    /// `--dir`, the empty folder over SAM's own folder, a bind of SAM's
+    /// runner into the home, and a library bound into the writable app
+    /// folder: exactly these, written down here by hand, each in its tree
+    /// and by its names below the tree's top.
+    #[test]
+    fn the_places_match_hand_written_expectations() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = fs::canonicalize(tmp.path()).unwrap();
+        let home = root.join("home");
+        let sams = home.join(".local/share/sam");
+        fs::create_dir_all(&sams).unwrap();
+        fs::create_dir_all(root.join("shared")).unwrap();
+        let appdir = root.join("AppDir");
+        fs::create_dir_all(appdir.join("usr/lib")).unwrap();
+        fs::write(appdir.join("usr/lib/libc.so.6"), "bundled").unwrap();
+        let mut ctx = sam_core::sandbox::sample_context();
+        ctx.host.home = home.clone();
+        ctx.host.xdg_dirs.clear();
+        ctx.owd = home.clone();
+        ctx.appdir = appdir;
+        ctx.private_home = root.join("homes/app");
+        ctx.sam_dirs = vec![sams.clone()];
+        ctx.extra_binds = vec![(root.join("shared"), sams.join("inner"), false)];
+        ctx.appdir_overlay = Some(root.join("overlay"));
+        let p = &mut ctx.permissions;
+        p.advanced.persistent_home = true;
+        p.advanced.writable_appdir = true;
+        p.advanced.system_libraries = vec!["libc.so.6".into()];
+        let h = home.to_str().unwrap();
+        p.advanced.extra_bwrap_args = [
+            "--dir",
+            "@/raw",
+            "--bind",
+            "/srv",
+            "@/srv",
+            "--symlink",
+            "/data/x",
+            "@/.x",
+            "--tmpfs",
+            "@/cover",
+            "--dir",
+            "@/cover/inside",
+        ]
+        .iter()
+        .map(|w| w.replace('@', h))
+        .collect();
+        let command = sam_sandbox::Bubblewrap.build(&ctx).unwrap();
+        let bound = command.args.windows(3).any(|w| {
+            w[0] == "--ro-bind"
+                && w[2]
+                    == ctx
+                        .sandbox_appdir
+                        .join("usr/lib/libc.so.6")
+                        .to_str()
+                        .unwrap()
+        });
+        if !bound {
+            assert!(
+                std::env::var("SAM_REQUIRE_SANDBOX").as_deref() != Ok("1"),
+                "SAM_REQUIRE_SANDBOX=1, but this computer has no libc.so.6 SAM would bind"
+            );
+            sam_core::errln!("skipped: no libc.so.6 SAM would bind here");
+            return;
+        }
+        let trees = writable_trees(&ctx);
+        assert_eq!(
+            trees,
+            [
+                (ctx.private_home.clone(), None),
+                (root.join("overlay/upper"), Some(ctx.appdir.clone()))
+            ]
+        );
+        let tops: Vec<PathBuf> = trees.iter().map(|(t, _)| t.clone()).collect();
+        let got: Vec<(usize, String, Option<String>)> =
+            sam_core::sandbox::places_in_trees(&command.args, &tops)
+                .unwrap()
+                .into_iter()
+                .map(|p| (p.tree, p.parts.join("/"), p.link_to))
+                .collect();
+        let want: Vec<(usize, String, Option<String>)> = [
+            (0, ".config", None),
+            (0, ".local/share", None),
+            (0, ".local/state", None),
+            (0, ".cache", None),
+            (0, ".local/share/sam/inner", None),
+            (0, ".local/share/sam", None),
+            (0, "raw", None),
+            (0, "srv", None),
+            (0, ".x", Some("/data/x")),
+            (0, "cover", None),
+            (1, "usr/lib/libc.so.6", None),
+        ]
+        .into_iter()
+        .map(|(t, p, l)| (t, p.to_string(), l.map(String::from)))
+        .collect();
+        let mut got_sorted = got.clone();
+        got_sorted.sort();
+        let mut want_sorted = want.clone();
+        want_sorted.sort();
+        assert_eq!(
+            got_sorted, want_sorted,
+            "the same places, each once, in any order; as the command holds them: {got:#?}"
+        );
+        // Without a writable app folder the layer is no tree of the start.
+        ctx.permissions.advanced.writable_appdir = false;
+        assert_eq!(writable_trees(&ctx), [(ctx.private_home.clone(), None)]);
+    }
+
+    /// With a writable app folder SAM looks at what the sandbox shows
+    /// there, the layer over the app as SAM unpacked it. The AppImage
+    /// carries `usr/lib -> ../shared/lib`; the person's raw Bubblewrap
+    /// arguments make a folder below `usr/lib`, which Bubblewrap would
+    /// reach through that link and on through whatever the app made of
+    /// `shared` in its layer (here a link out of the sandbox). The layer
+    /// does not hold `usr`, so the start stops at the unpacked app's link,
+    /// named there, with the text that sends the person to the setting and
+    /// to the raw arguments that make the place.
+    /// Without a writable app folder the unpacked app is shown read-only,
+    /// no app can change it, and the same start goes on. (A library SAM
+    /// binds there never goes through such a link: it is bound at its real
+    /// place, see
+    /// `a_library_reached_through_the_apps_own_link_is_bound_at_its_real_place`.)
+    #[test]
+    fn a_link_the_unpacked_app_carries_stops_only_a_start_with_a_writable_app_folder() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = fs::canonicalize(tmp.path()).unwrap();
+        let appdir = root.join("AppDir");
+        fs::create_dir_all(appdir.join("shared/lib")).unwrap();
+        fs::create_dir_all(appdir.join("usr")).unwrap();
+        std::os::unix::fs::symlink("../shared/lib", appdir.join("usr/lib")).unwrap();
+        fs::create_dir_all(root.join("overlay/upper")).unwrap();
+        std::os::unix::fs::symlink("/oldroot/tmp", root.join("overlay/upper/shared")).unwrap();
+        let mut ctx = sam_core::sandbox::sample_context();
+        ctx.appdir = appdir.clone();
+        ctx.private_home = root.join("homes/app");
+        fs::create_dir_all(&ctx.private_home).unwrap();
+        ctx.appdir_overlay = Some(root.join("overlay"));
+        ctx.permissions.advanced.writable_appdir = true;
+        let plugins = ctx.sandbox_appdir.join("usr/lib/plugins");
+        ctx.permissions.advanced.extra_bwrap_args =
+            vec!["--dir".into(), plugins.to_str().unwrap().into()];
+        let command = sam_sandbox::Bubblewrap.build(&ctx).unwrap();
+        let (at, message) = stopped_at(refuse_planted_links(&command, &ctx));
+        assert_eq!(at, appdir.join("usr/lib"));
+        assert!(
+            message.contains("the app folder this app brings holds a link")
+                && message.contains("Writable app folder")
+                && message.contains("Raw Bubblewrap arguments"),
+            "{message}"
+        );
+        ctx.permissions.advanced.writable_appdir = false;
+        let command = sam_sandbox::Bubblewrap.build(&ctx).unwrap();
+        assert!(command.args.iter().any(|a| Path::new(a) == plugins));
+        refuse_planted_links(&command, &ctx).unwrap();
+    }
+
+    /// With a writable app folder, a system library whose bundled copy the
+    /// AppImage names through links of its own (`usr/lib -> ../shared/lib`,
+    /// and the library file a link to its versioned name) is bound once, at
+    /// the file's real place in the app as SAM unpacked it,
+    /// `shared/lib/libc-2.31.so`, never through those links. So no link
+    /// lies on the way, SAM's look checks that real place, and the start
+    /// goes on. A link the app planted in its layer where the AppImage's
+    /// links lead (`shared`) still stops the start, named in the layer,
+    /// with the text that sends the person to the setting; so does a link
+    /// it planted at the real place itself. Without a writable app folder
+    /// the system's copy is bound at the name the app uses, as before.
+    #[test]
+    fn a_library_reached_through_the_apps_own_link_is_bound_at_its_real_place() {
+        use std::os::unix::fs::symlink;
+        let tmp = tempfile::tempdir().unwrap();
+        let root = fs::canonicalize(tmp.path()).unwrap();
+        let appdir = root.join("AppDir");
+        fs::create_dir_all(appdir.join("shared/lib")).unwrap();
+        fs::create_dir_all(appdir.join("usr")).unwrap();
+        fs::write(appdir.join("shared/lib/libc-2.31.so"), "bundled").unwrap();
+        symlink("libc-2.31.so", appdir.join("shared/lib/libc.so.6")).unwrap();
+        symlink("../shared/lib", appdir.join("usr/lib")).unwrap();
+        symlink("shared/lib", appdir.join("lib")).unwrap();
+        let upper = root.join("overlay/upper");
+        fs::create_dir_all(&upper).unwrap();
+        let mut ctx = sam_core::sandbox::sample_context();
+        ctx.appdir = appdir.clone();
+        ctx.private_home = root.join("homes/app");
+        fs::create_dir_all(&ctx.private_home).unwrap();
+        ctx.appdir_overlay = Some(root.join("overlay"));
+        ctx.permissions.advanced.writable_appdir = true;
+        ctx.permissions.advanced.system_libraries = vec!["libc.so.6".into()];
+        // Where the start binds a system copy inside the app folder.
+        let inside = ctx.sandbox_appdir.clone();
+        let library_binds = |args: &[String]| -> Vec<PathBuf> {
+            args.windows(3)
+                .filter(|w| w[0] == "--ro-bind")
+                .map(|w| PathBuf::from(&w[2]))
+                .filter(|at| at.starts_with(&inside) && *at != inside)
+                .collect()
+        };
+        let command = sam_sandbox::Bubblewrap.build(&ctx).unwrap();
+        let bound = library_binds(&command.args);
+        if bound.is_empty() {
+            assert!(
+                std::env::var("SAM_REQUIRE_SANDBOX").as_deref() != Ok("1"),
+                "SAM_REQUIRE_SANDBOX=1, but this computer has no libc.so.6 SAM would bind"
+            );
+            sam_core::errln!("skipped: no libc.so.6 SAM would bind here");
+            return;
+        }
+        assert_eq!(
+            bound,
+            [inside.join("shared/lib/libc-2.31.so")],
+            "once, at the real place"
+        );
+        // The look checks that real place in the layer (and below it, in
+        // the app as SAM unpacked it), and lets the start go on.
+        let tops: Vec<PathBuf> = writable_trees(&ctx).into_iter().map(|(t, _)| t).collect();
+        let looked: Vec<String> = sam_core::sandbox::places_in_trees(&command.args, &tops)
+            .unwrap()
+            .into_iter()
+            .filter(|p| p.tree == 1)
+            .map(|p| p.parts.join("/"))
+            .collect();
+        assert_eq!(looked, ["shared/lib/libc-2.31.so"]);
+        refuse_planted_links(&command, &ctx).unwrap();
+        // The app's link in its layer where the AppImage's links lead, and
+        // one at the real place itself, still stop the start.
+        for planted in ["shared", "shared/lib/libc-2.31.so"] {
+            let at = upper.join(planted);
+            fs::create_dir_all(at.parent().unwrap()).unwrap();
+            symlink("/oldroot/tmp", &at).unwrap();
+            let (stopped, message) = stopped_at(refuse_planted_links(&command, &ctx));
+            assert_eq!(stopped, at);
+            assert!(
+                message.contains("the changes this app made to its own app folder hold a link")
+                    && message.contains("Writable app folder"),
+                "{message}"
+            );
+            fs::remove_file(&at).unwrap();
+        }
+        // Without a writable app folder: at the names the app uses.
+        ctx.permissions.advanced.writable_appdir = false;
+        let command = sam_sandbox::Bubblewrap.build(&ctx).unwrap();
+        assert_eq!(
+            library_binds(&command.args),
+            [
+                inside.join("usr/lib/libc.so.6"),
+                inside.join("lib/libc.so.6")
+            ]
+        );
+        refuse_planted_links(&command, &ctx).unwrap();
+    }
+
+    /// A `-try` bind is looked at like any other, also when its source is
+    /// missing: Bubblewrap skips it then, but the source may appear before
+    /// Bubblewrap sets up the sandbox, and SAM does not look at sources.
+    #[test]
+    fn a_try_bind_whose_source_is_missing_is_still_checked() {
+        let tmp = tempfile::tempdir().unwrap();
+        let home = tmp.path().join("home");
+        fs::create_dir_all(&home).unwrap();
+        std::os::unix::fs::symlink("/oldroot/tmp", home.join("x")).unwrap();
+        let missing = tmp.path().join("missing");
+        let trees = [(home.clone(), None)];
+        for place in ["/home/u/x", "/home/u/x/y"] {
+            let args = with_top(
+                &[
+                    "--bind",
+                    "@",
+                    "/home/u",
+                    "--ro-bind-try",
+                    missing.to_str().unwrap(),
+                    place,
+                ],
+                &home,
+            );
+            let (at, message) = stopped_at(planted_link_stop(&args, &trees, "Probe", &[]));
+            assert_eq!(at, home.join("x"), "{place}");
+            assert!(message.contains("is a link"), "{message}");
+        }
+        let args = with_top(
+            &[
+                "--bind",
+                "@",
+                "/home/u",
+                "--ro-bind-try",
+                missing.to_str().unwrap(),
+                "/home/u/z",
+            ],
+            &home,
+        );
+        planted_link_stop(&args, &trees, "Probe", &[]).unwrap();
+    }
+
+    /// A raw `--chmod` (Bubblewrap's change of a place's mode follows a
+    /// link at the place) stops the start at a link the app planted at
+    /// the place or on its way; one at a plain place passes.
+    #[test]
+    fn a_raw_chmod_through_a_planted_link_stops_the_start() {
+        let tmp = tempfile::tempdir().unwrap();
+        let home = tmp.path().join("home");
+        fs::create_dir_all(home.join("real")).unwrap();
+        std::os::unix::fs::symlink("/oldroot/etc/shadow", home.join("link")).unwrap();
+        let trees = [(home.clone(), None)];
+        for place in ["/home/u/link", "/home/u/link/inner"] {
+            let args = with_top(&["--bind", "@", "/home/u", "--chmod", "0777", place], &home);
+            let (at, _) = stopped_at(planted_link_stop(&args, &trees, "Probe", &[]));
+            assert_eq!(at, home.join("link"), "{place}");
+        }
+        // The same through the person's raw arguments, as the builder puts
+        // them in a start.
+        let mut ctx = sam_core::sandbox::sample_context();
+        ctx.private_home = home.clone();
+        let h = ctx.host.home.to_str().unwrap().to_string();
+        ctx.permissions.advanced.extra_bwrap_args =
+            vec!["--chmod".into(), "0777".into(), format!("{h}/link")];
+        let command = sam_sandbox::Bubblewrap.build(&ctx).unwrap();
+        let (at, _) = stopped_at(refuse_planted_links(&command, &ctx));
+        assert_eq!(at, home.join("link"));
+        ctx.permissions.advanced.extra_bwrap_args =
+            vec!["--chmod".into(), "0700".into(), format!("{h}/real")];
+        let command = sam_sandbox::Bubblewrap.build(&ctx).unwrap();
+        refuse_planted_links(&command, &ctx).unwrap();
+    }
+
+    /// SAM's own link from an earlier start passes: a `--symlink` place
+    /// that already holds a link leading exactly where Bubblewrap's link
+    /// would lead. A link there leading anywhere else stops, as does a
+    /// link on the way to the place, and a link at a place that is not a
+    /// link Bubblewrap makes.
+    #[test]
+    fn sams_own_link_from_an_earlier_start_passes() {
+        let tmp = tempfile::tempdir().unwrap();
+        let home = tmp.path().join("home");
+        fs::create_dir_all(home.join("sub")).unwrap();
+        std::os::unix::fs::symlink("/data/Docs", home.join("Documents")).unwrap();
+        std::os::unix::fs::symlink("/oldroot/tmp", home.join("way")).unwrap();
+        let trees = [(home.clone(), None)];
+        let run = |words: &[&str]| {
+            let mut all = vec!["--bind", "@", "/home/u"];
+            all.extend(words);
+            planted_link_stop(&with_top(&all, &home), &trees, "Probe", &[])
+        };
+        run(&["--symlink", "/data/Docs", "/home/u/Documents"]).unwrap();
+        run(&["--symlink", "/data/Docs", "/home/u/sub/new"]).unwrap();
+        for words in [
+            &["--symlink", "/data/Other", "/home/u/Documents"][..],
+            &["--symlink", "/data/Docs/", "/home/u/Documents"],
+            &["--dir", "/home/u/Documents"],
+            &["--ro-bind", "/data/Docs", "/home/u/Documents"],
+        ] {
+            let (at, _) = stopped_at(run(words));
+            assert_eq!(at, home.join("Documents"), "{words:?}");
+        }
+        let (at, _) = stopped_at(run(&["--symlink", "/data/Docs", "/home/u/way/Documents"]));
+        assert_eq!(at, home.join("way"));
+    }
+
+    /// A place with a part `.` or `..` stops the start, in a tree the app
+    /// can write or anywhere else (a `..` can lead into a tree from a
+    /// place that by its name lies outside), naming the place. Written in
+    /// the person's raw Bubblewrap arguments, it gets the text for
+    /// arguments SAM cannot read, which sends the person there; one of
+    /// SAM's own places (a user folder written with `..` in
+    /// `user-dirs.dirs`, which SAM shows at that name) gets its own text,
+    /// which never blames raw arguments the person did not set. The walk
+    /// itself never takes such a part either.
+    #[test]
+    fn dot_and_dotdot_parts_stop_the_start() {
+        let tmp = tempfile::tempdir().unwrap();
+        let home = tmp.path().join("home");
+        fs::create_dir_all(home.join("a")).unwrap();
+        let trees = [(home.clone(), None)];
+        for place in [
+            "/home/u/../etc/x",
+            "/home/u/./a",
+            "/tmp/../home/u/a",
+            "/run/.",
+        ] {
+            let args = with_top(&["--bind", "@", "/home/u", "--dir", place], &home);
+            let raw = vec!["--dir".to_string(), place.to_string()];
+            let (at, message) = stopped_at(planted_link_stop(&args, &trees, "Probe", &raw));
+            assert_eq!(at, PathBuf::from(place));
+            assert!(
+                message.contains("could not read the arguments")
+                    && message.contains(&format!("{place} has a part")),
+                "{message}"
+            );
+            let (at, own) = stopped_at(planted_link_stop(&args, &trees, "Probe", &[]));
+            assert_eq!(at, PathBuf::from(place));
+            assert!(
+                own.starts_with(&format!(
+                    "SAM did not start Probe: {place}, where SAM would make a place"
+                )) && own.contains("user-dirs.dirs")
+                    && !own.contains("raw Bubblewrap arguments"),
+                "{own}"
+            );
+        }
+        let args = with_top(
+            &["--bind", "@/a/..", "/home/u", "--dir", "/home/u/b"],
+            &home,
+        );
+        let (at, _) = stopped_at(planted_link_stop(&args, &trees, "Probe", &[]));
+        assert_eq!(at, home.join("a/.."));
+        let tree = sam_core::place_check::WritableTree::open(&home).unwrap();
+        for parts in [vec![".."], vec!["a", "."], vec![""], vec!["a/b"]] {
+            let parts: Vec<String> = parts.into_iter().map(String::from).collect();
+            assert!(
+                matches!(
+                    tree.walk(&parts, None),
+                    Err(sam_core::place_check::TreeStop::Failed(..))
+                ),
+                "{parts:?}"
+            );
+        }
+    }
+
+    /// The walk works where `openat2` is refused (a kernel before Linux
+    /// 5.6, a container whose syscall filter refuses it): in a thread of
+    /// its own whose filter answers `openat2` as such a kernel does, it
+    /// still finds a planted link and lets a clean start through.
+    #[test]
+    fn the_walk_needs_no_openat2() {
+        let tmp = tempfile::tempdir().unwrap();
+        let home = tmp.path().join("home");
+        fs::create_dir_all(home.join(".config")).unwrap();
+        std::os::unix::fs::symlink("/oldroot/tmp", home.join(".local")).unwrap();
+        let trees = vec![(home.clone(), None)];
+        let args = |dest: &str| with_top(&["--bind", "@", "/home/u", "--dir", dest], &home);
+        let (clean, planted) = (args("/home/u/.config/x"), args("/home/u/.local/share"));
+        let (refused, clean, planted) = std::thread::spawn(move || {
+            let filter = [
+                // The call's number; openat2 answered "not here" (ENOSYS);
+                // every other call allowed.
+                seccompiler::sock_filter {
+                    code: 0x20,
+                    jt: 0,
+                    jf: 0,
+                    k: 0,
+                },
+                seccompiler::sock_filter {
+                    code: 0x15,
+                    jt: 0,
+                    jf: 1,
+                    k: libc::SYS_openat2 as u32,
+                },
+                seccompiler::sock_filter {
+                    code: 0x06,
+                    jt: 0,
+                    jf: 0,
+                    k: 0x0005_0000 | libc::ENOSYS as u32,
+                },
+                seccompiler::sock_filter {
+                    code: 0x06,
+                    jt: 0,
+                    jf: 0,
+                    k: 0x7fff_0000,
+                },
+            ];
+            // SAFETY: prctl(PR_SET_NO_NEW_PRIVS) takes plain integers; it
+            // and the filter hold for this thread only.
+            let r = unsafe { libc::prctl(libc::PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) };
+            assert_eq!(r, 0);
+            seccompiler::apply_filter(&filter).unwrap();
+            let refused = sam_core::place_check::open_no_link(Path::new("/"))
+                .err()
+                .and_then(|e| e.raw_os_error());
+            let clean =
+                planted_link_stop(&clean, &trees, "Probe", &[]).map_err(|e| format!("{e:#}"));
+            let planted = planted_link_stop(&planted, &trees, "Probe", &[])
+                .map_err(|e| sam_core::error::changed_place_of(&e).map(|c| c.place.clone()));
+            (refused, clean, planted)
+        })
+        .join()
+        .unwrap();
+        assert_eq!(refused, Some(libc::ENOSYS), "openat2 is refused there");
+        clean.unwrap();
+        assert_eq!(planted, Err(Some(home.join(".local"))));
+    }
+
+    /// The sandbox check and the preview (`sam-jail command`) prepare the
+    /// start as a start does, so a link the app planted in its private
+    /// home stops them too, naming the place; without it they go on.
+    #[test]
+    fn the_sandbox_check_and_the_preview_stop_too() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = fs::canonicalize(tmp.path()).unwrap();
+        let paths = Paths::rooted(&root.join("sam"));
+        let appdir = root.join("AppDir");
+        fs::create_dir_all(&appdir).unwrap();
+        fs::write(appdir.join("AppRun"), "#!/bin/sh\n").unwrap();
+        let mut app = AppEntry {
+            id: "appimage-probe-1".into(),
+            name: "Probe".into(),
+            extraction: Some(sam_core::model::ExtractionInfo {
+                root: root.clone(),
+                appdir,
+                entry: "AppRun".into(),
+                ..Default::default()
+            }),
+            reviewed: true,
+            ..Default::default()
+        };
+        let mut perms = sam_core::permissions::PermissionSet::strict_gui();
+        perms.audio.enabled = false;
+        perms.advanced.room_service = false;
+        perms.advanced.persistent_home = true;
+        app.profile.permissions = perms;
+        let mut host = sam_core::sandbox::sample_context().host.without_desktop();
+        host.home = root.join("home");
+        host.xdg_dirs.clear();
+        fs::create_dir_all(&host.home).unwrap();
+        let cfg = Config::default();
+        let own = paths.app_home(&app.id);
+        let outside = root.join("outside");
+        fs::create_dir_all(&own).unwrap();
+        fs::create_dir_all(&outside).unwrap();
+        std::os::unix::fs::symlink(
+            Path::new("/oldroot").join(outside.strip_prefix("/").unwrap()),
+            own.join(".local"),
+        )
+        .unwrap();
+        let preview = LaunchOptions {
+            preview: true,
+            ..Default::default()
+        };
+        let (at, message) = stopped_at(prepare(&app, &preview, &cfg, &paths, &host).map(drop));
+        assert_eq!(at, own.join(".local"));
+        assert!(message.contains("is a link"), "{message}");
+        let (at, _) = stopped_at(crate::verify::verify(&app, &cfg, &paths, &host).map(drop));
+        assert_eq!(at, own.join(".local"));
+        assert_eq!(fs::read_dir(&outside).unwrap().count(), 0);
+        // Without the link, the preview is prepared.
+        fs::remove_file(own.join(".local")).unwrap();
+        fs::create_dir_all(own.join(".local/share")).unwrap();
+        drop(prepare(&app, &preview, &cfg, &paths, &host).unwrap());
     }
 
     /// Only an ordinary start decides the repair steps on trial: not a
