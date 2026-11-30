@@ -1,12 +1,30 @@
-# Weekly: the projects SAM builds on, watched for changes that could break
-# a contract before they reach any distribution (scripts/upstream-watch.py).
-# Opens an issue labelled "upstream-change" when release notes mention an
-# option SAM uses or a removal.
+# The projects SAM builds on, watched by scripts/upstream-watch.py:
+# - Daily: the programs SAM ships (xdg-dbus-proxy). An upstream release
+#   newer than the pinned one (the highest version that is no draft and no
+#   pre-release) opens an issue labelled "upstream-change", and "security"
+#   too when the release's title or notes contain a CVE number, a GHSA
+#   advisory number, the word "security" or a word that starts with
+#   "vulnerab", "exploit" or "bypass"; an open issue gains that label when
+#   the notes match later, and a closed one is reopened while the pin is
+#   still older. An old AppImage keeps its old copy, so a fix upstream
+#   reaches people only through a SAM update (spec decision 8.2 of
+#   2026-11-29). Network trouble fails this check. GitHub is read with the
+#   job's token (GH_TOKEN), so the shared runners' limit for unsigned
+#   requests cannot turn the daily run red.
+# - Weekly (Monday): the same, plus the contracts: an issue labelled
+#   "upstream-change" when release notes mention an option SAM uses or a
+#   removal, before it reaches any distribution.
+# One job runs both schedules, so the job that may open issues stays the
+# one scripts/workflow-check.py lists.
 name: Upstream watch
 
 on:
   schedule:
+    # Monday: everything.
     - cron: "41 4 * * 1"
+    # The other days: the programs SAM ships only. The step below compares
+    # SCHEDULE with this exact string: change both together.
+    - cron: "41 4 * * 0,2-6"
   workflow_dispatch:
 
 # Read-only by default; the one job that opens issues says so itself.
@@ -35,4 +53,16 @@ jobs:
       - name: Newest versions and their release notes
         env:
           GH_TOKEN: ${{ github.token }}
-        run: python3 -I scripts/upstream-watch.py
+          SCHEDULE: ${{ github.event.schedule }}
+        # The daily schedule checks only the programs SAM ships; the weekly
+        # one and a run by hand check everything. The string is the second
+        # cron line under `on.schedule` above, character for character: if
+        # the two drift apart, every daily run checks everything (safe, but
+        # noisier). GH_TOKEN serves both runs: gh reads GitHub's releases
+        # and writes the issues with it.
+        run: |
+          if [ "$SCHEDULE" = "41 4 * * 0,2-6" ]; then
+            python3 -I scripts/upstream-watch.py --shipped-only
+          else
+            python3 -I scripts/upstream-watch.py
+          fi

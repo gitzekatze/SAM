@@ -82,8 +82,10 @@ the last lines of the red step. Ask Claude with a link to the run.
 More workflows run on their own: **Release** builds and tests the
 AppImages when you tag a version, **Pages** publishes the website, **Early
 warning** checks SAM's contracts every night on the distributions that come
-next, and **Upstream watch** reads the release notes of the projects SAM
-builds on every week. The last two open issues when something breaks; see
+next, and **Upstream watch** looks every day for a newer release of the
+programs SAM ships and reads the release notes of the projects SAM builds
+on every week. The last two open issues when something breaks or a new
+release must reach SAM; see
 [When something outside SAM changes](outside.md).
 
 ## Releases

@@ -15,7 +15,7 @@ flowchart LR
     direction TB
     CI["CI, every change"]
     EW["Early warning, nightly"]
-    UW["Upstream watch, weekly"]
+    UW["Upstream watch, daily and weekly"]
     WU["Weekly upkeep: mutation, fuzzing"]
   end
   subgraph you["Where you come in"]
@@ -41,7 +41,7 @@ flowchart LR
 | **The maps** (functions, contracts, test library) | every change | nothing goes into the code without a promise, a test and a contract |
 | **The contract verifier** | every pull request | whether a change weakens a promise ("Needs your approval") |
 | **The early warning** | every night | a contract broken on a distribution users will get in weeks or months: one issue, closed by itself when it is fixed |
-| **The upstream watch** | every Monday | release notes that mention what SAM relies on |
+| **The upstream watch** | every day; the contracts every Monday | a newer release of a program SAM ships (xdg-dbus-proxy), labelled `security` too when the release's title or notes contain a CVE number, a GHSA advisory number, the word "security" or a word that starts with "vulnerab", "exploit" or "bypass"; on Mondays also release notes that mention what SAM relies on |
 | **The weekly upkeep** | every Saturday | mutation testing of the week's code (changes no test notices, by SAM function) and a long fuzz run with new inputs; all of it, with everything else that stands, in the issue **Weekly summary** |
 | **What changed outside** | when a run on `main` fails | the versions and contract states that differ from the last green run |
 | **Dependabot** | weekly | updates of SAM's building blocks as pull requests |
