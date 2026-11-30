@@ -447,10 +447,12 @@ fn a_risky_repair_step_is_applied_only_with_yes() {
 /// `repair APP` offers "Undo repairs" (`can_undo` in its JSON and the hint
 /// on the terminal) while a step is listed: also a step that SAM 0.1.0
 /// listed only by name, in a record whose copy from before the first step
-/// an older SAM dropped. `repair --undo` then puts SAM's recommendation in
-/// place with `--no-sandbox` off, says so, and offers no more undo. Before,
-/// the command line asked for that copy only: it offered nothing to undo
-/// while `--no-sandbox` was still on, and `--undo` refused.
+/// an older SAM dropped. A newer step applied then (`--apply full-usr`) saves
+/// no copy, so `repair --undo` puts SAM's recommendation in place with
+/// `--no-sandbox` off, says so, and offers no more undo. Before, the
+/// command line asked for that copy only: it offered nothing to undo while
+/// `--no-sandbox` was still on, and `--undo` refused; and a newer step
+/// saved a copy with `--no-sandbox` in it, which the undo put back.
 #[test]
 fn repair_offers_undo_while_a_step_is_listed() {
     let e = Env::new();
@@ -471,6 +473,7 @@ fn repair_offers_undo_while_a_step_is_listed() {
         text.contains(&hint),
         "{what}, repair: the hint to undo is missing:\n{text}"
     );
+    e.json(&["repair", &id, "--apply", "full-usr", "--yes"], None);
     let text = e.text(&["repair", &id, "--undo"]);
     assert!(
         text.contains("SAM put its recommended settings in place"),
@@ -492,6 +495,44 @@ fn repair_offers_undo_while_a_step_is_listed() {
     assert_eq!(
         v["can_undo"], false,
         "{what}, after repair --undo: can_undo stays: {v}"
+    );
+}
+
+/// `repair APP --undo` of a record that lists a step of SAM 0.1.0, whose
+/// copy from before the first step had the whole network on (switched off
+/// since), is refused without `--yes` (code `change-needs-yes`) and changes
+/// nothing; with `--yes` the copy comes back. Before, the copy came back
+/// with no question.
+#[test]
+fn repair_undo_asks_before_the_copy_turns_something_on() {
+    let e = Env::new();
+    let img = e.fixture("apps", "Older", "Utility;");
+    let id = e.add(&img, true);
+    e.edit_record(&id, |r| {
+        let mut copy = r.profile.clone();
+        copy.permissions.network.mode = sam_core::permissions::NetworkMode::Full;
+        r.profile.permissions.network.mode = sam_core::permissions::NetworkMode::None;
+        r.profile.permissions.advanced.allow_userns = true;
+        r.repair_backup = Some(copy);
+        r.repairs_applied = vec!["userns".into()];
+        r.applied_repairs.clear();
+    });
+    let what = "a record listing userns only by name, whose copy from before the first step has the whole network";
+    let before = e.json(&["get", &id], None);
+    let o = e.run(&["--json", "repair", &id, "--undo"], None);
+    assert!(!o.status.success(), "{what}, repair --undo: no yes asked");
+    let v: Value = serde_json::from_slice(&o.stdout).unwrap();
+    assert_eq!(v["code"], "change-needs-yes", "{what}, repair --undo: {v}");
+    assert_eq!(
+        e.json(&["get", &id], None),
+        before,
+        "{what}, repair --undo without --yes: something changed"
+    );
+    e.json(&["repair", &id, "--undo", "--yes"], None);
+    assert_eq!(
+        e.json(&["get", &id, "network.mode"], None),
+        "full",
+        "{what}, repair --undo --yes: the copy was not put back"
     );
 }
 

@@ -5,15 +5,22 @@
   change came from which step. For apps repaired with SAM 0.1.0,
   *Switch off all repair steps* (`sam-jail repair APP --undo`) now puts
   back that whole copy, also when newer steps were applied since. That
-  includes changes made later, by newer steps and by you, for example
-  compatibility mode switched off since. Before, with a newer step
-  listed, only the newer steps were taken back, and `--no-sandbox`, a
-  switch, a folder or service, or compatibility mode from a SAM 0.1.0
-  step stayed on with no step listed.
+  includes changes made later, by newer steps and by you. Before, with a
+  newer step listed, only the newer steps were taken back, and
+  `--no-sandbox`, a switch, a folder or service, or compatibility mode
+  from a SAM 0.1.0 step stayed on with no step listed.
+- When the copy from before the first step is missing, switching off all
+  steps puts SAM's recommended settings in place, with compatibility mode
+  and `--no-sandbox` off, and says so. A step applied since no longer
+  saves a new copy while a step of SAM 0.1.0 is listed: that copy held
+  the old steps' changes and kept them on.
+- When switching off the steps of SAM 0.1.0 turns on something rated
+  *Think twice* or *Dangerous*, such as compatibility mode or the whole
+  network switched off since, SAM asks first, as for every such change;
+  on the command line, add `--yes`.
 - A step of SAM 0.1.0 cannot be switched off alone; SAM says why and
   points to *Switch off all repair steps*. Newer steps are still
-  switched off one by one, and a setting you changed yourself after them
-  stays.
+  switched off one by one, each taking back only what it changed.
 - *Switch off all repair steps* stays on the app's page, and
   `sam-jail repair` keeps offering `--undo`, while any step is listed.
   Before, switching off the last newer step, or its failed trial, dropped
@@ -21,8 +28,6 @@
   SAM 0.1.0 was still on.
 - A reset also takes off `--no-sandbox` that a step of SAM 0.1.0 added;
   one you had set before the first step stays.
-- When the copy from before the first step is missing, switching off all
-  steps puts SAM's recommended settings in place, with compatibility mode
-  and `--no-sandbox` off, and says so. If the recommendation would add
-  something rated *Think twice* or *Dangerous*, SAM changes nothing and
-  asks you to reset the app instead, which asks first.
+- The page and `sam-jail repair --help` now say that switching off
+  compatibility mode, also as a repair step, puts back all settings from
+  before it.

@@ -1050,6 +1050,11 @@ tests = ["steps_that_add_are_undone_and_tried_steps_are_no_hints", "only_an_ordi
   "a_failed_trial_of_a_newer_step_keeps_the_steps_of_sam_0_1_0_and_the_copy",
   "repair_offers_undo_while_a_step_is_listed",
   "the_page_offers_switching_off_all_steps_while_a_step_is_listed",
+  "a_newer_step_on_a_record_of_sam_0_1_0_without_the_copy_saves_no_copy",
+  "putting_back_the_copy_asks_before_it_turns_something_on",
+  "the_page_asks_before_switching_off_steps_turns_something_on",
+  "switching_off_compatibility_mode_as_a_step_puts_back_the_settings_from_before_it",
+  "repair_undo_asks_before_the_copy_turns_something_on",
 ]
 
 [[function]]

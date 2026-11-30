@@ -1122,12 +1122,9 @@ impl AppPage {
                 self.add_dynamic(&g, &row);
             }
         }
-        if let Some((title, subtitle, done)) = super::switch_off_all_row(e) {
-            self.button_row(&g, "edit-undo-symbolic", &title, &subtitle, move |me| {
-                me.simple(
-                    vec!["repair".into(), me.app_id.clone(), "--undo".into()],
-                    &done,
-                )
+        if let Some((title, subtitle)) = super::switch_off_all_row(e) {
+            self.button_row(&g, "edit-undo-symbolic", &title, &subtitle, |me| {
+                me.switch_off_all()
             });
         }
         self.button_row(

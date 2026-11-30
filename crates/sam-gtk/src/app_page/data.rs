@@ -539,6 +539,58 @@ impl AppPage {
         });
     }
 
+    /// *Switch off all repair steps*: asks first when switching off steps
+    /// of SAM 0.1.0 turns on something rated Think twice or Dangerous
+    /// ([`switch_off_all_adds`]), as the page asks before such a setting,
+    /// and only then switches them off with --yes (owner decision C of
+    /// 2026-11-30). The text shown afterwards is the command line's note
+    /// when it put SAM's recommendation in place, judged under the record
+    /// lock, or "Repairs undone".
+    pub(super) fn switch_off_all(self: &Rc<Self>) {
+        let Some(app) = self.app() else { return };
+        let added = self
+            .entry()
+            .map(|e| switch_off_all_adds(&e))
+            .unwrap_or_default();
+        let me = self.clone();
+        glib::spawn_future_local(async move {
+            let asked = !added.is_empty();
+            if asked {
+                let lines: Vec<String> = added.iter().map(|i| format!("• {i}")).collect();
+                let body = format!(
+                    "{}\n\n{}\n{}",
+                    tr("Steps applied by SAM 0.1.0 are switched off together with the others: SAM puts back the settings from before the first repair step, or its recommendation when that copy is missing."),
+                    tr("This adds:"),
+                    lines.join("\n")
+                );
+                if !window::confirm(
+                    &app.window,
+                    &tr("Switch off all repair steps?"),
+                    &body,
+                    &tr("Switch Off"),
+                    true,
+                )
+                .await
+                {
+                    return;
+                }
+            }
+            let mut args: Vec<String> = vec!["repair".into(), me.app_id.clone(), "--undo".into()];
+            if asked {
+                args.push("--yes".into());
+            }
+            let refs: Vec<&str> = args.iter().map(String::as_str).collect();
+            let r = app.backend.call(&refs, None).await;
+            let done = r
+                .as_ref()
+                .ok()
+                .and_then(|v| v.get("note").and_then(Value::as_str))
+                .map(String::from)
+                .unwrap_or_else(|| tr("Repairs undone"));
+            me.after_simple(&app, r, &done, false).await;
+        });
+    }
+
     /// `full`: the change affects what is found on disk (menu entries),
     /// so every AppImage is looked at again.
     pub(super) fn simple_with(self: &Rc<Self>, args: Vec<String>, ok_text: &str, full: bool) {

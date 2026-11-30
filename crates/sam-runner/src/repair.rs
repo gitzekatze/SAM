@@ -1028,6 +1028,38 @@ pub fn can_undo_repairs(e: &AppEntry) -> bool {
     !e.repairs_applied.is_empty() || !e.applied_repairs.is_empty() || e.repair_backup.is_some()
 }
 
+/// How "Switch off all repair steps" switches off the steps of an app
+/// ([`switch_off_all`]; owner decision C of 2026-11-30).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum SwitchOffAll {
+    /// Only steps with a record of their own: each is taken back, newest
+    /// first, taking back only what it changed; the compatibility mode
+    /// step puts back all settings from before it, as turning that mode
+    /// off does.
+    OneByOne,
+    /// A step of SAM 0.1.0 is listed, or only the copy from before the
+    /// first step is kept: that whole copy comes back.
+    Copy,
+    /// A step of SAM 0.1.0 is listed and that copy is missing: SAM's
+    /// recommendation takes its place, with compatibility mode and
+    /// `--no-sandbox` off.
+    Recommendation,
+}
+
+/// How "Switch off all repair steps" switches off the steps of `e`, or
+/// none when there is nothing to switch off ([`can_undo_repairs`]).
+pub fn switch_off_all(e: &AppEntry) -> Option<SwitchOffAll> {
+    if !can_undo_repairs(e) {
+        None
+    } else if old_steps(e).is_empty() && !e.applied_repairs.is_empty() {
+        Some(SwitchOffAll::OneByOne)
+    } else if e.repair_backup.is_some() {
+        Some(SwitchOffAll::Copy)
+    } else {
+        Some(SwitchOffAll::Recommendation)
+    }
+}
+
 /// The arguments the applied repair steps of the app added, which a reset
 /// takes off: each one a step with its own record added, and `--no-sandbox`
 /// of the step `chromium-no-sandbox` when a record saved by SAM 0.1.0 lists

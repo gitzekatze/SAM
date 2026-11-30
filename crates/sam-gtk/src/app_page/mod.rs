@@ -756,20 +756,32 @@ fn last_start_failed(entry: &Value) -> bool {
         .is_some_and(|l| !l.is_null() && !util::bool_of(l, "success"))
 }
 
-/// The row *Switch off all repair steps* of the app's page: its title, its
-/// subtitle and the text shown once it is done, or none when there is
-/// nothing to switch off. Offered while a step is listed or has a record,
-/// or the copy from before the first step is kept, as `sam-jail repair
-/// --undo` asks (`sam_runner::repair::can_undo_repairs`). Before, the row
-/// asked for that copy only, which switching off the last newer step
-/// dropped while a step of SAM 0.1.0 was still listed. The subtitle says
-/// what the undo does (owner decision C of 2026-11-30): steps a record
-/// saved by SAM 0.1.0 lists only by name (no record of their own) are
-/// switched off together with the others, by putting back the copy from
-/// before the first step, changes made since included, or, without that
-/// copy, SAM's recommendation; newer steps alone are switched off one by
-/// one, and a setting changed since stays.
-fn switch_off_all_row(entry: &Value) -> Option<(String, String, String)> {
+/// How *Switch off all repair steps* switches off the steps of the record
+/// the page shows, as `sam_runner::repair::switch_off_all` decides it on
+/// the record under the lock (owner decision C of 2026-11-30).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum SwitchOff {
+    /// Only steps with a record of their own: each takes back what it
+    /// changed; the compatibility mode step puts back all settings from
+    /// before it.
+    OneByOne,
+    /// A step of SAM 0.1.0 (listed with no record of its own) is listed:
+    /// the copy from before the first step comes back.
+    Copy,
+    /// No step is listed, only that copy is kept: it comes back.
+    CopyOnly,
+    /// A step of SAM 0.1.0 is listed and that copy is missing: SAM's
+    /// recommendation takes its place.
+    Recommendation,
+}
+
+/// [`SwitchOff`] for the app record `entry`, or none when there is nothing
+/// to switch off: offered while a step is listed or has a record, or the
+/// copy from before the first step is kept, as `sam-jail repair --undo`
+/// asks (`sam_runner::repair::can_undo_repairs`). Before, the row asked
+/// for that copy only, which switching off the last newer step dropped
+/// while a step of SAM 0.1.0 was still listed.
+fn switch_off_way(entry: &Value) -> Option<SwitchOff> {
     let listed = util::list_of(entry, "repairs_applied");
     let records: Vec<&str> = entry
         .get("applied_repairs")
@@ -780,42 +792,86 @@ fn switch_off_all_row(entry: &Value) -> Option<(String, String, String)> {
         .map(|s| util::str_of(s, "id"))
         .collect();
     let copy = entry.get("repair_backup").is_some_and(|b| !b.is_null());
-    if listed.is_empty() && records.is_empty() && !copy {
-        return None;
-    }
-    let applied = listed.join(", ");
     let old = listed.iter().any(|id| !records.contains(&id.as_str()));
-    let done = crate::i18n::tr("Repairs undone");
-    let (subtitle, done) = if old && !copy {
-        (
-            crate::i18n::trf(
-                "Steps applied by SAM 0.1.0 are switched off together with the others. The copy of the settings from before the first repair step is missing, so SAM puts its recommended settings in place, with compatibility mode and --no-sandbox off. Applied: {applied}",
-                &[("applied", &applied)],
-            ),
-            crate::i18n::tr("Repairs undone. SAM put its recommended settings in place, with compatibility mode and --no-sandbox off: the copy from before the first step was missing."),
-        )
-    } else if old || records.is_empty() {
-        (
-            crate::i18n::trf(
-                "Steps applied by SAM 0.1.0 are switched off together with the others: SAM puts back the settings from before the first repair step, changes made since included. Applied: {applied}",
-                &[("applied", &applied)],
-            ),
-            done,
-        )
+    if listed.is_empty() && records.is_empty() {
+        copy.then_some(SwitchOff::CopyOnly)
+    } else if !old && !records.is_empty() {
+        Some(SwitchOff::OneByOne)
+    } else if copy {
+        Some(SwitchOff::Copy)
     } else {
-        (
-            crate::i18n::trf(
-                "Switches off every applied step; a setting you changed yourself since stays. Applied: {applied}",
-                &[("applied", &applied)],
-            ),
-            done,
-        )
+        Some(SwitchOff::Recommendation)
+    }
+}
+
+/// The row *Switch off all repair steps* of the app's page: its title and
+/// a subtitle that says what the undo does ([`switch_off_way`]), or none
+/// when there is nothing to switch off. Newer steps each take back only
+/// what they changed, but switching off compatibility mode puts back all
+/// settings from before it; steps of SAM 0.1.0 are switched off together
+/// with the others, by putting back the copy from before the first step,
+/// changes made since included, or, without that copy, SAM's
+/// recommendation.
+fn switch_off_all_row(entry: &Value) -> Option<(String, String)> {
+    let applied = util::list_of(entry, "repairs_applied").join(", ");
+    let subtitle = match switch_off_way(entry)? {
+        SwitchOff::Recommendation => crate::i18n::trf(
+            "Steps applied by SAM 0.1.0 are switched off together with the others. The copy of the settings from before the first repair step is missing, so SAM puts its recommended settings in place, with compatibility mode and --no-sandbox off. Applied: {applied}",
+            &[("applied", &applied)],
+        ),
+        SwitchOff::Copy => crate::i18n::trf(
+            "Steps applied by SAM 0.1.0 are switched off together with the others: SAM puts back the settings from before the first repair step, changes made since included. Applied: {applied}",
+            &[("applied", &applied)],
+        ),
+        SwitchOff::CopyOnly => crate::i18n::tr(
+            "Puts back the settings from before the first repair step, changes made since included.",
+        ),
+        SwitchOff::OneByOne => crate::i18n::trf(
+            "Switches off every applied step, each taking back only what it changed; switching off compatibility mode puts back the settings from before it. Applied: {applied}",
+            &[("applied", &applied)],
+        ),
     };
-    Some((
-        crate::i18n::tr("Switch off all repair steps"),
-        subtitle,
-        done,
-    ))
+    Some((crate::i18n::tr("Switch off all repair steps"), subtitle))
+}
+
+/// What *Switch off all repair steps* turns on that is rated Think twice or
+/// Dangerous compared with the settings now, for the record `entry`: the
+/// copy from before the first step or SAM's recommendation it puts in
+/// place ([`switch_off_way`]), and compatibility mode when the copy has it
+/// on and it is off now. The window asks first when this is not empty, and
+/// only then switches the steps off with --yes; the command line refuses
+/// without it (code `change-needs-yes`), as for any such change. Newer
+/// steps alone take back only what they changed: nothing. Settings it
+/// cannot read add nothing here, so the command line decides.
+fn switch_off_all_adds(entry: &Value) -> Vec<String> {
+    let perms = |key: &str| {
+        util::get(entry, key).and_then(|v| {
+            serde_json::from_value::<sam_core::permissions::PermissionSet>(v.clone()).ok()
+        })
+    };
+    let target = match switch_off_way(entry) {
+        Some(SwitchOff::Copy | SwitchOff::CopyOnly) => "repair_backup.permissions",
+        Some(SwitchOff::Recommendation) => "recommended",
+        _ => return Vec::new(),
+    };
+    let mut added: Vec<String> = match (perms("profile.permissions"), perms(target)) {
+        (Some(now), Some(after)) => sam_core::risk::new_risks(&now, &after)
+            .iter()
+            .map(|i| format!("{} ({})", i.title, i.level.words()))
+            .collect(),
+        _ => Vec::new(),
+    };
+    if util::bool_of(entry, "repair_backup.compatibility_mode")
+        && !util::bool_of(entry, "profile.compatibility_mode")
+        && target == "repair_backup.permissions"
+    {
+        added.push(format!(
+            "{} ({})",
+            crate::i18n::tr("Compatibility mode"),
+            sam_core::risk::RiskLevel::Dangerous.words()
+        ));
+    }
+    added
 }
 
 /// The page's line for a try the place check stopped before the app ran
@@ -1166,10 +1222,11 @@ mod tests {
     /// `sam-jail repair --undo` asks, and says what it does: with a step
     /// SAM 0.1.0 listed only by name, the copy from before the first step
     /// comes back, changes made since included, or without that copy SAM's
-    /// recommendation, which its done text says too; with newer steps only,
-    /// a setting changed since stays. Before, the row was drawn only while
-    /// the copy was kept, so it was gone while a step of SAM 0.1.0 whose
-    /// copy an older SAM dropped was still listed.
+    /// recommendation; with only the copy, that copy comes back; with
+    /// newer steps only, each takes back what it changed, and switching off
+    /// compatibility mode puts back the settings from before it. Before,
+    /// the row was drawn only while the copy was kept, so it was gone while
+    /// a step of SAM 0.1.0 whose copy an older SAM dropped was still listed.
     #[test]
     fn the_page_offers_switching_off_all_steps_while_a_step_is_listed() {
         let gpu = json!({"step": {"id": "gpu"}});
@@ -1178,7 +1235,7 @@ mod tests {
             super::switch_off_all_row(&entry)
                 .unwrap_or_else(|| panic!("{what}: no row *Switch off all repair steps*"))
         };
-        let (title, sub, done) = row(
+        let (title, sub) = row(
             json!({"repairs_applied": ["userns"], "applied_repairs": [], "repair_backup": null}),
             "a step of SAM 0.1.0 listed by name, with no copy from before the first step",
         );
@@ -1189,44 +1246,44 @@ mod tests {
                 && sub.ends_with("Applied: userns"),
             "a step of SAM 0.1.0 with no copy: {sub}"
         );
+        let what = "a step of SAM 0.1.0 beside a newer step, with the copy";
+        let (_, sub) = row(
+            json!({"repairs_applied": ["userns", "gpu"], "applied_repairs": [gpu], "repair_backup": copy}),
+            what,
+        );
         assert!(
-            done.contains("recommended settings"),
-            "a step of SAM 0.1.0 with no copy, done: {done}"
+            sub.contains("SAM 0.1.0")
+                && sub.contains("before the first repair step, changes made since included"),
+            "{what}: {sub}"
+        );
+        let what = "only the copy from before the first step";
+        let (_, sub) = row(
+            json!({"repairs_applied": [], "applied_repairs": [], "repair_backup": copy}),
+            what,
+        );
+        assert!(
+            !sub.contains("SAM 0.1.0")
+                && sub.contains("before the first repair step, changes made since included"),
+            "{what}: {sub}"
         );
         for (what, entry) in [
             (
-                "a step of SAM 0.1.0 beside a newer step, with the copy",
-                json!({"repairs_applied": ["userns", "gpu"], "applied_repairs": [gpu], "repair_backup": copy}),
+                "a newer step with its record",
+                json!({"repairs_applied": ["gpu"], "applied_repairs": [gpu], "repair_backup": copy}),
             ),
             (
-                "only the copy from before the first step",
-                json!({"repairs_applied": [], "applied_repairs": [], "repair_backup": copy}),
+                "a newer step with its record, with no copy",
+                json!({"repairs_applied": ["gpu"], "applied_repairs": [gpu], "repair_backup": null}),
             ),
         ] {
-            let (_, sub, done) = row(entry, what);
+            let (_, sub) = row(entry, what);
             assert!(
-                sub.contains("before the first repair step, changes made since included"),
+                sub.contains("each taking back only what it changed")
+                    && sub.contains("compatibility mode puts back the settings from before it")
+                    && sub.ends_with("Applied: gpu"),
                 "{what}: {sub}"
             );
-            assert_eq!(done, "Repairs undone", "{what}");
         }
-        let (_, sub, _) = row(
-            json!({"repairs_applied": ["gpu"], "applied_repairs": [gpu], "repair_backup": copy}),
-            "a newer step with its record",
-        );
-        assert!(
-            sub.contains("a setting you changed yourself since stays")
-                && sub.ends_with("Applied: gpu"),
-            "a newer step with its record: {sub}"
-        );
-        let (_, sub, _) = row(
-            json!({"repairs_applied": ["gpu"], "applied_repairs": [gpu], "repair_backup": null}),
-            "a newer step with its record, with no copy",
-        );
-        assert!(
-            sub.contains("a setting you changed yourself since stays"),
-            "{sub}"
-        );
         assert!(
             super::switch_off_all_row(
                 &json!({"repairs_applied": [], "applied_repairs": [], "repair_backup": null})
@@ -1235,6 +1292,72 @@ mod tests {
             "no step and no copy: a row with nothing to switch off"
         );
         assert!(super::switch_off_all_row(&json!({})).is_none());
+    }
+
+    /// Before it switches off steps of SAM 0.1.0, the page names what that
+    /// turns on that is rated Think twice or Dangerous, and then asks: the
+    /// whole network and compatibility mode of a copy from before the
+    /// first step that has them, or the network of a recommendation that
+    /// takes the place of a missing copy. A copy or a recommendation that
+    /// adds nothing, and newer steps alone, need no question. Before,
+    /// putting back the copy asked nothing.
+    #[test]
+    fn the_page_asks_before_switching_off_steps_turns_something_on() {
+        use sam_core::permissions::{NetworkMode, PermissionSet};
+        let strict = PermissionSet::strict_gui();
+        let mut wide = strict.clone();
+        wide.network.mode = NetworkMode::Full;
+        let entry = |listed: &[&str],
+                     records: serde_json::Value,
+                     copy: serde_json::Value,
+                     rec: &PermissionSet| {
+            json!({
+                "repairs_applied": listed,
+                "applied_repairs": records,
+                "repair_backup": copy,
+                "recommended": rec,
+                "profile": {"permissions": strict, "compatibility_mode": false},
+            })
+        };
+        let what = "a step of SAM 0.1.0 with a copy that has the network and compatibility mode";
+        let added = super::switch_off_all_adds(&entry(
+            &["userns"],
+            json!([]),
+            json!({"permissions": wide, "compatibility_mode": true}),
+            &strict,
+        ));
+        assert!(
+            added.iter().any(|a| a.starts_with("Compatibility mode")) && added.len() >= 2,
+            "{what}: {added:?}"
+        );
+        let what = "a step of SAM 0.1.0 with no copy and a recommendation that has the network";
+        let added = super::switch_off_all_adds(&entry(&["userns"], json!([]), json!(null), &wide));
+        assert!(!added.is_empty(), "{what}: nothing named");
+        for (what, e) in [
+            (
+                "a step of SAM 0.1.0 with a narrower copy",
+                entry(
+                    &["userns"],
+                    json!([]),
+                    json!({"permissions": strict}),
+                    &wide,
+                ),
+            ),
+            (
+                "a newer step with its record",
+                entry(
+                    &["gpu"],
+                    json!([{"step": {"id": "gpu"}}]),
+                    json!({"permissions": wide, "compatibility_mode": true}),
+                    &wide,
+                ),
+            ),
+        ] {
+            assert!(
+                super::switch_off_all_adds(&e).is_empty(),
+                "{what}: a question with nothing to add"
+            );
+        }
     }
 
     /// "Confirm Settings" names the note of an update's needs, which the

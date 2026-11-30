@@ -16,13 +16,13 @@ Apply the step with this id (see the list)
 Apply the first step in the list
 .TP
 \fB\-\-undo\fR
-Switch off every applied repair step; a setting you changed yourself since stays. Steps applied by SAM 0.1.0 are switched off together with the others, which puts back the settings from before the first repair step, changes made since included
+Switch off every applied repair step, each taking back only what it changed; switching off compatibility mode puts back the settings from before it. Steps applied by SAM 0.1.0 are switched off together with the others, which puts back the settings from before the first repair step, changes made since included, or SAM\*(Aqs recommendation when that copy is missing
 .TP
 \fB\-\-undo\-step\fR \fI<UNDO_STEP>\fR
 Switch off one applied repair step (by id), keeping the others. A step applied more than once is taken back every time it was applied. Steps applied by SAM 0.1.0 can only be switched off together, with \-\-undo
 .TP
 \fB\-\-yes\fR
-Also apply a step rated Think twice or Dangerous, one that turns on compatibility mode, or one suggested by what the app printed (the app controls that text); without it such a step is refused
+Also apply a step rated Think twice or Dangerous, one that turns on compatibility mode, or one suggested by what the app printed (the app controls that text); without it such a step is refused. With \-\-undo: also switch off steps of SAM 0.1.0 when that turns on something rated Think twice or Dangerous
 .TP
 \fB\-h\fR, \fB\-\-help\fR
 Print help

@@ -162,10 +162,12 @@ pub(crate) enum Cmd {
         /// Apply the first step in the list.
         #[arg(long, conflicts_with = "apply")]
         next: bool,
-        /// Switch off every applied repair step; a setting you changed
-        /// yourself since stays. Steps applied by SAM 0.1.0 are switched
+        /// Switch off every applied repair step, each taking back only what
+        /// it changed; switching off compatibility mode puts back the
+        /// settings from before it. Steps applied by SAM 0.1.0 are switched
         /// off together with the others, which puts back the settings from
-        /// before the first repair step, changes made since included.
+        /// before the first repair step, changes made since included, or
+        /// SAM's recommendation when that copy is missing.
         #[arg(long, conflicts_with_all = ["apply", "next"])]
         undo: bool,
         /// Switch off one applied repair step (by id), keeping the others.
@@ -177,6 +179,8 @@ pub(crate) enum Cmd {
         /// Also apply a step rated Think twice or Dangerous, one that turns
         /// on compatibility mode, or one suggested by what the app printed
         /// (the app controls that text); without it such a step is refused.
+        /// With --undo: also switch off steps of SAM 0.1.0 when that turns
+        /// on something rated Think twice or Dangerous.
         #[arg(long)]
         yes: bool,
     },
