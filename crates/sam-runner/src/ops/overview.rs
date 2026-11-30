@@ -511,7 +511,12 @@ fn unpack_isolation(
 }
 
 /// unpack_isolation's rule, with the build mode as a parameter so both
-/// modes can be tested in a developer build.
+/// modes can be tested in a developer build. The `sam-jail` next to the
+/// program counts only as a program that can run
+/// ([`sam_core::util::beside_program`]): the empty file a start makes at
+/// that name where it is missing, so that an app cannot put a program of
+/// its own there, counts as missing, and SAM then says what is missing
+/// instead of failing inside the sandbox.
 fn isolation_for(
     exe: &Path,
     bwrap: Option<PathBuf>,
@@ -523,8 +528,7 @@ fn isolation_for(
         Some(exe.to_path_buf())
     } else {
         exe.parent()
-            .map(|d| d.join("sam-jail"))
-            .filter(|p| p.is_file())
+            .and_then(|d| sam_core::util::beside_program(d, "sam-jail"))
     };
     match (bwrap, reader) {
         (Some(bwrap), Some(self_exe)) => {
@@ -573,6 +577,7 @@ mod unpack_isolation_tests {
         let dir = tempfile::tempdir().unwrap();
         let cli = dir.path().join("sam-jail");
         fs::write(&cli, b"").unwrap();
+        runnable(&cli);
         let run = dir.path().join("sam-jail-run");
         let iso = unpack_isolation(
             &run,
@@ -594,6 +599,56 @@ mod unpack_isolation_tests {
             filter,
             crate::kernel::filter_bytes(&crate::kernel::SeccompSpec::default()).unwrap()
         );
+    }
+
+    /// `p` made a program that can run, as an installation leaves SAM's
+    /// command line.
+    fn runnable(p: &std::path::Path) {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(p, fs::Permissions::from_mode(0o755)).unwrap();
+    }
+
+    /// The empty, read-only file a start makes at a missing `sam-jail`
+    /// beside SAM's program, so that an app cannot put a program of its
+    /// own there, is never taken for the command line that unpacks
+    /// AppImages in a sandbox, nor a link at that name: SAM refuses to
+    /// unpack and says that `sam-jail` is not next to the program (owner
+    /// decision of 2026-11-30).
+    #[test]
+    fn the_empty_file_at_the_command_lines_name_unpacks_nothing() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        let cli = dir.path().join("sam-jail");
+        fs::write(&cli, b"").unwrap();
+        fs::set_permissions(&cli, fs::Permissions::from_mode(0o444)).unwrap();
+        let run = dir.path().join("sam-jail-run");
+        let bwrap = || Some(PathBuf::from("/usr/bin/bwrap"));
+        let host = sam_core::HostInfo::default();
+        let refused = |what: &str| {
+            let err = isolation_for(&run, bwrap(), &host, false).unwrap_err();
+            assert_eq!(
+                sam_core::error::code_of(&err),
+                Some("unpack-needs-sandbox"),
+                "{what}: {err:#}"
+            );
+            assert!(
+                format!("{err:#}").contains("is not next to this program"),
+                "{what}: {err:#}"
+            );
+        };
+        refused("the empty file");
+        fs::remove_file(&cli).unwrap();
+        let elsewhere = dir.path().join("elsewhere");
+        fs::write(&elsewhere, b"#!/bin/sh\n").unwrap();
+        runnable(&elsewhere);
+        std::os::unix::fs::symlink(&elsewhere, &cli).unwrap();
+        refused("a link");
+        // Control: the real command line there is taken.
+        fs::remove_file(&cli).unwrap();
+        fs::write(&cli, b"#!/bin/sh\n").unwrap();
+        runnable(&cli);
+        let iso = isolation_for(&run, bwrap(), &host, false).unwrap();
+        assert_eq!(iso.map(|i| i.self_exe), Some(cli));
     }
 
     #[test]

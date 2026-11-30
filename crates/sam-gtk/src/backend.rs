@@ -372,18 +372,22 @@ fn find_tool_in(name: &str, env: &str, dev: &sam_core::util::DeveloperVars) -> P
 }
 
 /// find_tool's rule for the program folder `exe_dir`: next to it, and in a
-/// developer build also the newest sibling build folder.
+/// developer build also the newest sibling build folder. Each only as a
+/// program that can run ([`sam_core::util::beside_program`]): the empty
+/// file a start makes at one of SAM's program names where it is missing,
+/// so that an app cannot put a program of its own there, counts as
+/// missing, also when it is newer than a real build.
 fn tool_from(exe_dir: Option<&Path>, name: &str, developer_build: bool) -> Option<PathBuf> {
     let d = exe_dir?;
-    let mut candidates = vec![d.join(name)];
+    let mut folders = vec![d.to_path_buf()];
     if developer_build {
         for profile in ["release", "debug"] {
-            candidates.push(d.join("..").join(profile).join(name));
+            folders.push(d.join("..").join(profile));
         }
     }
-    let newest = candidates
-        .into_iter()
-        .filter(|p| p.is_file())
+    let newest = folders
+        .iter()
+        .filter_map(|f| sam_core::util::beside_program(f, name))
         .max_by_key(|p| {
             p.metadata()
                 .and_then(|m| m.modified())
@@ -500,17 +504,66 @@ mod tests {
         fs::create_dir_all(&bin).unwrap();
         fs::create_dir_all(&debug).unwrap();
         fs::write(debug.join("sam-jail"), "planted").unwrap();
+        runnable(&debug.join("sam-jail"));
         assert_eq!(tool_from(Some(&bin), "sam-jail", false), None);
         assert_eq!(
             tool_from(Some(&bin), "sam-jail", true),
             Some(debug.join("sam-jail").canonicalize().unwrap())
         );
         fs::write(bin.join("sam-jail"), "installed").unwrap();
+        runnable(&bin.join("sam-jail"));
         assert_eq!(
             tool_from(Some(&bin), "sam-jail", false),
             Some(bin.join("sam-jail").canonicalize().unwrap())
         );
         assert_eq!(tool_from(None, "sam-jail", true), None);
+    }
+
+    /// `p` made a program that can run, as a build or an installation
+    /// leaves SAM's programs.
+    fn runnable(p: &Path) {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(p, fs::Permissions::from_mode(0o755)).unwrap();
+    }
+
+    /// The window never runs the empty, read-only file a start makes at a
+    /// missing name of SAM's programs beside it, so that an app cannot
+    /// put a program of its own there, nor a link at such a name: next to
+    /// the window it counts as missing, and in a developer build it never
+    /// wins over a real build because it is newer (owner decision of
+    /// 2026-11-30).
+    #[test]
+    fn the_window_never_runs_the_empty_file_at_a_tools_name() {
+        use std::os::unix::fs::PermissionsExt;
+        let tmp = tempfile::tempdir().unwrap();
+        let bin = tmp.path().join("bin");
+        let release = tmp.path().join("release");
+        fs::create_dir_all(&bin).unwrap();
+        fs::create_dir_all(&release).unwrap();
+        let empty = |p: &Path| {
+            fs::write(p, "").unwrap();
+            fs::set_permissions(p, fs::Permissions::from_mode(0o444)).unwrap();
+        };
+        empty(&bin.join("sam-jail-run"));
+        assert_eq!(tool_from(Some(&bin), "sam-jail-run", false), None);
+        // A real build in a sibling folder, older than the empty file.
+        let built = release.join("sam-jail-run");
+        fs::write(&built, "#!/bin/sh\n").unwrap();
+        runnable(&built);
+        let old = std::time::SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(1);
+        fs::File::options()
+            .write(true)
+            .open(&built)
+            .unwrap()
+            .set_modified(old)
+            .unwrap();
+        assert_eq!(
+            tool_from(Some(&bin), "sam-jail-run", true),
+            Some(built.canonicalize().unwrap())
+        );
+        // A link at the name, also one that leads to a program.
+        std::os::unix::fs::symlink(&built, bin.join("sam-jail")).unwrap();
+        assert_eq!(tool_from(Some(&bin), "sam-jail", false), None);
     }
 
     /// An installed (release) window never runs a program that a variable

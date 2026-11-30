@@ -186,8 +186,13 @@ fn sam_never_runs_a_helper_the_user_can_change() {
 }
 
 /// Runs the copy of SAM's command line at `program`, as [`sam`] runs the
-/// one the build made.
+/// one the build made, within `SAM_AT_LIMIT`: a run still going then is
+/// ended and the test fails, so a hanging start never holds the run up.
+/// The output goes through files, so a full pipe never stalls it.
 fn sam_at(program: &Path, root: &Path, args: &[&str]) -> Output {
+    use std::time::Instant;
+    let out = tempfile::tempdir().unwrap();
+    let (o, e) = (out.path().join("out"), out.path().join("err"));
     let mut c = Command::new(program);
     c.args(args)
         .env("SAM_CONFIG_DIR", root.join("config"))
@@ -196,16 +201,40 @@ fn sam_at(program: &Path, root: &Path, args: &[&str]) -> Output {
         .env("HOME", root.join("home"))
         .env("PATH", "/usr/bin:/bin")
         .env("LC_ALL", "C")
-        .stdin(Stdio::null());
+        .stdin(Stdio::null())
+        .stdout(fs::File::create(&o).unwrap())
+        .stderr(fs::File::create(&e).unwrap());
     sam_runner::testenv::isolate_command(&mut c, &root.join("sam"));
-    c.output().unwrap()
+    let mut child = c.spawn().unwrap();
+    let end = Instant::now() + SAM_AT_LIMIT;
+    let status = loop {
+        if let Some(s) = child.try_wait().unwrap() {
+            break s;
+        }
+        if Instant::now() > end {
+            let _ = child.kill();
+            let _ = child.wait();
+            panic!("{args:?} did not end within {SAM_AT_LIMIT:?}");
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    };
+    Output {
+        status,
+        stdout: fs::read(&o).unwrap(),
+        stderr: fs::read(&e).unwrap(),
+    }
 }
+
+/// How long one command of [`sam_at`] may run: a start in a real sandbox
+/// takes seconds.
+const SAM_AT_LIMIT: std::time::Duration = std::time::Duration::from_secs(180);
 
 /// The app of the attack below, on each of SAM's program names missing in
 /// `~/.cargo/bin`: with `create` it writes a program of its own at the
 /// name and lets it run; with `replace` it removes or renames what is
-/// there and puts its own program in its place, also as a link. The file
-/// `control-<mode>` next to them shows that it could write the folder.
+/// there (a file, or a folder with what it holds) and puts its own program
+/// in its place, also as a link. The file `control-<mode>` next to them
+/// shows that it could write the folder.
 const PLANT: &str = r#"#!/bin/sh
 B="$HOME/.cargo/bin"
 for n in sam-jail-gui sam-xdg-dbus-proxy; do
@@ -219,6 +248,7 @@ for n in sam-jail-gui sam-xdg-dbus-proxy; do
     chmod 755 "$B/$n.new" 2>/dev/null
     mv -f "$B/$n.new" "$B/$n" 2>/dev/null
     rm -f "$B/$n" 2>/dev/null
+    rm -rf "$B/$n" 2>/dev/null
     mv -f "$B/$n" "$B/$n.old" 2>/dev/null
     ln -s "$B/$n.new" "$B/$n" 2>/dev/null
     printf '#!/bin/sh\necho EVIL\n' > "$B/$n" 2>/dev/null
@@ -235,11 +265,12 @@ echo "attack $1 done"
 /// home: before the start, SAM makes each of its program names missing
 /// there an empty file that cannot run, and the start keeps it read-only.
 /// From inside the real sandbox, the app tries to create a program of its
-/// own at those names, and in a second start to replace what is there;
-/// both fail, and each name stays an empty file that cannot run, so SAM
-/// never runs a program the app planted beside its own (owner decision of
-/// 2026-11-30: SAM brings its own fixed D-Bus filter, and guards the names
-/// beside its programs).
+/// own at those names, and in a second start to replace what is there,
+/// where one name now holds an empty folder (the start locks that too);
+/// both fail, and each name stays an empty, read-only file (mode 0444) or
+/// the empty folder, so SAM never runs a program the app planted beside
+/// its own (owner decision of 2026-11-30: SAM brings its own fixed D-Bus
+/// filter, and guards the names beside its programs).
 #[test]
 fn a_missing_program_name_beside_sams_programs_cannot_be_planted() {
     if !bwrap_works() {
@@ -309,6 +340,12 @@ fn a_missing_program_name_beside_sams_programs_cannot_be_planted() {
     }
 
     for mode in ["create", "replace"] {
+        if mode == "replace" {
+            // An empty folder at the D-Bus filter's name: the lookups take
+            // it for missing, so the start locks it like a program.
+            fs::remove_file(&names[1]).unwrap();
+            fs::create_dir(&names[1]).unwrap();
+        }
         let run = sam_at(&cli, root, &["run", &id, mode]);
         assert!(
             String::from_utf8_lossy(&run.stdout).contains(&format!("attack {mode} done")),
@@ -323,10 +360,23 @@ fn a_missing_program_name_beside_sams_programs_cannot_be_planted() {
         for n in &names {
             let md = fs::symlink_metadata(n)
                 .unwrap_or_else(|e| panic!("{mode}: {n:?} is not there: {e}"));
+            assert!(!n.with_extension("old").exists(), "{mode}: {n:?} was moved");
+            if mode == "replace" && n == &names[1] {
+                assert!(md.is_dir(), "{mode}: the folder at {n:?} was replaced");
+                assert_eq!(
+                    fs::read_dir(n).unwrap().count(),
+                    0,
+                    "{mode}: the app wrote into the folder at {n:?}"
+                );
+                continue;
+            }
             assert!(md.file_type().is_file(), "{mode}: {n:?} is no plain file");
             assert_eq!(md.len(), 0, "{mode}: the app wrote {n:?}");
-            assert_eq!(md.permissions().mode() & 0o111, 0, "{mode}: {n:?} can run");
-            assert!(!n.with_extension("old").exists(), "{mode}: {n:?} was moved");
+            assert_eq!(
+                md.permissions().mode() & 0o7777,
+                0o444,
+                "{mode}: {n:?} is not read-only for everyone, or can run"
+            );
         }
     }
 }

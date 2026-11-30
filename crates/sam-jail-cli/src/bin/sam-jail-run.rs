@@ -178,17 +178,16 @@ fn sam_gui() -> Option<PathBuf> {
     gui_beside(std::env::current_exe().ok().as_deref()).or_else(|| which("sam-jail-gui"))
 }
 
-/// SAM's window next to the program `exe`, only as a file that can run.
-/// Where an app may write the folder, a start makes the window's name, when
-/// it is missing, an empty file that cannot run, so that the app cannot put
-/// a program of its own there (owner decision of 2026-11-30: SAM brings its
-/// own fixed D-Bus filter, with the names beside its programs guarded):
-/// such a file counts as missing, as for SAM's D-Bus filter, and a button
-/// that runs nothing is never shown.
+/// SAM's window next to the program `exe`, only as a program that can run
+/// ([`sam_core::util::beside_program`]). Where an app may write the folder,
+/// a start makes the window's name, when it is missing, an empty file that
+/// cannot run, so that the app cannot put a program of its own there
+/// (owner decision of 2026-11-30: SAM brings its own fixed D-Bus filter,
+/// with the names beside its programs guarded): such a file counts as
+/// missing, as a link at that name does, and a button that runs nothing is
+/// never shown.
 fn gui_beside(exe: Option<&Path>) -> Option<PathBuf> {
-    exe?.parent()
-        .map(|d| d.join("sam-jail-gui"))
-        .filter(|p| sam_core::util::is_executable(p))
+    sam_core::util::beside_program(exe?.parent()?, "sam-jail-gui")
 }
 
 /// Desktop launches have no terminal: tell the user through a notification.
@@ -793,11 +792,12 @@ mod tests {
         assert_eq!(unset, None);
     }
 
-    /// The window next to this program counts only as a file that can run:
-    /// the empty, read-only file a start makes at the window's name where
-    /// it is missing and an app may write the folder, so that the app
-    /// cannot put a program of its own there, counts as missing, and the
-    /// notice never shows a button that runs nothing (owner decision of
+    /// The window next to this program counts only as a program that can
+    /// run: the empty, read-only file a start makes at the window's name
+    /// where it is missing and an app may write the folder, so that the app
+    /// cannot put a program of its own there, counts as missing, as does a
+    /// link at that name, and the notice never shows a button that runs
+    /// nothing or a program an app pointed a link at (owner decision of
     /// 2026-11-30).
     #[test]
     fn the_empty_file_at_a_missing_window_name_is_no_window() {
@@ -811,8 +811,12 @@ mod tests {
         assert_eq!(gui_beside(Some(&exe)), None, "the empty file is no window");
         fs::set_permissions(&gui, fs::Permissions::from_mode(0o755)).unwrap();
         fs::write(&gui, "#!/bin/sh\n").unwrap();
-        assert_eq!(gui_beside(Some(&exe)), Some(gui), "the real window");
+        assert_eq!(gui_beside(Some(&exe)), Some(gui.clone()), "the real window");
         assert_eq!(gui_beside(None), None);
+        let elsewhere = tmp.path().join("elsewhere");
+        fs::rename(&gui, &elsewhere).unwrap();
+        std::os::unix::fs::symlink(&elsewhere, &gui).unwrap();
+        assert_eq!(gui_beside(Some(&exe)), None, "a link is no window");
     }
 
     /// Review K-4: a start from the menu is told at once when it lacks a

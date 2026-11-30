@@ -44,8 +44,8 @@ pub use world::World;
 use lead::{depth, named, tilde, under};
 use lists::{
     CREATED_EMPTY, CREDENTIAL_STORES, DESKTOP_LOOK, LISTENING, MAYBE_SYSTEM_FOLDERS,
-    NOT_LOCKED_YET, NOT_SYSTEM, SAMS_FOLDER_NAMES, SHOWN_IN_TMP, SOCKET_FOLDERS_IN_TMP,
-    START_PLACES, START_PLACES_BEYOND_DOCS, SYSTEM_FOLDERS, USER_FOLDERS,
+    NOT_LOCKED_YET, NOT_SYSTEM, PROGRAM_NAMES, SAMS_FOLDER_NAMES, SHOWN_IN_TMP,
+    SOCKET_FOLDERS_IN_TMP, START_PLACES, START_PLACES_BEYOND_DOCS, SYSTEM_FOLDERS, USER_FOLDERS,
 };
 
 /// How much of a place the app sees.
@@ -953,6 +953,24 @@ impl Reading {
         // C4: SAM's own programs, read-only.
         for p in &w.programs {
             caps.push(cap(p, Level::ReadOnly, Rule::C4SamsPrograms));
+        }
+        // C4: the names of SAM's programs beside the running one, whatever
+        // lies there, also a missing one ("A name of SAM's programs missing
+        // there is made an empty file that cannot run before such a start,
+        // and is read-only too"); a link at one is not given yet.
+        if let Some(folder) = &w.program_folder {
+            for n in PROGRAM_NAMES {
+                let p = folder.join(n);
+                if fs::symlink_metadata(&p).is_ok_and(|m| m.file_type().is_symlink()) {
+                    open.push(Open {
+                        real: real(&p),
+                        floor: Level::ReadOnly,
+                        why: "C4 not given yet: a link at one of the programs' names",
+                    });
+                } else {
+                    caps.push(cap(&p, Level::ReadOnly, Rule::C4SamsPrograms));
+                }
+            }
         }
 
         let look = DESKTOP_LOOK.iter().map(|l| real(&w.home.join(l))).collect();
