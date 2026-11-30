@@ -60,9 +60,15 @@ set -eu
 
 die() { echo "release: $*" >&2; exit 1; }
 
+# Every program this script runs by name comes from the system's folders,
+# never from PATH, from here on (release_lock_path); cargo and the test
+# program alone run with the PATH it was started with.
+# shellcheck disable=SC2086 # release_tools is a list of names.
 if [ -z "${SAM_RELEASE_SCRIPTS:-}" ]; then
-    here=$(cd "$(dirname "$0")/.." && pwd)
+    case $0 in */*) here=${0%/*} ;; *) here=. ;; esac
+    here=$(cd "$here/.." && pwd)
     . "$here/scripts/release-guard.sh"
+    release_lock_path $release_tools || die "the release takes every program but cargo from the system's folders (see the line above)"
     copy=$(release_scripts_copy "$here" HEAD) || die "the scripts of the checked-out commit could not be copied"
     SAM_RELEASE_REPO=$here SAM_RELEASE_SCRIPTS=$copy SAM_RELEASE_SCRIPTS_OWNED=1
     export SAM_RELEASE_REPO SAM_RELEASE_SCRIPTS SAM_RELEASE_SCRIPTS_OWNED
@@ -73,6 +79,10 @@ root=$(cd "${SAM_RELEASE_REPO:?}" && pwd)
 cd "$root"
 # The release key's guard and the change check.
 . "$own/scripts/release-guard.sh"
+# shellcheck disable=SC2086 # release_tools is a list of names.
+release_lock_path $release_tools || die "the release takes every program but cargo from the system's folders (see the line above)"
+# The copy goes when the script stops before its traps are set.
+[ "${SAM_RELEASE_SCRIPTS_OWNED:-}" != 1 ] || trap 'rm -rf "$own"' EXIT
 
 release_main() {
 new=${1:-}
@@ -88,9 +98,10 @@ base=$(git rev-parse -q --verify "${SAM_RELEASE_BASE:-HEAD}^{commit}") || die "S
 # The tag is signed, so the release workflow builds only what the release
 # key vouches for, and packagers (AUR, COPR) can check it.
 if [ -n "${SIGN_KEY:-}" ]; then
-    # GnuPG's programs, git, awk and sha256sum, found now, before any build
-    # code runs, in the system's folders as files only root can change
-    # (key_find_tools): the moments the key is unlocked run only these.
+    # GnuPG's programs, git, awk and sha256sum, found now, before this
+    # script builds anything, in the system's folders as files only root
+    # can change (key_find_tools): the moments the key is unlocked run only
+    # these.
     key_check_tools "$SIGN_KEY" || die "the release key cannot be kept locked here (see the line above)"
     "$GPG" --batch --list-secret-keys "$SIGN_KEY" >/dev/null 2>&1 || die "no secret GPG key '$SIGN_KEY'"
 elif [ "${UNSIGNED:-}" != 1 ]; then
@@ -106,6 +117,11 @@ if [ "${SKIP_TESTS:-}" != 1 ] && [ -z "$test_command" ]; then
     die "this script does not run the test suite itself: set SAM_RELEASE_TEST_COMMAND=<program> to name the program that runs it (it gets this checkout's path; run the tests in a container or under a separate account), or SKIP_TESTS=1 after the tests passed elsewhere"
 fi
 [ -z "$(git status --porcelain)" ] || die "uncommitted changes; commit or stash them first"
+# cargo, from the PATH this script was started with: it builds with the
+# toolchain of your home (the stated limit, docs/releasing.md). make,
+# makepkg and appstreamcli are the system's, checked where they run; make's
+# build runs with that PATH too, so it finds cargo.
+cargo=$(release_user_tool cargo) || die "cargo is needed to build the release"
 
 # From here on build code runs as you (cargo, the test program, make): the
 # release key stays locked until the tag. The traps make GnuPG forget it
@@ -136,7 +152,8 @@ echo "== SAM $old -> $new ($date)"
 
 # 2. Version everywhere.
 sed -i "0,/^version = \"$old\"/s//version = \"$new\"/" Cargo.toml
-cargo update --workspace --offline >/dev/null 2>&1 || cargo update --workspace >/dev/null
+PATH=$SAM_RELEASE_USER_PATH "$cargo" update --workspace --offline >/dev/null 2>&1 \
+    || PATH=$SAM_RELEASE_USER_PATH "$cargo" update --workspace >/dev/null
 sed -i "s/^## Unreleased$/## Unreleased\n\n## $new - $date/" CHANGELOG.md
 sed -i "s|<releases>|<releases>\n    <release version=\"$new\" date=\"$date\"/>|" data/io.github.gitzekatze.SAM.metainfo.xml
 sed -i -e "s/^Version: .*/Version:        $new/" -e "s/^Release: .*/Release:        1%{?dist}/" \
@@ -151,20 +168,21 @@ for f in Cargo.toml Cargo.lock CHANGELOG.md data/io.github.gitzekatze.SAM.metain
     packaging/fedora/sam-jail.spec packaging/arch/PKGBUILD; do
     pinned="$pinned $f=$(git hash-object --no-filters -- "$f")"
 done
-cargo build --release --locked -p sam-jail-cli >/dev/null
-sh "$own/scripts/check-release-build.sh" target/release/sam-jail >/dev/null
+PATH=$SAM_RELEASE_USER_PATH "$cargo" build --release --locked -p sam-jail-cli >/dev/null
+/bin/sh "$own/scripts/check-release-build.sh" target/release/sam-jail >/dev/null
 SAM_MAN_DATE=$date target/release/sam-jail man data/man >/dev/null
 sed -i "s/^\.TH \(sam-jail-[a-z]*\) 1 \"[0-9-]*\"/.TH \1 1 \"$date\"/" data/man/sam-jail-run.1 data/man/sam-jail-gui.1
+release_need appstreamcli >/dev/null || die "appstreamcli checks the metainfo file"
 appstreamcli validate --no-net data/io.github.gitzekatze.SAM.metainfo.xml >/dev/null 2>&1 || die "metainfo does not validate"
 
 # 3. Checks.
 if [ "${SKIP_TESTS:-}" != 1 ]; then
     echo "== clippy and tests"
-    cargo clippy --workspace --all-targets --locked -- -D warnings
+    PATH=$SAM_RELEASE_USER_PATH "$cargo" clippy --workspace --all-targets --locked -- -D warnings
     # A sandbox test that cannot build its sandbox fails instead of passing
     # without testing: a release is tested with its sandbox. The program
     # gets this setting and must pass it on to the tests.
-    SAM_REQUIRE_SANDBOX=1 "$test_command" "$root" || {
+    PATH=$SAM_RELEASE_USER_PATH SAM_REQUIRE_SANDBOX=1 "$test_command" "$root" || {
         status=$?
         die "the test program SAM_RELEASE_TEST_COMMAND=$test_command failed (exit status $status); the release stopped before its commit"
     }
@@ -173,7 +191,7 @@ fi
 # 4. Commit. The tag comes last, after the build (step 6). Build code ran
 # in this checkout and can write .git: the commits run no hooks and sign
 # nothing, whatever .git/config says.
-release_git() { "${GIT:-git}" -c core.hooksPath=/dev/null -c commit.gpgSign=false -c tag.gpgSign=false "$@"; }
+release_git() { "${GIT:-git}" -c core.hooksPath=/dev/null -c core.fsmonitor=false -c commit.gpgSign=false -c tag.gpgSign=false "$@"; }
 # Signing and verifying the tag: OpenPGP only, with the gpg found before any
 # build code ran. A signature of another format would make git run the
 # verifier .git/config names for it; these point nowhere, so such a tag is
@@ -182,7 +200,7 @@ signing_git() {
     release_git -c gpg.format=openpgp -c gpg.program="$GPG" -c gpg.openpgp.program="$GPG" \
         -c gpg.x509.program=/dev/null -c gpg.ssh.program=/dev/null "$@"
 }
-git add -A
+release_git add -A
 release_git commit --no-verify -q -m "Release $new" -m "$notes"
 release_commit=$(git rev-parse HEAD)
 
@@ -192,9 +210,10 @@ release_commit=$(git rev-parse HEAD)
 # GitHub's release build made (scripts/sign-release.sh), and
 # make-appimage.sh refuses it anyway.
 echo "== release files"
-make dist >/dev/null
+make_bin=$(release_need make) || die "make builds the release files"
+PATH=$SAM_RELEASE_USER_PATH "$make_bin" dist >/dev/null
 if [ -n "${RUNTIME:-}" ]; then
-    RUNTIME="$RUNTIME" SIGN_KEY='' make appimage >/dev/null
+    PATH=$SAM_RELEASE_USER_PATH RUNTIME="$RUNTIME" SIGN_KEY='' "$make_bin" appimage >/dev/null
 fi
 src=$(sha256sum "dist/sam-$new.tar.gz" | cut -d' ' -f1)
 vendor=$(sha256sum "dist/sam-$new-vendor.tar.xz" | cut -d' ' -f1)
@@ -204,8 +223,9 @@ awk -v a="$src" -v b="$vendor" '
     skip { next }
     { print }' packaging/arch/PKGBUILD > packaging/arch/PKGBUILD.new
 mv packaging/arch/PKGBUILD.new packaging/arch/PKGBUILD
+release_need makepkg >/dev/null || die "makepkg writes the package recipe's .SRCINFO"
 (cd packaging/arch && makepkg --printsrcinfo > .SRCINFO)
-git add packaging/arch/PKGBUILD packaging/arch/.SRCINFO
+release_git add packaging/arch/PKGBUILD packaging/arch/.SRCINFO
 release_git commit --no-verify -q -m "PKGBUILD: checksums for the $new release files"
 
 # 6. The change check, then the tag on the release commit. The tag vouches

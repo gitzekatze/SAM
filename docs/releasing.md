@@ -167,42 +167,51 @@ then merge the pull request *Release X.Y.Z* with a merge commit.
 
 **What holds, and what the locked key does not stop.** Every build on this
 computer runs as you, the release's builds and everyday builds alike, and
-its build code comes from more than 150 outside crates. It can change what
-lives in your home folder: cargo, its caches and settings, the Rust
-toolchain, the checkout, your GnuPG settings and passphrase prompt, and
-programs it leaves running. The release makes sure that files changed in
-the checkout cannot end up signed (the change check below), and that
-nothing from the checkout or from PATH runs while the key is unlocked:
+its build code comes from more than 150 outside crates; it can change what
+lives in your home folder. The release scripts guard against that as far
+as a script can:
 
+- they take every program they run by name (git, sha256sum, sh, awk, gh,
+  python3, GnuPG's programs and the rest) from `/usr/bin`, `/bin` or
+  `/usr/local/bin`, as files that root owns and only root can change, in
+  folders only root can change, never from PATH, at every step; only
+  cargo, and the test and upgrade programs you name, run with your PATH.
+  A program missing there stops the release with its name: install it
+  from your distribution;
 - `new-version.sh` and `release.sh` run from a copy of the scripts of the
-  checked-out commit, taken before any build code runs (`new-version.sh`
+  checked-out commit, taken before they build anything (`new-version.sh`
   hands its copy on to `release.sh`, and stops if the copy changed), and
   each script's whole body is one function the shell reads before it runs
   any of it, so build code that rewrites a script in the checkout changes
   nothing that runs;
-- GnuPG's programs (`gpg`, `gpg-connect-agent`, `gpgconf`), git, awk and
-  sha256sum come only from `/usr/bin`, `/bin` or `/usr/local/bin`, as
-  files that root owns and only root can change, in folders only root can
-  change; never from PATH. Without them there the scripts stop: install
-  GnuPG and git from your distribution;
-- the tag is signed and checked with that gpg in OpenPGP format only, never
-  with a signing program, hook or signing setting from `.git/config` or
-  `.git/hooks` (a signature of another format would make git run the
-  verifier `.git/config` names for it);
+- the tag goes only on the release commit the change check below
+  approved, and is signed and checked with the system's gpg in OpenPGP
+  format only, never with a signing program, hook or signing setting from
+  `.git/config` or `.git/hooks` (a signature of another format would make
+  git run the verifier `.git/config` names for it);
 - the sealing runs its script and a signing tool built for it from a fresh
-  copy of the tag's commit, never the checkout's scripts or `target/`, and
-  builds the tool before it announces GnuPG's prompt.
+  copy of the tag's commit, never the checkout's scripts or `target/`,
+  builds the tool before it announces GnuPG's prompt, and signs only files
+  GitHub's release build of that tag made.
 
-What stays is a program or a toolchain change that keeps acting as you:
-a program left running can sign during the two short moments the key is
-unlocked, or copy the passphrase from a changed passphrase prompt; and the
-sealing builds its signing tool with the cargo and Rust toolchain on your
-PATH and the crates in cargo's cache in your home folder, so a changed
-cargo, toolchain, cache or cargo setting can change the signing tool,
-which runs while the key is unlocked. No script can stop what already acts
-as you. Likewise, GnuPG's agent unlocks the release key with a passphrase
-it holds for another of your keys when both keys share it, so the release
-key's passphrase must be used for no other key
+So files that build code changes in the checkout cannot end up signed, and
+nothing from the checkout or from PATH runs while the key is unlocked, as
+long as nothing on the following list acts against the release. What
+still comes from your home is the stated limit, which no script can close:
+
+- cargo and the Rust toolchain on your PATH, with their caches and
+  settings, which build the release and the signing tool;
+- the checkout, and the test and upgrade programs you name, which run with
+  your PATH;
+- your git and GnuPG settings, the passphrase prompt included;
+- programs left running as you.
+
+A program left running can sign during the two short moments the key is
+unlocked; a changed passphrase prompt can copy the passphrase; a changed
+cargo, toolchain or cache can change the signing tool, which runs while
+the key is unlocked. Likewise, GnuPG's agent unlocks the release key with
+a passphrase it holds for another of your keys when both keys share it,
+so the release key's passphrase must be used for no other key
 ([care](handbook/care.md#the-release-key)).
 
 **The change check.** Build code that runs during the release could also
@@ -236,17 +245,17 @@ SAM_RELEASE_TEST_COMMAND=/path/to/run-tests-in-a-container \
 SIGN_KEY=AFE940EDA5A0C5C4B94B0A3FB1764CFD72A238E6 scripts/release.sh X.Y.Z
 ```
 
-The script first copies the scripts of the commit checked out and runs
-from that copy. It checks that the tree is clean and the version is new,
-finds GnuPG's programs and git in the system's folders (with `SIGN_KEY`),
-makes GnuPG forget the release key, sets the version everywhere, dates the
+The script first takes every program but cargo from the system's folders,
+copies the scripts of the commit checked out and runs from that copy. It
+checks that the tree is clean and the version is new, makes GnuPG forget
+the release key, sets the version everywhere, dates the
 changelog, runs clippy, has the whole test suite run, commits "Release
 X.Y.Z", builds the source files and, with `RUNTIME` set, an unsigned
 AppImage, commits the PKGBUILD's checksums, runs the change check against
 the commit it started from (`SAM_RELEASE_BASE`, which `new-version.sh`
 sets; by hand the commit checked out at the start), and only then makes the
-signed tag `vX.Y.Z` on the release commit the check approved, with the gpg
-it found before any build code ran, and checks the tag's signature. GnuPG
+signed tag `vX.Y.Z` on the release commit the check approved, with the
+system's gpg, and checks the tag's signature. GnuPG
 asks for the passphrase for this one signature and forgets it right after.
 Its commits run no hooks and sign nothing, whatever `.git/config` says. The
 tag is the only thing the script signs: no file of the release built on this
@@ -319,25 +328,27 @@ built program ([Packaging](packaging.md)).
    of a fresh copy of the tag's commit, never the checkout's own copy
    (build code ran in the checkout), and only when that copy holds the
    release commit the tag was made on (`COMMIT`, the commit `release.sh`
-   tagged): build code could have moved the local tag. When the sealing in
-   `new-version.sh` fails, it prints this command with the commits filled
-   in:
+   tagged): build code could have moved the local tag. The command names
+   the system's programs by their paths, so nothing from PATH runs (here
+   `/usr/bin`; `new-version.sh` fills in the paths it found). When the
+   sealing in `new-version.sh` fails, it prints this command with the
+   commits filled in:
 
    ```sh
-   d=$(mktemp -d) && { GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 \
-     GIT_ATTR_NOSYSTEM=1 git -c core.hooksPath=/dev/null \
+   d=$(/usr/bin/mktemp -d) && { GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 \
+     GIT_ATTR_NOSYSTEM=1 /usr/bin/git -c core.hooksPath=/dev/null \
      -c core.attributesFile=/dev/null clone -q --no-local --depth 1 \
      --branch vX.Y.Z "file://$PWD" "$d/src" && \
-   test "$(git -C "$d/src" rev-parse HEAD)" = COMMIT && \
+   test "$(/usr/bin/git -C "$d/src" rev-parse HEAD)" = COMMIT && \
    SIGN_KEY=AFE940EDA5A0C5C4B94B0A3FB1764CFD72A238E6 SAM_RELEASE_REPO="$PWD" \
      SAM_RELEASE_COMMIT=COMMIT /bin/sh "$d/src/scripts/sign-release.sh" vX.Y.Z; \
-   st=$?; rm -rf "$d"; [ "$st" = 0 ]; }
+   st=$?; /usr/bin/rm -rf "$d"; [ "$st" = 0 ]; }
    ```
 
    The script builds its signing tool itself, from another fresh copy of
    the tag's commit, into a new folder it removes when it ends; no program
-   in the checkout's `target/` runs. It finds GnuPG's programs, git, awk
-   and sha256sum in the system's folders before it builds anything. First
+   in the checkout's `target/` runs. It takes every program but cargo from
+   the system's folders before it does anything else. First
    it checks the tag, with that gpg, in OpenPGP format only (never a
    signing program git's settings name, and a tag signed in another format
    stops it): it must carry the release key's signature

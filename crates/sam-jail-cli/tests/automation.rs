@@ -909,7 +909,7 @@ fn release_build_paths_check_the_programs_they_build() {
         (
             "scripts/release.sh",
             "target/release/sam-jail",
-            "cargo build --release --locked -p sam-jail-cli",
+            "\"$cargo\" build --release --locked -p sam-jail-cli",
             "target/release/sam-jail man",
         ),
         // The build steps, right after the release build: builders often
@@ -1353,7 +1353,7 @@ impl Draft {
         write_exec(&t.join("tool"), SAM);
         write_exec(
             &t.join("bin/cargo"),
-            "#!/bin/sh\n. \"$GNUPG_STATE/lib.sh\"\nnote cargo \"$*\"\ntd=\n\
+            "#!/bin/sh\nexport SAM_TEST_IN_BUILD=build\n. \"$GNUPG_STATE/lib.sh\"\nnote cargo \"$*\"\ntd=\n\
              [ ! -e \"$FAKE/change-check\" ] || echo 'exit 0' >> \"$FAKE/repo/scripts/check-release-build.sh\"\n\
              [ ! -e \"$FAKE/append-script\" ] || echo 'echo appended > \"$FAKE/appended\"' >> \"$FAKE/repo/scripts/sign-release.sh\"\n\
              while [ $# -gt 0 ]; do case \"$1\" in --target-dir) td=$2; shift 2 ;; *) shift ;; esac; done\n\
@@ -1480,7 +1480,7 @@ impl Draft {
     /// The signing script's command, with the stand-ins and without any of
     /// GnuPG's real programs on PATH.
     fn sign_command(&self) -> Command {
-        let mut cmd = Command::new("sh");
+        let mut cmd = Command::new("/bin/sh");
         cmd.arg(self.path("repo/scripts/sign-release.sh"))
             .arg(TAG)
             .env("SIGN_KEY", SIGN_KEY)
@@ -3830,10 +3830,9 @@ fn the_fuzz_rounds_are_only_a_number() {
 }
 
 /// scripts/release-guard.sh for a test's checkout, at `dest`: it takes
-/// GnuPG's programs, git, awk and sha256sum from `t/bin` (the stand-ins)
-/// and `t/sys` (links to the real git, awk and sha256sum), which belong to
-/// the test's own user, in place of the system's folders, which only root
-/// may own. The check of owner and mode itself stays as it is; the real
+/// every program from `t/bin` (the stand-ins) and `t/sys` (links to every
+/// program of the test's PATH but GnuPG's), which belong to the test's own
+/// user, in place of the system's folders, which only root may own. The check of owner and mode itself stays as it is; the real
 /// folders and owner are tested in
 /// `gnupg_programs_come_only_from_folders_only_root_can_change`.
 fn release_guard_for_test(dest: &Path, t: &Path) {
@@ -3849,9 +3848,25 @@ fn release_guard_for_test(dest: &Path, t: &Path) {
         .to_string();
     let sys = t.join("sys");
     fs::create_dir_all(&sys).unwrap();
-    for tool in ["git", "awk", "sha256sum"] {
-        // Made again by a second checkout in the same folder: already there.
-        let _ = std::os::unix::fs::symlink(real_tool(tool), sys.join(tool));
+    // Every program of this test's PATH but GnuPG's, the first of each
+    // name, as the system's folders hold them. Made again by a second
+    // checkout in the same folder: already there.
+    let path = std::env::var_os("PATH").unwrap_or_default();
+    for dir in std::env::split_paths(&path) {
+        let Ok(entries) = fs::read_dir(&dir) else {
+            continue;
+        };
+        for e in entries.flatten() {
+            let name = e.file_name();
+            let n = name.to_string_lossy();
+            if ["gpg", "pinentry", "scdaemon", "dirmngr", "keyboxd"]
+                .iter()
+                .any(|g| n.starts_with(g))
+            {
+                continue;
+            }
+            let _ = std::os::unix::fs::symlink(e.path(), sys.join(&name));
+        }
     }
     let guard = real
         .replace(
@@ -4413,6 +4428,7 @@ const KIT_MAN: &str = r#""man "*)
 /// Cargo.toml, as `cargo update --workspace` does, and `build` builds the
 /// release sam-jail; `build` runs $TAMPER when $TAMPER_AT is "cargo".
 const KIT_CARGO: &str = r#"#!/bin/sh
+export SAM_TEST_IN_BUILD=build
 . "$GNUPG_STATE/lib.sh"
 note cargo "$*"
 echo "$*" >> "$CARGO_CALLS"
@@ -4433,6 +4449,7 @@ exit 0
 /// `appimage` an AppImage and runs $TAMPER when $TAMPER_AT is "make"; the
 /// log says which SIGN_KEY it got.
 const KIT_MAKE: &str = r#"#!/bin/sh
+export SAM_TEST_IN_BUILD=build
 . "$GNUPG_STATE/lib.sh"
 note make "$* SIGN_KEY=[${SIGN_KEY-unset}]"
 v=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n1)
@@ -4498,8 +4515,8 @@ const KIT_RELEASE: &str = r#"#!/bin/sh
 . "$GNUPG_STATE/lib.sh"
 note release.sh "$*"
 st=0
-sh "$(dirname "$0")/release-real.sh" "$@" || st=$?
-[ -z "${AFTER_RELEASE:-}" ] || sh -c "$AFTER_RELEASE"
+/bin/sh "${0%/*}/release-real.sh" "$@" || st=$?
+[ -z "${AFTER_RELEASE:-}" ] || /bin/sh -c "$AFTER_RELEASE"
 exit "$st"
 "#;
 
@@ -4551,14 +4568,14 @@ impl ReleaseKit {
         );
         write_exec(
             &t.join("bin-tests/run-the-tests"),
-            "#!/bin/sh\n. \"$GNUPG_STATE/lib.sh\"\nnote test-program \"$*\"\n\
+            "#!/bin/sh\nexport SAM_TEST_IN_BUILD=build\n. \"$GNUPG_STATE/lib.sh\"\nnote test-program \"$*\"\n\
              [ \"${TAMPER_AT:-}\" != tests ] || (cd \"$1\" && sh -c \"$TAMPER\")\n\
              [ -z \"${TAMPER_RESTORE:-}\" ] || (cd \"$1\" && sh -c \"$TAMPER_RESTORE\")\n",
         );
         write_exec(
             &t.join("bin-tests/run-the-upgrade-test"),
             &format!(
-                "#!/bin/sh\n. \"$GNUPG_STATE/lib.sh\"\nnote upgrade-program \"$*\"\n\
+                "#!/bin/sh\nexport SAM_TEST_IN_BUILD=build\n. \"$GNUPG_STATE/lib.sh\"\nnote upgrade-program \"$*\"\n\
                  : > \"$S/cached-{GRIP_SIGN}\"\n\
                  [ \"${{TAMPER_AT:-}}\" != upgrade ] || (cd \"$1\" && sh -c \"$TAMPER\")\n\
                  echo 'ok   a check'\necho 'RESULT pass'\n"
@@ -4611,7 +4628,7 @@ impl ReleaseKit {
     /// real GnuPG program on PATH.
     fn command(&self, script: &str, args: &[&str]) -> Command {
         let t = self.tmp.path();
-        let mut cmd = Command::new("sh");
+        let mut cmd = Command::new("/bin/sh");
         cmd.arg(script).args(args).current_dir(self.path("repo"));
         for name in [
             "SIGN_KEY",
@@ -4783,58 +4800,70 @@ fn the_release_key_is_locked_whenever_build_code_runs() {
     assert_no_passphrase_handed(&state, "release.sh");
 }
 
-/// Programs planted first on PATH in `dir`, as build code could leave them
-/// in a folder of yours on PATH: gpg-connect-agent and gpgconf, and gpg
-/// unless `forward_gpg`, note "planted-NAME" and fail; git, awk, sha256sum
-/// (and gpg with `forward_gpg`, to the stand-in in `bin`) note "path-NAME"
-/// with their arguments and run the program they stand for.
-fn plant_path_tools(dir: &Path, bin: &Path, forward_gpg: bool) {
-    let note =
-        ". \"$GNUPG_STATE/lib.sh\"\nnote path-NAME \"$(printf '%s ' \"$@\" | tr '\\n' ' ')\"\n";
+/// The programs `plant_path_tools` plants besides GnuPG's.
+const PLANTED: [&str; 10] = [
+    "git",
+    "sha256sum",
+    "sh",
+    "awk",
+    "gh",
+    "python3",
+    "sed",
+    "grep",
+    "mktemp",
+    "make",
+];
+
+/// Programs planted first on PATH in `dir` (a folder of yours such as
+/// ~/.cargo/bin, where build code could leave them): gpg, gpg-connect-agent
+/// and gpgconf note "planted-NAME" and fail; each of PLANTED notes
+/// "planted-NAME" with "build" when build code the release runs with your
+/// PATH called it (the stand-ins of cargo, make and the test and upgrade
+/// programs set SAM_TEST_IN_BUILD), else "script", and runs the program it
+/// stands for: the test's own stand-in in `bin` where it has one, else the
+/// real program.
+fn plant_path_tools(dir: &Path, bin: &Path) {
     for tool in ["gpg-connect-agent", "gpgconf", "gpg"] {
-        if tool == "gpg" && forward_gpg {
-            continue;
-        }
         write_exec(
             &dir.join(tool),
             &format!("#!/bin/sh\n. \"$GNUPG_STATE/lib.sh\"\nnote planted-{tool} \"$1\"\nexit 1\n"),
         );
     }
-    // Passed on to the test's own stand-in where it has one (the draft's
-    // git), else to the real program.
-    let mut forwarded: Vec<(&str, PathBuf)> = ["git", "awk", "sha256sum"]
-        .iter()
-        .map(|t| {
-            let own = bin.join(t);
-            (*t, if own.exists() { own } else { real_tool(t) })
-        })
-        .collect();
-    if forward_gpg {
-        forwarded.push(("gpg", bin.join("gpg")));
-    }
-    for (tool, real) in forwarded {
+    for tool in PLANTED {
+        let own = bin.join(tool);
+        let real = if own.exists() { own } else { real_tool(tool) };
         write_exec(
             &dir.join(tool),
             &format!(
-                "#!/bin/sh\n{}exec '{}' \"$@\"\n",
-                note.replace("NAME", tool),
+                "#!/bin/sh\n. \"$GNUPG_STATE/lib.sh\"\nnote planted-{tool} \"${{SAM_TEST_IN_BUILD:-script}}\"\nexec '{}' \"$@\"\n",
                 real.display()
             ),
         );
     }
 }
 
+/// The planted programs (and the program the test program plants for
+/// .git) that ran other than inside build code, or while the key was
+/// unlocked.
+fn planted_by_scripts(state: &Path) -> Vec<Call> {
+    calls(state)
+        .into_iter()
+        .filter(|c| c.tool.starts_with("planted") && (c.args != "build" || c.unlocked))
+        .collect()
+}
+
 /// Nothing build code leaves in the checkout or on PATH runs while the
-/// release key is unlocked: with a signing program named in .git/config
+/// release key is unlocked, and the release scripts run no program from
+/// PATH at any step: with a signing program named in .git/config
 /// (`gpg.program`, `gpg.openpgp.program`), commits set to be signed and
 /// hooks in .git/hooks, all planted by the test program, and GnuPG's
-/// programs, git, awk and sha256sum planted first on PATH, release.sh makes
-/// its commits and signs its tag with the programs it found in the
-/// system's folders before any build code ran: none of the planted
-/// GnuPG programs, hooks or settings runs, and no program from PATH runs
-/// while the key is unlocked or signs the tag. The signing script does the
-/// same in its moment. A tag whose signature is not the release key's
-/// valid one stops release.sh after the tag.
+/// programs and a program of each name in PLANTED planted in ~/.cargo/bin,
+/// first on PATH, release.sh, new-version.sh and the signing script take
+/// every program from the system's folders: none of the planted programs,
+/// hooks or settings runs, but inside the build code (cargo, make, the
+/// test and upgrade programs) the release runs with your PATH, and none
+/// while the key is unlocked. A tag whose signature is not the release
+/// key's valid one stops release.sh after the tag.
 #[test]
 fn nothing_build_code_leaves_in_the_checkout_runs_while_the_key_is_unlocked() {
     // Only the release's own signatures unlock the key here, so "unlocked"
@@ -4848,16 +4877,13 @@ fn nothing_build_code_leaves_in_the_checkout_runs_while_the_key_is_unlocked() {
     let state = kit.state();
     let t = kit.tmp.path();
     locked(&state);
-    plant_path_tools(&t.join("planted"), &kit.path("bin"), false);
+    let planted = t.join(".cargo/bin");
+    plant_path_tools(&planted, &kit.path("bin"));
+    let user_path = |t: &Path, planted: &Path, bin: &Path| {
+        format!("{}:{}", planted.display(), path_without_gnupg(t, bin))
+    };
     let mut cmd = kit.release();
-    cmd.env(
-        "PATH",
-        format!(
-            "{}:{}",
-            t.join("planted").display(),
-            path_without_gnupg(t, &kit.path("bin"))
-        ),
-    );
+    cmd.env("PATH", user_path(t, &planted, &kit.path("bin")));
     cmd.env("TAMPER_AT", "tests").env(
         "TAMPER",
         "p=\"$GNUPG_STATE/planted\"; \
@@ -4873,24 +4899,15 @@ fn nothing_build_code_leaves_in_the_checkout_runs_while_the_key_is_unlocked() {
         text(&out.stdout),
         text(&out.stderr)
     );
-    let planted_ran = |state: &Path| calls(state).iter().any(|c| c.tool.starts_with("planted"));
-    assert!(!planted_ran(&state), "a planted program ran:\n{log}");
-    let from_path: Vec<Call> = calls(&state)
-        .into_iter()
-        .filter(|c| c.tool.starts_with("path-"))
-        .collect();
+    let ran = planted_by_scripts(&state);
+    assert!(ran.is_empty(), "a planted program ran: {ran:?}\n{log}");
+    // The planted folder is first on PATH: build code reached it.
     assert!(
-        !from_path.is_empty(),
-        "the programs on PATH were not reached at all"
+        calls(&state)
+            .iter()
+            .any(|c| c.tool.starts_with("planted-") && c.args == "build"),
+        "the build code never reached the planted folder:\n{log}"
     );
-    for c in &from_path {
-        assert!(
-            !c.unlocked && !c.args.contains("tag -s ") && !c.args.contains("verify-tag"),
-            "{} from PATH ran while the key was unlocked or for the tag: {}",
-            c.tool,
-            c.args
-        );
-    }
     assert!(
         calls(&state)
             .iter()
@@ -4898,44 +4915,38 @@ fn nothing_build_code_leaves_in_the_checkout_runs_while_the_key_is_unlocked() {
         "the tag's signature was not checked, with the key locked:\n{log}"
     );
 
-    // The sealing, with the same programs first on PATH (gpg passed on to
-    // the stand-in, which the signing tool's stand-in calls by name; the
-    // real tool takes only a gpg the user cannot change).
+    // The one-command release up to the sealing (the signing script is a
+    // stand-in here), with the same programs first on PATH.
+    let kit = ReleaseKit::new();
+    let t = kit.tmp.path();
+    let planted = t.join(".cargo/bin");
+    plant_path_tools(&planted, &kit.path("bin"));
+    let mut cmd = kit.new_version();
+    cmd.env("PATH", user_path(t, &planted, &kit.path("bin")));
+    let out = run(cmd, 180);
+    let log = log_text(&kit.state());
+    assert!(
+        out.status.success(),
+        "{}{}\n{log}",
+        text(&out.stdout),
+        text(&out.stderr)
+    );
+    let ran = planted_by_scripts(&kit.state());
+    assert!(ran.is_empty(), "a planted program ran: {ran:?}\n{log}");
+
+    // The sealing, with the same programs first on PATH.
     let d = Draft::new();
     d.attest_all();
     locked(d.tmp.path());
-    plant_path_tools(&d.path("planted"), &d.path("bin"), true);
+    let planted = d.path(".cargo/bin");
+    plant_path_tools(&planted, &d.path("bin"));
     let mut cmd = d.sign_command();
-    cmd.env(
-        "PATH",
-        format!(
-            "{}:{}",
-            d.path("planted").display(),
-            path_without_gnupg(d.tmp.path(), &d.path("bin"))
-        ),
-    );
+    cmd.env("PATH", user_path(d.tmp.path(), &planted, &d.path("bin")));
     let out = run(cmd, 60);
     let log = log_text(d.tmp.path());
     assert!(out.status.success(), "{}\n{log}", text(&out.stderr));
-    assert!(!planted_ran(d.tmp.path()), "a planted program ran:\n{log}");
-    for c in calls(d.tmp.path()) {
-        // The signing tool's stand-in runs gpg (`--local-user`) and
-        // sha256sum (on ./NAME) by name, and the gpg stand-in hashes what
-        // it signs from its input (no arguments); the script itself must
-        // not run either from PATH.
-        let script_gpg = c.tool == "path-gpg" && c.args.contains(" -u ");
-        let script_sum = c.tool == "path-sha256sum"
-            && c.unlocked
-            && !c.args.starts_with("./")
-            && !c.args.trim().is_empty();
-        let script_awk = c.tool == "path-awk" && c.unlocked;
-        assert!(
-            !script_gpg && !script_sum && !script_awk,
-            "{} from PATH ran in the sealing: {}",
-            c.tool,
-            c.args
-        );
-    }
+    let ran = planted_by_scripts(d.tmp.path());
+    assert!(ran.is_empty(), "a planted program ran: {ran:?}\n{log}");
 
     // A tag with another signature than the release key's.
     let kit = ReleaseKit::new();
@@ -4949,13 +4960,15 @@ fn nothing_build_code_leaves_in_the_checkout_runs_while_the_key_is_unlocked() {
     );
 }
 
-/// The release scripts take GnuPG's programs, git, awk and sha256sum only
-/// from the system's folders, as files only root can change (the real
-/// scripts/release-guard.sh): a system program passes; a program of the
-/// test's own user, or a link of its own to a system program, does not;
-/// a program or folder of an owner that the group or others may write
-/// does not either; and the tools found are the system's, whatever PATH
-/// puts first.
+/// The release scripts take GnuPG's programs, git, awk and sha256sum, and
+/// every program they run by name, only from the system's folders, as
+/// files only root can change (the real scripts/release-guard.sh): a
+/// system program passes; a program of the test's own user, or a link of
+/// its own to a system program, does not; a program or folder of an owner
+/// that the group or others may write does not either; the tools found
+/// are the system's, whatever PATH puts first; PATH becomes the system's
+/// folders, the PATH the release started with is kept for cargo, and a
+/// program missing there stops the release by its name.
 #[test]
 fn gnupg_programs_come_only_from_folders_only_root_can_change() {
     let tmp = tempfile::tempdir().unwrap();
@@ -5044,6 +5057,103 @@ fn gnupg_programs_come_only_from_folders_only_root_can_change() {
             "{line} is not a system program"
         );
     }
+
+    // Every program by name (release_lock_path): with the user's own
+    // programs first on PATH, PATH becomes the system's folders, the PATH
+    // the release started with is kept for cargo, and a program that is
+    // not there as a program only root can change stops it by its name.
+    for tool in ["sh", "sed", "python3"] {
+        write_exec(&t.join("bin").join(tool), "#!/bin/sh\nexit 0\n");
+    }
+    let user = format!("{}:{path}", t.join("bin").display());
+    let locked = |script: &str| -> Output {
+        let mut cmd = Command::new("/bin/sh");
+        cmd.args(["-c", script, "sh"])
+            .arg(&guard)
+            .env("PATH", &user)
+            .env_remove("SAM_RELEASE_USER_PATH");
+        run(cmd, 60)
+    };
+    let names = "git sh awk sha256sum sed python3";
+    // Twice, as a script does again from its copy.
+    let out = locked(&format!(
+        ". \"$1\"; release_lock_path {names} && release_lock_path {names} && printf '%s\\n' \"$PATH\" \"$SAM_RELEASE_USER_PATH\" && for n in {names}; do command -v \"$n\"; done"
+    ));
+    assert!(out.status.success(), "{}", text(&out.stderr));
+    let said = text(&out.stdout);
+    let lines: Vec<&str> = said.lines().collect();
+    assert_eq!(lines.len(), 8, "{said}");
+    assert!(
+        lines[0]
+            .split(':')
+            .all(|d| ["/usr/bin", "/bin", "/usr/local/bin"].contains(&d)),
+        "PATH became {}",
+        lines[0]
+    );
+    assert_eq!(lines[1], user, "the PATH the release started with was lost");
+    for line in &lines[2..] {
+        assert!(
+            ["/usr/bin/", "/bin/", "/usr/local/bin/"]
+                .iter()
+                .any(|d| line.starts_with(d)),
+            "{line} is not a system program"
+        );
+    }
+    let out = locked(". \"$1\"; release_lock_path git no-such-program-r129");
+    assert!(
+        !out.status.success()
+            && text(&out.stderr).contains(
+                "no-such-program-r129 was not found in /usr/bin /bin /usr/local/bin as a program only root can change"
+            ),
+        "{}",
+        text(&out.stderr)
+    );
+    // A folder of the user's own among the system's folders is left off
+    // the locked PATH: its git is not the one found.
+    let mut cmd = Command::new("/bin/sh");
+    cmd.args([
+        "-c",
+        ". \"$1\"; key_system_dirs=\"$2 /usr/bin /bin\"; release_lock_path git && printf '%s\\n' \"$PATH\" \"$(command -v git)\"",
+        "sh",
+    ])
+    .arg(&guard)
+    .arg(t.join("bin"))
+    .env("PATH", &user)
+    .env_remove("SAM_RELEASE_USER_PATH");
+    let out = run(cmd, 60);
+    assert!(out.status.success(), "{}", text(&out.stderr));
+    assert!(
+        !text(&out.stdout).contains(&t.join("bin").display().to_string()),
+        "a folder of the user's own stayed on the locked PATH: {}",
+        text(&out.stdout)
+    );
+    // A program the group may write, in a folder of one of the owners:
+    // found on the locked PATH, and still refused.
+    let loose_dir = t.join("loose");
+    write_exec(&loose_dir.join("loose-tool"), "#!/bin/sh\nexit 0\n");
+    mode(&loose_dir, 0o755);
+    let loose = |m: u32| {
+        mode(&loose_dir.join("loose-tool"), m);
+        let mut cmd = Command::new("/bin/sh");
+        cmd.args([
+            "-c",
+            ". \"$1\"; key_system_owners=\"0 $(id -u)\"; key_system_dirs=\"$2 /usr/bin /bin\"; release_lock_path loose-tool",
+            "sh",
+        ])
+        .arg(&guard)
+        .arg(&loose_dir)
+        .env("PATH", &user)
+        .env_remove("SAM_RELEASE_USER_PATH");
+        run(cmd, 60)
+    };
+    let out = loose(0o755);
+    assert!(out.status.success(), "{}", text(&out.stderr));
+    let out = loose(0o775);
+    assert!(
+        !out.status.success() && text(&out.stderr).contains("loose-tool was not found in"),
+        "a program the group may write was taken: {}",
+        text(&out.stderr)
+    );
 }
 
 /// The release scripts run from a copy of the scripts of the checked

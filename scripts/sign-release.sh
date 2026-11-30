@@ -62,16 +62,23 @@ set -eu
 die() { echo "sign-release: $*" >&2; exit 1; }
 
 sign_main() {
+# This script's own folder (its helpers lie there).
+case $0 in */*) own=${0%/*} ;; *) own=. ;; esac
+own=$(cd "$own/.." && pwd)
+. "$own/scripts/release-guard.sh"
+# Every program this script runs by name comes from the system's folders,
+# never from PATH, from here on (release_lock_path); cargo alone runs with
+# the PATH it was started with.
+# shellcheck disable=SC2086 # release_tools is a list of names.
+release_lock_path $release_tools gh || die "the sealing takes every program but cargo from the system's folders (see the line above); nothing signed"
 tag=${1:-}
 echo "$tag" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$' || die "usage: SIGN_KEY=<fingerprint> scripts/sign-release.sh vX.Y.Z"
 : "${SIGN_KEY:?set SIGN_KEY to the fingerprint of the release key}"
-# This script's own folder (its helpers lie there), and the checkout.
-own=$(cd "$(dirname "$0")/.." && pwd)
+# The checkout.
 root=$(cd "${SAM_RELEASE_REPO:-$own}" && pwd)
-. "$own/scripts/release-guard.sh"
-# GnuPG's programs, git, awk and sha256sum, found now, before any build
-# code runs, in the system's folders as files only root can change: the
-# moment the key is unlocked runs only these and the signing tool.
+# GnuPG's programs, git, awk and sha256sum, found now, before this script
+# builds anything, in the system's folders as files only root can change:
+# the moment the key is unlocked runs only these and the signing tool.
 key_check_tools "$SIGN_KEY" || die "the release key cannot be kept locked here (see the line above); nothing signed"
 # The release-build check is run after the build: its fingerprint now.
 check_sum=$("$SHA256SUM" < "$own/scripts/check-release-build.sh")
@@ -119,10 +126,12 @@ pkgbuild=$(git -C "$root" cat-file blob "$pkg_commit:packaging/arch/PKGBUILD") \
 # so it runs like the shipped program (developer variables off; owner
 # decision 2026-11-27), built here from a fresh copy of the tag's commit
 # into an empty folder; never a program build code could have left in the
-# checkout's target/.
+# checkout's target/. cargo comes from the PATH this script was started
+# with and builds with the toolchain of your home: the stated limit.
+cargo=$(release_user_tool cargo) || die "cargo is needed to build the signing tool; nothing signed"
 checked_clone "$root" "$tag" "$commit" "$work/src" \
     || die "no fresh copy of the tag's commit $commit could be made (see the line above); nothing signed"
-(cd "$work/src" && cargo build --release --locked --target-dir "$work/target" -p sam-jail-cli --features dev-tools) >&2 \
+(cd "$work/src" && PATH=$SAM_RELEASE_USER_PATH "$cargo" build --release --locked --target-dir "$work/target" -p sam-jail-cli --features dev-tools) >&2 \
     || die "the signing tool could not be built from the tag's commit; nothing signed"
 sam="$work/target/release/sam-jail"
 [ -x "$sam" ] || die "the build made no signing tool $sam; nothing signed"
@@ -131,7 +140,7 @@ sam="$work/target/release/sam-jail"
 # before the release key is used, to the check as it was before the build.
 [ "$("$SHA256SUM" < "$own/scripts/check-release-build.sh")" = "$check_sum" ] \
     || die "scripts/check-release-build.sh changed while the signing tool was built; nothing signed"
-sh "$own/scripts/check-release-build.sh" "$sam" \
+/bin/sh "$own/scripts/check-release-build.sh" "$sam" \
     || die "the signing tool follows SAM's developer variables; build it again without changed Cargo settings (docs/releasing.md); nothing signed"
 "$GPG" --batch --list-secret-keys "$SIGN_KEY" >/dev/null 2>&1 || die "no secret GPG key '$SIGN_KEY'"
 [ "$(gh release view "$tag" --json isDraft --jq .isDraft)" = true ] || die "$tag is not a draft release"
@@ -210,7 +219,7 @@ key_forget "$SIGN_KEY" || die "GnuPG still holds the release key's passphrase (s
 key_prompt_terminal
 # The terminal bell and the announcement: GnuPG's prompt comes now, and
 # from here to the forget below only the signing tool, GnuPG's programs
-# and sha256sum run, all found before any build code ran.
+# and sha256sum run, all found before this script built anything.
 printf '\a'
 echo "GnuPG now asks for the release key's passphrase to seal $appimages AppImages and sign $files files; it forgets it right after the last signature."
 for a in ./*.AppImage; do

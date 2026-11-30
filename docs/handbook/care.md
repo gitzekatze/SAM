@@ -95,19 +95,21 @@ passphrase never go into the repository, the chat or GitHub.
   leave the release key unlocked whenever your other key is.
 - **What the locked key does not stop.** Every build on this computer runs
   as you, the release's builds and everyday builds alike, and its build
-  code comes from more than 150 outside crates. It can change what lives in
-  your home folder: cargo, its caches and settings, the Rust toolchain, the
-  checkout, your GnuPG settings and passphrase prompt, and programs it
-  leaves running. The release makes sure that files changed in the
-  checkout cannot end up signed, and that nothing from the checkout or
-  from PATH runs while the key is unlocked: the release scripts run from a
-  copy taken before any build code ran, and take GnuPG's programs, git, awk
-  and sha256sum only from the system's folders, as files only root can
-  change. A program or a toolchain change that keeps acting as you stays
-  the limit: a program left running can sign during the two short moments
-  the key is unlocked or copy the passphrase from a changed prompt, and a
-  changed cargo, toolchain or crate cache can change the signing tool the
-  sealing builds. No script can stop what already acts as you.
+  code comes from more than 150 outside crates; it can change what lives
+  in your home folder. The release scripts take every program they run by
+  name from the system's folders, as files only root can change, never
+  from PATH (only cargo, and the test and upgrade programs you name, run
+  with your PATH), run from a copy of their scripts, and sign only the
+  release commit the change check approved and the files GitHub's release
+  build made. So files that build code changes in the checkout cannot end
+  up signed, and nothing from the checkout or from PATH runs while the key
+  is unlocked, as long as nothing on the following list acts against the
+  release. What still comes from your home is the stated limit, which no
+  script can close ([Releasing](../releasing.md)): cargo and the Rust
+  toolchain on your PATH, with their caches and settings, which build the
+  release and the signing tool; the checkout, and the test and upgrade
+  programs you name, which run with your PATH; your git and GnuPG
+  settings, the passphrase prompt included; programs left running as you.
 - **If the release stopped at a prompt** (a wrong passphrase, a cancelled
   prompt): at the tag nothing was pushed, so start again with
   `git switch main`, `git branch -D release-X.Y.Z` and

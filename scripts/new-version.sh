@@ -55,9 +55,16 @@ set -eu
 die() { echo; echo "new-version: $*" >&2; exit 1; }
 step() { echo; echo "== $*"; }
 
+# Every program this script runs by name comes from the system's folders,
+# never from PATH, from here on (release_lock_path); the upgrade program
+# alone runs with the PATH it was started with, and release.sh's cargo and
+# test program.
+# shellcheck disable=SC2086 # release_tools is a list of names.
 if [ -z "${SAM_RELEASE_SCRIPTS:-}" ]; then
-    here=$(cd "$(dirname "$0")/.." && pwd)
+    case $0 in */*) here=${0%/*} ;; *) here=. ;; esac
+    here=$(cd "$here/.." && pwd)
     . "$here/scripts/release-guard.sh"
+    release_lock_path $release_tools gh || die "the release takes every program but cargo from the system's folders (see the line above)"
     SAM_RELEASE_SCRIPTS_COMMIT=$(git -C "$here" rev-parse --verify HEAD) || die "the checkout has no commit"
     copy=$(release_scripts_copy "$here" "$SAM_RELEASE_SCRIPTS_COMMIT") || die "the scripts of the checked-out commit could not be copied"
     SAM_RELEASE_REPO=$here SAM_RELEASE_SCRIPTS=$copy SAM_RELEASE_SCRIPTS_OWNED=1
@@ -71,6 +78,10 @@ cd "$root"
 . "$own/scripts/release-wait.sh"
 # The release key's guard and the change check.
 . "$own/scripts/release-guard.sh"
+# shellcheck disable=SC2086 # release_tools is a list of names.
+release_lock_path $release_tools gh || die "the release takes every program but cargo from the system's folders (see the line above)"
+# The copy goes when the script stops before its traps are set.
+[ "${SAM_RELEASE_SCRIPTS_OWNED:-}" != 1 ] || trap 'rm -rf "$own"' EXIT
 # The copy's fingerprint, before any build code runs.
 scripts_sum=$(release_scripts_sum "$own")
 
@@ -163,7 +174,7 @@ elif [ -n "$last" ]; then
     mkdir -p "$root/target"
     log="$root/target/upgrade-test.log"
     status=0
-    "$upgrade_command" "$root" "$last" >"$log" 2>&1 || status=$?
+    PATH=$SAM_RELEASE_USER_PATH "$upgrade_command" "$root" "$last" >"$log" 2>&1 || status=$?
     if [ "$status" != 0 ] || ! grep -q '^RESULT pass' "$log"; then
         grep -E '^(FAIL|RESULT)' "$log" || tail -n 20 "$log"
         [ "$status" != 0 ] || die "the upgrade program SAM_RELEASE_UPGRADE_COMMAND=$upgrade_command ended without the upgrade test's line 'RESULT pass', so the test does not count as passed (log: target/upgrade-test.log); tell Claude"
@@ -230,8 +241,10 @@ step "Sealing the AppImages with the release key"
 # reads the package recipe from the checked commit, and seals only the tag
 # on the checked release commit; it rings the terminal bell when GnuPG
 # asks. By hand, the same command, which runs nothing unless the copy holds
-# the checked release commit (docs/releasing.md):
-by_hand="d=\$(mktemp -d) && { GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 GIT_ATTR_NOSYSTEM=1 git -c core.hooksPath=/dev/null -c core.attributesFile=/dev/null clone -q --no-local --depth 1 --branch $tag file://$root \"\$d/src\" && test \"\$(git -C \"\$d/src\" rev-parse HEAD)\" = $release_commit && SIGN_KEY=$key SAM_RELEASE_REPO=$root SAM_RELEASE_HEAD=$head SAM_RELEASE_COMMIT=$release_commit /bin/sh \"\$d/src/scripts/sign-release.sh\" $tag; st=\$?; rm -rf \"\$d\"; [ \"\$st\" = 0 ]; }"
+# the checked release commit (docs/releasing.md), with the system's
+# programs named by their paths, never taken from PATH:
+mktemp_bin=$(command -v mktemp) rm_bin=$(command -v rm)
+by_hand="d=\$($mktemp_bin -d) && { GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 GIT_ATTR_NOSYSTEM=1 $GIT -c core.hooksPath=/dev/null -c core.attributesFile=/dev/null clone -q --no-local --depth 1 --branch $tag file://$root \"\$d/src\" && test \"\$($GIT -C \"\$d/src\" rev-parse HEAD)\" = $release_commit && SIGN_KEY=$key SAM_RELEASE_REPO=$root SAM_RELEASE_HEAD=$head SAM_RELEASE_COMMIT=$release_commit /bin/sh \"\$d/src/scripts/sign-release.sh\" $tag; st=\$?; $rm_bin -rf \"\$d\"; [ \"\$st\" = 0 ]; }"
 seal=$(mktemp -d "${TMPDIR:-/tmp}/sam-seal.XXXXXX")
 checked_clone "$root" "$tag" "$release_commit" "$seal/src" \
     || die "no fresh copy of the tag $tag on the checked release commit could be made (see the line above); nothing was sealed"

@@ -24,16 +24,22 @@
 # code changed while the release was built and tested.
 #
 # Every build on this computer runs as you, so build code can change what
-# lives in your home: cargo with its caches and settings, the Rust
-# toolchain, the checkout, the folders on your PATH you can write, your git
-# and GnuPG settings, and programs it leaves running. The release scripts
-# make sure that files changed in the checkout cannot end up signed, and
-# that nothing from the checkout or from PATH runs while the key is
-# unlocked: GnuPG's programs, and git, awk and sha256sum, which run in
-# those moments, are taken only from the system's folders, as files only
-# root can change (key_find_tools). A program or a toolchain change that
-# keeps acting as you (the sealing builds its signing tool with cargo) is
-# the stated limit no script can close.
+# lives in your home. The release scripts take every program they run by
+# name from the system's folders, as files only root can change, never
+# from PATH, at every step (release_lock_path, key_find_tools); only cargo,
+# and the test and upgrade programs you name, run with your PATH. They run
+# from a copy of their own scripts, and the tag and the sealing vouch only
+# for the release commit the change check approved. So files that build
+# code changes in the checkout cannot end up signed, and nothing from the
+# checkout or from PATH runs while the key is unlocked, as long as nothing
+# on the following list acts against the release. What still comes from
+# your home is the stated limit, which no script can close:
+#   - cargo and the Rust toolchain on your PATH, with their caches and
+#     settings, which build the release and the signing tool;
+#   - the checkout, and the test and upgrade programs you name, which run
+#     with your PATH;
+#   - your git and GnuPG settings, the passphrase prompt included;
+#   - programs left running as you.
 
 # The system's folders these programs are taken from, and the owners they
 # may have: root only, so no program of yours can change them.
@@ -76,10 +82,86 @@ key_tool_trusted() {
     done
 }
 
+# key_dir_trusted DIR: DIR, links resolved, and every folder above it are
+# folders only key_system_owners can change.
+key_dir_trusted() {
+    kd_p=$(readlink -f -- "$1") && [ -d "$kd_p" ] || return 1
+    while :; do
+        key_path_owned "$kd_p" || return 1
+        [ "$kd_p" != / ] || return 0
+        kd_p=$(dirname -- "$kd_p")
+    done
+}
+
+# release_lock_path [TOOL...]: from here on every program the calling
+# script runs by name comes from the system's folders, never from the PATH
+# it was started with. PATH becomes the folders of key_system_dirs that
+# only root can change, before any program runs (the programs this check
+# uses come from there too). The PATH the release started with stays in
+# SAM_RELEASE_USER_PATH for cargo alone (release_user_tool) and for the
+# test and upgrade programs you name, which run with it while the key is
+# locked: the stated limit. /bin/sh and each TOOL must be programs only
+# root can change; otherwise it stops with the program's name.
+release_lock_path() {
+    SAM_RELEASE_USER_PATH=${SAM_RELEASE_USER_PATH:-$PATH}
+    export SAM_RELEASE_USER_PATH
+    rl_path=
+    for rl_dir in $key_system_dirs; do
+        rl_path=${rl_path:+$rl_path:}$rl_dir
+    done
+    PATH=$rl_path
+    rl_path=
+    for rl_dir in $key_system_dirs; do
+        ! key_dir_trusted "$rl_dir" || rl_path=${rl_path:+$rl_path:}$rl_dir
+    done
+    PATH=$rl_path
+    export PATH
+    [ -n "$PATH" ] || {
+        echo "none of $key_system_dirs is a folder only root can change" >&2
+        return 1
+    }
+    for rl_tool in /bin/sh "$@"; do
+        release_need "$rl_tool" >/dev/null || return 1
+    done
+}
+
+# release_need NAME: the path of the program NAME on the locked PATH, when
+# it is a program only root can change; otherwise it says so and fails.
+release_need() {
+    rn_found=$(command -v -- "$1") && key_tool_trusted "$rn_found" || {
+        echo "$1 was not found in $key_system_dirs as a program only root can change: install it from your distribution (the release scripts take no program from PATH but cargo)" >&2
+        return 1
+    }
+    printf '%s\n' "$rn_found"
+}
+
+# release_user_tool NAME: the first program NAME on the PATH the release
+# started with (SAM_RELEASE_USER_PATH). For cargo alone, which builds with
+# the toolchain of your home: the stated limit.
+release_user_tool() {
+    ru_rest=${SAM_RELEASE_USER_PATH:-}:
+    while [ -n "$ru_rest" ]; do
+        ru_dir=${ru_rest%%:*}
+        ru_rest=${ru_rest#*:}
+        case $ru_dir in /*) ;; *) continue ;; esac
+        if [ -f "$ru_dir/$1" ] && [ -x "$ru_dir/$1" ]; then
+            printf '%s\n' "$ru_dir/$1"
+            return 0
+        fi
+    done
+    echo "$1 was not found on your PATH" >&2
+    return 1
+}
+
+# The programs the release scripts run by name, each a program only root
+# can change in the system's folders (release_lock_path).
+# shellcheck disable=SC2034 # used by the scripts that source this file.
+release_tools="sh git awk sed grep head tail sort cut tr sha256sum mktemp rm mkdir mv cp cat chmod ls date sleep stat readlink dirname tty python3"
+
 # Finds GnuPG's programs and git, awk and sha256sum in key_system_dirs, as
 # files only root can change, and sets GPG, GPG_CONNECT_AGENT, GPGCONF,
 # GIT, AWK and SHA256SUM to them; never takes one from PATH. For the start
-# of each script, before any build code runs.
+# of each script, before it builds anything.
 key_find_tools() {
     for kt_name in gpg gpg-connect-agent gpgconf git awk sha256sum; do
         kt_found=
