@@ -4,12 +4,16 @@
 //! allows `kill`, and Landlock does not scope signals here, so what keeps
 //! the signal in is the process group the app is in:
 //!
-//! - started from the desktop's menu (no terminal), the app gets a session
-//!   of its own inside the sandbox (Bubblewrap's `--new-session`), so the
-//!   signal reaches only the app and SAM's helper beside it;
-//! - started from a terminal, the app runs on SAM's own terminal, whose
-//!   session the outer Bubblewrap leads, so the signal can end the app's
-//!   own sandbox, but never SAM or the shell's process group.
+//! - started without SAM's terminal (from the desktop's menu, whose
+//!   `sam-jail-run --app-id` goes through the same launch as the
+//!   `sam-jail run` used here, or from a terminal with its output going to
+//!   a file), the app gets a session of its own inside the sandbox
+//!   (Bubblewrap's `--new-session`), so the signal reaches only the app and
+//!   SAM's helper beside it;
+//! - started on SAM's terminal (from a terminal, with its output on it),
+//!   the app runs on SAM's own terminal, whose session the outer Bubblewrap
+//!   leads, so the signal can end the app's own sandbox, but never SAM or
+//!   the shell's process group.
 //!
 //! The app here ends with `kill -s KILL 0`. SAM must end by itself and
 //! record the start; the record shows how far the signal went, which proves
@@ -29,38 +33,43 @@ use std::path::Path;
 use std::process::{Command, Output, Stdio};
 use std::time::Duration;
 
-use person_terminal::{run, Start, Terminal};
+use person_terminal::{output_within, run, Deadline, Start, Terminal};
 
-/// Each start ends within this time, or the test ends it and fails.
+/// Each start and each setup step ends within this time, or the test ends
+/// it and fails.
 const LIMIT: Duration = Duration::from_secs(60);
+
+/// The check whether Bubblewrap runs here.
+const PROBE: Duration = Duration::from_secs(20);
+
+/// The whole test.
+const TOTAL: Duration = Duration::from_secs(120);
 
 /// The app: it says it started, signals its whole process group with
 /// SIGKILL, and says so again if it is still there.
 const APP: &str = "#!/bin/sh\necho T3:before\nkill -s KILL 0\necho T3:survived\n";
 
-fn bwrap_works() -> bool {
-    Command::new("bwrap")
-        .args([
-            "--ro-bind",
-            "/",
-            "/",
-            "--unshare-user",
-            "--unshare-pid",
-            "true",
-        ])
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .status()
-        .is_ok_and(|s| s.success())
+fn bwrap_works(end: &Deadline) -> bool {
+    let mut c = Command::new("bwrap");
+    c.args([
+        "--ro-bind",
+        "/",
+        "/",
+        "--unshare-user",
+        "--unshare-pid",
+        "true",
+    ])
+    .stdin(Stdio::null());
+    output_within(c, end.step(PROBE)).is_ok_and(|o| o.status.success())
 }
 
 /// Whether this test may run here: only on an isolated computer, and only
 /// where Bubblewrap works (a recorded skip elsewhere, an error on CI).
-fn usable() -> bool {
+fn usable(end: &Deadline) -> bool {
     if !sam_runner::contracts::isolated_only("an app signals its whole process group") {
         return false;
     }
-    if !bwrap_works() {
+    if !bwrap_works(end) {
         sam_runner::contracts::skip("bubblewrap cannot run here").unwrap_or_else(|e| panic!("{e}"));
         return false;
     }
@@ -79,8 +88,10 @@ fn cmd(root: &Path, args: &[&str]) -> Command {
     c
 }
 
-fn sam(root: &Path, args: &[&str]) -> Output {
-    cmd(root, args).stdin(Stdio::null()).output().unwrap()
+fn sam(root: &Path, args: &[&str], end: &Deadline) -> Output {
+    let mut c = cmd(root, args);
+    c.stdin(Stdio::null());
+    output_within(c, end.step(LIMIT)).unwrap()
 }
 
 fn json(out: &Output) -> serde_json::Value {
@@ -95,7 +106,7 @@ fn json(out: &Output) -> serde_json::Value {
 
 /// Makes and adds the app (a terminal program or a desktop one); returns
 /// its id.
-fn add(root: &Path, terminal: bool) -> String {
+fn add(root: &Path, terminal: bool, end: &Deadline) -> String {
     for d in ["config", "home", "images"] {
         fs::create_dir_all(root.join(d)).unwrap();
     }
@@ -109,20 +120,24 @@ fn add(root: &Path, terminal: bool) -> String {
         args.push("--terminal");
     }
     args.extend(["--apprun", s_s, img_s]);
-    let made = sam(root, &args);
+    let made = sam(root, &args, end);
     assert!(
         made.status.success(),
         "{}",
         String::from_utf8_lossy(&made.stderr)
     );
-    let o = sam(root, &["--json", "add", img_s, "--no-launcher", "--accept"]);
+    let o = sam(
+        root,
+        &["--json", "add", img_s, "--no-launcher", "--accept"],
+        end,
+    );
     assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
     json(&o)["data"]["app"]["id"].as_str().unwrap().to_string()
 }
 
 /// The record of the app's last start, as `sam-jail info` gives it.
-fn last_launch(root: &Path, id: &str) -> serde_json::Value {
-    let o = sam(root, &["--json", "info", id]);
+fn last_launch(root: &Path, id: &str, end: &Deadline) -> serde_json::Value {
+    let o = sam(root, &["--json", "info", id], end);
     assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
     json(&o)["data"]["entry"]["last_launch"].clone()
 }
@@ -132,16 +147,21 @@ fn last_launch(root: &Path, id: &str) -> serde_json::Value {
 /// the start.
 #[test]
 fn a_terminal_app_that_signals_its_process_group_never_reaches_sam() {
-    if !usable() {
+    let end = Deadline::after(TOTAL);
+    if !usable(&end) {
         return;
     }
     let _contracts =
         sam_runner::contracts::guard(&["bwrap-core"]).unwrap_or_else(|e| panic!("{e}"));
     let tmp = tempfile::tempdir().unwrap();
     let root = tmp.path();
-    let id = add(root, true);
+    let id = add(root, true, &end);
     let person = Terminal::open();
-    let ended = run(cmd(root, &["run", &id]), Start::Terminal(&person), LIMIT);
+    let ended = run(
+        cmd(root, &["run", &id]),
+        Start::Terminal(&person),
+        end.step(LIMIT),
+    );
     let text = String::from_utf8_lossy(&ended.shown).into_owned();
     assert_eq!(
         ended.status.signal(),
@@ -154,9 +174,11 @@ fn a_terminal_app_that_signals_its_process_group_never_reaches_sam() {
         !text.contains("T3:survived"),
         "the app's signal did not end it: {text:?}"
     );
-    let last = last_launch(root, &id);
-    // The control: 137 is what SAM's helper reports when only the inside
-    // was hit, so the signal did not reach the outer Bubblewrap and the
+    let last = last_launch(root, &id, &end);
+    // The control: 137 (128 + 9) is what Bubblewrap's first process reports
+    // when the signal stayed inside. App sandboxes do not use
+    // `--as-pid-1`, so SAM's helper is in the app's process group and dies
+    // with it. Then the signal did not reach the outer Bubblewrap, and the
     // test would prove nothing.
     assert_ne!(
         last["exit_code"].as_i64(),
@@ -164,7 +186,12 @@ fn a_terminal_app_that_signals_its_process_group_never_reaches_sam() {
         "the signal reached only the inside of the sandbox, not the outer Bubblewrap: {last}"
     );
     // The signal crossed the PID namespace and ended SAM's own child, the
-    // outer Bubblewrap, which leads the session of SAM's terminal.
+    // outer Bubblewrap, which leads the session of SAM's terminal. This pins
+    // today's residue (the app can end its own sandbox early): a later
+    // hardening that stops the signal at the sandbox's edge (Landlock's
+    // signal scope, for example) changes this record and must update this
+    // check. Once the file is protected (keeper.toml), that update needs the
+    // owner's label.
     assert_eq!(
         last["signal"].as_i64(),
         Some(9),
@@ -178,16 +205,21 @@ fn a_terminal_app_that_signals_its_process_group_never_reaches_sam() {
 /// sandbox; SAM ends by itself and records the start.
 #[test]
 fn a_desktop_app_that_signals_its_process_group_ends_only_itself() {
-    if !usable() {
+    let end = Deadline::after(TOTAL);
+    if !usable(&end) {
         return;
     }
     let _contracts =
         sam_runner::contracts::guard(&["bwrap-core"]).unwrap_or_else(|e| panic!("{e}"));
     let tmp = tempfile::tempdir().unwrap();
     let root = tmp.path();
-    let id = add(root, false);
+    let id = add(root, false, &end);
     let file = root.join("output.txt");
-    let ended = run(cmd(root, &["run", &id]), Start::Desktop(&file), LIMIT);
+    let ended = run(
+        cmd(root, &["run", &id]),
+        Start::Desktop(&file),
+        end.step(LIMIT),
+    );
     let text = String::from_utf8_lossy(&fs::read(&file).unwrap()).into_owned();
     assert_eq!(
         ended.status.signal(),
@@ -200,9 +232,10 @@ fn a_desktop_app_that_signals_its_process_group_ends_only_itself() {
         !text.contains("T3:survived"),
         "the app's signal did not end it: {text:?}"
     );
-    // The control: the app and SAM's helper died of the signal inside the
-    // sandbox (128 + 9), and Bubblewrap passed that on as its exit code.
-    let last = last_launch(root, &id);
+    // The control: the app and SAM's helper, in one process group, died of
+    // the signal inside the sandbox; Bubblewrap's first process reported
+    // 128 + 9, which the outer Bubblewrap passed on as its exit code.
+    let last = last_launch(root, &id, &end);
     assert_eq!(
         last["exit_code"].as_i64(),
         Some(137),

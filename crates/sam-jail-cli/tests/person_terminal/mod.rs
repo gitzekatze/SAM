@@ -1,25 +1,94 @@
 //! Shared by the tests that start `sam-jail` the way a person does from a
-//! terminal: a pseudo-terminal that plays the person's terminal, a start of
-//! `sam-jail` as the leader of a session of its own with that terminal as
-//! its controlling terminal, reading what the terminal shows, and a real
-//! time limit.
+//! terminal or from the desktop's menu: a pseudo-terminal that plays the
+//! person's terminal, a start of `sam-jail` as the leader of a session of
+//! its own (with that terminal as its controlling terminal on a terminal
+//! start), reading what the terminal shows, and real time limits for every
+//! program a test runs, its setup steps included.
 //!
 //! A session of its own: whatever the app does to its session (typing into
 //! the session's terminal) or to its process group (a signal to the whole
 //! group) reaches at most this start, never the terminal or the process
 //! group of the test runner, also when the protection under test is
-//! missing. At the time limit the test ends only its own child, through its
+//! missing. At a time limit the test ends only its own child, through its
 //! handle (a child not waited for yet keeps its process number), waits for
-//! it and fails with what the terminal showed so far.
+//! it and fails with what it saw so far.
 #![allow(clippy::unwrap_used, clippy::panic, dead_code)] // a test helper: a panic is a failed test
 
 use std::fs;
+use std::io::{Read, Seek, SeekFrom};
 use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
 use std::os::unix::fs::MetadataExt;
 use std::os::unix::process::CommandExt;
 use std::path::Path;
-use std::process::{Command, ExitStatus, Stdio};
+use std::process::{Command, ExitStatus, Output, Stdio};
 use std::time::{Duration, Instant};
+
+/// The time a whole test may take. Each step ends by its own limit and, at
+/// the latest, when the test's time is up, so the test as a whole has a
+/// limit, well below CI's job limit.
+pub struct Deadline(Instant);
+
+impl Deadline {
+    pub fn after(total: Duration) -> Deadline {
+        Deadline(Instant::now() + total)
+    }
+
+    /// `step`, but never past the end of the test's time.
+    pub fn step(&self, step: Duration) -> Duration {
+        step.min(self.0.saturating_duration_since(Instant::now()))
+    }
+}
+
+/// Runs `cmd` to its end within `limit`, as `Command::output` would. Its
+/// output and errors go to files, not pipes: a program it left behind could
+/// keep a pipe open and the test reading it. At `limit` it ends the child
+/// through its handle, waits for it and fails with what it wrote so far. An
+/// error only when the program cannot start (a missing program).
+pub fn output_within(mut cmd: Command, limit: Duration) -> std::io::Result<Output> {
+    let mut out = tempfile::tempfile()?;
+    let mut err = tempfile::tempfile()?;
+    cmd.stdout(out.try_clone()?).stderr(err.try_clone()?);
+    let what = std::iter::once(cmd.get_program())
+        .chain(cmd.get_args())
+        .map(|a| a.to_string_lossy().into_owned())
+        .collect::<Vec<_>>()
+        .join(" ");
+    let mut child = cmd.spawn()?;
+    drop(cmd);
+    let end = Instant::now() + limit;
+    let status = loop {
+        if let Some(status) = child.try_wait()? {
+            break status;
+        }
+        if Instant::now() >= end {
+            // Only this child, through its handle: it was not waited for
+            // yet, so the number still names it.
+            let _ = child.kill();
+            let status = child.wait()?;
+            panic!(
+                "`{what}` did not end within {} s and was ended by the test ({status}); it wrote {:?} and {:?}",
+                limit.as_secs(),
+                String::from_utf8_lossy(&read_all(&mut out)),
+                String::from_utf8_lossy(&read_all(&mut err))
+            );
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    };
+    Ok(Output {
+        status,
+        stdout: read_all(&mut out),
+        stderr: read_all(&mut err),
+    })
+}
+
+/// Everything in `f` from its start.
+fn read_all(f: &mut fs::File) -> Vec<u8> {
+    let mut all = Vec::new();
+    if f.seek(SeekFrom::Start(0)).is_ok() {
+        let _ = f.read_to_end(&mut all);
+    }
+    all
+}
 
 /// A pseudo-terminal that plays the person's terminal. The test keeps both
 /// sides open: the leader shows what the terminal displays, and the
