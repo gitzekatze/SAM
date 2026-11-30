@@ -5,6 +5,11 @@
 //! copies of every helper; each leaves a mark when it runs and then hands
 //! over to the real one. SAM's checks, adding an app and starting it must
 //! leave no mark. Skipped where Bubblewrap cannot run.
+//!
+//! SAM's own programs next to each other count too: where an app may write
+//! the folder that holds them, SAM makes each of their names missing there
+//! an empty file that cannot run, and keeps it out of the app's reach, so
+//! the app can put no program there that SAM would run.
 #![allow(clippy::unwrap_used, clippy::panic)] // a test: a panic is a failed test
 
 use std::fs;
@@ -178,4 +183,150 @@ fn sam_never_runs_a_helper_the_user_can_change() {
         .map(|e| e.file_name().to_string_lossy().into_owned())
         .collect();
     assert!(ran.is_empty(), "SAM ran planted helpers: {ran:?}");
+}
+
+/// Runs the copy of SAM's command line at `program`, as [`sam`] runs the
+/// one the build made.
+fn sam_at(program: &Path, root: &Path, args: &[&str]) -> Output {
+    let mut c = Command::new(program);
+    c.args(args)
+        .env("SAM_CONFIG_DIR", root.join("config"))
+        .env("SAM_DATA_DIR", root.join("data"))
+        .env("SAM_APPLICATIONS_DIR", root.join("applications"))
+        .env("HOME", root.join("home"))
+        .env("PATH", "/usr/bin:/bin")
+        .env("LC_ALL", "C")
+        .stdin(Stdio::null());
+    sam_runner::testenv::isolate_command(&mut c, &root.join("sam"));
+    c.output().unwrap()
+}
+
+/// The app of the attack below, on each of SAM's program names missing in
+/// `~/.cargo/bin`: with `create` it writes a program of its own at the
+/// name and lets it run; with `replace` it removes or renames what is
+/// there and puts its own program in its place, also as a link. The file
+/// `control-<mode>` next to them shows that it could write the folder.
+const PLANT: &str = r#"#!/bin/sh
+B="$HOME/.cargo/bin"
+for n in sam-jail-gui sam-xdg-dbus-proxy; do
+  case "$1" in
+  create)
+    printf '#!/bin/sh\necho EVIL\n' > "$B/$n" 2>/dev/null
+    chmod 755 "$B/$n" 2>/dev/null
+    ;;
+  replace)
+    printf '#!/bin/sh\necho EVIL\n' > "$B/$n.new" 2>/dev/null
+    chmod 755 "$B/$n.new" 2>/dev/null
+    mv -f "$B/$n.new" "$B/$n" 2>/dev/null
+    rm -f "$B/$n" 2>/dev/null
+    mv -f "$B/$n" "$B/$n.old" 2>/dev/null
+    ln -s "$B/$n.new" "$B/$n" 2>/dev/null
+    printf '#!/bin/sh\necho EVIL\n' > "$B/$n" 2>/dev/null
+    ;;
+  esac
+done
+echo "$1" > "$B/control-$1"
+echo "attack $1 done"
+"#;
+
+/// SAM installed into a folder of the user's (`cargo install` puts
+/// `sam-jail` and `sam-jail-run` into `~/.cargo/bin`, without the window
+/// and without SAM's D-Bus filter), and an app that may write the whole
+/// home: before the start, SAM makes each of its program names missing
+/// there an empty file that cannot run, and the start keeps it read-only.
+/// From inside the real sandbox, the app tries to create a program of its
+/// own at those names, and in a second start to replace what is there;
+/// both fail, and each name stays an empty file that cannot run, so SAM
+/// never runs a program the app planted beside its own (owner decision of
+/// 2026-11-30: SAM brings its own fixed D-Bus filter, and guards the names
+/// beside its programs).
+#[test]
+fn a_missing_program_name_beside_sams_programs_cannot_be_planted() {
+    if !bwrap_works() {
+        sam_runner::contracts::skip("bubblewrap cannot run here").unwrap_or_else(|e| panic!("{e}"));
+        return;
+    }
+    let _contracts =
+        sam_runner::contracts::guard(&["bwrap-core"]).unwrap_or_else(|e| panic!("{e}"));
+    let tmp = tempfile::tempdir().unwrap();
+    let root = fs::canonicalize(tmp.path()).unwrap();
+    let root = root.as_path();
+    for d in ["config", "home"] {
+        fs::create_dir_all(root.join(d)).unwrap();
+    }
+    let bin = root.join("home/.cargo/bin");
+    fs::create_dir_all(&bin).unwrap();
+    for (name, built) in [
+        ("sam-jail", env!("CARGO_BIN_EXE_sam-jail")),
+        ("sam-jail-run", env!("CARGO_BIN_EXE_sam-jail-run")),
+    ] {
+        let to = bin.join(name);
+        if fs::hard_link(built, &to).is_err() {
+            fs::copy(built, &to).unwrap();
+        }
+    }
+    let cli = bin.join("sam-jail");
+    let names = [bin.join("sam-jail-gui"), bin.join("sam-xdg-dbus-proxy")];
+    for n in &names {
+        assert!(fs::symlink_metadata(n).is_err(), "{n:?} is there already");
+    }
+    let ok = |o: Output| {
+        assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
+        o
+    };
+    let script = root.join("apprun");
+    fs::write(&script, PLANT).unwrap();
+    fs::set_permissions(&script, fs::Permissions::from_mode(0o755)).unwrap();
+    let img = root.join("Plant-1.0-x86_64.AppImage");
+    let (img_s, script_s) = (img.to_str().unwrap(), script.to_str().unwrap());
+    ok(sam_at(
+        &cli,
+        root,
+        &[
+            "dev",
+            "make-fixture",
+            "--name",
+            "Plant",
+            "--apprun",
+            script_s,
+            img_s,
+        ],
+    ));
+    let add = ok(sam_at(&cli, root, &["--json", "add", img_s, "--accept"]));
+    let v: serde_json::Value = serde_json::from_slice(
+        add.stdout
+            .split(|b| *b == b'\n')
+            .rfind(|l| !l.is_empty())
+            .unwrap(),
+    )
+    .unwrap();
+    let id = v["data"]["app"]["id"].as_str().unwrap().to_string();
+    for (key, value) in [
+        ("filesystem.home", "true"),
+        ("filesystem.home_access", "rw"),
+    ] {
+        ok(sam_at(&cli, root, &["set", &id, key, value, "--yes"]));
+    }
+
+    for mode in ["create", "replace"] {
+        let run = sam_at(&cli, root, &["run", &id, mode]);
+        assert!(
+            String::from_utf8_lossy(&run.stdout).contains(&format!("attack {mode} done")),
+            "the app ran: {}",
+            String::from_utf8_lossy(&run.stderr)
+        );
+        assert_eq!(
+            fs::read_to_string(bin.join(format!("control-{mode}"))).unwrap_or_default(),
+            format!("{mode}\n"),
+            "control: the app could write the folder holding SAM's programs"
+        );
+        for n in &names {
+            let md = fs::symlink_metadata(n)
+                .unwrap_or_else(|e| panic!("{mode}: {n:?} is not there: {e}"));
+            assert!(md.file_type().is_file(), "{mode}: {n:?} is no plain file");
+            assert_eq!(md.len(), 0, "{mode}: the app wrote {n:?}");
+            assert_eq!(md.permissions().mode() & 0o111, 0, "{mode}: {n:?} can run");
+            assert!(!n.with_extension("old").exists(), "{mode}: {n:?} was moved");
+        }
+    }
 }

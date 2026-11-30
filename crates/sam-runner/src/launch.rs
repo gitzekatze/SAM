@@ -593,6 +593,12 @@ pub fn prepare(
         appdir_overlay: None,
         sam_dirs: own_dirs,
         sam_programs: sam_core::util::own_programs(),
+        // Where `own_programs` looks for SAM's programs beside this one: a
+        // name missing there is made and locked before a start that shows
+        // the folder writable (`prepare_home_protection_alongside`).
+        sam_program_folder: std::env::current_exe()
+            .ok()
+            .and_then(|e| e.parent().map(Path::to_path_buf)),
         room_socket: None,
     };
     // The folders that hold apps' data are for this user only, also when
