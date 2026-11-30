@@ -93,6 +93,10 @@ pub struct Prepared {
     /// other abstract sockets of the desktop live, and the kernel has the
     /// fence (Linux 6.12, Landlock ABI 6). Checked like a layer (review K-1).
     pub wanted_fence: bool,
+    /// The start binds places SAM's helper checks before the app runs
+    /// (`SandboxCommand::checked_places`): the place check is a layer of
+    /// its own, missing when the helper did not report it.
+    pub wanted_places: bool,
     /// How the app's terminal is handled (see `pty`).
     pub terminal: TerminalMode,
     proxy: Option<DbusProxy>,
@@ -198,15 +202,25 @@ impl Prepared {
 /// configuration and the app, or the app's own strict switch is on. The
 /// strict switch decides by itself (audit D-M13: it did nothing unless a
 /// Whether the app gets Room service, and whether SAM's helper goes into
-/// its sandbox: for Landlock, the syscall filter, a probe, or Room service
-/// (its stand-in), each on its own. A probe start has no rooms.
-fn helper_wanted(landlock: bool, seccomp: bool, room_service: bool, probe: bool) -> Wanted {
+/// its sandbox: for Landlock, the syscall filter, a probe, Room service
+/// (its stand-in), or the places the start binds that it checks before the
+/// app runs (`places`), each on its own. A probe start has no rooms. The
+/// place check comes also for an app whose kernel layers are all off: it
+/// keeps the start places locked, which the person did not turn off.
+fn helper_wanted(
+    landlock: bool,
+    seccomp: bool,
+    room_service: bool,
+    probe: bool,
+    places: bool,
+) -> Wanted {
     let rooms = room_service && !probe;
     let layers = landlock || seccomp || probe;
     Wanted {
         rooms,
         layers,
-        helper: layers || rooms,
+        places,
+        helper: layers || rooms || places,
     }
 }
 
@@ -217,14 +231,23 @@ struct Wanted {
     rooms: bool,
     /// Landlock, the syscall filter or a probe.
     layers: bool,
+    /// The check of the places the start binds.
+    places: bool,
     /// The helper in the sandbox at all.
     helper: bool,
 }
 
 /// The warnings when SAM's helper is missing: each names only what is
 /// really lost (the kernel layers the app wanted, Room service).
-fn helper_missing_warnings(want_layers: bool, want_rooms: bool) -> Vec<Warning> {
+fn helper_missing_warnings(want_layers: bool, want_rooms: bool, want_places: bool) -> Vec<Warning> {
     let mut out = Vec::new();
+    if want_places {
+        out.push(Warning::warn(
+            "place-check-unavailable",
+            "Place check unavailable",
+            "sam-jail-run was not found next to sam-jail; SAM cannot check that each granted folder and opened file is the one it chose before the app starts.",
+        ));
+    }
     if want_layers {
         out.push(Warning::warn(
             "helper-missing",
@@ -261,6 +284,8 @@ pub const PROTECTION_MISSING: &str = "protection-missing";
 struct MissingAtStart<'a> {
     landlock: bool,
     seccomp: bool,
+    /// The check of the places the start binds, which SAM's helper makes.
+    places: bool,
     wayland: Option<&'a str>,
 }
 
@@ -281,8 +306,13 @@ fn protection_check(missing: &MissingAtStart, opts: &LaunchOptions) -> Result<()
     if missing.seccomp {
         what.push(sam_core::i18n::tr("the syscall filter"));
     }
+    if missing.places {
+        what.push(sam_core::i18n::tr(
+            "the check that each granted folder and opened file is the one SAM chose",
+        ));
+    }
     let mut why = Vec::new();
-    if missing.landlock || missing.seccomp {
+    if missing.landlock || missing.seccomp || missing.places {
         why.push(sam_core::i18n::tr(
             "SAM's helper sam-jail-run was not found next to sam-jail",
         ));
@@ -626,11 +656,15 @@ pub fn prepare(
     // Room service needs SAM's helper in the sandbox (its stand-in for
     // Bubblewrap), even where the app itself gets no layer from it.
     let (want_landlock, want_seccomp) = wanted_layers(perms, cfg, host);
+    // The places this start binds as SAM judges them, which SAM's helper
+    // checks inside the finished sandbox before the app runs.
+    let places_expected = sam_sandbox::binds_checked_places(&ctx);
     let wanted = helper_wanted(
         want_landlock,
         want_seccomp,
         perms.advanced.room_service,
         opts.probe.is_some(),
+        places_expected,
     );
     let helper_found = if wanted.helper {
         crate::find_helper()
@@ -676,6 +710,7 @@ pub fn prepare(
         &MissingAtStart {
             landlock: helper_missing && want_landlock,
             seccomp: helper_missing && want_seccomp,
+            places: helper_missing && places_expected,
             wayland: wayland_error.as_deref(),
         },
         opts,
@@ -825,6 +860,7 @@ pub fn prepare(
                         seccomp: want_seccomp.then(|| seccomp_spec(app)),
                         probe: opts.probe.clone(),
                         env: Vec::new(),
+                        places: Vec::new(),
                     };
                     helper_spec = Some(spec);
                     ctx.helper = Some(sam_core::sandbox::SandboxHelper {
@@ -834,7 +870,11 @@ pub fn prepare(
                     landlock = want_landlock;
                     seccomp = want_seccomp;
                 }
-                None => warnings.extend(helper_missing_warnings(wanted.layers, wanted.rooms)),
+                None => warnings.extend(helper_missing_warnings(
+                    wanted.layers,
+                    wanted.rooms,
+                    wanted.places,
+                )),
             }
         }
     }
@@ -849,6 +889,7 @@ pub fn prepare(
             false,
             perms.advanced.room_service,
             opts.probe.is_some(),
+            false,
         )
         .rooms,
         ctx.helper.is_some(),
@@ -882,8 +923,22 @@ pub fn prepare(
         }
     }
     let mut command = sam_sandbox::Bubblewrap.build(&ctx)?;
+    // A place to check that SAM did not expect when it chose whether its
+    // helper comes (a file named on the command line made in between):
+    // nothing would check it, so this start does not go on.
+    if !command.checked_places.is_empty() && !wanted.helper && !opts.preview {
+        bail!(
+            "{}",
+            sam_core::i18n::trf(
+                "SAM did not start {app}: a place it binds changed while SAM prepared the start. Try again.",
+                &[("app", &sam_core::util::display_safe(app.display_name(), 80))]
+            )
+        );
+    }
     if let (Some(mut spec), Some(helper)) = (helper_spec, &ctx.helper) {
         spec.env = command.exec_env.clone();
+        // Checked first inside the sandbox, before every layer and the app.
+        spec.places = command.checked_places.clone();
         fs::write(&helper.spec, serde_json::to_vec_pretty(&spec)?)?;
     }
     let rooms = rooms.map(|(mut service, bwrap)| {
@@ -961,6 +1016,7 @@ pub fn prepare(
         }
     }
     let wayland_context = wayland.is_some();
+    let wanted_places = !command.checked_places.is_empty();
     Ok(Prepared {
         sandbox,
         command,
@@ -974,6 +1030,7 @@ pub fn prepare(
         wanted_fence: wanted_landlock
             && perms.network.mode == sam_core::permissions::NetworkMode::Full
             && host.landlock_abi.is_some_and(|v| v >= 6),
+        wanted_places,
         terminal,
         proxy,
         sound,
@@ -1311,6 +1368,10 @@ fn run_once(
         // SAFETY: the descriptor belongs to this launch and is closed exactly once here.
         unsafe { libc::close(*fd) };
     }
+    // SAM's handles of the places it checks are held from SAM's look until
+    // the sandbox exists (Bubblewrap has mounted them, or failed to), and
+    // given back now: a removable drive is not held busy by SAM.
+    prepared.command.held = Default::default();
     let mut child = spawned?;
     // From here on every helper of this start ends when the launcher is
     // gone, even where the kernel dropped a helper's parent-death signal
@@ -1373,11 +1434,12 @@ fn run_once(
         prepared.wanted_seccomp,
         prepared.wanted_fence,
         prepared.wayland_context_failed,
+        prepared.wanted_places,
     );
     let told = told.clone();
     let tell_missing = move |report: Option<&str>| {
         if let Some((f, id, name)) = &tell {
-            let missing = layers_missing(report, asked.0, asked.1, asked.2, asked.3);
+            let missing = layers_missing(report, asked.0, asked.1, asked.2, asked.3, asked.4);
             let mut told = told.lock().unwrap_or_else(|e| e.into_inner());
             if missing.iter().any(|m| !told.contains(m)) {
                 f(id, name, &missing);
@@ -1393,7 +1455,10 @@ fn run_once(
                 if let Ok(mut r) = helper_report.lock() {
                     *r = Some(report.trim().to_string());
                 }
-                if !report.trim().is_empty() {
+                // A start the place check ended never ran the app: it lacks
+                // nothing while it runs.
+                if !report.trim().is_empty() && kernel::PlaceRefusal::from_report(&report).is_none()
+                {
                     tell_missing(Some(report.trim()));
                 }
                 report
@@ -1493,6 +1558,13 @@ fn run_once(
         .and_then(|t| t.join().ok())
         .map(|s| s.trim().to_string())
         .filter(|s| !s.is_empty());
+    // SAM's helper ended the start at a place that is not the one SAM
+    // chose (step 0): the app never ran, nothing was enforced, and the
+    // person is told which place, with only a new start to try.
+    let refused = enforcement
+        .as_deref()
+        .and_then(kernel::PlaceRefusal::from_report);
+    let enforcement = if refused.is_some() { None } else { enforcement };
     let closed_by_sam = prepared.context.runtime_dir.join(STOP_MARKER).exists();
     let mut outcome = judge_outcome(
         status,
@@ -1519,6 +1591,14 @@ fn run_once(
         // arguments, nothing to do) has run fine in its sandbox; the code
         // stays in the record for scripts.
         outcome.success = true;
+    }
+    let place_refused = refused
+        .as_ref()
+        .map(|r| r.message(&prepared.command.checked_places));
+    if let Some(message) = &place_refused {
+        outcome.success = false;
+        outcome.sandbox_failure = true;
+        outcome.summary = message.clone();
     }
     // What the app left in places that make the computer run something:
     // moved aside before anything can act on it. The live watch caught what
@@ -1560,9 +1640,11 @@ fn run_once(
             )
             .ok();
         }
-        if let Some(e) = &enforcement {
+        if let Some(m) = &place_refused {
+            writeln!(l, "# place check: {m}").ok();
+        } else if let Some(e) = &enforcement {
             writeln!(l, "# enforced: {e}").ok();
-        } else if prepared.landlock || prepared.seccomp {
+        } else if prepared.landlock || prepared.seccomp || prepared.wanted_places {
             writeln!(l, "# enforced: unknown (no status from SAM's helper)").ok();
         }
         writeln!(
@@ -1598,17 +1680,25 @@ fn run_once(
         success: outcome.success,
         sandbox_failure: outcome.sandbox_failure,
         setup_failed: outcome.setup_failed,
-        missing_layers: layers_missing(
-            enforcement.as_deref(),
-            prepared.wanted_landlock,
-            prepared.wanted_seccomp,
-            prepared.wanted_fence,
-            prepared.wayland_context_failed,
-        ),
+        // Nothing was missing from an app that never ran.
+        missing_layers: if place_refused.is_some() {
+            Vec::new()
+        } else {
+            layers_missing(
+                enforcement.as_deref(),
+                prepared.wanted_landlock,
+                prepared.wanted_seccomp,
+                prepared.wanted_fence,
+                prepared.wayland_context_failed,
+                prepared.wanted_places,
+            )
+        },
         moved_aside: moved,
         enforcement,
         log_file: Some(log_path),
-        findings: if outcome.success {
+        // A place that changed during the start is nothing a repair step
+        // fixes: a new start checks again.
+        findings: if outcome.success || place_refused.is_some() {
             vec![]
         } else {
             let mut f = crate::repair::analyze(
@@ -1648,7 +1738,8 @@ fn run_once(
     // Repair steps on trial: this start decides. Not a diagnostic run, and
     // not a start that failed for a bus name SAM just allowed (its restart
     // decides).
-    let judge = judges_trials(opts, &rec);
+    // Nor does it say whether a repair step on trial helped.
+    let judge = judges_trials(opts, &rec) && place_refused.is_none();
     let mut rec = rec;
     rec.undone_repairs = save_launch(app, &rec, paths, judge)?;
     if !rec.undone_repairs.is_empty() && !opts.quiet {
@@ -1893,6 +1984,7 @@ pub fn missing_layers(
     landlock: bool,
     seccomp: bool,
     fence: bool,
+    places: bool,
 ) -> Vec<String> {
     let report = enforcement.unwrap_or("");
     let mut missing = Vec::new();
@@ -1907,6 +1999,12 @@ pub fn missing_layers(
     if seccomp && !report.contains("seccomp: ") {
         missing.push("seccomp".to_string());
     }
+    // The check of the places the start binds (`places`), which every
+    // helper of this SAM reports ("places: N checked"); an older helper,
+    // or none at all, leaves them unchecked.
+    if places && !report.contains("places: ") {
+        missing.push("place check".to_string());
+    }
     missing
 }
 
@@ -1919,8 +2017,9 @@ pub fn layers_missing(
     seccomp: bool,
     fence: bool,
     wayland_failed: bool,
+    places: bool,
 ) -> Vec<String> {
-    let mut m = missing_layers(enforcement, landlock, seccomp, fence);
+    let mut m = missing_layers(enforcement, landlock, seccomp, fence, places);
     if wayland_failed {
         m.push("Wayland security context".to_string());
     }
@@ -2626,15 +2725,15 @@ mod pasta_status_tests {
         let fenced = "landlock: fully enforced; abstract sockets: scoped; seccomp: baseline loaded";
         let unfenced = "landlock: partially enforced; abstract sockets: NOT scoped (needs Linux 6.12); seccomp: baseline loaded";
         let unreported = "landlock: fully enforced; seccomp: baseline loaded";
-        assert!(missing_layers(Some(fenced), true, true, true).is_empty());
+        assert!(missing_layers(Some(fenced), true, true, true, false).is_empty());
         for report in [unfenced, unreported] {
             assert_eq!(
-                missing_layers(Some(report), true, true, true),
+                missing_layers(Some(report), true, true, true, false),
                 vec!["Landlock socket fence"],
                 "{report}"
             );
             assert!(
-                missing_layers(Some(report), true, true, false).is_empty(),
+                missing_layers(Some(report), true, true, false, false).is_empty(),
                 "not relied on: {report}"
             );
         }
@@ -2643,11 +2742,12 @@ mod pasta_status_tests {
     #[test]
     fn a_wanted_layer_that_was_not_applied_is_reported_missing() {
         let full = "landlock: fully enforced; seccomp: baseline loaded";
-        assert!(missing_layers(Some(full), true, true, false).is_empty());
+        assert!(missing_layers(Some(full), true, true, false, false).is_empty());
         assert!(missing_layers(
             Some("landlock: partially enforced; seccomp: strict loaded"),
             true,
             true,
+            false,
             false
         )
         .is_empty());
@@ -2656,23 +2756,39 @@ mod pasta_status_tests {
                 Some("landlock: NOT applied (no kernel support); seccomp: baseline loaded"),
                 true,
                 true,
-                true
+                true,
+                false
             ),
             vec!["Landlock"]
         );
         // No report at all: the helper did not run, nothing was applied.
         assert_eq!(
-            missing_layers(None, true, true, false),
+            missing_layers(None, true, true, false, false),
             vec!["Landlock", "seccomp"]
         );
         // Layers that were not asked for are never missing.
-        assert!(missing_layers(None, false, false, false).is_empty());
+        assert!(missing_layers(None, false, false, false, false).is_empty());
         // A Wayland security context that could not be made is missing too.
         assert_eq!(
-            layers_missing(Some(full), true, true, false, true),
+            layers_missing(Some(full), true, true, false, true, false),
             vec!["Wayland security context"]
         );
-        assert!(layers_missing(Some(full), true, true, false, false).is_empty());
+        assert!(layers_missing(Some(full), true, true, false, false, false).is_empty());
+        // The place check is a protection of its own: missing when the
+        // start binds places to check and no helper reported checking them
+        // (none ran, or an older one), also with every kernel layer off.
+        let checked = "landlock: fully enforced; seccomp: baseline loaded; places: 2 checked";
+        assert!(missing_layers(Some(checked), true, true, false, true).is_empty());
+        assert_eq!(
+            missing_layers(Some(full), true, true, false, true),
+            vec!["place check"]
+        );
+        assert_eq!(
+            missing_layers(None, false, false, false, true),
+            vec!["place check"]
+        );
+        assert!(missing_layers(Some("places: 1 checked"), false, false, false, true).is_empty());
+        assert!(missing_layers(None, false, false, false, false).is_empty());
     }
 
     fn v(a: &[&str]) -> Vec<String> {
@@ -3318,13 +3434,23 @@ mod helper_missing_tests {
             for s in [false, true] {
                 for r in [false, true] {
                     for p in [false, true] {
-                        let w = helper_wanted(l, s, r, p);
-                        assert_eq!(w.rooms, r && !p, "{l} {s} {r} {p}");
-                        assert_eq!(w.layers, l || s || p, "{l} {s} {r} {p}");
-                        assert_eq!(w.helper, l || s || (r && !p) || p, "{l} {s} {r} {p}");
+                        for c in [false, true] {
+                            let w = helper_wanted(l, s, r, p, c);
+                            assert_eq!(w.rooms, r && !p, "{l} {s} {r} {p} {c}");
+                            assert_eq!(w.layers, l || s || p, "{l} {s} {r} {p} {c}");
+                            assert_eq!(w.places, c, "{l} {s} {r} {p} {c}");
+                            assert_eq!(
+                                w.helper,
+                                l || s || (r && !p) || p || c,
+                                "{l} {s} {r} {p} {c}"
+                            );
+                        }
                     }
                 }
             }
+            // Places to check bring the helper on their own, every kernel
+            // layer and Room service off.
+            assert!(helper_wanted(false, false, false, false, true).helper);
         }
     }
 
@@ -3334,7 +3460,7 @@ mod helper_missing_tests {
     #[test]
     fn a_missing_helper_names_only_what_is_lost() {
         let codes = |l, r| -> Vec<String> {
-            helper_missing_warnings(l, r)
+            helper_missing_warnings(l, r, false)
                 .into_iter()
                 .map(|w| w.code)
                 .collect()
@@ -3346,6 +3472,11 @@ mod helper_missing_tests {
             vec!["helper-missing", "room-service-failed"]
         );
         assert!(codes(false, false).is_empty());
+        let with_places: Vec<String> = helper_missing_warnings(false, false, true)
+            .into_iter()
+            .map(|w| w.code)
+            .collect();
+        assert_eq!(with_places, vec!["place-check-unavailable"]);
     }
 
     /// B2 R75, R77: a start that lacks a protection its settings ask for
@@ -3358,6 +3489,7 @@ mod helper_missing_tests {
         let none = MissingAtStart {
             landlock: false,
             seccomp: false,
+            places: false,
             wayland: None,
         };
         let opts = LaunchOptions::default();
@@ -3367,6 +3499,7 @@ mod helper_missing_tests {
                 MissingAtStart {
                     landlock: true,
                     seccomp: true,
+                    places: false,
                     wayland: None,
                 },
                 vec!["Landlock", "syscall filter", "sam-jail-run"],
@@ -3375,6 +3508,7 @@ mod helper_missing_tests {
                 MissingAtStart {
                     landlock: false,
                     seccomp: true,
+                    places: false,
                     wayland: None,
                 },
                 vec!["syscall filter", "sam-jail-run"],
@@ -3383,6 +3517,7 @@ mod helper_missing_tests {
                 MissingAtStart {
                     landlock: true,
                     seccomp: false,
+                    places: false,
                     wayland: None,
                 },
                 vec!["Landlock", "sam-jail-run"],
@@ -3391,9 +3526,21 @@ mod helper_missing_tests {
                 MissingAtStart {
                     landlock: false,
                     seccomp: false,
+                    places: false,
                     wayland: Some("the compositor refused"),
                 },
                 vec!["Wayland security context", "the compositor refused"],
+            ),
+            // The place check alone (every kernel layer off): a missing
+            // helper is a missing protection there too.
+            (
+                MissingAtStart {
+                    landlock: false,
+                    seccomp: false,
+                    places: true,
+                    wayland: None,
+                },
+                vec!["granted folder and opened file", "sam-jail-run"],
             ),
         ] {
             let e = protection_check(&missing, &opts).expect_err("stops");

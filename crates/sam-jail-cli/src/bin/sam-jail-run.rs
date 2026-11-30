@@ -771,7 +771,8 @@ mod tests {
     }
 
     /// Review K-4: a start from the menu is told at once when it lacks a
-    /// protection layer, and the notification names each missing layer.
+    /// protection layer, and the notification names each missing layer,
+    /// the check of the granted folders and opened files among them.
     #[test]
     fn a_menu_start_is_told_when_a_protection_layer_is_missing() {
         let opts = launch_options(vec!["a.txt".into()], false);
@@ -783,5 +784,9 @@ mod tests {
         let (title, body) = missing_layers_notice("Notes", &["Landlock".into(), "seccomp".into()]);
         assert!(title.contains("Notes"), "{title}");
         assert!(body.contains("Landlock, seccomp"), "{body}");
+        let missing = sam_runner::launch::missing_layers(None, true, false, false, true);
+        assert_eq!(missing, ["Landlock", "place check"]);
+        let (_, body) = missing_layers_notice("Notes", &missing);
+        assert!(body.contains("Landlock, place check"), "{body}");
     }
 }

@@ -1081,7 +1081,7 @@ pub fn verify(app: &AppEntry, cfg: &Config, paths: &Paths, host: &HostInfo) -> R
     let plan = plan(&app.profile.permissions, cfg, paths, host);
     // The key of the plan that runs, not of one made afterwards.
     let key = check_key_of(app, cfg, host, &plan);
-    let prepared = prepare(
+    let mut prepared = prepare(
         app,
         &LaunchOptions {
             probe: Some(plan),
@@ -1107,9 +1107,13 @@ pub fn verify(app: &AppEntry, cfg: &Config, paths: &Paths, host: &HostInfo) -> R
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .current_dir(&host.home);
-    let mut child = command
+    let spawned = command
         .spawn()
-        .with_context(|| format!("starting {}", cmd.program.display()))?;
+        .with_context(|| format!("starting {}", cmd.program.display()));
+    // SAM's handles of the places it checks are held until the sandbox
+    // exists, as for a start (`launch::run`).
+    prepared.command.held = Default::default();
+    let mut child = spawned?;
     let (mut out, mut err) = (
         child
             .stdout

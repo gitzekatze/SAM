@@ -1,0 +1,354 @@
+//! A place SAM binds as it judged it (an extra writable folder, a file
+//! opened with the app) that a second program swaps between SAM's look
+//! and Bubblewrap's mount never reaches the app: SAM's helper checks each
+//! such place inside the finished sandbox and ends the start before the
+//! app runs. The stand-in Bubblewrap here makes the swap at exactly that
+//! moment, every time, and then runs the computer's own Bubblewrap with
+//! the arguments SAM gave it (the `bwrap-core` contract ties it to the
+//! real tool). The tests take turns: each sets `HOME` for the process.
+#![allow(clippy::unwrap_used, clippy::panic)] // a test: a panic is a failed test
+
+use std::fs;
+use std::os::unix::fs::PermissionsExt;
+use std::path::{Path, PathBuf};
+use std::sync::Mutex;
+
+use sam_core::host::Tool;
+use sam_core::permissions::*;
+use sam_core::{AppEntry, HostInfo, LaunchRecord, Paths};
+use sam_intake::testkit::{build, FixtureSpec};
+use sam_runner::launch::{run, LaunchOptions};
+use sam_runner::ops::{AddOptions, Sam};
+
+/// Each test changes the process's environment: they take turns.
+static TURN: Mutex<()> = Mutex::new(());
+
+/// A home and a SAM of its own for one test.
+struct World {
+    _tmp: tempfile::TempDir,
+    root: PathBuf,
+    home: PathBuf,
+    sam: Sam,
+    /// The computer's own Bubblewrap.
+    bwrap: PathBuf,
+}
+
+/// A world, or `None` (a skip, which fails where every test must run)
+/// without a working Bubblewrap.
+fn world() -> Option<(World, sam_runner::contracts::Guard)> {
+    let host = HostInfo::probe();
+    let bwrap = match &host.tools.bwrap {
+        Some(t) if sam_runner::doctor::bwrap_functional(&host).is_ok() => t.path.clone(),
+        _ => {
+            sam_runner::contracts::skip("bubblewrap is not functional here")
+                .unwrap_or_else(|e| panic!("{e}"));
+            return None;
+        }
+    };
+    let guard = sam_runner::contracts::guard(&["bwrap-core"]).unwrap_or_else(|e| panic!("{e}"));
+    // Beside the test program, never below /tmp: SAM treats a place
+    // reached through /tmp as one where programs outside listen.
+    let exe = std::env::current_exe().unwrap();
+    let tmp = tempfile::Builder::new()
+        .prefix("swapped-")
+        .tempdir_in(exe.parent().unwrap())
+        .unwrap();
+    let root = fs::canonicalize(tmp.path()).unwrap();
+    assert!(!root.starts_with("/tmp"), "{}", root.display());
+    sam_runner::testenv::isolate_this_process(&root);
+    let home = root.join("home/tester");
+    fs::create_dir_all(home.join(".config")).unwrap();
+    std::env::set_var("HOME", &home);
+    std::env::set_var("XDG_CONFIG_HOME", home.join(".config"));
+    std::env::set_var("XDG_DATA_HOME", home.join(".local/share"));
+    let sam = Sam::with_paths(Paths::rooted(&root.join("sam"))).unwrap();
+    Some((
+        World {
+            _tmp: tmp,
+            root,
+            home,
+            sam,
+            bwrap,
+        },
+        guard,
+    ))
+}
+
+impl World {
+    /// An app whose start program is `apprun`, with the permissions `p`.
+    fn app(&self, name: &str, apprun: &str, p: PermissionSet) -> AppEntry {
+        let img = self.root.join(format!("{name}-1.0-x86_64.AppImage"));
+        let mut spec = FixtureSpec::hello(name);
+        spec.apprun = apprun.into();
+        build(&img, &spec).unwrap();
+        let id = self
+            .sam
+            .add(
+                &img,
+                &AddOptions {
+                    accept: true,
+                    launcher: Some(false),
+                    ..Default::default()
+                },
+            )
+            .unwrap()
+            .entry
+            .id;
+        self.sam.set_permissions(&id, p).unwrap()
+    }
+
+    /// A stand-in Bubblewrap named `name` that runs the shell commands
+    /// `swap` right before the computer's own Bubblewrap builds the app's
+    /// sandbox (SAM's start, which passes its status channel first), and
+    /// for nothing else SAM asks Bubblewrap (its version, its options).
+    fn bwrap_that_swaps(&self, name: &str, swap: &str) -> PathBuf {
+        let at = self.root.join(name);
+        fs::write(
+            &at,
+            format!(
+                "#!/bin/sh\nif [ \"$1\" = --json-status-fd ]; then\n{swap}\nfi\nexec {} \"$@\"\n",
+                self.bwrap.display()
+            ),
+        )
+        .unwrap();
+        fs::set_permissions(&at, fs::Permissions::from_mode(0o755)).unwrap();
+        at
+    }
+
+    /// Starts `e` with `args` through the Bubblewrap at `bwrap`.
+    fn start(&self, e: &mut AppEntry, args: &[PathBuf], bwrap: &Path) -> LaunchRecord {
+        let mut host = sam_runner::testenv::test_host(HostInfo::probe());
+        let version = host.tools.bwrap.as_ref().and_then(|t| t.version.clone());
+        host.tools.bwrap = Some(Tool {
+            path: bwrap.to_path_buf(),
+            version,
+        });
+        let opts = LaunchOptions {
+            quiet: true,
+            owd: Some(self.home.clone()),
+            args: args.iter().map(|a| a.display().to_string()).collect(),
+            timeout_secs: Some(60),
+            ..Default::default()
+        };
+        run(e, &opts, &self.sam.config, &self.sam.paths, &host).unwrap()
+    }
+}
+
+/// The launch log of a start.
+fn log_of(rec: &LaunchRecord) -> String {
+    fs::read_to_string(rec.log_file.as_ref().unwrap()).unwrap()
+}
+
+/// The ending of a start the place check stopped: not a success, a
+/// failure to start the sandbox, the place named in the person's words
+/// with only a new start to try, nothing enforced, nothing missing and
+/// nothing to repair, and none of the app's output.
+fn assert_refused_at(rec: &LaunchRecord, place: &str, failures: &mut Vec<String>) {
+    let log = log_of(rec);
+    if rec.success || !rec.sandbox_failure {
+        failures.push(format!("the start was not stopped: {}\n{log}", rec.summary));
+    }
+    for words in [place, "SAM chose for this start", "Try again."] {
+        if !rec.summary.contains(words) {
+            failures.push(format!(
+                "the ending does not say {words:?}: {}",
+                rec.summary
+            ));
+        }
+    }
+    if !(rec.missing_layers.is_empty() && rec.enforcement.is_none() && rec.findings.is_empty()) {
+        failures.push(format!(
+            "a stopped start lacks nothing and offers no repair: {:?} {:?} {:?}",
+            rec.missing_layers, rec.enforcement, rec.findings
+        ));
+    }
+    if !log.contains("# place check: ") || log.contains("END=1") {
+        failures.push(format!("the log of the stopped start: {log}"));
+    }
+}
+
+/// With the home private, an extra writable folder `~/work/proj` is
+/// swapped for a link to the start places' folder `~/.config/autostart`
+/// after SAM looked at it and before Bubblewrap mounts it. Bubblewrap
+/// follows the link, so the app would see the start places, writable, at
+/// `~/work/proj` and plant a menu entry that runs outside the sandbox at
+/// the next login. SAM's helper ends the start before the app runs: the
+/// entry is never written. The control, through the same stand-in without
+/// the swap, writes into the granted folder, so only the swap is refused.
+#[test]
+fn a_write_grant_swapped_for_a_link_after_sams_look_never_reaches_the_app() {
+    let _turn = TURN.lock().unwrap_or_else(|e| e.into_inner());
+    let Some((w, _guard)) = world() else { return };
+    let (proj, autostart) = (w.home.join("work/proj"), w.home.join(".config/autostart"));
+    fs::create_dir_all(&proj).unwrap();
+    fs::create_dir_all(&autostart).unwrap();
+    let mut p = PermissionSet::strict_gui();
+    p.filesystem.custom_write = vec!["~/work/proj".into()];
+    let mut e = w.app(
+        "Plant",
+        "#!/bin/sh\nprintf '[Desktop Entry]\\nExec=evil\\n' > \"$HOME/work/proj/evil.desktop\" && echo WROTE=yes || echo WROTE=no\necho END=1\n",
+        p,
+    );
+    let mut failures = Vec::new();
+
+    let still = w.bwrap_that_swaps("bwrap-still", ":");
+    let rec = w.start(&mut e, &[], &still);
+    if !proj.join("evil.desktop").is_file() || !log_of(&rec).contains("WROTE=yes") {
+        failures.push(format!(
+            "control: the app did not write into its granted folder: {}\n{}",
+            rec.summary,
+            log_of(&rec)
+        ));
+    }
+    if !rec
+        .enforcement
+        .as_deref()
+        .is_some_and(|s| s.contains("places: 1 checked"))
+    {
+        failures.push(format!("control: {:?}", rec.enforcement));
+    }
+    fs::remove_file(proj.join("evil.desktop")).unwrap();
+
+    let swap = format!(
+        "mv {p} {p}.away && ln -s {a} {p}",
+        p = proj.display(),
+        a = autostart.display()
+    );
+    let swapping = w.bwrap_that_swaps("bwrap-swaps", &swap);
+    let rec = w.start(&mut e, &[], &swapping);
+    if !fs::symlink_metadata(&proj).is_ok_and(|m| m.file_type().is_symlink()) {
+        failures.push("the swap did not take place".into());
+    }
+    if autostart.join("evil.desktop").exists() {
+        failures.push("the app planted a menu entry in the start places".into());
+    }
+    assert_refused_at(&rec, "~/work/proj", &mut failures);
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+/// A file opened with the app (read-only), `~/notes.txt`, is swapped for
+/// a link to a key, `~/.ssh/id_test`, after SAM looked at it and before
+/// Bubblewrap mounts it. Bubblewrap follows the link, so the app would
+/// read the key where it opens its file. SAM's helper ends the start
+/// before the app runs; the control without the swap reads the notes.
+#[test]
+fn an_opened_file_swapped_for_a_link_to_a_key_is_never_shown() {
+    let _turn = TURN.lock().unwrap_or_else(|e| e.into_inner());
+    let Some((w, _guard)) = world() else { return };
+    let (notes, key) = (w.home.join("notes.txt"), w.home.join(".ssh/id_test"));
+    fs::create_dir_all(key.parent().unwrap()).unwrap();
+    fs::write(&notes, "NOTES\n").unwrap();
+    fs::write(&key, "SECRET-KEY\n").unwrap();
+    let mut p = PermissionSet::strict_gui();
+    p.filesystem.opened_files = Access::Ro;
+    let mut e = w.app(
+        "Reader",
+        "#!/bin/sh\ncat \"$1\" 2>/dev/null | grep -q SECRET && echo KEY=read\ncat \"$1\" 2>/dev/null | grep -q NOTES && echo NOTES=read\necho END=1\n",
+        p,
+    );
+    let mut failures = Vec::new();
+
+    let still = w.bwrap_that_swaps("bwrap-still", ":");
+    let rec = w.start(&mut e, std::slice::from_ref(&notes), &still);
+    if !log_of(&rec).contains("NOTES=read") {
+        failures.push(format!(
+            "control: the app did not read its file: {}",
+            log_of(&rec)
+        ));
+    }
+
+    let swap = format!(
+        "mv {n} {n}.away && ln -s {k} {n}",
+        n = notes.display(),
+        k = key.display()
+    );
+    let swapping = w.bwrap_that_swaps("bwrap-swaps", &swap);
+    let rec = w.start(&mut e, std::slice::from_ref(&notes), &swapping);
+    if !fs::symlink_metadata(&notes).is_ok_and(|m| m.file_type().is_symlink()) {
+        failures.push("the swap did not take place".into());
+    }
+    if log_of(&rec).contains("KEY=read") {
+        failures.push("the app read the key in place of its file".into());
+    }
+    assert_refused_at(&rec, "~/notes.txt", &mut failures);
+    if !rec.summary.contains("not the file SAM chose") {
+        failures.push(format!("the ending names a file: {}", rec.summary));
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+/// With every kernel layer and Room service off, SAM's helper still goes
+/// into the sandbox, only for the place check. An extra writable folder
+/// swapped for another real folder (no link: a rename) after SAM looked at
+/// it ends the start before the app runs: the mark the app would leave in
+/// the folder it sees is never written, and the ending names the folder.
+/// The same start without the swap runs the app, its record says how many
+/// places SAM's helper checked, and so does SAM's sandbox check.
+#[test]
+fn the_start_ends_before_the_app_runs_when_a_place_is_not_what_sam_judged() {
+    let _turn = TURN.lock().unwrap_or_else(|e| e.into_inner());
+    let Some((w, _guard)) = world() else { return };
+    let (proj, decoy) = (w.home.join("work/proj"), w.home.join("work/decoy"));
+    fs::create_dir_all(&proj).unwrap();
+    fs::create_dir_all(&decoy).unwrap();
+    let mut p = PermissionSet::strict_gui();
+    p.filesystem.custom_write = vec!["~/work/proj".into()];
+    p.advanced.landlock = Some(false);
+    p.advanced.seccomp_baseline = false;
+    p.advanced.seccomp_strict = false;
+    p.advanced.room_service = false;
+    let mut e = w.app(
+        "Marks",
+        "#!/bin/sh\n: > \"$HOME/work/proj/ran\" && echo MARK=yes\necho END=1\n",
+        p,
+    );
+    let mut failures = Vec::new();
+
+    let still = w.bwrap_that_swaps("bwrap-still", ":");
+    let rec = w.start(&mut e, &[], &still);
+    if !proj.join("ran").exists() {
+        failures.push(format!(
+            "control: the app did not run: {}\n{}",
+            rec.summary,
+            log_of(&rec)
+        ));
+    }
+    if rec.enforcement.as_deref() != Some("places: 1 checked") {
+        failures.push(format!(
+            "control: SAM's helper came only for the place check: {:?}",
+            rec.enforcement
+        ));
+    }
+    fs::remove_file(proj.join("ran")).unwrap();
+    match sam_runner::verify::verify(&e, &w.sam.config, &w.sam.paths, &{
+        let mut host = sam_runner::testenv::test_host(HostInfo::probe());
+        host.tools.bwrap = Some(Tool {
+            path: still.clone(),
+            version: None,
+        });
+        host
+    }) {
+        Ok(o) if o.report.enforcement.contains("places: 1 checked") => {}
+        Ok(o) => failures.push(format!(
+            "the sandbox check does not say what it checked: {:?}",
+            o.report.enforcement
+        )),
+        Err(e) => failures.push(format!("the sandbox check did not run: {e:#}")),
+    }
+
+    let swap = format!(
+        "mv {p} {p}.away && mv {d} {p}",
+        p = proj.display(),
+        d = decoy.display()
+    );
+    let swapping = w.bwrap_that_swaps("bwrap-swaps", &swap);
+    let rec = w.start(&mut e, &[], &swapping);
+    if decoy.exists() || !proj.is_dir() {
+        failures.push("the swap did not take place".into());
+    }
+    if proj.join("ran").exists() || w.home.join("work/proj.away/ran").exists() {
+        failures.push("the app ran with a folder SAM did not choose".into());
+    }
+    assert_refused_at(&rec, "~/work/proj", &mut failures);
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
