@@ -11596,6 +11596,13 @@ mod checked_place_tests {
         assert!(Bubblewrap.build(&c).unwrap().checked_places.is_empty());
         c.permissions.filesystem.custom_write = vec![st(&home.join("work"))];
         assert!(binds_checked_places(&c), "an extra writable folder");
+        // A start place granted writable is bound read-only, and checked.
+        c.permissions.filesystem.custom_write = vec![st(&home.join(".config/autostart"))];
+        assert!(
+            binds_checked_places(&c),
+            "an extra writable folder shown read-only"
+        );
+        assert_eq!(Bubblewrap.build(&c).unwrap().checked_places.len(), 1);
         c.permissions.filesystem.custom_write = vec![];
         c.permissions.filesystem.opened_files = Access::Ro;
         c.args = vec![st(&home.join("notes.txt"))];
