@@ -48,6 +48,7 @@ a `code`, which stays the same in every language:
 | `older-version` | `update`: the download was signed before the installed version, so it is an older version; it is deleted and nothing changes |
 | `appimage-incomplete` | the AppImage file is shorter than its contents need (the download probably broke off); SAM makes no sandbox for it |
 | `protection-missing` | `run`: a protection the app's settings ask for cannot be set up this time; `run --start-anyway` starts it once without it |
+| `place-changed` | `run`: SAM's helper ended the start before the app ran, because a folder or file SAM binds was not the one SAM chose (something changed it while the start was prepared); only a new start, which checks again, helps; the app's record keeps its last start |
 | `sandbox-check-failed` | a start stopped because the sandbox check before it (`security.check_before_launch`) found a setting that does not apply |
 | `app-being-changed` | a start refused because the app's sandbox is being changed right now (unpacked again, updated or removed); try again when that is done |
 | `review-out-of-date` | `review --seen`: the app changed since the fingerprint was read; nothing is confirmed. `profile reset --expect`: the recommendation changed since its fingerprint was read; nothing changes |
