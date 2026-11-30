@@ -402,6 +402,25 @@ pub struct LaunchRecord {
     pub summary: String,
     /// What the app's output suggests went wrong, with fixes.
     pub findings: Vec<Suggestion>,
+    /// SAM's helper ended this start before the app ran: a place the start
+    /// binds was not the one SAM chose (`summary` says how). Not a failed
+    /// start of the app: nothing is to be repaired, and a new start checks
+    /// again.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub place_changed: Option<ChangedPlace>,
+}
+
+/// The place whose check ended a start ([`LaunchRecord::place_changed`]).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(default)]
+pub struct ChangedPlace {
+    /// The place as SAM binds it: an extra writable folder, or a file or
+    /// folder opened with the app.
+    pub place: PathBuf,
+    /// A link the app left in the home SAM keeps for it, on the way to the
+    /// place: every start ends there until it is removed.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub own_link: Option<PathBuf>,
 }
 
 /// The name of a protection layer the record lists as missing

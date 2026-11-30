@@ -337,10 +337,14 @@ fn a_place_that_changed_during_the_start_offers_only_to_try_again() {
         failures.push(format!("--json: {answer}"));
     }
 
-    // No failed start in the app's record.
+    // The app's record names the place, with nothing to repair.
     let info = json(&s.sam(&["--json", "info", &s.id]));
-    let entry = &info["data"]["entry"];
-    if entry["last_launch"]["success"] != true || info["data"]["app"]["badge"] == "broken" {
+    let last = &info["data"]["entry"]["last_launch"];
+    if last["place_changed"]["place"] != proj.to_str().unwrap()
+        || last["sandbox_failure"] != false
+        || last["findings"] != serde_json::json!([])
+        || info["data"]["app"]["badge"] == "broken"
+    {
         failures.push(format!("the app's record: {info}"));
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));

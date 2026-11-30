@@ -369,8 +369,11 @@ and Bubblewrap's mount makes the start end before the app runs. SAM names
 the place, and the filesystems where they differ, and asks you to try
 again; nothing starts the app past it, and a new start looks and checks
 again. Such a start is no failed start of the app: SAM offers nothing to
-repair, and the app keeps the record of its last start
-(`a_place_that_changed_during_the_start_offers_only_to_try_again`). A place that is not there when
+repair and shows no *Broken* badge, and the app's record holds the start
+with the place and what SAM moved aside during it, which the app's page
+shows; a start from the menu names both in its notification
+(`a_place_that_changed_during_the_start_offers_only_to_try_again`,
+`a_start_the_place_check_ended_keeps_what_sam_moved_aside_in_the_record`). A place that is not there when
 SAM binds it is not bound, with a note. SAM's helper comes for this check
 also when every kernel layer is off; without the helper, the start stops
 and offers *Start anyway, this time*, as for a missing layer, and a start

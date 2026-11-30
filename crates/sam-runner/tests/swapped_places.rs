@@ -251,9 +251,10 @@ fn log_of(rec: &LaunchRecord) -> String {
 
 /// The ending of a start the place check stopped: its own code, the place
 /// named in the person's words with only a new start to try (no repair, no
-/// "start anyway"), no failed start in the app's record (its last start is
-/// still `last`, the control, so no *Broken* badge), and none of the app's
-/// output in the log.
+/// "start anyway"); the app's record holds this start (begun no earlier
+/// than `last`, the control) as one the place check ended, naming the
+/// place, with nothing to repair and no *Broken* badge; and none of the
+/// app's output in the log.
 fn assert_refused_at(r: &Refused, place: &str, last: &LaunchRecord, failures: &mut Vec<String>) {
     if r.code != Some(sam_runner::launch::PLACE_CHANGED) {
         failures.push(format!(
@@ -271,14 +272,19 @@ fn assert_refused_at(r: &Refused, place: &str, last: &LaunchRecord, failures: &m
             failures.push(format!("the ending offers {words:?}: {}", r.message));
         }
     }
-    let kept = r
-        .entry
-        .last_launch
-        .as_ref()
-        .is_some_and(|l| l.started_at == last.started_at && !l.sandbox_failure);
-    if !kept || r.entry.badge() == sam_core::Badge::Broken {
+    let recorded = r.entry.last_launch.as_ref().is_some_and(|l| {
+        l.started_at >= last.started_at
+            && l.place_changed
+                .as_ref()
+                .is_some_and(|c| sam_core::util::tildify(&c.place) == place)
+            && l.summary.contains(place)
+            && !l.success
+            && !l.sandbox_failure
+            && l.findings.is_empty()
+    });
+    if !recorded || r.entry.badge() == sam_core::Badge::Broken {
         failures.push(format!(
-            "the app's record names no failed start: {:?}, badge {:?}",
+            "the app's record holds this start as one the place check ended, with nothing to repair: {:?}, badge {:?}",
             r.entry.last_launch,
             r.entry.badge()
         ));
@@ -541,6 +547,98 @@ fn a_link_the_app_left_in_its_own_home_is_named_when_it_ends_the_start() {
     }
     if refused.code != Some(sam_runner::launch::PLACE_CHANGED) || refused.log.contains("END=1") {
         failures.push(format!("{:?}: {}", refused.code, refused.log));
+    }
+    let named = refused
+        .entry
+        .last_launch
+        .as_ref()
+        .and_then(|l| l.place_changed.as_ref())
+        .and_then(|c| c.own_link.clone());
+    if named.as_deref() != Some(own.join("work").as_path()) {
+        failures.push(format!(
+            "the app's record names the link: {:?}",
+            refused.entry.last_launch
+        ));
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+/// With the whole home writable, a second program (a running copy of the
+/// app, say) leaves a startup file, `~/.bash_profile`, while SAM prepares
+/// a start, and swaps the extra writable folder outside the home for
+/// another real folder. The place check ends the start before the app
+/// runs, and SAM still moves the startup file aside, never silently: the
+/// app's record holds this start, naming the place and the file SAM moved
+/// aside (which the app's page shows), and the ending names both, as a
+/// start from the menu shows it.
+#[test]
+fn a_start_the_place_check_ended_keeps_what_sam_moved_aside_in_the_record() {
+    let _turn = TURN.lock().unwrap_or_else(|e| e.into_inner());
+    let Some((w, _guard)) = world() else { return };
+    let (proj, decoy) = (w.root.join("outside/proj"), w.root.join("outside/decoy"));
+    fs::create_dir_all(&proj).unwrap();
+    fs::create_dir_all(&decoy).unwrap();
+    let mut p = PermissionSet::strict_gui();
+    p.filesystem.home = true;
+    p.filesystem.home_access = Access::Rw;
+    p.filesystem.custom_write = vec![proj.display().to_string()];
+    let mut e = w.app(
+        "Moves",
+        &format!(
+            "#!/bin/sh\n: > {}/ran && echo MARK=yes\necho END=1\n",
+            proj.display()
+        ),
+        p,
+    );
+    let mut failures = Vec::new();
+
+    let still = w.bwrap_that_swaps("bwrap-still", ":");
+    let rec = w.start(&mut e, &[], &still);
+    if !proj.join("ran").exists() {
+        failures.push(format!(
+            "control: the app did not run: {}\n{}",
+            rec.summary,
+            log_of(&rec)
+        ));
+    }
+    let _ = fs::remove_file(proj.join("ran"));
+
+    let profile = w.home.join(".bash_profile");
+    let swap = format!(
+        "echo 'echo planted' > {f} && mv {p} {p}.away && mv {d} {p}",
+        f = profile.display(),
+        p = proj.display(),
+        d = decoy.display()
+    );
+    let swapping = w.bwrap_that_swaps("bwrap-swaps", &swap);
+    let refused = w.refused(&mut e, &[], &swapping);
+    if decoy.exists() || !proj.is_dir() {
+        failures.push("the swap did not take place".into());
+    }
+    if refused.log.contains("END=1") {
+        failures.push(format!("the app ran: {}", refused.log));
+    }
+    assert_refused_at(&refused, &proj.display().to_string(), &rec, &mut failures);
+    if profile.exists() {
+        failures.push("the startup file stayed in the home".into());
+    }
+    let moved = refused
+        .entry
+        .last_launch
+        .as_ref()
+        .map(|l| l.moved_aside.clone())
+        .unwrap_or_default();
+    if !moved.iter().any(|m| m.contains(".bash_profile")) {
+        failures.push(format!(
+            "the app's record names what SAM moved aside: {:?}",
+            refused.entry.last_launch
+        ));
+    }
+    if !refused.message.contains(".bash_profile") {
+        failures.push(format!(
+            "the ending names what SAM moved aside: {}",
+            refused.message
+        ));
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }

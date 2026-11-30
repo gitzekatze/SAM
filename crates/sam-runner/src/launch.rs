@@ -282,7 +282,9 @@ pub const PROTECTION_MISSING: &str = "protection-missing";
 
 /// The code of the error that ends a start whose place check found a place
 /// that is not the one SAM chose: not a failed start of the app, nothing to
-/// repair; callers offer only a new start, which checks again.
+/// repair; callers offer only a new start, which checks again. The app's
+/// record holds that start, with the place
+/// ([`LaunchRecord::place_changed`]) and what SAM moved aside during it.
 pub const PLACE_CHANGED: &str = "place-changed";
 
 /// What a start could not set up before the app starts: the kernel
@@ -1752,12 +1754,27 @@ fn run_once(
             })
             .flatten()
     };
-    let place_refused = refused
-        .as_ref()
-        .map(|r| r.message(&prepared.command.checked_places, own_link(r).as_deref()));
+    let changed_place = refused.as_ref().map(|r| {
+        let own_link = own_link(r);
+        let message = r.message(&prepared.command.checked_places, own_link.as_deref());
+        let place = sam_core::ChangedPlace {
+            place: prepared
+                .command
+                .checked_places
+                .get(r.index)
+                .map(|p| p.at.clone())
+                .unwrap_or_default(),
+            own_link,
+        };
+        (message, place)
+    });
+    let place_refused = changed_place.as_ref().map(|(m, _)| m.clone());
     if let Some(message) = &place_refused {
+        // Not a failed start of the app, so no *Broken* badge and nothing
+        // to repair (owner decision A1): the record names the place.
         outcome.success = false;
-        outcome.sandbox_failure = true;
+        outcome.sandbox_failure = false;
+        outcome.setup_failed = false;
         outcome.summary = message.clone();
     }
     // What the app left in places that make the computer run something:
@@ -1876,6 +1893,7 @@ fn run_once(
             f
         },
         summary: outcome.summary,
+        place_changed: changed_place.map(|(_, p)| p),
     };
     if !rec.missing_layers.is_empty() && !opts.quiet {
         errln!(
@@ -1893,7 +1911,8 @@ fn run_once(
             )
         );
     }
-    if !rec.moved_aside.is_empty() && !opts.quiet {
+    // A start the place check ended names them in its ending below.
+    if !rec.moved_aside.is_empty() && !opts.quiet && place_refused.is_none() {
         errln!(
             "sam-jail: {}",
             sam_core::i18n::trf(
@@ -1903,11 +1922,30 @@ fn run_once(
         );
     }
     // A start the place check ended is no failed start of the app: the app
-    // never ran, nothing is to be repaired, and the app's record keeps its
-    // last real start (owner decision A1: only a new start, which checks
-    // again). The launch log keeps what happened.
+    // never ran and nothing is to be repaired (owner decision A1: only a new
+    // start, which checks again), so no repair step on trial is judged. Its
+    // record names the place and what SAM moved aside during it, which the
+    // app's page shows (never silently, threat-model row 51); so does the
+    // ending, for a start from the menu. A record that cannot be saved does
+    // not change the ending; the launch log keeps everything.
     if let Some(message) = place_refused {
+        if let Err(e) = save_launch(app, &rec, paths, false) {
+            if let Ok(mut l) = log.lock() {
+                writeln!(l, "# the app's record was not saved: {e:#}").ok();
+            }
+        }
         let _ = logs.prune(&app.id, LogKind::Launch, cfg.diagnostics.keep_logs);
+        let message = if rec.moved_aside.is_empty() {
+            message
+        } else {
+            format!(
+                "{message}\n{}",
+                sam_core::i18n::trf(
+                    "During this start, SAM moved aside what would have run outside the sandbox: {items}",
+                    &[("items", &rec.moved_aside.join("; "))]
+                )
+            )
+        };
         return Err(sam_core::error::CodedError::new(PLACE_CHANGED, message).into());
     }
     // Repair steps on trial: this start decides. Not a diagnostic run, and
@@ -2549,9 +2587,14 @@ fn save_launch(
 ) -> Result<Vec<String>> {
     app.last_launched = Some(rec.started_at);
     app.last_launch = Some(rec.clone());
+    // A start the place check ended shows nothing about the app itself:
+    // a *Broken* app stays so until it starts.
     if rec.sandbox_failure {
         app.last_error = Some(rec.summary.clone());
-    } else if app.state == AppState::Broken && app.extraction.is_some() {
+    } else if rec.place_changed.is_none()
+        && app.state == AppState::Broken
+        && app.extraction.is_some()
+    {
         app.state = AppState::Ready;
         app.last_error = None;
     }
@@ -3051,6 +3094,47 @@ mod pasta_status_tests {
 
 #[cfg(test)]
 mod tests {
+
+    /// A start the place check ended says nothing about the app itself: an
+    /// app SAM marked *Broken* stays so, while its record holds that start
+    /// with the place; only a start that ran and worked shows it works.
+    #[test]
+    fn a_start_the_place_check_ended_leaves_a_broken_app_broken() {
+        let tmp = tempfile::tempdir().unwrap();
+        let paths = Paths::rooted(tmp.path());
+        let mut app = AppEntry {
+            id: "appimage-x-1".into(),
+            state: AppState::Broken,
+            extraction: Some(Default::default()),
+            ..Default::default()
+        };
+        Registry::new(&paths).save(&mut app).unwrap();
+        let ended = LaunchRecord {
+            summary: "SAM did not start the app".into(),
+            place_changed: Some(sam_core::ChangedPlace {
+                place: "/home/u/work/proj".into(),
+                own_link: None,
+            }),
+            ..Default::default()
+        };
+        save_launch(&mut app, &ended, &paths, false).unwrap();
+        let saved = Registry::new(&paths).get(&app.id).unwrap().unwrap();
+        assert_eq!(saved.state, AppState::Broken);
+        assert_eq!(
+            saved
+                .last_launch
+                .and_then(|l| l.place_changed)
+                .map(|c| c.place),
+            Some("/home/u/work/proj".into())
+        );
+        let worked = LaunchRecord {
+            success: true,
+            ..Default::default()
+        };
+        save_launch(&mut app, &worked, &paths, false).unwrap();
+        let saved = Registry::new(&paths).get(&app.id).unwrap().unwrap();
+        assert_eq!(saved.state, AppState::Ready);
+    }
 
     /// Only an ordinary start decides the repair steps on trial: not a
     /// traced or checking run, and not a start that failed for a bus name

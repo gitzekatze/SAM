@@ -6,7 +6,8 @@
   second program that swaps one of them, or a folder on its way, between
   SAM's look and the sandbox's start ends the start before the app runs;
   SAM names the place and asks you to try again. Such a start is not
-  recorded as a failed start, and SAM offers nothing to repair.
+  recorded as a failed start, and SAM offers nothing to repair; the app's
+  record names the place and what SAM moved aside during that start.
 - SAM's helper now comes for this check also when Landlock and the
   syscall filter are off. Without the helper, such a start stops and
   offers "Start anyway, this time", as for a missing protection layer.
