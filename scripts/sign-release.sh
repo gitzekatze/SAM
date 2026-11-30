@@ -17,23 +17,35 @@
 #   - each AppImage, and every file this script does not write itself (the
 #     SBOM, for example), must be the file the release build of this very
 #     tag made (GitHub's build provenance, bound to refs/tags/vX.Y.Z and to
-#     the tag's commit, made on GitHub's own runners: a file from an older
-#     release's build, or from a build of another commit under the same
-#     tag name, is refused too);
+#     the tag's commit, made on GitHub's own runners, and naming the file by
+#     its own name: a file from an older release's build, from a build of
+#     another commit under the same tag name, or vouched for under another
+#     file's name, is refused too);
 #   - the source tarballs must match the checksums in the PKGBUILD (P13);
 #   - SHA256SUMS and each AppImage's .zsync and .sha256 are written again
 #     here from the checked files, never taken from the draft.
 # A file that passes none of these stops the script before anything is
 # signed. Then it writes the signature into each AppImage (SAM's
 # self-update accepts only that), adds a detached .asc signature for every
-# file, and replaces the draft's files with these. GnuPG asks for the
-# passphrase. Publishing the draft stays a manual step.
+# file, and replaces the draft's files with these. Publishing the draft
+# stays a manual step.
+#
+# The release key is unlocked only while it signs (owner decision R129 of
+# 2026-11-30; scripts/release-guard.sh): GnuPG forgets its passphrase
+# before the checks (they start the signing tool) and again right before
+# the first signature, asks for it once for all the signatures, and
+# forgets it right after the last one, before anything is uploaded, and
+# whenever this script stops.
 set -eu
 die() { echo "sign-release: $*" >&2; exit 1; }
 tag=${1:-}
 echo "$tag" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$' || die "usage: SIGN_KEY=<fingerprint> scripts/sign-release.sh vX.Y.Z"
 : "${SIGN_KEY:?set SIGN_KEY to the fingerprint of the release key}"
 root=$(cd "$(dirname "$0")/.." && pwd)
+. "$root/scripts/release-guard.sh"
+key_check_tools "$SIGN_KEY" || die "the release key cannot be kept locked here (see the line above); nothing signed"
+key_traps "$SIGN_KEY"
+key_forget "$SIGN_KEY" || die "GnuPG still holds the release key's passphrase (see the line above); nothing signed"
 # The signing tool is a release build with SAM's release tools switched
 # on, so it runs like the shipped program (developer variables off; owner
 # decision 2026-11-27). A plain release build no longer has the tools.
@@ -74,12 +86,28 @@ set -- ./*.AppImage
 # GitHub's build provenance: built by release.yml from this tag, not from an
 # older one (a replayed older AppImage would otherwise pass), from the tag's
 # commit with the workflow of that commit, on one of GitHub's own runners.
+# gh checks the file's digest only, so the statement must also name the file
+# by its own name: a statement the release workflow made for another file
+# (the SBOM, say, by a tampered step) never vouches for an AppImage that
+# someone who can edit the draft uploaded with the same digest. gh's answer
+# is read as JSON (a list of results, each with
+# verificationResult.statement.subject[]: name and digest.sha256); an
+# answer of another shape vouches for nothing.
 made_by_release() {
-    gh attestation verify "$1" --repo gitzekatze/SAM \
+    verified=$(gh attestation verify "$1" --repo gitzekatze/SAM \
         --signer-workflow gitzekatze/SAM/.github/workflows/release.yml \
         --source-ref "refs/tags/$tag" \
         --source-digest "$commit" --signer-digest "$commit" \
-        --deny-self-hosted-runners >/dev/null
+        --deny-self-hosted-runners --format json) || return 1
+    printf '%s' "$verified" | python3 -I -c '
+import json, sys
+name, digest = sys.argv[1], sys.argv[2]
+try:
+    named = any(s["name"] == name and s["digest"]["sha256"] == digest
+                for r in json.load(sys.stdin) for s in r["verificationResult"]["statement"]["subject"])
+except (ValueError, KeyError, TypeError):
+    named = False
+sys.exit(0 if named else 1)' "$(basename "$1")" "$(sha256sum "$1" | cut -d' ' -f1)"
 }
 for f in ./*; do
     case "$f" in
@@ -104,6 +132,15 @@ for f in ./sam-*.tar.gz ./sam-*-vendor.tar.xz; do
 done
 # The list of the source files' checksums, as make-release.sh writes it.
 sha256sum sam-*.tar.gz sam-*-vendor.tar.xz > SHA256SUMS
+# Every check passed: the one moment the release key is unlocked here.
+appimages=0 files=0
+for f in ./*; do
+    files=$((files + 1))
+    case "$f" in *.AppImage) appimages=$((appimages + 1)) ;; esac
+done
+key_forget "$SIGN_KEY" || die "GnuPG still holds the release key's passphrase (see the line above); nothing signed"
+key_prompt_terminal
+echo "GnuPG now asks for the release key's passphrase to seal $appimages AppImages and sign $files files; it forgets it right after the last signature."
 for a in ./*.AppImage; do
     name=$(basename "$a")
     "$sam" dev sign-appimage "$a" --key "$SIGN_KEY"
@@ -113,6 +150,7 @@ done
 for f in ./*; do
     case "$f" in *.asc) ;; *) gpg --batch --yes -u "$SIGN_KEY" --armor --detach-sign "$f" ;; esac
 done
+key_forget "$SIGN_KEY" || die "GnuPG still holds the release key's passphrase after the signatures (see the line above); nothing was uploaded. End its agent with: gpgconf --kill gpg-agent"
 ls -l
 gh release upload "$tag" ./* --clobber
 echo "Signed and uploaded. Check the draft on GitHub, then publish it."

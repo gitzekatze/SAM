@@ -12,14 +12,24 @@
 #    names, which should run it in a container or under a separate account.
 # 4. Commits "Release X.Y.Z".
 # 5. Builds the release files (make dist) and, with RUNTIME set, the
-#    AppImage; puts the checksums into the PKGBUILD and .SRCINFO and commits.
-# 6. Tags the release commit vX.Y.Z (annotated, with the notes), only after
+#    AppImage, unsigned; puts the checksums into the PKGBUILD and .SRCINFO
+#    and commits.
+# 6. Checks that the two commits hold only the release's own changes
+#    (release_changes_check in scripts/release-guard.sh), then tags the
+#    release commit vX.Y.Z (annotated, with the notes), only after
 #    everything was built: a failed build leaves no tag behind (audit P14).
+#
+# The release key stays locked while anything is built or tested (owner
+# decision R129 of 2026-11-30): the script makes GnuPG forget its
+# passphrase before it builds anything, right before and right after the
+# tag's signature, and whenever it stops. The tag is the only thing it
+# signs: the AppImages and the release files are sealed and signed by
+# scripts/sign-release.sh, after GitHub built them.
 #
 # Nothing is pushed or uploaded; the script prints what to do next.
 #
 # Required:
-#   SIGN_KEY=<gpg key id>             sign the tag and the release files
+#   SIGN_KEY=<fingerprint>            sign the tag with the release key
 #                                     (UNSIGNED=1 for an unsigned test release)
 # Tests, one of the two:
 #   SAM_RELEASE_TEST_COMMAND=<program> runs the whole test suite, and
@@ -31,22 +41,35 @@
 #   SKIP_TESTS=1                      skip clippy and tests, after the tests
 #                                     passed elsewhere on this commit
 # Optional:
-#   RUNTIME=/path/to/runtime-ARCH     also build the AppImage (this computer's architecture)
+#   RUNTIME=/path/to/runtime-ARCH     also build the AppImage (this
+#                                     computer's architecture), unsigned
+#   SAM_RELEASE_BASE=<commit>         the commit the release starts from,
+#                                     which the checkout must be at
+#                                     (scripts/new-version.sh sets it; by
+#                                     hand it is HEAD at the start)
 set -eu
 
 die() { echo "release: $*" >&2; exit 1; }
 
 root=$(cd "$(dirname "$0")/.." && pwd)
 cd "$root"
+# The release key's guard and the change check.
+. "$root/scripts/release-guard.sh"
 new=${1:-}
 echo "$new" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' || die "usage: scripts/release.sh X.Y.Z"
 old=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n1)
 [ "$new" != "$old" ] || die "version $new is the current one"
 [ "$(printf '%s\n%s\n' "$old" "$new" | sort -V | tail -n1)" = "$new" ] || die "$new is not newer than $old"
 git rev-parse -q --verify "refs/tags/v$new" >/dev/null && die "tag v$new exists"
-# Releases are signed, so packagers (AUR, COPR) can check the files.
+# The commit the release starts from, taken before any build code runs: the
+# change check compares the release commits with it.
+base=$(git rev-parse -q --verify "${SAM_RELEASE_BASE:-HEAD}^{commit}") || die "SAM_RELEASE_BASE=${SAM_RELEASE_BASE:-} names no commit"
+[ "$(git rev-parse HEAD)" = "$base" ] || die "the checkout is at $(git rev-parse HEAD), not at the commit the release starts from (SAM_RELEASE_BASE=$base)"
+# The tag is signed, so the release workflow builds only what the release
+# key vouches for, and packagers (AUR, COPR) can check it.
 if [ -n "${SIGN_KEY:-}" ]; then
     gpg --batch --list-secret-keys "$SIGN_KEY" >/dev/null 2>&1 || die "no secret GPG key '$SIGN_KEY'"
+    key_check_tools "$SIGN_KEY" || die "the release key cannot be kept locked here (see the line above)"
 elif [ "${UNSIGNED:-}" != 1 ]; then
     die "set SIGN_KEY=<gpg key id> to sign the release (or UNSIGNED=1 for an unsigned test release)"
 fi
@@ -60,6 +83,21 @@ if [ "${SKIP_TESTS:-}" != 1 ] && [ -z "$test_command" ]; then
     die "this script does not run the test suite itself: set SAM_RELEASE_TEST_COMMAND=<program> to name the program that runs it (it gets this checkout's path; run the tests in a container or under a separate account), or SKIP_TESTS=1 after the tests passed elsewhere"
 fi
 [ -z "$(git status --porcelain)" ] || die "uncommitted changes; commit or stash them first"
+
+# From here on build code runs as you (cargo, the test program, make): the
+# release key stays locked until the tag. The traps make GnuPG forget it
+# whenever this script ends, and end it on a closed terminal, Ctrl-C or
+# TERM (scripts/release-guard.sh).
+release_commit=
+tagged=
+release_stopped() {
+    [ -z "$release_commit" ] || [ -n "$tagged" ] \
+        || echo "release: stopped before the tag; start again with: git reset --hard $release_commit~1" >&2
+}
+key_traps "${SIGN_KEY:-}" release_stopped
+if [ -n "${SIGN_KEY:-}" ]; then
+    key_forget "$SIGN_KEY" || die "GnuPG still holds the release key's passphrase (see the line above); nothing was changed"
+fi
 
 # Release notes: the Unreleased section, with the note files of changes/
 # moved into it first (one file per change, see changes/README.md).
@@ -103,14 +141,16 @@ fi
 git add -A
 git commit -q -m "Release $new" -m "$notes"
 release_commit=$(git rev-parse HEAD)
-trap 'echo "release: stopped before the tag; start again with: git reset --hard $release_commit~1" >&2' EXIT
 
 # 5. Release files, AppImage, PKGBUILD checksums (built from the release
-# commit; make-release.sh notes that there is no tag yet).
+# commit; make-release.sh notes that there is no tag yet). The AppImage
+# built here stays unsigned: the release key seals only the AppImages
+# GitHub's release build made (scripts/sign-release.sh), and
+# make-appimage.sh refuses it anyway.
 echo "== release files"
 make dist >/dev/null
 if [ -n "${RUNTIME:-}" ]; then
-    RUNTIME="$RUNTIME" make appimage >/dev/null
+    RUNTIME="$RUNTIME" SIGN_KEY='' make appimage >/dev/null
 fi
 src=$(sha256sum "dist/sam-$new.tar.gz" | cut -d' ' -f1)
 vendor=$(sha256sum "dist/sam-$new-vendor.tar.xz" | cut -d' ' -f1)
@@ -124,22 +164,32 @@ mv packaging/arch/PKGBUILD.new packaging/arch/PKGBUILD
 git add packaging/arch/PKGBUILD packaging/arch/.SRCINFO
 git commit -q -m "PKGBUILD: checksums for the $new release files"
 
-# 6. Tag the release commit.
+# 6. The change check, then the tag on the release commit. The tag vouches
+# for the release commit, and build code ran in this checkout since the
+# start: only the release's own changes may be in the commits.
+release_changes_check "$base" "$(git rev-parse HEAD)" \
+    || die "the release commits hold more than the release's own changes (see the line above): something changed the checkout while the release was built and tested, so nothing is tagged"
 if [ -n "${SIGN_KEY:-}" ]; then
-    git tag -s -u "$SIGN_KEY" "v$new" -m "SAM $new" -m "$notes" "$release_commit"
+    # The only moment this script unlocks the release key: GnuPG asks for
+    # the passphrase for this one signature and forgets it right after,
+    # whatever the result.
+    key_forget "$SIGN_KEY" || die "GnuPG still holds the release key's passphrase (see the line above); nothing is tagged"
+    key_prompt_terminal
+    echo "GnuPG now asks for the release key's passphrase to sign the tag v$new; it forgets it right after."
+    signed=0
+    git tag -s -u "$SIGN_KEY" "v$new" -m "SAM $new" -m "$notes" "$release_commit" || signed=$?
+    [ "$signed" != 0 ] || tagged=1
+    key_forget "$SIGN_KEY" || die "GnuPG still holds the release key's passphrase after the tag's signature (see the line above); end its agent with: gpgconf --kill gpg-agent"
+    [ "$signed" = 0 ] || die "the tag v$new was not signed (a wrong passphrase or a cancelled prompt), and nothing was pushed. Start again: git switch main, git branch -D $(git branch --show-current), then scripts/new-version.sh $new (by hand: git reset --hard $base)"
 else
     git tag -a "v$new" -m "SAM $new" -m "$notes" "$release_commit"
-fi
-trap - EXIT
-if [ -n "${SIGN_KEY:-}" ]; then
-    for f in dist/sam-$new.tar.gz dist/sam-$new-vendor.tar.xz dist/SAM-$new-*.AppImage dist/SHA256SUMS; do
-        [ -f "$f" ] && gpg --batch --yes -u "$SIGN_KEY" --armor --detach-sign "$f"
-    done
+    tagged=1
 fi
 
 echo
 echo "SAM $new is ready (not pushed). Next:"
-echo "  git push -u origin $(git branch --show-current) v$new, then a pull request into main, merged with a merge commit"
-echo "  GitHub release v$new with the files in dist/ (the CI draft has them; add the .asc signatures):"
+echo "  git push origin $(git branch --show-current) v$new, then a pull request into main, merged with a merge commit"
+echo "  GitHub's release build makes the draft release v$new from the tag; then seal it with scripts/sign-release.sh v$new (docs/releasing.md), which signs every file of the draft"
+echo "  The files built here, to compare with the draft's:"
 for f in dist/*"$new"*; do [ -e "$f" ] && echo "    ${f#dist/}"; done
 echo "  AUR: copy packaging/arch/PKGBUILD and .SRCINFO into the AUR repository and push"

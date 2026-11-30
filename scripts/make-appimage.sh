@@ -19,12 +19,33 @@
 # from https://github.com/AppImage/type2-runtime/releases (runtime-ARCH).
 # The runtime's SHA-256 is checked against RUNTIME_SHA256 (defaults: the
 # pinned runtimes below); set it to the digest GitHub shows for a newer one.
-# With SIGN_KEY=<fingerprint> the AppImage is signed before its .zsync and
-# checksum are written (GnuPG asks for the passphrase).
+# With SIGN_KEY=<fingerprint> of a developer's key the AppImage is signed
+# before its .zsync and checksum are written (GnuPG asks for the
+# passphrase); a release key built into SAM is refused (see below).
 set -eu
 
 root=$(cd "$(dirname "$0")/.." && pwd)
 cd "$root"
+# SAM's release keys never sign here (owner decision R129 of 2026-11-30):
+# installed SAMs update themselves to what a release key signed, and only
+# scripts/sign-release.sh seals with it, after GitHub's release build made
+# the AppImage and every check passed. This script runs build code as you
+# (cargo, meson), so before it builds anything it refuses a SIGN_KEY that
+# names a key whose fingerprint is in RELEASE_KEYS
+# (crates/sam-runner/src/release_key.rs), however it names it: GnuPG
+# resolves the name (a fingerprint in any case, a key ID, a user ID) to the
+# keys it means.
+if [ -n "${SIGN_KEY:-}" ]; then
+    release_keys=$(sed -n 's/^ *"\([0-9A-Fa-f]\{40\}\)",.*/\1/p' crates/sam-runner/src/release_key.rs | tr '[:lower:]' '[:upper:]')
+    [ -n "$release_keys" ] || { echo "make-appimage: crates/sam-runner/src/release_key.rs names no release key, so SIGN_KEY cannot be checked; nothing was built" >&2; exit 1; }
+    named=$(gpg --batch --with-colons --list-secret-keys -- "$SIGN_KEY" 2>/dev/null | awk -F: '$1 == "fpr" { print toupper($10) }')
+    [ -n "$named" ] || { echo "make-appimage: GnuPG has no secret key '$SIGN_KEY'; nothing was built" >&2; exit 1; }
+    for fpr in $named; do
+        for release_key in $release_keys; do
+            [ "$fpr" != "$release_key" ] || { echo "make-appimage: SIGN_KEY='$SIGN_KEY' names SAM's release key $release_key, which seals only the AppImages GitHub's release build made (scripts/sign-release.sh); sign a test AppImage with a developer's key; nothing was built" >&2; exit 1; }
+        done
+    done
+fi
 version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n1)
 out=$(mkdir -p "${1:-dist}" && cd "${1:-dist}" && pwd)
 arch=$(uname -m)

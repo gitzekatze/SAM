@@ -12,24 +12,31 @@
 #    runs through the program SAM_RELEASE_UPGRADE_COMMAND names, or
 #    SKIP_UPGRADE_TEST=1 after it passed elsewhere (this script runs no
 #    tests itself).
-# 2. Asks once for the release key's passphrase and keeps GnuPG from
-#    forgetting it while the release runs (GnuPG forgets after 10 minutes
-#    without use; a tiny signature every 5 minutes keeps it).
+# 2. Keeps the release key locked (owner decision R129 of 2026-11-30): it
+#    makes GnuPG forget the key's passphrase before anything runs
+#    (scripts/release-guard.sh), and GnuPG asks for it only twice, right
+#    before the tag's signature and right before the sealing, and forgets
+#    it right after each. Every way this script ends makes GnuPG forget it
+#    too.
 # 3. scripts/release.sh, on a branch release-X.Y.Z (main is protected and
 #    takes changes only through pull requests): version everywhere, all
 #    tests through the program SAM_RELEASE_TEST_COMMAND names (release.sh
-#    runs none itself), signed tag.
-# 4. Pushes the branch and the tag and opens the pull request "Release
-#    X.Y.Z". GitHub builds and tests the AppImages from the tag and makes a
-#    draft release (about 45 minutes); waits for it and shows a spinner with
-#    the minutes and the jobs done meanwhile. Every wait has a deadline
+#    runs none itself), the change check, signed tag.
+# 4. Checks again that the branch holds only the release's own changes
+#    since the commit it started from, pushes exactly those commits and the
+#    tag, and opens the pull request "Release X.Y.Z". GitHub builds and
+#    tests the AppImages from the tag and makes a draft release (about 45
+#    minutes); waits for it and shows a spinner with the minutes and the
+#    jobs done meanwhile. Every wait has a deadline
 #    (scripts/release-wait.sh, 120 minutes): then the script stops with
 #    the run's or the pull request's address.
-# 5. scripts/sign-release.sh: seals the draft's AppImages with the key.
+# 5. scripts/sign-release.sh: seals the draft's AppImages with the key
+#    (the terminal bell says that GnuPG asks now).
 # 6. Waits for the pull request's checks and merges it with a merge commit,
 #    so the tagged commit is part of main's history (a squash merge would
 #    leave the tag outside main, and the next release's upgrade test could
-#    not find it).
+#    not find it); only while the pull request still ends at the commit
+#    this script pushed.
 #
 # Then it prints the draft's address: publishing it is your click.
 # If anything fails, it stops and says what; nothing is published.
@@ -42,6 +49,8 @@ root=$(cd "$(dirname "$0")/.." && pwd)
 cd "$root"
 # The waits for GitHub, each with a deadline (SAM_RELEASE_WAIT_SECONDS).
 . "$root/scripts/release-wait.sh"
+# The release key's guard and the change check.
+. "$root/scripts/release-guard.sh"
 new=${1:-}
 dry=${2:-}
 echo "$new" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' || die "usage: scripts/new-version.sh X.Y.Z [--dry-run]"
@@ -93,7 +102,16 @@ git ls-remote --exit-code --heads origin "$branch" >/dev/null 2>&1 && die "the b
 ci=$(gh run list --workflow ci.yml --branch main --event push --commit "$(git rev-parse HEAD)" --json conclusion --jq '.[0].conclusion' 2>/dev/null || true)
 [ "$ci" = success ] || die "the CI run for the current commit has not passed (status: ${ci:-none yet}); wait for it or fix it first"
 gpg --batch --list-secret-keys "$key" >/dev/null 2>&1 || die "the release key $key is not on this computer (import it from your backup: gpg --import; see docs/handbook/care.md)"
+key_check_tools "$key" || die "the release key cannot be kept locked here (see the line above): the release makes GnuPG forget its passphrase after each signature"
 python3 scripts/changes.py has-notes || die "nothing to release: no notes in changes/ and none under '## Unreleased' in CHANGELOG.md"
+if [ "$dry" != --dry-run ]; then
+    # From here on the release key stays locked until the tag: the upgrade
+    # program below already runs SAM's build code. The traps make GnuPG
+    # forget the passphrase whenever this script ends, and end it on a
+    # closed terminal, Ctrl-C or TERM (owner decision R129 of 2026-11-30).
+    key_traps "$key"
+    key_forget "$key" || die "GnuPG still holds the release key's passphrase (see the line above); nothing was changed"
+fi
 # The upgrade test, handed to the program SAM_RELEASE_UPGRADE_COMMAND names
 # (see above). The program gets this checkout's path and the last release's
 # tag, and should run `tests/upgrade/run.sh TAG WORKDIR` in that checkout,
@@ -124,27 +142,28 @@ if [ "$dry" = --dry-run ]; then
     exit 0
 fi
 
-step "Unlocking the release key (GnuPG asks for the passphrase)"
-work=$(mktemp -d "${TMPDIR:-/tmp}/sam-new-version.XXXXXX")
-keepalive=
-cleanup() {
-    [ -z "$keepalive" ] || kill "$keepalive" 2>/dev/null || true
-    rm -rf "$work"
-}
-trap cleanup EXIT INT TERM
-echo "unlock" > "$work/unlock"
-gpg --yes -u "$key" --detach-sign -o "$work/unlock.sig" "$work/unlock" || die "the key could not be unlocked"
-# Keep GnuPG from forgetting the passphrase while the release runs.
-( while sleep 300; do gpg --batch --yes -u "$key" --detach-sign -o "$work/alive.sig" "$work/unlock" 2>/dev/null || true; done ) &
-keepalive=$!
+# The commit the release starts from: the one just matched with GitHub and
+# its passed CI run. The release commits must sit right on it.
+base=$(git rev-parse HEAD)
+# The upgrade program ran build code since the last forget.
+key_forget "$key" || die "GnuPG still holds the release key's passphrase (see the line above); nothing was changed"
+echo "The release key stays locked while SAM is built and tested. GnuPG asks for its passphrase twice: to sign the tag after the tests, and to seal the AppImages about 45 minutes later. A passphrase prompt at any other moment does not come from this release: cancel it."
 
 step "Tagging $tag on the branch $branch (the tests run first, through SAM_RELEASE_TEST_COMMAND; this takes a while)"
 git switch -q -c "$branch"
-SIGN_KEY="$key" scripts/release.sh "$new"
+SIGN_KEY="$key" SAM_RELEASE_BASE="$base" scripts/release.sh "$new"
 
-step "Pushing to GitHub and opening the pull request"
-git push -q -u origin "$branch"
-git push -q origin "$tag"
+step "Checking the release commits, pushing them to GitHub and opening the pull request"
+# Again here: whatever changed the branch after release.sh's own check
+# (a program its build code left running, say) is not pushed. Exactly the
+# checked commits and the tag object go to GitHub, by their names, never
+# whatever the branch or the tag points to later.
+head=$(git rev-parse HEAD)
+release_changes_check "$base" "$head" || die "the branch $branch holds more than the release's own changes since $base (see the line above); nothing was pushed"
+tag_object=$(git rev-parse -q --verify "refs/tags/$tag") || die "there is no tag $tag; nothing was pushed"
+[ "$(git rev-parse "$tag_object^{commit}")" = "$(git rev-parse "$head^1")" ] || die "the tag $tag does not point to the release commit $(git rev-parse "$head^1"); nothing was pushed"
+git push -q origin "$head:refs/heads/$branch"
+git push -q origin "$tag_object:refs/tags/$tag"
 notes=$(awk '/^## \[?'"$new"'/{f=1; next} /^## /{f=0} f' CHANGELOG.md | sed -e '/./,$!d')
 gh pr create --base main --head "$branch" --title "Release $new" \
     --body "$(printf 'SAM %s. Made by scripts/new-version.sh; merge it with a merge commit (the script does).\n\n%s' "$new" "$notes")" >/dev/null \
@@ -162,13 +181,19 @@ wait_for_release_build "$run"
 [ "$(gh release view "$tag" --json isDraft --jq .isDraft 2>/dev/null)" = true ] || die "the build passed but no draft release $tag exists; tell Claude"
 
 step "Sealing the AppImages with the release key"
-SIGN_KEY="$key" scripts/sign-release.sh "$tag"
+# The terminal bell: GnuPG's prompt for the passphrase comes now.
+printf '\a'
+echo "GnuPG asks for the release key's passphrase now, to seal the AppImages; it forgets it right after the last signature."
+SIGN_KEY="$key" scripts/sign-release.sh "$tag" \
+    || die "the AppImages were not sealed (a wrong passphrase, a cancelled prompt or a failed check; see above), and nothing was uploaded. Finish by hand: SIGN_KEY=$key scripts/sign-release.sh $tag, then merge the pull request 'Release $new' with a merge commit"
 
 step "Waiting for the pull request's checks, then merging it into main"
 sleep 20
 wait_for_checks "$branch" "$new"
-gh pr merge "$branch" --merge --delete-branch >/dev/null \
-    || die "the pull request 'Release $new' could not be merged; merge it on GitHub with 'Create a merge commit'"
+# Only while the pull request ends at the commit pushed above: a commit
+# added to the branch on GitHub meanwhile is never merged with it.
+gh pr merge "$branch" --merge --delete-branch --match-head-commit "$head" >/dev/null \
+    || die "the pull request 'Release $new' could not be merged (or its branch no longer ends at $head); check it, then merge it on GitHub with 'Create a merge commit'"
 git switch -q main
 git pull -q --ff-only origin main
 

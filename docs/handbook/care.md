@@ -72,6 +72,40 @@ passphrase never go into the repository, the chat or GitHub.
   (`crates/sam-runner/src/release_key.rs`) and release a new version signed
   with the old key if you still have it. Without the old key, people must
   download the new version by hand; say so in a security advisory.
+- **Two prompts per release, no more.** The release scripts keep the key
+  locked while SAM is built and tested, and GnuPG asks for its passphrase
+  twice: to sign the tag after the tests, and to seal the AppImages about
+  45 minutes later (the terminal bell rings first). Each time GnuPG forgets
+  it again right after the signature. A passphrase prompt at any other
+  moment does not come from the release: cancel it.
+- **Never tick "Save in password manager"** in GnuPG's passphrase prompt.
+  A copy saved there answers GnuPG without asking you, and the release
+  scripts cannot see it, so the key would stay unlocked for every program
+  of yours. If you ticked it once, delete the entry the prompt saved in your
+  desktop's keyring. To take the box away for good, add the line
+  `no-allow-external-cache` to `~/.gnupg/gpg-agent.conf` and run
+  `gpgconf --reload gpg-agent`.
+- **A passphrase of its own.** Use the release key's passphrase for no
+  other key. GnuPG's agent unlocks a key with a passphrase it holds for
+  another key that shares it, without asking and without the release
+  scripts noticing (checked with GnuPG 2.4.4), so a shared passphrase would
+  leave the release key unlocked whenever your other key is.
+- **What the locked key does not stop.** The release builds SAM on this
+  computer as you before the tag, and so do everyday builds; that build
+  code comes from more than 150 outside crates. A program such code leaves
+  running as you can still sign during the two short moments the key is
+  unlocked, or change what the release scripts call and copy the
+  passphrase. No script can stop a program that already runs as you.
+- **If the release stopped at a prompt** (a wrong passphrase, a cancelled
+  prompt): at the tag nothing was pushed, so start again with
+  `git switch main`, `git branch -D release-X.Y.Z` and
+  `scripts/new-version.sh X.Y.Z`; at the sealing nothing was uploaded, so
+  finish with `SIGN_KEY=AFE940EDA5A0C5C4B94B0A3FB1764CFD72A238E6
+  scripts/sign-release.sh vX.Y.Z` and merge the pull request with a merge
+  commit. If a release was killed outright (or the computer lost power)
+  while the key was unlocked, GnuPG keeps the passphrase until its own
+  limit (10 minutes without use by default); the next release run forgets
+  it at its start, or end the agent at once: `gpgconf --kill gpg-agent`.
 
 ## When something goes wrong
 

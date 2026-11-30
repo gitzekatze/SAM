@@ -1,0 +1,358 @@
+#!/bin/sh
+# The release key's guard, shared by scripts/new-version.sh,
+# scripts/release.sh and scripts/sign-release.sh (owner decision R129 of
+# 2026-11-30: the release key is unlocked only for each signature).
+#
+#   . scripts/release-guard.sh   (the script defines die() first)
+#
+# GnuPG's agent keeps a passphrase it was given for a while (10 minutes
+# after the last use by default), and while it does, any program of your
+# user can sign with the key without being asked. Installed SAMs trust the
+# release key for their own updates, so the release scripts make the agent
+# forget its passphrase before any build code runs, right before and right
+# after each of the two signing moments (the tag, and the sealing of the
+# AppImages), and whenever they stop. They count the key as forgotten only
+# when the agent itself says so for every keygrip of the key.
+#
+# The scripts never read, store or pass the passphrase: GnuPG asks for it
+# through its own prompt (pinentry). They use no passphrase option, no
+# loopback prompt and no preset passphrase, change neither the agent's
+# settings nor the keys, and run no signer in the background.
+#
+# It also holds the change check (release_changes_check): the signed tag
+# vouches only for the release's own changes, never for a file that build
+# code changed while the release was built and tested.
+
+# The keygrips of the secret key KEY, one per line: the names under which
+# the agent keeps the key's passphrase, one for the main key and one for
+# each subkey (the `grp` records of GnuPG's colon listing). Fails unless
+# there is at least one and each is 40 upper-case hexadecimal digits.
+key_grips() {
+    kg_list=$(gpg --batch --with-colons --with-keygrip --list-secret-keys -- "$1" 2>/dev/null) || return 1
+    kg_grips=$(printf '%s\n' "$kg_list" | awk -F: '$1 == "grp" { print $10 }')
+    [ -n "$kg_grips" ] || return 1
+    for kg in $kg_grips; do
+        case $kg in *[!0123456789ABCDEF]*) return 1 ;; esac
+        [ "${#kg}" -eq 40 ] || return 1
+    done
+    printf '%s\n' "$kg_grips"
+}
+
+# The agent's own word on the keygrip GRIP: the 7th word of its one KEYINFO
+# line for that very keygrip ("-": it holds no passphrase for it; "1": it
+# does). Any other answer fails: an error, no such line or more than one, a
+# line for another keygrip or with too few words, no closing OK, a failed
+# call or no gpg-connect-agent. The agent's answer to CLEAR_PASSPHRASE says
+# nothing (it is OK even when nothing was cached), so only this counts.
+key_cached_word() {
+    kc_answer=$(gpg-connect-agent "KEYINFO $1" /bye 2>/dev/null) || return 1
+    printf '%s\n' "$kc_answer" | awk -v grip="$1" '
+        $1 == "ERR" { bad = 1 }
+        $1 == "OK" { ok = 1 }
+        $1 == "S" && $2 == "KEYINFO" {
+            n++
+            if ($3 == grip && NF >= 7) word = $7; else bad = 1
+        }
+        END { if (bad || !ok || n != 1 || word == "") exit 1; print word }'
+}
+
+# Whether the agent says for each keygrip given that it holds no
+# passphrase for it.
+key_forgotten() {
+    for kf in "$@"; do
+        [ "$(key_cached_word "$kf")" = - ] || return 1
+    done
+}
+
+# Makes the agent forget the passphrase of the secret key KEY and checks
+# that it did. The agent caches a passphrase it asked for itself in its
+# "normal" mode, under the keygrip; CLEAR_PASSPHRASE --mode=normal removes
+# exactly that entry, and the agent's KEYINFO answer must then say "-" for
+# every keygrip of the key. If it does not, `gpgconf --reload gpg-agent`
+# makes the agent drop every cached passphrase, and the answer must say so
+# then. Otherwise this fails, and the caller stops before anything else
+# happens. The agent also unlocks a key with a passphrase it holds for
+# another key when both keys share it, and says "-" for the key all the
+# same (checked with GnuPG 2.4.4): so the release key's passphrase must be
+# used for no other key (docs/handbook/care.md).
+key_forget() {
+    kf_grips=$(key_grips "$1") || {
+        echo "GnuPG names no keygrip of the key $1 in the form SAM checks (gpg --with-keygrip --list-secret-keys), so its agent cannot be told to forget the key" >&2
+        return 1
+    }
+    for kf_grip in $kf_grips; do
+        gpg-connect-agent "CLEAR_PASSPHRASE --mode=normal $kf_grip" /bye >/dev/null 2>&1 || :
+    done
+    # shellcheck disable=SC2086 # one keygrip per word, checked above.
+    key_forgotten $kf_grips && return 0
+    gpgconf --reload gpg-agent >/dev/null 2>&1 || :
+    # shellcheck disable=SC2086 # one keygrip per word, checked above.
+    key_forgotten $kf_grips && return 0
+    echo "GnuPG's agent does not answer that it forgot the passphrase of the key $1 (KEYINFO of each keygrip), also not after gpgconf --reload gpg-agent" >&2
+    return 1
+}
+
+# For the traps: forgets like key_forget, never fails, and says so when the
+# agent does not confirm it. Does nothing without a key (an unsigned test
+# release).
+key_forget_quiet() {
+    [ -n "${1:-}" ] || return 0
+    key_forget "$1" 2>/dev/null && return 0
+    echo "warning: GnuPG's agent may still hold the release key's passphrase; end the agent to be sure: gpgconf --kill gpg-agent" >&2
+    return 0
+}
+
+# Whether the release key KEY can be guarded on this computer: the agent's
+# tools are installed and GnuPG names the key's keygrips. For the checks a
+# script runs before anything else, so the dry run reports what is missing.
+key_check_tools() {
+    for kt in gpg-connect-agent gpgconf; do
+        command -v "$kt" >/dev/null 2>&1 || {
+            echo "$kt is not installed (it comes with GnuPG); the release scripts need it to make GnuPG forget the release key's passphrase after each signature" >&2
+            return 1
+        }
+    done
+    key_grips "$1" >/dev/null || {
+        echo "GnuPG names no keygrip of the key $1 in the form SAM checks (gpg --with-keygrip --list-secret-keys), so its agent cannot be told to forget the key" >&2
+        return 1
+    }
+}
+
+# key_traps KEY [AT_EXIT]: the agent forgets KEY whenever the calling
+# script ends, and a closed terminal (HUP), Ctrl-C (INT) or TERM ends it
+# with 129, 130 or 143 after forgetting, so it never goes on after them.
+# AT_EXIT names a function of the caller to run at the end as well. dash,
+# the sh of Debian and Ubuntu, runs no EXIT trap when an untrapped signal
+# ends it, hence the three signal traps.
+key_traps() {
+    key_trap_key=$1
+    key_trap_then=${2:-:}
+    trap 'key_forget_quiet "$key_trap_key"; $key_trap_then' EXIT
+    trap 'key_forget_quiet "$key_trap_key"; exit 129' HUP
+    trap 'key_forget_quiet "$key_trap_key"; exit 130' INT
+    trap 'key_forget_quiet "$key_trap_key"; exit 143' TERM
+}
+
+# GnuPG's prompt in a terminal: a signing tool that pipes gpg's input
+# (sam-jail's sign-appimage does) leaves the agent no terminal to ask on
+# unless GPG_TTY names it (gpg-agent(1)).
+key_prompt_terminal() {
+    if [ -t 0 ]; then
+        GPG_TTY=$(tty)
+        export GPG_TTY
+    fi
+}
+
+# git, reading only commits, with nothing outside the repository's objects
+# changing what it shows: no replaced objects, no attributes file of this
+# computer, quoted unusual paths, and pathspecs taken literally.
+rc_git() {
+    git --no-replace-objects --literal-pathspecs -c core.attributesFile=/dev/null -c core.quotePath=true "$@"
+}
+
+# rc_diff A B PATH [OPTIONS]: the difference between the commits A and B
+# (of PATH alone unless it is empty), without rename detection, external
+# diff programs, text conversions or hidden submodules, every file shown as
+# text; the options go to git diff. The commits come before `--`, so git
+# never reads them as paths.
+rc_diff() {
+    rc_a=$1 rc_b=$2 rc_p=$3
+    shift 3
+    set -- --no-renames --no-ext-diff --no-textconv --text --no-color \
+        --ignore-submodules=none --no-relative --src-prefix=a/ --dst-prefix=b/ \
+        "$@" "$rc_a" "$rc_b" --
+    if [ -n "$rc_p" ]; then
+        rc_git diff "$@" "$rc_p"
+    else
+        rc_git diff "$@"
+    fi
+}
+
+# Checks the changed lines of PATH from commit A to B (git diff -U0)
+# against RULE. OLD and NEW are the versions; the Fedora spec's rule also
+# needs the line of %changelog in B. Fails, naming what breaks the rule.
+#   version  one line: version = "OLD" to version = "NEW" (Cargo.toml)
+#   lock     only such version line pairs (Cargo.lock)
+#   text     any change of text (CHANGELOG.md)
+#   metainfo one added line <release version="NEW" date="YYYY-MM-DD"/>
+#   fedora   the Version and Release lines, and the three lines release.sh
+#            adds right after %changelog
+#   pkgver   the pkgver and pkgrel lines (PKGBUILD in the release commit)
+#   man      the .TH line, naming its own page, and the version line vOLD
+#            to vNEW (data/man/*.1)
+#   sums     only the checksum lines of sha256sums=(...) (PKGBUILD in the
+#            PKGBUILD commit)
+#   srcinfo  lines that differ only in the version, the release number or
+#            a checksum (.SRCINFO)
+rc_lines() {
+    rl_path=$1 rl_rule=$2
+    rl_cl=0
+    if [ "$rl_rule" = fedora ]; then
+        rl_cl=$(rc_git cat-file blob "$rc_r:$rl_path" | awk '$0 == "%changelog" { print NR; exit }')
+        [ -n "$rl_cl" ] || { echo "$rl_path: no %changelog line in the release commit" >&2; return 1; }
+    fi
+    rl_page=${rl_path##*/}
+    rl_page=${rl_page%.1}
+    rl_diff=$(rc_diff "$3" "$4" "$rl_path" -U0) || { echo "$rl_path: its difference could not be read" >&2; return 1; }
+    rl_why=$(printf '%s\n' "$rl_diff" | awk -v rule="$rl_rule" -v old="$rc_old" -v new="$rc_new" -v cl="$rl_cl" -v page="$rl_page" '
+        function hex64(s) { return length(s) == 64 && s !~ /[^0123456789abcdef]/ }
+        function swap(s,   out, i) {
+            out = ""
+            while ((i = index(s, old)) > 0) { out = out substr(s, 1, i - 1) new; s = substr(s, i + length(old)) }
+            return out s
+        }
+        function th(s,   w) { split(s, w, " "); return s ~ /^\.TH / && w[2] == page && w[3] == "1" && s !~ /\\/ }
+        /^@@ / { split($3, h, ","); pos = substr(h[1], 2) + 0; hunk = 1; next }
+        !hunk { next }
+        /^-/ { r[++nr] = substr($0, 2); next }
+        /^\+/ { a[++na] = substr($0, 2); at[na] = pos++; next }
+        { why = "an unexpected line in the difference: " $0 }
+        END {
+            if (why != "") { print why; exit }
+            ov = "version = \"" old "\""; nv = "version = \"" new "\""
+            if (rule == "version") {
+                if (nr != 1 || na != 1 || r[1] != ov || a[1] != nv) why = "more than its version line changed"
+            } else if (rule == "lock") {
+                if (nr != na) why = "lines were added or removed"
+                for (i = 1; i <= nr; i++) if (r[i] != ov || a[i] != nv) why = "a line other than a version line changed: " a[i]
+            } else if (rule == "metainfo") {
+                s = a[1]; sub(/^ */, "", s); pre = "<release version=\"" new "\" date=\""
+                if (nr != 0 || na != 1 || substr(s, 1, length(pre)) != pre || substr(s, length(pre) + 1) !~ /^[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]"\/>$/)
+                    why = "more than one <release> line for " new " was added"
+            } else if (rule == "fedora") {
+                for (i = 1; i <= nr; i++) {
+                    if (r[i] ~ /^Version: /) rv++; else if (r[i] ~ /^Release: /) rr++
+                    else why = "a line other than Version or Release was removed: " r[i]
+                }
+                for (i = 1; i <= na; i++) {
+                    if (a[i] == "Version:        " new) av++
+                    else if (a[i] == "Release:        1%{?dist}") ar++
+                    else if (at[i] == cl + 1 && a[i] ~ /^\* / && a[i] !~ /%/ && substr(a[i], length(a[i]) - length(new) - 4) == " - " new "-1") { }
+                    else if (at[i] == cl + 2 && a[i] == "- SAM " new ", see CHANGELOG.md.") { }
+                    else if (at[i] == cl + 3 && a[i] == "") { }
+                    else why = "a line other than the version, the release or the changelog entry was added: " a[i]
+                }
+                if (rv != av || rr != ar || av > 1 || ar > 1) why = "its Version or Release lines do not pair up"
+            } else if (rule == "pkgver") {
+                for (i = 1; i <= nr; i++) {
+                    if (r[i] ~ /^pkgver=/) rv++; else if (r[i] ~ /^pkgrel=/) rr++
+                    else why = "a line other than pkgver or pkgrel was removed: " r[i]
+                }
+                for (i = 1; i <= na; i++) {
+                    if (a[i] == "pkgver=" new) av++; else if (a[i] == "pkgrel=1") ar++
+                    else why = "a line other than pkgver or pkgrel was added: " a[i]
+                }
+                if (rv != av || rr != ar || av > 1 || ar > 1) why = "its pkgver or pkgrel lines do not pair up"
+            } else if (rule == "man") {
+                if (nr != na) why = "lines were added or removed"
+                for (i = 1; i <= nr; i++) {
+                    if (r[i] ~ /^\.TH / && th(a[i])) t++
+                    else if (r[i] != "v" old || a[i] != "v" new) why = "a line other than its .TH line or its version changed: " a[i]
+                }
+                if (t > 1) why = "more than one .TH line changed"
+            } else if (rule == "sums") {
+                if (nr != na || nr == 0) why = "lines were added or removed"
+                for (i = 1; i <= nr; i++) {
+                    if (r[i] !~ /^sha256sums=\(\047[^\047]*\047$/ && r[i] !~ /^ +\047[^\047]*\047\)?$/) why = "a line other than a checksum was removed: " r[i]
+                    s = a[i]; sub(/^(sha256sums=\(| +)\047/, "", s); sub(/\047\)?$/, "", s)
+                    if (!hex64(s) || (a[i] !~ /^sha256sums=\(\047/ && a[i] !~ /^ +\047/)) why = "a line other than a checksum was added: " a[i]
+                }
+            } else if (rule == "srcinfo") {
+                if (nr != na) why = "lines were added or removed"
+                for (i = 1; i <= nr; i++) {
+                    if (r[i] ~ /^\tsha256sums = /) {
+                        if (a[i] !~ /^\tsha256sums = / || !hex64(substr(a[i], 15))) why = "a checksum line became something else: " a[i]
+                    } else {
+                        s = swap(r[i]); if (s ~ /^\tpkgrel = /) s = "\tpkgrel = 1"
+                        if (a[i] != s) why = "a line changed beyond the version and the checksums: " a[i]
+                    }
+                }
+            } else if (rule != "text") why = "no rule " rule
+            if (why != "") print why
+        }') || { echo "$rl_path: its difference could not be checked" >&2; return 1; }
+    [ -z "$rl_why" ] || { echo "$rl_path: $rl_why" >&2; return 1; }
+}
+
+# release_changes_check BASE TIP: the signed tag vouches only for the
+# release's own changes. release.sh runs dependency build code (cargo, the
+# test program, make) in the checkout as you; a file that code changed must
+# never reach the tagged commit. So the commits from BASE to TIP are read,
+# never the working tree: TIP must be the PKGBUILD commit, whose only parent
+# is the release commit, whose only parent is BASE, and nothing else.
+# Against BASE, the release commit may only change Cargo.toml (its version
+# line), Cargo.lock (version lines), CHANGELOG.md, the metainfo file (one
+# <release> line added), the Fedora spec (Version, Release and the new
+# changelog entry), PKGBUILD (pkgver and pkgrel) and the man pages in
+# data/man (their .TH line and version line), each a plain file before and
+# after, and delete notes in changes/ (never changes/README.md). The
+# PKGBUILD commit may only change the checksum lines of PKGBUILD and the
+# version, release and checksum lines of .SRCINFO. No other path, no added
+# file, no mode change, no link. Names the first file that breaks a rule and
+# fails.
+release_changes_check() {
+    rc_base=$(rc_git rev-parse -q --verify "$1^{commit}") || { echo "the change check: $1 is not a commit" >&2; return 1; }
+    rc_tip=$(rc_git rev-parse -q --verify "$2^{commit}") || { echo "the change check: $2 is not a commit" >&2; return 1; }
+    rc_r=$(rc_git rev-parse -q --verify "$rc_tip^1^{commit}") || { echo "the change check: the branch holds no release commit" >&2; return 1; }
+    rc_want=$(printf '%s %s\n%s %s' "$rc_tip" "$rc_r" "$rc_r" "$rc_base")
+    [ "$(rc_git rev-list --topo-order --parents "$rc_base..$rc_tip")" = "$rc_want" ] || {
+        echo "the change check: the branch holds other commits than the release commit on $rc_base and the PKGBUILD commit on it:" >&2
+        rc_git rev-list --topo-order --parents "$rc_base..$rc_tip" >&2 || :
+        return 1
+    }
+    rc_old=$(rc_git cat-file blob "$rc_base:Cargo.toml" | sed -n 's/^version = "\(.*\)"/\1/p' | head -n1)
+    rc_new=$(rc_git cat-file blob "$rc_r:Cargo.toml" | sed -n 's/^version = "\(.*\)"/\1/p' | head -n1)
+    for rc_v in "$rc_old" "$rc_new"; do
+        printf '%s\n' "$rc_v" | grep -Eqx '[0-9]+\.[0-9]+\.[0-9]+' || { echo "the change check: Cargo.toml: '$rc_v' is not a version" >&2; return 1; }
+    done
+    [ "$rc_old" != "$rc_new" ] || { echo "the change check: Cargo.toml: the release commit keeps the version $rc_old" >&2; return 1; }
+    rc_commit "$rc_base" "$rc_r" release || return 1
+    rc_commit "$rc_r" "$rc_tip" pkgbuild
+}
+
+# The paths one commit changes against its parent, each by its rule:
+# `--raw` names each path's old and new mode and what happened to it.
+rc_commit() {
+    rc_from=$1 rc_to=$2 rc_which=$3
+    rc_raw=$(rc_diff "$rc_from" "$rc_to" '' --raw --abbrev=40) || { echo "the change check: the commits could not be compared" >&2; return 1; }
+    [ -n "$rc_raw" ] || { echo "the change check: the $rc_which commit changes nothing" >&2; return 1; }
+    rc_tab=$(printf '\t')
+    rc_bad=
+    while IFS= read -r rc_line; do
+        rc_meta=${rc_line%%"$rc_tab"*}
+        rc_path=${rc_line#*"$rc_tab"}
+        # shellcheck disable=SC2086 # the five fields of git's raw line.
+        set -- $rc_meta
+        rc_modes="$1 $2" rc_state=$5
+        rc_rule=
+        # A case pattern's * also matches /: deeper paths are refused first.
+        case "$rc_which:$rc_path" in
+            *:*/*/*/* | release:changes/*/*) ;;
+            release:Cargo.toml) rc_rule='version' ;;
+            release:Cargo.lock) rc_rule='lock' ;;
+            release:CHANGELOG.md) rc_rule='text' ;;
+            release:data/io.github.gitzekatze.SAM.metainfo.xml) rc_rule='metainfo' ;;
+            release:packaging/fedora/sam-jail.spec) rc_rule='fedora' ;;
+            release:packaging/arch/PKGBUILD) rc_rule='pkgver' ;;
+            release:data/man/*.1) rc_rule='man' ;;
+            release:changes/README.md) ;;
+            release:changes/*.md) rc_rule='delete' ;;
+            pkgbuild:packaging/arch/PKGBUILD) rc_rule='sums' ;;
+            pkgbuild:packaging/arch/.SRCINFO) rc_rule='srcinfo' ;;
+        esac
+        if [ "$rc_rule" = delete ]; then
+            [ "$rc_state" = D ] && [ "$rc_modes" = ":100644 000000" ] && continue
+            rc_bad="$rc_path: a note in changes/ may only be deleted (it is $rc_state, modes $rc_modes)"
+        elif [ -z "$rc_rule" ]; then
+            rc_bad="$rc_path: the $rc_which commit may not change it"
+        elif [ "$rc_state" != M ] || [ "$rc_modes" != ":100644 100644" ]; then
+            rc_bad="$rc_path: it may only change as a plain file (it is $rc_state, modes $rc_modes)"
+        else
+            rc_lines "$rc_path" "$rc_rule" "$rc_from" "$rc_to" && continue
+            rc_bad="$rc_path: see the line above"
+        fi
+        break
+    done <<EOF
+$rc_raw
+EOF
+    [ -z "$rc_bad" ] || { echo "the change check: $rc_bad" >&2; return 1; }
+}
