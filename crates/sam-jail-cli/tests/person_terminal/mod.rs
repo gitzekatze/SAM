@@ -142,38 +142,49 @@ pub enum Start<'a> {
     /// From the terminal with output and errors going to a file
     /// (`> out.txt 2>&1`): only the input is on the terminal.
     TerminalToFile(&'a Terminal, &'a Path),
+    /// From the desktop's menu: no input, output and errors to a file, and
+    /// no terminal at all.
+    Desktop(&'a Path),
 }
 
 /// How a start ended.
 pub struct Ended {
     pub status: ExitStatus,
-    /// Everything the terminal showed.
+    /// Everything the terminal showed (nothing for a desktop start).
     pub shown: Vec<u8>,
 }
 
-/// Runs `cmd` as the leader of a session of its own whose controlling
-/// terminal is the person's, as a shell runs a program, and reads what the
-/// terminal shows until it ends. At `limit` it ends the child through its
-/// handle and fails.
+/// Runs `cmd` as the leader of a session of its own, as a shell or the
+/// desktop runs a program; on a terminal, that terminal is the session's
+/// controlling terminal, and what it shows is read until the program ends.
+/// At `limit` it ends the child through its handle and fails.
 pub fn run(mut cmd: Command, how: Start<'_>, limit: Duration) -> Ended {
     let term = match how {
         Start::Terminal(t) => {
             cmd.stdin(t.side()).stdout(t.side()).stderr(t.side());
-            t
+            Some(t)
         }
         Start::TerminalToFile(t, file) => {
             let out = fs::File::create(file).unwrap();
             cmd.stdin(t.side())
                 .stdout(out.try_clone().unwrap())
                 .stderr(out);
-            t
+            Some(t)
+        }
+        Start::Desktop(file) => {
+            let out = fs::File::create(file).unwrap();
+            cmd.stdin(Stdio::null())
+                .stdout(out.try_clone().unwrap())
+                .stderr(out);
+            None
         }
     };
+    let on_terminal = term.is_some();
     // SAFETY: runs between fork and exec and calls only setsid and ioctl,
-    // which are async-signal-safe. Standard input is the terminal here.
+    // which are async-signal-safe. On a terminal, standard input is it.
     unsafe {
-        cmd.pre_exec(|| {
-            if libc::setsid() < 0 || libc::ioctl(0, libc::TIOCSCTTY, 0) < 0 {
+        cmd.pre_exec(move || {
+            if libc::setsid() < 0 || (on_terminal && libc::ioctl(0, libc::TIOCSCTTY, 0) < 0) {
                 return Err(std::io::Error::last_os_error());
             }
             Ok(())
@@ -186,14 +197,21 @@ pub fn run(mut cmd: Command, how: Start<'_>, limit: Duration) -> Ended {
     let end = Instant::now() + limit;
     let mut shown = Vec::new();
     loop {
-        term.read_shown(&mut shown, Duration::from_millis(200));
+        match term {
+            Some(t) => {
+                t.read_shown(&mut shown, Duration::from_millis(200));
+            }
+            None => std::thread::sleep(Duration::from_millis(100)),
+        }
         if let Some(status) = child.try_wait().unwrap() {
             // What was written just before the end may still be on its
             // way through the terminal: read until it is quiet (at most 2 s).
-            let quiet_by = Instant::now() + Duration::from_secs(2);
-            while Instant::now() < quiet_by
-                && term.read_shown(&mut shown, Duration::from_millis(200))
-            {}
+            if let Some(t) = term {
+                let quiet_by = Instant::now() + Duration::from_secs(2);
+                while Instant::now() < quiet_by
+                    && t.read_shown(&mut shown, Duration::from_millis(200))
+                {}
+            }
             return Ended { status, shown };
         }
         if Instant::now() > end {

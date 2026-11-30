@@ -1233,7 +1233,7 @@ Run everything: `cargo test --workspace` (unit and integration tests),
 
 ## sam-jail-cli: The command line and its JSON interface
 
-208 tests.
+210 tests.
 
 | Promise | Test |
 |---|---|
@@ -1436,6 +1436,8 @@ Run everything: `cargo test --workspace` (unit and integration tests),
 | Review 2026-11-23 F2: closing an app that ignores the request to quit still finishes its launch. | [`closing_an_app_that_ignores_it_still_finishes_its_launch`](../crates/sam-jail-cli/tests/teardown.rs#L489) |
 | A sandboxed terminal app cannot reach past the terminal. | [`a_sandboxed_terminal_app_cannot_reach_past_the_terminal`](../crates/sam-jail-cli/tests/terminal.rs#L92) |
 | What SAM itself prints about an app (G-F5, L-F3, I-F11, I-F12): the name of its file, the failure summary taken from its error output, its log. | [`what_sam_prints_about_an_app_cannot_reach_past_the_terminal`](../crates/sam-jail-cli/tests/terminal.rs#L297) |
+| Started from a terminal, an app that signals its whole process group ends its own sandbox, but never SAM, which ends by itself and records the start. | [`a_terminal_app_that_signals_its_process_group_never_reaches_sam`](../crates/sam-jail-cli/tests/terminal_group_signals.rs#L133) |
+| Started from the desktop's menu (no terminal), an app that signals its whole process group ends only itself, in its own session inside the sandbox; SAM ends by itself and records the start. | [`a_desktop_app_that_signals_its_process_group_ends_only_itself`](../crates/sam-jail-cli/tests/terminal_group_signals.rs#L179) |
 | An app started from a terminal with the syscall filter off cannot type a command into the person's shell. | [`an_app_without_the_syscall_filter_cannot_type_into_the_shell_that_started_it`](../crates/sam-jail-cli/tests/terminal_typing.rs#L230) |
 | Sam never runs a helper the user can change. | [`sam_never_runs_a_helper_the_user_can_change`](../crates/sam-jail-cli/tests/trusted_helpers.rs#L67) |
 | What uninstalling SAM removes and keeps, with and without `--keep-data`, for a made, default, linked and moved unpack folder. | [`uninstalling_leaves_only_what_the_person_keeps`](../crates/sam-jail-cli/tests/uninstall_and_report.rs#L601) |
@@ -1510,4 +1512,4 @@ Run everything: `cargo test --workspace` (unit and integration tests),
 | `tests/real-apps/run.sh` | Real AppImages from the test sets start in their sandbox; results are compared with the last baseline. |
 | `tests/shipped/on-host.sh` | The finished AppImage, mounted through FUSE on a GitHub-hosted runner (the check refuses to run anywhere else), speaks German when asked; the same AppImage run unpacked, with the same wish, speaks English, because SAM uses the translations inside its AppImage only when they lie on the read-only mount. |
 
-Total: 1422 automated Rust tests plus 9 scripted checks.
+Total: 1424 automated Rust tests plus 9 scripted checks.
