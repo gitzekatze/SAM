@@ -462,6 +462,9 @@ def self_test():
     closed_same = run_main(["--shipped-only"], new, issues=[issue("CLOSED")])
     closed_done = run_main(["--shipped-only"], new, issues=[issue("CLOSED")], pin="0.1.10")
     open_and_closed = run_main(["--shipped-only"], new, issues=[issue("CLOSED"), issue("OPEN")])
+    # The same pair in the other order: an open issue must win wherever
+    # gh lists it, not only when it comes last.
+    open_then_closed = run_main(["--shipped-only"], new, issues=[issue("OPEN"), issue("CLOSED")])
     security = run_main(["--shipped-only"], sec)
     security_known = run_main(["--shipped-only"], sec, labels=["bug", "Security"])
     now_security = run_main(["--shipped-only"], sec, issues=[issue("OPEN")])
@@ -537,10 +540,11 @@ def self_test():
          ([c[:4] for c in did(closed_same, "issue", "reopen")], did(closed_same, "issue", "create")),
          ([("issue", "reopen", "7", "--comment")], [])),
         ("the reopen comment says the pin is still older",
-         "still pins VERSION=0.1.9" in did(closed_same, "issue", "reopen")[0][4], True),
+         any(len(c) > 4 and "still pins VERSION=0.1.9" in c[4] for c in did(closed_same, "issue", "reopen")), True),
         ("a closed issue for the version SAM pins stays closed",
          (closed_done["code"], [c for c in closed_done["gh"] if c[0] == "issue" and c[1] != "list"]), (0, [])),
-        ("an open issue wins over a closed one", did(open_and_closed, "issue", "reopen"), []),
+        ("an open issue wins over a closed one",
+         (did(open_and_closed, "issue", "reopen"), did(open_then_closed, "issue", "reopen")), ([], [])),
         # The security label.
         ("security: the label is created without --force",
          did(security, "label", "create", SECURITY_LABEL),
