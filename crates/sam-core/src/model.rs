@@ -405,9 +405,16 @@ pub struct LaunchRecord {
 }
 
 /// A try to start the app that SAM's helper stopped before the app ran,
-/// because a place the start binds was not the one SAM chose
-/// ([`AppEntry::stopped_try`]). It is kept beside the record of the last
-/// start that ran, never in its place (owner decision A of 2026-11-30).
+/// because a place the start binds was not the one SAM chose, or that SAM
+/// stopped because it could not guard a name of its programs in a folder
+/// the start would let the app write ([`StoppedTry::program_name`]), or
+/// that SAM's look before the sandbox is set up stopped: a place the
+/// sandbox builder would make inside a folder of the app is a link, or
+/// could not be looked at, or has a part `.` or `..`, or the person's raw
+/// Bubblewrap arguments cannot be read (owner decision of 2026-11-30,
+/// part B) ([`AppEntry::stopped_try`]). It is kept beside the record of the
+/// last start that ran, never in its place (owner decision A of
+/// 2026-11-30).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(default)]
 pub struct StoppedTry {
@@ -417,12 +424,23 @@ pub struct StoppedTry {
     /// started it knows this try by it.
     pub launcher: u32,
     /// The place SAM named: an extra writable folder, or a file or folder
-    /// opened with the app.
+    /// opened with the app; for a stop of the look before setup, the link
+    /// or the folder it could not look at in a folder of the app, or the
+    /// place with a part `.` or `..`, and empty where the raw Bubblewrap
+    /// arguments cannot be read.
     pub place: PathBuf,
     /// A link the app left in the home SAM keeps for it, on the way to the
     /// place: every try ends there until it is removed.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub own_link: Option<PathBuf>,
+    /// `place` is a name of SAM's programs beside its own, in a folder the
+    /// start would let the app write, that SAM could not guard: a link lies
+    /// there, or SAM could not make its empty file there. Every try ends
+    /// there until the person removes the link, fixes what the error names,
+    /// or takes back the app's write access to that folder; `summary` says
+    /// which.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub program_name: bool,
     /// What SAM moved aside during the try ("place → where it is now").
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub moved_aside: Vec<String>,
@@ -1172,6 +1190,23 @@ mod badge_tests {
         let again: AppEntry =
             serde_json::from_value(serde_json::to_value(&tried).unwrap()).unwrap();
         assert_eq!(again, tried);
+        // A try stopped at a name of SAM's programs says so; any other
+        // writes no such field.
+        let written = serde_json::to_value(&tried).unwrap();
+        assert!(written["stopped_try"].get("program_name").is_none());
+        let at_name = AppEntry {
+            stopped_try: tried.stopped_try.clone().map(|t| StoppedTry {
+                program_name: true,
+                ..t
+            }),
+            ..tried.clone()
+        };
+        let written = serde_json::to_value(&at_name).unwrap();
+        assert_eq!(written["stopped_try"]["program_name"], true);
+        assert_eq!(
+            serde_json::from_value::<AppEntry>(written).unwrap(),
+            at_name
+        );
     }
 
     /// Every badge has its own name, the one the command line shows and

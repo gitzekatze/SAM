@@ -507,10 +507,14 @@ fn the_start_ends_before_the_app_runs_when_a_place_is_not_what_sam_judged() {
 
 /// An app with a private home kept between starts can leave a link in that
 /// home on the way to a place SAM binds there (`~/work` made a link to a
-/// folder of its own). The sandbox follows that link at every start, so
-/// the place check ends every start, and trying again cannot help: the
-/// ending names the link in SAM's copy of the app's home and says to
-/// remove it.
+/// folder of its own). Every start then ends before the app runs, and
+/// trying again cannot help: SAM's look at the places Bubblewrap makes in
+/// that home stops it before Bubblewrap runs, the ending names the link in
+/// SAM's copy of the app's home as a link there, and the app's record keeps
+/// it as the app's own link.
+/// The same link planted while the start is set up, after that look, is
+/// found by SAM's helper inside the finished sandbox: its ending names the
+/// link as the app's own too, and asks to remove nothing.
 #[test]
 fn a_link_the_app_left_in_its_own_home_is_named_when_it_ends_the_start() {
     let _turn = TURN.lock().unwrap_or_else(|e| e.into_inner());
@@ -539,7 +543,7 @@ fn a_link_the_app_left_in_its_own_home_is_named_when_it_ends_the_start() {
     let mut failures = Vec::new();
     let refused = w.refused(&mut e, &[], &still);
     let link = own.join("work").display().to_string();
-    if !(refused.message.contains(&link) && refused.message.contains("Remove that link")) {
+    if !(refused.message.contains(&link) && refused.message.contains("is a link")) {
         failures.push(format!("the ending names the link: {}", refused.message));
     }
     if refused.message.contains("while the start was prepared") {
@@ -560,6 +564,63 @@ fn a_link_the_app_left_in_its_own_home_is_named_when_it_ends_the_start() {
         failures.push(format!(
             "the app's record names the link: {:?}",
             refused.entry.stopped_try
+        ));
+    }
+    // The same link left while the start is set up, after SAM's look and
+    // right before Bubblewrap builds the sandbox (as a second copy of the
+    // app could): Bubblewrap follows it inside the home, and SAM's helper
+    // finds the bind reached through it inside the finished sandbox. The
+    // ending is the helper's, names the link as the app's own, says what to
+    // look at and asks to remove nothing; the app never runs.
+    fs::remove_file(own.join("work")).unwrap();
+    fs::create_dir_all(own.join("work")).unwrap();
+    let plants = w.bwrap_that_swaps(
+        "bwrap-plants",
+        &format!(
+            "rm -rf {l} && ln -s elsewhere {l}",
+            l = own.join("work").display()
+        ),
+    );
+    let during = w.refused(&mut e, &[], &plants);
+    if !fs::symlink_metadata(own.join("work")).is_ok_and(|m| m.file_type().is_symlink()) {
+        failures.push("the link was not planted during the start".into());
+    }
+    for words in [
+        "SAM stopped the start before the app ran",
+        link.as_str(),
+        "put the folder itself in its place",
+    ] {
+        if !during.message.contains(words) {
+            failures.push(format!(
+                "the helper's ending does not say {words:?}: {}",
+                during.message
+            ));
+        }
+    }
+    if during.message.to_lowercase().contains("remove") {
+        failures.push(format!(
+            "the helper's ending asks to remove something: {}",
+            during.message
+        ));
+    }
+    if during.code != Some(sam_runner::launch::PLACE_CHANGED)
+        || during.log.contains("END=1")
+        || during.log.contains("# preparation failed")
+    {
+        failures.push(format!(
+            "the helper ended the start: {:?}: {}",
+            during.code, during.log
+        ));
+    }
+    let named = during
+        .entry
+        .stopped_try
+        .as_ref()
+        .and_then(|t| t.own_link.clone());
+    if named.as_deref() != Some(own.join("work").as_path()) {
+        failures.push(format!(
+            "the app's record names the link the helper found: {:?}",
+            during.entry.stopped_try
         ));
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));

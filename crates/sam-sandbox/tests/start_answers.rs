@@ -63,7 +63,9 @@ fn answers(s: &Scenario, norm: &Norm) -> String {
     let running = s.running();
     let before = scenarios::files(&s.root);
     r.line("writes start places", sam_sandbox::writes_start_places(ctx));
-    sam_sandbox::prepare_home_protection_alongside(ctx, &running);
+    if let Err(e) = sam_sandbox::prepare_home_protection_alongside(ctx, &running) {
+        r.line("the home protection stops the start", format!("{e:#}"));
+    }
     let prepared = scenarios::files(&s.root);
     r.list(
         "made by the home protection",

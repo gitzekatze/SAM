@@ -563,7 +563,9 @@ impl AppPage {
     ) {
         match r {
             Ok(_) => app.toast(ok_text),
-            Err(e) => app.report_error(&e),
+            // A diagnostic run's start can end at a stop, whose text is
+            // shown in full.
+            Err(e) => app.report_command_error(&e),
         }
         self.reload();
         if full {

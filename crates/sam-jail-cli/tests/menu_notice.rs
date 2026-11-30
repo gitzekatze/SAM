@@ -261,6 +261,157 @@ fn a_menu_start_the_sandbox_check_refuses_points_to_test() {
     );
 }
 
+/// With *Check the sandbox before each start* on and the check due, a link
+/// the app planted in the home SAM keeps for it (`~/.local`, leading out
+/// through `/oldroot`, where the computer's root lies while Bubblewrap
+/// sets up) is met by the check first, in the preparation it shares with
+/// the start, and the start ends as it ends without the check: the menu's
+/// launcher with SAM's ending for a stopped try (76), its notice with the
+/// stop's own text, which names the link and never points to Test, the
+/// command line with its code `place-changed`, and the app's record keeps
+/// its last start that ran and holds the try beside it, with the link as
+/// the app's own link and the stop's own text, which the window shows.
+/// Never a failed check, which offers a repair and keeps no try. The try's
+/// log shows that the check ran; nothing appears where the link leads, and
+/// the link stays as it is. Control: with the folder itself back in its
+/// place, the next menu start passes the check and the app runs.
+#[test]
+fn a_link_planted_in_the_private_home_that_the_check_meets_first_ends_the_start_as_a_stopped_try() {
+    if !bwrap_works() {
+        sam_runner::contracts::skip("bubblewrap cannot run here").unwrap_or_else(|e| panic!("{e}"));
+        return;
+    }
+    let _contracts =
+        sam_runner::contracts::guard(&["bwrap-core"]).unwrap_or_else(|e| panic!("{e}"));
+    let tmp = tempfile::tempdir().unwrap();
+    let root = fs::canonicalize(tmp.path()).unwrap();
+    let root = root.as_path();
+    setup(root);
+    let id = add(root, "Planted", "#!/bin/sh\necho the app ran\n");
+    // The home SAM keeps for the app, shown as its home.
+    for (key, value) in [
+        ("filesystem.home", "false"),
+        ("advanced.persistent_home", "true"),
+    ] {
+        sam(root, &["set", &id, key, value, "--yes"]);
+    }
+    let start = || menu_start(root, &[OsStr::new("--app-id"), OsStr::new(&id)], None);
+    // The JSON envelope: the last line of standard output.
+    let envelope = |o: &Output| {
+        let line = o.stdout.split(|b| *b == b'\n').rfind(|l| !l.is_empty());
+        serde_json::from_slice::<serde_json::Value>(line.unwrap_or_default()).unwrap_or_default()
+    };
+    let entry = || envelope(&sam(root, &["--json", "info", &id]))["data"]["entry"].clone();
+
+    // The last start that ran, without the check.
+    let ran = start();
+    assert!(
+        ran.status.success() && String::from_utf8_lossy(&ran.stdout).contains("the app ran"),
+        "control: the app did not run: {}",
+        String::from_utf8_lossy(&ran.stderr)
+    );
+    let before = entry();
+    assert_eq!(before["last_launch"]["success"], true, "{before}");
+    // The app's link, where the start made `~/.local` in its home.
+    let local = root.join("data/homes").join(&id).join(".local");
+    assert!(
+        local.is_dir(),
+        "control: the start made {}",
+        local.display()
+    );
+    fs::remove_dir_all(&local).unwrap();
+    let outside = root.join("outside");
+    fs::create_dir(&outside).unwrap();
+    let through = Path::new("/oldroot").join(outside.strip_prefix("/").unwrap());
+    std::os::unix::fs::symlink(&through, &local).unwrap();
+    // The check on, and due: no check has passed for this app yet.
+    fs::write(
+        root.join("config/config.toml"),
+        "[security]\ncheck_before_launch = true\n",
+    )
+    .unwrap();
+    let link = local.to_str().unwrap();
+
+    let mut failures = Vec::new();
+    let menu = start();
+    let said = format!(
+        "{}{}",
+        String::from_utf8_lossy(&menu.stdout),
+        String::from_utf8_lossy(&menu.stderr)
+    );
+    if menu.status.code() != Some(sam_core::error::EXIT_PLACE_CHANGED)
+        || said.contains("the app ran")
+        || !said.contains(link)
+        || !said.contains("is a link")
+    {
+        failures.push(format!("menu: {:?}: {said}", menu.status.code()));
+    }
+    let seen = read(&root.join("notices"));
+    // The notice names the link by its path.
+    if !seen.contains(link)
+        || !seen.contains("is a link")
+        || seen.contains("→ Test")
+        || seen.contains("was not started")
+    {
+        failures.push(format!("the menu's notice: {seen:?}"));
+    }
+    let cli = isolated(env!("CARGO_BIN_EXE_sam-jail"), root)
+        .args(["--json", "run", &id])
+        .env("PATH", "/usr/bin:/bin")
+        .output()
+        .unwrap();
+    let answer = envelope(&cli);
+    if answer["code"] != "place-changed" {
+        failures.push(format!(
+            "command line: {answer}: {}",
+            String::from_utf8_lossy(&cli.stderr)
+        ));
+    }
+    let after = entry();
+    let tried = &after["stopped_try"];
+    let summary = tried["summary"].as_str().unwrap_or_default();
+    if after["last_launch"] != before["last_launch"]
+        || after["last_error"] != before["last_error"]
+        || tried["place"] != link
+        || tried["own_link"] != link
+        || tried.get("program_name").is_some()
+        || !summary.contains(link)
+        || !summary.contains("is a link")
+    {
+        failures.push(format!("the app's record: {after}"));
+    }
+    // The try's log shows that the check ran before the start: without
+    // the check, the start's own stop would end the same way.
+    let log = tried["log_file"]
+        .as_str()
+        .and_then(|p| fs::read_to_string(p).ok())
+        .unwrap_or_default();
+    if !log.contains("# the sandbox check before the start") {
+        failures.push(format!("the stopped try's log: {log:?}"));
+    }
+    assert_eq!(
+        fs::read_link(&local).ok(),
+        Some(through),
+        "the link changed"
+    );
+    assert_eq!(
+        fs::read_dir(&outside).unwrap().count(),
+        0,
+        "something appeared where the link leads"
+    );
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+
+    // The control: the folder itself in its place.
+    fs::remove_file(&local).unwrap();
+    fs::create_dir(&local).unwrap();
+    let again = start();
+    assert!(
+        again.status.success() && String::from_utf8_lossy(&again.stdout).contains("the app ran"),
+        "control: the app did not run through the check: {}",
+        String::from_utf8_lossy(&again.stderr)
+    );
+}
+
 /// The files from the menu reach the app, without the `--` that may
 /// separate them from the id.
 #[test]

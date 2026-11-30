@@ -151,7 +151,9 @@ impl PlaceRefusal {
     /// and that a new start checks again ("Try again", the only way on).
     /// With `own_link`, the link the app left in its own home on the way to
     /// the place ([`link_in_private_home`]): then trying again does not help
-    /// until that link is gone, and the message says so instead.
+    /// until that link is gone, and the message says what to look at
+    /// instead, as SAM's look at the places Bubblewrap makes says it, and
+    /// asks the person to remove nothing.
     pub fn message(&self, places: &[CheckedPlace], own_link: Option<&Path>) -> String {
         let place = places.get(self.index);
         let named = place.map_or_else(
@@ -160,7 +162,7 @@ impl PlaceRefusal {
         );
         if let Some(link) = own_link.filter(|_| self.why == PlaceWhy::Link) {
             return sam_core::i18n::trf(
-                "SAM stopped the start before the app ran: the home SAM keeps for the app holds a link at {link} on the way to {place}, so {place} cannot be shown as SAM chose it. Remove that link, then start the app again.",
+                "SAM stopped the start before the app ran: the home SAM keeps for the app holds a link at {link} on the way to {place}, so {place} cannot be shown as SAM chose it. Look at it in your file manager: if you made it, put the folder itself in its place; if you did not, the app made it.",
                 &[("link", &link.display()), ("place", &named)],
             );
         }
@@ -1968,10 +1970,11 @@ mod place_check_tests {
         let told = swapped.message(&chosen, link.as_deref());
         let link_named = own.join("w/proj").display().to_string();
         assert!(
-            told.contains("Remove that link") && told.contains(&link_named),
+            told.contains("put the folder itself in its place") && told.contains(&link_named),
             "{told}"
         );
         assert!(!told.contains("something changed it"), "{told}");
+        assert!(!told.to_lowercase().contains("remove"), "{told}");
         let kernel = PlaceRefusal {
             why: PlaceWhy::KernelCannotTell,
             ..swapped.clone()

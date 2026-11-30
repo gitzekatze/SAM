@@ -24,6 +24,11 @@ app get past the filter. SAM uses only that copy. Packages of SAM for your
 distribution, and `cargo install`, use your distribution's xdg-dbus-proxy
 instead, as before; `sam-jail doctor` says which copy SAM uses.
 
+When you install one of SAM's programs with `cargo install` next to SAM's
+programs installed before (the window after the command line, say), Cargo
+may refuse because SAM keeps an empty file at that name so that no app can
+put a program of its own there: run the same command again with `--force`.
+
 Older systems such as Ubuntu 22.04 or Debian 12 are too old; SAM says so
 and does not start there.
 

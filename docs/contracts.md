@@ -62,8 +62,9 @@ where to look.
 | [host-escape-tools](#host-escape-tools) | D-Bus and desktop services | Nothing breaks | fully |
 | [printing-ssh-drives](#printing-ssh-drives) | freedesktop.org conventions (XDG folders, menus) | Loses a feature | partly |
 | [xdg-folders](#xdg-folders) | freedesktop.org conventions (XDG folders, menus) | Loses a feature | partly |
+| [install-replaces-the-empty-file](#install-replaces-the-empty-file) | GNU coreutils (install) | Loses a feature | fully |
 
-17 of 44 contracts are tested fully; for the others the entry says what is not tested, mostly because CI machines have no sound, GPU, Wayland session or desktop services. The quick checks and the early-warning runs cover part of that.
+18 of 45 contracts are tested fully; for the others the entry says what is not tested, mostly because CI machines have no sound, GPU, Wayland session or desktop services. The quick checks and the early-warning runs cover part of that.
 
 ## bwrap-core
 
@@ -74,7 +75,7 @@ Bubblewrap builds the sandbox with these options and behaves as documented: sepa
 - **SAM functions that rely on it:** [10](functions.md#10), [11](functions.md#11), [19](functions.md#19), [20](functions.md#20)
 - **Quick check:** `bwrap-runs`
 - **Tests:** `every_breakout_attempt_from_a_real_sandbox_fails`, `each_permission_grants_exactly_its_access_in_a_real_sandbox` (fully)
-- **Checked first by:** `breakout.rs`, `evil.rs`, `exit_codes.rs`, `full_home.rs`, `home_protection_alongside.rs`, `launch_hygiene.rs`, `layers.rs`, `linked_start_place_ways.rs`, `linked_start_places.rs`, `local_network.rs`, `matrix.rs`, `menu_notice.rs`, `missing_layers_told.rs`, `missing_layers_told_once.rs`, `missing_protection_stops_the_start.rs`, `moved_aside_message.rs`, `network_use.rs`, `odd_filesystems.rs`, `odd_names.rs`, `overlay_fallback.rs`, `pipes.rs`, `place_check_helper.rs`, `place_check_starts.rs`, `planted_once_alongside.rs`, `room_service.rs`, `room_service_compare.rs`, `room_service_fd_limit.rs`, `room_service_fd_wait.rs`, `room_service_glycin.rs`, `room_service_identity.rs`, `room_service_local.rs`, `room_teardown.rs`, `sandbox.rs`, `start_check.rs`, `starts.rs`, `stop.rs`, `swapped_places.rs`, `teardown.rs`, `terminal.rs`, `trusted_helpers.rs`, `uninstall_and_report.rs`, `unpack.rs`, `verify.rs`, `verify_32_bit_note.rs`, `verify_wayland_context.rs` (a broken contract stops these tests with its name)
+- **Checked first by:** `breakout.rs`, `dbus_signals.rs`, `evil.rs`, `exit_codes.rs`, `full_home.rs`, `home_protection_alongside.rs`, `launch_hygiene.rs`, `layers.rs`, `linked_start_place_ways.rs`, `linked_start_places.rs`, `local_network.rs`, `matrix.rs`, `menu_notice.rs`, `missing_layers_told.rs`, `missing_layers_told_once.rs`, `missing_protection_stops_the_start.rs`, `moved_aside_message.rs`, `network_use.rs`, `odd_filesystems.rs`, `odd_names.rs`, `overlay_fallback.rs`, `pipes.rs`, `place_check_helper.rs`, `place_check_starts.rs`, `planted_once_alongside.rs`, `room_service.rs`, `room_service_compare.rs`, `room_service_fd_limit.rs`, `room_service_fd_wait.rs`, `room_service_glycin.rs`, `room_service_identity.rs`, `room_service_local.rs`, `room_teardown.rs`, `sandbox.rs`, `start_check.rs`, `starts.rs`, `stop.rs`, `swapped_places.rs`, `teardown.rs`, `terminal.rs`, `terminal_group_signals.rs`, `terminal_typing.rs`, `trusted_helpers.rs`, `uninstall_and_report.rs`, `unpack.rs`, `verify.rs`, `verify_32_bit_note.rs`, `verify_wayland_context.rs` (a broken contract stops these tests with its name)
 - **Covers:** `program:bwrap`, `path:/usr/bin/bwrap`, `option:--unshare-user`, `option:--unshare-pid`, `option:--unshare-uts`, `option:--unshare-ipc`, `option:--unshare-cgroup-try`, `option:--unshare-net`, `option:--unshare-all`, `option:--uid`, `option:--gid`, `option:--die-with-parent`, `option:--new-session`, `option:--cap-drop`, `option:--clearenv`, `option:--setenv`, `option:--chdir`, `option:--proc`, `option:--dev`, `option:--tmpfs`, `option:--dir`, `option:--perms`, `option:--symlink`, `option:--bind`, `option:--bind-try`, `option:--ro-bind`, `option:--ro-bind-try`, `option:--dev-bind`, `option:--dev-bind-try`, `option:--remount-ro`, `option:--hostname`, `option:--json-status-fd`, `option:--seccomp`, `option:--version`, `option:-V`
 - **If it breaks:** Read the Bubblewrap release notes for the options above. A renamed option: build the old or new form from the version `bwrap --version` reports (sam-sandbox). A changed behavior: the breakout and matrix tests name the permission; fix the command in sam-sandbox/src/lib.rs.
 
@@ -173,7 +174,7 @@ xdg-dbus-proxy filters the session bus by the --talk, --own, --call and --broadc
 - **SAM functions that rely on it:** [13](functions.md#13)
 - **Quick check:** `dbus-proxy-present`
 - **Tests:** `every_hostile_appimage_fails_to_escape`, `each_permission_grants_exactly_its_access_in_a_real_sandbox` (fully)
-- **Checked first by:** `evil.rs`, `matrix.rs` (a broken contract stops these tests with its name)
+- **Checked first by:** `dbus_signals.rs`, `evil.rs`, `matrix.rs` (a broken contract stops these tests with its name)
 - **Covers:** `path:/usr/bin/xdg-dbus-proxy`, `program:xdg-dbus-proxy`, `program:sam-xdg-dbus-proxy`, `option:--talk=`, `option:--own=`, `option:--call=`, `option:--broadcast=`, `option:--filter`, `option:--log`
 - **If it breaks:** Without the proxy the app gets no session bus at all. If the rule syntax changes, adapt dbus_proxy.rs; the evil suite shows whether blocked services stay blocked.
 
@@ -602,4 +603,15 @@ The home folder, user name, XDG base folders, the desktop's name, the search pat
 - **Tests:** `old_formats_are_migrated_and_kept`, `user_folders_come_from_user_dirs_dirs` (partly: user-dirs.dirs is tested; XDG_CONFIG_HOME and XDG_DATA_HOME pointing elsewhere are not.)
 - **Covers:** `path:/run/user/`, `env:HOME`, `env:USER`, `env:PATH`, `env:XDG_CONFIG_HOME`, `env:XDG_DATA_HOME`, `env:XDG_DATA_DIRS`, `env:XDG_CURRENT_DESKTOP`, `env:LANGUAGE`, `env:NO_COLOR`
 - **If it breaks:** These are long-stable standards; a change would show in SAM's own folders and menu entries.
+
+## install-replaces-the-empty-file
+
+install -Dm755, as make install and scripts/build-dbus-proxy.sh run it, puts a program in the place of the empty, read-only file (mode 0444) that SAM keeps at a missing name of its programs in a folder an app may write, instead of failing because that file is read-only; so installing SAM's window or its D-Bus filter later beside SAM's programs replaces the empty file.
+
+- **Component:** GNU coreutils (install) ([releases](https://www.gnu.org/software/coreutils/))
+- **When it breaks:** one feature is unavailable; the sandbox is unaffected.
+- **SAM functions that rely on it:** [16](functions.md#16)
+- **Quick check:** none (only the tests below)
+- **Tests:** `installing_a_program_replaces_the_empty_file_at_its_name` (fully)
+- **If it breaks:** make install would then stop with install's error and leave the empty file, which SAM's lookups take for missing, so SAM runs without that program; the sandbox is unaffected. Remove the empty file and install again; then make the Makefile and scripts/build-dbus-proxy.sh remove an empty file at the target name before they install, and say so in security.md.
 

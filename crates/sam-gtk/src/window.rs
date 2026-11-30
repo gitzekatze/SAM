@@ -177,10 +177,54 @@ impl App {
         self.toasts.add_toast(t);
     }
 
+    /// A note whose whole text is shown, over as many lines as it needs. A
+    /// toast's own title stays on one line and cuts a longer text off; a
+    /// stop's text names a place and what helps there, which must not be
+    /// lost, nor may the way on that a start SAM did not begin names. The
+    /// text is plain, never markup.
+    fn toast_in_full(&self, text: &str) {
+        self.toasts.add_toast(Self::full_text_toast(text));
+    }
+
+    /// The toast [`App::toast_in_full`] shows, for a caller that adds a
+    /// button to it first: its whole text `text`, plain, over as many
+    /// lines as it needs.
+    fn full_text_toast(text: &str) -> adw::Toast {
+        let label = gtk::Label::builder()
+            .label(text)
+            .wrap(true)
+            .wrap_mode(gtk::pango::WrapMode::WordChar)
+            .max_width_chars(60)
+            .xalign(0.0)
+            .build();
+        adw::Toast::builder()
+            .custom_title(&label)
+            .timeout(8)
+            .build()
+    }
+
     pub fn report_error(&self, e: &str) {
         errln!("sam-jail: {e}");
         let t = adw::Toast::builder().title(esc(e)).timeout(8).build();
         self.toasts.add_toast(t);
+    }
+
+    /// [`App::report_error`] with the whole text shown, over as many lines
+    /// as it needs ([`App::toast_in_full`]): for an error that may be a
+    /// stop, whose text names a place and what helps there.
+    pub fn report_error_in_full(&self, e: &str) {
+        errln!("sam-jail: {e}");
+        self.toast_in_full(e);
+    }
+
+    /// The error `e` of a command, shown in full where it is a stop of a
+    /// start ([`error_in_full`]), else as [`App::report_error`] shows it.
+    pub fn report_command_error(&self, e: &crate::backend::CliError) {
+        if error_in_full(e) {
+            self.report_error_in_full(e);
+        } else {
+            self.report_error(e);
+        }
     }
 
     // ------------------------------------------------------------ data
@@ -1434,23 +1478,49 @@ impl App {
             StartEnd::Fine => {}
             // Not started for a missing protection (B2 R75, R77): the
             // launcher's notification says which and offers "Start anyway".
-            StartEnd::ProtectionMissing => self.toast(&crate::i18n::tr(
+            // Shown in full, as a stop is: its second sentence says where
+            // the way on is, and a toast's own title would cut it off.
+            StartEnd::ProtectionMissing => self.toast_in_full(&crate::i18n::tr(
                 "SAM did not start the app: a protection its settings ask for is missing. The notification lets you start it anyway, this one time.",
             )),
-            // Ended before the app ran, because a place SAM shows the app
-            // changed while the start was prepared: only starting again
-            // helps, which checks again (owner decision A1).
-            StartEnd::PlaceChanged { own_link: None } => self.toast(&crate::i18n::tr(
+            // Ended before the app ran, because a place was not what SAM
+            // chose or requires: the window shows the stop's own text, as
+            // the menu's notification and the command line do, which names
+            // the place and what helps there (owner decision A1; the
+            // window's own text, decided 2026-11-30). Only a record without
+            // a text gets the general one. Either is shown in full.
+            StartEnd::PlaceChanged { said: Some(said) } => self.toast_in_full(&util::plain(&said)),
+            StartEnd::PlaceChanged { said: None } => self.toast_in_full(&crate::i18n::tr(
                 "SAM did not start the app: a place it shows the app changed while the start was prepared. Start the app again.",
             )),
-            // A link the app left in its own home ends every start until
-            // it is removed: still only a new start, after that.
-            StartEnd::PlaceChanged {
-                own_link: Some(link),
-            } => self.toast(&crate::i18n::trf(
-                "SAM did not start the app: the home SAM keeps for it holds a link at {link} on the way to a place SAM shows the app. Remove that link, then start the app again.",
-                &[("link", &util::plain(&util::tildify(&link)))],
-            )),
+            // Not started because a name of SAM's programs could not be
+            // guarded in a folder the app may write: starting again does
+            // not help, so the button opens the app's page, which says
+            // why and what to do (owner decision of 2026-11-30). The
+            // stop's own text names the place and what helps, and is shown
+            // in full, as every stop is; only a record without a text gets
+            // the general one.
+            StartEnd::ProgramName { place, said } => {
+                let text = said.map_or_else(
+                    || {
+                        crate::i18n::trf(
+                            "SAM did not start the app: it could not guard {path}, a name of SAM's programs in a folder the app may write.",
+                            &[("path", &util::plain(&util::tildify(&place)))],
+                        )
+                    },
+                    |said| util::plain(&said),
+                );
+                let t = Self::full_text_toast(&text);
+                t.set_button_label(Some(&crate::i18n::tr("Details")));
+                let w = Rc::downgrade(self);
+                let id = id.to_string();
+                t.connect_button_clicked(move |_| {
+                    if let Some(me) = w.upgrade() {
+                        me.open_app(&id);
+                    }
+                });
+                self.toasts.add_toast(t);
+            }
             StartEnd::AppError(code) => {
                 let t = adw::Toast::builder()
                     .title(crate::i18n::trf(
@@ -2009,15 +2079,31 @@ enum StartEnd {
     Fine,
     /// SAM did not start it: a protection its settings ask for is missing.
     ProtectionMissing,
-    /// SAM's helper ended it before the app ran: a place SAM shows the
-    /// app was not the one SAM chose. `own_link`: a link the app left in
-    /// the home SAM keeps for it, which only removing helps.
-    PlaceChanged { own_link: Option<String> },
+    /// SAM ended it before the app ran: a place SAM shows the app was not
+    /// the one SAM chose, or not what SAM requires. `said`: the stop's own
+    /// text from SAM's record (`stopped_try.summary`), which names the
+    /// place and what helps.
+    PlaceChanged { said: Option<String> },
+    /// SAM did not start it: it could not guard `place`, a name of SAM's
+    /// programs in a folder the start would let the app write (a link lies
+    /// there, or SAM could not make its empty file). Starting again does
+    /// not help; the app's page says what does. `said`: the stop's own
+    /// text from SAM's record, as for a place that changed.
+    ProgramName { place: String, said: Option<String> },
     /// The app ended with an error: the window offers "Fix It".
     AppError(i32),
 }
 
 /// Decides what a start from the window ended with: from the exit code of
+/// Whether the window shows the error `e` of a command in full rather than
+/// on a toast's one line: a stop of a start (code `place-changed`, with
+/// which a diagnostic run's start ends too) names the place and what helps
+/// there, and its text must not be cut off, as the menu's notification and
+/// the command line show it whole.
+pub(crate) fn error_in_full(e: &crate::backend::CliError) -> bool {
+    e.is("place-changed")
+}
+
 /// SAM's launcher (`code`, its process id `pid`) together with SAM's record
 /// of the app (`entry`, read after the end), never from the code alone, as
 /// an app may end with any code itself, those of SAM's endings (75, 76)
@@ -2043,10 +2129,21 @@ fn start_end(code: i32, pid: Option<u32>, began: i64, entry: Option<&Value>) -> 
     let ran = entry
         .and_then(|e| e.get("last_launch"))
         .is_some_and(|l| !l.is_null() && since(l));
+    // The stop's own text, as SAM's record keeps it.
+    let said = |t: &Value| {
+        t.get("summary")
+            .and_then(Value::as_str)
+            .filter(|s| !s.is_empty())
+            .map(String::from)
+    };
     match (code, stopped) {
-        (sam_core::error::EXIT_PLACE_CHANGED, Some(t)) => StartEnd::PlaceChanged {
-            own_link: t.get("own_link").and_then(Value::as_str).map(String::from),
-        },
+        (sam_core::error::EXIT_PLACE_CHANGED, Some(t)) if util::bool_of(t, "program_name") => {
+            StartEnd::ProgramName {
+                place: util::str_of(t, "place").to_string(),
+                said: said(t),
+            }
+        }
+        (sam_core::error::EXIT_PLACE_CHANGED, Some(t)) => StartEnd::PlaceChanged { said: said(t) },
         (sam_core::error::EXIT_PROTECTION_MISSING, None) if !ran => StartEnd::ProtectionMissing,
         _ => StartEnd::AppError(code),
     }
@@ -2061,11 +2158,13 @@ mod tests {
     /// gets the plain "stopped with an error" with "Fix It", not SAM's
     /// endings. A try the place check stopped is this start's only when
     /// the record's `stopped_try` names this launcher's process, begun
-    /// since the click: then only "start again", naming a link in the
-    /// app's own home when there is one. A try left from an older start,
-    /// or by another launcher, is not this one. A start SAM did not begin
-    /// for a missing protection (no record of a start since) gets that
-    /// answer.
+    /// since the click: then the window says the stop's own text, as the
+    /// menu's notification and the command line do (a link in the app's
+    /// own home, a link Bubblewrap would walk, a place that changed), and
+    /// only a try without a text gets the general one. A try left from an
+    /// older start, or by another launcher, is not this one. A start SAM
+    /// did not begin for a missing protection (no record of a start since)
+    /// gets that answer.
     #[test]
     fn the_window_answers_a_start_from_sams_record_not_from_the_exit_code() {
         use serde_json::json;
@@ -2084,6 +2183,12 @@ mod tests {
             "launcher": 4_242,
             "place": "/home/u/work/proj",
             "own_link": "/data/sam/homes/x/work",
+            "summary": "SAM did not start Probe: /data/sam/homes/x/work, inside a folder of this app, is a link",
+        }});
+        let untold = json!({"stopped_try": {
+            "started_at": 1_002,
+            "launcher": 4_242,
+            "place": "/home/u/work/proj",
         }});
         let app_ended =
             json!({"last_launch": {"started_at": 1_001, "success": false, "exit_code": 76}});
@@ -2091,13 +2196,22 @@ mod tests {
         assert_eq!(end(0, Some(&app_ended)), StartEnd::Fine);
         assert_eq!(
             end(76, Some(&this_try)),
-            StartEnd::PlaceChanged { own_link: None }
+            StartEnd::PlaceChanged {
+                said: Some("SAM stopped the start before the app ran".into())
+            }
         );
         assert_eq!(
             end(76, Some(&linked)),
             StartEnd::PlaceChanged {
-                own_link: Some("/data/sam/homes/x/work".into())
+                said: Some(
+                    "SAM did not start Probe: /data/sam/homes/x/work, inside a folder of this app, is a link"
+                        .into()
+                )
             }
+        );
+        assert_eq!(
+            end(76, Some(&untold)),
+            StartEnd::PlaceChanged { said: None }
         );
         // The app's own 76; a try of an older start, or of another
         // launcher; no record at all; no process id known.
@@ -2119,6 +2233,52 @@ mod tests {
             json!({"last_launch": {"started_at": 1_000, "success": false, "exit_code": 75}});
         assert_eq!(end(75, Some(&app_75)), StartEnd::AppError(75));
         assert_eq!(end(1, Some(&this_try)), StartEnd::AppError(1));
+    }
+
+    /// A try SAM stopped at a name of its programs it could not guard (a
+    /// link at `sam-jail-gui` in a folder the app may write) is answered as
+    /// such, with that place and the stop's own text, never as a place
+    /// that changed, whose answer is about the start alone: every start
+    /// stops there until the link is removed or the app's write access
+    /// taken back. Only a try without a text gets the general one. Only
+    /// this launcher's try since the click counts, as for every stopped
+    /// try.
+    #[test]
+    fn the_window_answers_a_stop_at_a_program_name_as_such() {
+        use serde_json::json;
+        let (began, pid) = (1_000, Some(4_242));
+        let at_name = |launcher: u32| {
+            json!({"stopped_try": {
+                "started_at": 1_001,
+                "launcher": launcher,
+                "place": "/home/u/.cargo/bin/sam-jail-gui",
+                "program_name": true,
+                "summary": "SAM did not start the app",
+            }})
+        };
+        let end = |code, e: &serde_json::Value| super::start_end(code, pid, began, Some(e));
+        assert_eq!(
+            end(76, &at_name(4_242)),
+            StartEnd::ProgramName {
+                place: "/home/u/.cargo/bin/sam-jail-gui".into(),
+                said: Some("SAM did not start the app".into()),
+            }
+        );
+        let untold = json!({"stopped_try": {
+            "started_at": 1_001,
+            "launcher": 4_242,
+            "place": "/home/u/.cargo/bin/sam-jail-gui",
+            "program_name": true,
+        }});
+        assert_eq!(
+            end(76, &untold),
+            StartEnd::ProgramName {
+                place: "/home/u/.cargo/bin/sam-jail-gui".into(),
+                said: None,
+            }
+        );
+        assert_eq!(end(76, &at_name(17)), StartEnd::AppError(76));
+        assert_eq!(end(1, &at_name(4_242)), StartEnd::AppError(1));
     }
 
     /// The question before a preset names the risk before and after in
@@ -2219,5 +2379,25 @@ mod tests {
         assert!(!super::watched_name("Krita.AppImage.part"));
         assert!(!super::watched_name("Krita.AppImage.crdownload"));
         assert!(!super::watched_name(".hidden"));
+    }
+
+    /// A command's error that is a stop of a start (its code
+    /// `place-changed`, as a diagnostic run's start ends) is shown in full,
+    /// over as many lines as it needs, so its text, which names the place
+    /// and what helps there, is never cut off; other errors keep the
+    /// toast's one line.
+    #[test]
+    fn a_stop_of_a_start_is_shown_in_full_and_other_errors_on_one_line() {
+        use crate::backend::CliError;
+        let long = "SAM did not start the app: a link lies at ~/.local in the app's own home, where the sandbox builder would create a folder.";
+        assert!(super::error_in_full(&CliError::coded(
+            "place-changed",
+            long
+        )));
+        assert!(!super::error_in_full(&CliError::from(long)));
+        assert!(!super::error_in_full(&CliError::coded(
+            "sandbox-check-failed",
+            long
+        )));
     }
 }

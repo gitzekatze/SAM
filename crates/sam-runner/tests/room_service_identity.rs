@@ -167,6 +167,7 @@ fn serve_room(
             write: vec![],
         },
         seccomp: sam_runner::kernel::SeccompSpec::default(),
+        writable_trees: vec![],
     });
     ask(service, ops.to_vec(), grep_for_real(file))
 }
