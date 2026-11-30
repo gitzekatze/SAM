@@ -1440,8 +1440,16 @@ impl App {
             // Ended before the app ran, because a place SAM shows the app
             // changed while the start was prepared: only starting again
             // helps, which checks again (owner decision A1).
-            StartEnd::PlaceChanged => self.toast(&crate::i18n::tr(
+            StartEnd::PlaceChanged { own_link: None } => self.toast(&crate::i18n::tr(
                 "SAM did not start the app: a place it shows the app changed while the start was prepared. Start the app again.",
+            )),
+            // A link the app left in its own home ends every start until
+            // it is removed: still only a new start, after that.
+            StartEnd::PlaceChanged {
+                own_link: Some(link),
+            } => self.toast(&crate::i18n::trf(
+                "SAM did not start the app: the home SAM keeps for it holds a link at {link} on the way to a place SAM shows the app. Remove that link, then start the app again.",
+                &[("link", &util::plain(&util::tildify(&link)))],
             )),
             StartEnd::AppError(code) => {
                 let t = adw::Toast::builder()
@@ -2002,8 +2010,9 @@ enum StartEnd {
     /// SAM did not start it: a protection its settings ask for is missing.
     ProtectionMissing,
     /// SAM's helper ended it before the app ran: a place SAM shows the
-    /// app was not the one SAM chose.
-    PlaceChanged,
+    /// app was not the one SAM chose. `own_link`: a link the app left in
+    /// the home SAM keeps for it, which only removing helps.
+    PlaceChanged { own_link: Option<String> },
     /// The app ended with an error: the window offers "Fix It".
     AppError(i32),
 }
@@ -2029,7 +2038,9 @@ fn start_end(code: i32, began: i64, last: Option<&Value>) -> StartEnd {
         .and_then(|l| l.get("place_changed"))
         .filter(|c| !c.is_null());
     match (code, this_start, changed) {
-        (sam_core::error::EXIT_PLACE_CHANGED, _, Some(_)) => StartEnd::PlaceChanged,
+        (sam_core::error::EXIT_PLACE_CHANGED, _, Some(c)) => StartEnd::PlaceChanged {
+            own_link: c.get("own_link").and_then(Value::as_str).map(String::from),
+        },
         (sam_core::error::EXIT_PROTECTION_MISSING, None, _) => StartEnd::ProtectionMissing,
         _ => StartEnd::AppError(code),
     }
@@ -2043,8 +2054,9 @@ mod tests {
     /// from the exit code alone: an app that ends with 76 or 75 itself
     /// gets the plain "stopped with an error" with "Fix It", not SAM's
     /// endings. A start the place check ended (its record of this start
-    /// names the place) gets only "start again"; a start SAM did not begin
-    /// for a missing protection (no record of it) gets that answer.
+    /// names the place) gets only "start again", naming a link in the
+    /// app's own home when there is one; a start SAM did not begin for a
+    /// missing protection (no record of it) gets that answer.
     #[test]
     fn the_window_answers_a_start_from_sams_record_not_from_the_exit_code() {
         use serde_json::json;
@@ -2054,6 +2066,11 @@ mod tests {
             "success": false,
             "place_changed": {"place": "/home/u/work/proj"},
         });
+        let linked = json!({
+            "started_at": 1_002,
+            "success": false,
+            "place_changed": {"place": "/home/u/work/proj", "own_link": "/data/sam/homes/x/work"},
+        });
         let app_ended = json!({"started_at": 1_001, "success": false, "exit_code": 76});
         let earlier_change = json!({
             "started_at": 999,
@@ -2062,7 +2079,16 @@ mod tests {
         });
         let end = |code, last: Option<&serde_json::Value>| super::start_end(code, began, last);
         assert_eq!(end(0, Some(&app_ended)), StartEnd::Fine);
-        assert_eq!(end(76, Some(&changed)), StartEnd::PlaceChanged);
+        assert_eq!(
+            end(76, Some(&changed)),
+            StartEnd::PlaceChanged { own_link: None }
+        );
+        assert_eq!(
+            end(76, Some(&linked)),
+            StartEnd::PlaceChanged {
+                own_link: Some("/data/sam/homes/x/work".into())
+            }
+        );
         // The app's own 76, and a record of an earlier start only.
         assert_eq!(end(76, Some(&app_ended)), StartEnd::AppError(76));
         assert_eq!(end(76, Some(&earlier_change)), StartEnd::AppError(76));
