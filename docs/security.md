@@ -182,6 +182,61 @@ readable or writable, and the start names it.
 - A font or theme file that is a hard link to another file of yours is no
   link to SAM and is shown like any file.
 
+### Bubblewrap never walks a link the app planted
+
+Bubblewrap before 0.12.0 follows a link it meets on the way to a place it
+makes while it sets up a sandbox, and so makes folders or files outside the
+sandbox, where the link leads. An app can leave such a link for a later
+start in the two folders of its own it can write: its private home kept
+between starts, and the layer that takes the changes to its writable app
+folder.
+
+Before Bubblewrap runs, SAM reads the arguments it hands Bubblewrap as
+Bubblewrap reads them, and looks at every place Bubblewrap makes in these
+two folders, one part at a time, without following any link. A link on the
+way to such a place stops the start, and so does a link at the place
+itself, unless Bubblewrap makes a link there and the link already leads
+exactly where Bubblewrap's would (SAM's own link from an earlier start). A
+folder SAM cannot look into, a part `.` or `..` in a place, and any other
+error stop the start too. A start, the sandbox check and `sam-jail command`
+stop alike. SAM names what stopped it and says what you can do, and never
+asks you to remove anything; the look changes no argument and makes, moves
+or changes nothing. A start stopped this way is kept beside the last start that ran,
+as a try the place check stopped is (see
+[The places SAM binds are checked before the app starts](#the-places-sam-binds-are-checked-before-the-app-starts)).
+SAM refuses the raw Bubblewrap argument `--args`, which reads more
+arguments from a descriptor SAM cannot see
+(`a_link_planted_in_the_private_home_never_makes_bubblewrap_create_anything_outside`,
+`a_link_planted_in_the_app_folders_upper_layer_never_makes_bubblewrap_create_anything_outside`,
+each from a real sandbox;
+`the_places_match_hand_written_expectations`,
+`a_link_is_told_from_a_file_without_following_it`,
+`an_unsearchable_folder_on_the_way_stops_the_start`,
+`dot_and_dotdot_parts_stop_the_start`,
+`sams_own_link_from_an_earlier_start_passes`,
+`a_try_bind_whose_source_is_missing_is_still_checked`,
+`a_raw_chmod_through_a_planted_link_stops_the_start`,
+`raw_args_from_a_descriptor_are_refused`,
+`the_reader_takes_every_option_a_start_may_use`,
+`a_whiteout_in_the_upper_layer_counts_as_missing`,
+`a_place_in_a_host_folder_bound_into_the_home_is_not_judged`,
+`the_walk_needs_no_openat2`,
+`the_sandbox_check_and_the_preview_stop_too`,
+`a_planted_link_keeps_the_last_start_and_records_a_stopped_try`,
+`each_stop_names_the_exact_place_and_suggests_no_removal`).
+
+**Not covered.**
+- A second running copy of the app, or another program that can write
+  these folders, can plant a link in the moment between SAM's look and
+  Bubblewrap's setup. The check of the places SAM binds, after setup, does
+  not see the folders Bubblewrap made on the way. Bubblewrap 0.12.0 closes
+  this.
+- A place below a folder of your computer that SAM shows in the home (a
+  user folder, your fonts) lies in that folder, and below a part the
+  writable app folder's layer does not hold, a place lies in the app as SAM
+  unpacked it: this look covers neither.
+- Other flaws of Bubblewrap are not covered by this look.
+
 ### Processes
 
 - **Namespaces:** user, PID and UTS are always separate, and the cgroup
