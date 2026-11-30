@@ -9,7 +9,7 @@
 >
 > Test results are from the newest version report (2026-11-21 05:11:03).
 
-**43 functions:** 2 proven by passing tests, 40 with new tests not yet in a report, 0 with a failing test, 1 by scripted checks, 0 with a gap, 1427 tests in all.
+**43 functions:** 2 proven by passing tests, 40 with new tests not yet in a report, 0 with a failing test, 1 by scripted checks, 0 with a gap, 1430 tests in all.
 
 | | Function | Components | Tests | Result |
 |---|---|---|---|---|
@@ -26,11 +26,11 @@
 | 10 | [The app sees only a private home folder and the folders you grant.](#10) | sam-runner, sam-sandbox, sam-core | 83 | ✅ 🆕 72 new tests since the report |
 | 11 | [Keys, passwords and the files of your other apps stay hidden, even with full home access.](#11) | sam-sandbox, sam-core | 67 | ✅ 🆕 53 new tests since the report |
 | 12 | [Network: none, "This computer only" (selected ports), or full.](#12) | sam-runner, sam-sandbox | 15 | ✅ 🆕 7 new tests since the report |
-| 13 | [The app reaches only allowed desktop services (a filtered D-Bus) and can't start programs outside its sandbox.](#13) | sam-runner, sam-sandbox, sam-core | 122 | ✅ 🆕 91 new tests since the report |
+| 13 | [The app reaches only allowed desktop services (a filtered D-Bus) and can't start programs outside its sandbox.](#13) | sam-runner, sam-sandbox, sam-core | 124 | ✅ 🆕 93 new tests since the report |
 | 14 | [Display: Wayland with a security context; X11 only when allowed, with its cost explained.](#14) | sam-runner, sam-sandbox, sam-core | 11 | ✅ 🆕 6 new tests since the report |
 | 15 | [Sound, GPU, camera and game controllers only when allowed.](#15) | sam-runner, sam-sandbox, sam-core | 37 | ✅ 🆕 23 new tests since the report |
 | 16 | [The app can't make itself start later outside the sandbox (autostart, shell startup files, menu entries).](#16) | sam-runner, sam-sandbox, sam-core | 75 | ✅ 🆕 56 new tests since the report |
-| 17 | [The app can't type into your terminal.](#17) | sam-runner, sam-sandbox, sam-core | 46 | ✅ 🆕 2 new tests since the report |
+| 17 | [The app can't type into your terminal.](#17) | sam-runner, sam-sandbox, sam-core | 47 | ✅ 🆕 3 new tests since the report |
 | 18 | [Optional: a writable app folder (changes go to a separate layer); where that's impossible, a read-only start with an explanation.](#18) | sam-runner, sam-sandbox, sam-core | 10 | ✅ 🆕 6 new tests since the report |
 | 41 | [A program in an app that builds a sandbox of its own (such as GTK's image loader) gets it from SAM, built outside the app's sandbox (Room service): never with more than the app, never with less than it asked, always with SAM's protection layers, and never outliving the app.](#41) | sam-jail-cli, sam-runner, sam-core | 150 | ✅ 🆕 150 new tests since the report |
 | 19 | [Starting from SAM's window, from the menu, or from the terminal always goes through the sandbox.](#19) | sam-jail-cli, sam-runner, sam-intake, sam-core | 50 | ✅ 🆕 28 new tests since the report |
@@ -720,6 +720,8 @@ The components are those of the [architecture](architecture.md#level-3-component
 | [`added_instance_names_and_tray_look_alikes_are_checked`](../crates/sam-runner/src/dbus_proxy.rs#L556) | Audit L-F13: the numbered instance names SAM adds to an allowed name (`org.example.App-3`) pass the same checks as the name itself, so an on-demand service or another app's name among them is never granted unchecked; and only the exact tray names SAM chose skip the check, not every name that starts like one. | 🆕 new |
 | [`an_always_blocked_name_is_not_talked_to_and_others_stay_allowed`](../crates/sam-runner/src/dbus_proxy.rs#L592) | A name on the always-blocked list is not talked to although it is allowed, and blocking one name leaves the other allowed names alone (mutation run 2026-11-24: the comparison could be turned around unnoticed). | 🆕 new |
 | [`host_tools_that_start_programs_outside_meet_their_stand_ins`](../crates/sam-runner/tests/sandbox.rs#L317) | Inside a real sandbox, the host tools that ask a service outside it to start a program (`systemd-run`, `flatpak-spawn`) are SAM's stand-ins: `flatpak-spawn` refuses, `systemd-run` runs the command right there, also where the tool is a link (contract host-escape-tools; audit D-M10: nothing ran `flatpak-spawn` inside a sandbox). | 🆕 new |
+| [`a_terminal_app_that_signals_its_process_group_never_reaches_sam`](../crates/sam-jail-cli/tests/terminal_group_signals.rs#L148) | Started from a terminal, an app that signals its whole process group ends its own sandbox, but never SAM, which ends by itself and records the start. | 🆕 new |
+| [`a_desktop_app_that_signals_its_process_group_ends_only_itself`](../crates/sam-jail-cli/tests/terminal_group_signals.rs#L206) | Started from the desktop's menu (no terminal), an app that signals its whole process group ends only itself, in its own session inside the sandbox; SAM ends by itself and records the start. | 🆕 new |
 
 **Code:** [`sam-runner/src/dbus_proxy.rs`](../crates/sam-runner/src/dbus_proxy.rs), [`sam-sandbox/src/lib.rs`](../crates/sam-sandbox/src/lib.rs), [`sam-core/src/permissions.rs`](../crates/sam-core/src/permissions.rs), [`sam-runner/src/kernel.rs`](../crates/sam-runner/src/kernel.rs), [`sam-core/src/host.rs`](../crates/sam-core/src/host.rs)
 
@@ -921,6 +923,7 @@ The components are those of the [architecture](architecture.md#level-3-component
 | [`an_old_log_shows_only_its_text`](../crates/sam-runner/src/launch.rs#L2932) | A log written before SAM kept only the text, or edited by hand, still shows only text (audit L-F3): `sam-jail logs` and bug reports read it through `tail`. | ✅ |
 | [`a_descriptor_sam_inherited_never_reaches_the_app`](../crates/sam-jail-cli/tests/launch_hygiene.rs#L255) | Review F6 and the audit's open item: a descriptor SAM inherited (a terminal's or launcher's leak; here a pipe at number 7 without its close-on-exec mark) never reaches the app, which could otherwise write to whatever it leads to; nor does any other descriptor above the standard three. | 🆕 new |
 | [`without_close_range_each_descriptor_above_the_standard_three_is_marked`](../crates/sam-core/src/util.rs#L979) | Review F6 on kernels before 5.11, which have no close_range: the way through `/proc/self/fd` marks an inherited descriptor close-on-exec, keeps the mark on one that has it, and leaves the standard three alone, which a started program needs. | 🆕 new |
+| [`an_app_without_the_syscall_filter_cannot_type_into_the_shell_that_started_it`](../crates/sam-jail-cli/tests/terminal_typing.rs#L253) | An app started from a terminal with the syscall filter off cannot type a command into the person's shell. | 🆕 new |
 
 **Code:** [`sam-runner/src/pty.rs`](../crates/sam-runner/src/pty.rs), [`sam-runner/src/kernel.rs`](../crates/sam-runner/src/kernel.rs), [`sam-sandbox/src/lib.rs`](../crates/sam-sandbox/src/lib.rs), [`sam-core/src/util.rs`](../crates/sam-core/src/util.rs)
 
