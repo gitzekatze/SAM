@@ -36,6 +36,9 @@ program = "pasta"
 repology = "passt"
 upstream = "https://passt.top/passt/about/"
 
+# SAM's AppImage and `make install` bring their own copy
+# (sam-xdg-dbus-proxy, scripts/build-dbus-proxy.sh); the version recorded is
+# that of the copy SAM runs (owner decision of 2026-11-30).
 [[component]]
 id = "xdg-dbus-proxy"
 name = "xdg-dbus-proxy"
@@ -270,13 +273,26 @@ playbook = "Help wording SAM does not know counts as the older kind: the app's o
 id = "dbus-proxy-filter"
 component = "xdg-dbus-proxy"
 assumes = "xdg-dbus-proxy filters the session bus by the --talk, --own, --call and --broadcast rules, allows nothing else once --filter is given, and logs with --log."
-covers = ["path:/usr/bin/xdg-dbus-proxy", "option:--talk=", "option:--own=", "option:--call=", "option:--broadcast=", "option:--filter", "option:--log"]
+covers = ["path:/usr/bin/xdg-dbus-proxy", "program:xdg-dbus-proxy", "program:sam-xdg-dbus-proxy", "option:--talk=", "option:--own=", "option:--call=", "option:--broadcast=", "option:--filter", "option:--log"]
 functions = [13]
 probe = "dbus-proxy-present"
 tests = ["every_hostile_appimage_fails_to_escape", "each_permission_grants_exactly_its_access_in_a_real_sandbox"]
 on_break = "safer"
 coverage = "full"
 playbook = "Without the proxy the app gets no session bus at all. If the rule syntax changes, adapt dbus_proxy.rs; the evil suite shows whether blocked services stay blocked."
+
+[[contract]]
+id = "dbus-proxy-own-copy"
+component = "xdg-dbus-proxy"
+assumes = "The D-Bus filter SAM runs in its AppImage, after make install and in developer builds is SAM's own copy of xdg-dbus-proxy, built from upstream's pinned fixed release by scripts/build-dbus-proxy.sh, and it starts against this computer's GLib; cargo install and distribution packages use the system's copy."
+covers = ["program:sam-xdg-dbus-proxy", "option:--version"]
+functions = [13]
+probe = "dbus-proxy-own"
+tests = ["the_own_copy_check_names_its_version", "a_beside_build_takes_only_the_copy_beside_it", "a_beside_build_without_its_copy_has_no_doorman", "a_debug_build_takes_only_its_own_builds_copy", "another_build_takes_the_systems_copy_only_through_may_run", "no_folder_above_the_program_is_searched", "every_hostile_appimage_fails_to_escape"]
+on_break = "safer"
+coverage = "partial"
+gaps = "That the copy starts against a system's GLib is shown on the systems the release tests the shipped AppImage on (tests/shipped) and in every CI job that builds it (scripts/build-dbus-proxy.sh --check); on other computers only by this quick check and doctor."
+playbook = "Rebuild with the script; check the pinned release and the hash. A copy that is missing or does not start gives apps with filtered D-Bus no session bus at all, never the system's copy; doctor says which copy SAM uses."
 
 [[contract]]
 id = "unpack-tools"

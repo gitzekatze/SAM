@@ -37,11 +37,24 @@
 #   limit and systemd-oomd ended the whole run (2026-11-23, after 358 of
 #   2307 changes). Without such a scope the run goes on unlimited and says
 #   so.
+# - SAM's own xdg-dbus-proxy (owner decision of 2026-11-30): a developer
+#   build takes it only from its own build folder, so it is built into
+#   target/debug before the baseline, and every copy of the tree takes the
+#   build folder along (--copy-target=true; with --gitignore=false, since
+#   .gitignore lists /target and the copy would skip it otherwise). Each
+#   copy then holds a whole target/ of several GB, in TMPDIR on disk; the
+#   output folder must lie outside the source tree, or every copy would
+#   take the copies made before it along.
 set -eu
 here=$(cd "$(dirname "$0")/.." && pwd)
-out="$here/target/mutants"
+out="${XDG_CACHE_HOME:-$HOME/.cache}/sam-mutants"
 if [ "${1:-}" = "-o" ]; then out=$2; shift 2; fi
 [ $# -gt 0 ] || { sed -n '2,5p' "$0"; exit 2; }
+mkdir -p "$out"
+out=$(cd "$out" && pwd)
+case "$out/" in
+    "$here/"*) echo "the output folder must lie outside the source tree ($here): every copy of the tree would take it along: $out" >&2; exit 2 ;;
+esac
 run="$out/run"
 if [ -d "/run/user/$(id -u)" ]; then run="/run/user/$(id -u)/sam-mutants-$$"; fi
 mkdir -p "$out" "$run" "$out/copies"
@@ -87,6 +100,12 @@ in_limit() {
         "$@"
     fi
 }
+echo "SAM's own xdg-dbus-proxy into target/debug (log: $out/dbus-proxy.log)"
+if ! sh "$here/scripts/build-dbus-proxy.sh" "$here/target/debug" > "$out/dbus-proxy.log" 2>&1; then
+    echo "SAM's own xdg-dbus-proxy did not build, so the sandbox tests would have no D-Bus filter:"
+    tail -n 20 "$out/dbus-proxy.log"
+    exit 1
+fi
 echo "Baseline: the whole suite on the unchanged code (log: $out/baseline.log)"
 if ! in_limit cargo test --workspace --no-fail-fast --config "env.TMPDIR.value=\"$tests_tmp\"" \
     --config 'env.TMPDIR.force=true' > "$out/baseline.log" 2>&1; then
@@ -104,6 +123,7 @@ else
 fi
 # shellcheck disable=SC2086 # $sel is a list of options on purpose
 in_limit "$@" $sel --test-workspace=true --baseline=skip --timeout 600 --build-timeout 600 \
+    --copy-target=true --gitignore=false \
     --cargo-arg=--config --cargo-arg="env.TMPDIR.value=\"$tests_tmp\"" \
     --cargo-arg=--config --cargo-arg='env.TMPDIR.force=true' \
     -j "$jobs" -o "$out" || true

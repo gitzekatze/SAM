@@ -181,6 +181,19 @@ fn filter_args(
     (args, refused)
 }
 
+/// Why a start has no D-Bus filter and what to do, by where this build
+/// takes it from (owner decision of 2026-11-30: SAM brings its own fixed
+/// xdg-dbus-proxy): a build that brings SAM's own copy never asks for the
+/// system's, which it would not use.
+fn missing_filter(source: sam_core::util::DbusProxySource) -> String {
+    use sam_core::util::DbusProxySource::{Beside, Debug, System};
+    match source {
+        Beside => sam_core::i18n::tr("SAM's own D-Bus filter is missing, so SAM cannot give the app filtered access to desktop services (file dialogs, notifications, the tray). Download or install SAM again, or turn the app's session bus to No access."),
+        Debug => sam_core::i18n::tr("This developer build has no D-Bus filter in its build folder, so SAM cannot give the app filtered access to desktop services (file dialogs, notifications, the tray). Build SAM's copy with scripts/build-dbus-proxy.sh, or turn the app's session bus to No access."),
+        System => sam_core::i18n::tr("xdg-dbus-proxy is not installed, so SAM cannot give the app filtered access to desktop services (file dialogs, notifications, the tray). Install the package xdg-dbus-proxy, or turn the app's session bus to No access."),
+    }
+}
+
 impl DbusProxy {
     /// `may_own`: see [`filter_args`]. The running proxy is added to
     /// `helpers`, whose keeper ends it when the launcher is gone.
@@ -192,7 +205,10 @@ impl DbusProxy {
         may_own: &dyn Fn(&str) -> bool,
         helpers: &mut crate::keeper::Helpers,
     ) -> Result<DbusProxy> {
-        let tool = host.tools.xdg_dbus_proxy.as_ref().context(sam_core::i18n::tr("xdg-dbus-proxy is not installed, so SAM cannot give the app filtered access to desktop services (file dialogs, notifications, the tray). Install the package xdg-dbus-proxy, or turn the app's session bus to No access."))?;
+        let tool =
+            host.tools.xdg_dbus_proxy.as_ref().with_context(|| {
+                missing_filter(sam_core::util::DbusProxySource::of_this_build())
+            })?;
         let address = host
             .sockets
             .dbus_session_address
@@ -319,6 +335,23 @@ impl Drop for DbusProxy {
         let _ = self.child.kill();
         let _ = self.child.wait();
         let _ = std::fs::remove_file(&self.socket);
+    }
+}
+
+#[cfg(test)]
+mod missing_filter_tests {
+    use super::missing_filter;
+    use sam_core::util::DbusProxySource::{Beside, Debug, System};
+
+    /// A start without a D-Bus filter says what to do for the kind of build:
+    /// download SAM again (AppImage, `make install`), build SAM's copy (a
+    /// developer build), or install the system's (other builds).
+    #[test]
+    fn a_start_without_a_filter_says_what_to_do_for_its_build() {
+        assert!(missing_filter(Beside).contains("Download or install SAM again"));
+        assert!(!missing_filter(Beside).contains("Install the package"));
+        assert!(missing_filter(Debug).contains("scripts/build-dbus-proxy.sh"));
+        assert!(missing_filter(System).contains("Install the package xdg-dbus-proxy"));
     }
 }
 

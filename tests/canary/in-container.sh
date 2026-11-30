@@ -28,17 +28,20 @@ setup() {
             dnf install -y -q --setopt=install_weak_deps=False \
                 gcc glibc-static pkgconf-pkg-config curl ca-certificates kernel-headers \
                 bubblewrap xdg-dbus-proxy passt bsdtar squashfs-tools gnupg2 strace \
+                meson ninja-build glib2-devel xz \
                 python3 python3-gobject glib2 dbus-daemon util-linux shadow-utils ;;
         debian|ubuntu)
             export DEBIAN_FRONTEND=noninteractive
             apt-get update -qq && apt-get install -y -qq --no-install-recommends \
                 gcc libc6-dev pkg-config curl ca-certificates linux-libc-dev \
                 bubblewrap xdg-dbus-proxy passt libarchive-tools squashfs-tools gnupg strace \
+                meson ninja-build libglib2.0-dev xz-utils \
                 python3 python3-gi libglib2.0-bin dbus-daemon util-linux passwd ;;
         arch)
             pacman -Syu --noconfirm --needed -q \
                 gcc pkgconf curl ca-certificates linux-api-headers \
                 bubblewrap xdg-dbus-proxy passt libarchive squashfs-tools gnupg strace \
+                meson ninja xz \
                 python python-gobject glib2 dbus util-linux shadow ;;
         opensuse-tumbleweed)
             # dbus-daemon is a package of its own there (dbus-1-daemon), and
@@ -48,6 +51,7 @@ setup() {
             zypper -q -n install --no-recommends \
                 gcc glibc-devel-static pkgconf curl ca-certificates linux-glibc-devel \
                 bubblewrap xdg-dbus-proxy passt bsdtar squashfs gpg2 strace \
+                meson ninja glib2-devel xz \
                 python3 python3-gobject 'typelib(Gio)' glib2-tools dbus-1 /usr/bin/dbus-daemon \
                 util-linux shadow ;;
         *) echo "unknown distribution $ID"; return 1 ;;
@@ -61,11 +65,14 @@ fi
 
 # SAM is built as an ordinary user, with Rust from rustup (the distribution's
 # Rust may be older than SAM needs); the sandbox tests must run as one.
+# SAM's own xdg-dbus-proxy too, against this distribution's GLib: a
+# developer build takes only that copy (owner decision of 2026-11-30).
 useradd -m tester
 cp -a /src /home/tester/sam && chown -R tester /home/tester/sam
 as_tester() { su tester -c "cd ~/sam && . ~/.cargo/env 2>/dev/null; $1"; }
 if ! su tester -c "curl -fsSL https://sh.rustup.rs | sh -s -- -y -q --profile minimal" >>/out/setup.log 2>&1 \
-    || ! as_tester "cargo build -q --locked -p sam-jail-cli" >>/out/setup.log 2>&1; then
+    || ! as_tester "cargo build -q --locked -p sam-jail-cli" >>/out/setup.log 2>&1 \
+    || ! as_tester "sh scripts/build-dbus-proxy.sh target/debug" >>/out/setup.log 2>&1; then
     echo "failed" > /out/setup.txt
     tail -n 30 /out/setup.log
     exit 0

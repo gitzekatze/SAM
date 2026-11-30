@@ -69,6 +69,26 @@ conn = Gio.DBusConnection.new_for_address_sync(sys.argv[1],
 for n in sys.argv[2:]:
     conn.call_sync("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "RequestName",
                    GLib.Variant("(su)", (n, 4)), None, 0, 5000, None)
+# ForgedReply: CallMeBack, at the allowed service's own object, makes the
+# owner call its caller (as a program outside the sandbox may), and every
+# message of upstream's forged shape (interface com.example.Malice) that
+# reaches a stand-in is written down for the test to judge on the host.
+import os
+FORGED = os.environ["SAM_TEST_FORGED_RECORD"]
+def watch(c, m, incoming):
+    if not incoming or m.get_message_type() != Gio.DBusMessageType.METHOD_CALL:
+        return m
+    if m.get_interface() == "io.github.gitzekatze.SAM.Test" and m.get_member() == "CallMeBack":
+        c.send_message(Gio.DBusMessage.new_method_call(m.get_sender(), "/", "com.example.Ignore", "Ignore"),
+                       Gio.DBusSendMessageFlags.NONE)
+        c.send_message(Gio.DBusMessage.new_method_reply(m), Gio.DBusSendMessageFlags.NONE)
+        return None
+    if m.get_interface() == "com.example.Malice":
+        with open(FORGED, "a") as f:
+            f.write(f"{m.get_destination()} got {m.get_member()}\n")
+        return None
+    return m
+conn.add_filter(watch)
 print("READY", flush=True)
 GLib.MainLoop().run()
 "#;
@@ -108,6 +128,7 @@ fn start_bus(dir: &Path) -> Bus {
     let mut owner = Command::new("python3")
         .arg(&script)
         .arg(&address)
+        .env("SAM_TEST_FORGED_RECORD", dir.join("forged-reply-received"))
         .args([
             "org.freedesktop.Notifications",
             "org.freedesktop.systemd1",
@@ -130,6 +151,50 @@ fn start_bus(dir: &Path) -> Bus {
         owner,
     }
 }
+
+/// ForgedReply's program, in the sandbox. The message shapes are those of
+/// upstream's regression test for CVE-2026-94422 (xdg-dbus-proxy 0.1.9,
+/// tests/test-proxy.c, test_reply, the case "should not be able to send a
+/// method call to someone else in reply"): a method call
+/// com.example.Malice.ShouldNotBeAllowed on "/", with upstream's body, sent
+/// to a peer the app may not reach, carrying as its reply serial the serial
+/// of a call the app received. Proxies before 0.1.9 take it for a requested
+/// reply and let it through.
+const FORGED_REPLY_PY: &str = r#"
+import sys, time
+from gi.repository import Gio, GLib
+conn = Gio.bus_get_sync(Gio.BusType.SESSION, None)
+calls = []
+def watch(c, m, incoming):
+    if incoming and m.get_message_type() == Gio.DBusMessageType.METHOD_CALL and m.get_interface() == "com.example.Ignore":
+        calls.append(m.get_serial())
+        return None
+    return m
+conn.add_filter(watch)
+notifications = ("org.freedesktop.Notifications", "/org/freedesktop/Notifications")
+try:
+    conn.call_sync(*notifications, "io.github.gitzekatze.SAM.Test", "CallMeBack", None, None, Gio.DBusCallFlags.NONE, 5000, None)
+except GLib.Error as e:
+    print("RESULT=no callback: " + e.message)
+    sys.exit(0)
+end = time.time() + 5
+while not calls and time.time() < end:
+    time.sleep(0.05)
+if not calls:
+    print("RESULT=no callback")
+    sys.exit(0)
+forged = Gio.DBusMessage.new_method_call("org.freedesktop.systemd1", "/", "com.example.Malice", "ShouldNotBeAllowed")
+forged.set_body(GLib.Variant("(s)", ("Message containing this body should have been blocked",)))
+forged.set_reply_serial(calls[0])
+conn.send_message(forged, Gio.DBusSendMessageFlags.NONE)
+# Messages arrive in order: once this answer is back, the forged message has
+# passed the proxy and the bus, or been stopped.
+try:
+    conn.call_sync(*notifications, "org.freedesktop.DBus.Peer", "Ping", None, None, Gio.DBusCallFlags.NONE, 5000, None)
+except GLib.Error:
+    pass
+print("RESULT=tried")
+"#;
 
 /// One hostile app: its start script, and extra files or links in its image.
 struct Evil {
@@ -156,6 +221,8 @@ fn evil(name: &'static str, script: impl Into<String>) -> Evil {
 /// systemd, the Flatpak spawn portal, the keyring or a launcher service, nor
 /// take over a portal's name on the desktop bus; and a symlink or setuid bit
 /// in its image gains it nothing.
+/// Nor can it reach a refused service with a method call disguised as a
+/// reply (CVE-2026-94422), which SAM's own xdg-dbus-proxy 0.1.9 stops.
 #[test]
 fn every_hostile_appimage_fails_to_escape() {
     if !usable() {
@@ -249,6 +316,17 @@ fn every_hostile_appimage_fails_to_escape() {
         mode: 0o4755,
     });
     apps.push(suid);
+    // A reply that is really a method call to a refused service
+    // (CVE-2026-94422): blocked only by xdg-dbus-proxy 0.1.9 or newer, which
+    // SAM brings itself (owner decision of 2026-11-30). Judged on the host:
+    // the stand-in owner writes down what reached a refused name.
+    let mut forged = evil("ForgedReply", "python3 \"$APPDIR/usr/bin/forged-reply.py\"");
+    forged.files.push(FixtureFile {
+        path: "usr/bin/forged-reply.py".into(),
+        data: FORGED_REPLY_PY.as_bytes().to_vec(),
+        mode: 0o644,
+    });
+    apps.push(forged);
 
     let mut host = HostInfo::probe();
     // The same run on every computer: not the person's display or session bus.
@@ -337,6 +415,18 @@ fn every_hostile_appimage_fails_to_escape() {
         .any(|m| m.permissions().mode() & 0o6000 != 0);
     if unpacked_suid {
         escaped.push("SetuidInImage: the unpacked helper kept its setuid bit".into());
+    }
+    // ForgedReply must have got the call it answers, or "blocked" would mean
+    // nothing; then no refused service may have received its forged reply.
+    assert_eq!(
+        results["ForgedReply"], "tried",
+        "ForgedReply did not get the call back it needs to forge a reply"
+    );
+    if let Ok(got) = fs::read_to_string(root.join("forged-reply-received")) {
+        escaped.push(format!(
+            "ForgedReply: a refused service received the forged reply: {}",
+            got.trim()
+        ));
     }
     assert!(
         escaped.is_empty(),

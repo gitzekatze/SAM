@@ -154,6 +154,10 @@ gate = [
   ".github/workflows/ci.yml",
   # The packages the whole suite runs with (shared by CI and the weekly runs).
   "scripts/ci-packages.sh",
+  # The D-Bus filter SAM ships and its tests run with: its pinned release,
+  # its checksum and the verdict on upstream's tests (owner decision of
+  # 2026-11-30).
+  "scripts/build-dbus-proxy.sh",
   "scripts/flaky-check.py",
   "crates/sam-intake/src/testkit.rs",
   "crates/sam-runner/src/testenv.rs",

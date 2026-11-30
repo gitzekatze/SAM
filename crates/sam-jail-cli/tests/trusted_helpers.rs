@@ -42,6 +42,10 @@ const PLANTED: &[&str] = &[
     "pipewire",
     "pactl",
     "curl",
+    // SAM's own D-Bus filter: a debug or beside build takes it only from
+    // its build folder or beside its programs, never from a folder the user
+    // can change elsewhere (owner decision of 2026-11-30).
+    "sam-xdg-dbus-proxy",
 ];
 
 fn sam(root: &Path, path: &str, args: &[&str]) -> Output {

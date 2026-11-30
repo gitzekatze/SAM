@@ -82,5 +82,19 @@ esac"#,
     // Programs that are not there at all.
     assert_eq!(s["updates-curl"], "absent", "no curl");
     assert_eq!(s["unpack-tools"], "absent", "no unsquashfs");
-    assert_eq!(s["dbus-proxy-filter"], "absent", "no xdg-dbus-proxy");
+    // A developer build takes SAM's own copy from its build folder,
+    // whatever PATH says (owner decision of 2026-11-30): the expectation
+    // follows whether that copy exists, not the lookup tested here.
+    let own_copy = Path::new(env!("CARGO_BIN_EXE_sam-jail"))
+        .with_file_name("sam-xdg-dbus-proxy")
+        .is_file();
+    let expected = if own_copy { "holds" } else { "absent" };
+    assert_eq!(
+        s["dbus-proxy-filter"], expected,
+        "SAM's own copy, never PATH's"
+    );
+    assert_eq!(
+        s["dbus-proxy-own-copy"], expected,
+        "SAM's own copy, never PATH's"
+    );
 }

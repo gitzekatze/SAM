@@ -359,7 +359,16 @@ pub struct Tool {
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct Tools {
     pub bwrap: Option<Tool>,
+    /// The D-Bus filter this build runs: SAM's own copy of xdg-dbus-proxy
+    /// where the build brings one, else the system's
+    /// ([`crate::util::own_dbus_proxy`]).
     pub xdg_dbus_proxy: Option<Tool>,
+    /// Whether this build takes SAM's own copy (the AppImage, `make
+    /// install`, developer builds) rather than the system's, present or
+    /// not: doctor and the texts name the copy and what to do when it is
+    /// missing (owner decision of 2026-11-30).
+    #[serde(default)]
+    pub xdg_dbus_proxy_own: bool,
     pub unsquashfs: Option<Tool>,
     pub bsdtar: Option<Tool>,
     pub strace: Option<Tool>,
@@ -469,7 +478,18 @@ impl HostInfo {
         };
         let tools = Tools {
             bwrap: tool("bwrap", &["--version"]),
-            xdg_dbus_proxy: tool("xdg-dbus-proxy", &["--version"]),
+            // SAM's own copy where this build brings one, never a search
+            // (owner decision of 2026-11-30: SAM brings its own fixed
+            // xdg-dbus-proxy).
+            xdg_dbus_proxy: crate::util::own_dbus_proxy().map(|path| Tool {
+                version: if versions {
+                    tool_version(&path, &["--version"])
+                } else {
+                    None
+                },
+                path,
+            }),
+            xdg_dbus_proxy_own: crate::util::DbusProxySource::of_this_build().is_own(),
             unsquashfs: tool("unsquashfs", &["-version"]),
             bsdtar: tool("bsdtar", &["--version"]),
             strace: tool("strace", &["-V"]),
@@ -542,7 +562,11 @@ fn read_trim(p: &str) -> Option<String> {
     fs::read_to_string(p).ok().map(|s| s.trim().to_string())
 }
 
-fn tool_version(path: &Path, args: &[&str]) -> Option<String> {
+/// The first line a program prints when asked for its version with
+/// `args` (its standard output, else its standard error); `None` when it
+/// cannot be started. Doctor and the contract checks read the D-Bus
+/// filter's version this way.
+pub fn tool_version(path: &Path, args: &[&str]) -> Option<String> {
     #[expect(
         clippy::disallowed_methods,
         reason = "way out: a tool's version option"

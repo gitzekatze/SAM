@@ -34,19 +34,20 @@ EXPECT=${EXPECT:-works}
 echo "== $PRETTY_NAME (expect: $EXPECT)"
 
 # What SAM's README asks for, per distribution, plus what the test needs
-# (useradd, su). An unsupported system needs nothing: SAM must refuse before
+# (useradd, su). No xdg-dbus-proxy: the AppImage brings its own and uses
+# only that one (owner decision of 2026-11-30). An unsupported system needs nothing: SAM must refuse before
 # it uses any of it (and older releases lack some packages, such as passt).
 [ "$EXPECT" = too-old ] || case "$ID" in
     ubuntu|debian)
         export DEBIAN_FRONTEND=noninteractive
         apt-get update -qq
-        apt-get install -y -qq --no-install-recommends bubblewrap xdg-dbus-proxy passt libgtk-4-1 libadwaita-1-0 ca-certificates passwd util-linux >/dev/null ;;
+        apt-get install -y -qq --no-install-recommends bubblewrap passt libgtk-4-1 libadwaita-1-0 ca-certificates passwd util-linux >/dev/null ;;
     fedora)
-        dnf install -y -q --setopt=install_weak_deps=False bubblewrap xdg-dbus-proxy passt gtk4 libadwaita shadow-utils util-linux >/dev/null ;;
+        dnf install -y -q --setopt=install_weak_deps=False bubblewrap passt gtk4 libadwaita shadow-utils util-linux >/dev/null ;;
     arch)
-        pacman -Syu --noconfirm --needed -q bubblewrap xdg-dbus-proxy passt gtk4 libadwaita >/dev/null ;;
+        pacman -Syu --noconfirm --needed -q bubblewrap passt gtk4 libadwaita >/dev/null ;;
     opensuse-tumbleweed)
-        zypper -q -n install --no-recommends bubblewrap xdg-dbus-proxy passt libgtk-4-1 libadwaita-1-0 shadow util-linux >/dev/null ;;
+        zypper -q -n install --no-recommends bubblewrap passt libgtk-4-1 libadwaita-1-0 shadow util-linux >/dev/null ;;
     *) echo "unknown distribution $ID" >&2; exit 2 ;;
 esac
 
@@ -68,6 +69,16 @@ step "version"
 as_tester "./SAM.AppImage cli version"
 step "doctor"
 as_tester "./SAM.AppImage cli doctor" || true   # reports, does not decide
+step "SAM's own D-Bus filter starts on this system"
+# doctor reads the version by running the copy the AppImage brings, so this
+# shows that it starts against this system's GLib; the version is the one
+# scripts/build-dbus-proxy.sh pins (scripts/test-shipped.sh passes it).
+want="SAM's own copy (xdg-dbus-proxy ${SAM_DBUS_PROXY_VERSION:?the pinned version}): filtered session D-Bus available"
+said=$(as_tester "./SAM.AppImage cli --json doctor" 2>&1) || true
+case "$said" in
+    *"$want"*) echo "PASS: $want" ;;
+    *) echo "FAIL: doctor does not report: $want"; echo "$said" | tail -n 3; exit 1 ;;
+esac
 step "Bubblewrap works for this user"
 as_tester "bwrap --ro-bind / / --dev /dev --proc /proc --unshare-all true"
 step "the shipped command line has no test or release tools"

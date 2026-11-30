@@ -637,6 +637,16 @@ fn each_permission_grants_exactly_its_access_in_a_real_sandbox() {
         p.dbus.session.mode = DbusMode::None;
         let r = launch("dbus-none", p);
         assert_eq!(r["SESSBUS"], "no");
+        // No silent part-skip: where a run must prove everything
+        // (SAM_REQUIRE_SANDBOX=1), a missing D-Bus filter is an error, since
+        // every place that runs the tests builds SAM's own copy first (owner
+        // decision of 2026-11-30).
+        if host.tools.xdg_dbus_proxy.is_none() {
+            sam_runner::contracts::skip(
+                "no D-Bus filter here (build SAM's copy: scripts/build-dbus-proxy.sh target/debug)",
+            )
+            .unwrap_or_else(|e| panic!("{e}"));
+        }
         if host.tools.xdg_dbus_proxy.is_some() && host.sockets.dbus_session.is_some() {
             let mut p = base();
             p.dbus.session.mode = DbusMode::Filtered;

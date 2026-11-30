@@ -18,7 +18,7 @@ arch=(x86_64 aarch64)
 url="https://github.com/gitzekatze/SAM"
 license=(GPL-3.0-or-later)
 makedepends=(cargo gtk4 libadwaita gettext)
-checkdepends=(bubblewrap)
+checkdepends=(bubblewrap xdg-dbus-proxy)
 options=(!lto)
 source=("sam-$pkgver.tar.gz::$url/releases/download/v$pkgver/sam-$pkgver.tar.gz"
         "sam-$pkgver-vendor.tar.xz::$url/releases/download/v$pkgver/sam-$pkgver-vendor.tar.xz")
@@ -61,6 +61,10 @@ check() {
   # them here today, so this is a safety net. The last level wins. Only this
   # test step may build at level 0, and never with --release.
   _rustflags -C opt-level=0
+  # A developer build takes its D-Bus filter only from its own build
+  # folder (owner decision of 2026-11-30). This package uses the
+  # distribution's xdg-dbus-proxy, so its tests check that one, offline.
+  install -Dm755 /usr/bin/xdg-dbus-proxy target/debug/sam-xdg-dbus-proxy
   # The end-to-end sandbox tests skip themselves where Bubblewrap cannot run
   # (for example in a clean chroot without user namespaces).
   cargo test --frozen --offline --workspace

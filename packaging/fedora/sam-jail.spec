@@ -25,6 +25,8 @@ ExclusiveArch:  x86_64 aarch64
 BuildRequires:  cargo
 # SAM's room helper (Room service) is a static program.
 BuildRequires:  glibc-static
+# The tests run with the distribution's D-Bus filter (see %%check).
+BuildRequires:  xdg-dbus-proxy
 BuildRequires:  rust >= 1.92
 BuildRequires:  pkgconfig(gtk4) >= 4.12
 BuildRequires:  pkgconfig(libadwaita-1) >= 1.5
@@ -97,6 +99,10 @@ export CARGO_HOME="$PWD/.cargo-home"
 # SAM's test guard. The last level wins. Only this test step may build at
 # level 0, and never with --release.
 export RUSTFLAGS="%{?build_rustflags} -C opt-level=0"
+# A developer build takes its D-Bus filter only from its own build folder
+# (owner decision of 2026-11-30). This package uses the distribution's
+# xdg-dbus-proxy, so its tests check that one, offline.
+install -Dm755 %{_bindir}/xdg-dbus-proxy target/debug/sam-xdg-dbus-proxy
 cargo test --frozen --offline --workspace
 
 %files -f sam.lang

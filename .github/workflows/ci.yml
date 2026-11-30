@@ -243,6 +243,16 @@ jobs:
         if: env.CODE == 'true'
         run: cargo build --workspace --locked
 
+      # SAM's own xdg-dbus-proxy (owner decision of 2026-11-30): a developer
+      # build takes it only from its own build folder, so it is built into
+      # target/debug before any test. The script builds it again every
+      # time and fails unless the copy prints the pinned version, so a
+      # stale or missing copy (also from the cache of target/) fails this
+      # step, never a test.
+      - name: SAM's own D-Bus filter
+        if: env.CODE == 'true'
+        run: scripts/build-dbus-proxy.sh target/debug
+
       # The outside world of this run: every contract's state and every
       # component's version (docs/contracts.md). Kept for the next runs, so
       # a failure can say what changed since the last green one.
@@ -477,7 +487,8 @@ jobs:
             libgtk-4-dev libadwaita-1-dev pkg-config \
             bubblewrap xdg-dbus-proxy passt squashfs-tools python3 gettext dbus \
             kwin-wayland at-spi2-core python3-gi gir1.2-atspi-2.0 locales adwaita-icon-theme \
-            pipewire pipewire-pulse pulseaudio-utils libglib2.0-bin
+            pipewire pipewire-pulse pulseaudio-utils libglib2.0-bin \
+            meson ninja-build libglib2.0-dev dbus-daemon
           # Older Ubuntu packages put KWin's virtual backend in its own package.
           sudo apt-get install -y -q --no-install-recommends kwin-wayland-backend-virtual 2>/dev/null || true
           sudo locale-gen en_US.UTF-8
@@ -503,6 +514,15 @@ jobs:
         run: |
           cargo build --workspace --locked
           make mo
+
+      # SAM's own xdg-dbus-proxy (owner decision of 2026-11-30): a developer
+      # build takes it only from its own build folder, so it is built into
+      # target/debug before any test. The script builds it again every
+      # time and fails unless the copy prints the pinned version, so a
+      # stale or missing copy (also from the cache of target/) fails this
+      # step, never a test.
+      - name: SAM's own D-Bus filter
+        run: scripts/build-dbus-proxy.sh target/debug
 
       - name: Window tests
         run: |
@@ -570,7 +590,8 @@ jobs:
           scripts/ci-packages.sh \
             libgtk-4-dev libadwaita-1-dev pkg-config \
             bubblewrap xdg-dbus-proxy passt squashfs-tools python3 gettext dbus \
-            mutter gsettings-desktop-schemas at-spi2-core python3-gi gir1.2-atspi-2.0 locales adwaita-icon-theme
+            mutter gsettings-desktop-schemas at-spi2-core python3-gi gir1.2-atspi-2.0 locales adwaita-icon-theme \
+            meson ninja-build libglib2.0-dev dbus-daemon
           sudo locale-gen en_US.UTF-8
 
       - name: Allow user namespaces for Bubblewrap
@@ -594,6 +615,15 @@ jobs:
         run: |
           cargo build --workspace --locked
           make mo
+
+      # SAM's own xdg-dbus-proxy (owner decision of 2026-11-30): a developer
+      # build takes it only from its own build folder, so it is built into
+      # target/debug before any test. The script builds it again every
+      # time and fails unless the copy prints the pinned version, so a
+      # stale or missing copy (also from the cache of target/) fails this
+      # step, never a test.
+      - name: SAM's own D-Bus filter
+        run: scripts/build-dbus-proxy.sh target/debug
 
       - name: Window tests
         run: |
@@ -645,6 +675,7 @@ jobs:
               rust cargo gcc glibc-static pkgconf-pkg-config \
               bubblewrap xdg-dbus-proxy passt bsdtar squashfs-tools \
               python3 python3-gobject glib2 dbus-daemon \
+              meson ninja-build glib2-devel xz \
               gdk-pixbuf2 glycin-loaders \
               pipewire pipewire-pulseaudio pulseaudio-utils \
               util-linux shadow-utils
@@ -652,6 +683,9 @@ jobs:
             chown -R tester /src
             su tester -c "bwrap --ro-bind / / --dev /dev --proc /proc --unshare-all true"
             su tester -c "cd /src && cargo build --locked -p sam-jail-cli"
+            # SAM s own xdg-dbus-proxy into target/debug, against Fedora s
+            # GLib; it fails unless the copy prints the pinned version.
+            su tester -c "cd /src && scripts/build-dbus-proxy.sh target/debug"
             # A fresh checkout has no skip log; removed anyway, so no older
             # line is ever judged again. The output of the tests also goes
             # to fedora-tests.log, whose lines "test NAME ... ok" say which

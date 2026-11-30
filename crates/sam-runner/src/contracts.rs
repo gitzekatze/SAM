@@ -21,6 +21,21 @@ use sam_core::{errln, outln};
 /// The contract map, built into SAM so the checks and the map cannot differ.
 const MAP: &str = include_str!("../../../docs/contracts.toml");
 
+/// The script that builds SAM's own xdg-dbus-proxy and pins its release
+/// (owner decision of 2026-11-30): the quick check `dbus-proxy-own` reads
+/// the pinned version from it, so the two cannot differ.
+const DBUS_PROXY_BUILD: &str = include_str!("../../../scripts/build-dbus-proxy.sh");
+
+/// The xdg-dbus-proxy release SAM's own copy is built from (its
+/// `VERSION=` line).
+fn pinned_dbus_proxy_version() -> Option<&'static str> {
+    DBUS_PROXY_BUILD
+        .lines()
+        .find_map(|l| l.strip_prefix("VERSION="))
+        .map(str::trim)
+        .filter(|v| !v.is_empty())
+}
+
 #[derive(Debug, Clone, Deserialize)]
 struct Map {
     component: Vec<Component>,
@@ -105,6 +120,7 @@ pub const PROBES: &[&str] = &[
     "pasta-splice-only",
     "pasta-auto-on-address",
     "dbus-proxy-present",
+    "dbus-proxy-own",
     "program:",
     "userns",
     "landlock",
@@ -211,7 +227,11 @@ fn version_of(program: &str) -> Option<String> {
         "Xwayland" => &["-version"],
         _ => &["--version"],
     };
-    let text = output(program, args)?;
+    first_version(&output(program, args)?)
+}
+
+/// The version in a program's answer to its version option.
+fn first_version(text: &str) -> Option<String> {
     // The first word that starts with a digit: "bubblewrap 0.13.1" -> 0.13.1,
     // "pasta 2026_10_02.cba3570" -> 2026_10_02.cba3570.
     text.split_whitespace()
@@ -289,6 +309,44 @@ fn sound_relay(host: &HostInfo) -> (State, String) {
     }
 }
 
+/// The quick check `dbus-proxy-own`: where the build brings SAM's own copy
+/// of xdg-dbus-proxy (`own`), the copy SAM runs (`copy`) starts here,
+/// against this computer's GLib, and prints the pinned release's version
+/// (owner decision of 2026-11-30).
+fn own_dbus_proxy(own: bool, copy: Option<&Path>) -> (State, String) {
+    if !own {
+        return (
+            State::NotHere,
+            "this build of SAM uses the system's xdg-dbus-proxy".into(),
+        );
+    }
+    let Some(copy) = copy else {
+        return (
+            State::Absent,
+            "SAM's own copy of xdg-dbus-proxy is missing".into(),
+        );
+    };
+    let pinned = pinned_dbus_proxy_version().unwrap_or("?");
+    // The first line of its answer to --version, as doctor reads it.
+    match sam_core::host::tool_version(copy, &["--version"]) {
+        None => (
+            State::Broken,
+            format!("SAM's own copy at {} does not start", copy.display()),
+        ),
+        Some(text) if text.split_whitespace().any(|w| w == pinned) => (
+            State::Holds,
+            format!("SAM's own copy, xdg-dbus-proxy {pinned}"),
+        ),
+        Some(text) => (
+            State::Broken,
+            format!(
+                "SAM's own copy prints {:?}, not the pinned version {pinned}",
+                text.lines().next().unwrap_or("").trim()
+            ),
+        ),
+    }
+}
+
 /// The quick check `bwrap-option:<opt>`: whether the Bubblewrap at `bwrap`
 /// (None: not installed) offers `opt`, by SAM's one test for Bubblewrap's
 /// options ([`sam_core::host::bwrap_lists_option`]), the same one the
@@ -339,6 +397,10 @@ fn probe(name: &str, host: &HostInfo) -> (State, String) {
             Some(_) => holds("installed"),
             None => (State::Absent, "xdg-dbus-proxy is not installed".into()),
         },
+        "dbus-proxy-own" => own_dbus_proxy(
+            host.tools.xdg_dbus_proxy_own,
+            host.tools.xdg_dbus_proxy.as_ref().map(|t| t.path.as_path()),
+        ),
         p if p.starts_with("program:") => {
             let prog = &p["program:".len()..];
             match which(prog) {
@@ -523,6 +585,11 @@ pub fn check_all(host: &HostInfo) -> ContractReport {
         let version = match comp.id.as_str() {
             "kernel" => Some(host.kernel.clone()),
             "distribution" => Some(host.distro.clone()),
+            // The copy SAM runs, its own where the build brings one, not
+            // whichever xdg-dbus-proxy is first on PATH.
+            "xdg-dbus-proxy" => host.tools.xdg_dbus_proxy.as_ref().and_then(|t| {
+                first_version(&sam_core::host::tool_version(&t.path, &["--version"])?)
+            }),
             _ => comp.program.as_deref().and_then(version_of),
         };
         versions.insert(
@@ -767,6 +834,39 @@ mod tests {
             text,
             "verify: bubblewrap cannot run here\nbreakout: python3 is missing\n"
         );
+    }
+
+    /// The quick check of SAM's own D-Bus filter holds only for a copy that
+    /// starts and prints the pinned release's version; a stale copy, one
+    /// that cannot start (no GLib, for example) or a missing one is named,
+    /// and a build that uses the system's copy is not judged.
+    #[test]
+    fn the_own_copy_check_names_its_version() {
+        use std::os::unix::fs::PermissionsExt;
+        let pinned = pinned_dbus_proxy_version().unwrap();
+        assert!(
+            pinned.starts_with("0.1.") || pinned.starts_with(|c: char| c.is_ascii_digit()),
+            "{pinned}"
+        );
+        let t = tempfile::tempdir().unwrap();
+        let copy = |name: &str, script: &str| {
+            let p = t.path().join(name);
+            std::fs::write(&p, format!("#!/bin/sh\n{script}\n")).unwrap();
+            std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o755)).unwrap();
+            p
+        };
+        let good = copy("good", &format!("echo 'xdg-dbus-proxy {pinned}'"));
+        let (state, why) = own_dbus_proxy(true, Some(&good));
+        assert_eq!(state, State::Holds, "{why}");
+        assert!(why.contains(pinned), "{why}");
+        let stale = copy("stale", "echo 'xdg-dbus-proxy 0.1.5'");
+        let (state, why) = own_dbus_proxy(true, Some(&stale));
+        assert_eq!(state, State::Broken, "{why}");
+        assert!(why.contains("0.1.5"), "{why}");
+        let (state, why) = own_dbus_proxy(true, Some(&t.path().join("gone")));
+        assert_eq!(state, State::Broken, "{why}");
+        assert_eq!(own_dbus_proxy(true, None).0, State::Absent);
+        assert_eq!(own_dbus_proxy(false, Some(&good)).0, State::NotHere);
     }
 
     #[test]

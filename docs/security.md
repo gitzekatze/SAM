@@ -653,6 +653,23 @@ you picked. The sandbox check confirms that the socket is absent.
 
 - **D-Bus** goes through `xdg-dbus-proxy`. The app sees only the names it is
   allowed to talk to.
+- **SAM brings its own D-Bus filter.** Copies of xdg-dbus-proxy before
+  0.1.9, which distributions such as Ubuntu 24.04 and 26.04 ship, let an app
+  pass a method call disguised as a reply to any service (CVE-2026-94422),
+  and older ones let it overhear messages meant for others (CVE-2026-93676,
+  CVE-2026-34080). SAM's AppImage and `make install` therefore bring their
+  own copy, `sam-xdg-dbus-proxy`, built from upstream's pinned fixed
+  release (0.1.9) after all of upstream's tests passed, and use only that
+  copy: beside SAM's programs, protected like them at every start, never
+  the system's and never one found anywhere else. Without it, apps with
+  filtered D-Bus get no session bus. A developer build takes the copy only
+  from its own build folder. `cargo install` and SAM's packages for a
+  distribution use the system's copy, as before, which may be flawed
+  there. `sam-jail doctor` says which copy SAM uses and its version.
+  Proven by the hostile app ForgedReply (every_hostile_appimage_fails_to_escape),
+  which sends upstream's forged message and gets through with Ubuntu's
+  copy, and by the lookup tests (a_beside_build_takes_only_the_copy_beside_it,
+  a_debug_build_takes_only_its_own_builds_copy, no_folder_above_the_program_is_searched).
 - **Desktop services reach only their own objects.** The filter gives a
   program's unique name (`:1.10`) the rules of every name it holds, and one
   program often holds many: on KDE Plasma 6, plasmashell runs the
@@ -2316,8 +2333,12 @@ was easily misread.
   says whether the place is the root of its mount (Linux 5.8). An older
   kernel, or a container whose syscall filter blocks `openat2` or `statx`,
   refuses every room, with a message naming the cause.
-- **D-Bus filtering needs `xdg-dbus-proxy`.** Without it, an app with
-  filtered D-Bus gets no session bus at all.
+- **D-Bus filtering needs `xdg-dbus-proxy`.** SAM's AppImage and `make
+  install` bring the D-Bus filter they need; without it, apps with filtered
+  D-Bus get no session bus at all. `cargo install` and SAM's packages for a
+  distribution use the system's copy, and are exposed where that copy is
+  older than 0.1.9 (`sam-jail doctor` names it). An old AppImage keeps its
+  old filter: a fix upstream reaches people only through a SAM update.
 - **Abstract sockets** are blocked only on kernel 6.12+. On older kernels,
   XWayland's socket is reachable for apps with full network (X11
   authorization still applies; many desktops let every program of the

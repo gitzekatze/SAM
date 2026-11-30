@@ -70,7 +70,10 @@ pot:
 # Bubblewrap, for example) fails instead of passing without testing
 # (SAM_REQUIRE_SANDBOX=1). A test that does not apply to this computer at
 # all ("not here") is listed at the end.
+# SAM's own xdg-dbus-proxy first: a developer build takes it only from
+# target/debug (scripts/build-dbus-proxy.sh says what it needs).
 test:
+	scripts/build-dbus-proxy.sh target/debug
 	@mkdir -p target && : > target/test-skips.log
 	SAM_REQUIRE_SANDBOX=1 SAM_SKIP_LOG="$(CURDIR)/target/test-skips.log" $(CARGO) test --workspace --locked
 	@python3 scripts/skips.py target/test-skips.log
@@ -79,8 +82,10 @@ test:
 # deliberate change no test notices is a missing test. The result is given
 # per SAM function (scripts/mutants.sh explains its settings).
 BASE ?= origin/main
+# The results go outside the source tree: every copy cargo-mutants makes
+# takes the tree and its build folder along.
 mutants-diff:
-	scripts/mutants.sh -o target/mutants-diff --diff $(BASE)
+	scripts/mutants.sh -o "$(HOME)/.cache/sam-mutants-diff" --diff $(BASE)
 
 # The catalog of all tests (docs/test-library.md).
 # The generated pages about the tests: the test library and the function

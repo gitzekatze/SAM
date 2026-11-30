@@ -3623,12 +3623,27 @@ fn the_upgrade_test_builds_the_sam_it_checks() {
 /// fail (audit D-M11).
 #[test]
 fn a_desktop_test_run_that_does_not_build_fails() {
-    for (cargo_test, passes) in [
+    // The run checks SAM's own D-Bus filter in the build folder (owner
+    // decision of 2026-11-30): a stand-in prints the pinned version, and a
+    // run without it fails too.
+    let pin = Command::new("sh")
+        .arg(root().join("scripts/build-dbus-proxy.sh"))
+        .arg("--pin")
+        .output()
+        .unwrap();
+    let pinned = text(&pin.stdout)
+        .split_whitespace()
+        .next()
+        .unwrap()
+        .to_string();
+    for (cargo_test, own_copy, passes) in [
         (
             "echo 'error[E0425]: cannot find value `x` in this scope'; echo 'error: could not compile `sam-runner`'; exit 101",
+            true,
             false,
         ),
-        ("echo 'test result: ok. 3 passed'; exit 0", true),
+        ("echo 'test result: ok. 3 passed'; exit 0", true, true),
+        ("echo 'test result: ok. 3 passed'; exit 0", false, false),
     ] {
         let tmp = tempfile::tempdir().unwrap();
         let t = tmp.path();
@@ -3640,9 +3655,16 @@ fn a_desktop_test_run_that_does_not_build_fails() {
             &t.join("bin/cargo"),
             &format!("#!/bin/sh\n[ \"$1\" = test ] || exit 0\n{cargo_test}\n"),
         );
+        if own_copy {
+            write_exec(
+                &t.join("target/debug/sam-xdg-dbus-proxy"),
+                &format!("#!/bin/sh\necho 'xdg-dbus-proxy {pinned}'\n"),
+            );
+        }
         let mut cmd = Command::new("sh");
         cmd.arg(root().join("tests/gui/desktop-sandbox.sh"))
             .arg(t.join("out"))
+            .env("CARGO_TARGET_DIR", t.join("target"))
             .env("INSIDE", "1")
             .env("XDG_RUNTIME_DIR", &run_dir)
             .env("WAYLAND_DISPLAY", "wayland-9")

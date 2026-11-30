@@ -12,3 +12,10 @@
 - Every release attaches the source of this copy and the script that
   builds it; the list of third-party licenses and the release's software
   bill of materials name it.
+- SAM now uses only that copy wherever it brings one: beside its programs
+  in the AppImage and after `make install`, protected like them at every
+  start, and never the system's copy or one found anywhere else. Without
+  it, apps with filtered D-Bus get no session bus. `cargo install` and
+  SAM's packages for a distribution keep using the distribution's copy.
+- `sam-jail doctor` says which copy SAM uses and its version, and when the
+  copy is missing, what to do for that kind of install.

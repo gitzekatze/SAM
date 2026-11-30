@@ -41,6 +41,53 @@ fn pasta_check(pasta: &anyhow::Result<crate::netns::Pasta>) -> DiagnosticCheck {
     }
 }
 
+/// The D-Bus filter line: which copy of xdg-dbus-proxy this build runs,
+/// `tool` (SAM's own where the build brings one, `source`; owner decision
+/// of 2026-11-30), or what to do when it is missing.
+fn dbus_proxy_check(
+    tool: Option<&sam_core::host::Tool>,
+    source: sam_core::util::DbusProxySource,
+) -> DiagnosticCheck {
+    use sam_core::util::DbusProxySource::{Beside, Debug, System};
+    let line = |status, detail: String| {
+        DiagnosticCheck::new("dbus-proxy", &tr("xdg-dbus-proxy"), status, detail)
+    };
+    // The first line of its --version, "xdg-dbus-proxy 0.1.9", else where
+    // it lies.
+    let named = |t: &sam_core::host::Tool| t.version.clone().unwrap_or_else(|| tildify(&t.path));
+    match (tool, source) {
+        (Some(t), Beside | Debug) => line(
+            CheckStatus::Ok,
+            sam_core::i18n::trf(
+                "SAM's own copy ({version}): filtered session D-Bus available",
+                &[("version", &named(t))],
+            ),
+        ),
+        (Some(t), System) => line(
+            CheckStatus::Ok,
+            sam_core::i18n::trf(
+                "installed, the system's copy ({version}): filtered session D-Bus available",
+                &[("version", &named(t))],
+            ),
+        ),
+        (None, Beside) => line(
+            CheckStatus::Warn,
+            tr("SAM's own copy is missing: filtered D-Bus falls back to no D-Bus"),
+        )
+        .hint(tr("Download or install SAM again.")),
+        (None, Debug) => line(
+            CheckStatus::Warn,
+            tr("SAM's own copy is missing: filtered D-Bus falls back to no D-Bus"),
+        )
+        .hint(tr("Build SAM's copy with scripts/build-dbus-proxy.sh.")),
+        (None, System) => line(
+            CheckStatus::Warn,
+            tr("not installed: filtered D-Bus falls back to no D-Bus"),
+        )
+        .hint(tr("Install xdg-dbus-proxy.")),
+    }
+}
+
 /// Quick functional test: can bwrap actually create a sandbox here?
 pub fn bwrap_functional(host: &HostInfo) -> Result<(), String> {
     let Some(b) = &host.tools.bwrap else {
@@ -227,21 +274,10 @@ pub fn system_report(app: &Sam, host: &HostInfo) -> DiagnosticReport {
         },
     ));
 
-    c.push(match &host.tools.xdg_dbus_proxy {
-        Some(_) => check(
-            "dbus-proxy",
-            "xdg-dbus-proxy",
-            CheckStatus::Ok,
-            "installed: filtered session D-Bus available",
-        ),
-        None => check(
-            "dbus-proxy",
-            "xdg-dbus-proxy",
-            CheckStatus::Warn,
-            "not installed: filtered D-Bus falls back to no D-Bus",
-        )
-        .hint(sam_core::i18n::tr("Install xdg-dbus-proxy.")),
-    });
+    c.push(dbus_proxy_check(
+        host.tools.xdg_dbus_proxy.as_ref(),
+        sam_core::util::DbusProxySource::of_this_build(),
+    ));
 
     let mut extract_tools = vec!["built-in SquashFS reader (gzip, xz, zstd)".to_string()];
     if host.tools.unsquashfs.is_some() {
@@ -1027,6 +1063,55 @@ fn tmp_grants(apps: &[AppEntry]) -> DiagnosticCheck {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Doctor names the D-Bus filter SAM runs: SAM's own copy with its
+    /// version in the AppImage, after `make install` and in a developer
+    /// build, the system's in any other build; and when it is missing, what
+    /// to do for that kind of build, never "install xdg-dbus-proxy" where
+    /// SAM would not use the system's (owner decision of 2026-11-30).
+    #[test]
+    fn doctor_names_the_d_bus_filter_for_each_kind_of_build() {
+        use sam_core::util::DbusProxySource::{Beside, Debug, System};
+        let own = sam_core::host::Tool {
+            path: "/tmp/.mount_SAM/usr/bin/sam-xdg-dbus-proxy".into(),
+            version: Some("xdg-dbus-proxy 0.1.9".into()),
+        };
+        for source in [Beside, Debug] {
+            let c = dbus_proxy_check(Some(&own), source);
+            assert_eq!(c.status, CheckStatus::Ok, "{source:?}");
+            assert_eq!(
+                c.detail,
+                "SAM's own copy (xdg-dbus-proxy 0.1.9): filtered session D-Bus available"
+            );
+            assert_eq!(c.hint, None);
+        }
+        let system = sam_core::host::Tool {
+            path: "/usr/bin/xdg-dbus-proxy".into(),
+            version: None,
+        };
+        let c = dbus_proxy_check(Some(&system), System);
+        assert_eq!(c.status, CheckStatus::Ok);
+        assert!(
+            c.detail
+                .contains("the system's copy (/usr/bin/xdg-dbus-proxy)"),
+            "{}",
+            c.detail
+        );
+        let missing = |source| {
+            let c = dbus_proxy_check(None, source);
+            assert_eq!(c.status, CheckStatus::Warn, "{source:?}");
+            (c.detail, c.hint.unwrap_or_default())
+        };
+        let (detail, hint) = missing(Beside);
+        assert!(detail.starts_with("SAM's own copy is missing"), "{detail}");
+        assert_eq!(hint, "Download or install SAM again.");
+        let (detail, hint) = missing(Debug);
+        assert!(detail.starts_with("SAM's own copy is missing"), "{detail}");
+        assert_eq!(hint, "Build SAM's copy with scripts/build-dbus-proxy.sh.");
+        let (detail, hint) = missing(System);
+        assert!(detail.starts_with("not installed"), "{detail}");
+        assert_eq!(hint, "Install xdg-dbus-proxy.");
+    }
 
     /// Diagnostics name the kind of pasta: whether it offers an app's own
     /// ports automatically on this computer only, or only when they are

@@ -72,6 +72,15 @@ jobs:
             target
           key: upkeep-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Cargo.lock') }}
           restore-keys: upkeep-${{ runner.os }}-${{ runner.arch }}-
+      # SAM's own xdg-dbus-proxy (owner decision of 2026-11-30): a developer
+      # build takes it only from its own build folder, so it is built into
+      # target/debug before any test (scripts/mutants.sh builds it too). The script builds it again every
+      # time and fails unless the copy prints the pinned version, so a
+      # stale or missing copy (also from the cache of target/) fails this
+      # step, never a test.
+      - &dbus_proxy
+        name: SAM's own D-Bus filter
+        run: scripts/build-dbus-proxy.sh target/debug
       - name: cargo-mutants
         run: cargo install cargo-mutants --locked --version 27.1.0
       - name: Mutation testing of last week's code
@@ -110,6 +119,7 @@ jobs:
       - *userns
       - *rust
       - *cache
+      - *dbus_proxy
       # The rounds are used in shell arithmetic, which would run a command
       # hidden in the text ($((ROUNDS / 10))): only digits pass, as for the
       # seed.
