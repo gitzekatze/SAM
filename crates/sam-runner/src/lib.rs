@@ -204,16 +204,21 @@ mod helper_tests {
         runnable(&elsewhere);
         std::os::unix::fs::symlink(&elsewhere, &empty).unwrap();
         assert_eq!(helper_for(&exe), None, "a link is no helper");
-        // In a Cargo build: the empty file beside the program is passed
-        // over for the build's own helper.
+        // In a Cargo build: neither the empty file beside the test program
+        // nor one at the build's own helper (a start of the build's
+        // `sam-jail` with the home writable makes it there while the
+        // helper is not built) is a helper; the built helper is.
         let profile = t.path().join("target/debug");
         let deps = profile.join("deps");
         fs::create_dir_all(&deps).unwrap();
         fs::write(profile.join(".cargo-lock"), b"").unwrap();
-        fs::write(deps.join("sam-jail-run"), b"").unwrap();
-        fs::set_permissions(deps.join("sam-jail-run"), fs::Permissions::from_mode(0o444)).unwrap();
+        for p in [deps.join("sam-jail-run"), profile.join("sam-jail-run")] {
+            fs::write(&p, b"").unwrap();
+            fs::set_permissions(&p, fs::Permissions::from_mode(0o444)).unwrap();
+        }
         let test_program = deps.join("layers-0123");
         assert_eq!(helper_for(&test_program), None, "neither is a helper");
+        fs::remove_file(profile.join("sam-jail-run")).unwrap();
         fs::write(profile.join("sam-jail-run"), b"#!/bin/sh\n").unwrap();
         runnable(&profile.join("sam-jail-run"));
         assert_eq!(
