@@ -9,7 +9,7 @@
 >
 > Test results are from the newest version report (2026-11-21 05:11:03).
 
-**43 functions:** 2 proven by passing tests, 40 with new tests not yet in a report, 0 with a failing test, 1 by scripted checks, 0 with a gap, 1435 tests in all.
+**43 functions:** 2 proven by passing tests, 40 with new tests not yet in a report, 0 with a failing test, 1 by scripted checks, 0 with a gap, 1436 tests in all.
 
 | | Function | Components | Tests | Result |
 |---|---|---|---|---|
@@ -26,7 +26,7 @@
 | 10 | [The app sees only a private home folder and the folders you grant.](#10) | sam-runner, sam-sandbox, sam-core | 83 | ✅ 🆕 72 new tests since the report |
 | 11 | [Keys, passwords and the files of your other apps stay hidden, even with full home access.](#11) | sam-sandbox, sam-core | 67 | ✅ 🆕 53 new tests since the report |
 | 12 | [Network: none, "This computer only" (selected ports), or full.](#12) | sam-runner, sam-sandbox | 15 | ✅ 🆕 7 new tests since the report |
-| 13 | [The app reaches only allowed desktop services (a filtered D-Bus) and can't start programs outside its sandbox.](#13) | sam-runner, sam-sandbox, sam-core | 125 | ✅ 🆕 94 new tests since the report |
+| 13 | [The app reaches only allowed desktop services (a filtered D-Bus) and can't start programs outside its sandbox; a signal it sends to its whole process group never reaches SAM.](#13) | sam-runner, sam-sandbox, sam-core | 125 | ✅ 🆕 94 new tests since the report |
 | 14 | [Display: Wayland with a security context; X11 only when allowed, with its cost explained.](#14) | sam-runner, sam-sandbox, sam-core | 11 | ✅ 🆕 6 new tests since the report |
 | 15 | [Sound, GPU, camera and game controllers only when allowed.](#15) | sam-runner, sam-sandbox, sam-core | 37 | ✅ 🆕 23 new tests since the report |
 | 16 | [The app can't make itself start later outside the sandbox (autostart, shell startup files, menu entries).](#16) | sam-runner, sam-sandbox, sam-core | 75 | ✅ 🆕 56 new tests since the report |
@@ -47,7 +47,7 @@
 | 30 | [Removing an app deletes only SAM's own folders, never your files.](#30) | sam-runner, sam-storage, sam-core | 12 | ✅ 🆕 6 new tests since the report |
 | 31 | [Disk space per app, and freeing space.](#31) | sam-runner | 3 | ✅ 🆕 2 new tests since the report |
 | 32 | [Uninstalling SAM removes what the user guide's *Removing SAM* says it removes, and brings back the menu entries it hid for the apps it removes.](#32) | sam-runner, sam-intake | 4 | ✅ 🆕 2 new tests since the report |
-| 33 | [The doctor check finds problems with the system or an app.](#33) | sam-runner, sam-core | 30 | ✅ 🆕 15 new tests since the report |
+| 33 | [The doctor check finds problems with the system or an app.](#33) | sam-runner, sam-core | 31 | ✅ 🆕 17 new tests since the report |
 | 34 | [Privacy: SAM goes online only when you ask (or when you switched on the daily check) and sends nothing about you beyond what each request needs, and a bug report hides what the security page's *Bug reports* lists, such as your name, home path, IPv4 addresses and secrets.](#34) | sam-gtk, sam-runner | 29 | ✅ 🆕 20 new tests since the report |
 | 35 | [The overview of all apps, with clear status badges.](#35) | sam-gtk, sam-jail-cli, sam-storage, sam-core | 17 | ✅ 🆕 12 new tests since the report |
 | 36 | [The Permission Manager, for one app or several, with tags in the same colors everywhere.](#36) | sam-gtk, sam-profile | 12 | ✅ |
@@ -594,7 +594,7 @@ The components are those of the [architecture](architecture.md#level-3-component
 **Code:** [`sam-sandbox/src/lib.rs`](../crates/sam-sandbox/src/lib.rs), [`sam-runner/src/netns.rs`](../crates/sam-runner/src/netns.rs)
 
 <a id="13"></a>
-### 13. The app reaches only allowed desktop services (a filtered D-Bus) and can't start programs outside its sandbox.
+### 13. The app reaches only allowed desktop services (a filtered D-Bus) and can't start programs outside its sandbox; a signal it sends to its whole process group never reaches SAM.
 
 | Test | Promise | Result |
 |---|---|---|
@@ -724,7 +724,7 @@ The components are those of the [architecture](architecture.md#level-3-component
 | [`a_desktop_app_that_signals_its_process_group_ends_only_itself`](../crates/sam-jail-cli/tests/terminal_group_signals.rs#L206) | Started from the desktop's menu (no terminal), an app that signals its whole process group ends only itself, in its own session inside the sandbox; SAM ends by itself and records the start. | 🆕 new |
 | [`an_app_hears_only_the_signals_its_rules_allow_and_overhears_nothing`](../crates/sam-runner/tests/dbus_signals.rs#L427) | An app hears only the signals its D-Bus rules allow, also after it has called the service, and overhears nothing: no signal on another object of the program behind an allowed service, none of a service it may not reach, and no call between other programs, neither through the three eavesdrop spellings the bus itself accepts (the advisory's `eavesdrop ='true'` among them) nor as a bus monitor (CVE-2026-93676 for its path part, CVE-2026-34080). | 🆕 new |
 
-**Code:** [`sam-runner/src/dbus_proxy.rs`](../crates/sam-runner/src/dbus_proxy.rs), [`sam-sandbox/src/lib.rs`](../crates/sam-sandbox/src/lib.rs), [`sam-core/src/permissions.rs`](../crates/sam-core/src/permissions.rs), [`sam-runner/src/kernel.rs`](../crates/sam-runner/src/kernel.rs), [`sam-core/src/host.rs`](../crates/sam-core/src/host.rs)
+**Code:** [`sam-runner/src/dbus_proxy.rs`](../crates/sam-runner/src/dbus_proxy.rs), [`sam-sandbox/src/lib.rs`](../crates/sam-sandbox/src/lib.rs), [`sam-core/src/permissions.rs`](../crates/sam-core/src/permissions.rs), [`sam-runner/src/kernel.rs`](../crates/sam-runner/src/kernel.rs), [`sam-core/src/host.rs`](../crates/sam-core/src/host.rs), [`sam-runner/src/launch.rs`](../crates/sam-runner/src/launch.rs), [`sam-runner/src/pty.rs`](../crates/sam-runner/src/pty.rs)
 
 <a id="14"></a>
 ### 14. Display: Wayland with a security context; X11 only when allowed, with its cost explained.
@@ -1661,7 +1661,7 @@ The components are those of the [architecture](architecture.md#level-3-component
 | [`a_landlock_answer_of_zero_is_no_landlock`](../crates/sam-runner/tests/host_probe.rs#L90) | Where Landlock's version query answers 0 (no version at all; a filter SAM runs under that fakes success), SAM counts no Landlock: it must never report or plan on a protection layer that is not there. | 🆕 new |
 | [`missing_bubblewrap_names_the_package_to_install`](../crates/sam-runner/src/bwrap.rs#L55) | Without Bubblewrap, the message says which package to install. | ✅ |
 | [`disabled_user_namespaces_are_explained_not_called_missing`](../crates/sam-runner/src/bwrap.rs#L71) | When the system forbids user namespaces, the message explains that and never claims Bubblewrap is missing: the user already has it, and an "install bubblewrap" hint would send them the wrong way. | ✅ |
-| [`setuid_bubblewrap_works_without_user_namespaces`](../crates/sam-runner/src/bwrap.rs#L108) | A setuid Bubblewrap someone installed is tried where only unprivileged user namespaces are switched off (`kernel.unprivileged_userns_clone = 0`), so SAM does not refuse it: refusing it would not take away its risk, which doctor names instead. | ✅ |
+| [`a_setuid_bubblewrap_is_tried_where_only_unprivileged_user_namespaces_are_off`](../crates/sam-runner/src/bwrap.rs#L109) | A setuid Bubblewrap someone installed is tried where only unprivileged user namespaces are switched off (`kernel.unprivileged_userns_clone = 0`), so SAM does not refuse it: refusing it would not take away its risk, which doctor names instead. | 🆕 new |
 | [`reaches_the_session_bus`](../crates/sam-runner/src/dbus_check.rs#L277) | SAM's own bus check reaches a session bus. | ✅ |
 | [`the_bus_check_message_has_the_correct_wire_format`](../crates/sam-runner/src/dbus_check.rs#L327) | SAM's own D-Bus message for the bus check has the correct wire format. | ✅ |
 | [`the_built_in_contract_map_parses`](../crates/sam-runner/src/contracts.rs#L895) | The built in contract map parses. | ✅ |
@@ -1681,8 +1681,9 @@ The components are those of the [architecture](architecture.md#level-3-component
 | [`a_failed_doctor_check_ends_with_not_passed`](../crates/sam-jail-cli/tests/exit_codes.rs#L270) | A failed check of this computer (here: no Bubblewrap on an empty PATH) ends plain `doctor` with 3, and the reply still names the failed check. | 🆕 new |
 | [`the_advice_never_names_a_setuid_bubblewrap_as_the_way_out`](../crates/sam-core/src/host.rs#L1441) | Where user namespaces are switched off, the advice says SAM cannot build a sandbox there and never names installing a setuid Bubblewrap as the way out: every program can run a setuid-root Bubblewrap, so each of its flaws becomes root for all of them. | 🆕 new |
 | [`doctor_warns_about_a_setuid_bubblewrap`](../crates/sam-runner/src/doctor.rs#L1422) | Doctor warns about a setuid Bubblewrap, naming the risk for the whole computer (every program can run it as root), and only where there is one; where only unprivileged user namespaces are switched off, the user namespace line never says "enabled" nor promises that SAM's sandboxes start, and points to the sandbox test. | 🆕 new |
-| [`no_bubblewrap_gets_past_a_user_namespace_limit_of_zero`](../crates/sam-runner/src/bwrap.rs#L122) | Where the limit of user namespaces is 0, no Bubblewrap builds SAM's sandbox, a setuid one included: the limit stops root too (namespaces(7)), and each sandbox in which SAM starts an app, unpacks an AppImage or relays sound makes a user namespace of its own. | 🆕 new |
-| [`the_sandbox_test_uses_the_user_namespace_options_of_sams_sandboxes`](../crates/sam-runner/src/doctor.rs#L1498) | Doctor's sandbox test passes Bubblewrap the user namespace options every sandbox of SAM's uses (`--unshare-user`, `--disable-userns`), so it fails where they keep SAM's sandboxes from starting and never shows a working sandbox there. | 🆕 new |
+| [`no_bubblewrap_gets_past_a_user_namespace_limit_of_zero`](../crates/sam-runner/src/bwrap.rs#L123) | Where the limit of user namespaces is 0, no Bubblewrap builds SAM's sandbox, a setuid one included: the limit stops root too (namespaces(7)), and each sandbox in which SAM starts an app, unpacks an AppImage or relays sound makes a user namespace of its own. | 🆕 new |
+| [`the_sandbox_test_uses_the_user_namespace_options_of_sams_sandboxes`](../crates/sam-runner/src/doctor.rs#L1546) | Doctor's sandbox test passes Bubblewrap the user namespace options every sandbox of SAM's uses (`--unshare-user`, `--disable-userns`), so it fails where they keep SAM's sandboxes from starting and never shows a working sandbox there. | 🆕 new |
+| [`the_system_check_says_to_keep_a_deliberate_hardening`](../crates/sam-runner/src/doctor.rs#L1499) | Where a system switches unprivileged user namespaces off on purpose (`kernel.unprivileged_userns_clone = 0`), the system check's user namespace line says to keep that hardening, with a setuid Bubblewrap and without one, and never only points to another check. | 🆕 new |
 
 **Code:** [`sam-runner/src/doctor.rs`](../crates/sam-runner/src/doctor.rs), [`sam-runner/src/bwrap.rs`](../crates/sam-runner/src/bwrap.rs), [`sam-runner/src/dbus_check.rs`](../crates/sam-runner/src/dbus_check.rs), [`sam-core/src/host.rs`](../crates/sam-core/src/host.rs)
 
@@ -1693,13 +1694,13 @@ The components are those of the [architecture](architecture.md#level-3-component
 |---|---|---|
 | [`given_environment_values_are_hidden_in_the_shown_command`](../crates/sam-core/src/sandbox.rs#L461) | Values of variables a person gave the app never reach the shown command; the names and SAM's own variables stay. | ✅ |
 | [`bug_reports_hide_the_user_name_and_home_path`](../crates/sam-runner/src/doctor.rs#L1337) | A bug report never contains the user's name or home path: both are replaced before the text is shown for copying. | ✅ |
-| [`bug_reports_hide_names_addresses_and_secrets`](../crates/sam-runner/src/doctor.rs#L1627) | Bug reports hide what identifies the user or gives access: a home folder with spaces, other users' folders, short user names, the computer's name, email addresses, logins and tokens in links, IPv4 addresses, and the values of environment variables given to the app. | ✅ |
-| [`bug_reports_hide_secrets_in_every_spelling`](../crates/sam-runner/src/doctor.rs#L1585) | Secrets whose name goes on after the known word (`GITHUB_TOKEN_2`, `password-hash`, `secret2`), with spaces or quotes around the value, and empty values (mutation run P14: these forms were untested). | ✅ |
-| [`a_bug_report_is_complete_and_redacted`](../crates/sam-runner/src/doctor.rs#L1563) | A whole bug report (the system part) is produced and redacted: it names SAM's version and never the home folder or user name. | ✅ |
+| [`bug_reports_hide_names_addresses_and_secrets`](../crates/sam-runner/src/doctor.rs#L1675) | Bug reports hide what identifies the user or gives access: a home folder with spaces, other users' folders, short user names, the computer's name, email addresses, logins and tokens in links, IPv4 addresses, and the values of environment variables given to the app. | ✅ |
+| [`bug_reports_hide_secrets_in_every_spelling`](../crates/sam-runner/src/doctor.rs#L1633) | Secrets whose name goes on after the known word (`GITHUB_TOKEN_2`, `password-hash`, `secret2`), with spaces or quotes around the value, and empty values (mutation run P14: these forms were untested). | ✅ |
+| [`a_bug_report_is_complete_and_redacted`](../crates/sam-runner/src/doctor.rs#L1611) | A whole bug report (the system part) is produced and redacted: it names SAM's version and never the home folder or user name. | ✅ |
 | [`update_checks_stay_off_unless_switched_on`](../crates/sam-core/src/config.rs#L544) | SAM contacts no update source on its own: the daily check when the window opens is off until the user switches it on. | ✅ |
 | [`the_machine_id_reaches_only_apps_with_dbus`](../crates/sam-sandbox/src/lib.rs#L4483) | The machine ID identifies this computer; an app sees it only with D-Bus, which needs it, never without. | ✅ |
-| [`bug_reports_hide_tokens_in_every_shape`](../crates/sam-runner/src/doctor.rs#L1703) | Bug reports also hide what gives access in other shapes (audit U-L5): a token after `#` or inside a link's path, `Authorization` and cookie lines, and named secrets in settings and logs. | ✅ |
-| [`a_log_cannot_break_out_of_its_code_block`](../crates/sam-runner/src/doctor.rs#L1775) | An app's log cannot end the report's code block and add text of its own after it: the fence is always longer than any run of backticks inside. | ✅ |
+| [`bug_reports_hide_tokens_in_every_shape`](../crates/sam-runner/src/doctor.rs#L1751) | Bug reports also hide what gives access in other shapes (audit U-L5): a token after `#` or inside a link's path, `Authorization` and cookie lines, and named secrets in settings and logs. | ✅ |
+| [`a_log_cannot_break_out_of_its_code_block`](../crates/sam-runner/src/doctor.rs#L1823) | An app's log cannot end the report's code block and add text of its own after it: the fence is always longer than any run of backticks inside. | ✅ |
 | [`a_bug_report_removes_the_personal_details_it_promises_to`](../crates/sam-jail-cli/tests/uninstall_and_report.rs#L718) | `sam-jail report APP` holds the app's launch log without the home folder, another user's name, the user name, an email address, an IP address or a given variable's value, and without the computer's name when it is longer than one letter. | 🆕 new |
 | [`every_update_request_has_exactly_these_curl_arguments`](../crates/sam-runner/src/updates.rs#L1687) | The curl arguments of each kind of update request are exactly these, word for word: the same fixed part for every request (no ~/.curlrc, HTTPS only, at most five redirects, SAM's user agent, a time limit), then only what SAM accepts or which part of the file it asks for, then the address. | 🆕 new |
 | [`the_github_address_is_exactly_the_release_address`](../crates/sam-runner/src/updates.rs#L1799) | The GitHub release description SAM asks for is exactly this address, for the newest release and for a named one: no query, no other path. | 🆕 new |

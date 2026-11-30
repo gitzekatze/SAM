@@ -419,7 +419,7 @@ fn probe(name: &str, host: &HostInfo) -> (State, String) {
         }
         "userns" => {
             if host.userns.usable() {
-                holds("user namespaces are available")
+                holds("user namespaces are available, or only unprivileged ones are switched off and a setuid Bubblewrap may still make them")
             } else {
                 broken(host.userns.explain())
             }
