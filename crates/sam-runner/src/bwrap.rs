@@ -98,14 +98,15 @@ mod tests {
         assert!(msg.contains("SAM cannot build a sandbox here"), "{msg}");
     }
 
-    /// A setuid Bubblewrap someone installed is still used where only
+    /// A setuid Bubblewrap someone installed is tried where only
     /// unprivileged user namespaces are switched off
     /// (`kernel.unprivileged_userns_clone = 0`), so SAM does not refuse it:
     /// refusing it would not take away its risk, which doctor names
-    /// instead, and doctor's sandbox test shows whether SAM's sandboxes
-    /// start with it.
+    /// instead. Whether it works there is not known in advance: doctor's
+    /// sandbox test shows whether the user namespace options of SAM's
+    /// sandboxes work with it.
     #[test]
-    fn setuid_bubblewrap_works_without_user_namespaces() {
+    fn a_setuid_bubblewrap_is_tried_where_only_unprivileged_user_namespaces_are_off() {
         let mut host = sample_context().host;
         host.userns.unprivileged_clone = Some(false);
         host.userns.bwrap_setuid = true;
@@ -114,8 +115,8 @@ mod tests {
 
     /// Where the limit of user namespaces is 0, no Bubblewrap builds SAM's
     /// sandbox, a setuid one included: the limit stops root too
-    /// (namespaces(7)), and each of SAM's sandboxes makes a user namespace
-    /// of its own. SAM says so before it starts anything, instead of
+    /// (namespaces(7)), and each sandbox in which SAM starts an app, unpacks
+    /// an AppImage or relays sound makes a user namespace of its own. SAM says so before it starts anything, instead of
     /// counting on the setuid Bubblewrap (batch review 1 of the
     /// escape-tests train, finding 1).
     #[test]

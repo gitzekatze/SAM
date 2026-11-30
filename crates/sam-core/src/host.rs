@@ -47,15 +47,17 @@ impl UsernsStatus {
     }
 
     pub fn usable(&self) -> bool {
-        // Every sandbox SAM starts makes a user namespace of its own
-        // (`--unshare-user` in the app, unpack and sound relay sandboxes).
-        // `user.max_user_namespaces = 0` stops that for every program, root
-        // included (namespaces(7): the limits "apply to all users, including
-        // UID 0"), so there not even a setuid Bubblewrap builds SAM's
-        // sandbox. `kernel.unprivileged_userns_clone = 0` stops only
-        // programs without root's rights, so a setuid Bubblewrap someone
-        // installed may still make one there; doctor's sandbox test tries
-        // whether SAM's sandboxes start. SAM still uses such a Bubblewrap:
+        // Each sandbox in which SAM starts an app, unpacks an AppImage or
+        // relays sound makes a user namespace of its own (`--unshare-user`);
+        // curl's download sandbox does not. `user.max_user_namespaces = 0`
+        // stops that for every program, root included (namespaces(7): the
+        // limits "apply to all users, including UID 0"), so there not even a
+        // setuid Bubblewrap builds those sandboxes.
+        // `kernel.unprivileged_userns_clone = 0` stops only programs without
+        // root's rights, so a setuid Bubblewrap someone installed may still
+        // make one there; doctor's sandbox test shows whether the user
+        // namespace options of those sandboxes work with it. SAM still uses
+        // such a Bubblewrap:
         // refusing it would not take its risk away, which exists as long as
         // the file is setuid, whether SAM runs it or not. SAM never advises
         // one, and doctor warns about it (owner decision "SAM stops advising
@@ -74,7 +76,7 @@ impl UsernsStatus {
         // Bubblewrap is no way around it at all: the limit stops root too
         // ([`UsernsStatus::usable`]).
         if self.max_user_namespaces == Some(0) {
-            crate::i18n::tr("User namespaces are disabled on this system for every program, root included (user.max_user_namespaces = 0), so SAM cannot build a sandbox here, not even with a setuid Bubblewrap: each of SAM's sandboxes needs a user namespace of its own. SAM does not advise switching them on: that opens them to every program and would make the computer less safe than running the AppImage without SAM.")
+            crate::i18n::tr("User namespaces are disabled on this system for every program, root included (user.max_user_namespaces = 0), so SAM cannot build a sandbox here, not even with a setuid Bubblewrap: each sandbox in which SAM starts an app, unpacks an AppImage or relays sound needs a user namespace of its own. SAM does not advise switching them on: that opens them to every program and would make the computer less safe than running the AppImage without SAM.")
         } else if self.unprivileged_clone == Some(false) {
             crate::i18n::tr("Unprivileged user namespaces are disabled on this system (kernel.unprivileged_userns_clone = 0), a deliberate hardening. Keep it. SAM cannot build a sandbox here, and it does not advise a way around it: switching the setting on opens user namespaces to every program, and a setuid Bubblewrap runs with root's rights for every program, so each of its flaws would let any program on this computer become root. Both would make the computer less safe than running the AppImage without SAM.")
         } else if self.apparmor_restricted == Some(true) {
@@ -1442,7 +1444,9 @@ mod install_hint_tests {
         let advises_setuid = |t: &str| {
             [
                 "install Bubblewrap setuid",
-                "4755",
+                // The install command's mode and path together, so an
+                // unrelated number never matches.
+                "4755 /usr/bin/bwrap",
                 "bubblewrap-suid package",
                 "only Bubblewrap gets this right",
                 "right to Bubblewrap only",

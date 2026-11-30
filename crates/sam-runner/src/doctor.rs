@@ -275,7 +275,7 @@ pub fn system_report(app: &Sam, host: &HostInfo) -> DiagnosticReport {
             "userns",
             "User namespaces",
             CheckStatus::Warn,
-            "switched off on this system for programs without root's rights (kernel.unprivileged_userns_clone = 0); SAM tries the setuid Bubblewrap, which may still make one; the check \"Sandbox test\" shows whether SAM's sandboxes start with it (see also the check \"Setuid Bubblewrap\")",
+            "switched off on this system for programs without root's rights (kernel.unprivileged_userns_clone = 0), a deliberate hardening: keep it. SAM tries the setuid Bubblewrap, which may still make one: the check \"Sandbox test\" shows whether the user namespace options of SAM's sandboxes work with it, and SAM cannot build a sandbox here unless that check passes (see also the check \"Setuid Bubblewrap\")",
         )
     } else if host.userns.usable() {
         check(

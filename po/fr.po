@@ -95,23 +95,25 @@ msgstr ""
 "{file} a été écrit par un SAM plus récent (format {found}, ce SAM connaît "
 "jusqu’au {known}) ; mets SAM à jour. Le fichier n’a pas été modifié."
 
-#: crates/sam-core/src/host.rs:77
+#: crates/sam-core/src/host.rs:79
 msgid ""
 "User namespaces are disabled on this system for every program, root included "
 "(user.max_user_namespaces = 0), so SAM cannot build a sandbox here, not even "
-"with a setuid Bubblewrap: each of SAM's sandboxes needs a user namespace of "
-"its own. SAM does not advise switching them on: that opens them to every "
-"program and would make the computer less safe than running the AppImage "
-"without SAM."
+"with a setuid Bubblewrap: each sandbox in which SAM starts an app, unpacks "
+"an AppImage or relays sound needs a user namespace of its own. SAM does not "
+"advise switching them on: that opens them to every program and would make "
+"the computer less safe than running the AppImage without SAM."
 msgstr ""
 "Les espaces de noms utilisateur sont désactivés sur ce système pour tous les "
 "programmes, root compris (user.max_user_namespaces = 0), donc SAM ne peut pas "
-"construire de bac à sable ici, pas même avec un Bubblewrap en setuid : chaque "
-"bac à sable de SAM a besoin de son propre espace de noms utilisateur. SAM ne "
-"conseille pas de les activer : cela les ouvrirait à tous les programmes et "
-"rendrait l’ordinateur moins sûr que de lancer l’AppImage sans SAM."
+"construire de bac à sable ici, pas même avec un Bubblewrap en setuid : "
+"chaque bac à sable dans lequel SAM lance une application, décompresse une "
+"AppImage ou relaie le son a besoin de son propre espace de noms utilisateur. "
+"SAM ne conseille pas de les activer : cela les ouvrirait à tous les "
+"programmes et rendrait l’ordinateur moins sûr que de lancer l’AppImage sans "
+"SAM."
 
-#: crates/sam-core/src/host.rs:79
+#: crates/sam-core/src/host.rs:81
 msgid ""
 "Unprivileged user namespaces are disabled on this system "
 "(kernel.unprivileged_userns_clone = 0), a deliberate hardening. Keep it. SAM "
@@ -131,7 +133,7 @@ msgstr ""
 "root. Les deux rendraient l’ordinateur moins sûr que de lancer l’AppImage "
 "sans SAM."
 
-#: crates/sam-core/src/host.rs:81
+#: crates/sam-core/src/host.rs:83
 msgid ""
 "AppArmor restricts unprivileged user namespaces (Ubuntu 24.04 and later), a "
 "deliberate hardening. Keep it. Give Bubblewrap alone the right with the "
@@ -152,17 +154,17 @@ msgstr ""
 "un profil non confiné pour bwrap et ne désactive jamais la restriction : "
 "cela la lève pour tous les programmes."
 
-#: crates/sam-core/src/host.rs:83
+#: crates/sam-core/src/host.rs:85
 msgid "User namespaces are available."
 msgstr "Les espaces de noms utilisateur sont disponibles."
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-core/src/host.rs:615
+#: crates/sam-core/src/host.rs:617
 msgid "Install it: {command}"
 msgstr "Installe-le : {command}"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-core/src/host.rs:616
+#: crates/sam-core/src/host.rs:618
 msgid ""
 "Install the package \"{package}\" with your distribution's package manager."
 msgstr ""
@@ -7173,10 +7175,11 @@ msgid ""
 "SAM runs it or not."
 msgstr ""
 "Bubblewrap ({path}) est installé en setuid root. N’importe quel programme de "
-"cet ordinateur peut le lancer avec les droits de root, si bien que chacune de "
-"ses failles permet à n’importe quel programme de devenir root, avec ou sans "
-"SAM. SAM ne le conseille pas, et le refuser n’éliminerait pas le risque : le "
-"risque existe tant que le fichier est setuid, que SAM le lance ou non."
+"cet ordinateur peut le lancer avec les droits de root, si bien que chacune "
+"de ses failles permet à n’importe quel programme de devenir root, avec ou "
+"sans SAM. SAM ne le conseille pas, et le refuser n’éliminerait pas le "
+"risque : le risque existe tant que le fichier est setuid, que SAM le lance "
+"ou non."
 
 #. Keep the {placeholders}; their order may change.
 #: crates/sam-runner/src/doctor.rs:143
@@ -7249,15 +7252,19 @@ msgstr "Espaces de noms utilisateur"
 #: crates/sam-runner/src/doctor.rs:274
 msgid ""
 "switched off on this system for programs without root's rights "
-"(kernel.unprivileged_userns_clone = 0); SAM tries the setuid Bubblewrap, "
-"which may still make one; the check \"Sandbox test\" shows whether SAM's "
-"sandboxes start with it (see also the check \"Setuid Bubblewrap\")"
+"(kernel.unprivileged_userns_clone = 0), a deliberate hardening: keep it. SAM "
+"tries the setuid Bubblewrap, which may still make one: the check \"Sandbox "
+"test\" shows whether the user namespace options of SAM's sandboxes work with "
+"it, and SAM cannot build a sandbox here unless that check passes (see also "
+"the check \"Setuid Bubblewrap\")"
 msgstr ""
 "désactivés sur ce système pour les programmes sans les droits de root "
-"(kernel.unprivileged_userns_clone = 0) ; SAM essaie le Bubblewrap en setuid, "
-"qui pourrait encore en créer un ; la vérification « Test du bac à sable » "
-"montre si les bacs à sable de SAM démarrent avec lui (voir aussi la "
-"vérification « Bubblewrap en setuid »)"
+"(kernel.unprivileged_userns_clone = 0), un durcissement voulu : garde-le. SAM "
+"essaie le Bubblewrap en setuid, qui pourrait encore en créer un : la "
+"vérification « Test du bac à sable » montre si les options d’espace de noms "
+"utilisateur des bacs à sable de SAM fonctionnent avec lui, et SAM ne peut "
+"construire de bac à sable ici que si cette vérification réussit (voir aussi "
+"la vérification « Bubblewrap en setuid »)"
 
 #: crates/sam-runner/src/doctor.rs:302
 msgid "AppArmor userns restriction"
@@ -10598,6 +10605,34 @@ msgstr ""
 #: crates/sam-storage/src/lib.rs:975
 msgid "unknown flat preset key '{other}'"
 msgstr "clé « {other} » inconnue dans le modèle plat"
+
+#~ msgid ""
+#~ "User namespaces are disabled on this system for every program, root "
+#~ "included (user.max_user_namespaces = 0), so SAM cannot build a sandbox "
+#~ "here, not even with a setuid Bubblewrap: each of SAM's sandboxes needs a "
+#~ "user namespace of its own. SAM does not advise switching them on: that "
+#~ "opens them to every program and would make the computer less safe than "
+#~ "running the AppImage without SAM."
+#~ msgstr ""
+#~ "Les espaces de noms utilisateur sont désactivés sur ce système pour tous "
+#~ "les programmes, root compris (user.max_user_namespaces = 0), donc SAM ne "
+#~ "peut pas construire de bac à sable ici, pas même avec un Bubblewrap en "
+#~ "setuid : chaque bac à sable de SAM a besoin de son propre espace de noms "
+#~ "utilisateur. SAM ne conseille pas de les activer : cela les ouvrirait à "
+#~ "tous les programmes et rendrait l’ordinateur moins sûr que de lancer "
+#~ "l’AppImage sans SAM."
+
+#~ msgid ""
+#~ "switched off on this system for programs without root's rights "
+#~ "(kernel.unprivileged_userns_clone = 0); SAM tries the setuid Bubblewrap, "
+#~ "which may still make one; the check \"Sandbox test\" shows whether SAM's "
+#~ "sandboxes start with it (see also the check \"Setuid Bubblewrap\")"
+#~ msgstr ""
+#~ "désactivés sur ce système pour les programmes sans les droits de root "
+#~ "(kernel.unprivileged_userns_clone = 0) ; SAM essaie le Bubblewrap en "
+#~ "setuid, qui pourrait encore en créer un ; la vérification « Test du bac à "
+#~ "sable » montre si les bacs à sable de SAM démarrent avec lui (voir aussi "
+#~ "la vérification « Bubblewrap en setuid »)"
 
 #~ msgid ""
 #~ "User namespaces are disabled on this system (user.max_user_namespaces = "

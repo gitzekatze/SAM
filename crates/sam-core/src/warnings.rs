@@ -1064,7 +1064,8 @@ mod tests {
     }
 
     /// Unusable user namespaces are a danger notice on such a computer
-    /// only; setuid Bubblewrap makes them usable again.
+    /// only; where only `kernel.unprivileged_userns_clone = 0` switches them
+    /// off, a setuid Bubblewrap is tried and the notice is not shown.
     #[test]
     fn unusable_user_namespaces_are_named_only_where_they_are() {
         let mut host = working_host();
