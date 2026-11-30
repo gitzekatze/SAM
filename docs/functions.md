@@ -47,7 +47,7 @@
 | 30 | [Removing an app deletes only SAM's own folders, never your files.](#30) | sam-runner, sam-storage, sam-core | 12 | ✅ 🆕 6 new tests since the report |
 | 31 | [Disk space per app, and freeing space.](#31) | sam-runner | 3 | ✅ 🆕 2 new tests since the report |
 | 32 | [Uninstalling SAM removes what the user guide's *Removing SAM* says it removes, and brings back the menu entries it hid for the apps it removes.](#32) | sam-runner, sam-intake | 4 | ✅ 🆕 2 new tests since the report |
-| 33 | [The doctor check finds problems with the system or an app.](#33) | sam-runner, sam-core | 30 | ✅ 🆕 16 new tests since the report |
+| 33 | [The doctor check finds problems with the system or an app.](#33) | sam-runner, sam-core | 30 | ✅ 🆕 15 new tests since the report |
 | 34 | [Privacy: SAM goes online only when you ask (or when you switched on the daily check) and sends nothing about you beyond what each request needs, and a bug report hides what the security page's *Bug reports* lists, such as your name, home path, IPv4 addresses and secrets.](#34) | sam-gtk, sam-runner | 29 | ✅ 🆕 20 new tests since the report |
 | 35 | [The overview of all apps, with clear status badges.](#35) | sam-gtk, sam-jail-cli, sam-storage, sam-core | 17 | ✅ 🆕 12 new tests since the report |
 | 36 | [The Permission Manager, for one app or several, with tags in the same colors everywhere.](#36) | sam-gtk, sam-profile | 12 | ✅ |
@@ -1661,7 +1661,7 @@ The components are those of the [architecture](architecture.md#level-3-component
 | [`a_landlock_answer_of_zero_is_no_landlock`](../crates/sam-runner/tests/host_probe.rs#L90) | Where Landlock's version query answers 0 (no version at all; a filter SAM runs under that fakes success), SAM counts no Landlock: it must never report or plan on a protection layer that is not there. | 🆕 new |
 | [`missing_bubblewrap_names_the_package_to_install`](../crates/sam-runner/src/bwrap.rs#L55) | Without Bubblewrap, the message says which package to install. | ✅ |
 | [`disabled_user_namespaces_are_explained_not_called_missing`](../crates/sam-runner/src/bwrap.rs#L71) | When the system forbids user namespaces, the message explains that and never claims Bubblewrap is missing: the user already has it, and an "install bubblewrap" hint would send them the wrong way. | ✅ |
-| [`a_setuid_bubblewrap_is_tried_where_only_unprivileged_user_namespaces_are_off`](../crates/sam-runner/src/bwrap.rs#L108) | A setuid Bubblewrap someone installed is tried where only unprivileged user namespaces are switched off (`kernel.unprivileged_userns_clone = 0`), so SAM does not refuse it: refusing it would not take away its risk, which doctor names instead. | 🆕 new |
+| [`setuid_bubblewrap_works_without_user_namespaces`](../crates/sam-runner/src/bwrap.rs#L108) | A setuid Bubblewrap someone installed is tried where only unprivileged user namespaces are switched off (`kernel.unprivileged_userns_clone = 0`), so SAM does not refuse it: refusing it would not take away its risk, which doctor names instead. | ✅ |
 | [`reaches_the_session_bus`](../crates/sam-runner/src/dbus_check.rs#L277) | SAM's own bus check reaches a session bus. | ✅ |
 | [`the_bus_check_message_has_the_correct_wire_format`](../crates/sam-runner/src/dbus_check.rs#L327) | SAM's own D-Bus message for the bus check has the correct wire format. | ✅ |
 | [`the_built_in_contract_map_parses`](../crates/sam-runner/src/contracts.rs#L895) | The built in contract map parses. | ✅ |

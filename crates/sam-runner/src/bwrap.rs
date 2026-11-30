@@ -106,7 +106,7 @@ mod tests {
     /// sandbox test shows whether the user namespace options of SAM's
     /// sandboxes work with it.
     #[test]
-    fn a_setuid_bubblewrap_is_tried_where_only_unprivileged_user_namespaces_are_off() {
+    fn setuid_bubblewrap_works_without_user_namespaces() {
         let mut host = sample_context().host;
         host.userns.unprivileged_clone = Some(false);
         host.userns.bwrap_setuid = true;
