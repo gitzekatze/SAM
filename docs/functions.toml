@@ -963,11 +963,13 @@ about = "When an app fails, SAM says why and offers fixes from mild to strong, e
 id = 23
 area = "E"
 promise = "After a failed start, SAM says what went wrong and offers a fix with one click."
-code = ["sam-runner/src/repair.rs", "sam-runner/src/gate.rs", "sam-runner/src/launch.rs", "sam-gtk/src/app_page/render.rs", "sam-gtk/src/app_page/mod.rs", "sam-gtk/src/window.rs"]
+code = ["sam-runner/src/repair.rs", "sam-runner/src/gate.rs", "sam-runner/src/launch.rs", "sam-core/src/model.rs", "sam-gtk/src/app_page/render.rs", "sam-gtk/src/app_page/mod.rs", "sam-gtk/src/window.rs", "sam-gtk/src/backend.rs"]
 tests = [
   "a_place_that_changed_during_the_start_offers_only_to_try_again",
-  "a_start_the_place_check_ended_offers_no_repair_step",
-  "a_start_the_place_check_ended_leaves_a_broken_app_broken",
+  "a_stopped_try_is_shown_apart_from_the_last_start_that_ran",
+  "a_stopped_try_leaves_the_last_start_and_its_verdicts",
+  "a_stopped_try_keeps_the_verdicts_of_the_last_start_that_ran",
+  "a_stopped_try_is_its_own_field_and_leaves_the_last_starts_badge",
   "the_window_answers_a_start_from_sams_record_not_from_the_exit_code",
   "a_step_from_the_apps_output_needs_yes",
   "the_apps_own_words_never_give_it_a_bus_name",
