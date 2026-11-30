@@ -402,25 +402,33 @@ pub struct LaunchRecord {
     pub summary: String,
     /// What the app's output suggests went wrong, with fixes.
     pub findings: Vec<Suggestion>,
-    /// SAM's helper ended this start before the app ran: a place the start
-    /// binds was not the one SAM chose (`summary` says how). Not a failed
-    /// start of the app: nothing is to be repaired, and a new start checks
-    /// again.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub place_changed: Option<ChangedPlace>,
 }
 
-/// The place whose check ended a start ([`LaunchRecord::place_changed`]).
+/// A try to start the app that SAM's helper stopped before the app ran,
+/// because a place the start binds was not the one SAM chose
+/// ([`AppEntry::stopped_try`]). It is kept beside the record of the last
+/// start that ran, never in its place (owner decision A of 2026-11-30).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(default)]
-pub struct ChangedPlace {
-    /// The place as SAM binds it: an extra writable folder, or a file or
-    /// folder opened with the app.
+pub struct StoppedTry {
+    /// When the try began (seconds since 1970).
+    pub started_at: i64,
+    /// The process id of SAM's program that made the try: the window that
+    /// started it knows this try by it.
+    pub launcher: u32,
+    /// The place SAM named: an extra writable folder, or a file or folder
+    /// opened with the app.
     pub place: PathBuf,
     /// A link the app left in the home SAM keeps for it, on the way to the
-    /// place: every start ends there until it is removed.
+    /// place: every try ends there until it is removed.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub own_link: Option<PathBuf>,
+    /// What SAM moved aside during the try ("place → where it is now").
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub moved_aside: Vec<String>,
+    /// What SAM told the person.
+    pub summary: String,
+    pub log_file: Option<PathBuf>,
 }
 
 /// The name of a protection layer the record lists as missing
@@ -479,6 +487,11 @@ pub struct AppEntry {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub last_check: Option<CheckRecord>,
     pub last_launch: Option<LaunchRecord>,
+    /// The latest try to start the app, when SAM's place check stopped it
+    /// before the app ran; the next start that is recorded clears it.
+    /// `last_launch` stays the last start that ran, with its verdicts.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub stopped_try: Option<StoppedTry>,
     pub desktop_entry: Option<PathBuf>,
     pub last_error: Option<String>,
     /// Profile before the first repair step, for "Undo repairs".
@@ -1117,6 +1130,48 @@ mod badge_tests {
             ..ready.clone()
         };
         assert_eq!(unsafe_after_failed_setup.badge(), Badge::Unsafe);
+    }
+
+    /// A try the place check stopped is a field of its own (owner decision
+    /// A of 2026-11-30): a record as SAM 0.1.0 and main write it, without
+    /// the field, loads with none and is written back as it was; beside a
+    /// last start that lacked a protection layer, or failed in the sandbox
+    /// setup, a stopped try leaves that start's badge.
+    #[test]
+    fn a_stopped_try_is_its_own_field_and_leaves_the_last_starts_badge() {
+        let from_main = r#"{"format": 1, "id": "appimage-x-1", "reviewed": true,
+            "extraction": {"root": "/r", "appdir": "/r/a", "entry": "AppRun"},
+            "last_launch": {"started_at": 5, "finished_at": 9, "success": true,
+                "sandbox_failure": false, "setup_failed": false,
+                "missing_layers": ["Landlock"], "summary": "exited normally", "findings": []}}"#;
+        let read: AppEntry = serde_json::from_str(from_main).unwrap();
+        assert_eq!(read.stopped_try, None);
+        let written = serde_json::to_value(&read).unwrap();
+        assert!(written.get("stopped_try").is_none(), "{written}");
+        assert_eq!(serde_json::from_value::<AppEntry>(written).unwrap(), read);
+        assert_eq!(read.badge(), Badge::ProtectionMissing);
+        let tried = AppEntry {
+            stopped_try: Some(StoppedTry {
+                started_at: 20,
+                launcher: 42,
+                place: "/home/u/work/proj".into(),
+                summary: "SAM stopped the start before the app ran".into(),
+                ..Default::default()
+            }),
+            ..read.clone()
+        };
+        assert_eq!(tried.badge(), Badge::ProtectionMissing);
+        let broken = AppEntry {
+            last_launch: Some(LaunchRecord {
+                sandbox_failure: true,
+                ..Default::default()
+            }),
+            ..tried.clone()
+        };
+        assert_eq!(broken.badge(), Badge::Broken);
+        let again: AppEntry =
+            serde_json::from_value(serde_json::to_value(&tried).unwrap()).unwrap();
+        assert_eq!(again, tried);
     }
 
     /// Every badge has its own name, the one the command line shows and

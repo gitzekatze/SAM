@@ -283,8 +283,9 @@ pub const PROTECTION_MISSING: &str = "protection-missing";
 /// The code of the error that ends a start whose place check found a place
 /// that is not the one SAM chose: not a failed start of the app, nothing to
 /// repair; callers offer only a new start, which checks again. The app's
-/// record holds that start, with the place
-/// ([`LaunchRecord::place_changed`]) and what SAM moved aside during it.
+/// record keeps its last start that ran and holds this try beside it
+/// ([`AppEntry::stopped_try`]), with the place and what SAM moved aside
+/// during it.
 pub const PLACE_CHANGED: &str = "place-changed";
 
 /// What a start could not set up before the app starts: the kernel
@@ -1413,11 +1414,13 @@ fn run_once(
             };
             app.last_launch = Some(rec.clone());
             app.last_error = Some(rec.summary.clone());
+            app.stopped_try = None;
             // Onto the record as it is on disk, which also keeps any mark
             // that stopped this start.
             Registry::new(paths).update(&app.id, |fresh| {
                 fresh.last_launch = Some(rec.clone());
                 fresh.last_error = Some(rec.summary.clone());
+                fresh.stopped_try = None;
             })?;
             return Err(e);
         }
@@ -1754,27 +1757,30 @@ fn run_once(
             })
             .flatten()
     };
-    let changed_place = refused.as_ref().map(|r| {
+    // The try the place check stopped, as the app's record keeps it beside
+    // its last start that ran (owner decision A).
+    let stopped = refused.as_ref().map(|r| {
         let own_link = own_link(r);
-        let message = r.message(&prepared.command.checked_places, own_link.as_deref());
-        let place = sam_core::ChangedPlace {
+        sam_core::StoppedTry {
+            started_at,
+            launcher: std::process::id(),
             place: prepared
                 .command
                 .checked_places
                 .get(r.index)
                 .map(|p| p.at.clone())
                 .unwrap_or_default(),
+            summary: r.message(&prepared.command.checked_places, own_link.as_deref()),
             own_link,
-        };
-        (message, place)
+            moved_aside: Vec::new(),
+            log_file: Some(log_path.clone()),
+        }
     });
-    let place_refused = changed_place.as_ref().map(|(m, _)| m.clone());
+    let place_refused = stopped.as_ref().map(|t| t.summary.clone());
     if let Some(message) = &place_refused {
-        // Not a failed start of the app, so no *Broken* badge and nothing
-        // to repair (owner decision A1): the record names the place.
+        // Only for the launch log's last line: the record of this try is
+        // the stopped try below, never a failed start.
         outcome.success = false;
-        outcome.sandbox_failure = false;
-        outcome.setup_failed = false;
         outcome.summary = message.clone();
     }
     // What the app left in places that make the computer run something:
@@ -1893,7 +1899,6 @@ fn run_once(
             f
         },
         summary: outcome.summary,
-        place_changed: changed_place.map(|(_, p)| p),
     };
     if !rec.missing_layers.is_empty() && !opts.quiet {
         errln!(
@@ -1921,15 +1926,18 @@ fn run_once(
             )
         );
     }
-    // A start the place check ended is no failed start of the app: the app
+    // A try the place check stopped is no failed start of the app: the app
     // never ran and nothing is to be repaired (owner decision A1: only a new
-    // start, which checks again), so no repair step on trial is judged. Its
-    // record names the place and what SAM moved aside during it, which the
-    // app's page shows (never silently, threat-model row 51); so does the
-    // ending, for a start from the menu. A record that cannot be saved does
-    // not change the ending; the launch log keeps everything.
-    if let Some(message) = place_refused {
-        if let Err(e) = save_launch(app, &rec, paths, false) {
+    // start, which checks again), so no repair step on trial is judged, and
+    // the record of the last start that ran stays as it was, with its
+    // verdicts (owner decision A). The try is kept beside it, with the place
+    // and what SAM moved aside during it, which the app's page shows (never
+    // silently, threat-model row 51); so does the ending, for a start from
+    // the menu. A record that cannot be saved does not change the ending;
+    // the launch log keeps everything.
+    if let (Some(message), Some(mut stopped)) = (place_refused, stopped) {
+        stopped.moved_aside = rec.moved_aside.clone();
+        if let Err(e) = save_stopped_try(app, stopped, paths) {
             if let Ok(mut l) = log.lock() {
                 writeln!(l, "# the app's record was not saved: {e:#}").ok();
             }
@@ -2576,6 +2584,20 @@ fn judges_trials(opts: &LaunchOptions, rec: &LaunchRecord) -> bool {
     opts.tracer.is_none() && opts.probe.is_none() && rec.learned_names.is_empty()
 }
 
+/// Saves a try the place check stopped onto the record as it is on disk,
+/// in its own field: the last start that ran and its verdicts (a missing
+/// protection, *Broken*, the findings, the repair steps on trial) stay as
+/// they are (owner decision A).
+fn save_stopped_try(
+    app: &mut AppEntry,
+    stopped: sam_core::StoppedTry,
+    paths: &Paths,
+) -> Result<()> {
+    app.stopped_try = Some(stopped.clone());
+    Registry::new(paths).update(&app.id, |fresh| fresh.stopped_try = Some(stopped))?;
+    Ok(())
+}
+
 /// Saves the start onto the record as it is on disk and, with `judge`,
 /// decides the repair steps on trial there (kept when the start worked,
 /// undone when it failed). Returns the titles of the undone steps.
@@ -2587,14 +2609,11 @@ fn save_launch(
 ) -> Result<Vec<String>> {
     app.last_launched = Some(rec.started_at);
     app.last_launch = Some(rec.clone());
-    // A start the place check ended shows nothing about the app itself:
-    // a *Broken* app stays so until it starts.
+    // This start is the latest one now.
+    app.stopped_try = None;
     if rec.sandbox_failure {
         app.last_error = Some(rec.summary.clone());
-    } else if rec.place_changed.is_none()
-        && app.state == AppState::Broken
-        && app.extraction.is_some()
-    {
+    } else if app.state == AppState::Broken && app.extraction.is_some() {
         app.state = AppState::Ready;
         app.last_error = None;
     }
@@ -2606,6 +2625,7 @@ fn save_launch(
     let mut undone = Vec::new();
     let fresh = Registry::new(paths).update(&app.id, |fresh| {
         fresh.last_launched = app.last_launched;
+        fresh.stopped_try = None;
         fresh.last_error = app.last_error.clone();
         fresh.state = app.state;
         for n in &rec.learned_names {
@@ -3095,44 +3115,61 @@ mod pasta_status_tests {
 #[cfg(test)]
 mod tests {
 
-    /// A start the place check ended says nothing about the app itself: an
-    /// app SAM marked *Broken* stays so, while its record holds that start
-    /// with the place; only a start that ran and worked shows it works.
+    /// A try the place check stopped is kept beside the last start that
+    /// ran, never in its place (owner decision A): an app SAM marked
+    /// *Broken* stays so, and the last start keeps its sandbox failure and
+    /// its findings, while the try is kept with its place and what SAM
+    /// moved aside; the next start that is recorded clears the try.
     #[test]
-    fn a_start_the_place_check_ended_leaves_a_broken_app_broken() {
+    fn a_stopped_try_leaves_the_last_start_and_its_verdicts() {
         let tmp = tempfile::tempdir().unwrap();
         let paths = Paths::rooted(tmp.path());
+        let finding = sam_core::model::Suggestion {
+            id: "libs-missing".into(),
+            title: "A library is missing".into(),
+            explanation: String::new(),
+            action: sam_core::model::FixAction::None,
+            risk: sam_core::risk::RiskLevel::Low,
+            from_app_output: false,
+        };
+        let last = LaunchRecord {
+            started_at: 5,
+            sandbox_failure: true,
+            summary: "the sandbox could not be built".into(),
+            findings: vec![finding],
+            ..Default::default()
+        };
         let mut app = AppEntry {
             id: "appimage-x-1".into(),
             state: AppState::Broken,
             extraction: Some(Default::default()),
+            last_launch: Some(last.clone()),
             ..Default::default()
         };
         Registry::new(&paths).save(&mut app).unwrap();
-        let ended = LaunchRecord {
-            summary: "SAM did not start the app".into(),
-            place_changed: Some(sam_core::ChangedPlace {
-                place: "/home/u/work/proj".into(),
-                own_link: None,
-            }),
+        let stopped = sam_core::StoppedTry {
+            started_at: 20,
+            launcher: 42,
+            place: "/home/u/work/proj".into(),
+            moved_aside: vec!["~/.bash_profile → /data/moved/.bash_profile".into()],
+            summary: "SAM stopped the start before the app ran".into(),
             ..Default::default()
         };
-        save_launch(&mut app, &ended, &paths, false).unwrap();
+        save_stopped_try(&mut app, stopped.clone(), &paths).unwrap();
         let saved = Registry::new(&paths).get(&app.id).unwrap().unwrap();
         assert_eq!(saved.state, AppState::Broken);
-        assert_eq!(
-            saved
-                .last_launch
-                .and_then(|l| l.place_changed)
-                .map(|c| c.place),
-            Some("/home/u/work/proj".into())
-        );
+        assert_eq!(saved.last_launch, Some(last));
+        assert_eq!(saved.badge(), sam_core::Badge::Broken);
+        assert_eq!(saved.stopped_try, Some(stopped));
         let worked = LaunchRecord {
+            started_at: 30,
             success: true,
             ..Default::default()
         };
         save_launch(&mut app, &worked, &paths, false).unwrap();
         let saved = Registry::new(&paths).get(&app.id).unwrap().unwrap();
+        assert_eq!(saved.stopped_try, None);
+        assert_eq!(app.stopped_try, None);
         assert_eq!(saved.state, AppState::Ready);
     }
 

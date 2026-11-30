@@ -111,10 +111,14 @@ impl Setup {
 
     /// The command for SAM's program `name` with this setup's folders.
     fn command(&self, name: &str) -> Command {
-        let program = match name {
+        self.command_at(Path::new(match name {
             "sam-jail-run" => env!("CARGO_BIN_EXE_sam-jail-run"),
             _ => env!("CARGO_BIN_EXE_sam-jail"),
-        };
+        }))
+    }
+
+    /// The command for the program at `program` with this setup's folders.
+    fn command_at(&self, program: &Path) -> Command {
         let mut c = Command::new(program);
         c.env("PATH", "/usr/bin:/bin");
         sam_runner::testenv::isolate_command(&mut c, &self.root.join("sam"));
@@ -236,10 +240,10 @@ fn a_start_with_more_opened_files_than_the_soft_limit_checks_each_of_them() {
 /// code of its own (how SAM's window answers it, from the app's record:
 /// `the_window_answers_a_start_from_sams_record_not_from_the_exit_code`);
 /// on the command line the message without a hint to repair, and with
-/// `--json` its own code. The app's record holds the start as one the
-/// place check ended, naming the folder, with nothing to repair, so the
-/// app list shows no *Broken* badge. A stand-in Bubblewrap makes the swap
-/// right before the computer's own Bubblewrap runs.
+/// `--json` its own code. The app's record keeps its last start that ran
+/// and holds the try beside it, naming the folder, so the app list shows
+/// no *Broken* badge and names no problem. A stand-in Bubblewrap makes the
+/// swap right before the computer's own Bubblewrap runs.
 #[test]
 fn a_place_that_changed_during_the_start_offers_only_to_try_again() {
     let Some((s, _guard)) = Setup::new("#!/bin/sh\n: > \"$HOME/work/proj/ran\" && echo RAN=yes\n")
@@ -339,15 +343,129 @@ fn a_place_that_changed_during_the_start_offers_only_to_try_again() {
         failures.push(format!("--json: {answer}"));
     }
 
-    // The app's record names the place, with nothing to repair.
+    // The app's record keeps the control as its last start that ran and
+    // holds the try beside it, with the place (owner decision A).
     let info = json(&s.sam(&["--json", "info", &s.id]));
-    let last = &info["data"]["entry"]["last_launch"];
-    if last["place_changed"]["place"] != proj.to_str().unwrap()
-        || last["sandbox_failure"] != false
-        || last["findings"] != serde_json::json!([])
+    let entry = &info["data"]["entry"];
+    if entry["last_launch"]["success"] != true
+        || entry["stopped_try"]["place"] != proj.to_str().unwrap()
         || info["data"]["app"]["badge"] == "broken"
+        || !info["data"]["app"]["last_problem"].is_null()
     {
         failures.push(format!("the app's record: {info}"));
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+/// A try the place check stops never takes the place of the last start
+/// that ran (owner decision A of 2026-11-30). After a real start without
+/// SAM's helper, started anyway, so without Landlock, the syscall filter
+/// and the place check, a try with the helper whose granted folder another
+/// program swaps for another folder is stopped; the app's record still
+/// holds that start with its missing layers, so the list's badge stays
+/// *Protection missing* (as the page's header, which reads the same
+/// record, stays amber), the list names no problem, and the try is kept
+/// beside it with its place.
+#[test]
+fn a_stopped_try_keeps_the_verdicts_of_the_last_start_that_ran() {
+    let Some((s, _guard)) = Setup::new("#!/bin/sh\n: > \"$HOME/work/proj/ran\" && echo RAN=yes\n")
+    else {
+        return;
+    };
+    // With SAM installed in /usr, sam-jail finds that helper on the PATH,
+    // so a start without it cannot be shown on this computer.
+    if ["/usr/bin/sam-jail-run", "/bin/sam-jail-run"]
+        .iter()
+        .any(|p| Path::new(p).exists())
+    {
+        sam_runner::contracts::skip(
+            "an installed SAM's helper is in /usr/bin, so a start without it cannot be shown here",
+        )
+        .unwrap_or_else(|e| panic!("{e}"));
+        return;
+    }
+    let (proj, decoy) = (s.home.join("work/proj"), s.home.join("work/decoy"));
+    fs::create_dir_all(&proj).unwrap();
+    fs::create_dir_all(&decoy).unwrap();
+    s.set(&[("filesystem.custom_write", proj.to_str().unwrap())]);
+    // SAM's command line without its helper beside it: a hard link, never
+    // a copy, which can be busy for writing when it is run.
+    let alone = s.root.join("alone");
+    fs::create_dir_all(&alone).unwrap();
+    fs::hard_link(env!("CARGO_BIN_EXE_sam-jail"), alone.join("sam-jail")).unwrap();
+    let first = s
+        .command_at(&alone.join("sam-jail"))
+        .args(["run", "--start-anyway", &s.id])
+        .output()
+        .unwrap();
+    assert!(
+        first.status.success() && proj.join("ran").exists(),
+        "{}",
+        text(&first)
+    );
+    fs::remove_file(proj.join("ran")).unwrap();
+    let before = json(&s.sam(&["--json", "info", &s.id]));
+    let lacking = before["data"]["entry"]["last_launch"].clone();
+    assert!(
+        lacking["missing_layers"]
+            .as_array()
+            .is_some_and(|m| m.iter().any(|l| l == "Landlock")),
+        "{before}"
+    );
+    assert_eq!(
+        before["data"]["app"]["badge"], "protection-missing",
+        "{before}"
+    );
+
+    let real = ["/usr/bin/bwrap", "/bin/bwrap"]
+        .into_iter()
+        .find(|p| Path::new(p).exists())
+        .unwrap();
+    let tools = s.root.join("tools");
+    fs::create_dir_all(&tools).unwrap();
+    let bwrap = tools.join("bwrap");
+    fs::write(
+        &bwrap,
+        format!(
+            "#!/bin/sh\nif [ \"$1\" = --json-status-fd ]; then mv {p} {p}.away && mv {d} {p}; fi\nexec {real} \"$@\"\n",
+            p = proj.display(),
+            d = decoy.display()
+        ),
+    )
+    .unwrap();
+    fs::set_permissions(&bwrap, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+    let tried = s
+        .command("sam-jail")
+        .args(["run", &s.id])
+        .env("PATH", format!("{}:/usr/bin:/bin", tools.display()))
+        .env("SAM_TRUST_TOOLS_IN", &tools)
+        .output()
+        .unwrap();
+    let said = text(&tried);
+    assert!(
+        !tried.status.success() && said.contains("~/work/proj") && !said.contains("RAN=yes"),
+        "the try is stopped: {said}"
+    );
+
+    let after = json(&s.sam(&["--json", "info", &s.id]));
+    let mut failures = Vec::new();
+    if after["data"]["entry"]["last_launch"] != lacking {
+        failures.push(format!("the last start that ran is kept: {after}"));
+    }
+    if after["data"]["app"]["badge"] != "protection-missing" {
+        failures.push(format!(
+            "the badge stays: {}",
+            after["data"]["app"]["badge"]
+        ));
+    }
+    if !after["data"]["app"]["last_problem"].is_null() {
+        failures.push(format!(
+            "the list names a problem: {}",
+            after["data"]["app"]
+        ));
+    }
+    if after["data"]["entry"]["stopped_try"]["place"] != proj.to_str().unwrap() {
+        failures.push(format!("the try is kept beside it: {after}"));
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
