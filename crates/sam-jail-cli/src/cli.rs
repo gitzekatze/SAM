@@ -179,10 +179,17 @@ pub(crate) enum Cmd {
         /// Also apply a step rated Think twice or Dangerous, one that turns
         /// on compatibility mode, or one suggested by what the app printed
         /// (the app controls that text); without it such a step is refused.
-        /// With --undo: also switch off steps of SAM 0.1.0 when that turns
-        /// on something rated Think twice or Dangerous.
+        /// With --undo or --undo-step: also switch steps off when that turns
+        /// on something rated Think twice or Dangerous, an argument such as
+        /// --no-sandbox, or compatibility mode.
         #[arg(long)]
         yes: bool,
+        /// With --undo or --undo-step: switch off only when the settings
+        /// now and those it puts in place still have this fingerprint
+        /// (`switch_off` in `sam-jail info`); otherwise nothing changes
+        /// (code `review-out-of-date`).
+        #[arg(long)]
+        expect: Option<String>,
     },
     /// Start sandboxed apps briefly and report which ones keep running.
     /// Opens their windows for a few seconds.

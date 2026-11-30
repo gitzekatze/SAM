@@ -356,6 +356,7 @@ fn real_main(cli: Cli) -> Result<()> {
             undo,
             undo_step,
             yes,
+            expect,
         } => {
             let e = app.resolve(&query)?;
             // A step that replaces a grant SAM no longer gives is never on
@@ -367,13 +368,13 @@ fn real_main(cli: Cli) -> Result<()> {
             let mut note: Option<String> = None;
             let mut applied_id: Option<String> = None;
             let applied = if undo {
-                let (_, how) = app.undo_repairs_told(&query, yes)?;
+                let (_, how) = app.switch_off_steps(&query, None, yes, expect.as_deref())?;
                 if how == sam_runner::repair::SwitchOffAll::Recommendation {
                     note = Some(sam_core::i18n::tr("Repairs undone. SAM put its recommended settings in place, with compatibility mode and --no-sandbox off: the copy from before the first step was missing."));
                 }
                 Some("undo".to_string())
             } else if let Some(id) = undo_step {
-                app.undo_repair_step(&query, &id)?;
+                app.switch_off_steps(&query, Some(&id), yes, expect.as_deref())?;
                 Some(format!("undo {id}"))
             } else if let Some(id) = apply.or_else(|| {
                 next.then(|| {
@@ -686,8 +687,18 @@ fn real_main(cli: Cli) -> Result<()> {
                 (true, Some(before)) => sam_runner::repair::compat_changes(before),
                 _ => sam_runner::repair::compat_changes(p),
             };
+            // What switching off all repair steps, or each applied step,
+            // turns on, and the fingerprint the page sends back with its
+            // yes (`repair --undo --expect`).
+            let mut step_previews = serde_json::Map::new();
+            for s in e.applied_repairs.iter().filter_map(|r| r.step.as_ref()) {
+                if let Some(preview) = sam_runner::repair::switch_off_preview(&e, Some(&s.id)) {
+                    step_previews.insert(s.id.clone(), json!(preview));
+                }
+            }
+            let switch_off = json!({"all": sam_runner::repair::switch_off_preview(&e, None), "steps": step_previews});
             out.emit(
-                &json!({"app": summary, "entry": e, "warnings": warnings, "selection": selection, "hints": hints, "repair_steps": steps, "repair_effects": effects, "compat_changes": compat_changes, "private_home": app.paths.app_home(&e.id), "running": app.running(&e.id).len(),
+                &json!({"app": summary, "entry": e, "warnings": warnings, "selection": selection, "hints": hints, "repair_steps": steps, "repair_effects": effects, "compat_changes": compat_changes, "switch_off": switch_off, "private_home": app.paths.app_home(&e.id), "running": app.running(&e.id).len(),
                     "check_current": e.last_check.as_ref().is_some_and(|c| c.key == sam_runner::verify::check_key(&e, &app.config, &app.paths, &host)),
                     "review_fingerprint": sam_storage::review_fingerprint(&e)?,
                     "recommended_fingerprint": sam_storage::fingerprint(&e.recommended)?}),

@@ -1060,6 +1060,149 @@ pub fn switch_off_all(e: &AppEntry) -> Option<SwitchOffAll> {
     }
 }
 
+/// Switches off repair steps of `e` in place: the step `step` (every
+/// record of it, newest first), or, without one, all of them as
+/// [`switch_off_all`] says. The one place where steps are switched off on
+/// request, so [`crate::Sam::switch_off_steps`] and the page's preview
+/// ([`switch_off_preview`]) judge the same result. Refused: nothing to
+/// switch off, a step that is not applied, and a step that a record saved
+/// by SAM 0.1.0 lists only by name, which is switched off only with all
+/// steps (owner decision C of 2026-11-30).
+pub fn switch_off(e: &mut AppEntry, step: Option<&str>) -> anyhow::Result<SwitchOffAll> {
+    if let Some(step_id) = step {
+        if old_steps(e).contains(&step_id) {
+            anyhow::bail!(
+                "{}",
+                sam_core::i18n::trf(
+                    "SAM 0.1.0 applied the repair step '{step_id}' without saving what it changed, so the steps of SAM 0.1.0 can only be switched off together: use “Switch off all repair steps” on the app's page, or sam-jail repair {app} --undo.",
+                    &[("step_id", &step_id), ("app", &e.id)],
+                )
+            );
+        }
+        if !has_record(e, step_id) {
+            anyhow::bail!(
+                "{}",
+                sam_core::i18n::trf(
+                    "the repair step '{step_id}' is not applied",
+                    &[("step_id", &step_id)],
+                )
+            );
+        }
+        while let Some(i) = e
+            .applied_repairs
+            .iter()
+            .rposition(|r| r.step.as_ref().is_some_and(|s| s.id == step_id))
+        {
+            let r = e.applied_repairs.remove(i);
+            revert_step(e, &r)?;
+        }
+        return Ok(SwitchOffAll::OneByOne);
+    }
+    let Some(way) = switch_off_all(e) else {
+        anyhow::bail!(
+            "{}",
+            sam_core::i18n::trf(
+                "no repair steps to undo for {app}",
+                &[("app", &e.display_name())]
+            )
+        )
+    };
+    if way == SwitchOffAll::OneByOne {
+        for r in e.applied_repairs.clone().iter().rev() {
+            revert_step(e, r)?;
+        }
+    } else {
+        e.profile = match e.repair_backup.clone() {
+            Some(copy) => copy,
+            None => {
+                // As narrow as SAM can tell: without the copy, SAM cannot
+                // tell whether `--no-sandbox` was set before the first step.
+                let off = arguments_added_by_steps(e);
+                sam_core::model::SandboxProfile {
+                    permissions: e.recommended.clone(),
+                    args: e
+                        .profile
+                        .args
+                        .iter()
+                        .filter(|a| *a != NO_SANDBOX && !off.contains(a))
+                        .cloned()
+                        .collect(),
+                    ..Default::default()
+                }
+            }
+        };
+    }
+    e.repair_backup = None;
+    e.repairs_applied.clear();
+    e.applied_repairs.clear();
+    e.tried_repairs.clear();
+    Ok(way)
+}
+
+/// What going from the settings `now` to `after` turns on that waits for a
+/// yes, each named with its level: what `after` adds that is rated Think
+/// twice or Dangerous ([`sam_core::risk::new_risks`]), compatibility mode
+/// turned on, and each start argument `after` adds, counted as Dangerous
+/// (such as `--no-sandbox`, which turns off the app's own sandbox, and
+/// which [`sam_core::risk`] does not rate as a setting).
+pub fn turned_on(
+    now: &sam_core::model::SandboxProfile,
+    after: &sam_core::model::SandboxProfile,
+) -> Vec<String> {
+    let mut out: Vec<String> = sam_core::risk::new_risks(&now.permissions, &after.permissions)
+        .iter()
+        .map(|i| format!("{} ({})", i.title, i.level.words()))
+        .collect();
+    if after.compatibility_mode && !now.compatibility_mode {
+        out.push(format!(
+            "{} ({})",
+            tr("Compatibility mode"),
+            RiskLevel::Dangerous.words()
+        ));
+    }
+    for a in after.args.iter().filter(|a| !now.args.contains(a)) {
+        out.push(format!(
+            "{} ({})",
+            sam_core::i18n::trf("Start option {arg}", &[("arg", &display_safe(a, 80))]),
+            RiskLevel::Dangerous.words()
+        ));
+    }
+    out
+}
+
+/// The fingerprint of switching off repair steps as a page shows it: the
+/// settings now and the settings that switching off puts in place, so a
+/// yes given on the page covers exactly what it showed.
+pub fn switch_off_fingerprint(
+    now: &sam_core::model::SandboxProfile,
+    after: &sam_core::model::SandboxProfile,
+) -> anyhow::Result<String> {
+    use sha2::{Digest, Sha256};
+    let digest = Sha256::digest(serde_json::to_vec(&(now, after))?);
+    Ok(digest.iter().map(|b| format!("{b:02x}")).collect())
+}
+
+/// What switching off repair steps would turn on, for a page that asks
+/// first: [`turned_on`] and [`switch_off_fingerprint`] of [`switch_off`]
+/// applied to a copy of the record.
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct SwitchOffPreview {
+    pub adds: Vec<String>,
+    pub fingerprint: String,
+}
+
+/// [`SwitchOffPreview`] of switching off `step` (or all steps) of `e`;
+/// none when that is refused (nothing to switch off, a step of SAM 0.1.0
+/// alone).
+pub fn switch_off_preview(e: &AppEntry, step: Option<&str>) -> Option<SwitchOffPreview> {
+    let mut after = e.clone();
+    switch_off(&mut after, step).ok()?;
+    Some(SwitchOffPreview {
+        adds: turned_on(&e.profile, &after.profile),
+        fingerprint: switch_off_fingerprint(&e.profile, &after.profile).ok()?,
+    })
+}
+
 /// The arguments the applied repair steps of the app added, which a reset
 /// takes off: each one a step with its own record added, and `--no-sandbox`
 /// of the step `chromium-no-sandbox` when a record saved by SAM 0.1.0 lists

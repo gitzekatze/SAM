@@ -834,46 +834,6 @@ fn switch_off_all_row(entry: &Value) -> Option<(String, String)> {
     Some((crate::i18n::tr("Switch off all repair steps"), subtitle))
 }
 
-/// What *Switch off all repair steps* turns on that is rated Think twice or
-/// Dangerous compared with the settings now, for the record `entry`: the
-/// copy from before the first step or SAM's recommendation it puts in
-/// place ([`switch_off_way`]), and compatibility mode when the copy has it
-/// on and it is off now. The window asks first when this is not empty, and
-/// only then switches the steps off with --yes; the command line refuses
-/// without it (code `change-needs-yes`), as for any such change. Newer
-/// steps alone take back only what they changed: nothing. Settings it
-/// cannot read add nothing here, so the command line decides.
-fn switch_off_all_adds(entry: &Value) -> Vec<String> {
-    let perms = |key: &str| {
-        util::get(entry, key).and_then(|v| {
-            serde_json::from_value::<sam_core::permissions::PermissionSet>(v.clone()).ok()
-        })
-    };
-    let target = match switch_off_way(entry) {
-        Some(SwitchOff::Copy | SwitchOff::CopyOnly) => "repair_backup.permissions",
-        Some(SwitchOff::Recommendation) => "recommended",
-        _ => return Vec::new(),
-    };
-    let mut added: Vec<String> = match (perms("profile.permissions"), perms(target)) {
-        (Some(now), Some(after)) => sam_core::risk::new_risks(&now, &after)
-            .iter()
-            .map(|i| format!("{} ({})", i.title, i.level.words()))
-            .collect(),
-        _ => Vec::new(),
-    };
-    if util::bool_of(entry, "repair_backup.compatibility_mode")
-        && !util::bool_of(entry, "profile.compatibility_mode")
-        && target == "repair_backup.permissions"
-    {
-        added.push(format!(
-            "{} ({})",
-            crate::i18n::tr("Compatibility mode"),
-            sam_core::risk::RiskLevel::Dangerous.words()
-        ));
-    }
-    added
-}
-
 /// The page's line for a try the place check stopped before the app ran
 /// (`stopped_try`): its title, then when it was, what SAM said (the place)
 /// and what SAM moved aside during it. None without such a try.
@@ -1294,70 +1254,95 @@ mod tests {
         assert!(super::switch_off_all_row(&json!({})).is_none());
     }
 
-    /// Before it switches off steps of SAM 0.1.0, the page names what that
-    /// turns on that is rated Think twice or Dangerous, and then asks: the
-    /// whole network and compatibility mode of a copy from before the
-    /// first step that has them, or the network of a recommendation that
-    /// takes the place of a missing copy. A copy or a recommendation that
-    /// adds nothing, and newer steps alone, need no question. Before,
-    /// putting back the copy asked nothing.
+    /// Before it switches off repair steps, all of them or one step's
+    /// switch, the page asks exactly when SAM's command line says that
+    /// turns something on (`switch_off` of `sam-jail info`), as the reset
+    /// does: it sends --yes only after asking, always with the fingerprint
+    /// of what it showed, so a yes never covers steps or settings changed
+    /// since; nothing to ask and no fingerprint when `info` has none.
+    /// Refused as out of date, it draws the page again with a notice of its
+    /// own instead of the command line's advice. Before, it sent no
+    /// fingerprint, and nothing tested when it sent --yes.
     #[test]
     fn the_page_asks_before_switching_off_steps_turns_something_on() {
-        use sam_core::permissions::{NetworkMode, PermissionSet};
-        let strict = PermissionSet::strict_gui();
-        let mut wide = strict.clone();
-        wide.network.mode = NetworkMode::Full;
-        let entry = |listed: &[&str],
-                     records: serde_json::Value,
-                     copy: serde_json::Value,
-                     rec: &PermissionSet| {
-            json!({
-                "repairs_applied": listed,
-                "applied_repairs": records,
-                "repair_backup": copy,
-                "recommended": rec,
-                "profile": {"permissions": strict, "compatibility_mode": false},
-            })
-        };
-        let what = "a step of SAM 0.1.0 with a copy that has the network and compatibility mode";
-        let added = super::switch_off_all_adds(&entry(
-            &["userns"],
-            json!([]),
-            json!({"permissions": wide, "compatibility_mode": true}),
-            &strict,
-        ));
-        assert!(
-            added.iter().any(|a| a.starts_with("Compatibility mode")) && added.len() >= 2,
-            "{what}: {added:?}"
+        use super::data::{switch_off_args, switch_off_preview, switch_off_stale_notice};
+        use crate::backend::CliError;
+        let info = json!({"switch_off": {
+            "all": {"adds": ["Full network (Think twice)", "Compatibility mode (Dangerous)"], "fingerprint": "f00d"},
+            "steps": {"compat": {"adds": ["Write ~/Before (Think twice)"], "fingerprint": "beef"},
+                      "gpu": {"adds": [], "fingerprint": "cafe"}},
+        }});
+        let (adds, shown) = switch_off_preview(&info, None);
+        assert_eq!(
+            (adds.len(), shown.as_str()),
+            (2, "f00d"),
+            "all steps: {adds:?}"
         );
-        let what = "a step of SAM 0.1.0 with no copy and a recommendation that has the network";
-        let added = super::switch_off_all_adds(&entry(&["userns"], json!([]), json!(null), &wide));
-        assert!(!added.is_empty(), "{what}: nothing named");
-        for (what, e) in [
-            (
-                "a step of SAM 0.1.0 with a narrower copy",
-                entry(
-                    &["userns"],
-                    json!([]),
-                    json!({"permissions": strict}),
-                    &wide,
-                ),
-            ),
-            (
-                "a newer step with its record",
-                entry(
-                    &["gpu"],
-                    json!([{"step": {"id": "gpu"}}]),
-                    json!({"permissions": wide, "compatibility_mode": true}),
-                    &wide,
-                ),
-            ),
-        ] {
-            assert!(
-                super::switch_off_all_adds(&e).is_empty(),
-                "{what}: a question with nothing to add"
-            );
+        let (adds, shown) = switch_off_preview(&info, Some("compat"));
+        assert_eq!(
+            (adds, shown.as_str()),
+            (vec!["Write ~/Before (Think twice)".to_string()], "beef"),
+            "the compatibility mode step"
+        );
+        let (adds, shown) = switch_off_preview(&info, Some("gpu"));
+        assert!(
+            adds.is_empty() && shown == "cafe",
+            "a step that turns nothing on"
+        );
+        let (adds, shown) = switch_off_preview(&json!({}), None);
+        assert!(adds.is_empty() && shown.is_empty(), "no preview");
+        assert_eq!(
+            switch_off_args("app-1", None, true, "f00d"),
+            ["repair", "app-1", "--undo", "--expect", "f00d", "--yes"],
+            "all steps, asked"
+        );
+        assert_eq!(
+            switch_off_args("app-1", None, false, "f00d"),
+            ["repair", "app-1", "--undo", "--expect", "f00d"],
+            "all steps, not asked: no --yes"
+        );
+        assert_eq!(
+            switch_off_args("app-1", Some("compat"), true, "beef"),
+            [
+                "repair",
+                "app-1",
+                "--undo-step",
+                "compat",
+                "--expect",
+                "beef",
+                "--yes"
+            ],
+            "one step, asked"
+        );
+        assert_eq!(
+            switch_off_args("app-1", Some("gpu"), false, ""),
+            ["repair", "app-1", "--undo-step", "gpu"],
+            "one step, no fingerprint shown"
+        );
+        for code in ["review-out-of-date", "change-needs-yes"] {
+            let notice = switch_off_stale_notice(&CliError::coded(code, "x"));
+            assert!(notice.is_some_and(|t| !t.contains("--yes")), "{code}");
         }
+        assert!(switch_off_stale_notice(&CliError::coded("tmp-grant-refused", "x")).is_none());
+    }
+
+    /// Once repair steps are switched off, the page shows the command
+    /// line's `note` when it has one (SAM's recommendation took the place of
+    /// a missing copy), as judged under the record lock, and otherwise its
+    /// own text.
+    #[test]
+    fn the_page_says_what_switching_off_did() {
+        use super::data::switch_off_done;
+        let note = "Repairs undone. SAM put its recommended settings in place.";
+        assert_eq!(
+            switch_off_done(&json!({"note": note}), "Repairs undone"),
+            note
+        );
+        assert_eq!(
+            switch_off_done(&json!({"note": null}), "Repairs undone"),
+            "Repairs undone"
+        );
+        assert_eq!(switch_off_done(&json!({}), "Done"), "Done");
     }
 
     /// "Confirm Settings" names the note of an update's needs, which the

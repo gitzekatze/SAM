@@ -1055,6 +1055,9 @@ tests = ["steps_that_add_are_undone_and_tried_steps_are_no_hints", "only_an_ordi
   "the_page_asks_before_switching_off_steps_turns_something_on",
   "switching_off_compatibility_mode_as_a_step_puts_back_the_settings_from_before_it",
   "repair_undo_asks_before_the_copy_turns_something_on",
+  "an_argument_the_copy_brings_back_waits_for_a_yes",
+  "a_yes_to_switch_off_steps_covers_only_what_the_page_showed",
+  "the_page_says_what_switching_off_did",
 ]
 
 [[function]]

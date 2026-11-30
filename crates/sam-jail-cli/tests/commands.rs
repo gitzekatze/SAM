@@ -474,11 +474,14 @@ fn repair_offers_undo_while_a_step_is_listed() {
         "{what}, repair: the hint to undo is missing:\n{text}"
     );
     e.json(&["repair", &id, "--apply", "full-usr", "--yes"], None);
-    let text = e.text(&["repair", &id, "--undo"]);
+    let v = e.json(&["repair", &id, "--undo"], None);
     assert!(
-        text.contains("SAM put its recommended settings in place"),
-        "{what}, repair --undo: it does not say that the recommendation took the copy's place:\n{text}"
+        v["note"]
+            .as_str()
+            .is_some_and(|n| n.contains("SAM put its recommended settings in place")),
+        "{what}, repair --undo: its note does not say that the recommendation took the copy's place: {v}"
     );
+    let text = e.text(&["repair", &id]);
     assert!(
         !text.contains(&hint),
         "{what}, after repair --undo: the hint to undo stays:\n{text}"
@@ -501,8 +504,10 @@ fn repair_offers_undo_while_a_step_is_listed() {
 /// `repair APP --undo` of a record that lists a step of SAM 0.1.0, whose
 /// copy from before the first step had the whole network on (switched off
 /// since), is refused without `--yes` (code `change-needs-yes`) and changes
-/// nothing; with `--yes` the copy comes back. Before, the copy came back
-/// with no question.
+/// nothing. `info` names what it turns on and the fingerprint a page sends
+/// back (`switch_off`); a yes with another fingerprint is refused with
+/// `review-out-of-date`; with the one shown and `--yes` the copy comes
+/// back, with no note. Before, the copy came back with no question.
 #[test]
 fn repair_undo_asks_before_the_copy_turns_something_on() {
     let e = Env::new();
@@ -528,7 +533,28 @@ fn repair_undo_asks_before_the_copy_turns_something_on() {
         before,
         "{what}, repair --undo without --yes: something changed"
     );
-    e.json(&["repair", &id, "--undo", "--yes"], None);
+    let shown = e.json(&["info", &id], None)["switch_off"]["all"].clone();
+    assert!(
+        shown["adds"].as_array().is_some_and(|a| !a.is_empty()),
+        "{what}, info: switching off all steps names nothing it turns on: {shown}"
+    );
+    let fingerprint = shown["fingerprint"].as_str().unwrap().to_string();
+    let o = e.run(
+        &[
+            "--json", "repair", &id, "--undo", "--expect", "0000", "--yes",
+        ],
+        None,
+    );
+    let v: Value = serde_json::from_slice(&o.stdout).unwrap();
+    assert_eq!(
+        v["code"], "review-out-of-date",
+        "{what}, repair --undo with a yes for something else: {v}"
+    );
+    let v = e.json(
+        &["repair", &id, "--undo", "--expect", &fingerprint, "--yes"],
+        None,
+    );
+    assert!(v["note"].is_null(), "{what}, repair --undo --yes: {v}");
     assert_eq!(
         e.json(&["get", &id, "network.mode"], None),
         "full",

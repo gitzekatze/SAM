@@ -675,153 +675,87 @@ impl Sam {
         Some(found)
     }
 
-    /// Switches off one applied repair step: puts back exactly what that
-    /// step changed and keeps the other steps. A step applied more than
-    /// once (a second folder or service) has a record for each time, and
-    /// every one of them is taken back, newest first, so each finds the
-    /// settings it changed. A step that a record saved by SAM 0.1.0 lists
-    /// only by name is refused with a message: SAM 0.1.0 did not save what
-    /// each step changed, so its steps are switched off together, with
-    /// [`Sam::undo_repairs`] (owner decision C of 2026-11-30).
+    /// Switches off one applied repair step ([`Sam::switch_off_steps`])
+    /// without a yes; the record as saved.
     pub fn undo_repair_step(&self, query: &str, step_id: &str) -> Result<AppEntry> {
-        let id = self.resolve(query)?.id;
-        // On the record as it is under the record lock, as for applying a
-        // step: a step applied meanwhile keeps its entry in the list.
-        self.change_profile(&id, Grants::PutBack, |e| {
-            if crate::repair::old_steps(e).contains(&step_id) {
-                bail!(
-                    "{}",
-                    sam_core::i18n::trf(
-                        "SAM 0.1.0 applied the repair step '{step_id}' without saving what it changed, so the steps of SAM 0.1.0 can only be switched off together: use “Switch off all repair steps” on the app's page, or sam-jail repair {app} --undo.",
-                        &[("step_id", &step_id), ("app", &e.id)],
-                    )
-                );
-            }
-            if !crate::repair::has_record(e, step_id) {
-                bail!(
-                    "{}",
-                    sam_core::i18n::trf(
-                        "the repair step '{step_id}' is not applied",
-                        &[("step_id", &step_id)],
-                    )
-                );
-            }
-            while let Some(i) = e
-                .applied_repairs
-                .iter()
-                .rposition(|r| r.step.as_ref().is_some_and(|s| s.id == step_id))
-            {
-                let r = e.applied_repairs.remove(i);
-                crate::repair::revert_step(e, &r)?;
-            }
-            Ok(())
-        })
+        self.switch_off_steps(query, Some(step_id), false, None)
+            .map(|(e, _)| e)
     }
 
-    /// Undo every repair step ([`Sam::undo_repairs_told`]); the record as
-    /// saved.
+    /// Switches off every repair step ([`Sam::switch_off_steps`]); the
+    /// record as saved.
     pub fn undo_repairs(&self, query: &str, confirmed: bool) -> Result<AppEntry> {
-        self.undo_repairs_told(query, confirmed).map(|(e, _)| e)
+        self.switch_off_steps(query, None, confirmed, None)
+            .map(|(e, _)| e)
     }
 
-    /// Undo every repair step, newest first, each taking back only what it
-    /// changed: a change the person made since stays (audit G-F4: the whole
-    /// profile from before the first step was put back). The compatibility
-    /// mode step puts back all settings from before it, as turning that
-    /// mode off does, so a change made while it was on goes with it.
+    /// Switches off repair steps of the app, as [`crate::repair::switch_off`]
+    /// does on the record as it is under the record lock: one step (`step`,
+    /// every record of it), or all of them. Each takes back only what it
+    /// changed, so a change the person made since stays (audit G-F4), except
+    /// that the compatibility mode step puts back all settings from before
+    /// it, as turning that mode off does; steps of SAM 0.1.0 are switched
+    /// off together, by putting back the copy from before the first step or
+    /// SAM's recommendation (owner decision C of 2026-11-30).
     ///
-    /// While the record lists a step only by name, as SAM 0.1.0 saved it
-    /// ([`crate::repair::old_steps`]), every step is switched off together
-    /// instead ([`crate::repair::switch_off_all`]): the whole copy from
-    /// before the first step comes back (switches, folders and services,
-    /// compatibility mode and the settings it keeps, arguments), also
-    /// beside newer steps, and changes made since go with it (owner
-    /// decision C of 2026-11-30). SAM 0.1.0 saved nothing about what each
-    /// step changed, so no code can tell which change came from which step.
-    /// A record with only that copy is undone the same way. When the copy is
-    /// missing (an older SAM dropped it), SAM's recommendation takes its
-    /// place, with compatibility mode and `--no-sandbox` off, as narrow as
-    /// SAM can tell. Either way, what this turns on that is rated Think
-    /// twice or Dangerous compared with now (compatibility mode, the whole
-    /// network, a setting switched off since …), as every such change of
-    /// settings, waits for a yes (`confirmed`), code `change-needs-yes`,
-    /// judged here on the record under the lock; nothing changes without
-    /// it. Returns the record as saved and how the steps were switched off.
-    pub fn undo_repairs_told(
+    /// What this turns on that is rated Think twice or Dangerous compared
+    /// with the settings now ([`crate::repair::turned_on`]: compatibility
+    /// mode, the whole network, a grant switched off since, an argument
+    /// such as `--no-sandbox`) waits for a yes (`confirmed`), code
+    /// `change-needs-yes`, as every change that loosens something rated
+    /// Think twice or Dangerous does (owner decisions 13 of 2026-11-23 and A
+    /// of 2026-11-25). With `expect` (the fingerprint a page showed,
+    /// [`crate::repair::switch_off_preview`]), settings changed since are
+    /// refused with the code `review-out-of-date`, so a yes given on a page
+    /// never covers what it did not show. Both are judged here, before
+    /// anything is written. Turning compatibility mode off with its own
+    /// switch is not a repair step: the person does it directly
+    /// ([`Sam::set_compat`]), and a failed start takes back steps on trial
+    /// by itself ([`crate::repair::judge_trials`]); neither asks.
+    /// Returns the record as saved and how the steps were switched off.
+    pub fn switch_off_steps(
         &self,
         query: &str,
+        step: Option<&str>,
         confirmed: bool,
+        expect: Option<&str>,
     ) -> Result<(AppEntry, crate::repair::SwitchOffAll)> {
-        use crate::repair::SwitchOffAll;
         let id = self.resolve(query)?.id;
-        let mut how = SwitchOffAll::OneByOne;
-        // On the record as it is under the record lock, as for one step:
-        // a step another SAM process applied meanwhile, with its own
-        // record, is turned back too.
+        let mut how = crate::repair::SwitchOffAll::OneByOne;
+        // On the record as it is under the record lock, as for applying a
+        // step: a step another SAM process applied meanwhile, with its own
+        // record, is turned back too, and keeps its entry in the list.
         let saved = self.change_profile(&id, Grants::PutBack, |e| {
-            let Some(way) = crate::repair::switch_off_all(e) else {
-                bail!(
-                    "{}",
-                    sam_core::i18n::trf(
-                        "no repair steps to undo for {app}",
-                        &[("app", &e.display_name())]
-                    )
-                )
-            };
-            how = way;
-            if way == SwitchOffAll::OneByOne {
-                for r in e.applied_repairs.clone().iter().rev() {
-                    crate::repair::revert_step(e, r)?;
-                }
-            } else {
-                let after = match e.repair_backup.clone() {
-                    Some(copy) => copy,
-                    None => {
-                        let off = crate::repair::arguments_added_by_steps(e);
-                        SandboxProfile {
-                            permissions: e.recommended.clone(),
-                            args: e
-                                .profile
-                                .args
-                                .iter()
-                                .filter(|a| *a != crate::repair::NO_SANDBOX && !off.contains(a))
-                                .cloned()
-                                .collect(),
-                            ..Default::default()
-                        }
-                    }
-                };
-                let mut added: Vec<String> =
-                    sam_core::risk::new_risks(&e.profile.permissions, &after.permissions)
-                        .iter()
-                        .map(|i| format!("{} ({})", i.title, i.level.words()))
-                        .collect();
-                if after.compatibility_mode && !e.profile.compatibility_mode {
-                    added.push(format!(
-                        "{} ({})",
-                        sam_core::i18n::tr("Compatibility mode"),
-                        RiskLevel::Dangerous.words()
-                    ));
-                }
-                if !added.is_empty() && !confirmed {
+            let mut after = e.clone();
+            how = crate::repair::switch_off(&mut after, step)?;
+            let app = sam_core::util::display_safe(e.display_name(), 80);
+            if let Some(shown) = expect {
+                if crate::repair::switch_off_fingerprint(&e.profile, &after.profile)? != shown {
                     return Err(sam_core::error::CodedError::new(
-                        "change-needs-yes",
+                        "review-out-of-date",
                         sam_core::i18n::trf(
-                            "Switching off the repair steps of {app} adds {items}: the steps of SAM 0.1.0 are switched off by putting back the settings from before the first repair step, or SAM's recommendation when that copy is missing. Look at it, then repeat it with --yes, or switch them off in SAM's window, which asks.",
-                            &[
-                                ("app", &sam_core::util::display_safe(e.display_name(), 80)),
-                                ("items", &added.join(", ")),
-                            ],
+                            "The repair steps or the settings of {app} changed since they were shown. Nothing was changed: look at them again, then switch the steps off.",
+                            &[("app", &app)],
                         ),
                     )
                     .into());
                 }
-                e.profile = after;
             }
-            e.repair_backup = None;
-            e.repairs_applied.clear();
-            e.applied_repairs.clear();
-            e.tried_repairs.clear();
+            let added = crate::repair::turned_on(&e.profile, &after.profile).join(", ");
+            if !added.is_empty() && !confirmed {
+                let text = match step {
+                    Some(s) => sam_core::i18n::trf(
+                        "Switching off the repair step '{step}' of {app} turns on {items}. Look at it, then repeat it with --yes, or switch it off in SAM's window, which asks.",
+                        &[("step", &s), ("app", &app), ("items", &added)],
+                    ),
+                    None => sam_core::i18n::trf(
+                        "Switching off the repair steps of {app} turns on {items}. Look at it, then repeat it with --yes, or switch them off in SAM's window, which asks.",
+                        &[("app", &app), ("items", &added)],
+                    ),
+                };
+                return Err(sam_core::error::CodedError::new("change-needs-yes", text).into());
+            }
+            *e = after;
             Ok(())
         })?;
         Ok((saved, how))
@@ -1981,17 +1915,20 @@ mod tmp_grant_tests {
         sam.undo_repairs(ID, false).unwrap();
         still("all steps undone");
         // Compatibility mode as a repair step, the grant taken out while it
-        // is on, then that step undone: the settings from before come back.
+        // is on, then that step undone: the settings from before come back,
+        // with a yes, since the grant it brings back is rated Dangerous.
         sam.apply_suggestion(ID, &crate::repair::compat_step(), true, true)
             .unwrap();
         sam.set_permission(ID, "filesystem.custom_read", "")
             .unwrap();
-        sam.undo_repair_step(ID, "compat").unwrap();
+        sam.switch_off_steps(ID, Some("compat"), true, None)
+            .unwrap();
         still("the compatibility step undone");
         // An older record that keeps only its whole profile from before the
         // first step: undoing all steps puts it back, with a yes, since
-        // the grant it brings back is rated Dangerous (owner decision C of
-        // 2026-11-30: putting back that copy asks like every such change).
+        // the grant it brings back is rated Dangerous (switching repair
+        // steps off asks before it loosens something rated Think twice or
+        // Dangerous, owner decisions 13 of 2026-11-23 and A of 2026-11-25).
         let mut e = sam.resolve(ID).unwrap();
         e.repair_backup = Some(e.profile.clone());
         e.applied_repairs.clear();
@@ -2518,32 +2455,89 @@ mod repeated_step_tests {
     /// compatibility mode off does: a folder taken out while it was on is
     /// writable again. This is the one exception to "each step takes back
     /// only what it changed", which the page, the command line's help and
-    /// the guide name.
+    /// the guide name. A writable folder is rated Think twice, so switching
+    /// the step off waits for a yes, as every change that loosens such a
+    /// setting does: without it, nothing changes (code `change-needs-yes`).
+    /// Before, it came back with no question.
     #[test]
     fn switching_off_compatibility_mode_as_a_step_puts_back_the_settings_from_before_it() {
         let (_, key, [before, ..]) = STEPS[0];
-        type Undo = fn(&Sam) -> Result<AppEntry>;
-        let undos: [(&str, Undo); 2] = [
-            ("switching the step off", |s| {
-                s.undo_repair_step(ID, "compat")
-            }),
-            ("\"Undo repairs\"", |s| s.undo_repairs(ID, false)),
-        ];
-        for (what, undo) in undos {
+        for (what, step) in [
+            ("switching the step off", Some("compat")),
+            ("\"Undo repairs\"", None),
+        ] {
             let t = tempfile::tempdir().unwrap();
             let sam = Sam::with_paths(Paths::rooted(t.path())).unwrap();
             app(&sam, key, before);
             sam.apply_suggestion(ID, &crate::repair::compat_step(), true, true)
                 .unwrap();
             sam.set_permission(ID, key, "").unwrap();
-            let back = undo(&sam).unwrap();
+            let err = sam
+                .switch_off_steps(ID, step, false, None)
+                .expect_err("the folder came back without a yes");
+            assert_eq!(
+                sam_core::error::code_of(&err),
+                Some("change-needs-yes"),
+                "{what} without a yes: {err:#}"
+            );
+            let kept = sam.resolve(ID).unwrap();
+            assert!(
+                kept.profile.compatibility_mode && list(&kept, key).is_empty(),
+                "{what} without a yes: something changed"
+            );
+            let (back, _) = sam.switch_off_steps(ID, step, true, None).unwrap();
             assert_eq!(
                 list(&back, key),
                 [before],
-                "{what}: the folder taken out while compatibility mode was on"
+                "{what} with a yes: the folder taken out while compatibility mode was on"
             );
             assert!(!back.profile.compatibility_mode, "{what}");
         }
+    }
+
+    /// Switching off repair steps with the fingerprint a page showed
+    /// ([`crate::repair::switch_off_preview`]) switches them off as shown;
+    /// once the settings changed since, the same fingerprint is refused
+    /// with `review-out-of-date` and nothing changes, also with a yes, so a
+    /// yes given on a page never covers what it did not show. The preview
+    /// names what the switch-off then refuses without a yes.
+    #[test]
+    fn a_yes_to_switch_off_steps_covers_only_what_the_page_showed() {
+        let (_, key, [before, ..]) = STEPS[0];
+        let t = tempfile::tempdir().unwrap();
+        let sam = Sam::with_paths(Paths::rooted(t.path())).unwrap();
+        app(&sam, key, before);
+        sam.apply_suggestion(ID, &crate::repair::compat_step(), true, true)
+            .unwrap();
+        sam.set_permission(ID, key, "").unwrap();
+        let shown = crate::repair::switch_off_preview(&sam.resolve(ID).unwrap(), Some("compat"))
+            .expect("a preview of switching off the compatibility mode step");
+        assert!(
+            shown.adds.iter().any(|a| a.contains(before)),
+            "the preview does not name the folder that comes back: {:?}",
+            shown.adds
+        );
+        // Meanwhile the person switches the network off.
+        sam.set_permission(ID, "network.mode", "none").unwrap();
+        let read = sam.resolve(ID).unwrap();
+        let err = sam
+            .switch_off_steps(ID, Some("compat"), true, Some(&shown.fingerprint))
+            .expect_err("a yes for what the page showed covered settings changed since");
+        assert_eq!(
+            sam_core::error::code_of(&err),
+            Some("review-out-of-date"),
+            "{err:#}"
+        );
+        assert_eq!(
+            sam.resolve(ID).unwrap().profile,
+            read.profile,
+            "a refused switch-off changed something"
+        );
+        let now = crate::repair::switch_off_preview(&read, Some("compat")).unwrap();
+        let (back, _) = sam
+            .switch_off_steps(ID, Some("compat"), true, Some(&now.fingerprint))
+            .unwrap();
+        assert_eq!(list(&back, key), [before], "switched off as shown");
     }
 
     /// A record saved by SAM 0.1.0 lists a step by id with no record of
@@ -2830,7 +2824,8 @@ mod old_record_tests {
 
     /// Putting back the copy from before the first step asks for a yes when
     /// it turns on something rated Think twice or Dangerous compared with
-    /// now, as every such change does: the whole network that was on before
+    /// now, as every way of switching off repair steps does (owner decisions
+    /// 13 of 2026-11-23 and A of 2026-11-25): the whole network that was on before
     /// the first step and switched off since. Without the yes it is refused
     /// with `change-needs-yes`, names the network and the way to say yes,
     /// and nothing changes; with it, the copy comes back. Before, the copy
@@ -2872,15 +2867,52 @@ mod old_record_tests {
         );
     }
 
+    /// An argument that putting back the copy brings back counts like a
+    /// setting rated Dangerous: `--no-sandbox` set before the first step
+    /// and taken off since (it turns off the app's own sandbox) waits for a
+    /// yes, named in the refusal, and nothing changes without it; with it,
+    /// the copy comes back. Before, the copy brought it back unasked.
+    #[test]
+    fn an_argument_the_copy_brings_back_waits_for_a_yes() {
+        let what = "a record saved by SAM 0.1.0 listing userns, --no-sandbox set before the first step and taken off since";
+        let mut before = strict();
+        before.args = vec![NO_SANDBOX.into()];
+        let mut now = strict();
+        now.permissions.advanced.allow_userns = true;
+        let (_t, sam) = sam_with_old(Some(&before), &now, &["userns"]);
+        let err = sam
+            .undo_repairs(ID, false)
+            .expect_err("--no-sandbox came back without a yes");
+        assert_eq!(
+            sam_core::error::code_of(&err),
+            Some("change-needs-yes"),
+            "{what}, \"Undo repairs\" without a yes: {err:#}"
+        );
+        assert!(
+            err.to_string().contains(NO_SANDBOX),
+            "{what}, \"Undo repairs\" without a yes: --no-sandbox is not named: {err}"
+        );
+        assert!(
+            !no_sandbox(&sam.resolve(ID).unwrap()),
+            "{what}, \"Undo repairs\" without a yes: --no-sandbox is on"
+        );
+        let back = sam.undo_repairs(ID, true).unwrap();
+        assert!(
+            no_sandbox(&back) && !back.profile.permissions.advanced.allow_userns,
+            "{what}, \"Undo repairs\" with a yes: the copy from before the first step"
+        );
+    }
+
     /// Compatibility mode as it was before the first step comes back with
     /// the copy, beside a newer step with its own record: (a) listed as a
     /// step of SAM 0.1.0 that turned it on, it is turned off and the
     /// settings from before it come back; (b) on before the first step and
     /// turned off since, it is on again with the settings it keeps, so
     /// turning it off then gives the settings from before it, without the
-    /// old step; turning it back on waits for a yes, as every way of
-    /// turning compatibility mode on does (code `change-needs-yes`, naming
-    /// it). Before, beside a newer step only the records were taken back:
+    /// old step; turning it back on this way waits for a yes (code
+    /// `change-needs-yes`, naming it), as switching repair steps off does
+    /// for whatever it turns on that is rated Think twice or Dangerous.
+    /// Before, beside a newer step only the records were taken back:
     /// compatibility mode stayed on in (a), and the old step stayed on with
     /// no step listed in (b).
     #[test]
