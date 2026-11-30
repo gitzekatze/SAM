@@ -1804,15 +1804,18 @@ mod place_check_tests {
             .arg(&spec)
             .args(["--", "/bin/sh", "-c", "echo yes > \"$0\""])
             .arg(&mark)
-            .env("SAM_STATUS_FD", "9")
+            .env("SAM_STATUS_FD", w.to_string())
             .stdin(std::process::Stdio::null())
             .stdout(std::process::Stdio::null())
             .stderr(std::process::Stdio::piped());
-        // SAFETY: between fork and exec only dup2, which is
-        // async-signal-safe, onto a number this test chose.
+        // SAFETY: between fork and exec only fcntl, which is
+        // async-signal-safe, on the pipe's own end: the helper gets it under
+        // its own number, whatever that is, without the close-on-exec mark
+        // (moving it to a fixed number with dup2 kept the mark whenever the
+        // end already had that number).
         unsafe {
             c.pre_exec(move || {
-                if libc::dup2(w, 9) < 0 {
+                if libc::fcntl(w, libc::F_SETFD, 0) < 0 {
                     return Err(std::io::Error::last_os_error());
                 }
                 Ok(())
