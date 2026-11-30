@@ -335,6 +335,17 @@ impl AppPage {
             row.add_prefix(&status_icon("dialog-warning-symbolic", "error"));
             self.add_dynamic(&self.notices, &row);
         }
+        // A try the place check stopped, kept apart from the last start
+        // that ran: its place and what SAM moved aside during it, with no
+        // repair step (only a new start helps).
+        if let Some((title, text)) = entry.as_ref().and_then(super::stopped_try_line) {
+            let row = adw::ActionRow::builder()
+                .title(title)
+                .subtitle(esc(&text))
+                .build();
+            row.add_prefix(&status_icon("dialog-warning-symbolic", "warning"));
+            self.add_dynamic(&self.notices, &row);
+        }
         // Bus names the app asked for at the last start: allowed because
         // nobody on this computer uses them, or not allowed and why
         // (option D of 2026-11-18).
