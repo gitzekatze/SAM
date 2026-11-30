@@ -563,17 +563,18 @@ impl AppPage {
             let asked = !added.is_empty();
             if asked {
                 let lines: Vec<String> = added.iter().map(|i| format!("• {i}")).collect();
-                let body = format!(
-                    "{}\n\n{}\n{}",
-                    tr("Switching off gives the app more than it has now: it puts back settings from before the repair steps."),
-                    tr("This adds:"),
-                    lines.join("\n")
-                );
-                let title = if step.is_some() {
-                    tr("Switch off this repair step?")
+                let (title, why) = if step.is_some() {
+                    (
+                        tr("Switch off this repair step?"),
+                        tr("Switching this step off gives the app more than it has now: it puts back settings from before the step."),
+                    )
                 } else {
-                    tr("Switch off all repair steps?")
+                    (
+                        tr("Switch off all repair steps?"),
+                        tr("Switching off gives the app more than it has now: it puts back settings from before the repair steps."),
+                    )
                 };
+                let body = format!("{}\n\n{}\n{}", why, tr("This adds:"), lines.join("\n"));
                 if !window::confirm(&app.window, &title, &body, &tr("Switch Off"), true).await {
                     // The step's switch shows its state again.
                     me.reload();

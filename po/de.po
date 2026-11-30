@@ -2582,7 +2582,7 @@ msgstr[0] "Das für {n} App erlauben?"
 msgstr[1] "Das für {n} Apps erlauben?"
 
 #: crates/sam-gtk/src/all_perms.rs:1242 crates/sam-gtk/src/app_page/data.rs:514
-#: crates/sam-gtk/src/app_page/data.rs:569 crates/sam-gtk/src/perms.rs:1308
+#: crates/sam-gtk/src/app_page/data.rs:577 crates/sam-gtk/src/perms.rs:1308
 msgid "This adds:"
 msgstr "Das fügt hinzu:"
 
@@ -2840,35 +2840,43 @@ msgid "Settings reset"
 msgstr "Einstellungen zurückgesetzt"
 
 #: crates/sam-gtk/src/app_page/data.rs:568
+msgid "Switch off this repair step?"
+msgstr "Diesen Reparaturschritt ausschalten?"
+
+#: crates/sam-gtk/src/app_page/data.rs:569
+msgid ""
+"Switching this step off gives the app more than it has now: it puts back "
+"settings from before the step."
+msgstr ""
+"Das Ausschalten dieses Schritts gibt der App mehr, als sie jetzt hat: Es "
+"stellt Einstellungen von vor dem Schritt wieder her."
+
+#: crates/sam-gtk/src/app_page/data.rs:573
+msgid "Switch off all repair steps?"
+msgstr "Alle Reparaturschritte ausschalten?"
+
+#: crates/sam-gtk/src/app_page/data.rs:574
 msgid ""
 "Switching off gives the app more than it has now: it puts back settings from "
 "before the repair steps."
 msgstr ""
-"Das Ausschalten gibt der App mehr, als sie jetzt hat: Es stellt Einstellungen "
-"von vor den Reparaturschritten wieder her."
+"Das Ausschalten gibt der App mehr, als sie jetzt hat: Es stellt "
+"Einstellungen von vor den Reparaturschritten wieder her."
 
-#: crates/sam-gtk/src/app_page/data.rs:573
-msgid "Switch off this repair step?"
-msgstr "Diesen Reparaturschritt ausschalten?"
-
-#: crates/sam-gtk/src/app_page/data.rs:575
-msgid "Switch off all repair steps?"
-msgstr "Alle Reparaturschritte ausschalten?"
-
-#: crates/sam-gtk/src/app_page/data.rs:577
+#: crates/sam-gtk/src/app_page/data.rs:578
 msgid "Switch Off"
 msgstr "Ausschalten"
 
-#: crates/sam-gtk/src/app_page/data.rs:593
+#: crates/sam-gtk/src/app_page/data.rs:594
 msgid "Repair step switched off"
 msgstr "Reparaturschritt ausgeschaltet"
 
-#: crates/sam-gtk/src/app_page/data.rs:595
+#: crates/sam-gtk/src/app_page/data.rs:596
 msgid "Repairs undone"
 msgstr "Reparaturen rückgängig gemacht"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-gtk/src/app_page/data.rs:647
+#: crates/sam-gtk/src/app_page/data.rs:648
 msgid ""
 "This suggestion is based on messages the app printed itself. A malicious app "
 "can print messages to get more access.\n"
@@ -2881,29 +2889,29 @@ msgstr ""
 "{explanation}"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-gtk/src/app_page/data.rs:657
+#: crates/sam-gtk/src/app_page/data.rs:658
 msgid "Apply “{step}”?"
 msgstr "„{step}“ anwenden?"
 
-#: crates/sam-gtk/src/app_page/data.rs:660
+#: crates/sam-gtk/src/app_page/data.rs:661
 msgid "Apply and Start"
 msgstr "Anwenden und starten"
 
-#: crates/sam-gtk/src/app_page/data.rs:662 crates/sam-gtk/src/window.rs:1529
+#: crates/sam-gtk/src/app_page/data.rs:663 crates/sam-gtk/src/window.rs:1529
 msgid "Apply"
 msgstr "Anwenden"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-gtk/src/app_page/data.rs:676
+#: crates/sam-gtk/src/app_page/data.rs:677
 msgid "Applied: {step}"
 msgstr "Angewendet: {step}"
 
-#: crates/sam-gtk/src/app_page/data.rs:702
+#: crates/sam-gtk/src/app_page/data.rs:703
 msgid "the newest version"
 msgstr "die neueste Version"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-gtk/src/app_page/data.rs:703
+#: crates/sam-gtk/src/app_page/data.rs:704
 msgid ""
 "SAM downloads {version} from where the update source publishes it, checks it "
 "against the published checksum, and puts it in place of the current file. "
@@ -2914,39 +2922,39 @@ msgstr ""
 "an die Stelle der aktuellen Datei. Die aktuelle Version bleibt erhalten, "
 "sodass du zurückwechseln kannst. Einstellungen und Dateien bleiben."
 
-#: crates/sam-gtk/src/app_page/data.rs:704
+#: crates/sam-gtk/src/app_page/data.rs:705
 msgid "Update Now?"
 msgstr "Jetzt aktualisieren?"
 
-#: crates/sam-gtk/src/app_page/data.rs:704 crates/sam-gtk/src/window.rs:1601
+#: crates/sam-gtk/src/app_page/data.rs:705 crates/sam-gtk/src/window.rs:1601
 msgid "Update"
 msgstr "Aktualisieren"
 
-#: crates/sam-gtk/src/app_page/data.rs:709 crates/sam-gtk/src/window.rs:1604
+#: crates/sam-gtk/src/app_page/data.rs:710 crates/sam-gtk/src/window.rs:1604
 msgid "Downloading the update…"
 msgstr "Aktualisierung wird heruntergeladen …"
 
-#: crates/sam-gtk/src/app_page/data.rs:724
+#: crates/sam-gtk/src/app_page/data.rs:725
 msgid "Signed With Another Key"
 msgstr "Mit einem anderen Schlüssel signiert"
 
-#: crates/sam-gtk/src/app_page/data.rs:728
+#: crates/sam-gtk/src/app_page/data.rs:729
 msgid "Signing Time Unknown"
 msgstr "Signierzeitpunkt unbekannt"
 
-#: crates/sam-gtk/src/app_page/data.rs:730
+#: crates/sam-gtk/src/app_page/data.rs:731
 msgid "Signature Not Checked"
 msgstr "Signatur nicht geprüft"
 
-#: crates/sam-gtk/src/app_page/data.rs:733
+#: crates/sam-gtk/src/app_page/data.rs:734
 msgid "Update Anyway"
 msgstr "Trotzdem aktualisieren"
 
-#: crates/sam-gtk/src/app_page/data.rs:760
+#: crates/sam-gtk/src/app_page/data.rs:761
 msgid "Updated; the previous version is kept"
 msgstr "Aktualisiert; die vorherige Version bleibt erhalten"
 
-#: crates/sam-gtk/src/app_page/data.rs:799
+#: crates/sam-gtk/src/app_page/data.rs:800
 msgid ""
 "The rating of this hint changed. SAM shows the page again; apply it once "
 "more to be asked first."
@@ -2954,7 +2962,7 @@ msgstr ""
 "Die Einstufung dieses Hinweises hat sich geändert. SAM zeigt die Seite neu; "
 "wende ihn noch einmal an, damit SAM zuerst nachfragt."
 
-#: crates/sam-gtk/src/app_page/data.rs:801
+#: crates/sam-gtk/src/app_page/data.rs:802
 msgid ""
 "The rating of this repair step changed. SAM shows the page again; apply it "
 "once more to be asked first."
@@ -2962,7 +2970,7 @@ msgstr ""
 "Die Einstufung dieses Reparaturschritts hat sich geändert. SAM zeigt die "
 "Seite neu; wende ihn noch einmal an, damit SAM zuerst nachfragt."
 
-#: crates/sam-gtk/src/app_page/data.rs:943
+#: crates/sam-gtk/src/app_page/data.rs:944
 msgid ""
 "The app's settings or SAM's recommendation changed since this page was "
 "shown. SAM shows the page again; choose Reset to Recommended once more to "
@@ -2972,7 +2980,7 @@ msgstr ""
 "seit diese Seite angezeigt wurde. SAM zeigt die Seite neu an; wähle noch "
 "einmal „Auf Empfehlung zurücksetzen“, um zu sehen, was es ändert."
 
-#: crates/sam-gtk/src/app_page/data.rs:1010
+#: crates/sam-gtk/src/app_page/data.rs:1011
 msgid ""
 "The repair steps or the settings of this app changed since this page was "
 "shown. SAM shows the page again; switch the steps off once more to see what "
@@ -3713,7 +3721,7 @@ msgstr "Einstellungen bestätigen"
 
 #. Keep the {placeholders}; their order may change.
 #: crates/sam-gtk/src/app_page/render.rs:509
-#: crates/sam-runner/src/ops/profiles.rs:787
+#: crates/sam-runner/src/ops/profiles.rs:790
 msgid ""
 "{app} changed since this page showed it. Look at it again, then confirm."
 msgstr ""
@@ -8930,7 +8938,7 @@ msgid "sandbox check failed: {list}"
 msgstr "Sandbox-Prüfung fehlgeschlagen: {list}"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-runner/src/ops/profiles.rs:736
+#: crates/sam-runner/src/ops/profiles.rs:739
 msgid ""
 "The repair steps or the settings of {app} changed since they were shown. "
 "Nothing was changed: look at them again, then switch the steps off."
@@ -8940,7 +8948,7 @@ msgstr ""
 "und schalte die Schritte dann aus."
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-runner/src/ops/profiles.rs:747
+#: crates/sam-runner/src/ops/profiles.rs:750
 msgid ""
 "Switching off the repair step '{step}' of {app} turns on {items}. Look at "
 "it, then repeat it with --yes, or switch it off in SAM's window, which asks."
@@ -8950,7 +8958,7 @@ msgstr ""
 "SAMs Fenster aus, das nachfragt."
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-runner/src/ops/profiles.rs:751
+#: crates/sam-runner/src/ops/profiles.rs:754
 msgid ""
 "Switching off the repair steps of {app} turns on {items}. Look at it, then "
 "repeat it with --yes, or switch them off in SAM's window, which asks."
@@ -8960,7 +8968,7 @@ msgstr ""
 "aus, das nachfragt."
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-runner/src/ops/profiles.rs:825
+#: crates/sam-runner/src/ops/profiles.rs:828
 msgid ""
 "the preset “{preset}” changed after it was checked; nothing was applied. "
 "Check it again."
@@ -8969,7 +8977,7 @@ msgstr ""
 "angewendet. Prüfe sie noch einmal."
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-runner/src/ops/profiles.rs:834
+#: crates/sam-runner/src/ops/profiles.rs:837
 msgid "applying the preset “{preset}”"
 msgstr "die Vorlage „{preset}“ wird angewendet"
 

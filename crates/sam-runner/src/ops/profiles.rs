@@ -675,8 +675,9 @@ impl Sam {
         Some(found)
     }
 
-    /// Switches off one applied repair step ([`Sam::switch_off_steps`])
-    /// without a yes; the record as saved.
+    /// Switches off one applied repair step ([`Sam::switch_off_steps`]) as
+    /// a call that has no yes: refused (`change-needs-yes`) when that turns
+    /// on something that waits for one. The record as saved.
     pub fn undo_repair_step(&self, query: &str, step_id: &str) -> Result<AppEntry> {
         self.switch_off_steps(query, Some(step_id), false, None)
             .map(|(e, _)| e)
@@ -702,9 +703,11 @@ impl Sam {
     /// with the settings now ([`crate::repair::turned_on`]: compatibility
     /// mode, the whole network, a grant switched off since, an argument
     /// such as `--no-sandbox`) waits for a yes (`confirmed`), code
-    /// `change-needs-yes`, as every change that loosens something rated
-    /// Think twice or Dangerous does (owner decisions 13 of 2026-11-23 and A
-    /// of 2026-11-25). With `expect` (the fingerprint a page showed,
+    /// `change-needs-yes`, as a reset to the recommendation and applying a
+    /// step or a hint do: owner decisions 13 of 2026-11-23 and A of
+    /// 2026-11-25 ask before such a change, and SAM extends them here to
+    /// switching steps off, the copy and the recommendation of SAM 0.1.0's
+    /// steps included. With `expect` (the fingerprint a page showed,
     /// [`crate::repair::switch_off_preview`]), settings changed since are
     /// refused with the code `review-out-of-date`, so a yes given on a page
     /// never covers what it did not show. Both are judged here, before
@@ -2456,9 +2459,11 @@ mod repeated_step_tests {
     /// writable again. This is the one exception to "each step takes back
     /// only what it changed", which the page, the command line's help and
     /// the guide name. A writable folder is rated Think twice, so switching
-    /// the step off waits for a yes, as every change that loosens such a
-    /// setting does: without it, nothing changes (code `change-needs-yes`).
-    /// Before, it came back with no question.
+    /// the step off waits for a yes, as switching repair steps off does for
+    /// whatever it turns on that is rated Think twice or Dangerous: without
+    /// it, nothing changes (code `change-needs-yes`). Turning compatibility
+    /// mode off with its own switch does not ask. Before, the folder came
+    /// back with no question.
     #[test]
     fn switching_off_compatibility_mode_as_a_step_puts_back_the_settings_from_before_it() {
         let (_, key, [before, ..]) = STEPS[0];

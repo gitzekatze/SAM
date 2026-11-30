@@ -187,8 +187,8 @@ pub(crate) enum Cmd {
         /// With --undo or --undo-step: switch off only when the settings
         /// now and those it puts in place still have this fingerprint
         /// (`switch_off` in `sam-jail info`); otherwise nothing changes
-        /// (code `review-out-of-date`).
-        #[arg(long)]
+        /// (code `review-out-of-date`), also with --yes.
+        #[arg(long, value_name = "FINGERPRINT", conflicts_with_all = ["apply", "next"])]
         expect: Option<String>,
     },
     /// Start sandboxed apps briefly and report which ones keep running.

@@ -499,6 +499,85 @@ fn repair_offers_undo_while_a_step_is_listed() {
         v["can_undo"], false,
         "{what}, after repair --undo: can_undo stays: {v}"
     );
+    // The same record again: on the terminal, the note is printed.
+    e.edit_record(&id, |r| {
+        r.profile.args = vec!["--no-sandbox".into()];
+        r.repairs_applied = vec!["chromium-no-sandbox".into()];
+        r.applied_repairs.clear();
+        r.repair_backup = None;
+    });
+    let text = e.text(&["repair", &id, "--undo"]);
+    assert!(
+        text.contains("SAM put its recommended settings in place"),
+        "{what}, repair --undo on the terminal: the note is not printed:\n{text}"
+    );
+}
+
+/// `repair APP --undo-step compat`, where switching off the compatibility
+/// mode step puts back a writable folder taken out while it was on (rated
+/// Think twice), is refused without `--yes` (code `change-needs-yes`); a
+/// yes with another fingerprint than `info`'s `switch_off` for the step is
+/// refused with `review-out-of-date`; with that fingerprint and `--yes` the
+/// step is switched off and the folder is back. Nothing changes when it is
+/// refused. Before, nothing tested that `--undo-step` passes the yes and
+/// the fingerprint on.
+#[test]
+fn repair_undo_step_asks_and_takes_only_the_fingerprint_shown() {
+    let e = Env::new();
+    let img = e.fixture("apps", "Older", "Utility;");
+    let id = e.add(&img, true);
+    e.edit_record(&id, |r| {
+        let mut before = r.profile.permissions.clone();
+        before.filesystem.custom_write = vec!["~/Projects".into()];
+        r.repair_backup = Some(r.profile.clone());
+        r.profile.before_compat = Some(before);
+        r.profile.compatibility_mode = true;
+        r.repairs_applied = vec!["compat".into()];
+        r.applied_repairs = vec![sam_core::model::AppliedRepair {
+            step: Some(sam_runner::repair::compat_step()),
+            ..Default::default()
+        }];
+    });
+    let what =
+        "a record with the compatibility mode step, a writable folder taken out while it is on";
+    let before = e.json(&["get", &id], None);
+    let shown = e.json(&["info", &id], None)["switch_off"]["steps"]["compat"].clone();
+    assert!(
+        shown["adds"].as_array().is_some_and(|a| !a.is_empty()),
+        "{what}, info: switching off the step names nothing it turns on: {shown}"
+    );
+    let fingerprint = shown["fingerprint"].as_str().unwrap().to_string();
+    let refused = |args: &[&str], code: &str| {
+        let mut a = vec!["--json", "repair", &id, "--undo-step", "compat"];
+        a.extend_from_slice(args);
+        let o = e.run(&a, None);
+        let v: Value = serde_json::from_slice(&o.stdout).unwrap();
+        assert_eq!(v["code"], code, "{what}, repair --undo-step {args:?}: {v}");
+        assert_eq!(
+            e.json(&["get", &id], None),
+            before,
+            "{what}, repair --undo-step {args:?}: something changed"
+        );
+    };
+    refused(&["--expect", &fingerprint], "change-needs-yes");
+    refused(&["--expect", "0000", "--yes"], "review-out-of-date");
+    e.json(
+        &[
+            "repair",
+            &id,
+            "--undo-step",
+            "compat",
+            "--expect",
+            &fingerprint,
+            "--yes",
+        ],
+        None,
+    );
+    assert_eq!(
+        e.json(&["get", &id, "filesystem.custom_write"], None),
+        serde_json::json!(["~/Projects"]),
+        "{what}, repair --undo-step --yes: the folder from before the step is not back"
+    );
 }
 
 /// `repair APP --undo` of a record that lists a step of SAM 0.1.0, whose
