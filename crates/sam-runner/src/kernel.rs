@@ -1885,7 +1885,8 @@ mod place_check_tests {
     /// that something changed it while the start was prepared, names both
     /// filesystems where they differ, and offers only to try again. The
     /// same start with the place as SAM chose it runs the app and reports
-    /// how many places were checked.
+    /// how many places were checked; one without places says nothing
+    /// about them.
     #[test]
     fn a_place_that_is_not_the_one_sam_chose_ends_the_start() {
         let root = Path::new("/");
@@ -1997,5 +1998,9 @@ mod place_check_tests {
         assert!(ran, "{said}");
         assert_eq!(code, Some(0), "{said}");
         assert!(line.contains("places: 1 checked"), "{line:?}");
+        // A start without places says nothing about them.
+        let (ran, line, said, _) = helper_with(&[]);
+        assert!(ran, "{said}");
+        assert!(!line.contains("places"), "{line:?}");
     }
 }
