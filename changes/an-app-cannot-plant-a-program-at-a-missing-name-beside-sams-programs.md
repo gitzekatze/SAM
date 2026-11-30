@@ -1,26 +1,37 @@
 ### An app cannot put a program under a name of SAM's programs that is missing
 
-- SAM runs some of its programs from the folder that holds its own
-  program: menu entries run `sam-jail-run`, a menu start's notice runs the
-  window `sam-jail-gui`, and a start with filtered D-Bus runs SAM's own
-  D-Bus filter `sam-xdg-dbus-proxy`. SAM kept those that exist read-only,
-  but where one was missing (the window when only the command line is
-  installed, or the D-Bus filter in a developer build that has not built
-  it), an app that may
-  write that folder, such as `~/.cargo/bin` with the whole home writable,
-  could put a program of its own there, and SAM would have run it outside
-  the sandbox.
-- Before a start that shows that folder writable, SAM now makes each
-  missing name an empty file that cannot run, and keeps it read-only for
-  the app like its programs. SAM's lookup of its D-Bus filter and a menu
-  start's notice take such a file for missing, so the notice never offers
-  a button that runs nothing.
-- SAM makes nothing where it cannot write itself (a system-wide install
-  or its AppImage), nothing through a link, and leaves a link or a folder
-  at such a name as it is. A link there is still not guarded: an app that
-  may write the folder can replace it.
+- SAM runs its programs from the folder that holds its own program: the
+  command line `sam-jail`, the launcher `sam-jail-run`, the window
+  `sam-jail-gui` and SAM's own D-Bus filter `sam-xdg-dbus-proxy`. SAM kept
+  those that exist read-only, but where one was missing (the window when
+  only the command line is installed, the D-Bus filter after
+  `cargo install`, or any program a developer build has not built yet),
+  an app that may write that folder, such as `~/.cargo/bin` with the whole
+  home writable, could put a program of its own there, and SAM would have
+  run it outside the sandbox.
+- Before a start that shows that folder writable, also one that shows only
+  that folder writable, SAM now makes each missing name an empty file that
+  cannot run, and keeps it read-only for the app like its programs. A
+  folder or anything else at such a name that is not a link is kept
+  read-only too, so the app cannot remove it to make room for a program.
+- Wherever SAM takes one of these programs from beside its own (menu
+  entries, the window, SAM's helper, the sandbox SAM unpacks AppImages in,
+  a menu start's notice and SAM's D-Bus filter), it takes only a program
+  that can run and never a link at that name. The empty file counts as
+  missing: a start never fails at running it, menu entries take a
+  system-wide launcher instead where there is one, and the notice never
+  offers a button that runs nothing. A menu entry whose launcher exists but
+  cannot run is now reported.
+- SAM makes nothing where it cannot write itself (a system-wide install or
+  its AppImage), and nothing through a link. A link you made at such a name
+  is not guarded: an app that may write the folder can replace it with a
+  program of its own.
+- SAM cannot tell a program an app put at one of these names before this
+  version from its own. If you keep SAM's programs in a folder an app could
+  write, delete each of these names there that you did not install, and
+  install SAM again.
 - Installing the real program later with `make install` or `install`
   replaces the empty file. `cargo install` refuses to overwrite a file it
-  did not install and asks for `--force` for it.
+  did not install: run it again with `--force`.
 - Removing SAM leaves these empty files, as it leaves the empty files and
   folders SAM made in your home.

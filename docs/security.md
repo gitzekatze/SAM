@@ -767,11 +767,11 @@ you picked. The sandbox check confirms that the socket is absent.
   there. `sam-jail doctor` says which copy SAM uses and its version, and
   warns when SAM's own copy does not start or is not the pinned release.
   Where an app can write the folder holding SAM's programs (a
-  `make install` into a folder of your own, a developer build, SAM
-  installed into `~/.cargo/bin`) and no copy lies there, SAM makes the
-  copy's name an empty file that cannot run before the start and keeps it
-  read-only for the app, so the app cannot put a program of its own under
-  that name; SAM takes only a copy that can run, so it counts as missing
+  `make install` into a folder of your own, a developer build) and no
+  copy lies there, SAM makes the copy's name an empty file that cannot run
+  before the start and keeps it read-only for the app, so the app cannot
+  put a program of its own under that name; SAM takes only a copy that can
+  run, and never a link at its name, so the empty file counts as missing
   (see *Read-only whenever anything would show them writable*). `make`
   builds the copy before SAM's programs, and `make install` installs it
   first and installs nothing without it.
@@ -1012,32 +1012,45 @@ have planted it.
 
 **Read-only whenever anything would show them writable:** SAM's own
 programs, which every menu entry runs outside the sandbox: SAM's AppImage
-file and the `sam-jail-run`, `sam-jail` and `sam-jail-gui` next to the
-running program, wherever you keep them (`~/Downloads`, `~/Applications`,
+file and the `sam-jail-run`, `sam-jail`, `sam-jail-gui` and
+`sam-xdg-dbus-proxy` next to the running program, wherever you keep them (`~/Downloads`, `~/Applications`,
 `~/.cargo/bin`). An app with write access to that folder can neither
 change, rename nor delete them, nor rename the folders above them to put
 its own program in their place: the next click on a menu entry would have
 run its program unsandboxed. The names of SAM's programs that are missing
 there are guarded too, because SAM runs them from that folder once they
-exist: the window `sam-jail-gui` when you installed only the command
-line, and SAM's D-Bus filter `sam-xdg-dbus-proxy`. Before a start that
-shows that folder writable, SAM makes each missing name an empty file that
-cannot run and keeps it read-only for the app like its programs, so the
-app cannot put a program of its own there
-(`a_missing_program_name_beside_sams_programs_cannot_be_planted`). SAM's
-lookup of its D-Bus filter and a menu start's notice take such a file for
-missing: SAM then has no D-Bus filter, as before, and the notice offers no
-button that runs nothing. It makes nothing where it cannot write
-itself (a system-wide install), and nothing where another app that is
-running expects the place to stay empty; such a place stays watched as a
-start place does. Installing the real program later with `make install`
-or `install` puts it in the empty file's place; `cargo install` refuses to
-overwrite a file it did not install, so it then asks for `--force`. A
-link or a folder at one of these names stays as it is, and SAM makes
-nothing through such a link. Not covered: the link itself cannot be
-locked, so an app that may write the folder can replace a link there (one
-you made to a program kept elsewhere, say), or create the file that a link
-leading nowhere points to, where it may write. SAM keeps only the programs
+exist: the command line `sam-jail`, the launcher `sam-jail-run`, the
+window `sam-jail-gui` and SAM's D-Bus filter `sam-xdg-dbus-proxy`. The
+window is missing when you installed only the command line, the D-Bus
+filter after `cargo install` (which never runs it), and in a developer
+build any program not built yet. Before a start that shows that folder
+writable, SAM makes each missing name an empty file that cannot run and
+keeps it read-only for the app like its programs, so the app cannot put
+a program of its own there
+(`a_missing_program_name_beside_sams_programs_cannot_be_planted`). A
+folder or anything else at one of these names that is not a link is kept
+read-only the same way, so the app can neither remove it nor put a
+program in its place. Wherever SAM takes one of these programs from
+beside its own (menu entries, the window, SAM's helper, the sandbox SAM
+unpacks AppImages in, a menu start's notice and SAM's D-Bus filter), it
+takes only a program that can run, and never a link at that name
+(`the_lookup_beside_sams_programs_takes_only_a_program_that_can_run`):
+the empty file counts as missing, so SAM uses the copy it would use
+without it or says that the program is missing, and the notice offers no
+button that runs nothing. It makes nothing where it cannot write itself
+(a system-wide install), and nothing where another app that is running
+expects the place to stay empty; such a place stays watched as a start
+place does. Installing the real program later with `make install` or
+`install` puts it in the empty file's place; `cargo install` refuses to
+overwrite a file it did not install, so it then asks for `--force`. Not
+covered: SAM makes nothing at a link at one of these names and cannot lock
+the link itself, so an app that may write the folder can replace a link
+you made there with a program of its own, which SAM would then run as its
+own. SAM also cannot tell a program an app put at one of these names
+before this version of SAM from its own: it keeps it read-only and runs
+it like its own. If you keep SAM's programs in a folder an app could
+write, delete each of these four names there that you did not install,
+and install SAM again. SAM keeps only the programs
 of the copy that runs read-only this way: another copy of SAM that your
 menu entries run (an
 older AppImage in `~/Downloads`) gets no such lock in starts that this copy
@@ -1801,18 +1814,21 @@ C4 are added after every grant (see *No grant undoes these protections*).
   unless you allow them explicitly*, *Extra folders inside a start place
   stay read-only* and *What full home access does not cover*).
 - **C4, SAM's own programs are read-only.** SAM's AppImage file and the
-  `sam-jail-run`, `sam-jail` and `sam-jail-gui` next to the running
-  program are read-only wherever anything would show them writable, and
-  the folders above them cannot be renamed (see *Read-only whenever
-  anything would show them writable*). A name of SAM's programs missing
-  there is made an empty file that cannot run before such a start, and is
-  read-only too.
+  `sam-jail-run`, `sam-jail`, `sam-jail-gui` and `sam-xdg-dbus-proxy`
+  next to the running program are read-only wherever anything would show
+  them writable, and the folders above them cannot be renamed (see
+  *Read-only whenever anything would show them writable*). A name of SAM's
+  programs missing there is made an empty file that cannot run before such
+  a start, and is read-only too. So is a folder or anything else at such a
+  name that is not a link.
 
   *Not given yet:* another copy of SAM that your menu entries run; the new
   AppImage of SAM's update of itself, until SAM has restarted; a change a
   program outside the sandbox makes while the app runs; a second name made
-  with a hard link; a link at one of the programs' names (see *Read-only
-  whenever anything would show them writable* and *No grant undoes these
+  with a hard link; a link at one of the programs' names, which an app
+  that may write the folder can replace; a program an app put at one of
+  these names before this version of SAM (see *Read-only whenever
+  anything would show them writable* and *No grant undoes these
   protections*).
 
 ---
