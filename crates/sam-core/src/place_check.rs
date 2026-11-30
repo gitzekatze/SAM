@@ -7,8 +7,14 @@
 //! helper includes this file with `#[path]` (room-exec/main.rs is built
 //! alone by rustc, statically, with the standard library only), and the
 //! launcher's crates use it as `sam_core::place_check`. So this file uses
-//! the standard library and the C library's `syscall`, `statx` and
-//! `fstatfs` only.
+//! the standard library and the C library's `syscall`, `statx`, `fstatfs`,
+//! `fstatat`, `openat` and `readlinkat` only.
+//!
+//! It also holds the look at the places Bubblewrap makes in a tree the
+//! app can write ([`WritableTree`]), which the launcher makes before
+//! Bubblewrap sets up the sandbox: one part at a time, without following
+//! any link, and without `openat2`, so that it works on every kernel and
+//! in every container SAM starts apps in.
 //!
 //! Why the mount matters: a program outside a sandbox that can write the
 //! folder holding one of its places can move the place away after
@@ -33,7 +39,7 @@ use std::os::fd::{AsRawFd, FromRawFd, OwnedFd, RawFd};
 use std::os::raw::{c_char, c_int, c_long, c_uint};
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::MetadataExt;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 unsafe extern "C" {
     fn syscall(number: c_long, ...) -> c_long;
@@ -51,6 +57,17 @@ unsafe extern "C" {
     fn fstatfs(fd: c_int, buf: *mut Statfs) -> c_int;
 }
 
+// The look at the places Bubblewrap makes in a tree the app can write
+// ([`WritableTree`]): what is at a name in an open folder, the folder
+// there opened without following a link, and where a link there leads.
+// No `openat2`: a kernel before Linux 5.6, or a container whose syscall
+// filter refuses it, would stop every start with a private home.
+unsafe extern "C" {
+    fn fstatat(dirfd: c_int, path: *const c_char, buf: *mut Stat, flags: c_int) -> c_int;
+    fn openat(dirfd: c_int, path: *const c_char, flags: c_int, ...) -> c_int;
+    fn readlinkat(dirfd: c_int, path: *const c_char, buf: *mut c_char, size: usize) -> isize;
+}
+
 /// `openat2`: the same number on every architecture SAM is built for.
 const SYS_OPENAT2: c_long = 437;
 const AT_FDCWD: c_int = -100;
@@ -63,12 +80,28 @@ const O_CLOEXEC: u64 = 0o2000000;
 const O_DIRECTORY: u64 = 0o200000;
 #[cfg(target_arch = "aarch64")]
 const O_DIRECTORY: u64 = 0o40000;
+/// `O_NOFOLLOW`, whose number differs between the processors SAM is built
+/// for.
+#[cfg(not(target_arch = "aarch64"))]
+const O_NOFOLLOW: u64 = 0o400000;
+#[cfg(target_arch = "aarch64")]
+const O_NOFOLLOW: u64 = 0o100000;
+const AT_SYMLINK_NOFOLLOW: c_int = 0x100;
 const RESOLVE_NO_MAGICLINKS: u64 = 0x02;
 const RESOLVE_NO_SYMLINKS: u64 = 0x04;
 const RESOLVE_BENEATH: u64 = 0x08;
+const ENOENT: i32 = 2;
+const EACCES: i32 = 13;
 const ELOOP: i32 = 40;
 /// `statx`: the place is the root of a mount (Linux 5.8).
 const STATX_ATTR_MOUNT_ROOT: u64 = 0x2000;
+/// The kinds of file in `st_mode` that the walk tells apart.
+const S_IFMT: u32 = 0o170000;
+const S_IFDIR: u32 = 0o040000;
+const S_IFLNK: u32 = 0o120000;
+const S_IFCHR: u32 = 0o020000;
+/// The longest target of a link the walk reads (`PATH_MAX`).
+const LINK_MAX: usize = 4096;
 
 /// The start of the kernel's `struct statx` (256 bytes): the fields this
 /// file reads, then room for the rest.
@@ -95,6 +128,37 @@ struct Statx {
 struct Statfs {
     f_type: c_long,
     rest: [u64; 15],
+}
+
+/// The C library's `struct stat` on x86-64: the fields the walk reads
+/// (the kind of file, and the device a device node stands for), then room
+/// for the rest (144 bytes).
+#[cfg(not(target_arch = "aarch64"))]
+#[repr(C)]
+struct Stat {
+    dev: u64,
+    ino: u64,
+    nlink: u64,
+    mode: u32,
+    uid: u32,
+    gid: u32,
+    pad0: u32,
+    rdev: u64,
+    rest: [u64; 12],
+}
+
+/// The C library's `struct stat` on aarch64 (128 bytes), as above.
+#[cfg(target_arch = "aarch64")]
+#[repr(C)]
+struct Stat {
+    dev: u64,
+    ino: u64,
+    mode: u32,
+    nlink: u32,
+    uid: u32,
+    gid: u32,
+    rdev: u64,
+    rest: [u64; 11],
 }
 
 /// `struct open_how` of `openat2`.
@@ -311,6 +375,193 @@ pub fn open_beneath(dir: &OwnedFd, rel: &Path) -> io::Result<OwnedFd> {
         0,
         RESOLVE_BENEATH | RESOLVE_NO_SYMLINKS | RESOLVE_NO_MAGICLINKS,
     )
+}
+
+/// A tree of folders the app can write, in which Bubblewrap makes places
+/// while it sets up the sandbox: the private home SAM keeps for the app,
+/// or the layer that takes the changes to its writable app folder. Opened
+/// once, at its top, as a handle; links on the way to the top are
+/// followed, as for SAM's own data folder, which holds both.
+///
+/// Bubblewrap before 0.12.0 follows a link it meets on the way to a place
+/// it makes, and so makes folders or files outside the sandbox, where the
+/// link leads. [`WritableTree::walk`] looks at the way first, without
+/// following any link (owner decision of 2026-11-30, part B).
+#[derive(Debug)]
+pub struct WritableTree {
+    top: OwnedFd,
+    path: PathBuf,
+    /// The layer of a writable app folder: a whiteout there (a character
+    /// device 0:0, which marks a file the app deleted) counts as missing.
+    layer: bool,
+}
+
+/// Why a place in a tree the app can write stops the start
+/// ([`WritableTree::walk`]).
+#[derive(Debug)]
+pub enum TreeStop {
+    /// A link lies at this path, on the way to the place or at the place
+    /// itself.
+    Link(PathBuf),
+    /// The folder at this path cannot be looked into (no search access).
+    /// Bubblewrap could look past that during setup, SAM cannot.
+    Unsearchable(PathBuf),
+    /// Looking at this path failed otherwise.
+    Failed(PathBuf, io::Error),
+}
+
+/// What is at a part of the way, as the walk tells it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Part {
+    /// Nothing: Bubblewrap makes it, inside the tree.
+    Missing,
+    Folder,
+    Link,
+    /// Anything else (a file): where a folder must be, Bubblewrap fails
+    /// on it, as without the walk.
+    Other,
+}
+
+/// What a file of `mode` (`st_mode`) and `rdev` (the device a device node
+/// stands for) is to the walk; in a writable app folder's layer
+/// (`layer`), a whiteout is missing.
+fn part_of(mode: u32, rdev: u64, layer: bool) -> Part {
+    match mode & S_IFMT {
+        S_IFDIR => Part::Folder,
+        S_IFLNK => Part::Link,
+        S_IFCHR if layer && rdev == 0 => Part::Missing,
+        _ => Part::Other,
+    }
+}
+
+impl WritableTree {
+    /// Opens the top of the tree at `path` (`O_PATH`, a folder), following
+    /// links on the way; `layer` for a writable app folder's layer.
+    pub fn open(path: &Path, layer: bool) -> io::Result<WritableTree> {
+        use std::os::unix::fs::OpenOptionsExt;
+        let top = std::fs::OpenOptions::new()
+            .read(true)
+            .custom_flags((O_PATH | O_DIRECTORY) as c_int)
+            .open(path)
+            .map(OwnedFd::from)?;
+        Ok(WritableTree {
+            top,
+            path: path.to_path_buf(),
+            layer,
+        })
+    }
+
+    /// The tree's top, as SAM names it.
+    pub fn path(&self) -> &Path {
+        &self.path
+    }
+
+    /// Looks at the way to the place `parts` below the tree's top (one
+    /// name each), one part at a time, without following any link: what
+    /// is at each name, then only a folder opened (`O_NOFOLLOW`). A link
+    /// on the way stops, and so does a link at the place itself, unless
+    /// Bubblewrap makes a link there (`link_to`, its target) and the link
+    /// there leads exactly there: SAM's own link from an earlier start. A
+    /// folder that cannot be looked into, a `.` or `..` part, and any
+    /// other error stop too. A missing part ends the walk: Bubblewrap makes
+    /// it inside the tree. Something else where a folder must be (a file)
+    /// ends it as well: Bubblewrap fails on it. Nothing is made, moved or
+    /// changed.
+    pub fn walk(&self, parts: &[String], link_to: Option<&str>) -> Result<(), TreeStop> {
+        let mut held: Option<OwnedFd> = None;
+        let mut at = self.path.clone();
+        for (i, part) in parts.iter().enumerate() {
+            let here = at.join(part);
+            if part.is_empty() || part == "." || part == ".." || part.contains('/') {
+                return Err(TreeStop::Failed(
+                    here,
+                    io::Error::from(io::ErrorKind::InvalidInput),
+                ));
+            }
+            let last = i + 1 == parts.len();
+            let dir = held.as_ref().unwrap_or(&self.top);
+            let found = match stat_at(dir, part) {
+                Ok(found) => found,
+                Err(e) if e.raw_os_error() == Some(ENOENT) => return Ok(()),
+                Err(e) if e.raw_os_error() == Some(EACCES) => {
+                    return Err(TreeStop::Unsearchable(at))
+                }
+                Err(e) => return Err(TreeStop::Failed(here, e)),
+            };
+            match part_of(found.mode, found.rdev, self.layer) {
+                Part::Missing | Part::Other => return Ok(()),
+                Part::Folder if last => return Ok(()),
+                Part::Link => {
+                    if let (true, Some(target)) = (last, link_to) {
+                        match link_target_at(dir, part) {
+                            Ok(t) if t == target.as_bytes() => return Ok(()),
+                            Ok(_) => {}
+                            Err(e) => return Err(TreeStop::Failed(here, e)),
+                        }
+                    }
+                    return Err(TreeStop::Link(here));
+                }
+                Part::Folder => match open_folder_at(dir, part) {
+                    Ok(next) => held = Some(next),
+                    Err(e) if e.raw_os_error() == Some(EACCES) => {
+                        return Err(TreeStop::Unsearchable(at))
+                    }
+                    Err(e) => return Err(TreeStop::Failed(here, e)),
+                },
+            }
+            at = here;
+        }
+        Ok(())
+    }
+}
+
+/// What is at `name` in the open folder `dir`, without following a link
+/// there (`fstatat` with `AT_SYMLINK_NOFOLLOW`).
+fn stat_at(dir: &OwnedFd, name: &str) -> io::Result<Stat> {
+    let c = CString::new(name).map_err(|_| io::Error::from(io::ErrorKind::InvalidInput))?;
+    // SAFETY: an all-zero stat is a valid value of plain integers.
+    let mut st: Stat = unsafe { std::mem::zeroed() };
+    // SAFETY: fstatat of a C string in our own open folder writes at most
+    // the C library's struct stat, which `st` is.
+    let r = unsafe { fstatat(dir.as_raw_fd(), c.as_ptr(), &mut st, AT_SYMLINK_NOFOLLOW) };
+    if r != 0 {
+        return Err(io::Error::last_os_error());
+    }
+    Ok(st)
+}
+
+/// Opens the folder at `name` in the open folder `dir` (`O_PATH`, close on
+/// exec), never through a link there: a link, or anything but a folder,
+/// refuses.
+fn open_folder_at(dir: &OwnedFd, name: &str) -> io::Result<OwnedFd> {
+    let c = CString::new(name).map_err(|_| io::Error::from(io::ErrorKind::InvalidInput))?;
+    let flags = (O_PATH | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC) as c_int;
+    // SAFETY: openat of a C string in our own open folder; without
+    // O_CREAT no mode is read.
+    let fd = unsafe { openat(dir.as_raw_fd(), c.as_ptr(), flags) };
+    if fd < 0 {
+        return Err(io::Error::last_os_error());
+    }
+    // SAFETY: a new descriptor of our own.
+    Ok(unsafe { OwnedFd::from_raw_fd(fd) })
+}
+
+/// Where the link at `name` in the open folder `dir` leads, as written.
+fn link_target_at(dir: &OwnedFd, name: &str) -> io::Result<Vec<u8>> {
+    let c = CString::new(name).map_err(|_| io::Error::from(io::ErrorKind::InvalidInput))?;
+    let mut buf = vec![0u8; LINK_MAX + 1];
+    let (out, size): (*mut c_char, usize) = (buf.as_mut_ptr().cast(), buf.len());
+    // SAFETY: readlinkat of a C string in our own open folder writes at
+    // most `size` bytes to `out`, which is `buf`.
+    let n = unsafe { readlinkat(dir.as_raw_fd(), c.as_ptr(), out, size) };
+    let Ok(n) = usize::try_from(n) else {
+        return Err(io::Error::last_os_error());
+    };
+    if n > LINK_MAX {
+        return Err(io::Error::from(io::ErrorKind::InvalidData));
+    }
+    buf.truncate(n);
+    Ok(buf)
 }
 
 /// `openat2` of `path` from `dir` (`O_PATH`, close-on-exec, and `flags`)
@@ -571,6 +822,182 @@ mod tests {
             let e = open_folder_no_link(&at).unwrap_err();
             assert_eq!(e.raw_os_error(), Some(ELOOP), "{}", at.display());
         }
+    }
+
+    /// The struct and the numbers the walk through a tree the app can write
+    /// hands the C library are the C library's own, on this processor.
+    #[test]
+    fn the_walks_struct_and_numbers_are_the_c_librarys() {
+        assert_eq!(
+            std::mem::size_of::<Stat>(),
+            std::mem::size_of::<libc::stat>()
+        );
+        assert_eq!(
+            std::mem::offset_of!(Stat, mode),
+            std::mem::offset_of!(libc::stat, st_mode)
+        );
+        assert_eq!(
+            std::mem::offset_of!(Stat, rdev),
+            std::mem::offset_of!(libc::stat, st_rdev)
+        );
+        assert_eq!(O_NOFOLLOW, libc::O_NOFOLLOW as u64);
+        assert_eq!(AT_SYMLINK_NOFOLLOW, libc::AT_SYMLINK_NOFOLLOW);
+        assert_eq!((ENOENT, EACCES), (libc::ENOENT, libc::EACCES));
+        assert_eq!(
+            (S_IFMT, S_IFDIR, S_IFLNK, S_IFCHR),
+            (libc::S_IFMT, libc::S_IFDIR, libc::S_IFLNK, libc::S_IFCHR)
+        );
+        assert_eq!(LINK_MAX, libc::PATH_MAX as usize);
+    }
+
+    /// `parts` of a path below a tree's top, as the walk takes them.
+    fn parts(p: &str) -> Vec<String> {
+        p.split('/').map(String::from).collect()
+    }
+
+    /// A link is told from a file and a folder by what it is, never by
+    /// where it leads: a link on the way stops, also one that leads to a
+    /// folder (Bubblewrap would make the rest of the way there), and so
+    /// does a link at the place itself, to a folder, a file or nowhere.
+    /// A plain file at the place, or on the way, passes: Bubblewrap makes
+    /// nothing through it. A missing part passes: Bubblewrap makes it
+    /// inside the tree. The stop names the link's exact path.
+    #[test]
+    fn a_link_is_told_from_a_file_without_following_it() {
+        let tmp = tempfile::tempdir().unwrap();
+        let top = tmp.path().join("home");
+        let outside = tmp.path().join("outside");
+        std::fs::create_dir_all(top.join("a/b")).unwrap();
+        std::fs::create_dir_all(&outside).unwrap();
+        std::fs::write(top.join("a/file"), "x").unwrap();
+        std::fs::write(outside.join("f"), "x").unwrap();
+        symlink(&outside, top.join("a/to-folder")).unwrap();
+        symlink(outside.join("f"), top.join("a/to-file")).unwrap();
+        symlink(outside.join("gone"), top.join("a/to-nowhere")).unwrap();
+        let tree = WritableTree::open(&top, false).unwrap();
+        assert_eq!(tree.path(), top);
+        for ok in [
+            "a",
+            "a/b",
+            "a/b/new/deeper",
+            "a/file",
+            "a/file/x",
+            "new",
+            "a/new",
+        ] {
+            tree.walk(&parts(ok), None)
+                .unwrap_or_else(|e| panic!("{ok}: {e:?}"));
+        }
+        for (place, link) in [
+            ("a/to-folder", "a/to-folder"),
+            ("a/to-folder/made", "a/to-folder"),
+            ("a/to-folder/made/deeper", "a/to-folder"),
+            ("a/to-file", "a/to-file"),
+            ("a/to-nowhere", "a/to-nowhere"),
+            ("a/to-nowhere/made", "a/to-nowhere"),
+        ] {
+            match tree.walk(&parts(place), None) {
+                Err(TreeStop::Link(at)) => assert_eq!(at, top.join(link), "{place}"),
+                other => panic!("{place}: {other:?}"),
+            }
+        }
+        assert_eq!(
+            std::fs::read_dir(&outside).unwrap().count(),
+            1,
+            "nothing made outside"
+        );
+        // The tree's top itself may lie behind a link: SAM trusts its own
+        // data folder.
+        let behind = tmp.path().join("behind");
+        symlink(&top, &behind).unwrap();
+        let tree = WritableTree::open(&behind, false).unwrap();
+        tree.walk(&parts("a/b"), None).unwrap();
+        assert!(matches!(
+            tree.walk(&parts("a/to-folder/x"), None),
+            Err(TreeStop::Link(_))
+        ));
+    }
+
+    /// A folder on the way that SAM cannot look into stops the start and
+    /// is named: Bubblewrap could look past its rights while it sets up
+    /// the sandbox, SAM cannot, so a link behind it would go unseen.
+    /// Looking at the folder itself still works.
+    #[test]
+    fn an_unsearchable_folder_on_the_way_stops_the_start() {
+        use std::os::unix::fs::PermissionsExt;
+        let tmp = tempfile::tempdir().unwrap();
+        let top = tmp.path().join("home");
+        std::fs::create_dir_all(top.join("locked/inner")).unwrap();
+        symlink("/", top.join("locked/inner/link")).unwrap();
+        let tree = WritableTree::open(&top, false).unwrap();
+        std::fs::set_permissions(top.join("locked"), std::fs::Permissions::from_mode(0o600))
+            .unwrap();
+        let deeper = tree.walk(&parts("locked/inner/link/x"), None);
+        let itself = tree.walk(&parts("locked"), None);
+        std::fs::set_permissions(top.join("locked"), std::fs::Permissions::from_mode(0o700))
+            .unwrap();
+        match deeper {
+            Err(TreeStop::Unsearchable(at)) => assert_eq!(at, top.join("locked")),
+            other => panic!("{other:?}"),
+        }
+        itself.unwrap();
+        assert!(matches!(
+            tree.walk(&parts("locked/inner/link/x"), None),
+            Err(TreeStop::Link(_))
+        ));
+    }
+
+    /// In the layer that takes the changes to a writable app folder, a
+    /// whiteout (a character device 0:0, which marks a file the app
+    /// deleted) counts as missing: Bubblewrap makes the place there, inside
+    /// the layer, so the walk ends there without a stop, on the way and at
+    /// the place. Taken as present, the walk would stop every start of an
+    /// app that deleted a file of its own. Elsewhere such a device is just
+    /// something that is not a folder.
+    #[test]
+    fn a_whiteout_in_the_upper_layer_counts_as_missing() {
+        assert_eq!(part_of(S_IFCHR | 0o600, 0, true), Part::Missing);
+        assert_eq!(part_of(S_IFCHR | 0o600, 0, false), Part::Other);
+        assert_eq!(part_of(S_IFCHR | 0o600, 0x103, true), Part::Other);
+        assert_eq!(part_of(S_IFLNK | 0o777, 0, true), Part::Link);
+        assert_eq!(part_of(S_IFDIR | 0o700, 0, true), Part::Folder);
+        // A real whiteout, made as overlays make them (Linux 5.8 lets
+        // anyone make one), on a filesystem that takes them: tmpfs, or the
+        // test folder's. An overlay itself refuses them.
+        let made = [PathBuf::from("/dev/shm"), std::env::temp_dir()]
+            .into_iter()
+            .find_map(|d| {
+                let tmp = tempfile::tempdir_in(d).ok()?;
+                let top = tmp.path().join("upper");
+                std::fs::create_dir_all(top.join("usr")).unwrap();
+                let c = CString::new(top.join("usr/lib").as_os_str().as_bytes()).unwrap();
+                // SAFETY: mknod of a C string; it makes a file or fails.
+                let r = unsafe { libc::mknod(c.as_ptr(), libc::S_IFCHR | 0o600, 0) };
+                (r == 0).then_some((tmp, top))
+            });
+        let Some((_tmp, top)) = made else {
+            assert!(
+                std::env::var("SAM_REQUIRE_SANDBOX").as_deref() != Ok("1"),
+                "SAM_REQUIRE_SANDBOX=1, but no folder here takes a whiteout"
+            );
+            crate::errln!("skipped: no folder here takes a whiteout");
+            return;
+        };
+        let meta = std::fs::symlink_metadata(top.join("usr/lib")).unwrap();
+        use std::os::unix::fs::FileTypeExt;
+        assert!(meta.file_type().is_char_device() && meta.rdev() == 0);
+        let layer = WritableTree::open(&top, true).unwrap();
+        for place in ["usr/lib", "usr/lib/libc.so.6", "usr/lib/x/y"] {
+            layer
+                .walk(&parts(place), None)
+                .unwrap_or_else(|e| panic!("{place}: {e:?}"));
+        }
+        // A link beside it still stops.
+        symlink("/", top.join("usr/share")).unwrap();
+        assert!(matches!(
+            layer.walk(&parts("usr/share/x"), None),
+            Err(TreeStop::Link(_))
+        ));
     }
 
     /// The filesystem type of a handle is the kernel's own number for the

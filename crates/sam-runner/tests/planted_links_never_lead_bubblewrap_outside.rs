@@ -1,0 +1,302 @@
+//! Bubblewrap never walks a link the app planted in a tree it can write,
+//! attacked from inside a real sandbox.
+//!
+//! Bubblewrap before 0.12.0 follows a link it meets on the way to a place
+//! it makes while it sets up a sandbox, and so makes folders or files
+//! outside the sandbox, where the link leads. While it sets up, the
+//! computer's root lies at `/oldroot`, so a link to `/oldroot/<a folder of
+//! yours>` that the app left in a folder it can write leads there at the
+//! next start. Each case plants such a link in one start; the next start
+//! must stop before Bubblewrap runs, naming the place, keep that try beside
+//! the last start that ran, and leave the folder the link leads to empty:
+//! - the private home kept between starts: `~/.local` made a link, so
+//!   Bubblewrap's folders `~/.local/share` and `~/.local/state` would be
+//!   made where it leads;
+//! - the writable app folder with a library of the system bound into it:
+//!   `usr` replaced by a link in the layer that takes the app's changes,
+//!   so the bind of the library would make `lib/libc.so.6` where it leads.
+//!   This needs overlays (Bubblewrap 0.11 or newer) and says "not here"
+//!   without them.
+//!
+//! Controls: the first start ran and planted the link; with the link gone
+//! (the folder itself in its place), the next start runs.
+//!
+//! In its own file because it sets `HOME` for the test process.
+#![allow(clippy::unwrap_used, clippy::panic)] // a test: a panic is a failed test
+
+use std::collections::HashMap;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::sync::Mutex;
+
+use sam_core::permissions::PermissionSet;
+use sam_core::{HostInfo, Paths};
+use sam_intake::testkit::{build, FixtureFile, FixtureSpec};
+use sam_runner::launch::{run, LaunchOptions, PLACE_CHANGED};
+use sam_runner::ops::{AddOptions, Sam};
+
+/// The tests share `HOME` and the runtime folder of the test process.
+static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
+
+/// `plant`: put a link at each place in `SAM_TEST_LINK` (removing what is
+/// there) to the place at the same position in `SAM_TEST_TARGET`, as an
+/// app that can write the folder can (each list split by `|`). Then say
+/// the probe finished.
+const PROBE_PY: &str = r#"
+import os, shutil
+if os.environ.get("SAM_TEST_STEP") == "plant":
+    try:
+        for link, target in zip(os.environ["SAM_TEST_LINK"].split("|"),
+                                os.environ["SAM_TEST_TARGET"].split("|")):
+            if os.path.islink(link) or os.path.isfile(link):
+                os.remove(link)
+            elif os.path.isdir(link):
+                shutil.rmtree(link)
+            os.symlink(target, link)
+        print("PLANTED=yes")
+    except OSError as e:
+        print("PLANTED=" + str(e.errno))
+print("END=1")
+"#;
+
+const APPRUN: &str = "#!/bin/sh\nexec python3 \"$APPDIR/usr/bin/probe.py\"\n";
+
+/// The library of the system the writable app folder case binds into the
+/// app folder: one every Linux system with the GNU C library has.
+const LIBRARY: &str = "libc.so.6";
+
+/// A fake home with the probe app added, and starts of it.
+struct Rig {
+    _tmp: tempfile::TempDir,
+    root: PathBuf,
+    home: PathBuf,
+    app: Sam,
+    id: String,
+    host: HostInfo,
+}
+
+impl Rig {
+    /// `None` (recorded as a skip) where Bubblewrap or python3 is missing.
+    fn new(name: &str) -> Option<Rig> {
+        let host = HostInfo::probe();
+        if host.tools.bwrap.is_none()
+            || sam_runner::doctor::bwrap_functional(&host).is_err()
+            || sam_core::util::which("python3").is_none()
+        {
+            sam_runner::contracts::skip("bubblewrap is not functional here, or python3 is missing")
+                .unwrap_or_else(|e| panic!("{e}"));
+            return None;
+        }
+        let tmp = tempfile::tempdir().unwrap();
+        let root = fs::canonicalize(tmp.path()).unwrap();
+        sam_runner::testenv::isolate_this_process(&root);
+        let home = root.join("home/tester");
+        fs::create_dir_all(home.join(".config")).unwrap();
+        std::env::set_var("HOME", &home);
+        std::env::set_var("XDG_CONFIG_HOME", home.join(".config"));
+        std::env::set_var("XDG_DATA_HOME", home.join(".local/share"));
+        let img = root.join(format!("{name}-1.0-x86_64.AppImage"));
+        let mut spec = FixtureSpec::hello(name);
+        spec.apprun = APPRUN.into();
+        spec.host_binary = None;
+        spec.files.push(FixtureFile {
+            path: "usr/bin/probe.py".into(),
+            data: PROBE_PY.as_bytes().to_vec(),
+            mode: 0o644,
+        });
+        // A library the app bundles, which the system's copy can replace.
+        spec.files.push(FixtureFile {
+            path: format!("usr/lib/{LIBRARY}"),
+            data: b"bundled".to_vec(),
+            mode: 0o644,
+        });
+        build(&img, &spec).unwrap();
+        let app = Sam::with_paths(Paths::rooted(&root.join("sam"))).unwrap();
+        let id = app
+            .add(
+                &img,
+                &AddOptions {
+                    accept: true,
+                    launcher: Some(false),
+                    ..Default::default()
+                },
+            )
+            .unwrap()
+            .entry
+            .id;
+        let mut host = sam_runner::testenv::test_host(HostInfo::probe());
+        host.xdg_dirs.clear();
+        Some(Rig {
+            _tmp: tmp,
+            root,
+            home,
+            app,
+            id,
+            host,
+        })
+    }
+
+    /// A folder of this test outside the sandbox, empty, and where a link
+    /// planted in the sandbox's trees must point to reach it while
+    /// Bubblewrap sets up: below `/oldroot`.
+    fn target(&self) -> (PathBuf, String) {
+        let outside = self.root.join("outside");
+        fs::create_dir_all(&outside).unwrap();
+        let through = Path::new("/oldroot").join(outside.strip_prefix("/").unwrap());
+        (outside, through.display().to_string())
+    }
+
+    /// Starts the app with `p` and the probe's variables `env`.
+    fn start(&self, p: &PermissionSet, env: &[(&str, String)]) -> anyhow::Result<String> {
+        let mut p = p.clone();
+        for (k, v) in env {
+            p.environment.set.insert(k.to_string(), v.clone());
+        }
+        let mut e = self.app.set_permissions(&self.id, p).unwrap();
+        let rec = run(
+            &mut e,
+            &LaunchOptions {
+                quiet: true,
+                owd: Some(self.home.clone()),
+                ..Default::default()
+            },
+            &self.app.config,
+            &self.app.paths,
+            &self.host,
+        )?;
+        let log = rec.log_file.clone().unwrap();
+        Ok(fs::read_to_string(log).unwrap_or_default())
+    }
+
+    /// A start that must run: what the probe said.
+    fn ran(&self, p: &PermissionSet, env: &[(&str, String)]) -> HashMap<String, String> {
+        let text = self
+            .start(p, env)
+            .unwrap_or_else(|e| panic!("the app did not start: {e:#}"));
+        let r: HashMap<String, String> = text
+            .lines()
+            .filter_map(|l| l.split_once('='))
+            .map(|(k, v)| (k.to_string(), v.to_string()))
+            .collect();
+        assert_eq!(
+            r.get("END").map(String::as_str),
+            Some("1"),
+            "the probe did not finish:\n{text}"
+        );
+        r
+    }
+
+    /// The start with `p` after the app planted a link at `place`: it must
+    /// stop before Bubblewrap runs, leave `outside` empty, name `place`,
+    /// and keep the try beside the last start that ran. The message SAM
+    /// gave.
+    fn stops_at(&self, p: &PermissionSet, place: &Path, outside: &Path) -> String {
+        let before = self.app.resolve(&self.id).unwrap().last_launch;
+        let second = self.start(p, &[]);
+        let made: Vec<PathBuf> = fs::read_dir(outside)
+            .unwrap()
+            .map(|e| e.unwrap().path())
+            .collect();
+        assert!(
+            made.is_empty(),
+            "Bubblewrap made {made:?} outside the sandbox through the link at {}",
+            place.display()
+        );
+        let e = match second {
+            Ok(text) => panic!("the start was not stopped:\n{text}"),
+            Err(e) => e,
+        };
+        let said = format!("{e:#}");
+        assert_eq!(sam_core::error::code_of(&e), Some(PLACE_CHANGED), "{said}");
+        let named = sam_core::util::tildify(place);
+        assert!(said.contains(&named), "the place is named: {said}");
+        let after = self.app.resolve(&self.id).unwrap();
+        let tried = after.stopped_try.as_ref().expect("the try is kept");
+        assert_eq!(tried.place, place, "{tried:?}");
+        assert_eq!(after.last_launch, before, "the last start that ran stays");
+        said
+    }
+}
+
+/// `~/.local` in the private home kept between starts, made a link by the
+/// app to a folder of the computer: the next start stops before Bubblewrap
+/// runs, names the link in the folder SAM keeps for the app, and nothing
+/// appears where it leads. With the folder itself back in its place, the
+/// app starts again.
+#[test]
+fn a_link_planted_in_the_private_home_never_makes_bubblewrap_create_anything_outside() {
+    let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+    let Some(rig) = Rig::new("Home") else {
+        return;
+    };
+    let p = PermissionSet::strict_gui();
+    assert!(p.advanced.persistent_home && !p.filesystem.home);
+    let (outside, through) = rig.target();
+    let r = rig.ran(
+        &p,
+        &[
+            ("SAM_TEST_STEP", "plant".into()),
+            (
+                "SAM_TEST_LINK",
+                rig.home.join(".local").display().to_string(),
+            ),
+            ("SAM_TEST_TARGET", through.clone()),
+        ],
+    );
+    assert_eq!(r["PLANTED"], "yes");
+    let place = rig.app.paths.app_home(&rig.id).join(".local");
+    assert_eq!(fs::read_link(&place).unwrap(), Path::new(&through));
+    let said = rig.stops_at(&p, &place, &outside);
+    assert!(said.contains("is a link"), "{said}");
+    // The control: the folder itself in its place.
+    fs::remove_file(&place).unwrap();
+    fs::create_dir(&place).unwrap();
+    rig.ran(&p, &[]);
+    assert_eq!(fs::read_dir(&outside).unwrap().count(), 0);
+}
+
+/// `usr` in the layer that takes the changes to a writable app folder,
+/// replaced by the app with a link to a folder of the computer, while the
+/// system's copy of a library the app bundles is bound below it: the next
+/// start stops before Bubblewrap runs, names the link in that layer and
+/// points to the setting, and nothing appears where it leads. With the link
+/// gone from the layer, the app starts again.
+#[test]
+fn a_link_planted_in_the_app_folders_upper_layer_never_makes_bubblewrap_create_anything_outside() {
+    let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+    let Some(rig) = Rig::new("Layer") else {
+        return;
+    };
+    if !sam_core::host::bwrap_supports_overlay() {
+        sam_runner::contracts::not_here("this Bubblewrap has no overlays (older than 0.11)");
+        return;
+    }
+    if !sam_core::host::overlay_works_in(&rig.app.paths.overlays_dir()) {
+        sam_runner::contracts::skip("a real overlay does not work in the test's folder")
+            .unwrap_or_else(|e| panic!("{e}"));
+        return;
+    }
+    let mut p = PermissionSet::strict_gui();
+    p.advanced.writable_appdir = true;
+    let (outside, through) = rig.target();
+    let r = rig.ran(
+        &p,
+        &[
+            ("SAM_TEST_STEP", "plant".into()),
+            ("SAM_TEST_LINK", "/opt/app/usr".into()),
+            ("SAM_TEST_TARGET", through.clone()),
+        ],
+    );
+    assert_eq!(r["PLANTED"], "yes");
+    let place = rig.app.paths.overlays_dir().join(&rig.id).join("upper/usr");
+    assert_eq!(fs::read_link(&place).unwrap(), Path::new(&through));
+    // The system's copy of the bundled library, bound below `usr`.
+    p.advanced.system_libraries = vec![LIBRARY.into()];
+    let said = rig.stops_at(&p, &place, &outside);
+    assert!(said.contains("Writable app folder"), "{said}");
+    // The control: the link gone from the layer, the app folder as it was
+    // unpacked.
+    fs::remove_file(&place).unwrap();
+    rig.ran(&p, &[]);
+    assert_eq!(fs::read_dir(&outside).unwrap().count(), 0);
+}

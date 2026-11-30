@@ -2386,6 +2386,9 @@ impl Bubblewrap {
         // values would take them, and a word where an option belongs would
         // run instead of the app; either way the root would stay writable
         // without a word (review B2 R58, independent review of PR 133).
+        // `--args` hides more arguments in a descriptor, where SAM's look
+        // at the places Bubblewrap makes cannot read them (owner decision
+        // of 2026-11-30, part B).
         if let Some(problem) = raw_problem(&ctx.permissions.advanced.extra_bwrap_args) {
             anyhow::bail!(
                 "{}",
@@ -2401,6 +2404,12 @@ impl Bubblewrap {
                     RawProblem::Unknown(option) => sam_core::i18n::trf(
                         "the extra Bubblewrap arguments hold {option}, an option SAM does not know; SAM does not start the app until the setting is changed",
                         &[("option", &option)]
+                    ),
+                    RawProblem::FromDescriptor(option) => sam_core::sandbox::arguments_unreadable(
+                        &ctx.app_name,
+                        &sam_core::sandbox::TreeReadError::Unreadable(
+                            sam_core::sandbox::BwrapReadError::FromDescriptor(option)
+                        )
                     ),
                 }
             );
@@ -3875,6 +3884,11 @@ enum RawProblem {
     NotAnOption(String),
     /// An option SAM does not know: how many values follow is unknown.
     Unknown(String),
+    /// `--args`: Bubblewrap reads more arguments from a descriptor, which
+    /// no reader of the arguments sees, so SAM could not look at the
+    /// places they make before Bubblewrap makes them (owner decision of
+    /// 2026-11-30, part B).
+    FromDescriptor(String),
 }
 
 /// The first problem in the raw arguments `args`, if any.
@@ -3883,6 +3897,9 @@ fn raw_problem(args: &[String]) -> Option<RawProblem> {
     while let Some(word) = args.get(i) {
         if word == "--" || !word.starts_with("--") {
             return Some(RawProblem::NotAnOption(word.clone()));
+        }
+        if word == "--args" {
+            return Some(RawProblem::FromDescriptor(word.clone()));
         }
         let Some(n) = sam_core::sandbox::bwrap_values(word) else {
             return Some(RawProblem::Unknown(word.clone()));
@@ -5015,6 +5032,53 @@ mod tests {
             .output()
             .unwrap();
         assert_eq!(String::from_utf8_lossy(&out.stdout).trim(), "ran");
+    }
+
+    /// `--args` among the extra Bubblewrap arguments stops the start, with
+    /// the text for arguments SAM cannot read, which names it: Bubblewrap
+    /// would read more arguments from a descriptor, which SAM's look at
+    /// the places Bubblewrap makes in the trees the app can write cannot
+    /// see. The reader of the arguments refuses it too, wherever it
+    /// stands. Every other option keeps its values as before.
+    #[test]
+    fn raw_args_from_a_descriptor_are_refused() {
+        let mut ctx = sample_context();
+        for raw in [
+            &["--args", "3"][..],
+            &["--setenv", "A", "1", "--args", "0"],
+            &["--args"],
+        ] {
+            ctx.permissions.advanced.extra_bwrap_args = raw.iter().map(|s| s.to_string()).collect();
+            assert_eq!(
+                raw_problem(&ctx.permissions.advanced.extra_bwrap_args),
+                Some(RawProblem::FromDescriptor("--args".into())),
+                "{raw:?}"
+            );
+            let e = Bubblewrap
+                .build(&ctx)
+                .map(|c| c.args)
+                .unwrap_err()
+                .to_string();
+            assert!(
+                e.starts_with("SAM did not start Hello: it could not read the arguments")
+                    && e.contains("--args reads more arguments from a descriptor")
+                    && e.contains("raw Bubblewrap arguments"),
+                "{raw:?}: {e}"
+            );
+        }
+        // Read as Bubblewrap reads them, SAM's own command with `--args`
+        // anywhere is unreadable too.
+        ctx.permissions.advanced.extra_bwrap_args.clear();
+        let mut args = Bubblewrap.build(&ctx).unwrap().args;
+        sam_core::sandbox::bwrap_places(&args).unwrap();
+        args.insert(1, "--args".into());
+        args.insert(2, "3".into());
+        assert_eq!(
+            sam_core::sandbox::bwrap_places(&args),
+            Err(sam_core::sandbox::BwrapReadError::FromDescriptor(
+                "--args".into()
+            ))
+        );
     }
 
     /// Extra Bubblewrap arguments that end with an option missing its
