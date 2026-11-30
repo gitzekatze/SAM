@@ -1288,7 +1288,7 @@ Run everything: `cargo test --workspace` (unit and integration tests),
 
 ## sam-jail-cli: The command line and its JSON interface
 
-215 tests.
+216 tests.
 
 | Promise | Test |
 |---|---|
@@ -1442,7 +1442,8 @@ Run everything: `cargo test --workspace` (unit and integration tests),
 | A start SAM refuses before any sandbox is built (an app it does not know, a file name that is not text) is told in a notice, naming what went wrong; the start still ends with an error. | [`a_refused_menu_start_is_told_in_a_notice`](../crates/sam-jail-cli/tests/menu_notice.rs#L165) |
 | An app that fails right after it started gets a notice saying so, and its button opens SAM's window at that app's repair page. | [`a_quick_failure_gets_a_notice_with_the_fix_button`](../crates/sam-jail-cli/tests/menu_notice.rs#L197) |
 | A start the sandbox check refuses (a setting that does not apply) gets the notice that says where to look: the app's Test. | [`a_menu_start_the_sandbox_check_refuses_points_to_test`](../crates/sam-jail-cli/tests/menu_notice.rs#L229) |
-| The files from the menu reach the app, without the `--` that may separate them from the id. | [`the_files_from_the_menu_reach_the_app`](../crates/sam-jail-cli/tests/menu_notice.rs#L266) |
+| With *Check the sandbox before each start* on and the check due, a link the app planted in the home SAM keeps for it (`~/.local`, leading out through `/oldroot`, where the computer's root lies while Bubblewrap sets up) is met by the check first, in the preparation it shares with the start, and the start ends as it ends without the check: the menu's launcher with SAM's ending for a stopped try (76), its notice with the stop's own text, which names the link and never points to Test, the command line with its code `place-changed`, and the app's record keeps its last start that ran and holds the try beside it, with the link as the app's own link and the stop's own text, which the window shows. | [`a_link_planted_in_the_private_home_that_the_check_meets_first_ends_the_start_as_a_stopped_try`](../crates/sam-jail-cli/tests/menu_notice.rs#L278) |
+| The files from the menu reach the app, without the `--` that may separate them from the id. | [`the_files_from_the_menu_reach_the_app`](../crates/sam-jail-cli/tests/menu_notice.rs#L413) |
 | A start file left in the home is moved aside and named. | [`a_start_file_left_in_the_home_is_moved_aside_and_named`](../crates/sam-jail-cli/tests/moved_aside_message.rs#L25) |
 | A safety net, not a proof: in the code CI's clippy compiles (the debug build for x86_64 with default features), a new direct call of a function listed in clippy.toml fails CI — clippy without an `#[expect]`, the pin test without its exact line in the reviewed list (the privacy report names what this does not cover). | [`each_listed_call_in_program_code_is_a_listed_place`](../crates/sam-jail-cli/tests/network_use.rs#L1420) |
 | A safety net, not a proof: for the cases its self-test lists, the build gate's shared parser reads code as the compiler does. | [`the_way_out_parser_reads_what_the_compiler_reads`](../crates/sam-jail-cli/tests/network_use.rs#L1522) |
@@ -1574,4 +1575,4 @@ Run everything: `cargo test --workspace` (unit and integration tests),
 | `tests/real-apps/run.sh` | Real AppImages from the test sets start in their sandbox; results are compared with the last baseline. |
 | `tests/shipped/on-host.sh` | The finished AppImage, mounted through FUSE on a GitHub-hosted runner (the check refuses to run anywhere else), speaks German when asked; the same AppImage run unpacked, with the same wish, speaks English, because SAM uses the translations inside its AppImage only when they lie on the read-only mount. |
 
-Total: 1486 automated Rust tests plus 9 scripted checks.
+Total: 1487 automated Rust tests plus 9 scripted checks.

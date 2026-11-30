@@ -1029,6 +1029,7 @@ tests = [
   "the_window_answers_a_start_from_sams_record_not_from_the_exit_code",
   "a_program_name_sam_cannot_guard_keeps_the_last_start_and_records_a_stopped_try",
   "a_stop_the_check_before_each_start_meets_first_ends_the_start_as_a_stopped_try",
+  "a_link_planted_in_the_private_home_that_the_check_meets_first_ends_the_start_as_a_stopped_try",
   "the_window_answers_a_stop_at_a_program_name_as_such",
   "a_step_from_the_apps_output_needs_yes",
   "the_apps_own_words_never_give_it_a_bus_name",
