@@ -15,14 +15,14 @@
   earlier start passes. The start, the sandbox check and `sam-jail
   command` stop alike, and a stopped start keeps the record of the last
   start that ran.
-- With a writable app folder, a system library that SAM would put in place
-  of one the AppImage names through a link of its own now stops the start;
-  turning off *Writable app folder* lets it start again.
+- With a writable app folder, SAM binds a system library that the AppImage
+  names through a link of its own at the file's real place in the app as
+  SAM unpacked it, so the app still starts and no link lies on the way.
 - Room service looks the same way at every place a room's Bubblewrap makes
   below the app's private home, and refuses the room at a link.
-- Without a writable app folder, SAM puts a system library in place of a
-  bundled one only where the unpacked app holds that file itself, never
-  through a link that leads out of the app or nowhere.
+- SAM puts a system library in place of a bundled one only where the
+  unpacked app holds that file itself, never through a link that leads
+  out of the app or nowhere.
 - SAM's window now shows the text of each stop, as the menu's notification
   and the command line do. The stop by SAM's helper at a link the app left
   in its home no longer asks you to remove it, and says what to look at.

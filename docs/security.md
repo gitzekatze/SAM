@@ -201,10 +201,11 @@ not hold is looked at in the unpacked app. A link on the way to such a
 place stops the start, in the layer or in the unpacked app, and so does a
 link at the place itself, unless Bubblewrap makes a link there and the
 link already leads exactly where Bubblewrap's would (SAM's own link from
-an earlier start). So with a writable app folder, a system library SAM
-would put in place of one the AppImage names through a link of its own
-(`usr/lib -> ../lib`, or a library file that is a link to its versioned
-name) stops the start; turning off *Writable app folder* lets it start. A
+an earlier start). With a writable app folder, SAM binds a system library
+that the AppImage names through a link of its own (`usr/lib -> ../lib`, or
+a library file that is a link to its versioned name) at the file's real
+place in the app as SAM unpacked it, so no link lies on the way and the
+look checks that real place like every other. A
 folder SAM cannot look into, a part `.` or `..` in a place, and any other
 error stop the start too. A start, the sandbox check and `sam-jail command`
 stop alike. A room never places anything inside a folder the app can
@@ -220,17 +221,20 @@ nothing. A start stopped this way is kept beside the last start that ran,
 as a try the place check stopped is (see
 [The places SAM binds are checked before the app starts](#the-places-sam-binds-are-checked-before-the-app-starts)).
 SAM refuses the raw Bubblewrap argument `--args`, which reads more
-arguments from a descriptor SAM cannot see. Without a writable app folder,
-SAM puts a system library in place of a bundled one only where the app as
-SAM unpacked it holds that file itself, reached through no link that leads
-out of the app or nowhere
+arguments from a descriptor SAM cannot see. SAM puts a system library in
+place of a bundled one only where the app as SAM unpacked it holds that
+file itself, reached only through links that stay inside the app, never
+through an absolute link, a `..` out of it, a loop or a link to nothing
 (`a_link_planted_in_the_private_home_never_makes_bubblewrap_create_anything_outside`,
 `a_link_planted_in_the_app_folders_upper_layer_never_makes_bubblewrap_create_anything_outside`,
+`a_link_planted_where_the_apps_own_link_leads_never_makes_bubblewrap_create_anything_outside`,
 each from a real sandbox;
 `a_link_of_the_unpacked_app_folder_on_the_way_stops_the_start`,
 `a_link_the_unpacked_app_carries_stops_only_a_start_with_a_writable_app_folder`,
+`a_library_reached_through_the_apps_own_link_is_bound_at_its_real_place`,
 `a_room_never_lets_bubblewrap_walk_a_link_the_app_planted_in_its_home`,
 `a_bundled_library_named_through_a_link_out_of_the_app_folder_is_never_replaced`,
+`a_bundled_librarys_real_place_is_found_inside_the_app_folder_alone`,
 `the_places_match_hand_written_expectations`,
 `a_link_is_told_from_a_file_without_following_it`,
 `an_unsearchable_folder_on_the_way_stops_the_start`,
