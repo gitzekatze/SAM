@@ -100,7 +100,7 @@ export CARGO_HOME="$PWD/.cargo-home"
 # level 0, and never with --release.
 export RUSTFLAGS="%{?build_rustflags} -C opt-level=0"
 # A developer build takes its D-Bus filter only from its own build folder
-# (owner decision of 2026-11-30). This package uses the distribution's
+# here, since nothing sets SAM_DBUS_PROXY (owner decision of 2026-11-30). This package uses the distribution's
 # xdg-dbus-proxy, so its tests check that one, offline.
 install -Dm755 %{_bindir}/xdg-dbus-proxy target/debug/sam-xdg-dbus-proxy
 cargo test --frozen --offline --workspace

@@ -224,7 +224,28 @@ fn appimage_running(
 /// review 2026-11-23, SB-1: SAM kept in `~/Downloads`, or `cargo install`ed
 /// into `~/.cargo/bin`).
 pub fn own_programs() -> Vec<PathBuf> {
-    programs_beside(std::env::current_exe().ok().as_deref(), own_appimage())
+    let named = match DbusProxySource::of_this_build() {
+        DbusProxySource::Debug => named_dbus_proxy(&DeveloperVars::of_this_build()),
+        _ => None,
+    };
+    with_named_copy(
+        programs_beside(std::env::current_exe().ok().as_deref(), own_appimage()),
+        named,
+    )
+}
+
+/// SAM's programs `programs` and, in a developer build, the copy of SAM's
+/// D-Bus filter `SAM_DBUS_PROXY` names (`named`): it runs outside the
+/// sandbox at every start with filtered D-Bus, so every start protects it
+/// like SAM's own programs (review 2 of the change). Only an absolute path
+/// to a file counts, as for the lookup.
+fn with_named_copy(mut programs: Vec<PathBuf>, named: Option<PathBuf>) -> Vec<PathBuf> {
+    if let Some(p) = named.filter(|p| p.is_absolute() && p.is_file()) {
+        if !programs.contains(&p) {
+            programs.push(p);
+        }
+    }
+    programs
 }
 
 /// [`own_programs`] for the running program `exe` and SAM's AppImage.
@@ -325,7 +346,8 @@ pub fn own_dbus_proxy() -> Option<PathBuf> {
 }
 
 /// The copy of SAM's D-Bus filter the developer variable `SAM_DBUS_PROXY`
-/// names: only a developer build reads it ([`DeveloperVars`]). Mutation
+/// names, by its absolute path: only a developer build reads it
+/// ([`DeveloperVars`]). Mutation
 /// runs and the version report build SAM's copy once and name it, so the
 /// copies of the source tree they test need no build folder holding it
 /// (review 1 of the change, finding 4: copying the whole build folder for
@@ -356,8 +378,12 @@ fn dbus_proxy_for(
     };
     match source {
         DbusProxySource::Beside => own_in(exe?.parent()?),
+        // A named copy counts only by its absolute path: a bare name would
+        // be looked up on PATH when it is started, where another program
+        // than the one checked here could lie. Anything else named means
+        // no D-Bus filter, never a fallback.
         DbusProxySource::Debug => match named {
-            Some(p) => is_executable(&p).then_some(p),
+            Some(p) => (p.is_absolute() && is_executable(&p)).then_some(p),
             None => own_in(&cargo_build_folder(exe?)?),
         },
         DbusProxySource::System => which_in(path, system),
@@ -1112,7 +1138,8 @@ mod tests {
         );
     }
 
-    /// A developer build runs only the copy in its own Cargo build folder,
+    /// Without `SAM_DBUS_PROXY`, a developer build runs only the copy in its
+    /// own Cargo build folder,
     /// which `.cargo-lock` marks: beside the program (`sam-jail`), or for a
     /// test program in Cargo's older layout (`deps/`) or its newer one
     /// (`build/<package>/<hash>/out/`). Without it there is no D-Bus filter,
@@ -1223,10 +1250,11 @@ mod tests {
         }
     }
 
-    /// A developer build takes the copy `SAM_DBUS_PROXY` names, and then
-    /// only that one: a missing named copy means no D-Bus filter, not the
-    /// build folder's or the system's. A release build never reads the
-    /// variable, and a marked build never takes it.
+    /// A developer build takes the copy `SAM_DBUS_PROXY` names by its
+    /// absolute path, and then only that one: a missing or relative named
+    /// copy means no D-Bus filter, not the build folder's or the system's.
+    /// Every start protects the named copy like SAM's programs. A release
+    /// build never reads the variable, and a marked build never takes it.
     #[test]
     fn a_debug_build_takes_the_copy_a_developer_names() {
         let t = tempfile::tempdir().unwrap();
@@ -1253,6 +1281,25 @@ mod tests {
             Some(built.clone()),
             "a marked build looks only beside its program, never at the named copy"
         );
+        // Only by an absolute path: a relative one means no filter, even
+        // where it names the copy from the working folder.
+        let cwd = std::env::current_dir().unwrap();
+        let relative = PathBuf::from("../".repeat(cwd.components().count() - 1))
+            .join(named.strip_prefix("/").unwrap());
+        assert!(is_executable(&relative), "{}", relative.display());
+        assert_eq!(with(DbusProxySource::Debug, Some(relative.clone())), None);
+        assert_eq!(
+            with(DbusProxySource::Debug, Some(PathBuf::from(OWN_DBUS_PROXY))),
+            None
+        );
+        // Every start protects the named copy like SAM's own programs.
+        let programs = vec![exe.clone()];
+        assert_eq!(
+            with_named_copy(programs.clone(), Some(named.clone())),
+            vec![exe.clone(), named.clone()]
+        );
+        assert_eq!(with_named_copy(programs.clone(), Some(relative)), programs);
+        assert_eq!(with_named_copy(programs.clone(), None), programs);
         let set = |_: &str| Some(OsString::from(named.as_os_str()));
         assert_eq!(
             named_dbus_proxy(&DeveloperVars::new(true, &set)),
@@ -1267,7 +1314,8 @@ mod tests {
 
     /// The build mark decides the kind of build: a marked build takes the
     /// copy beside it whether built for developers or not; an unmarked
-    /// developer build its build folder's; any other the system's.
+    /// developer build its build folder's (or the one `SAM_DBUS_PROXY`
+    /// names); any other the system's.
     #[test]
     fn the_build_mark_decides_where_the_doorman_comes_from() {
         use DbusProxySource::*;

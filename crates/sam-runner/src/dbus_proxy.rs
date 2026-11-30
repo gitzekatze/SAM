@@ -189,7 +189,7 @@ fn missing_filter(source: sam_core::util::DbusProxySource) -> String {
     use sam_core::util::DbusProxySource::{Beside, Debug, System};
     match source {
         Beside => sam_core::i18n::tr("SAM's own D-Bus filter is missing, so SAM cannot give the app filtered access to desktop services (file dialogs, notifications, the tray). Download or install SAM again, or turn the app's session bus to No access."),
-        Debug => sam_core::i18n::tr("This developer build has no D-Bus filter in its build folder, so SAM cannot give the app filtered access to desktop services (file dialogs, notifications, the tray). Build SAM's copy with scripts/build-dbus-proxy.sh, or turn the app's session bus to No access."),
+        Debug => sam_core::i18n::tr("This developer build has no D-Bus filter in its build folder or where SAM_DBUS_PROXY points, so SAM cannot give the app filtered access to desktop services (file dialogs, notifications, the tray). Build SAM's copy with scripts/build-dbus-proxy.sh, or turn the app's session bus to No access."),
         System => sam_core::i18n::tr("xdg-dbus-proxy is not installed, so SAM cannot give the app filtered access to desktop services (file dialogs, notifications, the tray). Install the package xdg-dbus-proxy, or turn the app's session bus to No access."),
     }
 }

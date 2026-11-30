@@ -659,11 +659,16 @@ you picked. The sandbox check confirms that the socket is absent.
   and older ones let it overhear messages meant for others (CVE-2026-93676,
   CVE-2026-34080). SAM's AppImage and `make install` therefore bring their
   own copy, `sam-xdg-dbus-proxy`, built from upstream's pinned fixed
-  release (0.1.9) after all of upstream's tests passed, and use only that
-  copy: beside SAM's programs, protected like them at every start, never
-  the system's and never one found anywhere else. Without it, apps with
-  filtered D-Bus get no session bus. A developer build takes the copy only
-  from its own build folder. `cargo install` and SAM's packages for a
+  release (0.1.9), and use only that copy: beside SAM's programs,
+  protected like them at every start, never the system's and never one
+  found anywhere else. The AppImage's copy is built only after all of
+  upstream's tests passed; so is every copy built in CI or in a container
+  of its own. A build on your desktop (`make`, `make install`) leaves those
+  tests out, since they start a dbus-daemon, and says so. Without the copy,
+  apps with filtered D-Bus get no session bus. A developer build takes the
+  copy from its own build folder, or the one the developer variable
+  `SAM_DBUS_PROXY` names by its absolute path, which is then protected the
+  same way; no folder above is searched. `cargo install` and SAM's packages for a
   distribution use the system's copy, as before, which may be flawed
   there. `sam-jail doctor` says which copy SAM uses and its version, and
   warns when SAM's own copy does not start or is not the pinned release.
@@ -1898,8 +1903,8 @@ metadata. SAM treats both as untrusted.
 - **Developer variables.** `SAM_CLI` and `SAM_RUN` (another `sam-jail` or
   `sam-jail-run` for the window), `SAM_LOCALE_DIR` (another folder of
   translations), `SAM_DBUS_LOG` (a log of every D-Bus call),
-  `SAM_DBUS_PROXY` (another copy of SAM's D-Bus filter, for mutation runs
-  and the version report) and the test
+  `SAM_DBUS_PROXY` (another copy of SAM's D-Bus filter, by its absolute
+  path, for mutation runs and the version report) and the test
   hook `SAM_TRUST_TOOLS_IN` (a folder of stand-in tools SAM may run although
   you own them) work only in developer builds. A release build ignores
   them (the window takes SAM's programs next to it or, without them, a

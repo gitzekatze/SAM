@@ -14,7 +14,8 @@ Optional dependencies of `sam-jail-cli`:
 - `xdg-dbus-proxy` (recommended): filtered session D-Bus. A package uses the
   distribution's copy (SAM's AppImage and `make install` bring their own);
   its test step copies it to `target/debug/sam-xdg-dbus-proxy`, where a
-  developer build takes it, so the tests check the copy the package uses.
+  developer build takes it (a package build sets no `SAM_DBUS_PROXY`), so
+  the tests check the copy the package uses.
 - `squashfs-tools`: an additional SquashFS extractor.
 - `strace`: diagnostic runs.
 - `libnotify`: launch error notifications.

@@ -1473,7 +1473,7 @@ msgid "path has no parent"
 msgstr "le chemin n’a pas de dossier parent"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-core/src/util.rs:681 crates/sam-runner/src/updates.rs:886
+#: crates/sam-core/src/util.rs:707 crates/sam-runner/src/updates.rs:886
 msgid "{program} did not finish within {seconds} seconds and was stopped"
 msgstr "{program} n'a pas fini en {seconds} secondes et a été arrêté"
 
@@ -6821,16 +6821,11 @@ msgstr ""
 
 #: crates/sam-runner/src/dbus_proxy.rs:192
 msgid ""
-"This developer build has no D-Bus filter in its build folder, so SAM cannot "
-"give the app filtered access to desktop services (file dialogs, "
-"notifications, the tray). Build SAM's copy with scripts/build-dbus-proxy.sh, "
-"or turn the app's session bus to No access."
-msgstr ""
-"Cette version de développement n’a pas de filtre D-Bus dans son dossier de "
-"compilation, SAM ne peut donc pas donner à l’application un accès filtré aux "
-"services du bureau (boîtes de dialogue de fichiers, notifications, zone de "
-"notification). Compile la copie de SAM avec scripts/build-dbus-proxy.sh, ou "
-"règle le bus de session de l’application sur « Aucun accès »."
+"This developer build has no D-Bus filter in its build folder or where "
+"SAM_DBUS_PROXY points, so SAM cannot give the app filtered access to desktop "
+"services (file dialogs, notifications, the tray). Build SAM's copy with "
+"scripts/build-dbus-proxy.sh, or turn the app's session bus to No access."
+msgstr "Cette version de développement n’a pas de filtre D-Bus dans son dossier de compilation ni là où pointe SAM_DBUS_PROXY, SAM ne peut donc pas donner à l’application un accès filtré aux services du bureau (boîtes de dialogue de fichiers, notifications, zone de notification). Compile la copie de SAM avec scripts/build-dbus-proxy.sh, ou règle le bus de session de l’application sur « Aucun accès »."
 
 #: crates/sam-runner/src/dbus_proxy.rs:193
 msgid ""
@@ -6995,14 +6990,18 @@ msgid "xdg-dbus-proxy"
 msgstr "xdg-dbus-proxy"
 
 #: crates/sam-runner/src/doctor.rs:61
-msgid "Build SAM's copy with scripts/build-dbus-proxy.sh."
-msgstr "Compile la copie de SAM avec scripts/build-dbus-proxy.sh."
+msgid ""
+"Build SAM's copy with scripts/build-dbus-proxy.sh, or, where SAM_DBUS_PROXY "
+"is set, point it at a working copy by its absolute path."
+msgstr "Compile la copie de SAM avec scripts/build-dbus-proxy.sh, ou, là où SAM_DBUS_PROXY est défini, fais-le pointer vers une copie qui fonctionne par son chemin absolu."
 
 #: crates/sam-runner/src/doctor.rs:62
 msgid ""
 "Download or install SAM again. If that does not help, this system's GLib may "
 "be older than 2.76, which SAM needs."
-msgstr "Télécharge ou installe SAM à nouveau. Si cela ne suffit pas, la GLib de ce système est peut-être antérieure à la 2.76, dont SAM a besoin."
+msgstr ""
+"Télécharge ou installe SAM à nouveau. Si cela ne suffit pas, la GLib de ce "
+"système est peut-être antérieure à la 2.76, dont SAM a besoin."
 
 #. Keep the {placeholders}; their order may change.
 #: crates/sam-runner/src/doctor.rs:78
@@ -7014,7 +7013,9 @@ msgstr "Copie propre à SAM ({version}) : D-Bus de session filtré disponible"
 msgid ""
 "SAM's own copy ({path}) does not work here ({answer}): filtered D-Bus falls "
 "back to no D-Bus"
-msgstr "La copie propre à SAM ({path}) ne fonctionne pas ici ({answer}) : le D-Bus filtré revient à aucun D-Bus"
+msgstr ""
+"La copie propre à SAM ({path}) ne fonctionne pas ici ({answer}) : le D-Bus "
+"filtré revient à aucun D-Bus"
 
 #: crates/sam-runner/src/doctor.rs:91
 msgid "it does not start"
@@ -10287,6 +10288,22 @@ msgstr ""
 #: crates/sam-storage/src/lib.rs:975
 msgid "unknown flat preset key '{other}'"
 msgstr "clé « {other} » inconnue dans le modèle plat"
+
+#~ msgid ""
+#~ "This developer build has no D-Bus filter in its build folder, so SAM "
+#~ "cannot give the app filtered access to desktop services (file dialogs, "
+#~ "notifications, the tray). Build SAM's copy with scripts/build-dbus-"
+#~ "proxy.sh, or turn the app's session bus to No access."
+#~ msgstr ""
+#~ "Cette version de développement n’a pas de filtre D-Bus dans son dossier "
+#~ "de compilation, SAM ne peut donc pas donner à l’application un accès "
+#~ "filtré aux services du bureau (boîtes de dialogue de fichiers, "
+#~ "notifications, zone de notification). Compile la copie de SAM avec "
+#~ "scripts/build-dbus-proxy.sh, ou règle le bus de session de l’application "
+#~ "sur « Aucun accès »."
+
+#~ msgid "Build SAM's copy with scripts/build-dbus-proxy.sh."
+#~ msgstr "Compile la copie de SAM avec scripts/build-dbus-proxy.sh."
 
 #~ msgid "installed: filtered session D-Bus available"
 #~ msgstr "installé : D-Bus de session filtré disponible"

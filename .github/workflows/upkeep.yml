@@ -73,7 +73,8 @@ jobs:
           key: upkeep-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Cargo.lock') }}
           restore-keys: upkeep-${{ runner.os }}-${{ runner.arch }}-
       # SAM's own xdg-dbus-proxy (owner decision of 2026-11-30): a developer
-      # build takes it only from its own build folder, so it is built into
+      # build takes it from its own build folder (nothing here sets
+      # SAM_DBUS_PROXY), so it is built into
       # target/debug before any test (scripts/mutants.sh builds a copy of
       # its own for the copies of the tree it tests). The script builds it
       # again every time and fails unless the copy prints the pinned version, so a

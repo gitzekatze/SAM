@@ -76,7 +76,8 @@ id=io.github.gitzekatze.SAM
 install -Dm755 "$bin/sam-jail"     "$app/usr/bin/sam-jail"
 install -Dm755 "$bin/sam-jail-run" "$app/usr/bin/sam-jail-run"
 install -Dm755 "$bin/sam-jail-gui" "$app/usr/bin/sam-jail-gui"
-# SAM's own D-Bus filter beside them, after upstream's tests passed, with
+# SAM's own D-Bus filter beside them, after upstream's tests passed (the
+# release requires them; a build on a desktop leaves them out and says so), with
 # upstream's license next to SAM's. The glibc check below covers it too.
 sh "$root/scripts/build-dbus-proxy.sh" "$app/usr/bin" "$app/usr/share/licenses/sam/xdg-dbus-proxy"
 install -Dm644 "data/$id.svg"              "$app/usr/share/icons/hicolor/scalable/apps/$id.svg"

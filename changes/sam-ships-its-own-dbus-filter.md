@@ -7,8 +7,9 @@
   an app slip a message disguised as a reply past the filter, or overhear
   messages meant for others.
 - The release, `make` and SAM's tests build this copy with one script,
-  which refuses a download that differs from the pinned one and stops
-  when any of upstream's tests fails or is skipped.
+  which refuses a download that differs from the pinned one and, wherever
+  upstream's tests run (always for the release and in CI), stops when any
+  of them fails or is skipped.
 - Every release attaches the source of this copy and the script that
   builds it; the list of third-party licenses and the release's software
   bill of materials name it.

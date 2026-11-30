@@ -45,6 +45,8 @@ const PLANTED: &[&str] = &[
     // SAM's own D-Bus filter: a debug or beside build takes it only from
     // its build folder or beside its programs, never from a folder the user
     // can change elsewhere (owner decision of 2026-11-30).
+    // (A developer build also takes the copy SAM_DBUS_PROXY names; a planted
+    // copy on PATH is never one.)
     "sam-xdg-dbus-proxy",
 ];
 

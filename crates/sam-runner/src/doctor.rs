@@ -58,7 +58,7 @@ fn dbus_proxy_check(
     // What to do about SAM's own copy, by the kind of build.
     let own_hint = |c: DiagnosticCheck| {
         match source {
-        Debug => c.hint(tr("Build SAM's copy with scripts/build-dbus-proxy.sh.")),
+        Debug => c.hint(tr("Build SAM's copy with scripts/build-dbus-proxy.sh, or, where SAM_DBUS_PROXY is set, point it at a working copy by its absolute path.")),
         _ => c.hint(tr("Download or install SAM again. If that does not help, this system's GLib may be older than 2.76, which SAM needs.")),
     }
     };
@@ -1138,7 +1138,10 @@ mod tests {
         assert_eq!(hint, "Download or install SAM again.");
         let (detail, hint) = missing(Debug);
         assert!(detail.starts_with("SAM's own copy is missing"), "{detail}");
-        assert_eq!(hint, "Build SAM's copy with scripts/build-dbus-proxy.sh.");
+        assert_eq!(
+            hint,
+            "Build SAM's copy with scripts/build-dbus-proxy.sh, or, where SAM_DBUS_PROXY is set, point it at a working copy by its absolute path."
+        );
         let (detail, hint) = missing(System);
         assert!(detail.starts_with("not installed"), "{detail}");
         assert_eq!(hint, "Install xdg-dbus-proxy.");

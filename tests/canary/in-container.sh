@@ -92,8 +92,9 @@ run() {
     echo "FAIL $name" >> /out/tests.txt
 }
 # SAM's own xdg-dbus-proxy, against this distribution's GLib, with
-# upstream's tests: a developer build takes only that copy (owner decision
-# of 2026-11-30). A result of its own, not the setup's: a copy that no
+# upstream's tests: a developer build takes that copy from its build
+# folder, as nothing here sets SAM_DBUS_PROXY (owner decision of
+# 2026-11-30). A result of its own, not the setup's: a copy that no
 # longer builds against the next GLib is exactly what this canary is for.
 run dbus-filter "SAM_DBUS_PROXY_TESTS=required sh scripts/build-dbus-proxy.sh target/debug"
 

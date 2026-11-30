@@ -39,7 +39,8 @@ all: dbus-proxy cli gui
 # by `make install`, never the system's xdg-dbus-proxy (owner decision of
 # 2026-11-30: SAM brings its own fixed xdg-dbus-proxy). Cargo rebuilds
 # when the mark changes. Only these release builds get it: `make test`
-# and other debug builds take the copy in their own build folder. The copy
+# and other debug builds take the copy in their own build folder (or the
+# one SAM_DBUS_PROXY names). The copy
 # is built first: a marked program never lies there without it, where an
 # app could put a program of its own under the missing name.
 cli: dbus-proxy
@@ -74,8 +75,9 @@ pot:
 # Bubblewrap, for example) fails instead of passing without testing
 # (SAM_REQUIRE_SANDBOX=1). A test that does not apply to this computer at
 # all ("not here") is listed at the end.
-# SAM's own xdg-dbus-proxy first: a developer build takes it only from
-# target/debug (scripts/build-dbus-proxy.sh says what it needs).
+# SAM's own xdg-dbus-proxy first: a developer build takes it from
+# target/debug, unless SAM_DBUS_PROXY names another copy
+# (scripts/build-dbus-proxy.sh says what it needs).
 test:
 	scripts/build-dbus-proxy.sh target/debug
 	@mkdir -p target && : > target/test-skips.log
