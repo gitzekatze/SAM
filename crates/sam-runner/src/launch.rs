@@ -280,6 +280,11 @@ fn helper_missing_warnings(want_layers: bool, want_rooms: bool, want_places: boo
 /// ([`LaunchOptions::start_anyway`]).
 pub const PROTECTION_MISSING: &str = "protection-missing";
 
+/// The code of the error that ends a start whose place check found a place
+/// that is not the one SAM chose: not a failed start of the app, nothing to
+/// repair; callers offer only a new start, which checks again.
+pub const PLACE_CHANGED: &str = "place-changed";
+
 /// What a start could not set up before the app starts: the kernel
 /// layers its settings ask for, because SAM's helper was not found, and
 /// the Wayland security context the desktop offers but refused (its
@@ -1875,11 +1880,18 @@ fn run_once(
             )
         );
     }
+    // A start the place check ended is no failed start of the app: the app
+    // never ran, nothing is to be repaired, and the app's record keeps its
+    // last real start (owner decision A1: only a new start, which checks
+    // again). The launch log keeps what happened.
+    if let Some(message) = place_refused {
+        let _ = logs.prune(&app.id, LogKind::Launch, cfg.diagnostics.keep_logs);
+        return Err(sam_core::error::CodedError::new(PLACE_CHANGED, message).into());
+    }
     // Repair steps on trial: this start decides. Not a diagnostic run, and
     // not a start that failed for a bus name SAM just allowed (its restart
     // decides).
-    // Nor does it say whether a repair step on trial helped.
-    let judge = judges_trials(opts, &rec) && place_refused.is_none();
+    let judge = judges_trials(opts, &rec);
     let mut rec = rec;
     rec.undone_repairs = save_launch(app, &rec, paths, judge)?;
     if !rec.undone_repairs.is_empty() && !opts.quiet {

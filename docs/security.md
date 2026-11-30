@@ -368,7 +368,9 @@ for a link, or the place for another file or folder, between SAM's look
 and Bubblewrap's mount makes the start end before the app runs. SAM names
 the place, and the filesystems where they differ, and asks you to try
 again; nothing starts the app past it, and a new start looks and checks
-again. A place that is not there when
+again. Such a start is no failed start of the app: SAM offers nothing to
+repair, and the app keeps the record of its last start
+(`a_place_that_changed_during_the_start_offers_only_to_try_again`). A place that is not there when
 SAM binds it is not bound, with a note. SAM's helper comes for this check
 also when every kernel layer is off; without the helper, the start stops
 and offers *Start anyway, this time*, as for a missing layer, and a start

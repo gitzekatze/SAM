@@ -229,3 +229,120 @@ fn a_start_with_more_opened_files_than_the_soft_limit_checks_each_of_them() {
     );
     assert!(!said.contains("READ="), "the app did not run: {said}");
 }
+
+/// A start whose granted folder another program swaps for a link to the
+/// start places while SAM prepares it ends before the app runs, and every
+/// way SAM tells it offers only a new start: from the menu (`sam-jail-run`)
+/// a plain notification without a button, naming the folder, and an exit
+/// code of its own, which SAM's window answers without "Fix It"; on the
+/// command line the message without a hint to repair, and with `--json`
+/// its own code. The app's record keeps its last real start, so the app
+/// list shows no *Broken* badge. A stand-in Bubblewrap makes the swap
+/// right before the computer's own Bubblewrap runs.
+#[test]
+fn a_place_that_changed_during_the_start_offers_only_to_try_again() {
+    let Some((s, _guard)) = Setup::new("#!/bin/sh\n: > \"$HOME/work/proj/ran\" && echo RAN=yes\n")
+    else {
+        return;
+    };
+    let (proj, autostart) = (s.home.join("work/proj"), s.home.join(".config/autostart"));
+    fs::create_dir_all(&proj).unwrap();
+    fs::create_dir_all(&autostart).unwrap();
+    s.set(&[("filesystem.custom_write", proj.to_str().unwrap())]);
+    // The control: an ordinary start, now the app's last start.
+    let ok = s.sam(&["run", &s.id]);
+    assert!(
+        ok.status.success() && proj.join("ran").exists(),
+        "{}",
+        text(&ok)
+    );
+    fs::remove_file(proj.join("ran")).unwrap();
+    let real = ["/usr/bin/bwrap", "/bin/bwrap"]
+        .into_iter()
+        .find(|p| Path::new(p).exists())
+        .unwrap();
+    let tools = s.root.join("tools");
+    fs::create_dir_all(&tools).unwrap();
+    let notices = s.root.join("notices");
+    for (name, script) in [
+        (
+            "bwrap",
+            format!(
+                "#!/bin/sh\nif [ \"$1\" = --json-status-fd ]; then mv {p} {p}.away && ln -s {a} {p}; fi\nexec {real} \"$@\"\n",
+                p = proj.display(),
+                a = autostart.display()
+            ),
+        ),
+        (
+            "notify-send",
+            format!("#!/bin/sh\nprintf '%s\\n' \"$@\" >> {}\n", notices.display()),
+        ),
+    ] {
+        let at = tools.join(name);
+        fs::write(&at, script).unwrap();
+        fs::set_permissions(&at, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+    }
+    let with_tools = |name: &str, args: &[&str]| {
+        let mut c = s.command(name);
+        c.args(args)
+            .env("PATH", format!("{}:/usr/bin:/bin", tools.display()))
+            .env("SAM_TRUST_TOOLS_IN", &tools);
+        c.output().unwrap()
+    };
+    let put_back = || {
+        fs::remove_file(&proj).unwrap();
+        fs::rename(s.home.join("work/proj.away"), &proj).unwrap();
+    };
+    let mut failures = Vec::new();
+    let offers_more = |said: &str| {
+        ["repair", "anyway", "Fix", "try: "]
+            .into_iter()
+            .find(|w| said.contains(w))
+    };
+
+    // From the menu.
+    let menu = with_tools("sam-jail-run", &["--app-id", &s.id]);
+    put_back();
+    let said = text(&menu);
+    if menu.status.code() != Some(sam_core::error::EXIT_PLACE_CHANGED) {
+        failures.push(format!("menu: exit code {:?}: {said}", menu.status.code()));
+    }
+    let shown = fs::read_to_string(&notices).unwrap_or_default();
+    if !(shown.contains("~/work/proj") && shown.contains("Try again.")) {
+        failures.push(format!(
+            "menu: the notification names the folder: {shown:?}"
+        ));
+    }
+    if shown.contains("--action") || offers_more(&shown).is_some() {
+        failures.push(format!(
+            "menu: the notification offers more than trying again: {shown:?}"
+        ));
+    }
+    if autostart.join("ran").exists() || said.contains("RAN=yes") {
+        failures.push(format!("menu: the app ran: {said}"));
+    }
+
+    // On the command line, and with --json.
+    let cli = with_tools("sam-jail", &["run", &s.id]);
+    put_back();
+    let said = text(&cli);
+    if cli.status.success() || !said.contains("~/work/proj") || !said.contains("Try again.") {
+        failures.push(format!("command line: {said}"));
+    }
+    if let Some(w) = offers_more(&said) {
+        failures.push(format!("command line: the message offers {w:?}: {said}"));
+    }
+    let answer = json(&with_tools("sam-jail", &["--json", "run", &s.id]));
+    put_back();
+    if answer["code"] != "place-changed" {
+        failures.push(format!("--json: {answer}"));
+    }
+
+    // No failed start in the app's record.
+    let info = json(&s.sam(&["--json", "info", &s.id]));
+    let entry = &info["data"]["entry"];
+    if entry["last_launch"]["success"] != true || info["data"]["app"]["badge"] == "broken" {
+        failures.push(format!("the app's record: {info}"));
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}

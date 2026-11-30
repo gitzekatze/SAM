@@ -186,6 +186,39 @@ os.execv(real, [real] + out)
 
     /// Starts `e` with `args` through the Bubblewrap at `bwrap`.
     fn start(&self, e: &mut AppEntry, args: &[PathBuf], bwrap: &Path) -> LaunchRecord {
+        self.try_start(e, args, bwrap).unwrap()
+    }
+
+    /// A start that SAM's place check stops: what it ended with, its launch
+    /// log and the app's record afterwards.
+    fn refused(&self, e: &mut AppEntry, args: &[PathBuf], bwrap: &Path) -> Refused {
+        let err = match self.try_start(e, args, bwrap) {
+            Ok(rec) => panic!(
+                "the start was not stopped: {}\n{}",
+                rec.summary,
+                log_of(&rec)
+            ),
+            Err(err) => err,
+        };
+        let newest = fs::read_dir(self.sam.paths.app_logs_dir(&e.id))
+            .unwrap()
+            .flatten()
+            .max_by_key(|f| (f.metadata().unwrap().modified().unwrap(), f.file_name()))
+            .unwrap();
+        Refused {
+            code: sam_core::error::code_of(&err),
+            message: format!("{err:#}"),
+            log: fs::read_to_string(newest.path()).unwrap(),
+            entry: self.sam.registry().get(&e.id).unwrap().unwrap(),
+        }
+    }
+
+    fn try_start(
+        &self,
+        e: &mut AppEntry,
+        args: &[PathBuf],
+        bwrap: &Path,
+    ) -> anyhow::Result<LaunchRecord> {
         let mut host = sam_runner::testenv::test_host(HostInfo::probe());
         let version = host.tools.bwrap.as_ref().and_then(|t| t.version.clone());
         host.tools.bwrap = Some(Tool {
@@ -199,8 +232,16 @@ os.execv(real, [real] + out)
             timeout_secs: Some(60),
             ..Default::default()
         };
-        run(e, &opts, &self.sam.config, &self.sam.paths, &host).unwrap()
+        run(e, &opts, &self.sam.config, &self.sam.paths, &host)
     }
+}
+
+/// What a start the place check stopped left ([`World::refused`]).
+struct Refused {
+    code: Option<&'static str>,
+    message: String,
+    log: String,
+    entry: AppEntry,
 }
 
 /// The launch log of a start.
@@ -208,31 +249,42 @@ fn log_of(rec: &LaunchRecord) -> String {
     fs::read_to_string(rec.log_file.as_ref().unwrap()).unwrap()
 }
 
-/// The ending of a start the place check stopped: not a success, a
-/// failure to start the sandbox, the place named in the person's words
-/// with only a new start to try, nothing enforced, nothing missing and
-/// nothing to repair, and none of the app's output.
-fn assert_refused_at(rec: &LaunchRecord, place: &str, failures: &mut Vec<String>) {
-    let log = log_of(rec);
-    if rec.success || !rec.sandbox_failure {
-        failures.push(format!("the start was not stopped: {}\n{log}", rec.summary));
-    }
-    for words in [place, "SAM chose for this start", "Try again."] {
-        if !rec.summary.contains(words) {
-            failures.push(format!(
-                "the ending does not say {words:?}: {}",
-                rec.summary
-            ));
-        }
-    }
-    if !(rec.missing_layers.is_empty() && rec.enforcement.is_none() && rec.findings.is_empty()) {
+/// The ending of a start the place check stopped: its own code, the place
+/// named in the person's words with only a new start to try (no repair, no
+/// "start anyway"), no failed start in the app's record (its last start is
+/// still `last`, the control, so no *Broken* badge), and none of the app's
+/// output in the log.
+fn assert_refused_at(r: &Refused, place: &str, last: &LaunchRecord, failures: &mut Vec<String>) {
+    if r.code != Some(sam_runner::launch::PLACE_CHANGED) {
         failures.push(format!(
-            "a stopped start lacks nothing and offers no repair: {:?} {:?} {:?}",
-            rec.missing_layers, rec.enforcement, rec.findings
+            "the ending has its own code: {:?} {}",
+            r.code, r.message
         ));
     }
-    if !log.contains("# place check: ") || log.contains("END=1") {
-        failures.push(format!("the log of the stopped start: {log}"));
+    for words in [place, "SAM chose for this start", "Try again."] {
+        if !r.message.contains(words) {
+            failures.push(format!("the ending does not say {words:?}: {}", r.message));
+        }
+    }
+    for words in ["repair", "anyway"] {
+        if r.message.contains(words) {
+            failures.push(format!("the ending offers {words:?}: {}", r.message));
+        }
+    }
+    let kept = r
+        .entry
+        .last_launch
+        .as_ref()
+        .is_some_and(|l| l.started_at == last.started_at && !l.sandbox_failure);
+    if !kept || r.entry.badge() == sam_core::Badge::Broken {
+        failures.push(format!(
+            "the app's record names no failed start: {:?}, badge {:?}",
+            r.entry.last_launch,
+            r.entry.badge()
+        ));
+    }
+    if !r.log.contains("# place check: ") || r.log.contains("END=1") {
+        failures.push(format!("the log of the stopped start: {}", r.log));
     }
 }
 
@@ -284,14 +336,14 @@ fn a_write_grant_swapped_for_a_link_after_sams_look_never_reaches_the_app() {
         a = autostart.display()
     );
     let swapping = w.bwrap_that_swaps("bwrap-swaps", &swap);
-    let rec = w.start(&mut e, &[], &swapping);
+    let refused = w.refused(&mut e, &[], &swapping);
     if !fs::symlink_metadata(&proj).is_ok_and(|m| m.file_type().is_symlink()) {
         failures.push("the swap did not take place".into());
     }
     if autostart.join("evil.desktop").exists() {
         failures.push("the app planted a menu entry in the start places".into());
     }
-    assert_refused_at(&rec, "~/work/proj", &mut failures);
+    assert_refused_at(&refused, "~/work/proj", &rec, &mut failures);
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
 
@@ -332,16 +384,16 @@ fn an_opened_file_swapped_for_a_link_to_a_key_is_never_shown() {
         k = key.display()
     );
     let swapping = w.bwrap_that_swaps("bwrap-swaps", &swap);
-    let rec = w.start(&mut e, std::slice::from_ref(&notes), &swapping);
+    let refused = w.refused(&mut e, std::slice::from_ref(&notes), &swapping);
     if !fs::symlink_metadata(&notes).is_ok_and(|m| m.file_type().is_symlink()) {
         failures.push("the swap did not take place".into());
     }
-    if log_of(&rec).contains("KEY=read") {
+    if refused.log.contains("KEY=read") {
         failures.push("the app read the key in place of its file".into());
     }
-    assert_refused_at(&rec, "~/notes.txt", &mut failures);
-    if !rec.summary.contains("not the file SAM chose") {
-        failures.push(format!("the ending names a file: {}", rec.summary));
+    assert_refused_at(&refused, "~/notes.txt", &rec, &mut failures);
+    if !refused.message.contains("not the file SAM chose") {
+        failures.push(format!("the ending names a file: {}", refused.message));
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
@@ -433,13 +485,13 @@ fn the_start_ends_before_the_app_runs_when_a_place_is_not_what_sam_judged() {
         d = decoy.display()
     );
     let swapping = w.bwrap_that_swaps("bwrap-swaps", &swap);
-    let rec = w.start(&mut e, &[], &swapping);
+    let refused = w.refused(&mut e, &[], &swapping);
     if decoy.exists() || !proj.is_dir() {
         failures.push("the swap did not take place".into());
     }
     if proj.join("ran").exists() || w.home.join("work/proj.away/ran").exists() {
         failures.push("the app ran with a folder SAM did not choose".into());
     }
-    assert_refused_at(&rec, "~/work/proj", &mut failures);
+    assert_refused_at(&refused, "~/work/proj", &rec, &mut failures);
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }

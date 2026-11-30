@@ -14,6 +14,13 @@ use std::fmt;
 /// 75 itself gets the same words in the window, nothing else.
 pub const EXIT_PROTECTION_MISSING: i32 = 75;
 
+/// How SAM's launcher ends when its helper stopped the start because a
+/// place SAM binds was not the one SAM chose (something changed it while
+/// the start was prepared): the only way on is a new start, which checks
+/// again, so SAM's window offers nothing to repair and nothing to start
+/// anyway. 76 follows 75 (`EX_PROTOCOL`, otherwise unused by SAM).
+pub const EXIT_PLACE_CHANGED: i32 = 76;
+
 /// An error with a fixed code, such as `signing-key-changed`.
 #[derive(Debug, Clone)]
 pub struct CodedError {

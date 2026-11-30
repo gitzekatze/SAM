@@ -313,6 +313,13 @@ fn main() {
                 notify(&sam_core::i18n::tr("SAM could not start the app"), &message);
                 std::process::exit(1);
             }
+            // A place SAM binds changed while the start was prepared: the
+            // only way on is a new start, which checks again; nothing to
+            // repair, nothing to start anyway.
+            if sam_core::error::code_of(&e) == Some(sam_runner::launch::PLACE_CHANGED) {
+                notify(&sam_core::i18n::tr("SAM did not start the app"), &message);
+                std::process::exit(sam_core::error::EXIT_PLACE_CHANGED);
+            }
             // A protection is missing for this start: the person decides.
             if sam_core::error::code_of(&e) == Some(sam_runner::launch::PROTECTION_MISSING) {
                 notify_start_anyway(

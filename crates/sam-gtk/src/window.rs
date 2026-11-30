@@ -1417,6 +1417,15 @@ impl App {
                 ));
                 return;
             }
+            // Ended before the app ran, because a place SAM shows the app
+            // changed while the start was prepared: only starting again
+            // helps, which checks again.
+            if code == sam_core::error::EXIT_PLACE_CHANGED {
+                me.toast(&crate::i18n::tr(
+                    "SAM did not start the app: a place it shows the app changed while the start was prepared. Start the app again.",
+                ));
+                return;
+            }
             if code != 0 {
                 let t = adw::Toast::builder()
                     .title(crate::i18n::trf(
