@@ -215,7 +215,8 @@ pub const SAMS_FOLDER_NAMES: &[&str] = &[".config/sam", ".local/share/sam"];
 /// `sam-jail`, the launcher `sam-jail-run`, the window `sam-jail-gui` and
 /// SAM's D-Bus filter `sam-xdg-dbus-proxy`". Whatever lies at one of them
 /// is read-only, also a name missing there (SAM makes it an empty file
-/// first); a link at one of them is not given yet.
+/// first); a link at one of them stops a start that shows their folder
+/// writable.
 pub const PROGRAM_NAMES: &[&str] = &[
     "sam-jail",
     "sam-jail-run",

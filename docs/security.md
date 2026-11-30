@@ -1037,20 +1037,30 @@ takes only a program that can run, and never a link at that name
 (`the_lookup_beside_sams_programs_takes_only_a_program_that_can_run`):
 the empty file counts as missing, so SAM uses the copy it would use
 without it or says that the program is missing, and the notice offers no
-button that runs nothing. It makes nothing where it cannot write itself
-(a system-wide install), and nothing where another app that is running
-expects the place to stay empty; such a place stays watched as a start
-place does. Installing the real program later with `make install` or
-`install` puts it in the empty file's place; `cargo install` refuses to
-overwrite a file it did not install, so it then asks for `--force`. Not
-covered: SAM makes nothing at a link at one of these names and cannot lock
-the link itself, so an app that may write the folder can replace a link
-you made there with a program of its own, which SAM would then run as its
-own. SAM also cannot tell a program an app put at one of these names
-before this version of SAM from its own: it keeps it read-only and runs
-it like its own. If you keep SAM's programs in a folder an app could
-write, delete each of these four names there that you did not install,
-and install SAM again. SAM keeps only the programs
+button that runs nothing. Where a start does not show that folder
+writable (a system-wide install), SAM makes nothing there. Where it shows
+the folder writable but SAM cannot make a missing name there (no space
+left, no right to write the folder), SAM does not start the app and names
+that place: a start never goes on with such a name unguarded
+(`missing_program_names_are_made_and_locked_where_an_app_could_plant_them`).
+SAM makes nothing where another app that is running expects the place to
+stay empty; such a place stays watched as a start place does. A link at
+one of these names, also one that leads nowhere, stops such a start too:
+SAM cannot lock a link itself, so an app that may write the folder could
+replace it with a program of its own, which SAM would then run as its
+own. SAM leaves the link as it is, names it and says what to do: remove
+the link, or take back the app's write access to that folder
+(`a_link_at_a_program_name_stops_a_real_start_and_is_left_as_it_is`). In
+both cases the app's record keeps its last start, and nothing is offered
+to repair or to start anyway. Installing the real program later with
+`make install` or `install` puts it in the empty file's place (contract
+`install-replaces-the-empty-file`); `cargo install` refuses to overwrite a
+file it did not install, so it then asks for `--force`. Not covered: SAM
+cannot tell a program an app put at one of these names before this
+version of SAM from its own: it keeps it read-only and runs it like its
+own. If you keep SAM's programs in a folder an app could write, delete
+each of these four names there that you did not install, and install SAM
+again. SAM keeps only the programs
 of the copy that runs read-only this way: another copy of SAM that your
 menu entries run (an
 older AppImage in `~/Downloads`) gets no such lock in starts that this copy
@@ -1820,16 +1830,15 @@ C4 are added after every grant (see *No grant undoes these protections*).
   *Read-only whenever anything would show them writable*). A name of SAM's
   programs missing there is made an empty file that cannot run before such
   a start, and is read-only too. So is a folder or anything else at such a
-  name that is not a link.
+  name that is not a link. A link at such a name, or a missing name SAM
+  cannot make, stops such a start: the app does not run.
 
   *Not given yet:* another copy of SAM that your menu entries run; the new
   AppImage of SAM's update of itself, until SAM has restarted; a change a
   program outside the sandbox makes while the app runs; a second name made
-  with a hard link; a link at one of the programs' names, which an app
-  that may write the folder can replace; a program an app put at one of
-  these names before this version of SAM (see *Read-only whenever
-  anything would show them writable* and *No grant undoes these
-  protections*).
+  with a hard link; a program an app put at one of these names before this
+  version of SAM (see *Read-only whenever anything would show them
+  writable* and *No grant undoes these protections*).
 
 ---
 

@@ -1738,7 +1738,8 @@ fn a_place_the_model_cannot_judge_says_so() {
         "C1 a missing ~/.aws",
         sight(&home(Access::Rw), &w, &c.at(".aws")),
     );
-    // C4 not given yet: a link at one of the programs' names.
+    // C4: a link at one of the programs' names stops a start that shows
+    // their folder writable, and the model judges only starts that run.
     let bin = c.dir(".cargo/bin");
     c.link(".cargo/bin/sam-jail-gui", &c.at("work"));
     let w = c.world().with_program_folder(bin.clone());

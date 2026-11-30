@@ -957,7 +957,9 @@ impl Reading {
         // C4: the names of SAM's programs beside the running one, whatever
         // lies there, also a missing one ("A name of SAM's programs missing
         // there is made an empty file that cannot run before such a start,
-        // and is read-only too"); a link at one is not given yet.
+        // and is read-only too"). A link at one "stops such a start: the
+        // app does not run"; the model judges only starts that run, and for
+        // those the docs do not say what the app sees where the link leads.
         if let Some(folder) = &w.program_folder {
             for n in PROGRAM_NAMES {
                 let p = folder.join(n);
@@ -965,7 +967,7 @@ impl Reading {
                     open.push(Open {
                         real: real(&p),
                         floor: Level::ReadOnly,
-                        why: "C4 not given yet: a link at one of the programs' names",
+                        why: "C4: a link at one of the programs' names stops every start that shows its folder writable; the model judges only starts that run, and the docs do not say what those show where the link leads",
                     });
                 } else {
                     caps.push(cap(&p, Level::ReadOnly, Rule::C4SamsPrograms));

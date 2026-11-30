@@ -22,10 +22,16 @@
   system-wide launcher instead where there is one, and the notice never
   offers a button that runs nothing. A menu entry whose launcher exists but
   cannot run is now reported.
-- SAM makes nothing where it cannot write itself (a system-wide install or
-  its AppImage), and nothing through a link. A link you made at such a name
-  is not guarded: an app that may write the folder can replace it with a
-  program of its own.
+- SAM makes nothing where a start does not show that folder writable (a
+  system-wide install), and nothing through a link. Where a start shows the
+  folder writable and a link lies at one of these names, SAM does not
+  start the app: it cannot lock a link, so the app could replace it with a
+  program of its own. SAM leaves the link as it is and says which link it
+  is and what to do: remove it, or take back the app's write access to
+  that folder. A missing name SAM cannot make there (no space left, no
+  right to write the folder) stops the start the same way, naming the
+  place. The app keeps the record of its last start, and nothing is
+  offered to repair.
 - SAM cannot tell a program an app put at one of these names before this
   version from its own. If you keep SAM's programs in a folder an app could
   write, delete each of these names there that you did not install, and
