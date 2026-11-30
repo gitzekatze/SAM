@@ -249,6 +249,7 @@ area = "C"
 promise = "The app sees only a private home folder and the folders you grant."
 code = ["sam-sandbox/src/lib.rs", "sam-core/src/host.rs", "sam-core/src/util.rs", "sam-core/src/place_check.rs", "sam-core/src/sandbox.rs", "sam-runner/src/kernel.rs"]
 tests = [
+  "a_granted_folder_on_a_filesystem_that_makes_up_inode_numbers_passes_the_place_check",
   "a_place_that_is_not_the_one_sam_chose_ends_the_start",
   "the_start_ends_before_the_app_runs_when_a_place_is_not_what_sam_judged",
   "a_bind_whose_way_holds_a_link_at_emission_stops_the_build",

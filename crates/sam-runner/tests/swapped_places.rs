@@ -283,7 +283,10 @@ fn an_opened_file_swapped_for_a_link_to_a_key_is_never_shown() {
 /// it ends the start before the app runs: the mark the app would leave in
 /// the folder it sees is never written, and the ending names the folder.
 /// The same start without the swap runs the app, its record says how many
-/// places SAM's helper checked, and so does SAM's sandbox check.
+/// places SAM's helper checked, and so does SAM's sandbox check; SAM holds
+/// its handle of the place while Bubblewrap mounts it (so a filesystem
+/// that makes up inode numbers keeps the one SAM noted), never hands it
+/// to Bubblewrap, and gives it back by the end of the start.
 #[test]
 fn the_start_ends_before_the_app_runs_when_a_place_is_not_what_sam_judged() {
     let _turn = TURN.lock().unwrap_or_else(|e| e.into_inner());
@@ -304,8 +307,33 @@ fn the_start_ends_before_the_app_runs_when_a_place_is_not_what_sam_judged() {
     );
     let mut failures = Vec::new();
 
-    let still = w.bwrap_that_swaps("bwrap-still", ":");
+    // The control's stand-in also looks whether SAM (the program that
+    // started it) holds its handle of the place at that moment, and
+    // whether one reached Bubblewrap itself.
+    let (held, leaked) = (w.root.join("held"), w.root.join("leaked"));
+    let look = format!(
+        "for f in /proc/$PPID/fd/*; do [ \"$(readlink \"$f\")\" = {p} ] && : > {held}; done\n\
+         for f in /proc/$$/fd/*; do [ \"$(readlink \"$f\")\" = {p} ] && : > {leaked}; done\n:",
+        p = proj.display(),
+        held = held.display(),
+        leaked = leaked.display()
+    );
+    let still = w.bwrap_that_swaps("bwrap-still", &look);
     let rec = w.start(&mut e, &[], &still);
+    if !held.exists() || leaked.exists() {
+        failures.push(format!(
+            "SAM holds its handle of the place, and only SAM, until the sandbox exists: held {}, passed on {}",
+            held.exists(),
+            leaked.exists()
+        ));
+    }
+    let still_held = fs::read_dir("/proc/self/fd")
+        .unwrap()
+        .flatten()
+        .any(|f| fs::read_link(f.path()).is_ok_and(|t| t == proj));
+    if still_held {
+        failures.push("SAM still holds its handle of the place after the start".into());
+    }
     if !proj.join("ran").exists() {
         failures.push(format!(
             "control: the app did not run: {}\n{}",

@@ -1368,10 +1368,6 @@ fn run_once(
         // SAFETY: the descriptor belongs to this launch and is closed exactly once here.
         unsafe { libc::close(*fd) };
     }
-    // SAM's handles of the places it checks are held from SAM's look until
-    // the sandbox exists (Bubblewrap has mounted them, or failed to), and
-    // given back now: a removable drive is not held busy by SAM.
-    prepared.command.held = Default::default();
     let mut child = spawned?;
     // From here on every helper of this start ends when the launcher is
     // gone, even where the kernel dropped a helper's parent-death signal
@@ -1447,11 +1443,19 @@ fn run_once(
             }
         }
     };
+    // SAM's handles of the places it checks, held from SAM's look until its
+    // helper has checked them inside the sandbox (its report has come, or
+    // it is gone): while Bubblewrap mounts a place, its folder object stays
+    // the one SAM noted, also where a filesystem makes up inode numbers.
+    // Without a report from SAM's helper, until the start has ended.
+    let mut held = Some(std::mem::take(&mut prepared.command.held));
     let helper_status_reader = match channels.helper_status {
         Some(r) => {
             let reader = read_fd_in_thread(r, child_done.clone(), None);
+            let held = held.take();
             Some(std::thread::spawn(move || {
                 let report = reader.join().unwrap_or_default();
+                drop(held);
                 if let Ok(mut r) = helper_report.lock() {
                     *r = Some(report.trim().to_string());
                 }
@@ -1526,6 +1530,7 @@ fn run_once(
     pty::end_request_done();
     child_done.store(true, std::sync::atomic::Ordering::SeqCst);
     let devices = device_watch.map(|w| w.finish()).unwrap_or_default();
+    drop(held);
     // Every room ends with the app's start, before SAM waits for the app's
     // output: a room holds the program's output, and one left running must
     // not hold up the end of the start. What was built or refused goes into
