@@ -56,12 +56,15 @@ Workflow safety:
    byte, a missing pinned file, a link, a submodule, an executable or any
    other entry fails. A pin is changed on purpose by a reviewed change of
    PINNED_WORKFLOWS; `--pins` prints the values as git stores the files.
-   The other rules read workflows line by line, not as YAML: in a
-   read-only workflow they catch the forms they know (a permission rule 4
-   cannot read counts as a write; a `jobs:` key not written plainly and
-   once, jobs not at an indent of two and a job name that is not a plain
-   word are refused), and a form they miss is left to the review of that
-   file.
+   The other rules read workflows line by line, not as YAML. For a
+   read-only workflow (ci.yml) the rights check (rule 4) is best effort: it
+   refuses the forms it knows it cannot read (a `jobs:` key not written
+   plainly and once, jobs not at an indent of two, a job name that is not
+   a plain word) and counts a permission it cannot read as a write, but it
+   can miss a form, and then a job's write right is not seen. The backstop
+   is the owner's review of ci.yml, a gate file. The release does not rely
+   on it: its workflow files are pinned whole, and sign-release.sh accepts
+   only provenance signed by release.yml.
    Not pinned: the scripts the pinned workflows run from the checkout.
 
 What the documents say about CI (checked here, because this runs for
@@ -157,11 +160,12 @@ def indent(line):
 
 
 def block(lines, start):
-    """The lines below lines[start] that are indented deeper (blank lines
-    included), as (number, line) pairs."""
+    """The lines below lines[start] that are indented deeper, as (number,
+    line) pairs. Blank lines and comment lines are included at any column:
+    YAML goes on with the same mapping after them."""
     out, base = [], indent(lines[start])
     for n in range(start + 1, len(lines)):
-        if lines[n].strip() and indent(lines[n]) <= base:
+        if lines[n].strip() and not lines[n].lstrip().startswith("#") and indent(lines[n]) <= base:
             break
         out.append((n, lines[n]))
     return out
@@ -809,6 +813,9 @@ def self_test():
         ("a writing job whose name carries a comment",
          wf + "  evil: # x\n    runs-on: u\n    permissions:\n      id-token: write\n", 1),
         ("a quoted job name", wf + "  \"evil\":\n    runs-on: u\n", 1),
+        # YAML goes on with the jobs after a comment at column 0.
+        ("a writing job after a comment at column 0",
+         wf + "# x\n  y:\n    runs-on: u\n    permissions:\n      id-token: write\n", 1),
         # The jobs: key only plainly, once, with the jobs at an indent of
         # two: otherwise rule 4 would see no job at all.
         ("jobs: with a comment after it", wf.replace("jobs:\n", "jobs: # x\n"), 1),

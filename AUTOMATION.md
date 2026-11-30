@@ -115,12 +115,7 @@ All of them run in CI and block a merge when they fail:
   `.github/workflows` (and any untracked one): a changed byte, a missing
   pinned file, an entry that is not a regular file (a link, a submodule, an
   executable), or any other entry of any name or extension that is not
-  listed as read-only (`READ_ONLY_WORKFLOWS`: ci.yml) fails. In every
-  workflow, the top-level `jobs:` key must be written plainly and once
-  (nothing after the colon: no comment, no quotes, no flow mapping), the
-  jobs below it at an indent of two, and each job name a plain word (a
-  comment may follow); these are the forms in which the rights check
-  finds every job, and any other spelling of them fails. A pin changes
+  listed as read-only (`READ_ONLY_WORKFLOWS`: ci.yml) fails. A pin changes
   only by a reviewed change of that list
   (`scripts/workflow-check.py --pins` prints the values as git stores the
   files); what a pinned file does is decided by that review, and for the
@@ -128,12 +123,15 @@ All of them run in CI and block a merge when they fail:
   the pinned workflows run from the checkout (for example
   `scripts/test-shipped.sh`, `scripts/canary-report.py`,
   `scripts/upstream-watch.py`), which their own reviews and tests cover.
-  ci.yml is not pinned: it is a gate file, so a change to it needs the
-  owner's review anyway. For it the line rules catch the forms they know,
-  and a write right they cannot read counts as a write; a form they miss
-  is caught only by that review. That is enough for the release: the
-  signing script accepts only build provenance signed by release.yml, from
-  the tag's commit, so nothing ci.yml could do gets a file signed.
+  ci.yml is not pinned. For it the rights check is best effort: it reads
+  lines, not YAML, refuses the forms it knows it cannot read (a `jobs:`
+  key not written plainly and once, jobs not at an indent of two, a job
+  name that is not a plain word) and counts a write right it cannot read
+  as a write, but it can miss a form, and then a job's write right is not
+  seen. The backstop is the owner's review of ci.yml, a gate file. The
+  release does not rely on this check: its workflow files are pinned
+  whole, and the signing script accepts only build provenance signed by
+  release.yml, from the tag's commit.
   Not checked against a fixed checksum: the tools `pipx` fetches (ruff,
   zizmor) and `cargo install` builds (cargo-mutants), and the SBOM
   action's syft, each pinned by version; Rust through rustup (a fixed
