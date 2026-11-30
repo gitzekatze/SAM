@@ -359,8 +359,9 @@ fn a_place_that_changed_during_the_start_offers_only_to_try_again() {
 
 /// A try the place check stops never takes the place of the last start
 /// that ran (owner decision A of 2026-11-30). After a real start without
-/// SAM's helper, started anyway, so without Landlock, the syscall filter
-/// and the place check, a try with the helper whose granted folder another
+/// SAM's helper, started anyway, so without the syscall filter, the place
+/// check and Landlock where the kernel has it (the syscall filter SAM wants
+/// on every kernel), a try with the helper whose granted folder another
 /// program swaps for another folder is stopped; the app's record still
 /// holds that start with its missing layers, so the list's badge stays
 /// *Protection missing* (as the page's header, which reads the same
@@ -409,7 +410,7 @@ fn a_stopped_try_keeps_the_verdicts_of_the_last_start_that_ran() {
     assert!(
         lacking["missing_layers"]
             .as_array()
-            .is_some_and(|m| m.iter().any(|l| l == "Landlock")),
+            .is_some_and(|m| m.iter().any(|l| l == "seccomp")),
         "{before}"
     );
     assert_eq!(
