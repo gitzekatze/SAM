@@ -370,7 +370,14 @@ fn missing_layers_notice(app_name: &str, missing: &[String]) -> (String, String)
         ),
         sam_core::i18n::trf(
             "This start runs without {layers}, which its settings ask for. It still runs in its sandbox. SAM's page for the app says why.",
-            &[("layers", &missing.join(", "))],
+            &[(
+                "layers",
+                &missing
+                    .iter()
+                    .map(|l| sam_core::model::layer_shown(l))
+                    .collect::<Vec<_>>()
+                    .join(", "),
+            )],
         ),
     )
 }

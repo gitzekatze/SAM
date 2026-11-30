@@ -404,6 +404,21 @@ pub struct LaunchRecord {
     pub findings: Vec<Suggestion>,
 }
 
+/// The name of a protection layer the record lists as missing
+/// ([`LaunchRecord::missing_layers`]), as SAM shows it to the person: the
+/// check of the places a start binds in the person's language; Landlock,
+/// seccomp and the others by their names, as recorded.
+pub fn layer_shown(layer: &str) -> String {
+    match layer {
+        PLACE_CHECK_LAYER => crate::i18n::tr("place check"),
+        other => other.to_string(),
+    }
+}
+
+/// How a record names the check of the places a start binds when it is
+/// missing (never translated in the record: programs read it).
+pub const PLACE_CHECK_LAYER: &str = "place check";
+
 impl LaunchRecord {
     /// The app ended with a failure within ten seconds of its start: the
     /// sandbox is likely missing something, so a menu start says so and

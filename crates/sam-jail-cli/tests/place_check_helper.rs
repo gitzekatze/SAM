@@ -41,10 +41,41 @@ fn text(o: &Output) -> String {
     )
 }
 
+/// The German catalog compiled into `root/locale` and a locale other than
+/// C (gettext needs one before it honours LANGUAGE), or `None` where this
+/// computer has no such locale (then it does not apply here).
+fn german_locale(root: &std::path::Path) -> Option<String> {
+    let mo_dir = root.join("locale/de/LC_MESSAGES");
+    fs::create_dir_all(&mo_dir).unwrap();
+    let po = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../po/de.po");
+    let Ok(built) = Command::new("msgfmt")
+        .arg("-o")
+        .arg(mo_dir.join("sam.mo"))
+        .arg(&po)
+        .status()
+    else {
+        sam_runner::contracts::skip("msgfmt (gettext) is not installed")
+            .unwrap_or_else(|e| panic!("{e}"));
+        return None;
+    };
+    assert!(built.success(), "po/de.po does not compile");
+    let locales = Command::new("locale").arg("-a").output().unwrap();
+    let found = String::from_utf8_lossy(&locales.stdout)
+        .lines()
+        .map(str::trim)
+        .find(|l| !l.is_empty() && !l.starts_with('C') && *l != "POSIX")
+        .map(str::to_string);
+    if found.is_none() {
+        sam_runner::contracts::not_here("no locale other than C is installed");
+    }
+    found
+}
+
 /// A start with an extra writable folder and every kernel layer off stops
 /// without SAM's helper and names the place check as the missing
-/// protection; started anyway, its record names the check as missing; with
-/// the helper, it runs with the check and nothing is missing.
+/// protection; started anyway, its record names the check as missing, and
+/// the warning names it in the person's language; with the helper, it runs
+/// with the check and nothing is missing.
 #[test]
 fn a_start_with_places_to_check_stops_without_the_helper() {
     if !bwrap_works() {
@@ -167,6 +198,27 @@ fn a_start_with_places_to_check_stops_without_the_helper() {
         "{last}"
     );
     fs::remove_file(work.join("ran")).unwrap();
+    // In the person's language, the warning names the place check in it
+    // (German from po/de.po), where this computer has a locale for it.
+    if let Some(locale) = german_locale(&root) {
+        let mut c = Command::new(bin.join("sam-jail"));
+        c.args(["run", "--start-anyway", &id])
+            .env("PATH", "/usr/bin:/bin");
+        sam_runner::testenv::isolate_command(&mut c, &root.join("sam"));
+        for (k, v) in &env {
+            c.env(k, v);
+        }
+        c.env("SAM_LOCALE_DIR", root.join("locale"))
+            .env("LC_ALL", &locale)
+            .env("LANGUAGE", "de");
+        let german = c.stdin(Stdio::null()).output().unwrap();
+        assert!(
+            text(&german).contains("Ortsprüfung") && !text(&german).contains("place check"),
+            "{}",
+            text(&german)
+        );
+        fs::remove_file(work.join("ran")).unwrap();
+    }
 
     // With the helper next to SAM: the check is made and nothing is missing.
     fs::copy(env!("CARGO_BIN_EXE_sam-jail-run"), bin.join("sam-jail-run")).unwrap();

@@ -778,7 +778,14 @@ fn status_label(sandboxed: bool, missing: &[String]) -> (String, &'static str, S
             "warn",
             crate::i18n::trf(
                 "SAM runs this app in its sandbox, but its last start lacked {layers}, which its settings ask for",
-                &[("layers", &missing.join(", "))],
+                &[(
+                    "layers",
+                    &missing
+                        .iter()
+                        .map(|l| sam_core::model::layer_shown(l))
+                        .collect::<Vec<_>>()
+                        .join(", "),
+                )],
             ),
         )
     } else {

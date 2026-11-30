@@ -1882,7 +1882,14 @@ fn run_once(
             "sam-jail: {}",
             sam_core::i18n::trf(
                 "warning: this start ran without {layers}, which its settings ask for",
-                &[("layers", &rec.missing_layers.join(", "))]
+                &[(
+                    "layers",
+                    &rec.missing_layers
+                        .iter()
+                        .map(|l| sam_core::model::layer_shown(l))
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                )]
             )
         );
     }
@@ -2170,7 +2177,7 @@ pub fn missing_layers(
     // helper of this SAM reports ("places: N checked"); an older helper,
     // or none at all, leaves them unchecked.
     if places && !report.contains("places: ") {
-        missing.push("place check".to_string());
+        missing.push(sam_core::model::PLACE_CHECK_LAYER.to_string());
     }
     missing
 }

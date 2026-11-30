@@ -341,6 +341,9 @@ pub fn sandbox_exec(spec_path: &Path, argv: &[String]) -> Result<()> {
     // here; it is reported to SAM on its private channel, and nothing of
     // the app runs. A move made later, while the app runs, is not caught.
     match check_places(&spec.places) {
+        // Said only where there are places: a start without any has
+        // nothing to check, and the app page shows this report.
+        Ok(0) => {}
         Ok(n) => report.push(format!("places: {n} checked")),
         Err((refused, found)) => {
             if let Some(fd) = status_fd {
