@@ -119,6 +119,30 @@ fn dbus_proxy_check(
     }
 }
 
+/// The warning about a setuid Bubblewrap at `path`: every program on the
+/// computer can run it with root's rights, so each of its flaws is a way to
+/// root for all of them, with or without SAM (CVE-2026-41163 hit setuid
+/// 0.11.0; upstream made setuid opt-in in 0.11.2 and removed it in 0.12.0).
+/// SAM still uses it, because refusing it would not take the risk away,
+/// but names the risk and never advises it (owner decision "SAM stops
+/// advising setuid Bubblewrap" of 2026-11-30).
+fn setuid_bwrap_check(path: &std::path::Path) -> DiagnosticCheck {
+    let path = path.display().to_string();
+    DiagnosticCheck::new(
+        "bwrap-setuid",
+        &tr("Setuid Bubblewrap"),
+        CheckStatus::Warn,
+        sam_core::i18n::trf(
+            "Bubblewrap ({path}) is installed setuid root. Every program on this computer can run it with root's rights, so each of its flaws lets any program become root, with or without SAM. SAM uses it, because the risk is there as long as the file is setuid, but SAM does not advise it.",
+            &[("path", &path)],
+        ),
+    )
+    .hint(sam_core::i18n::trf(
+        "Unless you need it, put back your distribution's normal Bubblewrap, which is not setuid (Arch: bubblewrap instead of bubblewrap-suid; Debian: sudo dpkg-statoverride --remove {path}, then sudo chmod u-s {path}). Where user namespaces are switched off, SAM then cannot build a sandbox: that is safer than a setuid Bubblewrap.",
+        &[("path", &path)],
+    ))
+}
+
 /// Quick functional test: can bwrap actually create a sandbox here?
 pub fn bwrap_functional(host: &HostInfo) -> Result<(), String> {
     let Some(b) = &host.tools.bwrap else {
@@ -190,9 +214,12 @@ pub fn system_report(app: &Sam, host: &HostInfo) -> DiagnosticReport {
                         format!("bubblewrap failed: {e}"),
                     )
                     .hint(sam_core::i18n::tr(
-                        "See the check \"User namespaces\": it says what keeps Bubblewrap from working here and how to fix it without making the system less safe.",
+                        "See the check \"User namespaces\": it says what keeps Bubblewrap from working here, and whether that can be changed without making the system less safe.",
                     )),
                 ),
+            }
+            if host.userns.bwrap_setuid {
+                c.push(setuid_bwrap_check(&t.path));
             }
         }
         None => c.push(
@@ -229,7 +256,15 @@ pub fn system_report(app: &Sam, host: &HostInfo) -> DiagnosticReport {
             )),
         );
     }
-    c.push(if host.userns.usable() {
+    c.push(if host.userns.usable() && host.userns.switched_off() {
+        // Only the setuid Bubblewrap works here: never "enabled".
+        check(
+            "userns",
+            "User namespaces",
+            CheckStatus::Warn,
+            "disabled on this system; SAM uses the setuid Bubblewrap instead (see the check \"Setuid Bubblewrap\")",
+        )
+    } else if host.userns.usable() {
         check(
             "userns",
             "User namespaces",
@@ -1359,6 +1394,50 @@ mod tests {
         let gpu = check(&host, "gpu");
         assert_eq!(gpu.status, CheckStatus::Warn);
         assert_eq!(gpu.detail, "no /dev/dri devices");
+    }
+
+    /// Doctor warns about a setuid Bubblewrap, naming the risk for the
+    /// whole computer (every program can run it as root), and only where
+    /// there is one; where user namespaces are switched off and only that
+    /// Bubblewrap works, the user namespace line never says "enabled"
+    /// (owner decision "SAM stops advising setuid Bubblewrap" of
+    /// 2026-11-30).
+    #[test]
+    fn doctor_warns_about_a_setuid_bubblewrap() {
+        let tmp = tempfile::tempdir().unwrap();
+        let sam = Sam::with_paths(sam_core::Paths::rooted(tmp.path())).unwrap();
+        let mut host = sam_core::sandbox::sample_context().host;
+        let report = |host: &HostInfo| system_report(&sam, host).checks;
+        let find =
+            |checks: &[DiagnosticCheck], id: &str| checks.iter().find(|c| c.id == id).cloned();
+
+        host.userns.bwrap_setuid = false;
+        let checks = report(&host);
+        assert!(
+            find(&checks, "bwrap-setuid").is_none(),
+            "no setuid Bubblewrap, no warning"
+        );
+
+        host.userns.bwrap_setuid = true;
+        let checks = report(&host);
+        let c = find(&checks, "bwrap-setuid").expect("a setuid Bubblewrap is named");
+        assert_eq!(c.status, CheckStatus::Warn, "{}", c.detail);
+        assert!(
+            c.detail.contains("Every program on this computer") && c.detail.contains("become root"),
+            "the risk for the whole computer: {}",
+            c.detail
+        );
+        let hint = c.hint.clone().unwrap_or_default();
+        assert!(hint.contains("chmod u-s"), "{hint}");
+        let userns = find(&checks, "userns").unwrap();
+        assert_eq!(userns.status, CheckStatus::Ok, "{}", userns.detail);
+
+        host.userns.unprivileged_clone = Some(false);
+        let checks = report(&host);
+        assert!(find(&checks, "bwrap-setuid").is_some());
+        let userns = find(&checks, "userns").unwrap();
+        assert_eq!(userns.status, CheckStatus::Warn, "{}", userns.detail);
+        assert!(!userns.detail.contains("enabled"), "{}", userns.detail);
     }
 
     /// A whole bug report (the system part) is produced and redacted: it
