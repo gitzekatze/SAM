@@ -109,14 +109,17 @@ All of them run in CI and block a merge when they fail:
   enough, whole files are pinned: every workflow that may write, ask for
   an identity token or write build provenance, and the release build that
   release.yml calls (approval.yml, canary.yml, pages.yml, release.yml,
-  release-build.yml, upkeep.yml, upstream-watch.yml), must be, byte for
-  byte, the file whose SHA-256 `PINNED_WORKFLOWS` in
-  `scripts/workflow-check.py` lists; a changed byte, a missing pinned file,
-  or any other file in `.github/workflows` (of any name or extension) that
-  is not listed as read-only (`READ_ONLY_WORKFLOWS`: ci.yml) fails. A pin
-  changes only by a reviewed change of that list
-  (`scripts/workflow-check.py --pins` prints the values as the files
-  stand); what a pinned file does is decided by that review, and for the
+  release-build.yml, upkeep.yml, upstream-watch.yml), must be a regular
+  file in git whose stored bytes have the SHA-256 `PINNED_WORKFLOWS` in
+  `scripts/workflow-check.py` lists. The check reads git's own entries for
+  `.github/workflows` (and any untracked one): a changed byte, a missing
+  pinned file, an entry that is not a regular file (a link, a submodule, an
+  executable), or any other entry of any name or extension that is not
+  listed as read-only (`READ_ONLY_WORKFLOWS`: ci.yml) fails. Job names must
+  be plain words (a comment may follow), so that no job hides from the
+  rights check. A pin changes only by a reviewed change of that list
+  (`scripts/workflow-check.py --pins` prints the values as git stores the
+  files); what a pinned file does is decided by that review, and for the
   release also by a test of the release workflow. Not pinned: the scripts
   the pinned workflows run from the checkout (for example
   `scripts/test-shipped.sh`, `scripts/canary-report.py`,

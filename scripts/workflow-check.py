@@ -49,16 +49,18 @@ Workflow safety:
    checksum when it runs, so the program is installed in a `run:` step and
    checked there instead (rule 5).
 17. The workflows that may write, or that the release trusts, are reviewed
-   files (R127). Every file below .github/workflows, of any name or
-   extension, is either pinned in PINNED_WORKFLOWS, by the SHA-256 of its
-   exact bytes, or listed in READ_ONLY_WORKFLOWS. A changed byte, a
-   missing pinned file or any other file fails. A pin is changed on
-   purpose by a reviewed change of PINNED_WORKFLOWS; `--pins` prints the
-   values as the files stand. The other rules read workflows line by line,
-   not as YAML: in a read-only workflow they catch the forms they know (a
-   permission rule 4 cannot read counts as a write), and a form they miss
-   is left to the review of that file. Not pinned: the scripts the pinned
-   workflows run from the checkout.
+   files (R127). Every entry git has below .github/workflows (and every
+   untracked one there), of any name or extension, is a regular file
+   (mode 100644) that is either pinned in PINNED_WORKFLOWS, by the SHA-256
+   of the blob git stores, or listed in READ_ONLY_WORKFLOWS. A changed
+   byte, a missing pinned file, a link, a submodule, an executable or any
+   other entry fails. A pin is changed on purpose by a reviewed change of
+   PINNED_WORKFLOWS; `--pins` prints the values as git stores the files.
+   The other rules read workflows line by line, not as YAML: in a
+   read-only workflow they catch the forms they know (a permission rule 4
+   cannot read counts as a write, and a job name that is not a plain word
+   is refused), and a form they miss is left to the review of that file.
+   Not pinned: the scripts the pinned workflows run from the checkout.
 
 What the documents say about CI (checked here, because this runs for
 changes to documents alone too):
@@ -96,6 +98,7 @@ import fnmatch
 import hashlib
 import pathlib
 import re
+import stat
 import subprocess
 import sys
 import tempfile
@@ -163,14 +166,30 @@ def block(lines, start):
 
 
 def jobs(lines):
-    """{job name: (line number, its lines)} under the top-level `jobs:`."""
+    """{job name: (line number, its lines)} under the top-level `jobs:`; a
+    job name may be followed by a comment."""
     out = {}
     for n, line in enumerate(lines):
         if line.rstrip() == "jobs:":
             for m, l in block(lines, n):
-                if l.strip() and indent(l) == 2 and re.match(r"\s*[\w-]+:\s*$", l):
-                    out[l.strip()[:-1]] = (m, [x for _, x in block(lines, m)])
+                if l.strip() and indent(l) == 2 and (j := re.match(r"\s*([\w-]+):\s*(#.*)?$", l)):
+                    out[j.group(1)] = (m, [x for _, x in block(lines, m)])
     return out
+
+
+def job_name_problems(name, lines):
+    """Rule 4 reads a job only under a plain name: a line at the indent of
+    the job names that is anything else (a quoted name, a job on one line)
+    could hide a job's rights from it."""
+    errs = []
+    for n, line in enumerate(lines):
+        if line.rstrip() == "jobs:":
+            for m, l in block(lines, n):
+                if (l.strip() and not l.lstrip().startswith("#") and indent(l) == 2
+                        and not re.match(r"\s*[\w-]+:\s*(#.*)?$", l)):
+                    errs.append(f"{name}:{m + 1}: a job name that is not a plain word on a line of its own: "
+                                f"{l.strip()}")
+    return errs
 
 
 def run_blocks(lines):
@@ -262,20 +281,46 @@ def step_with(st):
     return {}
 
 
-def workflow_files(folder):
-    """{path below `folder`: bytes} of every file there, of any name."""
-    return {p.relative_to(folder).as_posix(): p.read_bytes()
-            for p in sorted(pathlib.Path(folder).rglob("*")) if p.is_file()}
+def workflow_entries(root):
+    """[(path below .github/workflows, git mode, bytes or None)]: every
+    entry git has for the folder, with the blob git stores for a regular
+    file (mode 100644), and every untracked entry there as it stands, so
+    that a link, a submodule or an executable is seen as what it is."""
+    folder = ".github/workflows/"
+
+    def git(*args):
+        return subprocess.run(["git", "-C", str(root), *args], check=True, capture_output=True).stdout
+    out = []
+    for rec in git("ls-files", "-s", "-z", "--", folder).split(b"\0"):
+        if rec:
+            meta, path = rec.split(b"\t", 1)
+            mode, obj, stage = meta.decode().split()
+            data = git("cat-file", "blob", obj) if mode == "100644" else None
+            out.append((path.decode(errors="surrogateescape")[len(folder):], mode if stage == "0" else "?", data))
+    for rec in git("ls-files", "-z", "--others", "--", folder).split(b"\0"):
+        if rec:
+            path = pathlib.Path(root) / rec.decode(errors="surrogateescape")
+            st = path.lstat()
+            mode = ("120000" if stat.S_ISLNK(st.st_mode) else "?" if not stat.S_ISREG(st.st_mode)
+                    else "100755" if st.st_mode & 0o111 else "100644")
+            out.append((rec.decode(errors="surrogateescape")[len(folder):], mode,
+                        path.read_bytes() if mode == "100644" else None))
+    return out
 
 
-def pin_problems(files, pinned=None, read_only=None):
-    """Rule 17 for the workflow files `files` ({name: bytes})."""
+def pin_problems(entries, pinned=None, read_only=None):
+    """Rule 17 for the workflow entries `entries` (workflow_entries)."""
     pinned = PINNED_WORKFLOWS if pinned is None else pinned
     read_only = READ_ONLY_WORKFLOWS if read_only is None else read_only
     errs = []
-    for name in sorted(set(pinned) - set(files)):
+    names = [name for name, _, _ in entries]
+    for name in sorted(set(pinned) - set(names)):
         errs.append(f".github/workflows/{name} is pinned in workflow-check.py PINNED_WORKFLOWS but missing")
-    for name, data in sorted(files.items()):
+    for name, mode, data in sorted(entries, key=lambda e: e[0]):
+        if mode != "100644":
+            errs.append(f".github/workflows/{name} is not a regular file (git mode {mode}): a link, a "
+                        "submodule or an executable is refused")
+            continue
         got = hashlib.sha256(data).hexdigest()
         if name in pinned and got != pinned[name]:
             errs.append(f".github/workflows/{name} is not the reviewed file pinned in workflow-check.py "
@@ -346,6 +391,7 @@ def workflow_problems(name, text):
         if re.search(r"\b(curl|wget)\b", body) and not re.search(r"sha256sum -c|SHA256\b|_SHA256=", body):
             errs.append(f"{name}:{first}: a download without a fixed checksum in the same step")
     errs += gate_problems(name, lines) + shell_problems(name, lines) + skip_log_problems(name, lines)
+    errs += job_name_problems(name, lines)
     for job, (_, jl) in the_jobs.items():
         if not any(re.match(r"\s*matrix:", l) for l in jl):
             continue
@@ -740,8 +786,13 @@ def self_test():
                     "      contents: write\n"), 1),
         ("a flow mapping of permissions over two lines",
          wf.replace("    runs-on: u\n", "    runs-on: u\n    permissions: {\n      contents: read, id-token: write }\n"), 1),
-        ("a permission whose level is on the next line",
-         wf.replace("    runs-on: u\n", "    runs-on: u\n    permissions:\n      id-token:\n        write\n"), 1),
+        ("a job's write-all on the next line",
+         wf.replace("    runs-on: u\n", "    runs-on: u\n    permissions:\n      write-all\n"), 1),
+        # A job name with a comment is a job; any other form of job name
+        # is refused (rule 4 could not see that job's rights).
+        ("a writing job whose name carries a comment",
+         wf + "  evil: # x\n    runs-on: u\n    permissions:\n      id-token: write\n", 1),
+        ("a quoted job name", wf + "  \"evil\":\n    runs-on: u\n", 1),
         ("a top-level write-all on the next line", wf.replace("permissions:\n  contents: read\n",
                                                               "permissions:\n  write-all\n"), 1),
         ("a permission with an empty level", wf.replace("    runs-on: u\n", "    runs-on: u\n    permissions:\n"
@@ -826,42 +877,76 @@ def self_test():
         if len(got) != want:
             wrong.append(f"rule 12, {what}: {len(got)} problems, expected {want}: {got}")
 
-    # Rule 17 on the real workflow files, pinned as they stand: a byte
-    # changed in each pinned file, a missing one, and any other file below
-    # the folder, of any name or extension, fail; a read-only file changes
-    # freely.
-    folder = ROOT / ".github" / "workflows"
-    real = workflow_files(folder)
-    pins = {n: hashlib.sha256(real[n]).hexdigest() for n in PINNED_WORKFLOWS if n in real}
-    changed, extra, missing = "is not the reviewed file", "neither pinned", "but missing"
+    # Rule 17 on the real workflow files (read from the folder here, so
+    # that the self-test runs without the repository's git), pinned as they
+    # stand: a byte changed in each pinned file, a missing one, and any
+    # other entry, of any name, extension or kind, fail; a read-only file
+    # changes freely. The kinds are read from a git repository made here.
+    real = {n: (ROOT / ".github" / "workflows" / n).read_bytes() for n in [*PINNED_WORKFLOWS, *READ_ONLY_WORKFLOWS]}
+    pins = {n: hashlib.sha256(real[n]).hexdigest() for n in PINNED_WORKFLOWS}
+    changed, extra, missing, kind = "is not the reviewed file", "neither pinned", "but missing", "not a regular file"
+
+    def entries(files):
+        return [(n, "100644", d) for n, d in files.items()]
 
     def flip(name):
         data = bytearray(real[name])
         data[len(data) // 2] ^= 1
-        return {**real, name: bytes(data)}
+        return entries({**real, name: bytes(data)})
+
+    def in_git(change, track=True):
+        """The entries of a git repository holding the real files, after
+        `change(folder)`, added to git unless `track` is false."""
+        with tempfile.TemporaryDirectory() as t:
+            folder = pathlib.Path(t) / ".github" / "workflows"
+            folder.mkdir(parents=True)
+            for name, data in real.items():
+                (folder / name).write_bytes(data)
+            subprocess.run(["git", "-C", t, "init", "-q"], check=True, capture_output=True)
+            subprocess.run(["git", "-C", t, "add", "-A"], check=True, capture_output=True)
+            change(folder)
+            if track:
+                subprocess.run(["git", "-C", t, "add", "-A"], check=True, capture_output=True)
+            return workflow_entries(t)
+
+    def link_to_copy(folder):
+        (folder.parent.parent / "copy.yml").write_bytes(real["release.yml"])
+        (folder / "release.yml").unlink()
+        (folder / "release.yml").symlink_to("../../copy.yml")
+
+    def executable(folder):
+        (folder / "x.yml").write_bytes(b"on: push\n")
+        (folder / "x.yml").chmod(0o755)
+
+    def submodule(folder):
+        subprocess.run(["git", "-C", str(folder.parent.parent), "update-index", "--add", "--cacheinfo",
+                        f"160000,{'1' * 40},.github/workflows/sub"], check=True, capture_output=True)
     file_cases = [(f"a byte changed in {n}", flip(n), changed) for n in sorted(PINNED_WORKFLOWS)]
     file_cases += [
-        ("a pinned file missing", {k: v for k, v in real.items() if k != "release-build.yml"}, missing),
-        ("a new workflow file", {**real, "extra.yml": b"on: push\n"}, extra),
+        ("a pinned file missing", entries({k: v for k, v in real.items() if k != "release-build.yml"}), missing),
+        ("a new workflow file", entries({**real, "extra.yml": b"on: push\n"}), extra),
+        ("a .yaml file", in_git(lambda f: (f / "extra.yaml").write_bytes(b"on: push\n")), extra),
+        ("an untracked file in a subfolder",
+         in_git(lambda f: ((f / "more").mkdir(), (f / "more" / "x.txt").write_bytes(b"x\n")), track=False), extra),
+        ("a pinned name as a link to a copy of its reviewed bytes", in_git(link_to_copy), kind),
+        ("a dangling link", in_git(lambda f: (f / "x.yml").symlink_to("nowhere")), kind),
+        ("a link to a folder", in_git(lambda f: (f / "x.yml").symlink_to("..")), kind),
+        ("an untracked link", in_git(lambda f: (f / "x.yml").symlink_to("nowhere"), track=False), kind),
+        ("an executable workflow file", in_git(executable), kind),
+        ("a submodule in the folder", in_git(submodule, track=False), kind),
     ]
-    with tempfile.TemporaryDirectory() as t:
-        for name, data in real.items():
-            (pathlib.Path(t) / name).write_bytes(data)
-        (pathlib.Path(t) / "extra.yaml").write_bytes(b"on: push\n")
-        (pathlib.Path(t) / "more").mkdir()
-        (pathlib.Path(t) / "more" / "x.txt").write_bytes(b"x\n")
-        listed = workflow_files(t)
-    file_cases += [
-        ("a .yaml file", {k: v for k, v in listed.items() if k != "more/x.txt"}, extra),
-        ("a file of another name in a subfolder", {k: v for k, v in listed.items() if k != "extra.yaml"}, extra),
-    ]
-    for what, files, own in file_cases:
-        got = pin_problems(files, pins)
+    for what, found, own in file_cases:
+        got = pin_problems(found, pins)
         if not got or not all(own in g for g in got):
             wrong.append(f"rule 17, {what}: {got or 'no problem found'}")
-    for what, files in [("the files as they stand", real), ("a read-only file changed",
-                                                            {**real, "ci.yml": real.get("ci.yml", b"") + b"#\n"})]:
-        got = pin_problems(files, pins)
+    for what, found in [("the files as they stand", entries(real)),
+                        ("the files as git stores them", in_git(lambda f: None)),
+                        # The pins are of the blob git stores, which is what a
+                        # commit holds, not of the checkout's file.
+                        ("a pinned file changed in the checkout only",
+                         in_git(lambda f: (f / "release.yml").write_bytes(b"x\n"), track=False)),
+                        ("a read-only file changed", entries({**real, "ci.yml": real["ci.yml"] + b"#\n"}))]:
+        got = pin_problems(found, pins)
         if got:
             wrong.append(f"rule 17, {what}: {got}")
 
@@ -969,7 +1054,7 @@ def self_test():
         got = mutation_command_problems(d)
         if len(got) != want:
             wrong.append(f"mutation commands, {what}: {len(got)} problems, expected {want}: {got}")
-    total = (len(cases) + 2 + len(writer_cases) + len(file_cases) + 2 + len(lint_cases) + len(doc_cases)
+    total = (len(cases) + 2 + len(writer_cases) + len(file_cases) + 4 + len(lint_cases) + len(doc_cases)
              + len(sb_cases) + len(cover_cases) + len(mut_cases))
     for w in wrong:
         print("  wrong:", w)
@@ -996,17 +1081,17 @@ def is_shell(f):
 def main():
     if "--self-test" in sys.argv:
         self_test()
-    folder = ROOT / ".github" / "workflows"
-    found = workflow_files(folder)
+    found = workflow_entries(ROOT)
     if "--pins" in sys.argv:
         # For a reviewed change of PINNED_WORKFLOWS (rule 17): the values as
-        # the files stand now, to be compared with the review.
-        for name, data in found.items():
-            print(f"    \"{name}\": \"{hashlib.sha256(data).hexdigest()}\",")
+        # git stores the files now, to be compared with the review.
+        for name, mode, data in found:
+            print(f"    \"{name}\": \"{hashlib.sha256(data).hexdigest()}\"," if data is not None
+                  else f"    # {name}: git mode {mode}, not a regular file")
         sys.exit(0)
     errs = pin_problems(found)
-    for rel, data in found.items():
-        if rel.endswith((".yml", ".yaml")):
+    for rel, _, data in found:
+        if data is not None and rel.endswith((".yml", ".yaml")):
             name = f".github/workflows/{rel}"
             errs += workflow_problems(name, data.decode())
             errs += sandbox_problems(name, data.decode(), "workflow")

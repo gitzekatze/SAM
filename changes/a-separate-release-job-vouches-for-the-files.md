@@ -17,5 +17,6 @@
   these checks passed; a file replaced afterwards stops the draft.
 - CI's rule check accepts the release workflow, the release build and
   every other workflow that may write only as the reviewed files it has
-  pinned, byte for byte, and refuses any other workflow file but the
-  read-only CI workflow.
+  pinned, byte for byte, as plain files in git, and refuses any other
+  entry in the workflow folder (a link or another file) but the read-only
+  CI workflow.
