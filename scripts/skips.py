@@ -41,6 +41,21 @@ EXPECTED = ROOT / "tests" / "expected-not-here.toml"
 # The section of tests no CI machine can run; every other section is a job.
 NOWHERE = "no-ci-machine"
 PASSED = re.compile(r"^test (\S+) \.\.\. ok$")
+# A test's name and its result are written one after the other, but text
+# written straight to stderr (past the harness's capture) by any test running
+# at the same time can land between them; the result then stands alone on a
+# later line (the same reading as scripts/flaky-check.py). Such a test waits
+# until another test's line or an ENDS_WAIT line, and counts as passed only
+# when every lone result word it saw meanwhile was ok: a lone FAILED or
+# ignored wins over a stray ok (failing closed) and never passes.
+RESULT_LINE = re.compile(r"^test (\S+) \.\.\. (ok|FAILED|ignored)")
+STARTED = re.compile(r"^test (\S+) \.\.\.(?: |$)")
+ALONE = re.compile(r"^(ok|FAILED|ignored)(?:, .*)?$")
+# The summary, a new program, cargo's lines for a program that ended early,
+# and the failures section (its captured output may hold lines like `ok`).
+ENDS_WAIT = re.compile(
+    r"^test result: |^\s*Running |^\s*Doc-tests |^error: test failed|^\s*process didn't exit successfully|^failures:$"
+)
 
 
 def entries(lines):
@@ -96,10 +111,21 @@ def passed_tests(test_logs, skipped):
     the skip log: they passed without checking anything."""
     out = set()
     for log in test_logs:
-        for line in log.splitlines():
-            m = PASSED.match(line.rstrip())
-            if m:
+        waiting = word = None
+        for line in log.splitlines() + [None]:
+            line = "test result: " if line is None else line.rstrip()
+            if waiting and (STARTED.match(line) or ENDS_WAIT.match(line)):
+                if word == "ok":
+                    out.add(waiting)
+                waiting = word = None
+            if m := PASSED.match(line):
                 out.add(m.group(1))
+            elif RESULT_LINE.match(line):
+                continue
+            elif m := STARTED.match(line):
+                waiting = m.group(1)
+            elif waiting and (m := ALONE.match(line)):
+                word = word or "ok" if m.group(1) == "ok" else m.group(1)
     return sorted(out - skipped)
 
 
@@ -223,6 +249,33 @@ def self_test():
                 or recs["one"][0] != ["a: not here: no pasta"]:
             bad += 1
             print(f"WRONG the record: passed {out}, records {recs}")
+        # Stray stderr text (the test's own or a neighbour's) between a
+        # test's name and its result (seen in CI). Only e, g and z (whose
+        # result ends its log) passed: a
+        # waiting test never takes an `ok` after another test's line, after
+        # the end of a program, in the failures section, after a lone FAILED
+        # or ignored; a lone FAILED or ignored wins over a stray ok, and a result on
+        # the test's own line ends its wait.
+        tests.write_text(
+            "test e ... stray text\nmore of it\nok\n"
+            "test f ... from f\ntest g ... ok\nok\n"
+            "test x ... FAILED\nok\ntest y ... from y\nFAILED\nok\ntest k ... from k\nok\nFAILED\n"
+            "test i ... ignored\nok\ntest j ... from j\nignored, needs a desktop\nok\n"
+            "test w ... from w\nok\nignored\n"
+            "test s ... from s\ntest result: ok.\nok\n"
+            "test r ... from r\n     Running tests/b.rs (target/debug/deps/b-0123456789abcdef)\nok\n"
+            "test t ... from t\n   Doc-tests sam_core\nok\n"
+            "test h ... from h\nerror: test failed\nok\n"
+            "test p ... from p\n  process didn't exit successfully (signal: 11, SIGSEGV)\nok\n"
+            "test q ... from q\n\nfailures:\n\n---- q stdout ----\nok\n"
+        )
+        last = pathlib.Path(d) / "last.log"
+        last.write_text("test z ... from z\nok\n")
+        spread = record(pathlib.Path(d) / "rec" / "record-spread", "spread", empty, [tests, last])
+        shutil.rmtree(pathlib.Path(d) / "rec" / "record-spread")
+        if spread != ["e", "g", "z"]:
+            bad += 1
+            print(f"WRONG a result after stray output: passed {spread}")
         if record(pathlib.Path(d) / "rec" / "record-three", "three", log, [pathlib.Path(d) / "no-output.log"]) \
                 is not None or "three" in read_records(pathlib.Path(d) / "rec", ["three"]):
             bad += 1
@@ -248,7 +301,7 @@ def self_test():
         bad += 1
         print("WRONG tests/expected-not-here.toml: every entry needs its agreed reason and why, "
               f"and the list [{NOWHERE}] its why")
-    total = len(cases) + len(every) + 5
+    total = len(cases) + len(every) + 6
     print(f"{total - bad} of {total} cases right")
     sys.exit(1 if bad else 0)
 
