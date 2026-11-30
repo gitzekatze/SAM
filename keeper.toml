@@ -141,7 +141,9 @@ protected_tests = [
   "crates/sam-detect/tests/signature.rs",
   "crates/sam-core/tests/terminal_fuzz.rs",
   # The place check: a granted place swapped after SAM's look never
-  # reaches the app, and a start without the helper stops (2026-11-30).
+  # reaches the app, a start without the helper stops, and the check holds
+  # with many opened files and on filesystems that make up inode numbers
+  # (2026-11-30).
   "crates/sam-runner/tests/swapped_places.rs",
   "crates/sam-jail-cli/tests/place_check_helper.rs",
   "crates/sam-jail-cli/tests/place_check_starts.rs",
