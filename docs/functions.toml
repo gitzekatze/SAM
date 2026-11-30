@@ -1260,6 +1260,8 @@ tests = ["a_setuid_bubblewrap_is_told_from_a_normal_one", "the_bubblewrap_option
   "a_failed_doctor_check_ends_with_not_passed",
   "the_advice_never_names_a_setuid_bubblewrap_as_the_way_out",
   "doctor_warns_about_a_setuid_bubblewrap",
+  "no_bubblewrap_gets_past_a_user_namespace_limit_of_zero",
+  "the_sandbox_test_uses_the_user_namespace_options_of_sams_sandboxes",
 ]
 
 [[function]]

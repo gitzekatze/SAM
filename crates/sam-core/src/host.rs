@@ -32,7 +32,8 @@ pub struct UsernsStatus {
     pub unprivileged_clone: Option<bool>,
     /// Ubuntu 24.04+ AppArmor restriction.
     pub apparmor_restricted: Option<bool>,
-    /// bwrap is installed setuid (works even without unprivileged userns).
+    /// bwrap is installed setuid: it may still make a user namespace where
+    /// only unprivileged ones are switched off ([`UsernsStatus::usable`]).
     pub bwrap_setuid: bool,
 }
 
@@ -46,12 +47,21 @@ impl UsernsStatus {
     }
 
     pub fn usable(&self) -> bool {
-        // A setuid Bubblewrap someone installed is still used: refusing it
-        // would not take its risk away, which exists as long as the file is
-        // setuid, whether SAM runs it or not. SAM never advises one, and
-        // doctor warns about it (owner decision "SAM stops advising setuid
-        // Bubblewrap" of 2026-11-30).
-        self.bwrap_setuid || !self.switched_off()
+        // Every sandbox SAM starts makes a user namespace of its own
+        // (`--unshare-user` in the app, unpack and sound relay sandboxes).
+        // `user.max_user_namespaces = 0` stops that for every program, root
+        // included (namespaces(7): the limits "apply to all users, including
+        // UID 0"), so there not even a setuid Bubblewrap builds SAM's
+        // sandbox. `kernel.unprivileged_userns_clone = 0` stops only
+        // programs without root's rights, so a setuid Bubblewrap someone
+        // installed may still make one there; doctor's sandbox test tries
+        // whether SAM's sandboxes start. SAM still uses such a Bubblewrap:
+        // refusing it would not take its risk away, which exists as long as
+        // the file is setuid, whether SAM runs it or not. SAM never advises
+        // one, and doctor warns about it (owner decision "SAM stops advising
+        // setuid Bubblewrap" of 2026-11-30; batch review 1 of the
+        // escape-tests train, finding 1).
+        !self.switched_off() || (self.bwrap_setuid && self.max_user_namespaces != Some(0))
     }
 
     pub fn explain(&self) -> String {
@@ -60,9 +70,11 @@ impl UsernsStatus {
         // run a setuid-root Bubblewrap, so each of its flaws becomes root
         // for all of them): both make the computer less safe than running
         // the AppImage without SAM (owner decision "SAM stops advising
-        // setuid Bubblewrap" of 2026-11-30).
+        // setuid Bubblewrap" of 2026-11-30). Where the limit is 0, a setuid
+        // Bubblewrap is no way around it at all: the limit stops root too
+        // ([`UsernsStatus::usable`]).
         if self.max_user_namespaces == Some(0) {
-            crate::i18n::tr("User namespaces are disabled on this system (user.max_user_namespaces = 0), so SAM cannot build a sandbox here. SAM does not advise a way around it: switching them on opens them to every program, and a setuid Bubblewrap runs with root's rights for every program, so each of its flaws would let any program on this computer become root. Both would make the computer less safe than running the AppImage without SAM.")
+            crate::i18n::tr("User namespaces are disabled on this system for every program, root included (user.max_user_namespaces = 0), so SAM cannot build a sandbox here, not even with a setuid Bubblewrap: each of SAM's sandboxes needs a user namespace of its own. SAM does not advise switching them on: that opens them to every program and would make the computer less safe than running the AppImage without SAM.")
         } else if self.unprivileged_clone == Some(false) {
             crate::i18n::tr("Unprivileged user namespaces are disabled on this system (kernel.unprivileged_userns_clone = 0), a deliberate hardening. Keep it. SAM cannot build a sandbox here, and it does not advise a way around it: switching the setting on opens user namespaces to every program, and a setuid Bubblewrap runs with root's rights for every program, so each of its flaws would let any program on this computer become root. Both would make the computer less safe than running the AppImage without SAM.")
         } else if self.apparmor_restricted == Some(true) {
@@ -1324,7 +1336,8 @@ mod tests {
     }
 
     /// A setuid Bubblewrap is told from a normal one by its file's setuid
-    /// bit: only a setuid one works where user namespaces are switched off.
+    /// bit: only a setuid one may still work where only unprivileged user
+    /// namespaces are switched off.
     #[test]
     fn a_setuid_bubblewrap_is_told_from_a_normal_one() {
         use std::os::unix::fs::PermissionsExt;
@@ -1415,10 +1428,13 @@ mod install_hint_tests {
     /// Where user namespaces are switched off, the advice says SAM cannot
     /// build a sandbox there and never names installing a setuid
     /// Bubblewrap as the way out: every program can run a setuid-root
-    /// Bubblewrap, so each of its flaws becomes root for all of them. It
-    /// keeps a deliberate hardening, and none of SAM's texts or documents
-    /// claims a setuid Bubblewrap gives the right to Bubblewrap alone
-    /// (owner decision "SAM stops advising setuid Bubblewrap" of
+    /// Bubblewrap, so each of its flaws becomes root for all of them. Where
+    /// the limit of user namespaces is 0, it says that not even a setuid
+    /// Bubblewrap gets past it, which stops root too. It keeps a deliberate
+    /// hardening, and no text in SAM's translation template, no Markdown
+    /// document, man page or store description in its repository names that
+    /// way out or claims a setuid Bubblewrap gives the right to Bubblewrap
+    /// alone (owner decision "SAM stops advising setuid Bubblewrap" of
     /// 2026-11-30).
     #[test]
     fn the_advice_never_names_a_setuid_bubblewrap_as_the_way_out() {
@@ -1455,7 +1471,18 @@ mod install_hint_tests {
             let text = s.explain();
             assert_eq!(advises_setuid(&text), None, "{text}");
             assert!(text.contains("SAM cannot build a sandbox here"), "{text}");
-            assert!(text.contains("become root"), "names the risk: {text}");
+            if s.max_user_namespaces == Some(0) {
+                // The limit stops root too: a setuid Bubblewrap is no way
+                // around it (batch review 1 of the escape-tests train,
+                // finding 1).
+                assert!(
+                    text.contains("root included")
+                        && text.contains("not even with a setuid Bubblewrap"),
+                    "{text}"
+                );
+            } else {
+                assert!(text.contains("become root"), "names the risk: {text}");
+            }
         }
         let clone_off = super::UsernsStatus {
             unprivileged_clone: Some(false),
@@ -1463,23 +1490,48 @@ mod install_hint_tests {
         };
         assert!(clone_off.explain().contains("Keep it."));
         // Every text SAM shows (the template the translations come from)
-        // and every document that describes it.
+        // and every document in the repository: each Markdown file (the
+        // change notes and the website's pages among them), each man page
+        // and the store description (batch review 1 of the escape-tests
+        // train, finding 3).
+        fn documents(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
+            for e in std::fs::read_dir(dir).unwrap() {
+                let p = e.unwrap().path();
+                let name = p.file_name().unwrap().to_string_lossy().into_owned();
+                // Build output and the folders of git and other tools.
+                if name.starts_with('.') || name == "target" {
+                    continue;
+                }
+                if p.is_dir() {
+                    documents(&p, out);
+                } else if name.ends_with(".md")
+                    || name.ends_with(".metainfo.xml")
+                    || p.parent().is_some_and(|d| d.ends_with("data/man"))
+                {
+                    out.push(p);
+                }
+            }
+        }
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-        let mut files: Vec<std::path::PathBuf> = [
-            "po/sam.pot",
+        let mut files = vec![root.join("po/sam.pot")];
+        documents(&root, &mut files);
+        // The walk reaches the documents the first version of this test
+        // skipped, the man pages and the store description.
+        for named in [
             "README.md",
+            "SECURITY.md",
+            "DEVELOPMENT.md",
+            "docs/install.md",
+            "docs/use.md",
+            "docs/permissions.md",
+            "docs/packaging.md",
             "docs/security.md",
-            "docs/guide.md",
-            "docs/threat-model.md",
-        ]
-        .iter()
-        .map(|f| root.join(f))
-        .collect();
-        files.extend(
-            std::fs::read_dir(root.join("changes"))
-                .unwrap()
-                .map(|e| e.unwrap().path()),
-        );
+            "CHANGELOG.md",
+            "data/man/sam-jail.1",
+            "data/io.github.gitzekatze.SAM.metainfo.xml",
+        ] {
+            assert!(files.contains(&root.join(named)), "{named} is read");
+        }
         for f in files {
             // Words wrapped onto the next line still count.
             let text = std::fs::read_to_string(&f)

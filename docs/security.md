@@ -692,12 +692,25 @@ AppImage without SAM:
   Bubblewrap 0.11.0; upstream made setuid opt-in in 0.11.2 and removed it
   in 0.12.0).
 
-Where someone installed a setuid Bubblewrap anyway, SAM uses it: refusing
-it would not take its risk away, which exists as long as the file is
-setuid, whether SAM runs it or not. `sam-jail doctor` and the window's
-system check warn about it instead, name the risk for the whole computer
-and say how to put back the normal Bubblewrap
-(`doctor_warns_about_a_setuid_bubblewrap`,
+Where someone installed a setuid Bubblewrap anyway, SAM does not refuse
+it: refusing it would not take its risk away, which exists as long as the
+file is setuid, whether SAM runs it or not. Every sandbox of SAM's makes a
+user namespace of its own, so a setuid Bubblewrap helps only where the
+kernel still lets root make one:
+
+- Debian's `kernel.unprivileged_userns_clone = 0` stops only programs
+  without root's rights, so SAM tries the setuid Bubblewrap there. The
+  system check does not call user namespaces "enabled"; its sandbox test
+  passes the user namespace options of SAM's own sandboxes and so shows
+  whether they start
+  (`the_sandbox_test_uses_the_user_namespace_options_of_sams_sandboxes`).
+- `user.max_user_namespaces = 0` stops root too, so SAM says it cannot
+  build a sandbox there, not even with a setuid Bubblewrap
+  (`no_bubblewrap_gets_past_a_user_namespace_limit_of_zero`).
+
+`sam-jail doctor` and the window's system check warn about a setuid
+Bubblewrap, name the risk for the whole computer and say how to put back
+the normal Bubblewrap (`doctor_warns_about_a_setuid_bubblewrap`,
 `the_advice_never_names_a_setuid_bubblewrap_as_the_way_out`). SAM never
 changes the system itself.
 

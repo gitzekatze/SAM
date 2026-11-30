@@ -98,14 +98,39 @@ mod tests {
         assert!(msg.contains("SAM cannot build a sandbox here"), "{msg}");
     }
 
-    /// A setuid Bubblewrap someone installed is still used without
-    /// unprivileged user namespaces, so SAM does not refuse it: refusing it
-    /// would not take away its risk, which doctor names instead.
+    /// A setuid Bubblewrap someone installed is still used where only
+    /// unprivileged user namespaces are switched off
+    /// (`kernel.unprivileged_userns_clone = 0`), so SAM does not refuse it:
+    /// refusing it would not take away its risk, which doctor names
+    /// instead, and doctor's sandbox test shows whether SAM's sandboxes
+    /// start with it.
     #[test]
     fn setuid_bubblewrap_works_without_user_namespaces() {
         let mut host = sample_context().host;
-        host.userns.max_user_namespaces = Some(0);
+        host.userns.unprivileged_clone = Some(false);
         host.userns.bwrap_setuid = true;
         assert!(check(&host).is_ok());
+    }
+
+    /// Where the limit of user namespaces is 0, no Bubblewrap builds SAM's
+    /// sandbox, a setuid one included: the limit stops root too
+    /// (namespaces(7)), and each of SAM's sandboxes makes a user namespace
+    /// of its own. SAM says so before it starts anything, instead of
+    /// counting on the setuid Bubblewrap (batch review 1 of the
+    /// escape-tests train, finding 1).
+    #[test]
+    fn no_bubblewrap_gets_past_a_user_namespace_limit_of_zero() {
+        let mut host = sample_context().host;
+        host.userns.max_user_namespaces = Some(0);
+        for setuid in [false, true] {
+            for clone in [None, Some(false)] {
+                host.userns.bwrap_setuid = setuid;
+                host.userns.unprivileged_clone = clone;
+                let msg = check(&host).unwrap_err().to_string();
+                assert!(msg.contains("SAM cannot build a sandbox here"), "{msg}");
+                assert!(msg.contains("not even with a setuid Bubblewrap"), "{msg}");
+                assert!(!msg.contains("not installed"), "{msg}");
+            }
+        }
     }
 }
