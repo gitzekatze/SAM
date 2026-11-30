@@ -550,6 +550,7 @@ tests = [
   "host_tools_that_start_programs_outside_meet_their_stand_ins",
   "a_terminal_app_that_signals_its_process_group_never_reaches_sam",
   "a_desktop_app_that_signals_its_process_group_ends_only_itself",
+  "an_app_hears_only_the_signals_its_rules_allow_and_overhears_nothing",
 ]
 
 [[function]]

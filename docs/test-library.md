@@ -539,7 +539,7 @@ Run everything: `cargo test --workspace` (unit and integration tests),
 
 ## sam-runner: Operations: add, launch, verify, repair, update, group changes; the sandbox at run time
 
-662 tests.
+663 tests.
 
 | Promise | Test |
 |---|---|
@@ -996,6 +996,7 @@ Run everything: `cargo test --workspace` (unit and integration tests),
 | An app whose first unpack failed (for example without consent for the fallback, or without the DwarFS tool) has nothing unpacked, so the file it was added with is what a later "Unpack Again" compares with. | [`a_swapped_appimage_of_a_never_unpacked_app_is_marked_when_it_is_unpacked`](../crates/sam-runner/tests/changed_appimage.rs#L497) |
 | An app whose first unpack failed is not updated: nothing SAM unpacked tells whether the file at its place is the one the person added, and a record an earlier SAM saved may name a swapped file there, whose update information would then decide what runs with this app's permissions. | [`a_never_unpacked_app_is_not_updated`](../crates/sam-runner/tests/changed_appimage.rs#L551) |
 | An update request (here asking an app's update source what it publishes) stops with the sandbox's error, and the stand-in curl never runs: first with a Bubblewrap that cannot build the sandbox, then with no Bubblewrap at all. | [`an_update_request_without_curls_sandbox_sends_nothing`](../crates/sam-runner/tests/curl_sandbox.rs#L21) |
+| An app hears only the signals its D-Bus rules allow, also after it has called the service, and overhears nothing: no signal on another object of the program behind an allowed service, none of a service it may not reach, and no call between other programs, neither through the three eavesdrop spellings the bus itself accepts (the advisory's `eavesdrop ='true'` among them) nor as a bus monitor (CVE-2026-93676 for its path part, CVE-2026-34080). | [`an_app_hears_only_the_signals_its_rules_allow_and_overhears_nothing`](../crates/sam-runner/tests/dbus_signals.rs#L427) |
 | Default desktop services reach only their own objects. | [`default_desktop_services_reach_only_their_own_objects`](../crates/sam-runner/tests/default_bus_names.rs#L57) |
 | An unplugged controller is taken out of the running sandbox; the app keeps running (review R56). | [`an_unplugged_controller_leaves_the_running_sandbox`](../crates/sam-runner/tests/device_watch.rs#L318) |
 | Another device at an unplugged controller's name (a keyboard that got its number) is never reachable: the node is taken out (review R56). | [`another_device_at_a_controllers_name_is_never_shown`](../crates/sam-runner/tests/device_watch.rs#L332) |
@@ -1518,4 +1519,4 @@ Run everything: `cargo test --workspace` (unit and integration tests),
 | `tests/real-apps/run.sh` | Real AppImages from the test sets start in their sandbox; results are compared with the last baseline. |
 | `tests/shipped/on-host.sh` | The finished AppImage, mounted through FUSE on a GitHub-hosted runner (the check refuses to run anywhere else), speaks German when asked; the same AppImage run unpacked, with the same wish, speaks English, because SAM uses the translations inside its AppImage only when they lie on the read-only mount. |
 
-Total: 1430 automated Rust tests plus 9 scripted checks.
+Total: 1431 automated Rust tests plus 9 scripted checks.
