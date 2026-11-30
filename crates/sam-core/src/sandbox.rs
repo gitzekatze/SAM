@@ -1,12 +1,15 @@
 //! What the Bubblewrap command builder needs to build a sandbox (`LaunchContext`)
 //! and what it produces (`SandboxCommand`).
 
+use std::os::fd::OwnedFd;
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 
 use crate::host::HostInfo;
 use crate::permissions::PermissionSet;
+use crate::place_check::Expect;
 use crate::util::shell_join;
 
 /// Whether Bubblewrap is installed and usable on this host.
@@ -238,6 +241,80 @@ pub struct SandboxCommand {
     /// sandbox once their name shows another device (game controllers).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub watched_devices: Vec<WatchedDevice>,
+    /// The host places this start binds as SAM judged them (the extra
+    /// writable folders and the files and folders opened with the app),
+    /// each with what SAM found there: SAM's helper checks every one inside
+    /// the finished sandbox before the app runs, and the start ends when
+    /// one is not what SAM chose. In the order Bubblewrap mounts them, one
+    /// per place the app reaches it at.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub checked_places: Vec<CheckedPlace>,
+    /// The launcher's open handles of the places in `checked_places`.
+    #[serde(skip)]
+    pub held: HeldPlaces,
+}
+
+/// A host place this start binds, and what SAM's helper must find at it
+/// inside the finished sandbox (`sam_core::place_check::check`): the root
+/// of the mount that shows the very file or folder SAM opened, reached
+/// without any link.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CheckedPlace {
+    /// Where the app reaches it, which for these binds is the host place.
+    pub at: PathBuf,
+    #[serde(with = "ExpectDef")]
+    pub expect: Expect,
+    /// The filesystem it lay on when SAM opened it
+    /// (`place_check::filesystem_type`): a message about a place that
+    /// changed names both filesystems where they differ.
+    #[serde(default)]
+    pub filesystem: u64,
+    /// A folder (otherwise a file), for the message.
+    #[serde(default)]
+    pub folder: bool,
+}
+
+/// [`Expect`] as it is written in the files SAM hands its helper:
+/// `place_check.rs` stays free of anything but the standard library (SAM's
+/// room helper is built from it alone).
+#[derive(Serialize, Deserialize)]
+#[serde(remote = "Expect")]
+enum ExpectDef {
+    MountOf { dev: u64, ino: u64 },
+}
+
+/// The launcher's open handles (`O_PATH`, closed on exec) of the places a
+/// start checks, held from SAM's look until the sandbox is spawned. While
+/// one is open the kernel keeps its file or folder in memory, so a
+/// filesystem that makes up inode numbers as it goes (FUSE without
+/// `use_ino`, FAT, overlays across filesystems) keeps the number SAM
+/// recorded, and the check inside compares like with like. Never written
+/// anywhere and never handed to a program: the handles stay in the
+/// launcher. Copies of a command share them.
+#[derive(Clone, Default)]
+pub struct HeldPlaces(Arc<Vec<OwnedFd>>);
+
+impl HeldPlaces {
+    pub fn new(handles: Vec<OwnedFd>) -> Self {
+        HeldPlaces(Arc::new(handles))
+    }
+    pub fn len(&self) -> usize {
+        self.0.len()
+    }
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+    /// The handles' numbers in this process.
+    pub fn numbers(&self) -> Vec<std::os::fd::RawFd> {
+        use std::os::fd::AsRawFd;
+        self.0.iter().map(AsRawFd::as_raw_fd).collect()
+    }
+}
+
+impl std::fmt::Debug for HeldPlaces {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "HeldPlaces({} handles)", self.0.len())
+    }
 }
 
 /// A device node the app was given by name, and what it was when SAM chose
@@ -402,6 +479,7 @@ mod display_tests {
             notes: vec![],
             generated_files: vec![],
             watched_devices: vec![],
+            ..Default::default()
         };
         let shown = c.display_hiding(&["OPENAI_API_KEY"]);
         assert!(!shown.contains("sk-secret"), "{shown}");
@@ -438,5 +516,48 @@ mod appimage_place_tests {
                 Path::new("/run/sam/app").join(own)
             );
         }
+    }
+}
+
+#[cfg(test)]
+mod checked_place_tests {
+    use super::*;
+
+    /// The places a start checks reach SAM's helper through the file SAM
+    /// writes for it, exactly; a file from an older SAM without them reads
+    /// as a start with none, and an older record of a place without its
+    /// filesystem and kind reads too. The launcher's handles are never
+    /// written: a command read back holds none.
+    #[test]
+    fn checked_places_travel_to_the_helper_and_handles_never_do() {
+        let dir = tempfile::tempdir().unwrap();
+        let place = CheckedPlace {
+            at: "/home/u/work".into(),
+            expect: Expect::MountOf { dev: 41, ino: 7 },
+            filesystem: 0x9123_683e,
+            folder: true,
+        };
+        let c = SandboxCommand {
+            program: "bwrap".into(),
+            checked_places: vec![place.clone()],
+            held: HeldPlaces::new(vec![crate::place_check::open_no_link(dir.path()).unwrap()]),
+            ..Default::default()
+        };
+        assert_eq!(c.held.len(), 1);
+        let text = serde_json::to_string(&c).unwrap();
+        assert!(text.contains("MountOf"), "{text}");
+        let back: SandboxCommand = serde_json::from_str(&text).unwrap();
+        assert_eq!(back.checked_places, vec![place]);
+        assert!(back.held.is_empty(), "handles are never written");
+        let older: SandboxCommand = serde_json::from_str(
+            r#"{"program":"bwrap","args":[],"notes":[],"generated_files":[]}"#,
+        )
+        .unwrap();
+        assert!(older.checked_places.is_empty());
+        let bare: CheckedPlace =
+            serde_json::from_str(r#"{"at":"/a","expect":{"MountOf":{"dev":1,"ino":2}}}"#).unwrap();
+        assert_eq!(bare.expect, Expect::MountOf { dev: 1, ino: 2 });
+        assert!(!bare.folder && bare.filesystem == 0);
+        assert!(format!("{:?}", c.held).contains("1 handles"));
     }
 }

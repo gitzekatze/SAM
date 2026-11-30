@@ -2390,15 +2390,15 @@ mounts and settings:
   --dir $ROOT/home/.cache
   --ro-bind-try $ROOT/home/not-here $ROOT/home/not-here
   --ro-bind-try $ROOT/home/rel-notes $ROOT/home/rel-notes
-  --bind-try $ROOT/home/not-yet $ROOT/home/not-yet
   --dir $ROOT/home/.local/share
   --dir $ROOT/home/.local/state
-  --bind-try $ROOT/elsewhere/missing/deeper $ROOT/elsewhere/missing/deeper
   --setenv HOME $ROOT/home
   --setenv OWD $ROOT/home
   --chdir $ROOT/home
   --remount-ro /
 notes:
+  SAM did not bind ~/not-yet: it did not exist when SAM prepared the start.
+  SAM did not bind $ROOT/elsewhere/missing/deeper: it did not exist when SAM prepared the start.
   filtered D-Bus requested but no proxy is running (install xdg-dbus-proxy); session bus disabled
 opened paths:
   (none)

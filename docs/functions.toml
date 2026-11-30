@@ -247,8 +247,15 @@ about = "Inside the sandbox an app sees only what you allowed: files, network, d
 id = 10
 area = "C"
 promise = "The app sees only a private home folder and the folders you grant."
-code = ["sam-sandbox/src/lib.rs", "sam-core/src/host.rs", "sam-core/src/util.rs"]
+code = ["sam-sandbox/src/lib.rs", "sam-core/src/host.rs", "sam-core/src/util.rs", "sam-core/src/place_check.rs", "sam-core/src/sandbox.rs"]
 tests = [
+  "a_bind_whose_way_holds_a_link_at_emission_stops_the_build",
+  "a_place_covered_by_a_later_mount_is_checked_only_once",
+  "checked_places_travel_to_the_helper_and_handles_never_do",
+  "each_judged_bind_is_recorded_with_what_sam_judged",
+  "every_mount_of_the_command_is_noted_in_its_order",
+  "the_filesystem_type_is_the_kernels",
+  "the_folder_opener_opens_only_a_folder_without_links",
   "links_in_etc_never_bring_sockets_or_devices",
   "a_user_folder_that_shows_more_is_not_shown",
   "a_user_folder_above_a_linked_home_is_not_shown",

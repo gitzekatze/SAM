@@ -885,12 +885,87 @@ struct Args {
     /// arguments are text here, and a replaced character would name another
     /// file (audit S-F15), so the start is refused instead.
     bad: Vec<PathBuf>,
+    /// Every mount, in the order Bubblewrap makes it: where the record of
+    /// the places SAM's helper checks comes from ([`checked_places`]).
+    mounts: Vec<Mount>,
+    /// Places SAM judged that could not be bound as judged
+    /// ([`Args::bind_held`]): a link now lies on the way, or the place
+    /// cannot be opened. The start stops, naming the first.
+    changed: Vec<(PathBuf, std::io::Error)>,
+}
+
+// The mounts the last command built in this thread noted, for the test
+// that compares them with the command itself.
+#[cfg(test)]
+thread_local! {
+    static NOTED: std::cell::RefCell<Vec<PathBuf>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// One mount of the sandbox ([`Args::mounts`]).
+struct Mount {
+    /// Where the sandbox shows it.
+    at: PathBuf,
+    /// A bind of the host place `at` onto itself (a pin, a lock, a grant):
+    /// it shows the same place as an earlier bind of it.
+    onto_itself: bool,
+    /// The place SAM judged and holds open, for a bind made by
+    /// [`Args::bind_held`].
+    held: Option<Held>,
+}
+
+/// A judged place as SAM found it when it bound it, and SAM's open handle
+/// of it ([`Args::bind_held`]).
+struct Held {
+    place: sam_core::sandbox::CheckedPlace,
+    handle: std::os::fd::OwnedFd,
+}
+
+/// What [`Args::bind_held`] did with a place.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum HeldBind {
+    /// Bound and recorded for SAM's helper.
+    Bound,
+    /// Not there (also a link that leads nowhere): not bound.
+    Missing,
+    /// Left out as any optional bind is (a name that is not valid text, a
+    /// file without a name left), as before.
+    Skipped,
+    /// A link lies on its way now, or it cannot be opened: the start
+    /// stops ([`Args::changed`]).
+    Refused,
+}
+
+/// Where a mount option of Bubblewrap mounts something, from its values,
+/// and whether it binds a place onto itself; `None` for an option that
+/// makes no mount (`--dir`, `--symlink`, `--file`, `--remount-ro`, …).
+fn mount_of(option: &str, values: &[String]) -> Option<(PathBuf, bool)> {
+    let at = |i: usize| values.get(i).map(PathBuf::from);
+    match option {
+        "--bind" | "--bind-try" | "--ro-bind" | "--ro-bind-try" | "--dev-bind"
+        | "--dev-bind-try" => Some((at(1)?, values.first() == values.get(1))),
+        "--bind-fd" | "--ro-bind-fd" | "--bind-data" | "--ro-bind-data" => Some((at(1)?, false)),
+        "--tmpfs" | "--proc" | "--dev" | "--mqueue" | "--tmp-overlay" | "--ro-overlay" => {
+            Some((at(0)?, false))
+        }
+        "--overlay" => Some((at(2)?, false)),
+        _ => None,
+    }
 }
 
 impl Args {
     fn push<S: Into<String>>(&mut self, s: S) -> &mut Self {
         self.v.push(s.into());
         self
+    }
+    /// Notes the mount `option` with `values` makes, if it makes one.
+    fn note_mount(&mut self, option: &str, values: &[String]) {
+        if let Some((at, onto_itself)) = mount_of(option, values) {
+            self.mounts.push(Mount {
+                at,
+                onto_itself,
+                held: None,
+            });
+        }
     }
     fn op2(&mut self, op: &str, a: impl AsRef<Path>, b: impl AsRef<Path>) {
         // Optional binds: skip sources that cannot be mounted, e.g. files that
@@ -917,6 +992,101 @@ impl Args {
         self.v.push(op.into());
         self.v.push(sa.to_string());
         self.v.push(sb.to_string());
+        self.note_mount(op, &[sa.to_string(), sb.to_string()]);
+    }
+    /// An option with one path (`--tmpfs`, `--proc`, `--dev`), as
+    /// `push(op).path(p)`, noting its mount.
+    fn op1(&mut self, op: &str, p: impl AsRef<Path>) {
+        self.push(op);
+        let before = self.v.len();
+        self.path(p);
+        if self.v.len() > before {
+            let at = self.v[before..].to_vec();
+            self.note_mount(op, &at);
+        }
+    }
+    /// The person's own Bubblewrap arguments (`advanced.extra_bwrap_args`,
+    /// checked by [`raw_problem`]), word by word as given, each mount they
+    /// make noted: a later one covers what was mounted below its place.
+    fn raw(&mut self, words: &[String]) {
+        let mut i = 0;
+        while let Some(option) = words.get(i) {
+            let n = sam_core::sandbox::bwrap_values(option).unwrap_or(0);
+            let end = (i + 1 + n).min(words.len());
+            self.v.extend(words[i..end].iter().cloned());
+            self.note_mount(option, &words[i + 1..end]);
+            i = end;
+        }
+    }
+    /// Binds the host place `p` onto itself with `op` (`--bind-try` or
+    /// `--ro-bind-try`) as SAM judged it, and notes what SAM finds there
+    /// now for SAM's helper, which checks it inside the finished sandbox
+    /// before the app runs (`Bubblewrap::build`, [`checked_places`]). The
+    /// place is opened without following any link, a folder as Bubblewrap
+    /// mounts it (an automount point is mounted first), and its handle is
+    /// held until the sandbox is spawned, so its inode number stays what
+    /// SAM noted also where a filesystem makes them up. A place that is
+    /// not there (or a link that leads nowhere) is not bound: nothing is
+    /// there to check, and a second program could make it a link before
+    /// Bubblewrap mounts it. One reached through a link now, or that
+    /// cannot be opened, stops the start: it is no longer the place SAM
+    /// judged.
+    fn bind_held(&mut self, op: &str, p: &Path) -> HeldBind {
+        use sam_core::place_check;
+        use std::os::unix::fs::MetadataExt;
+        let Some(text) = p.to_str() else {
+            // As every optional bind ([`Args::op2`]).
+            return HeldBind::Skipped;
+        };
+        let opened = match place_check::open_folder_no_link(p) {
+            Err(e) if e.raw_os_error() == Some(ENOTDIR) => place_check::open_no_link(p),
+            other => other,
+        };
+        let handle = match opened {
+            Ok(h) => h,
+            Err(e) if e.raw_os_error() == Some(ENOENT) => return HeldBind::Missing,
+            // A link that leads nowhere: not there, as above.
+            Err(e)
+                if e.raw_os_error() == Some(ELOOP)
+                    && fs::metadata(p).is_err_and(|m| m.kind() == std::io::ErrorKind::NotFound) =>
+            {
+                return HeldBind::Missing
+            }
+            Err(e) => {
+                self.changed.push((p.to_path_buf(), e));
+                return HeldBind::Refused;
+            }
+        };
+        let meta = match place_check::metadata(&handle) {
+            Ok(m) => m,
+            Err(e) => {
+                self.changed.push((p.to_path_buf(), e));
+                return HeldBind::Refused;
+            }
+        };
+        // As every optional bind: a file without a name left.
+        if meta.nlink() == 0 {
+            return HeldBind::Skipped;
+        }
+        self.v
+            .extend([op.to_string(), text.to_string(), text.to_string()]);
+        self.mounts.push(Mount {
+            at: p.to_path_buf(),
+            onto_itself: true,
+            held: Some(Held {
+                place: sam_core::sandbox::CheckedPlace {
+                    at: p.to_path_buf(),
+                    expect: place_check::Expect::MountOf {
+                        dev: meta.dev(),
+                        ino: meta.ino(),
+                    },
+                    filesystem: place_check::filesystem_type(&handle).unwrap_or(0),
+                    folder: meta.is_dir(),
+                },
+                handle,
+            }),
+        });
+        HeldBind::Bound
     }
     /// A path as one argument. A name that is not valid text stops the
     /// start, as for a required mount: written with a replaced character it
@@ -952,6 +1122,51 @@ impl Args {
             v.as_ref().to_string(),
         ]);
     }
+}
+
+/// `ENOENT`, `ENOTDIR` and `ELOOP`: the same numbers on every processor
+/// SAM is built for (sam-sandbox has no C library binding of its own).
+const ENOENT: i32 = 2;
+const ENOTDIR: i32 = 20;
+const ELOOP: i32 = 40;
+
+/// The places SAM's helper checks, from the mounts in the order Bubblewrap
+/// makes them, worked out once at the end of `build`: each judged bind
+/// ([`Args::bind_held`]) that the app still reaches through its own mount.
+/// One that a later mount covers is left out: a mount at a folder above
+/// it hides it, and another mount at its place replaces it, except a bind
+/// of the same host place onto itself (a pin or a lock of it), which shows
+/// the same place again. So of two judged binds at one place the last one
+/// counts, and a place is checked once. Returns the records and the
+/// handles to hold, in the same order.
+fn checked_places(
+    mounts: Vec<Mount>,
+) -> (
+    Vec<sam_core::sandbox::CheckedPlace>,
+    Vec<std::os::fd::OwnedFd>,
+) {
+    let covered = |i: usize| {
+        let m = &mounts[i];
+        mounts[i + 1..].iter().any(|later| {
+            if later.at == m.at {
+                later.held.is_some() || !later.onto_itself
+            } else {
+                m.at.starts_with(&later.at)
+            }
+        })
+    };
+    let keep: Vec<bool> = (0..mounts.len())
+        .map(|i| mounts[i].held.is_some() && !covered(i))
+        .collect();
+    let mut places = Vec::new();
+    let mut handles = Vec::new();
+    for (m, keep) in mounts.into_iter().zip(keep) {
+        if let (true, Some(h)) = (keep, m.held) {
+            places.push(h.place);
+            handles.push(h.handle);
+        }
+    }
+    (places, handles)
 }
 
 /// Bind a whitelisted host path read-only, plus the targets of symlinks
@@ -1913,7 +2128,7 @@ fn guard_home(a: &mut Args, home: &Path, fsp: &FilesystemPerms, views: &Views, s
         let hide = sams.contains(&path);
         for c in views.mount_points(&path) {
             if hide && c.is_dir() {
-                a.push("--tmpfs").path(&c);
+                a.op1("--tmpfs", &c);
             } else if views.writable(&c) && c.exists() {
                 a.lock(&c);
             }
@@ -1943,7 +2158,7 @@ fn guard_home(a: &mut Args, home: &Path, fsp: &FilesystemPerms, views: &Views, s
         for c in places {
             match fs::metadata(&c) {
                 Ok(t) if t.is_dir() => {
-                    a.push("--tmpfs").path(&c);
+                    a.op1("--tmpfs", &c);
                 }
                 // A file, and also a named pipe or a socket: `~/.netrc` as
                 // a pipe a password manager feeds stayed readable
@@ -2268,11 +2483,19 @@ impl Bubblewrap {
                 )
             );
         }
+        if let Some((place, e)) = s.a.changed.first() {
+            anyhow::bail!("{}", changed_place_refusal(place, e));
+        }
         let generated_files = vec![
             ctx.runtime_dir.join("passwd"),
             ctx.runtime_dir.join("group"),
             ctx.runtime_dir.join("hosts"),
         ];
+        #[cfg(test)]
+        NOTED.with(|n| *n.borrow_mut() = s.a.mounts.iter().map(|m| m.at.clone()).collect());
+        // Worked out once, from every mount in the order Bubblewrap makes
+        // them ([`checked_places`]).
+        let (checked_places, handles) = checked_places(std::mem::take(&mut s.a.mounts));
         Ok(SandboxCommand {
             program: bwrap.path.clone(),
             args: s.a.v,
@@ -2280,8 +2503,54 @@ impl Bubblewrap {
             notes: s.notes,
             generated_files,
             watched_devices: s.watched_devices,
+            checked_places,
+            held: sam_core::sandbox::HeldPlaces::new(handles),
         })
     }
+}
+
+/// The note for a place SAM would bind and check but that is not there
+/// when SAM binds it ([`Args::bind_held`]): `place` as the person wrote it
+/// or named it.
+fn not_there_note(place: &str) -> String {
+    sam_core::i18n::trf(
+        "SAM did not bind {path}: it did not exist when SAM prepared the start.",
+        &[("path", &place)],
+    )
+}
+
+/// Why the start stops when a place SAM judged could not be bound as
+/// judged ([`Args::changed`]): a link lies on its way now, or it cannot be
+/// opened.
+fn changed_place_refusal(place: &Path, e: &std::io::Error) -> String {
+    let place = sam_core::util::tildify(place);
+    if e.raw_os_error() == Some(ELOOP) {
+        sam_core::i18n::trf(
+            "SAM did not start the app: {path} is not the place SAM chose for this start; a link lies on its way there now, so something changed it while the start was prepared. Try again.",
+            &[("path", &place)],
+        )
+    } else {
+        sam_core::i18n::trf(
+            "SAM did not start the app: it could not open {path} to check it ({error}).",
+            &[("path", &place), ("error", &e)],
+        )
+    }
+}
+
+/// Whether this start binds a place that SAM's helper checks before the
+/// app runs (an extra writable folder it binds, or a file or folder opened
+/// with the app), as `build` decides it: SAM's helper goes into such a
+/// start's sandbox for the check, also when no kernel layer asks for it.
+pub fn binds_checked_places(ctx: &LaunchContext) -> bool {
+    let writes = write_grants(ctx);
+    if writes
+        .iter()
+        .any(|g| matches!(g.how, WriteBind::Writable | WriteBind::ReadOnly(_)))
+    {
+        return true;
+    }
+    let base = Views::of_writes(ctx, &writes);
+    !opened_paths_in(ctx, &base).is_empty()
 }
 
 /// The Bubblewrap command, one part per method (see `Bubblewrap::build`).
@@ -2363,15 +2632,13 @@ impl Section<'_> {
         let run = Bubblewrap::runtime_dir(ctx);
         let a = &mut self.a;
         // Base filesystem.
-        a.push("--proc").push("/proc");
-        a.push("--dev").push("/dev");
-        a.push("--tmpfs").push("/tmp");
-        a.push("--tmpfs").push("/var/tmp");
+        a.op1("--proc", "/proc");
+        a.op1("--dev", "/dev");
+        a.op1("--tmpfs", "/tmp");
+        a.op1("--tmpfs", "/var/tmp");
         a.push("--dir").push("/run");
-        a.push("--perms")
-            .push("0700")
-            .push("--tmpfs")
-            .push(run.clone());
+        a.push("--perms").push("0700");
+        a.op1("--tmpfs", &run);
 
         match p.advanced.host_runtime {
             HostRuntime::Full => a.op2("--ro-bind", "/usr", "/usr"),
@@ -2462,6 +2729,13 @@ impl Section<'_> {
                     .path(base.join("upper"))
                     .path(base.join("work"))
                     .path(&ctx.sandbox_appdir);
+                let values = [
+                    base.join("upper"),
+                    base.join("work"),
+                    ctx.sandbox_appdir.clone(),
+                ]
+                .map(|v| v.to_string_lossy().into_owned());
+                a.note_mount("--overlay", &values);
             }
             _ => a.op2("--ro-bind", &ctx.appdir, &ctx.sandbox_appdir),
         }
@@ -2535,7 +2809,7 @@ impl Section<'_> {
         let mut mount = |at: &Path, f: &dyn Fn(&mut Args)| {
             let mut m = Args::default();
             f(&mut m);
-            if !m.v.is_empty() || !m.bad.is_empty() {
+            if !m.v.is_empty() || !m.bad.is_empty() || !m.changed.is_empty() {
                 mounts.push((at.components().count(), m));
             }
         };
@@ -2618,7 +2892,7 @@ impl Section<'_> {
                 mount(&home, &|m| m.op2("--bind", &ctx.private_home, &home));
             } else {
                 mount(&home, &|m| {
-                    m.push("--tmpfs").path(&home);
+                    m.op1("--tmpfs", &home);
                 });
             }
             // The folders every home has: some apps create theirs with a
@@ -2835,16 +3109,12 @@ impl Section<'_> {
         // of 2026-11-23).
         // Each at the place decided once ([`WriteGrant`]), never resolved
         // again; one below a folder the app can already change not at all.
+        // Each bound one is checked by SAM's helper before the app runs
+        // ([`Args::bind_held`]); one that is not there is not bound.
         for g in &self.writes {
             let op = match &g.how {
                 WriteBind::Writable => "--bind-try",
-                WriteBind::ReadOnly(found) => {
-                    // Read-only words also for a place named like SAM's
-                    // folders that only counts as a start place (a link),
-                    // saying where it leads when that is the home or above.
-                    notes.push(sam_core::places::start_place_note(&g.written, found));
-                    "--ro-bind-try"
-                }
+                WriteBind::ReadOnly(_) => "--ro-bind-try",
                 WriteBind::Below(folder) => {
                     notes.push(sam_core::i18n::trf(
                         "{path} lies inside {folder}, which the app can already change, so SAM does not bind it a second time.",
@@ -2867,17 +3137,30 @@ impl Section<'_> {
                 }
             };
             let path = &g.bound;
-            mount(path, &|m| m.op2(op, path, path));
+            let bound = std::cell::Cell::new(HeldBind::Skipped);
+            mount(path, &|m| bound.set(m.bind_held(op, path)));
+            if bound.get() == HeldBind::Missing {
+                notes.push(not_there_note(&g.written));
+                continue;
+            }
+            if let WriteBind::ReadOnly(found) = &g.how {
+                // Read-only words also for a place named like SAM's
+                // folders that only counts as a start place (a link),
+                // saying where it leads when that is the home or above.
+                notes.push(sam_core::places::start_place_note(&g.written, found));
+            }
         }
-        // Files and folders named on the command line, one by one.
+        // Files and folders named on the command line, one by one, each
+        // checked by SAM's helper before the app runs as well.
         for (path, rw) in self.opened.clone() {
+            let bound = std::cell::Cell::new(HeldBind::Skipped);
             mount(&path, &|m| {
-                m.op2(
-                    if rw { "--bind-try" } else { "--ro-bind-try" },
-                    &path,
-                    &path,
-                )
+                bound.set(m.bind_held(if rw { "--bind-try" } else { "--ro-bind-try" }, &path))
             });
+            if bound.get() == HeldBind::Missing {
+                notes.push(not_there_note(&path.display().to_string()));
+                continue;
+            }
             notes.push(if path.is_dir() {
                 sam_core::i18n::trf(
                     "granted access to the opened folder {path}",
@@ -3002,6 +3285,8 @@ impl Section<'_> {
         for (_, m) in mounts {
             a.v.extend(m.v);
             a.bad.extend(m.bad);
+            a.mounts.extend(m.mounts);
+            a.changed.extend(m.changed);
         }
         guard_home(a, &home, fsp, views, sams);
         guard_programs(a, &ctx.sam_programs, views);
@@ -3193,7 +3478,7 @@ impl Section<'_> {
         }
         // Private shared memory: the host's /dev/shm would be a side channel
         // to other programs' segments.
-        a.push("--tmpfs").push("/dev/shm");
+        a.op1("--tmpfs", "/dev/shm");
 
         // Input methods: IBus talks to its portal frontend instead of its
         // private socket (Fcitx5 finds its portal frontend on its own).
@@ -3366,13 +3651,13 @@ impl Section<'_> {
                 }
             }
             for c in places {
-                a.push("--tmpfs").path(&c);
+                a.op1("--tmpfs", &c);
             }
             // Where a bind shows it under another path in the sandbox.
             for (h, sb, _) in &ctx.extra_binds {
                 if h != sb {
                     if let Ok(rel) = d.strip_prefix(h) {
-                        a.push("--tmpfs").path(sb.join(rel));
+                        a.op1("--tmpfs", sb.join(rel));
                     }
                 }
             }
@@ -3512,9 +3797,7 @@ impl Section<'_> {
         if let Some(tracer) = &ctx.tracer {
             cmd.extend(tracer.iter().cloned());
         }
-        for extra in &p.advanced.extra_bwrap_args {
-            a.push(extra.clone());
-        }
+        a.raw(&p.advanced.extra_bwrap_args);
         // Everything is mounted: make the sandbox root itself read-only.
         // (/tmp, /var/tmp, $XDG_RUNTIME_DIR and $HOME are separate mounts.)
         a.push("--remount-ro").push("/");
@@ -3790,7 +4073,7 @@ fn bind_watched(
     nodes: Vec<PathBuf>,
 ) {
     use std::os::unix::fs::MetadataExt;
-    a.push("--tmpfs").path(dir);
+    a.op1("--tmpfs", dir);
     for d in nodes {
         let Ok(md) = fs::metadata(&d) else {
             continue;
@@ -11211,5 +11494,402 @@ mod guard_tests {
             this_start(&c).sam_runtime,
             vec![PathBuf::from("/srv/sam-run/app/l1")]
         );
+    }
+}
+
+/// The record of the places SAM's helper checks before the app runs
+/// ([`Args::bind_held`], [`checked_places`]).
+#[cfg(test)]
+mod checked_place_tests {
+    use super::*;
+    use sam_core::place_check::Expect;
+    use sam_core::sandbox::{sample_context, CheckedPlace};
+    use std::os::fd::OwnedFd;
+    use std::os::unix::fs::MetadataExt;
+
+    /// A scratch folder outside `/tmp`, beside the test program: anything
+    /// in `/tmp` counts as a place where programs outside the sandbox
+    /// listen, which a grant there would answer for instead.
+    fn scratch() -> (tempfile::TempDir, PathBuf) {
+        let exe = std::env::current_exe().unwrap();
+        let t = tempfile::Builder::new()
+            .prefix("places-")
+            .tempdir_in(exe.parent().unwrap())
+            .unwrap();
+        let real = fs::canonicalize(t.path()).unwrap();
+        assert!(!real.starts_with("/tmp"), "{}", real.display());
+        (t, real)
+    }
+
+    /// A start in a private home at `home`, with no user folders.
+    fn start_in(home: &Path) -> LaunchContext {
+        let mut c = sample_context();
+        c.host.home = home.to_path_buf();
+        c.host.xdg_dirs.clear();
+        c.owd = home.to_path_buf();
+        c
+    }
+
+    /// What SAM's helper must find at `p`: the mount of exactly the file
+    /// or folder there now.
+    fn as_found(p: &Path) -> CheckedPlace {
+        let m = fs::symlink_metadata(p).unwrap();
+        let fd = sam_core::place_check::open_no_link(p).unwrap();
+        CheckedPlace {
+            at: p.to_path_buf(),
+            expect: Expect::MountOf {
+                dev: m.dev(),
+                ino: m.ino(),
+            },
+            filesystem: sam_core::place_check::filesystem_type(&fd).unwrap(),
+            folder: m.is_dir(),
+        }
+    }
+
+    /// Whether this process's descriptor `fd` is closed on exec.
+    fn closed_on_exec(fd: i32) -> bool {
+        let info = fs::read_to_string(format!("/proc/self/fdinfo/{fd}")).unwrap();
+        let flags = info
+            .lines()
+            .find_map(|l| l.strip_prefix("flags:"))
+            .map(|f| u64::from_str_radix(f.trim(), 8).unwrap())
+            .unwrap();
+        flags & 0o2000000 != 0
+    }
+
+    fn st(p: &Path) -> String {
+        p.to_str().unwrap().to_string()
+    }
+
+    fn has_seq(v: &[String], seq: &[&str]) -> bool {
+        v.windows(seq.len())
+            .any(|w| w.iter().zip(seq).all(|(a, b)| a == b))
+    }
+
+    /// Every extra writable folder SAM binds (writable, and read-only for a
+    /// start place) and every file and folder opened with the app is
+    /// recorded for SAM's helper with what SAM found when it bound it:
+    /// device and inode of exactly that file or folder, its filesystem and
+    /// whether it is a folder, in the order Bubblewrap mounts them. Each
+    /// is bound as before, and SAM holds one handle per record, closed on
+    /// exec, so no program SAM starts gets one. Whether a start binds such
+    /// a place is known before the command is built, for SAM's helper.
+    #[test]
+    fn each_judged_bind_is_recorded_with_what_sam_judged() {
+        let (_t, root) = scratch();
+        let home = root.join("home");
+        for d in ["work", ".config/autostart", "proj"] {
+            fs::create_dir_all(home.join(d)).unwrap();
+        }
+        fs::write(home.join("notes.txt"), "n").unwrap();
+        let mut c = start_in(&home);
+        assert!(!binds_checked_places(&c), "nothing to check yet");
+        assert!(Bubblewrap.build(&c).unwrap().checked_places.is_empty());
+        c.permissions.filesystem.custom_write = vec![st(&home.join("work"))];
+        assert!(binds_checked_places(&c), "an extra writable folder");
+        c.permissions.filesystem.custom_write = vec![];
+        c.permissions.filesystem.opened_files = Access::Ro;
+        c.args = vec![st(&home.join("notes.txt"))];
+        assert!(binds_checked_places(&c), "a file opened with the app");
+        c.permissions.filesystem.custom_write =
+            vec![st(&home.join("work")), st(&home.join(".config/autostart"))];
+        c.args = vec![st(&home.join("notes.txt")), st(&home.join("proj"))];
+        let cmd = Bubblewrap.build(&c).unwrap();
+        let a = &cmd.args;
+        let (work, autostart, notes, proj) = (
+            home.join("work"),
+            home.join(".config/autostart"),
+            home.join("notes.txt"),
+            home.join("proj"),
+        );
+        for (op, p) in [
+            ("--bind-try", &work),
+            ("--ro-bind-try", &autostart),
+            ("--ro-bind-try", &notes),
+            ("--ro-bind-try", &proj),
+        ] {
+            assert!(has_seq(a, &[op, &st(p), &st(p)]), "{op} {p:?}: {a:?}");
+        }
+        // In the order Bubblewrap mounts them: by depth, then as given.
+        assert_eq!(
+            cmd.checked_places,
+            vec![
+                as_found(&work),
+                as_found(&notes),
+                as_found(&proj),
+                as_found(&autostart),
+            ]
+        );
+        assert!(cmd.checked_places[0].folder && !cmd.checked_places[1].folder);
+        assert_ne!(cmd.checked_places[0].filesystem, 0);
+        let held = cmd.held.numbers();
+        assert_eq!(held.len(), cmd.checked_places.len());
+        for (fd, place) in held.iter().zip(&cmd.checked_places) {
+            assert!(closed_on_exec(*fd), "{}", place.at.display());
+            assert_eq!(
+                fs::read_link(format!("/proc/self/fd/{fd}")).unwrap(),
+                place.at,
+                "the handle is the place's own"
+            );
+        }
+        // A copy of the command shares the handles; they close with the
+        // last copy.
+        let copy = cmd.clone();
+        drop(cmd);
+        for fd in &held {
+            assert!(Path::new(&format!("/proc/self/fd/{fd}")).exists());
+        }
+        drop(copy);
+    }
+
+    /// A handle of a test file, for records made by hand.
+    fn handle(root: &Path) -> OwnedFd {
+        sam_core::place_check::open_no_link(root).unwrap()
+    }
+
+    fn held_at(root: &Path, at: &str) -> Mount {
+        Mount {
+            at: PathBuf::from(at),
+            onto_itself: true,
+            held: Some(Held {
+                place: CheckedPlace {
+                    at: PathBuf::from(at),
+                    expect: Expect::MountOf { dev: 1, ino: 2 },
+                    filesystem: 0,
+                    folder: true,
+                },
+                handle: handle(root),
+            }),
+        }
+    }
+
+    fn mount_at(at: &str, onto_itself: bool) -> Mount {
+        Mount {
+            at: PathBuf::from(at),
+            onto_itself,
+            held: None,
+        }
+    }
+
+    fn recorded(mounts: Vec<Mount>) -> Vec<String> {
+        let (places, handles) = checked_places(mounts);
+        assert_eq!(places.len(), handles.len());
+        places.iter().map(|p| st(&p.at)).collect()
+    }
+
+    /// A judged place is checked only where the app reaches it through its
+    /// own mount, once: a later mount at a folder above it hides it, a
+    /// later mount at its place replaces it (of two judged binds at one
+    /// place the last one counts), and only a later bind of the same place
+    /// onto itself (a pin, a lock) leaves it as it is. A mount below it or
+    /// beside it changes nothing. In a real start: a folder that is both an
+    /// extra writable folder and opened with the app is checked once, and
+    /// the person's own Bubblewrap arguments count like SAM's.
+    #[test]
+    fn a_place_covered_by_a_later_mount_is_checked_only_once() {
+        let (_t, root) = scratch();
+        let r = &root;
+        assert_eq!(
+            recorded(vec![held_at(r, "/h/work"), held_at(r, "/h/work")]),
+            vec!["/h/work"]
+        );
+        let (places, _) = checked_places(vec![
+            held_at(r, "/h/work"),
+            Mount {
+                held: Some(Held {
+                    place: CheckedPlace {
+                        at: "/h/work".into(),
+                        expect: Expect::MountOf { dev: 7, ino: 8 },
+                        filesystem: 0,
+                        folder: true,
+                    },
+                    handle: handle(r),
+                }),
+                ..mount_at("/h/work", true)
+            },
+        ]);
+        assert_eq!(
+            places[0].expect,
+            Expect::MountOf { dev: 7, ino: 8 },
+            "the last"
+        );
+        for (later, kept) in [
+            (mount_at("/h", false), false),
+            (mount_at("/h", true), false),
+            (mount_at("/h/work", true), true),
+            (mount_at("/h/work", false), false),
+            (mount_at("/h/work/deeper", false), true),
+            (mount_at("/h/workshop", false), true),
+            (mount_at("/other", true), true),
+        ] {
+            let what = format!("{} {}", later.at.display(), later.onto_itself);
+            let got = recorded(vec![held_at(r, "/h/work"), later]);
+            assert_eq!(!got.is_empty(), kept, "{what}");
+        }
+        // Earlier mounts never cover it.
+        assert_eq!(
+            recorded(vec![mount_at("/h", false), held_at(r, "/h/work")]),
+            vec!["/h/work"]
+        );
+
+        let home = root.join("home");
+        fs::create_dir_all(home.join("work/sub")).unwrap();
+        let work = st(&home.join("work"));
+        let mut c = start_in(&home);
+        c.permissions.filesystem.custom_write = vec![work.clone()];
+        c.permissions.filesystem.opened_files = Access::Rw;
+        c.args = vec![work.clone()];
+        let cmd = Bubblewrap.build(&c).unwrap();
+        assert_eq!(
+            cmd.checked_places,
+            vec![as_found(&home.join("work"))],
+            "{:?}",
+            cmd.args
+        );
+        assert_eq!(cmd.held.len(), 1);
+        let raw = |words: &[&str]| -> Vec<CheckedPlace> {
+            let mut c = c.clone();
+            c.permissions.advanced.extra_bwrap_args = words.iter().map(|w| w.to_string()).collect();
+            Bubblewrap.build(&c).unwrap().checked_places
+        };
+        let above = st(&home);
+        assert!(
+            raw(&["--tmpfs", &above]).is_empty(),
+            "covered by the person's own"
+        );
+        assert!(raw(&["--ro-bind", "/usr", &work]).is_empty(), "replaced");
+        assert_eq!(
+            raw(&["--bind", &work, &work]).len(),
+            1,
+            "the same place again"
+        );
+        let deeper = st(&home.join("work/sub"));
+        assert_eq!(raw(&["--tmpfs", &deeper, "--dir", &above]).len(), 1);
+    }
+
+    /// SAM binds a judged place only as it judged it: reached through a
+    /// link now (at the place or on its way), it is not bound, and the
+    /// start stops naming it; one that is not there, or a link that leads
+    /// nowhere, is not bound (nothing to check), with a note. A real one
+    /// is bound and recorded.
+    #[test]
+    fn a_bind_whose_way_holds_a_link_at_emission_stops_the_build() {
+        let (_t, root) = scratch();
+        let real = root.join("real");
+        fs::create_dir_all(real.join("sub")).unwrap();
+        std::os::unix::fs::symlink(&real, root.join("lnk")).unwrap();
+        std::os::unix::fs::symlink(root.join("gone"), root.join("dangling")).unwrap();
+        for (p, want) in [
+            (root.join("lnk"), HeldBind::Refused),
+            (root.join("lnk/sub"), HeldBind::Refused),
+            (root.join("dangling"), HeldBind::Missing),
+            (root.join("missing"), HeldBind::Missing),
+            (root.join("missing/deeper"), HeldBind::Missing),
+            (real.join("sub"), HeldBind::Bound),
+        ] {
+            let mut a = Args::default();
+            assert_eq!(a.bind_held("--bind-try", &p), want, "{}", p.display());
+            match want {
+                HeldBind::Bound => {
+                    assert_eq!(a.v, vec!["--bind-try".to_string(), st(&p), st(&p)]);
+                    assert_eq!(a.mounts.len(), 1);
+                    assert!(a.changed.is_empty());
+                }
+                HeldBind::Refused => {
+                    assert!(a.v.is_empty() && a.mounts.is_empty(), "{:?}", a.v);
+                    let (at, e) = &a.changed[0];
+                    assert_eq!(at, &p);
+                    assert_eq!(e.raw_os_error(), Some(ELOOP));
+                    let why = changed_place_refusal(at, e);
+                    let named = sam_core::util::tildify(&p);
+                    assert!(why.contains(&named) && why.contains("a link"), "{why}");
+                }
+                _ => assert!(a.v.is_empty() && a.mounts.is_empty() && a.changed.is_empty()),
+            }
+        }
+
+        // In a start, the stop reaches the whole build and names the
+        // place. SAM leaves out every write grant reached through a link
+        // when it decides, so a link there now appears only between that
+        // decision and the bind; a place that cannot be opened there (a
+        // folder on its way without search access) takes the same way.
+        let home = root.join("home");
+        let locked = root.join("locked");
+        fs::create_dir_all(&home).unwrap();
+        fs::create_dir_all(locked.join("proj")).unwrap();
+        let mut c = start_in(&home);
+        c.permissions.filesystem.custom_write = vec![st(&locked.join("proj"))];
+        assert_eq!(Bubblewrap.build(&c).unwrap().checked_places.len(), 1);
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(&locked, fs::Permissions::from_mode(0o000)).unwrap();
+        let refused = Bubblewrap.build(&c).map(|cmd| cmd.args);
+        fs::set_permissions(&locked, fs::Permissions::from_mode(0o755)).unwrap();
+        let e = format!("{:#}", refused.unwrap_err());
+        assert!(
+            e.contains("locked/proj") && e.contains("SAM did not start the app"),
+            "{e}"
+        );
+        let gone = st(&home.join("not-yet"));
+        c.permissions.filesystem.custom_write = vec![gone.clone()];
+        let cmd = Bubblewrap.build(&c).unwrap();
+        assert!(!cmd.args.contains(&gone), "{:?}", cmd.args);
+        assert!(
+            cmd.notes
+                .iter()
+                .any(|n| n.contains(&gone) && n.contains("did not exist")),
+            "{:?}",
+            cmd.notes
+        );
+        assert!(cmd.checked_places.is_empty());
+    }
+
+    /// Every mount Bubblewrap makes is noted where the record of the
+    /// checked places comes from, in its order: SAM's own options and the
+    /// person's raw ones alike, so no later mount that covers a place goes
+    /// unseen. Compared with the command read the way Bubblewrap reads it.
+    #[test]
+    fn every_mount_of_the_command_is_noted_in_its_order() {
+        let (_t, root) = scratch();
+        let home = root.join("home");
+        for d in ["work", "Documents", ".config/autostart", ".ssh"] {
+            fs::create_dir_all(home.join(d)).unwrap();
+        }
+        fs::write(home.join(".bashrc"), "").unwrap();
+        fs::write(home.join("notes.txt"), "").unwrap();
+        let mut c = start_in(&home);
+        c.host.xdg_dirs = [("documents".to_string(), home.join("Documents"))]
+            .into_iter()
+            .collect();
+        for (whole, access) in [(false, Access::Rw), (true, Access::Ro), (true, Access::Rw)] {
+            c.permissions.filesystem.home = whole;
+            c.permissions.filesystem.home_access = access;
+            c.permissions.filesystem.documents = Access::Rw;
+            c.permissions.filesystem.custom_write = vec![st(&home.join("work"))];
+            c.permissions.filesystem.opened_files = Access::Rw;
+            c.args = vec![st(&home.join("notes.txt"))];
+            c.permissions.devices.gpu = true;
+            c.permissions.advanced.extra_bwrap_args = ["--tmpfs", "/srv", "--dir", "/x"]
+                .iter()
+                .map(|w| w.to_string())
+                .collect();
+            let cmd = Bubblewrap.build(&c).unwrap();
+            let noted = NOTED.with(|n| n.borrow().clone());
+            let mut read = Vec::new();
+            let mut i = 0;
+            let a = &cmd.args;
+            while let Some(option) = a.get(i) {
+                if option == "--" {
+                    break;
+                }
+                let n = sam_core::sandbox::bwrap_values(option).unwrap_or(0);
+                let values = &a[i + 1..(i + 1 + n).min(a.len())];
+                if let Some((at, _)) = mount_of(option, values) {
+                    read.push(at);
+                }
+                i += 1 + n;
+            }
+            assert_eq!(noted, read, "home {whole} {access:?}");
+            assert!(read.contains(&PathBuf::from("/srv")));
+        }
     }
 }
