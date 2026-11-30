@@ -1184,6 +1184,18 @@ const WAYS_OUT: &[(&str, &str, &str, &str)] = &[
         "SAM's own declarations of syscall and statx of the C library, for the place check (also built into the room helper, which has no libc crate).",
     ),
     (
+        "crates/sam-core/src/place_check.rs",
+        "",
+        "unsafe extern \"C\" {",
+        "SAM's own declaration of fstatfs of the C library, for the type of the filesystem a checked place lies on.",
+    ),
+    (
+        "crates/sam-core/src/place_check.rs",
+        "",
+        "let r = unsafe { fstatfs(fd.as_raw_fd(), &mut st) };",
+        "fstatfs on an opened place, for the type of the filesystem it lies on, which a message names; nothing is sent.",
+    ),
+    (
         "crates/sam-gtk/src/backend.rs",
         "#[expect(clippy::disallowed_methods, reason = \"way out: sam-jail with progress, after the refusal\")]",
         "let r = self.call_progress_inner(args, input, on_progress).await;",

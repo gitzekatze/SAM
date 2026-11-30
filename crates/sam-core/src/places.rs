@@ -444,8 +444,9 @@ pub fn is_sams_name(place: &str) -> bool {
 /// command line*): one list, asked once per path on its one walk
 /// ([`follow`]); the sandbox then binds the path it judged
 /// ([`RefusedForOpened::refuses`]). Bubblewrap follows that path again
-/// when it mounts it, so a second program that swaps a part of the way
-/// for a link in between is not covered (docs/security.md).
+/// when it mounts it; a second program that swaps a part of the way for a
+/// link in between ends the start before the app runs, as SAM's helper
+/// checks each such place first (docs/security.md).
 ///
 /// The places are named, never resolved: the key folders, start places
 /// and credential stores ([`PROTECTED_RO`], [`SENSITIVE_DOTFILES`], also

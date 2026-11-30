@@ -185,6 +185,65 @@ fn the_apps_variables_reach_it_only_after_the_helpers_layers() {
     assert!(enforced.contains("seccomp: baseline loaded"), "{info}");
 }
 
+/// Gives the child `fd` at number `to` without its close-on-exec mark, as
+/// a leaked descriptor is. When `fd` already is `to`, dup2 changes nothing
+/// and leaves the mark, so then only the mark is cleared. Called between
+/// fork and exec: only async-signal-safe calls (dup2, fcntl).
+fn hand_over(fd: i32, to: i32) -> std::io::Result<()> {
+    // SAFETY: both calls only change this process's descriptor table.
+    let done = unsafe {
+        if fd == to {
+            libc::fcntl(fd, libc::F_SETFD, 0)
+        } else {
+            libc::dup2(fd, to)
+        }
+    };
+    if done < 0 {
+        return Err(std::io::Error::last_os_error());
+    }
+    Ok(())
+}
+
+/// The leak test's hand-over really leaves a descriptor at 7 in the
+/// child, also when the pipe already has that number (then dup2 alone
+/// would leave its close-on-exec mark and the leak test would test
+/// nothing). Here the pipe is placed at 7 first, so that case happens
+/// every time.
+#[test]
+fn the_leak_tests_descriptor_reaches_the_child_under_its_own_number() {
+    let mut ends = [0; 2];
+    // SAFETY: pipe2 writes two descriptors into the array.
+    let made = unsafe { libc::pipe2(ends.as_mut_ptr(), libc::O_CLOEXEC) };
+    assert_eq!(made, 0);
+    // SAFETY: both descriptors were just made and belong to this test.
+    let (_read, write) = unsafe { (OwnedFd::from_raw_fd(ends[0]), OwnedFd::from_raw_fd(ends[1])) };
+    let w = write.as_raw_fd();
+    let mut c = Command::new("/bin/sh");
+    c.args([
+        "-c",
+        "( : >&7 ) 2>/dev/null && echo fd7=open || echo fd7=closed",
+    ])
+    .stdin(Stdio::null());
+    // SAFETY: between fork and exec only dup3 and `hand_over`, which make
+    // only async-signal-safe calls on the child's own descriptor table.
+    unsafe {
+        c.pre_exec(move || {
+            // The pipe at 7 with its close-on-exec mark, before the hand-over;
+            // already so when pipe2 gave it 7 (dup3 refuses equal numbers).
+            if w != 7 && libc::dup3(w, 7, libc::O_CLOEXEC) < 0 {
+                return Err(std::io::Error::last_os_error());
+            }
+            hand_over(7, 7)
+        });
+    }
+    let run = c.output().unwrap();
+    let all = out_and_err(&run);
+    assert!(
+        run.status.success() && all.contains("fd7=open"),
+        "the child got no descriptor at 7: {all}"
+    );
+}
+
 /// Review F6 and the audit's open item: a descriptor SAM inherited (a
 /// terminal's or launcher's leak; here a pipe at number 7 without its
 /// close-on-exec mark) never reaches the app, which could otherwise write
@@ -219,15 +278,11 @@ fn a_descriptor_sam_inherited_never_reaches_the_app() {
             unsafe { (OwnedFd::from_raw_fd(ends[0]), OwnedFd::from_raw_fd(ends[1])) };
         let w = write.as_raw_fd();
         let mut c = rooted(program, root, args);
-        // SAFETY: between fork and exec only dup2, which is async-signal-safe;
-        // the copy at 7 has no close-on-exec mark, as a leaked one has not.
+        // SAFETY: between fork and exec only `hand_over`, which makes only
+        // async-signal-safe calls; the copy at 7 has no close-on-exec mark,
+        // as a leaked one has not.
         unsafe {
-            c.pre_exec(move || {
-                if libc::dup2(w, 7) < 0 {
-                    return Err(std::io::Error::last_os_error());
-                }
-                Ok(())
-            });
+            c.pre_exec(move || hand_over(w, 7));
         }
         let run = c.output().unwrap();
         drop(write);
