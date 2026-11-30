@@ -862,6 +862,20 @@ mod tests {
             let p = t.path().join(name);
             std::fs::write(&p, format!("#!/bin/sh\n{script}\n")).unwrap();
             std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o755)).unwrap();
+            // A process another test starts at this moment inherits the new
+            // file's open handle for an instant, and Linux then refuses to
+            // run it ("Text file busy"): the check would read that as a copy
+            // that cannot start (CI, Ubuntu 26.04, 2026-11-30). So the
+            // stand-in is run until it starts, for at most two seconds, as
+            // the unpack tests do; once it ran, no handle to it is left open.
+            let start = std::time::Instant::now();
+            while std::process::Command::new(&p)
+                .output()
+                .is_err_and(|e| e.kind() == std::io::ErrorKind::ExecutableFileBusy)
+                && start.elapsed() < std::time::Duration::from_secs(2)
+            {
+                std::thread::sleep(std::time::Duration::from_millis(20));
+            }
             p
         };
         let good = copy("good", &format!("echo 'xdg-dbus-proxy {pinned}'"));
