@@ -238,7 +238,8 @@ struct Wanted {
 }
 
 /// The warnings when SAM's helper is missing: each names only what is
-/// really lost (the kernel layers the app wanted, Room service).
+/// really lost (the kernel layers the app wanted, Room service, the check
+/// of the places the start binds).
 fn helper_missing_warnings(want_layers: bool, want_rooms: bool, want_places: bool) -> Vec<Warning> {
     let mut out = Vec::new();
     if want_places {
