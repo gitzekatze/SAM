@@ -1405,28 +1405,45 @@ impl App {
         }
         let w = Rc::downgrade(self);
         let id2 = id.to_string();
+        let began = sam_core::util::now();
         match self.backend.launch(id, &[], move |code| {
             let Some(me) = w.upgrade() else { return };
-            let m2 = me.clone();
-            glib::spawn_future_local(async move { m2.refresh_registered().await });
+            glib::spawn_future_local(async move {
+                me.refresh_registered().await;
+                if code == 0 {
+                    return;
+                }
+                // What the start's end means comes from SAM's record of the
+                // app, never from the code alone: an app may end with any
+                // code itself, those of SAM's endings among them.
+                let end = match me.backend.call(&["info", &id2], None).await {
+                    Ok(i) => start_end(code, began, util::get(&i, "entry.last_launch")),
+                    Err(_) => StartEnd::AppError(code),
+                };
+                me.answer_start_end(&id2, end);
+            });
+        }) {
+            Ok(()) => self.toast(&tr("Starting in sandbox…")),
+            Err(e) => self.report_error(&e),
+        }
+    }
+
+    /// The window's answer when a start from it has ended ([`start_end`]).
+    fn answer_start_end(self: &Rc<Self>, id: &str, end: StartEnd) {
+        match end {
+            StartEnd::Fine => {}
             // Not started for a missing protection (B2 R75, R77): the
             // launcher's notification says which and offers "Start anyway".
-            if code == sam_core::error::EXIT_PROTECTION_MISSING {
-                me.toast(&crate::i18n::tr(
-                    "SAM did not start the app: a protection its settings ask for is missing. The notification lets you start it anyway, this one time.",
-                ));
-                return;
-            }
+            StartEnd::ProtectionMissing => self.toast(&crate::i18n::tr(
+                "SAM did not start the app: a protection its settings ask for is missing. The notification lets you start it anyway, this one time.",
+            )),
             // Ended before the app ran, because a place SAM shows the app
             // changed while the start was prepared: only starting again
-            // helps, which checks again.
-            if code == sam_core::error::EXIT_PLACE_CHANGED {
-                me.toast(&crate::i18n::tr(
-                    "SAM did not start the app: a place it shows the app changed while the start was prepared. Start the app again.",
-                ));
-                return;
-            }
-            if code != 0 {
+            // helps, which checks again (owner decision A1).
+            StartEnd::PlaceChanged => self.toast(&crate::i18n::tr(
+                "SAM did not start the app: a place it shows the app changed while the start was prepared. Start the app again.",
+            )),
+            StartEnd::AppError(code) => {
                 let t = adw::Toast::builder()
                     .title(crate::i18n::trf(
                         "The app stopped with an error (code {code}).",
@@ -1435,17 +1452,15 @@ impl App {
                     .button_label(crate::i18n::tr("Fix It"))
                     .timeout(8)
                     .build();
-                let w2 = Rc::downgrade(&me);
+                let w = Rc::downgrade(self);
+                let id = id.to_string();
                 t.connect_button_clicked(move |_| {
-                    if let Some(me) = w2.upgrade() {
-                        me.open_app(&id2);
+                    if let Some(me) = w.upgrade() {
+                        me.open_app(&id);
                     }
                 });
-                me.toasts.add_toast(t);
+                self.toasts.add_toast(t);
             }
-        }) {
-            Ok(()) => self.toast(&tr("Starting in sandbox…")),
-            Err(e) => self.report_error(&e),
         }
     }
 
@@ -1978,8 +1993,88 @@ fn preset_confirm_text(c: &Value) -> String {
     text
 }
 
+/// What a start from the window ended with, as the window answers it
+/// ([`App::answer_start_end`]).
+#[derive(Debug, PartialEq)]
+enum StartEnd {
+    /// It ended well: nothing to say.
+    Fine,
+    /// SAM did not start it: a protection its settings ask for is missing.
+    ProtectionMissing,
+    /// SAM's helper ended it before the app ran: a place SAM shows the
+    /// app was not the one SAM chose.
+    PlaceChanged,
+    /// The app ended with an error: the window offers "Fix It".
+    AppError(i32),
+}
+
+/// Decides what a start from the window ended with: from the exit code of
+/// SAM's launcher (`code`) together with SAM's record of the app's last
+/// start (`last`, read after the end), never from the code alone, as an
+/// app may end with any code itself, those of SAM's endings (75, 76)
+/// among them. A start the place check ended has a record of this start
+/// (begun at `began` or later) that names the place; a start SAM did not
+/// begin for a missing protection has none.
+fn start_end(code: i32, began: i64, last: Option<&Value>) -> StartEnd {
+    if code == 0 {
+        return StartEnd::Fine;
+    }
+    let this_start = last.filter(|l| {
+        !l.is_null()
+            && util::get(l, "started_at")
+                .and_then(Value::as_i64)
+                .is_some_and(|t| t >= began)
+    });
+    let changed = this_start
+        .and_then(|l| l.get("place_changed"))
+        .filter(|c| !c.is_null());
+    match (code, this_start, changed) {
+        (sam_core::error::EXIT_PLACE_CHANGED, _, Some(_)) => StartEnd::PlaceChanged,
+        (sam_core::error::EXIT_PROTECTION_MISSING, None, _) => StartEnd::ProtectionMissing,
+        _ => StartEnd::AppError(code),
+    }
+}
+
 #[cfg(test)]
 mod tests {
+    use super::StartEnd;
+
+    /// The window's answer to a start's end comes from SAM's record, never
+    /// from the exit code alone: an app that ends with 76 or 75 itself
+    /// gets the plain "stopped with an error" with "Fix It", not SAM's
+    /// endings. A start the place check ended (its record of this start
+    /// names the place) gets only "start again"; a start SAM did not begin
+    /// for a missing protection (no record of it) gets that answer.
+    #[test]
+    fn the_window_answers_a_start_from_sams_record_not_from_the_exit_code() {
+        use serde_json::json;
+        let began = 1_000;
+        let changed = json!({
+            "started_at": 1_000,
+            "success": false,
+            "place_changed": {"place": "/home/u/work/proj"},
+        });
+        let app_ended = json!({"started_at": 1_001, "success": false, "exit_code": 76});
+        let earlier_change = json!({
+            "started_at": 999,
+            "success": false,
+            "place_changed": {"place": "/home/u/work/proj"},
+        });
+        let end = |code, last: Option<&serde_json::Value>| super::start_end(code, began, last);
+        assert_eq!(end(0, Some(&app_ended)), StartEnd::Fine);
+        assert_eq!(end(76, Some(&changed)), StartEnd::PlaceChanged);
+        // The app's own 76, and a record of an earlier start only.
+        assert_eq!(end(76, Some(&app_ended)), StartEnd::AppError(76));
+        assert_eq!(end(76, Some(&earlier_change)), StartEnd::AppError(76));
+        assert_eq!(end(76, None), StartEnd::AppError(76));
+        // SAM's 75 leaves no record of this start; the app's own 75 does.
+        assert_eq!(end(75, Some(&earlier_change)), StartEnd::ProtectionMissing);
+        assert_eq!(end(75, None), StartEnd::ProtectionMissing);
+        let app_75 = json!({"started_at": 1_000, "success": false, "exit_code": 75});
+        assert_eq!(end(75, Some(&app_75)), StartEnd::AppError(75));
+        assert_eq!(end(1, Some(&changed)), StartEnd::AppError(1));
+    }
+
     /// The question before a preset names the risk before and after in
     /// the words the badges use ("Harmless", "Some access"), never the
     /// JSON's level names (owner decision 17 of 2026-11-23).

@@ -233,10 +233,12 @@ fn a_start_with_more_opened_files_than_the_soft_limit_checks_each_of_them() {
 /// start places while SAM prepares it ends before the app runs, and every
 /// way SAM tells it offers only a new start: from the menu (`sam-jail-run`)
 /// a plain notification without a button, naming the folder, and an exit
-/// code of its own, which SAM's window answers without "Fix It"; on the
-/// command line the message without a hint to repair, and with `--json`
-/// its own code. The app's record keeps its last real start, so the app
-/// list shows no *Broken* badge. A stand-in Bubblewrap makes the swap
+/// code of its own (how SAM's window answers it, from the app's record:
+/// `the_window_answers_a_start_from_sams_record_not_from_the_exit_code`);
+/// on the command line the message without a hint to repair, and with
+/// `--json` its own code. The app's record holds the start as one the
+/// place check ended, naming the folder, with nothing to repair, so the
+/// app list shows no *Broken* badge. A stand-in Bubblewrap makes the swap
 /// right before the computer's own Bubblewrap runs.
 #[test]
 fn a_place_that_changed_during_the_start_offers_only_to_try_again() {

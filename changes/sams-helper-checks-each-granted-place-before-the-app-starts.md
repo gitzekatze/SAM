@@ -8,6 +8,9 @@
   SAM names the place and asks you to try again. Such a start is not
   recorded as a failed start, and SAM offers nothing to repair; the app's
   record names the place and what SAM moved aside during that start.
+- SAM's window answers how a start ended from the app's record, not from
+  the exit code alone: an app that ends with a code SAM uses for its own
+  endings gets the usual offer to fix it.
 - SAM's helper now comes for this check also when Landlock and the
   syscall filter are off. Without the helper, such a start stops and
   offers "Start anyway, this time", as for a missing protection layer.
