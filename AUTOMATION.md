@@ -100,9 +100,15 @@ All of them run in CI and block a merge when they fail:
   checkout in Python's isolated mode, and every other Python script a
   workflow runs uses that mode too, so a module a pull request places
   beside a script does not run in its place; SAM's own programs come after the
-  system's in `PATH`; skip logs never come from the cache; the draft
-  release takes artifacts only by name, and each job of a matrix names
-  its artifacts after its runner; and a look-up of an earlier run names
+  system's in `PATH`; skip logs never come from the cache; every job that
+  may write release contents, build provenance or an identity token takes
+  artifacts only by name, and each job of a matrix names its artifacts
+  after its runner; the jobs that build never vouch: a job that may ask
+  for build provenance or an identity token runs no code of the
+  repository, of a build or of a downloaded file (no checkout, only the
+  actions that download, attest and deploy, only a short list of shell
+  commands), and attests only after it compared the files with what the
+  jobs that made them declared; and a look-up of an earlier run names
   its event, so a fork's run never counts.
   Not checked against a fixed checksum: the tools `pipx` fetches (ruff,
   zizmor) and `cargo install` builds (cargo-mutants), and the SBOM

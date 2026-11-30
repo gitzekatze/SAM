@@ -170,19 +170,32 @@ fn release_builds_use_one_fixed_rust_and_stop_on_overflow() {
         Some(&toml::Value::Boolean(true)),
         "release builds must stop on arithmetic overflow (Cargo.toml [profile.release])"
     );
-    let release = fs::read_to_string(root().join(".github/workflows/release.yml")).unwrap();
-    let version = release
-        .lines()
-        .find_map(|l| l.trim().strip_prefix("RUST_VERSION:"))
-        .expect("release.yml names its Rust version (RUST_VERSION)")
-        .trim()
-        .trim_matches('"');
+    // The builds' steps are written once, in release-build.yml, which
+    // release.yml calls for each architecture.
+    let versions: Vec<String> = ["release-build.yml", "release.yml"]
+        .iter()
+        .flat_map(|workflow| {
+            let text = fs::read_to_string(root().join(".github/workflows").join(workflow)).unwrap();
+            text.lines()
+                .filter_map(|l| l.trim().strip_prefix("RUST_VERSION:"))
+                .map(|v| v.trim().trim_matches('"').to_string())
+                .collect::<Vec<_>>()
+        })
+        .collect();
+    let version = versions
+        .first()
+        .expect("release-build.yml names its Rust version (RUST_VERSION)");
     let parts: Vec<&str> = version.split('.').collect();
     assert!(
         parts.len() == 3 && parts.iter().all(|p| p.parse::<u32>().is_ok()),
         "release builds use one exact Rust version, not {version:?}"
     );
-    let rust = run_block("release.yml", "Rust");
+    // The test app of release.yml's container test is built with the same.
+    assert!(
+        versions.len() >= 2 && versions.iter().all(|v| v == version),
+        "RUST_VERSION differs between release-build.yml and release.yml: {versions:?}"
+    );
+    let rust = run_block("release-build.yml", "Rust");
     assert!(
         rust.contains("rustup toolchain install \"$RUST_VERSION\"")
             && rust.contains("rustup default \"$RUST_VERSION\""),
@@ -377,6 +390,7 @@ fn release_builds_never_turn_on_debug_assertions() {
         root().join("scripts/make-release.sh"),
         root().join("scripts/release.sh"),
         root().join(".github/workflows/release.yml"),
+        root().join(".github/workflows/release-build.yml"),
         // The signing tool's build command, which the maintainer copies by
         // hand, and the test tool of the shipped AppImage's container test.
         root().join("scripts/sign-release.sh"),
@@ -989,7 +1003,8 @@ fn release_build_paths_check_the_programs_they_build() {
 
     // CI's release workflow builds the shipped AppImages through `make
     // appimage`, which is scripts/make-appimage.sh: the check above covers it.
-    let workflow = fs::read_to_string(root().join(".github/workflows/release.yml")).unwrap();
+    // The build steps live in release-build.yml, which release.yml calls.
+    let workflow = fs::read_to_string(root().join(".github/workflows/release-build.yml")).unwrap();
     assert!(
         workflow
             .lines()
@@ -2192,10 +2207,629 @@ fn a_tag_that_does_not_name_the_version_builds_nothing() {
         ("v1.2", false),
         ("1.2.3", true),
     ] {
-        let mut cmd = step_command(t, "release.yml", "The tag names the version in Cargo.toml");
+        let mut cmd = step_command(
+            t,
+            "release-build.yml",
+            "The tag names the version in Cargo.toml",
+        );
         cmd.current_dir(&work).env("GITHUB_REF_NAME", tag);
         let out = run(cmd, 30);
         assert_eq!(out.status.success(), builds, "{tag}: {}", text(&out.stderr));
+    }
+}
+
+/// One made-up release: each build's files and the SBOM, as (name,
+/// content), the way download-artifact hands them to a job.
+const BUILT_X86_64: [(&str, &str); 8] = [
+    ("SAM-1.2.3-x86_64.AppImage", "an AppImage for x86_64"),
+    ("SAM-1.2.3-x86_64.AppImage.zsync", "its zsync file"),
+    ("SAM-1.2.3-x86_64.AppImage.sha256", "its checksum"),
+    ("sam-1.2.3.tar.gz", "the source"),
+    ("sam-1.2.3-vendor.tar.xz", "the vendored crates"),
+    ("SHA256SUMS", "the checksums of the source"),
+    ("xdg-dbus-proxy-0.1.9.tar.xz", "the D-Bus filter's source"),
+    ("build-dbus-proxy.sh", "the script that builds it"),
+];
+const BUILT_AARCH64: [(&str, &str); 3] = [
+    ("SAM-1.2.3-aarch64.AppImage", "an AppImage for aarch64"),
+    ("SAM-1.2.3-aarch64.AppImage.zsync", "its zsync file"),
+    ("SAM-1.2.3-aarch64.AppImage.sha256", "its checksum"),
+];
+const SBOM_FILE: (&str, &str) = ("sam-v1.2.3.spdx.json", "{\"spdxVersion\": \"SPDX-2.3\"}");
+
+/// Files as (name, content).
+type Files = [(&'static str, &'static str)];
+
+fn put_files(dir: &Path, files: &[(&str, &str)]) {
+    fs::create_dir_all(dir).unwrap();
+    for (name, content) in files {
+        fs::write(dir.join(name), content).unwrap();
+    }
+}
+
+/// `SHA256:NAME` of a file named `name` with `content`, as a job declares
+/// it.
+fn declared_entry(t: &Path, name: &str, content: &str) -> String {
+    let f = t.join("entry-content");
+    fs::write(&f, content).unwrap();
+    format!("{}:{name}", sha256(&f))
+}
+
+/// The job `job` of a workflow: its line and the lines indented deeper.
+fn job_text(workflow: &str, job: &str) -> Vec<String> {
+    let all = fs::read_to_string(root().join(".github/workflows").join(workflow)).unwrap();
+    let lines: Vec<&str> = all.lines().collect();
+    let at = lines
+        .iter()
+        .position(|l| l.trim_end() == format!("  {job}:"))
+        .unwrap_or_else(|| panic!("no job {job} in {workflow}"));
+    lines[at..]
+        .iter()
+        .enumerate()
+        .take_while(|(i, l)| *i == 0 || l.trim().is_empty() || indent(l) > 2)
+        .map(|(_, l)| l.trim().to_string())
+        .collect()
+}
+
+/// Runs the step `step` of a workflow in `work`, as GitHub would, with
+/// `env`, a fresh $RUNNER_TEMP and an empty $GITHUB_OUTPUT; gives its
+/// output and what it wrote to $GITHUB_OUTPUT.
+fn release_step(
+    t: &Path,
+    work: &Path,
+    workflow: &str,
+    step: &str,
+    env: &[(&str, &str)],
+) -> (Output, String) {
+    let temp = t.join("runner-temp");
+    let _ = fs::remove_dir_all(&temp);
+    fs::create_dir_all(&temp).unwrap();
+    let output = t.join("github-output");
+    fs::write(&output, "").unwrap();
+    let mut cmd = step_command(t, workflow, step);
+    cmd.current_dir(work)
+        .env("RUNNER_TEMP", &temp)
+        .env("GITHUB_OUTPUT", &output);
+    for (k, v) in env {
+        cmd.env(k, v);
+    }
+    let out = run(cmd, 30);
+    (out, fs::read_to_string(&output).unwrap())
+}
+
+/// A change made to a job's folder before its step runs.
+type FolderChange<'a> = Box<dyn Fn(&Path) + 'a>;
+
+fn unchanged<'a>() -> FolderChange<'a> {
+    Box::new(|_: &Path| {})
+}
+
+/// The jobs that build never vouch (R127): each build declares the
+/// SHA-256 of every file it made (release-build.yml, "The build declares
+/// its files"), and the job that vouches (release.yml, `provenance`), which
+/// runs none of their code, attests only when each build's artifact holds
+/// exactly those files. A changed byte, a file more or less, a link or a
+/// folder, a name that is not a plain file name (`/`, `..`, `*`, a hidden
+/// file), a name declared twice or by both builds, an empty list and an
+/// entry that is not a lowercase 64-digit SHA-256 each stop it before its
+/// attest step. The SBOM's own check (`sbom-provenance`) does the same for
+/// its one file, which must carry the SBOM's name, and the draft takes
+/// only the files these jobs checked, so an artifact replaced afterwards
+/// stops it.
+#[test]
+fn the_vouching_job_attests_only_the_files_the_builds_declared() {
+    let tmp = tempfile::tempdir().unwrap();
+    let t = tmp.path();
+
+    // The wiring only a run on GitHub uses: each output comes from its
+    // declaring step, each vouching step reads the outputs of the jobs that
+    // made the files, takes their artifacts by name, attests exactly the
+    // folders it checked, and the build's files only after their tests.
+    let wiring = [
+        (
+            "release-build.yml",
+            "build",
+            &["id: declare", "files: ${{ steps.declare.outputs.files }}"][..],
+        ),
+        (
+            "release.yml",
+            "provenance",
+            &[
+                "needs: [appimage-x86_64, appimage-aarch64, test-shipped]",
+                "X86_64: ${{ needs.appimage-x86_64.outputs.files }}",
+                "AARCH64: ${{ needs.appimage-aarch64.outputs.files }}",
+                "name: dist-x86_64",
+                "path: x86_64",
+                "name: dist-aarch64",
+                "path: aarch64",
+                "subject-path: x86_64/*",
+                "subject-path: aarch64/*",
+            ][..],
+        ),
+        (
+            "release.yml",
+            "sbom",
+            &[
+                "id: declare",
+                "sbom-sha256: ${{ steps.declare.outputs.sbom-sha256 }}",
+            ][..],
+        ),
+        (
+            "release.yml",
+            "sbom-provenance",
+            &[
+                "DECLARED: ${{ needs.sbom.outputs.sbom-sha256 }}",
+                "name: sbom",
+                "path: sbom",
+                "subject-path: sbom/*",
+            ][..],
+        ),
+        (
+            "release.yml",
+            "draft",
+            &[
+                "X86_64: ${{ needs.appimage-x86_64.outputs.files }}",
+                "AARCH64: ${{ needs.appimage-aarch64.outputs.files }}",
+                "DECLARED: ${{ needs.sbom.outputs.sbom-sha256 }}",
+                "name: dist-x86_64",
+                "name: dist-aarch64",
+                "name: sbom",
+            ][..],
+        ),
+    ];
+    for (workflow, job, want) in wiring {
+        let lines = job_text(workflow, job);
+        for line in want {
+            assert!(
+                lines.iter().any(|l| l == line),
+                "{workflow}, job {job}: no line `{line}`"
+            );
+        }
+    }
+    let build_workflow =
+        fs::read_to_string(root().join(".github/workflows/release-build.yml")).unwrap();
+    assert!(
+        build_workflow
+            .lines()
+            .any(|l| l.trim() == "value: ${{ jobs.build.outputs.files }}"),
+        "release-build.yml does not hand its build's list on as the output `files`"
+    );
+
+    // Each build declares its files: SHA256:NAME of each, nothing else.
+    let declare = |files: &[(&str, &str)], change: FolderChange| -> (Output, String) {
+        let work = tempfile::tempdir_in(t).unwrap().keep();
+        put_files(&work.join("dist"), files);
+        change(&work.join("dist"));
+        release_step(
+            t,
+            &work,
+            "release-build.yml",
+            "The build declares its files",
+            &[],
+        )
+    };
+    let declared_by = |files: &[(&str, &str)]| -> String {
+        let (out, written) = declare(files, unchanged());
+        assert!(out.status.success(), "{}", text(&out.stderr));
+        let list = written
+            .trim_end()
+            .strip_prefix("files=")
+            .unwrap_or_else(|| panic!("the build declared {written:?}"))
+            .to_string();
+        let mut got: Vec<&str> = list.split(' ').collect();
+        got.sort_unstable();
+        let mut want: Vec<String> = files
+            .iter()
+            .map(|(name, content)| declared_entry(t, name, content))
+            .collect();
+        want.sort();
+        assert_eq!(got, want, "the build's declaration");
+        list
+    };
+    let x86_64 = declared_by(&BUILT_X86_64[..]);
+    let aarch64 = declared_by(&BUILT_AARCH64[..]);
+    let not_declared: Vec<(&str, FolderChange<'_>, &Files)> = vec![
+        (
+            "a link",
+            Box::new(|d: &Path| {
+                fs::write(d.join("../elsewhere"), "an AppImage for x86_64").unwrap();
+                fs::remove_file(d.join("SAM-1.2.3-x86_64.AppImage")).unwrap();
+                std::os::unix::fs::symlink("../elsewhere", d.join("SAM-1.2.3-x86_64.AppImage"))
+                    .unwrap();
+            }),
+            &BUILT_X86_64,
+        ),
+        (
+            "a folder",
+            Box::new(|d: &Path| put_files(&d.join("more"), &[("x", "x")])),
+            &BUILT_X86_64,
+        ),
+        (
+            "a hidden file",
+            Box::new(|d: &Path| fs::write(d.join(".hidden"), "x").unwrap()),
+            &BUILT_AARCH64,
+        ),
+        (
+            "a name with a space",
+            Box::new(|d: &Path| fs::write(d.join("a b"), "x").unwrap()),
+            &BUILT_AARCH64,
+        ),
+        ("no file at all", unchanged(), &[]),
+    ];
+    for (what, change, files) in not_declared {
+        let (out, written) = declare(files, change);
+        assert!(
+            !out.status.success() && written.is_empty(),
+            "the build declared a dist/ with {what}: {written:?}"
+        );
+    }
+
+    // The vouching job's step: the two folders as download-artifact fills
+    // them, and the two lists as the builds declared them.
+    let vouch = |change: FolderChange<'_>, x: &str, a: &str| -> Output {
+        let work = tempfile::tempdir_in(t).unwrap().keep();
+        put_files(&work.join("x86_64"), &BUILT_X86_64);
+        put_files(&work.join("aarch64"), &BUILT_AARCH64);
+        change(&work);
+        release_step(
+            t,
+            &work,
+            "release.yml",
+            "The files are the ones the builds declared",
+            &[("X86_64", x), ("AARCH64", a)],
+        )
+        .0
+    };
+    let out = vouch(unchanged(), &x86_64, &aarch64);
+    assert!(
+        out.status.success(),
+        "the files the builds declared were refused: {}",
+        text(&out.stderr)
+    );
+    let entries: Vec<String> = x86_64.split(' ').map(String::from).collect();
+    let at = entries
+        .iter()
+        .position(|e| e.ends_with(":SAM-1.2.3-x86_64.AppImage"))
+        .unwrap();
+    let (sum, name) = entries[at].split_once(':').unwrap();
+    let instead = |entry: String| {
+        let mut v = entries.clone();
+        v[at] = entry;
+        v.join(" ")
+    };
+    let more = |entry: String| format!("{x86_64} {entry}");
+    let refused: Vec<(&str, FolderChange<'_>, String, String)> = vec![
+        (
+            "a byte of an AppImage changed",
+            Box::new(|w: &Path| {
+                let f = w.join("x86_64/SAM-1.2.3-x86_64.AppImage");
+                let mut b = fs::read(&f).unwrap();
+                b[0] ^= 1;
+                fs::write(&f, b).unwrap();
+            }),
+            x86_64.clone(),
+            aarch64.clone(),
+        ),
+        (
+            "a file more",
+            Box::new(|w: &Path| fs::write(w.join("aarch64/extra"), "x").unwrap()),
+            x86_64.clone(),
+            aarch64.clone(),
+        ),
+        (
+            "a hidden file more",
+            Box::new(|w: &Path| fs::write(w.join("x86_64/.hidden"), "x").unwrap()),
+            x86_64.clone(),
+            aarch64.clone(),
+        ),
+        (
+            "a file less",
+            Box::new(|w: &Path| fs::remove_file(w.join("x86_64/SHA256SUMS")).unwrap()),
+            x86_64.clone(),
+            aarch64.clone(),
+        ),
+        (
+            "a folder more",
+            Box::new(|w: &Path| put_files(&w.join("x86_64/more"), &[("x", "x")])),
+            x86_64.clone(),
+            aarch64.clone(),
+        ),
+        (
+            "a link to a file with the same content",
+            Box::new(|w: &Path| {
+                let f = w.join("aarch64/SAM-1.2.3-aarch64.AppImage");
+                fs::rename(&f, w.join("elsewhere")).unwrap();
+                std::os::unix::fs::symlink("../elsewhere", &f).unwrap();
+            }),
+            x86_64.clone(),
+            aarch64.clone(),
+        ),
+        (
+            "a declared name that is a folder",
+            Box::new(|w: &Path| fs::create_dir(w.join("x86_64/more")).unwrap()),
+            more(declared_entry(t, "more", "")),
+            aarch64.clone(),
+        ),
+        (
+            "a name with a slash",
+            Box::new(|w: &Path| put_files(&w.join("x86_64/sub"), &[("file", "c")])),
+            more(declared_entry(t, "sub/file", "c")),
+            aarch64.clone(),
+        ),
+        (
+            "the name ..",
+            unchanged(),
+            more(declared_entry(t, "..", "c")),
+            aarch64.clone(),
+        ),
+        (
+            "a name that leads out of the folder",
+            Box::new(|w: &Path| fs::write(w.join("outside"), "c").unwrap()),
+            more(declared_entry(t, "../outside", "c")),
+            aarch64.clone(),
+        ),
+        (
+            "the name *",
+            Box::new(|w: &Path| fs::write(w.join("x86_64/*"), "c").unwrap()),
+            more(declared_entry(t, "*", "c")),
+            aarch64.clone(),
+        ),
+        (
+            "a hidden name",
+            Box::new(|w: &Path| fs::write(w.join("x86_64/.hidden"), "c").unwrap()),
+            more(declared_entry(t, ".hidden", "c")),
+            aarch64.clone(),
+        ),
+        (
+            "a name twice in one build",
+            unchanged(),
+            more(entries[at].clone()),
+            aarch64.clone(),
+        ),
+        (
+            "a name of the other build",
+            Box::new(|w: &Path| {
+                fs::write(w.join("aarch64/sam-1.2.3.tar.gz"), "the source").unwrap()
+            }),
+            x86_64.clone(),
+            format!(
+                "{aarch64} {}",
+                declared_entry(t, "sam-1.2.3.tar.gz", "the source")
+            ),
+        ),
+        (
+            "no files declared by the x86_64 build",
+            unchanged(),
+            String::new(),
+            aarch64.clone(),
+        ),
+        (
+            "no files declared by the aarch64 build",
+            unchanged(),
+            x86_64.clone(),
+            String::new(),
+        ),
+        (
+            "no files declared and none there",
+            Box::new(|w: &Path| {
+                fs::remove_dir_all(w.join("x86_64")).unwrap();
+                fs::create_dir(w.join("x86_64")).unwrap();
+            }),
+            String::new(),
+            aarch64.clone(),
+        ),
+        (
+            "a SHA-256 of 63 digits",
+            unchanged(),
+            instead(format!("{}:{name}", &sum[..63])),
+            aarch64.clone(),
+        ),
+        (
+            "a SHA-256 in capital letters",
+            unchanged(),
+            instead(format!("{}:{name}", sum.to_uppercase())),
+            aarch64.clone(),
+        ),
+        (
+            "a SHA-256 without a name",
+            unchanged(),
+            instead(sum.to_string()),
+            aarch64.clone(),
+        ),
+    ];
+    for (what, change, x, a) in refused {
+        let out = vouch(change, &x, &a);
+        assert!(
+            !out.status.success(),
+            "{what}: the files were attested:\n{}",
+            text(&out.stdout)
+        );
+        assert!(
+            text(&out.stderr).contains("nothing is attested"),
+            "{what}: the step failed for another reason:\n{}",
+            text(&out.stderr)
+        );
+    }
+
+    // The SBOM: its job declares its one file, and the job that vouches for
+    // it takes only that file, under the SBOM's own name.
+    let sbom_job = tempfile::tempdir_in(t).unwrap().keep();
+    put_files(&sbom_job, &[SBOM_FILE]);
+    let (out, written) = release_step(
+        t,
+        &sbom_job,
+        "release.yml",
+        "The SBOM job declares its file",
+        &[("SBOM", SBOM_FILE.0)],
+    );
+    assert!(out.status.success(), "{}", text(&out.stderr));
+    let sbom = written
+        .trim_end()
+        .strip_prefix("sbom-sha256=")
+        .unwrap_or_else(|| panic!("the SBOM job declared {written:?}"))
+        .to_string();
+    assert_eq!(sbom, declared_entry(t, SBOM_FILE.0, SBOM_FILE.1));
+    fs::rename(sbom_job.join(SBOM_FILE.0), sbom_job.join("elsewhere")).unwrap();
+    std::os::unix::fs::symlink("elsewhere", sbom_job.join(SBOM_FILE.0)).unwrap();
+    let (out, written) = release_step(
+        t,
+        &sbom_job,
+        "release.yml",
+        "The SBOM job declares its file",
+        &[("SBOM", SBOM_FILE.0)],
+    );
+    assert!(
+        !out.status.success() && written.is_empty(),
+        "the SBOM job declared a link: {written:?}"
+    );
+    let vouch_sbom = |change: FolderChange<'_>, declared: &str| -> Output {
+        let work = tempfile::tempdir_in(t).unwrap().keep();
+        put_files(&work.join("sbom"), &[SBOM_FILE]);
+        change(&work);
+        release_step(
+            t,
+            &work,
+            "release.yml",
+            "The SBOM is the one its job declared",
+            &[("DECLARED", declared), ("SBOM", SBOM_FILE.0)],
+        )
+        .0
+    };
+    let out = vouch_sbom(unchanged(), &sbom);
+    assert!(
+        out.status.success(),
+        "the SBOM its job declared was refused: {}",
+        text(&out.stderr)
+    );
+    let (sbom_sum, _) = sbom.split_once(':').unwrap();
+    let sbom_refused: Vec<(&str, FolderChange<'_>, String)> = vec![
+        (
+            "a byte changed",
+            Box::new(|w: &Path| fs::write(w.join("sbom").join(SBOM_FILE.0), "{}").unwrap()),
+            sbom.clone(),
+        ),
+        (
+            "a file more",
+            Box::new(|w: &Path| fs::write(w.join("sbom/extra"), "x").unwrap()),
+            sbom.clone(),
+        ),
+        (
+            "the file missing",
+            Box::new(|w: &Path| fs::remove_file(w.join("sbom").join(SBOM_FILE.0)).unwrap()),
+            sbom.clone(),
+        ),
+        (
+            "a folder more",
+            Box::new(|w: &Path| put_files(&w.join("sbom/more"), &[("x", "x")])),
+            sbom.clone(),
+        ),
+        (
+            "a link to a file with the same content",
+            Box::new(|w: &Path| {
+                let f = w.join("sbom").join(SBOM_FILE.0);
+                fs::rename(&f, w.join("elsewhere")).unwrap();
+                std::os::unix::fs::symlink("../elsewhere", &f).unwrap();
+            }),
+            sbom.clone(),
+        ),
+        (
+            "a name with a slash",
+            Box::new(|w: &Path| put_files(&w.join("sbom/sub"), &[("file", "c")])),
+            format!("{sbom} {}", declared_entry(t, "sub/file", "c")),
+        ),
+        ("the name twice", unchanged(), format!("{sbom} {sbom}")),
+        ("nothing declared", unchanged(), String::new()),
+        (
+            "a SHA-256 in capital letters",
+            unchanged(),
+            format!("{}:{}", sbom_sum.to_uppercase(), SBOM_FILE.0),
+        ),
+        (
+            "a file of another name",
+            Box::new(|w: &Path| {
+                fs::remove_file(w.join("sbom").join(SBOM_FILE.0)).unwrap();
+                fs::write(w.join("sbom/SAM-1.2.3-x86_64.AppImage"), "not the SBOM").unwrap();
+            }),
+            declared_entry(t, "SAM-1.2.3-x86_64.AppImage", "not the SBOM"),
+        ),
+        (
+            "a file more, declared too",
+            Box::new(|w: &Path| fs::write(w.join("sbom/extra"), "x").unwrap()),
+            format!("{sbom} {}", declared_entry(t, "extra", "x")),
+        ),
+    ];
+    for (what, change, declared) in sbom_refused {
+        let out = vouch_sbom(change, &declared);
+        assert!(
+            !out.status.success(),
+            "the SBOM with {what} was attested:\n{}",
+            text(&out.stdout)
+        );
+        assert!(
+            text(&out.stderr).contains("nothing is attested"),
+            "the SBOM with {what}: the step failed for another reason:\n{}",
+            text(&out.stderr)
+        );
+    }
+
+    // The draft takes exactly the checked files: any job of the run can
+    // replace an artifact after the vouching jobs checked it.
+    let draft = |change: FolderChange<'_>, x: &str| -> Output {
+        let work = tempfile::tempdir_in(t).unwrap().keep();
+        put_files(&work.join("dist"), &BUILT_X86_64);
+        put_files(&work.join("dist"), &BUILT_AARCH64);
+        put_files(&work.join("dist"), &[SBOM_FILE]);
+        change(&work);
+        release_step(
+            t,
+            &work,
+            "release.yml",
+            "The draft takes only the checked files",
+            &[
+                ("X86_64", x),
+                ("AARCH64", aarch64.as_str()),
+                ("DECLARED", sbom.as_str()),
+            ],
+        )
+        .0
+    };
+    let out = draft(unchanged(), &x86_64);
+    assert!(
+        out.status.success(),
+        "the checked files were refused for the draft: {}",
+        text(&out.stderr)
+    );
+    let draft_refused: Vec<(&str, FolderChange<'_>, String)> = vec![
+        (
+            "an AppImage replaced after the check",
+            Box::new(|w: &Path| {
+                fs::write(w.join("dist/SAM-1.2.3-aarch64.AppImage"), "another").unwrap()
+            }),
+            x86_64.clone(),
+        ),
+        (
+            "a file more",
+            Box::new(|w: &Path| fs::write(w.join("dist/extra"), "x").unwrap()),
+            x86_64.clone(),
+        ),
+        (
+            "a name two jobs declared",
+            unchanged(),
+            format!("{x86_64} {sbom}"),
+        ),
+    ];
+    for (what, change, x) in draft_refused {
+        let out = draft(change, &x);
+        assert!(
+            !out.status.success(),
+            "the draft took {what}:\n{}",
+            text(&out.stdout)
+        );
+        assert!(
+            text(&out.stderr).contains("no draft is made"),
+            "{what}: the step failed for another reason:\n{}",
+            text(&out.stderr)
+        );
     }
 }
 
@@ -3919,14 +4553,24 @@ fn upstreams_tests_of_the_dbus_filter_run_only_where_no_desktop_is_at_stake() {
     fs::write(r.join(".dockerenv"), "").unwrap();
     assert!(may(None), "a Docker container");
 
-    // The release requires them for the copy its AppImages ship.
-    let release = fs::read_to_string(root().join(".github/workflows/release.yml")).unwrap();
-    let job = &release
-        [release.find("\n  appimage:").unwrap()..release.find("\n  test-shipped:").unwrap()];
+    // The release requires them for the copy its AppImages ship: the build
+    // job of release-build.yml, which release.yml calls for each
+    // architecture.
+    let release = fs::read_to_string(root().join(".github/workflows/release-build.yml")).unwrap();
+    let job = &release[release.find("\n  build:").unwrap()..];
     assert!(
         job.lines()
             .any(|l| l.trim() == "SAM_DBUS_PROXY_TESTS: required"),
         "the release's AppImage job does not require upstream's tests"
+    );
+    let caller = fs::read_to_string(root().join(".github/workflows/release.yml")).unwrap();
+    assert_eq!(
+        caller
+            .lines()
+            .filter(|l| l.trim() == "uses: ./.github/workflows/release-build.yml")
+            .count(),
+        2,
+        "release.yml builds each AppImage with release-build.yml"
     );
     // Every CI step that builds the copy requires them too.
     for workflow in ["ci.yml", "upkeep.yml"] {

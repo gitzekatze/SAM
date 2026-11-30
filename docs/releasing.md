@@ -46,12 +46,13 @@ the steps; the list says what it does and what stays a person's job.
 7. **The changelog** has every user-visible change under *Unreleased*, in
    whole sentences.
 8. **The Rust version for release builds** is still the one you want:
-   `RUST_VERSION` in `.github/workflows/release.yml` (fixed, so that the
-   same tag aims for the same files; nothing builds an AppImage twice to
-   compare, so this is not checked; CI tests with the newest stable Rust). It is
-   named twice there, for the AppImage build and for the test app of the
-   container test; raise both together, on purpose, after CI has been green
-   with that version.
+   `RUST_VERSION` (fixed, so that the same tag aims for the same files;
+   nothing builds an AppImage twice to compare, so this is not checked; CI
+   tests with the newest stable Rust). It is named twice: in
+   `.github/workflows/release-build.yml` for the AppImage build, and in
+   `.github/workflows/release.yml` for the test app of the container test;
+   raise both together, on purpose, after CI has been green with that
+   version (a test fails when they differ).
 8a. **SAM's own xdg-dbus-proxy is the newest fixed release.** SAM's
     AppImage and `make install` bring xdg-dbus-proxy, built from the
     release that `scripts/build-dbus-proxy.sh` pins (`VERSION` and
@@ -182,11 +183,25 @@ Fedora, Arch and openSUSE, the ARM AppImage on Ubuntu, Debian and Fedora),
 and makes a **draft** release with the files and the changelog as notes.
 Before the containers, the AppImages also run mounted through FUSE on the
 runner itself, where they must use their own translations; this test runs
-only on GitHub-hosted runners. The build jobs themselves add build provenance for every file they
-made, the unsigned AppImages included: GitHub's signed statement that this
+only on GitHub-hosted runners.
+
+The jobs that build never vouch for what they built. Each architecture is
+built by a job of its own (`appimage-x86_64` and `appimage-aarch64`, both
+running the steps of `.github/workflows/release-build.yml`), which runs the
+crates' build scripts and upstream's tests and may write nothing: it only
+declares the SHA-256 of every file it made, as its job output. After the
+container tests passed, the job `provenance`, which has no checkout and
+runs none of that code, takes each build's files by name, checks that they
+are exactly the declared ones (no file more or less, no link or folder, the
+same SHA-256, no name twice) and only then adds build provenance for every
+file, the unsigned AppImages included: GitHub's signed statement that this
 workflow built them from this tag. The SBOM is made in a job of its own that
-can change nothing, and gets its provenance from another job that runs no
-third-party action; only the job that makes the draft may write.
+can change nothing; the job `sbom-provenance` checks it the same way, and
+under the SBOM's own name, before it adds its provenance. The job that
+makes the draft takes exactly these checked files, or makes no draft, and
+is the only job that may write release contents. Started by hand, the
+workflow runs all of these checks but adds no provenance and makes no
+draft.
 
 The AppImages' programs contain no test or release tools
 ([Testing](testing.md)): the AppImage build writes the update information
