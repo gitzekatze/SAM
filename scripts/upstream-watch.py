@@ -332,7 +332,8 @@ def check_shipped(issues, dry):
         else:
             print(f"  issue #{number} was closed, but SAM still pins {pin}: the watch reopens it")
             gh("issue", "reopen", number, "--comment", reopen_comment(prog, pin, tag), dry=dry)
-        if security and SECURITY_LABEL not in existing["labels"]:
+        # GitHub's label names ignore case, so a label "Security" counts too.
+        if security and SECURITY_LABEL not in {name.lower() for name in existing["labels"]}:
             print(f"  issue #{number} gains the label {SECURITY_LABEL}")
             ensure_security_label(dry)
             gh("issue", "edit", number, "--add-label", SECURITY_LABEL, dry=dry)
@@ -469,6 +470,7 @@ def self_test():
     security_known = run_main(["--shipped-only"], sec, labels=["bug", "Security"])
     now_security = run_main(["--shipped-only"], sec, issues=[issue("OPEN")])
     still_security = run_main(["--shipped-only"], sec, issues=[issue("OPEN", SECURITY_LABEL)])
+    other_case = run_main(["--shipped-only"], sec, issues=[issue("OPEN", "Security")])
     closed_security = run_main(["--shipped-only"], sec, issues=[issue("CLOSED")])
     dry = run_main(["--shipped-only", "--dry-run"], new)
     weekly = run_main([], new)
@@ -556,6 +558,7 @@ def self_test():
          (did(now_security, "issue", "edit"), did(now_security, "issue", "create")),
          ([("issue", "edit", "7", "--add-label", SECURITY_LABEL)], [])),
         ("security: a labelled issue is left alone", did(still_security, "issue", "edit"), []),
+        ("security: a label in another case counts", did(other_case, "issue", "edit"), []),
         ("security: a reopened issue gains the label",
          (len(did(closed_security, "issue", "reopen")), did(closed_security, "issue", "edit")),
          (1, [("issue", "edit", "7", "--add-label", SECURITY_LABEL)])),
