@@ -46,8 +46,8 @@ PASSED = re.compile(r"^test (\S+) \.\.\. ok$")
 # at the same time can land between them; the result then stands alone on a
 # later line (the same reading as scripts/flaky-check.py). Such a test waits
 # until another test's line or an ENDS_WAIT line, and counts as passed only
-# when the lone result word it saw meanwhile was ok: a lone FAILED wins over
-# a stray ok (failing closed), and a lone FAILED or ignored never passes.
+# when every lone result word it saw meanwhile was ok: a lone FAILED or
+# ignored wins over a stray ok (failing closed) and never passes.
 RESULT_LINE = re.compile(r"^test (\S+) \.\.\. (ok|FAILED|ignored)")
 STARTED = re.compile(r"^test (\S+) \.\.\.(?: |$)")
 ALONE = re.compile(r"^(ok|FAILED|ignored)(?:, .*)?$")
@@ -125,7 +125,7 @@ def passed_tests(test_logs, skipped):
             elif m := STARTED.match(line):
                 waiting = m.group(1)
             elif waiting and (m := ALONE.match(line)):
-                word = "FAILED" if m.group(1) == "FAILED" else word or m.group(1)
+                word = word or "ok" if m.group(1) == "ok" else m.group(1)
     return sorted(out - skipped)
 
 
@@ -254,13 +254,14 @@ def self_test():
         # result ends its log) passed: a
         # waiting test never takes an `ok` after another test's line, after
         # the end of a program, in the failures section, after a lone FAILED
-        # or ignored; a lone FAILED wins over a stray ok, and a result on
+        # or ignored; a lone FAILED or ignored wins over a stray ok, and a result on
         # the test's own line ends its wait.
         tests.write_text(
             "test e ... stray text\nmore of it\nok\n"
             "test f ... from f\ntest g ... ok\nok\n"
             "test x ... FAILED\nok\ntest y ... from y\nFAILED\nok\ntest k ... from k\nok\nFAILED\n"
             "test i ... ignored\nok\ntest j ... from j\nignored, needs a desktop\nok\n"
+            "test w ... from w\nok\nignored\n"
             "test s ... from s\ntest result: ok.\nok\n"
             "test r ... from r\n     Running tests/b.rs (target/debug/deps/b-0123456789abcdef)\nok\n"
             "test t ... from t\n   Doc-tests sam_core\nok\n"
