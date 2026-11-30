@@ -1406,7 +1406,7 @@ impl App {
         let w = Rc::downgrade(self);
         let id2 = id.to_string();
         let began = sam_core::util::now();
-        match self.backend.launch(id, &[], move |code| {
+        match self.backend.launch(id, &[], move |code, pid| {
             let Some(me) = w.upgrade() else { return };
             glib::spawn_future_local(async move {
                 me.refresh_registered().await;
@@ -1417,7 +1417,7 @@ impl App {
                 // app, never from the code alone: an app may end with any
                 // code itself, those of SAM's endings among them.
                 let end = match me.backend.call(&["info", &id2], None).await {
-                    Ok(i) => start_end(code, began, util::get(&i, "entry.last_launch")),
+                    Ok(i) => start_end(code, pid, began, i.get("entry")),
                     Err(_) => StartEnd::AppError(code),
                 };
                 me.answer_start_end(&id2, end);
@@ -2018,30 +2018,36 @@ enum StartEnd {
 }
 
 /// Decides what a start from the window ended with: from the exit code of
-/// SAM's launcher (`code`) together with SAM's record of the app's last
-/// start (`last`, read after the end), never from the code alone, as an
-/// app may end with any code itself, those of SAM's endings (75, 76)
-/// among them. A start the place check ended has a record of this start
-/// (begun at `began` or later) that names the place; a start SAM did not
-/// begin for a missing protection has none.
-fn start_end(code: i32, began: i64, last: Option<&Value>) -> StartEnd {
+/// SAM's launcher (`code`, its process id `pid`) together with SAM's record
+/// of the app (`entry`, read after the end), never from the code alone, as
+/// an app may end with any code itself, those of SAM's endings (75, 76)
+/// among them. A try the place check stopped is this start's only when the
+/// record's `stopped_try` names this launcher, begun at `began` or later; a
+/// start SAM did not begin for a missing protection left no record of a
+/// start begun since.
+fn start_end(code: i32, pid: Option<u32>, began: i64, entry: Option<&Value>) -> StartEnd {
     if code == 0 {
         return StartEnd::Fine;
     }
-    let this_start = last.filter(|l| {
-        !l.is_null()
-            && util::get(l, "started_at")
-                .and_then(Value::as_i64)
-                .is_some_and(|t| t >= began)
-    });
-    let changed = this_start
-        .and_then(|l| l.get("place_changed"))
-        .filter(|c| !c.is_null());
-    match (code, this_start, changed) {
-        (sam_core::error::EXIT_PLACE_CHANGED, _, Some(c)) => StartEnd::PlaceChanged {
-            own_link: c.get("own_link").and_then(Value::as_str).map(String::from),
+    let since = |v: &Value| {
+        util::get(v, "started_at")
+            .and_then(Value::as_i64)
+            .is_some_and(|t| t >= began)
+    };
+    let stopped = entry
+        .and_then(|e| e.get("stopped_try"))
+        .filter(|t| !t.is_null() && since(t))
+        .filter(|t| {
+            pid.is_some_and(|p| util::get(t, "launcher").and_then(Value::as_u64) == Some(p.into()))
+        });
+    let ran = entry
+        .and_then(|e| e.get("last_launch"))
+        .is_some_and(|l| !l.is_null() && since(l));
+    match (code, stopped) {
+        (sam_core::error::EXIT_PLACE_CHANGED, Some(t)) => StartEnd::PlaceChanged {
+            own_link: t.get("own_link").and_then(Value::as_str).map(String::from),
         },
-        (sam_core::error::EXIT_PROTECTION_MISSING, None, _) => StartEnd::ProtectionMissing,
+        (sam_core::error::EXIT_PROTECTION_MISSING, None) if !ran => StartEnd::ProtectionMissing,
         _ => StartEnd::AppError(code),
     }
 }
@@ -2053,34 +2059,38 @@ mod tests {
     /// The window's answer to a start's end comes from SAM's record, never
     /// from the exit code alone: an app that ends with 76 or 75 itself
     /// gets the plain "stopped with an error" with "Fix It", not SAM's
-    /// endings. A start the place check ended (its record of this start
-    /// names the place) gets only "start again", naming a link in the
-    /// app's own home when there is one; a start SAM did not begin for a
-    /// missing protection (no record of it) gets that answer.
+    /// endings. A try the place check stopped is this start's only when
+    /// the record's `stopped_try` names this launcher's process, begun
+    /// since the click: then only "start again", naming a link in the
+    /// app's own home when there is one. A try left from an older start,
+    /// or by another launcher, is not this one. A start SAM did not begin
+    /// for a missing protection (no record of a start since) gets that
+    /// answer.
     #[test]
     fn the_window_answers_a_start_from_sams_record_not_from_the_exit_code() {
         use serde_json::json;
-        let began = 1_000;
-        let changed = json!({
-            "started_at": 1_000,
-            "success": false,
-            "place_changed": {"place": "/home/u/work/proj"},
-        });
-        let linked = json!({
+        let (began, pid) = (1_000, Some(4_242));
+        let stopped = |launcher: u32, at: i64| {
+            json!({"stopped_try": {
+                "started_at": at,
+                "launcher": launcher,
+                "place": "/home/u/work/proj",
+                "summary": "SAM stopped the start before the app ran",
+            }})
+        };
+        let this_try = stopped(4_242, 1_000);
+        let linked = json!({"stopped_try": {
             "started_at": 1_002,
-            "success": false,
-            "place_changed": {"place": "/home/u/work/proj", "own_link": "/data/sam/homes/x/work"},
-        });
-        let app_ended = json!({"started_at": 1_001, "success": false, "exit_code": 76});
-        let earlier_change = json!({
-            "started_at": 999,
-            "success": false,
-            "place_changed": {"place": "/home/u/work/proj"},
-        });
-        let end = |code, last: Option<&serde_json::Value>| super::start_end(code, began, last);
+            "launcher": 4_242,
+            "place": "/home/u/work/proj",
+            "own_link": "/data/sam/homes/x/work",
+        }});
+        let app_ended =
+            json!({"last_launch": {"started_at": 1_001, "success": false, "exit_code": 76}});
+        let end = |code, e: Option<&serde_json::Value>| super::start_end(code, pid, began, e);
         assert_eq!(end(0, Some(&app_ended)), StartEnd::Fine);
         assert_eq!(
-            end(76, Some(&changed)),
+            end(76, Some(&this_try)),
             StartEnd::PlaceChanged { own_link: None }
         );
         assert_eq!(
@@ -2089,16 +2099,26 @@ mod tests {
                 own_link: Some("/data/sam/homes/x/work".into())
             }
         );
-        // The app's own 76, and a record of an earlier start only.
+        // The app's own 76; a try of an older start, or of another
+        // launcher; no record at all; no process id known.
         assert_eq!(end(76, Some(&app_ended)), StartEnd::AppError(76));
-        assert_eq!(end(76, Some(&earlier_change)), StartEnd::AppError(76));
+        assert_eq!(end(76, Some(&stopped(4_242, 999))), StartEnd::AppError(76));
+        assert_eq!(end(76, Some(&stopped(17, 1_000))), StartEnd::AppError(76));
         assert_eq!(end(76, None), StartEnd::AppError(76));
-        // SAM's 75 leaves no record of this start; the app's own 75 does.
-        assert_eq!(end(75, Some(&earlier_change)), StartEnd::ProtectionMissing);
+        assert_eq!(
+            super::start_end(76, None, began, Some(&this_try)),
+            StartEnd::AppError(76)
+        );
+        // SAM's 75 leaves no record of a start since; the app's own 75 does.
+        assert_eq!(
+            end(75, Some(&stopped(17, 999))),
+            StartEnd::ProtectionMissing
+        );
         assert_eq!(end(75, None), StartEnd::ProtectionMissing);
-        let app_75 = json!({"started_at": 1_000, "success": false, "exit_code": 75});
+        let app_75 =
+            json!({"last_launch": {"started_at": 1_000, "success": false, "exit_code": 75}});
         assert_eq!(end(75, Some(&app_75)), StartEnd::AppError(75));
-        assert_eq!(end(1, Some(&changed)), StartEnd::AppError(1));
+        assert_eq!(end(1, Some(&this_try)), StartEnd::AppError(1));
     }
 
     /// The question before a preset names the risk before and after in
