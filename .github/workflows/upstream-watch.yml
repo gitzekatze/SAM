@@ -7,8 +7,9 @@
 #   "vulnerab", "exploit" or "bypass"; an open issue gains that label when
 #   the notes match later, and a closed one is reopened while the pin is
 #   still older. An old AppImage keeps its old copy, so a fix upstream
-#   reaches people only through a SAM update (spec decision 8.2 of
-#   2026-11-29). Network trouble fails this check. GitHub is read with the
+#   reaches people only through a SAM update; checking daily lets a
+#   security fix wait at most a day before an issue asks for that update,
+#   for one small request a day. Network trouble fails this check. GitHub is read with the
 #   job's token (GH_TOKEN), so the shared runners' limit for unsigned
 #   requests cannot turn the daily run red.
 # - Weekly (Monday): the same, plus the contracts: an issue labelled
