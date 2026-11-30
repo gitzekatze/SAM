@@ -368,15 +368,24 @@ for a link, or the place for another file or folder, between SAM's look
 and Bubblewrap's mount makes the start end before the app runs. SAM names
 the place, and the filesystems where they differ, and asks you to try
 again; nothing starts the app past it, and a new start looks and checks
-again. Such a start is no failed start of the app: SAM offers nothing to
-repair and shows no *Broken* badge, and the app's record holds the start
-with the place and what SAM moved aside during it, which the app's page
-shows; a start from the menu names both in its notification
+again. Such a try is no failed start of the app: SAM offers nothing to
+repair, and the record of the app's last start that ran stays as it was,
+with what it says (a missing protection layer, *Broken*, the findings,
+the repair steps on trial), so the badge, the list and the page's header
+still show that start. The try is kept beside it, with its time, the
+place and what SAM moved aside during it; the app's page shows it in a
+line of its own, and the next start that is recorded clears it. A start
+from the menu names the place and the moved files in its notification,
+as the command line does
 (`a_place_that_changed_during_the_start_offers_only_to_try_again`,
+`a_stopped_try_keeps_the_verdicts_of_the_last_start_that_ran`,
 `a_start_the_place_check_ended_keeps_what_sam_moved_aside_in_the_record`,
-`a_start_the_place_check_ended_offers_no_repair_step`). SAM's window
-answers such an ending from the app's record, never from the exit code
-alone, which an app can end with itself
+`a_stopped_try_leaves_the_last_start_and_its_verdicts`,
+`a_stopped_try_is_shown_apart_from_the_last_start_that_ran`,
+`a_stopped_try_is_its_own_field_and_leaves_the_last_starts_badge`). SAM's
+window answers such an ending only from the try SAM kept for that very
+start (its launcher's process, begun since the click), never from the
+exit code alone, which an app can end with itself
 (`the_window_answers_a_start_from_sams_record_not_from_the_exit_code`). A place that is not there when
 SAM binds it is not bound, with a note. SAM's helper comes for this check
 also when every kernel layer is off; without the helper, the start stops
