@@ -63,9 +63,11 @@ mod tests {
     /// When the system forbids user namespaces, the message explains that and
     /// never claims Bubblewrap is missing: the user already has it, and an
     /// "install bubblewrap" hint would send them the wrong way. It never
-    /// advises switching user namespaces on for every program (that would make
-    /// the computer less safe than without SAM), but a setuid Bubblewrap,
-    /// which gives the right to Bubblewrap only.
+    /// advises switching user namespaces on for every program, nor installing
+    /// a setuid Bubblewrap, which every program can run as root: either would
+    /// make the computer less safe than without SAM (owner decision "SAM
+    /// stops advising setuid Bubblewrap" of 2026-11-30). It says SAM cannot
+    /// build a sandbox there.
     #[test]
     fn disabled_user_namespaces_are_explained_not_called_missing() {
         let mut host = sample_context().host;
@@ -82,22 +84,54 @@ mod tests {
             "never: switch user namespaces on for every program: {msg}"
         );
         assert!(
-            msg.contains("bubblewrap-suid") && msg.contains("only Bubblewrap"),
-            "the narrower way, for Bubblewrap only: {msg}"
+            !msg.contains("bubblewrap-suid") && !msg.contains("4755"),
+            "never: install Bubblewrap setuid: {msg}"
         );
+        assert!(msg.contains("SAM cannot build a sandbox here"), "{msg}");
         host.userns.unprivileged_clone = None;
         host.userns.max_user_namespaces = Some(0);
         let msg = check(&host).unwrap_err().to_string();
-        assert!(msg.contains("bubblewrap-suid"), "{msg}");
+        assert!(
+            !msg.contains("bubblewrap-suid") && !msg.contains("4755"),
+            "never: install Bubblewrap setuid: {msg}"
+        );
+        assert!(msg.contains("SAM cannot build a sandbox here"), "{msg}");
     }
 
-    /// A setuid Bubblewrap works without unprivileged user namespaces, so
-    /// SAM does not refuse it.
+    /// A setuid Bubblewrap someone installed is tried where only
+    /// unprivileged user namespaces are switched off
+    /// (`kernel.unprivileged_userns_clone = 0`), so SAM does not refuse it:
+    /// refusing it would not take away its risk, which doctor names
+    /// instead. Whether it works there is not known in advance: doctor's
+    /// sandbox test shows whether the user namespace options of SAM's
+    /// sandboxes work with it.
     #[test]
     fn setuid_bubblewrap_works_without_user_namespaces() {
         let mut host = sample_context().host;
-        host.userns.max_user_namespaces = Some(0);
+        host.userns.unprivileged_clone = Some(false);
         host.userns.bwrap_setuid = true;
         assert!(check(&host).is_ok());
+    }
+
+    /// Where the limit of user namespaces is 0, no Bubblewrap builds SAM's
+    /// sandbox, a setuid one included: the limit stops root too
+    /// (namespaces(7)), and each sandbox in which SAM starts an app, unpacks
+    /// an AppImage or relays sound makes a user namespace of its own. SAM says so before it starts anything, instead of
+    /// counting on the setuid Bubblewrap (batch review 1 of the
+    /// escape-tests train, finding 1).
+    #[test]
+    fn no_bubblewrap_gets_past_a_user_namespace_limit_of_zero() {
+        let mut host = sample_context().host;
+        host.userns.max_user_namespaces = Some(0);
+        for setuid in [false, true] {
+            for clone in [None, Some(false)] {
+                host.userns.bwrap_setuid = setuid;
+                host.userns.unprivileged_clone = clone;
+                let msg = check(&host).unwrap_err().to_string();
+                assert!(msg.contains("SAM cannot build a sandbox here"), "{msg}");
+                assert!(msg.contains("not even with a setuid Bubblewrap"), "{msg}");
+                assert!(!msg.contains("not installed"), "{msg}");
+            }
+        }
     }
 }

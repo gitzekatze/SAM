@@ -548,6 +548,9 @@ tests = [
   "added_instance_names_and_tray_look_alikes_are_checked",
   "an_always_blocked_name_is_not_talked_to_and_others_stay_allowed",
   "host_tools_that_start_programs_outside_meet_their_stand_ins",
+  "a_terminal_app_that_signals_its_process_group_never_reaches_sam",
+  "a_desktop_app_that_signals_its_process_group_ends_only_itself",
+  "an_app_hears_only_the_signals_its_rules_allow_and_overhears_nothing",
 ]
 
 [[function]]
@@ -662,6 +665,7 @@ tests = ["output_shown_in_a_terminal_is_filtered_without_the_relay", "a_pipe_int
   "an_old_log_shows_only_its_text",
   "a_descriptor_sam_inherited_never_reaches_the_app",
   "without_close_range_each_descriptor_above_the_standard_three_is_marked",
+  "an_app_without_the_syscall_filter_cannot_type_into_the_shell_that_started_it",
 ]
 
 [[function]]
@@ -1254,6 +1258,10 @@ tests = ["a_setuid_bubblewrap_is_told_from_a_normal_one", "the_bubblewrap_option
   "diagnostics_warn_about_what_this_session_lacks",
   "a_wayland_session_without_its_socket_breaks_the_wayland_contract",
   "a_failed_doctor_check_ends_with_not_passed",
+  "the_advice_never_names_a_setuid_bubblewrap_as_the_way_out",
+  "doctor_warns_about_a_setuid_bubblewrap",
+  "no_bubblewrap_gets_past_a_user_namespace_limit_of_zero",
+  "the_sandbox_test_uses_the_user_namespace_options_of_sams_sandboxes",
 ]
 
 [[function]]

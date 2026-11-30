@@ -94,41 +94,43 @@ msgstr ""
 "{file} lo escribió un SAM más reciente (formato {found}; este SAM conoce "
 "hasta el {known}); actualiza SAM. El archivo no se modificó."
 
-#: crates/sam-core/src/host.rs:52
+#: crates/sam-core/src/host.rs:79
 msgid ""
-"User namespaces are disabled on this system (user.max_user_namespaces = 0). "
-"Bubblewrap cannot create a sandbox. If you want sandboxes here, install "
-"Bubblewrap setuid (Arch: the bubblewrap-suid package; Debian: sudo dpkg-"
-"statoverride --update --add root root 4755 /usr/bin/bwrap): only Bubblewrap "
-"gets this right, not every program. This, too, changes the system; SAM never "
-"does it itself."
+"User namespaces are disabled on this system for every program, root included "
+"(user.max_user_namespaces = 0), so SAM cannot build a sandbox here, not even "
+"with a setuid Bubblewrap: each sandbox in which SAM starts an app, unpacks "
+"an AppImage or relays sound needs a user namespace of its own. SAM does not "
+"advise switching them on: that opens them to every program and would make "
+"the computer less safe than running the AppImage without SAM."
 msgstr ""
-"Los espacios de nombres de usuario están desactivados en este sistema "
-"(user.max_user_namespaces = 0). Bubblewrap no puede crear un entorno "
-"aislado. Si quieres entornos aislados aquí, instala Bubblewrap con setuid "
-"(Arch: el paquete bubblewrap-suid; Debian: sudo dpkg-statoverride --update --"
-"add root root 4755 /usr/bin/bwrap): solo Bubblewrap obtiene este derecho, no "
-"todos los programas. Esto también cambia el sistema; SAM nunca lo hace por "
-"sí mismo."
+"Los espacios de nombres de usuario están desactivados en este sistema para "
+"todos los programas, root incluido (user.max_user_namespaces = 0), así que "
+"SAM no puede crear aquí un entorno aislado, ni siquiera con un Bubblewrap con "
+"setuid: cada entorno aislado en el que SAM inicia una aplicación, descomprime "
+"una AppImage o retransmite el sonido necesita un espacio de nombres de "
+"usuario propio. SAM no aconseja activarlos: eso los abre a todos los "
+"programas y haría el ordenador menos seguro que ejecutar la AppImage sin SAM."
 
-#: crates/sam-core/src/host.rs:56
+#: crates/sam-core/src/host.rs:81
 msgid ""
 "Unprivileged user namespaces are disabled on this system "
-"(kernel.unprivileged_userns_clone = 0), a deliberate hardening. Keep it. If "
-"you want sandboxes here, install Bubblewrap setuid instead (Arch: the "
-"bubblewrap-suid package; Debian: sudo dpkg-statoverride --update --add root "
-"root 4755 /usr/bin/bwrap): only Bubblewrap gets this right, not every "
-"program. This, too, changes the system; SAM never does it itself."
+"(kernel.unprivileged_userns_clone = 0), a deliberate hardening. Keep it. SAM "
+"cannot build a sandbox here, and it does not advise a way around it: "
+"switching the setting on opens user namespaces to every program, and a "
+"setuid Bubblewrap runs with root's rights for every program, so each of its "
+"flaws would let any program on this computer become root. Both would make "
+"the computer less safe than running the AppImage without SAM."
 msgstr ""
 "Los espacios de nombres de usuario sin privilegios están desactivados en "
 "este sistema (kernel.unprivileged_userns_clone = 0), un refuerzo deliberado. "
-"Mantenlo así. Si quieres entornos aislados aquí, instala en su lugar "
-"Bubblewrap con setuid (Arch: el paquete bubblewrap-suid; Debian: sudo dpkg-"
-"statoverride --update --add root root 4755 /usr/bin/bwrap): solo Bubblewrap "
-"obtiene este derecho, no todos los programas. Esto también cambia el "
-"sistema; SAM nunca lo hace por sí mismo."
+"Mantenlo así. SAM no puede crear aquí un entorno aislado y no aconseja "
+"ninguna forma de evitarlo: activar el ajuste abre los espacios de nombres de "
+"usuario a todos los programas, y un Bubblewrap con setuid se ejecuta con los "
+"derechos de root para cualquier programa, de modo que cada uno de sus fallos "
+"permitiría a cualquier programa de este ordenador convertirse en root. Ambas "
+"cosas harían el ordenador menos seguro que ejecutar la AppImage sin SAM."
 
-#: crates/sam-core/src/host.rs:58
+#: crates/sam-core/src/host.rs:83
 msgid ""
 "AppArmor restricts unprivileged user namespaces (Ubuntu 24.04 and later), a "
 "deliberate hardening. Keep it. Give Bubblewrap alone the right with the "
@@ -149,17 +151,17 @@ msgstr ""
 "restricciones para bwrap ni desactives la restricción: eso la quita para "
 "todos los programas."
 
-#: crates/sam-core/src/host.rs:60
+#: crates/sam-core/src/host.rs:85
 msgid "User namespaces are available."
 msgstr "Los espacios de nombres de usuario están disponibles."
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-core/src/host.rs:592
+#: crates/sam-core/src/host.rs:617
 msgid "Install it: {command}"
 msgstr "Instálalo: {command}"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-core/src/host.rs:593
+#: crates/sam-core/src/host.rs:618
 msgid ""
 "Install the package \"{package}\" with your distribution's package manager."
 msgstr ""
@@ -1029,8 +1031,8 @@ msgstr ""
 "que las aplicaciones combinen con tu escritorio."
 
 #: crates/sam-core/src/permissions.rs:1335 crates/sam-core/src/risk.rs:409
-#: crates/sam-runner/src/doctor.rs:437 crates/sam-runner/src/doctor.rs:439
-#: crates/sam-runner/src/doctor.rs:446 crates/sam-runner/src/repair.rs:1085
+#: crates/sam-runner/src/doctor.rs:485 crates/sam-runner/src/doctor.rs:487
+#: crates/sam-runner/src/doctor.rs:494 crates/sam-runner/src/repair.rs:1085
 msgid "Writable app folder"
 msgstr "Carpeta de la aplicación con escritura"
 
@@ -1494,7 +1496,11 @@ msgid ""
 "SAM's own D-Bus filter is missing, so this app gets no desktop services. "
 "Build SAM's copy with scripts/build-dbus-proxy.sh, or, where SAM_DBUS_PROXY "
 "is set, point it at a working copy by its absolute path."
-msgstr "Falta el filtro de D-Bus propio de SAM, así que esta aplicación no recibe servicios del escritorio. Compila la copia de SAM con scripts/build-dbus-proxy.sh o, donde SAM_DBUS_PROXY esté definida, haz que apunte a una copia que funcione con su ruta absoluta."
+msgstr ""
+"Falta el filtro de D-Bus propio de SAM, así que esta aplicación no recibe "
+"servicios del escritorio. Compila la copia de SAM con scripts/build-dbus-"
+"proxy.sh o, donde SAM_DBUS_PROXY esté definida, haz que apunte a una copia "
+"que funcione con su ruta absoluta."
 
 #: crates/sam-core/src/warnings.rs:300
 msgid ""
@@ -1517,7 +1523,11 @@ msgid ""
 "SAM's own D-Bus filter is missing: filtered session D-Bus will be disabled. "
 "Build SAM's copy with scripts/build-dbus-proxy.sh, or, where SAM_DBUS_PROXY "
 "is set, point it at a working copy by its absolute path."
-msgstr "Falta el filtro de D-Bus propio de SAM: se desactivará el D-Bus de sesión filtrado. Compila la copia de SAM con scripts/build-dbus-proxy.sh o, donde SAM_DBUS_PROXY esté definida, haz que apunte a una copia que funcione con su ruta absoluta."
+msgstr ""
+"Falta el filtro de D-Bus propio de SAM: se desactivará el D-Bus de sesión "
+"filtrado. Compila la copia de SAM con scripts/build-dbus-proxy.sh o, donde "
+"SAM_DBUS_PROXY esté definida, haz que apunte a una copia que funcione con su "
+"ruta absoluta."
 
 #: crates/sam-core/src/warnings.rs:303
 msgid "xdg-dbus-proxy not found: filtered session D-Bus will be disabled"
@@ -1537,7 +1547,11 @@ msgid ""
 "filtered D-Bus requested but SAM's own D-Bus filter is missing (build SAM's "
 "copy with scripts/build-dbus-proxy.sh or, where SAM_DBUS_PROXY is set, point "
 "it at a working copy by its absolute path); session bus disabled"
-msgstr "se pidió D-Bus filtrado pero falta el filtro de D-Bus propio de SAM (compila la copia de SAM con scripts/build-dbus-proxy.sh o, donde SAM_DBUS_PROXY esté definida, haz que apunte a una copia que funcione con su ruta absoluta); bus de sesión desactivado"
+msgstr ""
+"se pidió D-Bus filtrado pero falta el filtro de D-Bus propio de SAM (compila "
+"la copia de SAM con scripts/build-dbus-proxy.sh o, donde SAM_DBUS_PROXY esté "
+"definida, haz que apunte a una copia que funcione con su ruta absoluta); bus "
+"de sesión desactivado"
 
 #: crates/sam-core/src/warnings.rs:306
 msgid ""
@@ -4929,8 +4943,8 @@ msgstr "sí"
 msgid "off"
 msgstr "no"
 
-#: crates/sam-gtk/src/perms.rs:309 crates/sam-runner/src/doctor.rs:486
-#: crates/sam-runner/src/doctor.rs:1081 crates/sam-runner/src/probe.rs:448
+#: crates/sam-gtk/src/perms.rs:309 crates/sam-runner/src/doctor.rs:534
+#: crates/sam-runner/src/doctor.rs:1129 crates/sam-runner/src/probe.rs:448
 msgid "none"
 msgstr "ninguno"
 
@@ -7077,36 +7091,73 @@ msgstr "no instalado: el D-Bus filtrado pasa a no tener D-Bus"
 msgid "Install xdg-dbus-proxy."
 msgstr "Instala xdg-dbus-proxy."
 
-#: crates/sam-runner/src/doctor.rs:167 crates/sam-runner/src/doctor.rs:199
+#: crates/sam-runner/src/doctor.rs:136
+msgid "Setuid Bubblewrap"
+msgstr "Bubblewrap con setuid"
+
+#. Keep the {placeholders}; their order may change.
+#: crates/sam-runner/src/doctor.rs:138
+msgid ""
+"Bubblewrap ({path}) is installed setuid root. Every program on this computer "
+"can run it with root's rights, so each of its flaws lets any program become "
+"root, with or without SAM. SAM does not advise it, and refusing it would not "
+"take the risk away: the risk is there as long as the file is setuid, whether "
+"SAM runs it or not."
+msgstr ""
+"Bubblewrap ({path}) está instalado con setuid root. Cualquier programa de "
+"este ordenador puede ejecutarlo con los derechos de root, de modo que cada "
+"uno de sus fallos permite a cualquier programa convertirse en root, con o "
+"sin SAM. SAM no lo aconseja, y rechazarlo no eliminaría el riesgo: el riesgo "
+"existe mientras el archivo tenga setuid, lo ejecute SAM o no."
+
+#. Keep the {placeholders}; their order may change.
+#: crates/sam-runner/src/doctor.rs:143
+msgid ""
+"Unless you need it, put back your distribution's normal Bubblewrap, which is "
+"not setuid (Arch: bubblewrap instead of bubblewrap-suid; Debian: sudo dpkg-"
+"statoverride --remove {path}, then sudo chmod u-s {path}). Where user "
+"namespaces are switched off, SAM then cannot build a sandbox: that is safer "
+"than a setuid Bubblewrap."
+msgstr ""
+"Si no lo necesitas, vuelve a poner el Bubblewrap normal de tu distribución, "
+"que no tiene setuid (Arch: bubblewrap en lugar de bubblewrap-suid; Debian: "
+"sudo dpkg-statoverride --remove {path} y después sudo chmod u-s {path}). "
+"Donde los espacios de nombres de usuario están desactivados, SAM no podrá "
+"crear entonces un entorno aislado: eso es más seguro que un Bubblewrap con "
+"setuid."
+
+#: crates/sam-runner/src/doctor.rs:201 crates/sam-runner/src/doctor.rs:236
 msgid "Bubblewrap"
 msgstr "Bubblewrap"
 
-#: crates/sam-runner/src/doctor.rs:179 crates/sam-runner/src/doctor.rs:186
+#: crates/sam-runner/src/doctor.rs:213 crates/sam-runner/src/doctor.rs:220
 msgid "Sandbox test"
 msgstr "Prueba del entorno aislado"
 
-#: crates/sam-runner/src/doctor.rs:179
+#: crates/sam-runner/src/doctor.rs:213
 msgid "a test sandbox started successfully"
 msgstr "un entorno aislado de prueba se inició correctamente"
 
-#: crates/sam-runner/src/doctor.rs:192
+#: crates/sam-runner/src/doctor.rs:226
 msgid ""
 "See the check \"User namespaces\": it says what keeps Bubblewrap from "
-"working here and how to fix it without making the system less safe."
+"working here, and whether that can be changed without making the system less "
+"safe."
 msgstr ""
 "Mira la comprobación «Espacios de nombres de usuario»: dice qué impide que "
-"Bubblewrap funcione aquí y cómo arreglarlo sin hacer el sistema menos seguro."
+"Bubblewrap funcione aquí y si se puede cambiar sin hacer el sistema menos "
+"seguro."
 
-#: crates/sam-runner/src/doctor.rs:199
+#: crates/sam-runner/src/doctor.rs:236
 msgid "Bubblewrap is not installed."
 msgstr "Bubblewrap no está instalado."
 
-#: crates/sam-runner/src/doctor.rs:218
+#: crates/sam-runner/src/doctor.rs:255
 msgid "Programs in your home"
 msgstr "Programas en tu carpeta personal"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-runner/src/doctor.rs:222
+#: crates/sam-runner/src/doctor.rs:259
 msgid ""
 "SAM does not use {programs}: an app with access to your home could replace "
 "them."
@@ -7114,7 +7165,7 @@ msgstr ""
 "SAM no usa {programs}: una app con acceso a tu carpeta personal podría "
 "reemplazarlos."
 
-#: crates/sam-runner/src/doctor.rs:227
+#: crates/sam-runner/src/doctor.rs:264
 msgid ""
 "Install these programs for the whole system, with your distribution's "
 "package manager."
@@ -7122,21 +7173,40 @@ msgstr ""
 "Instala estos programas para todo el sistema, con el gestor de paquetes de "
 "tu distribución."
 
-#: crates/sam-runner/src/doctor.rs:233 crates/sam-runner/src/doctor.rs:246
+#: crates/sam-runner/src/doctor.rs:274 crates/sam-runner/src/doctor.rs:281
+#: crates/sam-runner/src/doctor.rs:294
 msgid "User namespaces"
 msgstr "Espacios de nombres de usuario"
 
-#: crates/sam-runner/src/doctor.rs:254
+#: crates/sam-runner/src/doctor.rs:274
+msgid ""
+"switched off on this system for programs without root's rights "
+"(kernel.unprivileged_userns_clone = 0), a deliberate hardening: keep it. SAM "
+"tries the setuid Bubblewrap, which may still make one: the check \"Sandbox "
+"test\" shows whether the user namespace options of SAM's sandboxes work with "
+"it, and SAM cannot build a sandbox here unless that check passes (see also "
+"the check \"Setuid Bubblewrap\")"
+msgstr ""
+"desactivados en este sistema para los programas sin los derechos de root "
+"(kernel.unprivileged_userns_clone = 0), un endurecimiento deliberado: "
+"mantenlo así. SAM prueba con el Bubblewrap con setuid, que quizá aún pueda "
+"crear uno: la comprobación «Prueba del entorno aislado» muestra si las "
+"opciones de espacio de nombres de usuario de los entornos aislados de SAM "
+"funcionan con él, y SAM no puede crear aquí un entorno aislado a menos que "
+"esa comprobación se supere (consulta también la comprobación «Bubblewrap con "
+"setuid»)"
+
+#: crates/sam-runner/src/doctor.rs:302
 msgid "AppArmor userns restriction"
 msgstr "Restricción de AppArmor para espacios de nombres"
 
-#: crates/sam-runner/src/doctor.rs:264 crates/sam-runner/src/doctor.rs:273
-#: crates/sam-runner/src/doctor.rs:286
+#: crates/sam-runner/src/doctor.rs:312 crates/sam-runner/src/doctor.rs:321
+#: crates/sam-runner/src/doctor.rs:334
 msgid "Landlock"
 msgstr "Landlock"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-runner/src/doctor.rs:268
+#: crates/sam-runner/src/doctor.rs:316
 msgid ""
 "ABI v{abi} available, enabled. It cannot fence abstract sockets (that needs "
 "Linux 6.12): an app with full network can reach services of your desktop "
@@ -7149,54 +7219,54 @@ msgstr ""
 "desactivado. Las aplicaciones sin red o con «Solo este equipo» no se ven "
 "afectadas."
 
-#: crates/sam-runner/src/doctor.rs:286
+#: crates/sam-runner/src/doctor.rs:334
 msgid "not available on this kernel (optional)"
 msgstr "no disponible en este núcleo (opcional)"
 
-#: crates/sam-runner/src/doctor.rs:293
+#: crates/sam-runner/src/doctor.rs:341
 msgid "Seccomp"
 msgstr "Seccomp"
 
-#: crates/sam-runner/src/doctor.rs:320 crates/sam-runner/src/doctor.rs:526
-#: crates/sam-runner/src/doctor.rs:533 crates/sam-runner/src/doctor.rs:542
+#: crates/sam-runner/src/doctor.rs:368 crates/sam-runner/src/doctor.rs:574
+#: crates/sam-runner/src/doctor.rs:581 crates/sam-runner/src/doctor.rs:590
 msgid "Unpacking the AppImage"
 msgstr "Desempaquetado del AppImage"
 
-#: crates/sam-runner/src/doctor.rs:331 crates/sam-runner/src/doctor.rs:337
+#: crates/sam-runner/src/doctor.rs:379 crates/sam-runner/src/doctor.rs:385
 msgid "Dynamic diagnosis"
 msgstr "Diagnóstico dinámico"
 
-#: crates/sam-runner/src/doctor.rs:331
+#: crates/sam-runner/src/doctor.rs:379
 msgid "strace installed"
 msgstr "strace instalado"
 
-#: crates/sam-runner/src/doctor.rs:337
+#: crates/sam-runner/src/doctor.rs:385
 msgid "strace not installed (optional, used by 'sam-jail diagnose')"
 msgstr "strace no instalado (opcional, lo usa «sam-jail diagnose»)"
 
-#: crates/sam-runner/src/doctor.rs:346
+#: crates/sam-runner/src/doctor.rs:394
 msgid "Session"
 msgstr "Sesión"
 
-#: crates/sam-runner/src/doctor.rs:356 crates/sam-runner/src/doctor.rs:357
+#: crates/sam-runner/src/doctor.rs:404 crates/sam-runner/src/doctor.rs:405
 msgid "Wayland socket"
 msgstr "Socket de Wayland"
 
-#: crates/sam-runner/src/doctor.rs:357
+#: crates/sam-runner/src/doctor.rs:405
 msgid "The Wayland socket is not available."
 msgstr "El socket de Wayland no está disponible."
 
-#: crates/sam-runner/src/doctor.rs:370 crates/sam-runner/src/doctor.rs:372
+#: crates/sam-runner/src/doctor.rs:418 crates/sam-runner/src/doctor.rs:420
 msgid "Wayland security context"
 msgstr "Contexto de seguridad de Wayland"
 
-#: crates/sam-runner/src/doctor.rs:370
+#: crates/sam-runner/src/doctor.rs:418
 msgid "supported: sandboxed apps do not see privileged Wayland functions"
 msgstr ""
 "compatible: las aplicaciones aisladas no ven las funciones privilegiadas de "
 "Wayland"
 
-#: crates/sam-runner/src/doctor.rs:372
+#: crates/sam-runner/src/doctor.rs:420
 msgid ""
 "not supported by this desktop: sandboxed apps see every Wayland function it "
 "offers"
@@ -7204,27 +7274,27 @@ msgstr ""
 "este escritorio no lo admite: las aplicaciones aisladas ven todas las "
 "funciones de Wayland que ofrece"
 
-#: crates/sam-runner/src/doctor.rs:381 crates/sam-runner/src/doctor.rs:391
-#: crates/sam-runner/src/doctor.rs:400
+#: crates/sam-runner/src/doctor.rs:429 crates/sam-runner/src/doctor.rs:439
+#: crates/sam-runner/src/doctor.rs:448
 msgid "X11 display"
 msgstr "Pantalla X11"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-runner/src/doctor.rs:395
+#: crates/sam-runner/src/doctor.rs:443
 msgid "DISPLAY is {display}, but there is no socket for it in /tmp/.X11-unix"
 msgstr ""
 "DISPLAY es {display}, pero no hay ningún socket para ella en /tmp/.X11-unix"
 
-#: crates/sam-runner/src/doctor.rs:400
+#: crates/sam-runner/src/doctor.rs:448
 msgid "no X11 display"
 msgstr "sin pantalla X11"
 
-#: crates/sam-runner/src/doctor.rs:403 crates/sam-runner/src/doctor.rs:404
-#: crates/sam-runner/src/doctor.rs:405 crates/sam-runner/src/doctor.rs:406
+#: crates/sam-runner/src/doctor.rs:451 crates/sam-runner/src/doctor.rs:452
+#: crates/sam-runner/src/doctor.rs:453 crates/sam-runner/src/doctor.rs:454
 msgid "Audio"
 msgstr "Sonido"
 
-#: crates/sam-runner/src/doctor.rs:403
+#: crates/sam-runner/src/doctor.rs:451
 msgid ""
 "PipeWire runs: apps get sound through SAM's relay, which cannot load modules "
 "into the sound server"
@@ -7232,7 +7302,7 @@ msgstr ""
 "PipeWire está en marcha: las apps reciben sonido a través del intermediario "
 "de SAM, que no puede cargar módulos en el servidor de sonido"
 
-#: crates/sam-runner/src/doctor.rs:404
+#: crates/sam-runner/src/doctor.rs:452
 msgid ""
 "PipeWire runs, but its program was not found, so SAM cannot run its sound "
 "relay and apps get no sound. Install the pipewire package"
@@ -7241,7 +7311,7 @@ msgstr ""
 "puede iniciar su intermediario de sonido y las apps no tienen sonido. "
 "Instala el paquete pipewire"
 
-#: crates/sam-runner/src/doctor.rs:405
+#: crates/sam-runner/src/doctor.rs:453
 msgid ""
 "The sound server is not PipeWire, so SAM cannot run its sound relay and apps "
 "get no sound. An app gets sound only with \"Sound without SAM's relay\", "
@@ -7252,33 +7322,33 @@ msgstr ""
 "sonido con «Sonido sin el intermediario de SAM», que le permite cargar "
 "código en el servidor de sonido fuera del entorno aislado"
 
-#: crates/sam-runner/src/doctor.rs:406 crates/sam-sandbox/src/lib.rs:3424
+#: crates/sam-runner/src/doctor.rs:454 crates/sam-sandbox/src/lib.rs:3424
 msgid "No sound server found. Audio may not work."
 msgstr ""
 "No se encontró ningún servidor de sonido. Puede que el audio no funcione."
 
-#: crates/sam-runner/src/doctor.rs:409 crates/sam-runner/src/doctor.rs:410
+#: crates/sam-runner/src/doctor.rs:457 crates/sam-runner/src/doctor.rs:458
 msgid "Session D-Bus"
 msgstr "D-Bus de sesión"
 
-#: crates/sam-runner/src/doctor.rs:409
+#: crates/sam-runner/src/doctor.rs:457
 msgid "available"
 msgstr "disponible"
 
-#: crates/sam-runner/src/doctor.rs:410
+#: crates/sam-runner/src/doctor.rs:458
 msgid "session bus socket not found"
 msgstr "no se encontró el socket del bus de sesión"
 
-#: crates/sam-runner/src/doctor.rs:417
+#: crates/sam-runner/src/doctor.rs:465
 msgid "GPU devices"
 msgstr "Dispositivos GPU"
 
-#: crates/sam-runner/src/doctor.rs:437
+#: crates/sam-runner/src/doctor.rs:485
 msgid "Bubblewrap supports overlays"
 msgstr "Bubblewrap admite superposiciones"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-runner/src/doctor.rs:443
+#: crates/sam-runner/src/doctor.rs:491
 msgid ""
 "{folder} is on a filesystem that cannot hold an overlay; app folders stay "
 "read-only"
@@ -7286,31 +7356,31 @@ msgstr ""
 "{folder} está en un sistema de archivos que no admite superposiciones; las "
 "carpetas de las aplicaciones siguen en solo lectura"
 
-#: crates/sam-runner/src/doctor.rs:446
+#: crates/sam-runner/src/doctor.rs:494
 msgid "needs Bubblewrap 0.11 or newer; app folders stay read-only"
 msgstr ""
 "necesita Bubblewrap 0.11 o posterior; las carpetas de las aplicaciones "
 "siguen en solo lectura"
 
-#: crates/sam-runner/src/doctor.rs:450 crates/sam-runner/src/doctor.rs:451
+#: crates/sam-runner/src/doctor.rs:498 crates/sam-runner/src/doctor.rs:499
 msgid "sam-jail-run"
 msgstr "sam-jail-run"
 
-#: crates/sam-runner/src/doctor.rs:451
+#: crates/sam-runner/src/doctor.rs:499
 msgid "sam-jail-run not found; launchers and Landlock will not work"
 msgstr ""
 "no se encontró sam-jail-run; las entradas del menú y Landlock no funcionarán"
 
-#: crates/sam-runner/src/doctor.rs:475
+#: crates/sam-runner/src/doctor.rs:523
 msgid "Registered apps"
 msgstr "Aplicaciones registradas"
 
-#: crates/sam-runner/src/doctor.rs:486 crates/sam-runner/src/doctor.rs:488
+#: crates/sam-runner/src/doctor.rs:534 crates/sam-runner/src/doctor.rs:536
 msgid "Damaged files"
 msgstr "Archivos dañados"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-runner/src/doctor.rs:492
+#: crates/sam-runner/src/doctor.rs:540
 msgid ""
 "SAM could not read these and moved them aside (nothing was deleted); restore "
 "one by fixing it and removing the .damaged-… ending, or delete it: {files}"
@@ -7318,24 +7388,24 @@ msgstr ""
 "SAM no pudo leerlos y los apartó (no se borró nada); para restaurar uno, "
 "repáralo y quita la terminación .damaged-…, o bórralo: {files}"
 
-#: crates/sam-runner/src/doctor.rs:508 crates/sam-runner/src/doctor.rs:515
+#: crates/sam-runner/src/doctor.rs:556 crates/sam-runner/src/doctor.rs:563
 msgid "Source AppImage"
 msgstr "Archivo AppImage"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-runner/src/doctor.rs:519
+#: crates/sam-runner/src/doctor.rs:567
 msgid "The selected AppImage no longer exists ({file})."
 msgstr "El AppImage seleccionado ya no existe ({file})."
 
-#: crates/sam-runner/src/doctor.rs:533
+#: crates/sam-runner/src/doctor.rs:581
 msgid "the unpacked app is missing"
 msgstr "falta la aplicación desempaquetada"
 
-#: crates/sam-runner/src/doctor.rs:539
+#: crates/sam-runner/src/doctor.rs:587
 msgid "Unpack the AppImage again."
 msgstr "Vuelve a desempaquetar el AppImage."
 
-#: crates/sam-runner/src/doctor.rs:550
+#: crates/sam-runner/src/doctor.rs:598
 msgid ""
 "Unpack the AppImage again (if SAM cannot, allow the AppImage to unpack "
 "itself)."
@@ -7343,12 +7413,12 @@ msgstr ""
 "Vuelve a desempaquetar el AppImage (si SAM no puede, deja que el AppImage se "
 "desempaquete a sí mismo)."
 
-#: crates/sam-runner/src/doctor.rs:562
+#: crates/sam-runner/src/doctor.rs:610
 msgid "Dependency detection"
 msgstr "Detección de dependencias"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-runner/src/doctor.rs:566
+#: crates/sam-runner/src/doctor.rs:614
 msgid ""
 "{resources} controlled host resources required; toolkit {toolkit}; "
 "{libraries} libraries expected from the host"
@@ -7356,33 +7426,33 @@ msgstr ""
 "{resources} recursos controlados del sistema necesarios; toolkit {toolkit}; "
 "{libraries} bibliotecas esperadas del sistema"
 
-#: crates/sam-runner/src/doctor.rs:573 crates/sam-runner/src/doctor.rs:579
+#: crates/sam-runner/src/doctor.rs:621 crates/sam-runner/src/doctor.rs:627
 msgid "Sandbox"
 msgstr "Entorno aislado"
 
-#: crates/sam-runner/src/doctor.rs:590 crates/sam-runner/src/doctor.rs:592
-#: crates/sam-runner/src/doctor.rs:603
+#: crates/sam-runner/src/doctor.rs:638 crates/sam-runner/src/doctor.rs:640
+#: crates/sam-runner/src/doctor.rs:651
 msgid "Desktop entry"
 msgstr "Entrada del menú"
 
-#: crates/sam-runner/src/doctor.rs:598
+#: crates/sam-runner/src/doctor.rs:646
 msgid "Create the menu entry again (sam-jail desktop <app> install)."
 msgstr "Vuelve a crear la entrada del menú (sam-jail desktop <app> install)."
 
-#: crates/sam-runner/src/doctor.rs:603
+#: crates/sam-runner/src/doctor.rs:651
 msgid "no menu entry"
 msgstr "sin entrada del menú"
 
-#: crates/sam-runner/src/doctor.rs:618
+#: crates/sam-runner/src/doctor.rs:666
 msgid "Last launch"
 msgstr "Último inicio"
 
-#: crates/sam-runner/src/doctor.rs:1081 crates/sam-runner/src/doctor.rs:1085
+#: crates/sam-runner/src/doctor.rs:1129 crates/sam-runner/src/doctor.rs:1133
 msgid "Folders in /tmp"
 msgstr "Carpetas en /tmp"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-runner/src/doctor.rs:1087
+#: crates/sam-runner/src/doctor.rs:1135
 msgid ""
 "These apps see /tmp or a known socket folder in it (tmux, SSH, the X server "
 "…), where programs outside the sandbox listen: {apps}. Replace each grant "
@@ -10438,6 +10508,70 @@ msgid "unknown flat preset key '{other}'"
 msgstr "clave «{other}» desconocida en la plantilla plana"
 
 #~ msgid ""
+#~ "User namespaces are disabled on this system for every program, root "
+#~ "included (user.max_user_namespaces = 0), so SAM cannot build a sandbox "
+#~ "here, not even with a setuid Bubblewrap: each of SAM's sandboxes needs a "
+#~ "user namespace of its own. SAM does not advise switching them on: that "
+#~ "opens them to every program and would make the computer less safe than "
+#~ "running the AppImage without SAM."
+#~ msgstr ""
+#~ "Los espacios de nombres de usuario están desactivados en este sistema "
+#~ "para todos los programas, root incluido (user.max_user_namespaces = 0), "
+#~ "así que SAM no puede crear aquí un entorno aislado, ni siquiera con un "
+#~ "Bubblewrap con setuid: cada entorno aislado de SAM necesita un espacio de "
+#~ "nombres de usuario propio. SAM no aconseja activarlos: eso los abre a "
+#~ "todos los programas y haría el ordenador menos seguro que ejecutar la "
+#~ "AppImage sin SAM."
+
+#~ msgid ""
+#~ "switched off on this system for programs without root's rights "
+#~ "(kernel.unprivileged_userns_clone = 0); SAM tries the setuid Bubblewrap, "
+#~ "which may still make one; the check \"Sandbox test\" shows whether SAM's "
+#~ "sandboxes start with it (see also the check \"Setuid Bubblewrap\")"
+#~ msgstr ""
+#~ "desactivados en este sistema para los programas sin los derechos de root "
+#~ "(kernel.unprivileged_userns_clone = 0); SAM prueba con el Bubblewrap con "
+#~ "setuid, que quizá aún pueda crear uno; la comprobación «Prueba del "
+#~ "entorno aislado» muestra si los entornos aislados de SAM arrancan con él "
+#~ "(consulta también la comprobación «Bubblewrap con setuid»)"
+
+#~ msgid ""
+#~ "User namespaces are disabled on this system (user.max_user_namespaces = "
+#~ "0), so SAM cannot build a sandbox here. SAM does not advise a way around "
+#~ "it: switching them on opens them to every program, and a setuid "
+#~ "Bubblewrap runs with root's rights for every program, so each of its "
+#~ "flaws would let any program on this computer become root. Both would make "
+#~ "the computer less safe than running the AppImage without SAM."
+#~ msgstr ""
+#~ "Los espacios de nombres de usuario están desactivados en este sistema "
+#~ "(user.max_user_namespaces = 0), así que SAM no puede crear aquí un "
+#~ "entorno aislado. SAM no aconseja ninguna forma de evitarlo: activarlos "
+#~ "los abre a todos los programas, y un Bubblewrap con setuid se ejecuta con "
+#~ "los derechos de root para cualquier programa, de modo que cada uno de sus "
+#~ "fallos permitiría a cualquier programa de este ordenador convertirse en "
+#~ "root. Ambas cosas harían el ordenador menos seguro que ejecutar la "
+#~ "AppImage sin SAM."
+
+#~ msgid ""
+#~ "Bubblewrap ({path}) is installed setuid root. Every program on this "
+#~ "computer can run it with root's rights, so each of its flaws lets any "
+#~ "program become root, with or without SAM. SAM uses it, because the risk "
+#~ "is there as long as the file is setuid, but SAM does not advise it."
+#~ msgstr ""
+#~ "Bubblewrap ({path}) está instalado con setuid root. Cualquier programa de "
+#~ "este ordenador puede ejecutarlo con los derechos de root, de modo que "
+#~ "cada uno de sus fallos permite a cualquier programa convertirse en root, "
+#~ "con o sin SAM. SAM lo usa, porque el riesgo existe mientras el archivo "
+#~ "tenga setuid, pero SAM no lo aconseja."
+
+#~ msgid ""
+#~ "disabled on this system; SAM uses the setuid Bubblewrap instead (see the "
+#~ "check \"Setuid Bubblewrap\")"
+#~ msgstr ""
+#~ "desactivados en este sistema; SAM usa en su lugar el Bubblewrap con "
+#~ "setuid (consulta la comprobación «Bubblewrap con setuid»)"
+
+#~ msgid ""
 #~ "SAM's own D-Bus filter is missing, so this app gets no desktop services. "
 #~ "Build SAM's copy with scripts/build-dbus-proxy.sh."
 #~ msgstr ""
@@ -10459,6 +10593,46 @@ msgstr "clave «{other}» desconocida en la plantilla plana"
 #~ "se pidió D-Bus filtrado pero falta el filtro de D-Bus propio de SAM "
 #~ "(compila la copia de SAM con scripts/build-dbus-proxy.sh); bus de sesión "
 #~ "desactivado"
+
+#~ msgid ""
+#~ "User namespaces are disabled on this system (user.max_user_namespaces = "
+#~ "0). Bubblewrap cannot create a sandbox. If you want sandboxes here, "
+#~ "install Bubblewrap setuid (Arch: the bubblewrap-suid package; Debian: "
+#~ "sudo dpkg-statoverride --update --add root root 4755 /usr/bin/bwrap): "
+#~ "only Bubblewrap gets this right, not every program. This, too, changes "
+#~ "the system; SAM never does it itself."
+#~ msgstr ""
+#~ "Los espacios de nombres de usuario están desactivados en este sistema "
+#~ "(user.max_user_namespaces = 0). Bubblewrap no puede crear un entorno "
+#~ "aislado. Si quieres entornos aislados aquí, instala Bubblewrap con setuid "
+#~ "(Arch: el paquete bubblewrap-suid; Debian: sudo dpkg-statoverride --"
+#~ "update --add root root 4755 /usr/bin/bwrap): solo Bubblewrap obtiene este "
+#~ "derecho, no todos los programas. Esto también cambia el sistema; SAM "
+#~ "nunca lo hace por sí mismo."
+
+#~ msgid ""
+#~ "Unprivileged user namespaces are disabled on this system "
+#~ "(kernel.unprivileged_userns_clone = 0), a deliberate hardening. Keep it. "
+#~ "If you want sandboxes here, install Bubblewrap setuid instead (Arch: the "
+#~ "bubblewrap-suid package; Debian: sudo dpkg-statoverride --update --add "
+#~ "root root 4755 /usr/bin/bwrap): only Bubblewrap gets this right, not "
+#~ "every program. This, too, changes the system; SAM never does it itself."
+#~ msgstr ""
+#~ "Los espacios de nombres de usuario sin privilegios están desactivados en "
+#~ "este sistema (kernel.unprivileged_userns_clone = 0), un refuerzo "
+#~ "deliberado. Mantenlo así. Si quieres entornos aislados aquí, instala en "
+#~ "su lugar Bubblewrap con setuid (Arch: el paquete bubblewrap-suid; Debian: "
+#~ "sudo dpkg-statoverride --update --add root root 4755 /usr/bin/bwrap): "
+#~ "solo Bubblewrap obtiene este derecho, no todos los programas. Esto "
+#~ "también cambia el sistema; SAM nunca lo hace por sí mismo."
+
+#~ msgid ""
+#~ "See the check \"User namespaces\": it says what keeps Bubblewrap from "
+#~ "working here and how to fix it without making the system less safe."
+#~ msgstr ""
+#~ "Mira la comprobación «Espacios de nombres de usuario»: dice qué impide "
+#~ "que Bubblewrap funcione aquí y cómo arreglarlo sin hacer el sistema menos "
+#~ "seguro."
 
 #~ msgid ""
 #~ "This developer build has no D-Bus filter in its build folder, so SAM "

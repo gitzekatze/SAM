@@ -679,13 +679,41 @@ it (`every_room_is_a_subset_of_its_app`).
 
 Some systems switch unprivileged user namespaces off on purpose (Debian's
 `kernel.unprivileged_userns_clone = 0`, `linux-hardened`, or
-`user.max_user_namespaces = 0`). Bubblewrap cannot build a sandbox there.
-SAM never advises switching that setting back on: it would open user
-namespaces to every program, and the computer would be less safe than
-without SAM. It names the narrower way instead, a setuid Bubblewrap
-(Arch: `bubblewrap-suid`; Debian: `dpkg-statoverride … 4755 /usr/bin/bwrap`),
-which gives the right to Bubblewrap only, and says that this, too, changes
-the system. SAM never changes it itself.
+`user.max_user_namespaces = 0`). Bubblewrap cannot build a sandbox there,
+so SAM cannot either, and it says so plainly. Where the setting is a
+deliberate hardening, it says to keep it. SAM never advises a way around
+it, because each would make the computer less safe than running the
+AppImage without SAM:
+
+- Switching the setting back on opens user namespaces to every program.
+- A setuid Bubblewrap does not give a right to Bubblewrap alone: every
+  program on the computer can run it with root's rights, so each of its
+  flaws lets any program become root (CVE-2026-41163 hit the setuid
+  Bubblewrap 0.11.0; upstream made setuid opt-in in 0.11.2 and removed it
+  in 0.12.0).
+
+Where someone installed a setuid Bubblewrap anyway, SAM does not refuse
+it: refusing it would not take its risk away, which exists as long as the
+file is setuid, whether SAM runs it or not. Each sandbox in which SAM
+starts an app, unpacks an AppImage or relays sound makes a user namespace
+of its own, so a setuid Bubblewrap helps there only where the kernel still
+lets root make one:
+
+- Debian's `kernel.unprivileged_userns_clone = 0` stops only programs
+  without root's rights, so SAM tries the setuid Bubblewrap there. The
+  system check does not call user namespaces "enabled"; its sandbox test
+  passes the user namespace options of SAM's own sandboxes and so shows
+  whether those options work there
+  (`the_sandbox_test_uses_the_user_namespace_options_of_sams_sandboxes`).
+- `user.max_user_namespaces = 0` stops root too, so SAM says it cannot
+  build a sandbox there, not even with a setuid Bubblewrap
+  (`no_bubblewrap_gets_past_a_user_namespace_limit_of_zero`).
+
+`sam-jail doctor` and the window's system check warn about a setuid
+Bubblewrap, name the risk for the whole computer and say how to put back
+the normal Bubblewrap (`doctor_warns_about_a_setuid_bubblewrap`,
+`the_advice_never_names_a_setuid_bubblewrap_as_the_way_out`). SAM never
+changes the system itself.
 
 ### Wayland security context
 

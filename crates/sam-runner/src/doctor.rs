@@ -119,7 +119,45 @@ fn dbus_proxy_check(
     }
 }
 
-/// Quick functional test: can bwrap actually create a sandbox here?
+/// The warning about a setuid Bubblewrap at `path`: every program on the
+/// computer can run it with root's rights, so each of its flaws is a way to
+/// root for all of them, with or without SAM (CVE-2026-41163 hit setuid
+/// 0.11.0; upstream made setuid opt-in in 0.11.2 and removed it in 0.12.0).
+/// SAM does not refuse it, because refusing it would not take the risk
+/// away, but names the risk and never advises it (owner decision "SAM
+/// stops advising setuid Bubblewrap" of 2026-11-30). The text never says
+/// that SAM uses it: where `user.max_user_namespaces = 0` SAM cannot, as
+/// that limit stops root too (the check "User namespaces" says which holds;
+/// batch review 1 of the escape-tests train, finding 1).
+fn setuid_bwrap_check(path: &std::path::Path) -> DiagnosticCheck {
+    let path = path.display().to_string();
+    DiagnosticCheck::new(
+        "bwrap-setuid",
+        &tr("Setuid Bubblewrap"),
+        CheckStatus::Warn,
+        sam_core::i18n::trf(
+            "Bubblewrap ({path}) is installed setuid root. Every program on this computer can run it with root's rights, so each of its flaws lets any program become root, with or without SAM. SAM does not advise it, and refusing it would not take the risk away: the risk is there as long as the file is setuid, whether SAM runs it or not.",
+            &[("path", &path)],
+        ),
+    )
+    .hint(sam_core::i18n::trf(
+        "Unless you need it, put back your distribution's normal Bubblewrap, which is not setuid (Arch: bubblewrap instead of bubblewrap-suid; Debian: sudo dpkg-statoverride --remove {path}, then sudo chmod u-s {path}). Where user namespaces are switched off, SAM then cannot build a sandbox: that is safer than a setuid Bubblewrap.",
+        &[("path", &path)],
+    ))
+}
+
+/// The user namespace options of SAM's own sandboxes: every app start
+/// (unless the app may make namespaces of its own), every unpack sandbox
+/// and the sound relay make a user namespace and, inside it, a nested one
+/// that keeps the program from making more (`--disable-userns`). The
+/// sandbox test passes them too, so it never passes where they keep SAM's
+/// sandboxes from starting: `--unshare-all` alone only tries a user
+/// namespace (`--unshare-user-try`) and goes on without one where none can
+/// be made (batch review 1 of the escape-tests train, finding 2).
+const SAMS_USERNS_OPTIONS: [&str; 2] = ["--unshare-user", "--disable-userns"];
+
+/// Quick functional test: can bwrap actually create a sandbox here, with
+/// the user namespace options SAM's own sandboxes use?
 pub fn bwrap_functional(host: &HostInfo) -> Result<(), String> {
     let Some(b) = &host.tools.bwrap else {
         return Err("not installed".into());
@@ -127,13 +165,9 @@ pub fn bwrap_functional(host: &HostInfo) -> Result<(), String> {
     #[expect(clippy::disallowed_methods, reason = "way out: bwrap, a test sandbox")]
     let mut cmd = Command::new(&b.path);
     let out = cmd
-        .args([
-            "--unshare-all",
-            "--die-with-parent",
-            "--ro-bind",
-            "/usr",
-            "/usr",
-        ])
+        .arg("--unshare-all")
+        .args(SAMS_USERNS_OPTIONS)
+        .args(["--die-with-parent", "--ro-bind", "/usr", "/usr"])
         .args([
             "--symlink",
             "usr/lib",
@@ -190,9 +224,12 @@ pub fn system_report(app: &Sam, host: &HostInfo) -> DiagnosticReport {
                         format!("bubblewrap failed: {e}"),
                     )
                     .hint(sam_core::i18n::tr(
-                        "See the check \"User namespaces\": it says what keeps Bubblewrap from working here and how to fix it without making the system less safe.",
+                        "See the check \"User namespaces\": it says what keeps Bubblewrap from working here, and whether that can be changed without making the system less safe.",
                     )),
                 ),
+            }
+            if host.userns.bwrap_setuid {
+                c.push(setuid_bwrap_check(&t.path));
             }
         }
         None => c.push(
@@ -229,7 +266,18 @@ pub fn system_report(app: &Sam, host: &HostInfo) -> DiagnosticReport {
             )),
         );
     }
-    c.push(if host.userns.usable() {
+    c.push(if host.userns.usable() && host.userns.switched_off() {
+        // Only `kernel.unprivileged_userns_clone = 0` with a setuid
+        // Bubblewrap comes here (`usable()`): never "enabled", and never a
+        // promise that SAM's sandboxes start, which only the sandbox test
+        // answers (batch review 1 of the escape-tests train, finding 1).
+        check(
+            "userns",
+            "User namespaces",
+            CheckStatus::Warn,
+            "switched off on this system for programs without root's rights (kernel.unprivileged_userns_clone = 0), a deliberate hardening: keep it. SAM tries the setuid Bubblewrap, which may still make one: the check \"Sandbox test\" shows whether the user namespace options of SAM's sandboxes work with it, and SAM cannot build a sandbox here unless that check passes (see also the check \"Setuid Bubblewrap\")",
+        )
+    } else if host.userns.usable() {
         check(
             "userns",
             "User namespaces",
@@ -1359,6 +1407,155 @@ mod tests {
         let gpu = check(&host, "gpu");
         assert_eq!(gpu.status, CheckStatus::Warn);
         assert_eq!(gpu.detail, "no /dev/dri devices");
+    }
+
+    /// Doctor warns about a setuid Bubblewrap, naming the risk for the
+    /// whole computer (every program can run it as root), and only where
+    /// there is one; where only unprivileged user namespaces are switched
+    /// off, the user namespace line never says "enabled" nor promises that
+    /// SAM's sandboxes start, and points to the sandbox test. Where the
+    /// limit of user namespaces is 0, which stops root too, that line fails
+    /// and says not even the setuid Bubblewrap gets past it, while the
+    /// warning stays; no line says SAM uses it there (owner decision "SAM
+    /// stops advising setuid Bubblewrap" of 2026-11-30; batch review 1 of
+    /// the escape-tests train, finding 1).
+    #[test]
+    fn doctor_warns_about_a_setuid_bubblewrap() {
+        let tmp = tempfile::tempdir().unwrap();
+        let sam = Sam::with_paths(sam_core::Paths::rooted(tmp.path())).unwrap();
+        let mut host = sam_core::sandbox::sample_context().host;
+        let report = |host: &HostInfo| system_report(&sam, host).checks;
+        let find =
+            |checks: &[DiagnosticCheck], id: &str| checks.iter().find(|c| c.id == id).cloned();
+
+        host.userns.bwrap_setuid = false;
+        let checks = report(&host);
+        assert!(
+            find(&checks, "bwrap-setuid").is_none(),
+            "no setuid Bubblewrap, no warning"
+        );
+
+        host.userns.bwrap_setuid = true;
+        let checks = report(&host);
+        let c = find(&checks, "bwrap-setuid").expect("a setuid Bubblewrap is named");
+        assert_eq!(c.status, CheckStatus::Warn, "{}", c.detail);
+        assert!(
+            c.detail.contains("Every program on this computer") && c.detail.contains("become root"),
+            "the risk for the whole computer: {}",
+            c.detail
+        );
+        let hint = c.hint.clone().unwrap_or_default();
+        assert!(hint.contains("chmod u-s"), "{hint}");
+        let userns = find(&checks, "userns").unwrap();
+        assert_eq!(userns.status, CheckStatus::Ok, "{}", userns.detail);
+
+        host.userns.unprivileged_clone = Some(false);
+        let checks = report(&host);
+        assert!(find(&checks, "bwrap-setuid").is_some());
+        let userns = find(&checks, "userns").unwrap();
+        assert_eq!(userns.status, CheckStatus::Warn, "{}", userns.detail);
+        assert!(!userns.detail.contains("enabled"), "{}", userns.detail);
+        assert!(
+            userns.detail.contains("without root's rights")
+                && userns
+                    .detail
+                    .contains("the check \"Sandbox test\" shows whether"),
+            "{}",
+            userns.detail
+        );
+
+        // The limit of 0 stops root too: no Bubblewrap gets past it.
+        host.userns.unprivileged_clone = None;
+        host.userns.max_user_namespaces = Some(0);
+        let checks = report(&host);
+        let c = find(&checks, "bwrap-setuid").expect("the warning stays");
+        assert_eq!(c.status, CheckStatus::Warn, "{}", c.detail);
+        let userns = find(&checks, "userns").unwrap();
+        assert_eq!(userns.status, CheckStatus::Fail, "{}", userns.detail);
+        assert!(
+            userns.detail.contains("not even with a setuid Bubblewrap"),
+            "{}",
+            userns.detail
+        );
+        for line in &checks {
+            assert!(
+                !line.detail.contains("SAM uses the setuid Bubblewrap")
+                    && !line.detail.contains("SAM uses it"),
+                "{}: {}",
+                line.id,
+                line.detail
+            );
+        }
+    }
+
+    /// Doctor's sandbox test passes Bubblewrap the user namespace options
+    /// every sandbox of SAM's uses (`--unshare-user`, `--disable-userns`),
+    /// so it fails where they keep SAM's sandboxes from starting and never
+    /// shows a working sandbox there. Stand-ins for Bubblewrap: one that
+    /// records what it is given, one that fails on `--disable-userns` as a
+    /// Bubblewrap does that cannot make the nested user namespace (batch
+    /// review 1 of the escape-tests train, finding 2).
+    #[test]
+    fn the_sandbox_test_uses_the_user_namespace_options_of_sams_sandboxes() {
+        use std::os::unix::fs::PermissionsExt;
+        // The options are those of a real app start, as SAM builds it.
+        let mut ctx = sam_core::sandbox::sample_context();
+        ctx.permissions.advanced.allow_userns = false;
+        let app = crate::bwrap::build_command(&ctx).unwrap().args;
+        for o in SAMS_USERNS_OPTIONS {
+            assert!(app.iter().any(|a| a == o), "an app start passes {o}");
+        }
+
+        let t = tempfile::tempdir().unwrap();
+        let given = t.path().join("given");
+        let stand_in = |name: &str, body: &str| {
+            let p = t.path().join(name);
+            std::fs::write(&p, format!("#!/bin/sh\n{body}\n")).unwrap();
+            std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o755)).unwrap();
+            // A process another test starts at this moment inherits the new
+            // file's open handle for an instant, and Linux then refuses to
+            // run it ("Text file busy"): run it until it starts, for at most
+            // two seconds, as the own-copy check's test does.
+            let start = std::time::Instant::now();
+            while std::process::Command::new(&p)
+                .output()
+                .is_err_and(|e| e.kind() == std::io::ErrorKind::ExecutableFileBusy)
+                && start.elapsed() < std::time::Duration::from_secs(2)
+            {
+                std::thread::sleep(std::time::Duration::from_millis(20));
+            }
+            sam_core::host::Tool {
+                path: p,
+                version: None,
+            }
+        };
+        let mut host = ctx.host;
+
+        host.tools.bwrap = Some(stand_in(
+            "records",
+            &format!("printf '%s\\n' \"$@\" > '{}'", given.display()),
+        ));
+        assert_eq!(bwrap_functional(&host), Ok(()));
+        let args: Vec<String> = std::fs::read_to_string(&given)
+            .unwrap()
+            .lines()
+            .map(String::from)
+            .collect();
+        for o in SAMS_USERNS_OPTIONS {
+            assert!(args.iter().any(|a| a == o), "the test passes {o}: {args:?}");
+        }
+
+        host.tools.bwrap = Some(stand_in(
+            "no-nested",
+            "for a in \"$@\"; do\n  if [ \"$a\" = --disable-userns ]; then\n    echo 'bwrap: unshare user ns: Operation not permitted' >&2\n    exit 1\n  fi\ndone\nexit 0",
+        ));
+        let err = bwrap_functional(&host).unwrap_err();
+        assert!(err.contains("Operation not permitted"), "{err}");
+        let tmp = tempfile::tempdir().unwrap();
+        let sam = Sam::with_paths(sam_core::Paths::rooted(tmp.path())).unwrap();
+        let checks = system_report(&sam, &host).checks;
+        let run = checks.iter().find(|c| c.id == "bwrap-run").unwrap();
+        assert_eq!(run.status, CheckStatus::Fail, "{}", run.detail);
     }
 
     /// A whole bug report (the system part) is produced and redacted: it
