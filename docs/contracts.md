@@ -37,6 +37,7 @@ where to look.
 | [kernel-userns](#kernel-userns) | Linux kernel | Refuses | partly |
 | [kernel-landlock](#kernel-landlock) | Linux kernel | Warns | fully |
 | [kernel-seccomp](#kernel-seccomp) | Linux kernel | Refuses | fully |
+| [kernel-place-check](#kernel-place-check) | Linux kernel | Refuses | partly |
 | [kernel-procfs](#kernel-procfs) | Linux kernel | Warns | partly |
 | [kernel-proc-handles](#kernel-proc-handles) | Linux kernel | Loses a feature | partly |
 | [fs-layout](#fs-layout) | The distribution's file system layout | Loses a feature | partly |
@@ -61,7 +62,7 @@ where to look.
 | [printing-ssh-drives](#printing-ssh-drives) | freedesktop.org conventions (XDG folders, menus) | Loses a feature | partly |
 | [xdg-folders](#xdg-folders) | freedesktop.org conventions (XDG folders, menus) | Loses a feature | partly |
 
-17 of 42 contracts are tested fully; for the others the entry says what is not tested, mostly because CI machines have no sound, GPU, Wayland session or desktop services. The quick checks and the early-warning runs cover part of that.
+17 of 43 contracts are tested fully; for the others the entry says what is not tested, mostly because CI machines have no sound, GPU, Wayland session or desktop services. The quick checks and the early-warning runs cover part of that.
 
 ## bwrap-core
 
@@ -72,7 +73,7 @@ Bubblewrap builds the sandbox with these options and behaves as documented: sepa
 - **SAM functions that rely on it:** [10](functions.md#10), [11](functions.md#11), [19](functions.md#19), [20](functions.md#20)
 - **Quick check:** `bwrap-runs`
 - **Tests:** `every_breakout_attempt_from_a_real_sandbox_fails`, `each_permission_grants_exactly_its_access_in_a_real_sandbox` (fully)
-- **Checked first by:** `breakout.rs`, `evil.rs`, `exit_codes.rs`, `full_home.rs`, `home_protection_alongside.rs`, `launch_hygiene.rs`, `layers.rs`, `linked_start_place_ways.rs`, `linked_start_places.rs`, `local_network.rs`, `matrix.rs`, `menu_notice.rs`, `missing_layers_told.rs`, `missing_layers_told_once.rs`, `missing_protection_stops_the_start.rs`, `moved_aside_message.rs`, `network_use.rs`, `odd_names.rs`, `overlay_fallback.rs`, `pipes.rs`, `planted_once_alongside.rs`, `room_service.rs`, `room_service_compare.rs`, `room_service_fd_limit.rs`, `room_service_fd_wait.rs`, `room_service_glycin.rs`, `room_service_identity.rs`, `room_service_local.rs`, `room_teardown.rs`, `sandbox.rs`, `start_check.rs`, `starts.rs`, `stop.rs`, `teardown.rs`, `terminal.rs`, `trusted_helpers.rs`, `uninstall_and_report.rs`, `unpack.rs`, `verify.rs`, `verify_32_bit_note.rs`, `verify_wayland_context.rs` (a broken contract stops these tests with its name)
+- **Checked first by:** `breakout.rs`, `evil.rs`, `exit_codes.rs`, `full_home.rs`, `home_protection_alongside.rs`, `launch_hygiene.rs`, `layers.rs`, `linked_start_place_ways.rs`, `linked_start_places.rs`, `local_network.rs`, `matrix.rs`, `menu_notice.rs`, `missing_layers_told.rs`, `missing_layers_told_once.rs`, `missing_protection_stops_the_start.rs`, `moved_aside_message.rs`, `network_use.rs`, `odd_filesystems.rs`, `odd_names.rs`, `overlay_fallback.rs`, `pipes.rs`, `place_check_helper.rs`, `place_check_starts.rs`, `planted_once_alongside.rs`, `room_service.rs`, `room_service_compare.rs`, `room_service_fd_limit.rs`, `room_service_fd_wait.rs`, `room_service_glycin.rs`, `room_service_identity.rs`, `room_service_local.rs`, `room_teardown.rs`, `sandbox.rs`, `start_check.rs`, `starts.rs`, `stop.rs`, `swapped_places.rs`, `teardown.rs`, `terminal.rs`, `trusted_helpers.rs`, `uninstall_and_report.rs`, `unpack.rs`, `verify.rs`, `verify_32_bit_note.rs`, `verify_wayland_context.rs` (a broken contract stops these tests with its name)
 - **Covers:** `program:bwrap`, `path:/usr/bin/bwrap`, `option:--unshare-user`, `option:--unshare-pid`, `option:--unshare-uts`, `option:--unshare-ipc`, `option:--unshare-cgroup-try`, `option:--unshare-net`, `option:--unshare-all`, `option:--uid`, `option:--gid`, `option:--die-with-parent`, `option:--new-session`, `option:--cap-drop`, `option:--clearenv`, `option:--setenv`, `option:--chdir`, `option:--proc`, `option:--dev`, `option:--tmpfs`, `option:--dir`, `option:--perms`, `option:--symlink`, `option:--bind`, `option:--bind-try`, `option:--ro-bind`, `option:--ro-bind-try`, `option:--dev-bind`, `option:--dev-bind-try`, `option:--remount-ro`, `option:--hostname`, `option:--json-status-fd`, `option:--seccomp`, `option:--version`, `option:-V`
 - **If it breaks:** Read the Bubblewrap release notes for the options above. A renamed option: build the old or new form from the version `bwrap --version` reports (sam-sandbox). A changed behavior: the breakout and matrix tests name the permission; fix the command in sam-sandbox/src/lib.rs.
 
@@ -297,6 +298,17 @@ The baseline syscall filter loads, and the syscalls it blocks have the numbers l
 - **Checked first by:** `breakout.rs`, `evil.rs`, `launch_hygiene.rs`, `room_service.rs`, `room_service_compare.rs`, `room_service_glycin.rs`, `room_service_local.rs`, `verify.rs`, `verify_32_bit_note.rs` (a broken contract stops these tests with its name)
 - **Covers:** `syscall:*`
 - **If it breaks:** A filter that fails to load stops the start. When the syscall review check reports a new syscall, decide whether the baseline blocks it (kernel.rs) and add it to docs/syscalls-reviewed.txt.
+
+## kernel-place-check
+
+openat2 (Linux 5.6) opens a path without following any link (RESOLVE_NO_SYMLINKS), and statx (Linux 5.8) says whether a place is the root of a mount (STATX_ATTR_MOUNT_ROOT); a bind mount shows the device and inode of the place it binds. SAM opens each place it binds as it judged it this way, and its helper checks each one with them inside the finished sandbox before the app starts.
+
+- **Component:** Linux kernel ([releases](https://kernelnewbies.org/LinuxVersions))
+- **When it breaks:** SAM does not start the sandbox and says why.
+- **SAM functions that rely on it:** [10](functions.md#10), [16](functions.md#16), [41](functions.md#41)
+- **Quick check:** none (only the tests below)
+- **Tests:** `a_place_that_is_not_the_one_sam_chose_ends_the_start`, `the_start_ends_before_the_app_runs_when_a_place_is_not_what_sam_judged`, `a_bind_whose_way_holds_a_link_at_emission_stops_the_build`, `the_same_object_at_the_root_of_a_mount_passes`, `a_place_that_is_not_the_root_of_a_mount_is_refused_where_a_mount_is_expected`, `the_mount_root_answer_reads_only_the_mount_root_bit`, `a_granted_folder_on_a_filesystem_that_makes_up_inode_numbers_passes_the_place_check` (partly: A kernel older than 5.8 is not tested: there the refusal is checked on its verdict and its message alone. A filesystem whose inode numbers come from the path (mergerfs) or repeat across a server's filesystems (a CIFS share spanning several) is not tested; the check can miss a swap there. That the held handle keeps a made-up inode number when the kernel would drop the folder from its memory, and automount points, are not tested: the overlay test shows only that such a filesystem passes while the folder stays in memory.)
+- **If it breaks:** Without openat2 SAM cannot open a place without following links, and the start stops naming the place; without the mount-root attribute SAM's helper stops the start and says that Linux 5.8 is needed. A filesystem whose bind mounts show another device or inode than the place would stop every start that binds a place on it: the message names both filesystems; check how that filesystem numbers its inodes and add a test on it.
 
 ## kernel-procfs
 

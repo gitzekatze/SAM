@@ -746,6 +746,50 @@ fn pending_note(pending: &[String]) -> Option<String> {
     })
 }
 
+/// The app's last start that ran failed, so the page offers the repair
+/// steps. A try the place check stopped is kept apart (`stopped_try`) and
+/// never counts: the app never ran, and only a new start helps (owner
+/// decisions A1 and A).
+fn last_start_failed(entry: &Value) -> bool {
+    entry
+        .get("last_launch")
+        .is_some_and(|l| !l.is_null() && !util::bool_of(l, "success"))
+}
+
+/// The page's line for a try the place check stopped before the app ran
+/// (`stopped_try`): its title, then when it was, what SAM said (the place)
+/// and what SAM moved aside during it. None without such a try.
+fn stopped_try_line(entry: &Value) -> Option<(String, String)> {
+    let t = entry.get("stopped_try").filter(|t| !t.is_null())?;
+    let mut text = format!(
+        "{} — {}",
+        util::format_time(
+            util::get(t, "started_at")
+                .and_then(Value::as_i64)
+                .unwrap_or(0)
+        ),
+        util::plain(util::str_of(t, "summary"))
+    );
+    let moved: Vec<String> = t
+        .get("moved_aside")
+        .and_then(Value::as_array)
+        .map(|a| {
+            a.iter()
+                .filter_map(Value::as_str)
+                .map(util::plain)
+                .collect()
+        })
+        .unwrap_or_default();
+    if !moved.is_empty() {
+        text.push('\n');
+        text.push_str(&crate::i18n::trf(
+            "SAM moved aside during that try: {items}",
+            &[("items", &moved.join("; "))],
+        ));
+    }
+    Some((tr("The last try was stopped before the app ran"), text))
+}
+
 /// The protection layers the app's last start lacked although its
 /// settings ask for them (an older kernel, or SAM's helper not found).
 fn missing_layers(entry: Option<&Value>) -> Vec<String> {
@@ -778,7 +822,14 @@ fn status_label(sandboxed: bool, missing: &[String]) -> (String, &'static str, S
             "warn",
             crate::i18n::trf(
                 "SAM runs this app in its sandbox, but its last start lacked {layers}, which its settings ask for",
-                &[("layers", &missing.join(", "))],
+                &[(
+                    "layers",
+                    &missing
+                        .iter()
+                        .map(|l| sam_core::model::layer_shown(l))
+                        .collect::<Vec<_>>()
+                        .join(", "),
+                )],
             ),
         )
     } else {
@@ -1297,6 +1348,45 @@ mod tests {
         // Settings it cannot read are never called harmless.
         assert!(super::confirm_outside_text(Some(&json!({"filesystem": 3})), false).1);
         assert!(super::confirm_outside_text(None, false).1);
+    }
+
+    /// A try the place check stopped stays apart from the last start that
+    /// ran (owner decision A): beside a last start without Landlock, the
+    /// header still says the protection was missing, never the green
+    /// "Sandboxed"; beside one that worked, the page offers no repair step,
+    /// and beside one that failed, it still does. The page's own line names
+    /// the try's place and what SAM moved aside during it; without a try,
+    /// or once a later start cleared it, there is none.
+    #[test]
+    fn a_stopped_try_is_shown_apart_from_the_last_start_that_ran() {
+        let stopped = json!({
+            "started_at": 20,
+            "launcher": 42,
+            "place": "/home/u/work/proj",
+            "summary": "SAM stopped the start before the app ran: ~/work/proj is not the folder SAM chose for this start. Try again.",
+            "moved_aside": ["~/.bash_profile → ~/.local/share/sam/moved-aside/.bash_profile"],
+        });
+        let lacking = json!({
+            "last_launch": {"success": true, "missing_layers": ["Landlock"]},
+            "stopped_try": stopped,
+        });
+        let (_, tone, tip) = super::status_label(true, &super::missing_layers(Some(&lacking)));
+        assert_eq!(tone, "warn");
+        assert!(tip.contains("Landlock"), "{tip}");
+        assert!(!super::last_start_failed(&lacking));
+        assert!(super::last_start_failed(
+            &json!({"last_launch": {"success": false}, "stopped_try": stopped})
+        ));
+        let (title, text) = super::stopped_try_line(&lacking).unwrap();
+        assert!(title.contains("stopped"), "{title}");
+        for words in ["~/work/proj", "Try again.", ".bash_profile"] {
+            assert!(text.contains(words), "{words}: {text}");
+        }
+        assert_eq!(
+            super::stopped_try_line(&json!({"last_launch": {"success": true}})),
+            None
+        );
+        assert_eq!(super::stopped_try_line(&json!({"stopped_try": null})), None);
     }
 
     /// The header's "Sandboxed" is green only while the last start had

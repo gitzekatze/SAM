@@ -93,6 +93,10 @@ pub struct Prepared {
     /// other abstract sockets of the desktop live, and the kernel has the
     /// fence (Linux 6.12, Landlock ABI 6). Checked like a layer (review K-1).
     pub wanted_fence: bool,
+    /// The start binds places SAM's helper checks before the app runs
+    /// (`SandboxCommand::checked_places`): the place check is a layer of
+    /// its own, missing when the helper did not report it.
+    pub wanted_places: bool,
     /// How the app's terminal is handled (see `pty`).
     pub terminal: TerminalMode,
     proxy: Option<DbusProxy>,
@@ -119,6 +123,9 @@ pub struct Prepared {
     wayland: Option<crate::wayland_ctx::WaylandContext>,
     /// Room service for this start, if the app has it.
     rooms: Option<crate::room_service::RoomService>,
+    /// SAM's own limit of open files, raised for the handles of the places
+    /// this start checks ([`FileLimit`]).
+    pub(crate) file_limit: Option<FileLimit>,
     _runtime: RuntimeDir,
 }
 
@@ -198,15 +205,25 @@ impl Prepared {
 /// configuration and the app, or the app's own strict switch is on. The
 /// strict switch decides by itself (audit D-M13: it did nothing unless a
 /// Whether the app gets Room service, and whether SAM's helper goes into
-/// its sandbox: for Landlock, the syscall filter, a probe, or Room service
-/// (its stand-in), each on its own. A probe start has no rooms.
-fn helper_wanted(landlock: bool, seccomp: bool, room_service: bool, probe: bool) -> Wanted {
+/// its sandbox: for Landlock, the syscall filter, a probe, Room service
+/// (its stand-in), or the places the start binds that it checks before the
+/// app runs (`places`), each on its own. A probe start has no rooms. The
+/// place check comes also for an app whose kernel layers are all off: it
+/// keeps the start places locked, which the person did not turn off.
+fn helper_wanted(
+    landlock: bool,
+    seccomp: bool,
+    room_service: bool,
+    probe: bool,
+    places: bool,
+) -> Wanted {
     let rooms = room_service && !probe;
     let layers = landlock || seccomp || probe;
     Wanted {
         rooms,
         layers,
-        helper: layers || rooms,
+        places,
+        helper: layers || rooms || places,
     }
 }
 
@@ -217,14 +234,24 @@ struct Wanted {
     rooms: bool,
     /// Landlock, the syscall filter or a probe.
     layers: bool,
+    /// The check of the places the start binds.
+    places: bool,
     /// The helper in the sandbox at all.
     helper: bool,
 }
 
 /// The warnings when SAM's helper is missing: each names only what is
-/// really lost (the kernel layers the app wanted, Room service).
-fn helper_missing_warnings(want_layers: bool, want_rooms: bool) -> Vec<Warning> {
+/// really lost (the kernel layers the app wanted, Room service, the check
+/// of the places the start binds).
+fn helper_missing_warnings(want_layers: bool, want_rooms: bool, want_places: bool) -> Vec<Warning> {
     let mut out = Vec::new();
+    if want_places {
+        out.push(Warning::warn(
+            "place-check-unavailable",
+            "Place check unavailable",
+            "sam-jail-run was not found next to sam-jail; SAM cannot check that each granted folder and opened file is the one it chose before the app starts.",
+        ));
+    }
     if want_layers {
         out.push(Warning::warn(
             "helper-missing",
@@ -253,6 +280,14 @@ fn helper_missing_warnings(want_layers: bool, want_rooms: bool) -> Vec<Warning> 
 /// ([`LaunchOptions::start_anyway`]).
 pub const PROTECTION_MISSING: &str = "protection-missing";
 
+/// The code of the error that ends a start whose place check found a place
+/// that is not the one SAM chose: not a failed start of the app, nothing to
+/// repair; callers offer only a new start, which checks again. The app's
+/// record keeps its last start that ran and holds this try beside it
+/// ([`AppEntry::stopped_try`]), with the place and what SAM moved aside
+/// during it.
+pub const PLACE_CHANGED: &str = "place-changed";
+
 /// What a start could not set up before the app starts: the kernel
 /// layers its settings ask for, because SAM's helper was not found, and
 /// the Wayland security context the desktop offers but refused (its
@@ -261,6 +296,8 @@ pub const PROTECTION_MISSING: &str = "protection-missing";
 struct MissingAtStart<'a> {
     landlock: bool,
     seccomp: bool,
+    /// The check of the places the start binds, which SAM's helper makes.
+    places: bool,
     wayland: Option<&'a str>,
 }
 
@@ -281,8 +318,13 @@ fn protection_check(missing: &MissingAtStart, opts: &LaunchOptions) -> Result<()
     if missing.seccomp {
         what.push(sam_core::i18n::tr("the syscall filter"));
     }
+    if missing.places {
+        what.push(sam_core::i18n::tr(
+            "the check that each granted folder and opened file is the one SAM chose",
+        ));
+    }
     let mut why = Vec::new();
-    if missing.landlock || missing.seccomp {
+    if missing.landlock || missing.seccomp || missing.places {
         why.push(sam_core::i18n::tr(
             "SAM's helper sam-jail-run was not found next to sam-jail",
         ));
@@ -626,11 +668,16 @@ pub fn prepare(
     // Room service needs SAM's helper in the sandbox (its stand-in for
     // Bubblewrap), even where the app itself gets no layer from it.
     let (want_landlock, want_seccomp) = wanted_layers(perms, cfg, host);
+    // The places this start binds as SAM judges them, which SAM's helper
+    // checks inside the finished sandbox before the app runs.
+    let places_to_check = sam_sandbox::places_to_check(&ctx);
+    let places_expected = places_to_check > 0;
     let wanted = helper_wanted(
         want_landlock,
         want_seccomp,
         perms.advanced.room_service,
         opts.probe.is_some(),
+        places_expected,
     );
     let helper_found = if wanted.helper {
         crate::find_helper()
@@ -676,6 +723,7 @@ pub fn prepare(
         &MissingAtStart {
             landlock: helper_missing && want_landlock,
             seccomp: helper_missing && want_seccomp,
+            places: helper_missing && places_expected,
             wayland: wayland_error.as_deref(),
         },
         opts,
@@ -825,6 +873,7 @@ pub fn prepare(
                         seccomp: want_seccomp.then(|| seccomp_spec(app)),
                         probe: opts.probe.clone(),
                         env: Vec::new(),
+                        places: Vec::new(),
                     };
                     helper_spec = Some(spec);
                     ctx.helper = Some(sam_core::sandbox::SandboxHelper {
@@ -834,7 +883,11 @@ pub fn prepare(
                     landlock = want_landlock;
                     seccomp = want_seccomp;
                 }
-                None => warnings.extend(helper_missing_warnings(wanted.layers, wanted.rooms)),
+                None => warnings.extend(helper_missing_warnings(
+                    wanted.layers,
+                    wanted.rooms,
+                    wanted.places,
+                )),
             }
         }
     }
@@ -849,6 +902,7 @@ pub fn prepare(
             false,
             perms.advanced.room_service,
             opts.probe.is_some(),
+            false,
         )
         .rooms,
         ctx.helper.is_some(),
@@ -881,9 +935,32 @@ pub fn prepare(
         }
         }
     }
-    let mut command = sam_sandbox::Bubblewrap.build(&ctx)?;
+    // SAM holds one open handle per checked place while the sandbox is
+    // built: room for them first, or a plain refusal.
+    let file_limit = FileLimit::for_handles(places_to_check).map_err(|limit| {
+        anyhow::anyhow!(
+            "{}",
+            sam_core::i18n::trf(
+                "SAM did not start {app}: it would hold {count} files and folders open to check them, more than this computer lets one program open ({limit}). Open fewer files with the app at once.",
+                &[
+                    ("app", &sam_core::util::display_safe(app.display_name(), 80)),
+                    ("count", &places_to_check.to_string()),
+                    ("limit", &limit.to_string()),
+                ]
+            )
+        )
+    })?;
+    // A place SAM finds changed here ends the start with what its first
+    // look moved aside before, which the try keeps (owner decision A).
+    let mut command = sam_sandbox::Bubblewrap
+        .build(&ctx)
+        .map_err(|e| with_moved(e, &moved_at_start))?;
+    refuse_unexpected_unchecked_places(&command, &ctx, places_expected, opts)
+        .map_err(|e| with_moved(e, &moved_at_start))?;
     if let (Some(mut spec), Some(helper)) = (helper_spec, &ctx.helper) {
         spec.env = command.exec_env.clone();
+        // Checked first inside the sandbox, before every layer and the app.
+        spec.places = command.checked_places.clone();
         fs::write(&helper.spec, serde_json::to_vec_pretty(&spec)?)?;
     }
     let rooms = rooms.map(|(mut service, bwrap)| {
@@ -961,6 +1038,7 @@ pub fn prepare(
         }
     }
     let wayland_context = wayland.is_some();
+    let wanted_places = !command.checked_places.is_empty();
     Ok(Prepared {
         sandbox,
         command,
@@ -974,6 +1052,8 @@ pub fn prepare(
         wanted_fence: wanted_landlock
             && perms.network.mode == sam_core::permissions::NetworkMode::Full
             && host.landlock_abi.is_some_and(|v| v >= 6),
+        wanted_places,
+        file_limit: Some(file_limit),
         terminal,
         proxy,
         sound,
@@ -1126,6 +1206,227 @@ pub(crate) fn die_with_launcher(cmd: &mut Command) {
     }
 }
 
+/// Stops a start whose command binds places that SAM's helper will not
+/// check (no helper in this sandbox) and that SAM did not expect when it
+/// asked about missing protections (`expected`): a file named on the
+/// command line made in between, say. "Start anyway" for another missing
+/// layer (Landlock) never covers such a place, which the person was not
+/// told about. A start whose places were expected and whose helper is
+/// missing has been refused before, or the person chose to start it anyway
+/// without the check; a preview starts nothing.
+fn refuse_unexpected_unchecked_places(
+    command: &SandboxCommand,
+    ctx: &LaunchContext,
+    expected: bool,
+    opts: &LaunchOptions,
+) -> Result<()> {
+    if command.checked_places.is_empty() || ctx.helper.is_some() || expected || opts.preview {
+        return Ok(());
+    }
+    let place = command.checked_places[0].at.clone();
+    let message = sam_core::i18n::trf(
+        "SAM did not start {app}: {path}, a place it binds, changed while SAM prepared the start. Try again.",
+        &[
+            ("app", &sam_core::util::display_safe(&ctx.app_name, 80)),
+            ("path", &sam_core::util::tildify(&place)),
+        ],
+    );
+    Err(anyhow::Error::new(sam_core::error::ChangedPlace {
+        place,
+        message,
+        moved_aside: Vec::new(),
+    }))
+}
+
+/// `e` with what SAM's first look at the home moved aside (`moved`) when
+/// it ends the start at a place that changed
+/// ([`sam_core::error::ChangedPlace`]), so the stopped try names them; any
+/// other error as it is.
+fn with_moved(e: anyhow::Error, moved: &[sam_sandbox::MovedAside]) -> anyhow::Error {
+    match e.downcast::<sam_core::error::ChangedPlace>() {
+        Ok(mut c) => {
+            c.moved_aside = moved.iter().map(describe_moved).collect();
+            anyhow::Error::new(c)
+        }
+        Err(e) => e,
+    }
+}
+
+/// How a start ends whose preparation failed (`e`), before anything ran. A
+/// start stopped for a missing protection did not fail: the person decides
+/// (B2 R75, R77), and it leaves no record; recorded as a failed start, it
+/// would make the repair steps offer to turn protections off. A place SAM
+/// found changed before the sandbox was built ends as a stop by SAM's
+/// helper does (owner decision A): the try is kept beside the last start
+/// that ran, with the place and what SAM moved aside, which the ending
+/// names too. Anything else is recorded as a failed start.
+fn end_unprepared_start(
+    app: &mut AppEntry,
+    e: anyhow::Error,
+    started_at: i64,
+    log_path: &Path,
+    log: &mut impl Write,
+    paths: &Paths,
+) -> anyhow::Error {
+    writeln!(log, "# preparation failed: {e:#}").ok();
+    if sam_core::error::code_of(&e) == Some(PROTECTION_MISSING) {
+        return e;
+    }
+    if let Some(c) = sam_core::error::changed_place_of(&e) {
+        for m in &c.moved_aside {
+            writeln!(log, "# moved aside (it would act outside the sandbox): {m}").ok();
+        }
+        writeln!(log, "# place check: {}", c.message).ok();
+        let stopped = sam_core::StoppedTry {
+            started_at,
+            launcher: std::process::id(),
+            place: c.place.clone(),
+            own_link: None,
+            moved_aside: c.moved_aside.clone(),
+            summary: c.message.clone(),
+            log_file: Some(log_path.to_path_buf()),
+        };
+        if let Err(se) = save_stopped_try(app, stopped, paths) {
+            writeln!(log, "# the app's record was not saved: {se:#}").ok();
+        }
+        return sam_core::error::CodedError::new(
+            PLACE_CHANGED,
+            place_changed_ending(&c.message, &c.moved_aside),
+        )
+        .into();
+    }
+    let rec = LaunchRecord {
+        started_at,
+        finished_at: now(),
+        success: false,
+        sandbox_failure: true,
+        log_file: Some(log_path.to_path_buf()),
+        summary: format!("{e:#}"),
+        ..Default::default()
+    };
+    app.last_launch = Some(rec.clone());
+    app.last_error = Some(rec.summary.clone());
+    app.stopped_try = None;
+    // Onto the record as it is on disk, which also keeps any mark
+    // that stopped this start.
+    if let Err(se) = Registry::new(paths).update(&app.id, |fresh| {
+        fresh.last_launch = Some(rec.clone());
+        fresh.last_error = Some(rec.summary.clone());
+        fresh.stopped_try = None;
+    }) {
+        return se;
+    }
+    e
+}
+
+/// The ending of a start a place that changed stopped (`message`, which
+/// names the place), with what SAM moved aside during it (`moved`).
+fn place_changed_ending(message: &str, moved: &[String]) -> String {
+    if moved.is_empty() {
+        return message.to_string();
+    }
+    format!(
+        "{message}\n{}",
+        sam_core::i18n::trf(
+            "During this start, SAM moved aside what would have run outside the sandbox: {items}",
+            &[("items", &moved.join("; "))]
+        )
+    )
+}
+
+/// SAM's own soft limit of open files, raised for the handles of the
+/// places a start checks (one per place, held while the sandbox is built),
+/// and put back when the handles are given back. The programs SAM starts
+/// get the limit SAM had ([`FileLimit::give_back_to`]): a program that
+/// waits on its files with `select()` must not see numbers above 1024.
+pub(crate) struct FileLimit {
+    /// The limit SAM had, when SAM raised it.
+    original: Option<libc::rlimit>,
+    /// The soft limit SAM set.
+    raised_to: libc::rlim_t,
+}
+
+/// Open files kept free besides the handles: what a start opens on its own
+/// (its log, pipes, sockets, the helpers' channels).
+const FILES_KEPT_FREE: usize = 64;
+
+impl FileLimit {
+    /// Room for `handles` more open files: the soft limit is raised toward
+    /// the hard one when the files open now, the handles and the room a
+    /// start needs besides do not fit. `Err` with the hard limit when even
+    /// that is too small.
+    pub(crate) fn for_handles(handles: usize) -> Result<FileLimit, libc::rlim_t> {
+        let open = fs::read_dir("/proc/self/fd").map_or(FILES_KEPT_FREE, |d| d.count());
+        // SAFETY: getrlimit writes the struct given.
+        let mut lim: libc::rlimit = unsafe { std::mem::zeroed() };
+        // SAFETY: getrlimit writes the struct given.
+        if unsafe { libc::getrlimit(libc::RLIMIT_NOFILE, &mut lim) } != 0 {
+            return Ok(FileLimit {
+                original: None,
+                raised_to: 0,
+            });
+        }
+        let need =
+            libc::rlim_t::try_from(open + handles + FILES_KEPT_FREE).unwrap_or(libc::rlim_t::MAX);
+        if handles == 0 || need <= lim.rlim_cur {
+            return Ok(FileLimit {
+                original: None,
+                raised_to: lim.rlim_cur,
+            });
+        }
+        if need > lim.rlim_max {
+            return Err(lim.rlim_max);
+        }
+        let raised = libc::rlimit {
+            rlim_cur: need,
+            rlim_max: lim.rlim_max,
+        };
+        // SAFETY: setrlimit reads the struct given.
+        if unsafe { libc::setrlimit(libc::RLIMIT_NOFILE, &raised) } != 0 {
+            return Err(lim.rlim_cur);
+        }
+        Ok(FileLimit {
+            original: Some(lim),
+            raised_to: need,
+        })
+    }
+
+    /// The program `cmd` starts with the limit SAM had before it raised it.
+    pub(crate) fn give_back_to(&self, cmd: &mut Command) {
+        if let Some(original) = self.original {
+            // SAFETY: runs between fork and exec and calls only setrlimit,
+            // which is async-signal-safe, with a struct made before the
+            // fork. A lower soft limit closes nothing.
+            unsafe {
+                cmd.pre_exec(move || {
+                    if libc::setrlimit(libc::RLIMIT_NOFILE, &original) != 0 {
+                        return Err(std::io::Error::last_os_error());
+                    }
+                    Ok(())
+                });
+            }
+        }
+    }
+}
+
+impl Drop for FileLimit {
+    /// SAM's limit as it was, unless something else changed it since.
+    fn drop(&mut self) {
+        let Some(original) = self.original else {
+            return;
+        };
+        // SAFETY: getrlimit writes the struct given.
+        let mut now: libc::rlimit = unsafe { std::mem::zeroed() };
+        // SAFETY: getrlimit writes the struct given; setrlimit reads one.
+        unsafe {
+            if libc::getrlimit(libc::RLIMIT_NOFILE, &mut now) == 0 && now.rlim_cur == self.raised_to
+            {
+                libc::setrlimit(libc::RLIMIT_NOFILE, &original);
+            }
+        }
+    }
+}
+
 /// Starts the sandbox command and adds it to the launch's `helpers`, so
 /// the keeper ends it when the launcher is gone.
 pub(crate) fn spawn_sandbox(
@@ -1202,31 +1503,9 @@ fn run_once(
     let mut prepared = match prepare(app, opts, cfg, paths, host) {
         Ok(p) => p,
         Err(e) => {
-            writeln!(log, "# preparation failed: {e:#}")?;
-            // A start stopped for a missing protection did not fail: the
-            // person decides (B2 R75, R77). Recorded as a failed start, it
-            // would make the repair steps offer to turn protections off.
-            if sam_core::error::code_of(&e) == Some(PROTECTION_MISSING) {
-                return Err(e);
-            }
-            let rec = LaunchRecord {
-                started_at,
-                finished_at: now(),
-                success: false,
-                sandbox_failure: true,
-                log_file: Some(log_path),
-                summary: format!("{e:#}"),
-                ..Default::default()
-            };
-            app.last_launch = Some(rec.clone());
-            app.last_error = Some(rec.summary.clone());
-            // Onto the record as it is on disk, which also keeps any mark
-            // that stopped this start.
-            Registry::new(paths).update(&app.id, |fresh| {
-                fresh.last_launch = Some(rec.clone());
-                fresh.last_error = Some(rec.summary.clone());
-            })?;
-            return Err(e);
+            return Err(end_unprepared_start(
+                app, e, started_at, &log_path, &mut log, paths,
+            ))
         }
     };
     write_log_header(&mut log, &prepared)?;
@@ -1246,6 +1525,9 @@ fn run_once(
     let mut cmd = Command::new(&prepared.command.program);
     cmd.args(channels.args.as_ref().unwrap_or(&prepared.command.args));
     die_with_launcher(&mut cmd);
+    if let Some(limit) = &prepared.file_limit {
+        limit.give_back_to(&mut cmd);
+    }
     // The app never gets the user's terminal itself (see `pty`).
     let mode = prepared.terminal;
     let pty = match mode {
@@ -1373,11 +1655,12 @@ fn run_once(
         prepared.wanted_seccomp,
         prepared.wanted_fence,
         prepared.wayland_context_failed,
+        prepared.wanted_places,
     );
     let told = told.clone();
     let tell_missing = move |report: Option<&str>| {
         if let Some((f, id, name)) = &tell {
-            let missing = layers_missing(report, asked.0, asked.1, asked.2, asked.3);
+            let missing = layers_missing(report, asked.0, asked.1, asked.2, asked.3, asked.4);
             let mut told = told.lock().unwrap_or_else(|e| e.into_inner());
             if missing.iter().any(|m| !told.contains(m)) {
                 f(id, name, &missing);
@@ -1385,15 +1668,29 @@ fn run_once(
             }
         }
     };
+    // SAM's handles of the places it checks, held from SAM's look until its
+    // helper has checked them inside the sandbox (its report has come, or
+    // it is gone): while Bubblewrap mounts a place, its folder object stays
+    // the one SAM noted, also where a filesystem makes up inode numbers.
+    // Without a report from SAM's helper, until the start has ended.
+    let mut held = Some((
+        std::mem::take(&mut prepared.command.held),
+        prepared.file_limit.take(),
+    ));
     let helper_status_reader = match channels.helper_status {
         Some(r) => {
             let reader = read_fd_in_thread(r, child_done.clone(), None);
+            let held = held.take();
             Some(std::thread::spawn(move || {
                 let report = reader.join().unwrap_or_default();
+                drop(held);
                 if let Ok(mut r) = helper_report.lock() {
                     *r = Some(report.trim().to_string());
                 }
-                if !report.trim().is_empty() {
+                // A start the place check ended never ran the app: it lacks
+                // nothing while it runs.
+                if !report.trim().is_empty() && kernel::PlaceRefusal::from_report(&report).is_none()
+                {
                     tell_missing(Some(report.trim()));
                 }
                 report
@@ -1461,6 +1758,7 @@ fn run_once(
     pty::end_request_done();
     child_done.store(true, std::sync::atomic::Ordering::SeqCst);
     let devices = device_watch.map(|w| w.finish()).unwrap_or_default();
+    drop(held);
     // Every room ends with the app's start, before SAM waits for the app's
     // output: a room holds the program's output, and one left running must
     // not hold up the end of the start. What was built or refused goes into
@@ -1493,6 +1791,13 @@ fn run_once(
         .and_then(|t| t.join().ok())
         .map(|s| s.trim().to_string())
         .filter(|s| !s.is_empty());
+    // SAM's helper ended the start at a place that is not the one SAM
+    // chose (step 0): the app never ran, nothing was enforced, and the
+    // person is told which place, with only a new start to try.
+    let refused = enforcement
+        .as_deref()
+        .and_then(kernel::PlaceRefusal::from_report);
+    let enforcement = if refused.is_some() { None } else { enforcement };
     let closed_by_sam = prepared.context.runtime_dir.join(STOP_MARKER).exists();
     let mut outcome = judge_outcome(
         status,
@@ -1519,6 +1824,47 @@ fn run_once(
         // arguments, nothing to do) has run fine in its sandbox; the code
         // stays in the record for scripts.
         outcome.success = true;
+    }
+    // With a private home kept between starts, a link the app left there
+    // on the way to the place is named: trying again cannot help then.
+    let own_link = |r: &kernel::PlaceRefusal| {
+        let p = &prepared.context.permissions;
+        let place = prepared.command.checked_places.get(r.index)?;
+        (p.advanced.persistent_home && !p.filesystem.home)
+            .then(|| {
+                kernel::link_in_private_home(
+                    &prepared.context.private_home,
+                    &prepared.context.host.home,
+                    &place.at,
+                )
+            })
+            .flatten()
+    };
+    // The try the place check stopped, as the app's record keeps it beside
+    // its last start that ran (owner decision A).
+    let stopped = refused.as_ref().map(|r| {
+        let own_link = own_link(r);
+        sam_core::StoppedTry {
+            started_at,
+            launcher: std::process::id(),
+            place: prepared
+                .command
+                .checked_places
+                .get(r.index)
+                .map(|p| p.at.clone())
+                .unwrap_or_default(),
+            summary: r.message(&prepared.command.checked_places, own_link.as_deref()),
+            own_link,
+            moved_aside: Vec::new(),
+            log_file: Some(log_path.clone()),
+        }
+    });
+    let place_refused = stopped.as_ref().map(|t| t.summary.clone());
+    if let Some(message) = &place_refused {
+        // Only for the launch log's last line: the record of this try is
+        // the stopped try below, never a failed start.
+        outcome.success = false;
+        outcome.summary = message.clone();
     }
     // What the app left in places that make the computer run something:
     // moved aside before anything can act on it. The live watch caught what
@@ -1560,9 +1906,11 @@ fn run_once(
             )
             .ok();
         }
-        if let Some(e) = &enforcement {
+        if let Some(m) = &place_refused {
+            writeln!(l, "# place check: {m}").ok();
+        } else if let Some(e) = &enforcement {
             writeln!(l, "# enforced: {e}").ok();
-        } else if prepared.landlock || prepared.seccomp {
+        } else if prepared.landlock || prepared.seccomp || prepared.wanted_places {
             writeln!(l, "# enforced: unknown (no status from SAM's helper)").ok();
         }
         writeln!(
@@ -1598,17 +1946,25 @@ fn run_once(
         success: outcome.success,
         sandbox_failure: outcome.sandbox_failure,
         setup_failed: outcome.setup_failed,
-        missing_layers: layers_missing(
-            enforcement.as_deref(),
-            prepared.wanted_landlock,
-            prepared.wanted_seccomp,
-            prepared.wanted_fence,
-            prepared.wayland_context_failed,
-        ),
+        // Nothing was missing from an app that never ran.
+        missing_layers: if place_refused.is_some() {
+            Vec::new()
+        } else {
+            layers_missing(
+                enforcement.as_deref(),
+                prepared.wanted_landlock,
+                prepared.wanted_seccomp,
+                prepared.wanted_fence,
+                prepared.wayland_context_failed,
+                prepared.wanted_places,
+            )
+        },
         moved_aside: moved,
         enforcement,
         log_file: Some(log_path),
-        findings: if outcome.success {
+        // A place that changed during the start is nothing a repair step
+        // fixes: a new start checks again.
+        findings: if outcome.success || place_refused.is_some() {
             vec![]
         } else {
             let mut f = crate::repair::analyze(
@@ -1632,11 +1988,19 @@ fn run_once(
             "sam-jail: {}",
             sam_core::i18n::trf(
                 "warning: this start ran without {layers}, which its settings ask for",
-                &[("layers", &rec.missing_layers.join(", "))]
+                &[(
+                    "layers",
+                    &rec.missing_layers
+                        .iter()
+                        .map(|l| sam_core::model::layer_shown(l))
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                )]
             )
         );
     }
-    if !rec.moved_aside.is_empty() && !opts.quiet {
+    // A start the place check ended names them in its ending below.
+    if !rec.moved_aside.is_empty() && !opts.quiet && place_refused.is_none() {
         errln!(
             "sam-jail: {}",
             sam_core::i18n::trf(
@@ -1644,6 +2008,26 @@ fn run_once(
                 &[("items", &rec.moved_aside.join("; "))]
             )
         );
+    }
+    // A try the place check stopped is no failed start of the app: the app
+    // never ran and nothing is to be repaired (owner decision A1: only a new
+    // start, which checks again), so no repair step on trial is judged, and
+    // the record of the last start that ran stays as it was, with its
+    // verdicts (owner decision A). The try is kept beside it, with the place
+    // and what SAM moved aside during it, which the app's page shows (never
+    // silently, threat-model row 51); so does the ending, for a start from
+    // the menu. A record that cannot be saved does not change the ending;
+    // the launch log keeps everything.
+    if let (Some(message), Some(mut stopped)) = (place_refused, stopped) {
+        stopped.moved_aside = rec.moved_aside.clone();
+        if let Err(e) = save_stopped_try(app, stopped, paths) {
+            if let Ok(mut l) = log.lock() {
+                writeln!(l, "# the app's record was not saved: {e:#}").ok();
+            }
+        }
+        let _ = logs.prune(&app.id, LogKind::Launch, cfg.diagnostics.keep_logs);
+        let message = place_changed_ending(&message, &rec.moved_aside);
+        return Err(sam_core::error::CodedError::new(PLACE_CHANGED, message).into());
     }
     // Repair steps on trial: this start decides. Not a diagnostic run, and
     // not a start that failed for a bus name SAM just allowed (its restart
@@ -1893,6 +2277,7 @@ pub fn missing_layers(
     landlock: bool,
     seccomp: bool,
     fence: bool,
+    places: bool,
 ) -> Vec<String> {
     let report = enforcement.unwrap_or("");
     let mut missing = Vec::new();
@@ -1907,6 +2292,12 @@ pub fn missing_layers(
     if seccomp && !report.contains("seccomp: ") {
         missing.push("seccomp".to_string());
     }
+    // The check of the places the start binds (`places`), which every
+    // helper of this SAM reports ("places: N checked"); an older helper,
+    // or none at all, leaves them unchecked.
+    if places && !report.contains("places: ") {
+        missing.push(sam_core::model::PLACE_CHECK_LAYER.to_string());
+    }
     missing
 }
 
@@ -1919,8 +2310,9 @@ pub fn layers_missing(
     seccomp: bool,
     fence: bool,
     wayland_failed: bool,
+    places: bool,
 ) -> Vec<String> {
-    let mut m = missing_layers(enforcement, landlock, seccomp, fence);
+    let mut m = missing_layers(enforcement, landlock, seccomp, fence, places);
     if wayland_failed {
         m.push("Wayland security context".to_string());
     }
@@ -2265,6 +2657,20 @@ fn judges_trials(opts: &LaunchOptions, rec: &LaunchRecord) -> bool {
     opts.tracer.is_none() && opts.probe.is_none() && rec.learned_names.is_empty()
 }
 
+/// Saves a try the place check stopped onto the record as it is on disk,
+/// in its own field: the last start that ran and its verdicts (a missing
+/// protection, *Broken*, the findings, the repair steps on trial) stay as
+/// they are (owner decision A).
+fn save_stopped_try(
+    app: &mut AppEntry,
+    stopped: sam_core::StoppedTry,
+    paths: &Paths,
+) -> Result<()> {
+    app.stopped_try = Some(stopped.clone());
+    Registry::new(paths).update(&app.id, |fresh| fresh.stopped_try = Some(stopped))?;
+    Ok(())
+}
+
 /// Saves the start onto the record as it is on disk and, with `judge`,
 /// decides the repair steps on trial there (kept when the start worked,
 /// undone when it failed). Returns the titles of the undone steps.
@@ -2276,6 +2682,8 @@ fn save_launch(
 ) -> Result<Vec<String>> {
     app.last_launched = Some(rec.started_at);
     app.last_launch = Some(rec.clone());
+    // This start is the latest one now.
+    app.stopped_try = None;
     if rec.sandbox_failure {
         app.last_error = Some(rec.summary.clone());
     } else if app.state == AppState::Broken && app.extraction.is_some() {
@@ -2290,6 +2698,7 @@ fn save_launch(
     let mut undone = Vec::new();
     let fresh = Registry::new(paths).update(&app.id, |fresh| {
         fresh.last_launched = app.last_launched;
+        fresh.stopped_try = None;
         fresh.last_error = app.last_error.clone();
         fresh.state = app.state;
         for n in &rec.learned_names {
@@ -2626,15 +3035,15 @@ mod pasta_status_tests {
         let fenced = "landlock: fully enforced; abstract sockets: scoped; seccomp: baseline loaded";
         let unfenced = "landlock: partially enforced; abstract sockets: NOT scoped (needs Linux 6.12); seccomp: baseline loaded";
         let unreported = "landlock: fully enforced; seccomp: baseline loaded";
-        assert!(missing_layers(Some(fenced), true, true, true).is_empty());
+        assert!(missing_layers(Some(fenced), true, true, true, false).is_empty());
         for report in [unfenced, unreported] {
             assert_eq!(
-                missing_layers(Some(report), true, true, true),
+                missing_layers(Some(report), true, true, true, false),
                 vec!["Landlock socket fence"],
                 "{report}"
             );
             assert!(
-                missing_layers(Some(report), true, true, false).is_empty(),
+                missing_layers(Some(report), true, true, false, false).is_empty(),
                 "not relied on: {report}"
             );
         }
@@ -2643,11 +3052,12 @@ mod pasta_status_tests {
     #[test]
     fn a_wanted_layer_that_was_not_applied_is_reported_missing() {
         let full = "landlock: fully enforced; seccomp: baseline loaded";
-        assert!(missing_layers(Some(full), true, true, false).is_empty());
+        assert!(missing_layers(Some(full), true, true, false, false).is_empty());
         assert!(missing_layers(
             Some("landlock: partially enforced; seccomp: strict loaded"),
             true,
             true,
+            false,
             false
         )
         .is_empty());
@@ -2656,23 +3066,39 @@ mod pasta_status_tests {
                 Some("landlock: NOT applied (no kernel support); seccomp: baseline loaded"),
                 true,
                 true,
-                true
+                true,
+                false
             ),
             vec!["Landlock"]
         );
         // No report at all: the helper did not run, nothing was applied.
         assert_eq!(
-            missing_layers(None, true, true, false),
+            missing_layers(None, true, true, false, false),
             vec!["Landlock", "seccomp"]
         );
         // Layers that were not asked for are never missing.
-        assert!(missing_layers(None, false, false, false).is_empty());
+        assert!(missing_layers(None, false, false, false, false).is_empty());
         // A Wayland security context that could not be made is missing too.
         assert_eq!(
-            layers_missing(Some(full), true, true, false, true),
+            layers_missing(Some(full), true, true, false, true, false),
             vec!["Wayland security context"]
         );
-        assert!(layers_missing(Some(full), true, true, false, false).is_empty());
+        assert!(layers_missing(Some(full), true, true, false, false, false).is_empty());
+        // The place check is a protection of its own: missing when the
+        // start binds places to check and no helper reported checking them
+        // (none ran, or an older one), also with every kernel layer off.
+        let checked = "landlock: fully enforced; seccomp: baseline loaded; places: 2 checked";
+        assert!(missing_layers(Some(checked), true, true, false, true).is_empty());
+        assert_eq!(
+            missing_layers(Some(full), true, true, false, true),
+            vec!["place check"]
+        );
+        assert_eq!(
+            missing_layers(None, false, false, false, true),
+            vec!["place check"]
+        );
+        assert!(missing_layers(Some("places: 1 checked"), false, false, false, true).is_empty());
+        assert!(missing_layers(None, false, false, false, false).is_empty());
     }
 
     fn v(a: &[&str]) -> Vec<String> {
@@ -2761,6 +3187,183 @@ mod pasta_status_tests {
 
 #[cfg(test)]
 mod tests {
+
+    /// A try the place check stopped is kept beside the last start that
+    /// ran, never in its place (owner decision A): an app SAM marked
+    /// *Broken* stays so, and the last start keeps its sandbox failure and
+    /// its findings, while the try is kept with its place and what SAM
+    /// moved aside; the next start that is recorded clears the try.
+    #[test]
+    fn a_stopped_try_leaves_the_last_start_and_its_verdicts() {
+        let tmp = tempfile::tempdir().unwrap();
+        let paths = Paths::rooted(tmp.path());
+        let finding = sam_core::model::Suggestion {
+            id: "libs-missing".into(),
+            title: "A library is missing".into(),
+            explanation: String::new(),
+            action: sam_core::model::FixAction::None,
+            risk: sam_core::risk::RiskLevel::Low,
+            from_app_output: false,
+        };
+        let last = LaunchRecord {
+            started_at: 5,
+            sandbox_failure: true,
+            summary: "the sandbox could not be built".into(),
+            findings: vec![finding],
+            ..Default::default()
+        };
+        let mut app = AppEntry {
+            id: "appimage-x-1".into(),
+            state: AppState::Broken,
+            extraction: Some(Default::default()),
+            last_launch: Some(last.clone()),
+            ..Default::default()
+        };
+        Registry::new(&paths).save(&mut app).unwrap();
+        let stopped = sam_core::StoppedTry {
+            started_at: 20,
+            launcher: 42,
+            place: "/home/u/work/proj".into(),
+            moved_aside: vec!["~/.bash_profile → /data/moved/.bash_profile".into()],
+            summary: "SAM stopped the start before the app ran".into(),
+            ..Default::default()
+        };
+        save_stopped_try(&mut app, stopped.clone(), &paths).unwrap();
+        let saved = Registry::new(&paths).get(&app.id).unwrap().unwrap();
+        assert_eq!(saved.state, AppState::Broken);
+        assert_eq!(saved.last_launch, Some(last));
+        assert_eq!(saved.badge(), sam_core::Badge::Broken);
+        assert_eq!(saved.stopped_try, Some(stopped));
+        let worked = LaunchRecord {
+            started_at: 30,
+            success: true,
+            ..Default::default()
+        };
+        save_launch(&mut app, &worked, &paths, false).unwrap();
+        let saved = Registry::new(&paths).get(&app.id).unwrap().unwrap();
+        assert_eq!(saved.stopped_try, None);
+        assert_eq!(app.stopped_try, None);
+        assert_eq!(saved.state, AppState::Ready);
+    }
+
+    /// An app whose last start that ran lacked the syscall filter and left
+    /// a finding, saved in SAM's records at `paths`.
+    fn app_with_a_last_start(paths: &Paths) -> (AppEntry, LaunchRecord) {
+        let last = LaunchRecord {
+            started_at: 5,
+            success: true,
+            missing_layers: vec!["seccomp".into()],
+            findings: vec![sam_core::model::Suggestion {
+                id: "libs-missing".into(),
+                title: "A library is missing".into(),
+                explanation: String::new(),
+                action: sam_core::model::FixAction::None,
+                risk: sam_core::risk::RiskLevel::Low,
+                from_app_output: false,
+            }],
+            ..Default::default()
+        };
+        let mut app = AppEntry {
+            id: "appimage-x-1".into(),
+            extraction: Some(Default::default()),
+            reviewed: true,
+            last_launch: Some(last.clone()),
+            ..Default::default()
+        };
+        Registry::new(paths).save(&mut app).unwrap();
+        (app, last)
+    }
+
+    /// Ends the start of `app` whose preparation failed with `e` (after
+    /// SAM's first look moved `~/.bash_profile` aside), as `run_once` does,
+    /// and checks that it ended as a stop by SAM's helper does (owner
+    /// decision A): its own code, an ending that names `place` and the
+    /// moved file, the last start that ran unchanged with its verdicts, and
+    /// the try kept beside it with the place and the moved file.
+    fn assert_kept_as_a_stopped_try(e: anyhow::Error, place: &Path) {
+        let tmp = tempfile::tempdir().unwrap();
+        let paths = Paths::rooted(tmp.path());
+        let (mut app, last) = app_with_a_last_start(&paths);
+        let moved = sam_sandbox::MovedAside {
+            place: ".bash_profile".into(),
+            to: tmp.path().join("moved/.bash_profile"),
+            how: sam_sandbox::Aside::Moved,
+        };
+        let e = with_moved(e, &[moved]);
+        let log_path = tmp.path().join("launch.log");
+        let mut log = Vec::new();
+        let end = end_unprepared_start(&mut app, e, 20, &log_path, &mut log, &paths);
+        assert_eq!(sam_core::error::code_of(&end), Some(PLACE_CHANGED));
+        let said = format!("{end:#}");
+        let named = sam_core::util::tildify(place);
+        assert!(
+            said.contains(&named) && said.contains(".bash_profile"),
+            "{said}"
+        );
+        let saved = Registry::new(&paths).get(&app.id).unwrap().unwrap();
+        assert_eq!(saved.last_launch, Some(last));
+        assert_eq!(saved.badge(), sam_core::Badge::ProtectionMissing);
+        let t = saved.stopped_try.expect("the try is kept");
+        assert_eq!(t.place, place);
+        assert_eq!(t.started_at, 20);
+        assert_eq!(t.launcher, std::process::id());
+        assert!(
+            t.moved_aside.iter().any(|m| m.contains(".bash_profile")),
+            "{t:?}"
+        );
+        assert!(String::from_utf8_lossy(&log).contains("# place check: "));
+    }
+
+    /// A link that lies on the way to a place when SAM opens it to bind it
+    /// (a swap between SAM's look and its own open) ends the start as a
+    /// stop by SAM's helper does: the last start that ran keeps its
+    /// verdicts, and the try is kept with the place and what SAM's first
+    /// look moved aside (owner decision A). No access on the way stays a
+    /// failed start.
+    #[test]
+    fn a_link_at_the_bind_keeps_the_last_start_and_records_a_stopped_try() {
+        let at = PathBuf::from("/home/tester/work/proj");
+        let eloop = std::io::Error::from_raw_os_error(libc::ELOOP);
+        assert_kept_as_a_stopped_try(sam_sandbox::changed_place_error(&at, &eloop), &at);
+
+        let tmp = tempfile::tempdir().unwrap();
+        let paths = Paths::rooted(tmp.path());
+        let (mut app, _) = app_with_a_last_start(&paths);
+        let eacces = std::io::Error::from_raw_os_error(libc::EACCES);
+        let e = with_moved(sam_sandbox::changed_place_error(&at, &eacces), &[]);
+        let mut log = Vec::new();
+        let end = end_unprepared_start(&mut app, e, 20, &tmp.path().join("l"), &mut log, &paths);
+        assert_eq!(sam_core::error::code_of(&end), None);
+        let saved = Registry::new(&paths).get(&app.id).unwrap().unwrap();
+        assert!(saved.last_launch.is_some_and(|l| l.sandbox_failure));
+        assert_eq!(saved.stopped_try, None);
+    }
+
+    /// A place to check that SAM had not expected, without SAM's helper in
+    /// the sandbox, ends the start as a stop by the helper does: named, the
+    /// last start that ran keeps its verdicts, and the try is kept with the
+    /// place and what SAM's first look moved aside (owner decision A).
+    #[test]
+    fn an_unexpected_place_keeps_the_last_start_and_records_a_stopped_try() {
+        let mut ctx = sam_core::sandbox::sample_context();
+        ctx.helper = None;
+        let at = PathBuf::from("/home/tester/work");
+        let with = SandboxCommand {
+            checked_places: vec![sam_core::sandbox::CheckedPlace {
+                at: at.clone(),
+                expect: sam_core::place_check::Expect::MountOf { dev: 1, ino: 2 },
+                filesystem: 0,
+                folder: true,
+            }],
+            ..Default::default()
+        };
+        let anyway = LaunchOptions {
+            start_anyway: true,
+            ..Default::default()
+        };
+        let e = refuse_unexpected_unchecked_places(&with, &ctx, false, &anyway).unwrap_err();
+        assert_kept_as_a_stopped_try(e, &at);
+    }
 
     /// Only an ordinary start decides the repair steps on trial: not a
     /// traced or checking run, and not a start that failed for a bus name
@@ -3309,6 +3912,55 @@ mod tests {
 mod helper_missing_tests {
     use super::*;
 
+    /// A place in the command that SAM did not expect when it asked about
+    /// missing protections is never bound without SAM's helper: also not
+    /// when the person chose "Start anyway" for another missing layer
+    /// (Landlock wanted, the helper missing), which said nothing about the
+    /// place check. With the helper in the sandbox, with the places
+    /// expected (refused before, or started anyway without the check), and
+    /// in a preview, the start goes on.
+    #[test]
+    fn a_place_nobody_expected_is_never_bound_without_the_check() {
+        let mut ctx = sam_core::sandbox::sample_context();
+        let place = sam_core::sandbox::CheckedPlace {
+            at: "/home/tester/work".into(),
+            expect: sam_core::place_check::Expect::MountOf { dev: 1, ino: 2 },
+            filesystem: 0,
+            folder: true,
+        };
+        let with = SandboxCommand {
+            checked_places: vec![place],
+            ..Default::default()
+        };
+        let without = SandboxCommand::default();
+        let anyway = LaunchOptions {
+            start_anyway: true,
+            ..Default::default()
+        };
+        let preview = LaunchOptions {
+            preview: true,
+            ..Default::default()
+        };
+        // No helper in the sandbox (missing, started anyway for Landlock).
+        ctx.helper = None;
+        let e = refuse_unexpected_unchecked_places(&with, &ctx, false, &anyway)
+            .expect_err("an unexpected place without the helper stops the start");
+        assert!(format!("{e:#}").contains("Try again"), "{e:#}");
+        assert!(
+            refuse_unexpected_unchecked_places(&with, &ctx, false, &LaunchOptions::default())
+                .is_err()
+        );
+        assert!(refuse_unexpected_unchecked_places(&with, &ctx, true, &anyway).is_ok());
+        assert!(refuse_unexpected_unchecked_places(&with, &ctx, false, &preview).is_ok());
+        assert!(refuse_unexpected_unchecked_places(&without, &ctx, false, &anyway).is_ok());
+        // The helper in the sandbox checks it.
+        ctx.helper = Some(sam_core::sandbox::SandboxHelper {
+            binary: "/usr/bin/sam-jail-run".into(),
+            spec: "/run/sandbox.json".into(),
+        });
+        assert!(refuse_unexpected_unchecked_places(&with, &ctx, false, &anyway).is_ok());
+    }
+
     /// SAM's helper goes into the sandbox for each of its jobs on its own
     /// (Landlock, the syscall filter, a probe, Room service), so an app
     /// with Room service off still gets its layers; a probe has no rooms.
@@ -3318,13 +3970,23 @@ mod helper_missing_tests {
             for s in [false, true] {
                 for r in [false, true] {
                     for p in [false, true] {
-                        let w = helper_wanted(l, s, r, p);
-                        assert_eq!(w.rooms, r && !p, "{l} {s} {r} {p}");
-                        assert_eq!(w.layers, l || s || p, "{l} {s} {r} {p}");
-                        assert_eq!(w.helper, l || s || (r && !p) || p, "{l} {s} {r} {p}");
+                        for c in [false, true] {
+                            let w = helper_wanted(l, s, r, p, c);
+                            assert_eq!(w.rooms, r && !p, "{l} {s} {r} {p} {c}");
+                            assert_eq!(w.layers, l || s || p, "{l} {s} {r} {p} {c}");
+                            assert_eq!(w.places, c, "{l} {s} {r} {p} {c}");
+                            assert_eq!(
+                                w.helper,
+                                l || s || (r && !p) || p || c,
+                                "{l} {s} {r} {p} {c}"
+                            );
+                        }
                     }
                 }
             }
+            // Places to check bring the helper on their own, every kernel
+            // layer and Room service off.
+            assert!(helper_wanted(false, false, false, false, true).helper);
         }
     }
 
@@ -3334,7 +3996,7 @@ mod helper_missing_tests {
     #[test]
     fn a_missing_helper_names_only_what_is_lost() {
         let codes = |l, r| -> Vec<String> {
-            helper_missing_warnings(l, r)
+            helper_missing_warnings(l, r, false)
                 .into_iter()
                 .map(|w| w.code)
                 .collect()
@@ -3346,6 +4008,11 @@ mod helper_missing_tests {
             vec!["helper-missing", "room-service-failed"]
         );
         assert!(codes(false, false).is_empty());
+        let with_places: Vec<String> = helper_missing_warnings(false, false, true)
+            .into_iter()
+            .map(|w| w.code)
+            .collect();
+        assert_eq!(with_places, vec!["place-check-unavailable"]);
     }
 
     /// B2 R75, R77: a start that lacks a protection its settings ask for
@@ -3358,6 +4025,7 @@ mod helper_missing_tests {
         let none = MissingAtStart {
             landlock: false,
             seccomp: false,
+            places: false,
             wayland: None,
         };
         let opts = LaunchOptions::default();
@@ -3367,6 +4035,7 @@ mod helper_missing_tests {
                 MissingAtStart {
                     landlock: true,
                     seccomp: true,
+                    places: false,
                     wayland: None,
                 },
                 vec!["Landlock", "syscall filter", "sam-jail-run"],
@@ -3375,6 +4044,7 @@ mod helper_missing_tests {
                 MissingAtStart {
                     landlock: false,
                     seccomp: true,
+                    places: false,
                     wayland: None,
                 },
                 vec!["syscall filter", "sam-jail-run"],
@@ -3383,6 +4053,7 @@ mod helper_missing_tests {
                 MissingAtStart {
                     landlock: true,
                     seccomp: false,
+                    places: false,
                     wayland: None,
                 },
                 vec!["Landlock", "sam-jail-run"],
@@ -3391,9 +4062,21 @@ mod helper_missing_tests {
                 MissingAtStart {
                     landlock: false,
                     seccomp: false,
+                    places: false,
                     wayland: Some("the compositor refused"),
                 },
                 vec!["Wayland security context", "the compositor refused"],
+            ),
+            // The place check alone (every kernel layer off): a missing
+            // helper is a missing protection there too.
+            (
+                MissingAtStart {
+                    landlock: false,
+                    seccomp: false,
+                    places: true,
+                    wayland: None,
+                },
+                vec!["granted folder and opened file", "sam-jail-run"],
             ),
         ] {
             let e = protection_check(&missing, &opts).expect_err("stops");

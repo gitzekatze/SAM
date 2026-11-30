@@ -23,6 +23,7 @@ use std::process::Command;
 
 use anyhow::{anyhow, bail, Context, Result};
 use sam_core::permissions::*;
+use sam_core::sandbox::CheckedPlace;
 use sam_core::util::expand_home;
 use sam_core::HostInfo;
 use sam_core::{errln, outln};
@@ -40,6 +41,213 @@ pub struct SandboxSpec {
     /// set once every layer is in place, for the app alone (review SB-5).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub env: Vec<(String, String)>,
+    /// The places SAM bound as it judged them
+    /// ([`sam_core::SandboxCommand::checked_places`]): checked first, before
+    /// Landlock, the syscall filter and the app ([`sandbox_exec`]).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub places: Vec<CheckedPlace>,
+}
+
+/// Why SAM's helper ends a start at a place ([`PlaceRefusal`]), in the
+/// words of its report to SAM.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PlaceWhy {
+    /// A link lies at the place or on its way.
+    Link,
+    /// Nothing is there.
+    Gone,
+    /// It cannot be opened.
+    Unreadable,
+    /// Another file or folder is there.
+    Other,
+    /// The very file or folder, but not through the mount SAM had made.
+    Moved,
+    /// The kernel does not say whether a place is the root of a mount.
+    KernelCannotTell,
+}
+
+impl PlaceWhy {
+    /// Why, from what the check found. A kernel without `openat2` (before
+    /// Linux 5.6) cannot check, like one without the mount-root answer.
+    fn of(m: &sam_core::place_check::Mismatch) -> PlaceWhy {
+        use sam_core::place_check::Mismatch;
+        match m {
+            Mismatch::NotReached(e) if e.raw_os_error() == Some(libc::ELOOP) => PlaceWhy::Link,
+            Mismatch::NotReached(e) if e.raw_os_error() == Some(libc::ENOENT) => PlaceWhy::Gone,
+            Mismatch::NotReached(e) if e.raw_os_error() == Some(libc::ENOSYS) => {
+                PlaceWhy::KernelCannotTell
+            }
+            Mismatch::NotReached(_) => PlaceWhy::Unreadable,
+            Mismatch::Other { .. } => PlaceWhy::Other,
+            Mismatch::NotAMount => PlaceWhy::Moved,
+            Mismatch::MountUnknown => PlaceWhy::KernelCannotTell,
+        }
+    }
+
+    const WORDS: [(PlaceWhy, &'static str); 6] = [
+        (PlaceWhy::Link, "link"),
+        (PlaceWhy::Gone, "gone"),
+        (PlaceWhy::Unreadable, "unreadable"),
+        (PlaceWhy::Other, "other"),
+        (PlaceWhy::Moved, "moved"),
+        (PlaceWhy::KernelCannotTell, "kernel"),
+    ];
+    fn word(self) -> &'static str {
+        Self::WORDS
+            .iter()
+            .find(|(w, _)| *w == self)
+            .map_or("other", |(_, s)| s)
+    }
+    fn of_word(word: &str) -> Option<PlaceWhy> {
+        Self::WORDS
+            .iter()
+            .find(|(_, s)| *s == word)
+            .map(|(w, _)| *w)
+    }
+}
+
+/// A place that is not what SAM chose for this start, found by SAM's
+/// helper inside the finished sandbox: which one (its number in
+/// [`SandboxSpec::places`]), why, and the filesystem found there. The
+/// helper reports it to SAM on its private channel, which the app never
+/// reaches, and SAM says it in the person's words ([`PlaceRefusal::message`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PlaceRefusal {
+    pub index: usize,
+    pub why: PlaceWhy,
+    pub found_filesystem: Option<u64>,
+}
+
+/// How the helper's report of a refused place starts.
+const PLACES_REFUSED: &str = "places: refused ";
+
+impl PlaceRefusal {
+    /// The helper's report: `places: refused INDEX WHY FILESYSTEM`.
+    pub fn line(&self) -> String {
+        let fs = self
+            .found_filesystem
+            .map_or_else(|| "-".to_string(), |f| format!("{f:x}"));
+        format!("{PLACES_REFUSED}{} {} {fs}", self.index, self.why.word())
+    }
+
+    /// The refusal in a report of SAM's helper, if it is one.
+    pub fn from_report(report: &str) -> Option<PlaceRefusal> {
+        let mut words = report.trim().strip_prefix(PLACES_REFUSED)?.split(' ');
+        let index = words.next()?.parse().ok()?;
+        let why = PlaceWhy::of_word(words.next()?)?;
+        let found_filesystem = match words.next()? {
+            "-" => None,
+            hex => Some(u64::from_str_radix(hex, 16).ok()?),
+        };
+        Some(PlaceRefusal {
+            index,
+            why,
+            found_filesystem,
+        })
+    }
+
+    /// What SAM tells the person: the place as they know it, that the
+    /// start ended before the app ran, the filesystems where they differ,
+    /// and that a new start checks again ("Try again", the only way on).
+    /// With `own_link`, the link the app left in its own home on the way to
+    /// the place ([`link_in_private_home`]): then trying again does not help
+    /// until that link is gone, and the message says so instead.
+    pub fn message(&self, places: &[CheckedPlace], own_link: Option<&Path>) -> String {
+        let place = places.get(self.index);
+        let named = place.map_or_else(
+            || sam_core::i18n::tr("a granted place"),
+            |p| sam_core::util::tildify(&p.at),
+        );
+        if let Some(link) = own_link.filter(|_| self.why == PlaceWhy::Link) {
+            return sam_core::i18n::trf(
+                "SAM stopped the start before the app ran: the home SAM keeps for the app holds a link at {link} on the way to {place}, so {place} cannot be shown as SAM chose it. Remove that link, then start the app again.",
+                &[("link", &link.display()), ("place", &named)],
+            );
+        }
+        if self.why == PlaceWhy::KernelCannotTell {
+            return sam_core::i18n::trf(
+                "SAM stopped the start before the app ran: this kernel does not say whether {place} is shown through the mount SAM made there, so SAM cannot check it (Linux 5.8 or newer is needed).",
+                &[("place", &named)],
+            );
+        }
+        let mut text = if place.is_some_and(|p| !p.folder) {
+            sam_core::i18n::trf(
+                "SAM stopped the start before the app ran: {place} is not the file SAM chose for this start; something changed it while the start was prepared.",
+                &[("place", &named)],
+            )
+        } else {
+            sam_core::i18n::trf(
+                "SAM stopped the start before the app ran: {place} is not the folder SAM chose for this start; something changed it while the start was prepared.",
+                &[("place", &named)],
+            )
+        };
+        let chosen = place.map_or(0, |p| p.filesystem);
+        if let Some(found) = self
+            .found_filesystem
+            .filter(|f| chosen != 0 && *f != chosen)
+        {
+            text.push(' ');
+            text.push_str(&sam_core::i18n::trf(
+                "SAM chose it on {chosen}; inside the sandbox the place lies on {found}.",
+                &[
+                    ("chosen", &sam_core::place_check::filesystem_name(chosen)),
+                    ("found", &sam_core::place_check::filesystem_name(found)),
+                ],
+            ));
+        }
+        text.push(' ');
+        text.push_str(&sam_core::i18n::tr("Try again."));
+        text
+    }
+}
+
+/// The link that the app left in the private home SAM keeps for it
+/// between starts (`private_home`, shown at `home`) on the way to `place`,
+/// if there is one. Such a link lies in the app's own files, so the
+/// sandbox follows it at every start and the place check ends every start
+/// there; only removing it helps.
+pub fn link_in_private_home(private_home: &Path, home: &Path, place: &Path) -> Option<PathBuf> {
+    let rel = place.strip_prefix(home).ok()?;
+    let mut at = private_home.to_path_buf();
+    for part in rel.components() {
+        at.push(part);
+        match std::fs::symlink_metadata(&at) {
+            Ok(m) if m.file_type().is_symlink() => return Some(at),
+            Ok(_) => {}
+            Err(_) => return None,
+        }
+    }
+    None
+}
+
+/// Step 0 of [`sandbox_exec`]: whether each place SAM bound is exactly
+/// what SAM chose (`sam_core::place_check::check`: the root of a mount
+/// that shows the very file or folder SAM opened, reached without any
+/// link). The number of places checked, or the first that is not, with
+/// what the check found there.
+pub fn check_places(
+    places: &[CheckedPlace],
+) -> Result<usize, (PlaceRefusal, sam_core::place_check::Mismatch)> {
+    use sam_core::place_check;
+    for (index, p) in places.iter().enumerate() {
+        let Err(m) = place_check::check(&p.at, &p.expect) else {
+            continue;
+        };
+        let why = PlaceWhy::of(&m);
+        // What lies there now, wherever a link leads: only for the message.
+        let found_filesystem = place_check::open_path(&p.at)
+            .and_then(|fd| place_check::filesystem_type(&fd))
+            .ok();
+        return Err((
+            PlaceRefusal {
+                index,
+                why,
+                found_filesystem,
+            },
+            m,
+        ));
+    }
+    Ok(places.len())
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
@@ -126,6 +334,40 @@ pub fn sandbox_exec(spec_path: &Path, argv: &[String]) -> Result<()> {
         .ok()
         .and_then(|v| v.parse::<i32>().ok());
     let mut report: Vec<String> = Vec::new();
+    // Step 0, before every layer and before the app: each place SAM bound
+    // for this start is exactly the one SAM chose. A second program that
+    // swapped a granted folder or an opened file for a link (or for another
+    // folder) between SAM's look and Bubblewrap's mount ends the start
+    // here; it is reported to SAM on its private channel, and nothing of
+    // the app runs. A move made later, while the app runs, is not caught.
+    match check_places(&spec.places) {
+        // Said only where there are places: a start without any has
+        // nothing to check, and the app page shows this report.
+        Ok(0) => {}
+        Ok(n) => report.push(format!("places: {n} checked")),
+        Err((refused, found)) => {
+            if let Some(fd) = status_fd {
+                let line = format!("{}\n", refused.line());
+                // SAFETY: `line` is a valid buffer of line.len() bytes; `fd` was handed to this process for this one report and is not used afterwards.
+                unsafe {
+                    libc::write(fd, line.as_ptr().cast(), line.len());
+                    libc::close(fd);
+                }
+            }
+            let at = spec
+                .places
+                .get(refused.index)
+                .map(|p| p.at.display().to_string())
+                .unwrap_or_default();
+            bail!(
+                "{}",
+                sam_core::i18n::trf(
+                    "SAM's place check ended the start before the app ran: {place} is not what SAM chose for this start ({why})",
+                    &[("place", &at), ("why", &found)],
+                )
+            );
+        }
+    }
     if let Some(ll) = &spec.landlock {
         match apply_landlock(ll) {
             Ok((status, enforced)) => {
@@ -1560,5 +1802,205 @@ mod tests {
                 );
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod place_check_tests {
+    use super::*;
+    use sam_core::place_check::Expect;
+    use std::os::unix::fs::MetadataExt;
+    use std::os::unix::process::CommandExt;
+
+    /// The record of `p` as SAM makes it when it binds the place.
+    fn place(p: &Path, dev: u64, ino: u64, filesystem: u64, folder: bool) -> CheckedPlace {
+        CheckedPlace {
+            at: p.to_path_buf(),
+            expect: Expect::MountOf { dev, ino },
+            filesystem,
+            folder,
+        }
+    }
+
+    /// SAM's helper started on its own with `places` and nothing else to
+    /// do, running a program that leaves a mark: whether the program ran,
+    /// what the helper reported on its private channel, and what it said.
+    fn helper_with(places: &[CheckedPlace]) -> (bool, String, String, Option<i32>) {
+        let helper = crate::find_helper().expect(
+            "SAM's helper is built before the tests (cargo build --workspace --bins), as in CI",
+        );
+        let dir = tempfile::tempdir().unwrap();
+        let spec = dir.path().join("sandbox.json");
+        let spec_text = serde_json::to_vec(&SandboxSpec {
+            places: places.to_vec(),
+            ..Default::default()
+        })
+        .unwrap();
+        std::fs::write(&spec, spec_text).unwrap();
+        let mark = dir.path().join("the-app-ran");
+        let (mut report, writer) = std::io::pipe().unwrap();
+        let w = std::os::fd::AsRawFd::as_raw_fd(&writer);
+        let mut c = Command::new(helper);
+        c.arg("--sandbox-exec")
+            .arg(&spec)
+            .args(["--", "/bin/sh", "-c", "echo yes > \"$0\""])
+            .arg(&mark)
+            .env("SAM_STATUS_FD", w.to_string())
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::piped());
+        // SAFETY: between fork and exec only fcntl, which is
+        // async-signal-safe, on the pipe's own end: the helper gets it under
+        // its own number, whatever that is, without the close-on-exec mark
+        // (moving it to a fixed number with dup2 kept the mark whenever the
+        // end already had that number).
+        unsafe {
+            c.pre_exec(move || {
+                if libc::fcntl(w, libc::F_SETFD, 0) < 0 {
+                    return Err(std::io::Error::last_os_error());
+                }
+                Ok(())
+            });
+        }
+        let child = c.spawn().unwrap();
+        drop(c);
+        drop(writer);
+        let out = child.wait_with_output().unwrap();
+        let mut line = String::new();
+        std::io::Read::read_to_string(&mut report, &mut line).unwrap();
+        (
+            mark.exists(),
+            line,
+            String::from_utf8_lossy(&out.stderr).into_owned(),
+            out.status.code(),
+        )
+    }
+
+    /// Step 0 of SAM's helper: every place SAM bound is checked before
+    /// Landlock, the syscall filter and the app. A place that is not the
+    /// one SAM chose (another folder there, a link, nothing, the same
+    /// folder no longer through its mount) ends the start before the app
+    /// runs, reported to SAM on its private channel with the place's number,
+    /// why, and the filesystem found there; SAM then names the place, says
+    /// that something changed it while the start was prepared, names both
+    /// filesystems where they differ, and offers only to try again. The
+    /// same start with the place as SAM chose it runs the app and reports
+    /// how many places were checked; one without places says nothing
+    /// about them.
+    #[test]
+    fn a_place_that_is_not_the_one_sam_chose_ends_the_start() {
+        let root = Path::new("/");
+        let m = std::fs::metadata(root).unwrap();
+        let fs_root = sam_core::place_check::filesystem_type(
+            &sam_core::place_check::open_no_link(root).unwrap(),
+        )
+        .unwrap();
+        let tmp = tempfile::tempdir().unwrap();
+        let folder = tmp.path().join("work");
+        std::fs::create_dir(&folder).unwrap();
+        let fm = std::fs::metadata(&folder).unwrap();
+        let link = tmp.path().join("lnk");
+        std::os::unix::fs::symlink(&folder, &link).unwrap();
+        let good = place(root, m.dev(), m.ino(), fs_root, true);
+        for (p, why) in [
+            (
+                place(root, m.dev(), m.ino() + 1, fs_root, true),
+                PlaceWhy::Other,
+            ),
+            (place(&folder, fm.dev(), fm.ino(), 1, true), PlaceWhy::Moved),
+            (place(&link, fm.dev(), fm.ino(), 1, true), PlaceWhy::Link),
+            (
+                place(&tmp.path().join("gone"), 1, 2, 1, false),
+                PlaceWhy::Gone,
+            ),
+        ] {
+            let places = [good.clone(), p];
+            let (refused, found) = check_places(&places).unwrap_err();
+            assert_eq!((refused.index, refused.why), (1, why), "{found}");
+            assert_eq!(PlaceRefusal::from_report(&refused.line()), Some(refused));
+        }
+        assert_eq!(check_places(&[good.clone(), good.clone()]).unwrap(), 2);
+        assert_eq!(check_places(&[]).unwrap(), 0);
+
+        // What SAM says, in the person's words.
+        let home = sam_core::util::home_dir();
+        let work = home.join("work/proj");
+        let chosen = [place(&work, 1, 2, 0x9123_683e, true)];
+        let swapped = PlaceRefusal {
+            index: 0,
+            why: PlaceWhy::Link,
+            found_filesystem: Some(0x0102_1994),
+        };
+        let text = swapped.message(&chosen, None);
+        for words in [
+            "~/work/proj is not the folder SAM chose for this start",
+            "something changed it while the start was prepared",
+            "before the app ran",
+            "btrfs",
+            "tmpfs",
+            "Try again.",
+        ] {
+            assert!(text.contains(words), "{words}: {text}");
+        }
+        assert!(!text.contains("anyway"), "only trying again: {text}");
+        let same_fs = PlaceRefusal {
+            found_filesystem: Some(0x9123_683e),
+            ..swapped.clone()
+        };
+        assert!(
+            !same_fs.message(&chosen, None).contains("btrfs"),
+            "named only where they differ"
+        );
+        let file = [place(&work, 1, 2, 0, false)];
+        assert!(swapped
+            .message(&file, None)
+            .contains("is not the file SAM chose"));
+        // A link the app left in its own home: named, with what helps.
+        let own = tmp.path().join("own-home");
+        std::fs::create_dir_all(own.join("w")).unwrap();
+        std::os::unix::fs::symlink("/tmp", own.join("w/proj")).unwrap();
+        let link = link_in_private_home(&own, &home, &home.join("w/proj/sub"));
+        assert_eq!(link.as_deref(), Some(own.join("w/proj").as_path()));
+        assert_eq!(
+            link_in_private_home(&own, &home, &home.join("w/other")),
+            None
+        );
+        let told = swapped.message(&chosen, link.as_deref());
+        let link_named = own.join("w/proj").display().to_string();
+        assert!(
+            told.contains("Remove that link") && told.contains(&link_named),
+            "{told}"
+        );
+        assert!(!told.contains("something changed it"), "{told}");
+        let kernel = PlaceRefusal {
+            why: PlaceWhy::KernelCannotTell,
+            ..swapped.clone()
+        };
+        assert!(kernel.message(&chosen, None).contains("Linux 5.8"));
+        // A kernel without openat2 cannot check either.
+        let no_openat2 = sam_core::place_check::Mismatch::NotReached(
+            std::io::Error::from_raw_os_error(libc::ENOSYS),
+        );
+        assert_eq!(PlaceWhy::of(&no_openat2), PlaceWhy::KernelCannotTell);
+        assert_eq!(PlaceRefusal::from_report("landlock: fully enforced"), None);
+
+        // SAM's helper itself: the app never runs past a place that is not
+        // the one SAM chose, and does with the place as SAM chose it.
+        let wrong = place(root, m.dev(), m.ino() + 1, fs_root, true);
+        let (ran, line, said, code) = helper_with(&[good.clone(), wrong]);
+        assert!(!ran, "the app ran past a place SAM did not choose: {said}");
+        assert_ne!(code, Some(0), "{said}");
+        let refused = PlaceRefusal::from_report(&line).unwrap_or_else(|| panic!("{line:?} {said}"));
+        assert_eq!((refused.index, refused.why), (1, PlaceWhy::Other));
+        assert_eq!(refused.found_filesystem, Some(fs_root));
+        assert!(said.contains("place check") && said.contains('/'), "{said}");
+        let (ran, line, said, code) = helper_with(&[good]);
+        assert!(ran, "{said}");
+        assert_eq!(code, Some(0), "{said}");
+        assert!(line.contains("places: 1 checked"), "{line:?}");
+        // A start without places says nothing about them.
+        let (ran, line, said, _) = helper_with(&[]);
+        assert!(ran, "{said}");
+        assert!(!line.contains("places"), "{line:?}");
     }
 }

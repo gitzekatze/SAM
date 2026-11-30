@@ -1101,12 +1101,17 @@ pub fn verify(app: &AppEntry, cfg: &Config, paths: &Paths, host: &HostInfo) -> R
         reason = "way out: bwrap, the sandbox check"
     )]
     let mut command = Command::new(&cmd.program);
+    if let Some(limit) = &prepared.file_limit {
+        limit.give_back_to(&mut command);
+    }
     command
         .args(&cmd.args)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .current_dir(&host.home);
+    // SAM's handles of the places it checks stay in `prepared` until the
+    // check's sandbox has ended, as for a start (`launch::run`).
     let mut child = command
         .spawn()
         .with_context(|| format!("starting {}", cmd.program.display()))?;

@@ -297,7 +297,7 @@ impl Backend {
         &self,
         app_id: &str,
         files: &[String],
-        on_exit: impl FnOnce(i32) + 'static,
+        on_exit: impl FnOnce(i32, Option<u32>) + 'static,
     ) -> Result<(), String> {
         let mut argv: Vec<OsString> =
             vec![self.runner.clone().into(), "--app-id".into(), app_id.into()];
@@ -311,6 +311,8 @@ impl Backend {
         let proc = started.map_err(|e| {
             crate::i18n::trf("Could not start sam-jail-run: {error}", &[("error", &e)])
         })?;
+        // Its process id, by which SAM's record names a try it stopped.
+        let pid = proc.identifier().and_then(|i| i.parse().ok());
         glib::spawn_future_local(async move {
             let _ = proc.wait_future().await;
             let code = if proc.has_exited() {
@@ -318,7 +320,7 @@ impl Backend {
             } else {
                 -1
             };
-            on_exit(code);
+            on_exit(code, pid);
         });
         Ok(())
     }

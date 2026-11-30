@@ -3,8 +3,10 @@
 //! name: before, the restart called the start's hook again, and a start
 //! from the menu showed its notification twice. Here the compositor
 //! refuses the Wayland security context (a stand-in that hangs up) and the
-//! app ends at once without its bus name, on a private session bus. In its
-//! own file because it sets `HOME` and the session bus for the whole test
+//! app ends at once without its bus name, on a private session bus. Both
+//! tries bind a folder SAM's helper checks before the app runs, and both
+//! report that check in place, so it is never told as missing. In its own
+//! file because it sets `HOME` and the session bus for the whole test
 //! process.
 #![allow(clippy::unwrap_used, clippy::panic)] // a test: a panic is a failed test
 
@@ -89,6 +91,9 @@ fn a_missing_layer_is_told_once_when_sam_starts_the_app_again() {
     p.display.wayland_privileged = false;
     p.dbus.session.mode = DbusMode::Filtered;
     p.dbus.session.own.clear();
+    let work = home.join("work");
+    fs::create_dir_all(&work).unwrap();
+    p.filesystem.custom_write = vec![work.display().to_string()];
     let mut e = app.set_permissions(&id, p).unwrap();
 
     // A compositor that hangs up at once: no security context.
@@ -139,6 +144,18 @@ fn a_missing_layer_is_told_once_when_sam_starts_the_app_again() {
         *TOLD.lock().unwrap(),
         vec![rec.missing_layers.clone()],
         "told once, for the first try"
+    );
+    assert!(
+        rec.enforcement
+            .as_deref()
+            .is_some_and(|e| e.contains("places: 1 checked")),
+        "{:?}",
+        rec.enforcement
+    );
+    assert!(
+        !rec.missing_layers.contains(&"place check".to_string()),
+        "{:?}",
+        rec.missing_layers
     );
     drop(services);
 }
