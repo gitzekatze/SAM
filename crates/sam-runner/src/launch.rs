@@ -950,8 +950,13 @@ pub fn prepare(
             )
         )
     })?;
-    let mut command = sam_sandbox::Bubblewrap.build(&ctx)?;
-    refuse_unexpected_unchecked_places(&command, &ctx, places_expected, opts)?;
+    // A place SAM finds changed here ends the start with what its first
+    // look moved aside before, which the try keeps (owner decision A).
+    let mut command = sam_sandbox::Bubblewrap
+        .build(&ctx)
+        .map_err(|e| with_moved(e, &moved_at_start))?;
+    refuse_unexpected_unchecked_places(&command, &ctx, places_expected, opts)
+        .map_err(|e| with_moved(e, &moved_at_start))?;
     if let (Some(mut spec), Some(helper)) = (helper_spec, &ctx.helper) {
         spec.env = command.exec_env.clone();
         // Checked first inside the sandbox, before every layer and the app.
@@ -1218,11 +1223,113 @@ fn refuse_unexpected_unchecked_places(
     if command.checked_places.is_empty() || ctx.helper.is_some() || expected || opts.preview {
         return Ok(());
     }
-    bail!(
-        "{}",
+    let place = command.checked_places[0].at.clone();
+    let message = sam_core::i18n::trf(
+        "SAM did not start {app}: {path}, a place it binds, changed while SAM prepared the start. Try again.",
+        &[
+            ("app", &sam_core::util::display_safe(&ctx.app_name, 80)),
+            ("path", &sam_core::util::tildify(&place)),
+        ],
+    );
+    Err(anyhow::Error::new(sam_core::error::ChangedPlace {
+        place,
+        message,
+        moved_aside: Vec::new(),
+    }))
+}
+
+/// `e` with what SAM's first look at the home moved aside (`moved`) when
+/// it ends the start at a place that changed
+/// ([`sam_core::error::ChangedPlace`]), so the stopped try names them; any
+/// other error as it is.
+fn with_moved(e: anyhow::Error, moved: &[sam_sandbox::MovedAside]) -> anyhow::Error {
+    match e.downcast::<sam_core::error::ChangedPlace>() {
+        Ok(mut c) => {
+            c.moved_aside = moved.iter().map(describe_moved).collect();
+            anyhow::Error::new(c)
+        }
+        Err(e) => e,
+    }
+}
+
+/// How a start ends whose preparation failed (`e`), before anything ran. A
+/// start stopped for a missing protection did not fail: the person decides
+/// (B2 R75, R77), and it leaves no record; recorded as a failed start, it
+/// would make the repair steps offer to turn protections off. A place SAM
+/// found changed before the sandbox was built ends as a stop by SAM's
+/// helper does (owner decision A): the try is kept beside the last start
+/// that ran, with the place and what SAM moved aside, which the ending
+/// names too. Anything else is recorded as a failed start.
+fn end_unprepared_start(
+    app: &mut AppEntry,
+    e: anyhow::Error,
+    started_at: i64,
+    log_path: &Path,
+    log: &mut impl Write,
+    paths: &Paths,
+) -> anyhow::Error {
+    writeln!(log, "# preparation failed: {e:#}").ok();
+    if sam_core::error::code_of(&e) == Some(PROTECTION_MISSING) {
+        return e;
+    }
+    if let Some(c) = sam_core::error::changed_place_of(&e) {
+        for m in &c.moved_aside {
+            writeln!(log, "# moved aside (it would act outside the sandbox): {m}").ok();
+        }
+        writeln!(log, "# place check: {}", c.message).ok();
+        let stopped = sam_core::StoppedTry {
+            started_at,
+            launcher: std::process::id(),
+            place: c.place.clone(),
+            own_link: None,
+            moved_aside: c.moved_aside.clone(),
+            summary: c.message.clone(),
+            log_file: Some(log_path.to_path_buf()),
+        };
+        if let Err(se) = save_stopped_try(app, stopped, paths) {
+            writeln!(log, "# the app's record was not saved: {se:#}").ok();
+        }
+        return sam_core::error::CodedError::new(
+            PLACE_CHANGED,
+            place_changed_ending(&c.message, &c.moved_aside),
+        )
+        .into();
+    }
+    let rec = LaunchRecord {
+        started_at,
+        finished_at: now(),
+        success: false,
+        sandbox_failure: true,
+        log_file: Some(log_path.to_path_buf()),
+        summary: format!("{e:#}"),
+        ..Default::default()
+    };
+    app.last_launch = Some(rec.clone());
+    app.last_error = Some(rec.summary.clone());
+    app.stopped_try = None;
+    // Onto the record as it is on disk, which also keeps any mark
+    // that stopped this start.
+    if let Err(se) = Registry::new(paths).update(&app.id, |fresh| {
+        fresh.last_launch = Some(rec.clone());
+        fresh.last_error = Some(rec.summary.clone());
+        fresh.stopped_try = None;
+    }) {
+        return se;
+    }
+    e
+}
+
+/// The ending of a start a place that changed stopped (`message`, which
+/// names the place), with what SAM moved aside during it (`moved`).
+fn place_changed_ending(message: &str, moved: &[String]) -> String {
+    if moved.is_empty() {
+        return message.to_string();
+    }
+    format!(
+        "{message}\n{}",
         sam_core::i18n::trf(
-            "SAM did not start {app}: a place it binds changed while SAM prepared the start. Try again.",
-            &[("app", &sam_core::util::display_safe(&ctx.app_name, 80))]
+            "During this start, SAM moved aside what would have run outside the sandbox: {items}",
+            &[("items", &moved.join("; "))]
         )
     )
 }
@@ -1396,33 +1503,9 @@ fn run_once(
     let mut prepared = match prepare(app, opts, cfg, paths, host) {
         Ok(p) => p,
         Err(e) => {
-            writeln!(log, "# preparation failed: {e:#}")?;
-            // A start stopped for a missing protection did not fail: the
-            // person decides (B2 R75, R77). Recorded as a failed start, it
-            // would make the repair steps offer to turn protections off.
-            if sam_core::error::code_of(&e) == Some(PROTECTION_MISSING) {
-                return Err(e);
-            }
-            let rec = LaunchRecord {
-                started_at,
-                finished_at: now(),
-                success: false,
-                sandbox_failure: true,
-                log_file: Some(log_path),
-                summary: format!("{e:#}"),
-                ..Default::default()
-            };
-            app.last_launch = Some(rec.clone());
-            app.last_error = Some(rec.summary.clone());
-            app.stopped_try = None;
-            // Onto the record as it is on disk, which also keeps any mark
-            // that stopped this start.
-            Registry::new(paths).update(&app.id, |fresh| {
-                fresh.last_launch = Some(rec.clone());
-                fresh.last_error = Some(rec.summary.clone());
-                fresh.stopped_try = None;
-            })?;
-            return Err(e);
+            return Err(end_unprepared_start(
+                app, e, started_at, &log_path, &mut log, paths,
+            ))
         }
     };
     write_log_header(&mut log, &prepared)?;
@@ -1943,17 +2026,7 @@ fn run_once(
             }
         }
         let _ = logs.prune(&app.id, LogKind::Launch, cfg.diagnostics.keep_logs);
-        let message = if rec.moved_aside.is_empty() {
-            message
-        } else {
-            format!(
-                "{message}\n{}",
-                sam_core::i18n::trf(
-                    "During this start, SAM moved aside what would have run outside the sandbox: {items}",
-                    &[("items", &rec.moved_aside.join("; "))]
-                )
-            )
-        };
+        let message = place_changed_ending(&message, &rec.moved_aside);
         return Err(sam_core::error::CodedError::new(PLACE_CHANGED, message).into());
     }
     // Repair steps on trial: this start decides. Not a diagnostic run, and
@@ -3171,6 +3244,125 @@ mod tests {
         assert_eq!(saved.stopped_try, None);
         assert_eq!(app.stopped_try, None);
         assert_eq!(saved.state, AppState::Ready);
+    }
+
+    /// An app whose last start that ran lacked the syscall filter and left
+    /// a finding, saved in SAM's records at `paths`.
+    fn app_with_a_last_start(paths: &Paths) -> (AppEntry, LaunchRecord) {
+        let last = LaunchRecord {
+            started_at: 5,
+            success: true,
+            missing_layers: vec!["seccomp".into()],
+            findings: vec![sam_core::model::Suggestion {
+                id: "libs-missing".into(),
+                title: "A library is missing".into(),
+                explanation: String::new(),
+                action: sam_core::model::FixAction::None,
+                risk: sam_core::risk::RiskLevel::Low,
+                from_app_output: false,
+            }],
+            ..Default::default()
+        };
+        let mut app = AppEntry {
+            id: "appimage-x-1".into(),
+            extraction: Some(Default::default()),
+            reviewed: true,
+            last_launch: Some(last.clone()),
+            ..Default::default()
+        };
+        Registry::new(paths).save(&mut app).unwrap();
+        (app, last)
+    }
+
+    /// Ends the start of `app` whose preparation failed with `e` (after
+    /// SAM's first look moved `~/.bash_profile` aside), as `run_once` does,
+    /// and checks that it ended as a stop by SAM's helper does (owner
+    /// decision A): its own code, an ending that names `place` and the
+    /// moved file, the last start that ran unchanged with its verdicts, and
+    /// the try kept beside it with the place and the moved file.
+    fn assert_kept_as_a_stopped_try(e: anyhow::Error, place: &Path) {
+        let tmp = tempfile::tempdir().unwrap();
+        let paths = Paths::rooted(tmp.path());
+        let (mut app, last) = app_with_a_last_start(&paths);
+        let moved = sam_sandbox::MovedAside {
+            place: ".bash_profile".into(),
+            to: tmp.path().join("moved/.bash_profile"),
+            how: sam_sandbox::Aside::Moved,
+        };
+        let e = with_moved(e, &[moved]);
+        let log_path = tmp.path().join("launch.log");
+        let mut log = Vec::new();
+        let end = end_unprepared_start(&mut app, e, 20, &log_path, &mut log, &paths);
+        assert_eq!(sam_core::error::code_of(&end), Some(PLACE_CHANGED));
+        let said = format!("{end:#}");
+        let named = sam_core::util::tildify(place);
+        assert!(
+            said.contains(&named) && said.contains(".bash_profile"),
+            "{said}"
+        );
+        let saved = Registry::new(&paths).get(&app.id).unwrap().unwrap();
+        assert_eq!(saved.last_launch, Some(last));
+        assert_eq!(saved.badge(), sam_core::Badge::ProtectionMissing);
+        let t = saved.stopped_try.expect("the try is kept");
+        assert_eq!(t.place, place);
+        assert_eq!(t.started_at, 20);
+        assert_eq!(t.launcher, std::process::id());
+        assert!(
+            t.moved_aside.iter().any(|m| m.contains(".bash_profile")),
+            "{t:?}"
+        );
+        assert!(String::from_utf8_lossy(&log).contains("# place check: "));
+    }
+
+    /// A link that lies on the way to a place when SAM opens it to bind it
+    /// (a swap between SAM's look and its own open) ends the start as a
+    /// stop by SAM's helper does: the last start that ran keeps its
+    /// verdicts, and the try is kept with the place and what SAM's first
+    /// look moved aside (owner decision A). No access on the way stays a
+    /// failed start.
+    #[test]
+    fn a_link_at_the_bind_keeps_the_last_start_and_records_a_stopped_try() {
+        let at = PathBuf::from("/home/tester/work/proj");
+        let eloop = std::io::Error::from_raw_os_error(libc::ELOOP);
+        assert_kept_as_a_stopped_try(sam_sandbox::changed_place_error(&at, &eloop), &at);
+
+        let tmp = tempfile::tempdir().unwrap();
+        let paths = Paths::rooted(tmp.path());
+        let (mut app, _) = app_with_a_last_start(&paths);
+        let eacces = std::io::Error::from_raw_os_error(libc::EACCES);
+        let e = with_moved(sam_sandbox::changed_place_error(&at, &eacces), &[]);
+        let mut log = Vec::new();
+        let end = end_unprepared_start(&mut app, e, 20, &tmp.path().join("l"), &mut log, &paths);
+        assert_eq!(sam_core::error::code_of(&end), None);
+        let saved = Registry::new(&paths).get(&app.id).unwrap().unwrap();
+        assert!(saved.last_launch.is_some_and(|l| l.sandbox_failure));
+        assert_eq!(saved.stopped_try, None);
+    }
+
+    /// A place to check that SAM had not expected, without SAM's helper in
+    /// the sandbox, ends the start as a stop by the helper does: named, the
+    /// last start that ran keeps its verdicts, and the try is kept with the
+    /// place and what SAM's first look moved aside (owner decision A).
+    #[test]
+    fn an_unexpected_place_keeps_the_last_start_and_records_a_stopped_try() {
+        let mut ctx = sam_core::sandbox::sample_context();
+        ctx.helper = None;
+        let at = PathBuf::from("/home/tester/work");
+        let with = SandboxCommand {
+            checked_places: vec![sam_core::sandbox::CheckedPlace {
+                at: at.clone(),
+                expect: sam_core::place_check::Expect::MountOf { dev: 1, ino: 2 },
+                filesystem: 0,
+                folder: true,
+            }],
+            ..Default::default()
+        };
+        let anyway = LaunchOptions {
+            start_anyway: true,
+            ..Default::default()
+        };
+        let e = refuse_unexpected_unchecked_places(&with, &ctx, false, &anyway).unwrap_err();
+        assert_kept_as_a_stopped_try(e, &at);
     }
 
     /// Only an ordinary start decides the repair steps on trial: not a

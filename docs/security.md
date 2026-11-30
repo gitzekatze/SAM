@@ -382,7 +382,12 @@ as the command line does
 `a_start_the_place_check_ended_keeps_what_sam_moved_aside_in_the_record`,
 `a_stopped_try_leaves_the_last_start_and_its_verdicts`,
 `a_stopped_try_is_shown_apart_from_the_last_start_that_ran`,
-`a_stopped_try_is_its_own_field_and_leaves_the_last_starts_badge`). SAM's
+`a_stopped_try_is_its_own_field_and_leaves_the_last_starts_badge`). The
+same holds where SAM itself stops the start before the sandbox is built,
+because a link lies on the way to a place when SAM opens it or a place to
+check appears that SAM had not expected
+(`a_link_at_the_bind_keeps_the_last_start_and_records_a_stopped_try`,
+`an_unexpected_place_keeps_the_last_start_and_records_a_stopped_try`). SAM's
 window answers such an ending only from the try SAM kept for that very
 start (its launcher's process, begun since the click), never from the
 exit code alone, which an app can end with itself

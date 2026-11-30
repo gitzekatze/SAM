@@ -45,6 +45,39 @@ impl fmt::Display for CodedError {
 
 impl std::error::Error for CodedError {}
 
+/// A start SAM stopped itself, before the sandbox was built, because a
+/// place it binds was not the one it chose: a link lay on its way when SAM
+/// opened it, or a place to check appeared that SAM had not expected. The
+/// launcher ends such a start with its code `place-changed` and keeps the
+/// try as it keeps a stop by its helper (owner decision A of 2026-11-30):
+/// with the place, and with what SAM's first look at the home moved aside
+/// before (`moved_aside`, "place → where it is now").
+#[derive(Debug, Clone, Default)]
+pub struct ChangedPlace {
+    pub place: std::path::PathBuf,
+    pub message: String,
+    pub moved_aside: Vec<String>,
+}
+
+impl fmt::Display for ChangedPlace {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.message)
+    }
+}
+
+impl std::error::Error for ChangedPlace {}
+
+/// The place that ended a start in an error chain ([`ChangedPlace`]), if
+/// any, also behind a function marker (as [`code_of`]).
+pub fn changed_place_of(e: &anyhow::Error) -> Option<&ChangedPlace> {
+    e.chain().find_map(|c| {
+        if let Some(f) = c.downcast_ref::<InFunction>() {
+            return changed_place_of(&f.source);
+        }
+        c.downcast_ref::<ChangedPlace>()
+    })
+}
+
 /// The code of the first coded error in an error chain, if any. Code that
 /// must return an `io::Error` (a `Read` implementation) carries its coded
 /// error inside it; that one is found too.

@@ -2486,7 +2486,7 @@ impl Bubblewrap {
             );
         }
         if let Some((place, e)) = s.a.changed.first() {
-            anyhow::bail!("{}", changed_place_refusal(place, e));
+            return Err(changed_place_error(place, e));
         }
         let generated_files = vec![
             ctx.runtime_dir.join("passwd"),
@@ -2519,6 +2519,24 @@ fn not_there_note(place: &str) -> String {
         "SAM did not bind {path}: it did not exist when SAM prepared the start.",
         &[("path", &place)],
     )
+}
+
+/// The error that stops the build at a place SAM could not bind as it
+/// judged it ([`Args::changed`]): a link on its way now ends the start as a
+/// place that changed ([`sam_core::error::ChangedPlace`]), which the
+/// launcher keeps as a stopped try (owner decision A); any other reason (no
+/// access on the way, a kernel without `openat2`) stays a failed start.
+pub fn changed_place_error(place: &Path, e: &std::io::Error) -> anyhow::Error {
+    let message = changed_place_refusal(place, e);
+    if e.raw_os_error() == Some(ELOOP) {
+        anyhow::Error::new(sam_core::error::ChangedPlace {
+            place: place.to_path_buf(),
+            message,
+            moved_aside: Vec::new(),
+        })
+    } else {
+        anyhow::anyhow!("{message}")
+    }
 }
 
 /// Why the start stops when a place SAM judged could not be bound as
@@ -11832,6 +11850,15 @@ mod checked_place_tests {
                     // as such, not as an error number.
                     let old = changed_place_refusal(at, &std::io::Error::from_raw_os_error(38));
                     assert!(old.contains("Linux 5.8") && old.contains(&named), "{old}");
+                    // A link on the way ends the start as a place that
+                    // changed, which the launcher keeps as a stopped try
+                    // (owner decision A); an older kernel stays a failure.
+                    let stop = changed_place_error(at, e);
+                    let changed = sam_core::error::changed_place_of(&stop);
+                    assert_eq!(changed.map(|c| &c.place), Some(&p));
+                    assert_eq!(changed.map(|c| c.message.clone()), Some(why.clone()));
+                    let enosys = changed_place_error(at, &std::io::Error::from_raw_os_error(38));
+                    assert!(sam_core::error::changed_place_of(&enosys).is_none());
                 }
                 _ => assert!(a.v.is_empty() && a.mounts.is_empty() && a.changed.is_empty()),
             }
@@ -11853,7 +11880,10 @@ mod checked_place_tests {
         fs::set_permissions(&locked, fs::Permissions::from_mode(0o000)).unwrap();
         let refused = Bubblewrap.build(&c).map(|cmd| cmd.args);
         fs::set_permissions(&locked, fs::Permissions::from_mode(0o755)).unwrap();
-        let e = format!("{:#}", refused.unwrap_err());
+        let refused = refused.unwrap_err();
+        // No access on the way is no changed place: a failed start.
+        assert!(sam_core::error::changed_place_of(&refused).is_none());
+        let e = format!("{refused:#}");
         assert!(
             e.contains("locked/proj") && e.contains("SAM did not start the app"),
             "{e}"
