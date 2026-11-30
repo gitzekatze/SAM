@@ -683,6 +683,9 @@ jobs:
       - name: Sandbox tests on Fedora
         run: |
           docker run --rm --privileged -v "$PWD:/src" registry.fedoraproject.org/fedora:latest bash -euxo pipefail -c '
+            # gettext (msgfmt) and a German locale: place_check_helper
+            # compiles po/de.po and checks the warning in German; without
+            # them it fails (no msgfmt) or says not here (no locale).
             dnf install -y --setopt=install_weak_deps=False \
               rust cargo gcc glibc-static pkgconf-pkg-config \
               bubblewrap xdg-dbus-proxy passt bsdtar squashfs-tools \
@@ -690,6 +693,7 @@ jobs:
               meson ninja-build glib2-devel xz \
               gdk-pixbuf2 glycin-loaders \
               pipewire pipewire-pulseaudio pulseaudio-utils \
+              gettext glibc-langpack-de \
               util-linux shadow-utils
             useradd -m tester
             chown -R tester /src
@@ -714,8 +718,8 @@ jobs:
             # Ubuntu 26.04 has --splice-only but no automatic offering of the
             # ports of an app on loopback alone, so local_network proves that
             # part only here.
-            su tester -c "cd /src && SAM_REQUIRE_SANDBOX=1 SAM_SKIP_LOG=/src/target/fedora-skips.log PATH=\$PATH:/src/target/debug cargo test --locked -p sam-runner --test breakout --test evil --test matrix --test sandbox --test overlay_fallback --test fuzz --test fuzz_targets --test adversarial --test verify --test sound_relay --test room_service --test room_service_compare --test room_service_local --test room_service_glycin --test room_service_fd_limit --test room_service_fd_wait --test room_service_identity" 2>&1 | tee -a /src/target/fedora-tests.log
-            su tester -c "cd /src && SAM_REQUIRE_SANDBOX=1 SAM_SKIP_LOG=/src/target/fedora-skips.log cargo test --locked -p sam-jail-cli --test teardown --test layers --test start_check --test local_network" 2>&1 | tee -a /src/target/fedora-tests.log
+            su tester -c "cd /src && SAM_REQUIRE_SANDBOX=1 SAM_SKIP_LOG=/src/target/fedora-skips.log PATH=\$PATH:/src/target/debug cargo test --locked -p sam-runner --test breakout --test evil --test matrix --test sandbox --test overlay_fallback --test fuzz --test fuzz_targets --test adversarial --test verify --test sound_relay --test room_service --test room_service_compare --test room_service_local --test room_service_glycin --test room_service_fd_limit --test room_service_fd_wait --test room_service_identity --test swapped_places" 2>&1 | tee -a /src/target/fedora-tests.log
+            su tester -c "cd /src && SAM_REQUIRE_SANDBOX=1 SAM_SKIP_LOG=/src/target/fedora-skips.log cargo test --locked -p sam-jail-cli --test teardown --test layers --test start_check --test local_network --test place_check_helper --test place_check_starts --test odd_filesystems" 2>&1 | tee -a /src/target/fedora-tests.log
             su tester -c "cd /src && SAM_REQUIRE_SANDBOX=1 SAM_SKIP_LOG=/src/target/fedora-skips.log cargo test --locked -p sam-core --test terminal_fuzz" 2>&1 | tee -a /src/target/fedora-tests.log
           '
       - name: Tests that did not run on Fedora
