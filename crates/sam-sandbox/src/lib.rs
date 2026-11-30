@@ -5789,16 +5789,18 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let mut ctx = sample_context();
         ctx.appdir = tmp.path().join("AppDir");
+        // A system copy SAM would bind, found as [`system_library_binds`]
+        // finds it: one that merely exists may not count.
         let libc = SYSTEM_LIB_DIRS
             .iter()
-            .map(|d| Path::new(d).join("libc.so.6"))
-            .find(|p| p.exists());
+            .filter_map(|d| fs::canonicalize(Path::new(d).join("libc.so.6")).ok())
+            .find(|p| system_copy_ok(p));
         let Some(_) = libc else {
             assert!(
                 std::env::var("SAM_REQUIRE_SANDBOX").as_deref() != Ok("1"),
-                "SAM_REQUIRE_SANDBOX=1, but no libc.so.6 in {SYSTEM_LIB_DIRS:?}"
+                "SAM_REQUIRE_SANDBOX=1, but no libc.so.6 SAM would bind in {SYSTEM_LIB_DIRS:?}"
             );
-            sam_core::errln!("skipped: no libc.so.6 in {SYSTEM_LIB_DIRS:?}");
+            sam_core::errln!("skipped: no libc.so.6 SAM would bind in {SYSTEM_LIB_DIRS:?}");
             return;
         };
         let outside = tmp.path().join("outside");

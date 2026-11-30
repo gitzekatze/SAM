@@ -189,8 +189,12 @@ makes while it sets up a sandbox, and so makes folders or files outside the
 sandbox, where the link leads. An app can leave such a link for a later
 start in the two folders of its own it can write: its private home kept
 between starts, and the layer that takes the changes to its writable app
-folder. While it runs, it can also leave one for a room that Room service
-builds for it with the computer's Bubblewrap.
+folder. Such a link also reaches a room that Room service builds for it
+with the computer's Bubblewrap. A room makes places only below folders the
+app sees read-only, so the link there comes from an earlier start, or from
+the same folder shown writable at another place while the app runs (your
+own raw Bubblewrap arguments can show a folder of the private home a
+second time).
 
 Before Bubblewrap runs, SAM reads the arguments it hands Bubblewrap as
 Bubblewrap reads them, and looks at every place Bubblewrap makes in these
@@ -228,6 +232,7 @@ through an absolute link, a `..` out of it, a loop or a link to nothing
 (`a_link_planted_in_the_private_home_never_makes_bubblewrap_create_anything_outside`,
 `a_link_planted_in_the_app_folders_upper_layer_never_makes_bubblewrap_create_anything_outside`,
 `a_link_planted_where_the_apps_own_link_leads_never_makes_bubblewrap_create_anything_outside`,
+`a_room_of_a_real_start_never_lets_bubblewrap_walk_a_link_the_app_planted_in_its_home`,
 each from a real sandbox;
 `a_link_of_the_unpacked_app_folder_on_the_way_stops_the_start`,
 `a_link_the_unpacked_app_carries_stops_only_a_start_with_a_writable_app_folder`,

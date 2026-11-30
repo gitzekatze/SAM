@@ -1387,7 +1387,7 @@ fn planted_link_error(
         }
         TreeStop::LinkBelow(p) => {
             let message = sam_core::i18n::trf(
-                "SAM did not start {app}: the app folder this app brings holds a link at {place}, and SAM never lets the sandbox builder follow it while the app folder is writable. Turn off \"Writable app folder\" for this app, then start it again.",
+                "SAM did not start {app}: the app folder this app brings holds a link at {place}, and SAM never lets the sandbox builder follow it while the app folder is writable. Turn off \"Writable app folder\" for this app, or change its \"Raw Bubblewrap arguments\" so that they make no place in the app folder, then start it again.",
                 &[("app", &app), ("place", &sam_core::util::tildify(&p))],
             );
             (p, message)
@@ -3593,7 +3593,8 @@ mod tests {
     /// link in the private home, a link in the writable app folder's layer
     /// (which sends the person to the setting instead of SAM's hidden
     /// folder), a link the app folder as SAM unpacked it carries below that
-    /// layer (the same setting, without blaming the app's changes), a
+    /// layer (the same setting and the raw Bubblewrap arguments that make
+    /// a place there, without blaming the app's changes), a
     /// folder SAM cannot look into, and any other error. Only a link in the
     /// private home is kept as the app's own link in the home SAM keeps for
     /// it, as a stop by SAM's helper keeps one.
@@ -3642,6 +3643,7 @@ mod tests {
         assert!(
             below.contains("the app folder this app brings holds a link at")
                 && below.contains("Turn off \"Writable app folder\"")
+                && below.contains("\"Raw Bubblewrap arguments\"")
                 && !below.contains("changes this app made"),
             "{below}"
         );
@@ -3774,7 +3776,8 @@ mod tests {
     /// reach through that link and on through whatever the app made of
     /// `shared` in its layer (here a link out of the sandbox). The layer
     /// does not hold `usr`, so the start stops at the unpacked app's link,
-    /// named there, with the text that sends the person to the setting.
+    /// named there, with the text that sends the person to the setting and
+    /// to the raw arguments that make the place.
     /// Without a writable app folder the unpacked app is shown read-only,
     /// no app can change it, and the same start goes on. (A library SAM
     /// binds there never goes through such a link: it is bound at its real
@@ -3804,7 +3807,8 @@ mod tests {
         assert_eq!(at, appdir.join("usr/lib"));
         assert!(
             message.contains("the app folder this app brings holds a link")
-                && message.contains("Writable app folder"),
+                && message.contains("Writable app folder")
+                && message.contains("Raw Bubblewrap arguments"),
             "{message}"
         );
         ctx.permissions.advanced.writable_appdir = false;

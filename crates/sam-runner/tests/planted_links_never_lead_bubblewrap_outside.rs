@@ -23,9 +23,16 @@
 //!   `lib/libc.so.6`, never through the AppImage's link, and the app makes
 //!   `lib` a link in its layer, so that bind would make `libc.so.6` where
 //!   it leads. This needs overlays too.
+//! - a room that Room service builds while the app runs, below a folder of
+//!   the private home that the person's own raw Bubblewrap arguments show
+//!   a second time, read-only: the app makes a folder there a link through
+//!   its home, which it can write, and the room is refused before its
+//!   Bubblewrap runs, naming the link, while the start itself ran.
 //!
 //! Controls: the first start ran and planted the link; with the link gone
 //! (the folder itself in its place), the next start runs.
+//! For the room: the same room, asked for before the link is planted, is
+//! built.
 //!
 //! Which Bubblewrap shows the harm without SAM's look: one before 0.12.0
 //! follows the link and makes the folders where it leads, so there the
@@ -40,6 +47,8 @@
 //! alone, as the layer case does; on every Bubblewrap its unit test
 //! (`a_library_reached_through_the_apps_own_link_is_bound_at_its_real_place`)
 //! proves the bind at the real place and the stop.
+//! The room case shows the harm where the home case does, as the
+//! computer's Bubblewrap builds the room.
 //!
 //! The test's folders lie below the build folder's own (`CARGO_TARGET_TMPDIR`),
 //! never below `/tmp`: in a container `/tmp` can be the container's own
@@ -69,6 +78,10 @@ static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
 /// Before that, say the first four bytes of each file named in
 /// `SAM_TEST_READ` (split by `|`; `READ0`, `READ1`, …) and every mount in
 /// the app folder (`MOUNTS`, split by `|`).
+/// `room`: ask Room service for a room that shows the place
+/// `SAM_TEST_SHOWN` (`ROOM_BEFORE`: `built` or `refused`), then rename the
+/// folder `SAM_TEST_LINK` aside and put a link to `SAM_TEST_TARGET` in its
+/// place (`PLANTED`), and ask for the same room again (`ROOM_AFTER`).
 const PROBE_PY: &str = r#"
 import os, shutil
 if os.environ.get("SAM_TEST_STEP") == "plant":
@@ -95,6 +108,28 @@ try:
     print("MOUNTS=" + "|".join(m for m in at if m.startswith("/opt/app/")))
 except OSError as e:
     print("MOUNTS=" + str(e.errno))
+if os.environ.get("SAM_TEST_STEP") == "room":
+    import subprocess
+    shown = os.environ["SAM_TEST_SHOWN"]
+    room = ["bwrap", "--ro-bind", "/usr", "/usr"]
+    for d in ("/bin", "/sbin", "/lib", "/lib32", "/lib64"):
+        if os.path.islink(d):
+            room += ["--symlink", os.readlink(d), d]
+        elif os.path.isdir(d):
+            room += ["--ro-bind", d, d]
+    room += ["--ro-bind", shown, shown, "--", "/usr/bin/echo", "built"]
+    def ask():
+        r = subprocess.run(room, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=30)
+        return r.stdout.decode().strip() or "refused"
+    print("ROOM_BEFORE=" + ask())
+    link, target = os.environ["SAM_TEST_LINK"], os.environ["SAM_TEST_TARGET"]
+    try:
+        os.rename(link, link + "-moved")
+        os.symlink(target, link)
+        print("PLANTED=yes")
+    except OSError as e:
+        print("PLANTED=" + str(e.errno))
+    print("ROOM_AFTER=" + ask())
 print("END=1")
 "#;
 
@@ -465,4 +500,88 @@ fn a_link_planted_where_the_apps_own_link_leads_never_makes_bubblewrap_create_an
     fs::remove_file(&place).unwrap();
     rig.ran(&p, &[]);
     assert_eq!(fs::read_dir(&outside).unwrap().count(), 0);
+}
+
+/// A room of a real start walks no link the app planted in its private
+/// home either: the start hands Room service the trees the app can write.
+/// The person's own raw Bubblewrap arguments show the home's folder
+/// `shown` a second time, read-only, at `/shown`, with an empty folder over
+/// `/shown/a/b`, so a room that shows `/shown` gets that empty folder again
+/// from the computer's Bubblewrap, which walks `a` on the way. While the
+/// app runs it asks for that room, which is built (the control); then it
+/// makes `a` a link to a folder of the computer through its home, where it
+/// can write it, and asks again: Room service refuses the room before its
+/// Bubblewrap starts, naming the link in the folder SAM keeps for the app,
+/// and nothing appears where the link leads.
+#[test]
+fn a_room_of_a_real_start_never_lets_bubblewrap_walk_a_link_the_app_planted_in_its_home() {
+    let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+    let Some(rig) = Rig::new("Room") else {
+        return;
+    };
+    if sam_runner::find_helper().is_none() {
+        sam_runner::contracts::skip("SAM's helper sam-jail-run of this build is missing")
+            .unwrap_or_else(|e| panic!("{e}"));
+        return;
+    }
+    let bwrap = rig.host.tools.bwrap.as_ref().unwrap().path.clone();
+    if !sam_runner::room_service::bwrap_builds_rooms(&bwrap) {
+        sam_runner::contracts::not_here(
+            "this Bubblewrap cannot show places by handle (--ro-bind-fd), so SAM leaves Room service out",
+        );
+        return;
+    }
+    let mut p = PermissionSet::strict_gui();
+    assert!(p.advanced.persistent_home && p.advanced.room_service);
+    // A first start makes the private home.
+    rig.ran(&p, &[]);
+    let own = rig.app.paths.app_home(&rig.id);
+    fs::create_dir_all(own.join("shown/a/b")).unwrap();
+    p.advanced.extra_bwrap_args = vec![
+        "--ro-bind".into(),
+        own.join("shown").display().to_string(),
+        "/shown".into(),
+        "--tmpfs".into(),
+        "/shown/a/b".into(),
+    ];
+    let (outside, through) = rig.target();
+    let log = rig
+        .start(
+            &p,
+            &[
+                ("SAM_TEST_STEP", "room".into()),
+                ("SAM_TEST_SHOWN", "/shown".into()),
+                (
+                    "SAM_TEST_LINK",
+                    rig.home.join("shown/a").display().to_string(),
+                ),
+                ("SAM_TEST_TARGET", through.clone()),
+            ],
+        )
+        .unwrap_or_else(|e| panic!("the app did not start: {e:#}"));
+    let r: HashMap<&str, &str> = log.lines().filter_map(|l| l.split_once('=')).collect();
+    assert_eq!(r.get("END"), Some(&"1"), "the probe did not finish:\n{log}");
+    assert_eq!(r.get("ROOM_BEFORE"), Some(&"built"), "the control:\n{log}");
+    assert_eq!(r.get("PLANTED"), Some(&"yes"), "{log}");
+    let link = own.join("shown/a");
+    assert_eq!(fs::read_link(&link).unwrap(), Path::new(&through));
+    let made: Vec<PathBuf> = fs::read_dir(&outside)
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .collect();
+    assert!(
+        made.is_empty(),
+        "a room's Bubblewrap made {made:?} outside the sandbox through the link at {}",
+        link.display()
+    );
+    assert_eq!(r.get("ROOM_AFTER"), Some(&"refused"), "{log}");
+    let named = format!(
+        "{} is a link the app left in a folder it can write",
+        link.display()
+    );
+    assert!(
+        log.lines()
+            .any(|l| l.starts_with("sam-room: refused") && l.contains(&named)),
+        "the refusal names the link:\n{log}"
+    );
 }

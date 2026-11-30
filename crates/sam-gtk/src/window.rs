@@ -177,6 +177,25 @@ impl App {
         self.toasts.add_toast(t);
     }
 
+    /// A note whose whole text is shown, over as many lines as it needs. A
+    /// toast's own title stays on one line and cuts a longer text off; a
+    /// stop's text names a place and what helps there, which must not be
+    /// lost. The text is plain, never markup.
+    fn toast_in_full(&self, text: &str) {
+        let label = gtk::Label::builder()
+            .label(text)
+            .wrap(true)
+            .wrap_mode(gtk::pango::WrapMode::WordChar)
+            .max_width_chars(60)
+            .xalign(0.0)
+            .build();
+        let t = adw::Toast::builder()
+            .custom_title(&label)
+            .timeout(8)
+            .build();
+        self.toasts.add_toast(t);
+    }
+
     pub fn report_error(&self, e: &str) {
         errln!("sam-jail: {e}");
         let t = adw::Toast::builder().title(esc(e)).timeout(8).build();
@@ -1442,15 +1461,9 @@ impl App {
             // the menu's notification and the command line do, which names
             // the place and what helps there (owner decision A1; the
             // window's own text, decided 2026-11-30). Only a record without
-            // a text gets the general one.
-            StartEnd::PlaceChanged { said: Some(said) } => {
-                let t = adw::Toast::builder()
-                    .title(esc(&util::plain(&said)))
-                    .timeout(8)
-                    .build();
-                self.toasts.add_toast(t);
-            }
-            StartEnd::PlaceChanged { said: None } => self.toast(&crate::i18n::tr(
+            // a text gets the general one. Either is shown in full.
+            StartEnd::PlaceChanged { said: Some(said) } => self.toast_in_full(&util::plain(&said)),
+            StartEnd::PlaceChanged { said: None } => self.toast_in_full(&crate::i18n::tr(
                 "SAM did not start the app: a place it shows the app changed while the start was prepared. Start the app again.",
             )),
             StartEnd::AppError(code) => {

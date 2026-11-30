@@ -773,6 +773,7 @@ tests = [
   "a_room_of_exactly_the_most_places_is_not_refused_for_their_number",
   "a_room_leaves_out_only_missing_paths_asked_with_try_and_never_follows_a_link",
   "a_room_never_lets_bubblewrap_walk_a_link_the_app_planted_in_its_home",
+  "a_room_of_a_real_start_never_lets_bubblewrap_walk_a_link_the_app_planted_in_its_home",
   "a_place_is_writable_in_a_room_only_where_the_app_can_write",
   "rooms_one_after_another_never_run_out_of_slots",
   "every_room_ends_with_the_start_whatever_other_rooms_did_before",

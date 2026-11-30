@@ -68,6 +68,13 @@ unsafe extern "C" {
     fn readlinkat(dirfd: c_int, path: *const c_char, buf: *mut c_char, size: usize) -> isize;
 }
 
+// The numbers and the layout of `struct stat` below are those of x86-64
+// and aarch64, the processors SAM is built for. On any other processor the
+// build stops here: another layout, read as one of these, would make the
+// look at planted links see wrong kinds of files.
+#[cfg(not(any(target_arch = "x86_64", target_arch = "aarch64")))]
+compile_error!("place_check.rs knows the numbers and layouts of x86-64 and aarch64 only");
+
 /// `openat2`: the same number on every architecture SAM is built for.
 const SYS_OPENAT2: c_long = 437;
 const AT_FDCWD: c_int = -100;
