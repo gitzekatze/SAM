@@ -3824,6 +3824,19 @@ fn the_dbus_filter_build_fails_when_an_upstream_test_fails_or_is_skipped() {
     };
     let (ok, why) = judge("passed", &summary(1, 0, 0, 0), Some(passed));
     assert!(ok, "every test passed: {why}");
+    // Newer meson (Ubuntu 26.04, Fedora) prints only the kinds it counted,
+    // here as in its own output: a kind without a line counts as 0.
+    let short = |lines: &str| {
+        format!(
+            "1/1 xdg-dbus-proxy:test-proxy OK              0.09s   5 subtests passed\n\n{lines}"
+        )
+    };
+    let (ok, why) = judge(
+        "short-passed",
+        &short("Ok:                1   \nFail:              0   \n"),
+        Some(passed),
+    );
+    assert!(ok, "every test passed, the short summary: {why}");
     for (name, output, log) in [
         // One passed test beside each, so only its own count can stop it.
         ("failed", summary(1, 1, 0, 0), Some(passed)),
@@ -3836,6 +3849,21 @@ fn the_dbus_filter_build_fails_when_an_upstream_test_fails_or_is_skipped() {
             Some("ok 1 /basics\nok 5 /reply # SKIP no dbus-daemon\n1..5\n"),
         ),
         ("no-log", summary(1, 0, 0, 0), None),
+        (
+            "short-failed",
+            short("Ok:                1   \nFail:              1   \n"),
+            Some(passed),
+        ),
+        (
+            "short-skipped",
+            short("Ok:                1   \nSkipped:           2   \n"),
+            Some(passed),
+        ),
+        (
+            "short-nothing-passed",
+            short("Ok:                0   \nFail:              0   \n"),
+            Some(passed),
+        ),
     ] {
         let (ok, why) = judge(name, &output, log);
         assert!(!ok, "{name}: the copy would have been installed");

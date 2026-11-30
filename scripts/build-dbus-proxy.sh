@@ -87,8 +87,13 @@ judge() {
         grep -Ei '^ok [0-9]+.*# *skip' "$2" >&2
         die "upstream's tests skipped a part (see above)"
     fi
+    # Meson 1.3 prints every kind of result; newer releases (Ubuntu 26.04,
+    # Fedora) leave out a kind they counted none of. So a kind without a
+    # line counts as 0, and every line a kind has must say 0.
     for kind in 'Expected Fail' 'Fail' 'Unexpected Pass' 'Skipped' 'Timeout'; do
-        grep -Eq "^$kind: +0 *\$" "$1" || die "upstream's tests report '$kind' other than 0"
+        if grep -E "^$kind:" "$1" | grep -Evq "^$kind: +0 *\$"; then
+            die "upstream's tests report '$kind' other than 0"
+        fi
     done
     grep -Eq '^Ok: +[1-9][0-9]* *$' "$1" || die "upstream's tests report no passed test"
 }
