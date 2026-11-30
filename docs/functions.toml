@@ -53,6 +53,7 @@ promise = "SAM unpacks an AppImage safely: without running it, inside a sandbox,
 code = ["sam-intake/src/extract.rs", "sam-intake/src/normalize.rs", "sam-runner/src/progress.rs"]
 tests = ["an_appimages_own_extractor_cannot_open_the_kernels_rarely_used_doors", "the_self_unpack_question_names_the_sandbox_and_the_reason", "an_unpacking_tool_cannot_open_the_kernels_rarely_used_doors", "unpacking_refuses_to_start_without_enough_free_space", "a_full_disk_during_unpacking_is_recognized", "a_failed_swap_keeps_the_old_app", "an_unpack_box_with_locked_folders_is_removed", "every_unpacking_tool_meets_the_limits_while_it_runs", "a_full_disk_in_the_unpack_sandbox_stops_unpacking", "unpacking_stops_at_the_time_limit", "symlinks_pointing_outside_the_app_are_recognized", "paths_climbing_out_of_the_image_are_refused", "an_entry_named_dot_dot_writes_nothing_outside_the_app", "unpacking_removes_setuid_bits", "unpacking_stops_at_the_file_limit", "a_built_appimage_is_detected_and_unpacked_safely", "size_limit_aborts_and_cleans_up", "fractions_follow_the_step_weights", "bytes_written_are_counted", "unpacking_stops_exactly_at_its_limits", "only_an_exceeded_limit_counts_as_one", "the_unpacking_limits_hold_at_their_exact_edge", "folders_gone_or_unreadable_meanwhile_are_still_counted", "a_folder_swapped_for_a_link_is_not_opened", "removing_a_missing_box_succeeds", "no_memory_limit_lets_the_tool_run", "a_failed_tool_is_told_apart_from_a_limit_and_a_full_disk", "without_consent_the_appimages_own_unpacker_never_runs",
   "a_menu_start_after_free_space_unpacks_inside_a_sandbox",
+  "a_link_that_stays_inside_the_app_is_kept_when_unpacking",
   "without_the_command_line_a_menu_start_refuses_to_unpack",
   "sams_programs_never_unpack_without_a_sandbox",
   "a_release_build_of_any_name_never_unpacks_without_a_sandbox",
@@ -251,7 +252,9 @@ code = ["sam-sandbox/src/lib.rs", "sam-core/src/host.rs", "sam-core/src/util.rs"
 tests = [
   "a_link_planted_in_the_private_home_never_makes_bubblewrap_create_anything_outside",
   "a_link_planted_in_the_app_folders_upper_layer_never_makes_bubblewrap_create_anything_outside",
+  "a_link_planted_where_the_apps_own_link_leads_never_makes_bubblewrap_create_anything_outside",
   "a_bundled_library_named_through_a_link_out_of_the_app_folder_is_never_replaced",
+  "a_bundled_librarys_real_place_is_found_inside_the_app_folder_alone",
   "the_places_match_hand_written_expectations",
   "a_link_is_told_from_a_file_without_following_it",
   "an_unsearchable_folder_on_the_way_stops_the_start",
@@ -683,7 +686,7 @@ id = 18
 area = "C"
 promise = "Optional: a writable app folder (changes go to a separate layer); where that's impossible, a read-only start with an explanation."
 code = ["sam-sandbox/src/lib.rs", "sam-runner/src/launch.rs", "sam-core/src/host.rs"]
-tests = ["a_link_planted_in_the_app_folders_upper_layer_never_makes_bubblewrap_create_anything_outside", "a_link_of_the_unpacked_app_folder_on_the_way_stops_the_start", "a_link_the_unpacked_app_carries_stops_only_a_start_with_a_writable_app_folder", "a_whiteout_in_the_upper_layer_counts_as_missing", "the_overlay_check_believes_bubblewraps_answer", "the_overlay_checks_match_the_real_bubblewrap", "writable_appdir_uses_overlay", "an_app_starts_read_only_when_its_writable_app_folder_cannot_work", "a_writable_app_folder_is_offered_only_where_it_can_work", "the_app_folder_stays_read_only_unless_writable_is_granted", "overlays_count_where_bubblewrap_lists_the_option", "an_option_counts_only_as_a_word_of_its_own", "empty_help_or_an_empty_option_lists_nothing", "bubblewrap_options_come_from_a_successful_help_on_standard_output"]
+tests = ["a_link_planted_in_the_app_folders_upper_layer_never_makes_bubblewrap_create_anything_outside", "a_link_planted_where_the_apps_own_link_leads_never_makes_bubblewrap_create_anything_outside", "a_link_of_the_unpacked_app_folder_on_the_way_stops_the_start", "a_link_the_unpacked_app_carries_stops_only_a_start_with_a_writable_app_folder", "a_library_reached_through_the_apps_own_link_is_bound_at_its_real_place", "a_whiteout_in_the_upper_layer_counts_as_missing", "the_overlay_check_believes_bubblewraps_answer", "the_overlay_checks_match_the_real_bubblewrap", "writable_appdir_uses_overlay", "an_app_starts_read_only_when_its_writable_app_folder_cannot_work", "a_writable_app_folder_is_offered_only_where_it_can_work", "the_app_folder_stays_read_only_unless_writable_is_granted", "overlays_count_where_bubblewrap_lists_the_option", "an_option_counts_only_as_a_word_of_its_own", "empty_help_or_an_empty_option_lists_nothing", "bubblewrap_options_come_from_a_successful_help_on_standard_output"]
 
 [[function]]
 id = 41

@@ -3769,14 +3769,17 @@ mod tests {
 
     /// With a writable app folder SAM looks at what the sandbox shows
     /// there, the layer over the app as SAM unpacked it. The AppImage
-    /// carries `usr/lib -> ../shared/lib` and bundles its library there;
-    /// the app made `shared` in the layer a link out of the sandbox. The
-    /// system's copy of the library is bound at `usr/lib/libc.so.6`, which
-    /// Bubblewrap would reach through both links; the layer does not hold
-    /// `usr`, so the start stops at the unpacked app's link, named there,
-    /// with the text that sends the person to the setting. Without a
-    /// writable app folder the unpacked app is shown read-only and the same
-    /// start goes on.
+    /// carries `usr/lib -> ../shared/lib`; the person's raw Bubblewrap
+    /// arguments make a folder below `usr/lib`, which Bubblewrap would
+    /// reach through that link and on through whatever the app made of
+    /// `shared` in its layer (here a link out of the sandbox). The layer
+    /// does not hold `usr`, so the start stops at the unpacked app's link,
+    /// named there, with the text that sends the person to the setting.
+    /// Without a writable app folder the unpacked app is shown read-only,
+    /// no app can change it, and the same start goes on. (A library SAM
+    /// binds there never goes through such a link: it is bound at its real
+    /// place, see
+    /// `a_library_reached_through_the_apps_own_link_is_bound_at_its_real_place`.)
     #[test]
     fn a_link_the_unpacked_app_carries_stops_only_a_start_with_a_writable_app_folder() {
         let tmp = tempfile::tempdir().unwrap();
@@ -3784,7 +3787,6 @@ mod tests {
         let appdir = root.join("AppDir");
         fs::create_dir_all(appdir.join("shared/lib")).unwrap();
         fs::create_dir_all(appdir.join("usr")).unwrap();
-        fs::write(appdir.join("shared/lib/libc.so.6"), "bundled").unwrap();
         std::os::unix::fs::symlink("../shared/lib", appdir.join("usr/lib")).unwrap();
         fs::create_dir_all(root.join("overlay/upper")).unwrap();
         std::os::unix::fs::symlink("/oldroot/tmp", root.join("overlay/upper/shared")).unwrap();
@@ -3794,17 +3796,10 @@ mod tests {
         fs::create_dir_all(&ctx.private_home).unwrap();
         ctx.appdir_overlay = Some(root.join("overlay"));
         ctx.permissions.advanced.writable_appdir = true;
-        ctx.permissions.advanced.system_libraries = vec!["libc.so.6".into()];
+        let plugins = ctx.sandbox_appdir.join("usr/lib/plugins");
+        ctx.permissions.advanced.extra_bwrap_args =
+            vec!["--dir".into(), plugins.to_str().unwrap().into()];
         let command = sam_sandbox::Bubblewrap.build(&ctx).unwrap();
-        let lib = ctx.sandbox_appdir.join("usr/lib/libc.so.6");
-        if !command.args.iter().any(|a| Path::new(a) == lib) {
-            assert!(
-                std::env::var("SAM_REQUIRE_SANDBOX").as_deref() != Ok("1"),
-                "SAM_REQUIRE_SANDBOX=1, but this computer has no libc.so.6 SAM would bind"
-            );
-            sam_core::errln!("skipped: no libc.so.6 SAM would bind here");
-            return;
-        }
         let (at, message) = stopped_at(refuse_planted_links(&command, &ctx));
         assert_eq!(at, appdir.join("usr/lib"));
         assert!(
@@ -3814,7 +3809,102 @@ mod tests {
         );
         ctx.permissions.advanced.writable_appdir = false;
         let command = sam_sandbox::Bubblewrap.build(&ctx).unwrap();
-        assert!(command.args.iter().any(|a| Path::new(a) == lib));
+        assert!(command.args.iter().any(|a| Path::new(a) == plugins));
+        refuse_planted_links(&command, &ctx).unwrap();
+    }
+
+    /// With a writable app folder, a system library whose bundled copy the
+    /// AppImage names through links of its own (`usr/lib -> ../shared/lib`,
+    /// and the library file a link to its versioned name) is bound once, at
+    /// the file's real place in the app as SAM unpacked it,
+    /// `shared/lib/libc-2.31.so`, never through those links. So no link
+    /// lies on the way, SAM's look checks that real place, and the start
+    /// goes on. A link the app planted in its layer where the AppImage's
+    /// links lead (`shared`) still stops the start, named in the layer,
+    /// with the text that sends the person to the setting; so does a link
+    /// it planted at the real place itself. Without a writable app folder
+    /// the system's copy is bound at the name the app uses, as before.
+    #[test]
+    fn a_library_reached_through_the_apps_own_link_is_bound_at_its_real_place() {
+        use std::os::unix::fs::symlink;
+        let tmp = tempfile::tempdir().unwrap();
+        let root = fs::canonicalize(tmp.path()).unwrap();
+        let appdir = root.join("AppDir");
+        fs::create_dir_all(appdir.join("shared/lib")).unwrap();
+        fs::create_dir_all(appdir.join("usr")).unwrap();
+        fs::write(appdir.join("shared/lib/libc-2.31.so"), "bundled").unwrap();
+        symlink("libc-2.31.so", appdir.join("shared/lib/libc.so.6")).unwrap();
+        symlink("../shared/lib", appdir.join("usr/lib")).unwrap();
+        symlink("shared/lib", appdir.join("lib")).unwrap();
+        let upper = root.join("overlay/upper");
+        fs::create_dir_all(&upper).unwrap();
+        let mut ctx = sam_core::sandbox::sample_context();
+        ctx.appdir = appdir.clone();
+        ctx.private_home = root.join("homes/app");
+        fs::create_dir_all(&ctx.private_home).unwrap();
+        ctx.appdir_overlay = Some(root.join("overlay"));
+        ctx.permissions.advanced.writable_appdir = true;
+        ctx.permissions.advanced.system_libraries = vec!["libc.so.6".into()];
+        // Where the start binds a system copy inside the app folder.
+        let inside = ctx.sandbox_appdir.clone();
+        let library_binds = |args: &[String]| -> Vec<PathBuf> {
+            args.windows(3)
+                .filter(|w| w[0] == "--ro-bind")
+                .map(|w| PathBuf::from(&w[2]))
+                .filter(|at| at.starts_with(&inside) && *at != inside)
+                .collect()
+        };
+        let command = sam_sandbox::Bubblewrap.build(&ctx).unwrap();
+        let bound = library_binds(&command.args);
+        if bound.is_empty() {
+            assert!(
+                std::env::var("SAM_REQUIRE_SANDBOX").as_deref() != Ok("1"),
+                "SAM_REQUIRE_SANDBOX=1, but this computer has no libc.so.6 SAM would bind"
+            );
+            sam_core::errln!("skipped: no libc.so.6 SAM would bind here");
+            return;
+        }
+        assert_eq!(
+            bound,
+            [inside.join("shared/lib/libc-2.31.so")],
+            "once, at the real place"
+        );
+        // The look checks that real place in the layer (and below it, in
+        // the app as SAM unpacked it), and lets the start go on.
+        let tops: Vec<PathBuf> = writable_trees(&ctx).into_iter().map(|(t, _)| t).collect();
+        let looked: Vec<String> = sam_core::sandbox::places_in_trees(&command.args, &tops)
+            .unwrap()
+            .into_iter()
+            .filter(|p| p.tree == 1)
+            .map(|p| p.parts.join("/"))
+            .collect();
+        assert_eq!(looked, ["shared/lib/libc-2.31.so"]);
+        refuse_planted_links(&command, &ctx).unwrap();
+        // The app's link in its layer where the AppImage's links lead, and
+        // one at the real place itself, still stop the start.
+        for planted in ["shared", "shared/lib/libc-2.31.so"] {
+            let at = upper.join(planted);
+            fs::create_dir_all(at.parent().unwrap()).unwrap();
+            symlink("/oldroot/tmp", &at).unwrap();
+            let (stopped, message) = stopped_at(refuse_planted_links(&command, &ctx));
+            assert_eq!(stopped, at);
+            assert!(
+                message.contains("the changes this app made to its own app folder hold a link")
+                    && message.contains("Writable app folder"),
+                "{message}"
+            );
+            fs::remove_file(&at).unwrap();
+        }
+        // Without a writable app folder: at the names the app uses.
+        ctx.permissions.advanced.writable_appdir = false;
+        let command = sam_sandbox::Bubblewrap.build(&ctx).unwrap();
+        assert_eq!(
+            library_binds(&command.args),
+            [
+                inside.join("usr/lib/libc.so.6"),
+                inside.join("lib/libc.so.6")
+            ]
+        );
         refuse_planted_links(&command, &ctx).unwrap();
     }
 

@@ -17,6 +17,12 @@
 //!   so the bind of the library would make `lib/libc.so.6` where it leads.
 //!   This needs overlays (Bubblewrap 0.11 or newer) and says "not here"
 //!   without them.
+//! - the writable app folder of an AppImage that names its library folder
+//!   through a link of its own (`usr/lib -> ../lib`), with the library of
+//!   the system bound: SAM binds it at the library's real place,
+//!   `lib/libc.so.6`, never through the AppImage's link, and the app makes
+//!   `lib` a link in its layer, so that bind would make `libc.so.6` where
+//!   it leads. This needs overlays too.
 //!
 //! Controls: the first start ran and planted the link; with the link gone
 //! (the folder itself in its place), the next start runs.
@@ -30,6 +36,10 @@
 //! never follows such a link, so there only the stop itself is proved. The
 //! look at the merged layer is proved on every Bubblewrap by the walk's own
 //! unit tests (`a_link_of_the_unpacked_app_folder_on_the_way_stops_the_start`).
+//! The case of the AppImage's own link shows the harm on Ubuntu 26.04
+//! alone, as the layer case does; on every Bubblewrap its unit test
+//! (`a_library_reached_through_the_apps_own_link_is_bound_at_its_real_place`)
+//! proves the bind at the real place and the stop.
 //!
 //! The test's folders lie below the build folder's own (`CARGO_TARGET_TMPDIR`),
 //! never below `/tmp`: in a container `/tmp` can be the container's own
@@ -56,6 +66,9 @@ static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
 /// there) to the place at the same position in `SAM_TEST_TARGET`, as an
 /// app that can write the folder can (each list split by `|`). Then say
 /// the probe finished.
+/// Before that, say the first four bytes of each file named in
+/// `SAM_TEST_READ` (split by `|`; `READ0`, `READ1`, …) and every mount in
+/// the app folder (`MOUNTS`, split by `|`).
 const PROBE_PY: &str = r#"
 import os, shutil
 if os.environ.get("SAM_TEST_STEP") == "plant":
@@ -70,6 +83,18 @@ if os.environ.get("SAM_TEST_STEP") == "plant":
         print("PLANTED=yes")
     except OSError as e:
         print("PLANTED=" + str(e.errno))
+for i, path in enumerate(p for p in os.environ.get("SAM_TEST_READ", "").split("|") if p):
+    try:
+        with open(path, "rb") as f:
+            print("READ%d=%s" % (i, f.read(4).hex()))
+    except OSError as e:
+        print("READ%d=%d" % (i, e.errno))
+try:
+    with open("/proc/self/mountinfo") as f:
+        at = [l.split()[4] for l in f]
+    print("MOUNTS=" + "|".join(m for m in at if m.startswith("/opt/app/")))
+except OSError as e:
+    print("MOUNTS=" + str(e.errno))
 print("END=1")
 "#;
 
@@ -319,6 +344,120 @@ fn a_link_planted_in_the_app_folders_upper_layer_never_makes_bubblewrap_create_a
     p.advanced.system_libraries = vec![LIBRARY.into()];
     let said = rig.stops_at(&p, &place, &outside);
     assert!(said.contains("Writable app folder"), "{said}");
+    let tried = rig.app.resolve(&rig.id).unwrap().stopped_try.unwrap();
+    assert_eq!(tried.own_link, None, "no link in the home SAM keeps for it");
+    // The control: the link gone from the layer, the app folder as it was
+    // unpacked.
+    fs::remove_file(&place).unwrap();
+    rig.ran(&p, &[]);
+    assert_eq!(fs::read_dir(&outside).unwrap().count(), 0);
+}
+
+/// The probe app as an AppImage that names its library folder through a
+/// link of its own, as some AppImages do: `usr/lib -> ../lib`, with the
+/// library it bundles in `lib`.
+fn own_link_spec(name: &str) -> FixtureSpec {
+    let mut spec = FixtureSpec::hello(name);
+    spec.apprun = APPRUN.into();
+    spec.host_binary = None;
+    spec.files.push(FixtureFile {
+        path: "usr/bin/probe.py".into(),
+        data: PROBE_PY.as_bytes().to_vec(),
+        mode: 0o644,
+    });
+    spec.files.push(FixtureFile {
+        path: format!("lib/{LIBRARY}"),
+        data: b"bundled".to_vec(),
+        mode: 0o644,
+    });
+    spec.symlinks.push(("usr/lib".into(), "../lib".into()));
+    spec
+}
+
+impl Rig {
+    /// The rig for another probe app, built from `spec` and added beside
+    /// the rig's own, in the same fake home.
+    fn with_app(self, spec: &FixtureSpec) -> Rig {
+        let img = self.root.join(format!("{}-1.0-x86_64.AppImage", spec.name));
+        build(&img, spec).unwrap();
+        let id = self
+            .app
+            .add(
+                &img,
+                &AddOptions {
+                    accept: true,
+                    launcher: Some(false),
+                    ..Default::default()
+                },
+            )
+            .unwrap()
+            .entry
+            .id;
+        Rig { id, ..self }
+    }
+}
+
+/// An AppImage that names its library folder through a link of its own
+/// (`usr/lib -> ../lib`), with a writable app folder and the system's copy
+/// of the library it bundles: the start runs, and the system's copy is
+/// bound at the library's real place, `lib/libc.so.6`, never through the
+/// AppImage's link. The app then makes `lib` in the layer that takes its
+/// changes a link to a folder of the computer, where the AppImage's link
+/// leads: the next start stops before Bubblewrap runs, names the link in
+/// that layer and points to the setting, and nothing appears where it
+/// leads. With the link gone from the layer, the app starts again.
+#[test]
+fn a_link_planted_where_the_apps_own_link_leads_never_makes_bubblewrap_create_anything_outside() {
+    let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+    let Some(rig) = Rig::new("Linked") else {
+        return;
+    };
+    if !sam_core::host::bwrap_supports_overlay() {
+        sam_runner::contracts::not_here("this Bubblewrap has no overlays (older than 0.11)");
+        return;
+    }
+    if !sam_core::host::overlay_works_in(&rig.app.paths.overlays_dir()) {
+        sam_runner::contracts::skip("a real overlay does not work in the test's folder")
+            .unwrap_or_else(|e| panic!("{e}"));
+        return;
+    }
+    let rig = rig.with_app(&own_link_spec("OwnLink"));
+    let mut p = PermissionSet::strict_gui();
+    p.advanced.writable_appdir = true;
+    p.advanced.system_libraries = vec![LIBRARY.into()];
+    // The system's copy (a program file, not the bundled text) by both
+    // names, mounted at the real place alone.
+    let real = format!("/opt/app/lib/{LIBRARY}");
+    let named = format!("/opt/app/usr/lib/{LIBRARY}");
+    let r = rig.ran(&p, &[("SAM_TEST_READ", format!("{named}|{real}"))]);
+    assert_eq!(r["READ0"], "7f454c46", "{r:?}");
+    assert_eq!(r["READ1"], "7f454c46", "{r:?}");
+    let mounts: Vec<&str> = r["MOUNTS"].split('|').collect();
+    assert!(
+        mounts.contains(&real.as_str()) && !mounts.contains(&named.as_str()),
+        "{mounts:?}"
+    );
+    // The app makes `lib` in its layer a link out of the sandbox, in a
+    // start without the library bound there (that bind holds the folder).
+    let (outside, through) = rig.target();
+    let mut plain = p.clone();
+    plain.advanced.system_libraries.clear();
+    let r = rig.ran(
+        &plain,
+        &[
+            ("SAM_TEST_STEP", "plant".into()),
+            ("SAM_TEST_LINK", "/opt/app/lib".into()),
+            ("SAM_TEST_TARGET", through.clone()),
+        ],
+    );
+    assert_eq!(r["PLANTED"], "yes");
+    let place = rig.app.paths.overlays_dir().join(&rig.id).join("upper/lib");
+    assert_eq!(fs::read_link(&place).unwrap(), Path::new(&through));
+    let said = rig.stops_at(&p, &place, &outside);
+    assert!(
+        said.contains("changes this app made") && said.contains("Writable app folder"),
+        "{said}"
+    );
     let tried = rig.app.resolve(&rig.id).unwrap().stopped_try.unwrap();
     assert_eq!(tried.own_link, None, "no link in the home SAM keeps for it");
     // The control: the link gone from the layer, the app folder as it was
