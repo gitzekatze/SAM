@@ -606,9 +606,7 @@ impl AppPage {
                 .and_then(Value::as_array)
                 .cloned()
                 .unwrap_or_default();
-            let failed = e
-                .get("last_launch")
-                .is_some_and(|l| !l.is_null() && !util::bool_of(l, "success"));
+            let failed = super::last_start_failed(e);
             // Repair steps only after a failed start, or while one is on.
             let steps: Vec<Value> = if failed || !applied.is_empty() {
                 info.as_ref()

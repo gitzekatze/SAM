@@ -746,6 +746,18 @@ fn pending_note(pending: &[String]) -> Option<String> {
     })
 }
 
+/// The app's last start failed, so the page offers the repair steps. A
+/// start the place check ended (`place_changed`) is not one: the app never
+/// ran, nothing is to be repaired, and only a new start helps (owner
+/// decision A1).
+fn last_start_failed(entry: &Value) -> bool {
+    entry.get("last_launch").is_some_and(|l| {
+        !l.is_null()
+            && !util::bool_of(l, "success")
+            && l.get("place_changed").is_none_or(Value::is_null)
+    })
+}
+
 /// The protection layers the app's last start lacked although its
 /// settings ask for them (an older kernel, or SAM's helper not found).
 fn missing_layers(entry: Option<&Value>) -> Vec<String> {
@@ -1304,6 +1316,31 @@ mod tests {
         // Settings it cannot read are never called harmless.
         assert!(super::confirm_outside_text(Some(&json!({"filesystem": 3})), false).1);
         assert!(super::confirm_outside_text(None, false).1);
+    }
+
+    /// After a start the place check ended, the app's page offers no repair
+    /// step: the app never ran and only a new start helps (owner decision
+    /// A1). After a start that failed, it does; after one that worked, or
+    /// none, it does not.
+    #[test]
+    fn a_start_the_place_check_ended_offers_no_repair_step() {
+        let ended = json!({"last_launch": {
+            "success": false,
+            "summary": "SAM did not start the app: ~/work/proj is not the folder SAM chose for this start. Try again.",
+            "place_changed": {"place": "/home/u/work/proj"},
+        }});
+        assert!(!super::last_start_failed(&ended));
+        assert!(super::last_start_failed(
+            &json!({"last_launch": {"success": false}})
+        ));
+        assert!(super::last_start_failed(
+            &json!({"last_launch": {"success": false, "place_changed": null}})
+        ));
+        assert!(!super::last_start_failed(
+            &json!({"last_launch": {"success": true}})
+        ));
+        assert!(!super::last_start_failed(&json!({"last_launch": null})));
+        assert!(!super::last_start_failed(&json!({})));
     }
 
     /// The header's "Sandboxed" is green only while the last start had

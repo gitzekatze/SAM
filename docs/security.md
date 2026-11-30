@@ -373,7 +373,8 @@ repair and shows no *Broken* badge, and the app's record holds the start
 with the place and what SAM moved aside during it, which the app's page
 shows; a start from the menu names both in its notification
 (`a_place_that_changed_during_the_start_offers_only_to_try_again`,
-`a_start_the_place_check_ended_keeps_what_sam_moved_aside_in_the_record`). A place that is not there when
+`a_start_the_place_check_ended_keeps_what_sam_moved_aside_in_the_record`,
+`a_start_the_place_check_ended_offers_no_repair_step`). A place that is not there when
 SAM binds it is not bound, with a note. SAM's helper comes for this check
 also when every kernel layer is off; without the helper, the start stops
 and offers *Start anyway, this time*, as for a missing layer, and a start
