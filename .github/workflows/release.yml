@@ -2,16 +2,19 @@
 # the AppImages (x86_64 and aarch64) from the tag, test the AppImages on
 # fresh systems, and attach them to a *draft* release. The AppImages are
 # signed afterwards on the maintainer's computer (scripts/sign-release.sh);
-# publishing the draft stays a manual step. Started by hand (workflow_dispatch), it builds and
-# tests, and checks every file against what its job declared, without
-# build provenance and without making a draft.
+# publishing the draft stays a manual step. Started by hand
+# (workflow_dispatch) on a branch, it builds and tests, and checks every
+# file against what its job declared, without build provenance and without
+# making a draft; started by hand on a tag, it runs as for a pushed tag.
 #
 # The jobs that build never vouch (R127): the two build jobs and the SBOM
 # job run third-party code (crates' build scripts, upstream's tests, the
 # SBOM action) and may write nothing; each only declares the SHA-256 of the
-# files it made. Build provenance comes from jobs that run none of that
-# code and attest a file only when it is exactly the declared one
-# (scripts/workflow-check.py, rule 17).
+# files it made. The tests, the job that adds build provenance and the
+# draft each take a file only when it is exactly the declared one (one
+# comparison, written once below as `&compare-files`); the job that adds
+# build provenance runs none of that code (scripts/workflow-check.py,
+# rule 17).
 name: Release
 
 on:
@@ -31,8 +34,8 @@ defaults:
     shell: bash
 
 # The SBOM's file name: sam-vX.Y.Z.spdx.json on a tag; on a run started by
-# hand, named after the commit, which (unlike a branch name) is always a
-# plain file name.
+# hand on a branch, named after the commit, which (unlike a branch name) is
+# always a plain file name.
 env:
   SBOM: sam-${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || github.sha }}.spdx.json
 
@@ -97,11 +100,98 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: dist-${{ matrix.arch }}
-          path: dist
+          path: ${{ matrix.arch }}
+
+      # The comparison every job that takes the builds' files runs first:
+      # written once here (`&compare-files`) and reused by provenance and
+      # the draft. FOLDERS names the folders to check, each holding one
+      # job's artifact: x86_64 and aarch64 (the builds) and sbom. The lists
+      # come from the jobs that run third-party code, so every entry
+      # SHA256:NAME is checked before it is used: a lowercase hexadecimal
+      # SHA-256 (sha256sum --strict takes only 64 digits, and fails on an
+      # empty list), a plain name, no name twice in any folder or in two of
+      # them, and the SBOM only under its own name. Each folder must then
+      # hold exactly the declared names, as plain files (no link, no
+      # folder), with the declared SHA-256. Nothing here runs, reads in or
+      # makes executable a downloaded file.
+      # Here, before anything runs: the files tested are the declared ones,
+      # so the files provenance attests later are the tested ones.
+      - name: The files are the ones the builds declared
+        env:
+          FOLDERS: ${{ matrix.arch }}
+          X86_64: ${{ needs.appimage-x86_64.outputs.files }}
+          AARCH64: ${{ needs.appimage-aarch64.outputs.files }}
+        run: &compare-files |
+          set -f
+          if [ -z "$FOLDERS" ]; then
+            printf 'No folder named to check; the files are refused.\n' >&2
+            exit 1
+          fi
+          seen=" "
+          for dir in $FOLDERS; do
+            only=
+            case $dir in
+              x86_64) list=$X86_64 ;;
+              aarch64) list=$AARCH64 ;;
+              sbom) list=$SBOM_FILES only=$SBOM ;;
+              *)
+                printf 'No declared list for %s/; the files are refused.\n' "$dir" >&2
+                exit 1 ;;
+            esac
+            here=" "
+            printf '' > "$RUNNER_TEMP/$dir.sums"
+            printf '' > "$RUNNER_TEMP/$dir.names"
+            for entry in $list; do
+              sum=${entry%%:*}
+              name=${entry#*:}
+              case $sum in
+                *[!0-9a-f]*)
+                  printf '%s/: its job declared %s, whose SHA-256 is not lowercase hexadecimal; the files are refused.\n' "$dir" "$entry" >&2
+                  exit 1 ;;
+              esac
+              case $name in
+                [!A-Za-z0-9]* | *[!A-Za-z0-9._+-]*)
+                  printf '%s/: its job declared the name %s, which the release does not take; the files are refused.\n' "$dir" "$name" >&2
+                  exit 1 ;;
+              esac
+              case $seen in
+                *" $name "*)
+                  printf 'The name %s was declared twice; the files are refused.\n' "$name" >&2
+                  exit 1 ;;
+              esac
+              seen="$seen$name "
+              here="$here$name "
+              printf '%s  %s/%s\n' "$sum" "$dir" "$name" >> "$RUNNER_TEMP/$dir.sums"
+              printf '%s\n' "$name" >> "$RUNNER_TEMP/$dir.names"
+            done
+            if [ -n "$only" ] && [ "$here" != " $only " ]; then
+              printf '%s/: its job declared%s, not the one file %s; the files are refused.\n' "$dir" "$here" "$only" >&2
+              exit 1
+            fi
+            sort < "$RUNNER_TEMP/$dir.names" > "$RUNNER_TEMP/$dir.declared"
+            # shellcheck disable=SC2012 # a name ls shows otherwise than declared fails the comparison, the safe answer.
+            ls -A "$dir" | sort > "$RUNNER_TEMP/$dir.found"
+            if ! cmp -s "$RUNNER_TEMP/$dir.declared" "$RUNNER_TEMP/$dir.found"; then
+              printf '%s/ does not hold exactly the declared files (first column: declared only, second: found only); the files are refused.\n' "$dir" >&2
+              comm -3 "$RUNNER_TEMP/$dir.declared" "$RUNNER_TEMP/$dir.found" >&2
+              exit 1
+            fi
+            while IFS= read -r name; do
+              if [ -L "$dir/$name" ] || [ ! -f "$dir/$name" ]; then
+                printf '%s/%s is a link or a folder, not the declared file; the files are refused.\n' "$dir" "$name" >&2
+                exit 1
+              fi
+            done < "$RUNNER_TEMP/$dir.declared"
+            if ! sha256sum -c --strict --quiet "$RUNNER_TEMP/$dir.sums"; then
+              printf '%s/: the SHA-256 check failed (above: a changed file, no files declared, or a SHA-256 that is not 64 digits); the files are refused.\n' "$dir" >&2
+              exit 1
+            fi
+          done
+          printf 'Every file is the one its job declared.\n'
 
       # The artifact's zip file keeps no executable bit: every file comes back as 644.
       - name: Make the AppImages executable again
-        run: chmod +x dist/*.AppImage
+        run: chmod +x ${{ matrix.arch }}/*.AppImage
 
       # The runner's kernel restricts user namespaces for ordinary users
       # through AppArmor, which the sandboxes inside the containers need.
@@ -133,123 +223,14 @@ jobs:
           sudo locale-gen en_US.UTF-8
 
       - name: Test the AppImage on every system
-        run: sh scripts/test-shipped.sh dist/SAM-*-${{ matrix.arch }}.AppImage ${{ matrix.systems }}
-
-  # Build provenance: a signed statement from GitHub that these files were
-  # built by this workflow from this tag; the signing script checks every
-  # AppImage this way before the release key signs it (audit P1). Made only
-  # here, in a job that runs no code of the repository and none of the
-  # builds' (no checkout; scripts/workflow-check.py, rule 17), only after
-  # the AppImages passed their tests, and only for files that are exactly
-  # the ones each build declared. The builds' artifacts are taken by name,
-  # each into a folder of its own.
-  provenance:
-    needs: [appimage-x86_64, appimage-aarch64, test-shipped]
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    permissions:
-      contents: read
-      id-token: write
-      attestations: write
-    steps:
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
-        with:
-          name: dist-x86_64
-          path: x86_64
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
-        with:
-          name: dist-aarch64
-          path: aarch64
-
-      # The lists come from the build jobs, which run third-party build
-      # code, so every entry SHA256:NAME is checked before it is used: a
-      # lowercase hexadecimal SHA-256 (sha256sum --strict takes only 64
-      # digits, and fails on an empty list), a plain name, and no name in
-      # both builds or twice in one. Each folder must then hold exactly the
-      # declared names, as plain files (no link, no folder), with the
-      # declared SHA-256. Nothing here runs, reads in or makes executable a
-      # downloaded file.
-      - name: The files are the ones the builds declared
-        env:
-          X86_64: ${{ needs.appimage-x86_64.outputs.files }}
-          AARCH64: ${{ needs.appimage-aarch64.outputs.files }}
-        run: |
-          set -f
-          seen=" "
-          for dir in x86_64 aarch64; do
-            case $dir in
-              x86_64) list=$X86_64 ;;
-              aarch64) list=$AARCH64 ;;
-            esac
-            printf '' > "$RUNNER_TEMP/$dir.sums"
-            printf '' > "$RUNNER_TEMP/$dir.names"
-            for entry in $list; do
-              sum=${entry%%:*}
-              name=${entry#*:}
-              case $sum in
-                *[!0-9a-f]*)
-                  printf '%s/: its job declared %s, whose SHA-256 is not lowercase hexadecimal; nothing is attested.\n' "$dir" "$entry" >&2
-                  exit 1 ;;
-              esac
-              case $name in
-                [!A-Za-z0-9]* | *[!A-Za-z0-9._+-]*)
-                  printf '%s/: its job declared the name %s, which the release does not take; nothing is attested.\n' "$dir" "$name" >&2
-                  exit 1 ;;
-              esac
-              case $seen in
-                *" $name "*)
-                  printf 'The name %s was declared twice; nothing is attested.\n' "$name" >&2
-                  exit 1 ;;
-              esac
-              seen="$seen$name "
-              printf '%s  %s/%s\n' "$sum" "$dir" "$name" >> "$RUNNER_TEMP/$dir.sums"
-              printf '%s\n' "$name" >> "$RUNNER_TEMP/$dir.names"
-            done
-            sort "$RUNNER_TEMP/$dir.names" > "$RUNNER_TEMP/$dir.declared"
-            # shellcheck disable=SC2012 # a name ls shows otherwise than declared fails the comparison, the safe answer.
-            ls -A "$dir" | sort > "$RUNNER_TEMP/$dir.found"
-            if ! cmp -s "$RUNNER_TEMP/$dir.declared" "$RUNNER_TEMP/$dir.found"; then
-              printf '%s/ does not hold exactly the declared files (first column: declared only, second: found only); nothing is attested.\n' "$dir" >&2
-              comm -3 "$RUNNER_TEMP/$dir.declared" "$RUNNER_TEMP/$dir.found" >&2
-              exit 1
-            fi
-            while read -r name; do
-              if [ -L "$dir/$name" ] || [ ! -f "$dir/$name" ]; then
-                printf '%s/%s is a link or a folder, not the declared file; nothing is attested.\n' "$dir" "$name" >&2
-                exit 1
-              fi
-            done < "$RUNNER_TEMP/$dir.declared"
-            if ! sha256sum -c --strict --quiet "$RUNNER_TEMP/$dir.sums"; then
-              printf '%s/: the SHA-256 check failed (above: a changed file, no files declared, or a SHA-256 that is not 64 digits); nothing is attested.\n' "$dir" >&2
-              exit 1
-            fi
-          done
-          printf 'Every file is the one its job declared.\n'
-
-      # GitHub offers it for public repositories only, and only a tag's
-      # files get it: a run started by hand checks everything above and
-      # attests nothing. Anyone can check a file with `gh attestation
-      # verify FILE --repo gitzekatze/SAM --signer-workflow
-      # gitzekatze/SAM/.github/workflows/release.yml --source-ref
-      # refs/tags/vX.Y.Z` (docs/releasing.md); with --repo alone, a
-      # statement from any workflow of the repository would count.
-      - name: Build provenance of the x86_64 build's files
-        if: ${{ startsWith(github.ref, 'refs/tags/') && !github.event.repository.private }}
-        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4
-        with:
-          subject-path: x86_64/*
-      - name: Build provenance of the aarch64 build's files
-        if: ${{ startsWith(github.ref, 'refs/tags/') && !github.event.repository.private }}
-        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4
-        with:
-          subject-path: aarch64/*
+        run: sh scripts/test-shipped.sh ${{ matrix.arch }}/SAM-*-${{ matrix.arch }}.AppImage ${{ matrix.systems }}
 
   # The software bill of materials (SBOM): every component built into SAM,
   # with its version and license, in the SPDX format that tools for
   # checking known vulnerabilities read. Made from Cargo.lock by a
   # third-party action, so in a job of its own that can change nothing and
   # never sees the AppImages (audit P1). It runs on every run, so that a run
-  # started by hand checks this path too; only the draft needs a tag.
+  # started by hand on a branch checks this path too.
   sbom:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -310,7 +291,7 @@ jobs:
               json.dump(doc, f, indent=2)
           PY
       # The job's word on what it made: `sbom-sha256=SHA256:NAME`, for the
-      # job that vouches for it (sbom-provenance).
+      # job that vouches for it (provenance).
       - name: The SBOM job declares its file
         id: declare
         run: |
@@ -326,15 +307,16 @@ jobs:
           name: sbom
           path: ${{ env.SBOM }}
 
-  # Build provenance for the SBOM, as for every other file of the draft: the
-  # signing script lets the release key sign only files the release build of
-  # this tag made. In a job of its own, without the third-party action that
-  # wrote the file: that action never holds the right to vouch for files.
-  # The same check as in provenance, for the one file, which must also
-  # carry the SBOM's own name: the SBOM job cannot get a file of another
-  # name attested.
-  sbom-provenance:
-    needs: sbom
+  # Build provenance: a signed statement from GitHub that these files were
+  # built by this workflow from this tag; the signing script checks every
+  # file this way before the release key signs it (audit P1). Made only
+  # here, in a job that runs no code of the repository and none of the
+  # builds' or the SBOM action's (no checkout; scripts/workflow-check.py,
+  # rule 17), only after the AppImages passed their tests, and only for
+  # files that are exactly the ones each job declared. The artifacts are
+  # taken by name, each into a folder of its own.
+  provenance:
+    needs: [appimage-x86_64, appimage-aarch64, test-shipped, sbom]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -344,69 +326,44 @@ jobs:
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
+          name: dist-x86_64
+          path: x86_64
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: dist-aarch64
+          path: aarch64
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
           name: sbom
           path: sbom
-      - name: The SBOM is the one its job declared
+
+      # The comparison of test-shipped (`&compare-files`), for all three.
+      - name: The files are the ones the builds declared
         env:
-          DECLARED: ${{ needs.sbom.outputs.sbom-sha256 }}
-        run: |
-          set -f
-          seen=" "
-          for dir in sbom; do
-            case $dir in
-              sbom) list=$DECLARED ;;
-            esac
-            printf '' > "$RUNNER_TEMP/$dir.sums"
-            printf '' > "$RUNNER_TEMP/$dir.names"
-            for entry in $list; do
-              sum=${entry%%:*}
-              name=${entry#*:}
-              case $sum in
-                *[!0-9a-f]*)
-                  printf '%s/: its job declared %s, whose SHA-256 is not lowercase hexadecimal; nothing is attested.\n' "$dir" "$entry" >&2
-                  exit 1 ;;
-              esac
-              case $name in
-                [!A-Za-z0-9]* | *[!A-Za-z0-9._+-]*)
-                  printf '%s/: its job declared the name %s, which the release does not take; nothing is attested.\n' "$dir" "$name" >&2
-                  exit 1 ;;
-              esac
-              case $seen in
-                *" $name "*)
-                  printf 'The name %s was declared twice; nothing is attested.\n' "$name" >&2
-                  exit 1 ;;
-              esac
-              seen="$seen$name "
-              printf '%s  %s/%s\n' "$sum" "$dir" "$name" >> "$RUNNER_TEMP/$dir.sums"
-              printf '%s\n' "$name" >> "$RUNNER_TEMP/$dir.names"
-            done
-            sort "$RUNNER_TEMP/$dir.names" > "$RUNNER_TEMP/$dir.declared"
-            # shellcheck disable=SC2012 # a name ls shows otherwise than declared fails the comparison, the safe answer.
-            ls -A "$dir" | sort > "$RUNNER_TEMP/$dir.found"
-            if ! cmp -s "$RUNNER_TEMP/$dir.declared" "$RUNNER_TEMP/$dir.found"; then
-              printf '%s/ does not hold exactly the declared files (first column: declared only, second: found only); nothing is attested.\n' "$dir" >&2
-              comm -3 "$RUNNER_TEMP/$dir.declared" "$RUNNER_TEMP/$dir.found" >&2
-              exit 1
-            fi
-            while read -r name; do
-              if [ -L "$dir/$name" ] || [ ! -f "$dir/$name" ]; then
-                printf '%s/%s is a link or a folder, not the declared file; nothing is attested.\n' "$dir" "$name" >&2
-                exit 1
-              fi
-            done < "$RUNNER_TEMP/$dir.declared"
-            if ! sha256sum -c --strict --quiet "$RUNNER_TEMP/$dir.sums"; then
-              printf '%s/: the SHA-256 check failed (above: a changed file, no files declared, or a SHA-256 that is not 64 digits); nothing is attested.\n' "$dir" >&2
-              exit 1
-            fi
-          done
-          if [ "$seen" != " $SBOM " ]; then
-            printf 'The SBOM job declared%s, not the one file %s; nothing is attested.\n' "$seen" "$SBOM" >&2
-            exit 1
-          fi
-          printf 'The SBOM is the one its job declared.\n'
+          FOLDERS: x86_64 aarch64 sbom
+          X86_64: ${{ needs.appimage-x86_64.outputs.files }}
+          AARCH64: ${{ needs.appimage-aarch64.outputs.files }}
+          SBOM_FILES: ${{ needs.sbom.outputs.sbom-sha256 }}
+        run: *compare-files
+
       # GitHub offers it for public repositories only, and only a tag's
-      # files get it (as in provenance).
-      - name: Build provenance
+      # files get it: a run started by hand on a branch checks everything
+      # above and attests nothing. Anyone can check a file with `gh
+      # attestation verify FILE --repo gitzekatze/SAM --signer-workflow
+      # gitzekatze/SAM/.github/workflows/release.yml --source-ref
+      # refs/tags/vX.Y.Z` (docs/releasing.md); with --repo alone, a
+      # statement from any workflow of the repository would count.
+      - name: Build provenance of the x86_64 build's files
+        if: ${{ startsWith(github.ref, 'refs/tags/') && !github.event.repository.private }}
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4
+        with:
+          subject-path: x86_64/*
+      - name: Build provenance of the aarch64 build's files
+        if: ${{ startsWith(github.ref, 'refs/tags/') && !github.event.repository.private }}
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4
+        with:
+          subject-path: aarch64/*
+      - name: Build provenance of the SBOM
         if: ${{ startsWith(github.ref, 'refs/tags/') && !github.event.repository.private }}
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4
         with:
@@ -415,7 +372,7 @@ jobs:
   # The only job that may write: it makes the draft release from the files
   # the build jobs made and the provenance job attested, and the SBOM.
   draft:
-    needs: [appimage-x86_64, appimage-aarch64, test-shipped, provenance, sbom, sbom-provenance]
+    needs: [appimage-x86_64, appimage-aarch64, sbom, provenance]
     if: startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-24.04
     permissions:
@@ -426,50 +383,32 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      # Only the build jobs' files and the SBOM, each by name: another job
-      # of this run cannot add a file to the draft.
+      # Only the build jobs' files and the SBOM, each by name, each into a
+      # folder of its own: another job of this run cannot add a file to the
+      # draft.
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: dist-x86_64
-          path: dist
+          path: x86_64
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: dist-aarch64
-          path: dist
+          path: aarch64
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: sbom
-          path: dist
+          path: sbom
 
       # Every job of the run holds the token that can replace an artifact,
-      # also after the provenance jobs checked it: the draft takes exactly
-      # the files those jobs checked (the declared lists, which they found
-      # well formed), or none. A name two jobs declared fails here too.
-      - name: The draft takes only the checked files
+      # also after provenance checked it: the draft takes exactly the files
+      # that check passed (`&compare-files` again), or none.
+      - name: The files are the ones the builds declared
         env:
+          FOLDERS: x86_64 aarch64 sbom
           X86_64: ${{ needs.appimage-x86_64.outputs.files }}
           AARCH64: ${{ needs.appimage-aarch64.outputs.files }}
-          DECLARED: ${{ needs.sbom.outputs.sbom-sha256 }}
-        run: |
-          set -f
-          printf '' > "$RUNNER_TEMP/draft.sums"
-          printf '' > "$RUNNER_TEMP/draft.names"
-          for entry in $X86_64 $AARCH64 $DECLARED; do
-            printf '%s  dist/%s\n' "${entry%%:*}" "${entry#*:}" >> "$RUNNER_TEMP/draft.sums"
-            printf '%s\n' "${entry#*:}" >> "$RUNNER_TEMP/draft.names"
-          done
-          sort "$RUNNER_TEMP/draft.names" > "$RUNNER_TEMP/draft.declared"
-          # shellcheck disable=SC2012 # a name ls shows otherwise than declared fails the comparison, the safe answer.
-          ls -A dist | sort > "$RUNNER_TEMP/draft.found"
-          if ! cmp -s "$RUNNER_TEMP/draft.declared" "$RUNNER_TEMP/draft.found"; then
-            printf 'dist/ does not hold exactly the checked files (first column: checked only, second: found only); no draft is made.\n' >&2
-            comm -3 "$RUNNER_TEMP/draft.declared" "$RUNNER_TEMP/draft.found" >&2
-            exit 1
-          fi
-          if ! sha256sum -c --strict --quiet "$RUNNER_TEMP/draft.sums"; then
-            printf 'dist/ holds a file that differs from the checked one; no draft is made.\n' >&2
-            exit 1
-          fi
+          SBOM_FILES: ${{ needs.sbom.outputs.sbom-sha256 }}
+        run: *compare-files
 
       - name: Draft release
         env:
@@ -478,5 +417,5 @@ jobs:
         run: |
           git fetch --tags --force "https://github.com/${GITHUB_REPOSITORY}.git"
           notes="$(git tag -l --format='%(contents:body)' "$TAG")"
-          ls -l dist
-          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --draft --title "SAM ${TAG#v}" --notes "$notes" dist/*
+          ls -l x86_64 aarch64 sbom
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --draft --title "SAM ${TAG#v}" --notes "$notes" x86_64/* aarch64/* sbom/*

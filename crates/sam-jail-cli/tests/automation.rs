@@ -79,8 +79,29 @@ fn indent(line: &str) -> usize {
     line.len() - line.trim_start().len()
 }
 
+/// The text of the literal block (`run: |`) whose `run:` line is lines[i].
+fn literal_block(lines: &[&str], i: usize) -> String {
+    let body: Vec<&str> = lines[i + 1..]
+        .iter()
+        .take_while(|b| b.trim().is_empty() || indent(b) > indent(lines[i]))
+        .copied()
+        .collect();
+    let k = body
+        .iter()
+        .filter(|b| !b.trim().is_empty())
+        .map(|b| indent(b))
+        .min()
+        .unwrap();
+    body.iter()
+        .map(|b| b.get(k..).unwrap_or(""))
+        .collect::<Vec<_>>()
+        .join("\n")
+        + "\n"
+}
+
 /// The `run:` command of the step named `step` in a workflow, as the shell
-/// gets it.
+/// gets it. A command written once and named (`run: &NAME |`) is reused
+/// elsewhere as `run: *NAME`: both give the named text.
 fn run_block(workflow: &str, step: &str) -> String {
     let file = root().join(".github/workflows").join(workflow);
     let all = fs::read_to_string(&file).unwrap();
@@ -101,26 +122,19 @@ fn run_block(workflow: &str, step: &str) -> String {
         let Some(rest) = l.trim_start().strip_prefix("run:") else {
             continue;
         };
-        if rest.trim() != "|" {
-            return format!("{}\n", rest.trim());
+        let rest = rest.trim();
+        if rest == "|" || (rest.starts_with('&') && rest.ends_with(" |")) {
+            return literal_block(&lines, i);
         }
-        let body: Vec<&str> = lines[i + 1..]
-            .iter()
-            .take_while(|b| b.trim().is_empty() || indent(b) > indent(l))
-            .copied()
-            .collect();
-        let k = body
-            .iter()
-            .filter(|b| !b.trim().is_empty())
-            .map(|b| indent(b))
-            .min()
-            .unwrap();
-        return body
-            .iter()
-            .map(|b| b.get(k..).unwrap_or(""))
-            .collect::<Vec<_>>()
-            .join("\n")
-            + "\n";
+        if let Some(name) = rest.strip_prefix('*') {
+            let anchor = format!("run: &{name} |");
+            let j = lines
+                .iter()
+                .position(|d| d.trim_start().trim_start_matches("- ") == anchor)
+                .unwrap_or_else(|| panic!("{workflow}: no `{anchor}` for the step {step:?}"));
+            return literal_block(&lines, j);
+        }
+        return format!("{rest}\n");
     }
     panic!("the step {step:?} in {workflow} has no run: command")
 }
@@ -2306,25 +2320,29 @@ fn unchanged<'a>() -> FolderChange<'a> {
 
 /// The jobs that build never vouch (R127): each build declares the
 /// SHA-256 of every file it made (release-build.yml, "The build declares
-/// its files"), and the job that vouches (release.yml, `provenance`), which
-/// runs none of their code, attests only when each build's artifact holds
-/// exactly those files. A changed byte, a file more or less, a link or a
-/// folder, a name that is not a plain file name (`/`, `..`, `*`, a hidden
-/// file), a name declared twice or by both builds, an empty list and an
-/// entry that is not a lowercase 64-digit SHA-256 each stop it before its
-/// attest step. The SBOM's own check (`sbom-provenance`) does the same for
-/// its one file, which must carry the SBOM's name, and the draft takes
-/// only the files these jobs checked, so an artifact replaced afterwards
-/// stops it.
+/// its files"), and one comparison, written once in release.yml and run by
+/// the container tests, the job that vouches (`provenance`, which runs none
+/// of the builds' code) and the draft, takes a job's files only when its
+/// artifact holds exactly those files. A changed byte, a file more or less,
+/// a link or a folder, a name that is not a plain file name (`/`, `..`,
+/// `*`, a hidden file), a name declared twice or by two jobs, an empty
+/// list, an entry that is not a lowercase 64-digit SHA-256 and an SBOM of
+/// another name each stop it. The container tests run it before anything
+/// else, so the files attested later are the tested ones.
 #[test]
 fn the_vouching_job_attests_only_the_files_the_builds_declared() {
     let tmp = tempfile::tempdir().unwrap();
     let t = tmp.path();
 
     // The wiring only a run on GitHub uses: each output comes from its
-    // declaring step, each vouching step reads the outputs of the jobs that
-    // made the files, takes their artifacts by name, attests exactly the
-    // folders it checked, and the build's files only after their tests.
+    // declaring step, each job that takes the files runs the one comparison
+    // on the folders it downloaded by name, with the outputs of the jobs
+    // that made them, and provenance attests exactly the folders it
+    // checked, only after the tests.
+    let x86_64_files = "X86_64: ${{ needs.appimage-x86_64.outputs.files }}";
+    let aarch64_files = "AARCH64: ${{ needs.appimage-aarch64.outputs.files }}";
+    let sbom_files = "SBOM_FILES: ${{ needs.sbom.outputs.sbom-sha256 }}";
+    let all = "FOLDERS: x86_64 aarch64 sbom";
     let wiring = [
         (
             "release-build.yml",
@@ -2333,17 +2351,14 @@ fn the_vouching_job_attests_only_the_files_the_builds_declared() {
         ),
         (
             "release.yml",
-            "provenance",
+            "test-shipped",
             &[
-                "needs: [appimage-x86_64, appimage-aarch64, test-shipped]",
-                "X86_64: ${{ needs.appimage-x86_64.outputs.files }}",
-                "AARCH64: ${{ needs.appimage-aarch64.outputs.files }}",
-                "name: dist-x86_64",
-                "path: x86_64",
-                "name: dist-aarch64",
-                "path: aarch64",
-                "subject-path: x86_64/*",
-                "subject-path: aarch64/*",
+                "name: dist-${{ matrix.arch }}",
+                "path: ${{ matrix.arch }}",
+                "FOLDERS: ${{ matrix.arch }}",
+                x86_64_files,
+                aarch64_files,
+                "run: &compare-files |",
             ][..],
         ),
         (
@@ -2356,11 +2371,22 @@ fn the_vouching_job_attests_only_the_files_the_builds_declared() {
         ),
         (
             "release.yml",
-            "sbom-provenance",
+            "provenance",
             &[
-                "DECLARED: ${{ needs.sbom.outputs.sbom-sha256 }}",
+                "needs: [appimage-x86_64, appimage-aarch64, test-shipped, sbom]",
+                all,
+                x86_64_files,
+                aarch64_files,
+                sbom_files,
+                "run: *compare-files",
+                "name: dist-x86_64",
+                "path: x86_64",
+                "name: dist-aarch64",
+                "path: aarch64",
                 "name: sbom",
                 "path: sbom",
+                "subject-path: x86_64/*",
+                "subject-path: aarch64/*",
                 "subject-path: sbom/*",
             ][..],
         ),
@@ -2368,12 +2394,14 @@ fn the_vouching_job_attests_only_the_files_the_builds_declared() {
             "release.yml",
             "draft",
             &[
-                "X86_64: ${{ needs.appimage-x86_64.outputs.files }}",
-                "AARCH64: ${{ needs.appimage-aarch64.outputs.files }}",
-                "DECLARED: ${{ needs.sbom.outputs.sbom-sha256 }}",
-                "name: dist-x86_64",
-                "name: dist-aarch64",
-                "name: sbom",
+                all,
+                x86_64_files,
+                aarch64_files,
+                sbom_files,
+                "run: *compare-files",
+                "path: x86_64",
+                "path: aarch64",
+                "path: sbom",
             ][..],
         ),
     ];
@@ -2386,6 +2414,31 @@ fn the_vouching_job_attests_only_the_files_the_builds_declared() {
             );
         }
     }
+    // Where it runs: the tests compare right after their download, before
+    // anything else; the draft before it makes the draft from those folders.
+    let at = |job: &str, line: &str| -> usize {
+        job_text("release.yml", job)
+            .iter()
+            .position(|l| l.contains(line))
+            .unwrap_or_else(|| panic!("release.yml, job {job}: no line with `{line}`"))
+    };
+    let compare_step = "name: The files are the ones the builds declared";
+    assert!(
+        at("test-shipped", "uses: actions/download-artifact@") < at("test-shipped", compare_step)
+            && at("test-shipped", compare_step)
+                < at("test-shipped", "name: Make the AppImages executable again")
+            && at("test-shipped", "name: Make the AppImages executable again")
+                < at("test-shipped", "name: Test the AppImage on every system"),
+        "test-shipped does not compare its files with the build's list before it tests them"
+    );
+    assert!(
+        at("draft", compare_step) < at("draft", "name: Draft release")
+            && job_text("release.yml", "draft")
+                .iter()
+                .any(|l| l.starts_with("gh release create")
+                    && l.ends_with(" x86_64/* aarch64/* sbom/*")),
+        "the draft is not made from exactly the folders it compared"
+    );
     let build_workflow =
         fs::read_to_string(root().join(".github/workflows/release-build.yml")).unwrap();
     assert!(
@@ -2464,28 +2517,71 @@ fn the_vouching_job_attests_only_the_files_the_builds_declared() {
         );
     }
 
-    // The vouching job's step: the two folders as download-artifact fills
-    // them, and the two lists as the builds declared them.
-    let vouch = |change: FolderChange<'_>, x: &str, a: &str| -> Output {
+    // The SBOM job declares its one file, and never a link.
+    let sbom_job = tempfile::tempdir_in(t).unwrap().keep();
+    put_files(&sbom_job, &[SBOM_FILE]);
+    let (out, written) = release_step(
+        t,
+        &sbom_job,
+        "release.yml",
+        "The SBOM job declares its file",
+        &[("SBOM", SBOM_FILE.0)],
+    );
+    assert!(out.status.success(), "{}", text(&out.stderr));
+    let sbom = written
+        .trim_end()
+        .strip_prefix("sbom-sha256=")
+        .unwrap_or_else(|| panic!("the SBOM job declared {written:?}"))
+        .to_string();
+    assert_eq!(sbom, declared_entry(t, SBOM_FILE.0, SBOM_FILE.1));
+    fs::rename(sbom_job.join(SBOM_FILE.0), sbom_job.join("elsewhere")).unwrap();
+    std::os::unix::fs::symlink("elsewhere", sbom_job.join(SBOM_FILE.0)).unwrap();
+    let (out, written) = release_step(
+        t,
+        &sbom_job,
+        "release.yml",
+        "The SBOM job declares its file",
+        &[("SBOM", SBOM_FILE.0)],
+    );
+    assert!(
+        !out.status.success() && written.is_empty(),
+        "the SBOM job declared a link: {written:?}"
+    );
+
+    // The comparison: the folders as download-artifact fills them, the
+    // lists as the jobs declared them, FOLDERS as each job names them.
+    let compare = |change: FolderChange<'_>, folders: &str, x: &str, a: &str, s: &str| -> Output {
         let work = tempfile::tempdir_in(t).unwrap().keep();
         put_files(&work.join("x86_64"), &BUILT_X86_64);
         put_files(&work.join("aarch64"), &BUILT_AARCH64);
+        put_files(&work.join("sbom"), &[SBOM_FILE]);
         change(&work);
         release_step(
             t,
             &work,
             "release.yml",
             "The files are the ones the builds declared",
-            &[("X86_64", x), ("AARCH64", a)],
+            &[
+                ("FOLDERS", folders),
+                ("X86_64", x),
+                ("AARCH64", a),
+                ("SBOM_FILES", s),
+                ("SBOM", SBOM_FILE.0),
+            ],
         )
         .0
     };
-    let out = vouch(unchanged(), &x86_64, &aarch64);
-    assert!(
-        out.status.success(),
-        "the files the builds declared were refused: {}",
-        text(&out.stderr)
-    );
+    const ALL: &str = "x86_64 aarch64 sbom";
+    // As provenance and the draft run it, and as each leg of the tests.
+    for folders in [ALL, "x86_64", "aarch64"] {
+        let out = compare(unchanged(), folders, &x86_64, &aarch64, &sbom);
+        assert!(
+            out.status.success(),
+            "the files the jobs declared were refused ({folders}): {}",
+            text(&out.stderr)
+        );
+    }
+    let vouch = |change: FolderChange<'_>, x: &str, a: &str| compare(change, ALL, x, a, &sbom);
     let entries: Vec<String> = x86_64.split(' ').map(String::from).collect();
     let at = entries
         .iter()
@@ -2641,66 +2737,20 @@ fn the_vouching_job_attests_only_the_files_the_builds_declared() {
         let out = vouch(change, &x, &a);
         assert!(
             !out.status.success(),
-            "{what}: the files were attested:\n{}",
+            "{what}: the files were taken:\n{}",
             text(&out.stdout)
         );
         assert!(
-            text(&out.stderr).contains("nothing is attested"),
+            text(&out.stderr).contains("the files are refused"),
             "{what}: the step failed for another reason:\n{}",
             text(&out.stderr)
         );
     }
 
-    // The SBOM: its job declares its one file, and the job that vouches for
-    // it takes only that file, under the SBOM's own name.
-    let sbom_job = tempfile::tempdir_in(t).unwrap().keep();
-    put_files(&sbom_job, &[SBOM_FILE]);
-    let (out, written) = release_step(
-        t,
-        &sbom_job,
-        "release.yml",
-        "The SBOM job declares its file",
-        &[("SBOM", SBOM_FILE.0)],
-    );
-    assert!(out.status.success(), "{}", text(&out.stderr));
-    let sbom = written
-        .trim_end()
-        .strip_prefix("sbom-sha256=")
-        .unwrap_or_else(|| panic!("the SBOM job declared {written:?}"))
-        .to_string();
-    assert_eq!(sbom, declared_entry(t, SBOM_FILE.0, SBOM_FILE.1));
-    fs::rename(sbom_job.join(SBOM_FILE.0), sbom_job.join("elsewhere")).unwrap();
-    std::os::unix::fs::symlink("elsewhere", sbom_job.join(SBOM_FILE.0)).unwrap();
-    let (out, written) = release_step(
-        t,
-        &sbom_job,
-        "release.yml",
-        "The SBOM job declares its file",
-        &[("SBOM", SBOM_FILE.0)],
-    );
-    assert!(
-        !out.status.success() && written.is_empty(),
-        "the SBOM job declared a link: {written:?}"
-    );
+    // The SBOM: only its declared file, under the SBOM's own name.
     let vouch_sbom = |change: FolderChange<'_>, declared: &str| -> Output {
-        let work = tempfile::tempdir_in(t).unwrap().keep();
-        put_files(&work.join("sbom"), &[SBOM_FILE]);
-        change(&work);
-        release_step(
-            t,
-            &work,
-            "release.yml",
-            "The SBOM is the one its job declared",
-            &[("DECLARED", declared), ("SBOM", SBOM_FILE.0)],
-        )
-        .0
+        compare(change, ALL, &x86_64, &aarch64, declared)
     };
-    let out = vouch_sbom(unchanged(), &sbom);
-    assert!(
-        out.status.success(),
-        "the SBOM its job declared was refused: {}",
-        text(&out.stderr)
-    );
     let (sbom_sum, _) = sbom.split_once(':').unwrap();
     let sbom_refused: Vec<(&str, FolderChange<'_>, String)> = vec![
         (
@@ -2762,71 +2812,53 @@ fn the_vouching_job_attests_only_the_files_the_builds_declared() {
         let out = vouch_sbom(change, &declared);
         assert!(
             !out.status.success(),
-            "the SBOM with {what} was attested:\n{}",
+            "the SBOM with {what} was taken:\n{}",
             text(&out.stdout)
         );
         assert!(
-            text(&out.stderr).contains("nothing is attested"),
+            text(&out.stderr).contains("the files are refused"),
             "the SBOM with {what}: the step failed for another reason:\n{}",
             text(&out.stderr)
         );
     }
 
-    // The draft takes exactly the checked files: any job of the run can
-    // replace an artifact after the vouching jobs checked it.
-    let draft = |change: FolderChange<'_>, x: &str| -> Output {
-        let work = tempfile::tempdir_in(t).unwrap().keep();
-        put_files(&work.join("dist"), &BUILT_X86_64);
-        put_files(&work.join("dist"), &BUILT_AARCH64);
-        put_files(&work.join("dist"), &[SBOM_FILE]);
-        change(&work);
-        release_step(
-            t,
-            &work,
-            "release.yml",
-            "The draft takes only the checked files",
-            &[
-                ("X86_64", x),
-                ("AARCH64", aarch64.as_str()),
-                ("DECLARED", sbom.as_str()),
-            ],
-        )
-        .0
-    };
-    let out = draft(unchanged(), &x86_64);
-    assert!(
-        out.status.success(),
-        "the checked files were refused for the draft: {}",
-        text(&out.stderr)
-    );
-    let draft_refused: Vec<(&str, FolderChange<'_>, String)> = vec![
+    // A name a build and the SBOM both declared, a test leg's file swapped
+    // after its build (or any time before the tests), and folders the
+    // comparison has no list for.
+    let refused_too: Vec<(&str, FolderChange<'_>, &str, String)> = vec![
         (
-            "an AppImage replaced after the check",
+            "a build's file named like the SBOM",
             Box::new(|w: &Path| {
-                fs::write(w.join("dist/SAM-1.2.3-aarch64.AppImage"), "another").unwrap()
+                fs::write(w.join("x86_64").join(SBOM_FILE.0), SBOM_FILE.1).unwrap()
             }),
-            x86_64.clone(),
-        ),
-        (
-            "a file more",
-            Box::new(|w: &Path| fs::write(w.join("dist/extra"), "x").unwrap()),
-            x86_64.clone(),
-        ),
-        (
-            "a name two jobs declared",
-            unchanged(),
+            ALL,
             format!("{x86_64} {sbom}"),
         ),
+        (
+            "a test leg's AppImage that is not the declared one",
+            Box::new(|w: &Path| {
+                fs::write(w.join("x86_64/SAM-1.2.3-x86_64.AppImage"), "not built here").unwrap()
+            }),
+            "x86_64",
+            x86_64.clone(),
+        ),
+        ("no folder named", unchanged(), "", x86_64.clone()),
+        (
+            "a folder without a list",
+            unchanged(),
+            "x86_64 dist",
+            x86_64.clone(),
+        ),
     ];
-    for (what, change, x) in draft_refused {
-        let out = draft(change, &x);
+    for (what, change, folders, x) in refused_too {
+        let out = compare(change, folders, &x, &aarch64, &sbom);
         assert!(
             !out.status.success(),
-            "the draft took {what}:\n{}",
+            "{what}: the files were taken:\n{}",
             text(&out.stdout)
         );
         assert!(
-            text(&out.stderr).contains("no draft is made"),
+            text(&out.stderr).contains("the files are refused"),
             "{what}: the step failed for another reason:\n{}",
             text(&out.stderr)
         );

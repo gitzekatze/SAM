@@ -49,20 +49,33 @@ Workflow safety:
    checksum when it runs, so the program is installed in a `run:` step and
    checked there instead (rule 5).
 17. The jobs that build never vouch (R127). A job that may vouch for files
-   (write `attestations`, or ask for an identity token with `id-token`)
-   runs no code of the repository, of a build or of a downloaded file: no
-   checkout, no job-level `uses:`, `container:` or `services:`, and only
-   the actions in VOUCHING_ACTIONS; it downloads only by `name:`, without
-   `run-id`, `github-token` or `repository`; its `run:` commands start
-   only with shell keywords, assignments, `set -f` or a word in
-   VOUCHING_COMMANDS (`sort` with no option but `-u`); and nowhere in the
-   job is there a `$(`, a backtick, `<(`, `>(`, `${...@P}`, `eval`,
-   `exec`, `.` or `source`, a variable that makes bash, the dynamic loader
-   or node load a file (VOUCHING_ENV, also in the workflow's own `env:`),
-   a write to $GITHUB_ENV or $GITHUB_PATH, or `continue-on-error`. A job
-   that may write `attestations` also runs `sha256sum -c` on the outputs
-   of the jobs it needs (passed through `env:`), in a step without `if:`,
-   before its attest step: it attests only the files the builds declared.
+   (write `attestations`, or ask for an identity token with `id-token`):
+   - has no checkout, no job-level `uses:`, `container:` or `services:`,
+     and uses only the actions in VOUCHING_ACTIONS, with the inputs
+     VOUCHING_INPUTS allows: a download by a fixed name from this run into
+     a fixed folder, an attestation of `FOLDER/*`;
+   - runs only `run:` texts this check can read (`run: *NAME` is read as
+     the `run: &NAME |` text it names): no here-document, function, `$(`,
+     backtick, `$'`, `$"`, `<(`, `>(` or `${{ }}`, no quote, brace or
+     expansion inside `${...}`, and no `${...}` that evaluates a subscript,
+     a name or an offset (`[`, `!`, `@`, `${x:...}`); each command starts
+     with a shell keyword, an assignment, `set -f` or a word in
+     VOUCHING_COMMANDS; `sort` gets no argument but `-u` (files come
+     through `<`), `printf` a fixed format that is not an option, `read`
+     only `-r` and plain names, `test` and `[` a fixed operator (never -v
+     or -R) with quoted operands; the words `.`, `eval`, `exec` and
+     `source` appear nowhere;
+   - sets no variable of VOUCHING_ENV (in the job or in the workflow's
+     own `env:`; plain, quoted or in a flow mapping), writes no
+     $GITHUB_ENV or $GITHUB_PATH, has no `continue-on-error`, and outside
+     its run: texts uses no YAML alias, merge key, complex key, escape in a
+     quoted text or step written as a flow mapping.
+   A job that may write `attestations` also runs `sha256sum -c` on the
+   outputs of the jobs it needs (passed through `env:`), in a step without
+   `if:`, before its attest step. Not checked here: VOUCHING_ENV lists the
+   variables known to make a program load a file, so one missing from it
+   passes; and whether the comparison checks the right folders against the
+   right lists (the test of release.yml checks that).
 
 What the documents say about CI (checked here, because this runs for
 changes to documents alone too):
@@ -114,25 +127,43 @@ PINNED = re.compile(r"^[\w.-]+/[\w.-]+(/[\w./-]+)?@[0-9a-f]{40}$")
 WRITES = {
     ("approval.yml", "forget-approval"): {"pull-requests"},
     ("release.yml", "provenance"): {"id-token", "attestations"},
-    ("release.yml", "sbom-provenance"): {"id-token", "attestations"},
     ("release.yml", "draft"): {"contents"},
     ("pages.yml", "deploy"): {"pages", "id-token"},
     ("canary.yml", "report"): {"issues"},
     ("upkeep.yml", "report"): {"issues"},
     ("upstream-watch.yml", "watch"): {"issues"},
 }
-# Rule 17: what a job that may vouch for files may use and run.
+# Rule 17: what a job that may vouch for files may use and run, and the
+# inputs each action may take: download only by a fixed name from this run
+# into a fixed folder, attest only the files of a fixed folder.
 VOUCHING_ACTIONS = {"actions/download-artifact", "actions/attest-build-provenance", "actions/deploy-pages"}
+VOUCHING_INPUTS = {
+    "actions/download-artifact": {"name": r"[A-Za-z0-9][\w.-]*", "path": r"[A-Za-z0-9][\w.-]*"},
+    "actions/attest-build-provenance": {"subject-path": r"[A-Za-z0-9][\w.-]*/\*"},
+}
 VOUCHING_COMMANDS = {"cd", "printf", "read", "test", "[", "sha256sum", "sort", "comm", "cmp", "ls",
                      "exit", "true", "false"}
-# Anywhere in such a job: command and process substitution, the prompt
-# expansion ${x@P} (which runs command substitution), and the builtins that
-# run a text or a file as code.
+# In such a job's YAML text (outside its run: texts): command and process
+# substitution, the prompt expansion ${x@P}, and the builtins that run a
+# text or a file as code. In its run: texts the same is judged word by word
+# (shell_word_problem).
 VOUCHING_NEVER = re.compile(r"\$\(|`|<\(|>\(|@P\}|(?<![\w./-])(eval|exec|source|\.)(?![\w./-])")
-# Variables that make bash, the dynamic loader or node load a file of their
-# choice before any command of the step runs.
-VOUCHING_ENV = re.compile(r"\s*(BASH_ENV|ENV|PATH|LD_\w+|NODE_OPTIONS|NODE_PATH|BASH_FUNC_\S*|SHELLOPTS|BASHOPTS"
-                          r"|PS4|PROMPT_COMMAND)\s*:")
+# Variables that make bash, the dynamic loader, glibc or node load a file of
+# their choice before any command of the step runs, found as a key anywhere
+# in such a job or in the workflow's own env: (plain, quoted, or inside a
+# flow mapping). A list of the ones known: a variable missing here is not
+# refused.
+VOUCHING_ENV = re.compile(r"(?<![\w-])[\"']?(BASH_\w+|ENV|PATH|LD_\w+|NODE_\w+|SHELLOPTS|BASHOPTS|PS4"
+                          r"|PROMPT_COMMAND|GCONV_PATH|GLIBC_TUNABLES|LOCPATH)[\"']?\s*:")
+# The YAML forms this check cannot follow, refused in such a job and in the
+# workflow's own env: an alias or merge key (its text lives elsewhere), a
+# complex key (`? KEY`), a step written as a flow mapping, an escape in a
+# double-quoted text (`"BASH_ENV"`).
+YAML_UNREAD = re.compile(r"(?:^|[\s\[{,:-])\*[\w.-]+|<<\s*:|^\s*\?\s|^\s*-\s*\{|^\s*steps:\s*\S|\"[^\"\n]*\\")
+# The unary and binary operators `test` and `[` may use in such a job: never
+# -v or -R, which evaluate the subscript of an array name.
+TEST_UNARY = {"-z", "-n", "-e", "-f", "-d", "-L", "-h", "-s", "-r", "-w", "-x"}
+TEST_BINARY = {"=", "==", "!="}
 # The reserved words after which a command starts, and those that end one.
 SHELL_OPENERS = {"if", "then", "else", "elif", "while", "until", "do", "!", "{"}
 SHELL_CLOSERS = {"fi", "done", "}"}
@@ -257,35 +288,90 @@ def step_with(st):
     return {}
 
 
+def expand_run_aliases(lines):
+    """The lines with every `run: *NAME` replaced by the text of the
+    `run: &NAME |` it names (a YAML alias of a step's command, written once
+    and run by several jobs), so that each job's commands are read where
+    they run. An alias of anything else stays as it is."""
+    texts, out = {}, []
+
+    def key_indent(line):
+        return indent(line) + (2 if line.lstrip().startswith("- ") else 0)
+    for n, line in enumerate(lines):
+        m = re.match(r"(\s*(?:- )?run:\s*)&([\w.-]+)\s+(\|[-+]?\d*)\s*$", line)
+        if m:
+            texts[m.group(2)] = (key_indent(line), [x for _, x in block(lines, n)])
+            out.append(m.group(1) + m.group(3))
+            continue
+        m = re.match(r"(\s*(?:- )?run:\s*)\*([\w.-]+)\s*$", line)
+        if m and m.group(2) in texts:
+            base, body = texts[m.group(2)]
+            shift = key_indent(line) - base
+            out.append(m.group(1) + "|")
+            out += [" " * shift + x if shift >= 0 else x[-shift:] for x in body]
+            continue
+        out.append(line)
+    return out
+
+
+def scan_dollar_brace(text, i):
+    """The end of the `${...}` that starts at text[i], or -1 when it holds a
+    quote, a backslash, a brace or another expansion, which this check
+    cannot follow."""
+    j = text.find("}", i)
+    if j < 0 or re.search(r"[\"'`\\{$]", text[i + 2:j]):
+        return -1
+    return j
+
+
 def shell_words(text):
     """A shell text as ("word", text) and ("op", operator) pairs, roughly as
     bash reads it: quotes, ${...}, comments and continued lines are
-    understood. A text it cannot read safely (an open quote) ends in the
-    operator "?"."""
+    understood. A text it cannot read safely (an open quote, `$(` or a
+    backtick outside double quotes, `$'`, a `${...}` with quotes or nested
+    expansions) ends in the operator "?"; `<(` and `>(` reach
+    shell_commands as a redirection followed by `(`, which it refuses."""
     out, word, i, n = [], None, 0, len(text)
     while i < n:
         c = text[i]
+        if c == "#" and word is None:
+            j = text.find("\n", i)
+            i = n if j < 0 else j
+            continue
+        if c == "`" or text.startswith(("$(", "$'"), i):
+            return out + [("op", "?")]
         if c == "\\":
             if text[i + 1:i + 2] != "\n":
                 word = (word or "") + text[i:i + 2]
             i += 2
-        elif c in "'\"":
+        elif c == "'":
+            j = text.find("'", i + 1)
+            if j < 0:
+                return out + [("op", "?")]
+            word = (word or "") + text[i:j + 1]
+            i = j + 1
+        elif c == '"':
             j = i + 1
-            while j < n and text[j] != c:
-                j += 2 if c == '"' and text[j] == "\\" else 1
+            while j < n and text[j] != '"':
+                if text[j] == "\\":
+                    j += 2
+                elif text.startswith("${", j):
+                    k = scan_dollar_brace(text, j)
+                    if k < 0:
+                        return out + [("op", "?")]
+                    j = k + 1
+                else:
+                    j += 1
             if j >= n:
                 return out + [("op", "?")]
             word = (word or "") + text[i:j + 1]
             i = j + 1
         elif text.startswith("${", i):
-            j = text.find("}", i)
+            j = scan_dollar_brace(text, i)
             if j < 0:
                 return out + [("op", "?")]
             word = (word or "") + text[i:j + 1]
             i = j + 1
-        elif c == "#" and word is None:
-            j = text.find("\n", i)
-            i = n if j < 0 else j
         elif c in " \t\n;&|()<>":
             if word is not None:
                 out.append(("word", word))
@@ -373,29 +459,142 @@ def shell_commands(pairs):
     return cmds
 
 
-def vouch_problems(name, lines, the_jobs):
-    """Rule 17."""
+def shell_unquote(word):
+    """(value, expandable, open) of a shell word: its text without quotes;
+    the parts bash expands (outside single quotes); and whether a part
+    outside any quotes holds `$`, a glob character or a brace, which can
+    make the word something else when it runs (an option, several words)."""
+    value, expandable, open_, i = [], [], False, 0
+    while i < len(word):
+        c = word[i]
+        if c == "'":
+            j = word.index("'", i + 1)
+            value.append(word[i + 1:j])
+            i = j + 1
+        elif c == '"':
+            j = i + 1
+            while word[j] != '"':
+                j += 2 if word[j] == "\\" else 1
+            value.append(word[i + 1:j])
+            expandable.append(word[i + 1:j])
+            i = j + 1
+        elif c == "\\":
+            value.append(word[i + 1:i + 2])
+            i += 2
+        else:
+            open_ = open_ or c in "$*?[{"
+            value.append(c)
+            expandable.append(c)
+            i += 1
+    return "".join(value), "".join(expandable), open_
+
+
+def shell_word_problem(word):
+    """Why a word of a vouching job's run: text could run a text or a file
+    as code, or None: a command substitution, a backtick, an expansion of
+    `${...}` that evaluates a subscript, a name or an offset (`[`, `!`,
+    `@`, `${x:...}`), or the builtins `.`, `eval`, `exec`, `source`."""
+    value, expandable, _ = shell_unquote(word)
+    if "$(" in expandable or "`" in expandable:
+        return "a command substitution"
+    for inner in re.findall(r"\$\{([^}]*)\}", expandable):
+        if re.search(r"[\[!@]", inner) or re.match(r"#?[A-Za-z_]\w*:", inner):
+            return f"the expansion ${{{inner}}}"
+    if value in (".", "eval", "exec", "source"):
+        return f"the builtin {value}"
+    return None
+
+
+def test_shape_ok(args):
+    """Whether `test`/`[` arguments are one plain text, `OP X` with a fixed
+    unary operator, or `X OP Y` with a fixed binary one, after any `!`, and
+    no argument outside quotes holds `$`, a glob or a brace: bash's test
+    evaluates array subscripts with -v and -R, and an unquoted value could
+    become such an operator."""
+    words = [shell_unquote(a) for a in args]
+    if any(w[2] for w in words):
+        return False
+    values = [w[0] for w in words]
+    fixed = ["$" not in a for a in args]
+    if values and values[-1] == "]":
+        values, fixed = values[:-1], fixed[:-1]
+    while values and values[0] == "!" and fixed[0]:
+        values, fixed = values[1:], fixed[1:]
+    if len(values) == 1:
+        return fixed[0] and values[0] not in ("-v", "-R")
+    if len(values) == 2:
+        return fixed[0] and values[0] in TEST_UNARY
+    if len(values) == 3:
+        return fixed[1] and values[1] in TEST_BINARY
+    return False
+
+
+def command_problem(cmd):
+    """Why a command of a vouching job's run: text is refused, or None."""
+    name, args = cmd[0], cmd[1:]
+    if name == "set":
+        return None if args == ["-f"] else "runs set with more than -f"
+    if name not in VOUCHING_COMMANDS:
+        return (f"runs {name}; its commands may start only with {', '.join(sorted(VOUCHING_COMMANDS))}, "
+                "set -f or shell keywords")
+    if name == "sort" and any(a != "-u" for a in args):
+        return f"passes sort more than -u (files come through <): {' '.join(cmd)}"
+    if name == "printf" and args:
+        value, _, open_ = shell_unquote(args[0])
+        if open_ or "$" in args[0] or value.startswith("-"):
+            return f"gives printf a format that is not a fixed text (printf -v evaluates subscripts): {' '.join(cmd)}"
+    if name == "read" and any(a != "-r" and not re.fullmatch(r"[A-Za-z_]\w*", a) for a in args):
+        return f"gives read more than -r and plain names (a subscript is evaluated): {' '.join(cmd)}"
+    if name in ("test", "[") and not test_shape_ok(args):
+        return f"gives {name} a form other than a fixed operator with quoted operands: {' '.join(cmd)}"
+    return None
+
+
+def run_lines(job_lines):
+    """The numbers of the lines of a job that belong to its run: texts."""
+    out = set()
+    for n, line in enumerate(job_lines):
+        if re.match(r"\s*(- )?run:", line):
+            out |= {n} | {m for m, _ in block(job_lines, n)}
+    return out
+
+
+def vouch_problems(name, lines):
+    """Rule 17. `run: *NAME` aliases are read as the text they stand for."""
     errs = []
-    top_env = next(([l for _, l in block(lines, n)] for n, l in enumerate(lines) if l.rstrip() == "env:"), [])
-    for job, (_, jl) in the_jobs.items():
+    lines = expand_run_aliases(lines)
+    top_env = []
+    for n, line in enumerate(lines):
+        if re.match(r"env:", line):
+            top_env = [line] + [x for _, x in block(lines, n)]
+    for job, (_, jl) in jobs(lines).items():
         writes = written(jl)
         if not writes & {"attestations", "id-token", "*"}:
             continue
         where = f"{name}: job {job} may vouch for files ({', '.join(sorted(writes))})"
+        in_run = run_lines(jl)
         code = [l for l in jl if not l.strip().startswith("#")]
+        yaml = [l for k, l in enumerate(jl) if k not in in_run and not l.strip().startswith("#")]
         keys = next((indent(l) for l in jl if l.strip()), None)
         for l in code:
             m = re.match(r"\s*([\w-]+):", l)
             if m and indent(l) == keys and m.group(1) in ("uses", "container", "services"):
                 errs.append(f"{where}, and its `{m.group(1)}:` runs code of another's choice in it")
         for l in code + top_env:
-            if VOUCHING_ENV.match(l):
-                errs.append(f"{where}, and sets {l.split(':')[0].strip()}, which makes a program load a file")
-        for l in code:
+            m = VOUCHING_ENV.search(l)
+            if m:
+                errs.append(f"{where}, and sets {m.group(1)}, which makes a program load a file")
+        for l in yaml + top_env:
+            if YAML_UNREAD.search(l):
+                errs.append(f"{where}, and uses a YAML form this check cannot follow (an alias, a merge or "
+                            f"complex key, a step as a flow mapping, an escape): {l.strip()}")
+        for l in yaml:
             if VOUCHING_NEVER.search(l):
                 errs.append(f"{where}, and runs a text or a file as code: {l.strip()}")
+        for l in code:
             if re.search(r"\bGITHUB_(ENV|PATH)\b", l):
                 errs.append(f"{where}, and changes the environment of its later steps: {l.strip()}")
+        for l in yaml:
             if re.match(r"\s*continue-on-error:", l):
                 errs.append(f"{where}, and lets a step fail without failing the job")
         compare = attest = None
@@ -404,10 +603,12 @@ def vouch_problems(name, lines, the_jobs):
             action = uses.split("@")[0] if uses else None
             if action and action not in VOUCHING_ACTIONS:
                 errs.append(f"{where}, and uses {action}; it may use only {', '.join(sorted(VOUCHING_ACTIONS))}")
-            if action == "actions/download-artifact":
-                w = step_with(st)
-                if "name" not in w or {"pattern", "run-id", "github-token", "repository"} & w.keys():
-                    errs.append(f"{where}, and takes artifacts other than by name: from this run")
+            if action in VOUCHING_INPUTS:
+                w, allowed = step_with(st), VOUCHING_INPUTS[action]
+                if (set(w) != set(allowed) and not (action == "actions/download-artifact" and set(w) == {"name"})) \
+                        or any(not re.fullmatch(allowed[k], unquote(v)) for k, v in w.items()):
+                    errs.append(f"{where}, and gives {action} inputs other than "
+                                f"{' and '.join(sorted(allowed))} with a fixed value: {w}")
             if action == "actions/attest-build-provenance" and attest is None:
                 attest = i
             for _, body in run_blocks(st):
@@ -415,19 +616,25 @@ def vouch_problems(name, lines, the_jobs):
                 # one (`run: >`) is read as a redirection first, which this
                 # check refuses or reads more strictly than bash.
                 script = re.sub(r"\A\s*\|[-+]?\d*\s*\n", "\n", body)
-                cmds = shell_commands(shell_words(script))
+                if "${{" in script:
+                    errs.append(f"{where}, and writes ${{{{ }}}} into its run: text, which GitHub replaces "
+                                "before bash reads it; values go through env:")
+                    continue
+                pairs = shell_words(script)
+                cmds = shell_commands(pairs)
                 if cmds is None:
                     errs.append(f"{where}, and its run: text cannot be read safely (a here-document, a function, "
-                                f"an open quote or case): {' '.join(script.split())[:60]}")
+                                f"`$(`, `$'`, a quote or brace inside ${{...}}, an open quote or case): "
+                                f"{' '.join(script.split())[:60]}")
                     continue
+                for kind, word in pairs:
+                    why = kind == "word" and shell_word_problem(word)
+                    if why:
+                        errs.append(f"{where}, and runs a text or a file as code: {why} in {word}")
                 for cmd in cmds:
-                    if cmd[0] == "set" and cmd[1:] == ["-f"]:
-                        continue
-                    if cmd[0] not in VOUCHING_COMMANDS:
-                        errs.append(f"{where}, and runs {cmd[0]}; its commands may start only with "
-                                    f"{', '.join(sorted(VOUCHING_COMMANDS))}, set -f or shell keywords")
-                    elif cmd[0] == "sort" and any(a.startswith("-") and a != "-u" for a in cmd[1:]):
-                        errs.append(f"{where}, and runs sort with an option other than -u: {' '.join(cmd)}")
+                    why = command_problem(cmd)
+                    if why:
+                        errs.append(f"{where}, and {why}")
             env = "\n".join(st)
             if (compare is None and re.search(r"\bsha256sum\s+(-c|--check)\b", env)
                     and re.search(r"^\s*[\w-]+:\s*\$\{\{\s*needs\.[\w-]+\.outputs\.[\w-]+\s*\}\}\s*$", env, re.M)):
@@ -520,7 +727,7 @@ def workflow_problems(name, text):
             elif writes & {"contents", "attestations", "id-token", "*"} and "name" not in w:
                 errs.append(f"{name}: job {job} may write {', '.join(sorted(writes))} and takes artifacts by "
                             "pattern; it must take each by name:")
-    errs += vouch_problems(name, lines, the_jobs)
+    errs += vouch_problems(name, lines)
     for first, body in run_blocks(lines):
         for k, l in enumerate(body.splitlines()):
             if re.search(r"\bgh\s+run\s+list\b", l) and "--event" not in l:
@@ -954,24 +1161,34 @@ def self_test():
     # Rule 17 (and rule 12 for the jobs that may write), on a made-up
     # release.yml whose job `provenance` may vouch.
     head = wf.split("jobs:\n")[0] + "jobs:\n"
+    # The comparison written once, in a job that may not vouch (`&compare`),
+    # and run by the vouching job through `run: *compare`.
+    shared = ("  check:\n    runs-on: u\n    steps:\n"
+              "      - name: Compare\n        env:\n          FILES: ${{ needs.build.outputs.files }}\n"
+              "        run: &compare |\n          set -f\n          for entry in $FILES; do\n"
+              "            case $entry in\n              *[!0-9a-f:]*) exit 1 ;;\n              *:*)\n"
+              "                printf '%s  x86_64/%s\\n' \"${entry%%:*}\" \"${entry#*:}\" >> \"$RUNNER_TEMP/s\" ;;\n"
+              "            esac\n          done\n          ls -A x86_64 | sort -u > \"$RUNNER_TEMP/found\"\n"
+              "          if ! sha256sum -c --strict \"$RUNNER_TEMP/s\"; then exit 1; fi\n")
     download = ("      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8\n"
                 "        with:\n          name: dist-x86_64\n          path: x86_64\n")
     compare = ("      - name: The files are the ones the build declared\n"
-               "        env:\n          FILES: ${{ needs.build.outputs.files }}\n        run: |\n"
-               "          set -f\n          for entry in $FILES; do\n            case $entry in\n"
-               "              '' | *[!0-9a-f:]*) exit 1 ;;\n              *:*)\n"
-               "                printf '%s  x86_64/%s\\n' \"${entry%%:*}\" \"${entry#*:}\" >> \"$RUNNER_TEMP/s\" ;;\n"
-               "            esac\n          done\n          ls -A x86_64 | sort -u > \"$RUNNER_TEMP/found\"\n"
-               "          if ! sha256sum -c --strict \"$RUNNER_TEMP/s\"; then exit 1; fi\n")
+               "        env:\n          FILES: ${{ needs.build.outputs.files }}\n        run: *compare\n")
     attest = ("      - name: Build provenance\n        if: ${{ startsWith(github.ref, 'refs/tags/') }}\n"
               "        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4\n"
               "        with:\n          subject-path: x86_64/*\n")
     vouch = ("  provenance:\n    needs: build\n    runs-on: u\n    permissions:\n      contents: read\n"
              "      id-token: write\n      attestations: write\n    steps:\n")
-    good = head + vouch + download + compare + attest
+    good = head + shared + vouch + download + compare + attest
 
     def before_attest(step):
         return good.replace(attest, step + attest)
+
+    def job_has(extra):
+        return head + shared + vouch.replace("    steps:\n", extra + "    steps:\n") + download + compare + attest
+
+    def run(script):
+        return before_attest("      - run: |\n" + "".join(f"          {l}\n" for l in script.split("\n")))
     checkout = ("      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7\n"
                 "        with:\n          persist-credentials: false\n")
     # Today's (2026-11-30) build job, which built and attested in one.
@@ -981,49 +1198,116 @@ def self_test():
              + attest.replace("x86_64/*", "dist/*")
              + "      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7\n"
              "        with:\n          name: dist-x86_64\n          path: dist/*\n")
+    # Each case must be found, and only by its own rule (the part of the
+    # message given), so that it tests that rule.
+    action, job_key, env = "it may use only", "runs code of another's choice", "makes a program load a file"
+    form, code, later = "YAML form this check cannot follow", "runs a text or a file as code", "its later steps"
+    inputs, unread, cmd = "inputs other than", "cannot be read safely", "its commands may start only with"
     must_fail = [
-        ("today's build job that attests", today),
-        ("a vouching job with a checkout", before_attest(checkout)),
-        ("a vouching job that calls a workflow",
-         head + vouch.replace("    steps:\n", "    uses: ./.github/workflows/release-build.yml\n")),
-        ("a vouching job in a container of another's choice",
-         good.replace("    runs-on: u\n", "    runs-on: u\n    container: docker.io/library/ubuntu:24.04\n")),
-        ("a vouching job that runs a downloaded file with sh", before_attest("      - run: sh x86_64/x\n")),
-        ("a vouching job that starts a downloaded AppImage", before_attest("      - run: ./x86_64/SAM.AppImage\n")),
-        ("a vouching job that makes a file executable", before_attest("      - run: chmod +x x86_64/a\n")),
-        ("a vouching job with eval", before_attest("      - run: eval \"$FILES\"\n")),
-        ("a vouching job with a command substitution", before_attest("      - run: test \"$(./x)\"\n")),
-        ("a vouching job with a backtick", before_attest("      - run: printf '%s' `./x`\n")),
-        ("a vouching job with a prompt expansion", before_attest("      - run: printf '%s' \"${FILES@P}\"\n")),
-        ("a vouching job with a process substitution", before_attest("      - run: cmp a <(./x)\n")),
-        ("a vouching job that reads in a file with .", before_attest("      - run: . ./x86_64/x\n")),
-        ("a vouching job that reads in a file with source", before_attest("      - run: source x\n")),
-        ("a vouching job with sort's program option", before_attest("      - run: sort --compress-program=x a\n")),
-        ("a vouching job with find -execdir", before_attest("      - run: find x86_64 -execdir sh {} +\n")),
-        ("a vouching job with a subshell that runs a file", before_attest("      - run: ( cd x86_64 && ./x )\n")),
-        ("a vouching job that hides a command in a case",
-         before_attest("      - run: |\n          case $x in\n            a) ./x86_64/x ;;\n          esac\n")),
-        ("a vouching job with a here-document", before_attest("      - run: |\n          cat <<EOF\n          x\n          EOF\n")),
-        ("a vouching job with a function", before_attest("      - run: |\n          f() { true; }\n          f\n")),
+        ("today's build job that attests", today, None),
+        ("a vouching job with a checkout", before_attest(checkout), action),
+        ("a job that may ask for an identity token and calls a workflow",
+         head + "  deploy:\n    runs-on: u\n    permissions:\n      id-token: write\n"
+         "    uses: ./.github/workflows/release-build.yml\n", job_key),
+        ("a vouching job in a container of another's choice", job_has("    container: docker.io/library/ubuntu:24.04\n"),
+         job_key),
+        ("a vouching job with service containers", job_has("    services:\n      db:\n        image: x\n"), job_key),
+        ("a vouching job that runs a downloaded file with sh", run("sh x86_64/x"), cmd),
+        ("a vouching job that starts a downloaded AppImage", run("./x86_64/SAM.AppImage"), cmd),
+        ("a vouching job that makes a file executable", run("chmod +x x86_64/a"), cmd),
+        ("a vouching job with find -execdir", run("find x86_64 -execdir sh {} +"), cmd),
+        ("a vouching job with a subshell that runs a file", run("( cd x86_64 && ./x )"), cmd),
+        ("a vouching job that hides a command in a case", run("case $x in\n  a) ./x86_64/x ;;\nesac"), cmd),
+        ("a shared text that runs a downloaded file", good.replace("          set -f\n", "          set -f\n"
+                                                                   "          sh x86_64/x\n"), cmd),
+        ("a vouching job with set beyond -f", run("set -o posix"), "runs set with more than"),
+        ("a vouching job with eval anywhere", run("printf '%s' eval"), code),
+        ("a vouching job with . anywhere", run("printf '%s' ."), code),
+        ("a vouching job with source anywhere", run("printf '%s' source"), code),
+        ("a vouching job with a command substitution in quotes", run("printf '%s' \"$(./x)\""), code),
+        ("a vouching job with a backtick in quotes", run("printf '%s' \"`./x`\""), code),
+        ("a $( on a line starting with # inside quotes", run("printf '%s' \"a\n# $(./x)\nb\""), code),
+        ("a vouching job with a prompt expansion", run("printf '%s' \"${FILES@P}\""), code),
+        ("a vouching job with an array subscript", run("printf '%s' \"${a[0]}\""), code),
+        ("a vouching job with an indirect expansion", run("printf '%s' \"${!FILES}\""), code),
+        ("a vouching job with an offset", run("printf '%s' \"${FILES:1}\""), code),
+        ("a vouching job with a process substitution", run("cmp a <(./x)"), unread),
+        ("a vouching job with a command substitution outside quotes", run("x=$(true)"), unread),
+        ("a vouching job with a backtick outside quotes", run("x=`true`"), unread),
+        # bash reads $'\'' as one quote; read as '...' it would hide ./x
+        # inside a quoted text up to the \' at the end.
+        ("a vouching job with $'...'", run("printf '%s' $'\\'' ; ./x ; printf '%s' \\'"), unread),
+        # bash ends ${x-"}"} at the second brace; read up to the first it
+        # would hide ./x inside a quoted text.
+        ("a vouching job with a quote inside ${...}",
+         run("printf '%s' ${x-\"}\"} ; ./x ; printf '%s' ${y-\"}\"}"), unread),
+        ("a vouching job with a here-document", run("printf '%s' x <<true\ntrue"), unread),
+        ("a vouching job with a function", run("true() { true; }"), unread),
+        # GitHub replaces ${{ }} before bash reads the text: a value with a
+        # quote would end the quoted text and run what follows.
+        ("a vouching job with ${{ }} in its run: text", run("printf '%s' '${{ github.sha }}'"),
+         "into its run: text"),
+        ("a vouching job with sort's program option", run("sort --compress-program=x < a"), "passes sort more"),
+        ("a vouching job with sort's option in quotes", run("sort \"--compress-program=sh\" < a"), "passes sort more"),
+        ("a vouching job with sort's options in a variable", run("sort $opts < a"), "passes sort more"),
+        ("a vouching job with printf -v", run("printf -v 'a[x]' '%s' y"), "gives printf a format"),
+        ("a vouching job with printf's format in a variable", run("printf \"$x\""), "gives printf a format"),
+        ("a vouching job that reads into a subscript", run("read -r 'a[x]' < f"), "gives read more"),
+        ("a vouching job with test -v", run("[ -v 'a[x]' ]"), "a form other than a fixed operator"),
+        ("a vouching job with an unquoted test operand", run("[ $x ]"), "a form other than a fixed operator"),
+        ("a vouching job whose test operator is a variable", run("test \"$op\" \"$x\""),
+         "a form other than a fixed operator"),
         ("a vouching job that downloads from another run",
-         good.replace("          path: x86_64\n", "          path: x86_64\n          run-id: 1\n")),
-        ("a vouching job that downloads by pattern", good.replace("          name: dist-x86_64\n", "          pattern: dist-*\n")),
+         good.replace("          path: x86_64\n", "          path: x86_64\n          run-id: 1\n"), inputs),
+        ("a vouching job that downloads by pattern", good.replace("          name: dist-x86_64\n",
+                                                                  "          pattern: dist-*\n"), inputs),
+        ("a vouching job that downloads a name a job chose",
+         good.replace("name: dist-x86_64", "name: ${{ needs.build.outputs.name }}"), inputs),
+        ("a vouching job that attests a digest a job chose",
+         good.replace("          subject-path: x86_64/*\n", "          subject-digest: sha256:0\n"
+                      "          subject-name: x\n"), inputs),
+        ("a vouching job that attests a path a job chose",
+         good.replace("subject-path: x86_64/*", "subject-path: ${{ needs.build.outputs.path }}"), inputs),
         ("a vouching job with an action not on the list",
-         before_attest("      - uses: someone/action@3d3c42e5aac5ba805825da76410c181273ba90b1\n")),
-        ("a vouching job that attests without comparing", good.replace(compare, "")),
-        ("a vouching job that compares after attesting", head + vouch + download + attest + compare),
+         before_attest("      - uses: someone/action@3d3c42e5aac5ba805825da76410c181273ba90b1\n"), action),
+        ("a vouching job with a step written as a flow mapping",
+         before_attest("      - { uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 }\n"), form),
+        ("a job that may ask for an identity token with its steps as a flow sequence",
+         head + "  deploy:\n    runs-on: u\n    permissions:\n      id-token: write\n"
+         "    steps: [{uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1}]\n", form),
+        ("a vouching job with $( in its YAML text", job_has("    env:\n      X: $(./x)\n"), code),
+        ("a vouching job that attests without comparing", good.replace(compare, ""), "does not compare"),
+        ("a vouching job that compares after attesting", head + shared + vouch + download + attest + compare,
+         "does not compare"),
         ("a vouching job that compares only under a condition",
-         good.replace("        env:\n          FILES:", "        if: false\n        env:\n          FILES:")),
-        ("a vouching job whose comparison may fail", good.replace("        run: |\n          set -f",
-                                                                  "        continue-on-error: true\n        run: |\n          set -f")),
-        ("a vouching job that sets BASH_ENV", good.replace("    runs-on: u\n", "    runs-on: u\n    env:\n      BASH_ENV: x86_64/x\n")),
-        ("a workflow that sets LD_PRELOAD for the vouching job", good.replace("jobs:\n", "env:\n  LD_PRELOAD: x86_64/x\njobs:\n")),
-        ("a vouching job that writes $GITHUB_ENV",
-         before_attest("      - run: printf 'BASH_ENV=x86_64/x\\n' >> \"$GITHUB_ENV\"\n")),
+         good.replace(compare, compare.replace("        env:", "        if: false\n        env:")),
+         "only under a condition"),
+        ("a vouching job whose comparison may fail",
+         good.replace(compare, compare.replace("        run:", "        continue-on-error: true\n        run:")),
+         "lets a step fail"),
+        ("a vouching job that sets BASH_ENV", job_has("    env:\n      BASH_ENV: x86_64/x\n"), env),
+        ("a vouching job that sets BASH_ENV in a flow mapping", job_has("    env: { BASH_ENV: x86_64/x }\n"), env),
+        ("a vouching job that sets BASH_ENV as a quoted key", job_has("    env:\n      \"BASH_ENV\": x86_64/x\n"),
+         env),
+        ("a vouching job that sets GCONV_PATH", job_has("    env:\n      GCONV_PATH: x86_64\n"), env),
+        ("a workflow that sets LD_PRELOAD for the vouching job", good.replace("jobs:\n", "env:\n  LD_PRELOAD: x86_64/x\n"
+                                                                              "jobs:\n"), env),
+        ("a vouching job with an escape in a quoted key", job_has("    env:\n      \"BASH\\u005fENV\": x86_64/x\n"),
+         form),
+        ("a vouching job with a complex key", job_has("    env:\n      ? BASH_ENV\n      : x86_64/x\n"), form),
+        ("a vouching job whose env: is an alias", job_has("    env: *e\n").replace(
+            "  check:\n", "  check:\n    env: &e\n      BASH_ENV: x86_64/x\n"), form),
+        ("a vouching job with a merge key", job_has("    env:\n      <<: *e\n").replace(
+            "  check:\n", "  check:\n    env: &e\n      BASH_ENV: x86_64/x\n"), form),
+        ("a vouching job that writes $GITHUB_ENV", run("printf 'X=y\\n' >> \"$GITHUB_ENV\""), later),
+        ("a vouching job that writes $GITHUB_PATH", run("printf 'x86_64\\n' >> \"$GITHUB_PATH\""), later),
     ]
-    for what, text in must_fail:
-        if not vouch_problems("release.yml", text.splitlines(), jobs(text.splitlines())):
+    for what, text, own in must_fail:
+        got = vouch_problems("release.yml", text.splitlines())
+        if not got:
             wrong.append(f"rule 17, {what}: no problem found")
+        elif own and not all(own in g for g in got):
+            wrong.append(f"rule 17, {what}: found by another rule than its own ({own!r}): {got}")
     draft = ("  draft:\n    runs-on: u\n    permissions:\n      contents: write\n    steps:\n"
              "      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8\n"
              "        with:\n          pattern: dist-*\n          path: dist\n          merge-multiple: true\n")

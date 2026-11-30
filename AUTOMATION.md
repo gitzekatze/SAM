@@ -104,12 +104,22 @@ All of them run in CI and block a merge when they fail:
   may write release contents, build provenance or an identity token takes
   artifacts only by name, and each job of a matrix names its artifacts
   after its runner; the jobs that build never vouch: a job that may ask
-  for build provenance or an identity token runs no code of the
-  repository, of a build or of a downloaded file (no checkout, only the
-  actions that download, attest and deploy, only a short list of shell
-  commands), and attests only after it compared the files with what the
-  jobs that made them declared; and a look-up of an earlier run names
-  its event, so a fork's run never counts.
+  for build provenance or an identity token has no checkout and no
+  container, uses only the actions that download (by a fixed name, into a
+  fixed folder), attest (a fixed folder's files) and deploy, runs only
+  shell text the check can read, made of a short list of commands with
+  the arguments that cannot run a program or evaluate a name, and none of
+  the known ways to turn text into code (`$(`, backticks, `eval`, `.`,
+  `${{ }}` in its commands, subscripts and indirect names in `${...}`) or
+  to make bash or the loader load a file (`BASH_ENV`, `LD_PRELOAD` and the
+  others the check lists, written in any YAML form it reads, or
+  `$GITHUB_ENV`); a form of YAML it cannot follow (an alias, a merge key)
+  is refused, and it attests only after it compared the files with what
+  the jobs that made them declared. The list of variables is the known
+  ones, so a variable missing from it would pass; that the comparison
+  checks the right folders is proven by a test of the release workflow.
+  And a look-up of an earlier run names its event, so a fork's run never
+  counts.
   Not checked against a fixed checksum: the tools `pipx` fetches (ruff,
   zizmor) and `cargo install` builds (cargo-mutants), and the SBOM
   action's syft, each pinned by version; Rust through rustup (a fixed
