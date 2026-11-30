@@ -1451,6 +1451,28 @@ impl App {
                 "SAM did not start the app: the home SAM keeps for it holds a link at {link} on the way to a place SAM shows the app. Remove that link, then start the app again.",
                 &[("link", &util::plain(&util::tildify(&link)))],
             )),
+            // Not started because a name of SAM's programs could not be
+            // guarded in a folder the app may write: starting again does
+            // not help, so the button opens the app's page, which says
+            // why and what to do (owner decision of 2026-11-30).
+            StartEnd::ProgramName { place } => {
+                let t = adw::Toast::builder()
+                    .title(esc(&crate::i18n::trf(
+                        "SAM did not start the app: it could not guard {path}, a name of SAM's programs in a folder the app may write.",
+                        &[("path", &util::plain(&util::tildify(&place)))],
+                    )))
+                    .button_label(crate::i18n::tr("Details"))
+                    .timeout(8)
+                    .build();
+                let w = Rc::downgrade(self);
+                let id = id.to_string();
+                t.connect_button_clicked(move |_| {
+                    if let Some(me) = w.upgrade() {
+                        me.open_app(&id);
+                    }
+                });
+                self.toasts.add_toast(t);
+            }
             StartEnd::AppError(code) => {
                 let t = adw::Toast::builder()
                     .title(crate::i18n::trf(
@@ -2013,6 +2035,11 @@ enum StartEnd {
     /// app was not the one SAM chose. `own_link`: a link the app left in
     /// the home SAM keeps for it, which only removing helps.
     PlaceChanged { own_link: Option<String> },
+    /// SAM did not start it: it could not guard `place`, a name of SAM's
+    /// programs in a folder the start would let the app write (a link lies
+    /// there, or SAM could not make its empty file). Starting again does
+    /// not help; the app's page says what does.
+    ProgramName { place: String },
     /// The app ended with an error: the window offers "Fix It".
     AppError(i32),
 }
@@ -2044,6 +2071,11 @@ fn start_end(code: i32, pid: Option<u32>, began: i64, entry: Option<&Value>) -> 
         .and_then(|e| e.get("last_launch"))
         .is_some_and(|l| !l.is_null() && since(l));
     match (code, stopped) {
+        (sam_core::error::EXIT_PLACE_CHANGED, Some(t)) if util::bool_of(t, "program_name") => {
+            StartEnd::ProgramName {
+                place: util::str_of(t, "place").to_string(),
+            }
+        }
         (sam_core::error::EXIT_PLACE_CHANGED, Some(t)) => StartEnd::PlaceChanged {
             own_link: t.get("own_link").and_then(Value::as_str).map(String::from),
         },
@@ -2119,6 +2151,37 @@ mod tests {
             json!({"last_launch": {"started_at": 1_000, "success": false, "exit_code": 75}});
         assert_eq!(end(75, Some(&app_75)), StartEnd::AppError(75));
         assert_eq!(end(1, Some(&this_try)), StartEnd::AppError(1));
+    }
+
+    /// A try SAM stopped at a name of its programs it could not guard (a
+    /// link at `sam-jail-gui` in a folder the app may write) is answered as
+    /// such, with that place, never as a place that changed, whose answer
+    /// says to start again, which cannot help here: every start stops there
+    /// until the link is removed or the app's write access taken back.
+    /// Only this launcher's try since the click counts, as for every
+    /// stopped try.
+    #[test]
+    fn the_window_answers_a_stop_at_a_program_name_as_such() {
+        use serde_json::json;
+        let (began, pid) = (1_000, Some(4_242));
+        let at_name = |launcher: u32| {
+            json!({"stopped_try": {
+                "started_at": 1_001,
+                "launcher": launcher,
+                "place": "/home/u/.cargo/bin/sam-jail-gui",
+                "program_name": true,
+                "summary": "SAM did not start the app",
+            }})
+        };
+        let end = |code, e: &serde_json::Value| super::start_end(code, pid, began, Some(e));
+        assert_eq!(
+            end(76, &at_name(4_242)),
+            StartEnd::ProgramName {
+                place: "/home/u/.cargo/bin/sam-jail-gui".into()
+            }
+        );
+        assert_eq!(end(76, &at_name(17)), StartEnd::AppError(76));
+        assert_eq!(end(1, &at_name(4_242)), StartEnd::AppError(1));
     }
 
     /// The question before a preset names the risk before and after in

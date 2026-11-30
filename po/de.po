@@ -7178,10 +7178,10 @@ msgstr ""
 "auf diesem System für Programme ohne die Rechte von root abgeschaltet "
 "(kernel.unprivileged_userns_clone = 0), eine bewusste Härtung: Lass sie so. "
 "SAM versucht es mit dem Bubblewrap mit setuid, das vielleicht trotzdem einen "
-"anlegen kann: Die Prüfung „Sandbox-Test“ zeigt, ob die "
-"Benutzer-Namensraum-Optionen der Sandboxen von SAM damit funktionieren, und "
-"SAM kann hier nur dann eine Sandbox bauen, wenn diese Prüfung gelingt (siehe "
-"auch die Prüfung „Bubblewrap mit setuid“)"
+"anlegen kann: Die Prüfung „Sandbox-Test“ zeigt, ob die Benutzer-Namensraum-"
+"Optionen der Sandboxen von SAM damit funktionieren, und SAM kann hier nur "
+"dann eine Sandbox bauen, wenn diese Prüfung gelingt (siehe auch die Prüfung "
+"„Bubblewrap mit setuid“)"
 
 #: crates/sam-runner/src/doctor.rs:302
 msgid "AppArmor userns restriction"
@@ -10502,6 +10502,62 @@ msgstr ""
 msgid "unknown flat preset key '{other}'"
 msgstr "unbekannter Schlüssel „{other}“ in der flachen Vorlage"
 
+#. Keep the {placeholders}; their order may change.
+#: crates/sam-gtk/src/window.rs:1460
+msgid ""
+"SAM did not start the app: it could not guard {path}, a name of SAM's "
+"programs in a folder the app may write."
+msgstr ""
+"SAM hat die App nicht gestartet: SAM konnte {path} nicht schützen, einen "
+"Namen von SAMs Programmen in einem Ordner, in den die App schreiben darf."
+
+#. Keep the {placeholders}; their order may change.
+#: crates/sam-intake/src/desktop.rs:60
+msgid ""
+"SAM writes no menu entry that runs {path}: it is a link, not SAM's launcher, "
+"and SAM found no launcher beside its program or on PATH. Remove the link, or "
+"install SAM again."
+msgstr ""
+"SAM legt keinen Menüeintrag an, der {path} startet: Das ist eine "
+"Verknüpfung, nicht SAMs Startprogramm, und SAM hat weder neben seinem "
+"Programm noch im PATH ein Startprogramm gefunden. Entferne die Verknüpfung "
+"oder installiere SAM erneut."
+
+#. Keep the {placeholders}; their order may change.
+#: crates/sam-intake/src/desktop.rs:328
+msgid "the runner {runner} is missing or cannot run"
+msgstr "das Startprogramm {runner} fehlt oder kann nicht laufen"
+
+#. Keep the {placeholders}; their order may change.
+#: crates/sam-sandbox/src/lib.rs:501
+msgid ""
+"SAM did not start the app: {path} is a link at the name of one of SAM's "
+"programs, in a folder this start would let the app write. The app could "
+"replace the link with a program of its own, which SAM would run outside the "
+"sandbox. Remove the link, or take back the app's write access to {folder}."
+msgstr ""
+"SAM hat die App nicht gestartet: {path} ist eine Verknüpfung unter dem Namen "
+"eines von SAMs Programmen, in einem Ordner, in den die App bei diesem Start "
+"schreiben dürfte. Die App könnte die Verknüpfung durch ein eigenes Programm "
+"ersetzen, das SAM außerhalb der Sandbox ausführen würde. Entferne die "
+"Verknüpfung oder nimm der App den Schreibzugriff auf {folder}."
+
+#. Keep the {placeholders}; their order may change.
+#: crates/sam-sandbox/src/lib.rs:505
+msgid ""
+"SAM did not start the app: it could not make an empty file at {path}, the "
+"name of one of SAM's programs, in a folder this start would let the app "
+"write ({error}). The app could put a program of its own there, which SAM "
+"would run outside the sandbox. Fix what the error names, or take back the "
+"app's write access to {folder}."
+msgstr ""
+"SAM hat die App nicht gestartet: SAM konnte unter {path}, dem Namen eines "
+"von SAMs Programmen, in einem Ordner, in den die App bei diesem Start "
+"schreiben dürfte, keine leere Datei anlegen ({error}). Die App könnte dort "
+"ein eigenes Programm ablegen, das SAM außerhalb der Sandbox ausführen würde. "
+"Behebe, was der Fehler nennt, oder nimm der App den Schreibzugriff auf "
+"{folder}."
+
 #~ msgid ""
 #~ "User namespaces are disabled on this system for every program, root "
 #~ "included (user.max_user_namespaces = 0), so SAM cannot build a sandbox "
@@ -11433,3 +11489,17 @@ msgstr "unbekannter Schlüssel „{other}“ in der flachen Vorlage"
 #~ "einer App, deren Startprogramm ein 32-Bit-Programm ist und die vollen "
 #~ "Netzwerkzugang hat (die Sicherheitsseite erklärt, warum). Koppeln und der "
 #~ "Bluetooth-Dienst selbst brauchen zusätzlich den System-D-Bus."
+
+#~ msgid ""
+#~ "SAM did not start the app: it could not make an empty file at {path}, the "
+#~ "name of one of SAM's programs, in a folder this start would let the app "
+#~ "write ({error}). The app could put a program of its own there, which SAM "
+#~ "would run outside the sandbox. Free space there or let SAM write the "
+#~ "folder, or take back the app's write access to {folder}."
+#~ msgstr ""
+#~ "SAM hat die App nicht gestartet: SAM konnte unter {path}, dem Namen eines "
+#~ "von SAMs Programmen, in einem Ordner, in den die App bei diesem Start "
+#~ "schreiben dürfte, keine leere Datei anlegen ({error}). Die App könnte "
+#~ "dort ein eigenes Programm ablegen, das SAM außerhalb der Sandbox "
+#~ "ausführen würde. Schaffe dort Platz oder erlaube SAM, in den Ordner zu "
+#~ "schreiben, oder nimm der App den Schreibzugriff auf {folder}."

@@ -593,6 +593,12 @@ pub fn prepare(
         appdir_overlay: None,
         sam_dirs: own_dirs,
         sam_programs: sam_core::util::own_programs(),
+        // Where `own_programs` looks for SAM's programs beside this one: a
+        // name missing there is made and locked before a start that shows
+        // the folder writable (`prepare_home_protection_alongside`).
+        sam_program_folder: std::env::current_exe()
+            .ok()
+            .and_then(|e| e.parent().map(Path::to_path_buf)),
         room_socket: None,
     };
     // The folders that hold apps' data are for this user only, also when
@@ -748,8 +754,12 @@ pub fn prepare(
             .map(crate::home_shared::Shared::running)
             .unwrap_or_default();
         // Not where a running launch saw nothing: its watch would move it
-        // aside at once (review B2 R52).
-        sam_sandbox::prepare_home_protection_alongside(&ctx, &others);
+        // aside at once (review B2 R52). A name of SAM's programs it cannot
+        // guard ends every caller here, the start, the sandbox check and
+        // the preview, before the bus filter, the sound relay and the
+        // sandbox are set up (owner decision of 2026-11-30: a link there
+        // stops the start).
+        sam_sandbox::prepare_home_protection_alongside(&ctx, &others)?;
         // After the folders above are made, so they do not count as new.
         home_watch = sam_sandbox::HomeWatch::before_alongside(&ctx, &others);
         // `writes_start_places` reads links on disk, so asked again here it
@@ -1234,7 +1244,7 @@ fn refuse_unexpected_unchecked_places(
     Err(anyhow::Error::new(sam_core::error::ChangedPlace {
         place,
         message,
-        moved_aside: Vec::new(),
+        ..Default::default()
     }))
 }
 
@@ -1259,7 +1269,11 @@ fn with_moved(e: anyhow::Error, moved: &[sam_sandbox::MovedAside]) -> anyhow::Er
 /// found changed before the sandbox was built ends as a stop by SAM's
 /// helper does (owner decision A): the try is kept beside the last start
 /// that ran, with the place and what SAM moved aside, which the ending
-/// names too. Anything else is recorded as a failed start.
+/// names too. So does a start SAM stopped at a name of its programs it
+/// could not guard in a folder the start would let the app write
+/// ([`sam_sandbox::program_name_stop`]): nothing failed there and nothing
+/// is to be repaired, and the try is marked as such, so that the window
+/// says so. Anything else is recorded as a failed start.
 fn end_unprepared_start(
     app: &mut AppEntry,
     e: anyhow::Error,
@@ -1282,6 +1296,7 @@ fn end_unprepared_start(
             launcher: std::process::id(),
             place: c.place.clone(),
             own_link: None,
+            program_name: c.program_name,
             moved_aside: c.moved_aside.clone(),
             summary: c.message.clone(),
             log_file: Some(log_path.to_path_buf()),
@@ -1317,6 +1332,40 @@ fn end_unprepared_start(
         return se;
     }
     e
+}
+
+/// How a start ends whose sandbox check before the start
+/// ([`crate::ops::Sam::check_before_start`]) met a stop of the start itself in
+/// its own preparation (`e`): a place that changed, or a name of SAM's
+/// programs SAM cannot guard ([`sam_core::error::ChangedPlace`]). It is
+/// not a check that failed: the start ends as it ends there
+/// ([`end_unprepared_start`]), with a launch log of its own begun at
+/// `started_at`, its own code and text, the try kept beside the last start
+/// that ran, and nothing offered to repair. Without the check, the start's
+/// own preparation would have met the same stop first. Any other error is
+/// returned as it is.
+pub fn end_stopped_check(
+    app: &mut AppEntry,
+    e: anyhow::Error,
+    started_at: i64,
+    paths: &Paths,
+) -> anyhow::Error {
+    if sam_core::error::changed_place_of(&e).is_none() {
+        return e;
+    }
+    let (log_path, mut log) = match Logs::new(paths).create(&app.id, LogKind::Launch) {
+        Ok(l) => l,
+        Err(le) => return le,
+    };
+    writeln!(
+        log,
+        "# SAM launch log\n# app: {} ({})\n# started: {}\n# the sandbox check before the start",
+        app.display_name(),
+        app.id,
+        format_ts(started_at)
+    )
+    .ok();
+    end_unprepared_start(app, e, started_at, &log_path, &mut log, paths)
 }
 
 /// The ending of a start a place that changed stopped (`message`, which
@@ -1855,6 +1904,7 @@ fn run_once(
                 .unwrap_or_default(),
             summary: r.message(&prepared.command.checked_places, own_link.as_deref()),
             own_link,
+            program_name: false,
             moved_aside: Vec::new(),
             log_file: Some(log_path.clone()),
         }
@@ -3337,6 +3387,54 @@ mod tests {
         let saved = Registry::new(&paths).get(&app.id).unwrap().unwrap();
         assert!(saved.last_launch.is_some_and(|l| l.sandbox_failure));
         assert_eq!(saved.stopped_try, None);
+    }
+
+    /// A start SAM stopped at a name of its programs it could not guard (a
+    /// link at `sam-jail-gui` beside them, or an empty file SAM could not
+    /// make there) ends as a stop by SAM's helper does: its own code, an
+    /// ending that names the place and what to do, the last start that ran
+    /// unchanged with its verdicts, and the try kept beside it, marked as
+    /// stopped at a program's name, so the window answers it as such: only
+    /// removing the link, fixing what the error names, or taking back the
+    /// app's write access helps there. Never a failed start, which would
+    /// offer repair steps.
+    #[test]
+    fn a_program_name_sam_cannot_guard_keeps_the_last_start_and_records_a_stopped_try() {
+        let at = PathBuf::from("/home/tester/.cargo/bin/sam-jail-gui");
+        let enospc = std::io::Error::from_raw_os_error(libc::ENOSPC);
+        for (error, says) in [
+            (None, "Remove the link"),
+            (Some(&enospc), "could not make an empty file"),
+        ] {
+            assert_kept_as_a_stopped_try(sam_sandbox::program_name_stop(&at, error), &at);
+            let tmp = tempfile::tempdir().unwrap();
+            let paths = Paths::rooted(tmp.path());
+            let (mut app, last) = app_with_a_last_start(&paths);
+            let e = with_moved(sam_sandbox::program_name_stop(&at, error), &[]);
+            let mut log = Vec::new();
+            let end =
+                end_unprepared_start(&mut app, e, 20, &tmp.path().join("l"), &mut log, &paths);
+            let said = format!("{end:#}");
+            assert!(
+                said.contains(says) && said.contains("take back the app's write access"),
+                "{said}"
+            );
+            let saved = Registry::new(&paths).get(&app.id).unwrap().unwrap();
+            assert_eq!(saved.last_launch, Some(last));
+            let t = saved.stopped_try.expect("the try is kept");
+            assert!(t.program_name, "{t:?}");
+            assert_eq!(t.summary, said);
+        }
+        // A place that changed is no program's name.
+        let tmp = tempfile::tempdir().unwrap();
+        let paths = Paths::rooted(tmp.path());
+        let (mut app, _) = app_with_a_last_start(&paths);
+        let eloop = std::io::Error::from_raw_os_error(libc::ELOOP);
+        let e = with_moved(sam_sandbox::changed_place_error(&at, &eloop), &[]);
+        let mut log = Vec::new();
+        end_unprepared_start(&mut app, e, 20, &tmp.path().join("l"), &mut log, &paths);
+        let saved = Registry::new(&paths).get(&app.id).unwrap().unwrap();
+        assert!(!saved.stopped_try.expect("the try is kept").program_name);
     }
 
     /// A place to check that SAM had not expected, without SAM's helper in

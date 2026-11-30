@@ -51,12 +51,21 @@ impl std::error::Error for CodedError {}
 /// launcher ends such a start with its code `place-changed` and keeps the
 /// try as it keeps a stop by its helper (owner decision A of 2026-11-30):
 /// with the place, and with what SAM's first look at the home moved aside
-/// before (`moved_aside`, "place → where it is now").
+/// before (`moved_aside`, "place → where it is now"). A start that shows
+/// the folder holding SAM's programs writable ends the same way where SAM
+/// cannot guard one of their names there (`program_name`).
 #[derive(Debug, Clone, Default)]
 pub struct ChangedPlace {
     pub place: std::path::PathBuf,
     pub message: String,
     pub moved_aside: Vec<String>,
+    /// `place` is a name of SAM's programs beside its own, in a folder the
+    /// start would let the app write, that SAM could not guard: a link lies
+    /// there, or SAM could not make its empty file there. Every try ends
+    /// there until the person removes the link, fixes what the error names,
+    /// or takes back the app's write access to that folder
+    /// ([`crate::model::StoppedTry::program_name`]).
+    pub program_name: bool,
 }
 
 impl fmt::Display for ChangedPlace {

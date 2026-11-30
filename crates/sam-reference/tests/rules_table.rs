@@ -1432,6 +1432,31 @@ fn the_model_follows_each_documented_rule() {
         FIRM_RW,
         Rule::F2HomeGrant,
     );
+    // C4: the names of SAM's programs beside the running one, read-only
+    // whatever lies there, also a missing one or a folder ("A name of SAM's
+    // programs missing there is made an empty file that cannot run before
+    // such a start, and is read-only too").
+    let c = Computer::new();
+    let bin = c.dir(".cargo/bin");
+    fs::write(bin.join("sam-jail"), "").unwrap();
+    fs::create_dir(bin.join("sam-jail-run")).unwrap();
+    let w = c.world().with_program_folder(bin.clone());
+    for (what, name) in [
+        ("C4 a program beside SAM's", "sam-jail"),
+        ("C4 a folder at a program's name", "sam-jail-run"),
+        ("C4 a missing program's name", "sam-jail-gui"),
+        ("C4 the D-Bus filter's missing name", "sam-xdg-dbus-proxy"),
+    ] {
+        t.row(what, &s, &w, &bin.join(name), FIRM_RO, Rule::C4SamsPrograms);
+    }
+    t.row(
+        "C4 another program beside them",
+        &s,
+        &w,
+        &bin.join("cargo"),
+        FIRM_RW,
+        Rule::F2HomeGrant,
+    );
 
     // F5: "With files opened with the app set to *No access* ... none is
     // shared, not even read-only": the app sees what the grants show.
@@ -1712,6 +1737,15 @@ fn a_place_the_model_cannot_judge_says_so() {
     expect_open(
         "C1 a missing ~/.aws",
         sight(&home(Access::Rw), &w, &c.at(".aws")),
+    );
+    // C4: a link at one of the programs' names stops a start that shows
+    // their folder writable, and the model judges only starts that run.
+    let bin = c.dir(".cargo/bin");
+    c.link(".cargo/bin/sam-jail-gui", &c.at("work"));
+    let w = c.world().with_program_folder(bin.clone());
+    expect_open(
+        "C4 a link at a program's name",
+        sight(&home(Access::Rw), &w, &bin.join("sam-jail-gui")),
     );
 
     // C3 not given yet: start places below an XDG_CONFIG_HOME outside the

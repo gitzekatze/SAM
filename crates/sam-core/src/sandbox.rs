@@ -92,6 +92,14 @@ pub struct LaunchContext {
     /// Never writable inside, and the folders above them cannot be renamed
     /// away, so an app cannot put its own program in their place.
     pub sam_programs: Vec<PathBuf>,
+    /// The folder of the running program, where SAM's programs lie beside
+    /// each other (`util::own_programs` looks there). A start that shows it
+    /// writable has every name of `util::own_program_names` missing there
+    /// made first, as an empty file that cannot run, and locked like SAM's
+    /// programs: an app could otherwise put a program of its own under that
+    /// name, which SAM would run outside the sandbox. `None`: no such
+    /// folder (tests).
+    pub sam_program_folder: Option<PathBuf>,
     /// Room service's socket for this start (shown at /run/sam/rooms).
     pub room_socket: Option<PathBuf>,
 }
@@ -448,6 +456,7 @@ pub fn sample_context() -> LaunchContext {
         appdir_overlay: None,
         sam_dirs: vec![],
         sam_programs: vec![],
+        sam_program_folder: None,
         room_socket: None,
     }
 }

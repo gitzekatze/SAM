@@ -273,9 +273,48 @@ fn programs_beside(exe: Option<&Path>, appimage: Option<PathBuf>) -> Vec<PathBuf
 
 /// The names of SAM's programs that lie beside each other: SAM's own
 /// programs and the D-Bus filter SAM brings ([`OWN_DBUS_PROXY`]). Every
-/// start protects those that exist ([`own_programs`]).
+/// start protects those that exist ([`own_programs`]); before a start
+/// that shows their folder writable, SAM makes each one missing there an
+/// empty file that cannot run and locks it too, and locks a folder or any
+/// other file at such a name that is not a link; a link there, or a
+/// missing name it cannot make, stops such a start where the app could
+/// write that folder (sam-sandbox, `prepare_program_names`). SAM takes a
+/// program by one of these names
+/// only through [`beside_program`].
 pub fn own_program_names() -> [&'static str; 4] {
     ["sam-jail", "sam-jail-run", "sam-jail-gui", OWN_DBUS_PROXY]
+}
+
+/// SAM's program `name` in the folder `dir`, the one lookup for a program
+/// SAM runs from beside its own (menu entries and the window take
+/// `sam-jail-run`, the window `sam-jail`, a menu start's notice
+/// `sam-jail-gui`, the unpacker's sandbox `sam-jail`, a start with
+/// filtered D-Bus SAM's D-Bus filter): only an executable regular file at
+/// that name. Before a start that shows that folder writable, SAM makes
+/// each of its program names missing there an empty file that cannot run
+/// and keeps it read-only for the app, so that the app cannot put a
+/// program of its own there (owner decision of 2026-11-30: SAM brings its
+/// own fixed D-Bus filter, with the names beside its programs guarded).
+/// Such a file counts as missing here: the empty file is never run as
+/// SAM's program, and the lookup goes on as if nothing were there. A link
+/// at the name counts as missing too, also one that leads to a program:
+/// no way SAM is installed puts one there, and a start can lock only what
+/// a link leads to, never the link itself, so an app that may write the
+/// folder could point it at a program of its own; a start that shows that
+/// folder writable stops at such a link where the app could write the
+/// folder. A folder or anything else there
+/// counts as missing as well.
+pub fn beside_program(dir: &Path, name: &str) -> Option<PathBuf> {
+    let p = dir.join(name);
+    is_program_file(&p).then_some(p)
+}
+
+/// Whether `p` is an executable regular file, reached without a link at
+/// its own name ([`beside_program`]).
+fn is_program_file(p: &Path) -> bool {
+    use std::os::unix::fs::PermissionsExt;
+    fs::symlink_metadata(p)
+        .is_ok_and(|m| m.file_type().is_file() && m.permissions().mode() & 0o111 != 0)
 }
 
 /// The name of SAM's own copy of xdg-dbus-proxy, which SAM's AppImage and
@@ -373,7 +412,9 @@ const SYSTEM_DBUS_PROXY: &str = "xdg-dbus-proxy";
 /// [`DbusProxySource::System`] uses (tests name a program every computer
 /// has), and the copy a developer named (`named`, which only
 /// [`DbusProxySource::Debug`] uses). SAM's own copy counts only as an
-/// executable file: an empty placeholder counts as missing.
+/// executable regular file, through the one lookup beside SAM's programs
+/// ([`beside_program`]): an empty placeholder, or a link at its name,
+/// counts as missing.
 fn dbus_proxy_for(
     source: DbusProxySource,
     exe: Option<&Path>,
@@ -381,10 +422,7 @@ fn dbus_proxy_for(
     system: &str,
     named: Option<PathBuf>,
 ) -> Option<PathBuf> {
-    let own_in = |dir: &Path| {
-        let p = dir.join(OWN_DBUS_PROXY);
-        is_executable(&p).then_some(p)
-    };
+    let own_in = |dir: &Path| beside_program(dir, OWN_DBUS_PROXY);
     match source {
         DbusProxySource::Beside => own_in(exe?.parent()?),
         // A named copy counts only by its absolute path: a bare name would
@@ -650,6 +688,19 @@ fn user_cannot_change(
 fn only_root_can_change(uid: u32, gid: u32, mode: u32) -> bool {
     let others_write = mode & 0o002 != 0 || (mode & 0o020 != 0 && gid != 0);
     uid == 0 && !others_write
+}
+
+/// Why this user may not make or remove names in the folder `folder`, as
+/// the system answers it (`access(W_OK)`, which also counts a read-only
+/// filesystem, ACLs and the user's groups), or `None` where the user may.
+/// A path that cannot be handed to the system is refused as such.
+pub fn write_refused(folder: &Path) -> Option<std::io::Error> {
+    let Ok(c) = std::ffi::CString::new(folder.as_os_str().as_encoded_bytes()) else {
+        return Some(std::io::ErrorKind::InvalidInput.into());
+    };
+    // SAFETY: `c` is a valid NUL-terminated path; access only reads it.
+    let refused = unsafe { libc::access(c.as_ptr(), libc::W_OK) } != 0;
+    refused.then(std::io::Error::last_os_error)
 }
 
 pub fn is_executable(p: &Path) -> bool {
@@ -1121,6 +1172,51 @@ mod tests {
         fs::write(&copy, "").unwrap();
         fs::set_permissions(&copy, fs::Permissions::from_mode(0o444)).unwrap();
         assert_eq!(beside(&exe), None, "a placeholder is not a copy");
+        // A link at its name counts as missing, also one to a real copy.
+        fs::remove_file(&copy).unwrap();
+        let kept = program(&t.path().join("elsewhere").join(OWN_DBUS_PROXY));
+        std::os::unix::fs::symlink(&kept, &copy).unwrap();
+        assert_eq!(beside(&exe), None, "a link is not a copy");
+    }
+
+    /// SAM takes one of its programs from beside its own only as an
+    /// executable regular file at that name. The empty, read-only file a
+    /// start makes at a missing name (mode 0444) counts as missing, and so
+    /// do a link at the name (also one that leads to a program, and one
+    /// that leads nowhere) and a folder: no lookup runs any of them as
+    /// SAM's program (owner decision of 2026-11-30).
+    #[test]
+    fn the_lookup_beside_sams_programs_takes_only_a_program_that_can_run() {
+        use std::os::unix::fs::{symlink, PermissionsExt};
+        let t = tempfile::tempdir().unwrap();
+        let bin = t.path().join("bin");
+        fs::create_dir_all(&bin).unwrap();
+        let gui = bin.join("sam-jail-gui");
+        assert_eq!(beside_program(&bin, "sam-jail-gui"), None, "nothing there");
+        fs::write(&gui, "").unwrap();
+        fs::set_permissions(&gui, fs::Permissions::from_mode(0o444)).unwrap();
+        assert_eq!(beside_program(&bin, "sam-jail-gui"), None, "the empty file");
+        fs::set_permissions(&gui, fs::Permissions::from_mode(0o755)).unwrap();
+        assert_eq!(beside_program(&bin, "sam-jail-gui"), Some(gui), "a program");
+        let elsewhere = program(&t.path().join("elsewhere/sam-jail-run"));
+        symlink(&elsewhere, bin.join("sam-jail-run")).unwrap();
+        assert!(
+            is_executable(&bin.join("sam-jail-run")),
+            "control: it leads to a program"
+        );
+        assert_eq!(
+            beside_program(&bin, "sam-jail-run"),
+            None,
+            "a link to a program"
+        );
+        symlink(t.path().join("nowhere"), bin.join(OWN_DBUS_PROXY)).unwrap();
+        assert_eq!(
+            beside_program(&bin, OWN_DBUS_PROXY),
+            None,
+            "a link to nothing"
+        );
+        fs::create_dir(bin.join("sam-jail")).unwrap();
+        assert_eq!(beside_program(&bin, "sam-jail"), None, "a folder");
     }
 
     /// Without its copy, a marked build has no D-Bus filter at all and never

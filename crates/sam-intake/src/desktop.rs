@@ -16,23 +16,54 @@ use sam_core::{AppEntry, Paths};
 /// that the user cannot change. A bare name would be looked up by the
 /// desktop on its own `$PATH`, where a copy an app put into
 /// `~/.cargo/bin` could come first and run unsandboxed (audit G-F10).
-pub fn runner_command() -> String {
-    if let Some(a) = sam_core::util::own_appimage() {
-        return a.display().to_string();
+/// An error where none is found and a link lies at its name beside the
+/// program ([`runner_for`]): SAM then writes no menu entry.
+pub fn runner_command() -> Result<String> {
+    runner_for(
+        sam_core::util::own_appimage(),
+        std::env::current_exe().ok().as_deref(),
+        || which("sam-jail-run"),
+    )
+}
+
+/// [`runner_command`] for SAM's AppImage, the running program `exe` and
+/// the lookup on `$PATH`. The `sam-jail-run` beside the program counts
+/// only as a program that can run ([`sam_core::util::beside_program`]):
+/// the empty file a start makes at that name where it is missing, so that
+/// an app cannot put a program of its own there, is never what menu
+/// entries run. Where none is found, menu entries name the place it
+/// belongs, so the check of the menu entries names it as missing; never a
+/// link there, which could lead to a program an app put where the link
+/// points: then this is an error that says so.
+fn runner_for(
+    appimage: Option<PathBuf>,
+    exe: Option<&Path>,
+    on_path: impl FnOnce() -> Option<PathBuf>,
+) -> Result<String> {
+    if let Some(a) = appimage {
+        return Ok(a.display().to_string());
     }
-    let here = std::env::current_exe()
-        .ok()
-        .and_then(|e| e.parent().map(|d| d.join("sam-jail-run")));
-    if let Some(h) = here.as_ref().filter(|h| h.exists()) {
-        return h.display().to_string();
+    let dir = exe.and_then(Path::parent);
+    if let Some(h) = dir.and_then(|d| sam_core::util::beside_program(d, "sam-jail-run")) {
+        return Ok(h.display().to_string());
     }
-    if let Some(p) = which("sam-jail-run") {
-        return p.display().to_string();
+    if let Some(p) = on_path() {
+        return Ok(p.display().to_string());
     }
     // None installed: the place it belongs, so the check below names it.
-    here.unwrap_or_else(|| PathBuf::from("/nonexistent").join("sam-jail-run"))
-        .display()
-        .to_string()
+    let here = dir
+        .map(|d| d.join("sam-jail-run"))
+        .unwrap_or_else(|| PathBuf::from("/nonexistent").join("sam-jail-run"));
+    if fs::symlink_metadata(&here).is_ok_and(|m| m.file_type().is_symlink()) {
+        anyhow::bail!(
+            "{}",
+            sam_core::i18n::trf(
+                "SAM writes no menu entry that runs {path}: it is a link, not SAM's launcher, and SAM found no launcher beside its program or on PATH. Remove the link, or install SAM again.",
+                &[("path", &sam_core::util::tildify(&here))],
+            )
+        );
+    }
+    Ok(here.display().to_string())
 }
 
 /// Quote an argument for the desktop-entry `Exec` key.
@@ -179,7 +210,7 @@ pub fn launcher_mime_types(declared: &[String]) -> Vec<String> {
 
 /// Install (or update) the launcher. Returns its path.
 pub fn install_launcher(paths: &Paths, entry: &AppEntry) -> Result<PathBuf> {
-    let contents = launcher_contents(entry, &runner_command());
+    let contents = launcher_contents(entry, &runner_command()?);
     let path = paths.launcher_file(&entry.id);
     atomic_write(&path, contents.as_bytes())?;
     atomic_write(
@@ -218,7 +249,10 @@ pub fn remove_launcher(paths: &Paths, id: &str) -> Result<bool> {
 /// Rewrites installed launchers whose contents are outdated, e.g. because
 /// SAM's AppImage was moved. Returns how many changed.
 pub fn refresh_launchers(paths: &Paths, entries: &[AppEntry]) -> usize {
-    let runner = runner_command();
+    // No launcher to name: nothing is rewritten (the check names why).
+    let Ok(runner) = runner_command() else {
+        return 0;
+    };
     let mut changed = 0;
     for e in entries {
         let path = paths.launcher_file(&e.id);
@@ -259,31 +293,43 @@ pub fn validate_launcher(path: &Path, id: &str) -> Vec<String> {
         return vec![sam_core::i18n::tr("the menu entry file is missing")];
     };
     let m = crate::metadata::parse_desktop(&text);
-    match m.get("Exec") {
+    let runner = runner_command();
+    match (m.get("Exec"), &runner) {
         // Only SAM's own launcher, by its whole path: an entry that names
         // `sam-jail-run` alone (written by older versions) is rewritten when
         // the window starts.
-        Some(exec)
-            if exec.starts_with(&exec_quote(&runner_command()))
-                && exec.contains(&format!("--app-id {id}")) => {}
-        Some(_) => problems.push(sam_core::i18n::tr(
+        (Some(exec), Ok(r))
+            if exec.starts_with(&exec_quote(r)) && exec.contains(&format!("--app-id {id}")) => {}
+        // No launcher to compare with: named below.
+        (Some(_), Err(_)) => {}
+        (Some(_), Ok(_)) => problems.push(sam_core::i18n::tr(
             "the menu entry does not start the app through sam-jail-run",
         )),
-        None => problems.push(sam_core::i18n::tr("the menu entry has no Exec line")),
+        (None, _) => problems.push(sam_core::i18n::tr("the menu entry has no Exec line")),
     }
     if let Some(icon) = m.get("Icon") {
         if icon.starts_with('/') && !Path::new(icon).exists() {
             problems.push(format!("icon {icon} is missing"));
         }
     }
-    let runner = runner_command();
-    if runner.starts_with('/') && !Path::new(&runner).exists() {
-        problems.push(sam_core::i18n::trf(
-            "runner {runner} does not exist",
-            &[("runner", &runner)],
-        ));
+    match &runner {
+        Ok(r) => problems.extend(runner_problem(r)),
+        Err(e) => problems.push(format!("{e:#}")),
     }
     problems
+}
+
+/// The problem with the launcher `runner` that menu entries run, if any:
+/// a whole path that is not a program that can run. Not only a missing
+/// one: the empty file a start makes at a missing `sam-jail-run` beside
+/// SAM's program exists, yet runs nothing.
+fn runner_problem(runner: &str) -> Option<String> {
+    (runner.starts_with('/') && !sam_core::util::is_executable(Path::new(runner))).then(|| {
+        sam_core::i18n::trf(
+            "the runner {runner} is missing or cannot run",
+            &[("runner", &runner)],
+        )
+    })
 }
 
 /// SAM's own menu entries (`sam-*.desktop` carrying `X-SAM-AppId`).
@@ -361,6 +407,98 @@ mod tests {
         );
     }
 
+    /// Menu entries never run the empty, read-only file a start makes at a
+    /// missing `sam-jail-run` beside SAM's program, so that an app cannot
+    /// put a program of its own there, nor a link at that name: they run
+    /// the one on `$PATH` the user cannot change instead. With no launcher
+    /// anywhere, the entry names the place the launcher belongs, where the
+    /// empty file lies, and SAM reports that the launcher there cannot
+    /// run, so a click on a menu entry never runs a program an app pointed
+    /// the link at.
+    #[test]
+    fn menu_entries_never_run_the_empty_file_at_the_launchers_name() {
+        use std::os::unix::fs::{symlink, PermissionsExt};
+        let t = tempfile::tempdir().unwrap();
+        let bin = t.path().join("bin");
+        fs::create_dir_all(&bin).unwrap();
+        let exe = bin.join("sam-jail");
+        let here = bin.join("sam-jail-run");
+        let installed = PathBuf::from("/usr/bin/sam-jail-run");
+        let text = |p: &Path| p.display().to_string();
+        let with_path = || runner_for(None, Some(&exe), || Some(installed.clone())).unwrap();
+        fs::write(&here, "").unwrap();
+        fs::set_permissions(&here, fs::Permissions::from_mode(0o444)).unwrap();
+        assert_eq!(
+            with_path(),
+            text(&installed),
+            "the empty file is no launcher"
+        );
+        assert_eq!(
+            runner_for(None, Some(&exe), || None).unwrap(),
+            text(&here),
+            "none installed: the place it belongs"
+        );
+        let problem = runner_problem(&text(&here)).unwrap_or_default();
+        assert!(problem.contains("cannot run"), "{problem:?}");
+        // The real launcher.
+        fs::set_permissions(&here, fs::Permissions::from_mode(0o755)).unwrap();
+        fs::write(&here, "#!/bin/sh\n").unwrap();
+        assert_eq!(with_path(), text(&here));
+        assert_eq!(runner_problem(&text(&here)), None);
+        // A link at the name, also one that leads to a program.
+        fs::remove_file(&here).unwrap();
+        let elsewhere = t.path().join("elsewhere");
+        fs::write(&elsewhere, "#!/bin/sh\n").unwrap();
+        fs::set_permissions(&elsewhere, fs::Permissions::from_mode(0o755)).unwrap();
+        symlink(&elsewhere, &here).unwrap();
+        assert_eq!(with_path(), text(&installed), "a link is no launcher");
+        // SAM's AppImage comes first.
+        let appimage = t.path().join("SAM.AppImage");
+        assert_eq!(
+            runner_for(Some(appimage.clone()), Some(&exe), || None).unwrap(),
+            text(&appimage)
+        );
+    }
+
+    /// Where SAM finds no launcher beside its program or on `$PATH`, menu
+    /// entries name the place the launcher belongs, which the check of the
+    /// menu entries then names as missing; never a link at that name, also
+    /// one that leads nowhere: the entry would run whatever an app put
+    /// where the link points, outside the sandbox. SAM then writes no menu
+    /// entry and says why: the link, and what to do.
+    #[test]
+    fn no_menu_entry_names_a_link_at_the_launchers_name() {
+        use std::os::unix::fs::{symlink, PermissionsExt};
+        let t = tempfile::tempdir().unwrap();
+        let bin = t.path().join("bin");
+        fs::create_dir_all(&bin).unwrap();
+        let exe = bin.join("sam-jail");
+        let here = bin.join("sam-jail-run");
+        let none_found = || runner_for(None, Some(&exe), || None);
+        assert_eq!(
+            none_found().unwrap(),
+            here.display().to_string(),
+            "control: without a link, the place it belongs"
+        );
+        let program = t.path().join("program");
+        fs::write(&program, "#!/bin/sh\n").unwrap();
+        fs::set_permissions(&program, fs::Permissions::from_mode(0o755)).unwrap();
+        for (what, to) in [
+            ("a link to a program", program),
+            ("a link to nothing", t.path().join("nothing")),
+        ] {
+            symlink(&to, &here).unwrap();
+            let refused = format!("{:#}", none_found().expect_err(what));
+            assert!(
+                refused.contains(&sam_core::util::tildify(&here))
+                    && refused.contains("it is a link")
+                    && refused.contains("Remove the link"),
+                "{what}: {refused}"
+            );
+            fs::remove_file(&here).unwrap();
+        }
+    }
+
     /// Program paths in menu entries are quoted so spaces and dollar signs cannot change the command.
     #[test]
     fn menu_entry_paths_are_quoted_against_spaces_and_dollar_signs() {
@@ -378,6 +516,7 @@ mod tests {
     /// the window rewrites it at its next start.
     #[test]
     fn menu_entries_name_sams_launcher_by_its_whole_path() {
+        let runner_command = || runner_command().unwrap();
         assert!(runner_command().starts_with('/'), "{}", runner_command());
         let tmp = tempfile::tempdir().unwrap();
         let paths = Paths::rooted(tmp.path());
