@@ -2366,9 +2366,10 @@ impl Bubblewrap {
             notes.push(host.userns.explain());
         }
         if host.tools.xdg_dbus_proxy.is_none() {
-            notes.push(sam_core::i18n::tr(
-                "xdg-dbus-proxy not found: filtered session D-Bus will be disabled",
-            ));
+            notes.push(sam_core::i18n::tr(sam_core::warnings::missing_dbus_filter(
+                sam_core::util::DbusProxySource::of_this_build(),
+                sam_core::warnings::FilterTextPlace::Status,
+            )));
         }
         BubblewrapStatus {
             installed,
@@ -3551,7 +3552,26 @@ impl Section<'_> {
                 }
                 None => {
                     a.setenv("NO_AT_BRIDGE", "1");
-                    notes.push(sam_core::i18n::tr("filtered D-Bus requested but no proxy is running (install xdg-dbus-proxy); session bus disabled"));
+                    // A missing filter says what to do for the kind of
+                    // build. A filter that is there has nothing to filter
+                    // on a computer without a session bus, and the start
+                    // then skips it without a warning of its own, so the
+                    // note gives that reason, as a full session bus does.
+                    // A filter that is there but did not start (the
+                    // start's own warning says why) gets no advice to
+                    // install anything.
+                    notes.push(if h.tools.xdg_dbus_proxy.is_none() {
+                        sam_core::i18n::tr(sam_core::warnings::missing_dbus_filter(
+                            sam_core::util::DbusProxySource::of_this_build(),
+                            sam_core::warnings::FilterTextPlace::StartNote,
+                        ))
+                    } else if h.sockets.dbus_session.is_none() {
+                        sam_core::i18n::tr("session D-Bus socket not found")
+                    } else {
+                        sam_core::i18n::tr(
+                            "filtered D-Bus requested but no proxy is running; session bus disabled",
+                        )
+                    });
                 }
             },
         }
@@ -4956,21 +4976,86 @@ mod tests {
         assert!(binds(&args_of(&ctx)).is_empty());
     }
 
-    /// Bubblewrap's status says when xdg-dbus-proxy is missing (the
-    /// filtered session bus is then off), and only then.
+    /// Bubblewrap's status says when the D-Bus filter is missing (the
+    /// filtered session bus is then off), and only then, with what to do
+    /// for the kind of build it runs in.
     #[test]
     fn the_status_names_a_missing_dbus_proxy() {
         let mut host = sample_context().host;
-        let named = |h: &HostInfo| {
-            Bubblewrap
-                .status(h)
-                .notes
-                .iter()
-                .any(|n| n.contains("xdg-dbus-proxy"))
-        };
+        let missing = sam_core::i18n::tr(sam_core::warnings::missing_dbus_filter(
+            sam_core::util::DbusProxySource::of_this_build(),
+            sam_core::warnings::FilterTextPlace::Status,
+        ));
+        let named = |h: &HostInfo| Bubblewrap.status(h).notes.contains(&missing);
         assert!(!named(&host), "installed");
+        // With the filter installed, no note names a missing filter in any
+        // wording.
+        let installed = Bubblewrap.status(&host).notes;
+        assert!(
+            !installed
+                .iter()
+                .any(|n| n.contains("xdg-dbus-proxy") || n.contains("D-Bus filter")),
+            "installed: {installed:?}"
+        );
         host.tools.xdg_dbus_proxy = None;
         assert!(named(&host), "missing");
+    }
+
+    /// A start that asks for the filtered session bus without a running
+    /// filter notes it. When the filter is missing, the note says what to
+    /// do for the kind of build it runs in; when it is there but not
+    /// running, the note advises installing nothing.
+    #[test]
+    fn the_start_note_says_what_to_do_about_a_missing_filter_for_its_build() {
+        let mut ctx = sample_context();
+        ctx.permissions.dbus.session.mode = DbusMode::Filtered;
+        ctx.dbus_proxy_socket = None;
+        let notes = |ctx: &LaunchContext| Bubblewrap.build(ctx).unwrap().notes;
+        let present = notes(&ctx);
+        assert!(
+            present
+                .iter()
+                .any(|n| n
+                    == "filtered D-Bus requested but no proxy is running; session bus disabled"),
+            "{present:?}"
+        );
+        assert!(
+            !present
+                .iter()
+                .any(|n| n.contains("xdg-dbus-proxy") || n.contains("SAM's own D-Bus filter")),
+            "{present:?}"
+        );
+        ctx.host.tools.xdg_dbus_proxy = None;
+        let missing = notes(&ctx);
+        let expected = sam_core::i18n::tr(sam_core::warnings::missing_dbus_filter(
+            sam_core::util::DbusProxySource::of_this_build(),
+            sam_core::warnings::FilterTextPlace::StartNote,
+        ));
+        assert!(missing.contains(&expected), "{missing:?}");
+    }
+
+    /// A start that asks for the filtered session bus on a computer without
+    /// a session bus, with the filter there, notes that the session bus
+    /// socket was not found (the start skips the filter without a warning
+    /// of its own), not only that no filter is running.
+    #[test]
+    fn the_start_note_names_a_missing_session_bus_when_the_filter_is_there() {
+        let mut ctx = sample_context();
+        ctx.permissions.dbus.session.mode = DbusMode::Filtered;
+        ctx.dbus_proxy_socket = None;
+        assert!(ctx.host.tools.xdg_dbus_proxy.is_some());
+        ctx.host.sockets.dbus_session = None;
+        let notes = Bubblewrap.build(&ctx).unwrap().notes;
+        assert!(
+            notes.iter().any(|n| n == "session D-Bus socket not found"),
+            "{notes:?}"
+        );
+        assert!(
+            !notes
+                .iter()
+                .any(|n| n.contains("no proxy is running") || n.contains("xdg-dbus-proxy")),
+            "{notes:?}"
+        );
     }
 
     #[test]

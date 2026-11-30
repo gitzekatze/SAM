@@ -267,6 +267,46 @@ fn user_folders_at_one_place(p: &PermissionSet, ctx: &WarningContext) -> Vec<War
         .collect()
 }
 
+/// Where SAM tells that its D-Bus filter is missing.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FilterTextPlace {
+    /// The app page's warning.
+    AppPage,
+    /// Bubblewrap's status line.
+    Status,
+    /// The note of a start that asked for the filtered session bus.
+    StartNote,
+}
+
+/// What SAM says when the D-Bus filter this build runs is missing, at
+/// `place`, untranslated (show it with [`crate::i18n::tr`]). What to do
+/// follows the kind of build, as doctor says it (owner decision of
+/// 2026-11-30: SAM brings its own fixed xdg-dbus-proxy): a build that
+/// brings SAM's own copy never asks for the system's, which it would not
+/// use. The AppImage and `make install` are downloaded or installed again,
+/// a developer build builds SAM's copy or points `SAM_DBUS_PROXY` at a
+/// working one, and any other build names the
+/// system's xdg-dbus-proxy.
+pub fn missing_dbus_filter(
+    source: crate::util::DbusProxySource,
+    place: FilterTextPlace,
+) -> &'static str {
+    use crate::i18n::n_;
+    use crate::util::DbusProxySource::{Beside, Debug, System};
+    use FilterTextPlace::{AppPage, StartNote, Status};
+    match (place, source) {
+        (AppPage, Beside) => n_("SAM's own D-Bus filter is missing, so this app gets no desktop services. Download or install SAM again."),
+        (AppPage, Debug) => n_("SAM's own D-Bus filter is missing, so this app gets no desktop services. Build SAM's copy with scripts/build-dbus-proxy.sh, or, where SAM_DBUS_PROXY is set, point it at a working copy by its absolute path."),
+        (AppPage, System) => n_("xdg-dbus-proxy is not installed, so the filtered session bus is disabled. Install xdg-dbus-proxy."),
+        (Status, Beside) => n_("SAM's own D-Bus filter is missing: filtered session D-Bus will be disabled. Download or install SAM again."),
+        (Status, Debug) => n_("SAM's own D-Bus filter is missing: filtered session D-Bus will be disabled. Build SAM's copy with scripts/build-dbus-proxy.sh, or, where SAM_DBUS_PROXY is set, point it at a working copy by its absolute path."),
+        (Status, System) => n_("xdg-dbus-proxy not found: filtered session D-Bus will be disabled"),
+        (StartNote, Beside) => n_("filtered D-Bus requested but SAM's own D-Bus filter is missing (download or install SAM again); session bus disabled"),
+        (StartNote, Debug) => n_("filtered D-Bus requested but SAM's own D-Bus filter is missing (build SAM's copy with scripts/build-dbus-proxy.sh or, where SAM_DBUS_PROXY is set, point it at a working copy by its absolute path); session bus disabled"),
+        (StartNote, System) => n_("filtered D-Bus requested but no proxy is running (install xdg-dbus-proxy); session bus disabled"),
+    }
+}
+
 pub fn evaluate(p: &PermissionSet, ctx: &WarningContext) -> Vec<Warning> {
     let mut w = Vec::new();
     let ignored = crate::permissions::blocked_wildcards(&p.dbus.session);
@@ -424,7 +464,10 @@ pub fn evaluate(p: &PermissionSet, ctx: &WarningContext) -> Vec<Warning> {
                 w.push(Warning::info(
                     "dbus-proxy-missing",
                     "D-Bus filtering unavailable",
-                    "xdg-dbus-proxy is not installed, so the filtered session bus is disabled. Install xdg-dbus-proxy.",
+                    missing_dbus_filter(
+                        crate::util::DbusProxySource::of_this_build(),
+                        FilterTextPlace::AppPage,
+                    ),
                 ));
             }
         }
@@ -677,6 +720,101 @@ mod tests {
     fn strict_has_no_danger() {
         let w = evaluate(&PermissionSet::strict_gui(), &WarningContext::all_enabled());
         assert!(w.iter().all(|w| w.severity != Severity::Danger));
+    }
+
+    /// The three places that tell of a missing D-Bus filter.
+    const FILTER_TEXT_PLACES: [FilterTextPlace; 3] = [
+        FilterTextPlace::AppPage,
+        FilterTextPlace::Status,
+        FilterTextPlace::StartNote,
+    ];
+
+    /// In the AppImage and after `make install`, SAM brings its own D-Bus
+    /// filter and never uses the system's: where it is missing, the app
+    /// page, Bubblewrap's status and the start note say to download or
+    /// install SAM again, never to install xdg-dbus-proxy.
+    #[test]
+    fn a_beside_build_says_to_download_or_install_sam_again_when_its_filter_is_missing() {
+        use crate::util::DbusProxySource::Beside;
+        assert_eq!(
+            missing_dbus_filter(Beside, FilterTextPlace::AppPage),
+            "SAM's own D-Bus filter is missing, so this app gets no desktop services. Download or install SAM again."
+        );
+        for place in FILTER_TEXT_PLACES {
+            let text = missing_dbus_filter(Beside, place).to_lowercase();
+            assert!(
+                text.contains("sam's own d-bus filter is missing"),
+                "{place:?}: {text}"
+            );
+            assert!(
+                text.contains("download or install sam again"),
+                "{place:?}: {text}"
+            );
+            assert!(!text.contains("xdg-dbus-proxy"), "{place:?}: {text}");
+        }
+    }
+
+    /// A developer build takes the filter from the copy SAM_DBUS_PROXY
+    /// names where that variable is set, or else from its own build folder:
+    /// where it is missing, each place says to build SAM's copy with the
+    /// script or to point SAM_DBUS_PROXY at a working copy, never to
+    /// install xdg-dbus-proxy.
+    #[test]
+    fn a_developer_build_says_to_build_sams_copy_when_its_filter_is_missing() {
+        use crate::util::DbusProxySource::Debug;
+        for place in FILTER_TEXT_PLACES {
+            let text = missing_dbus_filter(Debug, place).to_lowercase();
+            assert!(
+                text.contains("sam's own d-bus filter is missing"),
+                "{place:?}: {text}"
+            );
+            assert!(
+                text.contains("build sam's copy with scripts/build-dbus-proxy.sh"),
+                "{place:?}: {text}"
+            );
+            assert!(
+                text.contains("where sam_dbus_proxy is set, point it at a working copy"),
+                "{place:?}: {text}"
+            );
+            assert!(!text.contains("xdg-dbus-proxy"), "{place:?}: {text}");
+        }
+    }
+
+    /// Any other build (`cargo install`, distribution packages) uses the
+    /// system's xdg-dbus-proxy: where it is missing, each place names it.
+    #[test]
+    fn another_build_names_the_systems_xdg_dbus_proxy_when_it_is_missing() {
+        use crate::util::DbusProxySource::System;
+        for place in FILTER_TEXT_PLACES {
+            let text = missing_dbus_filter(System, place);
+            assert!(text.contains("xdg-dbus-proxy"), "{place:?}: {text}");
+            assert!(!text.contains("SAM's own"), "{place:?}: {text}");
+        }
+        assert!(missing_dbus_filter(System, FilterTextPlace::AppPage)
+            .ends_with("Install xdg-dbus-proxy."));
+    }
+
+    /// The app page's warning about a missing D-Bus filter says what to do
+    /// for the kind of build it runs in.
+    #[test]
+    fn the_app_page_says_what_to_do_about_a_missing_filter_for_its_build() {
+        let mut host = crate::sandbox::sample_context().host;
+        host.tools.xdg_dbus_proxy = None;
+        let mut p = PermissionSet::strict_gui();
+        p.dbus.session.mode = DbusMode::Filtered;
+        let ctx = WarningContext {
+            host: Some(&host),
+            ..WarningContext::all_enabled()
+        };
+        let w = evaluate(&p, &ctx);
+        let hit = find(&w, "dbus-proxy-missing").expect("a missing filter is named");
+        assert_eq!(
+            hit.message,
+            crate::i18n::tr(missing_dbus_filter(
+                crate::util::DbusProxySource::of_this_build(),
+                FilterTextPlace::AppPage
+            ))
+        );
     }
 
     /// A filtered session bus on a computer without xdg-dbus-proxy (where
