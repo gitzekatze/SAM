@@ -382,7 +382,8 @@ SAM binds it is not bound, with a note. SAM's helper comes for this check
 also when every kernel layer is off; without the helper, the start stops
 and offers *Start anyway, this time*, as for a missing layer, and a start
 without the check names it among the missing layers. Each report of SAM's
-helper, the sandbox check's among them, says how many places it checked.
+helper for a start with places to check, the sandbox check's among them,
+says how many places it checked.
 The check needs Linux 5.8 or newer; on an older kernel the start stops and
 says so
 (`a_write_grant_swapped_for_a_link_after_sams_look_never_reaches_the_app`,

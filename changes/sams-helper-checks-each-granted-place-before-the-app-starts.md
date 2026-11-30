@@ -18,8 +18,8 @@
   longer bound, and the start notes it.
 - A start may open many files with the app: SAM raises the number of
   files it may hold open itself, and the app keeps its own limit.
-- The record of a start and the sandbox check say how many places were
-  checked.
+- The record of a start with places to check, and the sandbox check of
+  such an app, say how many places were checked.
 - Not covered: a place that a program outside the sandbox changes while
   the app runs; the places SAM still binds by their path alone (the home,
   the user folders, the extra read-only folders, fonts and themes, sockets,
