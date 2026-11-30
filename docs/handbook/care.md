@@ -93,14 +93,21 @@ passphrase never go into the repository, the chat or GitHub.
   another key that shares it, without asking and without the release
   scripts noticing (checked with GnuPG 2.4.4), so a shared passphrase would
   leave the release key unlocked whenever your other key is.
-- **What the locked key does not stop.** The release builds SAM on this
-  computer as you before the tag, and so do everyday builds; that build
-  code comes from more than 150 outside crates. Files it changes cannot end
-  up signed, and nothing it leaves in the checkout runs while the key is
-  unlocked. But a program such code leaves running as you can still sign
-  during the two short moments the key is unlocked, or change what the
-  release scripts call from outside the checkout and copy the passphrase.
-  No script can stop a program that already runs as you.
+- **What the locked key does not stop.** Every build on this computer runs
+  as you, the release's builds and everyday builds alike, and its build
+  code comes from more than 150 outside crates. It can change what lives in
+  your home folder: cargo, its caches and settings, the Rust toolchain, the
+  checkout, your GnuPG settings and passphrase prompt, and programs it
+  leaves running. The release makes sure that files changed in the
+  checkout cannot end up signed, and that nothing from the checkout or
+  from PATH runs while the key is unlocked: the release scripts run from a
+  copy taken before any build code ran, and take GnuPG's programs, git, awk
+  and sha256sum only from the system's folders, as files only root can
+  change. A program or a toolchain change that keeps acting as you stays
+  the limit: a program left running can sign during the two short moments
+  the key is unlocked or copy the passphrase from a changed prompt, and a
+  changed cargo, toolchain or crate cache can change the signing tool the
+  sealing builds. No script can stop what already acts as you.
 - **If the release stopped at a prompt** (a wrong passphrase, a cancelled
   prompt): at the tag nothing was pushed, so start again with
   `git switch main`, `git branch -D release-X.Y.Z` and

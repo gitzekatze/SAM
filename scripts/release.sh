@@ -49,14 +49,32 @@
 #                                     which the checkout must be at
 #                                     (scripts/new-version.sh sets it; by
 #                                     hand it is HEAD at the start)
+#
+# Build code runs in this checkout and could change this very file while
+# the shell reads it. So the script runs from a copy of the scripts of the
+# commit checked out, taken before anything else (scripts/new-version.sh
+# hands over its own copy: SAM_RELEASE_SCRIPTS, with the checkout in
+# SAM_RELEASE_REPO), and its whole body is one function the shell reads
+# before it runs any of it.
 set -eu
 
 die() { echo "release: $*" >&2; exit 1; }
 
-root=$(cd "$(dirname "$0")/.." && pwd)
+if [ -z "${SAM_RELEASE_SCRIPTS:-}" ]; then
+    here=$(cd "$(dirname "$0")/.." && pwd)
+    . "$here/scripts/release-guard.sh"
+    copy=$(release_scripts_copy "$here" HEAD) || die "the scripts of the checked-out commit could not be copied"
+    SAM_RELEASE_REPO=$here SAM_RELEASE_SCRIPTS=$copy SAM_RELEASE_SCRIPTS_OWNED=1
+    export SAM_RELEASE_REPO SAM_RELEASE_SCRIPTS SAM_RELEASE_SCRIPTS_OWNED
+    exec /bin/sh "$copy/scripts/${0##*/}" "$@"
+fi
+own=$SAM_RELEASE_SCRIPTS
+root=$(cd "${SAM_RELEASE_REPO:?}" && pwd)
 cd "$root"
 # The release key's guard and the change check.
-. "$root/scripts/release-guard.sh"
+. "$own/scripts/release-guard.sh"
+
+release_main() {
 new=${1:-}
 echo "$new" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' || die "usage: scripts/release.sh X.Y.Z"
 old=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n1)
@@ -70,13 +88,11 @@ base=$(git rev-parse -q --verify "${SAM_RELEASE_BASE:-HEAD}^{commit}") || die "S
 # The tag is signed, so the release workflow builds only what the release
 # key vouches for, and packagers (AUR, COPR) can check it.
 if [ -n "${SIGN_KEY:-}" ]; then
-    gpg --batch --list-secret-keys "$SIGN_KEY" >/dev/null 2>&1 || die "no secret GPG key '$SIGN_KEY'"
+    # GnuPG's programs, git, awk and sha256sum, found now, before any build
+    # code runs, in the system's folders as files only root can change
+    # (key_find_tools): the moments the key is unlocked run only these.
     key_check_tools "$SIGN_KEY" || die "the release key cannot be kept locked here (see the line above)"
-    # GnuPG's program as PATH names it now, before any build code runs: git
-    # signs and verifies the tag with it, whatever git's settings in
-    # .git/config (which build code can write) name.
-    gpg_bin=$(command -v gpg) || die "GnuPG is not installed"
-    case $gpg_bin in /*) ;; *) die "GnuPG's program is not a file on PATH ($gpg_bin)" ;; esac
+    "$GPG" --batch --list-secret-keys "$SIGN_KEY" >/dev/null 2>&1 || die "no secret GPG key '$SIGN_KEY'"
 elif [ "${UNSIGNED:-}" != 1 ]; then
     die "set SIGN_KEY=<gpg key id> to sign the release (or UNSIGNED=1 for an unsigned test release)"
 fi
@@ -100,6 +116,7 @@ tagged=
 release_stopped() {
     [ -z "$release_commit" ] || [ -n "$tagged" ] \
         || echo "release: stopped before the tag; start again with: git reset --hard $release_commit~1" >&2
+    [ "${SAM_RELEASE_SCRIPTS_OWNED:-}" != 1 ] || rm -rf "$own"
 }
 key_traps "${SIGN_KEY:-}" release_stopped
 if [ -n "${SIGN_KEY:-}" ]; then
@@ -135,7 +152,7 @@ for f in Cargo.toml Cargo.lock CHANGELOG.md data/io.github.gitzekatze.SAM.metain
     pinned="$pinned $f=$(git hash-object --no-filters -- "$f")"
 done
 cargo build --release --locked -p sam-jail-cli >/dev/null
-sh scripts/check-release-build.sh target/release/sam-jail >/dev/null
+sh "$own/scripts/check-release-build.sh" target/release/sam-jail >/dev/null
 SAM_MAN_DATE=$date target/release/sam-jail man data/man >/dev/null
 sed -i "s/^\.TH \(sam-jail-[a-z]*\) 1 \"[0-9-]*\"/.TH \1 1 \"$date\"/" data/man/sam-jail-run.1 data/man/sam-jail-gui.1
 appstreamcli validate --no-net data/io.github.gitzekatze.SAM.metainfo.xml >/dev/null 2>&1 || die "metainfo does not validate"
@@ -156,7 +173,15 @@ fi
 # 4. Commit. The tag comes last, after the build (step 6). Build code ran
 # in this checkout and can write .git: the commits run no hooks and sign
 # nothing, whatever .git/config says.
-release_git() { git -c core.hooksPath=/dev/null -c commit.gpgSign=false -c tag.gpgSign=false "$@"; }
+release_git() { "${GIT:-git}" -c core.hooksPath=/dev/null -c commit.gpgSign=false -c tag.gpgSign=false "$@"; }
+# Signing and verifying the tag: OpenPGP only, with the gpg found before any
+# build code ran. A signature of another format would make git run the
+# verifier .git/config names for it; these point nowhere, so such a tag is
+# refused instead.
+signing_git() {
+    release_git -c gpg.format=openpgp -c gpg.program="$GPG" -c gpg.openpgp.program="$GPG" \
+        -c gpg.x509.program=/dev/null -c gpg.ssh.program=/dev/null "$@"
+}
 git add -A
 release_git commit --no-verify -q -m "Release $new" -m "$notes"
 release_commit=$(git rev-parse HEAD)
@@ -208,18 +233,20 @@ if [ -n "${SIGN_KEY:-}" ]; then
     key_forget "$SIGN_KEY" || die "GnuPG still holds the release key's passphrase (see the line above); nothing is tagged"
     key_prompt_terminal
     echo "GnuPG now asks for the release key's passphrase to sign the tag v$new; it forgets it right after."
-    # git signs with the gpg found before any build code ran, in OpenPGP's
-    # format and with this key, whatever .git/config names.
+    # git (found with GnuPG's programs) signs with the gpg found before any
+    # build code ran, in OpenPGP's format and with this key, whatever
+    # .git/config names.
     signed=0
-    release_git -c gpg.format=openpgp -c gpg.program="$gpg_bin" -c gpg.openpgp.program="$gpg_bin" \
-        tag -s -u "$SIGN_KEY" "v$new" -m "SAM $new" -m "$notes" "$approved" || signed=$?
+    signing_git tag -s -u "$SIGN_KEY" "v$new" -m "SAM $new" -m "$notes" "$approved" || signed=$?
     [ "$signed" != 0 ] || tagged=1
     key_forget "$SIGN_KEY" || die "GnuPG still holds the release key's passphrase after the tag's signature (see the line above); end its agent with: gpgconf --kill gpg-agent"
     [ "$signed" = 0 ] || die "the tag v$new was not signed (a wrong passphrase or a cancelled prompt), and nothing was pushed. Start again: git switch main, git branch -D $(git branch --show-current), then scripts/new-version.sh $new (by hand: git reset --hard $base)"
-    # The tag carries the release key's valid signature, checked with the
-    # same gpg (the key is locked again: checking needs no passphrase).
-    release_git -c gpg.format=openpgp -c gpg.program="$gpg_bin" -c gpg.openpgp.program="$gpg_bin" \
-        verify-tag --raw "v$new" 2>&1 | grep -q "^\[GNUPG:\] VALIDSIG .*$SIGN_KEY" \
+    # The tag carries the release key's valid OpenPGP signature, checked
+    # with the same gpg (the key is locked again: checking needs no
+    # passphrase).
+    git cat-file tag "v$new" | grep -qx -- '-----BEGIN PGP SIGNATURE-----' \
+        || die "the tag v$new carries no OpenPGP signature; do not push it: git tag -d v$new"
+    signing_git verify-tag --raw "v$new" 2>&1 | grep -q "^\[GNUPG:\] VALIDSIG .*$SIGN_KEY" \
         || die "the tag v$new does not carry a valid signature of the release key $SIGN_KEY; do not push it: git tag -d v$new"
 else
     release_git tag -a "v$new" -m "SAM $new" -m "$notes" "$approved"
@@ -235,3 +262,7 @@ echo "  GitHub's release build makes the draft release v$new from the tag; then 
 echo "  The files built here, to compare with the draft's:"
 for f in dist/*"$new"*; do [ -e "$f" ] && echo "    ${f#dist/}"; done
 echo "  AUR: copy packaging/arch/PKGBUILD and .SRCINFO into the AUR repository and push"
+}
+
+# The whole body is read above; nothing after this line is ever read.
+release_main "$@"; exit

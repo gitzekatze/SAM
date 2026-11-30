@@ -22,14 +22,96 @@
 # It also holds the change check (release_changes_check): the signed tag
 # vouches only for the release's own changes, never for a file that build
 # code changed while the release was built and tested.
+#
+# Every build on this computer runs as you, so build code can change what
+# lives in your home: cargo with its caches and settings, the Rust
+# toolchain, the checkout, the folders on your PATH you can write, your git
+# and GnuPG settings, and programs it leaves running. The release scripts
+# make sure that files changed in the checkout cannot end up signed, and
+# that nothing from the checkout or from PATH runs while the key is
+# unlocked: GnuPG's programs, and git, awk and sha256sum, which run in
+# those moments, are taken only from the system's folders, as files only
+# root can change (key_find_tools). A program or a toolchain change that
+# keeps acting as you (the sealing builds its signing tool with cargo) is
+# the stated limit no script can close.
+
+# The system's folders these programs are taken from, and the owners they
+# may have: root only, so no program of yours can change them.
+key_system_dirs="/usr/bin /bin /usr/local/bin"
+key_system_owners="0"
+
+# Whether the file or folder PATH is owned by one of key_system_owners and
+# no one else may write it (by group or others); a folder others may write
+# passes only with the sticky bit and root as its owner (/tmp, say), where
+# no one can replace another's entry.
+key_path_owned() {
+    kp_meta=$(stat -c '%u %A' -- "$1" 2>/dev/null) || return 1
+    kp_uid=${kp_meta%% *}
+    kp_mode=${kp_meta#* }
+    kp_ok=
+    for kp_owner in $key_system_owners; do
+        [ "$kp_uid" != "$kp_owner" ] || kp_ok=1
+    done
+    [ -n "$kp_ok" ] || return 1
+    # A sticky folder of root's: no one can replace another's entry.
+    case $kp_mode in d????????t) [ "$kp_uid" != 0 ] || return 0 ;; esac
+    case $kp_mode in ?????w???? | ????????w?) return 1 ;; esac
+}
+
+# key_tool_trusted FILE: FILE is a program only key_system_owners can
+# change: the file, links resolved, every folder above it, and the folder
+# of FILE itself with every folder above that (whoever can write there can
+# point a link elsewhere).
+key_tool_trusted() {
+    [ -x "$1" ] || return 1
+    kt_real=$(readlink -f -- "$1") && [ -f "$kt_real" ] || return 1
+    kt_link_dir=$(readlink -f -- "$(dirname -- "$1")") || return 1
+    for kt_start in "$kt_real" "$kt_link_dir"; do
+        kt_p=$kt_start
+        while :; do
+            key_path_owned "$kt_p" || return 1
+            [ "$kt_p" != / ] || break
+            kt_p=$(dirname -- "$kt_p")
+        done
+    done
+}
+
+# Finds GnuPG's programs and git, awk and sha256sum in key_system_dirs, as
+# files only root can change, and sets GPG, GPG_CONNECT_AGENT, GPGCONF,
+# GIT, AWK and SHA256SUM to them; never takes one from PATH. For the start
+# of each script, before any build code runs.
+key_find_tools() {
+    for kt_name in gpg gpg-connect-agent gpgconf git awk sha256sum; do
+        kt_found=
+        for kt_dir in $key_system_dirs; do
+            if key_tool_trusted "$kt_dir/$kt_name"; then
+                kt_found=$kt_dir/$kt_name
+                break
+            fi
+        done
+        [ -n "$kt_found" ] || {
+            echo "$kt_name was not found in $key_system_dirs as a program only root can change; the release scripts never take GnuPG's programs, git, awk or sha256sum from PATH" >&2
+            return 1
+        }
+        # shellcheck disable=SC2034 # GIT and SHA256SUM serve the scripts that source this file.
+        case $kt_name in
+            gpg) GPG=$kt_found ;;
+            gpg-connect-agent) GPG_CONNECT_AGENT=$kt_found ;;
+            gpgconf) GPGCONF=$kt_found ;;
+            git) GIT=$kt_found ;;
+            awk) AWK=$kt_found ;;
+            sha256sum) SHA256SUM=$kt_found ;;
+        esac
+    done
+}
 
 # The keygrips of the secret key KEY, one per line: the names under which
 # the agent keeps the key's passphrase, one for the main key and one for
 # each subkey (the `grp` records of GnuPG's colon listing). Fails unless
 # there is at least one and each is 40 upper-case hexadecimal digits.
 key_grips() {
-    kg_list=$(gpg --batch --with-colons --with-keygrip --list-secret-keys -- "$1" 2>/dev/null) || return 1
-    kg_grips=$(printf '%s\n' "$kg_list" | awk -F: '$1 == "grp" { print $10 }')
+    kg_list=$("$GPG" --batch --with-colons --with-keygrip --list-secret-keys -- "$1" 2>/dev/null) || return 1
+    kg_grips=$(printf '%s\n' "$kg_list" | "$AWK" -F: '$1 == "grp" { print $10 }')
     [ -n "$kg_grips" ] || return 1
     for kg in $kg_grips; do
         case $kg in *[!0123456789ABCDEF]*) return 1 ;; esac
@@ -45,8 +127,8 @@ key_grips() {
 # call or no gpg-connect-agent. The agent's answer to CLEAR_PASSPHRASE says
 # nothing (it is OK even when nothing was cached), so only this counts.
 key_cached_word() {
-    kc_answer=$(gpg-connect-agent "KEYINFO $1" /bye 2>/dev/null) || return 1
-    printf '%s\n' "$kc_answer" | awk -v grip="$1" '
+    kc_answer=$("$GPG_CONNECT_AGENT" "KEYINFO $1" /bye 2>/dev/null) || return 1
+    printf '%s\n' "$kc_answer" | "$AWK" -v grip="$1" '
         $1 == "ERR" { bad = 1 }
         $1 == "OK" { ok = 1 }
         $1 == "S" && $2 == "KEYINFO" {
@@ -81,11 +163,11 @@ key_forget() {
         return 1
     }
     for kf_grip in $kf_grips; do
-        gpg-connect-agent "CLEAR_PASSPHRASE --mode=normal $kf_grip" /bye >/dev/null 2>&1 || :
+        "$GPG_CONNECT_AGENT" "CLEAR_PASSPHRASE --mode=normal $kf_grip" /bye >/dev/null 2>&1 || :
     done
     # shellcheck disable=SC2086 # one keygrip per word, checked above.
     key_forgotten $kf_grips && return 0
-    gpgconf --reload gpg-agent >/dev/null 2>&1 || :
+    "$GPGCONF" --reload gpg-agent >/dev/null 2>&1 || :
     # shellcheck disable=SC2086 # one keygrip per word, checked above.
     key_forgotten $kf_grips && return 0
     echo "GnuPG's agent does not answer that it forgot the passphrase of the key $1 (KEYINFO of each keygrip), also not after gpgconf --reload gpg-agent" >&2
@@ -115,17 +197,12 @@ key_forget_quiet() {
 # checks a script runs before anything else, so the dry run reports what is
 # missing.
 key_check_tools() {
-    for kt in gpg-connect-agent gpgconf; do
-        command -v "$kt" >/dev/null 2>&1 || {
-            echo "$kt is not installed (it comes with GnuPG); the release scripts need it to make GnuPG forget the release key's passphrase after each signature" >&2
-            return 1
-        }
-    done
+    key_find_tools || return 1
     key_grips "$1" >/dev/null || {
         echo "GnuPG names no keygrip of the key $1 in the form SAM checks (gpg --with-keygrip --list-secret-keys), so its agent cannot be told to forget the key" >&2
         return 1
     }
-    kt_cache=$(gpgconf --list-options gpg-agent 2>/dev/null | awk -F: '$1 == "no-allow-external-cache" { print $10 }')
+    kt_cache=$("$GPGCONF" --list-options gpg-agent 2>/dev/null | "$AWK" -F: '$1 == "no-allow-external-cache" { print $10 }')
     [ "$kt_cache" = 1 ] || {
         echo "GnuPG's passphrase prompt may keep the passphrase in a password manager (\"Save in password manager\"), where the release scripts can neither see nor forget it: add the line no-allow-external-cache to ~/.gnupg/gpg-agent.conf, then run gpgconf --reload gpg-agent so the running agent takes it up (only the file can be checked; docs/handbook/care.md)" >&2
         return 1
@@ -141,12 +218,34 @@ key_check_tools() {
 # is COMMIT. The release's signing script and its signing tool come from
 # such a copy, never from the checkout build code ran in.
 checked_clone() {
-    GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 git -c core.hooksPath=/dev/null \
-        clone -q --no-local --depth 1 --branch "$2" -- "file://$1" "$4" || return 1
-    [ "$(GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 git -C "$4" rev-parse --verify HEAD)" = "$3" ] || {
-        echo "the copy of the tag $2 holds the commit $(git -C "$4" rev-parse HEAD 2>/dev/null), not the checked release commit $3" >&2
+    cc_head=$(GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 GIT_ATTR_NOSYSTEM=1 \
+        git -c core.hooksPath=/dev/null -c core.attributesFile=/dev/null \
+        clone -q --no-local --depth 1 --branch "$2" -- "file://$1" "$4" \
+        && GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 git -C "$4" rev-parse --verify HEAD) || return 1
+    [ "$cc_head" = "$3" ] || {
+        echo "the copy of the tag $2 holds the commit $cc_head, not the checked release commit $3" >&2
         return 1
     }
+}
+
+# release_scripts_copy REPO COMMIT: a copy of the scripts/ folder of the
+# commit COMMIT of the repository REPO (read from the commit, never the
+# working tree) in a new folder, whose name it prints. The release scripts
+# run their later steps from such a copy, taken before any build code runs,
+# so build code cannot change what the shell reads next.
+release_scripts_copy() {
+    rs_dir=$(mktemp -d "${TMPDIR:-/tmp}/sam-scripts.XXXXXX") && mkdir "$rs_dir/scripts" || return 1
+    rs_list=$(rc_git -C "$1" ls-tree "$2" scripts/ | awk '$2 == "blob" { print $4 }')
+    [ -n "$rs_list" ] || return 1
+    for rs in $rs_list; do
+        rc_git -C "$1" cat-file blob "$2:$rs" > "$rs_dir/$rs" || return 1
+    done
+    printf '%s\n' "$rs_dir"
+}
+
+# The fingerprint of such a copy: its files' SHA-256 checksums, in order.
+release_scripts_sum() {
+    (cd "$1/scripts" && sha256sum -- *)
 }
 
 # key_traps KEY [AT_EXIT]: the agent forgets KEY whenever the calling

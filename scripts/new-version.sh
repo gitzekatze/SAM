@@ -42,17 +42,39 @@
 #
 # Then it prints the draft's address: publishing it is your click.
 # If anything fails, it stops and says what; nothing is published.
+#
+# Build code runs in this checkout (the upgrade program, release.sh's
+# builds) and could change the scripts while the shell reads them. So this
+# script runs from a copy of the scripts of the commit checked out, taken
+# before anything else (SAM_RELEASE_SCRIPTS, with the checkout in
+# SAM_RELEASE_REPO), its whole body is one function the shell reads before
+# it runs any of it, and release.sh runs from that copy too, after a check
+# that the copy is unchanged.
 set -eu
 
 die() { echo; echo "new-version: $*" >&2; exit 1; }
 step() { echo; echo "== $*"; }
 
-root=$(cd "$(dirname "$0")/.." && pwd)
+if [ -z "${SAM_RELEASE_SCRIPTS:-}" ]; then
+    here=$(cd "$(dirname "$0")/.." && pwd)
+    . "$here/scripts/release-guard.sh"
+    SAM_RELEASE_SCRIPTS_COMMIT=$(git -C "$here" rev-parse --verify HEAD) || die "the checkout has no commit"
+    copy=$(release_scripts_copy "$here" "$SAM_RELEASE_SCRIPTS_COMMIT") || die "the scripts of the checked-out commit could not be copied"
+    SAM_RELEASE_REPO=$here SAM_RELEASE_SCRIPTS=$copy SAM_RELEASE_SCRIPTS_OWNED=1
+    export SAM_RELEASE_REPO SAM_RELEASE_SCRIPTS SAM_RELEASE_SCRIPTS_OWNED SAM_RELEASE_SCRIPTS_COMMIT
+    exec /bin/sh "$copy/scripts/${0##*/}" "$@"
+fi
+own=$SAM_RELEASE_SCRIPTS
+root=$(cd "${SAM_RELEASE_REPO:?}" && pwd)
 cd "$root"
 # The waits for GitHub, each with a deadline (SAM_RELEASE_WAIT_SECONDS).
-. "$root/scripts/release-wait.sh"
+. "$own/scripts/release-wait.sh"
 # The release key's guard and the change check.
-. "$root/scripts/release-guard.sh"
+. "$own/scripts/release-guard.sh"
+# The copy's fingerprint, before any build code runs.
+scripts_sum=$(release_scripts_sum "$own")
+
+new_version_main() {
 new=${1:-}
 dry=${2:-}
 echo "$new" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' || die "usage: scripts/new-version.sh X.Y.Z [--dry-run]"
@@ -105,20 +127,27 @@ git ls-remote --exit-code --heads origin "$branch" >/dev/null 2>&1 && die "the b
 # GitHub, before any build code runs (the upgrade program below already
 # runs SAM's build code): the release commits must sit right on it.
 base=$(git rev-parse --verify HEAD)
+[ "$base" = "$SAM_RELEASE_SCRIPTS_COMMIT" ] || die "the checkout moved from $SAM_RELEASE_SCRIPTS_COMMIT to $base since this script started; start it again"
 ci=$(gh run list --workflow ci.yml --branch main --event push --commit "$base" --json conclusion --jq '.[0].conclusion' 2>/dev/null || true)
 [ "$ci" = success ] || die "the CI run for the current commit has not passed (status: ${ci:-none yet}); wait for it or fix it first"
-gpg --batch --list-secret-keys "$key" >/dev/null 2>&1 || die "the release key $key is not on this computer (import it from your backup: gpg --import; see docs/handbook/care.md)"
+# GnuPG's programs, git, awk and sha256sum, found now, before any build code
+# runs, in the system's folders as files only root can change.
 key_check_tools "$key" || die "the release key cannot be kept locked here (see the line above): the release makes GnuPG forget its passphrase after each signature"
-python3 scripts/changes.py has-notes || die "nothing to release: no notes in changes/ and none under '## Unreleased' in CHANGELOG.md"
+"$GPG" --batch --list-secret-keys "$key" >/dev/null 2>&1 || die "the release key $key is not on this computer (import it from your backup: gpg --import; see docs/handbook/care.md)"
 # From here on the release key stays locked until the tag, in a dry run
 # too: the upgrade program below already runs SAM's build code. The traps
 # make GnuPG forget the passphrase whenever this script ends, and end it on
 # a closed terminal, Ctrl-C, Ctrl-\ or TERM (owner decision R129 of
 # 2026-11-30); the folder the sealing runs from goes too.
 seal=
-new_version_cleanup() { [ -z "$seal" ] || rm -rf "$seal"; }
+new_version_cleanup() {
+    [ -z "$seal" ] || rm -rf "$seal"
+    [ "${SAM_RELEASE_SCRIPTS_OWNED:-}" != 1 ] || rm -rf "$own"
+}
 key_traps "$key" new_version_cleanup
 key_forget "$key" || die "GnuPG still holds the release key's passphrase (see the line above); nothing was changed"
+# The first program of the checkout this script runs, with the key locked.
+python3 scripts/changes.py has-notes || die "nothing to release: no notes in changes/ and none under '## Unreleased' in CHANGELOG.md"
 # The upgrade test, handed to the program SAM_RELEASE_UPGRADE_COMMAND names
 # (see above). The program gets this checkout's path and the last release's
 # tag, and should run `tests/upgrade/run.sh TAG WORKDIR` in that checkout,
@@ -158,7 +187,10 @@ echo "The release key stays locked while SAM is built and tested. GnuPG asks for
 
 step "Tagging $tag on the branch $branch (the tests run first, through SAM_RELEASE_TEST_COMMAND; this takes a while)"
 git switch -q -c "$branch"
-SIGN_KEY="$key" SAM_RELEASE_BASE="$base" scripts/release.sh "$new"
+# release.sh from the copy taken before any build code ran, unchanged since.
+[ "$(release_scripts_sum "$own")" = "$scripts_sum" ] \
+    || die "the copy of the release scripts in $own changed since this script started (build code, say); nothing was tagged"
+SAM_RELEASE_SCRIPTS_OWNED='' SIGN_KEY="$key" SAM_RELEASE_BASE="$base" /bin/sh "$own/scripts/release.sh" "$new"
 
 step "Checking the release commits, pushing them to GitHub and opening the pull request"
 # Again here: whatever changed the branch after release.sh's own check
@@ -194,18 +226,18 @@ step "Sealing the AppImages with the release key"
 # commit in a folder of its own, never the working tree's: build code ran
 # in the checkout after the release commit, and a changed script would ask
 # for the passphrase at the very moment GnuPG is expected to. The script
-# builds its signing tool from such a copy too, reads the package recipe
-# from the checked commit, and seals only the tag on the checked release
-# commit. By hand, the same command (docs/releasing.md):
-by_hand="d=\$(mktemp -d) && GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 git -c core.hooksPath=/dev/null clone -q --no-local --depth 1 --branch $tag file://$root \"\$d/src\" && SIGN_KEY=$key SAM_RELEASE_REPO=$root SAM_RELEASE_HEAD=$head SAM_RELEASE_COMMIT=$release_commit sh \"\$d/src/scripts/sign-release.sh\" $tag; rm -rf \"\$d\""
+# builds its signing tool from such a copy too, before it unlocks the key,
+# reads the package recipe from the checked commit, and seals only the tag
+# on the checked release commit; it rings the terminal bell when GnuPG
+# asks. By hand, the same command, which runs nothing unless the copy holds
+# the checked release commit (docs/releasing.md):
+by_hand="d=\$(mktemp -d) && { GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 GIT_ATTR_NOSYSTEM=1 git -c core.hooksPath=/dev/null -c core.attributesFile=/dev/null clone -q --no-local --depth 1 --branch $tag file://$root \"\$d/src\" && test \"\$(git -C \"\$d/src\" rev-parse HEAD)\" = $release_commit && SIGN_KEY=$key SAM_RELEASE_REPO=$root SAM_RELEASE_HEAD=$head SAM_RELEASE_COMMIT=$release_commit /bin/sh \"\$d/src/scripts/sign-release.sh\" $tag; st=\$?; rm -rf \"\$d\"; [ \"\$st\" = 0 ]; }"
 seal=$(mktemp -d "${TMPDIR:-/tmp}/sam-seal.XXXXXX")
 checked_clone "$root" "$tag" "$release_commit" "$seal/src" \
     || die "no fresh copy of the tag $tag on the checked release commit could be made (see the line above); nothing was sealed"
-# The terminal bell: GnuPG's prompt for the passphrase comes now.
-printf '\a'
-echo "GnuPG asks for the release key's passphrase now, to seal the AppImages; it forgets it right after the last signature."
+echo "The signing script builds its signing tool first; GnuPG asks for the release key's passphrase when the terminal bell rings."
 SIGN_KEY="$key" SAM_RELEASE_REPO="$root" SAM_RELEASE_HEAD="$head" SAM_RELEASE_COMMIT="$release_commit" \
-    sh "$seal/src/scripts/sign-release.sh" "$tag" \
+    /bin/sh "$seal/src/scripts/sign-release.sh" "$tag" \
     || die "the sealing stopped (a wrong passphrase, a cancelled prompt or a failed check; see above). The script uploads only after the last signature: if the draft on GitHub shows no new files, finish by hand with: $by_hand; then merge the pull request 'Release $new' with a merge commit"
 
 step "Waiting for the pull request's checks, then merging it into main"
@@ -222,3 +254,7 @@ url=$(gh release view "$tag" --json url --jq .url)
 step "Done: SAM $new is ready to publish"
 echo "Open $url"
 echo "check the files and notes, then click 'Publish release'."
+}
+
+# The whole body is read above; nothing after this line is ever read.
+new_version_main "$@"; exit

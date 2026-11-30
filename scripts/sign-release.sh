@@ -54,8 +54,14 @@
 # commit (SAM_RELEASE_COMMIT, which the tag must point to). By hand, run it
 # the same way (docs/releasing.md); the PKGBUILD commit is then the commit
 # in the checkout's history whose only parent is the tag's commit.
+#
+# Build code (the signing tool's own build, too) could change this very file
+# while the shell reads it, so its whole body is one function the shell
+# reads before it runs any of it.
 set -eu
 die() { echo "sign-release: $*" >&2; exit 1; }
+
+sign_main() {
 tag=${1:-}
 echo "$tag" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$' || die "usage: SIGN_KEY=<fingerprint> scripts/sign-release.sh vX.Y.Z"
 : "${SIGN_KEY:?set SIGN_KEY to the fingerprint of the release key}"
@@ -63,21 +69,25 @@ echo "$tag" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$' || die "usage: SIGN_KEY=<fing
 own=$(cd "$(dirname "$0")/.." && pwd)
 root=$(cd "${SAM_RELEASE_REPO:-$own}" && pwd)
 . "$own/scripts/release-guard.sh"
+# GnuPG's programs, git, awk and sha256sum, found now, before any build
+# code runs, in the system's folders as files only root can change: the
+# moment the key is unlocked runs only these and the signing tool.
 key_check_tools "$SIGN_KEY" || die "the release key cannot be kept locked here (see the line above); nothing signed"
+# The release-build check is run after the build: its fingerprint now.
+check_sum=$("$SHA256SUM" < "$own/scripts/check-release-build.sh")
 # The folder of this sealing: the signing tool's source and build, and the
 # draft's files. It goes whenever this script ends.
 work=$(mktemp -d "${TMPDIR:-/tmp}/sam-sign.XXXXXX")
 sign_cleanup() { rm -rf "$work"; }
 key_traps "$SIGN_KEY" sign_cleanup
 key_forget "$SIGN_KEY" || die "GnuPG still holds the release key's passphrase (see the line above); nothing signed"
-# GnuPG's program as PATH names it now, before this script runs any build
-# code; git verifies the tag with it, whatever git's settings say.
-gpg_bin=$(command -v gpg) || die "GnuPG is not installed; nothing signed"
-case $gpg_bin in /*) ;; *) die "GnuPG's program is not a file on PATH ($gpg_bin); nothing signed" ;; esac
 # The tag: signed with the release key, and the same commit on GitHub. A
 # tag moved on GitHub after it was pushed would let another commit's
-# release.yml build and vouch for the draft.
-status=$(git -C "$root" -c gpg.format=openpgp -c gpg.program="$gpg_bin" -c gpg.openpgp.program="$gpg_bin" \
+# release.yml build and vouch for the draft. git verifies it with the gpg
+# found above, OpenPGP only: a signature of another format would make git
+# run the verifier .git/config names for it; these point nowhere.
+status=$(git -C "$root" -c gpg.format=openpgp -c gpg.program="$GPG" -c gpg.openpgp.program="$GPG" \
+    -c gpg.x509.program=/dev/null -c gpg.ssh.program=/dev/null \
     verify-tag --raw "$tag" 2>&1) || die "the tag $tag carries no valid signature; nothing signed"
 printf '%s\n' "$status" | grep -q "^\[GNUPG:\] VALIDSIG .*$SIGN_KEY" \
     || die "the tag $tag is not signed with the release key $SIGN_KEY; nothing signed"
@@ -85,8 +95,11 @@ commit=$(git -C "$root" rev-parse --verify "$tag^{commit}") || die "no commit fo
 # The signed tag object names this very tag, and its commit has this
 # version: another release's signed tag placed under this name would pass
 # the signature check, with an older commit and workflow.
-named=$(git -C "$root" cat-file tag "$tag" | sed -n 's/^tag //p' | head -n 1)
+tag_object=$(git -C "$root" cat-file tag "$tag")
+named=$(printf '%s\n' "$tag_object" | sed -n 's/^tag //p' | head -n 1)
 [ "$named" = "$tag" ] || die "the signed tag object of $tag is the tag ${named:-of nothing}; nothing signed"
+printf '%s\n' "$tag_object" | grep -qx -- '-----BEGIN PGP SIGNATURE-----' \
+    || die "the tag $tag carries no OpenPGP signature; nothing signed"
 version=$(git -C "$root" show "$commit:Cargo.toml" | sed -n 's/^version = "\(.*\)"/\1/p' | head -n 1)
 [ "$version" = "${tag#v}" ] || die "Cargo.toml at the tag's commit has the version ${version:-none}, not ${tag#v}; nothing signed"
 remote=$(git -C "$root" ls-remote --tags origin | awk -v r="refs/tags/$tag^{}" '$2 == r { print $1 }')
@@ -115,10 +128,12 @@ sam="$work/target/release/sam-jail"
 [ -x "$sam" ] || die "the build made no signing tool $sam; nothing signed"
 # Cargo settings from outside the repository can still turn the developer
 # variables on in a release build: the tool must show that it ignores them
-# before the release key is used.
+# before the release key is used, to the check as it was before the build.
+[ "$("$SHA256SUM" < "$own/scripts/check-release-build.sh")" = "$check_sum" ] \
+    || die "scripts/check-release-build.sh changed while the signing tool was built; nothing signed"
 sh "$own/scripts/check-release-build.sh" "$sam" \
     || die "the signing tool follows SAM's developer variables; build it again without changed Cargo settings (docs/releasing.md); nothing signed"
-gpg --batch --list-secret-keys "$SIGN_KEY" >/dev/null 2>&1 || die "no secret GPG key '$SIGN_KEY'"
+"$GPG" --batch --list-secret-keys "$SIGN_KEY" >/dev/null 2>&1 || die "no secret GPG key '$SIGN_KEY'"
 [ "$(gh release view "$tag" --json isDraft --jq .isDraft)" = true ] || die "$tag is not a draft release"
 
 dir="$work/draft"
@@ -134,10 +149,15 @@ set -- ./*.AppImage
 # gh checks the file's digest only, so the statement must also name the file
 # by its own name: a statement the release workflow made for another file
 # (the SBOM, say, by a tampered step) never vouches for an AppImage that
-# someone who can edit the draft uploaded with the same digest. gh's answer
-# is read as JSON (a list of results, each with
-# verificationResult.statement.subject[]: name and digest.sha256); an
-# answer of another shape vouches for nothing.
+# someone who can edit the draft uploaded with the same digest. And gh's
+# --signer-workflow may match only the start of the workflow's path, so the
+# statement's signer must be exactly release.yml of this repository at this
+# tag (the certificate's buildSignerURI): release.yml-something, another
+# workflow under that name's prefix, vouches for nothing. gh's answer is
+# read as JSON (a list of results, each with
+# verificationResult.statement.subject[]: name and digest.sha256, and
+# verificationResult.signature.certificate.buildSignerURI); an answer of
+# another shape vouches for nothing.
 made_by_release() {
     verified=$(gh attestation verify "$1" --repo gitzekatze/SAM \
         --signer-workflow gitzekatze/SAM/.github/workflows/release.yml \
@@ -146,13 +166,16 @@ made_by_release() {
         --deny-self-hosted-runners --format json) || return 1
     printf '%s' "$verified" | python3 -I -c '
 import json, sys
-name, digest = sys.argv[1], sys.argv[2]
+name, digest, tag = sys.argv[1], sys.argv[2], sys.argv[3]
+signer = "https://github.com/gitzekatze/SAM/.github/workflows/release.yml@refs/tags/" + tag
 try:
-    named = any(s["name"] == name and s["digest"]["sha256"] == digest
-                for r in json.load(sys.stdin) for s in r["verificationResult"]["statement"]["subject"])
+    named = any(r["verificationResult"]["signature"]["certificate"]["buildSignerURI"] == signer
+                and any(s["name"] == name and s["digest"]["sha256"] == digest
+                        for s in r["verificationResult"]["statement"]["subject"])
+                for r in json.load(sys.stdin))
 except (ValueError, KeyError, TypeError):
     named = False
-sys.exit(0 if named else 1)' "$(basename "$1")" "$(sha256sum "$1" | cut -d' ' -f1)"
+sys.exit(0 if named else 1)' "${1##*/}" "$(sha256sum "$1" | cut -d' ' -f1)" "$tag"
 }
 for f in ./*; do
     case "$f" in
@@ -185,17 +208,25 @@ for f in ./*; do
 done
 key_forget "$SIGN_KEY" || die "GnuPG still holds the release key's passphrase (see the line above); nothing signed"
 key_prompt_terminal
+# The terminal bell and the announcement: GnuPG's prompt comes now, and
+# from here to the forget below only the signing tool, GnuPG's programs
+# and sha256sum run, all found before any build code ran.
+printf '\a'
 echo "GnuPG now asks for the release key's passphrase to seal $appimages AppImages and sign $files files; it forgets it right after the last signature."
 for a in ./*.AppImage; do
-    name=$(basename "$a")
+    name=${a##*/}
     "$sam" dev sign-appimage "$a" --key "$SIGN_KEY"
     "$sam" dev make-zsync "$a" >/dev/null
-    sha256sum "$name" > "$name.sha256"
+    "$SHA256SUM" "$name" > "$name.sha256"
 done
 for f in ./*; do
-    case "$f" in *.asc) ;; *) gpg --batch --yes -u "$SIGN_KEY" --armor --detach-sign "$f" ;; esac
+    case "$f" in *.asc) ;; *) "$GPG" --batch --yes -u "$SIGN_KEY" --armor --detach-sign "$f" ;; esac
 done
 key_forget "$SIGN_KEY" || die "GnuPG still holds the release key's passphrase after the signatures (see the line above); nothing was uploaded. End its agent with: gpgconf --kill gpg-agent"
 ls -l
 gh release upload "$tag" ./* --clobber
 echo "Signed and uploaded. Check the draft on GitHub, then publish it."
+}
+
+# The whole body is read above; nothing after this line is ever read.
+sign_main "$@"; exit
