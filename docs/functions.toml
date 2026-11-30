@@ -478,6 +478,8 @@ tests = [
   "a_start_without_a_filter_says_what_to_do_for_its_build",
   "doctor_names_the_d_bus_filter_for_each_kind_of_build",
   "the_own_copy_check_names_its_version",
+  "doctor_warns_about_an_own_copy_that_does_not_start",
+  "a_debug_build_takes_the_copy_a_developer_names",
   "a_socket_counts_as_ready_only_when_it_accepts",
   "only_a_real_socket_counts_as_a_desktop_service",
   "services_that_start_on_demand_are_recognized",
@@ -1410,5 +1412,7 @@ tests = [
   "release_builds_never_turn_the_tools_on",
   "the_dbus_filter_build_refuses_a_tarball_whose_hash_differs",
   "the_dbus_filter_build_fails_when_an_upstream_test_fails_or_is_skipped",
+  "upstreams_tests_of_the_dbus_filter_run_only_where_no_desktop_is_at_stake",
+  "the_makefile_builds_and_installs_sams_copy_before_its_programs",
 ]
 checks = ["scripts/workflow-check.py", "tests/shipped/in-container.sh"]

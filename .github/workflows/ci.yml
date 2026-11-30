@@ -251,6 +251,9 @@ jobs:
       # step, never a test.
       - name: SAM's own D-Bus filter
         if: env.CODE == 'true'
+        # Upstream's tests must run here (scripts/build-dbus-proxy.sh).
+        env:
+          SAM_DBUS_PROXY_TESTS: required
         run: scripts/build-dbus-proxy.sh target/debug
 
       # The outside world of this run: every contract's state and every
@@ -522,6 +525,9 @@ jobs:
       # stale or missing copy (also from the cache of target/) fails this
       # step, never a test.
       - name: SAM's own D-Bus filter
+        # Upstream's tests must run here (scripts/build-dbus-proxy.sh).
+        env:
+          SAM_DBUS_PROXY_TESTS: required
         run: scripts/build-dbus-proxy.sh target/debug
 
       - name: Window tests
@@ -623,6 +629,9 @@ jobs:
       # stale or missing copy (also from the cache of target/) fails this
       # step, never a test.
       - name: SAM's own D-Bus filter
+        # Upstream's tests must run here (scripts/build-dbus-proxy.sh).
+        env:
+          SAM_DBUS_PROXY_TESTS: required
         run: scripts/build-dbus-proxy.sh target/debug
 
       - name: Window tests
@@ -685,7 +694,7 @@ jobs:
             su tester -c "cd /src && cargo build --locked -p sam-jail-cli"
             # SAM s own xdg-dbus-proxy into target/debug, against Fedora s
             # GLib; it fails unless the copy prints the pinned version.
-            su tester -c "cd /src && scripts/build-dbus-proxy.sh target/debug"
+            su tester -c "cd /src && SAM_DBUS_PROXY_TESTS=required scripts/build-dbus-proxy.sh target/debug"
             # A fresh checkout has no skip log; removed anyway, so no older
             # line is ever judged again. The output of the tests also goes
             # to fedora-tests.log, whose lines "test NAME ... ok" say which

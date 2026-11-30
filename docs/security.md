@@ -665,7 +665,15 @@ you picked. The sandbox check confirms that the socket is absent.
   filtered D-Bus get no session bus. A developer build takes the copy only
   from its own build folder. `cargo install` and SAM's packages for a
   distribution use the system's copy, as before, which may be flawed
-  there. `sam-jail doctor` says which copy SAM uses and its version.
+  there. `sam-jail doctor` says which copy SAM uses and its version, and
+  warns when SAM's own copy does not start or is not the pinned release.
+  Not covered until SAM also guards the names of its programs that are
+  missing beside them (planned change A2): where an app can write the
+  folder holding SAM's programs (a `make install` into a folder of your
+  own, a developer build installed into `~/.cargo/bin`) and no copy lies
+  there, it could put a program of its own under that name. `make` builds
+  the copy before SAM's programs, and `make install` installs it first and
+  installs nothing without it.
   Proven by the hostile app ForgedReply (every_hostile_appimage_fails_to_escape),
   which sends upstream's forged message and gets through with Ubuntu's
   copy, and by the lookup tests (a_beside_build_takes_only_the_copy_beside_it,
@@ -1889,7 +1897,9 @@ metadata. SAM treats both as untrusted.
   (`tests/shipped/on-host.sh`).
 - **Developer variables.** `SAM_CLI` and `SAM_RUN` (another `sam-jail` or
   `sam-jail-run` for the window), `SAM_LOCALE_DIR` (another folder of
-  translations), `SAM_DBUS_LOG` (a log of every D-Bus call) and the test
+  translations), `SAM_DBUS_LOG` (a log of every D-Bus call),
+  `SAM_DBUS_PROXY` (another copy of SAM's D-Bus filter, for mutation runs
+  and the version report) and the test
   hook `SAM_TRUST_TOOLS_IN` (a folder of stand-in tools SAM may run although
   you own them) work only in developer builds. A release build ignores
   them (the window takes SAM's programs next to it or, without them, a

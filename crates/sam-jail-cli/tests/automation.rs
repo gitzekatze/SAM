@@ -3842,3 +3842,155 @@ fn the_dbus_filter_build_fails_when_an_upstream_test_fails_or_is_skipped() {
         assert!(why.contains("upstream's tests"), "{name}: {why}");
     }
 }
+
+/// Upstream's tests of SAM's own xdg-dbus-proxy start a dbus-daemon of
+/// their own, so they run only where no person's desktop session is at
+/// stake (owner's rule of 2026-11-25): in a container of its own (not a
+/// toolbox or distrobox, which share the computer's session) or on a
+/// GitHub-hosted runner. Everywhere else, `make` on a developer's computer
+/// for example, the build leaves them out (review 1 of the change, finding
+/// 7). The release and every CI step that builds the copy require them, so
+/// a copy SAM ships or tests with never skips them.
+#[test]
+fn upstreams_tests_of_the_dbus_filter_run_only_where_no_desktop_is_at_stake() {
+    let dir = tempfile::tempdir().unwrap();
+    let r = dir.path();
+    let may = |github: Option<(&str, &str)>| {
+        let mut cmd = Command::new("sh");
+        cmd.arg(root().join("scripts/build-dbus-proxy.sh"))
+            .arg("--tests-may-run")
+            .arg(r)
+            .env_remove("GITHUB_ACTIONS")
+            .env_remove("RUNNER_ENVIRONMENT");
+        if let Some((actions, runner)) = github {
+            cmd.env("GITHUB_ACTIONS", actions)
+                .env("RUNNER_ENVIRONMENT", runner);
+        }
+        let out = run(cmd, 30);
+        let said = text(&out.stdout).trim().to_string();
+        assert_eq!(said, if out.status.success() { "yes" } else { "no" });
+        out.status.success()
+    };
+    assert!(
+        !may(None),
+        "a computer that is neither a container nor GitHub's runner"
+    );
+    assert!(!may(Some(("true", "self-hosted"))), "a self-hosted runner");
+    assert!(!may(Some(("false", "github-hosted"))));
+    assert!(may(Some(("true", "github-hosted"))), "GitHub's runner");
+    fs::create_dir_all(r.join("run")).unwrap();
+    fs::write(r.join("run/.containerenv"), "").unwrap();
+    assert!(may(None), "a Podman container");
+    fs::write(r.join("run/.toolboxenv"), "").unwrap();
+    assert!(!may(None), "a toolbox shares the computer's session");
+    fs::remove_file(r.join("run/.toolboxenv")).unwrap();
+    fs::create_dir(r.join("run/host")).unwrap();
+    assert!(!may(None), "a distrobox shares the computer's session");
+    fs::remove_dir(r.join("run/host")).unwrap();
+    fs::remove_file(r.join("run/.containerenv")).unwrap();
+    fs::write(r.join(".dockerenv"), "").unwrap();
+    assert!(may(None), "a Docker container");
+
+    // The release requires them for the copy its AppImages ship.
+    let release = fs::read_to_string(root().join(".github/workflows/release.yml")).unwrap();
+    let job = &release
+        [release.find("\n  appimage:").unwrap()..release.find("\n  test-shipped:").unwrap()];
+    assert!(
+        job.lines()
+            .any(|l| l.trim() == "SAM_DBUS_PROXY_TESTS: required"),
+        "the release's AppImage job does not require upstream's tests"
+    );
+    // Every CI step that builds the copy requires them too.
+    for workflow in ["ci.yml", "upkeep.yml"] {
+        let text = fs::read_to_string(root().join(".github/workflows").join(workflow)).unwrap();
+        let lines: Vec<&str> = text.lines().collect();
+        for (i, line) in lines.iter().enumerate() {
+            let code = line.trim();
+            if code.starts_with('#')
+                || !(code.contains("build-dbus-proxy.sh target/")
+                    || code.contains("scripts/mutants.sh"))
+            {
+                continue;
+            }
+            let step = lines[..=i]
+                .iter()
+                .rposition(|l| l.trim_start().starts_with("- "))
+                .unwrap();
+            let required = lines[step..=i]
+                .iter()
+                .any(|l| l.trim() == "SAM_DBUS_PROXY_TESTS: required")
+                || code.contains("SAM_DBUS_PROXY_TESTS=required");
+            assert!(
+                required,
+                "{workflow}:{}: builds the copy without requiring upstream's tests: {code}",
+                i + 1
+            );
+        }
+    }
+}
+
+/// `make` builds SAM's own xdg-dbus-proxy before SAM's marked programs, and
+/// `make install` installs it first and installs nothing without it: a
+/// marked program never lies in a folder without its copy, where an app
+/// that can write there could put a program of its own under the missing
+/// name (review 1 of the change, finding 2). The check before the install
+/// only looks at the files, so nothing built runs as root.
+#[test]
+fn the_makefile_builds_and_installs_sams_copy_before_its_programs() {
+    let makefile = fs::read_to_string(root().join("Makefile")).unwrap();
+    let prerequisites = |target: &str| -> Vec<String> {
+        let line = makefile
+            .lines()
+            .find(|l| l.starts_with(&format!("{target}:")))
+            .unwrap_or_else(|| panic!("no target {target}"));
+        line[target.len() + 1..]
+            .split_whitespace()
+            .map(String::from)
+            .collect()
+    };
+    let recipe = |target: &str| -> Vec<String> {
+        makefile
+            .lines()
+            .skip_while(|l| !l.starts_with(&format!("{target}:")))
+            .skip(1)
+            .take_while(|l| l.starts_with('\t'))
+            .map(|l| l.trim().to_string())
+            .collect()
+    };
+    assert_eq!(
+        prerequisites("all").first().map(String::as_str),
+        Some("dbus-proxy")
+    );
+    for target in ["cli", "gui"] {
+        assert!(
+            prerequisites(target).iter().any(|p| p == "dbus-proxy"),
+            "{target} does not build the copy first"
+        );
+    }
+    for target in ["install-cli", "install-gui"] {
+        assert_eq!(
+            prerequisites(target).first().map(String::as_str),
+            Some("check-dbus-proxy"),
+            "{target} does not check for the copy first"
+        );
+    }
+    let check = recipe("check-dbus-proxy").join(" ");
+    assert!(
+        check.contains("test -x target/release/sam-xdg-dbus-proxy") && check.contains("exit 1"),
+        "{check}"
+    );
+    assert!(
+        !check.contains("--check") && !check.contains("--version"),
+        "the install runs nothing it built: {check}"
+    );
+    let install = recipe("install-cli");
+    let at = |needle: &str| {
+        install
+            .iter()
+            .position(|l| l.contains(needle))
+            .unwrap_or_else(|| panic!("install-cli lacks {needle}"))
+    };
+    let copy = at("target/release/sam-xdg-dbus-proxy");
+    assert!(copy < at("target/release/sam-jail "), "{install:#?}");
+    assert!(copy < at("target/release/sam-jail-run"), "{install:#?}");
+}

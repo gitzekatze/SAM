@@ -69,27 +69,29 @@ The [user guide](guide.md) explains every setting.
 
 You need Rust 1.92 or newer, the development files for GTK 4 and
 libadwaita, and what SAM's own xdg-dbus-proxy is built with: meson, ninja,
-a C compiler, the GLib headers and dbus-daemon, which upstream's tests
-start. `make` downloads xdg-dbus-proxy's pinned release, checks it, builds
-it and runs upstream's tests (`scripts/build-dbus-proxy.sh`).
+a C compiler and the GLib headers. `make` downloads xdg-dbus-proxy's
+pinned release, checks it and builds it (`scripts/build-dbus-proxy.sh`).
+Upstream's tests start a dbus-daemon, so on your desktop they do not run:
+SAM's CI and release run them for every change, and so does a build in a
+container of its own (which then also needs dbus-daemon).
 
 **Arch Linux, CachyOS:**
 
 ```sh
-sudo pacman -S --needed base-devel rust gtk4 libadwaita bubblewrap passt git meson ninja glib2 dbus
+sudo pacman -S --needed base-devel rust gtk4 libadwaita bubblewrap passt git meson ninja glib2
 ```
 
 **Fedora:**
 
 ```sh
-sudo dnf install cargo glibc-static gtk4-devel libadwaita-devel bubblewrap passt git gettext meson ninja-build gcc glib2-devel dbus-daemon
+sudo dnf install cargo glibc-static gtk4-devel libadwaita-devel bubblewrap passt git gettext meson ninja-build gcc glib2-devel
 ```
 
 **Ubuntu 24.04 or newer** (Ubuntu's Rust is too old; install Rust with
 [rustup](https://rustup.rs) first):
 
 ```sh
-sudo apt install build-essential libgtk-4-dev libadwaita-1-dev bubblewrap passt git gettext meson ninja-build libglib2.0-dev dbus-daemon
+sudo apt install build-essential libgtk-4-dev libadwaita-1-dev bubblewrap passt git gettext meson ninja-build libglib2.0-dev
 ```
 
 Then build and install SAM:

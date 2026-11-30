@@ -276,7 +276,9 @@ pub enum DbusProxySource {
     Beside,
     /// A developer build (developers, CI, tests, mutation runs): only
     /// [`OWN_DBUS_PROXY`] in its own Cargo build folder, `target/<profile>/`
-    /// ([`cargo_build_folder`]). Missing means no D-Bus filter.
+    /// ([`cargo_build_folder`]), or the copy the developer variable
+    /// `SAM_DBUS_PROXY` names ([`named_dbus_proxy`]), which then is the only
+    /// place looked at. Missing means no D-Bus filter.
     Debug,
     /// Any other build (`cargo install`, distribution packages): the
     /// system's `xdg-dbus-proxy`, through [`which`], which skips a copy
@@ -318,22 +320,35 @@ pub fn own_dbus_proxy() -> Option<PathBuf> {
         std::env::current_exe().ok().as_deref(),
         &search_path(),
         SYSTEM_DBUS_PROXY,
+        named_dbus_proxy(&DeveloperVars::of_this_build()),
     )
+}
+
+/// The copy of SAM's D-Bus filter the developer variable `SAM_DBUS_PROXY`
+/// names: only a developer build reads it ([`DeveloperVars`]). Mutation
+/// runs and the version report build SAM's copy once and name it, so the
+/// copies of the source tree they test need no build folder holding it
+/// (review 1 of the change, finding 4: copying the whole build folder for
+/// each copy needed tens of GB).
+fn named_dbus_proxy(dev: &DeveloperVars) -> Option<PathBuf> {
+    dev.get("SAM_DBUS_PROXY").map(PathBuf::from)
 }
 
 /// The system's D-Bus filter, by its program name.
 const SYSTEM_DBUS_PROXY: &str = "xdg-dbus-proxy";
 
 /// [`own_dbus_proxy`] for the kind of build `source`, the running program
-/// `exe`, and the search path `path` and program name `system` that only
+/// `exe`, the search path `path` and program name `system` that only
 /// [`DbusProxySource::System`] uses (tests name a program every computer
-/// has). SAM's own copy counts only as an executable file: an empty
-/// placeholder counts as missing.
+/// has), and the copy a developer named (`named`, which only
+/// [`DbusProxySource::Debug`] uses). SAM's own copy counts only as an
+/// executable file: an empty placeholder counts as missing.
 fn dbus_proxy_for(
     source: DbusProxySource,
     exe: Option<&Path>,
     path: &OsStr,
     system: &str,
+    named: Option<PathBuf>,
 ) -> Option<PathBuf> {
     let own_in = |dir: &Path| {
         let p = dir.join(OWN_DBUS_PROXY);
@@ -341,7 +356,10 @@ fn dbus_proxy_for(
     };
     match source {
         DbusProxySource::Beside => own_in(exe?.parent()?),
-        DbusProxySource::Debug => own_in(&cargo_build_folder(exe?)?),
+        DbusProxySource::Debug => match named {
+            Some(p) => is_executable(&p).then_some(p),
+            None => own_in(&cargo_build_folder(exe?)?),
+        },
         DbusProxySource::System => which_in(path, system),
     }
 }
@@ -380,7 +398,7 @@ fn cargo_build_folder(exe: &Path) -> Option<PathBuf> {
 }
 
 /// SAM's developer variables (`SAM_CLI`, `SAM_RUN`, `SAM_LOCALE_DIR`,
-/// `SAM_DBUS_LOG`, the test hook `SAM_TRUST_TOOLS_IN`, and the folder
+/// `SAM_DBUS_LOG`, `SAM_DBUS_PROXY`, the test hook `SAM_TRUST_TOOLS_IN`, and the folder
 /// switches `SAM_CONFIG_DIR`, `SAM_DATA_DIR`, `SAM_APPLICATIONS_DIR`,
 /// `SAM_RUNTIME_DIR`): they point SAM at other programs, other
 /// translations, a log file, a folder of stand-in tools or other folders
@@ -1059,7 +1077,8 @@ mod tests {
         fs::write(t.path().join("usr/.cargo-lock"), "").unwrap();
         program(&t.path().join("usr").join(OWN_DBUS_PROXY));
         let path = OsStr::new(SYSTEM_PATH);
-        let beside = |exe: &Path| dbus_proxy_for(DbusProxySource::Beside, Some(exe), path, "sh");
+        let beside =
+            |exe: &Path| dbus_proxy_for(DbusProxySource::Beside, Some(exe), path, "sh", None);
         assert_eq!(beside(&exe), None, "no copy beside it");
         let copy = program(&bin.join(OWN_DBUS_PROXY));
         assert_eq!(beside(&exe), Some(copy.clone()));
@@ -1079,15 +1098,15 @@ mod tests {
         let exe = program(&t.path().join("bin/sam-jail"));
         let path = OsStr::new(SYSTEM_PATH);
         assert!(
-            dbus_proxy_for(DbusProxySource::System, Some(&exe), path, "sh").is_some(),
+            dbus_proxy_for(DbusProxySource::System, Some(&exe), path, "sh", None).is_some(),
             "the system lookup finds sh here"
         );
         assert_eq!(
-            dbus_proxy_for(DbusProxySource::Beside, Some(&exe), path, "sh"),
+            dbus_proxy_for(DbusProxySource::Beside, Some(&exe), path, "sh", None),
             None
         );
         assert_eq!(
-            dbus_proxy_for(DbusProxySource::Beside, None, path, "sh"),
+            dbus_proxy_for(DbusProxySource::Beside, None, path, "sh", None),
             None,
             "no running program, no copy"
         );
@@ -1106,7 +1125,8 @@ mod tests {
         let older = program(&debug.join("deps").join("evil-0123"));
         let newer = program(&debug.join("build/sam-runner/0123/out").join("evil-0123"));
         let path = OsStr::new(SYSTEM_PATH);
-        let debug_for = |exe: &Path| dbus_proxy_for(DbusProxySource::Debug, Some(exe), path, "sh");
+        let debug_for =
+            |exe: &Path| dbus_proxy_for(DbusProxySource::Debug, Some(exe), path, "sh", None);
         let copy = program(&debug.join(OWN_DBUS_PROXY));
         assert_eq!(debug_for(&tool), None, "no .cargo-lock: not a build folder");
         fs::write(debug.join(".cargo-lock"), "").unwrap();
@@ -1135,11 +1155,13 @@ mod tests {
         let exe = program(&bin.join("sam-jail"));
         fs::write(bin.join(".cargo-lock"), "").unwrap();
         program(&bin.join(OWN_DBUS_PROXY));
+        // Not the copy a developer variable names either.
         let found = dbus_proxy_for(
             DbusProxySource::System,
             Some(&exe),
             OsStr::new(SYSTEM_PATH),
             "sh",
+            Some(bin.join(OWN_DBUS_PROXY)),
         );
         assert!(
             found.as_ref().is_some_and(
@@ -1153,7 +1175,13 @@ mod tests {
         program(&home_bin.join("xdg-dbus-proxy"));
         let path = std::env::join_paths([home_bin.as_path(), Path::new("/nonexistent")]).unwrap();
         assert_eq!(
-            dbus_proxy_for(DbusProxySource::System, Some(&exe), &path, "xdg-dbus-proxy"),
+            dbus_proxy_for(
+                DbusProxySource::System,
+                Some(&exe),
+                &path,
+                "xdg-dbus-proxy",
+                None
+            ),
             None
         );
     }
@@ -1186,13 +1214,55 @@ mod tests {
         ] {
             for source in [DbusProxySource::Beside, DbusProxySource::Debug] {
                 assert_eq!(
-                    dbus_proxy_for(source, Some(&exe), path, "sh"),
+                    dbus_proxy_for(source, Some(&exe), path, "sh", None),
                     None,
                     "{source:?} for {}",
                     exe.display()
                 );
             }
         }
+    }
+
+    /// A developer build takes the copy `SAM_DBUS_PROXY` names, and then
+    /// only that one: a missing named copy means no D-Bus filter, not the
+    /// build folder's or the system's. A release build never reads the
+    /// variable, and a marked build never takes it.
+    #[test]
+    fn a_debug_build_takes_the_copy_a_developer_names() {
+        let t = tempfile::tempdir().unwrap();
+        let debug = t.path().join("target/debug");
+        let exe = program(&debug.join("sam-jail"));
+        fs::write(debug.join(".cargo-lock"), "").unwrap();
+        let built = program(&debug.join(OWN_DBUS_PROXY));
+        let named = program(&t.path().join("elsewhere").join(OWN_DBUS_PROXY));
+        let path = OsStr::new(SYSTEM_PATH);
+        let with =
+            |source, named: Option<PathBuf>| dbus_proxy_for(source, Some(&exe), path, "sh", named);
+        assert_eq!(
+            with(DbusProxySource::Debug, Some(named.clone())),
+            Some(named.clone())
+        );
+        assert_eq!(
+            with(DbusProxySource::Debug, Some(t.path().join("gone"))),
+            None,
+            "a named copy that is missing: no filter, not the build folder's"
+        );
+        assert_eq!(with(DbusProxySource::Debug, None), Some(built.clone()));
+        assert_eq!(
+            with(DbusProxySource::Beside, Some(named.clone())),
+            Some(built.clone()),
+            "a marked build looks only beside its program, never at the named copy"
+        );
+        let set = |_: &str| Some(OsString::from(named.as_os_str()));
+        assert_eq!(
+            named_dbus_proxy(&DeveloperVars::new(true, &set)),
+            Some(named.clone())
+        );
+        assert_eq!(
+            named_dbus_proxy(&DeveloperVars::new(false, &set)),
+            None,
+            "a release build ignores SAM_DBUS_PROXY"
+        );
     }
 
     /// The build mark decides the kind of build: a marked build takes the

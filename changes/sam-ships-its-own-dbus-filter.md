@@ -19,3 +19,8 @@
   SAM's packages for a distribution keep using the distribution's copy.
 - `sam-jail doctor` says which copy SAM uses and its version, and when the
   copy is missing, what to do for that kind of install.
+- `sam-jail doctor` also warns when SAM's own copy does not start, for
+  example on a system whose GLib is older than 2.76.
+- Built from the source on your own computer, `make` builds the copy
+  without upstream's tests, which start a D-Bus daemon of their own: SAM's
+  CI and release always run them, and so does a build in a container.

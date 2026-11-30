@@ -74,12 +74,16 @@ jobs:
           restore-keys: upkeep-${{ runner.os }}-${{ runner.arch }}-
       # SAM's own xdg-dbus-proxy (owner decision of 2026-11-30): a developer
       # build takes it only from its own build folder, so it is built into
-      # target/debug before any test (scripts/mutants.sh builds it too). The script builds it again every
-      # time and fails unless the copy prints the pinned version, so a
+      # target/debug before any test (scripts/mutants.sh builds a copy of
+      # its own for the copies of the tree it tests). The script builds it
+      # again every time and fails unless the copy prints the pinned version, so a
       # stale or missing copy (also from the cache of target/) fails this
       # step, never a test.
       - &dbus_proxy
         name: SAM's own D-Bus filter
+        # Upstream's tests must run here (scripts/build-dbus-proxy.sh).
+        env:
+          SAM_DBUS_PROXY_TESTS: required
         run: scripts/build-dbus-proxy.sh target/debug
       - name: cargo-mutants
         run: cargo install cargo-mutants --locked --version 27.1.0
@@ -94,7 +98,7 @@ jobs:
           [ -n "$base" ] || base=$(git rev-list --max-parents=0 HEAD | tail -n1)
           echo "Code changed since $base"
           set +e
-          JOBS=2 scripts/mutants.sh -o "$RUNNER_TEMP/mutants" --diff "$base" 2>&1 | tee "$RUNNER_TEMP/results/mutants/report.txt"
+          JOBS=2 SAM_DBUS_PROXY_TESTS=required scripts/mutants.sh -o "$RUNNER_TEMP/mutants" --diff "$base" 2>&1 | tee "$RUNNER_TEMP/results/mutants/report.txt"
           echo "${PIPESTATUS[0]}" > "$RUNNER_TEMP/results/mutants/exit"
           { echo '### Mutation testing'; echo '```'; tail -n 60 "$RUNNER_TEMP/results/mutants/report.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7

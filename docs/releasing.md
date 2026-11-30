@@ -60,7 +60,8 @@ the steps; the list says what it does and what stays a person's job.
     [upstream's releases](https://github.com/flatpak/xdg-dbus-proxy/releases);
     for a newer one, take the checksum from its release notes, set both
     values, run `scripts/third-party-licenses.py`, and let CI build it and
-    run upstream's tests. The release job attaches the checked tarball and
+    run upstream's tests (on your own computer the script builds it without
+    them, since they start a dbus-daemon). The release job attaches the checked tarball and
     the script to the draft (`build-dbus-proxy.sh --source`): they are the
     complete source of the copy the AppImages ship (LGPL-2.1-or-later), so
     keep them attached as long as the release's AppImages are offered. The

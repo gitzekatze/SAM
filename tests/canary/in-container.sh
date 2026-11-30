@@ -65,22 +65,16 @@ fi
 
 # SAM is built as an ordinary user, with Rust from rustup (the distribution's
 # Rust may be older than SAM needs); the sandbox tests must run as one.
-# SAM's own xdg-dbus-proxy too, against this distribution's GLib: a
-# developer build takes only that copy (owner decision of 2026-11-30).
 useradd -m tester
 cp -a /src /home/tester/sam && chown -R tester /home/tester/sam
 as_tester() { su tester -c "cd ~/sam && . ~/.cargo/env 2>/dev/null; $1"; }
 if ! su tester -c "curl -fsSL https://sh.rustup.rs | sh -s -- -y -q --profile minimal" >>/out/setup.log 2>&1 \
-    || ! as_tester "cargo build -q --locked -p sam-jail-cli" >>/out/setup.log 2>&1 \
-    || ! as_tester "sh scripts/build-dbus-proxy.sh target/debug" >>/out/setup.log 2>&1; then
+    || ! as_tester "cargo build -q --locked -p sam-jail-cli" >>/out/setup.log 2>&1; then
     echo "failed" > /out/setup.txt
     tail -n 30 /out/setup.log
     exit 0
 fi
 su tester -c "mkdir -p -m 700 /tmp/run-tester"
-
-as_tester "XDG_RUNTIME_DIR=/tmp/run-tester target/debug/sam-jail --json doctor --contracts" \
-    | tail -n 1 > /out/contracts.json
 
 # Each group runs twice before it counts as failed: a fluke on a busy
 # machine is not an early warning.
@@ -97,6 +91,15 @@ run() {
     done
     echo "FAIL $name" >> /out/tests.txt
 }
+# SAM's own xdg-dbus-proxy, against this distribution's GLib, with
+# upstream's tests: a developer build takes only that copy (owner decision
+# of 2026-11-30). A result of its own, not the setup's: a copy that no
+# longer builds against the next GLib is exactly what this canary is for.
+run dbus-filter "SAM_DBUS_PROXY_TESTS=required sh scripts/build-dbus-proxy.sh target/debug"
+
+as_tester "XDG_RUNTIME_DIR=/tmp/run-tester target/debug/sam-jail --json doctor --contracts" \
+    | tail -n 1 > /out/contracts.json
+
 run syscalls "cargo test -q --locked -p sam-runner --test syscalls"
 run sandbox "cargo test -q --locked -p sam-runner --test sandbox --test matrix --test breakout"
 run hostile "cargo test -q --locked -p sam-runner --test evil"

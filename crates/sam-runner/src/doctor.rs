@@ -55,14 +55,46 @@ fn dbus_proxy_check(
     // The first line of its --version, "xdg-dbus-proxy 0.1.9", else where
     // it lies.
     let named = |t: &sam_core::host::Tool| t.version.clone().unwrap_or_else(|| tildify(&t.path));
+    // What to do about SAM's own copy, by the kind of build.
+    let own_hint = |c: DiagnosticCheck| {
+        match source {
+        Debug => c.hint(tr("Build SAM's copy with scripts/build-dbus-proxy.sh.")),
+        _ => c.hint(tr("Download or install SAM again. If that does not help, this system's GLib may be older than 2.76, which SAM needs.")),
+    }
+    };
     match (tool, source) {
-        (Some(t), Beside | Debug) => line(
-            CheckStatus::Ok,
-            sam_core::i18n::trf(
-                "SAM's own copy ({version}): filtered session D-Bus available",
-                &[("version", &named(t))],
-            ),
-        ),
+        // SAM's own copy counts only when it starts and names the pinned
+        // release, as the quick check dbus-proxy-own judges it: one that
+        // cannot start answers with the loader's error, and every start
+        // then turns the filtered bus off.
+        (Some(t), Beside | Debug) => {
+            let answer = t
+                .version
+                .clone()
+                .or_else(|| sam_core::host::tool_version(&t.path, &["--version"]));
+            match answer {
+                Some(a) if crate::contracts::answers_as_pinned(&a) => line(
+                    CheckStatus::Ok,
+                    sam_core::i18n::trf(
+                        "SAM's own copy ({version}): filtered session D-Bus available",
+                        &[("version", &a)],
+                    ),
+                ),
+                other => own_hint(line(
+                    CheckStatus::Warn,
+                    sam_core::i18n::trf(
+                        "SAM's own copy ({path}) does not work here ({answer}): filtered D-Bus falls back to no D-Bus",
+                        &[
+                            ("path", &tildify(&t.path)),
+                            (
+                                "answer",
+                                &other.unwrap_or_else(|| tr("it does not start")),
+                            ),
+                        ],
+                    ),
+                )),
+            }
+        }
         (Some(t), System) => line(
             CheckStatus::Ok,
             sam_core::i18n::trf(
@@ -75,11 +107,10 @@ fn dbus_proxy_check(
             tr("SAM's own copy is missing: filtered D-Bus falls back to no D-Bus"),
         )
         .hint(tr("Download or install SAM again.")),
-        (None, Debug) => line(
+        (None, Debug) => own_hint(line(
             CheckStatus::Warn,
             tr("SAM's own copy is missing: filtered D-Bus falls back to no D-Bus"),
-        )
-        .hint(tr("Build SAM's copy with scripts/build-dbus-proxy.sh.")),
+        )),
         (None, System) => line(
             CheckStatus::Warn,
             tr("not installed: filtered D-Bus falls back to no D-Bus"),
@@ -1111,6 +1142,66 @@ mod tests {
         let (detail, hint) = missing(System);
         assert!(detail.starts_with("not installed"), "{detail}");
         assert_eq!(hint, "Install xdg-dbus-proxy.");
+    }
+
+    /// SAM's own copy counts as working only when it names the pinned
+    /// release: a copy that cannot start answers with the loader's error
+    /// (a GLib that is too old, a damaged file) and is a warning with what
+    /// to do, never "filtered session D-Bus available" (review 1 of the
+    /// branch, finding 1). Without a version read yet, doctor asks the copy.
+    #[test]
+    fn doctor_warns_about_an_own_copy_that_does_not_start() {
+        use sam_core::util::DbusProxySource::{Beside, Debug};
+        let pinned = crate::contracts::pinned_dbus_proxy_version().unwrap();
+        let broken = sam_core::host::Tool {
+            path: "/tmp/.mount_SAM/usr/bin/sam-xdg-dbus-proxy".into(),
+            version: Some(
+                "sam-xdg-dbus-proxy: error while loading shared libraries: libglib-2.0.so.0".into(),
+            ),
+        };
+        for source in [Beside, Debug] {
+            let c = dbus_proxy_check(Some(&broken), source);
+            assert_eq!(c.status, CheckStatus::Warn, "{source:?}: {}", c.detail);
+            assert!(
+                c.detail.contains("error while loading shared libraries"),
+                "{}",
+                c.detail
+            );
+            assert!(!c.detail.contains("available"), "{}", c.detail);
+            assert!(c.hint.is_some(), "{source:?}");
+        }
+        let stale = sam_core::host::Tool {
+            path: "/usr/bin/sam-xdg-dbus-proxy".into(),
+            version: Some("xdg-dbus-proxy 0.1.5".into()),
+        };
+        assert_eq!(
+            dbus_proxy_check(Some(&stale), Beside).status,
+            CheckStatus::Warn
+        );
+        // No version read yet: doctor runs the copy itself.
+        let t = tempfile::tempdir().unwrap();
+        let script = |name: &str, body: &str| {
+            use std::os::unix::fs::PermissionsExt;
+            let p = t.path().join(name);
+            std::fs::write(&p, format!("#!/bin/sh\n{body}\n")).unwrap();
+            std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o755)).unwrap();
+            sam_core::host::Tool {
+                path: p,
+                version: None,
+            }
+        };
+        let good = script("good", &format!("echo 'xdg-dbus-proxy {pinned}'"));
+        assert_eq!(
+            dbus_proxy_check(Some(&good), Beside).status,
+            CheckStatus::Ok
+        );
+        let gone = sam_core::host::Tool {
+            path: t.path().join("gone"),
+            version: None,
+        };
+        let c = dbus_proxy_check(Some(&gone), Debug);
+        assert_eq!(c.status, CheckStatus::Warn);
+        assert!(c.detail.contains("it does not start"), "{}", c.detail);
     }
 
     /// Diagnostics name the kind of pasta: whether it offers an app's own

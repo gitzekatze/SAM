@@ -28,12 +28,21 @@ const DBUS_PROXY_BUILD: &str = include_str!("../../../scripts/build-dbus-proxy.s
 
 /// The xdg-dbus-proxy release SAM's own copy is built from (its
 /// `VERSION=` line).
-fn pinned_dbus_proxy_version() -> Option<&'static str> {
+pub(crate) fn pinned_dbus_proxy_version() -> Option<&'static str> {
     DBUS_PROXY_BUILD
         .lines()
         .find_map(|l| l.strip_prefix("VERSION="))
         .map(str::trim)
         .filter(|v| !v.is_empty())
+}
+
+/// Whether `answer`, the first line SAM's own copy printed for
+/// `--version`, names the pinned release: a copy that cannot start (no
+/// GLib, too old a GLib, a damaged file) answers with the loader's error
+/// instead, and a stale copy with another version. Doctor and the quick
+/// check `dbus-proxy-own` judge by this one rule.
+pub(crate) fn answers_as_pinned(answer: &str) -> bool {
+    pinned_dbus_proxy_version().is_some_and(|pinned| answer.split_whitespace().any(|w| w == pinned))
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -333,7 +342,7 @@ fn own_dbus_proxy(own: bool, copy: Option<&Path>) -> (State, String) {
             State::Broken,
             format!("SAM's own copy at {} does not start", copy.display()),
         ),
-        Some(text) if text.split_whitespace().any(|w| w == pinned) => (
+        Some(text) if answers_as_pinned(&text) => (
             State::Holds,
             format!("SAM's own copy, xdg-dbus-proxy {pinned}"),
         ),

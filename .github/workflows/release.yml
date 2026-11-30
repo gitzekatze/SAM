@@ -43,6 +43,11 @@ jobs:
       contents: read
       id-token: write
       attestations: write
+    # The xdg-dbus-proxy the AppImages ship is built only after all of
+    # upstream's tests passed: here they must run, never skip
+    # (scripts/build-dbus-proxy.sh).
+    env:
+      SAM_DBUS_PROXY_TESTS: required
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:

@@ -7,8 +7,9 @@
 # --suite: everything SAM's whole test suite needs, plus the packages
 # named. That includes what scripts/build-dbus-proxy.sh builds SAM's own
 # xdg-dbus-proxy with (meson, ninja, the GLib headers, dbus-daemon), which
-# the tests use; the system's xdg-dbus-proxy stays, so a run without SAM's
-# copy shows what the system's would let through. Every job that runs the whole suite uses it (CI's test job, the
+# the tests use. The system's xdg-dbus-proxy stays installed although
+# SAM's developer builds never use it: a proof run that swaps SAM's lookup
+# for the system's shows what that copy would let through. Every job that runs the whole suite uses it (CI's test job, the
 # weekly mutation and fuzz runs), so a package one of them needs cannot be
 # missing in another: a test that cannot run fails those runs
 # (SAM_REQUIRE_SANDBOX=1), and the weekly mutation run judged nothing for
