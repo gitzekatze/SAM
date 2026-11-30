@@ -162,12 +162,16 @@ pub(crate) enum Cmd {
         /// Apply the first step in the list.
         #[arg(long, conflicts_with = "apply")]
         next: bool,
-        /// Restore the profile from before the first repair step.
+        /// Switch off every applied repair step; a setting you changed
+        /// yourself since stays. Steps applied by SAM 0.1.0 are switched
+        /// off together with the others, which puts back the settings from
+        /// before the first repair step, changes made since included.
         #[arg(long, conflicts_with_all = ["apply", "next"])]
         undo: bool,
         /// Switch off one applied repair step (by id), keeping the others.
         /// A step applied more than once is taken back every time it was
-        /// applied.
+        /// applied. Steps applied by SAM 0.1.0 can only be switched off
+        /// together, with --undo.
         #[arg(long, conflicts_with_all = ["apply", "next", "undo"])]
         undo_step: Option<String>,
         /// Also apply a step rated Think twice or Dangerous, one that turns

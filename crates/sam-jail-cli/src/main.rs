@@ -361,6 +361,10 @@ fn real_main(cli: Cli) -> Result<()> {
             // A step that replaces a grant SAM no longer gives is never on
             // trial: a failed start does not undo it.
             let mut kept = false;
+            // Steps of SAM 0.1.0 with no copy from before the first step:
+            // the undo puts SAM's recommendation in place, and says so.
+            let no_copy =
+                undo && !sam_runner::repair::old_steps(&e).is_empty() && e.repair_backup.is_none();
             let applied = if undo {
                 app.undo_repairs(&query)?;
                 Some("undo".to_string())
@@ -396,7 +400,7 @@ fn real_main(cli: Cli) -> Result<()> {
                 .map(|l| l.findings.clone())
                 .unwrap_or_default();
             out.emit(
-                &json!({"applied": applied, "findings": findings, "steps": steps, "applied_steps": e.repairs_applied, "can_undo": e.repair_backup.is_some()}),
+                &json!({"applied": applied, "findings": findings, "steps": steps, "applied_steps": e.repairs_applied, "can_undo": sam_runner::repair::can_undo_repairs(&e)}),
                 || {
                     if let Some(a) = &applied {
                         if kept {
@@ -404,6 +408,9 @@ fn real_main(cli: Cli) -> Result<()> {
                         } else {
                             outln!("{}", trf("Applied: {step}. Start the app again to test it.", &[("step", &a)]));
                         }
+                    }
+                    if no_copy {
+                        outln!("{}", sam_core::i18n::tr("Repairs undone. SAM put its recommended settings in place, with compatibility mode and --no-sandbox off: the copy from before the first step was missing."));
                     }
                     for f in &findings {
                         outln!("{} {}: {}", paint("found", "33"), f.title, f.explanation);
@@ -414,7 +421,7 @@ fn real_main(cli: Cli) -> Result<()> {
                     if steps.is_empty() {
                         outln!("{}", trf("No more repair steps. Check the logs (sam-jail logs {id}).", &[("id", &e.id)]));
                     }
-                    if e.repair_backup.is_some() {
+                    if sam_runner::repair::can_undo_repairs(&e) {
                         outln!("{}", sam_core::i18n::trf("Undo all repairs: sam-jail repair {id} --undo", &[("id", &e.id)]));
                     }
                 },

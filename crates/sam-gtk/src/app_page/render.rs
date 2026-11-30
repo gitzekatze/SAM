@@ -1122,23 +1122,13 @@ impl AppPage {
                 self.add_dynamic(&g, &row);
             }
         }
-        if e.get("repair_backup").is_some_and(|b| !b.is_null()) {
-            let applied = util::list_of(e, "repairs_applied").join(", ");
-            self.button_row(
-                &g,
-                "edit-undo-symbolic",
-                &crate::i18n::tr("Switch off all repair steps"),
-                &crate::i18n::trf(
-                    "Puts back the settings from before the first step. Applied: {applied}",
-                    &[("applied", &applied)],
-                ),
-                |me| {
-                    me.simple(
-                        vec!["repair".into(), me.app_id.clone(), "--undo".into()],
-                        &crate::i18n::tr("Repairs undone"),
-                    )
-                },
-            );
+        if let Some((title, subtitle, done)) = super::switch_off_all_row(e) {
+            self.button_row(&g, "edit-undo-symbolic", &title, &subtitle, move |me| {
+                me.simple(
+                    vec!["repair".into(), me.app_id.clone(), "--undo".into()],
+                    &done,
+                )
+            });
         }
         self.button_row(
             &g,

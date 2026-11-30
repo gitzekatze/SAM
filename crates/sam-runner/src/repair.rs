@@ -232,6 +232,10 @@ fn blocked_by(max: Option<&str>, clone: Option<&str>, apparmor: Option<&str>) ->
     max == Some("0") || clone == Some("0") || apparmor == Some("1")
 }
 
+/// The argument that turns off the app's own Chromium sandbox, which the
+/// repair step `chromium-no-sandbox` adds.
+pub const NO_SANDBOX: &str = "--no-sandbox";
+
 /// Starting without Chromium's own sandbox: only offered where this
 /// computer blocks it (audit A1: offered to every Electron app, it took a
 /// working layer away), saying what is lost.
@@ -241,7 +245,7 @@ fn no_sandbox() -> Suggestion {
         "Start without Chromium's own sandbox",
         "This computer does not let a program inside a sandbox make its own (AppArmor, or user namespaces switched off), so Chromium's sandbox cannot start in SAM's. Without it, the web pages the app shows are no longer kept apart from the rest of the app (your logins in it, its other windows); SAM's sandbox still keeps the app away from your files and your computer.",
         FixAction::AddArg {
-            value: "--no-sandbox".into(),
+            value: NO_SANDBOX.into(),
         },
         RiskLevel::High,
     )
@@ -978,7 +982,13 @@ pub fn revert_step(e: &mut AppEntry, r: &sam_core::model::AppliedRepair) -> anyh
     if !has_record(e, &step.id) {
         e.repairs_applied.retain(|id| *id != step.id);
     }
-    if e.applied_repairs.is_empty() {
+    // The copy from before the first step stays while any step is listed:
+    // a step SAM 0.1.0 listed only by name is switched off by putting that
+    // copy back (owner decision C of 2026-11-30). Before, switching off
+    // the last newer step, or its failed trial, dropped the copy while
+    // such a step was still listed, and "Switch off all repair steps" was
+    // no longer offered.
+    if e.applied_repairs.is_empty() && e.repairs_applied.is_empty() {
         e.repair_backup = None;
     }
     Ok(())
@@ -992,12 +1002,70 @@ pub fn has_record(e: &AppEntry, id: &str) -> bool {
         .any(|r| r.step.as_ref().is_some_and(|s| s.id == id))
 }
 
+/// The repair steps the app's record lists only by name, as SAM 0.1.0
+/// saved them: ids in `repairs_applied` with no record of their own.
+/// SAM 0.1.0 kept one copy of the settings from before the first step
+/// (`repair_backup`) and nothing about what each step changed, so no code
+/// can tell afterwards which change came from which step. Such steps are
+/// switched off together, by putting that copy back, never one by one
+/// (owner decision C of 2026-11-30).
+pub fn old_steps(e: &AppEntry) -> Vec<&str> {
+    e.repairs_applied
+        .iter()
+        .filter(|id| !has_record(e, id))
+        .map(String::as_str)
+        .collect()
+}
+
+/// Whether "Switch off all repair steps" (`sam-jail repair --undo`) has
+/// something to switch off: while a step is listed or has a record, or the
+/// copy from before the first step is kept. The one rule for
+/// [`crate::Sam::undo_repairs`] and the command line's `can_undo` and its
+/// hint; the app's page asks the same of the record it shows. Before, the
+/// command line asked for the copy only, which an older SAM dropped while
+/// a step of SAM 0.1.0 was still listed.
+pub fn can_undo_repairs(e: &AppEntry) -> bool {
+    !e.repairs_applied.is_empty() || !e.applied_repairs.is_empty() || e.repair_backup.is_some()
+}
+
+/// The arguments the applied repair steps of the app added, which a reset
+/// takes off: each one a step with its own record added, and `--no-sandbox`
+/// of the step `chromium-no-sandbox` when a record saved by SAM 0.1.0 lists
+/// it by name only (the one step of SAM 0.1.0 that adds an argument).
+/// That one stays when the copy from before the first step has it: it was
+/// set before the first step. Without that copy SAM cannot tell, and takes
+/// it off (owner decision C of 2026-11-30).
+pub fn arguments_added_by_steps(e: &AppEntry) -> Vec<String> {
+    let mut out: Vec<String> = e
+        .applied_repairs
+        .iter()
+        .filter(|r| {
+            r.step
+                .as_ref()
+                .is_some_and(|s| matches!(s.action, FixAction::AddArg { .. }))
+        })
+        .filter_map(|r| r.added.clone())
+        .collect();
+    let before = e
+        .repair_backup
+        .as_ref()
+        .is_some_and(|b| b.args.iter().any(|a| a == NO_SANDBOX));
+    if old_steps(e).contains(&no_sandbox().id.as_str()) && !before {
+        out.push(NO_SANDBOX.into());
+    }
+    out
+}
+
 /// After a start: repair steps on trial that the start proved are kept
 /// (`worked`), or undone and remembered as tried when it failed (owner
 /// decision of 2026-11-18; night run N3). Newest first, so each step finds
 /// the settings it changed. Returns the titles of the undone steps, each
 /// once. A step applied more than once counts as undone, and as tried,
-/// only when its last record is taken back.
+/// only when its last record is taken back. Steps a record saved by SAM
+/// 0.1.0 lists only by name have no record and are never on trial: a
+/// failed start of a newer step takes back that step alone, and they stay
+/// listed with the copy from before the first step, which switches them
+/// off together (owner decision C of 2026-11-30).
 pub fn judge_trials(e: &mut AppEntry, worked: bool) -> Vec<String> {
     let mut undone = Vec::new();
     let mut i = e.applied_repairs.len();

@@ -444,6 +444,57 @@ fn a_risky_repair_step_is_applied_only_with_yes() {
     );
 }
 
+/// `repair APP` offers "Undo repairs" (`can_undo` in its JSON and the hint
+/// on the terminal) while a step is listed: also a step that SAM 0.1.0
+/// listed only by name, in a record whose copy from before the first step
+/// an older SAM dropped. `repair --undo` then puts SAM's recommendation in
+/// place with `--no-sandbox` off, says so, and offers no more undo. Before,
+/// the command line asked for that copy only: it offered nothing to undo
+/// while `--no-sandbox` was still on, and `--undo` refused.
+#[test]
+fn repair_offers_undo_while_a_step_is_listed() {
+    let e = Env::new();
+    let img = e.fixture("apps", "Older", "Utility;");
+    let id = e.add(&img, true);
+    e.edit_record(&id, |r| {
+        r.profile.args = vec!["--no-sandbox".into()];
+        r.repairs_applied = vec!["chromium-no-sandbox".into()];
+        r.applied_repairs.clear();
+        r.repair_backup = None;
+    });
+    let what = "a record listing chromium-no-sandbox only by name, with no copy from before the first step";
+    let hint = format!("Undo all repairs: sam-jail repair {id} --undo");
+    let v = e.json(&["repair", &id], None);
+    assert_eq!(v["can_undo"], true, "{what}, repair: can_undo: {v}");
+    let text = e.text(&["repair", &id]);
+    assert!(
+        text.contains(&hint),
+        "{what}, repair: the hint to undo is missing:\n{text}"
+    );
+    let text = e.text(&["repair", &id, "--undo"]);
+    assert!(
+        text.contains("SAM put its recommended settings in place"),
+        "{what}, repair --undo: it does not say that the recommendation took the copy's place:\n{text}"
+    );
+    assert!(
+        !text.contains(&hint),
+        "{what}, after repair --undo: the hint to undo stays:\n{text}"
+    );
+    let record: sam_core::AppEntry = serde_json::from_str(
+        &fs::read_to_string(e.root().join(format!("data/apps/{id}.json"))).unwrap(),
+    )
+    .unwrap();
+    assert!(
+        !record.profile.args.iter().any(|a| a == "--no-sandbox"),
+        "{what}, after repair --undo: --no-sandbox stays on"
+    );
+    let v = e.json(&["repair", &id], None);
+    assert_eq!(
+        v["can_undo"], false,
+        "{what}, after repair --undo: can_undo stays: {v}"
+    );
+}
+
 /// `menu list` on the terminal names an unsandboxed menu entry that starts
 /// the app, and after `menu hide` the hidden one; it says that no other
 /// entry starts the app only when there is none.

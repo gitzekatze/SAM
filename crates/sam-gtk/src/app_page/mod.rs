@@ -756,6 +756,68 @@ fn last_start_failed(entry: &Value) -> bool {
         .is_some_and(|l| !l.is_null() && !util::bool_of(l, "success"))
 }
 
+/// The row *Switch off all repair steps* of the app's page: its title, its
+/// subtitle and the text shown once it is done, or none when there is
+/// nothing to switch off. Offered while a step is listed or has a record,
+/// or the copy from before the first step is kept, as `sam-jail repair
+/// --undo` asks (`sam_runner::repair::can_undo_repairs`). Before, the row
+/// asked for that copy only, which switching off the last newer step
+/// dropped while a step of SAM 0.1.0 was still listed. The subtitle says
+/// what the undo does (owner decision C of 2026-11-30): steps a record
+/// saved by SAM 0.1.0 lists only by name (no record of their own) are
+/// switched off together with the others, by putting back the copy from
+/// before the first step, changes made since included, or, without that
+/// copy, SAM's recommendation; newer steps alone are switched off one by
+/// one, and a setting changed since stays.
+fn switch_off_all_row(entry: &Value) -> Option<(String, String, String)> {
+    let listed = util::list_of(entry, "repairs_applied");
+    let records: Vec<&str> = entry
+        .get("applied_repairs")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|r| r.get("step").filter(|s| !s.is_null()))
+        .map(|s| util::str_of(s, "id"))
+        .collect();
+    let copy = entry.get("repair_backup").is_some_and(|b| !b.is_null());
+    if listed.is_empty() && records.is_empty() && !copy {
+        return None;
+    }
+    let applied = listed.join(", ");
+    let old = listed.iter().any(|id| !records.contains(&id.as_str()));
+    let done = crate::i18n::tr("Repairs undone");
+    let (subtitle, done) = if old && !copy {
+        (
+            crate::i18n::trf(
+                "Steps applied by SAM 0.1.0 are switched off together with the others. The copy of the settings from before the first repair step is missing, so SAM puts its recommended settings in place, with compatibility mode and --no-sandbox off. Applied: {applied}",
+                &[("applied", &applied)],
+            ),
+            crate::i18n::tr("Repairs undone. SAM put its recommended settings in place, with compatibility mode and --no-sandbox off: the copy from before the first step was missing."),
+        )
+    } else if old || records.is_empty() {
+        (
+            crate::i18n::trf(
+                "Steps applied by SAM 0.1.0 are switched off together with the others: SAM puts back the settings from before the first repair step, changes made since included. Applied: {applied}",
+                &[("applied", &applied)],
+            ),
+            done,
+        )
+    } else {
+        (
+            crate::i18n::trf(
+                "Switches off every applied step; a setting you changed yourself since stays. Applied: {applied}",
+                &[("applied", &applied)],
+            ),
+            done,
+        )
+    };
+    Some((
+        crate::i18n::tr("Switch off all repair steps"),
+        subtitle,
+        done,
+    ))
+}
+
 /// The page's line for a try the place check stopped before the app ran
 /// (`stopped_try`): its title, then when it was, what SAM said (the place)
 /// and what SAM moved aside during it. None without such a try.
@@ -1097,6 +1159,82 @@ mod tests {
         // The first folder's explanation alone would hide the second.
         assert_eq!(crate::util::str_of(&steps[0], "explanation"), "");
         assert_eq!(crate::util::str_of(&steps[1], "explanation"), "Grant .");
+    }
+
+    /// *Switch off all repair steps* is offered while a step is listed or
+    /// has a record, or the copy from before the first step is kept, as
+    /// `sam-jail repair --undo` asks, and says what it does: with a step
+    /// SAM 0.1.0 listed only by name, the copy from before the first step
+    /// comes back, changes made since included, or without that copy SAM's
+    /// recommendation, which its done text says too; with newer steps only,
+    /// a setting changed since stays. Before, the row was drawn only while
+    /// the copy was kept, so it was gone while a step of SAM 0.1.0 whose
+    /// copy an older SAM dropped was still listed.
+    #[test]
+    fn the_page_offers_switching_off_all_steps_while_a_step_is_listed() {
+        let gpu = json!({"step": {"id": "gpu"}});
+        let copy = json!({"args": []});
+        let row = |entry: serde_json::Value, what: &str| {
+            super::switch_off_all_row(&entry)
+                .unwrap_or_else(|| panic!("{what}: no row *Switch off all repair steps*"))
+        };
+        let (title, sub, done) = row(
+            json!({"repairs_applied": ["userns"], "applied_repairs": [], "repair_backup": null}),
+            "a step of SAM 0.1.0 listed by name, with no copy from before the first step",
+        );
+        assert_eq!(title, "Switch off all repair steps");
+        assert!(
+            sub.contains("SAM 0.1.0")
+                && sub.contains("recommended settings")
+                && sub.ends_with("Applied: userns"),
+            "a step of SAM 0.1.0 with no copy: {sub}"
+        );
+        assert!(
+            done.contains("recommended settings"),
+            "a step of SAM 0.1.0 with no copy, done: {done}"
+        );
+        for (what, entry) in [
+            (
+                "a step of SAM 0.1.0 beside a newer step, with the copy",
+                json!({"repairs_applied": ["userns", "gpu"], "applied_repairs": [gpu], "repair_backup": copy}),
+            ),
+            (
+                "only the copy from before the first step",
+                json!({"repairs_applied": [], "applied_repairs": [], "repair_backup": copy}),
+            ),
+        ] {
+            let (_, sub, done) = row(entry, what);
+            assert!(
+                sub.contains("before the first repair step, changes made since included"),
+                "{what}: {sub}"
+            );
+            assert_eq!(done, "Repairs undone", "{what}");
+        }
+        let (_, sub, _) = row(
+            json!({"repairs_applied": ["gpu"], "applied_repairs": [gpu], "repair_backup": copy}),
+            "a newer step with its record",
+        );
+        assert!(
+            sub.contains("a setting you changed yourself since stays")
+                && sub.ends_with("Applied: gpu"),
+            "a newer step with its record: {sub}"
+        );
+        let (_, sub, _) = row(
+            json!({"repairs_applied": ["gpu"], "applied_repairs": [gpu], "repair_backup": null}),
+            "a newer step with its record, with no copy",
+        );
+        assert!(
+            sub.contains("a setting you changed yourself since stays"),
+            "{sub}"
+        );
+        assert!(
+            super::switch_off_all_row(
+                &json!({"repairs_applied": [], "applied_repairs": [], "repair_backup": null})
+            )
+            .is_none(),
+            "no step and no copy: a row with nothing to switch off"
+        );
+        assert!(super::switch_off_all_row(&json!({})).is_none());
     }
 
     /// "Confirm Settings" names the note of an update's needs, which the
