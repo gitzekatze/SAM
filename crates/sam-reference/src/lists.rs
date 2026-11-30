@@ -210,6 +210,20 @@ pub const CREDENTIAL_STORES: &[&str] = &[
 /// and `XDG_DATA_HOME` where those point inside the home".
 pub const SAMS_FOLDER_NAMES: &[&str] = &[".config/sam", ".local/share/sam"];
 
+/// The names of SAM's programs beside the running program (rule C4, *Read-only
+/// whenever anything would show them writable*): "the command line
+/// `sam-jail`, the launcher `sam-jail-run`, the window `sam-jail-gui` and
+/// SAM's D-Bus filter `sam-xdg-dbus-proxy`". Whatever lies at one of them
+/// is read-only, also a name missing there (SAM makes it an empty file
+/// first); a link at one of them stops a start that shows their folder
+/// writable.
+pub const PROGRAM_NAMES: &[&str] = &[
+    "sam-jail",
+    "sam-jail-run",
+    "sam-jail-gui",
+    "sam-xdg-dbus-proxy",
+];
+
 /// Fonts and the desktop's look, shown read-only in the private home (rule
 /// F1, *Inside the sandbox*, *Files*). The docs end the list with "and
 /// similar", and rule F2 names their gaps, so the model does not judge

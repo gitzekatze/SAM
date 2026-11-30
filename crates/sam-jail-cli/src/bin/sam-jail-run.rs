@@ -73,8 +73,11 @@ const START_ANYWAY: &str = "--start-anyway";
 fn notify_start_anyway(title: &str, body: &str, asked: &[String]) {
     // The program menu entries start (SAM's AppImage, or this launcher),
     // which outlives this start: a launcher inside SAM's mounted AppImage
-    // would be gone by the time the button is pressed.
-    let me = sam_intake::desktop::runner_command();
+    // would be gone by the time the button is pressed. Where there is none
+    // to name, the refusal comes without a button that would run nothing.
+    let Ok(me) = sam_intake::desktop::runner_command() else {
+        return notify(title, body);
+    };
     if std::io::IsTerminal::is_terminal(&std::io::stderr()) {
         // Also said where it was started, with the command as it runs.
         let mut command = vec![sam_core::util::shell_quote(&me), START_ANYWAY.to_string()];
@@ -175,11 +178,19 @@ fn sam_gui() -> Option<PathBuf> {
     if let Some(a) = sam_core::util::own_appimage() {
         return Some(a);
     }
-    let here = std::env::current_exe()
-        .ok()
-        .and_then(|e| e.parent().map(|d| d.join("sam-jail-gui")))
-        .filter(|p| p.is_file());
-    here.or_else(|| which("sam-jail-gui"))
+    gui_beside(std::env::current_exe().ok().as_deref()).or_else(|| which("sam-jail-gui"))
+}
+
+/// SAM's window next to the program `exe`, only as a program that can run
+/// ([`sam_core::util::beside_program`]). Where an app may write the folder,
+/// a start makes the window's name, when it is missing, an empty file that
+/// cannot run, so that the app cannot put a program of its own there
+/// (owner decision of 2026-11-30: SAM brings its own fixed D-Bus filter,
+/// with the names beside its programs guarded): such a file counts as
+/// missing, as a link at that name does, and a button that runs nothing is
+/// never shown.
+fn gui_beside(exe: Option<&Path>) -> Option<PathBuf> {
+    sam_core::util::beside_program(exe?.parent()?, "sam-jail-gui")
 }
 
 /// Desktop launches have no terminal: tell the user through a notification.
@@ -782,6 +793,32 @@ mod tests {
         assert_eq!(other, None, "another AppImage is no SAM window");
         assert_eq!(without_appdir, None, "nor is one without $APPDIR");
         assert_eq!(unset, None);
+    }
+
+    /// The window next to this program counts only as a program that can
+    /// run: the empty, read-only file a start makes at the window's name
+    /// where it is missing and an app may write the folder, so that the app
+    /// cannot put a program of its own there, counts as missing, as does a
+    /// link at that name, and the notice never shows a button that runs
+    /// nothing or a program an app pointed a link at, outside the sandbox.
+    #[test]
+    fn the_empty_file_at_a_missing_window_name_is_no_window() {
+        use std::os::unix::fs::PermissionsExt;
+        let tmp = tempfile::tempdir().unwrap();
+        let exe = tmp.path().join("sam-jail-run");
+        let gui = tmp.path().join("sam-jail-gui");
+        assert_eq!(gui_beside(Some(&exe)), None, "nothing there");
+        fs::write(&gui, "").unwrap();
+        fs::set_permissions(&gui, fs::Permissions::from_mode(0o444)).unwrap();
+        assert_eq!(gui_beside(Some(&exe)), None, "the empty file is no window");
+        fs::set_permissions(&gui, fs::Permissions::from_mode(0o755)).unwrap();
+        fs::write(&gui, "#!/bin/sh\n").unwrap();
+        assert_eq!(gui_beside(Some(&exe)), Some(gui.clone()), "the real window");
+        assert_eq!(gui_beside(None), None);
+        let elsewhere = tmp.path().join("elsewhere");
+        fs::rename(&gui, &elsewhere).unwrap();
+        std::os::unix::fs::symlink(&elsewhere, &gui).unwrap();
+        assert_eq!(gui_beside(Some(&exe)), None, "a link is no window");
     }
 
     /// Review K-4: a start from the menu is told at once when it lacks a

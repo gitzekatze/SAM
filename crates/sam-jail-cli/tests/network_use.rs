@@ -1192,6 +1192,30 @@ const WAYS_OUT: &[(&str, &str, &str, &str)] = &[
     (
         "crates/sam-core/src/place_check.rs",
         "",
+        "unsafe extern \"C\" {",
+        "SAM's own declarations of fstatat, openat and readlinkat of the C library, for the look at the places Bubblewrap makes in a tree the app can write (no openat2).",
+    ),
+    (
+        "crates/sam-core/src/place_check.rs",
+        "",
+        "let r = unsafe { fstatat(dir.as_raw_fd(), c.as_ptr(), &mut st, AT_SYMLINK_NOFOLLOW) };",
+        "fstatat on a name in a folder SAM opened, to see what is there without following a link; nothing is sent.",
+    ),
+    (
+        "crates/sam-core/src/place_check.rs",
+        "",
+        "let fd = unsafe { openat(dir.as_raw_fd(), c.as_ptr(), flags) };",
+        "openat of a folder in a folder SAM opened, never through a link; nothing is sent.",
+    ),
+    (
+        "crates/sam-core/src/place_check.rs",
+        "",
+        "let n = unsafe { readlinkat(dir.as_raw_fd(), c.as_ptr(), out, size) };",
+        "readlinkat of a link in a folder SAM opened, to compare where it leads with SAM's own link; nothing is sent.",
+    ),
+    (
+        "crates/sam-core/src/place_check.rs",
+        "",
         "let r = unsafe { fstatfs(fd.as_raw_fd(), &mut st) };",
         "fstatfs on an opened place, for the type of the filesystem it lies on, which a message names; nothing is sent.",
     ),

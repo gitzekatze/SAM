@@ -92,6 +92,14 @@ pub struct LaunchContext {
     /// Never writable inside, and the folders above them cannot be renamed
     /// away, so an app cannot put its own program in their place.
     pub sam_programs: Vec<PathBuf>,
+    /// The folder of the running program, where SAM's programs lie beside
+    /// each other (`util::own_programs` looks there). A start that shows it
+    /// writable has every name of `util::own_program_names` missing there
+    /// made first, as an empty file that cannot run, and locked like SAM's
+    /// programs: an app could otherwise put a program of its own under that
+    /// name, which SAM would run outside the sandbox. `None`: no such
+    /// folder (tests).
+    pub sam_program_folder: Option<PathBuf>,
     /// Room service's socket for this start (shown at /run/sam/rooms).
     pub room_socket: Option<PathBuf>,
 }
@@ -218,6 +226,254 @@ pub fn bwrap_values(option: &str) -> Option<usize> {
 /// without values.
 pub fn bwrap_arity(option: &str) -> usize {
     bwrap_values(option).unwrap_or(0)
+}
+
+/// A place a Bubblewrap option makes or changes while Bubblewrap sets up
+/// the sandbox ([`bwrap_places`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BwrapPlace {
+    /// The option, such as `--dir`.
+    pub option: String,
+    /// Where, inside the sandbox, as written.
+    pub at: String,
+    /// For `--symlink`: where the link it makes leads.
+    pub link_to: Option<String>,
+    /// The last mount made before it at its place or at a folder above
+    /// it: what the place lies in while Bubblewrap makes it.
+    pub under: Option<BwrapMount>,
+}
+
+/// A mount Bubblewrap makes ([`BwrapPlace::under`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BwrapMount {
+    pub option: String,
+    /// Where, inside the sandbox, as written.
+    pub at: String,
+    /// The computer's folder or file it shows, as written: for a bind by
+    /// path, and for an overlay its upper layer, which takes what is made
+    /// in it. `None` for a mount of anything else (a new file system, a
+    /// descriptor, data).
+    pub source: Option<String>,
+    /// Where its option stands among the arguments read, so that a reader
+    /// who passed a descriptor knows which mount shows it.
+    pub index: usize,
+}
+
+/// Why Bubblewrap's arguments cannot be read as Bubblewrap reads them
+/// ([`bwrap_places`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum BwrapReadError {
+    /// `--args`: Bubblewrap reads more arguments from a descriptor, which
+    /// no reader of the arguments sees.
+    FromDescriptor(String),
+    /// An option SAM does not know: how many values follow is unknown.
+    Unknown(String),
+    /// The arguments end before this option's values.
+    Unfinished(String),
+}
+
+/// Every place Bubblewrap makes or changes as it reads `args` (up to `--`
+/// or the program), in its order: binds of every kind, `--dir`, `--tmpfs`,
+/// `--file`, `--bind-data`, `--ro-bind-data`, `--symlink`, `--chmod`,
+/// `--remount-ro`, overlays, `--proc`, `--dev` and `--mqueue`, each with
+/// the last mount made before it at its place or above it. Every option
+/// with its values, raw arguments included, as Bubblewrap reads them, and
+/// no policy: nothing a start may use is refused, only what no reader can
+/// read. Room service's reader (`FloorPlan`) keeps a policy of its own.
+pub fn bwrap_places(args: &[String]) -> Result<Vec<BwrapPlace>, BwrapReadError> {
+    let mut places = Vec::new();
+    let mut mounts: Vec<BwrapMount> = Vec::new();
+    let mut i = 0;
+    while let Some(option) = args.get(i) {
+        // Bubblewrap's own end of its options: `--`, or the program.
+        if option == "--" || !option.starts_with('-') {
+            break;
+        }
+        if option == "--args" {
+            return Err(BwrapReadError::FromDescriptor(option.clone()));
+        }
+        let n = bwrap_values(option).ok_or_else(|| BwrapReadError::Unknown(option.clone()))?;
+        let values = args
+            .get(i + 1..i + 1 + n)
+            .ok_or_else(|| BwrapReadError::Unfinished(option.clone()))?;
+        let index = i;
+        i += 1 + n;
+        let Some((at, makes)) = place_of(option, values) else {
+            continue;
+        };
+        let under = mounts
+            .iter()
+            .rev()
+            .find(|m| at_or_below(&at, &m.at))
+            .cloned();
+        places.push(BwrapPlace {
+            option: option.clone(),
+            at: at.clone(),
+            link_to: match &makes {
+                Makes::Link(target) => Some(target.clone()),
+                _ => None,
+            },
+            under,
+        });
+        if let Makes::Mount(source) = makes {
+            mounts.push(BwrapMount {
+                option: option.clone(),
+                at,
+                source,
+                index,
+            });
+        }
+    }
+    Ok(places)
+}
+
+/// What an option makes at its place ([`place_of`]).
+enum Makes {
+    /// A folder or file, or it changes what is there (`--chmod`,
+    /// `--remount-ro`).
+    Place,
+    /// A link that leads here.
+    Link(String),
+    /// A mount of this computer's place (`None`: of anything else).
+    Mount(Option<String>),
+}
+
+/// Where the option `option` with `values` makes something, and what;
+/// `None` for an option that makes no place.
+fn place_of(option: &str, values: &[String]) -> Option<(String, Makes)> {
+    let v = |k: usize| values.get(k).cloned();
+    Some(match option {
+        "--bind" | "--bind-try" | "--ro-bind" | "--ro-bind-try" | "--dev-bind"
+        | "--dev-bind-try" => (v(1)?, Makes::Mount(v(0))),
+        "--bind-fd" | "--ro-bind-fd" | "--bind-data" | "--ro-bind-data" => {
+            (v(1)?, Makes::Mount(None))
+        }
+        "--overlay" => (v(2)?, Makes::Mount(v(0))),
+        "--tmpfs" | "--proc" | "--dev" | "--mqueue" | "--tmp-overlay" | "--ro-overlay" => {
+            (v(0)?, Makes::Mount(None))
+        }
+        "--symlink" => (v(1)?, Makes::Link(v(0)?)),
+        "--file" | "--chmod" => (v(1)?, Makes::Place),
+        "--dir" | "--remount-ro" => (v(0)?, Makes::Place),
+        _ => return None,
+    })
+}
+
+/// The names of the path `p`, as Bubblewrap takes it inside the sandbox
+/// (relative to its root, `//` as `/`), `.` and `..` kept.
+pub fn path_parts(p: &str) -> Vec<&str> {
+    p.split('/').filter(|s| !s.is_empty()).collect()
+}
+
+/// Whether the path `p` is `above` or lies below it, name by name.
+fn at_or_below(p: &str, above: &str) -> bool {
+    path_parts(p).starts_with(&path_parts(above))
+}
+
+/// A place Bubblewrap makes or changes inside one of the trees the app can
+/// write ([`places_in_trees`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TreePlace {
+    /// Which of the trees given.
+    pub tree: usize,
+    /// Its names below the tree's top.
+    pub parts: Vec<String>,
+    /// For `--symlink`: where the link it makes leads.
+    pub link_to: Option<String>,
+    /// Where, inside the sandbox, as written.
+    pub at: String,
+}
+
+/// Why the places in the trees the app can write cannot be told
+/// ([`places_in_trees`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum TreeReadError {
+    /// The arguments cannot be read as Bubblewrap reads them.
+    Unreadable(BwrapReadError),
+    /// A place, or the computer's place a mount above it shows, has a part
+    /// `.` or `..`: which folder it names then depends on links, so SAM
+    /// does not tell.
+    DotParts(String),
+}
+
+/// The places Bubblewrap makes or changes as it reads `args` that lie in
+/// one of the trees at `tops` (folders on the computer the app can write):
+/// those whose last mount at or above them (see [`bwrap_places`]) shows the
+/// tree's top or a folder in it, by its path as written. A place below a
+/// mount of anything else (a computer's folder bound at its own path, a
+/// new file system) is not in a tree. A `-try` bind counts whether its
+/// source is there or not. Any place with a part `.` or `..` stops the
+/// reading, wherever it lies: what lies below a mount is told by name.
+pub fn places_in_trees(args: &[String], tops: &[PathBuf]) -> Result<Vec<TreePlace>, TreeReadError> {
+    let tops: Vec<Option<Vec<&str>>> = tops.iter().map(|t| t.to_str().map(path_parts)).collect();
+    let dots = |parts: &[&str]| parts.iter().any(|p| *p == "." || *p == "..");
+    let mut out = Vec::new();
+    for place in bwrap_places(args).map_err(TreeReadError::Unreadable)? {
+        let at = path_parts(&place.at);
+        if dots(&at) {
+            return Err(TreeReadError::DotParts(place.at.clone()));
+        }
+        let Some(under) = &place.under else {
+            continue;
+        };
+        let Some(source) = &under.source else {
+            continue;
+        };
+        let source_parts = path_parts(source);
+        let Some((tree, top)) = tops.iter().enumerate().find_map(|(i, t)| match t {
+            Some(t) if source_parts.starts_with(t.as_slice()) => Some((i, t)),
+            _ => None,
+        }) else {
+            continue;
+        };
+        if dots(&source_parts) {
+            return Err(TreeReadError::DotParts(source.clone()));
+        }
+        let parts: Vec<String> = source_parts[top.len()..]
+            .iter()
+            .chain(&at[path_parts(&under.at).len()..])
+            .map(|s| s.to_string())
+            .collect();
+        if parts.is_empty() {
+            continue;
+        }
+        out.push(TreePlace {
+            tree,
+            parts,
+            link_to: place.link_to.clone(),
+            at: place.at.clone(),
+        });
+    }
+    Ok(out)
+}
+
+/// Why a start stops whose Bubblewrap arguments SAM cannot read as
+/// Bubblewrap reads them, for `app`: one text for every such case, which
+/// sends the person to the app's raw Bubblewrap arguments.
+pub fn arguments_unreadable(app: &str, e: &TreeReadError) -> String {
+    let detail = match e {
+        TreeReadError::Unreadable(BwrapReadError::FromDescriptor(option)) => crate::i18n::trf(
+            "{option} reads more arguments from a descriptor, which SAM cannot see",
+            &[("option", option)],
+        ),
+        TreeReadError::Unreadable(BwrapReadError::Unknown(option)) => crate::i18n::trf(
+            "{option} is an option SAM does not know",
+            &[("option", option)],
+        ),
+        TreeReadError::Unreadable(BwrapReadError::Unfinished(option)) => {
+            crate::i18n::trf("{option} lacks its values", &[("option", option)])
+        }
+        TreeReadError::DotParts(path) => {
+            crate::i18n::trf("{path} has a part \".\" or \"..\"", &[("path", path)])
+        }
+    };
+    crate::i18n::trf(
+        "SAM did not start {app}: it could not read the arguments it builds the sandbox with ({detail}). Check the app's raw Bubblewrap arguments in its advanced settings.",
+        &[
+            ("app", &crate::util::display_safe(app, 80)),
+            ("detail", &detail),
+        ],
+    )
 }
 
 /// A fully built command line, ready to spawn.
@@ -448,6 +704,7 @@ pub fn sample_context() -> LaunchContext {
         appdir_overlay: None,
         sam_dirs: vec![],
         sam_programs: vec![],
+        sam_program_folder: None,
         room_socket: None,
     }
 }
@@ -517,6 +774,236 @@ mod appimage_place_tests {
                 Path::new("/run/sam/app").join(own)
             );
         }
+    }
+}
+
+#[cfg(test)]
+mod bwrap_reader_tests {
+    use super::*;
+
+    fn s(words: &[&str]) -> Vec<String> {
+        words.iter().map(|w| w.to_string()).collect()
+    }
+
+    /// The options that make or change a place, with the position of the
+    /// place among their values, written down here by hand from
+    /// Bubblewrap's manual.
+    const MAKES_A_PLACE: &[(&str, usize)] = &[
+        ("--bind", 1),
+        ("--bind-try", 1),
+        ("--dev-bind", 1),
+        ("--dev-bind-try", 1),
+        ("--ro-bind", 1),
+        ("--ro-bind-try", 1),
+        ("--bind-fd", 1),
+        ("--ro-bind-fd", 1),
+        ("--file", 1),
+        ("--bind-data", 1),
+        ("--ro-bind-data", 1),
+        ("--symlink", 1),
+        ("--chmod", 1),
+        ("--dir", 0),
+        ("--remount-ro", 0),
+        ("--tmpfs", 0),
+        ("--proc", 0),
+        ("--dev", 0),
+        ("--mqueue", 0),
+        ("--tmp-overlay", 0),
+        ("--ro-overlay", 0),
+        ("--overlay", 2),
+    ];
+
+    /// The reader takes every option a start may use, raw arguments
+    /// included, with its values as Bubblewrap reads them, and refuses
+    /// none of them (`--file`, `--bind-data`, `--bind-fd`, `--tmp-overlay`
+    /// too, which Room service's reader refuses by its own policy): each
+    /// option that makes or changes a place gives that place, in order.
+    /// Only what no reader can read fails, each with its own reason:
+    /// `--args` (more arguments from a descriptor), an unknown option, an
+    /// option missing its values. A reading failure stops the start with
+    /// its own text, which names the reason and sends the person to the
+    /// raw arguments.
+    #[test]
+    fn the_reader_takes_every_option_a_start_may_use() {
+        let mut args = Vec::new();
+        let mut want = Vec::new();
+        for (option, n) in BWRAP_OPTIONS {
+            if *option == "--args" {
+                continue;
+            }
+            args.push(option.to_string());
+            for k in 0..*n {
+                args.push(format!("/{}/v{k}", &option[2..]));
+            }
+            if let Some((_, k)) = MAKES_A_PLACE.iter().find(|(o, _)| o == option) {
+                want.push((option.to_string(), format!("/{}/v{k}", &option[2..])));
+            }
+        }
+        assert_eq!(want.len(), MAKES_A_PLACE.len(), "each is a known option");
+        args.extend(s(&["--", "/opt/app/AppRun", "--dir", "/x"]));
+        let got: Vec<(String, String)> = bwrap_places(&args)
+            .unwrap()
+            .into_iter()
+            .map(|p| (p.option, p.at))
+            .collect();
+        assert_eq!(got, want, "the program's own arguments are not read");
+        let some = s(&[
+            "--file",
+            "3",
+            "/home/u/f",
+            "--bind-data",
+            "4",
+            "/home/u/d",
+            "--bind-fd",
+            "5",
+            "/home/u/fd",
+            "--overlay-src",
+            "/a",
+            "--tmp-overlay",
+            "/home/u/t",
+            "--symlink",
+            "/data/Docs",
+            "/home/u/Documents",
+        ]);
+        let places = bwrap_places(&some).unwrap();
+        let at: Vec<&str> = places.iter().map(|p| p.at.as_str()).collect();
+        assert_eq!(
+            at,
+            [
+                "/home/u/f",
+                "/home/u/d",
+                "/home/u/fd",
+                "/home/u/t",
+                "/home/u/Documents"
+            ]
+        );
+        assert_eq!(places[4].link_to.as_deref(), Some("/data/Docs"));
+        // A word where an option belongs is the program: reading ends.
+        assert_eq!(bwrap_places(&s(&["app", "--dir", "/x"])).unwrap(), vec![]);
+        for (raw, why, named) in [
+            (
+                s(&["--dir", "/x", "--args", "3"]),
+                BwrapReadError::FromDescriptor("--args".into()),
+                "--args reads more arguments from a descriptor",
+            ),
+            (
+                s(&["--nope", "/x"]),
+                BwrapReadError::Unknown("--nope".into()),
+                "--nope is an option SAM does not know",
+            ),
+            (
+                s(&["-d", "/x"]),
+                BwrapReadError::Unknown("-d".into()),
+                "-d is an option SAM does not know",
+            ),
+            (
+                s(&["--bind", "/a"]),
+                BwrapReadError::Unfinished("--bind".into()),
+                "--bind lacks its values",
+            ),
+        ] {
+            assert_eq!(bwrap_places(&raw), Err(why.clone()), "{raw:?}");
+            assert_eq!(
+                places_in_trees(&raw, &[]),
+                Err(TreeReadError::Unreadable(why.clone()))
+            );
+            let text = arguments_unreadable("Krita", &TreeReadError::Unreadable(why));
+            assert!(
+                text.starts_with("SAM did not start Krita: it could not read the arguments")
+                    && text.contains(named)
+                    && text.contains("raw Bubblewrap arguments"),
+                "{text}"
+            );
+        }
+    }
+
+    /// A place below a computer's folder that a mount shows in the home
+    /// (a user folder, the fonts) lies in that folder, not in the private
+    /// home: it is not judged, while the mount's own place in the private
+    /// home is. A later mount at a place covers what earlier mounts showed
+    /// there, and a place that is a mount's own root is not walked.
+    #[test]
+    fn a_place_in_a_host_folder_bound_into_the_home_is_not_judged() {
+        let args = s(&[
+            "--tmpfs",
+            "/home",
+            "--bind",
+            "/data/homes/app",
+            "/home/u",
+            "--bind-try",
+            "/home/u/Documents",
+            "/home/u/Documents",
+            "--dir",
+            "/home/u/Documents/new",
+            "--ro-bind",
+            "/data/fonts",
+            "/home/u/.fonts",
+            "--remount-ro",
+            "/home/u/.fonts",
+            "--dir",
+            "/home/u//.config/x",
+            "--tmpfs",
+            "/home/u/.cache",
+            "--dir",
+            "/home/u/.cache/y",
+            "--dir",
+            "/home/v",
+        ]);
+        let tops = [PathBuf::from("/data/homes/app")];
+        let got: Vec<(usize, Vec<String>)> = places_in_trees(&args, &tops)
+            .unwrap()
+            .into_iter()
+            .map(|p| (p.tree, p.parts))
+            .collect();
+        let want: Vec<(usize, Vec<String>)> = [
+            vec!["Documents"],
+            vec![".fonts"],
+            vec![".config", "x"],
+            vec![".cache"],
+        ]
+        .into_iter()
+        .map(|p| (0, p.into_iter().map(String::from).collect()))
+        .collect();
+        assert_eq!(got, want);
+        // Each place's mount, as read.
+        let places = bwrap_places(&args).unwrap();
+        let new = places
+            .iter()
+            .find(|p| p.at == "/home/u/Documents/new")
+            .unwrap();
+        assert_eq!(
+            new.under.as_ref().and_then(|m| m.source.as_deref()),
+            Some("/home/u/Documents")
+        );
+        let home = places.iter().find(|p| p.at == "/home/u").unwrap();
+        assert_eq!(
+            home.under.as_ref().map(|m| (m.option.as_str(), m.index)),
+            Some(("--tmpfs", 0))
+        );
+        // A later mount covers an earlier one at or below its place, however
+        // deep that one lies: a place below both lies in the later one, here
+        // the private home, and is walked from its top.
+        let later = s(&[
+            "--bind",
+            "/h/x",
+            "/home/u/a",
+            "--bind",
+            "/data/homes/app",
+            "/home/u",
+            "--dir",
+            "/home/u/a/b",
+        ]);
+        let got: Vec<(usize, Vec<String>)> = places_in_trees(&later, &tops)
+            .unwrap()
+            .into_iter()
+            .map(|p| (p.tree, p.parts))
+            .collect();
+        assert_eq!(got, [(0, vec!["a".to_string(), "b".to_string()])]);
+        let b = bwrap_places(&later).unwrap().pop().unwrap();
+        assert_eq!(
+            b.under.map(|m| (m.at, m.index)),
+            Some(("/home/u".into(), 3))
+        );
     }
 }
 

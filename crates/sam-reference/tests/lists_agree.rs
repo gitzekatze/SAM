@@ -27,7 +27,8 @@ use std::path::PathBuf;
 
 use sam_core::places::{sams_folders, PROTECTED_RO, SENSITIVE_DOTFILES};
 use sam_reference::lists::{
-    CREDENTIAL_STORES, NOT_LOCKED_YET, SAMS_FOLDER_NAMES, START_PLACES, START_PLACES_BEYOND_DOCS,
+    CREDENTIAL_STORES, NOT_LOCKED_YET, PROGRAM_NAMES, SAMS_FOLDER_NAMES, START_PLACES,
+    START_PLACES_BEYOND_DOCS,
 };
 
 /// Places the model protects from the docs and SAM does not yet: the
@@ -74,9 +75,10 @@ fn differences(what: &str, model: &[String], sam: &[String]) -> Vec<String> {
     out
 }
 
-/// The start places, credential stores and folder names the docs protect
-/// are protected by SAM too, and SAM protects none the model lacks; every
-/// difference is named with the side that lacks it.
+/// The start places, credential stores, folder names and names of SAM's
+/// programs the docs protect are protected by SAM too, and SAM protects
+/// none the model lacks; every difference is named with the side that
+/// lacks it.
 #[test]
 fn every_place_the_docs_protect_is_protected_by_sam_too() {
     let mut diff = Vec::new();
@@ -139,6 +141,28 @@ fn every_place_the_docs_protect_is_protected_by_sam_too() {
         .collect();
     let model: Vec<String> = SAMS_FOLDER_NAMES.iter().map(|e| plain(e)).collect();
     diff.extend(differences("folder named like SAM's (C2)", &model, &sam));
+
+    // The names of SAM's programs beside the running one, which SAM makes
+    // and locks where they are missing (C4).
+    let model: Vec<String> = PROGRAM_NAMES.iter().map(|e| e.to_string()).collect();
+    let sam: Vec<String> = sam_core::util::own_program_names()
+        .iter()
+        .map(|e| e.to_string())
+        .collect();
+    for m in &model {
+        if !sam.contains(m) {
+            diff.push(format!(
+                "program name (C4): the model (from the docs) guards `{m}`, SAM does not"
+            ));
+        }
+    }
+    for s in &sam {
+        if !model.contains(s) {
+            diff.push(format!(
+                "program name (C4): SAM guards `{s}`, the model lacks it"
+            ));
+        }
+    }
 
     for (what, entry, why) in WAITING {
         println!("waiting for a decision, {what}: ~/{entry} ({why})");

@@ -152,6 +152,9 @@ pub fn build(dest: &Path, spec: &FixtureSpec) -> Result<()> {
     }
     dirs.sort();
     dirs.dedup();
+    // A link the spec asks for takes the place of a folder made by default
+    // (an AppImage that names `usr/lib` through a link of its own).
+    dirs.retain(|d| !spec.symlinks.iter().any(|(path, _)| path == d));
     for d in &dirs {
         w.push_dir(format!("/{d}"), hdr(0o755))
             .map_err(|e| anyhow!("dir {d}: {e}"))?;
@@ -286,6 +289,44 @@ mod tests {
             assert_eq!(out.method, "builtin-squashfs", "{name}");
             assert!(out.appdir.join("usr/bin/hello").is_file(), "{name}");
         }
+    }
+
+    /// An AppImage that names its library folder through a link of its own
+    /// (`usr/lib -> ../lib`, the link in place of the folder a test
+    /// AppImage has by default) is unpacked with that link kept, since it
+    /// stays inside the app, and the library reached through it.
+    #[test]
+    fn a_link_that_stays_inside_the_app_is_kept_when_unpacking() {
+        let d = tempfile::tempdir().unwrap();
+        let img = d.path().join("Linked-1.0-x86_64.AppImage");
+        let mut spec = FixtureSpec::hello("Linked");
+        spec.files.push(FixtureFile {
+            path: "lib/libfoo.so.1".into(),
+            data: b"bundled".to_vec(),
+            mode: 0o644,
+        });
+        spec.symlinks.push(("usr/lib".into(), "../lib".into()));
+        build(&img, &spec).unwrap();
+        let info = sam_detect::inspect(&img).unwrap();
+        let root = d.path().join("x");
+        let req = ExtractRequest {
+            source: &img,
+            info: &info,
+            root: &root,
+            limits: Limits::default(),
+            allow_fallback: false,
+            isolation: None,
+        };
+        let out = extract(&req, &mut Vec::new()).unwrap();
+        assert_eq!(
+            std::fs::read_link(out.appdir.join("usr/lib")).unwrap(),
+            Path::new("../lib")
+        );
+        assert_eq!(
+            std::fs::read(out.appdir.join("usr/lib/libfoo.so.1")).unwrap(),
+            b"bundled"
+        );
+        assert!(out.report.removed_symlinks.is_empty());
     }
 
     /// A built AppImage is recognized and unpacked, with setuid bits removed.

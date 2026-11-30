@@ -150,7 +150,9 @@ fn answers(s: &Scenario, norm: &Norm) -> String {
     // The start, as `prepare` runs it: the home protection made first
     // (the home watch and the other answers before Landlock's places only
     // read), then Landlock's places; the start line comes after it.
-    sam_sandbox::prepare_home_protection_alongside(ctx, &running);
+    if let Err(e) = sam_sandbox::prepare_home_protection_alongside(ctx, &running) {
+        r.line("the home protection stops the start", format!("{e:#}"));
+    }
     let landlock = crate::kernel::landlock_spec(
         perms,
         host,

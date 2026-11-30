@@ -287,7 +287,12 @@ impl AppPage {
                         ),
                     });
                 }
-                Err(e) => app.report_error(&e),
+                // The sandbox check ends at the same stops as a start (a
+                // link the app planted, a name of SAM's programs SAM could
+                // not guard), with their own text, which names the place
+                // and what helps there. Its error carries no code, so every
+                // one is shown in full, as a start's stop is.
+                Err(e) => app.report_error_in_full(&e),
             }
             me.check_button.set_sensitive(true);
             if sandboxed {
