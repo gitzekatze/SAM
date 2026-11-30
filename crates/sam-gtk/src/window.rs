@@ -2156,9 +2156,10 @@ mod tests {
     /// A try SAM stopped at a name of its programs it could not guard (a
     /// link at `sam-jail-gui` in a folder the app may write) is answered as
     /// such, with that place, never as a place that changed, whose answer
-    /// says to start again, which cannot help here (owner decision of
-    /// 2026-11-30: a link there stops the start). Only this launcher's try
-    /// since the click counts, as for every stopped try.
+    /// says to start again, which cannot help here: every start stops there
+    /// until the link is removed or the app's write access taken back.
+    /// Only this launcher's try since the click counts, as for every
+    /// stopped try.
     #[test]
     fn the_window_answers_a_stop_at_a_program_name_as_such() {
         use serde_json::json;

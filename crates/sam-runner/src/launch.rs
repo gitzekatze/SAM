@@ -1334,6 +1334,40 @@ fn end_unprepared_start(
     e
 }
 
+/// How a start ends whose sandbox check before the start
+/// ([`crate::ops::Sam::check_before_start`]) met a stop of the start itself in
+/// its own preparation (`e`): a place that changed, or a name of SAM's
+/// programs SAM cannot guard ([`sam_core::error::ChangedPlace`]). It is
+/// not a check that failed: the start ends as it ends there
+/// ([`end_unprepared_start`]), with a launch log of its own begun at
+/// `started_at`, its own code and text, the try kept beside the last start
+/// that ran, and nothing offered to repair. Without the check, the start's
+/// own preparation would have met the same stop first. Any other error is
+/// returned as it is.
+pub fn end_stopped_check(
+    app: &mut AppEntry,
+    e: anyhow::Error,
+    started_at: i64,
+    paths: &Paths,
+) -> anyhow::Error {
+    if sam_core::error::changed_place_of(&e).is_none() {
+        return e;
+    }
+    let (log_path, mut log) = match Logs::new(paths).create(&app.id, LogKind::Launch) {
+        Ok(l) => l,
+        Err(le) => return le,
+    };
+    writeln!(
+        log,
+        "# SAM launch log\n# app: {} ({})\n# started: {}\n# the sandbox check before the start",
+        app.display_name(),
+        app.id,
+        format_ts(started_at)
+    )
+    .ok();
+    end_unprepared_start(app, e, started_at, &log_path, &mut log, paths)
+}
+
 /// The ending of a start a place that changed stopped (`message`, which
 /// names the place), with what SAM moved aside during it (`moved`).
 fn place_changed_ending(message: &str, moved: &[String]) -> String {
@@ -3360,9 +3394,9 @@ mod tests {
     /// make there) ends as a stop by SAM's helper does: its own code, an
     /// ending that names the place and what to do, the last start that ran
     /// unchanged with its verdicts, and the try kept beside it, marked as
-    /// stopped at a program's name, so the window answers it as such (owner
-    /// decision of 2026-11-30: a link there stops the start). Never a
-    /// failed start, which would offer repair steps.
+    /// stopped at a program's name, so the window answers it as such: only
+    /// removing the link, or taking back the app's write access, helps
+    /// there. Never a failed start, which would offer repair steps.
     #[test]
     fn a_program_name_sam_cannot_guard_keeps_the_last_start_and_records_a_stopped_try() {
         let at = PathBuf::from("/home/tester/.cargo/bin/sam-jail-gui");

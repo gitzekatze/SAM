@@ -73,8 +73,11 @@ const START_ANYWAY: &str = "--start-anyway";
 fn notify_start_anyway(title: &str, body: &str, asked: &[String]) {
     // The program menu entries start (SAM's AppImage, or this launcher),
     // which outlives this start: a launcher inside SAM's mounted AppImage
-    // would be gone by the time the button is pressed.
-    let me = sam_intake::desktop::runner_command();
+    // would be gone by the time the button is pressed. Where there is none
+    // to name, the refusal comes without a button that would run nothing.
+    let Ok(me) = sam_intake::desktop::runner_command() else {
+        return notify(title, body);
+    };
     if std::io::IsTerminal::is_terminal(&std::io::stderr()) {
         // Also said where it was started, with the command as it runs.
         let mut command = vec![sam_core::util::shell_quote(&me), START_ANYWAY.to_string()];
@@ -797,8 +800,7 @@ mod tests {
     /// where it is missing and an app may write the folder, so that the app
     /// cannot put a program of its own there, counts as missing, as does a
     /// link at that name, and the notice never shows a button that runs
-    /// nothing or a program an app pointed a link at (owner decision of
-    /// 2026-11-30).
+    /// nothing or a program an app pointed a link at, outside the sandbox.
     #[test]
     fn the_empty_file_at_a_missing_window_name_is_no_window() {
         use std::os::unix::fs::PermissionsExt;

@@ -612,8 +612,8 @@ mod unpack_isolation_tests {
     /// beside SAM's program, so that an app cannot put a program of its
     /// own there, is never taken for the command line that unpacks
     /// AppImages in a sandbox, nor a link at that name: SAM refuses to
-    /// unpack and says that `sam-jail` is not next to the program (owner
-    /// decision of 2026-11-30).
+    /// unpack and says that `sam-jail` is not next to the program, rather
+    /// than unpack with a program an app pointed the link at.
     #[test]
     fn the_empty_file_at_the_command_lines_name_unpacks_nothing() {
         use std::os::unix::fs::PermissionsExt;

@@ -180,8 +180,8 @@ mod helper_tests {
     /// beside SAM's program, so that an app cannot put a program of its
     /// own there, is never taken for SAM's helper, nor a link at that
     /// name: an installed program takes the one on PATH instead, and a
-    /// program of a Cargo build the one of its build (owner decision of
-    /// 2026-11-30).
+    /// program of a Cargo build the one of its build, so a start never
+    /// runs nothing, or a program an app pointed the link at, as its helper.
     #[test]
     fn the_empty_file_at_the_helpers_name_is_no_helper() {
         use std::os::unix::fs::PermissionsExt;

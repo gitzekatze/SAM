@@ -540,3 +540,205 @@ fn a_link_at_a_program_name_stops_a_real_start_and_is_left_as_it_is() {
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
+
+/// SAM's command line and launcher in `~/.cargo/bin` of the home in
+/// `root`, as `cargo install` puts them there: that folder.
+fn sam_in_cargo_bin(root: &Path) -> std::path::PathBuf {
+    let bin = root.join("home/.cargo/bin");
+    for d in [root.join("config"), bin.clone()] {
+        fs::create_dir_all(d).unwrap();
+    }
+    for (name, built) in [
+        ("sam-jail", env!("CARGO_BIN_EXE_sam-jail")),
+        ("sam-jail-run", env!("CARGO_BIN_EXE_sam-jail-run")),
+    ] {
+        let to = bin.join(name);
+        if fs::hard_link(built, &to).is_err() {
+            fs::copy(built, &to).unwrap();
+        }
+    }
+    bin
+}
+
+/// The id of the app `name` whose AppImage runs `script`, added with the
+/// command line `cli` and its settings confirmed, with the whole home
+/// shown at `home_access`.
+fn added_app(cli: &Path, root: &Path, name: &str, script: &str, home_access: &str) -> String {
+    let ok = |o: Output| {
+        assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
+        o
+    };
+    let apprun = root.join(format!("{name}.apprun"));
+    fs::write(&apprun, script).unwrap();
+    fs::set_permissions(&apprun, fs::Permissions::from_mode(0o755)).unwrap();
+    let img = root.join(format!("{name}-1.0-x86_64.AppImage"));
+    let (img_s, apprun_s) = (img.to_str().unwrap(), apprun.to_str().unwrap());
+    ok(sam_at(
+        cli,
+        root,
+        &[
+            "dev",
+            "make-fixture",
+            "--name",
+            name,
+            "--apprun",
+            apprun_s,
+            img_s,
+        ],
+    ));
+    let added = last_json(&ok(sam_at(
+        cli,
+        root,
+        &["--json", "add", img_s, "--accept"],
+    )));
+    let id = added["data"]["app"]["id"].as_str().unwrap().to_string();
+    for (key, value) in [
+        ("filesystem.home", "true"),
+        ("filesystem.home_access", home_access),
+    ] {
+        ok(sam_at(cli, root, &["set", &id, key, value, "--yes"]));
+    }
+    id
+}
+
+/// With *Check the sandbox before each start* on and the check due (the
+/// settings changed since the last start, which ran without it), the
+/// check meets the stop at a link at one of SAM's program names first, in
+/// the preparation it shares with the start, and the start ends as it
+/// ends without the check: the menu's launcher with SAM's ending for a
+/// stopped try (76), which the window answers without "Fix It", the
+/// command line with its code `place-changed`, and the app's record keeps
+/// its last start that ran and holds the try beside it, marked as stopped
+/// at a program's name. Never a failed check, whose notice says to open
+/// SAM and repair it, and which keeps no try. The link stays as it is.
+#[test]
+fn a_stop_the_check_before_each_start_meets_first_ends_the_start_as_a_stopped_try() {
+    if !bwrap_works() {
+        sam_runner::contracts::skip("bubblewrap cannot run here").unwrap_or_else(|e| panic!("{e}"));
+        return;
+    }
+    let _contracts =
+        sam_runner::contracts::guard(&["bwrap-core"]).unwrap_or_else(|e| panic!("{e}"));
+    let tmp = tempfile::tempdir().unwrap();
+    let root = fs::canonicalize(tmp.path()).unwrap();
+    let root = root.as_path();
+    let bin = sam_in_cargo_bin(root);
+    let cli = bin.join("sam-jail");
+    let target = root.join("home/elsewhere/sam-jail-gui");
+    fs::create_dir_all(target.parent().unwrap()).unwrap();
+    fs::write(&target, "#!/bin/sh\necho elsewhere\n").unwrap();
+    fs::set_permissions(&target, fs::Permissions::from_mode(0o755)).unwrap();
+    let link = bin.join("sam-jail-gui");
+    std::os::unix::fs::symlink(&target, &link).unwrap();
+    let id = added_app(&cli, root, "Checked", SAYS_IT_RAN, "ro");
+
+    // The last start that ran: the home read-only, without the check.
+    let ran = sam_at(&cli, root, &["run", &id]);
+    assert!(
+        ran.status.success() && String::from_utf8_lossy(&ran.stdout).contains("the app ran"),
+        "control: the app did not run with the home read-only: {}",
+        String::from_utf8_lossy(&ran.stderr)
+    );
+    // The check on, and due: the home writable now.
+    fs::write(
+        root.join("config/config.toml"),
+        "[security]\ncheck_before_launch = true\n",
+    )
+    .unwrap();
+    let set = sam_at(
+        &cli,
+        root,
+        &["set", &id, "filesystem.home_access", "rw", "--yes"],
+    );
+    assert!(
+        set.status.success(),
+        "{}",
+        String::from_utf8_lossy(&set.stderr)
+    );
+
+    let mut failures = Vec::new();
+    let menu = sam_at(&bin.join("sam-jail-run"), root, &["--app-id", &id]);
+    let said = format!(
+        "{}{}",
+        String::from_utf8_lossy(&menu.stdout),
+        String::from_utf8_lossy(&menu.stderr)
+    );
+    if menu.status.code() != Some(sam_core::error::EXIT_PLACE_CHANGED)
+        || said.contains("the app ran")
+        || !said.contains("~/.cargo/bin/sam-jail-gui")
+        || !said.contains("Remove the link")
+    {
+        failures.push(format!("menu: {:?}: {said}", menu.status.code()));
+    }
+    let answer = last_json(&sam_at(&cli, root, &["--json", "run", &id]));
+    if answer["code"] != "place-changed" {
+        failures.push(format!("command line: {answer}"));
+    }
+    let info = last_json(&sam_at(&cli, root, &["--json", "info", &id]));
+    let entry = &info["data"]["entry"];
+    if entry["last_launch"]["success"] != true
+        || entry["stopped_try"]["place"] != link.to_str().unwrap()
+        || entry["stopped_try"]["program_name"] != true
+    {
+        failures.push(format!("the app's record: {entry}"));
+    }
+    assert_eq!(fs::read_link(&link).ok(), Some(target), "the link changed");
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+/// The app of the start below: it says the umask it was started with.
+const SAYS_ITS_UMASK: &str = "#!/bin/sh\necho \"umask $(umask)\"\n";
+
+/// With a strict umask (077, which some people set so that their files
+/// are their own), the empty files a real start makes at SAM's missing
+/// program names are still read-only for everyone, exactly mode 0444,
+/// never 0400: SAM sets the mode on each open file after making it, which
+/// the umask does not change. The app says the umask it got, which shows
+/// that SAM ran with it.
+#[test]
+fn the_empty_files_at_missing_program_names_are_0444_whatever_the_umask() {
+    if !bwrap_works() {
+        sam_runner::contracts::skip("bubblewrap cannot run here").unwrap_or_else(|e| panic!("{e}"));
+        return;
+    }
+    let _contracts =
+        sam_runner::contracts::guard(&["bwrap-core"]).unwrap_or_else(|e| panic!("{e}"));
+    let tmp = tempfile::tempdir().unwrap();
+    let root = fs::canonicalize(tmp.path()).unwrap();
+    let root = root.as_path();
+    let bin = sam_in_cargo_bin(root);
+    let cli = bin.join("sam-jail");
+    let id = added_app(&cli, root, "Umask", SAYS_ITS_UMASK, "rw");
+    let names = [bin.join("sam-jail-gui"), bin.join("sam-xdg-dbus-proxy")];
+    for n in &names {
+        let _ = fs::remove_file(n);
+        assert!(fs::symlink_metadata(n).is_err(), "control: {n:?} is there");
+    }
+    let run = sam_at(
+        Path::new("/bin/sh"),
+        root,
+        &[
+            "-c",
+            "umask 077; exec \"$0\" \"$@\"",
+            cli.to_str().unwrap(),
+            "run",
+            &id,
+        ],
+    );
+    assert!(
+        String::from_utf8_lossy(&run.stdout).contains("umask 0077"),
+        "control: the app did not run with the umask 077: {}{}",
+        String::from_utf8_lossy(&run.stdout),
+        String::from_utf8_lossy(&run.stderr)
+    );
+    for n in &names {
+        let md = fs::symlink_metadata(n).unwrap_or_else(|e| panic!("{n:?} is not there: {e}"));
+        assert!(md.file_type().is_file(), "{n:?} is no plain file");
+        assert_eq!(md.len(), 0, "{n:?} is not empty");
+        assert_eq!(
+            md.permissions().mode() & 0o7777,
+            0o444,
+            "{n:?} is not read-only for everyone"
+        );
+    }
+}

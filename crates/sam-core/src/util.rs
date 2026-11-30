@@ -277,8 +277,9 @@ fn programs_beside(exe: Option<&Path>, appimage: Option<PathBuf>) -> Vec<PathBuf
 /// that shows their folder writable, SAM makes each one missing there an
 /// empty file that cannot run and locks it too, and locks a folder or any
 /// other file at such a name that is not a link; a link there, or a
-/// missing name it cannot make, stops such a start (sam-sandbox,
-/// `prepare_program_names`). SAM takes a program by one of these names
+/// missing name it cannot make, stops such a start where the app could
+/// write that folder (sam-sandbox, `prepare_program_names`). SAM takes a
+/// program by one of these names
 /// only through [`beside_program`].
 pub fn own_program_names() -> [&'static str; 4] {
     ["sam-jail", "sam-jail-run", "sam-jail-gui", OWN_DBUS_PROXY]
@@ -300,7 +301,8 @@ pub fn own_program_names() -> [&'static str; 4] {
 /// no way SAM is installed puts one there, and a start can lock only what
 /// a link leads to, never the link itself, so an app that may write the
 /// folder could point it at a program of its own; a start that shows that
-/// folder writable stops at such a link. A folder or anything else there
+/// folder writable stops at such a link where the app could write the
+/// folder. A folder or anything else there
 /// counts as missing as well.
 pub fn beside_program(dir: &Path, name: &str) -> Option<PathBuf> {
     let p = dir.join(name);
@@ -686,6 +688,19 @@ fn user_cannot_change(
 fn only_root_can_change(uid: u32, gid: u32, mode: u32) -> bool {
     let others_write = mode & 0o002 != 0 || (mode & 0o020 != 0 && gid != 0);
     uid == 0 && !others_write
+}
+
+/// Why this user may not make or remove names in the folder `folder`, as
+/// the system answers it (`access(W_OK)`, which also counts a read-only
+/// filesystem, ACLs and the user's groups), or `None` where the user may.
+/// A path that cannot be handed to the system is refused as such.
+pub fn write_refused(folder: &Path) -> Option<std::io::Error> {
+    let Ok(c) = std::ffi::CString::new(folder.as_os_str().as_encoded_bytes()) else {
+        return Some(std::io::ErrorKind::InvalidInput.into());
+    };
+    // SAFETY: `c` is a valid NUL-terminated path; access only reads it.
+    let refused = unsafe { libc::access(c.as_ptr(), libc::W_OK) } != 0;
+    refused.then(std::io::Error::last_os_error)
 }
 
 pub fn is_executable(p: &Path) -> bool {

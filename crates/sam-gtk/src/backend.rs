@@ -530,8 +530,9 @@ mod tests {
     /// missing name of SAM's programs beside it, so that an app cannot
     /// put a program of its own there, nor a link at such a name: next to
     /// the window it counts as missing, and in a developer build it never
-    /// wins over a real build because it is newer (owner decision of
-    /// 2026-11-30).
+    /// wins over a real build because it is newer, so the window never
+    /// runs nothing, or a program an app pointed the link at, outside the
+    /// sandbox.
     #[test]
     fn the_window_never_runs_the_empty_file_at_a_tools_name() {
         use std::os::unix::fs::PermissionsExt;

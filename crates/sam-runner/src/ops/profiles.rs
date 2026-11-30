@@ -402,7 +402,12 @@ impl Sam {
     /// check when the settings, SAM or this computer changed since the last
     /// passing check, and stops the start (code `sandbox-check-failed`)
     /// when a setting does not apply. Every way of starting an app (menu,
-    /// window, `sam-jail run`) calls this, so none can skip it.
+    /// window, `sam-jail run`) calls this, so none can skip it. A stop of
+    /// the start itself that the check meets first, in the preparation it
+    /// shares with the start (a place that changed, a name of SAM's
+    /// programs SAM cannot guard), ends the start as the start ends it
+    /// ([`crate::launch::end_stopped_check`]): the try kept beside the last
+    /// start that ran, never a failed check that offers a repair.
     pub fn check_before_start(&self, entry: &mut AppEntry, host: &HostInfo) -> Result<()> {
         self.make_own_tmp_folder(entry)?;
         if !self.config.security.check_before_launch {
@@ -416,9 +421,21 @@ impl Sam {
         if fresh {
             return Ok(());
         }
-        let out = self
-            .verify_unpacked(entry)
-            .context(sam_core::i18n::tr("checking the sandbox before starting"))?;
+        let started_at = now();
+        let out = match self.verify_unpacked(entry) {
+            Ok(out) => out,
+            Err(e) if sam_core::error::changed_place_of(&e).is_some() => {
+                return Err(crate::launch::end_stopped_check(
+                    entry,
+                    e,
+                    started_at,
+                    &self.paths,
+                ));
+            }
+            Err(e) => {
+                return Err(e.context(sam_core::i18n::tr("checking the sandbox before starting")))
+            }
+        };
         if !out.record.failed.is_empty() {
             let list = out.record.failed.join(", ");
             return Err(sam_core::error::CodedError::new(
