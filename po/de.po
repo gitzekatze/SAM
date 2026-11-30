@@ -156,12 +156,12 @@ msgid "User namespaces are available."
 msgstr "Benutzer-Namensräume sind verfügbar."
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-core/src/host.rs:568
+#: crates/sam-core/src/host.rs:592
 msgid "Install it: {command}"
 msgstr "Installiere es: {command}"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-core/src/host.rs:569
+#: crates/sam-core/src/host.rs:593
 msgid ""
 "Install the package \"{package}\" with your distribution's package manager."
 msgstr ""
@@ -1023,8 +1023,8 @@ msgstr ""
 "zu deinem Desktop passen."
 
 #: crates/sam-core/src/permissions.rs:1335 crates/sam-core/src/risk.rs:409
-#: crates/sam-runner/src/doctor.rs:370 crates/sam-runner/src/doctor.rs:372
-#: crates/sam-runner/src/doctor.rs:379 crates/sam-runner/src/repair.rs:1085
+#: crates/sam-runner/src/doctor.rs:437 crates/sam-runner/src/doctor.rs:439
+#: crates/sam-runner/src/doctor.rs:446 crates/sam-runner/src/repair.rs:1085
 msgid "Writable app folder"
 msgstr "Beschreibbarer App-Ordner"
 
@@ -1455,7 +1455,7 @@ msgid "path has no parent"
 msgstr "Pfad hat keinen übergeordneten Ordner"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-core/src/util.rs:517 crates/sam-runner/src/updates.rs:886
+#: crates/sam-core/src/util.rs:716 crates/sam-runner/src/updates.rs:886
 msgid "{program} did not finish within {seconds} seconds and was stopped"
 msgstr "{program} war nach {seconds} Sekunden nicht fertig und wurde beendet"
 
@@ -4856,8 +4856,8 @@ msgstr "an"
 msgid "off"
 msgstr "aus"
 
-#: crates/sam-gtk/src/perms.rs:309 crates/sam-runner/src/doctor.rs:419
-#: crates/sam-runner/src/doctor.rs:1014 crates/sam-runner/src/probe.rs:448
+#: crates/sam-gtk/src/perms.rs:309 crates/sam-runner/src/doctor.rs:486
+#: crates/sam-runner/src/doctor.rs:1081 crates/sam-runner/src/probe.rs:448
 msgid "none"
 msgstr "keiner"
 
@@ -6763,7 +6763,31 @@ msgstr "keine Antwort vom Bus"
 msgid "message too large"
 msgstr "Nachricht zu groß"
 
-#: crates/sam-runner/src/dbus_proxy.rs:195
+#: crates/sam-runner/src/dbus_proxy.rs:191
+msgid ""
+"SAM's own D-Bus filter is missing, so SAM cannot give the app filtered "
+"access to desktop services (file dialogs, notifications, the tray). Download "
+"or install SAM again, or turn the app's session bus to No access."
+msgstr ""
+"SAMs eigener D-Bus-Filter fehlt, deshalb kann SAM der App keinen gefilterten "
+"Zugriff auf Desktop-Dienste geben (Dateidialoge, Benachrichtigungen, "
+"Infobereich). Lade SAM erneut herunter oder installiere es neu, oder stell "
+"den Sitzungsbus der App auf „Kein Zugriff“."
+
+#: crates/sam-runner/src/dbus_proxy.rs:192
+msgid ""
+"This developer build has no D-Bus filter in its build folder or where "
+"SAM_DBUS_PROXY points, so SAM cannot give the app filtered access to desktop "
+"services (file dialogs, notifications, the tray). Build SAM's copy with "
+"scripts/build-dbus-proxy.sh, or turn the app's session bus to No access."
+msgstr ""
+"Dieser Entwickler-Build hat keinen D-Bus-Filter in seinem Build-Ordner oder "
+"dort, wohin SAM_DBUS_PROXY zeigt, deshalb kann SAM der App keinen "
+"gefilterten Zugriff auf Desktop-Dienste geben (Dateidialoge, "
+"Benachrichtigungen, Infobereich). Baue SAMs Kopie mit scripts/build-dbus-"
+"proxy.sh, oder stell den Sitzungsbus der App auf „Kein Zugriff“."
+
+#: crates/sam-runner/src/dbus_proxy.rs:193
 msgid ""
 "xdg-dbus-proxy is not installed, so SAM cannot give the app filtered access "
 "to desktop services (file dialogs, notifications, the tray). Install the "
@@ -6774,20 +6798,20 @@ msgstr ""
 "Benachrichtigungen, Infobereich). Installiere das Paket xdg-dbus-proxy, oder "
 "stell den Sitzungsbus der App auf „Kein Zugriff“."
 
-#: crates/sam-runner/src/dbus_proxy.rs:206
+#: crates/sam-runner/src/dbus_proxy.rs:222
 msgid "no session bus address"
 msgstr "keine Adresse des Sitzungsbusses"
 
-#: crates/sam-runner/src/dbus_proxy.rs:245
+#: crates/sam-runner/src/dbus_proxy.rs:261
 msgid "starting xdg-dbus-proxy"
 msgstr "xdg-dbus-proxy wird gestartet"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-runner/src/dbus_proxy.rs:284
+#: crates/sam-runner/src/dbus_proxy.rs:300
 msgid "xdg-dbus-proxy exited early ({status})"
 msgstr "xdg-dbus-proxy wurde vorzeitig beendet ({status})"
 
-#: crates/sam-runner/src/dbus_proxy.rs:296
+#: crates/sam-runner/src/dbus_proxy.rs:312
 msgid "xdg-dbus-proxy did not create its socket in time"
 msgstr "xdg-dbus-proxy hat seinen Socket nicht rechtzeitig angelegt"
 
@@ -6918,19 +6942,83 @@ msgstr ""
 "automatisch allein auf diesem Computer anbieten, daher bietet SAM sie nur "
 "an, wenn sie in den Einstellungen der App stehen (network.app_ports)"
 
-#: crates/sam-runner/src/doctor.rs:89 crates/sam-runner/src/doctor.rs:121
+#: crates/sam-runner/src/doctor.rs:53
+msgid "xdg-dbus-proxy"
+msgstr "xdg-dbus-proxy"
+
+#: crates/sam-runner/src/doctor.rs:61
+msgid ""
+"Build SAM's copy with scripts/build-dbus-proxy.sh, or, where SAM_DBUS_PROXY "
+"is set, point it at a working copy by its absolute path."
+msgstr ""
+"Baue SAMs Kopie mit scripts/build-dbus-proxy.sh, oder lass SAM_DBUS_PROXY, "
+"wo es gesetzt ist, mit seinem absoluten Pfad auf eine funktionierende Kopie "
+"zeigen."
+
+#: crates/sam-runner/src/doctor.rs:62
+msgid ""
+"Download or install SAM again. If that does not help, this system's GLib may "
+"be older than 2.76, which SAM needs."
+msgstr ""
+"Lade SAM erneut herunter oder installiere es neu. Wenn das nicht hilft, ist "
+"die GLib dieses Systems vielleicht älter als 2.76, die SAM braucht."
+
+#. Keep the {placeholders}; their order may change.
+#: crates/sam-runner/src/doctor.rs:78
+msgid "SAM's own copy ({version}): filtered session D-Bus available"
+msgstr "SAMs eigene Kopie ({version}): gefilterter Sitzungs-D-Bus verfügbar"
+
+#. Keep the {placeholders}; their order may change.
+#: crates/sam-runner/src/doctor.rs:85
+msgid ""
+"SAM's own copy ({path}) does not work here ({answer}): filtered D-Bus falls "
+"back to no D-Bus"
+msgstr ""
+"SAMs eigene Kopie ({path}) funktioniert hier nicht ({answer}): Gefilterter D-"
+"Bus fällt auf keinen D-Bus zurück"
+
+#: crates/sam-runner/src/doctor.rs:91
+msgid "it does not start"
+msgstr "sie startet nicht"
+
+#. Keep the {placeholders}; their order may change.
+#: crates/sam-runner/src/doctor.rs:100
+msgid ""
+"installed, the system's copy ({version}): filtered session D-Bus available"
+msgstr ""
+"installiert, die Kopie des Systems ({version}): gefilterter Sitzungs-D-Bus "
+"verfügbar"
+
+#: crates/sam-runner/src/doctor.rs:107 crates/sam-runner/src/doctor.rs:112
+msgid "SAM's own copy is missing: filtered D-Bus falls back to no D-Bus"
+msgstr ""
+"SAMs eigene Kopie fehlt: Gefilterter D-Bus fällt auf keinen D-Bus zurück"
+
+#: crates/sam-runner/src/doctor.rs:109
+msgid "Download or install SAM again."
+msgstr "Lade SAM erneut herunter oder installiere es neu."
+
+#: crates/sam-runner/src/doctor.rs:116
+msgid "not installed: filtered D-Bus falls back to no D-Bus"
+msgstr "nicht installiert: Gefilterter D-Bus fällt auf keinen D-Bus zurück"
+
+#: crates/sam-runner/src/doctor.rs:118
+msgid "Install xdg-dbus-proxy."
+msgstr "Installiere xdg-dbus-proxy."
+
+#: crates/sam-runner/src/doctor.rs:167 crates/sam-runner/src/doctor.rs:199
 msgid "Bubblewrap"
 msgstr "Bubblewrap"
 
-#: crates/sam-runner/src/doctor.rs:101 crates/sam-runner/src/doctor.rs:108
+#: crates/sam-runner/src/doctor.rs:179 crates/sam-runner/src/doctor.rs:186
 msgid "Sandbox test"
 msgstr "Sandbox-Test"
 
-#: crates/sam-runner/src/doctor.rs:101
+#: crates/sam-runner/src/doctor.rs:179
 msgid "a test sandbox started successfully"
 msgstr "eine Test-Sandbox wurde erfolgreich gestartet"
 
-#: crates/sam-runner/src/doctor.rs:114
+#: crates/sam-runner/src/doctor.rs:192
 msgid ""
 "See the check \"User namespaces\": it says what keeps Bubblewrap from "
 "working here and how to fix it without making the system less safe."
@@ -6938,16 +7026,16 @@ msgstr ""
 "Sieh dir die Prüfung „Benutzer-Namensräume“ an: Sie sagt, was Bubblewrap "
 "hier aufhält und wie du es behebst, ohne das System unsicherer zu machen."
 
-#: crates/sam-runner/src/doctor.rs:121
+#: crates/sam-runner/src/doctor.rs:199
 msgid "Bubblewrap is not installed."
 msgstr "Bubblewrap ist nicht installiert."
 
-#: crates/sam-runner/src/doctor.rs:140
+#: crates/sam-runner/src/doctor.rs:218
 msgid "Programs in your home"
 msgstr "Programme in deinem Persönlichen Ordner"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-runner/src/doctor.rs:144
+#: crates/sam-runner/src/doctor.rs:222
 msgid ""
 "SAM does not use {programs}: an app with access to your home could replace "
 "them."
@@ -6955,7 +7043,7 @@ msgstr ""
 "SAM verwendet {programs} nicht: Eine App mit Zugriff auf deinen Persönlichen "
 "Ordner könnte sie ersetzen."
 
-#: crates/sam-runner/src/doctor.rs:149
+#: crates/sam-runner/src/doctor.rs:227
 msgid ""
 "Install these programs for the whole system, with your distribution's "
 "package manager."
@@ -6963,21 +7051,21 @@ msgstr ""
 "Installiere diese Programme für das ganze System, mit der Paketverwaltung "
 "deiner Distribution."
 
-#: crates/sam-runner/src/doctor.rs:155 crates/sam-runner/src/doctor.rs:168
+#: crates/sam-runner/src/doctor.rs:233 crates/sam-runner/src/doctor.rs:246
 msgid "User namespaces"
 msgstr "Benutzer-Namensräume"
 
-#: crates/sam-runner/src/doctor.rs:176
+#: crates/sam-runner/src/doctor.rs:254
 msgid "AppArmor userns restriction"
 msgstr "AppArmor-Beschränkung für Namensräume"
 
-#: crates/sam-runner/src/doctor.rs:186 crates/sam-runner/src/doctor.rs:195
-#: crates/sam-runner/src/doctor.rs:208
+#: crates/sam-runner/src/doctor.rs:264 crates/sam-runner/src/doctor.rs:273
+#: crates/sam-runner/src/doctor.rs:286
 msgid "Landlock"
 msgstr "Landlock"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-runner/src/doctor.rs:190
+#: crates/sam-runner/src/doctor.rs:268
 msgid ""
 "ABI v{abi} available, enabled. It cannot fence abstract sockets (that needs "
 "Linux 6.12): an app with full network can reach services of your desktop "
@@ -6989,70 +7077,54 @@ msgstr ""
 "über sie Dienste deines Desktops, etwa den X-Server, auch wenn X11 aus ist. "
 "Apps ohne Netzwerk oder mit „Nur dieser Computer“ sind nicht betroffen."
 
-#: crates/sam-runner/src/doctor.rs:208
+#: crates/sam-runner/src/doctor.rs:286
 msgid "not available on this kernel (optional)"
 msgstr "auf diesem Kernel nicht verfügbar (optional)"
 
-#: crates/sam-runner/src/doctor.rs:215
+#: crates/sam-runner/src/doctor.rs:293
 msgid "Seccomp"
 msgstr "Seccomp"
 
-#: crates/sam-runner/src/doctor.rs:231 crates/sam-runner/src/doctor.rs:237
-msgid "xdg-dbus-proxy"
-msgstr "xdg-dbus-proxy"
-
-#: crates/sam-runner/src/doctor.rs:231
-msgid "installed: filtered session D-Bus available"
-msgstr "installiert: gefilterter Sitzungs-D-Bus verfügbar"
-
-#: crates/sam-runner/src/doctor.rs:237
-msgid "not installed: filtered D-Bus falls back to no D-Bus"
-msgstr "nicht installiert: Gefilterter D-Bus fällt auf keinen D-Bus zurück"
-
-#: crates/sam-runner/src/doctor.rs:243
-msgid "Install xdg-dbus-proxy."
-msgstr "Installiere xdg-dbus-proxy."
-
-#: crates/sam-runner/src/doctor.rs:253 crates/sam-runner/src/doctor.rs:459
-#: crates/sam-runner/src/doctor.rs:466 crates/sam-runner/src/doctor.rs:475
+#: crates/sam-runner/src/doctor.rs:320 crates/sam-runner/src/doctor.rs:526
+#: crates/sam-runner/src/doctor.rs:533 crates/sam-runner/src/doctor.rs:542
 msgid "Unpacking the AppImage"
 msgstr "Entpacken des AppImages"
 
-#: crates/sam-runner/src/doctor.rs:264 crates/sam-runner/src/doctor.rs:270
+#: crates/sam-runner/src/doctor.rs:331 crates/sam-runner/src/doctor.rs:337
 msgid "Dynamic diagnosis"
 msgstr "Dynamische Diagnose"
 
-#: crates/sam-runner/src/doctor.rs:264
+#: crates/sam-runner/src/doctor.rs:331
 msgid "strace installed"
 msgstr "strace installiert"
 
-#: crates/sam-runner/src/doctor.rs:270
+#: crates/sam-runner/src/doctor.rs:337
 msgid "strace not installed (optional, used by 'sam-jail diagnose')"
 msgstr "strace nicht installiert (optional, für „sam-jail diagnose“)"
 
-#: crates/sam-runner/src/doctor.rs:279
+#: crates/sam-runner/src/doctor.rs:346
 msgid "Session"
 msgstr "Sitzung"
 
-#: crates/sam-runner/src/doctor.rs:289 crates/sam-runner/src/doctor.rs:290
+#: crates/sam-runner/src/doctor.rs:356 crates/sam-runner/src/doctor.rs:357
 msgid "Wayland socket"
 msgstr "Wayland-Socket"
 
-#: crates/sam-runner/src/doctor.rs:290
+#: crates/sam-runner/src/doctor.rs:357
 msgid "The Wayland socket is not available."
 msgstr "Der Wayland-Socket ist nicht verfügbar."
 
-#: crates/sam-runner/src/doctor.rs:303 crates/sam-runner/src/doctor.rs:305
+#: crates/sam-runner/src/doctor.rs:370 crates/sam-runner/src/doctor.rs:372
 msgid "Wayland security context"
 msgstr "Wayland-Sicherheitskontext"
 
-#: crates/sam-runner/src/doctor.rs:303
+#: crates/sam-runner/src/doctor.rs:370
 msgid "supported: sandboxed apps do not see privileged Wayland functions"
 msgstr ""
 "unterstützt: Apps in einer Sandbox sehen keine privilegierten Wayland-"
 "Funktionen"
 
-#: crates/sam-runner/src/doctor.rs:305
+#: crates/sam-runner/src/doctor.rs:372
 msgid ""
 "not supported by this desktop: sandboxed apps see every Wayland function it "
 "offers"
@@ -7060,27 +7132,27 @@ msgstr ""
 "von diesem Desktop nicht unterstützt: Apps in einer Sandbox sehen jede "
 "Wayland-Funktion, die er anbietet"
 
-#: crates/sam-runner/src/doctor.rs:314 crates/sam-runner/src/doctor.rs:324
-#: crates/sam-runner/src/doctor.rs:333
+#: crates/sam-runner/src/doctor.rs:381 crates/sam-runner/src/doctor.rs:391
+#: crates/sam-runner/src/doctor.rs:400
 msgid "X11 display"
 msgstr "X11-Anzeige"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-runner/src/doctor.rs:328
+#: crates/sam-runner/src/doctor.rs:395
 msgid "DISPLAY is {display}, but there is no socket for it in /tmp/.X11-unix"
 msgstr ""
 "DISPLAY ist {display}, aber dafür gibt es keinen Socket in /tmp/.X11-unix"
 
-#: crates/sam-runner/src/doctor.rs:333
+#: crates/sam-runner/src/doctor.rs:400
 msgid "no X11 display"
 msgstr "keine X11-Anzeige"
 
-#: crates/sam-runner/src/doctor.rs:336 crates/sam-runner/src/doctor.rs:337
-#: crates/sam-runner/src/doctor.rs:338 crates/sam-runner/src/doctor.rs:339
+#: crates/sam-runner/src/doctor.rs:403 crates/sam-runner/src/doctor.rs:404
+#: crates/sam-runner/src/doctor.rs:405 crates/sam-runner/src/doctor.rs:406
 msgid "Audio"
 msgstr "Ton"
 
-#: crates/sam-runner/src/doctor.rs:336
+#: crates/sam-runner/src/doctor.rs:403
 msgid ""
 "PipeWire runs: apps get sound through SAM's relay, which cannot load modules "
 "into the sound server"
@@ -7088,7 +7160,7 @@ msgstr ""
 "PipeWire läuft: Apps bekommen Ton über SAMs Vermittler, der keine Module in "
 "den Tonserver laden kann"
 
-#: crates/sam-runner/src/doctor.rs:337
+#: crates/sam-runner/src/doctor.rs:404
 msgid ""
 "PipeWire runs, but its program was not found, so SAM cannot run its sound "
 "relay and apps get no sound. Install the pipewire package"
@@ -7097,7 +7169,7 @@ msgstr ""
 "seinen Ton-Vermittler nicht starten, und Apps haben keinen Ton. Installiere "
 "das Paket pipewire"
 
-#: crates/sam-runner/src/doctor.rs:338
+#: crates/sam-runner/src/doctor.rs:405
 msgid ""
 "The sound server is not PipeWire, so SAM cannot run its sound relay and apps "
 "get no sound. An app gets sound only with \"Sound without SAM's relay\", "
@@ -7108,32 +7180,32 @@ msgstr ""
 "ohne SAMs Vermittler“, womit sie Code außerhalb der Sandbox in den Tonserver "
 "laden kann"
 
-#: crates/sam-runner/src/doctor.rs:339 crates/sam-sandbox/src/lib.rs:3423
+#: crates/sam-runner/src/doctor.rs:406 crates/sam-sandbox/src/lib.rs:3423
 msgid "No sound server found. Audio may not work."
 msgstr "Kein Tonserver gefunden. Ton funktioniert eventuell nicht."
 
-#: crates/sam-runner/src/doctor.rs:342 crates/sam-runner/src/doctor.rs:343
+#: crates/sam-runner/src/doctor.rs:409 crates/sam-runner/src/doctor.rs:410
 msgid "Session D-Bus"
 msgstr "Sitzungs-D-Bus"
 
-#: crates/sam-runner/src/doctor.rs:342
+#: crates/sam-runner/src/doctor.rs:409
 msgid "available"
 msgstr "verfügbar"
 
-#: crates/sam-runner/src/doctor.rs:343
+#: crates/sam-runner/src/doctor.rs:410
 msgid "session bus socket not found"
 msgstr "Socket des Sitzungsbusses nicht gefunden"
 
-#: crates/sam-runner/src/doctor.rs:350
+#: crates/sam-runner/src/doctor.rs:417
 msgid "GPU devices"
 msgstr "GPU-Geräte"
 
-#: crates/sam-runner/src/doctor.rs:370
+#: crates/sam-runner/src/doctor.rs:437
 msgid "Bubblewrap supports overlays"
 msgstr "Bubblewrap unterstützt Overlays"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-runner/src/doctor.rs:376
+#: crates/sam-runner/src/doctor.rs:443
 msgid ""
 "{folder} is on a filesystem that cannot hold an overlay; app folders stay "
 "read-only"
@@ -7141,29 +7213,29 @@ msgstr ""
 "{folder} liegt auf einem Dateisystem, das kein Overlay aufnehmen kann; App-"
 "Ordner bleiben nur lesbar"
 
-#: crates/sam-runner/src/doctor.rs:379
+#: crates/sam-runner/src/doctor.rs:446
 msgid "needs Bubblewrap 0.11 or newer; app folders stay read-only"
 msgstr "braucht Bubblewrap 0.11 oder neuer; App-Ordner bleiben nur lesbar"
 
-#: crates/sam-runner/src/doctor.rs:383 crates/sam-runner/src/doctor.rs:384
+#: crates/sam-runner/src/doctor.rs:450 crates/sam-runner/src/doctor.rs:451
 msgid "sam-jail-run"
 msgstr "sam-jail-run"
 
-#: crates/sam-runner/src/doctor.rs:384
+#: crates/sam-runner/src/doctor.rs:451
 msgid "sam-jail-run not found; launchers and Landlock will not work"
 msgstr ""
 "sam-jail-run nicht gefunden; Menüeinträge und Landlock funktionieren nicht"
 
-#: crates/sam-runner/src/doctor.rs:408
+#: crates/sam-runner/src/doctor.rs:475
 msgid "Registered apps"
 msgstr "Registrierte Apps"
 
-#: crates/sam-runner/src/doctor.rs:419 crates/sam-runner/src/doctor.rs:421
+#: crates/sam-runner/src/doctor.rs:486 crates/sam-runner/src/doctor.rs:488
 msgid "Damaged files"
 msgstr "Beschädigte Dateien"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-runner/src/doctor.rs:425
+#: crates/sam-runner/src/doctor.rs:492
 msgid ""
 "SAM could not read these and moved them aside (nothing was deleted); restore "
 "one by fixing it and removing the .damaged-… ending, or delete it: {files}"
@@ -7172,24 +7244,24 @@ msgstr ""
 "gelöscht); stell eine wieder her, indem du sie reparierst und die "
 "Endung .damaged-… entfernst, oder lösch sie: {files}"
 
-#: crates/sam-runner/src/doctor.rs:441 crates/sam-runner/src/doctor.rs:448
+#: crates/sam-runner/src/doctor.rs:508 crates/sam-runner/src/doctor.rs:515
 msgid "Source AppImage"
 msgstr "AppImage-Datei"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-runner/src/doctor.rs:452
+#: crates/sam-runner/src/doctor.rs:519
 msgid "The selected AppImage no longer exists ({file})."
 msgstr "Das gewählte AppImage existiert nicht mehr ({file})."
 
-#: crates/sam-runner/src/doctor.rs:466
+#: crates/sam-runner/src/doctor.rs:533
 msgid "the unpacked app is missing"
 msgstr "die entpackte App fehlt"
 
-#: crates/sam-runner/src/doctor.rs:472
+#: crates/sam-runner/src/doctor.rs:539
 msgid "Unpack the AppImage again."
 msgstr "Entpacke das AppImage erneut."
 
-#: crates/sam-runner/src/doctor.rs:483
+#: crates/sam-runner/src/doctor.rs:550
 msgid ""
 "Unpack the AppImage again (if SAM cannot, allow the AppImage to unpack "
 "itself)."
@@ -7197,12 +7269,12 @@ msgstr ""
 "Entpacke das AppImage erneut (wenn SAM es nicht kann, lass das AppImage sich "
 "selbst entpacken)."
 
-#: crates/sam-runner/src/doctor.rs:495
+#: crates/sam-runner/src/doctor.rs:562
 msgid "Dependency detection"
 msgstr "Erkennung von Abhängigkeiten"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-runner/src/doctor.rs:499
+#: crates/sam-runner/src/doctor.rs:566
 msgid ""
 "{resources} controlled host resources required; toolkit {toolkit}; "
 "{libraries} libraries expected from the host"
@@ -7210,33 +7282,33 @@ msgstr ""
 "{resources} gesteuerte Ressourcen des Systems nötig; Toolkit {toolkit}; "
 "{libraries} Bibliotheken werden vom System erwartet"
 
-#: crates/sam-runner/src/doctor.rs:506 crates/sam-runner/src/doctor.rs:512
+#: crates/sam-runner/src/doctor.rs:573 crates/sam-runner/src/doctor.rs:579
 msgid "Sandbox"
 msgstr "Sandbox"
 
-#: crates/sam-runner/src/doctor.rs:523 crates/sam-runner/src/doctor.rs:525
-#: crates/sam-runner/src/doctor.rs:536
+#: crates/sam-runner/src/doctor.rs:590 crates/sam-runner/src/doctor.rs:592
+#: crates/sam-runner/src/doctor.rs:603
 msgid "Desktop entry"
 msgstr "Menüeintrag"
 
-#: crates/sam-runner/src/doctor.rs:531
+#: crates/sam-runner/src/doctor.rs:598
 msgid "Create the menu entry again (sam-jail desktop <app> install)."
 msgstr "Erstelle den Menüeintrag erneut (sam-jail desktop <app> install)."
 
-#: crates/sam-runner/src/doctor.rs:536
+#: crates/sam-runner/src/doctor.rs:603
 msgid "no menu entry"
 msgstr "kein Menüeintrag"
 
-#: crates/sam-runner/src/doctor.rs:551
+#: crates/sam-runner/src/doctor.rs:618
 msgid "Last launch"
 msgstr "Letzter Start"
 
-#: crates/sam-runner/src/doctor.rs:1014 crates/sam-runner/src/doctor.rs:1018
+#: crates/sam-runner/src/doctor.rs:1081 crates/sam-runner/src/doctor.rs:1085
 msgid "Folders in /tmp"
 msgstr "Ordner in /tmp"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-runner/src/doctor.rs:1020
+#: crates/sam-runner/src/doctor.rs:1087
 msgid ""
 "These apps see /tmp or a known socket folder in it (tmux, SSH, the X server "
 "…), where programs outside the sandbox listen: {apps}. Replace each grant "
@@ -7773,7 +7845,9 @@ msgstr ""
 msgid ""
 "SAM did not start {app}: {path}, a place it binds, changed while SAM "
 "prepared the start. Try again."
-msgstr "SAM hat {app} nicht gestartet: {path}, ein Ort, den SAM einbindet, hat sich verändert, während SAM den Start vorbereitet hat. Versuche es noch einmal."
+msgstr ""
+"SAM hat {app} nicht gestartet: {path}, ein Ort, den SAM einbindet, hat sich "
+"verändert, während SAM den Start vorbereitet hat. Versuche es noch einmal."
 
 #. Keep the {placeholders}; their order may change.
 #: crates/sam-runner/src/launch.rs:1330
@@ -10307,6 +10381,24 @@ msgstr ""
 #: crates/sam-storage/src/lib.rs:975
 msgid "unknown flat preset key '{other}'"
 msgstr "unbekannter Schlüssel „{other}“ in der flachen Vorlage"
+
+#~ msgid ""
+#~ "This developer build has no D-Bus filter in its build folder, so SAM "
+#~ "cannot give the app filtered access to desktop services (file dialogs, "
+#~ "notifications, the tray). Build SAM's copy with scripts/build-dbus-"
+#~ "proxy.sh, or turn the app's session bus to No access."
+#~ msgstr ""
+#~ "Dieser Entwickler-Build hat keinen D-Bus-Filter in seinem Build-Ordner, "
+#~ "deshalb kann SAM der App keinen gefilterten Zugriff auf Desktop-Dienste "
+#~ "geben (Dateidialoge, Benachrichtigungen, Infobereich). Baue SAMs Kopie "
+#~ "mit scripts/build-dbus-proxy.sh, oder stell den Sitzungsbus der App auf "
+#~ "„Kein Zugriff“."
+
+#~ msgid "Build SAM's copy with scripts/build-dbus-proxy.sh."
+#~ msgstr "Baue SAMs Kopie mit scripts/build-dbus-proxy.sh."
+
+#~ msgid "installed: filtered session D-Bus available"
+#~ msgstr "installiert: gefilterter Sitzungs-D-Bus verfügbar"
 
 #~ msgid ""
 #~ "SAM did not start {app}: a place it binds changed while SAM prepared the "

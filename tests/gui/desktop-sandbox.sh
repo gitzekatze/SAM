@@ -43,6 +43,14 @@ else
     # the test's own (SAM_TEST_SESSION=1, sam_runner::testenv).
     # The tests use SAM's helper of this build (never one from PATH).
     cargo build -q --bins
+    # And SAM's own xdg-dbus-proxy of this build, which a developer build
+    # takes from its build folder unless SAM_DBUS_PROXY names another
+    # (owner decision of 2026-11-30): CI
+    # builds it before; a missing or stale copy fails here, never a test.
+    if ! sh scripts/build-dbus-proxy.sh --check "${CARGO_TARGET_DIR:-target}/debug"; then
+        echo "FAIL SAM's own D-Bus filter is missing: run scripts/build-dbus-proxy.sh ${CARGO_TARGET_DIR:-target}/debug"
+        rc=1
+    fi
     # The matrix fails instead of skipping its display and sound checks.
     export SAM_REQUIRE_DESKTOP=1
     [ "${SAM_TEST_AUDIO:-}" = 1 ] && export SAM_REQUIRE_SOUND=1

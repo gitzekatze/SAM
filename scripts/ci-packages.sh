@@ -5,7 +5,11 @@
 #     scripts/ci-packages.sh --suite [PACKAGE...]
 #
 # --suite: everything SAM's whole test suite needs, plus the packages
-# named. Every job that runs the whole suite uses it (CI's test job, the
+# named. That includes what scripts/build-dbus-proxy.sh builds SAM's own
+# xdg-dbus-proxy with (meson, ninja, the GLib headers, dbus-daemon), which
+# the tests use. The system's xdg-dbus-proxy stays installed although
+# SAM's developer builds never use it: a proof run that swaps SAM's lookup
+# for the system's shows what that copy would let through. Every job that runs the whole suite uses it (CI's test job, the
 # weekly mutation and fuzz runs), so a package one of them needs cannot be
 # missing in another: a test that cannot run fails those runs
 # (SAM_REQUIRE_SANDBOX=1), and the weekly mutation run judged nothing for
@@ -25,7 +29,8 @@ SUITE="libgtk-4-dev libadwaita-1-dev pkg-config
     bubblewrap xdg-dbus-proxy passt libarchive-tools squashfs-tools python3
     desktop-file-utils appstream gettext libgtk-4-bin dbus
     python3-gi libglib2.0-bin gnupg binutils
-    pipewire pipewire-pulse pulseaudio-utils strace"
+    pipewire pipewire-pulse pulseaudio-utils strace
+    meson ninja-build libglib2.0-dev dbus-daemon"
 
 if [ "${1:-}" = "--suite" ]; then
     shift

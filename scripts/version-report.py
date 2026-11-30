@@ -98,7 +98,20 @@ def run_tests(bins, env):
     return results
 
 
-def recheck(tests):
+def own_dbus_proxy():
+    """SAM's own xdg-dbus-proxy, built once into the work folder, for the
+    tests of both build folders (owner decision of 2026-11-30: a developer
+    build takes only the copy in its build folder, or the one
+    SAM_DBUS_PROXY names). Without it every test of the filtered bus would
+    fail here; a copy that does not build stops the report."""
+    dest = WORK / "dbus-proxy"
+    r = sh(["sh", str(ROOT / "scripts" / "build-dbus-proxy.sh"), str(dest)])
+    if r.returncode != 0:
+        sys.exit("SAM's own xdg-dbus-proxy did not build:\n" + (r.stdout + r.stderr)[-2000:])
+    return str(dest / "sam-xdg-dbus-proxy")
+
+
+def recheck(tests, proxy):
     """Runs each failed test once more without coverage measurement (its
     own build folder); one that passes there is marked as failing only
     while coverage is measured. Returns how many it rechecked."""
@@ -110,6 +123,7 @@ def recheck(tests):
     env["TMPDIR"] = str(WORK / "tmp")
     env["PATH"] = f"{WORK / 'target-plain' / 'debug'}:{env['PATH']}"
     env["SAM_REQUIRE_SANDBOX"] = "1"
+    env["SAM_DBUS_PROXY"] = proxy
     print("rechecking the failed tests without coverage …", file=sys.stderr)
     # The tests start SAM's programs (the helper among them): build them once.
     sh(["cargo", "build", "--workspace", "--locked", "--bins"], env=env)
@@ -279,6 +293,8 @@ def main():
            # A sandbox test that cannot run fails instead of counting as passed.
            "SAM_REQUIRE_SANDBOX": "1"}
     (WORK / "tmp").mkdir(exist_ok=True)
+    proxy = own_dbus_proxy()
+    env["SAM_DBUS_PROXY"] = proxy
     if "--no-coverage" not in args:
         env["RUSTFLAGS"] = (env.get("RUSTFLAGS", "") + " -C instrument-coverage").strip()
         env["LLVM_PROFILE_FILE"] = str(profdir / "%p-%m.profraw")
@@ -288,7 +304,7 @@ def main():
     tests = run_tests(bins, env)
     cov = coverage(bins, profdir, env) if "--no-coverage" not in args else {}
     if "--no-coverage" not in args:
-        recheck(tests)
+        recheck(tests, proxy)
     print("running the benchmarks …", file=sys.stderr)
     b = bench() if "--no-bench" not in args else []
     rep = {

@@ -28,6 +28,41 @@ fn states(bin: &Path, root: &Path) -> BTreeMap<String, String> {
         .env("SAM_DATA_DIR", root.join("data"))
         .env("SAM_APPLICATIONS_DIR", root.join("applications"))
         .env("LC_ALL", "C")
+        // A copy that mutation runs and the version report name for their
+        // own tests (SAM_DBUS_PROXY) is not this test's: it checks where
+        // the build itself looks.
+        .env_remove("SAM_DBUS_PROXY")
+        .output()
+        .unwrap();
+    let text = String::from_utf8_lossy(&out.stdout);
+    let v: serde_json::Value = serde_json::from_str(text.lines().last().unwrap_or("null")).unwrap();
+    v["data"]["contracts"]
+        .as_array()
+        .unwrap_or_else(|| panic!("no contracts in: {text}"))
+        .iter()
+        .map(|c| {
+            (
+                c["id"].as_str().unwrap().to_string(),
+                c["state"].as_str().unwrap().to_string(),
+            )
+        })
+        .collect()
+}
+
+/// [`states`] for the program `sam` instead of this build's sam-jail.
+fn states_of(sam: &Path, bin: &Path, root: &Path) -> BTreeMap<String, String> {
+    let out = Command::new(sam)
+        .args(["--json", "doctor", "--contracts"])
+        .env("PATH", bin)
+        .env("SAM_TRUST_TOOLS_IN", bin)
+        .env("SAM_CONFIG_DIR", root.join("config"))
+        .env("SAM_DATA_DIR", root.join("data"))
+        .env("SAM_APPLICATIONS_DIR", root.join("applications"))
+        .env("LC_ALL", "C")
+        // A copy that mutation runs and the version report name for their
+        // own tests (SAM_DBUS_PROXY) is not this test's: it checks where
+        // the build itself looks.
+        .env_remove("SAM_DBUS_PROXY")
         .output()
         .unwrap();
     let text = String::from_utf8_lossy(&out.stdout);
@@ -82,5 +117,42 @@ esac"#,
     // Programs that are not there at all.
     assert_eq!(s["updates-curl"], "absent", "no curl");
     assert_eq!(s["unpack-tools"], "absent", "no unsquashfs");
+    // A developer build takes SAM's own copy from its build folder,
+    // whatever PATH says (owner decision of 2026-11-30): this test's own
+    // build folder holds it where the place that runs the tests built it.
+    let own_copy = Path::new(env!("CARGO_BIN_EXE_sam-jail"))
+        .with_file_name("sam-xdg-dbus-proxy")
+        .is_file();
+    let expected = if own_copy { "holds" } else { "absent" };
+    assert_eq!(
+        s["dbus-proxy-filter"], expected,
+        "SAM's own copy, never PATH's"
+    );
+    assert_eq!(
+        s["dbus-proxy-own-copy"], expected,
+        "SAM's own copy, never PATH's"
+    );
+    // And never PATH's copy: the same sam-jail in a build folder of its own
+    // without SAM's copy, with a stand-in xdg-dbus-proxy first on PATH that
+    // SAM may run (SAM_TRUST_TOOLS_IN), finds no D-Bus filter and runs
+    // none.
+    let ran = tmp.path().join("path-proxy-ran");
+    fake(
+        &bin,
+        "xdg-dbus-proxy",
+        // The shell's own redirection: PATH holds only the stand-ins.
+        &format!(": > '{}'\necho 'xdg-dbus-proxy 0.1.9'", ran.display()),
+    );
+    let build = tmp.path().join("target/debug");
+    fs::create_dir_all(&build).unwrap();
+    fs::write(build.join(".cargo-lock"), "").unwrap();
+    let copied = build.join("sam-jail");
+    fs::copy(env!("CARGO_BIN_EXE_sam-jail"), &copied).unwrap();
+    let s = states_of(&copied, &bin, tmp.path());
     assert_eq!(s["dbus-proxy-filter"], "absent", "no xdg-dbus-proxy");
+    assert_eq!(
+        s["dbus-proxy-own-copy"], "absent",
+        "no copy in its build folder, and never PATH's"
+    );
+    assert!(!ran.exists(), "SAM ran the xdg-dbus-proxy on PATH");
 }

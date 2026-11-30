@@ -5,11 +5,13 @@ It uses the system's GTK 4 and libadwaita, so on Debian 13 (trixie) and
 Ubuntu 24.04 or newer install these first:
 
 ```sh
-sudo apt install bubblewrap libarchive-tools libgtk-4-1 libadwaita-1-0 xdg-dbus-proxy passt
+sudo apt install bubblewrap libarchive-tools libgtk-4-1 libadwaita-1-0 passt
 ```
 
-`xdg-dbus-proxy` (filtered D-Bus) and `passt` (*This computer only*) are
-optional but recommended; `strace` enables diagnostic runs.
+The AppImage brings its own `xdg-dbus-proxy` (filtered D-Bus), built from
+upstream's fixed release, and uses only that one: the copies Ubuntu 24.04
+and 26.04 ship let an app get past the filter. `passt` (*This computer
+only*) is optional but recommended; `strace` enables diagnostic runs.
 
 *This computer only* needs a `pasta` with `--splice-only` (newer passt
 releases). Ubuntu 24.04's passt is too old: SAM then starts such apps with no

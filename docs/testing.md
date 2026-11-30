@@ -86,6 +86,13 @@ display and bus: they are the test's own (`SAM_TEST_SESSION=1`). A test that
 does not apply to a computer at all (another processor, a pasta version SAM
 refuses) says so in the skip list (`contracts::not_here`) and never fails.
 
+**Upstream's tests of SAM's own xdg-dbus-proxy** start a dbus-daemon of
+their own, so `scripts/build-dbus-proxy.sh` runs them only in a container of
+its own or on a GitHub-hosted runner (CI and the release, which set
+`SAM_DBUS_PROXY_TESTS=required` so they can never skip them). On your own
+computer `make`, `make test`, `make appimage` and `make install` build the
+copy without them and say so.
+
 **Where the test scripts run:** the upgrade test (`tests/upgrade/run.sh`)
 and the real-app run (`tests/real-apps/run.sh` and its step for one app,
 `test-one.sh`) start SAM's programs, sandboxes and AppImages on the computer

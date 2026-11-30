@@ -27,6 +27,7 @@ where to look.
 | [pasta-splice-only](#pasta-splice-only) | passt / pasta | Falls back to less | fully |
 | [pasta-auto-on-address](#pasta-auto-on-address) | passt / pasta | Falls back to less | partly |
 | [dbus-proxy-filter](#dbus-proxy-filter) | xdg-dbus-proxy | Falls back to less | fully |
+| [dbus-proxy-own-copy](#dbus-proxy-own-copy) | xdg-dbus-proxy | Falls back to less | partly |
 | [unpack-tools](#unpack-tools) | squashfs-tools (unsquashfs) | Falls back to less | fully |
 | [dwarfs](#dwarfs) | DwarFS (dwarfsextract) | Loses a feature | partly |
 | [appimage-format](#appimage-format) | The AppImage format | Refuses | fully |
@@ -62,7 +63,7 @@ where to look.
 | [printing-ssh-drives](#printing-ssh-drives) | freedesktop.org conventions (XDG folders, menus) | Loses a feature | partly |
 | [xdg-folders](#xdg-folders) | freedesktop.org conventions (XDG folders, menus) | Loses a feature | partly |
 
-17 of 43 contracts are tested fully; for the others the entry says what is not tested, mostly because CI machines have no sound, GPU, Wayland session or desktop services. The quick checks and the early-warning runs cover part of that.
+17 of 44 contracts are tested fully; for the others the entry says what is not tested, mostly because CI machines have no sound, GPU, Wayland session or desktop services. The quick checks and the early-warning runs cover part of that.
 
 ## bwrap-core
 
@@ -173,8 +174,20 @@ xdg-dbus-proxy filters the session bus by the --talk, --own, --call and --broadc
 - **Quick check:** `dbus-proxy-present`
 - **Tests:** `every_hostile_appimage_fails_to_escape`, `each_permission_grants_exactly_its_access_in_a_real_sandbox` (fully)
 - **Checked first by:** `evil.rs`, `matrix.rs` (a broken contract stops these tests with its name)
-- **Covers:** `path:/usr/bin/xdg-dbus-proxy`, `option:--talk=`, `option:--own=`, `option:--call=`, `option:--broadcast=`, `option:--filter`, `option:--log`
+- **Covers:** `path:/usr/bin/xdg-dbus-proxy`, `program:xdg-dbus-proxy`, `program:sam-xdg-dbus-proxy`, `option:--talk=`, `option:--own=`, `option:--call=`, `option:--broadcast=`, `option:--filter`, `option:--log`
 - **If it breaks:** Without the proxy the app gets no session bus at all. If the rule syntax changes, adapt dbus_proxy.rs; the evil suite shows whether blocked services stay blocked.
+
+## dbus-proxy-own-copy
+
+The D-Bus filter SAM runs in its AppImage, after make install and in developer builds is SAM's own copy of xdg-dbus-proxy, built from upstream's pinned fixed release by scripts/build-dbus-proxy.sh (in a developer build, the one in its build folder or the copy SAM_DBUS_PROXY names, judged by the same pinned version), and it starts against this computer's GLib; cargo install and distribution packages use the system's copy.
+
+- **Component:** xdg-dbus-proxy ([releases](https://github.com/flatpak/xdg-dbus-proxy/releases))
+- **When it breaks:** SAM falls back to less access.
+- **SAM functions that rely on it:** [13](functions.md#13)
+- **Quick check:** `dbus-proxy-own`
+- **Tests:** `the_own_copy_check_names_its_version`, `a_beside_build_takes_only_the_copy_beside_it`, `a_beside_build_without_its_copy_has_no_doorman`, `a_debug_build_takes_only_its_own_builds_copy`, `another_build_takes_the_systems_copy_only_through_may_run`, `no_folder_above_the_program_is_searched`, `every_hostile_appimage_fails_to_escape` (partly: That the copy starts against a system's GLib is shown on the systems the release tests the shipped AppImage on (tests/shipped) and in every CI job that builds it (scripts/build-dbus-proxy.sh --check); on other computers only by this quick check and doctor.)
+- **Covers:** `program:sam-xdg-dbus-proxy`, `option:--version`
+- **If it breaks:** Rebuild with the script; check the pinned release and the hash. A copy that is missing or does not start gives apps with filtered D-Bus no session bus at all, never the system's copy; doctor says which copy SAM uses.
 
 ## unpack-tools
 

@@ -28,17 +28,20 @@ setup() {
             dnf install -y -q --setopt=install_weak_deps=False \
                 gcc glibc-static pkgconf-pkg-config curl ca-certificates kernel-headers \
                 bubblewrap xdg-dbus-proxy passt bsdtar squashfs-tools gnupg2 strace \
+                meson ninja-build glib2-devel xz \
                 python3 python3-gobject glib2 dbus-daemon util-linux shadow-utils ;;
         debian|ubuntu)
             export DEBIAN_FRONTEND=noninteractive
             apt-get update -qq && apt-get install -y -qq --no-install-recommends \
                 gcc libc6-dev pkg-config curl ca-certificates linux-libc-dev \
                 bubblewrap xdg-dbus-proxy passt libarchive-tools squashfs-tools gnupg strace \
+                meson ninja-build libglib2.0-dev xz-utils \
                 python3 python3-gi libglib2.0-bin dbus-daemon util-linux passwd ;;
         arch)
             pacman -Syu --noconfirm --needed -q \
                 gcc pkgconf curl ca-certificates linux-api-headers \
                 bubblewrap xdg-dbus-proxy passt libarchive squashfs-tools gnupg strace \
+                meson ninja xz \
                 python python-gobject glib2 dbus util-linux shadow ;;
         opensuse-tumbleweed)
             # dbus-daemon is a package of its own there (dbus-1-daemon), and
@@ -48,6 +51,7 @@ setup() {
             zypper -q -n install --no-recommends \
                 gcc glibc-devel-static pkgconf curl ca-certificates linux-glibc-devel \
                 bubblewrap xdg-dbus-proxy passt bsdtar squashfs gpg2 strace \
+                meson ninja glib2-devel xz \
                 python3 python3-gobject 'typelib(Gio)' glib2-tools dbus-1 /usr/bin/dbus-daemon \
                 util-linux shadow ;;
         *) echo "unknown distribution $ID"; return 1 ;;
@@ -72,9 +76,6 @@ if ! su tester -c "curl -fsSL https://sh.rustup.rs | sh -s -- -y -q --profile mi
 fi
 su tester -c "mkdir -p -m 700 /tmp/run-tester"
 
-as_tester "XDG_RUNTIME_DIR=/tmp/run-tester target/debug/sam-jail --json doctor --contracts" \
-    | tail -n 1 > /out/contracts.json
-
 # Each group runs twice before it counts as failed: a fluke on a busy
 # machine is not an early warning.
 : > /out/tests.txt
@@ -90,6 +91,16 @@ run() {
     done
     echo "FAIL $name" >> /out/tests.txt
 }
+# SAM's own xdg-dbus-proxy, against this distribution's GLib, with
+# upstream's tests: a developer build takes that copy from its build
+# folder, as nothing here sets SAM_DBUS_PROXY (owner decision of
+# 2026-11-30). A result of its own, not the setup's: a copy that no
+# longer builds against the next GLib is exactly what this canary is for.
+run dbus-filter "SAM_DBUS_PROXY_TESTS=required sh scripts/build-dbus-proxy.sh target/debug"
+
+as_tester "XDG_RUNTIME_DIR=/tmp/run-tester target/debug/sam-jail --json doctor --contracts" \
+    | tail -n 1 > /out/contracts.json
+
 run syscalls "cargo test -q --locked -p sam-runner --test syscalls"
 run sandbox "cargo test -q --locked -p sam-runner --test sandbox --test matrix --test breakout"
 run hostile "cargo test -q --locked -p sam-runner --test evil"

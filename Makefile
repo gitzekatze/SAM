@@ -1,9 +1,10 @@
 # SAM build helper.
 #
-#   make                 build CLI and GUI (GTK 4 / libadwaita) in release mode
+#   make                 build CLI and GUI (GTK 4 / libadwaita) in release mode,
+#                        and SAM's own xdg-dbus-proxy (scripts/build-dbus-proxy.sh)
 #   make test            run the Rust test suite
 #   make install         install into $(DESTDIR)$(PREFIX)
-#   make install-cli     CLI only (sam-jail, sam-jail-run)
+#   make install-cli     CLI only (sam-jail, sam-jail-run, sam-xdg-dbus-proxy)
 #   make dist            release tarballs (source + vendored crates) in dist/
 #   make man             regenerate the man pages in data/man
 #   make pot             collect translatable strings into po/sam.pot
@@ -26,18 +27,35 @@ else
 CARGO ?= cargo
 endif
 
-.PHONY: all cli gui site test mutants-diff test-library report dashboard licenses test-shipped install install-cli install-gui clean dist appimage man pot mo
+.PHONY: all cli gui dbus-proxy check-dbus-proxy site test mutants-diff test-library report dashboard licenses test-shipped install install-cli install-gui clean dist appimage man pot mo
 
 # Languages with a translation (po/LINGUAS).
 LINGUAS := $(shell cat po/LINGUAS 2>/dev/null)
 
-all: cli gui
+all: dbus-proxy cli gui
 
-cli:
-	$(CARGO) build --release --locked -p sam-jail-cli
+# SAM_OWN_DBUS_PROXY=beside marks these builds: they take their D-Bus
+# filter only from sam-xdg-dbus-proxy beside their programs, as installed
+# by `make install`, never the system's xdg-dbus-proxy (owner decision of
+# 2026-11-30: SAM brings its own fixed xdg-dbus-proxy). Cargo rebuilds
+# when the mark changes. Only these release builds get it: `make test`
+# and other debug builds take the copy in their own build folder (or the
+# one SAM_DBUS_PROXY names). The copy
+# is built first: a marked program never lies there without it, where an
+# app could put a program of its own under the missing name.
+cli: dbus-proxy
+	SAM_OWN_DBUS_PROXY=beside $(CARGO) build --release --locked -p sam-jail-cli
 
-gui: mo
-	$(CARGO) build --release --locked -p sam-gtk
+gui: mo dbus-proxy
+	SAM_OWN_DBUS_PROXY=beside $(CARGO) build --release --locked -p sam-gtk
+
+# SAM's own xdg-dbus-proxy, from upstream's pinned release, beside the
+# release programs, with upstream's license. Needs meson, ninja, a C
+# compiler and the GLib headers (docs/install.md). On a desktop it is built
+# without upstream's tests, which start a dbus-daemon: they run in CI, in
+# the release and in containers (scripts/build-dbus-proxy.sh).
+dbus-proxy:
+	scripts/build-dbus-proxy.sh target/release target/release/xdg-dbus-proxy
 
 # The public website, as GitHub Pages publishes it (target/site).
 site:
@@ -57,7 +75,11 @@ pot:
 # Bubblewrap, for example) fails instead of passing without testing
 # (SAM_REQUIRE_SANDBOX=1). A test that does not apply to this computer at
 # all ("not here") is listed at the end.
+# SAM's own xdg-dbus-proxy first: a developer build takes it from
+# target/debug, unless SAM_DBUS_PROXY names another copy
+# (scripts/build-dbus-proxy.sh says what it needs).
 test:
+	scripts/build-dbus-proxy.sh target/debug
 	@mkdir -p target && : > target/test-skips.log
 	SAM_REQUIRE_SANDBOX=1 SAM_SKIP_LOG="$(CURDIR)/target/test-skips.log" $(CARGO) test --workspace --locked
 	@python3 scripts/skips.py target/test-skips.log
@@ -97,7 +119,17 @@ test-shipped:
 licenses:
 	python3 scripts/third-party-licenses.py
 
-install-cli:
+# SAM's own xdg-dbus-proxy goes in first, and without it nothing is
+# installed: SAM's marked programs never lie anywhere without their copy,
+# where an app could put a program of its own under the missing name. The
+# check only looks at the files; nothing built runs during the install.
+check-dbus-proxy:
+	@test -x target/release/sam-xdg-dbus-proxy && test -f target/release/xdg-dbus-proxy/COPYING \
+	  || { echo "SAM's own xdg-dbus-proxy is missing in target/release: run make first" >&2; exit 1; }
+
+install-cli: check-dbus-proxy
+	install -Dm755 target/release/sam-xdg-dbus-proxy "$(BINDIR)/sam-xdg-dbus-proxy"
+	install -Dm644 target/release/xdg-dbus-proxy/COPYING "$(DATADIR)/licenses/sam/xdg-dbus-proxy/COPYING"
 	install -Dm755 target/release/sam-jail     "$(BINDIR)/sam-jail"
 	install -Dm755 target/release/sam-jail-run "$(BINDIR)/sam-jail-run"
 	install -Dm644 README.md                  "$(DATADIR)/doc/sam/README.md"
@@ -108,7 +140,7 @@ install-cli:
 	install -Dm644 THIRD-PARTY-LICENSES.md    "$(DATADIR)/licenses/sam/THIRD-PARTY-LICENSES.md"
 	for f in data/man/sam-jail*.1; do case "$$f" in *sam-jail-gui.1) ;; *) install -Dm644 "$$f" "$(DATADIR)/man/man1/$${f##*/}" ;; esac; done
 
-install-gui:
+install-gui: check-dbus-proxy
 	install -Dm755 target/release/sam-jail-gui           "$(BINDIR)/sam-jail-gui"
 	install -Dm644 data/io.github.gitzekatze.SAM.desktop     "$(DATADIR)/applications/io.github.gitzekatze.SAM.desktop"
 	install -Dm644 data/io.github.gitzekatze.SAM.metainfo.xml "$(DATADIR)/metainfo/io.github.gitzekatze.SAM.metainfo.xml"

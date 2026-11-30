@@ -43,6 +43,11 @@ jobs:
       contents: read
       id-token: write
       attestations: write
+    # The xdg-dbus-proxy the AppImages ship is built only after all of
+    # upstream's tests passed: here they must run, never skip
+    # (scripts/build-dbus-proxy.sh).
+    env:
+      SAM_DBUS_PROXY_TESTS: required
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -64,7 +69,10 @@ jobs:
       - name: System packages
         run: |
           # Mirror choice and time limits: see the script.
-          scripts/ci-packages.sh libgtk-4-dev libadwaita-1-dev pkg-config squashfs-tools xz-utils gettext
+          # meson, ninja, the GLib headers and dbus-daemon build SAM's own
+          # xdg-dbus-proxy and run upstream's tests (scripts/build-dbus-proxy.sh).
+          scripts/ci-packages.sh libgtk-4-dev libadwaita-1-dev pkg-config squashfs-tools xz-utils gettext \
+            meson ninja-build libglib2.0-dev dbus-daemon
 
       # One fixed Rust for release builds, so that the same tag aims for the
       # same files (audit P16; nothing builds twice to compare). Raise it on purpose (docs/releasing.md); CI
@@ -77,10 +85,15 @@ jobs:
           rustup default "$RUST_VERSION"
 
       # The source and vendored-crate tarballs are the same on every
-      # architecture; they come from the x86_64 job only.
+      # architecture; they come from the x86_64 job only. So do the source
+      # of the xdg-dbus-proxy the AppImages ship (LGPL-2.1-or-later): its
+      # checked release tarball and the script that builds it, attached to
+      # every release for as long as its AppImages are offered.
       - name: Release files
         if: matrix.arch == 'x86_64'
-        run: make dist
+        run: |
+          make dist
+          scripts/build-dbus-proxy.sh --source dist
 
       - name: AppImage
         run: |
@@ -201,6 +214,48 @@ jobs:
           output-file: sam-${{ github.ref_name }}.spdx.json
           upload-artifact: false
           upload-release-assets: false
+      # Cargo.lock does not know the xdg-dbus-proxy that SAM builds from
+      # upstream's pinned release and ships in its AppImages: one SPDX
+      # package entry adds it, with the version, address and SHA-256 that
+      # scripts/build-dbus-proxy.sh pins.
+      - name: SAM's own xdg-dbus-proxy in the SBOM
+        env:
+          SBOM: sam-${{ github.ref_name }}.spdx.json
+        run: |
+          read -r version url sha256 <<< "$(scripts/build-dbus-proxy.sh --pin)"
+          python3 -I - "$SBOM" "$version" "$url" "$sha256" <<'PY'
+          import json
+          import sys
+          path, version, url, sha256 = sys.argv[1:5]
+          with open(path) as f:
+              doc = json.load(f)
+          spdx_id = "SPDXRef-Package-xdg-dbus-proxy"
+          doc.setdefault("packages", []).append({
+              "SPDXID": spdx_id,
+              "name": "xdg-dbus-proxy",
+              "versionInfo": version,
+              "downloadLocation": url,
+              "filesAnalyzed": False,
+              "checksums": [{"algorithm": "SHA256", "checksumValue": sha256}],
+              "licenseConcluded": "LGPL-2.1-or-later",
+              "licenseDeclared": "LGPL-2.1-or-later",
+              "copyrightText": "Copyright (C) Red Hat, Inc. and others",
+              "externalRefs": [{
+                  "referenceCategory": "PACKAGE-MANAGER",
+                  "referenceType": "purl",
+                  "referenceLocator": f"pkg:github/flatpak/xdg-dbus-proxy@{version}",
+              }],
+              "comment": "Built from this release by scripts/build-dbus-proxy.sh; "
+                         "SAM's AppImages ship it as usr/bin/sam-xdg-dbus-proxy.",
+          })
+          doc.setdefault("relationships", []).append({
+              "spdxElementId": "SPDXRef-DOCUMENT",
+              "relationshipType": "DESCRIBES",
+              "relatedSpdxElement": spdx_id,
+          })
+          with open(path, "w") as f:
+              json.dump(doc, f, indent=2)
+          PY
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: sbom

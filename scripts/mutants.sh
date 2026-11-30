@@ -37,6 +37,11 @@
 #   limit and systemd-oomd ended the whole run (2026-11-23, after 358 of
 #   2307 changes). Without such a scope the run goes on unlimited and says
 #   so.
+# - SAM's own xdg-dbus-proxy (owner decision of 2026-11-30): built once into
+#   the output folder and named through SAM_DBUS_PROXY, which developer
+#   builds read, so the baseline and every copy of the tree use the same
+#   copy and no copy needs a build folder that holds one (copying the whole
+#   build folder into each copy took tens of GB; review 1 of the change).
 set -eu
 here=$(cd "$(dirname "$0")/.." && pwd)
 out="$here/target/mutants"
@@ -87,6 +92,14 @@ in_limit() {
         "$@"
     fi
 }
+proxy=$(cd "$out" && pwd)/dbus-proxy
+echo "SAM's own xdg-dbus-proxy into $proxy (log: $out/dbus-proxy.log)"
+if ! sh "$here/scripts/build-dbus-proxy.sh" "$proxy" > "$out/dbus-proxy.log" 2>&1; then
+    echo "SAM's own xdg-dbus-proxy did not build, so the sandbox tests would have no D-Bus filter:"
+    tail -n 20 "$out/dbus-proxy.log"
+    exit 1
+fi
+export SAM_DBUS_PROXY="$proxy/sam-xdg-dbus-proxy"
 echo "Baseline: the whole suite on the unchanged code (log: $out/baseline.log)"
 if ! in_limit cargo test --workspace --no-fail-fast --config "env.TMPDIR.value=\"$tests_tmp\"" \
     --config 'env.TMPDIR.force=true' > "$out/baseline.log" 2>&1; then
