@@ -1473,7 +1473,7 @@ msgid "path has no parent"
 msgstr "le chemin n’a pas de dossier parent"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-core/src/util.rs:707 crates/sam-runner/src/updates.rs:886
+#: crates/sam-core/src/util.rs:716 crates/sam-runner/src/updates.rs:886
 msgid "{program} did not finish within {seconds} seconds and was stopped"
 msgstr "{program} n'a pas fini en {seconds} secondes et a été arrêté"
 
@@ -6825,7 +6825,13 @@ msgid ""
 "SAM_DBUS_PROXY points, so SAM cannot give the app filtered access to desktop "
 "services (file dialogs, notifications, the tray). Build SAM's copy with "
 "scripts/build-dbus-proxy.sh, or turn the app's session bus to No access."
-msgstr "Cette version de développement n’a pas de filtre D-Bus dans son dossier de compilation ni là où pointe SAM_DBUS_PROXY, SAM ne peut donc pas donner à l’application un accès filtré aux services du bureau (boîtes de dialogue de fichiers, notifications, zone de notification). Compile la copie de SAM avec scripts/build-dbus-proxy.sh, ou règle le bus de session de l’application sur « Aucun accès »."
+msgstr ""
+"Cette version de développement n’a pas de filtre D-Bus dans son dossier de "
+"compilation ni là où pointe SAM_DBUS_PROXY, SAM ne peut donc pas donner à "
+"l’application un accès filtré aux services du bureau (boîtes de dialogue de "
+"fichiers, notifications, zone de notification). Compile la copie de SAM avec "
+"scripts/build-dbus-proxy.sh, ou règle le bus de session de l’application sur "
+"« Aucun accès »."
 
 #: crates/sam-runner/src/dbus_proxy.rs:193
 msgid ""
@@ -6993,7 +6999,10 @@ msgstr "xdg-dbus-proxy"
 msgid ""
 "Build SAM's copy with scripts/build-dbus-proxy.sh, or, where SAM_DBUS_PROXY "
 "is set, point it at a working copy by its absolute path."
-msgstr "Compile la copie de SAM avec scripts/build-dbus-proxy.sh, ou, là où SAM_DBUS_PROXY est défini, fais-le pointer vers une copie qui fonctionne par son chemin absolu."
+msgstr ""
+"Compile la copie de SAM avec scripts/build-dbus-proxy.sh, ou, là où "
+"SAM_DBUS_PROXY est défini, fais-le pointer vers une copie qui fonctionne par "
+"son chemin absolu."
 
 #: crates/sam-runner/src/doctor.rs:62
 msgid ""

@@ -1460,7 +1460,7 @@ msgid "path has no parent"
 msgstr "la ruta no tiene carpeta superior"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-core/src/util.rs:707 crates/sam-runner/src/updates.rs:886
+#: crates/sam-core/src/util.rs:716 crates/sam-runner/src/updates.rs:886
 msgid "{program} did not finish within {seconds} seconds and was stopped"
 msgstr "{program} no terminó en {seconds} segundos y se detuvo"
 
@@ -6760,7 +6760,12 @@ msgid ""
 "SAM_DBUS_PROXY points, so SAM cannot give the app filtered access to desktop "
 "services (file dialogs, notifications, the tray). Build SAM's copy with "
 "scripts/build-dbus-proxy.sh, or turn the app's session bus to No access."
-msgstr "Esta compilación de desarrollo no tiene filtro de D-Bus en su carpeta de compilación ni donde apunta SAM_DBUS_PROXY, así que SAM no puede dar a la aplicación acceso filtrado a los servicios del escritorio (diálogos de archivos, notificaciones, bandeja). Compila la copia de SAM con scripts/build-dbus-proxy.sh o pon el bus de sesión de la aplicación en «Sin acceso»."
+msgstr ""
+"Esta compilación de desarrollo no tiene filtro de D-Bus en su carpeta de "
+"compilación ni donde apunta SAM_DBUS_PROXY, así que SAM no puede dar a la "
+"aplicación acceso filtrado a los servicios del escritorio (diálogos de "
+"archivos, notificaciones, bandeja). Compila la copia de SAM con scripts/"
+"build-dbus-proxy.sh o pon el bus de sesión de la aplicación en «Sin acceso»."
 
 #: crates/sam-runner/src/dbus_proxy.rs:193
 msgid ""
@@ -6926,7 +6931,10 @@ msgstr "xdg-dbus-proxy"
 msgid ""
 "Build SAM's copy with scripts/build-dbus-proxy.sh, or, where SAM_DBUS_PROXY "
 "is set, point it at a working copy by its absolute path."
-msgstr "Compila la copia de SAM con scripts/build-dbus-proxy.sh o, donde SAM_DBUS_PROXY esté definida, haz que apunte a una copia que funcione con su ruta absoluta."
+msgstr ""
+"Compila la copia de SAM con scripts/build-dbus-proxy.sh o, donde "
+"SAM_DBUS_PROXY esté definida, haz que apunte a una copia que funcione con su "
+"ruta absoluta."
 
 #: crates/sam-runner/src/doctor.rs:62
 msgid ""

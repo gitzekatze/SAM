@@ -240,7 +240,7 @@ pub fn own_programs() -> Vec<PathBuf> {
 /// like SAM's own programs (review 2 of the change). Only an absolute path
 /// to a file counts, as for the lookup.
 fn with_named_copy(mut programs: Vec<PathBuf>, named: Option<PathBuf>) -> Vec<PathBuf> {
-    if let Some(p) = named.filter(|p| p.is_absolute() && p.is_file()) {
+    if let Some(p) = named.filter(|p| named_copy_counts(p) && p.is_file()) {
         if !programs.contains(&p) {
             programs.push(p);
         }
@@ -345,6 +345,15 @@ pub fn own_dbus_proxy() -> Option<PathBuf> {
     )
 }
 
+/// Whether the copy a developer named at `p` may count at all: by its
+/// absolute path, and that path is its real one, with no link on the way.
+/// A link the person named could lie in a folder an app may write, and the
+/// protection of SAM's programs locks only where a link leads, so the app
+/// could point it at a program of its own (review 3 of the change).
+fn named_copy_counts(p: &Path) -> bool {
+    p.is_absolute() && fs::canonicalize(p).is_ok_and(|real| real == p)
+}
+
 /// The copy of SAM's D-Bus filter the developer variable `SAM_DBUS_PROXY`
 /// names, by its absolute path: only a developer build reads it
 /// ([`DeveloperVars`]). Mutation
@@ -383,7 +392,7 @@ fn dbus_proxy_for(
         // than the one checked here could lie. Anything else named means
         // no D-Bus filter, never a fallback.
         DbusProxySource::Debug => match named {
-            Some(p) => (p.is_absolute() && is_executable(&p)).then_some(p),
+            Some(p) => (named_copy_counts(&p) && is_executable(&p)).then_some(p),
             None => own_in(&cargo_build_folder(exe?)?),
         },
         DbusProxySource::System => which_in(path, system),
@@ -1262,13 +1271,36 @@ mod tests {
         let exe = program(&debug.join("sam-jail"));
         fs::write(debug.join(".cargo-lock"), "").unwrap();
         let built = program(&debug.join(OWN_DBUS_PROXY));
-        let named = program(&t.path().join("elsewhere").join(OWN_DBUS_PROXY));
+        // Its real place, as the named copy must be named.
+        let base = fs::canonicalize(t.path()).unwrap();
+        let named = program(&base.join("elsewhere").join(OWN_DBUS_PROXY));
+        // A link to it, or a path through a linked folder, means no filter:
+        // an app that can write where the link lies could point it at a
+        // program of its own.
+        let link = base.join("link-to-proxy");
+        std::os::unix::fs::symlink(&named, &link).unwrap();
+        std::os::unix::fs::symlink(base.join("elsewhere"), base.join("linked")).unwrap();
+        let through = base.join("linked").join(OWN_DBUS_PROXY);
         let path = OsStr::new(SYSTEM_PATH);
         let with =
             |source, named: Option<PathBuf>| dbus_proxy_for(source, Some(&exe), path, "sh", named);
         assert_eq!(
             with(DbusProxySource::Debug, Some(named.clone())),
             Some(named.clone())
+        );
+        assert_eq!(
+            with(DbusProxySource::Debug, Some(link.clone())),
+            None,
+            "a link"
+        );
+        assert_eq!(
+            with(DbusProxySource::Debug, Some(through.clone())),
+            None,
+            "a linked folder"
+        );
+        assert_eq!(
+            with_named_copy(vec![], Some(link.clone())),
+            Vec::<PathBuf>::new()
         );
         assert_eq!(
             with(DbusProxySource::Debug, Some(t.path().join("gone"))),

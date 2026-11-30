@@ -899,7 +899,7 @@ msgstr ""
 msgid "path has no parent"
 msgstr ""
 
-#: crates/sam-core/src/util.rs:707 crates/sam-runner/src/updates.rs:886
+#: crates/sam-core/src/util.rs:716 crates/sam-runner/src/updates.rs:886
 #. Keep the {placeholders}; their order may change.
 msgid "{program} did not finish within {seconds} seconds and was stopped"
 msgstr ""

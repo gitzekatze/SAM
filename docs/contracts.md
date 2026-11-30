@@ -178,7 +178,7 @@ xdg-dbus-proxy filters the session bus by the --talk, --own, --call and --broadc
 
 ## dbus-proxy-own-copy
 
-The D-Bus filter SAM runs in its AppImage, after make install and in developer builds is SAM's own copy of xdg-dbus-proxy, built from upstream's pinned fixed release by scripts/build-dbus-proxy.sh, and it starts against this computer's GLib; cargo install and distribution packages use the system's copy.
+The D-Bus filter SAM runs in its AppImage, after make install and in developer builds is SAM's own copy of xdg-dbus-proxy, built from upstream's pinned fixed release by scripts/build-dbus-proxy.sh (in a developer build, the one in its build folder or the copy SAM_DBUS_PROXY names, judged by the same pinned version), and it starts against this computer's GLib; cargo install and distribution packages use the system's copy.
 
 - **Component:** xdg-dbus-proxy ([releases](https://github.com/flatpak/xdg-dbus-proxy/releases))
 - **When it breaks:** SAM falls back to less access.

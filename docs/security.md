@@ -661,14 +661,15 @@ you picked. The sandbox check confirms that the socket is absent.
   own copy, `sam-xdg-dbus-proxy`, built from upstream's pinned fixed
   release (0.1.9), and use only that copy: beside SAM's programs,
   protected like them at every start, never the system's and never one
-  found anywhere else. The AppImage's copy is built only after all of
-  upstream's tests passed; so is every copy built in CI or in a container
-  of its own. A build on your desktop (`make`, `make install`) leaves those
+  found anywhere else. The released AppImage's copy is built only after all
+  of upstream's tests passed; so is every copy built in CI or in a
+  container of its own. A build on your desktop (`make`, `make install`,
+  `make appimage`) leaves those
   tests out, since they start a dbus-daemon, and says so. Without the copy,
   apps with filtered D-Bus get no session bus. A developer build takes the
   copy from its own build folder, or the one the developer variable
-  `SAM_DBUS_PROXY` names by its absolute path, which is then protected the
-  same way; no folder above is searched. `cargo install` and SAM's packages for a
+  `SAM_DBUS_PROXY` names by its absolute path, no link, which is then
+  protected the same way; no folder above is searched. `cargo install` and SAM's packages for a
   distribution use the system's copy, as before, which may be flawed
   there. `sam-jail doctor` says which copy SAM uses and its version, and
   warns when SAM's own copy does not start or is not the pinned release.
