@@ -1219,7 +1219,7 @@ Run everything: `cargo test --workspace` (unit and integration tests),
 
 ## sam-jail-cli: The command line and its JSON interface
 
-202 tests.
+203 tests.
 
 | Promise | Test |
 |---|---|
@@ -1354,12 +1354,13 @@ Run everything: `cargo test --workspace` (unit and integration tests),
 | The window's first-run guide is shown until it is marked done, and again after a reset: the mark is kept in SAM's settings folder. | [`the_first_run_guide_is_marked_done_and_reset`](../crates/sam-jail-cli/tests/interface.rs#L341) |
 | The command line speaks german when asked. | [`the_command_line_speaks_german_when_asked`](../crates/sam-jail-cli/tests/language.rs#L18) |
 | Review SB-5: variables from the app's settings (`environment.set`, rated Medium, or from an imported preset) reach the app, but never the loader of SAM's helper, which starts before Landlock and the syscall filter. | [`the_apps_variables_reach_it_only_after_the_helpers_layers`](../crates/sam-jail-cli/tests/launch_hygiene.rs#L131) |
-| Review F6 and the audit's open item: a descriptor SAM inherited (a terminal's or launcher's leak; here a pipe at number 7 without its close-on-exec mark) never reaches the app, which could otherwise write to whatever it leads to; nor does any other descriptor above the standard three. | [`a_descriptor_sam_inherited_never_reaches_the_app`](../crates/sam-jail-cli/tests/launch_hygiene.rs#L196) |
-| Audit L-F16: started from a folder the app cannot see, the app is not told that folder's name as `$OWD`: it gets the folder it really starts in, its home. | [`an_app_is_never_told_a_folder_it_cannot_see`](../crates/sam-jail-cli/tests/launch_hygiene.rs#L282) |
-| Review F5: an option value that reads `--` (an AppImage file called `--`, a terminal type set to it) is never taken for Bubblewrap's separator when SAM adds its helper's status channel: the app starts. | [`values_that_read_like_the_separator_break_no_start`](../crates/sam-jail-cli/tests/launch_hygiene.rs#L319) |
-| Review F4 and audit A2: an app's private home and its own layer of the app folder, and the start's log, are for the user only, also with the usual umask (022) and when an older SAM made their folders readable for everyone. | [`private_folders_and_logs_are_for_the_user_only`](../crates/sam-jail-cli/tests/launch_hygiene.rs#L348) |
-| Audit L-F5: when the app's output fills the start's log to the limit the system allows (a full disk the app may cause on purpose), the start still ends normally and its record is saved, with its result. | [`a_full_log_never_loses_the_starts_record`](../crates/sam-jail-cli/tests/launch_hygiene.rs#L409) |
-| The line naming what SAM's helper sets for the app speaks the person's language, in `sam-jail command` and in the launch log, like SAM's other texts (it was English only). | [`the_helpers_line_speaks_the_persons_language`](../crates/sam-jail-cli/tests/launch_hygiene.rs#L457) |
+| The leak test's hand-over really leaves a descriptor at 7 in the child, also when the pipe already has that number (then dup2 alone would leave its close-on-exec mark and the leak test would test nothing). | [`the_leak_tests_descriptor_reaches_the_child_under_its_own_number`](../crates/sam-jail-cli/tests/launch_hygiene.rs#L212) |
+| Review F6 and the audit's open item: a descriptor SAM inherited (a terminal's or launcher's leak; here a pipe at number 7 without its close-on-exec mark) never reaches the app, which could otherwise write to whatever it leads to; nor does any other descriptor above the standard three. | [`a_descriptor_sam_inherited_never_reaches_the_app`](../crates/sam-jail-cli/tests/launch_hygiene.rs#L255) |
+| Audit L-F16: started from a folder the app cannot see, the app is not told that folder's name as `$OWD`: it gets the folder it really starts in, its home. | [`an_app_is_never_told_a_folder_it_cannot_see`](../crates/sam-jail-cli/tests/launch_hygiene.rs#L337) |
+| Review F5: an option value that reads `--` (an AppImage file called `--`, a terminal type set to it) is never taken for Bubblewrap's separator when SAM adds its helper's status channel: the app starts. | [`values_that_read_like_the_separator_break_no_start`](../crates/sam-jail-cli/tests/launch_hygiene.rs#L374) |
+| Review F4 and audit A2: an app's private home and its own layer of the app folder, and the start's log, are for the user only, also with the usual umask (022) and when an older SAM made their folders readable for everyone. | [`private_folders_and_logs_are_for_the_user_only`](../crates/sam-jail-cli/tests/launch_hygiene.rs#L403) |
+| Audit L-F5: when the app's output fills the start's log to the limit the system allows (a full disk the app may cause on purpose), the start still ends normally and its record is saved, with its result. | [`a_full_log_never_loses_the_starts_record`](../crates/sam-jail-cli/tests/launch_hygiene.rs#L464) |
+| The line naming what SAM's helper sets for the app speaks the person's language, in `sam-jail command` and in the launch log, like SAM's other texts (it was English only). | [`the_helpers_line_speaks_the_persons_language`](../crates/sam-jail-cli/tests/launch_hygiene.rs#L512) |
 | A start without the helper reports its missing layers. | [`a_start_without_the_helper_reports_its_missing_layers`](../crates/sam-jail-cli/tests/layers.rs#L32) |
 | Threat model row 52: "a syscall filter that fails to load stops the start". | [`a_syscall_filter_that_fails_to_load_stops_the_start`](../crates/sam-jail-cli/tests/layers.rs#L230) |
 | The apps ports are offered on this computer only. | [`the_apps_ports_are_offered_on_this_computer_only`](../crates/sam-jail-cli/tests/local_network.rs#L109) |
@@ -1490,4 +1491,4 @@ Run everything: `cargo test --workspace` (unit and integration tests),
 | `tests/real-apps/run.sh` | Real AppImages from the test sets start in their sandbox; results are compared with the last baseline. |
 | `tests/shipped/on-host.sh` | The finished AppImage, mounted through FUSE on a GitHub-hosted runner (the check refuses to run anywhere else), speaks German when asked; the same AppImage run unpacked, with the same wish, speaks English, because SAM uses the translations inside its AppImage only when they lie on the read-only mount. |
 
-Total: 1402 automated Rust tests plus 9 scripted checks.
+Total: 1403 automated Rust tests plus 9 scripted checks.
