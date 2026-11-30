@@ -13,9 +13,16 @@ SAM runs on Linux with a recent desktop:
   software work too);
 - **Bubblewrap**, which builds the sandboxes, and **GTK 4** with
   **libadwaita 1.5** or newer, which most of these systems have installed;
-- optional, for some features: **xdg-dbus-proxy** (filtered desktop
-  services), **passt** ("This computer only" network) and **strace**
-  (diagnostic runs). SAM's *Diagnostics* page tells you if one is missing.
+- optional, for some features: **passt** ("This computer only" network)
+  and **strace** (diagnostic runs). SAM's *Diagnostics* page tells you if
+  one is missing.
+
+The AppImage and `make install` bring their own **xdg-dbus-proxy**, the
+filter for desktop services (notifications, the tray, file dialogs), built
+from upstream's fixed release: older copies that distributions ship let an
+app get past the filter. SAM uses only that copy. Packages of SAM for your
+distribution, and `cargo install`, use your distribution's xdg-dbus-proxy
+instead, as before; `sam-jail doctor` says which copy SAM uses.
 
 Older systems such as Ubuntu 22.04 or Debian 12 are too old; SAM says so
 and does not start there.
@@ -60,26 +67,29 @@ The [user guide](guide.md) explains every setting.
 <details markdown="1">
 <summary>Building from the source code (for people comfortable with a terminal)</summary>
 
-You need Rust 1.92 or newer and the development files for GTK 4 and
-libadwaita.
+You need Rust 1.92 or newer, the development files for GTK 4 and
+libadwaita, and what SAM's own xdg-dbus-proxy is built with: meson, ninja,
+a C compiler, the GLib headers and dbus-daemon, which upstream's tests
+start. `make` downloads xdg-dbus-proxy's pinned release, checks it, builds
+it and runs upstream's tests (`scripts/build-dbus-proxy.sh`).
 
 **Arch Linux, CachyOS:**
 
 ```sh
-sudo pacman -S --needed base-devel rust gtk4 libadwaita bubblewrap xdg-dbus-proxy passt git
+sudo pacman -S --needed base-devel rust gtk4 libadwaita bubblewrap passt git meson ninja glib2 dbus
 ```
 
 **Fedora:**
 
 ```sh
-sudo dnf install cargo glibc-static gtk4-devel libadwaita-devel bubblewrap xdg-dbus-proxy passt git gettext
+sudo dnf install cargo glibc-static gtk4-devel libadwaita-devel bubblewrap passt git gettext meson ninja-build gcc glib2-devel dbus-daemon
 ```
 
 **Ubuntu 24.04 or newer** (Ubuntu's Rust is too old; install Rust with
 [rustup](https://rustup.rs) first):
 
 ```sh
-sudo apt install build-essential libgtk-4-dev libadwaita-1-dev bubblewrap xdg-dbus-proxy passt git gettext
+sudo apt install build-essential libgtk-4-dev libadwaita-1-dev bubblewrap passt git gettext meson ninja-build libglib2.0-dev dbus-daemon
 ```
 
 Then build and install SAM:

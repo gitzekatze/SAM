@@ -1,9 +1,10 @@
 # SAM build helper.
 #
-#   make                 build CLI and GUI (GTK 4 / libadwaita) in release mode
+#   make                 build CLI and GUI (GTK 4 / libadwaita) in release mode,
+#                        and SAM's own xdg-dbus-proxy (scripts/build-dbus-proxy.sh)
 #   make test            run the Rust test suite
 #   make install         install into $(DESTDIR)$(PREFIX)
-#   make install-cli     CLI only (sam-jail, sam-jail-run)
+#   make install-cli     CLI only (sam-jail, sam-jail-run, sam-xdg-dbus-proxy)
 #   make dist            release tarballs (source + vendored crates) in dist/
 #   make man             regenerate the man pages in data/man
 #   make pot             collect translatable strings into po/sam.pot
@@ -26,18 +27,30 @@ else
 CARGO ?= cargo
 endif
 
-.PHONY: all cli gui site test mutants-diff test-library report dashboard licenses test-shipped install install-cli install-gui clean dist appimage man pot mo
+.PHONY: all cli gui dbus-proxy site test mutants-diff test-library report dashboard licenses test-shipped install install-cli install-gui clean dist appimage man pot mo
 
 # Languages with a translation (po/LINGUAS).
 LINGUAS := $(shell cat po/LINGUAS 2>/dev/null)
 
-all: cli gui
+all: cli gui dbus-proxy
 
+# SAM_OWN_DBUS_PROXY=beside marks these builds: they take their D-Bus
+# filter only from sam-xdg-dbus-proxy beside their programs, as installed
+# by `make install`, never the system's xdg-dbus-proxy (owner decision of
+# 2026-11-30: SAM brings its own fixed xdg-dbus-proxy). Cargo rebuilds
+# when the mark changes. Only these release builds get it: `make test`
+# and other debug builds take the copy in their own build folder.
 cli:
-	$(CARGO) build --release --locked -p sam-jail-cli
+	SAM_OWN_DBUS_PROXY=beside $(CARGO) build --release --locked -p sam-jail-cli
 
 gui: mo
-	$(CARGO) build --release --locked -p sam-gtk
+	SAM_OWN_DBUS_PROXY=beside $(CARGO) build --release --locked -p sam-gtk
+
+# SAM's own xdg-dbus-proxy, from upstream's pinned release, beside the
+# release programs, with upstream's license. Needs meson, ninja, a C
+# compiler, the GLib headers and dbus-daemon (docs/install.md).
+dbus-proxy:
+	scripts/build-dbus-proxy.sh target/release target/release/xdg-dbus-proxy
 
 # The public website, as GitHub Pages publishes it (target/site).
 site:
@@ -100,12 +113,14 @@ licenses:
 install-cli:
 	install -Dm755 target/release/sam-jail     "$(BINDIR)/sam-jail"
 	install -Dm755 target/release/sam-jail-run "$(BINDIR)/sam-jail-run"
+	install -Dm755 target/release/sam-xdg-dbus-proxy "$(BINDIR)/sam-xdg-dbus-proxy"
 	install -Dm644 README.md                  "$(DATADIR)/doc/sam/README.md"
 	install -Dm644 docs/security.md           "$(DATADIR)/doc/sam/security.md"
 	install -Dm644 docs/permissions.md           "$(DATADIR)/doc/sam/permissions.md"
 	install -Dm644 CHANGELOG.md               "$(DATADIR)/doc/sam/CHANGELOG.md"
 	install -Dm644 LICENSE                    "$(DATADIR)/licenses/sam/LICENSE"
 	install -Dm644 THIRD-PARTY-LICENSES.md    "$(DATADIR)/licenses/sam/THIRD-PARTY-LICENSES.md"
+	install -Dm644 target/release/xdg-dbus-proxy/COPYING "$(DATADIR)/licenses/sam/xdg-dbus-proxy/COPYING"
 	for f in data/man/sam-jail*.1; do case "$$f" in *sam-jail-gui.1) ;; *) install -Dm644 "$$f" "$(DATADIR)/man/man1/$${f##*/}" ;; esac; done
 
 install-gui:

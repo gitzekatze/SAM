@@ -6,11 +6,16 @@
 # Writes OUTDIR/SAM-VERSION-ARCH.AppImage and its .zsync update description
 # (default OUTDIR: ./dist), ARCH being this computer's (x86_64 or aarch64).
 #
-# The AppImage holds sam-jail, sam-jail-run and sam-jail-gui, and uses the
-# GTK 4 and libadwaita (1.5 or newer) installed on the computer, like
+# The AppImage holds sam-jail, sam-jail-run and sam-jail-gui, and SAM's own
+# xdg-dbus-proxy (sam-xdg-dbus-proxy), built from upstream's pinned fixed
+# release by scripts/build-dbus-proxy.sh, which SAM uses instead of the
+# distribution's (owner decision of 2026-11-30). It uses the GTK 4 and
+# libadwaita (1.5 or newer) and the GLib installed on the computer, like
 # Bubblewrap, which SAM needs anyway. Nothing else is bundled.
 #
-# Needs: cargo, mksquashfs (squashfs-tools), objdump (binutils) and the AppImage type 2 runtime
+# Needs: cargo, mksquashfs (squashfs-tools), objdump (binutils), what
+# scripts/build-dbus-proxy.sh needs (meson, ninja, a C compiler, the GLib
+# headers, dbus-daemon) and the AppImage type 2 runtime
 # from https://github.com/AppImage/type2-runtime/releases (runtime-ARCH).
 # The runtime's SHA-256 is checked against RUNTIME_SHA256 (defaults: the
 # pinned runtimes below); set it to the digest GitHub shows for a newer one.
@@ -50,7 +55,9 @@ sep=$(printf '\037')
 CARGO_ENCODED_RUSTFLAGS="--remap-path-prefix=$HOME=/build/home$sep--remap-path-prefix=$cargo_home=/cargo$sep--remap-path-prefix=$root=/build/sam"
 export CARGO_ENCODED_RUSTFLAGS
 bin="$root/target/appimage/release"
-cargo build --release --locked --target-dir "$root/target/appimage" -p sam-jail-cli -p sam-gtk
+# The mark: these programs take their D-Bus filter only from
+# sam-xdg-dbus-proxy beside them in the AppImage, never the system's.
+SAM_OWN_DBUS_PROXY=beside cargo build --release --locked --target-dir "$root/target/appimage" -p sam-jail-cli -p sam-gtk
 if grep -q -a -e "$HOME" -e "$root" -e "$cargo_home" "$bin/sam-jail" "$bin/sam-jail-run" "$bin/sam-jail-gui"; then
     echo "build paths left in the binaries" >&2
     exit 1
@@ -69,6 +76,9 @@ id=io.github.gitzekatze.SAM
 install -Dm755 "$bin/sam-jail"     "$app/usr/bin/sam-jail"
 install -Dm755 "$bin/sam-jail-run" "$app/usr/bin/sam-jail-run"
 install -Dm755 "$bin/sam-jail-gui" "$app/usr/bin/sam-jail-gui"
+# SAM's own D-Bus filter beside them, after upstream's tests passed, with
+# upstream's license next to SAM's. The glibc check below covers it too.
+sh "$root/scripts/build-dbus-proxy.sh" "$app/usr/bin" "$app/usr/share/licenses/sam/xdg-dbus-proxy"
 install -Dm644 "data/$id.svg"              "$app/usr/share/icons/hicolor/scalable/apps/$id.svg"
 install -Dm644 "data/$id.desktop"          "$app/usr/share/applications/$id.desktop"
 install -Dm644 "data/$id.metainfo.xml"     "$app/usr/share/metainfo/$id.appdata.xml"

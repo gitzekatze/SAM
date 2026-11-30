@@ -1203,7 +1203,7 @@ Run everything: `cargo test --workspace` (unit and integration tests),
 
 ## sam-jail-cli: The command line and its JSON interface
 
-197 tests.
+199 tests.
 
 | Promise | Test |
 |---|---|
@@ -1279,6 +1279,8 @@ Run everything: `cargo test --workspace` (unit and integration tests),
 | The upgrade test builds the sam-jail it checks from its own checkout before anything else, into CARGO_TARGET_DIR when that is set (counted from the checkout when relative), and checks with that build, so an older build left in the build folder is never what it checks. | [`the_upgrade_test_builds_the_sam_it_checks`](../crates/sam-jail-cli/tests/automation.rs#L3526) |
 | The sandbox tests in the desktop session are judged by cargo's exit status: a run that does not even build prints no "FAILED" and must still fail (audit D-M11). | [`a_desktop_test_run_that_does_not_build_fails`](../crates/sam-jail-cli/tests/automation.rs#L3624) |
 | The website serves its diagram script only when it is exactly the one checked: a changed download stops the build before the site is made (audit P8). | [`the_website_is_not_built_with_a_changed_diagram_script`](../crates/sam-jail-cli/tests/automation.rs#L3664) |
+| SAM's own xdg-dbus-proxy is built only from upstream's pinned release (owner decision of 2026-11-30: SAM brings its own fixed xdg-dbus-proxy): a tarball whose SHA-256 differs, whether downloaded or handed in for an offline build, is refused before any build tool runs, and nothing is installed. | [`the_dbus_filter_build_refuses_a_tarball_whose_hash_differs`](../crates/sam-jail-cli/tests/automation.rs#L3737) |
+| Upstream's tests decide whether the copy is installed: a failed, skipped or timed-out test, a part skipped inside a test (TAP's "# SKIP"), no passed test or no test log stops the build. | [`the_dbus_filter_build_fails_when_an_upstream_test_fails_or_is_skipped`](../crates/sam-jail-cli/tests/automation.rs#L3783) |
 | `scan` and `discover` on the terminal say of each AppImage whether it has a sandbox (and which), is a moved copy of a sandboxed one, or has none: a sandboxed app is never shown as new or unprotected, a new one never as sandboxed. | [`scan_and_discover_say_which_appimages_have_a_sandbox`](../crates/sam-jail-cli/tests/commands.rs#L183) |
 | `hints APP --apply ID` applies exactly the hint asked for: "files" grants Downloads and leaves the network off, although the game is also offered the network; an id that is not offered changes nothing. | [`a_hint_applies_only_what_was_asked_for`](../crates/sam-jail-cli/tests/commands.rs#L227) |
 | `hints APP --apply ID` applies a hint rated Think twice or Dangerous only with --yes, as `set` does: without it the network hint is refused with `hint-needs-yes`, names the hint and changes nothing; with it the network is on. | [`a_risky_hint_is_applied_only_with_yes`](../crates/sam-jail-cli/tests/commands.rs#L261) |
@@ -1467,4 +1469,4 @@ Run everything: `cargo test --workspace` (unit and integration tests),
 | `tests/real-apps/run.sh` | Real AppImages from the test sets start in their sandbox; results are compared with the last baseline. |
 | `tests/shipped/on-host.sh` | The finished AppImage, mounted through FUSE on a GitHub-hosted runner (the check refuses to run anywhere else), speaks German when asked; the same AppImage run unpacked, with the same wish, speaks English, because SAM uses the translations inside its AppImage only when they lie on the read-only mount. |
 
-Total: 1379 automated Rust tests plus 9 scripted checks.
+Total: 1381 automated Rust tests plus 9 scripted checks.

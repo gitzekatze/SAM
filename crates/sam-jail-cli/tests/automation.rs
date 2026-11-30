@@ -3697,3 +3697,126 @@ fn the_website_is_not_built_with_a_changed_diagram_script() {
         text(&out.stderr)
     );
 }
+
+/// Runs scripts/build-dbus-proxy.sh with `args`, stand-ins for the build
+/// tools first on PATH (each leaves a mark in `t/ran` when it runs) and
+/// `env` added.
+fn build_dbus_proxy(t: &Path, args: &[&Path], env: &[(&str, &Path)]) -> Output {
+    let bin = t.join("bin");
+    let ran = t.join("ran");
+    fs::create_dir_all(&ran).unwrap();
+    fs::create_dir_all(t.join("tmp")).unwrap();
+    for tool in ["meson", "ninja", "pkg-config", "dbus-daemon", "xz"] {
+        write_exec(
+            &bin.join(tool),
+            &format!("#!/bin/sh\ntouch '{}/{tool}'\nexit 1\n", ran.display()),
+        );
+    }
+    // A download that is not the pinned release.
+    write_exec(
+        &bin.join("curl"),
+        "#!/bin/sh\nwhile [ $# -gt 0 ]; do case \"$1\" in -o) out=$2; shift 2 ;; *) shift ;; esac; done\necho 'not the release' > \"$out\"\n",
+    );
+    let mut cmd = Command::new("sh");
+    cmd.arg(root().join("scripts/build-dbus-proxy.sh"))
+        .args(args)
+        .env("PATH", path_with(&bin))
+        .env("TMPDIR", t.join("tmp"))
+        .env_remove("SAM_DBUS_PROXY_TARBALL");
+    for (k, v) in env {
+        cmd.env(k, v);
+    }
+    run(cmd, 60)
+}
+
+/// SAM's own xdg-dbus-proxy is built only from upstream's pinned release
+/// (owner decision of 2026-11-30: SAM brings its own fixed
+/// xdg-dbus-proxy): a tarball whose SHA-256 differs, whether downloaded or
+/// handed in for an offline build, is refused before any build tool runs,
+/// and nothing is installed.
+#[test]
+fn the_dbus_filter_build_refuses_a_tarball_whose_hash_differs() {
+    let dir = tempfile::tempdir().unwrap();
+    let t = dir.path();
+    let dest = t.join("dest");
+    let planted = t.join("planted.tar.xz");
+    fs::write(&planted, "a planted tarball").unwrap();
+    let offline = build_dbus_proxy(
+        t,
+        &[dest.as_path()],
+        &[("SAM_DBUS_PROXY_TARBALL", planted.as_path())],
+    );
+    let downloaded = build_dbus_proxy(t, &[dest.as_path()], &[]);
+    for (what, out) in [("handed in", offline), ("downloaded", downloaded)] {
+        assert!(!out.status.success(), "{what}: the build went on");
+        assert!(
+            text(&out.stderr).contains("does not have the pinned SHA-256"),
+            "{what}: {}",
+            text(&out.stderr)
+        );
+    }
+    let ran: Vec<_> = fs::read_dir(t.join("ran"))
+        .unwrap()
+        .flatten()
+        .map(|e| e.file_name())
+        .collect();
+    assert!(ran.is_empty(), "build tools ran: {ran:?}");
+    assert!(
+        !dest.join("sam-xdg-dbus-proxy").exists(),
+        "a copy was installed"
+    );
+    let tmp: Vec<_> = fs::read_dir(t.join("tmp"))
+        .unwrap()
+        .flatten()
+        .map(|e| e.file_name())
+        .collect();
+    assert!(tmp.is_empty(), "the work folder stayed: {tmp:?}");
+}
+
+/// Upstream's tests decide whether the copy is installed: a failed,
+/// skipped or timed-out test, a part skipped inside a test (TAP's
+/// "# SKIP"), no passed test or no test log stops the build. Since 0.1.9
+/// these tests include the attempts to exploit CVE-2026-94422, so a
+/// release that skipped them could ship a filter nobody checked. The
+/// verdict is the one the build gives (`--judge`), on output shaped as
+/// meson's.
+#[test]
+fn the_dbus_filter_build_fails_when_an_upstream_test_fails_or_is_skipped() {
+    let dir = tempfile::tempdir().unwrap();
+    let t = dir.path();
+    let summary = |ok: u32, fail: u32, skipped: u32, timeout: u32| {
+        format!(
+            "1/1 test-proxy OK              0.23s   5 subtests passed\n\nOk:                 {ok}   \nExpected Fail:      0   \nFail:               {fail}   \nUnexpected Pass:    0   \nSkipped:            {skipped}   \nTimeout:            {timeout}   \n"
+        )
+    };
+    let passed = "ok 1 /basics\nok 2 /call\nok 3 /own\nok 4 /receive\nok 5 /reply\n1..5\n";
+    let judge = |name: &str, output: &str, log: Option<&str>| {
+        let o = t.join(format!("{name}.out"));
+        let l = t.join(format!("{name}.log"));
+        fs::write(&o, output).unwrap();
+        if let Some(log) = log {
+            fs::write(&l, log).unwrap();
+        }
+        let out = build_dbus_proxy(t, &[Path::new("--judge"), o.as_path(), l.as_path()], &[]);
+        (out.status.success(), text(&out.stderr))
+    };
+    let (ok, why) = judge("passed", &summary(1, 0, 0, 0), Some(passed));
+    assert!(ok, "every test passed: {why}");
+    for (name, output, log) in [
+        // One passed test beside each, so only its own count can stop it.
+        ("failed", summary(1, 1, 0, 0), Some(passed)),
+        ("skipped", summary(1, 0, 1, 0), Some(passed)),
+        ("timed-out", summary(1, 0, 0, 1), Some(passed)),
+        ("nothing-passed", summary(0, 0, 0, 0), Some(passed)),
+        (
+            "part-skipped",
+            summary(1, 0, 0, 0),
+            Some("ok 1 /basics\nok 5 /reply # SKIP no dbus-daemon\n1..5\n"),
+        ),
+        ("no-log", summary(1, 0, 0, 0), None),
+    ] {
+        let (ok, why) = judge(name, &output, log);
+        assert!(!ok, "{name}: the copy would have been installed");
+        assert!(why.contains("upstream's tests"), "{name}: {why}");
+    }
+}

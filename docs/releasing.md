@@ -52,6 +52,19 @@ the steps; the list says what it does and what stays a person's job.
    named twice there, for the AppImage build and for the test app of the
    container test; raise both together, on purpose, after CI has been green
    with that version.
+8a. **SAM's own xdg-dbus-proxy is the newest fixed release.** SAM's
+    AppImage and `make install` bring xdg-dbus-proxy, built from the
+    release that `scripts/build-dbus-proxy.sh` pins (`VERSION` and
+    `SHA256`): an old AppImage keeps its old filter, so a fix upstream
+    reaches people only through a SAM release. Check
+    [upstream's releases](https://github.com/flatpak/xdg-dbus-proxy/releases);
+    for a newer one, take the checksum from its release notes, set both
+    values, run `scripts/third-party-licenses.py`, and let CI build it and
+    run upstream's tests. The release job attaches the checked tarball and
+    the script to the draft (`build-dbus-proxy.sh --source`): they are the
+    complete source of the copy the AppImages ship (LGPL-2.1-or-later), so
+    keep them attached as long as the release's AppImages are offered. The
+    SBOM gets an entry for it too.
 9. **The release key** is on this computer. Its fingerprint,
    `AFE940EDA5A0C5C4B94B0A3FB1764CFD72A238E6`, is built into SAM
    (`RELEASE_KEYS` in `crates/sam-runner/src/release_key.rs`): SAM updates
