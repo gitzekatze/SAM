@@ -14,8 +14,9 @@
 # The tests, the job that adds build provenance and the draft each take a
 # file only when it is exactly the declared one: the same comparison,
 # written out in each of the three jobs (a test checks that the three are
-# the same text). The jobs that may write are pinned: workflow-check.py
-# accepts each only as the reviewed text whose SHA-256 it lists (rule 17).
+# the same text). This file and release-build.yml are pinned:
+# scripts/workflow-check.py accepts each only as the reviewed file whose
+# SHA-256 it lists (rule 17), so any change needs a reviewed new pin.
 name: Release
 
 on:
@@ -345,7 +346,7 @@ jobs:
   # builds' or the SBOM action's (no checkout), only after the AppImages
   # passed their tests, and only for files that are exactly the ones each
   # job declared. The artifacts are taken by name, each into a folder of its
-  # own. This job's text is pinned (scripts/workflow-check.py, rule 17).
+  # own.
   provenance:
     needs: [appimage-x86_64, appimage-aarch64, test-shipped, sbom]
     runs-on: ubuntu-24.04
@@ -468,8 +469,7 @@ jobs:
 
   # The only job that may write release contents: it makes the draft
   # release from the files the build jobs made and the provenance job
-  # attested, and the SBOM. This job's text is pinned
-  # (scripts/workflow-check.py, rule 17).
+  # attested, and the SBOM.
   draft:
     needs: [appimage-x86_64, appimage-aarch64, sbom, provenance]
     if: startsWith(github.ref, 'refs/tags/')

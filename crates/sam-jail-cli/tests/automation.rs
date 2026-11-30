@@ -2330,8 +2330,10 @@ fn unchanged<'a>() -> FolderChange<'a> {
 /// name declared twice or by two jobs, an empty list, an entry that is not
 /// a lowercase 64-digit SHA-256 and an SBOM of another name each stop it.
 /// The container tests run it right before the tests, in a job that builds
-/// nothing (the test app comes from a job of its own), so the files
-/// attested later are the tested ones.
+/// nothing (the test app comes from a job of its own), so an AppImage
+/// swapped by another job before the tests is never the one attested; the
+/// job that vouches runs nothing but its downloads, the comparison and its
+/// attest steps.
 #[test]
 fn the_vouching_job_attests_only_the_files_the_builds_declared() {
     let tmp = tempfile::tempdir().unwrap();
@@ -2421,13 +2423,48 @@ fn the_vouching_job_attests_only_the_files_the_builds_declared() {
             );
         }
     }
-    // The comparison is written out in each of the three jobs (a job that
-    // may write runs no text from elsewhere): the same text each time.
+    // The comparison is written out in each of the three jobs: the same
+    // text each time, so this test, which runs the first, covers all three.
     let compare_step = "The files are the ones the builds declared";
     let copies = step_runs("release.yml", compare_step);
     assert!(
         copies.len() == 3 && copies.iter().all(|c| *c == copies[0]),
         "the comparison is not the same text in test-shipped, provenance and the draft"
+    );
+    // The job that vouches runs nothing but its three downloads, the
+    // comparison and its three attest steps, in that order: no checkout, no
+    // other action, no other command, no container.
+    let vouching = job_text("release.yml", "provenance");
+    let done: Vec<String> = vouching
+        .iter()
+        .filter_map(|l| {
+            let l = l.trim_start_matches("- ");
+            if let Some(action) = l.strip_prefix("uses: ") {
+                Some(action.split('@').next().unwrap().to_string())
+            } else if l.starts_with("run:")
+                || l.starts_with("container:")
+                || l.starts_with("services:")
+            {
+                Some(l.split(':').next().unwrap().to_string())
+            } else {
+                None
+            }
+        })
+        .collect();
+    let download = "actions/download-artifact".to_string();
+    let attest = "actions/attest-build-provenance".to_string();
+    assert_eq!(
+        done,
+        [
+            download.clone(),
+            download.clone(),
+            download,
+            "run".to_string(),
+            attest.clone(),
+            attest.clone(),
+            attest,
+        ],
+        "the job that vouches does more than download, compare and attest, or not in that order"
     );
     // Where it runs: in the tests right before the test step, in a job that
     // builds nothing; in the draft before it makes the draft from those

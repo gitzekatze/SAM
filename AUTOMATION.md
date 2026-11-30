@@ -103,29 +103,30 @@ All of them run in CI and block a merge when they fail:
   system's in `PATH`; skip logs never come from the cache; every job that
   may write release contents, build provenance or an identity token takes
   artifacts only by name, and each job of a matrix names its artifacts
-  after its runner; every job that may write is pinned: its text, byte for
-  byte as it stands in the file (its run: commands, actions, inputs and
-  comments), must have the SHA-256 that `REVIEWED_JOBS` in
-  `scripts/workflow-check.py` lists for it, and so must the workflow's own
-  `env:`; any other text fails, and a pin changes only by a reviewed
-  change of that list (`scripts/workflow-check.py --pins` prints the
-  values as the workflows stand). The check reads workflows line by line,
-  not as YAML, so it refuses what it would read differently from GitHub:
-  in every workflow, quoted keys, a space before a key's colon, merge and
-  complex keys, job names that are not plain words or come twice, and
-  document markers; in a job that may write, also anchors, aliases, flow
-  mappings, escapes and an `env:` or `with:` on one line. The jobs that
-  build never vouch: a job that may ask for build provenance or an
-  identity token also has no checkout and no container, uses only the
-  actions that download (by a fixed name, into a fixed folder), attest (a
-  fixed folder's files) and deploy, sets none of the variables the check
-  knows to make bash or the loader load a file (`BASH_ENV`, `LD_PRELOAD`
-  and others; a variable missing from the list would pass), writes no
-  `$GITHUB_ENV` and no `${{ }}` into its commands, and attests only after
-  it compared the files with what the jobs that made them declared. What a
-  pinned command does is decided by its review (for the release, also by
-  a test of the release workflow), not by this check. And a look-up of an
-  earlier run names its event, so a fork's run never counts.
+  after its runner; and a look-up of an earlier run names its event, so a
+  fork's run never counts.
+  These rules read workflows line by line, not as YAML. Where that is not
+  enough, whole files are pinned: every workflow that may write, ask for
+  an identity token or write build provenance, and the release build that
+  release.yml calls (approval.yml, canary.yml, pages.yml, release.yml,
+  release-build.yml, upkeep.yml, upstream-watch.yml), must be, byte for
+  byte, the file whose SHA-256 `PINNED_WORKFLOWS` in
+  `scripts/workflow-check.py` lists; a changed byte, a missing pinned file,
+  or any other file in `.github/workflows` (of any name or extension) that
+  is not listed as read-only (`READ_ONLY_WORKFLOWS`: ci.yml) fails. A pin
+  changes only by a reviewed change of that list
+  (`scripts/workflow-check.py --pins` prints the values as the files
+  stand); what a pinned file does is decided by that review, and for the
+  release also by a test of the release workflow. Not pinned: the scripts
+  the pinned workflows run from the checkout (for example
+  `scripts/test-shipped.sh`, `scripts/canary-report.py`,
+  `scripts/upstream-watch.py`), which their own reviews and tests cover.
+  ci.yml is not pinned: it is a gate file, so a change to it needs the
+  owner's review anyway. For it the line rules catch the forms they know,
+  and a write right they cannot read counts as a write; a form they miss
+  is caught only by that review. That is enough for the release: the
+  signing script accepts only build provenance signed by release.yml, from
+  the tag's commit, so nothing ci.yml could do gets a file signed.
   Not checked against a fixed checksum: the tools `pipx` fetches (ruff,
   zizmor) and `cargo install` builds (cargo-mutants), and the SBOM
   action's syft, each pinned by version; Rust through rustup (a fixed

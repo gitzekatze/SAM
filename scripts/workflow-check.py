@@ -48,38 +48,17 @@ Workflow safety:
 14. No action in UNCHECKED_DOWNLOADS: each fetches a program with no
    checksum when it runs, so the program is installed in a `run:` step and
    checked there instead (rule 5).
-17. Every job that may write is a reviewed text (R127). This check reads
-   workflows line by line, not as YAML, so it pins instead of parsing:
-   - Pinned: every job that may write (in WRITES; a permission level other
-     than read or none counts as a write), and the workflow's own `env:`
-     when it has such a job, must be, byte for byte, the text whose
-     SHA-256 REVIEWED_JOBS lists (job_text: the job's lines as they stand,
-     comments and run: texts included; only blank lines and comment lines
-     at the job's own indent or less at its end are left out). Any other
-     run: text, step, action, input or comment fails. A pin is changed on
-     purpose by a reviewed change of REVIEWED_JOBS; `--pins` prints the
-     current values.
-   - Read as written: in every workflow, the top-level keys and job names
-     are plain words, no job name comes twice, there is no document marker
-     and, outside run: texts, no quoted key, no space before a key's `:`,
-     no merge key and no complex key. In a job that may write, outside its
-     run: texts, there is also no anchor, alias, flow mapping, escape in a
-     double-quoted text, and no `env:` or `with:` given on one line: the
-     pinned text is then the whole job as GitHub reads it.
-   - A job that may vouch for files (write `attestations`, or ask for an
-     identity token with `id-token`) also has no job-level `uses:`,
-     `container:` or `services:`; uses only the actions in
-     VOUCHING_ACTIONS with the inputs VOUCHING_INPUTS allows (a download by
-     a fixed name into a fixed folder, an attestation of `FOLDER/*`); sets
-     no variable of VOUCHING_ENV, here or in the workflow's own `env:`;
-     writes no $GITHUB_ENV or $GITHUB_PATH; writes no `${{ }}` into a run:
-     text; has no `continue-on-error`; and, when it may write
-     `attestations`, runs `sha256sum -c` on the outputs of the jobs it
-     needs (passed through `env:`), in a step without `if:`, before its
-     attest step.
-   Not checked here: what a pinned run: text does (the review of the pin
-   decides, and for release.yml its test); VOUCHING_ENV lists the variables
-   known to make a program load a file, so one missing from it passes.
+17. The workflows that may write, or that the release trusts, are reviewed
+   files (R127). Every file below .github/workflows, of any name or
+   extension, is either pinned in PINNED_WORKFLOWS, by the SHA-256 of its
+   exact bytes, or listed in READ_ONLY_WORKFLOWS. A changed byte, a
+   missing pinned file or any other file fails. A pin is changed on
+   purpose by a reviewed change of PINNED_WORKFLOWS; `--pins` prints the
+   values as the files stand. The other rules read workflows line by line,
+   not as YAML: in a read-only workflow they catch the forms they know (a
+   permission rule 4 cannot read counts as a write), and a form they miss
+   is left to the review of that file. Not pinned: the scripts the pinned
+   workflows run from the checkout.
 
 What the documents say about CI (checked here, because this runs for
 changes to documents alone too):
@@ -109,8 +88,8 @@ What the checks cover:
 
     scripts/workflow-check.py              check the repository
     scripts/workflow-check.py --self-test  check the rules on made-up files
-    scripts/workflow-check.py --pins       print the SHA-256 of every job
-                                           that may write (rule 17)
+    scripts/workflow-check.py --pins       print the SHA-256 of every
+                                           workflow file (rule 17)
 """
 import ast
 import fnmatch
@@ -119,6 +98,7 @@ import pathlib
 import re
 import subprocess
 import sys
+import tempfile
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 UNTRUSTED = re.compile(
@@ -140,54 +120,31 @@ WRITES = {
     ("upkeep.yml", "report"): {"issues"},
     ("upstream-watch.yml", "watch"): {"issues"},
 }
-# Rule 17: (workflow, job) -> the SHA-256 of the reviewed text of every job
-# that may write, and (workflow, "env:") -> that of the workflow's own env:
-# when it has such a job (job_text, env_text). Change a value only after a
-# review of the job as it now stands: `scripts/workflow-check.py --pins`
-# prints the current ones.
-REVIEWED_JOBS = {
-    # The approval check takes the owner's label off after a change.
-    ("approval.yml", "forget-approval"): "29ed000ffe0287178bf771f142a7ab1d855747b1024abe251874ca7a11aef8fe",
-    # The nightly canary's issue.
-    ("canary.yml", "report"): "1be894909c3995e2ad70c6a46bf2588272d806459ede9324b4827b2ab9532698",
-    # The website's publication.
-    ("pages.yml", "deploy"): "984458dda7c9ef4d43a48c0a3f18cd9d3c7b7ca335416f59526ca44eda5801cd",
-    # The draft release: the comparison, then gh release create.
-    ("release.yml", "draft"): "8c6bf0f185641052df49500ea9bf7b0639f3088edbc22b0f01ef5b57a600f9fd",
-    # The SBOM's file name.
-    ("release.yml", "env:"): "b8d03fa9b4d3cc9140095e64d41d32b54f081a773045f0b1b53eba48b77fef2f",
-    # Build provenance: three downloads, the comparison, three attest steps.
-    ("release.yml", "provenance"): "ce4584a030c168d28e1263b57765bbaa766ce24aeba8a1528227fbcefd8c8373",
-    # The weekly upkeep's issue.
-    ("upkeep.yml", "report"): "6cb724452d9a70402c9cc9a5bf6d480c39269df8081dfa343d9de7a3ef2f1aa2",
-    # The daily watch of the programs SAM ships.
-    ("upstream-watch.yml", "watch"): "fb716f079e8a8ea26309400ca5abc624a800ca1c43d5b534bd3ea1ac597bd9e3",
+# Rule 17: every workflow that holds a write right (WRITES) or that the
+# release trusts (release-build.yml, which release.yml calls), pinned to the
+# SHA-256 of its exact bytes. Change a value only after a review of the
+# file as it now stands: `scripts/workflow-check.py --pins` prints them.
+PINNED_WORKFLOWS = {
+    # The approval check; its job forget-approval may write pull-requests.
+    "approval.yml": "c26d0dd869058755b0a7950e6074fc79486b80804b8e6b0758c3c4e293007bf7",
+    # The nightly canary; its report may write issues.
+    "canary.yml": "191f9a9bd3da1eb36e8ccd234a3f4e36b4e118a8f2829979a30f31463fd1071a",
+    # The website; its deploy may write pages and ask for an identity token.
+    "pages.yml": "fd78ee46f1ea3d5eef0db6f45ca20e353a78976f5830b3a9bf0011c6f720d345",
+    # The release build that release.yml calls; it may write nothing.
+    "release-build.yml": "2afd3d6ac015ee87eb713b9f0be493cd88afa4052f5af402d6a7f48e20b1cf8c",
+    # The release: provenance and the draft.
+    "release.yml": "bbeb1d593f3fe8c06d62c4417a1061a2f90ada5a053aae128af9f6198955bf3e",
+    # The weekly upkeep; its report may write issues.
+    "upkeep.yml": "0513f130b01f01c0d3aed5e24ea84b634af9a556657c7a7a0aed85962fdb7b73",
+    # The daily watch of the programs SAM ships; it may write issues.
+    "upstream-watch.yml": "fd798f622c05517e41c3397488540c8aa037d4583f7096f06a0d10806bdb4a84",
 }
-# The permission levels that write nothing; any other value counts as a
-# write (rules 4 and 17), so that a level this check cannot read is not
-# taken for read.
-READ_LEVELS = {"read", "none", "read-all", ""}
-# What a job that may vouch for files may use, and the inputs each action
-# may take: download only by a fixed name from this run into a fixed
-# folder, attest only the files of a fixed folder.
-VOUCHING_ACTIONS = {"actions/download-artifact", "actions/attest-build-provenance", "actions/deploy-pages"}
-VOUCHING_INPUTS = {
-    "actions/download-artifact": {"name": r"[A-Za-z0-9][\w.-]*", "path": r"[A-Za-z0-9][\w.-]*"},
-    "actions/attest-build-provenance": {"subject-path": r"[A-Za-z0-9][\w.-]*/\*"},
-}
-# Variables that make bash, the dynamic loader, glibc or node load a file of
-# their choice before any command of the step runs, as keys of such a job's
-# env: or the workflow's own. A list of the ones known: a variable missing
-# here is not refused.
-VOUCHING_ENV = re.compile(r"^\s*(BASH_\w+|ENV|PATH|LD_\w+|NODE_\w+|SHELLOPTS|BASHOPTS|PS4"
-                          r"|PROMPT_COMMAND|GCONV_PATH|GLIBC_TUNABLES|LOCPATH):")
-# Keys this check reads only when they are written plainly (rule 17): a
-# quoted key, a space before the `:`, a merge key, a complex key.
-ODD_KEY = re.compile(r"""^\s*(-\s+)?(["'][^"']*["']\s*:(\s|$)|[\w-]+\s+:(\s|$)|<<\s*:|\?(\s|$))""")
-# In a job that may write, outside its run: texts: an anchor, an alias, a
-# flow mapping (not GitHub's ${{ }}), an escape in a double-quoted text, an
-# env: or with: given on one line.
-WRITER_FORM = re.compile(r"""(^|[\s:\[{,-])[&*][\w.-]+|(?<![${])\{(?!\{)|"[^"\n]*\\|^\s*(-\s+)?(env|with):\s*\S""")
+# The workflows that hold no write right; the line rules above check them.
+READ_ONLY_WORKFLOWS = {"ci.yml"}
+# The permission levels that write nothing; any other value, an empty one
+# or one this check cannot read included, counts as a write (rule 4).
+READ_LEVELS = {"read", "none", "read-all"}
 
 
 def indent(line):
@@ -220,7 +177,7 @@ def run_blocks(lines):
     """(first line number, text) of every `run:` command."""
     out = []
     for n, line in enumerate(lines):
-        m = re.match(r"\s*(- )?run:(.*)$", line)
+        m = re.match(r"\s*(-\s+)?run:(.*)$", line)
         if m:
             text = m.group(2) + "\n" + "\n".join(l for _, l in block(lines, n))
             out.append((n + 1, text))
@@ -252,13 +209,19 @@ def unquote(s):
 
 
 def permissions(lines):
-    """{right: level} of the first `permissions:` in lines (or None): a
-    block, a flow mapping (`{ contents: write }`) or one level for all
-    (`write-all`), quoted or not."""
+    """{right: level} of the `permissions:` at the indent of lines' first
+    key (a job's own keys, or the workflow's top level), or None: a block,
+    a flow mapping (`{ contents: write }`) or one level for all
+    (`write-all`), quoted or not. A deeper `permissions:` (in an env: or a
+    run: text) is not the job's; a flow mapping not closed on its line
+    reads as {"*": "?"}, which counts as a write."""
+    k = next((indent(l) for l in lines if l.strip() and not l.lstrip().startswith("#")), 0)
     for n, line in enumerate(lines):
         m = re.match(r"\s*permissions:\s*(.*?)\s*(#.*)?$", line)
-        if m:
+        if m and indent(line) == k:
             value = m.group(1)
+            if value.startswith("{") and not value.endswith("}"):
+                return {"*": "?"}
             if value.startswith("{"):
                 pairs = value.strip("{}").split(",")
             elif value:
@@ -270,6 +233,10 @@ def permissions(lines):
                 if ":" in pair:
                     k, v = pair.split(":", 1)
                     out[unquote(k)] = unquote(v)
+                elif pair.strip():
+                    # A level on a line of its own (`write-all` below
+                    # `permissions:`, or below a right).
+                    return {"*": unquote(pair)}
             return out
     return None
 
@@ -282,19 +249,8 @@ def written(job_lines):
 
 def step_uses(st):
     """The action a step uses (`owner/name@ref`), or None."""
-    return next((re.match(r"\s*(- )?uses:\s*(\S+)", l).group(2) for l in st
-                 if re.match(r"\s*(- )?uses:\s*\S", l)), None)
-
-
-def step_keys(st):
-    """{key: value} of a step's own keys (`name`, `uses`, `if`, `env`, ...)."""
-    k = indent(st[0]) + 2
-    out = {}
-    for l in st:
-        m = re.match(r"\s*(?:- )?([\w-]+):\s*(.*?)\s*$", l)
-        if m and (l is st[0] or indent(l) == k):
-            out[m.group(1)] = m.group(2)
-    return out
+    return next((re.match(r"\s*(-\s+)?uses:\s*(\S+)", l).group(2) for l in st
+                 if re.match(r"\s*(-\s+)?uses:\s*\S", l)), None)
 
 
 def step_with(st):
@@ -306,179 +262,32 @@ def step_with(st):
     return {}
 
 
-def run_lines(job_lines):
-    """The numbers of the lines of a job that belong to its run: texts."""
-    out = set()
-    for n, line in enumerate(job_lines):
-        if re.match(r"\s*(- )?run:", line):
-            out |= {n} | {m for m, _ in block(job_lines, n)}
-    return out
+def workflow_files(folder):
+    """{path below `folder`: bytes} of every file there, of any name."""
+    return {p.relative_to(folder).as_posix(): p.read_bytes()
+            for p in sorted(pathlib.Path(folder).rglob("*")) if p.is_file()}
 
 
-def pinned_text(lines, start, base):
-    """lines[start] and the lines after it up to the next line at indent
-    `base` or less that is neither blank nor a comment (YAML goes on with
-    the same mapping after a comment, whatever its indent); blank lines and
-    comments at indent `base` or less at the end are left out, since YAML
-    cannot read them as part of it. Joined with newlines, nothing else
-    changed."""
-    out = [lines[start]]
-    for line in lines[start + 1:]:
-        if line.strip() and not line.strip().startswith("#") and indent(line) <= base:
-            break
-        out.append(line)
-    while len(out) > 1 and (not out[-1].strip() or (out[-1].strip().startswith("#") and indent(out[-1]) <= base)):
-        out.pop()
-    return "\n".join(out) + "\n"
-
-
-def job_text(lines, job):
-    """The text of the job `job` under `jobs:` (rule 17), or None."""
-    found = jobs(lines).get(job)
-    return None if found is None else pinned_text(lines, found[0], 2)
-
-
-def env_text(lines):
-    """The text of the workflow's own `env:` (rule 17), or None."""
-    at = next((n for n, l in enumerate(lines) if re.match(r"env:", l)), None)
-    return None if at is None else pinned_text(lines, at, 0)
-
-
-def sha256(text):
-    return hashlib.sha256(text.encode()).hexdigest()
-
-
-def pins_of(name, text):
-    """{(workflow, job or "env:"): SHA-256} of every job of a workflow that
-    may write, and of its own env: when it has such a job (rule 17)."""
-    lines, base = text.splitlines(), name.rsplit("/", 1)[-1]
-    out = {(base, job): sha256(job_text(lines, job)) for job, (_, jl) in jobs(lines).items() if written(jl)}
-    if out and env_text(lines) is not None:
-        out[(base, "env:")] = sha256(env_text(lines))
-    return out
-
-
-def pin_problems(name, lines, pins):
-    """Rule 17: every job that may write, and the workflow's own env: then,
-    is the reviewed text `pins` lists."""
-    errs, base = [], name.rsplit("/", 1)[-1]
-    now = pins_of(name, "\n".join(lines))
-    keys = set(now)
-    # A pinned env: that is gone is a change too.
-    if any(k[1] != "env:" for k in now) and (base, "env:") in pins:
-        keys.add((base, "env:"))
-    for key in sorted(keys):
-        what = "its own env:" if key[1] == "env:" else f"job {key[1]}"
-        got, want = now.get(key, sha256("")), pins.get(key)
-        if want is None:
-            errs.append(f"{name}: {what} may write, or belongs to a workflow with a job that may, and is not pinned: "
-                        f"review it and add {key}: \"{got}\" to workflow-check.py REVIEWED_JOBS")
-        elif got != want:
-            errs.append(f"{name}: {what} is not the reviewed text pinned in workflow-check.py REVIEWED_JOBS "
-                        f"(its SHA-256 is now {got}): review the change, then update the pin")
-    return errs
-
-
-def form_problems(name, lines):
-    """Rule 17: the forms this check reads only when they are written
-    plainly (see the docstring)."""
+def pin_problems(files, pinned=None, read_only=None):
+    """Rule 17 for the workflow files `files` ({name: bytes})."""
+    pinned = PINNED_WORKFLOWS if pinned is None else pinned
+    read_only = READ_ONLY_WORKFLOWS if read_only is None else read_only
     errs = []
-    job_keys = []
-    in_jobs = False
-    for n, line in enumerate(lines):
-        if not line.strip() or line.lstrip().startswith("#"):
-            continue
-        if indent(line) == 0:
-            in_jobs = line.rstrip() == "jobs:"
-            if re.match(r"(---|\.\.\.)(\s|$)", line):
-                errs.append(f"{name}:{n + 1}: a YAML document marker, which this check cannot follow")
-            elif not re.match(r"[A-Za-z_][\w-]*:(\s|$)", line) or (re.match(r"jobs:", line) and line.rstrip() != "jobs:"):
-                errs.append(f"{name}:{n + 1}: a top-level key that is not a plain word with nothing after jobs:")
-        elif in_jobs and indent(line) == 2:
-            if not re.match(r"  [A-Za-z_][\w-]*:$", line.rstrip()):
-                errs.append(f"{name}:{n + 1}: a job name that is not a plain word on a line of its own")
-            job_keys.append(line.strip())
-    for key in sorted({k for k in job_keys if job_keys.count(k) > 1}):
-        errs.append(f"{name}: the job {key[:-1]} is defined twice")
-    the_jobs = jobs(lines)
-    in_run = set()
-    for _, (m, jl) in the_jobs.items():
-        in_run |= {m + 1 + k for k in run_lines(jl)}
-    for n, line in enumerate(lines):
-        if n not in in_run and not line.lstrip().startswith("#") and ODD_KEY.match(line):
-            errs.append(f"{name}:{n + 1}: a quoted key, a space before a key's colon, a merge or a complex key, "
-                        f"which this check reads only when written plainly: {line.strip()}")
-    for job, (m, jl) in the_jobs.items():
-        if not written(jl):
-            continue
-        in_job_run = run_lines(jl)
-        for k, line in enumerate(jl):
-            if k not in in_job_run and not line.lstrip().startswith("#") and WRITER_FORM.search(line):
-                errs.append(f"{name}:{m + 2 + k}: job {job} may write and uses an anchor, an alias, a flow "
-                            f"mapping, an escape or an env: or with: on one line: {line.strip()}")
+    for name in sorted(set(pinned) - set(files)):
+        errs.append(f".github/workflows/{name} is pinned in workflow-check.py PINNED_WORKFLOWS but missing")
+    for name, data in sorted(files.items()):
+        got = hashlib.sha256(data).hexdigest()
+        if name in pinned and got != pinned[name]:
+            errs.append(f".github/workflows/{name} is not the reviewed file pinned in workflow-check.py "
+                        f"PINNED_WORKFLOWS (its SHA-256 is now {got}): review the change, then update the pin")
+        elif name not in pinned and name not in read_only:
+            errs.append(f".github/workflows/{name} is neither pinned in workflow-check.py PINNED_WORKFLOWS nor "
+                        "listed in READ_ONLY_WORKFLOWS")
     return errs
 
 
-def vouch_problems(name, lines):
-    """Rule 17, what a job that may vouch for files may do."""
-    errs = []
-    top_env = (env_text(lines) or "").splitlines()
-    for job, (_, jl) in jobs(lines).items():
-        writes = written(jl)
-        if not writes & {"attestations", "id-token", "*"}:
-            continue
-        where = f"{name}: job {job} may vouch for files ({', '.join(sorted(writes))})"
-        in_run = run_lines(jl)
-        code = [l for l in jl if not l.strip().startswith("#")]
-        yaml = [l for k, l in enumerate(jl) if k not in in_run and not l.strip().startswith("#")]
-        keys = next((indent(l) for l in jl if l.strip()), None)
-        for l in code:
-            m = re.match(r"\s*([\w-]+):", l)
-            if m and indent(l) == keys and m.group(1) in ("uses", "container", "services"):
-                errs.append(f"{where}, and its `{m.group(1)}:` runs code of another's choice in it")
-        for l in yaml + top_env:
-            m = VOUCHING_ENV.match(l)
-            if m:
-                errs.append(f"{where}, and sets {m.group(1)}, which makes a program load a file")
-        for l in code:
-            if re.search(r"\bGITHUB_(ENV|PATH)\b", l):
-                errs.append(f"{where}, and changes the environment of its later steps: {l.strip()}")
-        for l in yaml:
-            if re.match(r"\s*continue-on-error:", l):
-                errs.append(f"{where}, and lets a step fail without failing the job")
-        compare = attest = None
-        for i, st in enumerate(steps(jl)):
-            uses = step_uses(st)
-            action = uses.split("@")[0] if uses else None
-            if action and action not in VOUCHING_ACTIONS:
-                errs.append(f"{where}, and uses {action}; it may use only {', '.join(sorted(VOUCHING_ACTIONS))}")
-            if action in VOUCHING_INPUTS:
-                w, allowed = step_with(st), VOUCHING_INPUTS[action]
-                if (set(w) != set(allowed) and not (action == "actions/download-artifact" and set(w) == {"name"})) \
-                        or any(not re.fullmatch(allowed[k], unquote(v)) for k, v in w.items()):
-                    errs.append(f"{where}, and gives {action} inputs other than "
-                                f"{' and '.join(sorted(allowed))} with a fixed value: {w}")
-            if action == "actions/attest-build-provenance" and attest is None:
-                attest = i
-            for _, body in run_blocks(st):
-                if "${{" in body:
-                    errs.append(f"{where}, and writes ${{{{ }}}} into its run: text, which GitHub replaces "
-                                "before bash reads it; values go through env:")
-            env = "\n".join(st)
-            if (compare is None and re.search(r"\bsha256sum\s+(-c|--check)\b", env)
-                    and re.search(r"^\s*[\w-]+:\s*\$\{\{\s*needs\.[\w-]+\.outputs\.[\w-]+\s*\}\}\s*$", env, re.M)):
-                compare = i
-                if "if" in step_keys(st):
-                    errs.append(f"{where}, and its comparison with the declared files runs only under a condition")
-        if writes & {"attestations", "*"} and (compare is None or (attest is not None and attest < compare)):
-            errs.append(f"{where}, but does not compare the files with the outputs of the jobs that made "
-                        "them (sha256sum -c, the outputs through env:) before it attests them")
-    return errs
-
-
-def workflow_problems(name, text, pins=None):
-    """The workflow rules for one workflow file; `pins` replaces
-    REVIEWED_JOBS (the self-test's made-up files)."""
+def workflow_problems(name, text):
+    """The line rules (all but 17) for one workflow file."""
     errs = []
     lines = text.splitlines()
     base = name.rsplit("/", 1)[-1]
@@ -513,8 +322,7 @@ def workflow_problems(name, text, pins=None):
             if m and indent(l) == keys:
                 pinned(unquote(m.group(1)))
     for st in steps(lines):
-        uses = next((re.match(r"\s*(- )?uses:\s*(\S+)", l).group(2) for l in st
-                     if re.match(r"\s*(- )?uses:\s*\S", l)), None)
+        uses = step_uses(st)
         if uses is None:
             continue
         pinned(uses)
@@ -542,7 +350,7 @@ def workflow_problems(name, text, pins=None):
         if not any(re.match(r"\s*matrix:", l) for l in jl):
             continue
         for st in steps(jl):
-            if any(re.match(r"\s*(- )?uses:\s*actions/upload-artifact@", l) for l in st):
+            if (step_uses(st) or "").startswith("actions/upload-artifact@"):
                 names = [l for l in st if re.match(r"\s*name:\s*\S", l) and "uses:" not in l]
                 if not any("matrix." in l for l in names[-1:]):
                     errs.append(f"{name}: job {job} uploads an artifact whose name has no matrix value")
@@ -557,8 +365,6 @@ def workflow_problems(name, text, pins=None):
             elif writes & {"contents", "attestations", "id-token", "*"} and "name" not in w:
                 errs.append(f"{name}: job {job} may write {', '.join(sorted(writes))} and takes artifacts by "
                             "pattern; it must take each by name:")
-    errs += form_problems(name, lines) + vouch_problems(name, lines)
-    errs += pin_problems(name, lines, REVIEWED_JOBS if pins is None else pins)
     for first, body in run_blocks(lines):
         for k, l in enumerate(body.splitlines()):
             if re.search(r"\bgh\s+run\s+list\b", l) and "--event" not in l:
@@ -599,7 +405,7 @@ def shell_problems(name, lines):
     if not top:
         errs.append(f"{name}: no top-level `defaults: run: shell: bash` (steps would run without pipefail)")
     for n, line in enumerate(lines):
-        m = re.match(r"\s*(- )?shell:\s*(.*?)\s*(#.*)?$", line)
+        m = re.match(r"\s*(-\s+)?shell:\s*(.*?)\s*(#.*)?$", line)
         if m and m.group(2) != "bash":
             errs.append(f"{name}:{n + 1}: shell: {m.group(2)} (only bash, which GitHub runs with -eo pipefail)")
     return errs
@@ -923,13 +729,25 @@ def self_test():
         ("no top-level permissions", wf.replace("permissions:\n  contents: read\n", ""), 1),
         ("top-level write", wf.replace("contents: read", "contents: write"), 1),
         ("a job writing what it may not", wf.replace("    runs-on: u\n", "    runs-on: u\n    permissions:\n      contents: write\n"), 1),
-        # Rule 4 reads the flow mapping; rule 17 refuses it in a writing job.
-        ("a job writing through a flow mapping", wf.replace("    runs-on: u\n", "    runs-on: u\n    permissions: { contents: write }\n"), 2),
+        ("a job writing through a flow mapping", wf.replace("    runs-on: u\n", "    runs-on: u\n    permissions: { contents: write }\n"), 1),
         ("a quoted write", wf.replace("    runs-on: u\n", "    runs-on: u\n    permissions:\n      contents: \"write\"\n"), 1),
         ("a quoted top-level write", wf.replace("contents: read", "contents: 'write'"), 1),
-        # write-all includes id-token and attestations, so rule 17 finds
-        # the checkout and the missing comparison too.
-        ("write-all with a comment", wf.replace("    runs-on: u\n", "    runs-on: u\n    permissions: write-all # all\n"), 3),
+        ("write-all with a comment", wf.replace("    runs-on: u\n", "    runs-on: u\n    permissions: write-all # all\n"), 1),
+        # Rule 4 reads only the job's own permissions: key, and counts what
+        # it cannot read as a write.
+        ("a write below a decoy permissions: read",
+         wf.replace("    runs-on: u\n", "    runs-on: u\n    env:\n      permissions: read\n    permissions:\n"
+                    "      contents: write\n"), 1),
+        ("a flow mapping of permissions over two lines",
+         wf.replace("    runs-on: u\n", "    runs-on: u\n    permissions: {\n      contents: read, id-token: write }\n"), 1),
+        ("a permission whose level is on the next line",
+         wf.replace("    runs-on: u\n", "    runs-on: u\n    permissions:\n      id-token:\n        write\n"), 1),
+        ("a top-level write-all on the next line", wf.replace("permissions:\n  contents: read\n",
+                                                              "permissions:\n  write-all\n"), 1),
+        ("a permission with an empty level", wf.replace("    runs-on: u\n", "    runs-on: u\n    permissions:\n"
+                                                        "      id-token:\n"), 1),
+        ("an action after a dash and two spaces", wf + "      -  uses: someone/action@v2\n", 1),
+        ("a run: after a dash and two spaces", wf + "      -  run: echo ${{ inputs.since }}\n", 1),
         ("a reusable workflow on a tag", wf + "  y:\n    uses: someone/repo/.github/workflows/w.yml@v1\n", 1),
         ("a pinned reusable workflow",
          wf + "  y:\n    uses: someone/repo/.github/workflows/w.yml@3d3c42e5aac5ba805825da76410c181273ba90b1\n", 0),
@@ -982,183 +800,70 @@ def self_test():
     ]
     wrong = []
     for what, text, want in cases:
-        # Pinned as they stand: these cases test the other rules.
-        got = workflow_problems("t.yml", text, pins_of("t.yml", text))
+        got = workflow_problems("t.yml", text)
         if len(got) != want:
             wrong.append(f"{what}: {len(got)} problems, expected {want}: {got}")
     # Allowed writes are per workflow and job.
     allowed = wf.replace("  x:\n", "  draft:\n").replace("    runs-on: u\n", "    runs-on: u\n    permissions:\n      contents: write\n")
-    if workflow_problems("release.yml", allowed, pins_of("release.yml", allowed)) \
-            or not workflow_problems("other.yml", allowed, pins_of("other.yml", allowed)):
+    if workflow_problems("release.yml", allowed) or not workflow_problems("other.yml", allowed):
         wrong.append("WRITES is not read per workflow and job")
     # A permission level this check cannot read (an alias) counts as a write.
     if written(["    permissions: *w"]) != {"*"} or written(["    permissions:", "      contents: none"]):
         wrong.append("a permission level that is not read or none does not count as a write")
 
-    # Rule 17 (and rule 12 for the jobs that may write), on a made-up
-    # release.yml whose job `provenance` may vouch. Each case must be found,
-    # and only by its own rule (the part of the message given), so that it
-    # tests that rule. A case is pinned as it stands (as if its text had
-    # been reviewed), so the pins find nothing in it; the cases of the pins
-    # use the pins of `good`.
+    # Rule 12 for a job that may write release contents.
     head = wf.split("jobs:\n")[0] + "jobs:\n"
-    download = ("      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8\n"
-                "        with:\n          name: dist-x86_64\n          path: x86_64\n")
-    compare = ("      - name: The files are the ones the build declared\n"
-               "        env:\n          FILES: ${{ needs.build.outputs.files }}\n        run: |\n"
-               "          set -f\n          for entry in $FILES; do\n"
-               "            case $entry in\n              *[!0-9a-f:]*) exit 1 ;;\n              *:*)\n"
-               "                printf '%s  x86_64/%s\\n' \"${entry%%:*}\" \"${entry#*:}\" >> \"$RUNNER_TEMP/s\" ;;\n"
-               "            esac\n          done\n"
-               "          if ! sha256sum -c --strict \"$RUNNER_TEMP/s\"; then exit 1; fi\n")
-    attest = ("      - name: Build provenance\n        if: ${{ startsWith(github.ref, 'refs/tags/') }}\n"
-              "        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4\n"
-              "        with:\n          subject-path: x86_64/*\n")
-    vouch = ("  provenance:\n    needs: build\n    runs-on: u\n    permissions:\n      contents: read\n"
-             "      id-token: write\n      attestations: write\n    steps:\n")
-    other = "  other:\n    runs-on: u\n"
-    good = head + other + vouch + download + compare + attest
-    reviewed = pins_of("release.yml", good)
-
-    def before_attest(step):
-        return good.replace(attest, step + attest)
-
-    def job_has(extra):
-        return good.replace(vouch, vouch.replace("    steps:\n", extra + "    steps:\n"))
-
-    def run(script):
-        return before_attest("      - run: |\n" + "".join(f"          {l}\n" for l in script.split("\n")))
-
-    def rule17(text, pins=None):
-        lines = text.splitlines()
-        return (form_problems("release.yml", lines) + vouch_problems("release.yml", lines)
-                + pin_problems("release.yml", lines, pins_of("release.yml", text) if pins is None else pins))
-    checkout = ("      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7\n"
-                "        with:\n          persist-credentials: false\n")
-    # Today's (2026-11-30) build job, which built and attested in one.
-    today = (head + "  appimage:\n    runs-on: u\n    permissions:\n      contents: read\n      id-token: write\n"
-             "      attestations: write\n    steps:\n" + checkout
-             + "      - name: AppImage\n        run: |\n          make appimage\n          cat dist/*.AppImage.sha256\n"
-             + attest.replace("x86_64/*", "dist/*")
-             + "      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7\n"
-             "        with:\n          name: dist-x86_64\n          path: dist/*\n")
-    action, job_key, env = "it may use only", "runs code of another's choice", "makes a program load a file"
-    unpinned, pinned = "is not pinned", "is not the reviewed text"
-    plain, writer = "written plainly", "may write and uses an anchor"
-    inputs, later = "inputs other than", "its later steps"
-    must_fail = [
-        ("today's build job that attests", today, None, None),
-        # The pins.
-        ("a writing job without a pin", good, unpinned, {}),
-        ("a byte changed in a pinned run: text", good.replace("exit 1 ;;", "exit 0 ;;"), pinned, reviewed),
-        ("a step added to a pinned job", before_attest("      - run: true\n"), pinned, reviewed),
-        ("another commit of an action in a pinned job",
-         good.replace("9000827ccba6bdab643e8b6fd33ac0654aef8333", "1" * 40), pinned, reviewed),
-        ("a comment changed in a pinned job", good.replace("    steps:\n", "    # x\n    steps:\n"), pinned, reviewed),
-        # YAML goes on with the job after a comment, whatever its indent.
-        ("a step after a comment at column 0", good + "# x\n      - run: true\n", pinned, reviewed),
-        ("the workflow's own env: added", good.replace("jobs:\n", "env:\n  X: y\njobs:\n"), unpinned, reviewed),
-        ("the workflow's own env: changed", good.replace("jobs:\n", "env:\n  X: z\njobs:\n"), pinned,
-         pins_of("release.yml", good.replace("jobs:\n", "env:\n  X: y\njobs:\n"))),
-        # The forms this check reads only when written plainly.
-        ("a quoted key", job_has("    \"continue-on-error\": true\n"), plain, None),
-        ("a quoted run: key", before_attest("      - \"run\": sh x86_64/x\n"), plain, None),
-        ("a quoted uses: key", before_attest("      - 'uses': someone/action@" + "1" * 40 + "\n"), plain, None),
-        ("a space before a key's colon", job_has("    continue-on-error : true\n"), plain, None),
-        ("a merge key", good.replace(other, other + "    <<: x\n"), plain, None),
-        ("a complex key", good.replace(other, other + "    ? x\n    : y\n"), plain, None),
-        ("an anchor in a writing job", job_has("    env: &e\n      X: y\n"), writer, None),
-        ("an alias in a writing job", good.replace(other, other + "    env: &e\n      BASH_ENV: x\n").replace(
-            vouch, vouch.replace("    steps:\n", "    env: *e\n    steps:\n")), writer, None),
-        ("a flow mapping in a writing job", job_has("    env: { BASH_ENV: x86_64/x }\n"), writer, None),
-        ("an escape in a quoted text of a writing job", job_has("    env:\n      X: \"a\\u0041\"\n"), writer, None),
-        ("an env: given as an expression", job_has("    env: ${{ fromJSON(needs.build.outputs.env) }}\n"), writer,
-         None),
-        ("jobs: written on one line", head.replace("jobs:\n", "jobs: {x: {runs-on: u}}\n"), "top-level key", None),
-        ("a job written on one line", good.replace(other, "  other: {runs-on: u}\n"), "job name", None),
-        ("a job defined twice", good + vouch + download + compare + attest, "defined twice", None),
-        ("a second YAML document", good + "---\nx: y\n", "document marker", None),
-        # What a job that may vouch for files may do.
-        ("a vouching job with a checkout", before_attest(checkout), action, None),
-        ("a vouching job with an action not on the list",
-         before_attest("      - uses: someone/action@3d3c42e5aac5ba805825da76410c181273ba90b1\n"), action, None),
-        ("a job that may ask for an identity token and calls a workflow",
-         head + "  deploy:\n    runs-on: u\n    permissions:\n      id-token: write\n"
-         "    uses: ./.github/workflows/release-build.yml\n", job_key, None),
-        ("a vouching job in a container of another's choice", job_has("    container: docker.io/library/ubuntu:24.04\n"),
-         job_key, None),
-        ("a vouching job with service containers", job_has("    services:\n      db:\n        image: x\n"), job_key,
-         None),
-        ("a vouching job that downloads from another run",
-         good.replace("          path: x86_64\n", "          path: x86_64\n          run-id: 1\n"), inputs, None),
-        ("a vouching job that downloads by pattern", good.replace("          name: dist-x86_64\n",
-                                                                  "          pattern: dist-*\n"), inputs, None),
-        ("a vouching job that downloads a name a job chose",
-         good.replace("name: dist-x86_64", "name: ${{ needs.build.outputs.name }}"), inputs, None),
-        ("a vouching job that attests a digest a job chose",
-         good.replace("          subject-path: x86_64/*\n", "          subject-digest: sha256:0\n"
-                      "          subject-name: x\n"), inputs, None),
-        ("a vouching job that attests a path a job chose",
-         good.replace("subject-path: x86_64/*", "subject-path: ${{ needs.build.outputs.path }}"), inputs, None),
-        ("a vouching job that sets BASH_ENV", job_has("    env:\n      BASH_ENV: x86_64/x\n"), env, None),
-        ("a vouching job that sets GCONV_PATH", job_has("    env:\n      GCONV_PATH: x86_64\n"), env, None),
-        ("a workflow that sets LD_PRELOAD for the vouching job",
-         good.replace("jobs:\n", "env:\n  LD_PRELOAD: x86_64/x\njobs:\n"), env, None),
-        ("a vouching job that writes $GITHUB_ENV", run("printf 'X=y\\n' >> \"$GITHUB_ENV\""), later, None),
-        ("a vouching job that writes $GITHUB_PATH", run("printf 'x86_64\\n' >> \"$GITHUB_PATH\""), later, None),
-        # GitHub replaces ${{ }} before bash reads the text: a value with a
-        # quote would end the quoted text and run what follows.
-        ("a vouching job with ${{ }} in its run: text", run("printf '%s' '${{ github.sha }}'"),
-         "into its run: text", None),
-        ("a vouching job that attests without comparing", good.replace(compare, ""), "does not compare", None),
-        ("a vouching job that compares after attesting", head + other + vouch + download + attest + compare,
-         "does not compare", None),
-        ("a vouching job that compares only under a condition",
-         good.replace(compare, compare.replace("        env:", "        if: false\n        env:")),
-         "only under a condition", None),
-        ("a vouching job whose comparison may fail",
-         good.replace(compare, compare.replace("        run:", "        continue-on-error: true\n        run:")),
-         "lets a step fail", None),
-    ]
-    for what, text, own, pins in must_fail:
-        got = rule17(text, pins)
-        if not got:
-            wrong.append(f"rule 17, {what}: no problem found")
-        elif own and not all(own in g for g in got):
-            wrong.append(f"rule 17, {what}: found by another rule than its own ({own!r}): {got}")
-    must_pass = [
-        ("the pinned job as reviewed", good, reviewed),
-        ("a comment after the pinned job at its own indent", good + "  # x\n", reviewed),
-        ("a job that may not write, with an anchor and an alias",
-         good.replace(other, other + "    env: &e\n      X: y\n  more:\n    runs-on: u\n    env: *e\n"), None),
-    ]
-    for what, text, pins in must_pass:
-        got = rule17(text, pins)
-        if got:
-            wrong.append(f"rule 17, {what}: {got}")
     draft = ("  draft:\n    runs-on: u\n    permissions:\n      contents: write\n    steps:\n"
              "      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8\n"
              "        with:\n          pattern: dist-*\n          path: dist\n          merge-multiple: true\n")
-    report = ("  report:\n    runs-on: u\n    permissions:\n      contents: read\n      issues: write\n    steps:\n"
-              + checkout + "      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8\n"
-              "        with:\n          pattern: canary-*\n          path: results\n"
-              "      - run: python3 -I scripts/canary-report.py results\n")
-    deploy = ("  deploy:\n    needs: build\n    runs-on: u\n    permissions:\n      pages: write\n      id-token: write\n"
-              "    environment:\n      name: github-pages\n      url: ${{ steps.deployment.outputs.page_url }}\n    steps:\n"
-              "      - id: deployment\n        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5\n")
-    vouch_cases = [
-        ("the new layout's vouching job", "release.yml", good, 0),
-        ("a draft that takes artifacts by pattern", "release.yml", head + draft, 1),
-        ("a draft that takes artifacts by name", "release.yml",
+    writer_cases = [
+        ("a draft that takes artifacts by pattern", head + draft, 1),
+        ("a draft that takes artifacts by name",
          head + draft.replace("pattern: dist-*", "name: dist-x86_64").replace("          merge-multiple: true\n", ""), 0),
-        ("pages.yml's deploy job", "pages.yml", head + deploy, 0),
-        ("the canary report", "canary.yml", head + report, 0),
-        ("the upkeep report", "upkeep.yml", head + report.replace("canary", "upkeep"), 0),
     ]
-    for what, base, text, want in vouch_cases:
-        got = workflow_problems(base, text, pins_of(base, text))
+    for what, text, want in writer_cases:
+        got = workflow_problems("release.yml", text)
         if len(got) != want:
-            wrong.append(f"rule 17, {what}: {len(got)} problems, expected {want}: {got}")
+            wrong.append(f"rule 12, {what}: {len(got)} problems, expected {want}: {got}")
+
+    # Rule 17 on the real workflow files, pinned as they stand: a byte
+    # changed in each pinned file, a missing one, and any other file below
+    # the folder, of any name or extension, fail; a read-only file changes
+    # freely.
+    folder = ROOT / ".github" / "workflows"
+    real = workflow_files(folder)
+    pins = {n: hashlib.sha256(real[n]).hexdigest() for n in PINNED_WORKFLOWS if n in real}
+    changed, extra, missing = "is not the reviewed file", "neither pinned", "but missing"
+
+    def flip(name):
+        data = bytearray(real[name])
+        data[len(data) // 2] ^= 1
+        return {**real, name: bytes(data)}
+    file_cases = [(f"a byte changed in {n}", flip(n), changed) for n in sorted(PINNED_WORKFLOWS)]
+    file_cases += [
+        ("a pinned file missing", {k: v for k, v in real.items() if k != "release-build.yml"}, missing),
+        ("a new workflow file", {**real, "extra.yml": b"on: push\n"}, extra),
+    ]
+    with tempfile.TemporaryDirectory() as t:
+        for name, data in real.items():
+            (pathlib.Path(t) / name).write_bytes(data)
+        (pathlib.Path(t) / "extra.yaml").write_bytes(b"on: push\n")
+        (pathlib.Path(t) / "more").mkdir()
+        (pathlib.Path(t) / "more" / "x.txt").write_bytes(b"x\n")
+        listed = workflow_files(t)
+    file_cases += [
+        ("a .yaml file", {k: v for k, v in listed.items() if k != "more/x.txt"}, extra),
+        ("a file of another name in a subfolder", {k: v for k, v in listed.items() if k != "extra.yaml"}, extra),
+    ]
+    for what, files, own in file_cases:
+        got = pin_problems(files, pins)
+        if not got or not all(own in g for g in got):
+            wrong.append(f"rule 17, {what}: {got or 'no problem found'}")
+    for what, files in [("the files as they stand", real), ("a read-only file changed",
+                                                            {**real, "ci.yml": real.get("ci.yml", b"") + b"#\n"})]:
+        got = pin_problems(files, pins)
+        if got:
+            wrong.append(f"rule 17, {what}: {got}")
 
     ci = ("      - run: shellcheck -S warning scripts/*.sh tests/*/*.sh\n      - run: pipx run ruff==0.17.5 check scripts tests\n"
           "        run: for f in scripts/*.sh tests/*/*.sh; do sh -n \"$f\" || exit 1; done\n"
@@ -1264,7 +969,7 @@ def self_test():
         got = mutation_command_problems(d)
         if len(got) != want:
             wrong.append(f"mutation commands, {what}: {len(got)} problems, expected {want}: {got}")
-    total = (len(cases) + 2 + len(must_fail) + len(must_pass) + len(vouch_cases) + len(lint_cases) + len(doc_cases)
+    total = (len(cases) + 2 + len(writer_cases) + len(file_cases) + 2 + len(lint_cases) + len(doc_cases)
              + len(sb_cases) + len(cover_cases) + len(mut_cases))
     for w in wrong:
         print("  wrong:", w)
@@ -1291,19 +996,20 @@ def is_shell(f):
 def main():
     if "--self-test" in sys.argv:
         self_test()
-    flows = sorted((ROOT / ".github" / "workflows").glob("*.yml"))
+    folder = ROOT / ".github" / "workflows"
+    found = workflow_files(folder)
     if "--pins" in sys.argv:
-        # For a reviewed change of REVIEWED_JOBS (rule 17): the values as
-        # the workflows stand now, to be compared with the review.
-        for f in flows:
-            for key, value in sorted(pins_of(f.name, f.read_text()).items()):
-                print(f"    {key}: \"{value}\",")
+        # For a reviewed change of PINNED_WORKFLOWS (rule 17): the values as
+        # the files stand now, to be compared with the review.
+        for name, data in found.items():
+            print(f"    \"{name}\": \"{hashlib.sha256(data).hexdigest()}\",")
         sys.exit(0)
-    errs = []
-    for f in flows:
-        name = str(f.relative_to(ROOT))
-        errs += workflow_problems(name, f.read_text())
-        errs += sandbox_problems(name, f.read_text(), "workflow")
+    errs = pin_problems(found)
+    for rel, data in found.items():
+        if rel.endswith((".yml", ".yaml")):
+            name = f".github/workflows/{rel}"
+            errs += workflow_problems(name, data.decode())
+            errs += sandbox_problems(name, data.decode(), "workflow")
     files = tracked_files()
     shell = [f for f in files if is_shell(f)]
     for f in shell:
