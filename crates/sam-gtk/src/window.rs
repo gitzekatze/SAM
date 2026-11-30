@@ -209,6 +209,24 @@ impl App {
         self.toasts.add_toast(t);
     }
 
+    /// [`App::report_error`] with the whole text shown, over as many lines
+    /// as it needs ([`App::toast_in_full`]): for an error that may be a
+    /// stop, whose text names a place and what helps there.
+    pub fn report_error_in_full(&self, e: &str) {
+        errln!("sam-jail: {e}");
+        self.toast_in_full(e);
+    }
+
+    /// The error `e` of a command, shown in full where it is a stop of a
+    /// start ([`error_in_full`]), else as [`App::report_error`] shows it.
+    pub fn report_command_error(&self, e: &crate::backend::CliError) {
+        if error_in_full(e) {
+            self.report_error_in_full(e);
+        } else {
+            self.report_error(e);
+        }
+    }
+
     // ------------------------------------------------------------ data
 
     pub async fn load_catalog(self: &Rc<Self>) {
@@ -2077,6 +2095,15 @@ enum StartEnd {
 }
 
 /// Decides what a start from the window ended with: from the exit code of
+/// Whether the window shows the error `e` of a command in full rather than
+/// on a toast's one line: a stop of a start (code `place-changed`, with
+/// which a diagnostic run's start ends too) names the place and what helps
+/// there, and its text must not be cut off, as the menu's notification and
+/// the command line show it whole.
+pub(crate) fn error_in_full(e: &crate::backend::CliError) -> bool {
+    e.is("place-changed")
+}
+
 /// SAM's launcher (`code`, its process id `pid`) together with SAM's record
 /// of the app (`entry`, read after the end), never from the code alone, as
 /// an app may end with any code itself, those of SAM's endings (75, 76)
@@ -2352,5 +2379,25 @@ mod tests {
         assert!(!super::watched_name("Krita.AppImage.part"));
         assert!(!super::watched_name("Krita.AppImage.crdownload"));
         assert!(!super::watched_name(".hidden"));
+    }
+
+    /// A command's error that is a stop of a start (its code
+    /// `place-changed`, as a diagnostic run's start ends) is shown in full,
+    /// over as many lines as it needs, so its text, which names the place
+    /// and what helps there, is never cut off; other errors keep the
+    /// toast's one line.
+    #[test]
+    fn a_stop_of_a_start_is_shown_in_full_and_other_errors_on_one_line() {
+        use crate::backend::CliError;
+        let long = "SAM did not start the app: a link lies at ~/.local in the app's own home, where the sandbox builder would create a folder.";
+        assert!(super::error_in_full(&CliError::coded(
+            "place-changed",
+            long
+        )));
+        assert!(!super::error_in_full(&CliError::from(long)));
+        assert!(!super::error_in_full(&CliError::coded(
+            "sandbox-check-failed",
+            long
+        )));
     }
 }

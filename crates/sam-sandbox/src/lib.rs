@@ -4172,7 +4172,8 @@ pub fn system_library_binds(ctx: &LaunchContext) -> Vec<(PathBuf, PathBuf)> {
 /// through a link that leads out of the app or to no file: the person who
 /// asked for the system's copy (a repair step does) learns that it did
 /// not take effect, and why. A library the app does not bundle stays
-/// unnamed, as before.
+/// unnamed, as before, also where one of the library folders is itself a
+/// link out of the app or to no file: no copy of the app's lies there.
 fn system_library_plan(ctx: &LaunchContext) -> (Vec<(PathBuf, PathBuf)>, Vec<String>) {
     let layered = ctx.appdir_overlay.is_some() && ctx.permissions.advanced.writable_appdir;
     let mut out: Vec<(PathBuf, PathBuf)> = Vec::new();
@@ -4236,14 +4237,17 @@ fn library_left_note(name: &str, why: NoRealPlace) -> Option<String> {
 /// ([`real_place_walk`]), from the least to the most telling.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 enum NoRealPlace {
-    /// Nothing at a name the path itself gives: the app does not bundle the
-    /// file there.
+    /// The app does not bundle the file there: nothing at a name the path
+    /// itself gives, or a folder the path names is a link that leads out
+    /// of the app or to no file, so no file of the app's lies there.
     Absent,
-    /// A link on the way leads to nothing, in a loop, or to something that
-    /// is not a plain file.
+    /// The app has its own entry at the file's name, and a link on the way
+    /// from it leads to nothing, in a loop, or to something that is not a
+    /// plain file.
     LeadsToNoFile,
-    /// A link on the way leads out of the app folder: an absolute link, or
-    /// a `..` above its top.
+    /// The app has its own entry at the file's name, and a link on the way
+    /// from it leads out of the app folder: an absolute link, or a `..`
+    /// above its top.
     LeadsOut,
 }
 
@@ -4268,7 +4272,10 @@ const MAX_LINKS: usize = 40;
 /// `..` above the top or an absolute link leads out of the app; a name a
 /// link gave that leads nowhere, a loop, or a place a link gave that is
 /// not a plain file is a link that leads to no file; a missing name the
-/// path itself gives is a file the app does not bundle there.
+/// path itself gives is a file the app does not bundle there. Each of the
+/// first two counts only once the walk has reached the file's own name:
+/// before, it is a folder the path names that leads out of the app or to
+/// no file, where the app bundles no file either.
 fn real_place_walk(appdir: &Path, rel: &Path) -> Result<PathBuf, NoRealPlace> {
     use std::ffi::OsString;
     use std::path::Component;
@@ -4287,47 +4294,72 @@ fn real_place_walk(appdir: &Path, rel: &Path) -> Result<PathBuf, NoRealPlace> {
     if rel.has_root() {
         return Err(NoRealPlace::LeadsOut);
     }
-    let mut real = PathBuf::new();
+    /// The walk itself, over `ahead`; `own_ahead` counts the names the
+    /// path itself gives that are still ahead.
+    fn walk(
+        appdir: &Path,
+        ahead: &mut Ahead,
+        own_ahead: &mut usize,
+    ) -> Result<PathBuf, NoRealPlace> {
+        let mut real = PathBuf::new();
+        let mut links = 0;
+        let mut missing = NoRealPlace::Absent;
+        while let Some((part, from_link)) = ahead.pop() {
+            if !from_link {
+                *own_ahead -= 1;
+            }
+            missing = if from_link {
+                NoRealPlace::LeadsToNoFile
+            } else {
+                NoRealPlace::Absent
+            };
+            let Some(name) = part else {
+                // `..`: the folder above, never above the app folder's top.
+                if !real.pop() {
+                    return Err(NoRealPlace::LeadsOut);
+                }
+                continue;
+            };
+            let here = real.join(&name);
+            let meta = fs::symlink_metadata(appdir.join(&here)).map_err(|_| missing)?;
+            if meta.file_type().is_symlink() {
+                links += 1;
+                let target =
+                    fs::read_link(appdir.join(&here)).map_err(|_| NoRealPlace::LeadsToNoFile)?;
+                if target.has_root() {
+                    return Err(NoRealPlace::LeadsOut);
+                }
+                if links > MAX_LINKS || target.as_os_str().is_empty() {
+                    return Err(NoRealPlace::LeadsToNoFile);
+                }
+                push_parts(ahead, &target, true);
+            } else if meta.is_dir() {
+                real = here;
+            } else if meta.is_file() && ahead.is_empty() {
+                return Ok(here);
+            } else {
+                return Err(missing);
+            }
+        }
+        // The way ended at a folder.
+        Err(missing)
+    }
     let mut ahead = Ahead::new();
     push_parts(&mut ahead, rel, false);
-    let mut links = 0;
-    let mut missing = NoRealPlace::Absent;
-    while let Some((part, from_link)) = ahead.pop() {
-        missing = if from_link {
-            NoRealPlace::LeadsToNoFile
-        } else {
+    // While a name the path itself gives is still ahead, the walk is on the
+    // way to the file's own name, in a folder the path names or where a
+    // link in its place leads.
+    let mut own_ahead = ahead.len();
+    // A folder the path names that is a link out of the app or to no file
+    // holds no file of the app's: the app bundles none at that name, so no
+    // copy of its own is left in place there.
+    walk(appdir, &mut ahead, &mut own_ahead).map_err(|w| {
+        if own_ahead > 0 {
             NoRealPlace::Absent
-        };
-        let Some(name) = part else {
-            // `..`: the folder above, never above the app folder's top.
-            if !real.pop() {
-                return Err(NoRealPlace::LeadsOut);
-            }
-            continue;
-        };
-        let here = real.join(&name);
-        let meta = fs::symlink_metadata(appdir.join(&here)).map_err(|_| missing)?;
-        if meta.file_type().is_symlink() {
-            links += 1;
-            let target =
-                fs::read_link(appdir.join(&here)).map_err(|_| NoRealPlace::LeadsToNoFile)?;
-            if target.has_root() {
-                return Err(NoRealPlace::LeadsOut);
-            }
-            if links > MAX_LINKS || target.as_os_str().is_empty() {
-                return Err(NoRealPlace::LeadsToNoFile);
-            }
-            push_parts(&mut ahead, &target, true);
-        } else if meta.is_dir() {
-            real = here;
-        } else if meta.is_file() && ahead.is_empty() {
-            return Ok(here);
         } else {
-            return Err(missing);
+            w
         }
-    }
-    // The way ended at a folder.
-    Err(missing)
+    })
 }
 
 /// [`real_place_walk`]'s real place alone, for the tests.
@@ -6313,6 +6345,70 @@ mod tests {
         fs::remove_file(&place).unwrap();
         let cmd = Bubblewrap.build(&ctx).unwrap();
         assert_eq!(left(&cmd), Vec::<String>::new());
+    }
+
+    /// A library folder of the app that is itself a link out of the app
+    /// (absolute, or through another folder's link) or to no file holds no
+    /// copy of the app's: where the app bundles the library nowhere, the
+    /// start's notes do not speak of the app's own copy, and nothing is
+    /// bound. The control: the app's own entry at the library's name, a
+    /// link out of the app, is named.
+    #[test]
+    fn a_library_folder_that_is_a_link_names_no_copy_the_app_does_not_bundle() {
+        use std::os::unix::fs::symlink;
+        let tmp = tempfile::tempdir().unwrap();
+        let mut ctx = sample_context();
+        ctx.appdir = tmp.path().join("AppDir");
+        let libc = SYSTEM_LIB_DIRS
+            .iter()
+            .filter_map(|d| fs::canonicalize(Path::new(d).join("libc.so.6")).ok())
+            .find(|p| system_copy_ok(p));
+        let Some(libc) = libc else {
+            assert!(
+                std::env::var("SAM_REQUIRE_SANDBOX").as_deref() != Ok("1"),
+                "SAM_REQUIRE_SANDBOX=1, but no libc.so.6 SAM would bind in {SYSTEM_LIB_DIRS:?}"
+            );
+            sam_core::errln!("skipped: no libc.so.6 SAM would bind in {SYSTEM_LIB_DIRS:?}");
+            return;
+        };
+        let outside = tmp.path().join("outside");
+        fs::create_dir_all(&outside).unwrap();
+        fs::write(outside.join("libc.so.6"), "outside").unwrap();
+        fs::create_dir_all(ctx.appdir.join("usr/lib")).unwrap();
+        ctx.permissions.advanced.system_libraries = vec!["libc.so.6".into()];
+        let left = |cmd: &SandboxCommand| -> Vec<String> {
+            cmd.notes
+                .iter()
+                .filter(|n| n.contains("libc.so.6"))
+                .cloned()
+                .collect()
+        };
+        // Library folders that are links: out of the app, absolute and
+        // through another folder's link, and to no file.
+        symlink(&outside, ctx.appdir.join("lib")).unwrap();
+        symlink("/lib64", ctx.appdir.join("lib64")).unwrap();
+        symlink("../../lib64", ctx.appdir.join("usr/lib/x86_64-linux-gnu")).unwrap();
+        symlink("lib64-gone", ctx.appdir.join("usr/lib64")).unwrap();
+        let cmd = Bubblewrap.build(&ctx).unwrap();
+        assert_eq!(left(&cmd), Vec::<String>::new(), "{:?}", cmd.notes);
+        assert!(
+            !cmd.args.iter().any(|a| a == &libc.display().to_string()),
+            "{:?}",
+            cmd.args
+        );
+        // The control: the app's own entry at the library's name.
+        symlink(
+            outside.join("libc.so.6"),
+            ctx.appdir.join("usr/lib/libc.so.6"),
+        )
+        .unwrap();
+        let cmd = Bubblewrap.build(&ctx).unwrap();
+        assert_eq!(
+            left(&cmd),
+            ["SAM did not replace the app's own copy of libc.so.6 with the system's copy, because the app reaches its copy through a link that leads out of the app."],
+            "{:?}",
+            cmd.notes
+        );
     }
 
     /// A bundled library's real place is found in the app folder as SAM

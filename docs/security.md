@@ -229,8 +229,10 @@ arguments from a descriptor SAM cannot see. SAM puts a system library in
 place of a bundled one only where the app as SAM unpacked it holds that
 file itself, reached only through links that stay inside the app, never
 through an absolute link, a `..` out of it, a loop or a link to nothing;
-where that leaves a library you asked for replaced nowhere, the start's
-notes name it and say whether the link leads out of the app or to no file
+where that leaves a bundled library you asked for replaced nowhere, the
+start's notes name it and say whether the link leads out of the app or to
+no file, and a library folder that is itself such a link holds no bundled
+copy
 (`a_link_planted_in_the_private_home_never_makes_bubblewrap_create_anything_outside`,
 `a_link_planted_in_the_app_folders_upper_layer_never_makes_bubblewrap_create_anything_outside`,
 `a_link_planted_where_the_apps_own_link_leads_never_makes_bubblewrap_create_anything_outside`,
@@ -243,6 +245,7 @@ each from a real sandbox;
 `a_bundled_library_named_through_a_link_out_of_the_app_folder_is_never_replaced`,
 `a_bundled_librarys_real_place_is_found_inside_the_app_folder_alone`,
 `a_system_library_left_for_a_link_out_of_the_app_is_named_in_the_notes`,
+`a_library_folder_that_is_a_link_names_no_copy_the_app_does_not_bundle`,
 `the_places_match_hand_written_expectations`,
 `a_link_is_told_from_a_file_without_following_it`,
 `an_unsearchable_folder_on_the_way_stops_the_start`,
