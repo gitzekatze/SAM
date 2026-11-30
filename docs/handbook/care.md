@@ -16,7 +16,9 @@ The short version is the weekly routine in
 - **Issues labelled `early-warning` or `upstream-change`:** a contract broke
   on an upcoming distribution, or release notes mention something SAM relies
   on. Not urgent, but early: follow the playbook in
-  [When something outside SAM changes](outside.md).
+  [When something outside SAM changes](outside.md). An `upstream-change`
+  issue "Shipped program: …" labelled `security` is urgent: a program SAM
+  ships has a security fix that reaches people only through a SAM update.
 - **Actions → the newest run on `main`:** green means all is well. Red on
   `main` means something outside SAM changed (a dependency, a distribution);
   look at it soon.

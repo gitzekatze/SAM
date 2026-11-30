@@ -56,8 +56,12 @@ the steps; the list says what it does and what stays a person's job.
     AppImage and `make install` bring xdg-dbus-proxy, built from the
     release that `scripts/build-dbus-proxy.sh` pins (`VERSION` and
     `SHA256`): an old AppImage keeps its old filter, so a fix upstream
-    reaches people only through a SAM release. Check
-    [upstream's releases](https://github.com/flatpak/xdg-dbus-proxy/releases);
+    reaches people only through a SAM release. The daily upstream watch
+    (`.github/workflows/upstream-watch.yml`) opens an issue "Shipped
+    program: xdg-dbus-proxy …" when upstream releases a newer version,
+    labelled `security` too when its notes name a CVE, a GHSA advisory or
+    the word "security". Before a release, check
+    [upstream's releases](https://github.com/flatpak/xdg-dbus-proxy/releases) as well;
     for a newer one, take the checksum from its release notes, set both
     values, run `scripts/third-party-licenses.py`, and let CI build it and
     run upstream's tests (on your own computer the script builds it without

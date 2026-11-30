@@ -31,6 +31,7 @@ the safe side:
 |---|---|
 | **An issue "Early warning: Fedora Rawhide: pasta-splice-only"** | the nightly run found a contract broken on a distribution that is not released yet: you have weeks before users get it |
 | **An issue "Upstream: Bubblewrap 0.14.0"** | the weekly watch found release notes that mention an option SAM uses, or a removal |
+| **An issue "Shipped program: xdg-dbus-proxy 0.1.10"** | the daily watch found a newer release of a program SAM ships; with the label `security`, its notes name a security fix. The issue says what to do: set the new version and checksum in `scripts/build-dbus-proxy.sh` and ship a SAM update, since an old AppImage keeps its old copy |
 | **A red CI run** | the run's summary ends with "What changed outside SAM": the versions and contract states that differ from the last green run. "No component changed" means the cause is in the change itself |
 | **A failed sandbox test** | starts with "CONTRACT BROKEN: …" when a contract SAM cannot work without broke (the outside world changed), or ends with "SAM ERROR: the contracts this test relies on hold" (SAM's own code). A broken contract SAM falls back from (an old pasta, for example) does not stop the test: the test checks the fallback |
 | **A bug report** | its "Contracts" section lists what does not hold on that computer, with every version |
