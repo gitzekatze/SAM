@@ -255,6 +255,7 @@ tests = [
   "a_link_planted_where_the_apps_own_link_leads_never_makes_bubblewrap_create_anything_outside",
   "a_bundled_library_named_through_a_link_out_of_the_app_folder_is_never_replaced",
   "a_bundled_librarys_real_place_is_found_inside_the_app_folder_alone",
+  "a_system_library_left_for_a_link_out_of_the_app_is_named_in_the_notes",
   "the_places_match_hand_written_expectations",
   "a_link_is_told_from_a_file_without_following_it",
   "an_unsearchable_folder_on_the_way_stops_the_start",

@@ -22,9 +22,12 @@
   below the app's private home, and refuses the room at a link.
 - SAM puts a system library in place of a bundled one only where the
   unpacked app holds that file itself, never through a link that leads
-  out of the app or nowhere.
+  out of the app or nowhere. Where that leaves a library you asked for
+  replaced nowhere, the start's notes name it and say why.
 - SAM's window now shows the whole text of each stop, over as many lines
-  as it needs, as the menu's notification and the command line do. The stop by SAM's helper at a link the app left
+  as it needs, as the menu's notification and the command line do, and
+  also the whole note it shows when it did not start an app for a missing
+  protection. The stop by SAM's helper at a link the app left
   in its home no longer asks you to remove it, and says what to look at.
 - The raw Bubblewrap argument `--args`, which reads more arguments from a
   descriptor SAM cannot see, now stops the start.

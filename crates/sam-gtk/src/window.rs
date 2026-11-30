@@ -180,7 +180,8 @@ impl App {
     /// A note whose whole text is shown, over as many lines as it needs. A
     /// toast's own title stays on one line and cuts a longer text off; a
     /// stop's text names a place and what helps there, which must not be
-    /// lost. The text is plain, never markup.
+    /// lost, nor may the way on that a start SAM did not begin names. The
+    /// text is plain, never markup.
     fn toast_in_full(&self, text: &str) {
         let label = gtk::Label::builder()
             .label(text)
@@ -1453,7 +1454,9 @@ impl App {
             StartEnd::Fine => {}
             // Not started for a missing protection (B2 R75, R77): the
             // launcher's notification says which and offers "Start anyway".
-            StartEnd::ProtectionMissing => self.toast(&crate::i18n::tr(
+            // Shown in full, as a stop is: its second sentence says where
+            // the way on is, and a toast's own title would cut it off.
+            StartEnd::ProtectionMissing => self.toast_in_full(&crate::i18n::tr(
                 "SAM did not start the app: a protection its settings ask for is missing. The notification lets you start it anyway, this one time.",
             )),
             // Ended before the app ran, because a place was not what SAM
