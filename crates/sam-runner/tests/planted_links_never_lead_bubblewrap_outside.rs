@@ -21,6 +21,20 @@
 //! Controls: the first start ran and planted the link; with the link gone
 //! (the folder itself in its place), the next start runs.
 //!
+//! Which Bubblewrap shows the harm without SAM's look: one before 0.12.0
+//! follows the link and makes the folders where it leads, so there the
+//! folder outside fills and the test fails on that too. The home case
+//! shows it on Ubuntu 24.04 (0.9), Ubuntu 26.04 (0.11) and the test
+//! container; the layer case only on Ubuntu 26.04, the one runner with
+//! overlays and a Bubblewrap before 0.12.0. Fedora's Bubblewrap 0.13.1
+//! never follows such a link, so there only the stop itself is proved. The
+//! look at the merged layer is proved on every Bubblewrap by the walk's own
+//! unit tests (`a_link_of_the_unpacked_app_folder_on_the_way_stops_the_start`).
+//!
+//! The test's folders lie below the build folder's own (`CARGO_TARGET_TMPDIR`),
+//! never below `/tmp`: in a container `/tmp` can be the container's own
+//! overlay, where no overlay of a writable app folder works.
+//!
 //! In its own file because it sets `HOME` for the test process.
 #![allow(clippy::unwrap_used, clippy::panic)] // a test: a panic is a failed test
 
@@ -87,8 +101,13 @@ impl Rig {
                 .unwrap_or_else(|e| panic!("{e}"));
             return None;
         }
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR")).unwrap();
         let root = fs::canonicalize(tmp.path()).unwrap();
+        assert!(
+            !root.starts_with("/tmp"),
+            "the build's scratch folder lies in /tmp: {}",
+            root.display()
+        );
         sam_runner::testenv::isolate_this_process(&root);
         let home = root.join("home/tester");
         fs::create_dir_all(home.join(".config")).unwrap();
@@ -158,6 +177,8 @@ impl Rig {
             &LaunchOptions {
                 quiet: true,
                 owd: Some(self.home.clone()),
+                // A hung start ends the test, never the job.
+                timeout_secs: Some(60),
                 ..Default::default()
             },
             &self.app.config,

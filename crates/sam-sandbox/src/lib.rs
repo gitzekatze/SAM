@@ -3932,12 +3932,26 @@ pub fn system_library_binds(ctx: &LaunchContext) -> Vec<(PathBuf, PathBuf)> {
         };
         for d in BUNDLED_LIB_DIRS {
             let rel = Path::new(d).join(name);
-            if fs::symlink_metadata(ctx.appdir.join(&rel)).is_ok() {
+            if bundled_inside(&ctx.appdir, &rel) {
                 out.push((host.clone(), ctx.sandbox_appdir.join(&rel)));
             }
         }
     }
     out
+}
+
+/// Whether the app folder as SAM unpacked it, at `appdir`, holds a file at
+/// `rel` itself: reached through no link that leads out of the app folder
+/// or nowhere. Bubblewrap follows such a link while it binds the system's
+/// copy there and, before 0.12.0, makes the file where it leads, outside
+/// the sandbox; an AppImage keeps its absolute links when SAM unpacks it
+/// (owner decision of 2026-11-30, part B). A link that stays inside the
+/// app folder leads Bubblewrap to the same file there.
+fn bundled_inside(appdir: &Path, rel: &Path) -> bool {
+    let (Ok(top), Ok(real)) = (fs::canonicalize(appdir), fs::canonicalize(appdir.join(rel))) else {
+        return false;
+    };
+    real.starts_with(&top) && real.is_file()
 }
 
 /// Whether `p` (a resolved path) may replace a bundled library: a plain
@@ -5689,6 +5703,83 @@ mod tests {
         assert_eq!(binds.len(), 1, "{binds:?}");
         assert_eq!(binds[0].1, ctx.sandbox_appdir.join("usr/lib/libc.so.6"));
         assert!(binds[0].0.starts_with("/usr") || binds[0].0.starts_with("/lib"));
+    }
+
+    /// A bundled library the system's copy replaces is one the app folder
+    /// as SAM unpacked it holds itself. Where the AppImage names it through
+    /// a link that leads out of the app folder (an absolute link, which SAM
+    /// keeps when it unpacks, here to `/oldroot/…` as Bubblewrap would reach
+    /// the computer while it sets up) or nowhere, at the library's place or
+    /// on its way, nothing is bound there: Bubblewrap would follow the link
+    /// and, before 0.12.0, make the file outside the sandbox. A link that
+    /// stays inside the app folder (a versioned name, a folder of its own)
+    /// is bound as before.
+    #[test]
+    fn a_bundled_library_named_through_a_link_out_of_the_app_folder_is_never_replaced() {
+        use std::os::unix::fs::symlink;
+        let tmp = tempfile::tempdir().unwrap();
+        let mut ctx = sample_context();
+        ctx.appdir = tmp.path().join("AppDir");
+        let libc = SYSTEM_LIB_DIRS
+            .iter()
+            .map(|d| Path::new(d).join("libc.so.6"))
+            .find(|p| p.exists());
+        let Some(_) = libc else {
+            assert!(
+                std::env::var("SAM_REQUIRE_SANDBOX").as_deref() != Ok("1"),
+                "SAM_REQUIRE_SANDBOX=1, but no libc.so.6 in {SYSTEM_LIB_DIRS:?}"
+            );
+            sam_core::errln!("skipped: no libc.so.6 in {SYSTEM_LIB_DIRS:?}");
+            return;
+        };
+        let outside = tmp.path().join("outside");
+        fs::create_dir_all(&outside).unwrap();
+        fs::write(outside.join("libc.so.6"), "outside").unwrap();
+        let inside = ctx.sandbox_appdir.clone();
+        ctx.permissions.advanced.system_libraries = vec!["libc.so.6".into()];
+        // At the library's place: a link out (absolute, to the computer's
+        // folder as Bubblewrap reaches it), and one to nothing.
+        fs::create_dir_all(ctx.appdir.join("usr/lib")).unwrap();
+        symlink(
+            Path::new("/oldroot").join(outside.strip_prefix("/").unwrap().join("libc.so.6")),
+            ctx.appdir.join("usr/lib/libc.so.6"),
+        )
+        .unwrap();
+        assert_eq!(system_library_binds(&ctx), vec![]);
+        fs::remove_file(ctx.appdir.join("usr/lib/libc.so.6")).unwrap();
+        symlink(
+            outside.join("libc.so.6"),
+            ctx.appdir.join("usr/lib/libc.so.6"),
+        )
+        .unwrap();
+        assert_eq!(
+            system_library_binds(&ctx),
+            vec![],
+            "a link to a file outside"
+        );
+        // On the way: `lib` a link out of the app folder.
+        fs::remove_file(ctx.appdir.join("usr/lib/libc.so.6")).unwrap();
+        symlink(&outside, ctx.appdir.join("lib")).unwrap();
+        assert_eq!(system_library_binds(&ctx), vec![], "a folder on the way");
+        // The control: links inside the app folder, a versioned name and a
+        // folder of its own, are bound at the names the app uses.
+        fs::remove_file(ctx.appdir.join("lib")).unwrap();
+        fs::create_dir_all(ctx.appdir.join("shared/lib")).unwrap();
+        fs::write(ctx.appdir.join("shared/lib/libc-2.31.so"), "bundled").unwrap();
+        symlink("libc-2.31.so", ctx.appdir.join("shared/lib/libc.so.6")).unwrap();
+        symlink("shared/lib", ctx.appdir.join("lib")).unwrap();
+        symlink("../../lib/libc.so.6", ctx.appdir.join("usr/lib/libc.so.6")).unwrap();
+        let at: Vec<PathBuf> = system_library_binds(&ctx)
+            .into_iter()
+            .map(|(_, at)| at)
+            .collect();
+        assert_eq!(
+            at,
+            [
+                inside.join("usr/lib/libc.so.6"),
+                inside.join("lib/libc.so.6")
+            ]
+        );
     }
 }
 

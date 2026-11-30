@@ -1437,19 +1437,21 @@ impl App {
             StartEnd::ProtectionMissing => self.toast(&crate::i18n::tr(
                 "SAM did not start the app: a protection its settings ask for is missing. The notification lets you start it anyway, this one time.",
             )),
-            // Ended before the app ran, because a place SAM shows the app
-            // changed while the start was prepared: only starting again
-            // helps, which checks again (owner decision A1).
-            StartEnd::PlaceChanged { own_link: None } => self.toast(&crate::i18n::tr(
+            // Ended before the app ran, because a place was not what SAM
+            // chose or requires: the window shows the stop's own text, as
+            // the menu's notification and the command line do, which names
+            // the place and what helps there (owner decision A1; the
+            // window's own text, decided 2026-11-30). Only a record without
+            // a text gets the general one.
+            StartEnd::PlaceChanged { said: Some(said) } => {
+                let t = adw::Toast::builder()
+                    .title(esc(&util::plain(&said)))
+                    .timeout(8)
+                    .build();
+                self.toasts.add_toast(t);
+            }
+            StartEnd::PlaceChanged { said: None } => self.toast(&crate::i18n::tr(
                 "SAM did not start the app: a place it shows the app changed while the start was prepared. Start the app again.",
-            )),
-            // A link the app left in its own home ends every start until
-            // it is removed: still only a new start, after that.
-            StartEnd::PlaceChanged {
-                own_link: Some(link),
-            } => self.toast(&crate::i18n::trf(
-                "SAM did not start the app: the home SAM keeps for it holds a link at {link} on the way to a place SAM shows the app. Remove that link, then start the app again.",
-                &[("link", &util::plain(&util::tildify(&link)))],
             )),
             StartEnd::AppError(code) => {
                 let t = adw::Toast::builder()
@@ -2009,10 +2011,11 @@ enum StartEnd {
     Fine,
     /// SAM did not start it: a protection its settings ask for is missing.
     ProtectionMissing,
-    /// SAM's helper ended it before the app ran: a place SAM shows the
-    /// app was not the one SAM chose. `own_link`: a link the app left in
-    /// the home SAM keeps for it, which only removing helps.
-    PlaceChanged { own_link: Option<String> },
+    /// SAM ended it before the app ran: a place SAM shows the app was not
+    /// the one SAM chose, or not what SAM requires. `said`: the stop's own
+    /// text from SAM's record (`stopped_try.summary`), which names the
+    /// place and what helps.
+    PlaceChanged { said: Option<String> },
     /// The app ended with an error: the window offers "Fix It".
     AppError(i32),
 }
@@ -2045,7 +2048,11 @@ fn start_end(code: i32, pid: Option<u32>, began: i64, entry: Option<&Value>) -> 
         .is_some_and(|l| !l.is_null() && since(l));
     match (code, stopped) {
         (sam_core::error::EXIT_PLACE_CHANGED, Some(t)) => StartEnd::PlaceChanged {
-            own_link: t.get("own_link").and_then(Value::as_str).map(String::from),
+            said: t
+                .get("summary")
+                .and_then(Value::as_str)
+                .filter(|s| !s.is_empty())
+                .map(String::from),
         },
         (sam_core::error::EXIT_PROTECTION_MISSING, None) if !ran => StartEnd::ProtectionMissing,
         _ => StartEnd::AppError(code),
@@ -2061,11 +2068,13 @@ mod tests {
     /// gets the plain "stopped with an error" with "Fix It", not SAM's
     /// endings. A try the place check stopped is this start's only when
     /// the record's `stopped_try` names this launcher's process, begun
-    /// since the click: then only "start again", naming a link in the
-    /// app's own home when there is one. A try left from an older start,
-    /// or by another launcher, is not this one. A start SAM did not begin
-    /// for a missing protection (no record of a start since) gets that
-    /// answer.
+    /// since the click: then the window says the stop's own text, as the
+    /// menu's notification and the command line do (a link in the app's
+    /// own home, a link Bubblewrap would walk, a place that changed), and
+    /// only a try without a text gets the general one. A try left from an
+    /// older start, or by another launcher, is not this one. A start SAM
+    /// did not begin for a missing protection (no record of a start since)
+    /// gets that answer.
     #[test]
     fn the_window_answers_a_start_from_sams_record_not_from_the_exit_code() {
         use serde_json::json;
@@ -2084,6 +2093,12 @@ mod tests {
             "launcher": 4_242,
             "place": "/home/u/work/proj",
             "own_link": "/data/sam/homes/x/work",
+            "summary": "SAM did not start Probe: /data/sam/homes/x/work, inside a folder of this app, is a link",
+        }});
+        let untold = json!({"stopped_try": {
+            "started_at": 1_002,
+            "launcher": 4_242,
+            "place": "/home/u/work/proj",
         }});
         let app_ended =
             json!({"last_launch": {"started_at": 1_001, "success": false, "exit_code": 76}});
@@ -2091,13 +2106,22 @@ mod tests {
         assert_eq!(end(0, Some(&app_ended)), StartEnd::Fine);
         assert_eq!(
             end(76, Some(&this_try)),
-            StartEnd::PlaceChanged { own_link: None }
+            StartEnd::PlaceChanged {
+                said: Some("SAM stopped the start before the app ran".into())
+            }
         );
         assert_eq!(
             end(76, Some(&linked)),
             StartEnd::PlaceChanged {
-                own_link: Some("/data/sam/homes/x/work".into())
+                said: Some(
+                    "SAM did not start Probe: /data/sam/homes/x/work, inside a folder of this app, is a link"
+                        .into()
+                )
             }
+        );
+        assert_eq!(
+            end(76, Some(&untold)),
+            StartEnd::PlaceChanged { said: None }
         );
         // The app's own 76; a try of an older start, or of another
         // launcher; no record at all; no process id known.

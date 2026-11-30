@@ -246,6 +246,9 @@ pub struct BwrapMount {
     /// in it. `None` for a mount of anything else (a new file system, a
     /// descriptor, data).
     pub source: Option<String>,
+    /// Where its option stands among the arguments read, so that a reader
+    /// who passed a descriptor knows which mount shows it.
+    pub index: usize,
 }
 
 /// Why Bubblewrap's arguments cannot be read as Bubblewrap reads them
@@ -285,6 +288,7 @@ pub fn bwrap_places(args: &[String]) -> Result<Vec<BwrapPlace>, BwrapReadError> 
         let values = args
             .get(i + 1..i + 1 + n)
             .ok_or_else(|| BwrapReadError::Unfinished(option.clone()))?;
+        let index = i;
         i += 1 + n;
         let Some((at, makes)) = place_of(option, values) else {
             continue;
@@ -308,6 +312,7 @@ pub fn bwrap_places(args: &[String]) -> Result<Vec<BwrapPlace>, BwrapReadError> 
                 option: option.clone(),
                 at,
                 source,
+                index,
             });
         }
     }
@@ -963,8 +968,32 @@ mod bwrap_reader_tests {
         );
         let home = places.iter().find(|p| p.at == "/home/u").unwrap();
         assert_eq!(
-            home.under.as_ref().map(|m| m.option.as_str()),
-            Some("--tmpfs")
+            home.under.as_ref().map(|m| (m.option.as_str(), m.index)),
+            Some(("--tmpfs", 0))
+        );
+        // A later mount covers an earlier one at or below its place, however
+        // deep that one lies: a place below both lies in the later one, here
+        // the private home, and is walked from its top.
+        let later = s(&[
+            "--bind",
+            "/h/x",
+            "/home/u/a",
+            "--bind",
+            "/data/homes/app",
+            "/home/u",
+            "--dir",
+            "/home/u/a/b",
+        ]);
+        let got: Vec<(usize, Vec<String>)> = places_in_trees(&later, &tops)
+            .unwrap()
+            .into_iter()
+            .map(|p| (p.tree, p.parts))
+            .collect();
+        assert_eq!(got, [(0, vec!["a".to_string(), "b".to_string()])]);
+        let b = bwrap_places(&later).unwrap().pop().unwrap();
+        assert_eq!(
+            b.under.map(|m| (m.at, m.index)),
+            Some(("/home/u".into(), 3))
         );
     }
 }
