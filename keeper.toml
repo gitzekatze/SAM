@@ -140,6 +140,12 @@ protected_tests = [
   "crates/sam-intake/tests/climbing_paths.rs",
   "crates/sam-detect/tests/signature.rs",
   "crates/sam-core/tests/terminal_fuzz.rs",
+  # The place check: a granted place swapped after SAM's look never
+  # reaches the app, and a start without the helper stops (2026-11-30).
+  "crates/sam-runner/tests/swapped_places.rs",
+  "crates/sam-jail-cli/tests/place_check_helper.rs",
+  "crates/sam-jail-cli/tests/place_check_starts.rs",
+  "crates/sam-jail-cli/tests/odd_filesystems.rs",
 ]
 # The files that make up the approval check: CI runs the checker from the
 # base branch; any change to them needs the owner.
