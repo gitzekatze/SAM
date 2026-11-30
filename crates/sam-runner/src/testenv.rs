@@ -312,8 +312,17 @@ mod tests {
             .stderr(std::process::Stdio::null());
         // SAFETY: between fork and exec only dup2, which is
         // async-signal-safe; the copy has no close-on-exec mark.
+        // Or only fcntl, also async-signal-safe: when the pipe already is
+        // 10, dup2 changes nothing and leaves its mark, so then only the
+        // mark is cleared.
         unsafe {
             std::os::unix::process::CommandExt::pre_exec(&mut holder, move || {
+                if inherited == 10 {
+                    if libc::fcntl(inherited, libc::F_SETFD, 0) < 0 {
+                        return Err(std::io::Error::last_os_error());
+                    }
+                    return Ok(());
+                }
                 if libc::dup2(inherited, 10) < 0 {
                     return Err(std::io::Error::last_os_error());
                 }
@@ -359,6 +368,12 @@ mod tests {
                 .ino();
             format!("pipe:[{ino}]")
         };
+        // The holder really has the pipe at 10; else nothing here tests
+        // that the services leave it alone.
+        let at_ten = fs::read_link(format!("/proc/{}/fd/10", holder.0.id()))
+            .map(|t| t.display().to_string())
+            .unwrap_or_default();
+        assert_eq!(at_ten, pipe, "the holder has the test's pipe at 10");
         // (ssh-agent hides its descriptors from everyone: it makes itself
         // non-dumpable. dbus-daemon shows them.)
         let mut looked = 0;
