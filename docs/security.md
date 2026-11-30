@@ -1662,10 +1662,13 @@ C4 are added after every grant (see *No grant undoes these protections*).
 
   *Not given yet:* a file that a link inside a protected place leads to,
   named by its own path; a second name made with a hard link or a bind
-  mount; a place a program outside the sandbox renames while the app runs
-  (a way swapped between SAM's look and the mount ends the start before
-  the app runs). A grant that shows such a file still shows it (see
-  *Files named on the command line*).
+  mount; a place a program outside the sandbox renames while the app runs;
+  a way swapped between SAM's look and the mount on a filesystem whose
+  inode numbers come from the path or repeat (elsewhere such a swap ends
+  the start before the app runs, see
+  [The places SAM binds are checked before the app starts](#the-places-sam-binds-are-checked-before-the-app-starts)).
+  A grant that shows such a file still shows it (see *Files named on the
+  command line*).
 - **C1, keys and credential stores are hidden.** `~/.ssh`, `~/.gnupg` and
   the credential stores are hidden unless you allow them, also where a
   link leads and after every other mount; the switches that allow them
@@ -1704,9 +1707,12 @@ C4 are added after every grant (see *No grant undoes these protections*).
   home, at the top of the home where a variable is set to the home itself,
   or in a start whose environment does not name that folder; the user
   folders file behind a link; a way swapped between SAM's look and the
-  mount of a place SAM does not check yet (an extra writable folder and a
-  file you open end the start before the app runs); the moment before SAM
-  moves a file aside; settings
+  mount of a place SAM does not check yet, or on a filesystem whose inode
+  numbers come from the path or repeat (for an extra writable folder and a
+  file or folder you open such a swap ends the start before the app runs
+  elsewhere, see
+  [The places SAM binds are checked before the app starts](#the-places-sam-binds-are-checked-before-the-app-starts));
+  the moment before SAM moves a file aside; settings
   of programs not in the table (see *Not covered by these locks*, *Hidden
   unless you allow them explicitly*, *Extra folders inside a start place
   stay read-only* and *What full home access does not cover*).
