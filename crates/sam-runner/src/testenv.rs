@@ -312,8 +312,16 @@ mod tests {
             .stderr(std::process::Stdio::null());
         // SAFETY: between fork and exec only dup2, which is
         // async-signal-safe; the copy has no close-on-exec mark.
+        // When the pipe already is 10, dup2 changes nothing and leaves its
+        // mark, so then only the mark is cleared (fcntl is async-signal-safe).
         unsafe {
             std::os::unix::process::CommandExt::pre_exec(&mut holder, move || {
+                if inherited == 10 {
+                    if libc::fcntl(inherited, libc::F_SETFD, 0) < 0 {
+                        return Err(std::io::Error::last_os_error());
+                    }
+                    return Ok(());
+                }
                 if libc::dup2(inherited, 10) < 0 {
                     return Err(std::io::Error::last_os_error());
                 }
