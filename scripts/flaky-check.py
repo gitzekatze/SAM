@@ -30,14 +30,16 @@ OUT = ROOT / "target" / "test-results.json"
 # or target/debug/build/PACKAGE/HASH/out/NAME-HASH (cargo 1.9x and later).
 RUNNING = re.compile(r"^\s*Running (?:unittests )?(\S+) \((?:[^)]*/)?([A-Za-z0-9_]+?)-[0-9a-f]{16}\)")
 RESULT = re.compile(r"^test (\S+) \.\.\. (ok|FAILED|ignored)")
-# A test that writes straight to stderr (past the harness's capture) can put
-# its own text between `test NAME ... ` and the result, which then stands
-# alone at the start of a later line (`ok`, `FAILED`, `ignored, reason`).
+# A test's name and its result are written one after the other, but text
+# written straight to stderr (past the harness's capture) by any test running
+# at the same time can land between them; the result then stands alone at
+# the start of a later line (`ok`, `FAILED`, `ignored, reason`).
 STARTED = re.compile(r"^test (\S+) \.\.\.(?: |$)")
 ALONE = re.compile(r"^(ok|FAILED|ignored)(?:, .*)?$")
-# cargo's lines for a test program that ended early: a waiting test's
-# result can no longer come.
-ENDED = re.compile(r"^error: test failed|^\s*process didn't exit successfully")
+# Lines after which a waiting test's result can no longer come: cargo's
+# lines for a test program that ended early, and the start of the failures
+# section, whose captured output may hold lines like `ok`.
+ENDED = re.compile(r"^error: test failed|^\s*process didn't exit successfully|^failures:$")
 DOCTESTS = re.compile(r"^\s*Doc-tests (\S+)")
 SUMMARY = re.compile(r"^test result: ")
 
@@ -48,39 +50,51 @@ def read_output(out, status):
     A problem is a test program that started but never printed its
     "test result" line, or a non-zero exit with no failed test to explain it.
     A test whose result does not follow its name on the same line waits
-    for the first later line that is only a result word. When another
-    test's line, a summary, a new program or cargo's word that the program
-    ended comes first, it stays without a result (missing, as before).
+    until another test's line, a summary, a new program or an ENDED line.
+    It then gets the result word that stood alone on a line meanwhile; when
+    stray text from another test adds a second such word, FAILED wins over
+    ok or ignored (failing closed), otherwise the first one counts. With no
+    such word it stays without a result (missing, as before).
     """
-    results, problems, binary, open_, waiting = {}, [], "?", None, None
+    results, problems, binary, open_ = {}, [], "?", None
+    waiting, word = None, None
+
+    def settle():
+        nonlocal waiting, word
+        if waiting and word:
+            results[(binary, waiting)] = word
+        waiting = word = None
+
     for line in out.splitlines():
         m = RUNNING.match(line) or DOCTESTS.match(line)
         if m:
-            waiting = None
+            settle()
             if open_:
                 problems.append(f"{open_} stopped before its test result line")
             binary = m.group(2) if m.re is RUNNING else f"doc-{m.group(1)}"
             open_ = m.group(1) if m.re is RUNNING else f"Doc-tests {m.group(1)}"
             continue
         if SUMMARY.match(line):
-            open_ = waiting = None
+            settle()
+            open_ = None
             continue
         m = RESULT.match(line)
         if m:
+            settle()
             results[(binary, m.group(1))] = m.group(2)
-            waiting = None
             continue
         m = STARTED.match(line)
         if m:
+            settle()
             waiting = m.group(1)
             continue
         if ENDED.match(line):
-            waiting = None
+            settle()
             continue
         m = ALONE.match(line.rstrip()) if waiting else None
         if m:
-            results[(binary, waiting)] = m.group(1)
-            waiting = None
+            word = "FAILED" if m.group(1) == "FAILED" else word or m.group(1)
+    settle()
     if open_:
         problems.append(f"{open_} stopped before its test result line")
     if status != 0 and "FAILED" not in results.values() and not problems:
@@ -135,31 +149,41 @@ def self_test():
         ("same test name in two programs", good + other, 0, 4, [], 0),
         ("older cargo layout", good.replace("build/sam-core/0123456789abcdef/out/", "deps/"), 0, 2, [], 0),
     ]
-    # A test's own stderr lines between its name and its result (seen in CI:
-    # the result alone on the next line). (name, output, cargo's status,
-    # the results wanted, number of problems)
+    # Stray stderr lines (the test's own or a neighbour's) between a test's
+    # name and its result (seen in CI: the result alone on the next line).
+    # (name, output, cargo's status, the results wanted, number of problems)
     own = "test one ... reference model, today's plan\nits next line\nok\n"
     spread = [
-        ("the result after the test's own output", head + own + "test two ... ok\ntest result: ok. 2 passed\n", 0,
+        ("the result after stray output", head + own + "test two ... ok\ntest result: ok. 2 passed\n", 0,
          {"one": "ok", "two": "ok"}, 0),
         ("two tests' output interleaved", head + "test one ... from one\nFAILED\ntest two ... from two\n"
          "ignored, needs a desktop\ntest result: FAILED.\n", 101, {"one": "FAILED", "two": "ignored"}, 0),
         ("another test's result comes first", head + "test one ... from one\ntest two ... ok\nok\n"
          "test result: ok. 2 passed\n", 0, {"two": "ok"}, 0),
-        ("a waiting test, then a crash", head + own + "test two ... from two\nerror: test failed\n"
-         "  process didn't exit successfully (signal: 11, SIGSEGV)\nok\n", 101, {"one": "ok"}, 1),
+        ("a result on the test's line, then a lone ok", head + "test one ... FAILED\nok\n"
+         "test result: FAILED.\n", 101, {"one": "FAILED"}, 0),
+        ("a waiting test, then a crash", head + own + "test two ... from two\nerror: test failed\nok\n", 101,
+         {"one": "ok"}, 1),
+        ("a waiting test, then cargo's process line", head + "test two ... from two\n"
+         "  process didn't exit successfully (signal: 11, SIGSEGV)\nok\n", 101, {}, 1),
+        ("a waiting test, then the summary", head + "test two ... from two\ntest result: ok. 1 passed\nok\n",
+         0, {}, 0),
+        ("a waiting test, then the failures section", head + "test two ... from two\n\nfailures:\n\n"
+         "---- two stdout ----\nok\n\nfailures:\n    two\n\ntest result: FAILED.\n", 101, {}, 1),
         ("a waiting test, then the next program", head + "test one ... from one\n" + other[:len(head)] + "ok\n"
          "test two ... ok\ntest result: ok. 1 passed\n", 101, {"two": "ok"}, 1),
+        ("a result at the very end of the output", head + "test one ... from one\nok\n", 0, {"one": "ok"}, 1),
+        ("a stray ok before the real FAILED", head + "test one ... from one\nok\nFAILED\n"
+         "test result: FAILED.\n", 101, {"one": "FAILED"}, 0),
     ]
-    bad = 0
+    bad, total = 0, len(cases) + len(spread)
     for name, out, status, want, n_problems in spread:
-        cases.append(name)
         results, problems = read_output(out, status)
         got = {t: r for (_, t), r in results.items()}
         if got != want or len(problems) != n_problems:
             bad += 1
             print(f"WRONG {name}: results {got}, problems {problems}")
-    for name, out, status, n_results, starts, exit_status in cases[:-len(spread)]:
+    for name, out, status, n_results, starts, exit_status in cases:
         results, problems = read_output(out, status)
         got = judge([results], problems)[3]
         if (len(results), len(problems), got) != (n_results, len(starts), exit_status) or not all(
@@ -176,13 +200,13 @@ def self_test():
         ("missing in one run", [ok, {("a", "u"): "ok"}], (2, 0, 1)),
         ("ignored once", [ok, {("a", "t"): "ignored"}], (0, 0, 0)),
     ]:
-        cases.append(name)
+        total += 1
         _, flaky, failed, got = judge(runs, [])
         if (len(flaky), len(failed), got) != want:
             bad += 1
             print(f"WRONG {name}: {len(flaky)} flaky, {len(failed)} failed, exit {got}")
     # The whole script, with a crash in the run instead of cargo.
-    cases.append("the script's own exit status")
+    total += 1
     global OUT
     real_run, real_out, real_argv = globals()["one_run"], OUT, sys.argv
     globals()["one_run"] = lambda extra: read_output(head + "test one ... ok\n", 0)
@@ -198,7 +222,7 @@ def self_test():
     if got != 1:
         bad += 1
         print(f"WRONG the script's own exit status: {got} after a crash")
-    print(f"{len(cases) - bad} of {len(cases)} cases right")
+    print(f"{total - bad} of {total} cases right")
     sys.exit(1 if bad else 0)
 
 
