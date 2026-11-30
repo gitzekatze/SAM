@@ -44,6 +44,10 @@ unsafe extern "C" {
         mask: c_uint,
         buf: *mut Statx,
     ) -> c_int;
+}
+
+// The type of a place's filesystem, for SAM's messages only.
+unsafe extern "C" {
     fn fstatfs(fd: c_int, buf: *mut Statfs) -> c_int;
 }
 
@@ -263,7 +267,8 @@ pub fn filesystem_type(fd: &OwnedFd) -> io::Result<u64> {
     let mut st: Statfs = unsafe { std::mem::zeroed() };
     // SAFETY: fstatfs of our own descriptor writes at most the C library's
     // struct statfs, which fits in `st`.
-    if unsafe { fstatfs(fd.as_raw_fd(), &mut st) } != 0 {
+    let r = unsafe { fstatfs(fd.as_raw_fd(), &mut st) };
+    if r != 0 {
         return Err(io::Error::last_os_error());
     }
     Ok(st.f_type as u64)

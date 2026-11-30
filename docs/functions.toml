@@ -249,6 +249,7 @@ area = "C"
 promise = "The app sees only a private home folder and the folders you grant."
 code = ["sam-sandbox/src/lib.rs", "sam-core/src/host.rs", "sam-core/src/util.rs", "sam-core/src/place_check.rs", "sam-core/src/sandbox.rs", "sam-runner/src/kernel.rs"]
 tests = [
+  "a_start_with_places_to_check_stops_without_the_helper",
   "a_granted_folder_on_a_filesystem_that_makes_up_inode_numbers_passes_the_place_check",
   "a_place_that_is_not_the_one_sam_chose_ends_the_start",
   "the_start_ends_before_the_app_runs_when_a_place_is_not_what_sam_judged",
@@ -600,6 +601,7 @@ area = "C"
 promise = "The app can't make itself start later outside the sandbox (autostart, shell startup files, menu entries)."
 code = ["sam-sandbox/src/lib.rs", "sam-runner/src/kernel.rs", "sam-core/src/util.rs", "sam-runner/src/home_shared.rs", "sam-runner/src/home_live.rs", "sam-core/src/places.rs", "sam-core/src/warnings.rs", "sam-core/src/place_check.rs", "sam-runner/src/launch.rs"]
 tests = [
+  "a_start_with_places_to_check_stops_without_the_helper",
   "a_write_grant_swapped_for_a_link_after_sams_look_never_reaches_the_app",
   "an_opened_file_swapped_for_a_link_to_a_key_is_never_shown",
   "the_start_ends_before_the_app_runs_when_a_place_is_not_what_sam_judged",

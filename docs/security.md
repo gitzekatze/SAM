@@ -383,7 +383,8 @@ says so
 `each_judged_bind_is_recorded_with_what_sam_judged`,
 `a_place_covered_by_a_later_mount_is_checked_only_once`,
 `a_bind_whose_way_holds_a_link_at_emission_stops_the_build`,
-`a_start_without_a_protection_it_asks_for_stops_unless_started_anyway`).
+`a_start_without_a_protection_it_asks_for_stops_unless_started_anyway`,
+`a_start_with_places_to_check_stops_without_the_helper`).
 
 SAM holds its handle of each such place from its look at least until its
 helper has checked it, so a filesystem that makes up inode numbers as it
