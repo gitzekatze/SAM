@@ -39,9 +39,10 @@ fn text(o: &Output) -> String {
     )
 }
 
-/// SAM and its helper side by side in a folder of their own, with a home
-/// and SAM's folders beside the test program (never below /tmp, where SAM
-/// refuses grants), and one app.
+/// SAM's programs of this build, with a home and SAM's folders beside the
+/// test program (never below /tmp, where SAM refuses grants), and one app.
+/// The programs are not copied: a copy made while the other test of this
+/// file starts a program can be busy for writing when it is run.
 struct Setup {
     _tmp: tempfile::TempDir,
     root: PathBuf,
@@ -68,15 +69,9 @@ impl Setup {
         let root = fs::canonicalize(tmp.path()).unwrap();
         assert!(!root.starts_with("/tmp"), "{}", root.display());
         let home = root.join("home");
-        for d in [root.join("bin"), root.join("config"), home.clone()] {
+        for d in [root.join("config"), home.clone()] {
             fs::create_dir_all(d).unwrap();
         }
-        fs::copy(env!("CARGO_BIN_EXE_sam-jail"), root.join("bin/sam-jail")).unwrap();
-        fs::copy(
-            env!("CARGO_BIN_EXE_sam-jail-run"),
-            root.join("bin/sam-jail-run"),
-        )
-        .unwrap();
         let env = vec![
             ("SAM_CONFIG_DIR", root.join("config")),
             ("SAM_DATA_DIR", root.join("data")),
@@ -116,7 +111,11 @@ impl Setup {
 
     /// The command for SAM's program `name` with this setup's folders.
     fn command(&self, name: &str) -> Command {
-        let mut c = Command::new(self.root.join("bin").join(name));
+        let program = match name {
+            "sam-jail-run" => env!("CARGO_BIN_EXE_sam-jail-run"),
+            _ => env!("CARGO_BIN_EXE_sam-jail"),
+        };
+        let mut c = Command::new(program);
         c.env("PATH", "/usr/bin:/bin");
         sam_runner::testenv::isolate_command(&mut c, &self.root.join("sam"));
         for (k, v) in &self.env {
