@@ -1239,6 +1239,7 @@ fn refuse_unexpected_unchecked_places(
     Err(anyhow::Error::new(sam_core::error::ChangedPlace {
         place,
         message,
+        own_link: None,
         moved_aside: Vec::new(),
     }))
 }
@@ -1286,6 +1287,7 @@ fn planted_link_stop(args: &[String], trees: &[(PathBuf, bool)], app: &str) -> R
         anyhow::Error::new(sam_core::error::ChangedPlace {
             place,
             message: sam_core::sandbox::arguments_unreadable(app, &e),
+            own_link: None,
             moved_aside: Vec::new(),
         })
     })?;
@@ -1312,7 +1314,10 @@ fn planted_link_stop(args: &[String], trees: &[(PathBuf, bool)], app: &str) -> R
 /// The stop for a place in a tree the app can write that Bubblewrap must
 /// not walk (`stop`; `layer`: in the writable app folder's layer), for
 /// the app named `app`: the exact place, and what the person can do. No
-/// text suggests removing anything.
+/// text suggests removing anything. A link in the private home is a link
+/// the app left in the home SAM keeps for it, which every start meets until
+/// it is gone: the try names it as such (`own_link`), as a stop by SAM's
+/// helper at such a link does, so the window answers it the same way.
 fn planted_link_error(
     stop: sam_core::place_check::TreeStop,
     layer: bool,
@@ -1320,6 +1325,10 @@ fn planted_link_error(
 ) -> anyhow::Error {
     use sam_core::place_check::TreeStop;
     let app = sam_core::util::display_safe(app, 80);
+    let own_link = match &stop {
+        TreeStop::Link(p) if !layer => Some(p.clone()),
+        _ => None,
+    };
     let (place, message) = match stop {
         TreeStop::Link(p) if layer => {
             let message = sam_core::i18n::trf(
@@ -1357,6 +1366,7 @@ fn planted_link_error(
     anyhow::Error::new(sam_core::error::ChangedPlace {
         place,
         message,
+        own_link,
         moved_aside: Vec::new(),
     })
 }
@@ -1404,7 +1414,7 @@ fn end_unprepared_start(
             started_at,
             launcher: std::process::id(),
             place: c.place.clone(),
-            own_link: None,
+            own_link: c.own_link.clone(),
             moved_aside: c.moved_aside.clone(),
             summary: c.message.clone(),
             log_file: Some(log_path.to_path_buf()),
@@ -3527,16 +3537,22 @@ mod tests {
     /// what the person can do, and never suggests removing anything: a
     /// link in the private home, a link in the writable app folder's layer
     /// (which sends the person to the setting instead of SAM's hidden
-    /// folder), a folder SAM cannot look into, and any other error.
+    /// folder), a folder SAM cannot look into, and any other error. Only a
+    /// link in the private home is kept as the app's own link in the home
+    /// SAM keeps for it, as a stop by SAM's helper keeps one.
     #[test]
     fn each_stop_names_the_exact_place_and_suggests_no_removal() {
         use sam_core::place_check::TreeStop;
         let at = PathBuf::from("/data/sam/homes/appimage-x-1/.local");
         let named = sam_core::util::tildify(&at);
         let told = |stop: TreeStop, layer: bool| {
+            let own = matches!(stop, TreeStop::Link(_)) && !layer;
             let e = planted_link_error(stop, layer, "Krita");
             let c = sam_core::error::changed_place_of(&e).unwrap();
             assert_eq!(c.place, at);
+            // A link in the private home is the app's own link there, as a
+            // stop by SAM's helper names it; nothing else is.
+            assert_eq!(c.own_link, own.then(|| at.clone()), "{}", c.message);
             assert!(
                 c.message.starts_with("SAM did not start Krita: ") && c.message.contains(&named),
                 "{}",

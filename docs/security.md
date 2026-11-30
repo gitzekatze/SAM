@@ -223,7 +223,8 @@ each from a real sandbox;
 `the_walk_needs_no_openat2`,
 `the_sandbox_check_and_the_preview_stop_too`,
 `a_planted_link_keeps_the_last_start_and_records_a_stopped_try`,
-`each_stop_names_the_exact_place_and_suggests_no_removal`).
+`each_stop_names_the_exact_place_and_suggests_no_removal`,
+`a_link_the_app_left_in_its_own_home_is_named_when_it_ends_the_start`).
 
 **Not covered.**
 - A second running copy of the app, or another program that can write
@@ -494,10 +495,11 @@ the folder from its memory, and folders that a program mounts on demand
   in Bubblewrap itself is not covered by it.
 - An app with a private home kept between starts can leave a link in that
   home on the way to a place SAM binds there. Every later start then ends
-  before the app runs, and trying again does not help until you remove
-  that link; where the check finds it, SAM names it in the home it keeps
-  for the app
-  (`a_link_the_app_left_in_its_own_home_is_named_when_it_ends_the_start`).
+  before the app runs, and trying again does not help until that link is
+  gone; SAM's look at the places Bubblewrap makes in that home finds it
+  before Bubblewrap runs and names it in the home it keeps for the app (see
+  [Bubblewrap never walks a link the app planted](#bubblewrap-never-walks-a-link-the-app-planted);
+  `a_link_the_app_left_in_its_own_home_is_named_when_it_ends_the_start`).
 
 ### Nested sandboxes are off by default
 

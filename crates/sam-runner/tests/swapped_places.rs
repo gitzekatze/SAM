@@ -507,10 +507,11 @@ fn the_start_ends_before_the_app_runs_when_a_place_is_not_what_sam_judged() {
 
 /// An app with a private home kept between starts can leave a link in that
 /// home on the way to a place SAM binds there (`~/work` made a link to a
-/// folder of its own). The sandbox follows that link at every start, so
-/// the place check ends every start, and trying again cannot help: the
-/// ending names the link in SAM's copy of the app's home and says to
-/// remove it.
+/// folder of its own). Every start then ends before the app runs, and
+/// trying again cannot help: SAM's look at the places Bubblewrap makes in
+/// that home stops it before Bubblewrap runs, the ending names the link in
+/// SAM's copy of the app's home as a link there, and the app's record keeps
+/// it as the app's own link.
 #[test]
 fn a_link_the_app_left_in_its_own_home_is_named_when_it_ends_the_start() {
     let _turn = TURN.lock().unwrap_or_else(|e| e.into_inner());
@@ -539,7 +540,7 @@ fn a_link_the_app_left_in_its_own_home_is_named_when_it_ends_the_start() {
     let mut failures = Vec::new();
     let refused = w.refused(&mut e, &[], &still);
     let link = own.join("work").display().to_string();
-    if !(refused.message.contains(&link) && refused.message.contains("Remove that link")) {
+    if !(refused.message.contains(&link) && refused.message.contains("is a link")) {
         failures.push(format!("the ending names the link: {}", refused.message));
     }
     if refused.message.contains("while the start was prepared") {

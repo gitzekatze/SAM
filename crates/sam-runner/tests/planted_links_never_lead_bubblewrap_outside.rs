@@ -248,6 +248,10 @@ fn a_link_planted_in_the_private_home_never_makes_bubblewrap_create_anything_out
     assert_eq!(fs::read_link(&place).unwrap(), Path::new(&through));
     let said = rig.stops_at(&p, &place, &outside);
     assert!(said.contains("is a link"), "{said}");
+    // The record names it as the app's own link in the home SAM keeps for
+    // it, which every start meets until it is gone.
+    let tried = rig.app.resolve(&rig.id).unwrap().stopped_try.unwrap();
+    assert_eq!(tried.own_link.as_deref(), Some(place.as_path()));
     // The control: the folder itself in its place.
     fs::remove_file(&place).unwrap();
     fs::create_dir(&place).unwrap();
@@ -294,6 +298,8 @@ fn a_link_planted_in_the_app_folders_upper_layer_never_makes_bubblewrap_create_a
     p.advanced.system_libraries = vec![LIBRARY.into()];
     let said = rig.stops_at(&p, &place, &outside);
     assert!(said.contains("Writable app folder"), "{said}");
+    let tried = rig.app.resolve(&rig.id).unwrap().stopped_try.unwrap();
+    assert_eq!(tried.own_link, None, "no link in the home SAM keeps for it");
     // The control: the link gone from the layer, the app folder as it was
     // unpacked.
     fs::remove_file(&place).unwrap();

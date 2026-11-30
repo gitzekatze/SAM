@@ -2541,6 +2541,7 @@ pub fn changed_place_error(place: &Path, e: &std::io::Error) -> anyhow::Error {
         anyhow::Error::new(sam_core::error::ChangedPlace {
             place: place.to_path_buf(),
             message,
+            own_link: None,
             moved_aside: Vec::new(),
         })
     } else {
