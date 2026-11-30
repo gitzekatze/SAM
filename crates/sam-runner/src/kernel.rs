@@ -67,6 +67,23 @@ pub enum PlaceWhy {
 }
 
 impl PlaceWhy {
+    /// Why, from what the check found. A kernel without `openat2` (before
+    /// Linux 5.6) cannot check, like one without the mount-root answer.
+    fn of(m: &sam_core::place_check::Mismatch) -> PlaceWhy {
+        use sam_core::place_check::Mismatch;
+        match m {
+            Mismatch::NotReached(e) if e.raw_os_error() == Some(libc::ELOOP) => PlaceWhy::Link,
+            Mismatch::NotReached(e) if e.raw_os_error() == Some(libc::ENOENT) => PlaceWhy::Gone,
+            Mismatch::NotReached(e) if e.raw_os_error() == Some(libc::ENOSYS) => {
+                PlaceWhy::KernelCannotTell
+            }
+            Mismatch::NotReached(_) => PlaceWhy::Unreadable,
+            Mismatch::Other { .. } => PlaceWhy::Other,
+            Mismatch::NotAMount => PlaceWhy::Moved,
+            Mismatch::MountUnknown => PlaceWhy::KernelCannotTell,
+        }
+    }
+
     const WORDS: [(PlaceWhy, &'static str); 6] = [
         (PlaceWhy::Link, "link"),
         (PlaceWhy::Gone, "gone"),
@@ -183,19 +200,12 @@ impl PlaceRefusal {
 pub fn check_places(
     places: &[CheckedPlace],
 ) -> Result<usize, (PlaceRefusal, sam_core::place_check::Mismatch)> {
-    use sam_core::place_check::{self, Mismatch};
+    use sam_core::place_check;
     for (index, p) in places.iter().enumerate() {
         let Err(m) = place_check::check(&p.at, &p.expect) else {
             continue;
         };
-        let why = match &m {
-            Mismatch::NotReached(e) if e.raw_os_error() == Some(libc::ELOOP) => PlaceWhy::Link,
-            Mismatch::NotReached(e) if e.raw_os_error() == Some(libc::ENOENT) => PlaceWhy::Gone,
-            Mismatch::NotReached(_) => PlaceWhy::Unreadable,
-            Mismatch::Other { .. } => PlaceWhy::Other,
-            Mismatch::NotAMount => PlaceWhy::Moved,
-            Mismatch::MountUnknown => PlaceWhy::KernelCannotTell,
-        };
+        let why = PlaceWhy::of(&m);
         // What lies there now, wherever a link leads: only for the message.
         let found_filesystem = place_check::open_path(&p.at)
             .and_then(|fd| place_check::filesystem_type(&fd))
@@ -1916,6 +1926,11 @@ mod place_check_tests {
             ..swapped.clone()
         };
         assert!(kernel.message(&chosen).contains("Linux 5.8"));
+        // A kernel without openat2 cannot check either.
+        let no_openat2 = sam_core::place_check::Mismatch::NotReached(
+            std::io::Error::from_raw_os_error(libc::ENOSYS),
+        );
+        assert_eq!(PlaceWhy::of(&no_openat2), PlaceWhy::KernelCannotTell);
         assert_eq!(PlaceRefusal::from_report("landlock: fully enforced"), None);
 
         // SAM's helper itself: the app never runs past a place that is not

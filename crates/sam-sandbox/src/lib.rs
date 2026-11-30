@@ -1124,10 +1124,11 @@ impl Args {
     }
 }
 
-/// `ENOENT`, `ENOTDIR` and `ELOOP`: the same numbers on every processor
+/// `ENOENT`, `ENOTDIR`, `ENOSYS` and `ELOOP`: the same numbers on every processor
 /// SAM is built for (sam-sandbox has no C library binding of its own).
 const ENOENT: i32 = 2;
 const ENOTDIR: i32 = 20;
+const ENOSYS: i32 = 38;
 const ELOOP: i32 = 40;
 
 /// The places SAM's helper checks, from the mounts in the order Bubblewrap
@@ -2525,6 +2526,13 @@ fn not_there_note(place: &str) -> String {
 /// opened.
 fn changed_place_refusal(place: &Path, e: &std::io::Error) -> String {
     let place = sam_core::util::tildify(place);
+    // A kernel before Linux 5.6 has no `openat2`.
+    if e.raw_os_error() == Some(ENOSYS) {
+        return sam_core::i18n::trf(
+            "SAM did not start the app: this kernel cannot open {path} without following links, which the check of the places SAM binds needs (Linux 5.8 or newer is needed).",
+            &[("path", &place)],
+        );
+    }
     if e.raw_os_error() == Some(ELOOP) {
         sam_core::i18n::trf(
             "SAM did not start the app: {path} is not the place SAM chose for this start; a link lies on its way there now, so something changed it while the start was prepared. Try again.",
@@ -11820,6 +11828,10 @@ mod checked_place_tests {
                     let why = changed_place_refusal(at, e);
                     let named = sam_core::util::tildify(&p);
                     assert!(why.contains(&named) && why.contains("a link"), "{why}");
+                    // A kernel without openat2 (before Linux 5.6) is named
+                    // as such, not as an error number.
+                    let old = changed_place_refusal(at, &std::io::Error::from_raw_os_error(38));
+                    assert!(old.contains("Linux 5.8") && old.contains(&named), "{old}");
                 }
                 _ => assert!(a.v.is_empty() && a.mounts.is_empty() && a.changed.is_empty()),
             }
