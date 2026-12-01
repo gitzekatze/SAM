@@ -1099,3 +1099,58 @@ fn an_appimage_file_swapped_for_a_link_to_a_key_is_never_shown() {
     assert_refused_at(&refused, &inside.display().to_string(), &rec, &mut failures);
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
+
+/// An AppImage whose folder became a link after SAM added it (moved to
+/// another disk, a link left in its place) keeps starting, as when
+/// Bubblewrap followed that link: SAM follows it once, binds the file it
+/// leads to, and SAM's helper checks that file at `$APPIMAGE`, where the
+/// app reads its own AppImage.
+#[test]
+fn an_appimage_whose_folder_became_a_link_keeps_starting() {
+    let _turn = TURN.lock().unwrap_or_else(|e| e.into_inner());
+    let Some((w, _guard)) = world() else { return };
+    let apps = w.root.join("apps");
+    fs::create_dir_all(&apps).unwrap();
+    let img = apps.join("Moved-1.0-x86_64.AppImage");
+    let mut spec = FixtureSpec::hello("Moved");
+    spec.apprun = "#!/bin/sh\n[ -s \"$APPIMAGE\" ] && echo OWN=read\necho END=1\n".into();
+    build(&img, &spec).unwrap();
+    let id = w
+        .sam
+        .add(
+            &img,
+            &AddOptions {
+                accept: true,
+                launcher: Some(false),
+                ..Default::default()
+            },
+        )
+        .unwrap()
+        .entry
+        .id;
+    let mut e = w
+        .sam
+        .set_permissions(&id, PermissionSet::strict_gui())
+        .unwrap();
+    let disk = w.root.join("other-disk");
+    fs::rename(&apps, &disk).unwrap();
+    std::os::unix::fs::symlink(&disk, &apps).unwrap();
+    let rec = match w.try_start(&mut e, &[], &w.bwrap) {
+        Ok(rec) => rec,
+        Err(err) => panic!("the start did not run: {err:#}"),
+    };
+    let log = log_of(&rec);
+    assert!(
+        log.contains("OWN=read") && log.contains("END=1"),
+        "{}\n{log}",
+        rec.summary
+    );
+    // The app's own home and the AppImage file.
+    assert!(
+        rec.enforcement
+            .as_deref()
+            .is_some_and(|s| s.starts_with("places: 2 checked")),
+        "{:?}\n{log}",
+        rec.enforcement
+    );
+}

@@ -474,15 +474,21 @@ without following any link, and the root of the mount Bubblewrap made
 there. SAM opens each place as its decision took it: a link that holds the
 home itself (`/home/u` a link to `/data/u`, or Fedora Atomic's `/home` a
 link to `/var/home`) counts as the home's real place, and below that place
-no link counts on the way to anything of yours (the AppImage file, the
-user folders, the extra folders, the files you open, the fonts and theme
-files, the pins, the locks, the extra sockets)
+no link counts on the way to anything of yours (the user folders, the
+extra folders, the files you open, the fonts and theme files, the pins,
+the locks, the extra sockets)
 (`a_home_kept_behind_a_link_is_recorded_where_its_link_leads`,
 `a_home_kept_behind_a_link_passes_the_place_check_in_a_real_sandbox`). The
 app's own home kept between starts and SAM's own binds are SAM's own
 folders, which no sandbox shows: every link on the way to one of them
 (`~/.local/share` kept as a link, say) counts as part of that folder's
-place, as SAM always took them, and below them no link counts. A place
+place, as SAM always took them, and below them no link counts. A link on
+the way to the AppImage file is followed as before (its folder moved to
+another disk, with a link left in its place, keeps starting): SAM follows
+the links once, when it looks, and binds and records the file they lead
+to, opened there without following any further link
+(`the_appimage_file_behind_a_link_is_recorded_where_the_link_leads`,
+`an_appimage_whose_folder_became_a_link_keeps_starting`). A place
 the sandbox shows elsewhere than where it lies on your computer (the
 AppImage file at `$APPIMAGE`, the app's own home, SAM's own binds, an
 extra socket at the name you listed) is checked where the app reaches it.

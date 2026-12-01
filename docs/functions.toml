@@ -301,6 +301,8 @@ tests = [
   "a_start_without_sams_helper_holds_no_place_open",
   "the_appimage_file_is_recorded_where_the_app_finds_it",
   "an_appimage_file_swapped_for_a_link_to_a_key_is_never_shown",
+  "the_appimage_file_behind_a_link_is_recorded_where_the_link_leads",
+  "an_appimage_whose_folder_became_a_link_keeps_starting",
   "a_read_grant_swapped_for_a_link_to_a_key_folder_is_never_shown",
   "every_mount_of_the_command_is_noted_in_its_order",
   "the_filesystem_type_is_the_kernels",

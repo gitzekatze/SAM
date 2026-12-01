@@ -17,7 +17,9 @@
   Atomic's `/home` a link to `/var/home`) works as before: that link
   counts as the home's real place, and a link below it does not, except on
   the way to SAM's own folders (the app's own home kept between starts,
-  SAM's own binds), which SAM takes with their links as before.
+  SAM's own binds) and to the AppImage file, which SAM takes with their
+  links as before: an AppImage whose folder was moved to another disk,
+  with a link left in its place, keeps starting.
 - Room service builds no room in a start where a source it opens for the
   rooms is not the very file or folder SAM judged at that place for the
   app, and says so when the app starts.

@@ -3174,10 +3174,12 @@ impl Section<'_> {
         self.notes.extend(left);
         // The AppImage file itself, where you keep it (often a folder
         // another app may write, such as Downloads), read-only at a place of
-        // SAM's: bound as SAM found it at the place SAM keeps for it (links
-        // that hold the home count as its real place, no link below it),
-        // and checked by SAM's helper where the app reaches it before the
-        // app runs ([`Args::bind_held`]). Swapped for a link to a key while
+        // SAM's. The links on its way are followed once, as Bubblewrap
+        // followed them before (its folder moved to another disk with a link
+        // left in its place keeps starting); the file they lead to is bound
+        // as SAM finds it there, opened without following any further link
+        // ([`Args::bind_held`]), and checked by SAM's helper where the app
+        // reaches it before the app runs. Swapped for a link to a key while
         // the start is prepared, it ends the start instead of showing the
         // key at that place. Where SAM cannot tell that the sandbox reaches
         // that place without a link, bound as before, unchecked.
@@ -3185,7 +3187,8 @@ impl Section<'_> {
             if let Some(name) = img.file_name() {
                 let inside = sam_core::sandbox::appimage_inside(name);
                 if reached_without_link(a, &ctx.host.home, &inside) {
-                    a.bind_held("--ro-bind-try", img, &inside, &ctx.host.home);
+                    let real = resolve(img);
+                    a.bind_held("--ro-bind-try", &real, &inside, &ctx.host.home);
                 } else {
                     a.op2("--ro-bind-try", img, &inside);
                 }
@@ -13934,6 +13937,26 @@ mod checked_place_tests {
             "{:?}",
             cmd.args
         );
+    }
+
+    /// An AppImage file whose folder is a link (moved to another disk, a
+    /// link left in its place) is bound as before through that link: SAM
+    /// follows it once, binds the file it leads to and records that very
+    /// file at `$APPIMAGE`, so the start goes on.
+    #[test]
+    fn the_appimage_file_behind_a_link_is_recorded_where_the_link_leads() {
+        let (_t, root) = scratch();
+        let home = root.join("home");
+        let disk = root.join("disk");
+        fs::create_dir_all(&home).unwrap();
+        fs::create_dir_all(&disk).unwrap();
+        let real = disk.join("Tool.AppImage");
+        fs::write(&real, "AppImage").unwrap();
+        std::os::unix::fs::symlink(&disk, root.join("apps")).unwrap();
+        let mut c = start_in(&home);
+        c.appimage_path = Some(root.join("apps/Tool.AppImage"));
+        let inside = PathBuf::from("/run/sam/Tool.AppImage");
+        assert_recorded(&c, "--ro-bind-try", &real, &inside, &real);
     }
 
     /// A bind of SAM's own shows a folder of SAM's at another place in the
