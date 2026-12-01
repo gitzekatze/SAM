@@ -168,7 +168,7 @@ see [The places SAM binds are checked before the app starts](#the-places-sam-bin
 - A place a program outside the sandbox renames while the app runs, and
   a swap on a filesystem whose inode numbers come from the path or repeat
   (see [The places SAM binds are checked before the app starts](#the-places-sam-binds-are-checked-before-the-app-starts)).
-- A place missing at the start is not bound (Bubblewrap skips it), so a
+- A place missing at the start is not bound (SAM leaves it out), so a
   grant that shows its folder writable (the whole home, an extra writable
   `~/.config`) lets the app create it, and programs outside the sandbox
   load what it puts there. The same holds for a link in such a folder:
@@ -460,24 +460,33 @@ before.
 
 ### The places SAM binds are checked before the app starts
 
-SAM binds every place it shows the app from your files at the place it
-judged: the home, the app's own home kept between starts, the user
-folders, the fonts and theme files, the extra folders, each file or folder
-you open with the app, the folders it pins and the places it locks (start
-files, menu entries, its own programs), its own binds and the extra
-sockets. Its helper checks every one the app reaches through that bind
-inside the finished sandbox, before Landlock, the syscall filter and the
-app: the place must be exactly the file or folder SAM opened when it bound
-it (same device and inode), reached without following any link, and the
-root of the mount Bubblewrap made there. SAM opens each place as its
-decision took it: a link that holds the home itself (`/home/u` a link to
-`/data/u`, or Fedora Atomic's `/home` a link to `/var/home`) counts as the
-home's real place, and below that place no link counts
+SAM binds these places it shows the app from your files at the place it
+judged: the AppImage file itself, the home, the app's own home kept
+between starts, the user folders, the fonts and theme files, the extra
+folders, each file or folder you open with the app, the folders it pins
+and the places it locks (start files, menu entries, its own programs),
+its own binds and the extra sockets (what it still binds by its path is
+listed under *Not covered* below). Its helper checks every one the app
+reaches through that bind inside the finished sandbox, before Landlock,
+the syscall filter and the app: the place must be exactly the file or
+folder SAM opened when it bound it (same device and inode), reached
+without following any link, and the root of the mount Bubblewrap made
+there. SAM opens each place as its decision took it: a link that holds the
+home itself (`/home/u` a link to `/data/u`, or Fedora Atomic's `/home` a
+link to `/var/home`) counts as the home's real place, and below that place
+no link counts on the way to anything of yours (the AppImage file, the
+user folders, the extra folders, the files you open, the fonts and theme
+files, the pins, the locks, the extra sockets)
 (`a_home_kept_behind_a_link_is_recorded_where_its_link_leads`,
-`a_home_kept_behind_a_link_passes_the_place_check_in_a_real_sandbox`). A place
-the sandbox shows elsewhere than where it lies on your computer (the app's
-own home, SAM's own binds, an extra socket at the name you listed) is
-checked where the app reaches it. A second program that can write a
+`a_home_kept_behind_a_link_passes_the_place_check_in_a_real_sandbox`). The
+app's own home kept between starts and SAM's own binds are SAM's own
+folders, which no sandbox shows: every link on the way to one of them
+(`~/.local/share` kept as a link, say) counts as part of that folder's
+place, as SAM always took them, and below them no link counts. A place
+the sandbox shows elsewhere than where it lies on your computer (the
+AppImage file at `$APPIMAGE`, the app's own home, SAM's own binds, an
+extra socket at the name you listed) is checked where the app reaches it.
+A second program that can write a
 folder on the way (another sandbox, or a running copy of the app with
 other settings) and swaps a part of the way for a link, or the place for
 another file or folder, between SAM's look and Bubblewrap's mount makes
@@ -522,13 +531,21 @@ the start and names it, where Bubblewrap ended such a start before. The
 app's own home kept between starts, which SAM makes right before, is
 bound as before when it is not there, and Bubblewrap ends the start
 (`a_place_the_sandbox_cannot_do_without_stops_the_build_when_it_is_not_there`).
-Nearly every start has places to check (the home, the app's own home, the
-fonts), so SAM's helper comes for nearly every start, also when every
+Nearly every start has places to check (the AppImage file, the home, the
+app's own home, the fonts), so SAM's helper comes for nearly every start, also when every
 kernel layer is off; without the helper, the start stops and offers
 *Start anyway, this time*, as for a missing layer, and a start without the
 check names it among the missing layers. SAM counts the places to check
-before it builds the sandbox from the very decisions of the build, after
-it prepared the home (`the_count_before_the_build_is_the_builds_own`).
+before it builds the sandbox from the very decisions of the build: before
+it prepares the home, to decide whether its helper comes, counting also a
+place the preparation may still make (an extra writable `~/.config` that
+is not there yet), and again after it, to make room for that many open
+files (`the_count_before_the_build_is_the_builds_own`,
+`the_place_count_is_taken_after_the_home_is_prepared`,
+`a_place_the_preparation_makes_brings_sams_helper`). A start begun
+without the helper holds none of the places SAM opened while the app
+runs, so a removable drive among them can be unmounted
+(`a_start_without_sams_helper_holds_no_place_open`).
 Each report of SAM's helper for a start with places to check, the sandbox
 check's among them, says how many places it checked. Room service builds
 no room in a start where a source it opens for the rooms is not the very
@@ -549,6 +566,9 @@ says so
 `a_pin_is_recorded_as_sam_judged`,
 `a_lock_is_recorded_as_sam_judged`,
 `a_lock_on_sams_program_is_recorded_as_sam_judged`,
+`a_lock_on_a_font_place_behind_a_link_is_recorded_as_sam_judged`,
+`the_appimage_file_is_recorded_where_the_app_finds_it`,
+`an_appimage_file_swapped_for_a_link_to_a_key_is_never_shown`,
 `sams_own_bind_is_recorded_where_the_sandbox_shows_it`,
 `an_extra_socket_is_recorded_at_the_name_it_is_listed_by`,
 `a_place_covered_by_a_later_mount_is_checked_only_once`,
@@ -577,16 +597,25 @@ the folder from its memory, and folders that a program mounts on demand
   that file (`a_second_sandbox_cannot_move_a_start_file_another_app_holds_locked`);
   a program outside every sandbox that saves over a locked start file does
   remove the lock while the app runs (see [Full home access](#full-home-access-what-stays-guarded-and-what-does-not)).
-- The empty folders and masks SAM puts over places (over SAM's own
-  folders, the key folders and credential stores, the theme files'
-  private parts) are bound by their path as before, and so are the
-  system's places, SAM's own runtime files, and the display, sound, bus
-  and key-agent sockets SAM passes in.
-- An extra socket at the name you listed, or one of SAM's own binds,
-  where SAM cannot tell that the sandbox reaches that place without a
-  link (a link on the way that the sandbox shows, or a place below `/dev`
-  or below a folder shown from another place) is bound by its path as
-  before: checked there, it would end every such start
+- These are bound by their path as before, unchecked: the empty folders
+  and masks SAM puts over places (over SAM's own folders, the key folders
+  and credential stores, the theme files' private parts); the system's
+  places (`/usr`, the files of `/etc`, `/sys`, the system's font cache);
+  the device nodes an app is given; the unpacked app (also the layer
+  that takes the changes to a writable app folder) and the system
+  libraries that replace bundled ones; SAM's own runtime files (the
+  account files, the `hosts` file, the X11 login cookie, its stand-ins
+  for tools, its helper and the helper's settings); the sockets SAM
+  passes in from the runtime folder or the computer: the display (Wayland
+  and X11), sound, the session bus and the system bus, the SSH agent,
+  printing, and Room service's own socket; the places your own raw
+  Bubblewrap arguments bind; and the app's own home kept between starts
+  when it is not there as SAM binds it (Bubblewrap then ends the start).
+- The AppImage file, an extra socket at the name you listed, or one of
+  SAM's own binds, where SAM cannot tell that the sandbox reaches that
+  place without a link (a link on the way that the sandbox shows, or a
+  place below `/dev` or below a folder shown from another place) is bound
+  by its path as before: checked there, it would end every such start
   (`the_sandbox_reaches_a_place_without_a_link_only_where_sam_can_tell`).
 - On a filesystem whose inode numbers come from the path (mergerfs) or
   repeat across the server's filesystems (a CIFS share that spans several
@@ -649,7 +678,8 @@ rule: **no more than the app, no less than asked.**
     SAM's look and back before the app's own mount: the app's record
     decides what the source is, not Room service's look by name
     (`a_room_never_shows_a_source_swapped_after_the_apps_start`,
-    `a_source_that_is_not_what_sam_judged_for_the_app_refuses_every_room`).
+    `a_source_that_is_not_what_sam_judged_for_the_app_refuses_every_room`,
+    `room_service_compares_its_sources_with_the_starts_own_record`).
     A path the request names below a source is opened without following
     any link (a link the app made could lead to a place it sees protected
     or hidden); such a request is refused. Before the room's Bubblewrap
@@ -1087,7 +1117,12 @@ leads too, also inside a place kept read-only (`~/.git-credentials` a link
 to `~/.config/git/credentials`): these are hidden after every other mount,
 so nothing bound later shows them again
 (`no_later_bind_shows_a_hidden_credential_again`,
-`credentials_behind_links_pipes_and_sockets_stay_hidden`). Git's second
+`credentials_behind_links_pipes_and_sockets_stay_hidden`). A store is
+hidden as the file or folder that was there when the app started: when a
+program outside the sandbox puts a new one in its place while the app runs
+(Git's credential store saves `~/.git-credentials` by writing a new file
+and renaming it over the old one), the app can read the new one, or
+connect to a new socket, until its next start. Git's second
 credential file is hidden on its own too, inside `~/.config/git`, which
 SAM keeps read-only as a start place, so a read-only lock alone would let
 the app read it (`git_credentials_under_config_git_stay_hidden`). Where
@@ -1306,11 +1341,13 @@ what a link inside it leads to: with `~/.config/tmux/plugins` a link into
 locks a start file, not the files it names: the plugins that
 `~/.tmux.conf` runs from `~/.tmux/plugins` can be changed wherever a grant
 shows that folder writable. A second name of a start file, made with a
-hard link, is not locked either. The lock holds the start file as it was
-when the app started: a program outside the sandbox that replaces the file
-while the app runs (an editor that saves by writing a new file and
-renaming it over the old one) leaves the new file unlocked until the next
-start; a fix is planned. Another app SAM runs with the same start file
+hard link, is not locked either. A lock holds the file or folder that was
+there when the app started. When a program outside the sandbox puts a new
+one in its place while the app runs (an editor that saves by writing a new
+file and renaming it over the old one, `git config --global`, a dotfile
+manager or a sync tool), the app can change the new one until its next
+start; a program that changes the file itself, without a new file, keeps
+the lock. Another app SAM runs with the same start file
 locked cannot make that move: the file is a mount point in its sandbox
 too (`a_second_sandbox_cannot_move_a_start_file_another_app_holds_locked`).
 A lock moved away for a decoy while a start is prepared ends that start
@@ -2041,7 +2078,7 @@ C4 are added after every grant (see *No grant undoes these protections*).
   *Not given yet:* `~/.vim`, `~/.config/vim`, `~/.local/share/nvim` and
   `~/.config/hg`; what a link inside a start place leads to
   (`~/.config/tmux/plugins`); what a start file names to run; a start file
-  that a program outside the sandbox replaces while the app runs; a second name made
+  or start folder that a program outside the sandbox replaces while the app runs; a second name made
   with a hard link; start places in a settings or data folder outside the
   home, at the top of the home where a variable is set to the home itself,
   or in a start whose environment does not name that folder; the user
@@ -2744,8 +2781,9 @@ was easily misread.
   kernel, or a container whose syscall filter blocks `openat2` or `statx`,
   refuses every room, with a message naming the cause.
 - **The place check needs Linux 5.8 or later.** SAM opens each place it
-  binds from your files (the home, the app's own home, the user folders,
-  the fonts, the extra folders, the files you open, the pins and locks)
+  binds from your files (the AppImage file, the home, the app's own home,
+  the user folders, the fonts, the extra folders, the files you open, the
+  pins and locks, the extra sockets)
   with `openat2`, which refuses links, and its helper checks it with
   `statx`, which says whether the place is the root of its mount (Linux
   5.8). An older kernel, or a container whose syscall filter blocks
