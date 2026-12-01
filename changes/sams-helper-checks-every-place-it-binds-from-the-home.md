@@ -34,8 +34,9 @@
   off, and also when only the start's own preparation makes the place (an
   extra writable `~/.config` that is not there yet). Without the helper,
   such a start stops and offers "Start anyway, this time", as for a missing
-  protection layer; a start begun that way no longer holds the places SAM
-  opened while the app runs, so a removable drive can be unmounted. The
+  protection layer. SAM holds none of the places it opened, the AppImage
+  file among them, while the app runs, with its helper or in a start begun
+  that way, so a removable drive can be unmounted. The
   check needs Linux 5.8 or newer; on an older kernel, nearly every start
   stops and says so.
 - The home, a folder SAM pins or one of SAM's own binds that is not there

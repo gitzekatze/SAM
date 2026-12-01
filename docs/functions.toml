@@ -306,6 +306,8 @@ tests = [
   "an_appimage_file_the_app_made_a_link_to_a_key_is_never_shown",
   "only_the_appimage_sam_unpacked_is_shown_at_appimage",
   "the_persons_own_link_to_the_appimage_keeps_appimage",
+  "a_named_pipe_at_the_appimage_never_makes_a_start_wait",
+  "an_appimage_sam_cannot_open_is_not_shown_and_says_why",
   "a_read_grant_swapped_for_a_link_to_a_key_folder_is_never_shown",
   "every_mount_of_the_command_is_noted_in_its_order",
   "the_filesystem_type_is_the_kernels",

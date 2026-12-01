@@ -494,11 +494,17 @@ file). A copy with the same content counts as the AppImage. Anything else
 at that place, a link to a key or any other file, whoever made it and
 whenever, is not shown: no bind, `$APPIMAGE` is not set, the app starts
 from SAM's unpacked copy, and the start says that the file is not the
-AppImage SAM unpacked and that *Unpack Again* takes a new one. SAM binds
+AppImage SAM unpacked and that *Unpack Again* takes a new one. SAM opens
+nothing there for reading unless it is a regular file, so a device, a
+named pipe, a socket or a folder there is not shown and makes nothing
+wait; a file SAM cannot open or read is not shown either, and the start
+says that SAM could not open it. SAM binds
 and records the very file it compared, without walking its path again,
 so a file put there after the comparison ends the start
 (`only_the_appimage_sam_unpacked_is_shown_at_appimage`,
 `the_persons_own_link_to_the_appimage_keeps_appimage`,
+`a_named_pipe_at_the_appimage_never_makes_a_start_wait`,
+`an_appimage_sam_cannot_open_is_not_shown_and_says_why`,
 `the_appimage_file_is_recorded_where_the_app_finds_it`,
 `the_appimage_file_behind_a_link_is_recorded_where_the_link_leads`,
 `an_appimage_whose_folder_became_a_link_keeps_starting`,
@@ -563,9 +569,11 @@ is not there yet), and again after it, to make room for that many open
 files (`the_count_before_the_build_is_the_builds_own`,
 `the_place_count_is_taken_after_the_home_is_prepared`,
 `a_place_the_preparation_makes_is_counted_before_it_is_there`,
-`a_place_the_preparation_makes_brings_sams_helper`). A start begun
-without the helper holds none of the places SAM opened while the app
-runs, so a removable drive among them can be unmounted
+`a_place_the_preparation_makes_brings_sams_helper`). SAM holds none of
+the places it opened, the AppImage file among them, while the app runs:
+it gives them back once its helper has checked them, and in a start
+begun without the helper as soon as the sandbox starts, so a removable
+drive among them can be unmounted
 (`a_start_without_sams_helper_holds_no_place_open`).
 Each report of SAM's helper for a start with places to check, the sandbox
 check's among them, says how many places it checked. Room service builds
