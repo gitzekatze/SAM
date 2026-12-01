@@ -152,6 +152,13 @@ protected_tests = [
   "crates/sam-jail-cli/tests/place_check_helper.rs",
   "crates/sam-jail-cli/tests/place_check_starts.rs",
   "crates/sam-jail-cli/tests/odd_filesystems.rs",
+  # Re-runs of published escapes from Bubblewrap, Flatpak and Firejail
+  # (2026-11-30): typing into the person's shell, D-Bus signals and
+  # overhearing, and signals to the app's process group.
+  "crates/sam-jail-cli/tests/terminal_typing.rs",
+  "crates/sam-jail-cli/tests/person_terminal/mod.rs",
+  "crates/sam-jail-cli/tests/terminal_group_signals.rs",
+  "crates/sam-runner/tests/dbus_signals.rs",
 ]
 # The files that make up the approval check: CI runs the checker from the
 # base branch; any change to them needs the owner.

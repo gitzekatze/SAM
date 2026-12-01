@@ -450,8 +450,8 @@ tests = [
 [[function]]
 id = 13
 area = "C"
-promise = "The app reaches only allowed desktop services (a filtered D-Bus) and can't start programs outside its sandbox."
-code = ["sam-runner/src/dbus_proxy.rs", "sam-sandbox/src/lib.rs", "sam-core/src/permissions.rs", "sam-runner/src/kernel.rs", "sam-core/src/host.rs"]
+promise = "The app reaches only allowed desktop services (a filtered D-Bus) and can't start programs outside its sandbox; a signal it sends to its whole process group never ends SAM itself; started on SAM's terminal, it can end only its own sandbox."
+code = ["sam-runner/src/dbus_proxy.rs", "sam-sandbox/src/lib.rs", "sam-core/src/permissions.rs", "sam-runner/src/kernel.rs", "sam-core/src/host.rs", "sam-runner/src/launch.rs", "sam-runner/src/pty.rs"]
 tests = [
   "the_sockets_follow_the_sessions_variables",
   "a_release_build_keeps_no_dbus_log",
@@ -1306,7 +1306,7 @@ id = 33
 area = "G"
 promise = "The doctor check finds problems with the system or an app."
 code = ["sam-runner/src/doctor.rs", "sam-runner/src/bwrap.rs", "sam-runner/src/dbus_check.rs", "sam-core/src/host.rs"]
-tests = ["a_setuid_bubblewrap_is_told_from_a_normal_one", "the_bubblewrap_option_check_counts_only_the_option_itself", "the_user_namespace_knobs_are_read_as_meant", "the_landlock_version_is_the_kernels", "the_kernel_release_gives_the_least_landlock_version", "a_landlock_answer_of_zero_is_no_landlock", "missing_bubblewrap_names_the_package_to_install", "disabled_user_namespaces_are_explained_not_called_missing", "setuid_bubblewrap_works_without_user_namespaces", "reaches_the_session_bus", "the_bus_check_message_has_the_correct_wire_format", "the_built_in_contract_map_parses", "every_contract_probe_is_known", "the_login_files_check_looks_for_shadow", "a_missing_portal_interface_breaks_the_portal_contract", "the_quick_checks_notice_a_broken_or_missing_tool", "a_broken_contract_fails_a_test_with_its_name_and_playbook",
+tests = ["a_setuid_bubblewrap_is_told_from_a_normal_one", "the_bubblewrap_option_check_counts_only_the_option_itself", "the_user_namespace_knobs_are_read_as_meant", "the_landlock_version_is_the_kernels", "the_kernel_release_gives_the_least_landlock_version", "a_landlock_answer_of_zero_is_no_landlock", "missing_bubblewrap_names_the_package_to_install", "disabled_user_namespaces_are_explained_not_called_missing", "a_setuid_bubblewrap_is_tried_where_only_unprivileged_user_namespaces_are_off", "reaches_the_session_bus", "the_bus_check_message_has_the_correct_wire_format", "the_built_in_contract_map_parses", "every_contract_probe_is_known", "the_login_files_check_looks_for_shadow", "a_missing_portal_interface_breaks_the_portal_contract", "the_quick_checks_notice_a_broken_or_missing_tool", "a_broken_contract_fails_a_test_with_its_name_and_playbook",
   "a_broken_contract_ends_with_not_passed",
   "doctor_ends_with_what_it_reports",
   "the_install_hint_fits_the_distribution",
@@ -1320,6 +1320,7 @@ tests = ["a_setuid_bubblewrap_is_told_from_a_normal_one", "the_bubblewrap_option
   "doctor_warns_about_a_setuid_bubblewrap",
   "no_bubblewrap_gets_past_a_user_namespace_limit_of_zero",
   "the_sandbox_test_uses_the_user_namespace_options_of_sams_sandboxes",
+  "the_system_check_says_to_keep_a_deliberate_hardening",
 ]
 
 [[function]]
