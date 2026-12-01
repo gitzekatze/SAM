@@ -237,8 +237,9 @@ tag_object=$(git rev-parse -q --verify "refs/tags/$tag") || die "there is no tag
 [ "$(git rev-parse "$tag_object^{commit}")" = "$release_commit" ] || die "the tag $tag does not point to the release commit $release_commit; nothing was pushed"
 git push -q origin "$head:refs/heads/$branch"
 git push -q origin "$tag_object:refs/tags/$tag"
-# The notes from the checked commit, not from the working tree.
-notes=$(rc_git cat-file blob "$head:CHANGELOG.md" | awk '/^## \[?'"$new"'/{f=1; next} /^## /{f=0} f' | sed -e '/./,$!d')
+# The notes from the checked commit, not from the working tree. The
+# version reaches awk as a variable, never inside its program text.
+notes=$(rc_git cat-file blob "$head:CHANGELOG.md" | awk -v v="$new" 'index($0, "## " v) == 1 || index($0, "## [" v) == 1 {f=1; next} /^## /{f=0} f' | sed -e '/./,$!d')
 gh pr create --repo github.com/gitzekatze/SAM --base main --head "$branch" --title "Release $new" \
     --body "$(printf 'SAM %s. Made by scripts/new-version.sh; merge it with a merge commit (the script does).\n\n%s' "$new" "$notes")" >/dev/null \
     || die "the pull request could not be opened; open it for the branch $branch on GitHub and tell Claude"

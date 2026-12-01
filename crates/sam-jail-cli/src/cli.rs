@@ -188,9 +188,11 @@ pub(crate) enum Cmd {
         #[arg(long)]
         yes: bool,
         /// With --undo or --undo-step: switch off only when the settings
-        /// now and those it puts in place still have this fingerprint
-        /// (`switch_off` in `sam-jail info`); otherwise nothing changes
-        /// (code `review-out-of-date`), also with --yes.
+        /// now, those it puts in place and what turning compatibility mode
+        /// off would then restore (the settings it keeps, or SAM's
+        /// recommended settings) still have this fingerprint (`switch_off`
+        /// in `sam-jail info`); otherwise nothing changes (code
+        /// `review-out-of-date`), also with --yes.
         #[arg(
             long,
             value_name = "FINGERPRINT",

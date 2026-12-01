@@ -756,7 +756,7 @@ impl Sam {
                     return Err(sam_core::error::CodedError::new(
                         "review-out-of-date",
                         sam_core::i18n::trf(
-                            "The repair steps or the settings of {app} changed since they were shown. Nothing was changed: look at them again, then switch the steps off.",
+                            "The repair steps of {app}, its settings, or what turning compatibility mode off would restore (the settings it keeps, or SAM's recommended settings) changed since they were shown. Nothing was changed: look at them again, then switch the steps off.",
                             &[("app", &app)],
                         ),
                     )

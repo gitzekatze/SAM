@@ -124,10 +124,11 @@ after the tests and to seal the AppImages about 45 minutes later (the
 terminal bell rings first), and forgets it right after each signature. The
 scripts make GnuPG's agent forget the passphrase as soon as they know the
 key, before the first program that reads your settings or reaches origin
-or GitHub (git, gh) and before any build code runs, again after the
-upgrade program, right before and right after each signature, and whenever
-they stop (a
-closed terminal, Ctrl-C, Ctrl-\ or TERM included; the dry run too), and
+or GitHub (git, gh) other than GnuPG's own programs (which the forget
+needs, and which read GnuPG's settings, part of the stated limit below),
+and before any build code runs, again after the upgrade program, right
+before and right after each signature, and whenever they stop (a closed
+terminal, Ctrl-C, Ctrl-\ or TERM included; the dry run too), and
 they count it as forgotten only when the agent says so for each part of the
 key (`scripts/release-guard.sh`); otherwise they stop. They also stop until
 GnuPG's prompt can no longer keep the passphrase in a password manager
@@ -185,16 +186,24 @@ as a script can:
   test and upgrade programs you name, run with your PATH; the scripts they
   run while PATH is locked (`scripts/check-release-build.sh`, which runs
   env, and `scripts/changes.py`) are held to the same list. A test reads
-  these scripts as shell, the commands in `$(...)`, `${...}`, `$((...))`,
-  unquoted here-documents and trap texts included, and fails on any name
-  they run that no check covers, on a program named by a variable other
-  than the checked ones, on a file they read in or run that it does not
-  read, on `eval`, `xargs`, a shell's `-c` and the other ways to run a
-  name it cannot see, and on awk or Python text that runs a command (sed's
-  own scripts are not read). The programs these checked programs start by
-  name in turn (git's ssh, makepkg's helpers) come from the locked PATH
-  too, whose folders only root can change, but are not checked one by
-  one. Python runs in its isolated
+  these scripts as shell (commands and pipelines, `$(...)`, `${...}`,
+  `$((...))`, unquoted here-documents, trap texts, the names handed to
+  `key_traps`, and awk's and python3's program texts), with the helpers
+  they run (`scripts/changes.py`'s git calls, the signing tool's gpg and
+  gpgv), and fails on a program they run by name that no check covers, on
+  a program named by a variable other than the checked ones, on a file a
+  shell reads in or runs, or python3 runs, that it does not read, and on
+  forms whose commands it cannot read, for example `eval`, `xargs`, a
+  shell's `-c` or `-s`, a shell reading its input, awk's or sed's `-f`, and
+  awk or Python program text that runs a command or holds a `$` expansion
+  (the full list is in the test). It is a check against mistakes in these
+  scripts, not a proof: a name run in a form it neither reads nor refuses,
+  and what sed's own scripts do, are not seen. The programs these checked
+  programs start in turn are not checked one by one: those they start by
+  name (git's ssh, makepkg's helpers) come from the locked PATH, and git's
+  own helpers (in `/usr/lib/git-core`) and GnuPG's agent and passphrase
+  prompt come from the system's folders, which only root can change, where
+  git and GnuPG themselves start them. Python runs in its isolated
   mode (`python3 -I`), every `gh` call names SAM's repository with its
   host (`--repo github.com/gitzekatze/SAM`; `gh attestation verify`, whose
   `--repo` takes no host, adds `--hostname github.com`, and `gh auth

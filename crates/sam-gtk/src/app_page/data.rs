@@ -1003,14 +1003,16 @@ pub(super) fn switch_off_done(reply: &Value, done: &str) -> String {
 }
 
 /// What the window says when the command line refuses to switch off repair
-/// steps because the page was out of date: the steps or the settings
-/// changed since it was shown (`review-out-of-date`), or switching off now
-/// turns on something the page did not ask about (`change-needs-yes`). SAM
-/// draws the page again, so the next click asks about what is there now;
-/// the command line's advice does not fit here.
+/// steps because the page was out of date: the steps, the settings or what
+/// turning compatibility mode off would restore (the settings it keeps, or
+/// SAM's recommended settings, all in the fingerprint) changed since it was
+/// shown (`review-out-of-date`), or switching off now turns on something
+/// the page did not ask about (`change-needs-yes`). SAM draws the page
+/// again, so the next click asks about what is there now; the command
+/// line's advice does not fit here.
 pub(super) fn switch_off_stale_notice(e: &crate::backend::CliError) -> Option<String> {
     (e.is("review-out-of-date") || e.is("change-needs-yes")).then(|| {
-        crate::i18n::tr("The repair steps or the settings of this app changed since this page was shown. SAM shows the page again; switch the steps off once more to see what that turns on.")
+        crate::i18n::tr("The repair steps of this app, its settings, or what turning compatibility mode off would restore changed since this page was shown. SAM shows the page again; switch the steps off once more to see what that turns on.")
     })
 }
 

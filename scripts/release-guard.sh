@@ -11,7 +11,9 @@
 # release key for their own updates, so the release scripts make the agent
 # forget its passphrase as soon as they know the key, before the first
 # program that reads your settings or reaches origin or GitHub (git, gh)
-# and before any build code runs, again after the upgrade program, right
+# other than GnuPG's own programs (which the forget needs, and which read
+# GnuPG's settings: the stated limit below), and before any build code
+# runs, again after the upgrade program, right
 # before and right after each of the two signing moments (the tag, and the
 # sealing of the AppImages), and whenever they stop. They count the key as
 # forgotten only when the agent itself says so for every keygrip of the
@@ -33,10 +35,12 @@
 # make's build of the source tarballs (make dist, with the programs
 # scripts/make-release.sh takes from PATH) and of the unsigned AppImage
 # that RUNTIME asks for, and the test and upgrade programs you name, run
-# with your PATH. The programs these checked programs start by name in turn
-# (git's ssh, makepkg's helpers) come from the locked PATH too, whose
-# folders only root can change, but are not checked one by one. They run
-# from a copy of their own scripts, the tag
+# with your PATH. The programs these checked programs start in turn are not
+# checked one by one: those they start by name (git's ssh, makepkg's
+# helpers) come from the locked PATH, and git's own helpers (in
+# /usr/lib/git-core) and GnuPG's agent and passphrase prompt come from the
+# system's folders, which only root can change, where git and GnuPG
+# themselves start them. They run from a copy of their own scripts, the tag
 # vouches only for the release commit the change check approved, and the
 # sealing signs only files GitHub's release build of that tag made (the
 # AppImages, which it seals, the source and crate tarballs, the SBOM and
@@ -218,16 +222,22 @@ release_user_tool() {
 # env; scripts/changes.py runs git); gh is added by the scripts that use
 # it, make, makepkg and appstreamcli are checked where they run
 # (release_need), and GnuPG's programs by key_check_tools when a key is
-# used. A program missing here runs unchecked from a checked folder: a test
-# (every_program_the_release_scripts_run_by_name_is_checked_as_a_file)
-# reads these six scripts as shell, the commands in `$(...)`, `${...}`,
-# `$((...))`, unquoted here-documents and trap texts included, and fails on
-# any name they run that no check covers, on a program named by a variable
-# other than the checked ones, on a file they read in or run that it does
-# not read, on eval, xargs, a shell's -c and the other ways to run a name
-# it cannot see, and on awk or Python text that runs a command; sed's own
-# scripts are not read. changes.py's git calls and the signing tool's gpg
-# and gpgv are read the same way.
+# used. A program missing here would run unchecked from a checked folder.
+# A test (every_program_the_release_scripts_run_by_name_is_checked_as_a_file)
+# reads these six scripts as shell (commands and pipelines, `$(...)`,
+# `${...}`, `$((...))`, unquoted here-documents, trap texts, the names
+# handed to key_traps, and awk's and python3's program texts), with the
+# helpers they run (changes.py's git calls, the signing tool's gpg and
+# gpgv), and fails on a program they run by name that no check covers, on
+# a program named by a variable other than the checked ones, on a file a
+# shell reads in or runs, or python3 runs, that it does not read, and on
+# forms whose commands it cannot read, for example eval, xargs, a shell's
+# -c or -s, a shell reading its input, awk's or sed's -f, and awk or Python
+# program text that runs a command or holds a $ expansion (the full list is
+# in the_release_shell_reader_reads_and_refuses_each_listed_form). It is a
+# check against mistakes in these scripts, not a proof: a name run in a
+# form it neither reads nor refuses, and what sed's own scripts do, are
+# not seen.
 # shellcheck disable=SC2034 # used by the scripts that source this file.
 release_tools="sh git awk sed grep head tail sort cut tr sha256sum mktemp rm mkdir mv cp cat chmod ls date sleep seq timeout env stat readlink tty python3"
 

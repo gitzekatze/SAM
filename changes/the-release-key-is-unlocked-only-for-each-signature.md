@@ -7,7 +7,9 @@
   kept the key unlocked for one to two and a half hours, while build code
   ran on the maintainer's computer.
 - The scripts make GnuPG forget the passphrase as soon as they know the
-  key, before their first git or gh call and before any build code runs,
+  key, before their first git or gh call (the only programs before it
+  that read the maintainer's settings are GnuPG's own, which the forget
+  needs) and before any build code runs,
   again after the upgrade program, and whenever they stop, a closed
   terminal, Ctrl-C, Ctrl-\ or a TERM signal included, and count it as
   forgotten only when GnuPG's agent says
@@ -17,6 +19,11 @@
   build code changed during the release, a rewritten release commit or a
   commit made meanwhile stops the release with what it found, before the
   key is unlocked and before anything is pushed.
+- git's user name and email go into the Fedora spec's changelog line
+  exactly as they are, `/`, `&` and `\` included, and one holding a line
+  break stops the release before it changes anything. Before, such a
+  character broke the line, and GNU sed could have read the rest as a
+  command.
 - The release scripts take every program they run by name from the
   system's folders, as files only root can change, reached only through
   folders and links only root can change, never from PATH, at every step;
@@ -25,13 +32,24 @@
   maintainer names, run with the maintainer's PATH. The scripts they run
   while PATH is locked are held to the same rule (the release build check
   runs env, which is now checked too). A test reads these scripts as shell
-  and fails on any name they run that no check covers, on a program named
-  by a variable other than the checked ones, on eval, xargs, a shell's -c
-  and the other ways to run a name it cannot see, and on awk or Python text
-  that runs a command. The programs these checked programs start by name
-  in turn (git's ssh, makepkg's helpers) come from the same folders but are
-  not checked one by one. A program missing there stops the release with
-  its name. Python runs in its isolated mode, every gh call
+  (commands and pipelines, `$(...)`, `${...}`, here-documents, trap texts,
+  the names handed to key_traps, and awk's and python3's program texts),
+  with the helpers they run (changes.py's git calls, the signing tool's
+  gpg and gpgv), and fails on a program they run by name that no check
+  covers, on a program named by a variable other than the checked ones, on
+  a file a shell or python3 runs that it does not read, and on forms whose
+  commands it cannot read, for example eval, xargs, a shell's -c or -s, a
+  shell reading its input, awk's or sed's -f, and awk or Python program
+  text that runs a command or holds a `$` expansion (the full list is in
+  the test). It is a check against mistakes, not a proof: a name run in a form
+  it neither reads nor refuses, and what sed's own scripts do, are not
+  seen. The programs these checked programs start in turn are not checked
+  one by one: those they start by name (git's ssh, makepkg's helpers) come
+  from the locked PATH, and git's own helpers (in /usr/lib/git-core) and
+  GnuPG's agent and passphrase prompt come from the system's folders,
+  which only root can change, where git and GnuPG themselves start them. A
+  program missing there stops the release with its name. Python runs in
+  its isolated mode, every gh call
   names SAM's repository with its host (github.com), so neither the
   checkout's remotes nor gh's default host choose it, and a CDPATH from the
   maintainer's shell is dropped. The scripts run from a copy of the scripts of the

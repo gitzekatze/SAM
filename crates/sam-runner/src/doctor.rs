@@ -1236,6 +1236,20 @@ mod tests {
             let p = t.path().join(name);
             std::fs::write(&p, format!("#!/bin/sh\n{body}\n")).unwrap();
             std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o755)).unwrap();
+            // A process another test starts at this moment inherits the new
+            // file's open handle for an instant, and Linux then refuses to
+            // run it ("Text file busy"), so doctor would find a copy that
+            // does not start: run it until it starts, for at most two
+            // seconds, as the other tests here do (it failed this way once
+            // in the full suite).
+            let start = std::time::Instant::now();
+            while std::process::Command::new(&p)
+                .output()
+                .is_err_and(|e| e.kind() == std::io::ErrorKind::ExecutableFileBusy)
+                && start.elapsed() < std::time::Duration::from_secs(2)
+            {
+                std::thread::sleep(std::time::Duration::from_millis(20));
+            }
             sam_core::host::Tool {
                 path: p,
                 version: None,
