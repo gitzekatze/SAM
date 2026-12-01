@@ -58,32 +58,50 @@ unset CDPATH
 die() { echo; echo "new-version: $*" >&2; exit 1; }
 step() { echo; echo "== $*"; }
 
+# The checkout's run takes a copy of the scripts and starts it; the copy's
+# run (SAM_RELEASE_SCRIPTS) does the release.
+if [ -z "${SAM_RELEASE_SCRIPTS:-}" ]; then
+    case $0 in */*) here=${0%/*} ;; *) here=. ;; esac
+    here=$(cd "$here/.." && pwd)
+    root=$here
+    scripts_from=$here
+else
+    own=$SAM_RELEASE_SCRIPTS
+    root=$(cd "${SAM_RELEASE_REPO:?}" && pwd)
+    cd "$root"
+    scripts_from=$own
+fi
+# The release key's guard and the change check.
+. "$scripts_from/scripts/release-guard.sh"
 # Every program this script runs by name comes from the system's folders,
 # never from PATH, from here on (release_lock_path); the upgrade program
 # alone runs with the PATH it was started with, and release.sh's cargo,
 # make's builds (with the programs scripts/make-release.sh takes from PATH)
 # and test program.
 # shellcheck disable=SC2086 # release_tools is a list of names.
+release_lock_path $release_tools gh || die "the release takes every program it runs by name but cargo from the system's folders (see the line above)"
+# The release key: the first fingerprint built into SAM. It may be unlocked
+# when this script starts (another program used it, or the agent still
+# holds a passphrase it was given): GnuPG forgets it right here, in the
+# checkout's run and again in the copy's, before the first program that
+# reads your settings or reaches origin or GitHub (git, gh, the upgrade
+# program; owner decision R129 of 2026-11-30). GnuPG's programs, git, awk
+# and sha256sum are found here, in the system's folders as files only root
+# can change.
+key=$(sed -n 's/^ *"\([0-9A-F]\{40\}\)",.*/\1/p' "$root/crates/sam-runner/src/release_key.rs" | head -n1)
+[ -n "$key" ] || die "no release key in crates/sam-runner/src/release_key.rs"
+key_check_tools "$key" || die "the release key cannot be kept locked here (see the line above): the release makes GnuPG forget its passphrase after each signature"
+"$GPG" --batch --list-secret-keys "$key" >/dev/null 2>&1 || die "the release key $key is not on this computer (import it from your backup: gpg --import; see docs/handbook/care.md)"
+key_forget "$key" || die "GnuPG still holds the release key's passphrase (see the line above); nothing was changed"
 if [ -z "${SAM_RELEASE_SCRIPTS:-}" ]; then
-    case $0 in */*) here=${0%/*} ;; *) here=. ;; esac
-    here=$(cd "$here/.." && pwd)
-    . "$here/scripts/release-guard.sh"
-    release_lock_path $release_tools gh || die "the release takes every program it runs by name but cargo from the system's folders (see the line above)"
     SAM_RELEASE_SCRIPTS_COMMIT=$(git -C "$here" rev-parse --verify HEAD) || die "the checkout has no commit"
     copy=$(release_scripts_copy "$here" "$SAM_RELEASE_SCRIPTS_COMMIT") || die "the scripts of the checked-out commit could not be copied"
     SAM_RELEASE_REPO=$here SAM_RELEASE_SCRIPTS=$copy SAM_RELEASE_SCRIPTS_OWNED=1
     export SAM_RELEASE_REPO SAM_RELEASE_SCRIPTS SAM_RELEASE_SCRIPTS_OWNED SAM_RELEASE_SCRIPTS_COMMIT
     exec /bin/sh "$copy/scripts/${0##*/}" "$@"
 fi
-own=$SAM_RELEASE_SCRIPTS
-root=$(cd "${SAM_RELEASE_REPO:?}" && pwd)
-cd "$root"
 # The waits for GitHub, each with a deadline (SAM_RELEASE_WAIT_SECONDS).
 . "$own/scripts/release-wait.sh"
-# The release key's guard and the change check.
-. "$own/scripts/release-guard.sh"
-# shellcheck disable=SC2086 # release_tools is a list of names.
-release_lock_path $release_tools gh || die "the release takes every program it runs by name but cargo from the system's folders (see the line above)"
 # The copy goes when the script stops before its traps are set.
 [ "${SAM_RELEASE_SCRIPTS_OWNED:-}" != 1 ] || trap 'rm -rf "$own"' EXIT
 # The copy's fingerprint, before any build code runs.
@@ -97,9 +115,17 @@ echo "$new" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' || die "usage: scripts/new-ver
 tag="v$new"
 branch="release-$new"
 
-# The release key: the first fingerprint built into SAM.
-key=$(sed -n 's/^ *"\([0-9A-F]\{40\}\)",.*/\1/p' crates/sam-runner/src/release_key.rs | head -n1)
-[ -n "$key" ] || die "no release key in crates/sam-runner/src/release_key.rs"
+# The release key stays locked from the forget above until the tag, in a
+# dry run too: the upgrade program below already runs SAM's build code. The
+# traps make GnuPG forget the passphrase whenever this script ends, and end
+# it on a closed terminal, Ctrl-C, Ctrl-\ or TERM (owner decision R129 of
+# 2026-11-30); the folder the sealing runs from goes too.
+seal=
+new_version_cleanup() {
+    [ -z "$seal" ] || rm -rf "$seal"
+    [ "${SAM_RELEASE_SCRIPTS_OWNED:-}" != 1 ] || rm -rf "$own"
+}
+key_traps "$key" new_version_cleanup
 
 step "Checking that everything is ready"
 old=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n1)
@@ -149,22 +175,6 @@ base=$(git rev-parse --verify HEAD)
 [ "$base" = "$SAM_RELEASE_SCRIPTS_COMMIT" ] || die "the checkout moved from $SAM_RELEASE_SCRIPTS_COMMIT to $base since this script started; start it again"
 ci=$(gh run list --repo github.com/gitzekatze/SAM --workflow ci.yml --branch main --event push --commit "$base" --json conclusion --jq '.[0].conclusion' 2>/dev/null || true)
 [ "$ci" = success ] || die "the CI run for the current commit has not passed (status: ${ci:-none yet}); wait for it or fix it first"
-# GnuPG's programs, git, awk and sha256sum, found now, before any build code
-# runs, in the system's folders as files only root can change.
-key_check_tools "$key" || die "the release key cannot be kept locked here (see the line above): the release makes GnuPG forget its passphrase after each signature"
-"$GPG" --batch --list-secret-keys "$key" >/dev/null 2>&1 || die "the release key $key is not on this computer (import it from your backup: gpg --import; see docs/handbook/care.md)"
-# From here on the release key stays locked until the tag, in a dry run
-# too: the upgrade program below already runs SAM's build code. The traps
-# make GnuPG forget the passphrase whenever this script ends, and end it on
-# a closed terminal, Ctrl-C, Ctrl-\ or TERM (owner decision R129 of
-# 2026-11-30); the folder the sealing runs from goes too.
-seal=
-new_version_cleanup() {
-    [ -z "$seal" ] || rm -rf "$seal"
-    [ "${SAM_RELEASE_SCRIPTS_OWNED:-}" != 1 ] || rm -rf "$own"
-}
-key_traps "$key" new_version_cleanup
-key_forget "$key" || die "GnuPG still holds the release key's passphrase (see the line above); nothing was changed"
 # The first program of the checkout this script runs, with the key locked,
 # in Python's isolated mode: no module from your Python path, user
 # packages or PYTHON* settings.
@@ -185,6 +195,10 @@ elif [ -n "$last" ]; then
     log="$root/target/upgrade-test.log"
     status=0
     PATH=$SAM_RELEASE_USER_PATH "$upgrade_command" "$root" "$last" >"$log" 2>&1 || status=$?
+    # The upgrade program ran build code, and the key may have been
+    # unlocked meanwhile (by another program): GnuPG forgets it again before
+    # git reads your settings below, in a dry run too.
+    key_forget "$key" || die "GnuPG still holds the release key's passphrase (see the line above); nothing was changed"
     if [ "$status" != 0 ] || ! grep -q '^RESULT pass' "$log"; then
         grep -E '^(FAIL|RESULT)' "$log" || tail -n 20 "$log"
         [ "$status" != 0 ] || die "the upgrade program SAM_RELEASE_UPGRADE_COMMAND=$upgrade_command ended without the upgrade test's line 'RESULT pass', so the test does not count as passed (log: target/upgrade-test.log); tell Claude"
@@ -202,8 +216,6 @@ if [ "$dry" = --dry-run ]; then
     exit 0
 fi
 
-# The upgrade program ran build code since the last forget.
-key_forget "$key" || die "GnuPG still holds the release key's passphrase (see the line above); nothing was changed"
 echo "The release key stays locked while SAM is built and tested. GnuPG asks for its passphrase twice: to sign the tag after the tests, and to seal the AppImages about 45 minutes later. A passphrase prompt at any other moment does not come from this release: cancel it."
 
 step "Tagging $tag on the branch $branch (the tests run first, through SAM_RELEASE_TEST_COMMAND; this takes a while)"

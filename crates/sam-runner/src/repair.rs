@@ -1139,17 +1139,34 @@ pub fn switch_off(e: &mut AppEntry, step: Option<&str>) -> anyhow::Result<Switch
     Ok(way)
 }
 
+/// The settings that turning compatibility mode off gives the profile `p`:
+/// the settings it keeps from before it, or, when it keeps none (an odd
+/// record, one SAM 0.1.0 saved, say), the app's recommended settings
+/// `recommended`, as `Sam::set_compat` puts them in place; with
+/// compatibility mode off, the settings themselves.
+fn settings_without_compat<'a>(
+    p: &'a sam_core::model::SandboxProfile,
+    recommended: &'a sam_core::permissions::PermissionSet,
+) -> &'a sam_core::permissions::PermissionSet {
+    match (p.compatibility_mode, &p.before_compat) {
+        (true, Some(kept)) => kept,
+        (true, None) => recommended,
+        (false, _) => &p.permissions,
+    }
+}
+
 /// What going from the settings `now` to `after` turns on that waits for a
 /// yes, each named with its level: what `after` adds that is rated Think
 /// twice or Dangerous ([`sam_core::risk::new_risks`]), compatibility mode
-/// turned on, what the settings compatibility mode keeps in `after` add
-/// over what turning it off gives now (see below), and each start argument
-/// `after` adds, counted as Dangerous (such as `--no-sandbox`, which turns
-/// off the app's own sandbox, and which [`sam_core::risk`] does not rate as
-/// a setting).
+/// turned on, what turning compatibility mode off would then give beyond
+/// what it gives now (see below; `recommended` is the app's recommended
+/// settings), and each start argument `after` adds, counted as Dangerous
+/// (such as `--no-sandbox`, which turns off the app's own sandbox, and
+/// which [`sam_core::risk`] does not rate as a setting).
 pub fn turned_on(
     now: &sam_core::model::SandboxProfile,
     after: &sam_core::model::SandboxProfile,
+    recommended: &sam_core::permissions::PermissionSet,
 ) -> Vec<String> {
     let mut out: Vec<String> = sam_core::risk::new_risks(&now.permissions, &after.permissions)
         .iter()
@@ -1162,25 +1179,20 @@ pub fn turned_on(
             RiskLevel::Dangerous.words()
         ));
     }
-    // With compatibility mode on in `after`, the settings it keeps from
-    // before it (`before_compat`) come back, without a yes, as soon as the
-    // person turns it off. So what they add counts too, compared with what
-    // turning it off gives now: the settings it keeps now, or the settings
-    // themselves while it is off. When it is on now and keeps none (turning
-    // it off now gives the recommendation, which this cannot see), each
-    // such setting they hold is named. Before, putting back a copy from
+    // With compatibility mode on in `after`, turning it off puts the
+    // settings it keeps from before it (`before_compat`) in place, or the
+    // recommendation when it keeps none, without a yes. So what that gives
+    // beyond what turning it off gives now counts too
+    // ([`settings_without_compat`]). Before, putting back a copy from
     // before the first repair step, with compatibility mode on now and in
     // the copy, brought wider kept settings back unnamed, and the person's
     // own switch turned them on later (review 3 of the repair-steps change,
-    // J).
-    if let (true, Some(kept)) = (after.compatibility_mode, &after.before_compat) {
-        let strictest = sam_core::permissions::PermissionSet::strict_gui();
-        let back_now = match (now.compatibility_mode, &now.before_compat) {
-            (true, Some(k)) => k,
-            (true, None) => &strictest,
-            (false, _) => &now.permissions,
-        };
-        for i in sam_core::risk::new_risks(back_now, kept) {
+    // J), and a copy that keeps none brought the recommendation back
+    // unnamed the same way (re-check 2, N3).
+    if after.compatibility_mode {
+        let back_now = settings_without_compat(now, recommended);
+        let back_after = settings_without_compat(after, recommended);
+        for i in sam_core::risk::new_risks(back_now, back_after) {
             let named = format!("{} ({})", i.title, i.level.words());
             if !out.contains(&named) {
                 out.push(format!(
@@ -1205,14 +1217,17 @@ pub fn turned_on(
 }
 
 /// The fingerprint of switching off repair steps as a page shows it: the
-/// settings now and the settings that switching off puts in place, so a
-/// yes given on the page covers exactly what it showed.
+/// settings now, the settings that switching off puts in place, and the
+/// app's recommended settings (which turning compatibility mode off may
+/// put in place, [`turned_on`]), so a yes given on the page covers exactly
+/// what it showed.
 pub fn switch_off_fingerprint(
     now: &sam_core::model::SandboxProfile,
     after: &sam_core::model::SandboxProfile,
+    recommended: &sam_core::permissions::PermissionSet,
 ) -> anyhow::Result<String> {
     use sha2::{Digest, Sha256};
-    let digest = Sha256::digest(serde_json::to_vec(&(now, after))?);
+    let digest = Sha256::digest(serde_json::to_vec(&(now, after, recommended))?);
     Ok(digest.iter().map(|b| format!("{b:02x}")).collect())
 }
 
@@ -1232,8 +1247,8 @@ pub fn switch_off_preview(e: &AppEntry, step: Option<&str>) -> Option<SwitchOffP
     let mut after = e.clone();
     switch_off(&mut after, step).ok()?;
     Some(SwitchOffPreview {
-        adds: turned_on(&e.profile, &after.profile),
-        fingerprint: switch_off_fingerprint(&e.profile, &after.profile).ok()?,
+        adds: turned_on(&e.profile, &after.profile, &e.recommended),
+        fingerprint: switch_off_fingerprint(&e.profile, &after.profile, &e.recommended).ok()?,
     })
 }
 

@@ -63,34 +63,67 @@ unset CDPATH
 
 die() { echo "release: $*" >&2; exit 1; }
 
+# The checkout's run takes a copy of the scripts and starts it; the copy's
+# run (SAM_RELEASE_SCRIPTS) does the release.
+if [ -z "${SAM_RELEASE_SCRIPTS:-}" ]; then
+    case $0 in */*) here=${0%/*} ;; *) here=. ;; esac
+    here=$(cd "$here/.." && pwd)
+    scripts_from=$here
+else
+    own=$SAM_RELEASE_SCRIPTS
+    root=$(cd "${SAM_RELEASE_REPO:?}" && pwd)
+    cd "$root"
+    scripts_from=$own
+fi
+# The release key's guard and the change check.
+. "$scripts_from/scripts/release-guard.sh"
 # Every program this script runs by name comes from the system's folders,
 # never from PATH, from here on (release_lock_path); cargo, make's builds
 # (with the programs scripts/make-release.sh takes from PATH) and the test
 # program alone run with the PATH it was started with.
 # shellcheck disable=SC2086 # release_tools is a list of names.
+release_lock_path $release_tools || die "the release takes every program it runs by name but cargo from the system's folders (see the line above)"
+# The release key may be unlocked when this script starts (another program
+# used it, or the agent still holds a passphrase it was given): GnuPG forgets
+# it right here, in the checkout's run and again in the copy's, before the
+# first program that reads your settings or reaches origin (git, cargo,
+# make; this script runs no gh). The tag is signed, so the release workflow
+# builds only what the release key vouches for, and packagers (AUR, COPR)
+# can check it. GnuPG's programs, git, awk and sha256sum are found here, in
+# the system's folders as files only root can change (key_find_tools): the
+# moments the key is unlocked run only these (owner decision R129 of
+# 2026-11-30).
+if [ -n "${SIGN_KEY:-}" ]; then
+    key_check_tools "$SIGN_KEY" || die "the release key cannot be kept locked here (see the line above)"
+    "$GPG" --batch --list-secret-keys "$SIGN_KEY" >/dev/null 2>&1 || die "no secret GPG key '$SIGN_KEY'"
+    key_forget "$SIGN_KEY" || die "GnuPG still holds the release key's passphrase (see the line above); nothing was changed"
+elif [ "${UNSIGNED:-}" != 1 ]; then
+    die "set SIGN_KEY=<gpg key id> to sign the release (or UNSIGNED=1 for an unsigned test release)"
+fi
 if [ -z "${SAM_RELEASE_SCRIPTS:-}" ]; then
-    case $0 in */*) here=${0%/*} ;; *) here=. ;; esac
-    here=$(cd "$here/.." && pwd)
-    . "$here/scripts/release-guard.sh"
-    release_lock_path $release_tools || die "the release takes every program it runs by name but cargo from the system's folders (see the line above)"
     copy=$(release_scripts_copy "$here" HEAD) || die "the scripts of the checked-out commit could not be copied"
     SAM_RELEASE_REPO=$here SAM_RELEASE_SCRIPTS=$copy SAM_RELEASE_SCRIPTS_OWNED=1
     export SAM_RELEASE_REPO SAM_RELEASE_SCRIPTS SAM_RELEASE_SCRIPTS_OWNED
     exec /bin/sh "$copy/scripts/${0##*/}" "$@"
 fi
-own=$SAM_RELEASE_SCRIPTS
-root=$(cd "${SAM_RELEASE_REPO:?}" && pwd)
-cd "$root"
-# The release key's guard and the change check.
-. "$own/scripts/release-guard.sh"
-# shellcheck disable=SC2086 # release_tools is a list of names.
-release_lock_path $release_tools || die "the release takes every program it runs by name but cargo from the system's folders (see the line above)"
 # The copy goes when the script stops before its traps are set.
 [ "${SAM_RELEASE_SCRIPTS_OWNED:-}" != 1 ] || trap 'rm -rf "$own"' EXIT
 
 release_main() {
 new=${1:-}
 echo "$new" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' || die "usage: scripts/release.sh X.Y.Z"
+# The traps make GnuPG forget the key whenever this script ends, and end it
+# on a closed terminal, Ctrl-C or TERM (scripts/release-guard.sh); the key
+# stays locked from the forget above until the tag, while build code runs
+# as you (cargo, the test program, make).
+release_commit=
+tagged=
+release_stopped() {
+    [ -z "$release_commit" ] || [ -n "$tagged" ] \
+        || echo "release: stopped before the tag; start again with: git reset --hard $release_commit~1" >&2
+    [ "${SAM_RELEASE_SCRIPTS_OWNED:-}" != 1 ] || rm -rf "$own"
+}
+key_traps "${SIGN_KEY:-}" release_stopped
 old=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n1)
 [ "$new" != "$old" ] || die "version $new is the current one"
 [ "$(printf '%s\n%s\n' "$old" "$new" | sort -V | tail -n1)" = "$new" ] || die "$new is not newer than $old"
@@ -99,18 +132,6 @@ git rev-parse -q --verify "refs/tags/v$new" >/dev/null && die "tag v$new exists"
 # change check compares the release commits with it.
 base=$(git rev-parse -q --verify "${SAM_RELEASE_BASE:-HEAD}^{commit}") || die "SAM_RELEASE_BASE=${SAM_RELEASE_BASE:-} names no commit"
 [ "$(git rev-parse HEAD)" = "$base" ] || die "the checkout is at $(git rev-parse HEAD), not at the commit the release starts from (SAM_RELEASE_BASE=$base)"
-# The tag is signed, so the release workflow builds only what the release
-# key vouches for, and packagers (AUR, COPR) can check it.
-if [ -n "${SIGN_KEY:-}" ]; then
-    # GnuPG's programs, git, awk and sha256sum, found now, before this
-    # script builds anything, in the system's folders as files only root
-    # can change (key_find_tools): the moments the key is unlocked run only
-    # these.
-    key_check_tools "$SIGN_KEY" || die "the release key cannot be kept locked here (see the line above)"
-    "$GPG" --batch --list-secret-keys "$SIGN_KEY" >/dev/null 2>&1 || die "no secret GPG key '$SIGN_KEY'"
-elif [ "${UNSIGNED:-}" != 1 ]; then
-    die "set SIGN_KEY=<gpg key id> to sign the release (or UNSIGNED=1 for an unsigned test release)"
-fi
 # The test suite starts real sandboxes and SAM's own programs, so this
 # script never runs it itself: it hands it to a program you name, which
 # should run it in a container or under a separate account. This script
@@ -128,22 +149,6 @@ fi
 # scripts/make-release.sh takes from it for the source tarballs (git, tar,
 # gzip, xz, cargo and the rest): the stated limit too.
 cargo=$(release_user_tool cargo) || die "cargo is needed to build the release"
-
-# From here on build code runs as you (cargo, the test program, make): the
-# release key stays locked until the tag. The traps make GnuPG forget it
-# whenever this script ends, and end it on a closed terminal, Ctrl-C or
-# TERM (scripts/release-guard.sh).
-release_commit=
-tagged=
-release_stopped() {
-    [ -z "$release_commit" ] || [ -n "$tagged" ] \
-        || echo "release: stopped before the tag; start again with: git reset --hard $release_commit~1" >&2
-    [ "${SAM_RELEASE_SCRIPTS_OWNED:-}" != 1 ] || rm -rf "$own"
-}
-key_traps "${SIGN_KEY:-}" release_stopped
-if [ -n "${SIGN_KEY:-}" ]; then
-    key_forget "$SIGN_KEY" || die "GnuPG still holds the release key's passphrase (see the line above); nothing was changed"
-fi
 
 # Release notes: the Unreleased section, with the note files of changes/
 # moved into it first (one file per change, see changes/README.md).

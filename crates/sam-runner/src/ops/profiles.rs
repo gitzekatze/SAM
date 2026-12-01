@@ -750,7 +750,9 @@ impl Sam {
             how = crate::repair::switch_off(&mut after, step)?;
             let app = sam_core::util::display_safe(e.display_name(), 80);
             if let Some(shown) = expect {
-                if crate::repair::switch_off_fingerprint(&e.profile, &after.profile)? != shown {
+                if crate::repair::switch_off_fingerprint(&e.profile, &after.profile, &e.recommended)?
+                    != shown
+                {
                     return Err(sam_core::error::CodedError::new(
                         "review-out-of-date",
                         sam_core::i18n::trf(
@@ -761,7 +763,8 @@ impl Sam {
                     .into());
                 }
             }
-            let added = crate::repair::turned_on(&e.profile, &after.profile).join(", ");
+            let added =
+                crate::repair::turned_on(&e.profile, &after.profile, &e.recommended).join(", ");
             if !added.is_empty() && !confirmed {
                 let text = match step {
                     Some(s) => sam_core::i18n::trf(

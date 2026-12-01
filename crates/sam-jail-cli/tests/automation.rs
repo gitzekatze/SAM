@@ -1293,8 +1293,11 @@ const PKG_COMMIT: &str = "f00df00df00df00df00df00df00df00df00df00d";
 /// other formats (`-c gpg.x509.program=/dev/null`, `-c
 /// gpg.ssh.program=/dev/null`), as the signing script pins them; a clone
 /// makes an empty folder whose commit is the tag's and writes its name
-/// into $FAKE/cloned-to.
+/// into $FAKE/cloned-to. Each call goes into the GnuPG stand-ins' log, with
+/// whether the release key is unlocked then.
 const GIT: &str = r#"#!/bin/sh
+. "$GNUPG_STATE/lib.sh"
+note git "$*"
 pinned=
 while :; do
     case "$1" in
@@ -5366,12 +5369,14 @@ esac
 "#;
 
 /// scripts/release.sh in `ReleaseKit`'s checkout: notes that it starts
-/// (with whether the key is unlocked then), runs the real release.sh
-/// (scripts/release-real.sh), then $AFTER_RELEASE, as a program left
-/// running could.
+/// (with whether the key is unlocked then), unlocks the key when
+/// $UNLOCK_AT_RELEASE is set (as another program could right then), runs
+/// the real release.sh (scripts/release-real.sh), then $AFTER_RELEASE, as
+/// a program left running could.
 const KIT_RELEASE: &str = r#"#!/bin/sh
 . "$GNUPG_STATE/lib.sh"
 note release.sh "$*"
+[ -z "${UNLOCK_AT_RELEASE:-}" ] || : > "$S/cached-@GRIP_SIGN@"
 st=0
 /bin/sh "${0%/*}/release-real.sh" "$@" || st=$?
 [ -z "${AFTER_RELEASE:-}" ] || /bin/sh -c "$AFTER_RELEASE"
@@ -5391,9 +5396,10 @@ const BUILD_CODE: [&str; 5] = [
 /// the checkout of `release_checkout` with scripts/new-version.sh, the
 /// real release.sh behind a recorder (`KIT_RELEASE`), a recorder for
 /// scripts/sign-release.sh, and a bare repository as GitHub. The stand-ins
-/// in `t/bin` (GnuPG, cargo, make, makepkg, gh, sleep) and the test and
-/// upgrade programs in `t/bin-tests` write each call into `t/gnupg/log`
-/// with whether the release key is unlocked then. The test program runs
+/// in `t/bin` (GnuPG, cargo, make, makepkg, gh, sleep, and git, which runs
+/// the real git) and the test and upgrade programs in `t/bin-tests` write
+/// each call into `t/gnupg/log` with whether the release key is unlocked
+/// then. The test program runs
 /// $TAMPER in the checkout when $TAMPER_AT is "tests"; the upgrade program
 /// unlocks the key, as another program could meanwhile. Every run starts
 /// with the release key unlocked. No real GnuPG program is on PATH.
@@ -5424,6 +5430,15 @@ impl ReleaseKit {
             &bin.join("sleep"),
             "#!/bin/sh\n. \"$GNUPG_STATE/lib.sh\"\nnote sleep \"$*\"\n",
         );
+        // git notes each call, with whether the key is unlocked then, and
+        // runs the real git: the release scripts take it from here.
+        write_exec(
+            &bin.join("git"),
+            &format!(
+                "#!/bin/sh\n. \"$GNUPG_STATE/lib.sh\"\nnote git \"$*\"\nexec '{}' \"$@\"\n",
+                real_tool("git").display()
+            ),
+        );
         write_exec(
             &t.join("bin-tests/run-the-tests"),
             "#!/bin/sh\nexport SAM_TEST_IN_BUILD=build\n. \"$GNUPG_STATE/lib.sh\"\nnote test-program \"$*\"\n\
@@ -5441,7 +5456,10 @@ impl ReleaseKit {
         );
         let scripts = repo.join("scripts");
         fs::rename(scripts.join("release.sh"), scripts.join("release-real.sh")).unwrap();
-        write_exec(&scripts.join("release.sh"), KIT_RELEASE);
+        write_exec(
+            &scripts.join("release.sh"),
+            &KIT_RELEASE.replace("@GRIP_SIGN@", GRIP_SIGN),
+        );
         // The signing script notes its arguments and the commits it was
         // told about.
         write_exec(
@@ -5508,6 +5526,7 @@ impl ReleaseKit {
             "SAM_RELEASE_SCRIPTS_COMMIT",
             "TAMPER_RESTORE",
             "SIGN_EXIT",
+            "UNLOCK_AT_RELEASE",
         ] {
             cmd.env_remove(name);
         }
@@ -6225,14 +6244,29 @@ fn a_link_chain_counts_only_through_folders_only_the_owners_can_change() {
 }
 
 /// The shell's builtins and keywords (dash's, as POSIX names them), which
-/// run no program.
+/// run no program by name. `.` and `eval` are read on their own
+/// ([`ShellReader`]).
 const SHELL_OWN: &[&str] = &[
-    ".", ":", "[", "alias", "bg", "break", "cd", "command", "continue", "echo", "eval", "exec",
-    "exit", "export", "false", "fg", "getopts", "hash", "jobs", "kill", "local", "printf", "pwd",
-    "read", "readonly", "return", "set", "shift", "test", "times", "trap", "true", "type",
-    "ulimit", "umask", "unalias", "unset", "wait", "if", "then", "else", "elif", "fi", "case",
-    "esac", "for", "while", "until", "do", "done", "in", "!", "{", "}", "function", "time",
+    ":", "[", "bg", "break", "cd", "command", "continue", "echo", "exec", "exit", "export",
+    "false", "fg", "getopts", "hash", "jobs", "kill", "local", "printf", "pwd", "read", "readonly",
+    "return", "set", "shift", "test", "times", "trap", "true", "type", "ulimit", "umask",
+    "unalias", "unset", "wait", "if", "then", "else", "elif", "fi", "case", "esac", "for", "while",
+    "until", "do", "done", "in", "!", "{", "}",
 ];
+
+/// The ways a script can run a name that this reader cannot see, which the
+/// check refuses outright: the shell's `eval` and `alias`, bash's `source`
+/// and `builtin`, and programs that run a command handed to them as words
+/// or as input (`xargs`, `find -exec`, `nohup`, `nice`, `setsid`, `stdbuf`,
+/// `flock`, `watch`, `chroot`, `unshare`, `sudo`, `su`, `doas`, `busybox`,
+/// `parallel`, and `time`, which dash runs as a program).
+const RUNS_UNSEEN: &[&str] = &[
+    "eval", "alias", "source", "builtin", "xargs", "find", "nohup", "nice", "setsid", "stdbuf",
+    "flock", "watch", "chroot", "unshare", "sudo", "su", "doas", "busybox", "parallel", "time",
+];
+
+/// Shells, whose `-c` runs a text as a script the reader would not read.
+const SHELLS: &[&str] = &["sh", "bash", "dash", "ash", "ksh", "mksh", "zsh"];
 
 /// Where [`ShellReader`] stands in a `case` command.
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -6242,38 +6276,54 @@ enum CaseAt {
     Body,
 }
 
-/// A command that runs the command after its own options: `command` (but
+/// A command that runs what comes after its own options: `command` (but
 /// `command -v`, which only looks a program up), `env` (after its options
-/// and variables) and `timeout` (after its options and the duration).
+/// and variables), `timeout` (after its options and the duration), a shell
+/// (a script file; `-c` cannot be read) and `.` (a file it reads in).
 #[derive(Clone, Copy, PartialEq, Debug)]
 enum RunsNext {
     Command,
     Env,
     Timeout { duration_read: bool },
+    Shell,
+    Dot,
 }
 
-/// What a shell script runs by name, each program with its line, and the
-/// functions it defines, as [`ShellReader`] reads them.
+/// What a shell script runs, as [`ShellReader`] reads it, each with its
+/// line: the programs it runs by name; the command words that come from an
+/// expansion (`"$GPG"`), as written; what it runs that the reader cannot
+/// see (`eval`, `sh -c`, ...); the files it reads in (`.`) or has a shell
+/// run, as written; the texts of its single-quoted words (awk's and
+/// Python's programs among them); and the functions it defines.
 #[derive(Default, Debug)]
 struct ShellNames {
     run: Vec<(String, usize)>,
+    variables: Vec<(String, usize)>,
+    unseen: Vec<(String, usize)>,
+    files: Vec<(String, usize)>,
+    single_quoted: Vec<(String, usize)>,
     defined: Vec<String>,
 }
 
 /// A small reader of the shell's grammar as the release scripts use it:
-/// the first word of every simple command, in `$(...)`, subshells, `case`
-/// branches and `trap` texts too, after the words that only set variables,
-/// and the command `exec`, `command`, `env` and `timeout` run. Words that
-/// start with `$` or a quote, or hold a `/`, name a program by a variable
-/// or a path, and the shell's own builtins and keywords run none. It reads quotes,
-/// `$(...)`, `$((...))` (with the commands in it), `${...}`, comments,
-/// line continuations, redirections, `case` patterns, `for` lists and
-/// here-documents; a backquote, which it does not read, fails the test.
+/// the first word of every simple command, in `$(...)`, `${...}`,
+/// `$((...))`, subshells, `case` branches, `trap` texts (single- or
+/// double-quoted) and unquoted here-documents too, after the words that
+/// only set variables, and the command `exec`, `command`, `env` and
+/// `timeout` run. A quoted word without `$` counts as a name; a word with
+/// a `/` is a path; a command word from an expansion is noted as written
+/// (`variables`). It reads quotes, comments, line continuations,
+/// redirections, `case` patterns and `for` lists; a backquote, which it
+/// does not read, fails the test, and `eval`, `sh -c` and the other ways in
+/// [`RUNS_UNSEEN`] are noted (`unseen`).
 struct ShellReader {
     s: Vec<char>,
     i: usize,
     line: usize,
-    heredocs: Vec<(String, bool)>,
+    /// Here-documents announced on the line being read: the delimiter,
+    /// whether leading tabs are stripped (`<<-`), and whether the body is
+    /// expanded (an unquoted delimiter), so its `$(...)` runs.
+    heredocs: Vec<(String, bool, bool)>,
     found: ShellNames,
 }
 
@@ -6374,32 +6424,58 @@ impl ShellReader {
                         while matches!(self.peek(0), Some(' ' | '\t')) {
                             self.i += 1;
                         }
-                        let delim: String = self
-                            .word()
+                        let delim_raw = self.word();
+                        // Only an unquoted delimiter lets the shell expand
+                        // the body, `$(...)` included.
+                        let expands = !delim_raw.contains(['\'', '"', '\\']);
+                        let delim: String = delim_raw
                             .chars()
-                            .filter(|c| *c != '\'' && *c != '"')
+                            .filter(|c| *c != '\'' && *c != '"' && *c != '\\')
                             .collect();
-                        self.heredocs.push((delim, op.ends_with('-')));
+                        self.heredocs.push((delim, op.ends_with('-'), expands));
                     } else {
                         target = true;
                     }
                 }
                 _ => {
                     let line = self.line;
+                    let start = self.i;
                     let word = self.word();
+                    let written: String = self.s[start..self.i].iter().collect();
                     if target {
                         target = false;
                         continue;
                     }
                     if trap_text {
+                        // The text a trap runs is read as a script of its
+                        // own: single-quoted as it stands, double-quoted as
+                        // it stands after its expansions (a `$x` in it then
+                        // names a program by a variable), and an unquoted
+                        // word (a function's name) too. `-` and an empty
+                        // text run nothing.
                         trap_text = false;
-                        if let Some(inner) =
-                            word.strip_prefix('\'').and_then(|w| w.strip_suffix('\''))
-                        {
+                        let inner = written
+                            .strip_prefix('\'')
+                            .and_then(|w| w.strip_suffix('\''))
+                            .or_else(|| written.strip_prefix('"').and_then(|w| w.strip_suffix('"')))
+                            .unwrap_or(&written);
+                        if inner != "-" && !inner.is_empty() {
                             let more = ShellReader::read(inner);
-                            self.found
-                                .run
-                                .extend(more.run.into_iter().map(|(n, _)| (n, line)));
+                            for (n, _) in more.run {
+                                self.found.run.push((n, line));
+                            }
+                            for (n, _) in more.variables {
+                                self.found.variables.push((n, line));
+                            }
+                            for (n, _) in more.unseen {
+                                self.found.unseen.push((n, line));
+                            }
+                            for (n, _) in more.files {
+                                self.found.files.push((n, line));
+                            }
+                            for (n, _) in more.single_quoted {
+                                self.found.single_quoted.push((n, line));
+                            }
                             self.found.defined.extend(more.defined);
                         }
                         continue;
@@ -6452,6 +6528,19 @@ impl ShellReader {
                                 continue;
                             }
                             RunsNext::Command if word == "--" => continue,
+                            // A shell's options: `-c` runs a text as a
+                            // script, which the reader does not read.
+                            RunsNext::Shell if word.starts_with('-') && word != "--" => {
+                                if !word.starts_with("--") && word.contains('c') {
+                                    self.found.unseen.push(("a shell's -c".into(), line));
+                                }
+                                continue;
+                            }
+                            RunsNext::Shell | RunsNext::Dot => {
+                                runs = None;
+                                self.found.files.push((written, line));
+                                continue;
+                            }
                             _ => {
                                 runs = None;
                                 command_word = true;
@@ -6476,25 +6565,42 @@ impl ShellReader {
                         continue;
                     }
                     at_start = false;
-                    match word.as_str() {
+                    // A quoted word without `$` is a name all the same.
+                    let name: String = word.chars().filter(|c| *c != '\'' && *c != '"').collect();
+                    let last = name.rsplit('/').next().unwrap_or("");
+                    match name.as_str() {
+                        // A command word from an expansion names a program
+                        // the reader cannot see: noted as written.
+                        _ if word.contains('$') => self.found.variables.push((written, line)),
+                        // A path names no program to look up; a shell's
+                        // path runs a script file.
+                        _ if name.contains('/') => {
+                            if SHELLS.contains(&last) {
+                                runs = Some(RunsNext::Shell);
+                            }
+                        }
                         "if" | "then" | "else" | "elif" | "while" | "until" | "do" | "!" | "{"
                         | "exec" => at_start = true,
                         "case" => cases.push(CaseAt::Subject),
                         "for" => in_for = true,
                         "command" => runs = Some(RunsNext::Command),
                         "trap" => trap_text = true,
-                        // A variable or a path names no program to look up.
-                        w if w.starts_with(['$', '"', '\'']) || w.contains('/') => {}
-                        w if SHELL_OWN.contains(&w) => {}
-                        w => {
-                            if w == "env" {
+                        "." => runs = Some(RunsNext::Dot),
+                        n if RUNS_UNSEEN.contains(&n) => {
+                            self.found.unseen.push((n.to_string(), line))
+                        }
+                        n if SHELL_OWN.contains(&n) => {}
+                        n => {
+                            if n == "env" {
                                 runs = Some(RunsNext::Env);
-                            } else if w == "timeout" {
+                            } else if n == "timeout" {
                                 runs = Some(RunsNext::Timeout {
                                     duration_read: false,
                                 });
+                            } else if SHELLS.contains(&n) {
+                                runs = Some(RunsNext::Shell);
                             }
-                            self.found.run.push((word, line));
+                            self.found.run.push((n.to_string(), line));
                         }
                     }
                 }
@@ -6526,6 +6632,8 @@ impl ShellReader {
                 '\'' => {
                     w.push('\'');
                     self.i += 1;
+                    let line = self.line;
+                    let mut text = String::new();
                     while let Some(c) = self.peek(0) {
                         self.i += 1;
                         if c == '\'' {
@@ -6534,9 +6642,11 @@ impl ShellReader {
                         if c == '\n' {
                             self.line += 1;
                         }
-                        w.push(c);
+                        text.push(c);
                     }
+                    w.push_str(&text);
                     w.push('\'');
+                    self.found.single_quoted.push((text, line));
                 }
                 '"' => {
                     w.push('"');
@@ -6594,29 +6704,7 @@ impl ShellReader {
     fn dollar(&mut self, w: &mut String) {
         match (self.peek(1), self.peek(2)) {
             (Some('('), Some('(')) => {
-                // Arithmetic, with the commands of a `$(...)` in it.
-                self.i += 3;
-                let mut depth = 0usize;
-                while let Some(c) = self.peek(0) {
-                    if c == '$' && self.peek(1) == Some('(') && self.peek(2) != Some('(') {
-                        self.i += 2;
-                        self.commands(true);
-                        continue;
-                    }
-                    self.i += 1;
-                    match c {
-                        '(' => depth += 1,
-                        ')' if depth == 0 => {
-                            if self.peek(0) == Some(')') {
-                                self.i += 1;
-                            }
-                            break;
-                        }
-                        ')' => depth -= 1,
-                        '\n' => self.line += 1,
-                        _ => {}
-                    }
-                }
+                self.arithmetic();
                 w.push_str("$((…))");
             }
             (Some('('), _) => {
@@ -6625,21 +6713,7 @@ impl ShellReader {
                 w.push_str("$(…)");
             }
             (Some('{'), _) => {
-                self.i += 1;
-                let mut depth = 0usize;
-                while let Some(c) = self.peek(0) {
-                    self.i += 1;
-                    match c {
-                        '{' => depth += 1,
-                        '}' => {
-                            depth -= 1;
-                            if depth == 0 {
-                                break;
-                            }
-                        }
-                        _ => {}
-                    }
-                }
+                self.braces();
                 w.push_str("${…}");
             }
             _ => {
@@ -6649,26 +6723,128 @@ impl ShellReader {
         }
     }
 
-    /// The bodies of the here-documents announced on the line just ended.
-    fn skip_heredocs(&mut self) {
-        for (delim, tabs) in std::mem::take(&mut self.heredocs) {
-            while self.peek(0).is_some() {
-                let start = self.i;
-                while self.peek(0).is_some_and(|c| c != '\n') {
+    /// `$((...))`, with the commands of a `$(...)` in it.
+    fn arithmetic(&mut self) {
+        self.i += 3;
+        let mut depth = 0usize;
+        while let Some(c) = self.peek(0) {
+            if c == '$' && self.peek(1) == Some('(') && self.peek(2) != Some('(') {
+                self.i += 2;
+                self.commands(true);
+                continue;
+            }
+            self.i += 1;
+            match c {
+                '(' => depth += 1,
+                ')' if depth == 0 => {
+                    if self.peek(0) == Some(')') {
+                        self.i += 1;
+                    }
+                    break;
+                }
+                ')' => depth -= 1,
+                '\n' => self.line += 1,
+                _ => {}
+            }
+        }
+    }
+
+    /// `${...}`, read as `$((...))` is: the commands of a `$(...)` in its
+    /// word (`${x:-$(git ...)}`) run, in quotes too, and so do those of a
+    /// `${...}` or `$((...))` in it.
+    fn braces(&mut self) {
+        self.i += 2;
+        let mut depth = 1usize;
+        let mut inner = String::new();
+        while let Some(c) = self.peek(0) {
+            match c {
+                '$' if self.peek(1) == Some('{') => {
+                    self.i += 2;
+                    depth += 1;
+                }
+                '$' => self.dollar(&mut inner),
+                '}' => {
+                    self.i += 1;
+                    depth -= 1;
+                    if depth == 0 {
+                        break;
+                    }
+                }
+                '\'' => {
+                    self.i += 1;
+                    while let Some(c) = self.peek(0) {
+                        self.i += 1;
+                        if c == '\'' {
+                            break;
+                        }
+                        if c == '\n' {
+                            self.line += 1;
+                        }
+                    }
+                }
+                '"' => {
+                    self.i += 1;
+                    self.double_quoted(&mut inner);
+                }
+                '\\' => self.i += 2,
+                '`' => panic!(
+                    "line {}: a backquote, which this reader does not read",
+                    self.line
+                ),
+                _ => {
+                    if c == '\n' {
+                        self.line += 1;
+                    }
                     self.i += 1;
                 }
-                let text: String = self.s[start..self.i].iter().collect();
+            }
+        }
+    }
+
+    /// The bodies of the here-documents announced on the line just ended:
+    /// an expanded body (unquoted delimiter) runs the commands of each
+    /// `$(...)`, `${...}` and `$((...))` in it.
+    fn skip_heredocs(&mut self) {
+        for (delim, tabs, expands) in std::mem::take(&mut self.heredocs) {
+            while self.peek(0).is_some() {
+                let start = self.i;
+                let mut end = start;
+                while self.s.get(end).is_some_and(|c| *c != '\n') {
+                    end += 1;
+                }
+                let text: String = self.s[start..end].iter().collect();
+                let text = if tabs {
+                    text.trim_start_matches('\t').to_string()
+                } else {
+                    text
+                };
+                if text == delim {
+                    self.i = end;
+                    if self.peek(0).is_some() {
+                        self.i += 1;
+                        self.line += 1;
+                    }
+                    break;
+                }
+                if expands {
+                    let mut body = String::new();
+                    while self.peek(0).is_some_and(|c| c != '\n') {
+                        match self.peek(0) {
+                            Some('\\') => self.i += 2,
+                            Some('$') => self.dollar(&mut body),
+                            Some('`') => panic!(
+                                "line {}: a backquote, which this reader does not read",
+                                self.line
+                            ),
+                            _ => self.i += 1,
+                        }
+                    }
+                } else {
+                    self.i = end;
+                }
                 if self.peek(0).is_some() {
                     self.i += 1;
                     self.line += 1;
-                }
-                let text = if tabs {
-                    text.trim_start_matches('\t')
-                } else {
-                    &text
-                };
-                if text == delim {
-                    break;
                 }
             }
         }
@@ -6698,18 +6874,112 @@ fn guard_words(guard: &str, start: &str, end: &str) -> Vec<String> {
         .collect()
 }
 
+/// The release scripts the check reads: a file they read in (`.`) or have a
+/// shell run must be one of them.
+const RELEASE_SCRIPTS: [&str; 6] = [
+    "release-guard.sh",
+    "release.sh",
+    "new-version.sh",
+    "release-wait.sh",
+    "sign-release.sh",
+    "check-release-build.sh",
+];
+
+/// The command words from an expansion that the release scripts may run,
+/// as written, each a program a check covers: the files key_find_tools
+/// found (GnuPG's, awk's, sha256sum's), cargo (release_user_tool), make
+/// (release_need), the signing tool the sealing builds, the test and
+/// upgrade programs you name (the stated limit: they run with your PATH),
+/// git as release_git names it (`$GIT`, or the checked git), and the
+/// function key_traps runs when a script ends.
+const VARIABLE_COMMANDS: [&str; 12] = [
+    "\"$GPG\"",
+    "\"$GPG_CONNECT_AGENT\"",
+    "\"$GPGCONF\"",
+    "\"$AWK\"",
+    "\"$SHA256SUM\"",
+    "\"$cargo\"",
+    "\"$make_bin\"",
+    "\"$sam\"",
+    "\"$test_command\"",
+    "\"$upgrade_command\"",
+    "\"${GIT:-git}\"",
+    "$key_trap_then",
+];
+
+/// What in the shell script `script` runs a program that no check covers,
+/// or runs what the check cannot see, one line each (none: all is
+/// checked): a name outside `allowed` that no function of `defined` or of
+/// the script holds; a command word from an expansion outside
+/// [`VARIABLE_COMMANDS`]; what [`ShellReader`] notes as unseen (`eval`,
+/// `xargs`, a shell's `-c`, ...); a file read in or run by a shell that is
+/// none of [`RELEASE_SCRIPTS`] (or the script itself, `${0##*/}`); and a
+/// single-quoted program text (awk's, Python's) that runs a command
+/// (`system(`, `getline`, `subprocess`, `popen(`, `os.exec`, `os.spawn`).
+fn shell_problems(script: &str, allowed: &[String], defined: &[String]) -> Vec<String> {
+    let found = ShellReader::read(script);
+    let mut out = Vec::new();
+    for (name, line) in &found.run {
+        if !allowed.contains(name) && !defined.contains(name) && !found.defined.contains(name) {
+            out.push(format!(
+                "{line}: runs {name} by name, which no check of the release guard covers: add it to release_tools (or check it where it runs)"
+            ));
+        }
+    }
+    for (written, line) in &found.variables {
+        if !VARIABLE_COMMANDS.contains(&written.as_str()) {
+            out.push(format!(
+                "{line}: runs the program {written} names, which no check covers"
+            ));
+        }
+    }
+    for (what, line) in &found.unseen {
+        out.push(format!("{line}: {what} runs what this check cannot read"));
+    }
+    for (written, line) in &found.files {
+        let file = written.trim_matches('"');
+        if !RELEASE_SCRIPTS
+            .iter()
+            .any(|s| file.ends_with(&format!("/scripts/{s}")))
+            && !file.ends_with("/scripts/${0##*/}")
+        {
+            out.push(format!(
+                "{line}: reads in or runs {written}, which this check does not read"
+            ));
+        }
+    }
+    for (text, line) in &found.single_quoted {
+        for marker in [
+            "system(",
+            "getline",
+            "subprocess",
+            "popen(",
+            "os.exec",
+            "os.spawn",
+        ] {
+            if text.contains(marker) {
+                out.push(format!(
+                    "{line}: a program text runs a command ({marker}), which this check cannot read"
+                ));
+            }
+        }
+    }
+    out
+}
+
 /// The release scripts, and the scripts they run while PATH is locked, run
-/// by name only programs a check covers: each name in `release_tools`
-/// (release_lock_path checks it as a file at the start), gh in the scripts
-/// that lock PATH with it, the names a script checks with `release_need`
-/// before it runs them (make, makepkg, appstreamcli), GnuPG's programs that
-/// key_check_tools checks, and the functions the scripts define. The
-/// scripts are read as text ([`ShellReader`]): release-guard.sh,
-/// release.sh, new-version.sh, sign-release.sh, release-wait.sh and
-/// check-release-build.sh (which release.sh and the signing script run, and
-/// which runs env); scripts/changes.py (which runs git); and the signing
-/// tool's code (crates/sam-detect/src/signature.rs, which runs gpg and gpgv
-/// by name; crates/sam-runner/src/zsync.rs, which runs none). Before,
+/// by name only programs a check covers ([`shell_problems`]): each name in
+/// `release_tools` (release_lock_path checks it as a file at the start),
+/// gh in the scripts that lock PATH with it, the names a script checks
+/// with `release_need` before it runs them (make, makepkg, appstreamcli),
+/// GnuPG's programs that key_check_tools checks, and the functions the
+/// scripts define; a program named by a variable only as
+/// [`VARIABLE_COMMANDS`] allows; and nothing the check cannot read. The
+/// scripts are read as text ([`ShellReader`]): the six of
+/// [`RELEASE_SCRIPTS`] (check-release-build.sh runs env);
+/// scripts/changes.py (which runs git); and the signing tool's code
+/// (crates/sam-detect/src/signature.rs, which runs gpg and gpgv by name;
+/// crates/sam-runner/src/zsync.rs, which runs none). Before,
 /// check-release-build.sh ran env unchecked.
 fn assert_every_name_run_is_checked() {
     let script = |name: &str| fs::read_to_string(root().join("scripts").join(name)).unwrap();
@@ -6759,7 +7029,10 @@ fn assert_every_name_run_is_checked() {
         .iter()
         .map(|(name, ..)| (*name, ShellReader::read(&script(name))))
         .collect();
-    let defined: Vec<&String> = read.iter().flat_map(|(_, r)| &r.defined).collect();
+    let defined: Vec<String> = read
+        .iter()
+        .flat_map(|(_, r)| r.defined.iter().cloned())
+        .collect();
     for ((name, under, seen), (_, found)) in scripts.iter().zip(&read) {
         let mut allowed: Vec<String> = tools.iter().chain(&gnupg).cloned().collect();
         for runner in *under {
@@ -6793,12 +7066,27 @@ fn assert_every_name_run_is_checked() {
                 "scripts/{name}: the reader did not find {want} among {names:?}"
             );
         }
-        for (program, line) in &found.run {
-            assert!(
-                allowed.contains(program) || defined.contains(&program),
-                "scripts/{name}:{line} runs {program} by name, which no check of the release guard covers: add it to release_tools (or check it where it runs)"
-            );
-        }
+        let problems = shell_problems(&script(name), &allowed, &defined);
+        assert!(
+            problems.is_empty(),
+            "scripts/{name}:\n{}",
+            problems.join("\n")
+        );
+    }
+    // sign-release.sh finds the PKGBUILD commit with git and awk inside a
+    // `${…}`: both are read, on that very line.
+    let sign = script("sign-release.sh");
+    let at = sign
+        .lines()
+        .position(|l| l.contains("pkg_commit=${SAM_RELEASE_HEAD:-$("))
+        .expect("sign-release.sh finds the PKGBUILD commit")
+        + 1;
+    let found = ShellReader::read(&sign);
+    for want in ["git", "awk"] {
+        assert!(
+            found.run.iter().any(|(n, l)| n == want && *l == at),
+            "sign-release.sh:{at}: {want} inside ${{…}} was not read"
+        );
     }
     // changes.py, which both scripts run with Python on the locked PATH.
     let changes = script("changes.py");
@@ -6846,6 +7134,161 @@ fn assert_every_name_run_is_checked() {
         !zsync.contains("Command") && !zsync.contains("which("),
         "the signing tool's make-zsync now runs a program: check it in the release guard"
     );
+}
+
+/// The reader behind `assert_every_name_run_is_checked` finds the name in
+/// every construct the shell runs one from, and notes, for the check to
+/// refuse, every way a script could run a name it cannot see (re-check 2 of
+/// lane B's batch, S1): a `$(...)` inside `${...}` and inside `$((...))`, a
+/// quoted name, an unquoted here-document's `$(...)` (a quoted one runs
+/// nothing), single- and double-quoted trap texts, the command `env`,
+/// `timeout` and `command` run (`command -v` runs none), and `case`
+/// branches, `for` and `while` bodies and functions (a `for` list runs
+/// nothing). It reports `eval`, `xargs`, `find`, a shell's `-c`; and the
+/// check ([`shell_problems`]) refuses a command word from an expansion
+/// other than the allowed ones, a substitution used as a command word, a
+/// file read in or run by a shell that it does not read, and an awk or
+/// Python text that runs a command. Before, `${...}` was skipped, a quoted
+/// name counted as a variable, here-documents and double-quoted trap texts
+/// went unread, and none of these was refused.
+#[test]
+fn the_release_shell_reader_sees_every_way_a_script_runs_a_name() {
+    let names = |snippet: &str| -> Vec<String> {
+        ShellReader::read(snippet)
+            .run
+            .into_iter()
+            .map(|(n, _)| n)
+            .collect()
+    };
+    // (what, the snippet, names it must find, names it must not)
+    let cases: [(&str, &str, &[&str], &[&str]); 9] = [
+        (
+            "a command substitution inside ${…}",
+            "x=${y:-$(in-braces a | in-braces-too)}\necho \"${z:+$(in-quoted-braces)}\"\n",
+            &["in-braces", "in-braces-too", "in-quoted-braces"],
+            &[],
+        ),
+        (
+            "a command substitution inside $((…))",
+            "n=$(( $(in-arithmetic) + 1 ))\n",
+            &["in-arithmetic"],
+            &[],
+        ),
+        (
+            "a quoted name",
+            "\"double-quoted-name\" arg\n'single-quoted-name' arg\n",
+            &["double-quoted-name", "single-quoted-name"],
+            &[],
+        ),
+        (
+            "an unquoted here-document",
+            "cat <<EOF\nthe body $(in-heredoc) ${x:-$(in-heredoc-braces)}\nEOF\nafter-heredoc\n",
+            &["cat", "in-heredoc", "in-heredoc-braces", "after-heredoc"],
+            &[],
+        ),
+        (
+            "a quoted here-document",
+            "cat <<'EOF'\n$(not-run-heredoc)\nEOF\nafter-quoted-heredoc\n",
+            &["cat", "after-quoted-heredoc"],
+            &["not-run-heredoc"],
+        ),
+        (
+            "a single-quoted trap text",
+            "trap 'in-trap-single; rm -f x' EXIT\n",
+            &["in-trap-single", "rm"],
+            &[],
+        ),
+        (
+            "a double-quoted trap text",
+            "trap \"in-trap-double '$x'\" EXIT\n",
+            &["in-trap-double"],
+            &[],
+        ),
+        (
+            "env, timeout and command",
+            "env -i A=b in-env\ntimeout 5 in-timeout\ncommand in-command\ncommand -v not-run-lookup\n",
+            &["env", "in-env", "timeout", "in-timeout", "in-command"],
+            &["not-run-lookup"],
+        ),
+        (
+            "case, for, while and functions",
+            "f() { in-function; }\ncase $x in a) in-case ;; esac\nfor a in not-run-list; do in-for; done\nwhile in-while; do :; done\n",
+            &["in-function", "in-case", "in-for", "in-while"],
+            &["not-run-list", "f"],
+        ),
+    ];
+    for (what, snippet, finds, not) in cases {
+        let found = names(snippet);
+        for name in finds {
+            assert!(
+                found.iter().any(|n| n == name),
+                "{what}: {name} was not found in {found:?}"
+            );
+        }
+        for name in not {
+            assert!(
+                !found.iter().any(|n| n == name),
+                "{what}: {name} was taken for a program run: {found:?}"
+            );
+        }
+    }
+    // What the reader cannot see into is noted.
+    for (what, snippet, noted) in [
+        ("eval", "eval \"$x\"\n", "eval"),
+        ("xargs", "printf x | xargs rm\n", "xargs"),
+        ("find", "find . -exec rm {} +\n", "find"),
+        ("sh -c", "sh -c 'rm x'\n", "-c"),
+        ("/bin/sh -c", "/bin/sh -ec 'rm x'\n", "-c"),
+        ("bash -c", "bash -c 'rm x'\n", "-c"),
+    ] {
+        let unseen = ShellReader::read(snippet).unseen;
+        assert!(
+            unseen.iter().any(|(n, _)| n.contains(noted)),
+            "{what}: not noted as unseen: {unseen:?}"
+        );
+    }
+    // The check refuses what it cannot see, and passes what it can.
+    let allowed: Vec<String> = ["rm", "awk", "python3", "cat"]
+        .iter()
+        .map(|s| s.to_string())
+        .collect();
+    let problems = |snippet: &str| shell_problems(snippet, &allowed, &[]);
+    for (what, snippet) in [
+        ("a checked name, an allowed variable", "rm -f x\n\"$GPG\" --list\n"),
+        (
+            "a file of the release scripts read in and run",
+            ". \"$own/scripts/release-guard.sh\"\n/bin/sh \"$own/scripts/check-release-build.sh\" x\n",
+        ),
+    ] {
+        let found = problems(snippet);
+        assert!(found.is_empty(), "{what}: {found:?}");
+    }
+    for (what, snippet) in [
+        ("an unchecked name", "curl x\n"),
+        ("a variable no check covers", "\"$unknown\" arg\n"),
+        ("a substitution as the command word", "$(command -v rm) x\n"),
+        (
+            "a file read in that the check does not read",
+            ". \"$own/scripts/other.sh\"\n",
+        ),
+        (
+            "a script run that the check does not read",
+            "/bin/sh \"$own/scripts/other.sh\"\n",
+        ),
+        (
+            "awk that runs a command",
+            "awk 'BEGIN { system(\"rm x\") }'\n",
+        ),
+        (
+            "python that runs a command",
+            "python3 -c 'import subprocess'\n",
+        ),
+        ("a trap text from a variable", "trap \"$cleanup\" EXIT\n"),
+        ("eval", "eval rm x\n"),
+        ("sh -c", "sh -c 'rm x'\n"),
+    ] {
+        assert!(!problems(snippet).is_empty(), "{what} passed the check");
+    }
 }
 
 /// Every program the release scripts run by name is checked as a file only
@@ -7514,6 +7957,152 @@ fn new_version_unlocks_nothing_before_the_tag() {
     );
 }
 
+/// The git and gh calls the stand-ins logged in `state`, each with whether
+/// the release key was unlocked then: git reads your settings at every
+/// call, and its fetch, ls-remote, push and pull reach origin (for an ssh
+/// remote through ssh, whose settings can run a command); gh reaches GitHub
+/// with your sign-in.
+fn git_and_gh_calls(state: &Path) -> Vec<Call> {
+    calls(state)
+        .into_iter()
+        .filter(|c| c.tool == "git" || c.tool == "gh")
+        .collect()
+}
+
+/// No git or gh call of the release scripts runs while the release key may
+/// be unlocked (owner decision R129 of 2026-11-30): each script makes GnuPG
+/// forget the key as soon as it knows the key, before the first program
+/// that reads your settings or reaches origin or GitHub, and again after
+/// the upgrade program. Here the key is unlocked when each script starts
+/// (another program used it), by the upgrade program, and right as
+/// new-version.sh starts release.sh; every git and gh call still comes
+/// after a forget: in the one-command release (a first release, one with
+/// the upgrade test due, and one with the key unlocked as release.sh
+/// starts), release.sh by hand, and the sealing. Before, new-version.sh
+/// asked GitHub and origin (gh auth status, git fetch, git ls-remote, gh
+/// run list) before its first forget, and release.sh ran git, `git status`
+/// among it, before its own.
+#[test]
+fn no_git_or_gh_call_runs_while_the_release_key_may_be_unlocked() {
+    let locked_at_each = |state: &Path, what: &str| -> Vec<Call> {
+        let log = log_text(state);
+        let calls = git_and_gh_calls(state);
+        assert!(!calls.is_empty(), "{what}: no git or gh call:\n{log}");
+        for c in &calls {
+            assert!(
+                !c.unlocked,
+                "{what}: `{} {}` ran while the release key may be unlocked:\n{log}",
+                c.tool, c.args
+            );
+        }
+        calls
+    };
+    let has = |calls: &[Call], tool: &str, word: &str| {
+        calls
+            .iter()
+            .any(|c| c.tool == tool && c.args.split_whitespace().any(|a| a == word))
+    };
+
+    // A first release: no upgrade test, and the tags on GitHub are asked.
+    let kit = ReleaseKit::new();
+    let out = run(kit.new_version(), 180);
+    assert!(
+        out.status.success(),
+        "{}\n{}",
+        text(&out.stderr),
+        log_text(&kit.state())
+    );
+    let seen = locked_at_each(&kit.state(), "a first release");
+    for (tool, word) in [
+        ("git", "ls-remote"),
+        ("git", "fetch"),
+        ("git", "push"),
+        ("git", "pull"),
+        ("gh", "auth"),
+        ("gh", "run"),
+        ("gh", "pr"),
+        ("gh", "release"),
+    ] {
+        assert!(
+            has(&seen, tool, word),
+            "a first release: no `{tool} {word}` call:\n{}",
+            log_text(&kit.state())
+        );
+    }
+
+    // The upgrade test due (its program unlocks the key), alone and with
+    // the key unlocked again right as release.sh starts.
+    for (what, unlock_at_release) in [
+        ("the upgrade test due", false),
+        (
+            "the upgrade test due, the key unlocked as release.sh starts",
+            true,
+        ),
+    ] {
+        let kit = ReleaseKit::new();
+        git(
+            &kit.path("repo"),
+            kit.tmp.path(),
+            &["tag", "v0.1.0", "HEAD~1"],
+        );
+        let mut cmd = kit.new_version();
+        cmd.env(
+            "SAM_RELEASE_UPGRADE_COMMAND",
+            kit.path("bin-tests/run-the-upgrade-test"),
+        );
+        if unlock_at_release {
+            cmd.env("UNLOCK_AT_RELEASE", "1");
+        }
+        let out = run(cmd, 180);
+        assert!(
+            out.status.success(),
+            "{what}: {}\n{}",
+            text(&out.stderr),
+            log_text(&kit.state())
+        );
+        assert!(
+            calls(&kit.state())
+                .iter()
+                .any(|c| c.tool == "upgrade-program"),
+            "{what}: the upgrade program did not run"
+        );
+        locked_at_each(&kit.state(), what);
+    }
+
+    // release.sh by hand.
+    let kit = ReleaseKit::new();
+    let out = run(kit.release(), 120);
+    assert!(
+        out.status.success(),
+        "release.sh: {}\n{}",
+        text(&out.stderr),
+        log_text(&kit.state())
+    );
+    let seen = locked_at_each(&kit.state(), "release.sh by hand");
+    assert!(
+        has(&seen, "git", "status") && has(&seen, "git", "tag"),
+        "release.sh by hand: no git status or git tag:\n{}",
+        log_text(&kit.state())
+    );
+
+    // The sealing.
+    let d = Draft::new();
+    d.attest_all();
+    let out = d.sign();
+    assert!(
+        out.status.success(),
+        "the sealing: {}\n{}",
+        text(&out.stderr),
+        log_text(d.tmp.path())
+    );
+    let seen = locked_at_each(d.tmp.path(), "the sealing");
+    assert!(
+        has(&seen, "git", "ls-remote") && has(&seen, "gh", "release"),
+        "the sealing: no git ls-remote or gh release:\n{}",
+        log_text(d.tmp.path())
+    );
+}
+
 /// A release stopped while it waits for GitHub ends right there (hole 3 of
 /// the 2026-11-30 spec): TERM, sent while `gh run list` waits for the
 /// release build, makes the script forget the release key (unlocked
@@ -8074,6 +8663,8 @@ fn the_change_check_allows_only_the_release_own_changes() {
             .env("HOME", t)
             .env("GIT_CONFIG_GLOBAL", t.join("gitconfig"))
             .env("GIT_CONFIG_NOSYSTEM", "1")
+            // The kit's git notes each call there.
+            .env("GNUPG_STATE", kit.state())
             .env("PATH", path_without_gnupg(t, &kit.path("bin")));
         run(cmd, 60)
     };
@@ -8336,7 +8927,8 @@ fn the_agent_forgets_only_the_key_it_is_told() {
             .unwrap_or_else(|e| panic!("{e}"));
         return;
     }
-    for tool in ["gpg", "gpg-agent", "gpg-connect-agent", "gpgconf"] {
+    // gpgv too: key_check_tools checks it by name, as the signing tool runs it.
+    for tool in ["gpg", "gpg-agent", "gpg-connect-agent", "gpgconf", "gpgv"] {
         assert!(
             sam_core::util::which(tool).is_some(),
             "SAM_TEST_GPG=1, but {tool} is not installed"

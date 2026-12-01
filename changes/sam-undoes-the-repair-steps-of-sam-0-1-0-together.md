@@ -18,8 +18,9 @@
   when it turns on something rated *Think twice* or *Dangerous*, such as
   compatibility mode, the whole network switched off since, a folder
   taken out while the compatibility mode step was on, or `--no-sandbox`,
-  and also when the settings that compatibility mode keeps would turn
-  such a thing on once it is turned off; on the command line, add
+  and also when turning compatibility mode off afterwards would turn such
+  a thing on beyond what it turns on now (the settings it keeps, or SAM's
+  recommendation when it keeps none); on the command line, add
   `--yes`. The window shows what it turns on, and its yes covers only what
   it showed. Turning compatibility mode off with its own switch, and a
   failed start taking back a step on trial, do not ask. `sam-jail repair

@@ -122,8 +122,11 @@ The release key stays locked while SAM is built and tested (owner decision
 R129 of 2026-11-30): GnuPG asks for its passphrase twice, to sign the tag
 after the tests and to seal the AppImages about 45 minutes later (the
 terminal bell rings first), and forgets it right after each signature. The
-scripts make GnuPG's agent forget the passphrase before any build code runs,
-right before and right after each signature, and whenever they stop (a
+scripts make GnuPG's agent forget the passphrase as soon as they know the
+key, before the first program that reads your settings or reaches origin
+or GitHub (git, gh) and before any build code runs, again after the
+upgrade program, right before and right after each signature, and whenever
+they stop (a
 closed terminal, Ctrl-C, Ctrl-\ or TERM included; the dry run too), and
 they count it as forgotten only when the agent says so for each part of the
 key (`scripts/release-guard.sh`); otherwise they stop. They also stop until
@@ -181,8 +184,17 @@ as a script can:
   from PATH) and of the unsigned AppImage that `RUNTIME` asks for, and the
   test and upgrade programs you name, run with your PATH; the scripts they
   run while PATH is locked (`scripts/check-release-build.sh`, which runs
-  env, and `scripts/changes.py`) are held to the same list, and a test
-  reads them all for names no check covers. Python runs in its isolated
+  env, and `scripts/changes.py`) are held to the same list. A test reads
+  these scripts as shell, the commands in `$(...)`, `${...}`, `$((...))`,
+  unquoted here-documents and trap texts included, and fails on any name
+  they run that no check covers, on a program named by a variable other
+  than the checked ones, on a file they read in or run that it does not
+  read, on `eval`, `xargs`, a shell's `-c` and the other ways to run a
+  name it cannot see, and on awk or Python text that runs a command (sed's
+  own scripts are not read). The programs these checked programs start by
+  name in turn (git's ssh, makepkg's helpers) come from the locked PATH
+  too, whose folders only root can change, but are not checked one by
+  one. Python runs in its isolated
   mode (`python3 -I`), every `gh` call names SAM's repository with its
   host (`--repo github.com/gitzekatze/SAM`; `gh attestation verify`, whose
   `--repo` takes no host, adds `--hostname github.com`, and `gh auth
@@ -233,7 +245,8 @@ the key is unlocked; the shell's environment (`LD_PRELOAD`, say, or an
 exported function named like a program) reaches GnuPG and the signing tool
 while the key is unlocked; gh's sign-in lets code that runs as you edit
 the draft release; for an ssh remote, ssh's settings can run a command at
-every fetch, `ls-remote` and push (all with the key locked). Likewise,
+every fetch, `ls-remote`, push and pull (all with the key locked, as the
+scripts forget it before their first git or gh call). Likewise,
 GnuPG's agent unlocks the release key with
 a passphrase it holds for another of your keys when both keys share it,
 so the release key's passphrase must be used for no other key

@@ -6,9 +6,11 @@
   after each signature. Before, the release asked once at its start and
   kept the key unlocked for one to two and a half hours, while build code
   ran on the maintainer's computer.
-- The scripts make GnuPG forget the passphrase before any build code runs
-  and whenever they stop, a closed terminal, Ctrl-C, Ctrl-\ or a TERM
-  signal included, and count it as forgotten only when GnuPG's agent says
+- The scripts make GnuPG forget the passphrase as soon as they know the
+  key, before their first git or gh call and before any build code runs,
+  again after the upgrade program, and whenever they stop, a closed
+  terminal, Ctrl-C, Ctrl-\ or a TERM signal included, and count it as
+  forgotten only when GnuPG's agent says
   so. A stopped release no longer goes on after Ctrl-C. They stop while
   GnuPG's prompt may keep the passphrase in a password manager.
 - The signed tag vouches only for the release's own changes: a file that
@@ -22,8 +24,14 @@
   AppImage that RUNTIME asks for, and the test and upgrade programs the
   maintainer names, run with the maintainer's PATH. The scripts they run
   while PATH is locked are held to the same rule (the release build check
-  runs env, which is now checked too). A program missing there stops the
-  release with its name. Python runs in its isolated mode, every gh call
+  runs env, which is now checked too). A test reads these scripts as shell
+  and fails on any name they run that no check covers, on a program named
+  by a variable other than the checked ones, on eval, xargs, a shell's -c
+  and the other ways to run a name it cannot see, and on awk or Python text
+  that runs a command. The programs these checked programs start by name
+  in turn (git's ssh, makepkg's helpers) come from the same folders but are
+  not checked one by one. A program missing there stops the release with
+  its name. Python runs in its isolated mode, every gh call
   names SAM's repository with its host (github.com), so neither the
   checkout's remotes nor gh's default host choose it, and a CDPATH from the
   maintainer's shell is dropped. The scripts run from a copy of the scripts of the

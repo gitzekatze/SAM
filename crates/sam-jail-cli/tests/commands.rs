@@ -703,6 +703,157 @@ fn repair_undo_names_what_compatibility_mode_keeps_in_the_copy() {
     );
 }
 
+/// What turning compatibility mode off would give after switching off
+/// repair steps counts as turned on, measured against what turning it off
+/// gives now (re-check 2 of lane B's batch, S2 and N3). Three records list a
+/// step of SAM 0.1.0, so `repair --undo` puts back the copy from before the
+/// first step, which has compatibility mode on: (a) compatibility mode on
+/// now and keeping no settings (turning it off now gives the
+/// recommendation, without the whole network), the copy keeping the whole
+/// network; (b) compatibility mode off now, the copy keeping a writable
+/// folder that the settings now lack and the recommendation has; (c) the
+/// copy keeping no settings, so turning compatibility mode off gives the
+/// recommendation, which an update widened to the whole network, while the
+/// settings kept now lack it. Each time `info` names it ("once
+/// compatibility mode is turned off"), `repair --undo` refuses without
+/// `--yes` (code `change-needs-yes`) and changes nothing, a yes with the
+/// fingerprint shown is refused once the recommendation changed since (code
+/// `review-out-of-date`), and with `--yes` and then compatibility mode off
+/// the setting is on, as the yes was for. Before, (a) was measured against
+/// SAM's strictest settings, (c) was not looked at, and the fingerprint did
+/// not cover the recommendation.
+#[test]
+fn repair_undo_names_what_turning_compatibility_mode_off_would_give() {
+    use sam_core::permissions::NetworkMode;
+    use sam_profile::compatibility_profile;
+    type Edit = fn(&mut sam_core::AppEntry);
+    let cases: [(&str, Edit, &str, &str, Value); 3] = [
+        (
+            "(a) compatibility mode on now, keeping nothing; the copy keeps the whole network",
+            |r| {
+                let mut base = r.profile.permissions.clone();
+                base.network.mode = NetworkMode::None;
+                let mut wide = base.clone();
+                wide.network.mode = NetworkMode::Full;
+                let mut copy = r.profile.clone();
+                copy.compatibility_mode = true;
+                copy.before_compat = Some(wide.clone());
+                copy.permissions = compatibility_profile(&wide);
+                r.recommended = base.clone();
+                r.profile.compatibility_mode = true;
+                r.profile.before_compat = None;
+                r.profile.permissions = compatibility_profile(&base);
+                r.repair_backup = Some(copy);
+            },
+            "Full network",
+            "network.mode",
+            serde_json::json!("full"),
+        ),
+        (
+            "(b) compatibility mode off now; the copy keeps a writable folder the recommendation has",
+            |r| {
+                let mut base = r.profile.permissions.clone();
+                base.network.mode = NetworkMode::None;
+                base.filesystem.custom_write = Vec::new();
+                let mut kept = base.clone();
+                kept.filesystem.custom_write = vec!["~/Projects".into()];
+                let mut copy = r.profile.clone();
+                copy.compatibility_mode = true;
+                copy.before_compat = Some(kept.clone());
+                copy.permissions = compatibility_profile(&base);
+                r.recommended = kept;
+                r.profile.compatibility_mode = false;
+                r.profile.before_compat = None;
+                r.profile.permissions = base;
+                r.repair_backup = Some(copy);
+            },
+            "~/Projects",
+            "filesystem.custom_write",
+            serde_json::json!(["~/Projects"]),
+        ),
+        (
+            "(c) the copy keeps nothing, and the recommendation has the whole network",
+            |r| {
+                let mut base = r.profile.permissions.clone();
+                base.network.mode = NetworkMode::None;
+                let mut copy = r.profile.clone();
+                copy.compatibility_mode = true;
+                copy.before_compat = None;
+                copy.permissions = compatibility_profile(&base);
+                r.recommended = base.clone();
+                r.recommended.network.mode = NetworkMode::Full;
+                r.profile.compatibility_mode = true;
+                r.profile.before_compat = Some(base.clone());
+                r.profile.permissions = compatibility_profile(&base);
+                r.repair_backup = Some(copy);
+            },
+            "Full network",
+            "network.mode",
+            serde_json::json!("full"),
+        ),
+    ];
+    for (what, edit, names, key, then) in cases {
+        let e = Env::new();
+        let img = e.fixture("apps", "Older", "Utility;");
+        let id = e.add(&img, true);
+        e.edit_record(&id, |r| {
+            edit(r);
+            r.repairs_applied = vec!["userns".into()];
+            r.applied_repairs.clear();
+        });
+        let before = e.json(&["get", &id], None);
+        let shown = e.json(&["info", &id], None)["switch_off"]["all"].clone();
+        assert!(
+            shown["adds"].as_array().is_some_and(|a| a.iter().any(|x| x
+                .as_str()
+                .is_some_and(|s| s.contains(names)
+                    && s.contains("once compatibility mode is turned off")))),
+            "{what}, info: switching off all steps does not name {names} for when compatibility mode is turned off: {shown}"
+        );
+        let o = e.run(&["--json", "repair", &id, "--undo"], None);
+        let v: Value = serde_json::from_slice(&o.stdout).unwrap();
+        assert_eq!(v["code"], "change-needs-yes", "{what}, repair --undo: {v}");
+        assert_eq!(
+            e.json(&["get", &id], None),
+            before,
+            "{what}, repair --undo without --yes: something changed"
+        );
+        // The yes covers the recommendation it was shown with: changed
+        // since (an update, say), the fingerprint shown is refused.
+        let fingerprint = shown["fingerprint"].as_str().unwrap().to_string();
+        e.edit_record(&id, |r| {
+            r.recommended
+                .filesystem
+                .custom_write
+                .push("~/Elsewhere".into())
+        });
+        let o = e.run(
+            &[
+                "--json",
+                "repair",
+                &id,
+                "--undo",
+                "--expect",
+                &fingerprint,
+                "--yes",
+            ],
+            None,
+        );
+        let v: Value = serde_json::from_slice(&o.stdout).unwrap();
+        assert_eq!(
+            v["code"], "review-out-of-date",
+            "{what}, repair --undo with the fingerprint shown before the recommendation changed: {v}"
+        );
+        e.json(&["repair", &id, "--undo", "--yes"], None);
+        e.json(&["compat", &id, "off"], None);
+        assert_eq!(
+            e.json(&["get", &id, key], None),
+            then,
+            "{what}, repair --undo --yes, then compatibility mode off"
+        );
+    }
+}
+
 /// `repair APP --expect FINGERPRINT` belongs to switching steps off:
 /// without `--undo` or `--undo-step` it is refused by the command line
 /// (exit status 2, saying that one of them is needed), and `--expect` with
