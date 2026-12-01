@@ -134,9 +134,11 @@ elif [ "${SKIP_UPGRADE_TEST:-}" != 1 ]; then
     command -v -- "$upgrade_command" >/dev/null 2>&1 || die "the upgrade program SAM_RELEASE_UPGRADE_COMMAND=$upgrade_command was not found: give the program's absolute path, without arguments"
 fi
 command -v gh >/dev/null || die "the GitHub command line (gh) is not installed"
-# Every other gh call names SAM's repository (--repo), so the checkout's
-# remotes never choose it; this one has no repository to name.
-gh auth status >/dev/null 2>&1 || die "gh is not signed in: run 'gh auth login'"
+# Every other gh call names SAM's repository with its host (--repo
+# github.com/gitzekatze/SAM), so neither the checkout's remotes nor gh's
+# default host (GH_HOST, its settings) choose it; this one has no
+# repository to name and asks about github.com alone.
+gh auth status --hostname github.com >/dev/null 2>&1 || die "gh is not signed in: run 'gh auth login'"
 git fetch -q origin main
 git ls-remote --exit-code --heads origin "$branch" >/dev/null 2>&1 && die "the branch $branch exists on GitHub already; delete it there if it is left over from a failed try"
 [ "$(git rev-parse HEAD)" = "$(git rev-parse origin/main)" ] || die "main differs from GitHub: push or pull first"
@@ -145,7 +147,7 @@ git ls-remote --exit-code --heads origin "$branch" >/dev/null 2>&1 && die "the b
 # runs SAM's build code): the release commits must sit right on it.
 base=$(git rev-parse --verify HEAD)
 [ "$base" = "$SAM_RELEASE_SCRIPTS_COMMIT" ] || die "the checkout moved from $SAM_RELEASE_SCRIPTS_COMMIT to $base since this script started; start it again"
-ci=$(gh run list --repo gitzekatze/SAM --workflow ci.yml --branch main --event push --commit "$base" --json conclusion --jq '.[0].conclusion' 2>/dev/null || true)
+ci=$(gh run list --repo github.com/gitzekatze/SAM --workflow ci.yml --branch main --event push --commit "$base" --json conclusion --jq '.[0].conclusion' 2>/dev/null || true)
 [ "$ci" = success ] || die "the CI run for the current commit has not passed (status: ${ci:-none yet}); wait for it or fix it first"
 # GnuPG's programs, git, awk and sha256sum, found now, before any build code
 # runs, in the system's folders as files only root can change.
@@ -225,20 +227,20 @@ git push -q origin "$head:refs/heads/$branch"
 git push -q origin "$tag_object:refs/tags/$tag"
 # The notes from the checked commit, not from the working tree.
 notes=$(rc_git cat-file blob "$head:CHANGELOG.md" | awk '/^## \[?'"$new"'/{f=1; next} /^## /{f=0} f' | sed -e '/./,$!d')
-gh pr create --repo gitzekatze/SAM --base main --head "$branch" --title "Release $new" \
+gh pr create --repo github.com/gitzekatze/SAM --base main --head "$branch" --title "Release $new" \
     --body "$(printf 'SAM %s. Made by scripts/new-version.sh; merge it with a merge commit (the script does).\n\n%s' "$new" "$notes")" >/dev/null \
     || die "the pull request could not be opened; open it for the branch $branch on GitHub and tell Claude"
 
 step "Waiting for GitHub to build and test the AppImages (about 45 minutes)"
 run=
 for _ in $(seq 60); do
-    run=$(gh run list --repo gitzekatze/SAM --workflow release.yml --branch "$tag" --json databaseId --jq '.[0].databaseId' 2>/dev/null || true)
+    run=$(gh run list --repo github.com/gitzekatze/SAM --workflow release.yml --branch "$tag" --json databaseId --jq '.[0].databaseId' 2>/dev/null || true)
     [ -n "$run" ] && break
     sleep 10
 done
 [ -n "$run" ] || die "GitHub did not start the release build for $tag; look at the Actions tab and tell Claude"
 wait_for_release_build "$run"
-[ "$(gh release view "$tag" --repo gitzekatze/SAM --json isDraft --jq .isDraft 2>/dev/null)" = true ] || die "the build passed but no draft release $tag exists; tell Claude"
+[ "$(gh release view "$tag" --repo github.com/gitzekatze/SAM --json isDraft --jq .isDraft 2>/dev/null)" = true ] || die "the build passed but no draft release $tag exists; tell Claude"
 
 step "Sealing the AppImages with the release key"
 # The signing script of the checked commit, from a fresh copy of the tag's
@@ -266,12 +268,12 @@ sleep 20
 wait_for_checks "$branch" "$new"
 # Only while the pull request ends at the commit pushed above: a commit
 # added to the branch on GitHub meanwhile is never merged with it.
-gh pr merge "$branch" --repo gitzekatze/SAM --merge --delete-branch --match-head-commit "$head" >/dev/null \
+gh pr merge "$branch" --repo github.com/gitzekatze/SAM --merge --delete-branch --match-head-commit "$head" >/dev/null \
     || die "the pull request 'Release $new' could not be merged (or its branch no longer ends at $head); check it, then merge it on GitHub with 'Create a merge commit'"
 git switch -q main
 git pull -q --ff-only origin main
 
-url=$(gh release view "$tag" --repo gitzekatze/SAM --json url --jq .url)
+url=$(gh release view "$tag" --repo github.com/gitzekatze/SAM --json url --jq .url)
 step "Done: SAM $new is ready to publish"
 echo "Open $url"
 echo "check the files and notes, then click 'Publish release'."

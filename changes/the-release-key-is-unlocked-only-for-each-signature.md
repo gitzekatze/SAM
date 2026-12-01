@@ -18,13 +18,15 @@
 - The release scripts take every program they run by name from the
   system's folders, as files only root can change, reached only through
   folders and links only root can change, never from PATH, at every step;
-  only cargo, make's build of the source tarballs and of the unsigned
-  AppImage a release by hand may ask for, and the test and upgrade
-  programs the maintainer names, run with the maintainer's PATH. A program
-  missing there stops the release with its name. Python runs in its
-  isolated mode, every gh call names SAM's repository, so the checkout's
-  remotes never choose it, and a CDPATH from the maintainer's shell is
-  dropped. The scripts run from a copy of the scripts of the
+  only cargo, make's builds of the source tarballs and of the unsigned
+  AppImage that RUNTIME asks for, and the test and upgrade programs the
+  maintainer names, run with the maintainer's PATH. The scripts they run
+  while PATH is locked are held to the same rule (the release build check
+  runs env, which is now checked too). A program missing there stops the
+  release with its name. Python runs in its isolated mode, every gh call
+  names SAM's repository with its host (github.com), so neither the
+  checkout's remotes nor gh's default host choose it, and a CDPATH from the
+  maintainer's shell is dropped. The scripts run from a copy of the scripts of the
   checked commit, taken before they build anything, and read each script
   whole before running it. The tag is signed and checked with the
   system's gpg in OpenPGP format only, never with a signing program or
@@ -41,12 +43,18 @@
   release. The stated limit, what still comes from the maintainer's home:
   cargo and the Rust toolchain on the maintainer's PATH, with their caches
   and settings, which build the release and the signing tool; the
-  checkout, make's build of the source tarballs, and the test and upgrade
-  programs the maintainer names, which run with the maintainer's PATH;
-  the shell that starts the release (and the one that runs the printed
-  by-hand command), with its environment; the settings, sign-ins and
-  caches of the programs the release runs: git, GnuPG with its passphrase
-  prompt, gh and makepkg; programs left running as the maintainer.
+  checkout, make's builds of the source tarballs and of the unsigned
+  AppImage that RUNTIME asks for, and the test and upgrade programs the
+  maintainer names, which run with the maintainer's PATH; the shell that
+  starts the release (and the one that runs the printed by-hand command),
+  with its environment; the settings, sign-ins and caches of the programs
+  the release runs: git, ssh (for an ssh remote), GnuPG with its
+  passphrase prompt, gh and makepkg; programs left running as the
+  maintainer.
+- The signing script checks that the tag points to the same commit on
+  GitHub as here by asking the checkout's remote origin, whose address
+  belongs to the checkout in the stated limit; the build provenance binds
+  every file to the tag's commit all the same.
 - The release key signs no file of the release built on the maintainer's
   computer: the release script signs only the tag, and the AppImage build
   refuses the release key. The sealing signs only files GitHub's release

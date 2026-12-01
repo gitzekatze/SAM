@@ -641,6 +641,109 @@ fn repair_undo_asks_before_the_copy_turns_something_on() {
     );
 }
 
+/// `repair APP --undo` of a record listing a step of SAM 0.1.0, with
+/// compatibility mode on now and in the copy from before the first step,
+/// where the settings the copy keeps for compatibility mode
+/// (`before_compat`) have the whole network and those kept now do not:
+/// putting the copy back turns on nothing that is on now, but turning
+/// compatibility mode off afterwards, which asks nothing, would turn the
+/// network on. So `info` names it for the switch-off, which is refused
+/// without `--yes` (code `change-needs-yes`) and changes nothing; with
+/// `--yes` the copy comes back, and turning compatibility mode off then
+/// gives the network the yes was for. Before, nothing was named or asked,
+/// and the person's own compatibility switch turned the network on later
+/// (review 3 of the repair-steps change, J).
+#[test]
+fn repair_undo_names_what_compatibility_mode_keeps_in_the_copy() {
+    use sam_core::permissions::NetworkMode;
+    let e = Env::new();
+    let img = e.fixture("apps", "Older", "Utility;");
+    let id = e.add(&img, true);
+    e.edit_record(&id, |r| {
+        let mut kept_now = r.profile.permissions.clone();
+        kept_now.network.mode = NetworkMode::None;
+        let mut kept_wide = kept_now.clone();
+        kept_wide.network.mode = NetworkMode::Full;
+        let mut copy = r.profile.clone();
+        copy.compatibility_mode = true;
+        copy.before_compat = Some(kept_wide.clone());
+        copy.permissions = sam_profile::compatibility_profile(&kept_wide);
+        r.profile.compatibility_mode = true;
+        r.profile.before_compat = Some(kept_now.clone());
+        r.profile.permissions = sam_profile::compatibility_profile(&kept_now);
+        r.profile.permissions.advanced.allow_userns = true;
+        r.repair_backup = Some(copy);
+        r.repairs_applied = vec!["userns".into()];
+        r.applied_repairs.clear();
+    });
+    let what = "a record listing userns only by name, in compatibility mode now and in the copy, whose copy keeps the whole network for when compatibility mode is turned off";
+    let before = e.json(&["get", &id], None);
+    let shown = e.json(&["info", &id], None)["switch_off"]["all"].clone();
+    assert!(
+        shown["adds"].as_array().is_some_and(|a| a
+            .iter()
+            .any(|x| x.as_str().is_some_and(|s| s.contains("Full network")
+                && s.contains("compatibility mode")))),
+        "{what}, info: switching off all steps does not name the network compatibility mode keeps: {shown}"
+    );
+    let o = e.run(&["--json", "repair", &id, "--undo"], None);
+    let v: Value = serde_json::from_slice(&o.stdout).unwrap();
+    assert_eq!(v["code"], "change-needs-yes", "{what}, repair --undo: {v}");
+    assert_eq!(
+        e.json(&["get", &id], None),
+        before,
+        "{what}, repair --undo without --yes: something changed"
+    );
+    e.json(&["repair", &id, "--undo", "--yes"], None);
+    e.json(&["compat", &id, "off"], None);
+    assert_eq!(
+        e.json(&["get", &id, "network.mode"], None),
+        "full",
+        "{what}, repair --undo --yes, then compatibility mode off: not the copy's kept settings"
+    );
+}
+
+/// `repair APP --expect FINGERPRINT` belongs to switching steps off:
+/// without `--undo` or `--undo-step` it is refused by the command line
+/// (exit status 2, saying that one of them is needed), and `--expect` with
+/// `--apply` or `--next` is refused as a pair that cannot go together;
+/// nothing changes. Before, `--expect` alone listed the steps and ignored
+/// the fingerprint, and nothing tested the refusals beside `--apply` and
+/// `--next` (batch review 1 of lane B, finding 9).
+#[test]
+fn repair_expect_goes_only_with_switching_steps_off() {
+    let e = Env::new();
+    let img = e.fixture("apps", "Expecting", "Utility;");
+    let id = e.add(&img, true);
+    let before = e.json(&["get", &id], None);
+    for (args, says) in [
+        (&["--expect", "0000"][..], ["--undo", "--undo-step"]),
+        (
+            &["--expect", "0000", "--apply", "compat"][..],
+            ["cannot be used with", "--apply"],
+        ),
+        (
+            &["--expect", "0000", "--next"][..],
+            ["cannot be used with", "--next"],
+        ),
+    ] {
+        let mut a = vec!["--json", "repair", &id];
+        a.extend_from_slice(args);
+        let o = e.run(&a, None);
+        let err = String::from_utf8_lossy(&o.stderr);
+        assert_eq!(o.status.code(), Some(2), "repair {args:?}: {err}");
+        assert!(
+            err.contains("--expect") && says.iter().all(|s| err.contains(s)),
+            "repair {args:?}: the refusal does not say {says:?}: {err}"
+        );
+        assert_eq!(
+            e.json(&["get", &id], None),
+            before,
+            "repair {args:?}: something changed"
+        );
+    }
+}
+
 /// `menu list` on the terminal names an unsandboxed menu entry that starts
 /// the app, and after `menu hide` the hidden one; it says that no other
 /// entry starts the app only when there is none.

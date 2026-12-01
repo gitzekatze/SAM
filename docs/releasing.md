@@ -179,11 +179,17 @@ as a script can:
   never from PATH, at every step; only cargo, make's build of the source
   tarballs (`make dist`, with the programs `scripts/make-release.sh` takes
   from PATH) and of the unsigned AppImage that `RUNTIME` asks for, and the
-  test and upgrade programs you name, run with your PATH. Python runs in
-  its isolated mode (`python3 -I`), every `gh` call names SAM's repository
-  (`--repo gitzekatze/SAM`, so the checkout's remotes never choose it), and
-  a `CDPATH` from your shell is dropped. A program missing there stops the
-  release with its name: install it from your distribution;
+  test and upgrade programs you name, run with your PATH; the scripts they
+  run while PATH is locked (`scripts/check-release-build.sh`, which runs
+  env, and `scripts/changes.py`) are held to the same list, and a test
+  reads them all for names no check covers. Python runs in its isolated
+  mode (`python3 -I`), every `gh` call names SAM's repository with its
+  host (`--repo github.com/gitzekatze/SAM`; `gh attestation verify`, whose
+  `--repo` takes no host, adds `--hostname github.com`, and `gh auth
+  status` asks about github.com alone), so neither the checkout's remotes
+  nor gh's default host choose it, and a `CDPATH` from your shell is
+  dropped. A program missing there stops the release with its name:
+  install it from your distribution;
 - `new-version.sh` and `release.sh` run from a copy of the scripts of the
   checked-out commit, taken before they build anything (`new-version.sh`
   hands its copy on to `release.sh`, and stops if the copy changed), and
@@ -210,12 +216,14 @@ still comes from your home is the stated limit, which no script can close:
 
 - cargo and the Rust toolchain on your PATH, with their caches and
   settings, which build the release and the signing tool;
-- the checkout, make's build of the source tarballs, and the test and
-  upgrade programs you name, which run with your PATH;
+- the checkout, make's builds of the source tarballs and of the unsigned
+  AppImage that `RUNTIME` asks for, and the test and upgrade programs you
+  name, which run with your PATH;
 - the shell that starts the release (and the one that runs the printed
   by-hand command), with its environment;
 - the settings, sign-ins and caches of the programs the release runs:
-  git, GnuPG with its passphrase prompt, gh and makepkg;
+  git, ssh (for an ssh remote), GnuPG with its passphrase prompt, gh and
+  makepkg;
 - programs left running as you.
 
 A program left running can sign during the two short moments the key is
@@ -224,7 +232,9 @@ cargo, toolchain or cache can change the signing tool, which runs while
 the key is unlocked; the shell's environment (`LD_PRELOAD`, say, or an
 exported function named like a program) reaches GnuPG and the signing tool
 while the key is unlocked; gh's sign-in lets code that runs as you edit
-the draft release. Likewise, GnuPG's agent unlocks the release key with
+the draft release; for an ssh remote, ssh's settings can run a command at
+every fetch, `ls-remote` and push (all with the key locked). Likewise,
+GnuPG's agent unlocks the release key with
 a passphrase it holds for another of your keys when both keys share it,
 so the release key's passphrase must be used for no other key
 ([care](handbook/care.md#the-release-key)).
@@ -297,7 +307,7 @@ Then push the branch and the tag, and open the pull request:
 
 ```sh
 git push origin release-X.Y.Z && git push origin vX.Y.Z
-gh pr create --repo gitzekatze/SAM --base main --title "Release X.Y.Z" --fill
+gh pr create --repo github.com/gitzekatze/SAM --base main --title "Release X.Y.Z" --fill
 ```
 
 Merge the pull request once its checks pass, with **Create a merge commit**
@@ -393,13 +403,17 @@ built program ([Packaging](packaging.md)).
    the tag's commit, into a new folder it removes when it ends; no program
    in the checkout's `target/` runs. It takes every program it runs by
    name but cargo from the system's folders before it does anything else,
-   and names SAM's repository in every `gh` call. First
+   and names SAM's repository with its host in every `gh` call. First
    it checks the tag, with that gpg, in OpenPGP format only (never a
    signing program git's settings name, and a tag signed in another format
    stops it): it must carry the release key's signature
    (`git verify-tag`), name itself (not another release's signed tag placed
    under this name), point to a commit whose `Cargo.toml` has its version,
-   and point to the same commit on this computer and on GitHub. Whoever could move the tag on GitHub would choose the workflow
+   and point to the same commit on this computer and on GitHub, as the
+   checkout's remote `origin` answers (`git ls-remote origin`: its address
+   belongs to the checkout, part of the stated limit above, and the build
+   provenance below binds every file to the tag's commit all the same).
+   Whoever could move the tag on GitHub would choose the workflow
    that builds and vouches for the draft's files. Then it downloads the
    draft's files and checks every one of them, before the key signs
    anything (a draft can be edited, and the release key must never sign
@@ -447,7 +461,7 @@ built program ([Packaging](packaging.md)).
 
 Anyone can check a file with the public key:
 `gpg --verify SAM-X.Y.Z-x86_64.AppImage.asc`, and a file's provenance with
-`gh attestation verify sam-X.Y.Z.tar.gz --repo gitzekatze/SAM
---signer-workflow gitzekatze/SAM/.github/workflows/release.yml --source-ref
+`gh attestation verify sam-X.Y.Z.tar.gz --repo gitzekatze/SAM --hostname
+github.com --signer-workflow gitzekatze/SAM/.github/workflows/release.yml --source-ref
 refs/tags/vX.Y.Z`. With `--repo` alone, a statement from any workflow of
 the repository, made from any branch, would count.

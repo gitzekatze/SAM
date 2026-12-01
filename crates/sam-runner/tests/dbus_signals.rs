@@ -649,7 +649,7 @@ fn an_app_hears_only_the_signals_its_rules_allow_and_overhears_nothing() {
         closed && response,
         "no D-Bus filter or broken setup: the app did not get the signals its rules allow \
          (the notification service's: {closed}, the portal's answer: {response}); without SAM's \
-         own filter the app has no session bus (threat-model row 57)\nstand-in: {report:?}\n\
+         own filter the app has no session bus (threat-model row \"An app reaches a desktop service it is refused\")\nstand-in: {report:?}\n\
          the app's log:\n{log}"
     );
 

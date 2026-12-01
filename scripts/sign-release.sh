@@ -11,9 +11,12 @@
 #   - the tag must carry the release key's signature (scripts/release.sh
 #     signs it), name itself (not another release's signed tag under this
 #     name), point to a commit whose Cargo.toml has its version, and point
-#     to the same commit here and on GitHub: whoever could move the tag on
-#     GitHub would choose the workflow that builds and vouches for the
-#     draft's files;
+#     to the same commit here and on the checkout's remote origin (GitHub,
+#     as far as origin's address in the checkout says: the checkout is part
+#     of the stated limit; the build provenance below binds every file to
+#     the tag's commit all the same): whoever could move the tag on GitHub
+#     would choose the workflow that builds and vouches for the draft's
+#     files;
 #   - each AppImage, the source and crate tarballs, and every other file
 #     this script does not write itself (the SBOM, for example), must be the
 #     file the release build of this very tag made (GitHub's build
@@ -95,9 +98,12 @@ work=$(mktemp -d "${TMPDIR:-/tmp}/sam-sign.XXXXXX")
 sign_cleanup() { rm -rf "$work"; }
 key_traps "$SIGN_KEY" sign_cleanup
 key_forget "$SIGN_KEY" || die "GnuPG still holds the release key's passphrase (see the line above); nothing signed"
-# The tag: signed with the release key, and the same commit on GitHub. A
-# tag moved on GitHub after it was pushed would let another commit's
-# release.yml build and vouch for the draft. git verifies it with the gpg
+# The tag: signed with the release key, and the same commit on GitHub, as
+# the checkout's remote origin answers (its address belongs to the
+# checkout, part of the stated limit; the build provenance binds every file
+# to the tag's commit all the same). A tag moved on GitHub after it was
+# pushed would let another commit's release.yml build and vouch for the
+# draft. git verifies it with the gpg
 # found above, OpenPGP only: a signature of another format would make git
 # run the verifier .git/config names for it; these point nowhere.
 status=$(git -C "$root" -c gpg.format=openpgp -c gpg.program="$GPG" -c gpg.openpgp.program="$GPG" \
@@ -118,7 +124,7 @@ version=$(git -C "$root" show "$commit:Cargo.toml" | sed -n 's/^version = "\(.*\
 [ "$version" = "${tag#v}" ] || die "Cargo.toml at the tag's commit has the version ${version:-none}, not ${tag#v}; nothing signed"
 remote=$(git -C "$root" ls-remote --tags origin | awk -v r="refs/tags/$tag^{}" '$2 == r { print $1 }')
 [ "$remote" = "$commit" ] \
-    || die "the tag $tag points to ${remote:-nothing} on GitHub but to $commit here; nothing signed"
+    || die "the tag $tag points to ${remote:-nothing} on GitHub (the checkout's remote origin) but to $commit here; nothing signed"
 # The release commit new-version.sh checked, when it names one.
 [ -z "${SAM_RELEASE_COMMIT:-}" ] || [ "$commit" = "$SAM_RELEASE_COMMIT" ] \
     || die "the tag $tag points to $commit, not to the checked release commit $SAM_RELEASE_COMMIT; nothing signed"
@@ -150,13 +156,14 @@ sam="$work/target/release/sam-jail"
 /bin/sh "$own/scripts/check-release-build.sh" "$sam" \
     || die "the signing tool follows SAM's developer variables; build it again without changed Cargo settings (docs/releasing.md); nothing signed"
 "$GPG" --batch --list-secret-keys "$SIGN_KEY" >/dev/null 2>&1 || die "no secret GPG key '$SIGN_KEY'"
-# Every gh call names SAM's repository, so the checkout's remotes never
-# choose the draft.
-[ "$(gh release view "$tag" --repo gitzekatze/SAM --json isDraft --jq .isDraft)" = true ] || die "$tag is not a draft release"
+# Every gh call names SAM's repository with its host (--repo
+# github.com/gitzekatze/SAM), so neither the checkout's remotes nor gh's
+# default host (GH_HOST, its settings) choose the draft.
+[ "$(gh release view "$tag" --repo github.com/gitzekatze/SAM --json isDraft --jq .isDraft)" = true ] || die "$tag is not a draft release"
 
 dir="$work/draft"
 mkdir "$dir"
-gh release download "$tag" --repo gitzekatze/SAM --dir "$dir" --pattern '*'
+gh release download "$tag" --repo github.com/gitzekatze/SAM --dir "$dir" --pattern '*'
 cd "$dir"
 rm -f ./*.asc
 set -- ./*.AppImage
@@ -175,9 +182,11 @@ set -- ./*.AppImage
 # read as JSON (a list of results, each with
 # verificationResult.statement.subject[]: name and digest.sha256, and
 # verificationResult.signature.certificate.buildSignerURI); an answer of
-# another shape vouches for nothing.
+# another shape vouches for nothing. This command's --repo takes
+# OWNER/REPO only, so --hostname names github.com, and the signer above
+# must be on https://github.com/ too.
 made_by_release() {
-    verified=$(gh attestation verify "$1" --repo gitzekatze/SAM \
+    verified=$(gh attestation verify "$1" --repo gitzekatze/SAM --hostname github.com \
         --signer-workflow gitzekatze/SAM/.github/workflows/release.yml \
         --source-ref "refs/tags/$tag" \
         --source-digest "$commit" --signer-digest "$commit" \
@@ -246,7 +255,7 @@ for f in ./*; do
 done
 key_forget "$SIGN_KEY" || die "GnuPG still holds the release key's passphrase after the signatures (see the line above); nothing was uploaded. End its agent with: gpgconf --kill gpg-agent"
 ls -l
-gh release upload "$tag" --repo gitzekatze/SAM --clobber ./*
+gh release upload "$tag" --repo github.com/gitzekatze/SAM --clobber ./*
 echo "Signed and uploaded. Check the draft on GitHub, then publish it."
 }
 

@@ -43,12 +43,14 @@
 # script can close:
 #   - cargo and the Rust toolchain on your PATH, with their caches and
 #     settings, which build the release and the signing tool;
-#   - the checkout, make's build of the source tarballs, and the test and
-#     upgrade programs you name, which run with your PATH;
+#   - the checkout, make's builds of the source tarballs and of the
+#     unsigned AppImage that RUNTIME asks for, and the test and upgrade
+#     programs you name, which run with your PATH;
 #   - the shell that starts the release (and the one that runs the printed
 #     by-hand command), with its environment;
 #   - the settings, sign-ins and caches of the programs the release runs:
-#     git, GnuPG with its passphrase prompt, gh and makepkg;
+#     git, ssh (for an ssh remote), GnuPG with its passphrase prompt, gh and
+#     makepkg;
 #   - programs left running as you.
 
 # The system's folders these programs are taken from, and the owners they
@@ -205,11 +207,16 @@ release_user_tool() {
 }
 
 # The programs the release scripts run by name, each a program only root
-# can change in the system's folders (release_lock_path); gh is added by
-# the scripts that use it, and GnuPG's programs by key_check_tools when a
-# key is used. A program missing here runs unchecked from a checked folder.
+# can change in the system's folders (release_lock_path), and the scripts
+# they run while PATH is locked too (scripts/check-release-build.sh runs
+# env; scripts/changes.py runs git); gh is added by the scripts that use
+# it, make, makepkg and appstreamcli are checked where they run
+# (release_need), and GnuPG's programs by key_check_tools when a key is
+# used. A program missing here runs unchecked from a checked folder: a test
+# reads these scripts and fails on any name they run that no check covers
+# (every_program_the_release_scripts_run_by_name_is_checked_as_a_file).
 # shellcheck disable=SC2034 # used by the scripts that source this file.
-release_tools="sh git awk sed grep head tail sort cut tr sha256sum mktemp rm mkdir mv cp cat chmod ls date sleep seq timeout stat readlink tty python3"
+release_tools="sh git awk sed grep head tail sort cut tr sha256sum mktemp rm mkdir mv cp cat chmod ls date sleep seq timeout env stat readlink tty python3"
 
 # Finds GnuPG's programs and git, awk and sha256sum in key_system_dirs, as
 # files only root can change, and sets GPG, GPG_CONNECT_AGENT, GPGCONF,
@@ -330,13 +337,14 @@ key_forget_quiet() {
 # (GnuPG 2.4.4's GETINFO has no such question, checked) and takes it up
 # only when it starts or reloads, so the message says to reload it. For the
 # checks a script runs before anything else, so the dry run reports what is
-# missing. GnuPG's programs by name, as the signing tool runs gpg, must be
-# programs only root can change too (release_need, on the locked PATH): a
-# gpg that the group may write, first in one of the system's folders, would
-# otherwise run there while key_find_tools took the next one.
+# missing. GnuPG's programs by name, as the signing tool runs gpg and gpgv
+# (crates/sam-detect/src/signature.rs), must be programs only root can
+# change too (release_need, on the locked PATH): a gpg that the group may
+# write, first in one of the system's folders, would otherwise run there
+# while key_find_tools took the next one.
 key_check_tools() {
     key_find_tools || return 1
-    for kn_name in gpg gpg-connect-agent gpgconf; do
+    for kn_name in gpg gpg-connect-agent gpgconf gpgv; do
         release_need "$kn_name" >/dev/null || return 1
     done
     key_grips "$1" >/dev/null || {

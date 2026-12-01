@@ -154,6 +154,9 @@ pub(crate) enum Cmd {
         yes: bool,
     },
     /// Repair an app that does not start or misbehaves: list steps, apply one, or undo.
+    // --expect belongs to switching steps off (--undo or --undo-step);
+    // alone, the command would list the steps and ignore the fingerprint.
+    #[command(group(clap::ArgGroup::new("switch_off").args(["undo", "undo_step"])))]
     Repair {
         app: String,
         /// Apply the step with this id (see the list).
@@ -188,7 +191,12 @@ pub(crate) enum Cmd {
         /// now and those it puts in place still have this fingerprint
         /// (`switch_off` in `sam-jail info`); otherwise nothing changes
         /// (code `review-out-of-date`), also with --yes.
-        #[arg(long, value_name = "FINGERPRINT", conflicts_with_all = ["apply", "next"])]
+        #[arg(
+            long,
+            value_name = "FINGERPRINT",
+            conflicts_with_all = ["apply", "next"],
+            requires = "switch_off"
+        )]
         expect: Option<String>,
     },
     /// Start sandboxed apps briefly and report which ones keep running.

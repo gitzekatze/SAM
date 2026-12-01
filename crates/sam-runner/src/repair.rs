@@ -1142,9 +1142,11 @@ pub fn switch_off(e: &mut AppEntry, step: Option<&str>) -> anyhow::Result<Switch
 /// What going from the settings `now` to `after` turns on that waits for a
 /// yes, each named with its level: what `after` adds that is rated Think
 /// twice or Dangerous ([`sam_core::risk::new_risks`]), compatibility mode
-/// turned on, and each start argument `after` adds, counted as Dangerous
-/// (such as `--no-sandbox`, which turns off the app's own sandbox, and
-/// which [`sam_core::risk`] does not rate as a setting).
+/// turned on, what the settings compatibility mode keeps in `after` add
+/// over what turning it off gives now (see below), and each start argument
+/// `after` adds, counted as Dangerous (such as `--no-sandbox`, which turns
+/// off the app's own sandbox, and which [`sam_core::risk`] does not rate as
+/// a setting).
 pub fn turned_on(
     now: &sam_core::model::SandboxProfile,
     after: &sam_core::model::SandboxProfile,
@@ -1159,6 +1161,38 @@ pub fn turned_on(
             tr("Compatibility mode"),
             RiskLevel::Dangerous.words()
         ));
+    }
+    // With compatibility mode on in `after`, the settings it keeps from
+    // before it (`before_compat`) come back, without a yes, as soon as the
+    // person turns it off. So what they add counts too, compared with what
+    // turning it off gives now: the settings it keeps now, or the settings
+    // themselves while it is off. When it is on now and keeps none (turning
+    // it off now gives the recommendation, which this cannot see), each
+    // such setting they hold is named. Before, putting back a copy from
+    // before the first repair step, with compatibility mode on now and in
+    // the copy, brought wider kept settings back unnamed, and the person's
+    // own switch turned them on later (review 3 of the repair-steps change,
+    // J).
+    if let (true, Some(kept)) = (after.compatibility_mode, &after.before_compat) {
+        let strictest = sam_core::permissions::PermissionSet::strict_gui();
+        let back_now = match (now.compatibility_mode, &now.before_compat) {
+            (true, Some(k)) => k,
+            (true, None) => &strictest,
+            (false, _) => &now.permissions,
+        };
+        for i in sam_core::risk::new_risks(back_now, kept) {
+            let named = format!("{} ({})", i.title, i.level.words());
+            if !out.contains(&named) {
+                out.push(format!(
+                    "{} ({})",
+                    sam_core::i18n::trf(
+                        "{setting}, once compatibility mode is turned off",
+                        &[("setting", &i.title)]
+                    ),
+                    i.level.words()
+                ));
+            }
+        }
     }
     for a in after.args.iter().filter(|a| !now.args.contains(a)) {
         out.push(format!(

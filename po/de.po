@@ -1027,7 +1027,7 @@ msgstr ""
 
 #: crates/sam-core/src/permissions.rs:1335 crates/sam-core/src/risk.rs:409
 #: crates/sam-runner/src/doctor.rs:485 crates/sam-runner/src/doctor.rs:487
-#: crates/sam-runner/src/doctor.rs:494 crates/sam-runner/src/repair.rs:1328
+#: crates/sam-runner/src/doctor.rs:494 crates/sam-runner/src/repair.rs:1362
 msgid "Writable app folder"
 msgstr "Beschreibbarer App-Ordner"
 
@@ -7317,11 +7317,11 @@ msgstr ""
 "auf diesem System für Programme ohne die Rechte von root abgeschaltet "
 "(kernel.unprivileged_userns_clone = 0), eine bewusste Härtung: Lass sie so. "
 "SAM versucht es mit dem Bubblewrap mit setuid, das vielleicht trotzdem einen "
-"anlegen kann: Die Prüfung „Sandbox-Test“ zeigt, ob die "
-"Benutzer-Namensraum-Optionen der Sandboxen von SAM damit funktionieren, und "
-"SAM kann die Sandboxen, in denen es eine App startet, ein AppImage entpackt "
-"oder Ton weiterleitet, hier nur dann bauen, wenn diese Prüfung gelingt (siehe "
-"auch die Prüfung „Bubblewrap mit setuid“)"
+"anlegen kann: Die Prüfung „Sandbox-Test“ zeigt, ob die Benutzer-Namensraum-"
+"Optionen der Sandboxen von SAM damit funktionieren, und SAM kann die "
+"Sandboxen, in denen es eine App startet, ein AppImage entpackt oder Ton "
+"weiterleitet, hier nur dann bauen, wenn diese Prüfung gelingt (siehe auch "
+"die Prüfung „Bubblewrap mit setuid“)"
 
 #: crates/sam-runner/src/doctor.rs:302
 msgid "AppArmor userns restriction"
@@ -9884,58 +9884,63 @@ msgid "no repair steps to undo for {app}"
 msgstr "keine Reparaturschritte zum Rückgängigmachen für {app}"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-runner/src/repair.rs:1166
+#: crates/sam-runner/src/repair.rs:1188
+msgid "{setting}, once compatibility mode is turned off"
+msgstr "{setting}, sobald der Kompatibilitätsmodus ausgeschaltet wird"
+
+#. Keep the {placeholders}; their order may change.
+#: crates/sam-runner/src/repair.rs:1200
 msgid "Start option {arg}"
 msgstr "Startoption {arg}"
 
-#: crates/sam-runner/src/repair.rs:1293
+#: crates/sam-runner/src/repair.rs:1327
 msgid "Show all of /usr"
 msgstr "Ganz /usr zeigen"
 
-#: crates/sam-runner/src/repair.rs:1293
+#: crates/sam-runner/src/repair.rs:1327
 msgid "Most crashes at start are a system file hidden by SAM's minimal view."
 msgstr ""
 "Die meisten Abstürze beim Start sind eine Systemdatei, die SAMs minimale "
 "Ansicht verbirgt."
 
-#: crates/sam-runner/src/repair.rs:1300
+#: crates/sam-runner/src/repair.rs:1334
 msgid "Turn on X11"
 msgstr "X11 einschalten"
 
-#: crates/sam-runner/src/repair.rs:1300
+#: crates/sam-runner/src/repair.rs:1334
 msgid "For apps without Wayland support, or whose window does not appear."
 msgstr ""
 "Für Apps ohne Wayland-Unterstützung oder deren Fenster nicht erscheint."
 
-#: crates/sam-runner/src/repair.rs:1307
+#: crates/sam-runner/src/repair.rs:1341
 msgid "Turn on GPU acceleration"
 msgstr "GPU-Beschleunigung einschalten"
 
-#: crates/sam-runner/src/repair.rs:1307
+#: crates/sam-runner/src/repair.rs:1341
 msgid "Some apps refuse to start without hardware graphics."
 msgstr "Manche Apps starten ohne Hardwaregrafik nicht."
 
-#: crates/sam-runner/src/repair.rs:1314
+#: crates/sam-runner/src/repair.rs:1348
 msgid "Allow nested namespaces"
 msgstr "Verschachtelte Namensräume erlauben"
 
-#: crates/sam-runner/src/repair.rs:1314
+#: crates/sam-runner/src/repair.rs:1348
 msgid ""
 "Needed by apps that start their own sandbox (Chromium, Electron, WebKit)."
 msgstr ""
 "Nötig für Apps, die ihre eigene Sandbox starten (Chromium, Electron, WebKit)."
 
-#: crates/sam-runner/src/repair.rs:1321
+#: crates/sam-runner/src/repair.rs:1355
 msgid "Turn off the baseline syscall filter"
 msgstr "Grundlegenden Systemaufruf-Filter ausschalten"
 
-#: crates/sam-runner/src/repair.rs:1321
+#: crates/sam-runner/src/repair.rs:1355
 msgid "Rarely needed: some apps use kernel interfaces the filter blocks."
 msgstr ""
 "Selten nötig: Manche Apps nutzen Kernel-Schnittstellen, die der Filter "
 "sperrt."
 
-#: crates/sam-runner/src/repair.rs:1328
+#: crates/sam-runner/src/repair.rs:1362
 msgid "For apps that save next to themselves."
 msgstr "Für Apps, die neben sich speichern."
 

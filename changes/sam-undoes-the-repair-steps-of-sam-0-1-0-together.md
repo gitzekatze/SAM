@@ -17,11 +17,14 @@
 - Switching off repair steps, all of them or one step, now asks first
   when it turns on something rated *Think twice* or *Dangerous*, such as
   compatibility mode, the whole network switched off since, a folder
-  taken out while the compatibility mode step was on, or `--no-sandbox`;
-  on the command line, add `--yes`. The window shows what it turns on,
-  and its yes covers only what it showed. Turning compatibility mode off
-  with its own switch, and a failed start taking back a step on trial,
-  do not ask.
+  taken out while the compatibility mode step was on, or `--no-sandbox`,
+  and also when the settings that compatibility mode keeps would turn
+  such a thing on once it is turned off; on the command line, add
+  `--yes`. The window shows what it turns on, and its yes covers only what
+  it showed. Turning compatibility mode off with its own switch, and a
+  failed start taking back a step on trial, do not ask. `sam-jail repair
+  --expect` works only with `--undo` or `--undo-step` and is refused
+  alone.
 - A step of SAM 0.1.0 cannot be switched off alone; SAM says why and
   points to *Switch off all repair steps*. Newer steps are still
   switched off one by one, each taking back only what it changed.

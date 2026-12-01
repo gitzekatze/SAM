@@ -112,12 +112,13 @@ passphrase never go into the repository, the chat or GitHub.
   stated limit, which no script can close ([Releasing](../releasing.md)):
   cargo and the Rust toolchain on your PATH, with their caches and
   settings, which build the release and the signing tool; the checkout,
-  make's build of the source tarballs, and the test and upgrade programs
-  you name, which run with your PATH; the shell that starts the release
-  (and the one that runs the printed by-hand command), with its
-  environment; the settings, sign-ins and caches of the programs the
-  release runs: git, GnuPG with its passphrase prompt, gh and makepkg;
-  programs left running as you.
+  make's builds of the source tarballs and of the unsigned AppImage that
+  `RUNTIME` asks for, and the test and upgrade programs you name, which run
+  with your PATH; the shell that starts the release (and the one that runs
+  the printed by-hand command), with its environment; the settings,
+  sign-ins and caches of the programs the release runs: git, ssh (for an
+  ssh remote), GnuPG with its passphrase prompt, gh and makepkg; programs
+  left running as you.
 - **If the release stopped at a prompt** (a wrong passphrase, a cancelled
   prompt): at the tag nothing was pushed, so start again with
   `git switch main`, `git branch -D release-X.Y.Z` and
