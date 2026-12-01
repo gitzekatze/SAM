@@ -51,20 +51,24 @@
 # it runs any of it, and release.sh runs from that copy too, after a check
 # that the copy is unchanged.
 set -eu
+# A relative folder is never looked up in the folders an exported CDPATH
+# names; release.sh, started from here, gets none either.
+unset CDPATH
 
 die() { echo; echo "new-version: $*" >&2; exit 1; }
 step() { echo; echo "== $*"; }
 
 # Every program this script runs by name comes from the system's folders,
 # never from PATH, from here on (release_lock_path); the upgrade program
-# alone runs with the PATH it was started with, and release.sh's cargo and
-# test program.
+# alone runs with the PATH it was started with, and release.sh's cargo,
+# make's builds (with the programs scripts/make-release.sh takes from PATH)
+# and test program.
 # shellcheck disable=SC2086 # release_tools is a list of names.
 if [ -z "${SAM_RELEASE_SCRIPTS:-}" ]; then
     case $0 in */*) here=${0%/*} ;; *) here=. ;; esac
     here=$(cd "$here/.." && pwd)
     . "$here/scripts/release-guard.sh"
-    release_lock_path $release_tools gh || die "the release takes every program but cargo from the system's folders (see the line above)"
+    release_lock_path $release_tools gh || die "the release takes every program it runs by name but cargo from the system's folders (see the line above)"
     SAM_RELEASE_SCRIPTS_COMMIT=$(git -C "$here" rev-parse --verify HEAD) || die "the checkout has no commit"
     copy=$(release_scripts_copy "$here" "$SAM_RELEASE_SCRIPTS_COMMIT") || die "the scripts of the checked-out commit could not be copied"
     SAM_RELEASE_REPO=$here SAM_RELEASE_SCRIPTS=$copy SAM_RELEASE_SCRIPTS_OWNED=1
@@ -79,7 +83,7 @@ cd "$root"
 # The release key's guard and the change check.
 . "$own/scripts/release-guard.sh"
 # shellcheck disable=SC2086 # release_tools is a list of names.
-release_lock_path $release_tools gh || die "the release takes every program but cargo from the system's folders (see the line above)"
+release_lock_path $release_tools gh || die "the release takes every program it runs by name but cargo from the system's folders (see the line above)"
 # The copy goes when the script stops before its traps are set.
 [ "${SAM_RELEASE_SCRIPTS_OWNED:-}" != 1 ] || trap 'rm -rf "$own"' EXIT
 # The copy's fingerprint, before any build code runs.
@@ -130,6 +134,8 @@ elif [ "${SKIP_UPGRADE_TEST:-}" != 1 ]; then
     command -v -- "$upgrade_command" >/dev/null 2>&1 || die "the upgrade program SAM_RELEASE_UPGRADE_COMMAND=$upgrade_command was not found: give the program's absolute path, without arguments"
 fi
 command -v gh >/dev/null || die "the GitHub command line (gh) is not installed"
+# Every other gh call names SAM's repository (--repo), so the checkout's
+# remotes never choose it; this one has no repository to name.
 gh auth status >/dev/null 2>&1 || die "gh is not signed in: run 'gh auth login'"
 git fetch -q origin main
 git ls-remote --exit-code --heads origin "$branch" >/dev/null 2>&1 && die "the branch $branch exists on GitHub already; delete it there if it is left over from a failed try"
@@ -139,7 +145,7 @@ git ls-remote --exit-code --heads origin "$branch" >/dev/null 2>&1 && die "the b
 # runs SAM's build code): the release commits must sit right on it.
 base=$(git rev-parse --verify HEAD)
 [ "$base" = "$SAM_RELEASE_SCRIPTS_COMMIT" ] || die "the checkout moved from $SAM_RELEASE_SCRIPTS_COMMIT to $base since this script started; start it again"
-ci=$(gh run list --workflow ci.yml --branch main --event push --commit "$base" --json conclusion --jq '.[0].conclusion' 2>/dev/null || true)
+ci=$(gh run list --repo gitzekatze/SAM --workflow ci.yml --branch main --event push --commit "$base" --json conclusion --jq '.[0].conclusion' 2>/dev/null || true)
 [ "$ci" = success ] || die "the CI run for the current commit has not passed (status: ${ci:-none yet}); wait for it or fix it first"
 # GnuPG's programs, git, awk and sha256sum, found now, before any build code
 # runs, in the system's folders as files only root can change.
@@ -157,8 +163,10 @@ new_version_cleanup() {
 }
 key_traps "$key" new_version_cleanup
 key_forget "$key" || die "GnuPG still holds the release key's passphrase (see the line above); nothing was changed"
-# The first program of the checkout this script runs, with the key locked.
-python3 scripts/changes.py has-notes || die "nothing to release: no notes in changes/ and none under '## Unreleased' in CHANGELOG.md"
+# The first program of the checkout this script runs, with the key locked,
+# in Python's isolated mode: no module from your Python path, user
+# packages or PYTHON* settings.
+python3 -I scripts/changes.py has-notes || die "nothing to release: no notes in changes/ and none under '## Unreleased' in CHANGELOG.md"
 # The upgrade test, handed to the program SAM_RELEASE_UPGRADE_COMMAND names
 # (see above). The program gets this checkout's path and the last release's
 # tag, and should run `tests/upgrade/run.sh TAG WORKDIR` in that checkout,
@@ -217,20 +225,20 @@ git push -q origin "$head:refs/heads/$branch"
 git push -q origin "$tag_object:refs/tags/$tag"
 # The notes from the checked commit, not from the working tree.
 notes=$(rc_git cat-file blob "$head:CHANGELOG.md" | awk '/^## \[?'"$new"'/{f=1; next} /^## /{f=0} f' | sed -e '/./,$!d')
-gh pr create --base main --head "$branch" --title "Release $new" \
+gh pr create --repo gitzekatze/SAM --base main --head "$branch" --title "Release $new" \
     --body "$(printf 'SAM %s. Made by scripts/new-version.sh; merge it with a merge commit (the script does).\n\n%s' "$new" "$notes")" >/dev/null \
     || die "the pull request could not be opened; open it for the branch $branch on GitHub and tell Claude"
 
 step "Waiting for GitHub to build and test the AppImages (about 45 minutes)"
 run=
 for _ in $(seq 60); do
-    run=$(gh run list --workflow release.yml --branch "$tag" --json databaseId --jq '.[0].databaseId' 2>/dev/null || true)
+    run=$(gh run list --repo gitzekatze/SAM --workflow release.yml --branch "$tag" --json databaseId --jq '.[0].databaseId' 2>/dev/null || true)
     [ -n "$run" ] && break
     sleep 10
 done
 [ -n "$run" ] || die "GitHub did not start the release build for $tag; look at the Actions tab and tell Claude"
 wait_for_release_build "$run"
-[ "$(gh release view "$tag" --json isDraft --jq .isDraft 2>/dev/null)" = true ] || die "the build passed but no draft release $tag exists; tell Claude"
+[ "$(gh release view "$tag" --repo gitzekatze/SAM --json isDraft --jq .isDraft 2>/dev/null)" = true ] || die "the build passed but no draft release $tag exists; tell Claude"
 
 step "Sealing the AppImages with the release key"
 # The signing script of the checked commit, from a fresh copy of the tag's
@@ -258,12 +266,12 @@ sleep 20
 wait_for_checks "$branch" "$new"
 # Only while the pull request ends at the commit pushed above: a commit
 # added to the branch on GitHub meanwhile is never merged with it.
-gh pr merge "$branch" --merge --delete-branch --match-head-commit "$head" >/dev/null \
+gh pr merge "$branch" --repo gitzekatze/SAM --merge --delete-branch --match-head-commit "$head" >/dev/null \
     || die "the pull request 'Release $new' could not be merged (or its branch no longer ends at $head); check it, then merge it on GitHub with 'Create a merge commit'"
 git switch -q main
 git pull -q --ff-only origin main
 
-url=$(gh release view "$tag" --json url --jq .url)
+url=$(gh release view "$tag" --repo gitzekatze/SAM --json url --jq .url)
 step "Done: SAM $new is ready to publish"
 echo "Open $url"
 echo "check the files and notes, then click 'Publish release'."

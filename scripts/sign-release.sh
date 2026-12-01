@@ -14,24 +14,28 @@
 #     to the same commit here and on GitHub: whoever could move the tag on
 #     GitHub would choose the workflow that builds and vouches for the
 #     draft's files;
-#   - each AppImage, and every file this script does not write itself (the
-#     SBOM, for example), must be the file the release build of this very
-#     tag made (GitHub's build provenance, bound to refs/tags/vX.Y.Z and to
-#     the tag's commit, made on GitHub's own runners, and naming the file by
-#     its own name: a file from an older release's build, from a build of
-#     another commit under the same tag name, or vouched for under another
-#     file's name, is refused too);
-#   - the source tarballs must match the checksums in the PKGBUILD (P13), as
-#     the commit right after the tag's commit holds them (the PKGBUILD
-#     commit scripts/release.sh makes), never the working tree's copy,
-#     which build code may have changed;
-#   - SHA256SUMS and each AppImage's .zsync and .sha256 are written again
-#     here from the checked files, never taken from the draft.
+#   - each AppImage, the source and crate tarballs, and every other file
+#     this script does not write itself (the SBOM, for example), must be the
+#     file the release build of this very tag made (GitHub's build
+#     provenance, bound to refs/tags/vX.Y.Z and to the tag's commit, made
+#     on GitHub's own runners, and naming the file by its own name: a file
+#     from an older release's build, from a build of another commit under
+#     the same tag name, or vouched for under another file's name, is
+#     refused too);
+#   - the source tarballs must also match the checksums in the PKGBUILD
+#     (P13), as the commit right after the tag's commit holds them (the
+#     PKGBUILD commit scripts/release.sh makes), never the working tree's
+#     copy, which build code may have changed: the package recipe names the
+#     same files GitHub built;
+#   - SHA256SUMS (from the checked tarballs) and each AppImage's .zsync and
+#     .sha256 (from the sealed AppImage) are written again here, never
+#     taken from the draft.
 # A file that passes none of these stops the script before anything is
 # signed. Then it writes the signature into each AppImage (SAM's
 # self-update accepts only that), adds a detached .asc signature for every
 # file, and replaces the draft's files with these. Publishing the draft
-# stays a manual step.
+# stays a manual step. So the key signs only files GitHub's release build
+# of that tag made, and the checksum files written here from them.
 #
 # The release key is unlocked only while it signs (owner decision R129 of
 # 2026-11-30; scripts/release-guard.sh): GnuPG forgets its passphrase
@@ -59,6 +63,9 @@
 # while the shell reads it, so its whole body is one function the shell
 # reads before it runs any of it.
 set -eu
+# A relative folder is never looked up in the folders an exported CDPATH
+# names (this script's own folder, started by a relative path, say).
+unset CDPATH
 die() { echo "sign-release: $*" >&2; exit 1; }
 
 sign_main() {
@@ -70,7 +77,7 @@ own=$(cd "$own/.." && pwd)
 # never from PATH, from here on (release_lock_path); cargo alone runs with
 # the PATH it was started with.
 # shellcheck disable=SC2086 # release_tools is a list of names.
-release_lock_path $release_tools gh || die "the sealing takes every program but cargo from the system's folders (see the line above); nothing signed"
+release_lock_path $release_tools gh || die "the sealing takes every program it runs by name but cargo from the system's folders (see the line above); nothing signed"
 tag=${1:-}
 echo "$tag" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$' || die "usage: SIGN_KEY=<fingerprint> scripts/sign-release.sh vX.Y.Z"
 : "${SIGN_KEY:?set SIGN_KEY to the fingerprint of the release key}"
@@ -143,11 +150,13 @@ sam="$work/target/release/sam-jail"
 /bin/sh "$own/scripts/check-release-build.sh" "$sam" \
     || die "the signing tool follows SAM's developer variables; build it again without changed Cargo settings (docs/releasing.md); nothing signed"
 "$GPG" --batch --list-secret-keys "$SIGN_KEY" >/dev/null 2>&1 || die "no secret GPG key '$SIGN_KEY'"
-[ "$(gh release view "$tag" --json isDraft --jq .isDraft)" = true ] || die "$tag is not a draft release"
+# Every gh call names SAM's repository, so the checkout's remotes never
+# choose the draft.
+[ "$(gh release view "$tag" --repo gitzekatze/SAM --json isDraft --jq .isDraft)" = true ] || die "$tag is not a draft release"
 
 dir="$work/draft"
 mkdir "$dir"
-gh release download "$tag" --dir "$dir" --pattern '*'
+gh release download "$tag" --repo gitzekatze/SAM --dir "$dir" --pattern '*'
 cd "$dir"
 rm -f ./*.asc
 set -- ./*.AppImage
@@ -192,16 +201,20 @@ for f in ./*; do
         # Written again below from the checked files.
         ./SHA256SUMS) ;;
         *.AppImage.zsync | *.AppImage.sha256)
-            [ -e "${f%.*}" ] || die "$(basename "$f") belongs to no AppImage of the draft; nothing signed" ;;
+            [ -e "${f%.*}" ] || die "${f##*/} belongs to no AppImage of the draft; nothing signed" ;;
         # The package recipes carry checksums of the source files from the
-        # local build (scripts/release.sh); the draft's must be the same files.
+        # local build (scripts/release.sh); the draft's must be the same
+        # files, and files the release build made: the local build ran with
+        # your PATH (make dist), so its checksums alone vouch for nothing.
         ./sam-*-vendor.tar.xz | ./sam-*.tar.gz)
             sum=$(sha256sum "$f" | cut -d' ' -f1)
             printf '%s\n' "$pkgbuild" | grep -q "$sum" \
-                || die "$(basename "$f") differs from the local build (the PKGBUILD checksum in $pkg_commit); compare dist/SHA256SUMS" ;;
+                || die "${f##*/} differs from the local build (the PKGBUILD checksum in $pkg_commit); compare dist/SHA256SUMS"
+            made_by_release "$f" \
+                || die "${f##*/} is not a file the release build of $tag made; nothing signed" ;;
         *)
             made_by_release "$f" \
-                || die "$(basename "$f") is not a file the release build of $tag made; nothing signed" ;;
+                || die "${f##*/} is not a file the release build of $tag made; nothing signed" ;;
     esac
 done
 for f in ./sam-*.tar.gz ./sam-*-vendor.tar.xz; do
@@ -233,7 +246,7 @@ for f in ./*; do
 done
 key_forget "$SIGN_KEY" || die "GnuPG still holds the release key's passphrase after the signatures (see the line above); nothing was uploaded. End its agent with: gpgconf --kill gpg-agent"
 ls -l
-gh release upload "$tag" ./* --clobber
+gh release upload "$tag" --repo gitzekatze/SAM --clobber ./*
 echo "Signed and uploaded. Check the draft on GitHub, then publish it."
 }
 

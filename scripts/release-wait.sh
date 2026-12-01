@@ -6,7 +6,8 @@
 #   . scripts/release-wait.sh   (new-version.sh defines die() first)
 #
 # SAM_RELEASE_WAIT_SECONDS: the longest any one wait may take (default 120
-# minutes; the release build takes about 45).
+# minutes; the release build takes about 45). Every gh call names SAM's
+# repository (--repo), so the checkout's remotes never choose it.
 
 wait_limit=${SAM_RELEASE_WAIT_SECONDS:-7200}
 
@@ -18,7 +19,7 @@ wait_for_run() {
     run=$1 what=$2
     start=$(date +%s) i=0 info="starting"
     while :; do
-        state=$(gh run view "$run" --json status,conclusion,jobs \
+        state=$(gh run view "$run" --repo gitzekatze/SAM --json status,conclusion,jobs \
             --jq '[.status, (if (.conclusion // "") == "" then "-" else .conclusion end), ([.jobs[]|select(.status=="completed")]|length), (.jobs|length)] | map(tostring) | join(" ")' 2>/dev/null || echo "unknown")
         # shellcheck disable=SC2086 # the state is split into its words on purpose.
         set -- $state
@@ -62,7 +63,7 @@ wait_for_release_build() {
     st=0
     wait_for_run "$run" "GitHub is building and testing" || st=$?
     [ "$st" -eq 0 ] && return 0
-    url=$(gh run view "$run" --json url --jq .url 2>/dev/null) || url="run $run in the Actions tab"
+    url=$(gh run view "$run" --repo gitzekatze/SAM --json url --jq .url 2>/dev/null) || url="run $run in the Actions tab"
     [ "$st" -eq 2 ] && die "GitHub's release build did not finish within $(( wait_limit / 60 )) minutes: nothing was published. Look at $url and tell Claude"
     die "GitHub's release build failed: nothing was published. Look at $url and tell Claude"
 }
@@ -72,9 +73,9 @@ wait_for_release_build() {
 wait_for_checks() {
     branch=$1 new=$2
     st=0
-    timeout "$wait_limit" gh pr checks "$branch" --watch --fail-fast --interval 60 >/dev/null 2>&1 || st=$?
+    timeout "$wait_limit" gh pr checks "$branch" --repo gitzekatze/SAM --watch --fail-fast --interval 60 >/dev/null 2>&1 || st=$?
     [ "$st" -eq 0 ] && return 0
-    url=$(gh pr view "$branch" --json url --jq .url 2>/dev/null) || url="the pull request 'Release $new'"
+    url=$(gh pr view "$branch" --repo gitzekatze/SAM --json url --jq .url 2>/dev/null) || url="the pull request 'Release $new'"
     [ "$st" -eq 124 ] && die "the checks of the pull request 'Release $new' did not finish within $(( wait_limit / 60 )) minutes ($url); the draft release is ready but main does not have the release yet. Tell Claude"
     die "the checks of the pull request 'Release $new' failed ($url); the draft release is ready but main does not have the release yet. Tell Claude"
 }

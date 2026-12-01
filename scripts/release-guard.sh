@@ -27,18 +27,28 @@
 # lives in your home. The release scripts take every program they run by
 # name from the system's folders, as files only root can change, never
 # from PATH, at every step (release_lock_path, key_find_tools); only cargo,
-# and the test and upgrade programs you name, run with your PATH. They run
-# from a copy of their own scripts, and the tag and the sealing vouch only
-# for the release commit the change check approved. So files that build
-# code changes in the checkout cannot end up signed, and nothing from the
-# checkout or from PATH runs while the key is unlocked, as long as nothing
-# on the following list acts against the release. What still comes from
-# your home is the stated limit, which no script can close:
+# make's build of the source tarballs (make dist, with the programs
+# scripts/make-release.sh takes from PATH) and of the unsigned AppImage
+# that RUNTIME asks for, and the test and upgrade programs you name, run
+# with your PATH. They run from a copy of their own scripts, the tag
+# vouches only for the release commit the change check approved, and the
+# sealing signs only files GitHub's release build of that tag made (the
+# AppImages, which it seals, the source and crate tarballs, the SBOM and
+# the rest), and the checksum files it writes from them (SHA256SUMS from
+# the tarballs, each AppImage's .sha256 and .zsync from the sealed
+# AppImage). So files that build code changes in the checkout cannot end
+# up signed, and nothing from the checkout or from PATH runs while the key
+# is unlocked, as long as nothing on the following list acts against the
+# release. What still comes from your home is the stated limit, which no
+# script can close:
 #   - cargo and the Rust toolchain on your PATH, with their caches and
 #     settings, which build the release and the signing tool;
-#   - the checkout, and the test and upgrade programs you name, which run
-#     with your PATH;
-#   - your git and GnuPG settings, the passphrase prompt included;
+#   - the checkout, make's build of the source tarballs, and the test and
+#     upgrade programs you name, which run with your PATH;
+#   - the shell that starts the release (and the one that runs the printed
+#     by-hand command), with its environment;
+#   - the settings, sign-ins and caches of the programs the release runs:
+#     git, GnuPG with its passphrase prompt, gh and makepkg;
 #   - programs left running as you.
 
 # The system's folders these programs are taken from, and the owners they
@@ -64,33 +74,72 @@ key_path_owned() {
     case $kp_mode in ?????w???? | ????????w?) return 1 ;; esac
 }
 
-# key_tool_trusted FILE: FILE is a program only key_system_owners can
-# change: the file, links resolved, every folder above it, and the folder
-# of FILE itself with every folder above that (whoever can write there can
-# point a link elsewhere).
-key_tool_trusted() {
-    [ -x "$1" ] || return 1
-    kt_real=$(readlink -f -- "$1") && [ -f "$kt_real" ] || return 1
-    kt_link_dir=$(readlink -f -- "$(dirname -- "$1")") || return 1
-    for kt_start in "$kt_real" "$kt_link_dir"; do
-        kt_p=$kt_start
+# key_walk PATH: where the absolute path PATH leads, walked from / one name
+# at a time, as the kernel does: each link is followed by itself, its
+# target walked the same way (40 links at most, as Linux allows, so a loop
+# fails), every folder walked through, the folder each link lies in
+# included, and the end itself must pass key_path_owned, and each link
+# must belong to one of key_system_owners. Whoever could repoint a link of
+# the chain, or change a folder on the way, is then one of them: a chain
+# whose middle link lies in a folder of yours fails, although its first
+# link and its end are root's. Prints the path it leads to; fails on
+# anything else.
+key_walk() {
+    case $1 in /*) ;; *) return 1 ;; esac
+    kw_at=/ kw_todo=$1 kw_links=0
+    key_path_owned / || return 1
+    while :; do
         while :; do
-            key_path_owned "$kt_p" || return 1
-            [ "$kt_p" != / ] || break
-            kt_p=$(dirname -- "$kt_p")
+            case $kw_todo in /*) kw_todo=${kw_todo#/} ;; *) break ;; esac
         done
+        [ -n "$kw_todo" ] || break
+        kw_name=${kw_todo%%/*}
+        case $kw_todo in */*) kw_todo=${kw_todo#*/} ;; *) kw_todo= ;; esac
+        case $kw_name in
+            .) continue ;;
+            ..)
+                kw_at=${kw_at%/*}
+                [ -n "$kw_at" ] || kw_at=/
+                continue ;;
+        esac
+        kw_next=${kw_at%/}/$kw_name
+        if [ -L "$kw_next" ]; then
+            # The link lies in kw_at, which passed, and it must be an
+            # owner's own: in a sticky folder (/tmp) its owner could still
+            # replace it. Its target is walked next, from / or from kw_at.
+            kw_uid=$(stat -c %u -- "$kw_next") || return 1
+            kw_ok=
+            for kw_owner in $key_system_owners; do
+                [ "$kw_uid" != "$kw_owner" ] || kw_ok=1
+            done
+            [ -n "$kw_ok" ] || return 1
+            kw_links=$((kw_links + 1))
+            [ "$kw_links" -le 40 ] || return 1
+            kw_to=$(readlink -- "$kw_next") && [ -n "$kw_to" ] || return 1
+            case $kw_to in /*) kw_at=/ ;; esac
+            kw_todo=$kw_to${kw_todo:+/$kw_todo}
+            continue
+        fi
+        key_path_owned "$kw_next" || return 1
+        kw_at=$kw_next
     done
+    printf '%s\n' "$kw_at"
 }
 
-# key_dir_trusted DIR: DIR, links resolved, and every folder above it are
-# folders only key_system_owners can change.
+# key_tool_trusted FILE: FILE is a program only key_system_owners can
+# change: every folder on the way to it, every link of the chain it leads
+# through with the folder that link lies in, and the file it leads to
+# (key_walk).
+key_tool_trusted() {
+    [ -x "$1" ] || return 1
+    kt_real=$(key_walk "$1") && [ -f "$kt_real" ] && [ -x "$kt_real" ]
+}
+
+# key_dir_trusted DIR: DIR leads, through folders and links only
+# key_system_owners can change, to a folder only they can change
+# (key_walk).
 key_dir_trusted() {
-    kd_p=$(readlink -f -- "$1") && [ -d "$kd_p" ] || return 1
-    while :; do
-        key_path_owned "$kd_p" || return 1
-        [ "$kd_p" != / ] || return 0
-        kd_p=$(dirname -- "$kd_p")
-    done
+    kd_p=$(key_walk "$1") && [ -d "$kd_p" ]
 }
 
 # release_lock_path [TOOL...]: from here on every program the calling
@@ -98,10 +147,12 @@ key_dir_trusted() {
 # it was started with. PATH becomes the folders of key_system_dirs that
 # only root can change, before any program runs (the programs this check
 # uses come from there too). The PATH the release started with stays in
-# SAM_RELEASE_USER_PATH for cargo alone (release_user_tool) and for the
-# test and upgrade programs you name, which run with it while the key is
-# locked: the stated limit. /bin/sh and each TOOL must be programs only
-# root can change; otherwise it stops with the program's name.
+# SAM_RELEASE_USER_PATH for cargo alone (release_user_tool), for make's
+# builds (make dist, with the programs scripts/make-release.sh takes from
+# PATH, and make appimage) and for the test and upgrade programs you name,
+# which run with it while the key is locked: the stated limit. /bin/sh and
+# each TOOL must be programs only root can change; otherwise it stops with
+# the program's name.
 release_lock_path() {
     SAM_RELEASE_USER_PATH=${SAM_RELEASE_USER_PATH:-$PATH}
     export SAM_RELEASE_USER_PATH
@@ -129,7 +180,7 @@ release_lock_path() {
 # it is a program only root can change; otherwise it says so and fails.
 release_need() {
     rn_found=$(command -v -- "$1") && key_tool_trusted "$rn_found" || {
-        echo "$1 was not found in $key_system_dirs as a program only root can change: install it from your distribution (the release scripts take no program from PATH but cargo)" >&2
+        echo "$1 was not found in $key_system_dirs as a program only root can change: install it from your distribution (the release scripts take no program they run by name from PATH but cargo)" >&2
         return 1
     }
     printf '%s\n' "$rn_found"
@@ -154,9 +205,11 @@ release_user_tool() {
 }
 
 # The programs the release scripts run by name, each a program only root
-# can change in the system's folders (release_lock_path).
+# can change in the system's folders (release_lock_path); gh is added by
+# the scripts that use it, and GnuPG's programs by key_check_tools when a
+# key is used. A program missing here runs unchecked from a checked folder.
 # shellcheck disable=SC2034 # used by the scripts that source this file.
-release_tools="sh git awk sed grep head tail sort cut tr sha256sum mktemp rm mkdir mv cp cat chmod ls date sleep stat readlink dirname tty python3"
+release_tools="sh git awk sed grep head tail sort cut tr sha256sum mktemp rm mkdir mv cp cat chmod ls date sleep seq timeout stat readlink tty python3"
 
 # Finds GnuPG's programs and git, awk and sha256sum in key_system_dirs, as
 # files only root can change, and sets GPG, GPG_CONNECT_AGENT, GPGCONF,
@@ -277,9 +330,15 @@ key_forget_quiet() {
 # (GnuPG 2.4.4's GETINFO has no such question, checked) and takes it up
 # only when it starts or reloads, so the message says to reload it. For the
 # checks a script runs before anything else, so the dry run reports what is
-# missing.
+# missing. GnuPG's programs by name, as the signing tool runs gpg, must be
+# programs only root can change too (release_need, on the locked PATH): a
+# gpg that the group may write, first in one of the system's folders, would
+# otherwise run there while key_find_tools took the next one.
 key_check_tools() {
     key_find_tools || return 1
+    for kn_name in gpg gpg-connect-agent gpgconf; do
+        release_need "$kn_name" >/dev/null || return 1
+    done
     key_grips "$1" >/dev/null || {
         echo "GnuPG names no keygrip of the key $1 in the form SAM checks (gpg --with-keygrip --list-secret-keys), so its agent cannot be told to forget the key" >&2
         return 1

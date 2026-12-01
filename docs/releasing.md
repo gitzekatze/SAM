@@ -173,12 +173,17 @@ lives in your home folder. The release scripts guard against that as far
 as a script can:
 
 - they take every program they run by name (git, sha256sum, sh, awk, gh,
-  python3, GnuPG's programs and the rest) from `/usr/bin`, `/bin` or
-  `/usr/local/bin`, as files that root owns and only root can change, in
-  folders only root can change, never from PATH, at every step; only
-  cargo, and the test and upgrade programs you name, run with your PATH.
-  A program missing there stops the release with its name: install it
-  from your distribution;
+  python3, seq, timeout, GnuPG's programs and the rest) from `/usr/bin`,
+  `/bin` or `/usr/local/bin`, as files that root owns and only root can
+  change, reached only through folders and links only root can change,
+  never from PATH, at every step; only cargo, make's build of the source
+  tarballs (`make dist`, with the programs `scripts/make-release.sh` takes
+  from PATH) and of the unsigned AppImage that `RUNTIME` asks for, and the
+  test and upgrade programs you name, run with your PATH. Python runs in
+  its isolated mode (`python3 -I`), every `gh` call names SAM's repository
+  (`--repo gitzekatze/SAM`, so the checkout's remotes never choose it), and
+  a `CDPATH` from your shell is dropped. A program missing there stops the
+  release with its name: install it from your distribution;
 - `new-version.sh` and `release.sh` run from a copy of the scripts of the
   checked-out commit, taken before they build anything (`new-version.sh`
   hands its copy on to `release.sh`, and stops if the copy changed), and
@@ -193,7 +198,10 @@ as a script can:
 - the sealing runs its script and a signing tool built for it from a fresh
   copy of the tag's commit, never the checkout's scripts or `target/`,
   builds the tool before it announces GnuPG's prompt, and signs only files
-  GitHub's release build of that tag made.
+  GitHub's release build of that tag made (the AppImages, which it seals,
+  the source and crate tarballs, the SBOM and the rest), and the checksum
+  files it writes from them (`SHA256SUMS` from the tarballs, each
+  AppImage's `.sha256` and `.zsync` from the sealed AppImage).
 
 So files that build code changes in the checkout cannot end up signed, and
 nothing from the checkout or from PATH runs while the key is unlocked, as
@@ -202,15 +210,21 @@ still comes from your home is the stated limit, which no script can close:
 
 - cargo and the Rust toolchain on your PATH, with their caches and
   settings, which build the release and the signing tool;
-- the checkout, and the test and upgrade programs you name, which run with
-  your PATH;
-- your git and GnuPG settings, the passphrase prompt included;
+- the checkout, make's build of the source tarballs, and the test and
+  upgrade programs you name, which run with your PATH;
+- the shell that starts the release (and the one that runs the printed
+  by-hand command), with its environment;
+- the settings, sign-ins and caches of the programs the release runs:
+  git, GnuPG with its passphrase prompt, gh and makepkg;
 - programs left running as you.
 
 A program left running can sign during the two short moments the key is
 unlocked; a changed passphrase prompt can copy the passphrase; a changed
 cargo, toolchain or cache can change the signing tool, which runs while
-the key is unlocked. Likewise, GnuPG's agent unlocks the release key with
+the key is unlocked; the shell's environment (`LD_PRELOAD`, say, or an
+exported function named like a program) reaches GnuPG and the signing tool
+while the key is unlocked; gh's sign-in lets code that runs as you edit
+the draft release. Likewise, GnuPG's agent unlocks the release key with
 a passphrase it holds for another of your keys when both keys share it,
 so the release key's passphrase must be used for no other key
 ([care](handbook/care.md#the-release-key)).
@@ -246,8 +260,9 @@ SAM_RELEASE_TEST_COMMAND=/path/to/run-tests-in-a-container \
 SIGN_KEY=AFE940EDA5A0C5C4B94B0A3FB1764CFD72A238E6 scripts/release.sh X.Y.Z
 ```
 
-The script first takes every program but cargo from the system's folders,
-copies the scripts of the commit checked out and runs from that copy. It
+The script first takes every program it runs by name but cargo from the
+system's folders, copies the scripts of the commit checked out and runs
+from that copy. It
 checks that the tree is clean and the version is new, makes GnuPG forget
 the release key, sets the version everywhere, dates the
 changelog, runs clippy, has the whole test suite run, commits "Release
@@ -282,7 +297,7 @@ Then push the branch and the tag, and open the pull request:
 
 ```sh
 git push origin release-X.Y.Z && git push origin vX.Y.Z
-gh pr create --base main --title "Release X.Y.Z" --fill
+gh pr create --repo gitzekatze/SAM --base main --title "Release X.Y.Z" --fill
 ```
 
 Merge the pull request once its checks pass, with **Create a merge commit**
@@ -376,8 +391,9 @@ built program ([Packaging](packaging.md)).
 
    The script builds its signing tool itself, from another fresh copy of
    the tag's commit, into a new folder it removes when it ends; no program
-   in the checkout's `target/` runs. It takes every program but cargo from
-   the system's folders before it does anything else. First
+   in the checkout's `target/` runs. It takes every program it runs by
+   name but cargo from the system's folders before it does anything else,
+   and names SAM's repository in every `gh` call. First
    it checks the tag, with that gpg, in OpenPGP format only (never a
    signing program git's settings name, and a tag signed in another format
    stops it): it must carry the release key's signature
@@ -388,8 +404,9 @@ built program ([Packaging](packaging.md)).
    draft's files and checks every one of them, before the key signs
    anything (a draft can be edited, and the release key must never sign
    anything else):
-   - every AppImage, and every other file the script does not write itself
-     (the SBOM), must be the file the release build of **this tag** made,
+   - every AppImage, the source and crate tarballs, and every other file
+     the script does not write itself (the SBOM), must be the file the
+     release build of **this tag** made,
      from the tag's commit, on one of GitHub's own runners (`gh attestation
      verify --source-ref refs/tags/vX.Y.Z --source-digest COMMIT
      --signer-digest COMMIT --deny-self-hosted-runners`: a file built for
@@ -401,11 +418,14 @@ built program ([Packaging](packaging.md)).
      `gitzekatze/SAM` at `refs/tags/vX.Y.Z` (the certificate's
      `buildSignerURI`), since `--signer-workflow` may match only the start of
      the path and would also take a `release.yml-something`;
-   - the source tarballs must have the checksums `scripts/release.sh` wrote
-     into the PKGBUILD, as the commit right after the tag's commit holds
-     them, never the working tree's copy;
-   - `SHA256SUMS` and the AppImages' `.zsync` and `.sha256` files are
-     written again from the checked files, never taken from the draft.
+   - the source tarballs must also have the checksums `scripts/release.sh`
+     wrote into the PKGBUILD, as the commit right after the tag's commit
+     holds them, never the working tree's copy, so the package recipe names
+     the files GitHub built (the local build ran with your PATH, so its
+     checksums alone vouch for nothing);
+   - `SHA256SUMS` (from the checked tarballs) and the AppImages' `.zsync`
+     and `.sha256` files (from the sealed AppImages) are written again
+     here, never taken from the draft.
 
    A file that passes none of these (one added to the draft, say) stops the
    script with its name; remove it from the draft and start again. The

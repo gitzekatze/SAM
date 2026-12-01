@@ -1236,8 +1236,14 @@ case "$1 $2" in
     while [ $# -gt 0 ]; do case "$1" in --dir) dir=$2; shift 2 ;; *) shift ;; esac; done
     cp "$FAKE/draft/"* "$dir/" ;;
 "release upload")
-    shift 3; mkdir -p "$FAKE/uploaded"
-    for f in "$@"; do [ "$f" = --clobber ] || cp "$f" "$FAKE/uploaded/"; done ;;
+    shift 2; mkdir -p "$FAKE/uploaded"; tag=
+    while [ $# -gt 0 ]; do
+        case "$1" in
+            --clobber) shift ;;
+            --repo) shift 2 ;;
+            *) if [ -z "$tag" ]; then tag=$1; else cp "$1" "$FAKE/uploaded/"; fi; shift ;;
+        esac
+    done ;;
 "attestation verify")
     shift 2; file=$1; shift; wf=; ref=; src=; signer=; hosted=; format=
     while [ $# -gt 0 ]; do
@@ -1502,6 +1508,15 @@ impl Draft {
     fn attest_all(&self) {
         self.attest(APPIMAGE, &format!("refs/tags/{TAG}"));
         self.attest(SBOM, &format!("refs/tags/{TAG}"));
+        self.attest_tarballs();
+    }
+
+    /// The source and crate tarballs, which the release workflow's x86_64
+    /// build makes (make dist) and the provenance job attests, attested for
+    /// this tag.
+    fn attest_tarballs(&self) {
+        self.attest(SOURCE, &format!("refs/tags/{TAG}"));
+        self.attest(VENDOR, &format!("refs/tags/{TAG}"));
     }
 
     fn sign(&self) -> Output {
@@ -1623,7 +1638,7 @@ fn a_moved_or_unsigned_tag_stops_the_signing() {
             "the files were built from another commit",
             &|d: &Draft| {
                 fs::write(d.path("attestations"), "").unwrap();
-                for f in [APPIMAGE, SBOM] {
+                for f in [APPIMAGE, SBOM, SOURCE, VENDOR] {
                     d.attest_from(
                         f,
                         WORKFLOW,
@@ -1639,7 +1654,7 @@ fn a_moved_or_unsigned_tag_stops_the_signing() {
             "the files were built on a self-hosted runner",
             &|d: &Draft| {
                 fs::write(d.path("attestations"), "").unwrap();
-                for f in [APPIMAGE, SBOM] {
+                for f in [APPIMAGE, SBOM, SOURCE, VENDOR] {
                     d.attest_from(
                         f,
                         WORKFLOW,
@@ -1685,6 +1700,7 @@ fn the_release_key_signs_no_appimage_the_release_build_did_not_make() {
     ] {
         let d = Draft::new();
         d.attest(SBOM, &format!("refs/tags/{TAG}"));
+        d.attest_tarballs();
         if let Some(workflow) = other {
             d.attest_by(APPIMAGE, workflow, &format!("refs/tags/{TAG}"));
         }
@@ -1706,6 +1722,7 @@ fn an_appimage_built_for_an_older_release_is_not_signed() {
     let d = Draft::new();
     d.attest(APPIMAGE, "refs/tags/v1.2.2");
     d.attest(SBOM, &format!("refs/tags/{TAG}"));
+    d.attest_tarballs();
     let out = d.sign();
     d.assert_nothing_signed(&out);
 }
@@ -1725,6 +1742,7 @@ fn a_file_vouched_for_under_another_name_is_not_signed() {
         fs::write(d.path("draft").join(file), "a file someone uploaded").unwrap();
         d.attest_as(file, other, WORKFLOW, &tag_ref, COMMIT, "github-hosted");
         d.attest(other, &tag_ref);
+        d.attest_tarballs();
         let out = d.sign();
         d.assert_nothing_signed(&out);
         assert!(
@@ -1885,6 +1903,41 @@ fn source_files_that_differ_from_the_package_recipe_are_not_signed() {
         "{}",
         text(&out.stderr)
     );
+}
+
+/// A source or crate tarball that matches the package recipe is signed
+/// only when the release build of this very tag made it too (GitHub's build
+/// provenance, as for every other file): the checksums in the PKGBUILD come
+/// from the local build, which runs with the maintainer's PATH (make dist),
+/// so build code that changed that build, and someone who then replaced the
+/// draft's tarball with its output, would otherwise get the release key's
+/// signature. A tarball without provenance, or with provenance from an
+/// older tag, stops the sealing before anything is signed.
+#[test]
+fn source_tarballs_the_release_build_did_not_make_are_not_signed() {
+    for tarball in [SOURCE, VENDOR] {
+        for older in [false, true] {
+            let d = Draft::new();
+            d.attest(APPIMAGE, &format!("refs/tags/{TAG}"));
+            d.attest(SBOM, &format!("refs/tags/{TAG}"));
+            for other in [SOURCE, VENDOR] {
+                if other != tarball {
+                    d.attest(other, &format!("refs/tags/{TAG}"));
+                } else if older {
+                    d.attest(other, "refs/tags/v1.2.2");
+                }
+            }
+            // It matches the package recipe (Draft::new writes its checksum
+            // into the PKGBUILD commit).
+            let out = d.sign();
+            d.assert_nothing_signed(&out);
+            assert!(
+                text(&out.stderr).contains(&format!("{tarball} is not a file the release build")),
+                "{tarball} (older provenance: {older}): {}",
+                text(&out.stderr)
+            );
+        }
+    }
 }
 
 /// The signing script takes the package recipe's checksums from the
@@ -5641,6 +5694,23 @@ fn plant_path_tools(dir: &Path, bin: &Path) {
     }
 }
 
+/// Modules planted on the user's Python path in `dir` (PYTHONPATH):
+/// `sitecustomize` and `usercustomize`, which Python imports at its start
+/// unless it runs in isolated mode (-I), each noting "planted-python" as
+/// the programs of `plant_path_tools` do.
+fn plant_python_modules(dir: &Path) {
+    let module = "import glob, os\n\
+                  s = os.environ.get(\"GNUPG_STATE\")\n\
+                  if s:\n    \
+                  mark = \"unlocked\" if glob.glob(os.path.join(s, \"cached-*\")) else \"locked\"\n    \
+                  with open(os.path.join(s, \"log\"), \"a\") as f:\n        \
+                  f.write(\"planted-python|%s|%s\\n\" % (mark, os.environ.get(\"SAM_TEST_IN_BUILD\", \"script\")))\n";
+    fs::create_dir_all(dir).unwrap();
+    for name in ["sitecustomize.py", "usercustomize.py"] {
+        fs::write(dir.join(name), module).unwrap();
+    }
+}
+
 /// The planted programs (and the program the test program plants for
 /// .git) that ran other than inside build code, or while the key was
 /// unlocked.
@@ -5654,15 +5724,18 @@ fn planted_by_scripts(state: &Path) -> Vec<Call> {
 /// Nothing build code leaves in the checkout or on PATH runs while the
 /// release key is unlocked, and the release scripts run no program from
 /// PATH at any step: with a signing program named in .git/config
-/// (`gpg.program`, `gpg.openpgp.program`), commits set to be signed and
-/// hooks in .git/hooks, all planted by the test program, and GnuPG's
+/// (`gpg.program`, `gpg.openpgp.program`), commits set to be signed, an
+/// fsmonitor hook (`core.fsmonitor`, which git runs whenever it reads the
+/// index) and hooks in .git/hooks, all planted by the test program, GnuPG's
 /// programs and a program of each name in PLANTED planted in ~/.cargo/bin,
-/// first on PATH, release.sh, new-version.sh and the signing script take
-/// every program from the system's folders: none of the planted programs,
-/// hooks or settings runs, but inside the build code (cargo, make, the
-/// test and upgrade programs) the release runs with your PATH, and none
-/// while the key is unlocked. A tag whose signature is not the release
-/// key's valid one stops release.sh after the tag.
+/// first on PATH, and modules planted on the user's Python path
+/// (PYTHONPATH), release.sh, new-version.sh and the signing script take
+/// every program from the system's folders and run Python in its isolated
+/// mode: none of the planted programs, hooks, modules or settings runs,
+/// but inside the build code (cargo, make, the test and upgrade programs)
+/// the release runs with your PATH, and none while the key is unlocked. A
+/// tag whose signature is not the release key's valid one stops release.sh
+/// after the tag.
 #[test]
 fn nothing_build_code_leaves_in_the_checkout_runs_while_the_key_is_unlocked() {
     // Only the release's own signatures unlock the key here, so "unlocked"
@@ -5681,13 +5754,17 @@ fn nothing_build_code_leaves_in_the_checkout_runs_while_the_key_is_unlocked() {
     let user_path = |t: &Path, planted: &Path, bin: &Path| {
         format!("{}:{}", planted.display(), path_without_gnupg(t, bin))
     };
+    let python_path = t.join(".local/planted-python");
+    plant_python_modules(&python_path);
     let mut cmd = kit.release();
     cmd.env("PATH", user_path(t, &planted, &kit.path("bin")));
+    cmd.env("PYTHONPATH", &python_path);
     cmd.env("TAMPER_AT", "tests").env(
         "TAMPER",
         "p=\"$GNUPG_STATE/planted\"; \
          printf '#!/bin/sh\\n. \"$GNUPG_STATE/lib.sh\"\\nnote planted \"$0 $*\"\\nexit 1\\n' > \"$p\"; chmod +x \"$p\"; \
          git config gpg.program \"$p\"; git config gpg.openpgp.program \"$p\"; git config commit.gpgSign true; \
+         git config core.fsmonitor \"$p\"; \
          for h in pre-commit commit-msg post-commit; do cp \"$p\" .git/hooks/$h; done",
     );
     let out = run(cmd, 120);
@@ -5720,8 +5797,11 @@ fn nothing_build_code_leaves_in_the_checkout_runs_while_the_key_is_unlocked() {
     let t = kit.tmp.path();
     let planted = t.join(".cargo/bin");
     plant_path_tools(&planted, &kit.path("bin"));
+    let python_path = t.join(".local/planted-python");
+    plant_python_modules(&python_path);
     let mut cmd = kit.new_version();
     cmd.env("PATH", user_path(t, &planted, &kit.path("bin")));
+    cmd.env("PYTHONPATH", &python_path);
     let out = run(cmd, 180);
     let log = log_text(&kit.state());
     assert!(
@@ -5739,8 +5819,11 @@ fn nothing_build_code_leaves_in_the_checkout_runs_while_the_key_is_unlocked() {
     locked(d.tmp.path());
     let planted = d.path(".cargo/bin");
     plant_path_tools(&planted, &d.path("bin"));
+    let python_path = d.path(".local/planted-python");
+    plant_python_modules(&python_path);
     let mut cmd = d.sign_command();
     cmd.env("PATH", user_path(d.tmp.path(), &planted, &d.path("bin")));
+    cmd.env("PYTHONPATH", &python_path);
     let out = run(cmd, 60);
     let log = log_text(d.tmp.path());
     assert!(out.status.success(), "{}\n{log}", text(&out.stderr));
@@ -5952,6 +6035,458 @@ fn gnupg_programs_come_only_from_folders_only_root_can_change() {
         !out.status.success() && text(&out.stderr).contains("loose-tool was not found in"),
         "a program the group may write was taken: {}",
         text(&out.stderr)
+    );
+}
+
+/// A program or folder counts as one only root can change only when every
+/// link on the way to it can be repointed by root alone: the release
+/// guard walks a path one name at a time, follows each link by itself
+/// (key_walk) and checks every folder walked through, the folder each link
+/// lies in included, and each link's owner (in a sticky folder such as
+/// /tmp, a link's owner can replace it). It used to check only the folders
+/// of the path it was given and of the file the chain ended at, so a chain
+/// whose middle link lay in a folder of the user's passed, and build code
+/// could repoint that link after the check. With the test's own user among
+/// the owners, as the other release tests set it, a folder the group or
+/// others may write stands for such a folder: a chain whose middle link
+/// lies there is refused (an absolute and a relative first link), while
+/// the same chain through folders of the owners passes. A link loop fails,
+/// also for a folder, whose walk ends by itself after 40 links. With root as the only
+/// owner, a link of the user's own in /tmp, root's sticky folder, to the
+/// system's sh is refused too.
+#[test]
+fn a_link_chain_counts_only_through_folders_only_the_owners_can_change() {
+    use std::os::unix::fs::{symlink, MetadataExt};
+    let tmp = tempfile::tempdir().unwrap();
+    let t = tmp.path();
+    let guard = root().join("scripts/release-guard.sh");
+    // The guard's answer: its exit status, 124 when it did not end within
+    // 20 seconds (timeout ends the whole process group, the walk's
+    // subshells included).
+    let answer = |what: &str, owners: &str, p: &Path| -> Option<i32> {
+        let mut cmd = Command::new("timeout");
+        cmd.args([
+            "20",
+            "/bin/sh",
+            "-c",
+            ". \"$1\"; key_system_owners=\"$3\"; $4 \"$2\"",
+            "sh",
+        ])
+        .arg(&guard)
+        .arg(p)
+        .arg(owners)
+        .arg(what);
+        run(cmd, 60).status.code()
+    };
+    let check = |what: &str, owners: &str, p: &Path| answer(what, owners, p) == Some(0);
+    let uid = text(&Command::new("id").arg("-u").output().unwrap().stdout)
+        .trim()
+        .to_string();
+    let owners = format!("0 {uid}");
+    let mode = |p: &Path, m: u32| fs::set_permissions(p, fs::Permissions::from_mode(m)).unwrap();
+    let (start, middle) = (t.join("start"), t.join("middle"));
+    for d in [&start, &middle] {
+        fs::create_dir_all(d).unwrap();
+        mode(d, 0o755);
+    }
+    // start/abs -> middle/sh, start/rel -> ../middle/sh, middle/sh -> /bin/sh.
+    symlink(middle.join("sh"), start.join("abs")).unwrap();
+    symlink("../middle/sh", start.join("rel")).unwrap();
+    symlink("/bin/sh", middle.join("sh")).unwrap();
+    for first in ["abs", "rel"] {
+        assert!(
+            check("key_tool_trusted", &owners, &start.join(first)),
+            "a chain through folders of the owners was refused ({first})"
+        );
+    }
+    for (m, who) in [(0o775, "the group"), (0o757, "others")] {
+        mode(&middle, m);
+        for first in ["abs", "rel"] {
+            assert!(
+                !check("key_tool_trusted", &owners, &start.join(first)),
+                "a chain whose middle link lies in a folder {who} may write was taken ({first})"
+            );
+        }
+    }
+    mode(&middle, 0o755);
+    // A loop, for a program and for a folder: refused, and the walk ends by
+    // itself (after 40 links).
+    symlink("loop-b", start.join("loop-a")).unwrap();
+    symlink("loop-a", start.join("loop-b")).unwrap();
+    for what in ["key_tool_trusted", "key_dir_trusted"] {
+        assert_eq!(
+            answer(what, &owners, &start.join("loop-a")),
+            Some(1),
+            "{what}: a link loop was taken, or its walk did not end (124)"
+        );
+    }
+    // A link of the user's own in root's sticky /tmp.
+    let meta = fs::metadata("/tmp").unwrap();
+    assert!(
+        meta.uid() == 0 && meta.mode() & 0o1000 != 0,
+        "/tmp is not root's sticky folder here, which this case needs"
+    );
+    assert!(
+        check("key_tool_trusted", "0", Path::new("/bin/sh")),
+        "the system's sh was refused"
+    );
+    let link = Path::new("/tmp").join(format!(
+        "sam-r129-link-{}-{}",
+        std::process::id(),
+        t.file_name().unwrap().to_string_lossy()
+    ));
+    symlink("/bin/sh", &link).unwrap();
+    let taken = check("key_tool_trusted", "0", &link);
+    fs::remove_file(&link).unwrap();
+    assert!(
+        !taken,
+        "a link of the user's own in /tmp was taken, although its owner can repoint it"
+    );
+}
+
+/// Every program the release scripts run by name is checked as a file only
+/// root can change, not only by its folder: seq and timeout, which
+/// new-version.sh and its waits run, are on the checked list, so a seq or
+/// timeout that the group may write, first in one of the system's folders,
+/// stops the release by its name before it runs; the signing script runs
+/// no basename at all (the shell names a refused file itself), so such a
+/// basename runs on none of its refusals; and GnuPG's programs by name, as
+/// the signing tool runs gpg, must be such files too once a key is used
+/// (key_check_tools), even when the files key_find_tools takes lie in a
+/// later folder. They used to be checked by their folders only.
+#[test]
+fn every_program_the_release_scripts_run_by_name_is_checked_as_a_file() {
+    let mode = |p: &Path, m: u32| fs::set_permissions(p, fs::Permissions::from_mode(m)).unwrap();
+    let loose_copy = |dest: &Path, name: &str| {
+        write_exec(
+            dest,
+            &format!(
+                "#!/bin/sh\n. \"$GNUPG_STATE/lib.sh\"\nnote planted-{name} script\nexec '{}' \"$@\"\n",
+                real_tool(name).display()
+            ),
+        );
+        mode(dest, 0o775);
+    };
+    // seq and timeout, the group may write them, in the first of the
+    // release's folders.
+    for name in ["seq", "timeout"] {
+        let kit = ReleaseKit::new();
+        loose_copy(&kit.path("bin").join(name), name);
+        let out = run(kit.new_version(), 180);
+        let err = text(&out.stderr);
+        let log = log_text(&kit.state());
+        assert!(
+            !out.status.success() && err.contains(&format!("{name} was not found in")),
+            "{name}: {err}\n{log}"
+        );
+        assert!(
+            !log.contains(&format!("planted-{name}")),
+            "{name} ran unchecked:\n{log}"
+        );
+    }
+
+    // basename, on each of the signing script's refusals that name a file.
+    type Refusal<'a> = (&'a str, &'a dyn Fn(&Draft), &'a str);
+    let refusals: [Refusal; 4] = [
+        (
+            "an added file",
+            &|d: &Draft| fs::write(d.path("draft").join("install-me.sh"), "added").unwrap(),
+            "install-me.sh",
+        ),
+        (
+            "a .sha256 of no AppImage",
+            &|d: &Draft| {
+                fs::write(
+                    d.path("draft").join("SAM-9.9.9-x86_64.AppImage.sha256"),
+                    "added",
+                )
+                .unwrap()
+            },
+            "SAM-9.9.9-x86_64.AppImage.sha256",
+        ),
+        (
+            "a source tarball that differs from the package recipe",
+            &|d: &Draft| fs::write(d.path("draft").join(SOURCE), "changed").unwrap(),
+            SOURCE,
+        ),
+        (
+            "a source tarball the release build did not make",
+            &|d: &Draft| {
+                fs::write(d.path("attestations"), "").unwrap();
+                for f in [APPIMAGE, SBOM, VENDOR] {
+                    d.attest(f, &format!("refs/tags/{TAG}"));
+                }
+            },
+            SOURCE,
+        ),
+    ];
+    for (what, change, names) in refusals {
+        let d = Draft::new();
+        d.attest_all();
+        change(&d);
+        loose_copy(&d.path("bin/basename"), "basename");
+        let out = d.sign();
+        d.assert_nothing_signed(&out);
+        let err = text(&out.stderr);
+        assert!(
+            err.contains(&format!("sign-release: {names} ")),
+            "{what}: {err}"
+        );
+        let log = log_text(d.tmp.path());
+        assert!(
+            !log.contains("planted-basename"),
+            "{what}: basename ran:\n{log}"
+        );
+    }
+
+    // GnuPG's programs by name: the group may write the one in the first
+    // folder, the stand-ins key_find_tools takes lie in the second.
+    let guard = root().join("scripts/release-guard.sh");
+    for name in ["gpg", "gpg-connect-agent", "gpgconf"] {
+        let tmp = tempfile::tempdir().unwrap();
+        let t = tmp.path();
+        let (first, second) = (t.join("first"), t.join("second"));
+        gnupg_stand_ins(&second, &t.join("state"));
+        write_exec(&first.join(name), "#!/bin/sh\nexit 0\n");
+        mode(&first.join(name), 0o775);
+        mode(&first, 0o755);
+        mode(&second, 0o755);
+        let mut cmd = Command::new("/bin/sh");
+        cmd.args([
+            "-c",
+            ". \"$1\"; key_system_owners=\"0 $(id -u)\"; key_system_dirs=\"$2 $3 /usr/bin /bin\"; release_lock_path && key_check_tools \"$4\"",
+            "sh",
+        ])
+        .arg(&guard)
+        .arg(&first)
+        .arg(&second)
+        .arg(SIGN_KEY)
+        .env("GNUPG_STATE", t.join("state"))
+        .env_remove("SAM_RELEASE_USER_PATH");
+        let out = run(cmd, 60);
+        assert!(
+            !out.status.success()
+                && text(&out.stderr).contains(&format!("{name} was not found in")),
+            "a {name} the group may write was taken by name: {}",
+            text(&out.stderr)
+        );
+    }
+}
+
+/// Every gh call of the release scripts names SAM's repository (`--repo
+/// gitzekatze/SAM`), so the checkout's remotes, which build code can change
+/// and which may name a fork, never choose the repository whose draft is
+/// checked, downloaded and filled, whose runs are waited for, or whose pull
+/// request is opened and merged: in a whole sealing, a whole one-command
+/// release, and the waits' answers for a failed build and failed checks.
+/// `gh auth status` alone names none: it asks about the sign-in, and has no
+/// repository option.
+#[test]
+fn every_gh_call_names_sams_repository() {
+    let named = |args: &str| args.contains("--repo gitzekatze/SAM");
+    // A whole sealing.
+    let d = Draft::new();
+    d.attest_all();
+    let out = d.sign();
+    let log = log_text(d.tmp.path());
+    assert!(out.status.success(), "{}\n{log}", text(&out.stderr));
+    let gh: Vec<Call> = calls(d.tmp.path())
+        .into_iter()
+        .filter(|c| c.tool == "gh")
+        .collect();
+    for want in [
+        "release view",
+        "release download",
+        "attestation verify",
+        "release upload",
+    ] {
+        assert!(
+            gh.iter().any(|c| c.args.starts_with(want)),
+            "the sealing made no {want} call:\n{log}"
+        );
+    }
+    for c in &gh {
+        assert!(
+            named(&c.args),
+            "the sealing's gh {} names no repository",
+            c.args
+        );
+    }
+
+    // A whole one-command release, with the upgrade test due.
+    let kit = ReleaseKit::new();
+    git(
+        &kit.path("repo"),
+        kit.tmp.path(),
+        &["tag", "v0.1.0", "HEAD~1"],
+    );
+    let mut cmd = kit.new_version();
+    cmd.env(
+        "SAM_RELEASE_UPGRADE_COMMAND",
+        kit.path("bin-tests/run-the-upgrade-test"),
+    );
+    let out = run(cmd, 180);
+    let log = log_text(&kit.state());
+    assert!(out.status.success(), "{}\n{log}", text(&out.stderr));
+    let gh: Vec<Call> = calls(&kit.state())
+        .into_iter()
+        .filter(|c| c.tool == "gh")
+        .collect();
+    for want in [
+        "auth status",
+        "run list",
+        "pr create",
+        "run view",
+        "release view",
+        "pr checks",
+        "pr merge",
+    ] {
+        assert!(
+            gh.iter().any(|c| c.args.starts_with(want)),
+            "the release made no {want} call:\n{log}"
+        );
+    }
+    for c in gh.iter().filter(|c| !c.args.starts_with("auth status")) {
+        assert!(
+            named(&c.args),
+            "the release's gh {} names no repository",
+            c.args
+        );
+    }
+
+    // The waits' answers for a failed build and for failed checks: each
+    // asks for the address to show.
+    let tmp = tempfile::tempdir().unwrap();
+    let t = tmp.path();
+    let said = t.join("gh-calls");
+    write_exec(
+        &t.join("bin/gh"),
+        "#!/bin/sh\nprintf '%s\\n' \"$*\" >> \"$GH_CALLS\"\ncase \"$1 $2 $*\" in\n\
+         *--jq\\ .url*) echo https://github.com/x/y/answer ;;\n\
+         'run view'*) echo 'completed failure 3 3' ;;\n\
+         'pr checks'*) exit 1 ;;\n\
+         *) exit 2 ;;\nesac\n",
+    );
+    for call in [
+        "wait_for_release_build 42",
+        "wait_for_checks release-1.2.3 1.2.3",
+    ] {
+        let script = format!(
+            "set -eu\ndie() {{ echo \"new-version: $*\" >&2; exit 1; }}\n. '{}'\n{call}\n",
+            root().join("scripts/release-wait.sh").display()
+        );
+        let mut cmd = Command::new("sh");
+        cmd.args(["-c", &script])
+            .env("PATH", path_with(&t.join("bin")))
+            .env("GH_CALLS", &said)
+            .env("SAM_RELEASE_WAIT_SECONDS", "30");
+        let out = run(cmd, 60);
+        assert!(
+            !out.status.success() && text(&out.stderr).contains("https://github.com/x/y/answer"),
+            "{call}: {}",
+            text(&out.stderr)
+        );
+    }
+    let said = fs::read_to_string(&said).unwrap();
+    for want in ["run view 42 --repo", "pr checks", "pr view"] {
+        assert!(said.contains(want), "no {want} call:\n{said}");
+    }
+    assert_eq!(
+        said.lines().filter(|l| l.starts_with("run view")).count(),
+        2,
+        "{said}"
+    );
+    for line in said.lines() {
+        assert!(named(line), "the waits' gh {line} names no repository");
+    }
+}
+
+/// The release scripts never look a relative folder up in the folders an
+/// exported CDPATH names: with CDPATH naming a folder that holds a
+/// `scripts` folder, a `repo/scripts` folder and a package recipe folder
+/// with a PKGBUILD of its own, release.sh (by hand, started as
+/// `scripts/release.sh`), new-version.sh and the signing script (started by
+/// a relative path) still run from their own folders, makepkg writes the
+/// .SRCINFO of the checkout's own recipe, and nothing is written in that
+/// folder. `cd` prints the folder it found through CDPATH, so a script's
+/// own folder used to come out as two lines and stop it, and makepkg ran on
+/// the other folder's recipe.
+#[test]
+fn the_release_scripts_never_look_up_cdpath() {
+    let elsewhere = |t: &Path| -> PathBuf {
+        let e = t.join("elsewhere");
+        fs::create_dir_all(e.join("scripts")).unwrap();
+        fs::create_dir_all(e.join("repo/scripts")).unwrap();
+        fs::create_dir_all(e.join("packaging/arch")).unwrap();
+        fs::write(
+            e.join("packaging/arch/PKGBUILD"),
+            "pkgver=9.9.9\npkgrel=1\nsha256sums=('c'\n            'd')\n",
+        )
+        .unwrap();
+        e
+    };
+    // release.sh by hand.
+    let kit = ReleaseKit::new();
+    let e = elsewhere(kit.tmp.path());
+    let mut cmd = kit.release();
+    cmd.env("CDPATH", &e);
+    let out = run(cmd, 120);
+    assert!(
+        out.status.success(),
+        "release.sh: {}\n{}",
+        text(&out.stderr),
+        log_text(&kit.state())
+    );
+    assert!(
+        !e.join("packaging/arch/.SRCINFO").exists(),
+        "makepkg ran in the folder CDPATH names"
+    );
+    let srcinfo = kit.git_says(&["show", "HEAD:packaging/arch/.SRCINFO"]);
+    assert!(srcinfo.contains("pkgver = 0.2.0"), "{srcinfo}");
+
+    // The one-command release.
+    let kit = ReleaseKit::new();
+    let e = elsewhere(kit.tmp.path());
+    let mut cmd = kit.new_version();
+    cmd.env("CDPATH", &e);
+    let out = run(cmd, 180);
+    assert!(
+        out.status.success(),
+        "new-version.sh: {}\n{}",
+        text(&out.stderr),
+        log_text(&kit.state())
+    );
+    assert!(
+        !e.join("packaging/arch/.SRCINFO").exists(),
+        "makepkg ran in the folder CDPATH names"
+    );
+
+    // The signing script, started by a relative path.
+    let d = Draft::new();
+    d.attest_all();
+    let e = elsewhere(d.tmp.path());
+    let base = d.sign_command();
+    let mut cmd = Command::new("/bin/sh");
+    cmd.arg("repo/scripts/sign-release.sh")
+        .arg(TAG)
+        .current_dir(d.tmp.path());
+    for (k, v) in base.get_envs() {
+        match v {
+            Some(v) => cmd.env(k, v),
+            None => cmd.env_remove(k),
+        };
+    }
+    cmd.env("CDPATH", &e);
+    let out = run(cmd, 60);
+    assert!(
+        out.status.success(),
+        "sign-release.sh: {}\n{}",
+        text(&out.stderr),
+        log_text(d.tmp.path())
+    );
+    assert!(
+        d.path("uploaded").join(APPIMAGE).exists(),
+        "the sealing uploaded nothing"
     );
 }
 
@@ -7070,7 +7605,9 @@ fn no_release_script_hands_gnupg_a_passphrase() {
 /// a passphrase of its own: GnuPG's agent unlocks a key with a passphrase
 /// it holds for another key that shares it (docs/handbook/care.md). The
 /// guard also reads GnuPG's own setting for the prompt's password manager:
-/// it refuses until gpg-agent.conf says `no-allow-external-cache`. Runs
+/// it refuses until gpg-agent.conf says `no-allow-external-cache` (asked as
+/// the release scripts ask it, on the locked PATH; with a gpgconf of the
+/// user's own first on PATH, it refuses that gpgconf by name). Runs
 /// only with SAM_TEST_GPG=1 (CI sets it; then missing tools fail the
 /// test).
 #[test]
@@ -7212,8 +7749,16 @@ fn the_agent_forgets_only_the_key_it_is_told() {
     let (grips_a, grips_b) = (grips(a), grips(b));
     // The guard reads GnuPG's own setting: the prompt may keep the
     // passphrase in a password manager until gpg-agent.conf says
-    // no-allow-external-cache.
+    // no-allow-external-cache. As the release scripts call it, on the
+    // locked PATH (it checks GnuPG's programs by name there too): with the
+    // gpgconf of the user's own first on PATH, it refuses that one by name.
     let out = guard("key_check_tools", a);
+    assert!(
+        !out.status.success() && text(&out.stderr).contains("gpgconf was not found in"),
+        "the guard took a gpgconf of the user's own by name: {}",
+        text(&out.stderr)
+    );
+    let out = guard("release_lock_path && key_check_tools", a);
     assert!(
         !out.status.success() && text(&out.stderr).contains("Save in password manager"),
         "the guard did not see that the external cache is allowed: {}",
@@ -7223,7 +7768,7 @@ fn the_agent_forgets_only_the_key_it_is_told() {
     let mut settings = fs::read_to_string(&conf).unwrap();
     settings.push_str("no-allow-external-cache\n");
     fs::write(&conf, settings).unwrap();
-    let out = guard("key_check_tools", a);
+    let out = guard("release_lock_path && key_check_tools", a);
     assert!(
         out.status.success(),
         "the guard did not see no-allow-external-cache: {}",

@@ -98,18 +98,26 @@ passphrase never go into the repository, the chat or GitHub.
   code comes from more than 150 outside crates; it can change what lives
   in your home folder. The release scripts take every program they run by
   name from the system's folders, as files only root can change, never
-  from PATH (only cargo, and the test and upgrade programs you name, run
-  with your PATH), run from a copy of their scripts, and sign only the
-  release commit the change check approved and the files GitHub's release
-  build made. So files that build code changes in the checkout cannot end
-  up signed, and nothing from the checkout or from PATH runs while the key
-  is unlocked, as long as nothing on the following list acts against the
-  release. What still comes from your home is the stated limit, which no
-  script can close ([Releasing](../releasing.md)): cargo and the Rust
-  toolchain on your PATH, with their caches and settings, which build the
-  release and the signing tool; the checkout, and the test and upgrade
-  programs you name, which run with your PATH; your git and GnuPG
-  settings, the passphrase prompt included; programs left running as you.
+  from PATH (only cargo, make's build of the source tarballs and of the
+  unsigned AppImage that `RUNTIME` asks for, and the test and upgrade
+  programs you name, run with your PATH), run from a copy of their
+  scripts, and sign only the release commit the change check approved,
+  the files GitHub's release build of that tag made (the AppImages, which
+  they seal, the source and crate tarballs, the SBOM and the rest), and
+  the checksum files they write from them (`SHA256SUMS`, each AppImage's
+  `.sha256` and `.zsync`). So files that build code changes in the
+  checkout cannot end up signed, and nothing from the checkout or from
+  PATH runs while the key is unlocked, as long as nothing on the following
+  list acts against the release. What still comes from your home is the
+  stated limit, which no script can close ([Releasing](../releasing.md)):
+  cargo and the Rust toolchain on your PATH, with their caches and
+  settings, which build the release and the signing tool; the checkout,
+  make's build of the source tarballs, and the test and upgrade programs
+  you name, which run with your PATH; the shell that starts the release
+  (and the one that runs the printed by-hand command), with its
+  environment; the settings, sign-ins and caches of the programs the
+  release runs: git, GnuPG with its passphrase prompt, gh and makepkg;
+  programs left running as you.
 - **If the release stopped at a prompt** (a wrong passphrase, a cancelled
   prompt): at the tag nothing was pushed, so start again with
   `git switch main`, `git branch -D release-X.Y.Z` and

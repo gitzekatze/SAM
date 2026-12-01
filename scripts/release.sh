@@ -57,18 +57,22 @@
 # SAM_RELEASE_REPO), and its whole body is one function the shell reads
 # before it runs any of it.
 set -eu
+# A relative folder is never looked up in the folders an exported CDPATH
+# names (cd here, the package recipe's folder below).
+unset CDPATH
 
 die() { echo "release: $*" >&2; exit 1; }
 
 # Every program this script runs by name comes from the system's folders,
-# never from PATH, from here on (release_lock_path); cargo and the test
+# never from PATH, from here on (release_lock_path); cargo, make's builds
+# (with the programs scripts/make-release.sh takes from PATH) and the test
 # program alone run with the PATH it was started with.
 # shellcheck disable=SC2086 # release_tools is a list of names.
 if [ -z "${SAM_RELEASE_SCRIPTS:-}" ]; then
     case $0 in */*) here=${0%/*} ;; *) here=. ;; esac
     here=$(cd "$here/.." && pwd)
     . "$here/scripts/release-guard.sh"
-    release_lock_path $release_tools || die "the release takes every program but cargo from the system's folders (see the line above)"
+    release_lock_path $release_tools || die "the release takes every program it runs by name but cargo from the system's folders (see the line above)"
     copy=$(release_scripts_copy "$here" HEAD) || die "the scripts of the checked-out commit could not be copied"
     SAM_RELEASE_REPO=$here SAM_RELEASE_SCRIPTS=$copy SAM_RELEASE_SCRIPTS_OWNED=1
     export SAM_RELEASE_REPO SAM_RELEASE_SCRIPTS SAM_RELEASE_SCRIPTS_OWNED
@@ -80,7 +84,7 @@ cd "$root"
 # The release key's guard and the change check.
 . "$own/scripts/release-guard.sh"
 # shellcheck disable=SC2086 # release_tools is a list of names.
-release_lock_path $release_tools || die "the release takes every program but cargo from the system's folders (see the line above)"
+release_lock_path $release_tools || die "the release takes every program it runs by name but cargo from the system's folders (see the line above)"
 # The copy goes when the script stops before its traps are set.
 [ "${SAM_RELEASE_SCRIPTS_OWNED:-}" != 1 ] || trap 'rm -rf "$own"' EXIT
 
@@ -120,7 +124,9 @@ fi
 # cargo, from the PATH this script was started with: it builds with the
 # toolchain of your home (the stated limit, docs/releasing.md). make,
 # makepkg and appstreamcli are the system's, checked where they run; make's
-# build runs with that PATH too, so it finds cargo.
+# builds run with that PATH too, so they find cargo, and so do the programs
+# scripts/make-release.sh takes from it for the source tarballs (git, tar,
+# gzip, xz, cargo and the rest): the stated limit too.
 cargo=$(release_user_tool cargo) || die "cargo is needed to build the release"
 
 # From here on build code runs as you (cargo, the test program, make): the
@@ -141,7 +147,9 @@ fi
 
 # Release notes: the Unreleased section, with the note files of changes/
 # moved into it first (one file per change, see changes/README.md).
-python3 scripts/changes.py collect
+# Python's isolated mode: no module from your Python path, user packages or
+# PYTHON* settings.
+python3 -I scripts/changes.py collect
 notes=$(awk '/^## Unreleased/{f=1; next} /^## /{f=0} f' CHANGELOG.md | sed -e '/./,$!d')
 [ -n "$(echo "$notes" | tr -d '[:space:]')" ] || die "CHANGELOG.md has no notes under '## Unreleased'"
 

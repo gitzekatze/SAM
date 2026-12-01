@@ -16,10 +16,15 @@
   commit made meanwhile stops the release with what it found, before the
   key is unlocked and before anything is pushed.
 - The release scripts take every program they run by name from the
-  system's folders, as files only root can change, never from PATH, at
-  every step; only cargo, and the test and upgrade programs the maintainer
-  names, run with the maintainer's PATH. A program missing there stops the
-  release with its name. The scripts run from a copy of the scripts of the
+  system's folders, as files only root can change, reached only through
+  folders and links only root can change, never from PATH, at every step;
+  only cargo, make's build of the source tarballs and of the unsigned
+  AppImage a release by hand may ask for, and the test and upgrade
+  programs the maintainer names, run with the maintainer's PATH. A program
+  missing there stops the release with its name. Python runs in its
+  isolated mode, every gh call names SAM's repository, so the checkout's
+  remotes never choose it, and a CDPATH from the maintainer's shell is
+  dropped. The scripts run from a copy of the scripts of the
   checked commit, taken before they build anything, and read each script
   whole before running it. The tag is signed and checked with the
   system's gpg in OpenPGP format only, never with a signing program or
@@ -36,13 +41,20 @@
   release. The stated limit, what still comes from the maintainer's home:
   cargo and the Rust toolchain on the maintainer's PATH, with their caches
   and settings, which build the release and the signing tool; the
-  checkout, and the test and upgrade programs the maintainer names, which
-  run with the maintainer's PATH; the maintainer's git and GnuPG settings,
-  the passphrase prompt included; programs left running as the
-  maintainer.
+  checkout, make's build of the source tarballs, and the test and upgrade
+  programs the maintainer names, which run with the maintainer's PATH;
+  the shell that starts the release (and the one that runs the printed
+  by-hand command), with its environment; the settings, sign-ins and
+  caches of the programs the release runs: git, GnuPG with its passphrase
+  prompt, gh and makepkg; programs left running as the maintainer.
 - The release key signs no file of the release built on the maintainer's
   computer: the release script signs only the tag, and the AppImage build
-  refuses the release key.
+  refuses the release key. The sealing signs only files GitHub's release
+  build of the tag made (the AppImages, which it seals, the source and
+  crate tarballs, the SBOM and the rest), and the checksum files it writes
+  from them (SHA256SUMS, each AppImage's .sha256 and .zsync): the source
+  tarballs now need GitHub's build provenance too, besides the package
+  recipe's checksums from the maintainer's own build.
 - The signing script accepts GitHub's build provenance for a file only
   when it names that very file and its signer is exactly the release
   workflow of SAM's repository at the tag: a statement made for another
