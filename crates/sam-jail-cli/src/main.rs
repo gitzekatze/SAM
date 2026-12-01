@@ -356,16 +356,25 @@ fn real_main(cli: Cli) -> Result<()> {
             undo,
             undo_step,
             yes,
+            expect,
         } => {
             let e = app.resolve(&query)?;
             // A step that replaces a grant SAM no longer gives is never on
             // trial: a failed start does not undo it.
             let mut kept = false;
+            // What the undo did when it was not the steps' own undo, as
+            // judged under the record lock: SAM's recommendation took the
+            // place of a missing copy from before the first step.
+            let mut note: Option<String> = None;
+            let mut applied_id: Option<String> = None;
             let applied = if undo {
-                app.undo_repairs(&query)?;
+                let (_, how) = app.switch_off_steps(&query, None, yes, expect.as_deref())?;
+                if how == sam_runner::repair::SwitchOffAll::Recommendation {
+                    note = Some(sam_core::i18n::tr("Repairs undone. SAM put its recommended settings in place, with compatibility mode and --no-sandbox off: the copy from before the first step was missing."));
+                }
                 Some("undo".to_string())
             } else if let Some(id) = undo_step {
-                app.undo_repair_step(&query, &id)?;
+                app.switch_off_steps(&query, Some(&id), yes, expect.as_deref())?;
                 Some(format!("undo {id}"))
             } else if let Some(id) = apply.or_else(|| {
                 next.then(|| {
@@ -384,11 +393,17 @@ fn real_main(cli: Cli) -> Result<()> {
                 may_apply(&sug, yes)?;
                 app.apply_suggestion(&query, &sug, true, yes)?;
                 kept = matches!(sug.action, sam_core::model::FixAction::Replace { .. });
+                applied_id = Some(sug.id);
                 Some(sug.title)
             } else {
                 None
             };
             let e = app.resolve(&query)?;
+            // A step of SAM 0.1.0 applied again gets no record of its own:
+            // it is not tried at the next start and goes with the others.
+            let old_again = applied_id
+                .as_deref()
+                .is_some_and(|id| sam_runner::repair::old_steps(&e).contains(&id));
             let steps = sam_runner::repair::ladder(&e, &app.config, &app.paths);
             let findings = e
                 .last_launch
@@ -396,14 +411,19 @@ fn real_main(cli: Cli) -> Result<()> {
                 .map(|l| l.findings.clone())
                 .unwrap_or_default();
             out.emit(
-                &json!({"applied": applied, "findings": findings, "steps": steps, "applied_steps": e.repairs_applied, "can_undo": e.repair_backup.is_some()}),
+                &json!({"applied": applied, "findings": findings, "steps": steps, "applied_steps": e.repairs_applied, "can_undo": sam_runner::repair::can_undo_repairs(&e), "note": note}),
                 || {
                     if let Some(a) = &applied {
                         if kept {
                             outln!("{}", trf("Applied: {step}. SAM keeps this step whether the next start works or not: it replaces a grant SAM no longer gives.", &[("step", &a)]));
+                        } else if old_again {
+                            outln!("{}", trf("Applied: {step}. It goes with the steps of SAM 0.1.0: SAM does not try it at the next start and switches it off only together with them.", &[("step", &a)]));
                         } else {
                             outln!("{}", trf("Applied: {step}. Start the app again to test it.", &[("step", &a)]));
                         }
+                    }
+                    if let Some(n) = &note {
+                        outln!("{}", n);
                     }
                     for f in &findings {
                         outln!("{} {}: {}", paint("found", "33"), f.title, f.explanation);
@@ -414,7 +434,7 @@ fn real_main(cli: Cli) -> Result<()> {
                     if steps.is_empty() {
                         outln!("{}", trf("No more repair steps. Check the logs (sam-jail logs {id}).", &[("id", &e.id)]));
                     }
-                    if e.repair_backup.is_some() {
+                    if sam_runner::repair::can_undo_repairs(&e) {
                         outln!("{}", sam_core::i18n::trf("Undo all repairs: sam-jail repair {id} --undo", &[("id", &e.id)]));
                     }
                 },
@@ -667,8 +687,18 @@ fn real_main(cli: Cli) -> Result<()> {
                 (true, Some(before)) => sam_runner::repair::compat_changes(before),
                 _ => sam_runner::repair::compat_changes(p),
             };
+            // What switching off all repair steps, or each applied step,
+            // turns on, and the fingerprint the page sends back with its
+            // yes (`repair --undo --expect`).
+            let mut step_previews = serde_json::Map::new();
+            for s in e.applied_repairs.iter().filter_map(|r| r.step.as_ref()) {
+                if let Some(preview) = sam_runner::repair::switch_off_preview(&e, Some(&s.id)) {
+                    step_previews.insert(s.id.clone(), json!(preview));
+                }
+            }
+            let switch_off = json!({"all": sam_runner::repair::switch_off_preview(&e, None), "steps": step_previews});
             out.emit(
-                &json!({"app": summary, "entry": e, "warnings": warnings, "selection": selection, "hints": hints, "repair_steps": steps, "repair_effects": effects, "compat_changes": compat_changes, "private_home": app.paths.app_home(&e.id), "running": app.running(&e.id).len(),
+                &json!({"app": summary, "entry": e, "warnings": warnings, "selection": selection, "hints": hints, "repair_steps": steps, "repair_effects": effects, "compat_changes": compat_changes, "switch_off": switch_off, "private_home": app.paths.app_home(&e.id), "running": app.running(&e.id).len(),
                     "check_current": e.last_check.as_ref().is_some_and(|c| c.key == sam_runner::verify::check_key(&e, &app.config, &app.paths, &host)),
                     "review_fingerprint": sam_storage::review_fingerprint(&e)?,
                     "recommended_fingerprint": sam_storage::fingerprint(&e.recommended)?}),

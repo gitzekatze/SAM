@@ -15,4 +15,6 @@
   next failed start.
 - The app's page shows such a step as one switch that names every
   folder or service it added.
-- A step listed by a record saved by SAM 0.1.0 is handled as before.
+- A step that SAM 0.1.0 applied and that is applied again gets no record
+  of its own: it goes with the other steps of SAM 0.1.0, which are
+  switched off together (see the note on their repair steps).

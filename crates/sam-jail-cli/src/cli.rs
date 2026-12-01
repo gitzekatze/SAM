@@ -162,19 +162,34 @@ pub(crate) enum Cmd {
         /// Apply the first step in the list.
         #[arg(long, conflicts_with = "apply")]
         next: bool,
-        /// Restore the profile from before the first repair step.
+        /// Switch off every applied repair step, each taking back only what
+        /// it changed; switching off compatibility mode puts back the
+        /// settings from before it. Steps applied by SAM 0.1.0 are switched
+        /// off together with the others, which puts back the settings from
+        /// before the first repair step, changes made since included, or
+        /// SAM's recommendation when that copy is missing.
         #[arg(long, conflicts_with_all = ["apply", "next"])]
         undo: bool,
         /// Switch off one applied repair step (by id), keeping the others.
         /// A step applied more than once is taken back every time it was
-        /// applied.
+        /// applied. Steps applied by SAM 0.1.0 can only be switched off
+        /// together, with --undo.
         #[arg(long, conflicts_with_all = ["apply", "next", "undo"])]
         undo_step: Option<String>,
         /// Also apply a step rated Think twice or Dangerous, one that turns
         /// on compatibility mode, or one suggested by what the app printed
         /// (the app controls that text); without it such a step is refused.
+        /// With --undo or --undo-step: also switch steps off when that turns
+        /// on something rated Think twice or Dangerous, an argument such as
+        /// --no-sandbox, or compatibility mode.
         #[arg(long)]
         yes: bool,
+        /// With --undo or --undo-step: switch off only when the settings
+        /// now and those it puts in place still have this fingerprint
+        /// (`switch_off` in `sam-jail info`); otherwise nothing changes
+        /// (code `review-out-of-date`), also with --yes.
+        #[arg(long, value_name = "FINGERPRINT", conflicts_with_all = ["apply", "next"])]
+        expect: Option<String>,
     },
     /// Start sandboxed apps briefly and report which ones keep running.
     /// Opens their windows for a few seconds.

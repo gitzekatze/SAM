@@ -74,7 +74,7 @@ fn undoing_repair_steps_restores_the_settings_from_before_the_first_step() {
         before.permissions,
         "the steps changed something"
     );
-    let back = sam.undo_repairs(&id).unwrap();
+    let back = sam.undo_repairs(&id, false).unwrap();
     assert_eq!(back.profile.permissions, before.permissions);
     assert!(back.repairs_applied.is_empty());
 }
@@ -106,7 +106,7 @@ fn undoing_repair_steps_keeps_what_the_person_changed_since() {
     sam.apply_suggestion(&id, &step, true, true).unwrap();
     // Afterwards the person changes another setting.
     sam.set_permission(&id, "filesystem.music", "ro").unwrap();
-    let back = sam.undo_repairs(&id).unwrap();
+    let back = sam.undo_repairs(&id, false).unwrap();
     assert_eq!(
         back.profile.permissions.get_key(&key).unwrap(),
         before,
@@ -135,7 +135,7 @@ fn undoing_repair_steps_keeps_what_the_person_changed_since() {
     sam.apply_suggestion(&id, &network, true, true).unwrap();
     sam.set_permission(&id, "network.mode", "localhost")
         .unwrap();
-    let back = sam.undo_repairs(&id).unwrap();
+    let back = sam.undo_repairs(&id, false).unwrap();
     assert_eq!(
         back.profile.permissions.network.mode,
         NetworkMode::Localhost,

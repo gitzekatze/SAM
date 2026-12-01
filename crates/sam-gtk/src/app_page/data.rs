@@ -539,6 +539,70 @@ impl AppPage {
         });
     }
 
+    /// *Switch off all repair steps* (`step` none) or one step's switch:
+    /// asks first when that turns on something rated Think twice or
+    /// Dangerous, as SAM's command line works it out for the page
+    /// ([`switch_off_preview`]), as the page asks before such a setting
+    /// and as the reset does; then switches off exactly what the page
+    /// showed (its fingerprint), with --yes only when it asked
+    /// ([`switch_off_args`]). When the steps or the settings changed since,
+    /// SAM refuses; the page is drawn again with a short notice
+    /// ([`switch_off_stale_notice`]). The text shown afterwards is the
+    /// command line's note when it put SAM's recommendation in place
+    /// ([`switch_off_done`]).
+    pub(super) fn switch_off(self: &Rc<Self>, step: Option<String>) {
+        let Some(app) = self.app() else { return };
+        let (added, shown) = self
+            .info
+            .borrow()
+            .as_ref()
+            .map(|i| switch_off_preview(i, step.as_deref()))
+            .unwrap_or_default();
+        let me = self.clone();
+        glib::spawn_future_local(async move {
+            let asked = !added.is_empty();
+            if asked {
+                let lines: Vec<String> = added.iter().map(|i| format!("• {i}")).collect();
+                let (title, why) = if step.is_some() {
+                    (
+                        tr("Switch off this repair step?"),
+                        tr("Switching this step off gives the app more than it has now: it puts back settings from before the step."),
+                    )
+                } else {
+                    (
+                        tr("Switch off all repair steps?"),
+                        tr("Switching off gives the app more than it has now: it puts back settings from before the repair steps."),
+                    )
+                };
+                let body = format!("{}\n\n{}\n{}", why, tr("This adds:"), lines.join("\n"));
+                if !window::confirm(&app.window, &title, &body, &tr("Switch Off"), true).await {
+                    // The step's switch shows its state again.
+                    me.reload();
+                    return;
+                }
+            }
+            let args = switch_off_args(&me.app_id, step.as_deref(), asked, &shown);
+            let refs: Vec<&str> = args.iter().map(String::as_str).collect();
+            let r = app.backend.call(&refs, None).await;
+            if let Some(text) = r.as_ref().err().and_then(switch_off_stale_notice) {
+                app.toast(&text);
+                me.reload();
+                app.refresh_registered().await;
+                return;
+            }
+            let done = if step.is_some() {
+                tr("Repair step switched off")
+            } else {
+                tr("Repairs undone")
+            };
+            let done = r
+                .as_ref()
+                .map(|v| switch_off_done(v, &done))
+                .unwrap_or(done);
+            me.after_simple(&app, r, &done, false).await;
+        });
+    }
+
     /// `full`: the change affects what is found on disk (menu entries),
     /// so every AppImage is looked at again.
     pub(super) fn simple_with(self: &Rc<Self>, args: Vec<String>, ok_text: &str, full: bool) {
@@ -880,6 +944,73 @@ pub(super) fn reset_args(id: &str, asked: bool, shown: &str) -> Vec<String> {
 pub(super) fn reset_stale_notice(e: &crate::backend::CliError) -> Option<String> {
     (e.is("review-out-of-date") || e.is("change-needs-yes")).then(|| {
         crate::i18n::tr("The app's settings or SAM's recommendation changed since this page was shown. SAM shows the page again; choose Reset to Recommended once more to see what it changes.")
+    })
+}
+
+/// What switching off the repair step `step` (or all of them) turns on
+/// that waits for a yes, and the fingerprint the page sends back with it,
+/// from the page's `info` (`switch_off` of `sam-jail info`, which SAM's
+/// command line works out as the switch-off itself does). Nothing to ask
+/// and no fingerprint when it is missing: the command line then decides.
+pub(super) fn switch_off_preview(info: &Value, step: Option<&str>) -> (Vec<String>, String) {
+    let preview = match step {
+        Some(s) => util::get(info, "switch_off.steps").and_then(|o| o.get(s)),
+        None => util::get(info, "switch_off.all"),
+    }
+    .filter(|p| !p.is_null());
+    match preview {
+        Some(p) => (
+            util::list_of(p, "adds"),
+            util::str_of(p, "fingerprint").to_string(),
+        ),
+        None => (Vec::new(), String::new()),
+    }
+}
+
+/// The arguments of `repair` that switch off the step `step` (or all
+/// repair steps) of app `id`: only what the page showed (the fingerprint
+/// `shown`, when it has one), and with --yes exactly when the window has
+/// asked first.
+pub(super) fn switch_off_args(
+    id: &str,
+    step: Option<&str>,
+    asked: bool,
+    shown: &str,
+) -> Vec<String> {
+    let mut args: Vec<String> = vec!["repair".into(), id.into()];
+    match step {
+        Some(s) => args.extend(["--undo-step".into(), s.into()]),
+        None => args.push("--undo".into()),
+    }
+    if !shown.is_empty() {
+        args.extend(["--expect".into(), shown.into()]);
+    }
+    if asked {
+        args.push("--yes".into());
+    }
+    args
+}
+
+/// What the window says once repair steps are switched off: the command
+/// line's `note` when it has one (SAM's recommendation took the place of a
+/// missing copy from before the first step), otherwise `done`.
+pub(super) fn switch_off_done(reply: &Value, done: &str) -> String {
+    reply
+        .get("note")
+        .and_then(Value::as_str)
+        .unwrap_or(done)
+        .to_string()
+}
+
+/// What the window says when the command line refuses to switch off repair
+/// steps because the page was out of date: the steps or the settings
+/// changed since it was shown (`review-out-of-date`), or switching off now
+/// turns on something the page did not ask about (`change-needs-yes`). SAM
+/// draws the page again, so the next click asks about what is there now;
+/// the command line's advice does not fit here.
+pub(super) fn switch_off_stale_notice(e: &crate::backend::CliError) -> Option<String> {
+    (e.is("review-out-of-date") || e.is("change-needs-yes")).then(|| {
+        crate::i18n::tr("The repair steps or the settings of this app changed since this page was shown. SAM shows the page again; switch the steps off once more to see what that turns on.")
     })
 }
 
