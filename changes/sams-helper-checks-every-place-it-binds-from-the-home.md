@@ -7,8 +7,9 @@
   folders, the fonts and theme files, the folders SAM pins and the places
   it locks (start files, menu entries, SAM's own programs), SAM's own binds
   and the extra sockets. A second program that swaps one of them, or a
-  folder on its way, while the start is prepared ends the start before the
-  app runs, as for the extra writable folders: a pin swapped for a link can
+  folder on its way, after SAM's look and before the sandbox is built ends
+  the start before the app runs, as for the extra writable folders: a pin
+  swapped for a link can
   no longer make a start place writable, a lock carried away can no longer
   leave a decoy in its place, and an AppImage file, a read-only folder or a
   socket swapped for a key file, a key folder or another program's socket
@@ -20,6 +21,11 @@
   SAM's own binds) and to the AppImage file, which SAM takes with their
   links as before: an AppImage whose folder was moved to another disk,
   with a link left in its place, keeps starting.
+- An AppImage file that is a link, or is reached through one, lying in a
+  folder the app can change is no longer shown to the app: the app could
+  have made it a link to a key, which SAM showed at `$APPIMAGE` before.
+  The start says so and names the link; the app starts from SAM's unpacked
+  copy.
 - Room service builds no room in a start where a source it opens for the
   rooms is not the very file or folder SAM judged at that place for the
   app, and says so when the app starts.
@@ -51,7 +57,10 @@
   between starts when it is not there as SAM binds it; and the AppImage
   file, an extra socket or a bind of SAM's own at a place SAM cannot tell
   the sandbox reaches without a link.
-- Also not covered: a place that a program outside every sandbox changes
+- Also not covered: a link that another program puts at the AppImage
+  file's name or on its way, in a folder this app cannot change, before
+  SAM looks, which SAM follows as before, so `$APPIMAGE` shows the file it
+  leads to; a place that a program outside every sandbox changes
   while the app runs (saving over a locked start file removes its lock
   until the next start); a swap on a filesystem whose inode numbers come
   from the path (mergerfs) or repeat across a server's filesystems (a CIFS

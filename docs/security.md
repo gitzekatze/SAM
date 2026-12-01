@@ -473,22 +473,30 @@ folder SAM opened when it bound it (same device and inode), reached
 without following any link, and the root of the mount Bubblewrap made
 there. SAM opens each place as its decision took it: a link that holds the
 home itself (`/home/u` a link to `/data/u`, or Fedora Atomic's `/home` a
-link to `/var/home`) counts as the home's real place, and below that place
-no link counts on the way to anything of yours (the user folders, the
-extra folders, the files you open, the fonts and theme files, the pins,
-the locks, the extra sockets)
+link to `/var/home`) counts as the home's real place. For anything of
+yours (the user folders, the extra folders, the files you open, the fonts
+and theme files, the pins, the locks, the extra sockets), each kind's
+decision finds its place by that kind's own rules about links, and no
+link counts on the way below the place the decision found
 (`a_home_kept_behind_a_link_is_recorded_where_its_link_leads`,
 `a_home_kept_behind_a_link_passes_the_place_check_in_a_real_sandbox`). The
 app's own home kept between starts and SAM's own binds are SAM's own
 folders, which no sandbox shows: every link on the way to one of them
 (`~/.local/share` kept as a link, say) counts as part of that folder's
-place, as SAM always took them, and below them no link counts. A link on
-the way to the AppImage file is followed as before (its folder moved to
-another disk, with a link left in its place, keeps starting): SAM follows
-the links once, when it looks, and binds and records the file they lead
-to, opened there without following any further link
+place, as SAM always took them, and below them no link counts. A link at
+the AppImage file's name or on its way that lies in a folder the app
+cannot change is followed as before (its folder moved to another disk,
+with a link left in its place, keeps starting): SAM follows the links
+once, when it looks, and binds and records the file they lead to, opened
+there without following any further link
 (`the_appimage_file_behind_a_link_is_recorded_where_the_link_leads`,
-`an_appimage_whose_folder_became_a_link_keeps_starting`). A place
+`an_appimage_whose_folder_became_a_link_keeps_starting`). One that lies
+in a folder the app can change is never followed: the app could have
+made it lead to a key, and at `$APPIMAGE` no protection of the key's
+place hides it. SAM then does not show the AppImage file at all, the
+start names the link, and the app starts from SAM's unpacked copy
+(`an_appimage_file_behind_a_link_the_app_can_change_is_never_shown`,
+`an_appimage_file_the_app_made_a_link_to_a_key_is_never_shown`). A place
 the sandbox shows elsewhere than where it lies on your computer (the
 AppImage file at `$APPIMAGE`, the app's own home, SAM's own binds, an
 extra socket at the name you listed) is checked where the app reaches it.
@@ -624,6 +632,10 @@ the folder from its memory, and folders that a program mounts on demand
   place below `/dev` or below a folder shown from another place) is bound
   by its path as before: checked there, it would end every such start
   (`the_sandbox_reaches_a_place_without_a_link_only_where_sam_can_tell`).
+- A link that another program puts at the AppImage file's name or on its
+  way, in a folder this app cannot change, before SAM looks, is followed
+  as before: `$APPIMAGE` then shows whatever file it leads to. Only a swap
+  after SAM's look ends the start.
 - On a filesystem whose inode numbers come from the path (mergerfs) or
   repeat across the server's filesystems (a CIFS share that spans several
   of them), another folder put at the place can carry the same numbers, so
@@ -2064,8 +2076,13 @@ C4 are added after every grant (see *No grant undoes these protections*).
   that shows no start place or key folder writable; a change a program
   outside the sandbox makes while the app runs; a start whose environment does
   not name the settings or data folder that holds the stores; a second
-  name made with a hard link (see *Hidden unless you allow them
-  explicitly* and *No grant undoes these protections*).
+  name made with a hard link; a key that a link at the AppImage file's
+  name or on its way leads to, where another program made that link in a
+  folder this app cannot change before SAM looks (shown at `$APPIMAGE`;
+  a link in a folder the app can change is never followed, see
+  [The places SAM binds are checked before the app starts](#the-places-sam-binds-are-checked-before-the-app-starts))
+  (see *Hidden unless you allow them explicitly* and *No grant undoes
+  these protections*).
 - **C2, SAM's own folders are hidden.** SAM's folders, and folders named
   like them, are hidden wherever anything would show them (see *Hidden
   whenever anything would show them*).
