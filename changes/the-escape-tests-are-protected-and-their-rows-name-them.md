@@ -8,7 +8,7 @@
 - The threat model names these tests where it describes typing into your
   terminal and the D-Bus filter. The promise about desktop services now
   also says that a signal an app sends to its whole process group never
-  reaches SAM.
+  ends SAM itself.
 - Where only unprivileged user namespaces are switched off and a setuid
   Bubblewrap is installed, the system check now names the sandboxes that
   need its sandbox test to pass: those in which SAM starts an app, unpacks
