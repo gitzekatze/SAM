@@ -92,7 +92,7 @@ impl Scenario {
         ctx.host.sockets.dbus_session = None;
         ctx.host.sockets.dbus_session_address = None;
         ctx.owd = home.clone();
-        ctx.appimage_path = None;
+        ctx.appimage = None;
         let mut s = Scenario {
             name,
             root,

@@ -399,8 +399,96 @@ pub(crate) fn socket_limit_incomplete(
 /// Environment checks before launching. Returns blocking errors
 /// and non-blocking warnings.
 pub fn preflight(app: &AppEntry) -> (Vec<String>, Vec<Warning>) {
+    let (errors, mut warns) = preflight_record(app);
+    if !app.source_path.exists() {
+        warns.push(source_missing());
+    } else if let Some(x) = &app.extraction {
+        if let Ok(SourceStatus::Changed { .. }) =
+            fingerprint::check(&app.source_path, &x.source, false)
+        {
+            // "May not be": when the closing save of an "Unpack Again"
+            // failed (another SAM process kept the record lock too long, a
+            // full disk), the unpacked copy already holds this file while
+            // the record still names the file unpacked before.
+            warns.push(Warning::warn(
+                "source-stale",
+                "AppImage changed",
+                "The AppImage changed since SAM last recorded unpacking it, so the unpacked copy SAM starts may not be this file. Unpack it again so that SAM starts this file and its record describes it.",
+            ));
+        }
+    }
+    (errors, warns)
+}
+
+/// The warning for an AppImage file that is no longer there.
+fn source_missing() -> Warning {
+    Warning::warn(
+        "source-missing",
+        "AppImage missing",
+        "The selected AppImage no longer exists. SAM runs the last unpacked copy; APPIMAGE is not set.",
+    )
+}
+
+/// The AppImage file a start shows the app at `$APPIMAGE`: the file at the
+/// AppImage's place, opened once and following the links on its way as
+/// Bubblewrap did before (a folder moved to another disk with a link left
+/// in its place), and only when that very file is the AppImage SAM
+/// unpacked, by the fingerprint SAM recorded when it unpacked it, read
+/// through the same handle (its device, inode, size and time, and where
+/// they differ its checksum). A key or any other file put at that place,
+/// through a link or not, by whatever program, is not shown, and the start
+/// says why and how to take the new file; `$APPIMAGE` is then not set. The
+/// build binds and records this very file from the handle, so one put
+/// there after this check ends the start. Every start has a recorded
+/// fingerprint: SAM starts only an app it unpacked.
+fn appimage_to_show(
+    app: &AppEntry,
+    x: &sam_core::model::ExtractionInfo,
+    warns: &mut Vec<Warning>,
+) -> Option<sam_core::sandbox::AppImageFile> {
+    let name = app.source_path.file_name()?;
+    let opened = match sam_core::util::open_regular(&app.source_path) {
+        Ok(f) => f,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            warns.push(source_missing());
+            return None;
+        }
+        Err(_) => {
+            warns.push(appimage_not_shown());
+            return None;
+        }
+    };
+    match fingerprint::check_file(&opened, &x.source) {
+        Ok(SourceStatus::Unchanged | SourceStatus::Touched(_)) => {
+            sam_core::sandbox::AppImageFile::new(name, opened.into())
+                .ok()
+                .or_else(|| {
+                    warns.push(appimage_not_shown());
+                    None
+                })
+        }
+        _ => {
+            warns.push(appimage_not_shown());
+            None
+        }
+    }
+}
+
+/// The warning for a file at the AppImage's place that is not the
+/// AppImage SAM unpacked ([`appimage_to_show`]).
+fn appimage_not_shown() -> Warning {
+    Warning::warn(
+        "source-stale",
+        "AppImage changed",
+        "The file at the AppImage's place is not the AppImage SAM unpacked, so the app does not see it (APPIMAGE is not set) and SAM starts the unpacked copy. If you replaced the AppImage yourself, Unpack Again makes SAM take the new file.",
+    )
+}
+
+/// [`preflight`] without looking at the AppImage file itself, which a
+/// start reads once ([`appimage_to_show`]).
+fn preflight_record(app: &AppEntry) -> (Vec<String>, Vec<Warning>) {
     let mut errors = Vec::new();
-    let mut warns = Vec::new();
+    let warns: Vec<Warning> = Vec::new();
     if app.changed_outside {
         errors.push(sam_core::i18n::trf(
             "The settings of {app} were changed outside SAM (by a script, another program or a damaged file). SAM does not start the app until you have looked at them: open the app in SAM and confirm its settings, or run `sam-jail review {id}`.",
@@ -434,27 +522,6 @@ pub fn preflight(app: &AppEntry) -> (Vec<String>, Vec<Warning>) {
                     &[("folder", &x.appdir.display())],
                 ));
             }
-        }
-    }
-    if !app.source_path.exists() {
-        warns.push(Warning::warn(
-            "source-missing",
-            "AppImage missing",
-            "The selected AppImage no longer exists. SAM runs the last unpacked copy; APPIMAGE is not set.",
-        ));
-    } else if let Some(x) = &app.extraction {
-        if let Ok(SourceStatus::Changed { .. }) =
-            fingerprint::check(&app.source_path, &x.source, false)
-        {
-            // "May not be": when the closing save of an "Unpack Again"
-            // failed (another SAM process kept the record lock too long, a
-            // full disk), the unpacked copy already holds this file while
-            // the record still names the file unpacked before.
-            warns.push(Warning::warn(
-                "source-stale",
-                "AppImage changed",
-                "The AppImage changed since SAM last recorded unpacking it, so the unpacked copy SAM starts may not be this file. Unpack it again so that SAM starts this file and its record describes it.",
-            ));
         }
     }
     (errors, warns)
@@ -501,7 +568,7 @@ pub fn prepare(
     paths: &Paths,
     host: &HostInfo,
 ) -> Result<Prepared> {
-    let (errors, mut warnings) = preflight(app);
+    let (errors, mut warnings) = preflight_record(app);
     if let Some(e) = errors.first() {
         bail!("{e}");
     }
@@ -509,6 +576,8 @@ pub fn prepare(
         .extraction
         .as_ref()
         .context(sam_core::i18n::tr("the AppImage has not been unpacked"))?;
+    // The AppImage file, read once for this start.
+    let appimage = appimage_to_show(app, x, &mut warnings);
     let sandbox = crate::bwrap::check(host)?;
     let perms = &app.profile.permissions;
 
@@ -550,16 +619,10 @@ pub fn prepare(
         .clone()
         .or_else(|| std::env::current_dir().ok())
         .unwrap_or_else(|| host.home.clone());
-    let source_exists = app.source_path.exists();
-    let appimage_env = if source_exists {
-        app.source_path.file_name().map(|n| {
-            sam_core::sandbox::appimage_inside(n)
-                .to_string_lossy()
-                .into_owned()
-        })
-    } else {
-        None
-    };
+    // Set only where the app finds its AppImage file.
+    let appimage_env = appimage
+        .as_ref()
+        .map(|a| a.inside.to_string_lossy().into_owned());
     let mut app_env: Vec<(String, String)> = vec![
         ("APPDIR".into(), "@APPDIR@".into()),
         (
@@ -589,7 +652,7 @@ pub fn prepare(
         appdir: x.appdir.clone(),
         sandbox_appdir: PathBuf::from("/opt/app"),
         entry: x.entry.clone(),
-        appimage_path: source_exists.then(|| app.source_path.clone()),
+        appimage,
         owd,
         args: app
             .profile
@@ -4396,6 +4459,165 @@ mod tests {
             "{counted}: {:?}",
             prepared.command.checked_places
         );
+    }
+
+    /// An app like [`app_at`] whose AppImage file is `img`, unpacked by SAM
+    /// from exactly that file, with the extra writable folders `writable`.
+    fn app_from(root: &Path, img: &Path, writable: &[&Path]) -> AppEntry {
+        let mut perms = sam_core::permissions::PermissionSet::strict_gui();
+        perms.audio.enabled = false;
+        perms.advanced.room_service = false;
+        perms.filesystem.custom_write = writable.iter().map(|w| w.display().to_string()).collect();
+        let mut app = app_at(root, perms);
+        app.source_path = img.to_path_buf();
+        app.extraction.as_mut().unwrap().source = fingerprint::compute(img).unwrap();
+        app
+    }
+
+    /// A preview of the start of `app`, with a home in `root`.
+    fn preview_in(root: &Path, app: &AppEntry) -> Prepared {
+        let paths = Paths::rooted(&root.join("sam"));
+        let mut host = sam_core::sandbox::sample_context().host.without_desktop();
+        host.home = root.join("home");
+        host.xdg_dirs.clear();
+        fs::create_dir_all(&host.home).unwrap();
+        let preview = LaunchOptions {
+            preview: true,
+            ..Default::default()
+        };
+        prepare(app, &preview, &Config::default(), &paths, &host).unwrap()
+    }
+
+    /// What the start shows at `$APPIMAGE`: the record SAM's helper checks
+    /// there, and the variable; `None` where it shows nothing, then with
+    /// the start's word that the file is not the AppImage SAM unpacked.
+    fn shown_at_appimage(p: &Prepared) -> Option<sam_core::place_check::Expect> {
+        let inside = p.context.appimage.as_ref().map(|a| a.inside.clone());
+        let env = p.context.app_env.iter().find(|(k, _)| k == "APPIMAGE");
+        let record = inside.as_ref().and_then(|at| {
+            p.command
+                .checked_places
+                .iter()
+                .find(|c| &c.at == at)
+                .map(|c| c.expect)
+        });
+        match (inside, env, record) {
+            (Some(at), Some((_, v)), Some(expect)) if Path::new(v) == at => Some(expect),
+            (None, None, None) => {
+                assert!(
+                    !p.command
+                        .args
+                        .iter()
+                        .any(|a| a.starts_with("/run/sam/") && a.ends_with(".AppImage")),
+                    "{:?}",
+                    p.command.args
+                );
+                assert!(
+                    p.warnings
+                        .iter()
+                        .any(|w| w.message.contains("not the AppImage SAM unpacked")),
+                    "{:?}",
+                    p.warnings
+                );
+                None
+            }
+            other => panic!("shown halfway: {other:?}"),
+        }
+    }
+
+    /// The very file at `p` as SAM's helper expects it.
+    fn expect_of(p: &Path) -> sam_core::place_check::Expect {
+        use std::os::unix::fs::MetadataExt;
+        let m = fs::metadata(p).unwrap();
+        sam_core::place_check::Expect::MountOf {
+            dev: m.dev(),
+            ino: m.ino(),
+        }
+    }
+
+    /// SAM shows the app its AppImage file at `$APPIMAGE` only when the
+    /// file at the AppImage's place is the AppImage SAM unpacked, judged
+    /// through the very handle it binds and records: the file itself, and a
+    /// copy with the same content at another inode (by its checksum), are
+    /// shown; another file there, or a link there to a stand-in key, also
+    /// in a folder the app can write, is not shown, `$APPIMAGE` is not set,
+    /// and the start says so.
+    #[test]
+    fn only_the_appimage_sam_unpacked_is_shown_at_appimage() {
+        let (_tmp, root) = scratch_beside_tests();
+        let apps = root.join("apps");
+        fs::create_dir_all(&apps).unwrap();
+        let img = apps.join("Tool.AppImage");
+        fs::write(&img, "the AppImage SAM unpacked").unwrap();
+        let app = app_from(&root, &img, &[]);
+        assert_eq!(
+            shown_at_appimage(&preview_in(&root, &app)),
+            Some(expect_of(&img))
+        );
+
+        // A copy with the same content at another inode: shown.
+        fs::copy(&img, apps.join("copy")).unwrap();
+        fs::rename(apps.join("copy"), &img).unwrap();
+        assert_eq!(
+            shown_at_appimage(&preview_in(&root, &app)),
+            Some(expect_of(&img))
+        );
+
+        // Another file at the place: not shown.
+        fs::write(apps.join("other"), "another program's file").unwrap();
+        fs::rename(apps.join("other"), &img).unwrap();
+        assert_eq!(shown_at_appimage(&preview_in(&root, &app)), None);
+
+        // A link there to a stand-in key, in a folder the app cannot write
+        // and in one it can.
+        let key = root.join("home/.ssh/id_test");
+        fs::create_dir_all(key.parent().unwrap()).unwrap();
+        fs::write(&key, "SECRET-KEY").unwrap();
+        fs::remove_file(&img).unwrap();
+        std::os::unix::fs::symlink(&key, &img).unwrap();
+        assert_eq!(shown_at_appimage(&preview_in(&root, &app)), None);
+        let mut writable = app.clone();
+        writable.profile.permissions.filesystem.custom_write = vec![apps.display().to_string()];
+        assert_eq!(shown_at_appimage(&preview_in(&root, &writable)), None);
+    }
+
+    /// A scratch folder beside the test program, never below `/tmp`, where
+    /// SAM refuses extra folders.
+    fn scratch_beside_tests() -> (tempfile::TempDir, PathBuf) {
+        let exe = std::env::current_exe().unwrap();
+        let tmp = tempfile::Builder::new()
+            .prefix("appimage-")
+            .tempdir_in(exe.parent().unwrap())
+            .unwrap();
+        let root = fs::canonicalize(tmp.path()).unwrap();
+        assert!(!root.starts_with("/tmp"), "{}", root.display());
+        (tmp, root)
+    }
+
+    /// A link the person keeps on the way to the AppImage (its folder moved
+    /// to another disk, a link left in its place) leads to the AppImage SAM
+    /// unpacked, so `$APPIMAGE` shows it, also where the app can change the
+    /// folder that holds the link.
+    #[test]
+    fn the_persons_own_link_to_the_appimage_keeps_appimage() {
+        let (_tmp, root) = scratch_beside_tests();
+        let (shelf, disk) = (root.join("shelf"), root.join("disk"));
+        fs::create_dir_all(&shelf).unwrap();
+        fs::create_dir_all(&disk).unwrap();
+        let real = disk.join("Tool.AppImage");
+        fs::write(&real, "the AppImage SAM unpacked").unwrap();
+        std::os::unix::fs::symlink(&disk, shelf.join("apps")).unwrap();
+        let img = shelf.join("apps/Tool.AppImage");
+        for writable in [vec![], vec![shelf.as_path()]] {
+            let app = app_from(&root, &img, &writable);
+            let p = preview_in(&root, &app);
+            assert_eq!(
+                shown_at_appimage(&p),
+                Some(expect_of(&real)),
+                "{writable:?}"
+            );
+            assert_eq!(p.context.appimage.as_ref().unwrap().file, real);
+        }
     }
 
     /// Room service takes what SAM judged at each place it checks for the

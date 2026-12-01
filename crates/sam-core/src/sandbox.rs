@@ -43,8 +43,9 @@ pub struct LaunchContext {
     pub sandbox_appdir: PathBuf,
     /// Entry point relative to the AppDir.
     pub entry: String,
-    /// The original AppImage, if it still exists.
-    pub appimage_path: Option<PathBuf>,
+    /// The AppImage file shown at `$APPIMAGE`, when it is the AppImage SAM
+    /// unpacked; `None`: not shown.
+    pub appimage: Option<AppImageFile>,
     /// Original working directory of the launch.
     pub owd: PathBuf,
     pub args: Vec<String>,
@@ -133,6 +134,48 @@ pub fn appimage_inside(name: &std::ffi::OsStr) -> PathBuf {
         base.join("app").join(name)
     } else {
         base.join(name)
+    }
+}
+
+/// The AppImage file a start shows the app at `$APPIMAGE`: the very file
+/// the launcher opened at the AppImage's place, following the links on
+/// its way as Bubblewrap did before, and found to be the AppImage SAM
+/// unpacked by its fingerprint, read through this handle. The build binds
+/// it at its real place and notes this very file for SAM's helper, without
+/// walking its path again: a file put there after the check ends the start.
+#[derive(Debug, Clone)]
+pub struct AppImageFile {
+    /// Where the app finds it ([`appimage_inside`] of the name the person
+    /// knows it by).
+    pub inside: PathBuf,
+    /// Its real place, with no link on the way, as the handle names it:
+    /// what Bubblewrap mounts.
+    pub file: PathBuf,
+    /// The file the launcher opened and checked.
+    pub handle: Arc<OwnedFd>,
+}
+
+impl AppImageFile {
+    /// The file `opened`, which SAM opened for the AppImage named `name`
+    /// (the file name the person knows it by).
+    pub fn new(name: &std::ffi::OsStr, opened: OwnedFd) -> std::io::Result<Self> {
+        use std::os::fd::AsRawFd;
+        let link = std::path::Path::new("/proc/self/fd").join(opened.as_raw_fd().to_string());
+        let file = std::fs::read_link(link)?;
+        Ok(Self {
+            inside: appimage_inside(name),
+            file,
+            handle: Arc::new(opened),
+        })
+    }
+
+    /// The regular file at `path`, opened as a start opens it, following
+    /// the links on its way, unchecked: for tests of the build.
+    pub fn open(path: &std::path::Path) -> std::io::Result<Self> {
+        let name = path
+            .file_name()
+            .ok_or_else(|| std::io::Error::from(std::io::ErrorKind::InvalidInput))?;
+        Self::new(name, crate::util::open_regular(path)?.into())
     }
 }
 
@@ -691,7 +734,7 @@ pub fn sample_context() -> LaunchContext {
         appdir: "/data/extracted/appimage-hello-1234/AppDir".into(),
         sandbox_appdir: "/opt/app".into(),
         entry: "AppRun".into(),
-        appimage_path: Some("/home/tester/Applications/Hello.AppImage".into()),
+        appimage: None,
         owd: "/home/tester".into(),
         args: vec![],
         permissions: PermissionSet::strict_gui(),

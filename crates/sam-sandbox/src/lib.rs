@@ -1300,9 +1300,8 @@ impl Args {
     /// opened, stops the start: it is no longer the place SAM judged.
     fn bind_held(&mut self, op: &str, src: &Path, dest: &Path, accepted: &Path) -> HeldBind {
         use sam_core::place_check;
-        use std::os::unix::fs::MetadataExt;
         let required = !op.ends_with("-try");
-        let (Some(src_text), Some(dest_text)) = (src.to_str(), dest.to_str()) else {
+        let (Some(_), Some(_)) = (src.to_str(), dest.to_str()) else {
             // As every bind ([`Args::op2`]): an optional one is left out, a
             // required one stops the start.
             if required {
@@ -1347,6 +1346,31 @@ impl Args {
                 self.changed.push((src.to_path_buf(), e));
                 return HeldBind::Refused;
             }
+        };
+        self.bind_opened(op, src, dest, handle)
+    }
+    /// Binds `src` at `dest` with `op` and notes the file or folder SAM
+    /// already opened there (`handle`) for SAM's helper, which checks at
+    /// `dest` that Bubblewrap mounted this very one ([`Args::bind_held`]).
+    /// For the AppImage file, the launcher's handle of the file it checked
+    /// ([`sam_core::sandbox::AppImageFile`]): its path is not walked again
+    /// between that check and the record.
+    fn bind_opened(
+        &mut self,
+        op: &str,
+        src: &Path,
+        dest: &Path,
+        handle: std::os::fd::OwnedFd,
+    ) -> HeldBind {
+        use sam_core::place_check;
+        use std::os::unix::fs::MetadataExt;
+        let required = !op.ends_with("-try");
+        let (Some(src_text), Some(dest_text)) = (src.to_str(), dest.to_str()) else {
+            if required {
+                self.bad
+                    .push(if src.to_str().is_none() { src } else { dest }.to_path_buf());
+            }
+            return HeldBind::Skipped;
         };
         let meta = match place_check::metadata(&handle) {
             Ok(m) => m,
@@ -3172,42 +3196,26 @@ impl Section<'_> {
             a.op2("--ro-bind", host, inside);
         }
         self.notes.extend(left);
-        // The AppImage file itself, where you keep it (often a folder
-        // another app may write, such as Downloads), read-only at a place of
-        // SAM's, where no protection of the place a link leads to reaches.
-        // A link at its name or on its way that lies in a folder the app can
-        // change is never followed: the app could have made it lead to a key
-        // (`~/.ssh/id_ed25519`), so the file is not shown at all and the
-        // start says so; the app starts from SAM's unpacked copy. The other
-        // links on its way are followed once when SAM looks, as Bubblewrap
-        // followed them before (its folder moved to another disk with a link
-        // left in its place keeps starting); the file they lead to is bound
-        // as SAM finds it there, opened without following any further link
-        // ([`Args::bind_held`]), and checked by SAM's helper where the app
-        // reaches it before the app runs. Swapped for a link to a key after
-        // SAM's look, it ends the start instead of showing the key at that
-        // place. Where SAM cannot tell that the sandbox reaches that place
-        // without a link, bound as before, unchecked.
-        if let Some(img) = &ctx.appimage_path {
-            if let Some(name) = img.file_name() {
-                let inside = sam_core::sandbox::appimage_inside(name);
-                let planted = sam_core::places::link_the_app_could_plant_on_way(
-                    p,
-                    &ctx.host,
-                    img,
-                    &this_start(ctx),
-                );
-                if let Some(link) = planted {
-                    self.notes.push(sam_core::i18n::trf(
-                        "SAM does not show the AppImage file to the app at $APPIMAGE: the link {link} on its way lies in a folder the app can change, so the app may have made it lead anywhere. The app starts from SAM's unpacked copy.",
-                        &[("link", &sam_core::util::tildify(&link))],
-                    ));
-                } else if reached_without_link(a, &ctx.host.home, &inside) {
-                    let real = resolve(img);
-                    a.bind_held("--ro-bind-try", &real, &inside, &ctx.host.home);
-                } else {
-                    a.op2("--ro-bind-try", img, &inside);
+        // The AppImage file itself, read-only at a place of SAM's, only as
+        // the launcher found it: the file at the AppImage's place, reached
+        // through the links on its way as Bubblewrap reached it before, that
+        // is the AppImage SAM unpacked by its fingerprint
+        // ([`sam_core::sandbox::AppImageFile`]). A key or any other file
+        // there, whoever put it there, is not shown. Bound at its real place
+        // and noted for SAM's helper from the launcher's own handle of the
+        // checked file, so a file put there after the check ends the start.
+        // Where SAM cannot tell that the sandbox reaches that place without a
+        // link, bound as before, unchecked.
+        if let Some(img) = &ctx.appimage {
+            if reached_without_link(a, &ctx.host.home, &img.inside) {
+                match img.handle.try_clone() {
+                    Ok(handle) => {
+                        a.bind_opened("--ro-bind-try", &img.file, &img.inside, handle);
+                    }
+                    Err(e) => a.changed.push((img.file.clone(), e)),
                 }
+            } else {
+                a.op2("--ro-bind-try", &img.file, &img.inside);
             }
         }
 
@@ -13324,15 +13332,14 @@ mod checked_place_tests {
     /// A start in a private home at `home`, with no user folders. The home
     /// SAM keeps for the app is not made: a folder beside `home` that does
     /// not exist on any computer, so it is bound as before and not checked.
-    /// No AppImage file either (the sample's lies in a home of its own,
-    /// which a computer may have): a test that wants one names it.
+    /// No AppImage file either: a test that wants one opens it.
     fn start_in(home: &Path) -> LaunchContext {
         let mut c = sample_context();
         c.host.home = home.to_path_buf();
         c.host.xdg_dirs.clear();
         c.owd = home.to_path_buf();
         c.private_home = home.with_file_name("own-home-not-made");
-        c.appimage_path = None;
+        c.appimage = None;
         c
     }
 
@@ -13932,8 +13939,10 @@ mod checked_place_tests {
     }
 
     /// The AppImage file, read-only at its place of SAM's (`$APPIMAGE`), is
-    /// recorded there with what SAM found where the file is kept, never at
-    /// that place; one that is not there is not bound.
+    /// recorded there as the very file the launcher opened and checked,
+    /// never at the place where it is kept. Its path is not walked again:
+    /// another file put at that place after the launcher opened it is not
+    /// what the record expects, so SAM's helper would end the start.
     #[test]
     fn the_appimage_file_is_recorded_where_the_app_finds_it() {
         let (_t, root) = scratch();
@@ -13942,23 +13951,27 @@ mod checked_place_tests {
         let img = root.join("Tool.AppImage");
         fs::write(&img, "AppImage").unwrap();
         let mut c = start_in(&home);
-        c.appimage_path = Some(img.clone());
+        c.appimage = Some(sam_core::sandbox::AppImageFile::open(&img).unwrap());
         let inside = PathBuf::from("/run/sam/Tool.AppImage");
         let places = assert_recorded(&c, "--ro-bind-try", &img, &inside, &img);
         assert!(!places.iter().any(|p| p.at == img), "{places:?}");
-        c.appimage_path = Some(root.join("Gone.AppImage"));
+        // Another file at the place after the launcher's check.
+        let checked = as_found(&img);
+        fs::rename(&img, root.join("checked.away")).unwrap();
+        fs::write(&img, "another").unwrap();
         let cmd = Bubblewrap.build(&c).unwrap();
-        assert!(
-            !cmd.args.iter().any(|a| a.ends_with("Gone.AppImage")),
-            "{:?}",
-            cmd.args
+        let record = cmd.checked_places.iter().find(|p| p.at == inside).unwrap();
+        assert_eq!(
+            record.expect, checked.expect,
+            "the checked file, not the new one"
         );
+        assert_ne!(record.expect, as_found(&img).expect);
     }
 
     /// An AppImage file whose folder is a link (moved to another disk, a
-    /// link left in its place) is bound as before through that link: SAM
-    /// follows it once, binds the file it leads to and records that very
-    /// file at `$APPIMAGE`, so the start goes on.
+    /// link left in its place) is bound as before through that link: the
+    /// launcher follows it once, and the build binds the file it leads to
+    /// and records that very file at `$APPIMAGE`, so the start goes on.
     #[test]
     fn the_appimage_file_behind_a_link_is_recorded_where_the_link_leads() {
         let (_t, root) = scratch();
@@ -13970,46 +13983,9 @@ mod checked_place_tests {
         fs::write(&real, "AppImage").unwrap();
         std::os::unix::fs::symlink(&disk, root.join("apps")).unwrap();
         let mut c = start_in(&home);
-        c.appimage_path = Some(root.join("apps/Tool.AppImage"));
-        let inside = PathBuf::from("/run/sam/Tool.AppImage");
-        assert_recorded(&c, "--ro-bind-try", &real, &inside, &real);
-    }
-
-    /// An AppImage file that is a link lying in a folder the app can change
-    /// (or reached through such a link) is never shown: the app could have
-    /// made the link lead to a key, and at `$APPIMAGE` no protection of the
-    /// place it leads to reaches. The start says so and names the link. The
-    /// same link in a folder the app cannot change is followed as before.
-    #[test]
-    fn an_appimage_file_behind_a_link_the_app_can_change_is_never_shown() {
-        let (_t, root) = scratch();
-        let home = root.join("home");
-        let (apps, disk) = (root.join("apps"), root.join("disk"));
-        for d in [&home, &apps, &disk] {
-            fs::create_dir_all(d).unwrap();
-        }
-        let real = disk.join("Tool.AppImage");
-        fs::write(&real, "AppImage").unwrap();
-        let img = apps.join("Tool.AppImage");
-        std::os::unix::fs::symlink(&real, &img).unwrap();
-        let mut c = start_in(&home);
-        c.appimage_path = Some(img.clone());
-        c.permissions.filesystem.custom_write = vec![st(&apps)];
-        let cmd = Bubblewrap.build(&c).unwrap();
-        assert!(
-            !cmd.args.iter().any(|a| a == "/run/sam/Tool.AppImage"),
-            "{:?}",
-            cmd.args
-        );
-        assert!(
-            cmd.notes
-                .iter()
-                .any(|n| n.contains("$APPIMAGE") && n.contains("apps/Tool.AppImage")),
-            "{:?}",
-            cmd.notes
-        );
-        // The control: in a folder the app cannot change, followed.
-        c.permissions.filesystem.custom_write = vec![];
+        let opened =
+            sam_core::sandbox::AppImageFile::open(&root.join("apps/Tool.AppImage")).unwrap();
+        c.appimage = Some(opened);
         let inside = PathBuf::from("/run/sam/Tool.AppImage");
         assert_recorded(&c, "--ro-bind-try", &real, &inside, &real);
     }

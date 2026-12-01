@@ -1156,11 +1156,12 @@ fn an_appimage_whose_folder_became_a_link_keeps_starting() {
 }
 
 /// An app that can change the folder holding its own AppImage (`~/apps`
-/// granted writable) replaced the file there with a link to a key, in an
-/// earlier start. SAM never follows that link: at `$APPIMAGE` no
-/// protection of the key's place reaches, so the AppImage file is not
-/// shown at all. The start runs from SAM's unpacked copy, the key is never
-/// read, and the start's notes name the link.
+/// granted writable) sees its own AppImage at `$APPIMAGE` while it is the
+/// one SAM unpacked. After the app replaced it there with a link to a key,
+/// the file at that place is not the AppImage SAM unpacked: SAM does not
+/// show it (at `$APPIMAGE` no protection of the key's place reaches), does
+/// not set `$APPIMAGE`, starts the unpacked copy and says why. The key is
+/// never read.
 #[test]
 fn an_appimage_file_the_app_made_a_link_to_a_key_is_never_shown() {
     let _turn = TURN.lock().unwrap_or_else(|e| e.into_inner());
@@ -1172,8 +1173,14 @@ fn an_appimage_file_the_app_made_a_link_to_a_key_is_never_shown() {
     fs::create_dir_all(&apps).unwrap();
     let img = apps.join("Planted-1.0-x86_64.AppImage");
     let mut spec = FixtureSpec::hello("Planted");
-    spec.apprun =
-        "#!/bin/sh\ngrep -q SECRET \"$APPIMAGE\" 2>/dev/null && echo KEY=read\necho END=1\n".into();
+    spec.apprun = concat!(
+        "#!/bin/sh\n",
+        "grep -q SECRET \"$APPIMAGE\" 2>/dev/null && echo KEY=read\n",
+        "[ -n \"$APPIMAGE\" ] && [ -s \"$APPIMAGE\" ] && echo OWN=read\n",
+        "[ -z \"$APPIMAGE\" ] && echo APPIMAGE=unset\n",
+        "echo END=1\n"
+    )
+    .into();
     build(&img, &spec).unwrap();
     let id = w
         .sam
@@ -1191,6 +1198,13 @@ fn an_appimage_file_the_app_made_a_link_to_a_key_is_never_shown() {
     let mut p = PermissionSet::strict_gui();
     p.filesystem.custom_write = vec!["~/apps".into()];
     let mut e = w.sam.set_permissions(&id, p).unwrap();
+    // The control: its own AppImage, in a folder it can write, is shown.
+    let rec = w.start(&mut e, &[], &w.bwrap);
+    let log = log_of(&rec);
+    assert!(
+        log.contains("OWN=read") && log.contains("END=1"),
+        "control: {log}"
+    );
     // What the app could do through its writable folder.
     fs::rename(&img, apps.join("away")).unwrap();
     std::os::unix::fs::symlink(&key, &img).unwrap();
@@ -1201,10 +1215,11 @@ fn an_appimage_file_the_app_made_a_link_to_a_key_is_never_shown() {
     let log = log_of(&rec);
     assert!(log.contains("END=1"), "{}\n{log}", rec.summary);
     assert!(!log.contains("KEY=read"), "the app read the key: {log}");
+    assert!(log.contains("APPIMAGE=unset"), "{log}");
     assert!(
-        log.lines().any(|l| l.starts_with("# note: ")
-            && l.contains("$APPIMAGE")
-            && l.contains("apps/Planted-1.0-x86_64.AppImage")),
+        log.lines()
+            .any(|l| l.starts_with("# warning [source-stale]")
+                && l.contains("not the AppImage SAM unpacked")),
         "{log}"
     );
 }
