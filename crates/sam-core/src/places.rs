@@ -1217,6 +1217,24 @@ pub fn link_the_app_could_plant(way: &Way, can_change: &dyn Fn(&Path) -> bool) -
         .map(|(_, l)| l.clone())
 }
 
+/// The first link on the way to `named`, the file at its name too, that
+/// the app could have planted in a start with the permissions `p`: one in
+/// a folder a writable grant shows or `this` start shows writable (the
+/// folders [`linked_place_left_out`] counts), or where the way is stuck.
+/// For a file SAM shows the app elsewhere than where its links lead (the
+/// AppImage file at `$APPIMAGE`), where no protection of the place it
+/// leads to reaches: such a link is never followed, wherever it leads.
+pub fn link_the_app_could_plant_on_way(
+    p: &PermissionSet,
+    host: &HostInfo,
+    named: &Path,
+    this: &ThisStart,
+) -> Option<PathBuf> {
+    let writable = writable_grants(p, host, None, this);
+    let can_change = |d: &Path| writable.iter().any(|g| d.starts_with(g));
+    link_the_app_could_plant(&follow(named), &can_change)
+}
+
 /// What one start adds to its permissions for the places SAM binds where
 /// their links lead ([`linked_place_left_out`]). SAM's sandbox check passes
 /// SAM's runtime folders and nothing writable: its start opens no folder,

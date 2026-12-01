@@ -1154,3 +1154,57 @@ fn an_appimage_whose_folder_became_a_link_keeps_starting() {
         rec.enforcement
     );
 }
+
+/// An app that can change the folder holding its own AppImage (`~/apps`
+/// granted writable) replaced the file there with a link to a key, in an
+/// earlier start. SAM never follows that link: at `$APPIMAGE` no
+/// protection of the key's place reaches, so the AppImage file is not
+/// shown at all. The start runs from SAM's unpacked copy, the key is never
+/// read, and the start's notes name the link.
+#[test]
+fn an_appimage_file_the_app_made_a_link_to_a_key_is_never_shown() {
+    let _turn = TURN.lock().unwrap_or_else(|e| e.into_inner());
+    let Some((w, _guard)) = world() else { return };
+    let key = w.home.join(".ssh/id_test");
+    fs::create_dir_all(key.parent().unwrap()).unwrap();
+    fs::write(&key, "SECRET-KEY\n").unwrap();
+    let apps = w.home.join("apps");
+    fs::create_dir_all(&apps).unwrap();
+    let img = apps.join("Planted-1.0-x86_64.AppImage");
+    let mut spec = FixtureSpec::hello("Planted");
+    spec.apprun =
+        "#!/bin/sh\ngrep -q SECRET \"$APPIMAGE\" 2>/dev/null && echo KEY=read\necho END=1\n".into();
+    build(&img, &spec).unwrap();
+    let id = w
+        .sam
+        .add(
+            &img,
+            &AddOptions {
+                accept: true,
+                launcher: Some(false),
+                ..Default::default()
+            },
+        )
+        .unwrap()
+        .entry
+        .id;
+    let mut p = PermissionSet::strict_gui();
+    p.filesystem.custom_write = vec!["~/apps".into()];
+    let mut e = w.sam.set_permissions(&id, p).unwrap();
+    // What the app could do through its writable folder.
+    fs::rename(&img, apps.join("away")).unwrap();
+    std::os::unix::fs::symlink(&key, &img).unwrap();
+    let rec = match w.try_start(&mut e, &[], &w.bwrap) {
+        Ok(rec) => rec,
+        Err(err) => panic!("the start did not run: {err:#}"),
+    };
+    let log = log_of(&rec);
+    assert!(log.contains("END=1"), "{}\n{log}", rec.summary);
+    assert!(!log.contains("KEY=read"), "the app read the key: {log}");
+    assert!(
+        log.lines().any(|l| l.starts_with("# note: ")
+            && l.contains("$APPIMAGE")
+            && l.contains("apps/Planted-1.0-x86_64.AppImage")),
+        "{log}"
+    );
+}

@@ -1182,24 +1182,24 @@ msgstr ""
 "commence par un point."
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-core/src/places.rs:2400
+#: crates/sam-core/src/places.rs:2418
 msgid "{place} (a link to {target}, where programs outside the sandbox listen)"
 msgstr ""
 "{place} (un lien vers {target}, où écoutent des programmes en dehors du bac "
 "à sable)"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-core/src/places.rs:2404
+#: crates/sam-core/src/places.rs:2422
 msgid "{place} (a link to {target}, which leads nowhere now)"
 msgstr "{place} (un lien vers {target}, qui ne mène nulle part pour l’instant)"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-core/src/places.rs:2408
+#: crates/sam-core/src/places.rs:2426
 msgid "{place} (a link to {target})"
 msgstr "{place} (un lien vers {target})"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-core/src/places.rs:2409
+#: crates/sam-core/src/places.rs:2427
 msgid ""
 "{places} (behind {link}, a link to {target}, where programs outside the "
 "sandbox listen)"
@@ -1208,12 +1208,12 @@ msgstr ""
 "en dehors du bac à sable)"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-core/src/places.rs:2414
+#: crates/sam-core/src/places.rs:2432
 msgid "{places} (behind {link}, a link to {target})"
 msgstr "{places} (derrière {link}, un lien vers {target})"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-core/src/places.rs:2419
+#: crates/sam-core/src/places.rs:2437
 msgid ""
 "SAM does not bind {items} for this app on its own: each is a link, or lies "
 "behind a link, in your home, and SAM does not follow such a link for your "
@@ -1223,11 +1223,11 @@ msgstr ""
 "lien, ou se trouve derrière un lien, dans ton dossier personnel, et SAM ne "
 "suit pas un tel lien pour tes polices et tes fichiers de thème."
 
-#: crates/sam-core/src/places.rs:2424
+#: crates/sam-core/src/places.rs:2442
 msgid "The app still sees what its other folders show there."
 msgstr "L’application voit toujours ce que ses autres dossiers y montrent."
 
-#: crates/sam-core/src/places.rs:2429
+#: crates/sam-core/src/places.rs:2447
 msgid ""
 "If you made the link yourself, keeping the real files at that place lets SAM "
 "show them."
@@ -1236,14 +1236,14 @@ msgstr ""
 "que SAM les montre."
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-core/src/places.rs:2436
+#: crates/sam-core/src/places.rs:2454
 msgid "SAM keeps {targets} read-only where the app's other folders show them."
 msgstr ""
 "SAM garde {targets} en lecture seule là où les autres dossiers de "
 "l’application les montrent."
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-core/src/places.rs:2451
+#: crates/sam-core/src/places.rs:2469
 msgid ""
 "SAM does not bind {path} for this app on its own because it holds {place}, "
 "which is or leads to your keys or passwords, a place SAM protects or SAM's "
@@ -1255,7 +1255,7 @@ msgstr ""
 "ses autres dossiers y montrent."
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-core/src/places.rs:2455
+#: crates/sam-core/src/places.rs:2473
 msgid ""
 "SAM does not bind {path} for this app on its own because it lies in {place}, "
 "a place SAM protects (your keys or passwords, files the desktop runs, or "
@@ -1267,7 +1267,7 @@ msgstr ""
 "L’application voit toujours ce que ses autres dossiers y montrent."
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-core/src/places.rs:2499
+#: crates/sam-core/src/places.rs:2517
 msgid ""
 "SAM leaves out the writable folder {path} for this app because the way there "
 "leads through the link {link}, which lies in a folder the app can change, to "
@@ -1286,7 +1286,7 @@ msgstr ""
 "supplémentaire à la place de celui-ci."
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-core/src/places.rs:2503
+#: crates/sam-core/src/places.rs:2521
 msgid ""
 "SAM leaves out the writable user folder {path} for this app because the way "
 "there leads through the link {link}, which lies in a folder the app can "
@@ -1307,7 +1307,7 @@ msgstr ""
 "dirs.dirs."
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-core/src/places.rs:2507
+#: crates/sam-core/src/places.rs:2525
 msgid ""
 "SAM leaves out the extra folder {path} for this app because the way there "
 "leads through the link {link}, which lies in a folder the app can change, to "
@@ -1325,7 +1325,7 @@ msgstr ""
 "supplémentaire à la place de celui-ci."
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-core/src/places.rs:2511
+#: crates/sam-core/src/places.rs:2529
 msgid ""
 "SAM leaves out the user folder {path} for this app because the way there "
 "leads through the link {link}, which lies in a folder the app can change, to "
@@ -1342,7 +1342,7 @@ msgstr ""
 "dirs.dirs."
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-core/src/places.rs:2520
+#: crates/sam-core/src/places.rs:2538
 msgid ""
 "SAM leaves out the writable folder {path} for this app because it leads "
 "through a link to {place}, where programs outside the sandbox listen: "
@@ -1356,7 +1356,7 @@ msgstr ""
 "autres dossiers y montrent."
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-core/src/places.rs:2524
+#: crates/sam-core/src/places.rs:2542
 msgid ""
 "SAM leaves out the writable user folder {path} for this app because it leads "
 "through a link to {place}, where programs outside the sandbox listen: "
@@ -1370,7 +1370,7 @@ msgstr ""
 "ce que ses autres dossiers y montrent."
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-core/src/places.rs:2528
+#: crates/sam-core/src/places.rs:2546
 msgid ""
 "SAM leaves out the extra folder {path} for this app because it leads through "
 "a link to {place}, where programs outside the sandbox listen: through them "
@@ -1384,7 +1384,7 @@ msgstr ""
 "dossiers y montrent."
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-core/src/places.rs:2532
+#: crates/sam-core/src/places.rs:2550
 msgid ""
 "SAM leaves out the user folder {path} for this app because it leads through "
 "a link to {place}, where programs outside the sandbox listen: through them "
@@ -1867,7 +1867,7 @@ msgstr ""
 msgid "User namespaces unavailable"
 msgstr "Espaces de noms utilisateur indisponibles"
 
-#: crates/sam-core/src/warnings.rs:590 crates/sam-sandbox/src/lib.rs:3822
+#: crates/sam-core/src/warnings.rs:590 crates/sam-sandbox/src/lib.rs:3842
 msgid "Wayland socket not available"
 msgstr "Socket Wayland indisponible"
 
@@ -1879,7 +1879,7 @@ msgstr ""
 "Le socket Wayland n’est pas disponible. Active X11 ou ouvre une session "
 "Wayland."
 
-#: crates/sam-core/src/warnings.rs:597 crates/sam-sandbox/src/lib.rs:3842
+#: crates/sam-core/src/warnings.rs:597 crates/sam-sandbox/src/lib.rs:3862
 msgid "X11 display not available"
 msgstr "Affichage X11 indisponible"
 
@@ -7534,7 +7534,7 @@ msgstr ""
 "relais de SAM », qui lui permet de charger du code dans le serveur audio "
 "hors du bac à sable"
 
-#: crates/sam-runner/src/doctor.rs:454 crates/sam-sandbox/src/lib.rs:3895
+#: crates/sam-runner/src/doctor.rs:454 crates/sam-sandbox/src/lib.rs:3915
 msgid "No sound server found. Audio may not work."
 msgstr "Aucun serveur de son trouvé. Le son risque de ne pas fonctionner."
 
@@ -10700,7 +10700,19 @@ msgstr ""
 "({error})."
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-sandbox/src/lib.rs:3605
+#: crates/sam-sandbox/src/lib.rs:3201
+msgid ""
+"SAM does not show the AppImage file to the app at $APPIMAGE: the link {link} "
+"on its way lies in a folder the app can change, so the app may have made it "
+"lead anywhere. The app starts from SAM's unpacked copy."
+msgstr ""
+"SAM ne montre pas le fichier AppImage à l’app dans $APPIMAGE : le lien {link} "
+"sur son chemin se trouve dans un dossier que l’app peut modifier, l’app a "
+"donc pu le faire pointer n’importe où. L’app démarre depuis la copie "
+"décompressée de SAM."
+
+#. Keep the {placeholders}; their order may change.
+#: crates/sam-sandbox/src/lib.rs:3625
 msgid ""
 "{path} lies inside {folder}, which the app can already change, so SAM does "
 "not bind it a second time."
@@ -10709,17 +10721,17 @@ msgstr ""
 "monte pas une seconde fois."
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-sandbox/src/lib.rs:3652
+#: crates/sam-sandbox/src/lib.rs:3672
 msgid "granted access to the opened folder {path}"
 msgstr "accès accordé au dossier ouvert {path}"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-sandbox/src/lib.rs:3657
+#: crates/sam-sandbox/src/lib.rs:3677
 msgid "granted access to the opened file {path}"
 msgstr "accès accordé au fichier ouvert {path}"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-sandbox/src/lib.rs:3665
+#: crates/sam-sandbox/src/lib.rs:3685
 msgid ""
 "did not share {path}, named when starting the app: files you open with this "
 "app are set to No access"
@@ -10727,7 +10739,7 @@ msgstr ""
 "{path}, indiqué au lancement de l’application, n’a pas été partagé : les "
 "fichiers que tu ouvres avec cette application sont réglés sur Aucun accès"
 
-#: crates/sam-sandbox/src/lib.rs:3893
+#: crates/sam-sandbox/src/lib.rs:3913
 msgid ""
 "SAM's sound relay is not running, so the app has no sound (the sound "
 "server's own connection would let it load code outside the sandbox). The "
@@ -10738,7 +10750,7 @@ msgstr ""
 "bac à sable). Le message de lancement dit pourquoi."
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-sandbox/src/lib.rs:3956
+#: crates/sam-sandbox/src/lib.rs:3976
 msgid ""
 "Not shown as game controllers, as they also report themselves as a keyboard "
 "or mouse: {nodes}"
@@ -10747,14 +10759,14 @@ msgstr ""
 "souris : {nodes}"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-sandbox/src/lib.rs:3962
+#: crates/sam-sandbox/src/lib.rs:3982
 msgid ""
 "Not shown as game controllers, as udev has no record of what they are: "
 "{nodes}"
 msgstr ""
 "Non montrés comme manettes, car udev n’indique pas ce qu’ils sont : {nodes}"
 
-#: crates/sam-sandbox/src/lib.rs:3968
+#: crates/sam-sandbox/src/lib.rs:3988
 msgid ""
 "No game controller is plugged in; controllers connected later are not seen "
 "until the app restarts"
@@ -10762,25 +10774,25 @@ msgstr ""
 "Aucune manette branchée ; les manettes branchées plus tard ne seront "
 "visibles qu’après le redémarrage de l’application"
 
-#: crates/sam-sandbox/src/lib.rs:3981
+#: crates/sam-sandbox/src/lib.rs:4001
 msgid "Bluetooth needs the system D-Bus; not granted"
 msgstr "Bluetooth a besoin du D-Bus système ; non accordé"
 
-#: crates/sam-sandbox/src/lib.rs:3994
+#: crates/sam-sandbox/src/lib.rs:4014
 msgid "Input method needs the session D-Bus; not granted"
 msgstr "La méthode de saisie a besoin du D-Bus de session ; non accordé"
 
-#: crates/sam-sandbox/src/lib.rs:4017 crates/sam-sandbox/src/lib.rs:4040
+#: crates/sam-sandbox/src/lib.rs:4037 crates/sam-sandbox/src/lib.rs:4060
 msgid "session D-Bus socket not found"
 msgstr "socket du D-Bus de session introuvable"
 
-#: crates/sam-sandbox/src/lib.rs:4042
+#: crates/sam-sandbox/src/lib.rs:4062
 msgid "filtered D-Bus requested but no proxy is running; session bus disabled"
 msgstr ""
 "D-Bus filtré demandé mais aucun proxy n’est lancé ; bus de session désactivé"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-sandbox/src/lib.rs:4100
+#: crates/sam-sandbox/src/lib.rs:4120
 msgid ""
 "{path} is reached through a link in a folder the app can change; it is not "
 "passed into the sandbox. List the socket by its real place."
@@ -10790,7 +10802,7 @@ msgstr ""
 "emplacement réel."
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-sandbox/src/lib.rs:4114
+#: crates/sam-sandbox/src/lib.rs:4134
 msgid ""
 "{path} lies below a folder the app can change, so the app could swap it for "
 "another socket during the start; this setting does not pass it in. Where the "
@@ -10802,12 +10814,12 @@ msgstr ""
 "elle atteint toujours le socket à cet endroit."
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-sandbox/src/lib.rs:4121
+#: crates/sam-sandbox/src/lib.rs:4141
 msgid "{path} is not a socket; it is not passed into the sandbox"
 msgstr "{path} n’est pas un socket ; il n’est pas transmis au bac à sable"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-sandbox/src/lib.rs:4137
+#: crates/sam-sandbox/src/lib.rs:4157
 msgid ""
 "{path} leads elsewhere: {why}. It is not passed into the sandbox; list that "
 "socket by its real place if the app needs it."
@@ -10816,7 +10828,7 @@ msgstr ""
 "ce socket par son emplacement réel si l’application en a besoin."
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-sandbox/src/lib.rs:4484
+#: crates/sam-sandbox/src/lib.rs:4504
 msgid ""
 "SAM did not replace the app's own copy of {library} with the system's copy, "
 "because the app reaches its copy through a link that leads to no file."
@@ -10826,7 +10838,7 @@ msgstr ""
 "à aucun fichier."
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-sandbox/src/lib.rs:4488
+#: crates/sam-sandbox/src/lib.rs:4508
 msgid ""
 "SAM did not replace the app's own copy of {library} with the system's copy, "
 "because the app reaches its copy through a link that leads out of the app."

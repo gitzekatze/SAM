@@ -46,7 +46,10 @@ fn text(o: &Output) -> String {
 /// stays free to unmount. A stand-in Bubblewrap makes the app wait inside
 /// the finished sandbox while a program of its own outside looks whether
 /// SAM (the program that started the stand-in) holds an open handle of the
-/// granted folder at that moment. The control, the same start with the
+/// granted folder, looking again for up to two seconds while the app
+/// waits: SAM gives the handles back right after it started the sandbox,
+/// so a first look could come before that. Held after those two seconds,
+/// it is held while the app runs. The control, the same start with the
 /// helper next to SAM, holds it there, until the helper has checked it.
 #[test]
 fn a_start_without_sams_helper_holds_no_place_open() {
@@ -120,6 +123,9 @@ if os.fork() == 0:
         while not os.path.exists({ready:?}):
             if time.time() > until:
                 os._exit(1)
+            time.sleep(0.01)
+        still = time.time() + 2
+        while holds(launcher) and time.time() < still:
             time.sleep(0.01)
         if holds(launcher):
             open({held:?}, 'w').close()
