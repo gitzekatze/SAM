@@ -204,10 +204,11 @@ fn a_granted_folder_on_a_filesystem_that_makes_up_inode_numbers_passes_the_place
     let info = json(&sam(&["--json", "info", &id]));
     let last = &info["data"]["entry"]["last_launch"];
     assert_eq!(last["success"], true, "{info}");
+    // The granted folder and the app's own home kept between starts.
     assert!(
         last["enforcement"]
             .as_str()
-            .is_some_and(|e| e.contains("places: 1 checked")),
+            .is_some_and(|e| e.contains("places: 2 checked")),
         "{info}"
     );
 }

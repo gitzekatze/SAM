@@ -2700,13 +2700,14 @@ impl Bubblewrap {
 
     /// The bwrap command line for this launch.
     pub fn build(&self, ctx: &LaunchContext) -> Result<SandboxCommand> {
-        self.build_with(ctx, false)
+        self.build_with(ctx, false).map(|(cmd, _)| cmd)
     }
 
-    /// [`Bubblewrap::build`]; with `look`, only to count the places SAM's
-    /// helper checks ([`places_to_check`]): every decision is taken as for
+    /// [`Bubblewrap::build`], with the number of judged places SAM opens
+    /// for it, each held while the command is built; with `look`, only to
+    /// count them ([`places_to_check`]): every decision is taken as for
     /// the start, and no handle is held.
-    fn build_with(&self, ctx: &LaunchContext, look: bool) -> Result<SandboxCommand> {
+    fn build_with(&self, ctx: &LaunchContext, look: bool) -> Result<(SandboxCommand, usize)> {
         // The person's raw arguments come right before SAM's last ones
         // (`--remount-ro /`, then its helper): an option there missing its
         // values would take them, and a word where an option belongs would
@@ -2833,19 +2834,25 @@ impl Bubblewrap {
         ];
         #[cfg(test)]
         NOTED.with(|n| *n.borrow_mut() = s.a.mounts.iter().map(|m| m.at.clone()).collect());
+        // Every judged place SAM opened for this command: until the record
+        // below drops those a later mount covers, SAM holds a handle of each.
+        let opened = s.a.mounts.iter().filter(|m| m.held.is_some()).count();
         // Worked out once, from every mount in the order Bubblewrap makes
         // them ([`checked_places`]).
         let (checked_places, handles) = checked_places(std::mem::take(&mut s.a.mounts));
-        Ok(SandboxCommand {
-            program: bwrap.path.clone(),
-            args: s.a.v,
-            exec_env: s.exec_env,
-            notes: s.notes,
-            generated_files,
-            watched_devices: s.watched_devices,
-            checked_places,
-            held: sam_core::sandbox::HeldPlaces::new(handles),
-        })
+        Ok((
+            SandboxCommand {
+                program: bwrap.path.clone(),
+                args: s.a.v,
+                exec_env: s.exec_env,
+                notes: s.notes,
+                generated_files,
+                watched_devices: s.watched_devices,
+                checked_places,
+                held: sam_core::sandbox::HeldPlaces::new(handles),
+            },
+            opened,
+        ))
     }
 }
 
@@ -2922,16 +2929,18 @@ pub fn binds_checked_places(ctx: &LaunchContext) -> bool {
 /// How many places this start binds for SAM's helper to check, as `build`
 /// decides them now: the command is worked out by the very decisions of
 /// `build`, each judged place opened and noted as for the start and given
-/// back at once, and the places it would check are counted, so the answer
-/// never takes a decision of its own. SAM holds one handle per place while
-/// the sandbox is built, so the launcher makes room for that many open
-/// files first, asking again after it prepared the home (the start places
-/// it makes there are locked too). A command SAM would refuse to build
-/// counts none; the start then stops when it is built.
+/// back at once, and the places it opens are counted, so the answer never
+/// takes a decision of its own. That is each place SAM's helper checks,
+/// and any bind a later one covers (a grant and the lock at its place):
+/// SAM holds one handle of each while the sandbox is built, so the
+/// launcher makes room for that many open files first, asking again after
+/// it prepared the home (the start places it makes there are locked too).
+/// A command SAM would refuse to build counts none; the start then stops
+/// when it is built.
 pub fn places_to_check(ctx: &LaunchContext) -> usize {
     Bubblewrap
         .build_with(ctx, true)
-        .map_or(0, |cmd| cmd.checked_places.len())
+        .map_or(0, |(_, opened)| opened)
 }
 
 /// The Bubblewrap command, one part per method (see `Bubblewrap::build`).
@@ -14036,10 +14045,12 @@ mod checked_place_tests {
     }
 
     /// The count of the places to check, asked before the command is built
-    /// (for SAM's helper and the number of files SAM may hold open), is the
-    /// count of the very records the command holds, from `build`'s own
-    /// decisions: also with the home, pins and locks. Counting holds no
-    /// handle: it records the same places and keeps none of them open.
+    /// (for SAM's helper and the number of files SAM may hold open), comes
+    /// from `build`'s own decisions: it is the number of judged places the
+    /// build opens, each record (also the home, pins and locks) and any
+    /// bind a later one at its place covers, which SAM holds open until the
+    /// command is built. Counting holds no handle: it records the same
+    /// places and keeps none of them open.
     #[test]
     fn the_count_before_the_build_is_the_builds_own() {
         let (_t, root) = scratch();
@@ -14055,8 +14066,21 @@ mod checked_place_tests {
             built.checked_places
         );
         assert!(binds_checked_places(&c));
-        let counted = Bubblewrap.build_with(&c, true).unwrap();
+        let (counted, opened) = Bubblewrap.build_with(&c, true).unwrap();
         assert_eq!(counted.checked_places, built.checked_places);
+        assert_eq!(opened, built.checked_places.len());
         assert!(counted.held.is_empty() && !built.held.is_empty());
+        // One of SAM's programs opened with the app, writable: granted and
+        // then locked at its place, so opened twice and recorded once.
+        fs::create_dir_all(root.join("bin")).unwrap();
+        let program = root.join("bin/SAM.AppImage");
+        fs::write(&program, "").unwrap();
+        let mut c = start_in(&home);
+        c.sam_programs = vec![program.clone()];
+        c.permissions.filesystem.opened_files = Access::Rw;
+        c.args = vec![st(&program)];
+        let built = Bubblewrap.build(&c).unwrap();
+        assert_eq!(built.checked_places.len(), 1, "{:?}", built.checked_places);
+        assert_eq!(places_to_check(&c), 2);
     }
 }
