@@ -6256,8 +6256,8 @@ fn a_link_chain_counts_only_through_folders_only_the_owners_can_change() {
 }
 
 /// The shell's builtins and keywords (dash's, as POSIX names them), which
-/// run no program by name. `.` and `eval` are read on their own
-/// ([`ShellReader`]).
+/// run no program by name. `.` is read on its own ([`ShellReader`]), and
+/// `eval` is refused ([`RUNS_UNSEEN`]).
 const SHELL_OWN: &[&str] = &[
     ":", "[", "bg", "break", "cd", "command", "continue", "echo", "exec", "exit", "export",
     "false", "fg", "getopts", "hash", "jobs", "kill", "local", "printf", "pwd", "read", "readonly",
@@ -6266,12 +6266,13 @@ const SHELL_OWN: &[&str] = &[
     "until", "do", "done", "in", "!", "{", "}",
 ];
 
-/// The ways a script can run a name that this reader cannot see, which the
-/// check refuses outright: the shell's `eval` and `alias`, bash's `source`
-/// and `builtin`, and programs that run a command handed to them as words
-/// or as input (`xargs`, `find -exec`, `nohup`, `nice`, `setsid`, `stdbuf`,
-/// `flock`, `watch`, `chroot`, `unshare`, `sudo`, `su`, `doas`, `busybox`,
-/// `parallel`, and `time`, which dash runs as a program).
+/// The command words the check refuses outright wherever one is run as a
+/// command word: the shell's `eval` and `alias` and bash's `source` and
+/// `builtin`, which run a text, define a name or reach past the name looked
+/// up, and `xargs`, `find`, `nohup`, `nice`, `setsid`, `stdbuf`, `flock`,
+/// `watch`, `chroot`, `unshare`, `sudo`, `su`, `doas`, `busybox`,
+/// `parallel` and `time` (which dash runs as a program), which run a
+/// command handed to them.
 const RUNS_UNSEEN: &[&str] = &[
     "eval", "alias", "source", "builtin", "xargs", "find", "nohup", "nice", "setsid", "stdbuf",
     "flock", "watch", "chroot", "unshare", "sudo", "su", "doas", "busybox", "parallel", "time",
@@ -6282,15 +6283,21 @@ const RUNS_UNSEEN: &[&str] = &[
 /// (`... | sh`, `sh -s`, `sh <<EOF`).
 const SHELLS: &[&str] = &["sh", "bash", "dash", "ash", "ksh", "mksh", "zsh"];
 
-/// What in a Python program text runs a command, which the check refuses
-/// ([`shell_problems`]).
-const PYTHON_MARKERS: [&str; 6] = [
+/// The words the check refuses in a python3 `-c` text
+/// ([`shell_problems`]) and, all but `subprocess`, in scripts/changes.py
+/// ([`python_runs`]), each looked for as it stands, anywhere in the text.
+const PYTHON_MARKERS: [&str; 11] = [
     "os.system",
     "os.exec",
     "os.spawn",
     "os.posix_spawn",
     "os.popen",
     "subprocess",
+    "pty",
+    "from os import",
+    "import os as",
+    "from subprocess import",
+    "import subprocess as",
 ];
 
 /// The options of sed that the reader passes: `-e` (its script follows),
@@ -6310,8 +6317,9 @@ enum CaseAt {
 /// (but `command -v`, which only looks a program up), `env` (after its
 /// options and variables), `timeout` (after its options and the duration)
 /// and `key_traps` (after the key: the function it runs when the script
-/// ends) run the next word as a command; a shell runs a script file (`-c`,
-/// `-s` and no file at all cannot be read), `.` reads one in; awk runs its
+/// ends) run the next word as a command; a shell runs a script file (its
+/// `-c` and `-s`, and a shell without a file, are refused), `.` reads one
+/// in; awk runs its
 /// program text (after `-F` and `-v`; any other option, `-f` among them,
 /// is refused), python3 its `-c` text or a script file (after `-I`; any
 /// other option is refused), and sed takes only the options in
@@ -6331,9 +6339,9 @@ enum RunsNext {
 
 /// What a shell script runs, as [`ShellReader`] reads it, each with its
 /// line: the programs it runs by name; the command words that come from an
-/// expansion (`"$GPG"`), as written; the forms whose commands the reader
-/// cannot read (`eval`, `sh -c`, a shell reading its input, awk's `-f`,
-/// ...); the files it reads in (`.`) or has a shell run, and those python3
+/// expansion (`"$GPG"`), as written; what the reader notes for the check to
+/// refuse (`unseen`: the list at [`ShellReader`]); the files it reads in
+/// (`.`) or has a shell run, and those python3
 /// runs, as written; the program texts of awk and python3, each with its
 /// program (`awk` or `python3`); and the functions it defines.
 #[derive(Default, Debug)]
@@ -6357,14 +6365,18 @@ struct ShellNames {
 /// a name; a word with a `/` is a path; a command word from an expansion is
 /// noted as written (`variables`). It reads quotes, comments, line
 /// continuations, redirections, `case` patterns and `for` lists, and the
-/// program texts of awk and python3 when they hold no expansion; a
-/// backquote, which it does not read, fails the test, and the forms whose
-/// commands it cannot read are noted (`unseen`): the words in
-/// [`RUNS_UNSEEN`], a shell's `-c` or `-s` or a shell without a script file
-/// (reading its input), awk's options but `-F` and `-v` and awk without a
-/// program text, python3's options but `-I` and `-c` and python3 without a
-/// program, sed's options outside [`SED_OPTIONS`], and a program text built
-/// from an expansion. sed's own scripts are not read.
+/// program texts of awk and python3 when they hold no `$` outside single
+/// quotes, escaped or not. It notes, for the check to refuse (`unseen`):
+/// the words in [`RUNS_UNSEEN`] as command words; a shell's option with a
+/// `c` or an `s`, and a shell named without a script file; awk's options
+/// but `-F` and `-v`, and awk without a program text; python3's options
+/// but `-I` and `-c`, and python3 without a `-c` text or a file; sed's
+/// options outside [`SED_OPTIONS`]; and an awk or python3 program text
+/// with a `$` outside single quotes, escaped or not.
+/// awk, python3 and sed named by a path are read the same way. sed's own
+/// scripts are not read. A backquote is an ordinary character to it: the
+/// check runs the rule against backquotes ([`backquotes`]) before it reads
+/// a text, and refuses a text that holds one without reading it.
 struct ShellReader {
     s: Vec<char>,
     i: usize,
@@ -6758,13 +6770,14 @@ impl ShellReader {
         );
     }
 
-    /// The end of a simple command: a shell that got no script file reads
-    /// its commands from its input, python3 without a program reads it from
-    /// there too, and awk got no program text; none of these is read.
+    /// The end of a simple command: a shell named without a script file
+    /// (it reads its commands from its input), python3 without a `-c` text
+    /// or a file (it reads its program from there too), and awk without a
+    /// program text are noted.
     fn end_command(&mut self, runs: &mut Option<RunsNext>) {
         let what = match runs.take() {
-            Some(RunsNext::Shell) => "a shell reading commands from its input",
-            Some(RunsNext::Python { .. }) => "python3 reading its program from its input",
+            Some(RunsNext::Shell) => "a shell named without a script file",
+            Some(RunsNext::Python { .. }) => "python3 without a -c text or a file",
             Some(RunsNext::Awk { .. }) => "awk without a program text",
             _ => return,
         };
@@ -6772,14 +6785,15 @@ impl ShellReader {
     }
 
     /// The program text of awk or python3 (`kind`) in the word `written`:
-    /// read when it holds no expansion, else noted as unseen.
+    /// read when it holds no `$` outside single quotes, escaped or not
+    /// ([`constant_text`]), else noted as unseen.
     fn program(&mut self, kind: &'static str, written: &str, line: usize) {
         match constant_text(written) {
             Some(text) => self.found.programs.push((kind, text, line)),
-            None => self
-                .found
-                .unseen
-                .push((format!("{kind}'s program text with an expansion"), line)),
+            None => self.found.unseen.push((
+                format!("{kind}'s program text with a $ outside single quotes"),
+                line,
+            )),
         }
     }
 
@@ -6823,10 +6837,6 @@ impl ShellReader {
                     w.push('"');
                 }
                 '$' => self.dollar(&mut w),
-                '`' => panic!(
-                    "line {}: a backquote, which this reader does not read",
-                    self.line
-                ),
                 _ => {
                     w.push(c);
                     self.i += 1;
@@ -6854,10 +6864,6 @@ impl ShellReader {
                     self.i += 2;
                 }
                 '$' => self.dollar(w),
-                '`' => panic!(
-                    "line {}: a backquote, which this reader does not read",
-                    self.line
-                ),
                 _ => {
                     if c == '\n' {
                         self.line += 1;
@@ -6955,10 +6961,6 @@ impl ShellReader {
                     self.double_quoted(&mut inner);
                 }
                 '\\' => self.i += 2,
-                '`' => panic!(
-                    "line {}: a backquote, which this reader does not read",
-                    self.line
-                ),
                 _ => {
                     if c == '\n' {
                         self.line += 1;
@@ -7000,10 +7002,6 @@ impl ShellReader {
                         match self.peek(0) {
                             Some('\\') => self.i += 2,
                             Some('$') => self.dollar(&mut body),
-                            Some('`') => panic!(
-                                "line {}: a backquote, which this reader does not read",
-                                self.line
-                            ),
                             _ => self.i += 1,
                         }
                     }
@@ -7031,10 +7029,12 @@ fn reads_its_words(name: &str) -> Option<RunsNext> {
     }
 }
 
-/// The text the shell word `written` stands for, when it holds no
-/// expansion: its single-quoted, double-quoted and unquoted parts joined,
-/// quotes and escapes taken away. `None` when a `$` or a backquote outside
-/// single quotes would expand.
+/// The text the shell word `written` stands for, when it holds no `$`
+/// outside single quotes: its single-quoted, double-quoted and unquoted
+/// parts joined, quotes and escapes taken away. `None` for a `$` outside
+/// single quotes, escaped or not. A backquote is an ordinary character
+/// here: the check refuses a text that holds one before it reads it
+/// ([`backquotes`]).
 fn constant_text(written: &str) -> Option<String> {
     let mut out = String::new();
     let mut chars = written.chars();
@@ -7053,70 +7053,56 @@ fn constant_text(written: &str) -> Option<String> {
                     '"' => break,
                     '\\' => match chars.next()? {
                         '\n' => {}
-                        n @ ('$' | '`' | '"' | '\\') => out.push(n),
+                        '$' => return None,
+                        n @ ('"' | '\\') => out.push(n),
                         n => {
                             out.push('\\');
                             out.push(n);
                         }
                     },
-                    '$' | '`' => return None,
+                    '$' => return None,
                     c => out.push(c),
                 }
             },
             '\\' => match chars.next()? {
                 '\n' => {}
+                '$' => return None,
                 n => out.push(n),
             },
-            '$' | '`' => return None,
+            '$' => return None,
             c => out.push(c),
         }
     }
     Some(out)
 }
 
-/// What in the awk program `text` runs a command, if anything: `system(`
-/// (spaces before the parenthesis too), a pipe to or from a command
-/// (`print |`, `printf |`, `|&`, `| getline`). A `|` elsewhere (in a
-/// regular expression, say) and `||` run nothing; strings are skipped.
-fn awk_runs_a_command(text: &str) -> Option<&'static str> {
-    let s: Vec<char> = text.chars().collect();
-    let mut statement = String::new();
-    let mut i = 0;
-    while i < s.len() {
-        match s[i] {
-            '"' => {
-                i += 1;
-                while i < s.len() && s[i] != '"' {
-                    if s[i] == '\\' {
-                        i += 1;
-                    }
-                    i += 1;
-                }
-            }
-            ';' | '{' | '}' | '\n' => statement.clear(),
-            '|' if s.get(i + 1) == Some(&'|') => i += 1,
-            '|' => {
-                if s.get(i + 1) == Some(&'&') {
-                    return Some("|&");
-                }
-                let rest: String = s[i + 1..].iter().collect();
-                if rest.trim_start().starts_with("getline") {
-                    return Some("| getline");
-                }
-                if statement.contains("print") {
-                    return Some("print |");
-                }
-            }
-            c => statement.push(c),
-        }
-        i += 1;
+/// The rule against backquotes: no backquote character anywhere in a file
+/// the release check reads, comments included, one line each in the result
+/// (none: the file holds none). A plain search of the text, before anything
+/// reads it, since a backquote (the old form of `$(...)`) runs a command
+/// wherever the shell expands text, in a here-document line that starts
+/// with `#` too.
+fn backquotes(text: &str) -> Vec<String> {
+    text.lines()
+        .enumerate()
+        .filter(|(_, line)| line.contains('`'))
+        .map(|(n, _)| format!("{}: a backquote, which this check refuses", n + 1))
+        .collect()
+}
+
+/// What the check refuses in the awk program `text`, looked for as it
+/// stands, anywhere in the text, strings and regular expressions included:
+/// the words `system` and `getline`, and a `|` that is not one of the two
+/// of `||` (so `print |`, `|&` and `| getline` too).
+fn awk_marker(text: &str) -> Option<&'static str> {
+    if text.contains("system") {
+        return Some("system");
     }
-    let mut rest = text;
-    while let Some(at) = rest.find("system") {
-        rest = &rest[at + "system".len()..];
-        if rest.trim_start().starts_with('(') {
-            return Some("system(");
-        }
+    if text.contains("getline") {
+        return Some("getline");
+    }
+    if text.replace("||", "").contains('|') {
+        return Some("a | other than ||");
     }
     None
 }
@@ -7179,19 +7165,27 @@ const VARIABLE_COMMANDS: [&str; 12] = [
 ];
 
 /// What in the shell script `script` the check refuses, one line each
-/// (none: nothing to refuse): a name run outside `allowed` that no function
-/// of `defined` or of the script holds; a command word from an expansion
-/// outside [`VARIABLE_COMMANDS`]; what [`ShellReader`] notes as a form it
-/// cannot read (`eval`, `xargs`, a shell's `-c` or `-s`, a shell reading
-/// its input, awk's `-f`, sed's `-f`, ...); a file read in or run by a
-/// shell that is none of [`RELEASE_SCRIPTS`] (or the script itself,
-/// `${0##*/}`); a file python3 runs other than scripts/changes.py (which
+/// (none: nothing to refuse). First the rule against backquotes
+/// ([`backquotes`]): a script holding one is refused for it alone and not
+/// read. Then, as [`ShellReader`] reads it: a name run outside `allowed`
+/// that no function of `defined` or of the script holds; a command word
+/// from an expansion
+/// outside [`VARIABLE_COMMANDS`]; each note of [`ShellReader`] (`unseen`:
+/// the words in [`RUNS_UNSEEN`], a shell's `-c` or `-s`, a shell named
+/// without a script file, awk's `-f`, sed's `-f`, and the rest listed
+/// there); a file read in or run by a shell that is none of
+/// [`RELEASE_SCRIPTS`] (or the script itself, `${0##*/}`); a file python3
+/// runs other than scripts/changes.py (which
 /// [`assert_every_name_run_is_checked`] reads); and an awk program text
-/// that runs a command ([`awk_runs_a_command`]) or a python3 one that holds
-/// one of [`PYTHON_MARKERS`]. It is a check against mistakes, not a proof:
-/// a name run in a form it neither reads nor refuses is not seen, nor is
-/// what sed's own scripts do.
+/// holding one of [`awk_marker`]'s marks or a python3 `-c` text holding one
+/// of [`PYTHON_MARKERS`]. It is a check against mistakes, not a proof: a
+/// name run in a form it neither reads nor refuses is not seen, nor is what
+/// sed's own scripts do.
 fn shell_problems(script: &str, allowed: &[String], defined: &[String]) -> Vec<String> {
+    let quoted = backquotes(script);
+    if !quoted.is_empty() {
+        return quoted;
+    }
     let found = ShellReader::read(script);
     let mut out = Vec::new();
     for (name, line) in &found.run {
@@ -7209,7 +7203,7 @@ fn shell_problems(script: &str, allowed: &[String], defined: &[String]) -> Vec<S
         }
     }
     for (what, line) in &found.unseen {
-        out.push(format!("{line}: {what} runs what this check cannot read"));
+        out.push(format!("{line}: {what}, which this check refuses"));
     }
     for (written, line) in &found.files {
         let file = written.trim_matches('"');
@@ -7232,75 +7226,120 @@ fn shell_problems(script: &str, allowed: &[String], defined: &[String]) -> Vec<S
     }
     for (kind, text, line) in &found.programs {
         let marker = if *kind == "awk" {
-            awk_runs_a_command(text)
+            awk_marker(text)
         } else {
             PYTHON_MARKERS.into_iter().find(|m| text.contains(m))
         };
         if let Some(marker) = marker {
             out.push(format!(
-                "{line}: {kind}'s program text runs a command ({marker}), which this check cannot read"
+                "{line}: {kind}'s program text holds {marker}, which this check refuses"
             ));
         }
     }
     out
 }
 
-/// The programs the Python file `text` runs: the literal first word of the
-/// list each subprocess call gets. An error for a subprocess call whose
-/// program is not such a word, for a call through a shell
-/// (`shell=True`), and for a command run another way (the rest of
-/// [`PYTHON_MARKERS`]).
+/// The rule named "changes.py may run only git" over the Python file `text`
+/// (scripts/changes.py): after each `subprocess.NAME(` (spaces before and
+/// after the parenthesis allowed) the text starts with `["git",`, and the
+/// file never holds the word `executable`. Anything else after
+/// `subprocess.NAME(` is an error, whatever it is (a shell, env, timeout,
+/// python3, a path, a variable, `"git" + ...`, `"git" "..."`). An error
+/// too for the rule against backquotes ([`backquotes`]), checked first;
+/// for `shell=True`; for each of [`PYTHON_MARKERS`] but `subprocess`; and
+/// for any use of the word `subprocess` other than the line
+/// `import subprocess` and `subprocess.NAME(` (`sp = subprocess`,
+/// `getattr(subprocess, ...)`, an attribute such as `subprocess.PIPE`).
+/// The result has one entry, `git`, for each `subprocess.NAME(`.
 fn python_runs(text: &str) -> Result<Vec<String>, String> {
-    let mut runs = Vec::new();
-    for part in text.split("subprocess.").skip(1) {
-        let call: String = part
-            .chars()
-            .take_while(|c| c.is_ascii_alphanumeric() || *c == '_')
-            .collect();
-        let Some(args) = part[call.len()..].strip_prefix('(') else {
-            continue;
-        };
-        let name: String = args
-            .trim_start()
-            .strip_prefix("[\"")
-            .ok_or_else(|| {
-                format!("subprocess.{call} runs a program this check cannot read (not a list with a literal first word)")
-            })?
-            .chars()
-            .take_while(|c| *c != '"')
-            .collect();
-        runs.push(name);
+    let quoted = backquotes(text);
+    if !quoted.is_empty() {
+        return Err(quoted.join("\n"));
     }
     if text.contains("shell=True") {
-        return Err("it runs a command through a shell (shell=True)".into());
+        return Err("it holds shell=True, which this check refuses".into());
     }
     if let Some(m) = PYTHON_MARKERS
         .into_iter()
         .find(|m| *m != "subprocess" && text.contains(m))
     {
-        return Err(format!(
-            "it runs a command with {m}, which this check cannot read"
-        ));
+        return Err(format!("it holds {m}, which this check refuses"));
+    }
+    if text.contains("executable") {
+        return Err("it holds executable, which this check refuses".into());
+    }
+    let mut runs = Vec::new();
+    for line in text.lines() {
+        if line.trim() == "import subprocess" {
+            continue;
+        }
+        for part in line.split("subprocess").skip(1) {
+            let call: String = part
+                .strip_prefix('.')
+                .unwrap_or("")
+                .chars()
+                .take_while(|c| c.is_ascii_alphanumeric() || *c == '_')
+                .collect();
+            let Some(args) = part
+                .strip_prefix('.')
+                .map(|p| p[call.len()..].trim_start())
+                .and_then(|p| p.strip_prefix('('))
+                .filter(|_| !call.is_empty())
+            else {
+                return Err(format!(
+                    "it uses the word subprocess other than in `import subprocess` and subprocess.NAME( calls ({}), which this check refuses",
+                    line.trim()
+                ));
+            };
+            if !args.trim_start().starts_with("[\"git\",") {
+                return Err(format!(
+                    "the text after subprocess.{call}( does not start with [\"git\", ({}): changes.py may run only git, which this check refuses",
+                    line.trim()
+                ));
+            }
+            runs.push("git".to_string());
+        }
     }
     Ok(runs)
 }
 
-/// The release scripts, and the scripts they run while PATH is locked, run
-/// by name only programs a check covers ([`shell_problems`]): each name in
+/// Fails unless the release scripts, and the scripts they run while PATH
+/// is locked, pass the release check. First the rule against backquotes
+/// ([`backquotes`]) over the six of [`RELEASE_SCRIPTS`] and
+/// scripts/changes.py, before anything reads them. Then each of the six,
+/// read as shell ([`shell_problems`]), may run by name only: a name in
 /// `release_tools` (release_lock_path checks it as a file at the start),
 /// gh in the scripts that lock PATH with it, the names a script checks
 /// with `release_need` before it runs them (make, makepkg, appstreamcli),
 /// GnuPG's programs that key_check_tools checks, and the functions the
 /// scripts define; a program named by a variable only as
-/// [`VARIABLE_COMMANDS`] allows; and nothing the check cannot read. The
-/// scripts are read as text ([`ShellReader`]): the six of
-/// [`RELEASE_SCRIPTS`] (check-release-build.sh runs env);
-/// scripts/changes.py (which runs git); and the signing tool's code
-/// (crates/sam-detect/src/signature.rs, which runs gpg and gpgv by name;
-/// crates/sam-runner/src/zsync.rs, which runs none). Before,
-/// check-release-build.sh ran env unchecked.
-fn assert_every_name_run_is_checked() {
-    let script = |name: &str| fs::read_to_string(root().join("scripts").join(name)).unwrap();
+/// [`VARIABLE_COMMANDS`] allows; and nothing [`shell_problems`] refuses.
+/// scripts/changes.py passes the rule named "changes.py may run only git"
+/// ([`python_runs`]): after each `subprocess.NAME(` in it (spaces before
+/// and after the parenthesis allowed) the text starts with `["git",`, and
+/// the file never holds the word `executable`; and the names it gives are
+/// on the checked list. The signing
+/// tool's code: the names crates/sam-detect/src/signature.rs looks up with
+/// `which("NAME")` must include gpg and gpgv and be GnuPG programs
+/// key_check_tools checks, and crates/sam-runner/src/zsync.rs must hold
+/// neither `Command` nor `which(`. Before, check-release-build.sh ran env
+/// unchecked. All these files are read under the folder `top` (SAM's
+/// sources, or a copy of them).
+fn assert_every_name_run_is_checked(top: &Path) {
+    let script = |name: &str| fs::read_to_string(top.join("scripts").join(name)).unwrap();
+    // No backquote anywhere in these files, comments included: one plain
+    // search, before anything reads them.
+    let quoted: Vec<String> = RELEASE_SCRIPTS
+        .iter()
+        .copied()
+        .chain(["changes.py"])
+        .flat_map(|name| {
+            backquotes(&script(name))
+                .into_iter()
+                .map(move |p| format!("scripts/{name}:{p}"))
+        })
+        .collect();
+    assert!(quoted.is_empty(), "{}", quoted.join("\n"));
     let guard = script("release-guard.sh");
     let tools = guard_words(&guard, "\nrelease_tools=\"", "\"");
     let gnupg = guard_words(&guard, "for kn_name in ", ";");
@@ -7421,7 +7460,7 @@ fn assert_every_name_run_is_checked() {
         );
     }
     // The signing tool, which runs while the key is unlocked.
-    let signature = fs::read_to_string(root().join("crates/sam-detect/src/signature.rs")).unwrap();
+    let signature = fs::read_to_string(top.join("crates/sam-detect/src/signature.rs")).unwrap();
     let looked_up: Vec<String> = signature
         .split("which(\"")
         .skip(1)
@@ -7437,7 +7476,7 @@ fn assert_every_name_run_is_checked() {
             "the signing tool runs {name} by name, which key_check_tools does not check"
         );
     }
-    let zsync = fs::read_to_string(root().join("crates/sam-runner/src/zsync.rs")).unwrap();
+    let zsync = fs::read_to_string(top.join("crates/sam-runner/src/zsync.rs")).unwrap();
     assert!(
         !zsync.contains("Command") && !zsync.contains("which("),
         "the signing tool's make-zsync now runs a program: check it in the release guard"
@@ -7445,32 +7484,53 @@ fn assert_every_name_run_is_checked() {
 }
 
 /// The reader behind `assert_every_name_run_is_checked` reads each form it
-/// promises to read, and the check refuses each form it promises to refuse
-/// (re-checks 2 and 3 of lane B's batch, S1 and MF1). It finds the name in
-/// a `$(...)` inside `${...}` and inside `$((...))`, a quoted name, an
-/// unquoted here-document's `$(...)` (a quoted one runs nothing), single-
-/// and double-quoted trap texts, the command `env`, `timeout`, `command`
-/// and `key_traps` run (`command -v` runs none), and `case` branches, `for`
-/// and `while` bodies and functions (a `for` list runs nothing). It notes,
-/// one table case each: every word of [`RUNS_UNSEEN`]; for every shell of
-/// [`SHELLS`], its `-c`, its `-s`, a pipe into it, a here-document and a
-/// file on its input; awk's `-f` and its other options but `-F` and `-v`,
-/// and awk without a program text; python3's `-m`, `-` and its other
-/// options but `-I` and `-c`, and python3 reading its input; sed's `-f`,
-/// `--file` and its other options outside [`SED_OPTIONS`]; and a program
-/// text with an expansion. The check ([`shell_problems`]) refuses each of
-/// those, a name no check covers, a command word from an expansion other
-/// than the allowed ones (a trap's, a substitution's, a name handed to
-/// key_traps), a file read in or run by a shell or by python3 that it does
-/// not read, an awk program text with `system(`, `print |`, `printf |`,
-/// `|&` or `| getline` (double-quoted too), and a python3 one with each of
-/// [`PYTHON_MARKERS`]; it passes awk's `||`, a `|` in an awk string or
-/// regular expression, and a `|` after a print statement ended. The check
-/// of changes.py ([`python_runs`]) takes a subprocess call's literal first
-/// word and refuses a program from a variable, `shell=True`, `os.system`
-/// and `os.posix_spawn`. Before, a pipe into a shell, `sh -s`, a file
-/// python3 runs, awk's and sed's `-f`, `print |`, `os.posix_spawn`, a
-/// double-quoted program text and a name handed to key_traps all passed.
+/// promises to read, and the check refuses each word and form the texts
+/// name, each for its own reason, with a table case each (re-checks 2 to 6
+/// of lane B's batch). It finds the name in a `$(...)` inside `${...}` and
+/// inside `$((...))`, a quoted name, an unquoted here-document's `$(...)`
+/// (a quoted one runs nothing), single- and double-quoted trap texts, the
+/// command `env`, `timeout`, `command` and `key_traps` run (`command -v`
+/// runs none), and `case` branches, `for` and `while` bodies and functions
+/// (a `for` list runs nothing). It notes, and the check refuses with that
+/// note: every word of [`RUNS_UNSEEN`]; for every shell of [`SHELLS`], its
+/// `-c`, its `-s`, and the shell named without a script file (a pipe into
+/// it, a here-document, a file on its input, `$(sh)`); awk's `-f`,
+/// `--file`, `-E`, awk without a program text, and a program text with a
+/// `$` outside single quotes, escaped or not; python3's `-m`, `-`, `-Ic`,
+/// python3 without a `-c` text or a file, and a `-c` text with a `$`
+/// outside single quotes, escaped or not; sed's `-f`, `--file`, `-nf` and
+/// `-s`; awk and sed named by a path. The rule against backquotes
+/// ([`backquotes`]): a backquote in a command, in double quotes, in single
+/// quotes, in `${...}`, in `$((...))`, in a comment line, in an unquoted
+/// here-document line that starts with `#`, in an awk text and in a
+/// python3 text is refused by the plain search alone, with its line, and
+/// so is one in changes.py. The check ([`shell_problems`]) also refuses,
+/// each with its message: a name no check covers; a command word from an
+/// expansion other than the allowed ones (a trap's, a substitution's, a
+/// name handed to key_traps); a file read in or run by a shell, or run by
+/// python3 (also named by a path), that it does not read; an awk program
+/// text holding `system`, `getline` or a `|` other than `||` (in a string,
+/// a regular expression, after a `"` in a regular expression,
+/// double-quoted texts too); a python3 `-c` text holding each of
+/// [`PYTHON_MARKERS`]. It passes awk's `||`. The rule named "changes.py
+/// may run only git" ([`python_runs`]): after each `subprocess.NAME(`
+/// (spaces before and after the parenthesis allowed) the text starts with
+/// `["git",`, and the file never holds the word `executable`. Text that
+/// starts so passes; text starting with a shell, `"git" + "-shell"`,
+/// `"git" "x"`, timeout, a path ending in `/git`, env or a variable is
+/// refused, and so is `executable`; and so are `shell=True`, any other
+/// use of the word `subprocess` than the line `import subprocess` and
+/// `subprocess.NAME(` (`sp = subprocess`, `getattr(subprocess, ...)`, an
+/// attribute), and each of [`PYTHON_MARKERS`] but `subprocess`, each with
+/// its message. Before, a pipe into a shell, `sh -s`, a file python3 runs,
+/// awk's and sed's `-f`, `print |`, `os.posix_spawn`, a double-quoted
+/// program text and a name handed to key_traps passed (re-check 3); so did
+/// `from os import`, `import os as`, `pty` and an awk `|` after a `"` in a
+/// regular expression (re-check 4); `subprocess.run (` with a space and
+/// `sp = subprocess` went unread (re-check 5); a backquote in `$((...))`,
+/// and env or timeout as the first word in changes.py, passed (re-check
+/// 6); and `"git" + "-shell"`, `"git" "x"` and `executable=` passed (the
+/// coordinator's check of round 7).
 #[test]
 fn the_release_shell_reader_reads_and_refuses_each_listed_form() {
     let names = |snippet: &str| -> Vec<String> {
@@ -7558,8 +7618,8 @@ fn the_release_shell_reader_reads_and_refuses_each_listed_form() {
             );
         }
     }
-    // The forms whose commands the reader cannot read are noted, one table
-    // case each: (the snippet, what the note says).
+    // What the reader notes for the check to refuse, one table case each:
+    // (the snippet, the note).
     let mut noted: Vec<(String, String)> = RUNS_UNSEEN
         .iter()
         .map(|w| (format!("{w} rm x\n"), w.to_string()))
@@ -7571,19 +7631,19 @@ fn the_release_shell_reader_reads_and_refuses_each_listed_form() {
             (format!("{sh} -s < x\n"), "a shell's -s"),
             (
                 format!("printf 'rm x' | {sh}\n"),
-                "a shell reading commands from its input",
+                "a shell named without a script file",
             ),
             (
                 format!("{sh} <<EOF\nrm x\nEOF\n"),
-                "a shell reading commands from its input",
+                "a shell named without a script file",
             ),
             (
                 format!("{sh} < commands\n"),
-                "a shell reading commands from its input",
+                "a shell named without a script file",
             ),
             (
                 format!("x=$({sh})\n"),
-                "a shell reading commands from its input",
+                "a shell named without a script file",
             ),
         ] {
             noted.push((snippet, note.to_string()));
@@ -7594,28 +7654,44 @@ fn the_release_shell_reader_reads_and_refuses_each_listed_form() {
         ("awk --file=prog.awk x\n", "awk's option --file=prog.awk"),
         ("awk -E prog.awk x\n", "awk's option -E"),
         ("awk -v a=1\n", "awk without a program text"),
-        ("awk \"$prog\" x\n", "awk's program text with an expansion"),
-        ("awk $prog x\n", "awk's program text with an expansion"),
+        (
+            "awk \"$prog\" x\n",
+            "awk's program text with a $ outside single quotes",
+        ),
+        (
+            "awk $prog x\n",
+            "awk's program text with a $ outside single quotes",
+        ),
         (
             "awk '/^## '\"$v\"'/ { print }' x\n",
-            "awk's program text with an expansion",
+            "awk's program text with a $ outside single quotes",
+        ),
+        (
+            "awk \"{ print \\$1 }\" x\n",
+            "awk's program text with a $ outside single quotes",
         ),
         ("\"$AWK\" -f prog.awk x\n", "awk's option -f"),
+        ("/usr/bin/awk -f prog.awk x\n", "awk's option -f"),
         ("python3 -m http.server\n", "python3's option -m"),
         ("python3 - <<EOF\nprint(1)\nEOF\n", "python3's option -"),
         ("python3 -Ic 'print(1)'\n", "python3's option -Ic"),
         (
             "printf x | python3 -I\n",
-            "python3 reading its program from its input",
+            "python3 without a -c text or a file",
         ),
         (
             "python3 -I -c \"$prog\"\n",
-            "python3's program text with an expansion",
+            "python3's program text with a $ outside single quotes",
+        ),
+        (
+            "python3 -I -c x=\\$1\n",
+            "python3's program text with a $ outside single quotes",
         ),
         ("sed -f prog.sed x\n", "sed's option -f"),
         ("sed --file=prog.sed x\n", "sed's option --file=prog.sed"),
         ("sed -nf prog.sed x\n", "sed's option -nf"),
         ("sed -n -e 's/a/b/' -s x\n", "sed's option -s"),
+        ("/usr/bin/sed -f prog.sed x\n", "sed's option -f"),
     ] {
         noted.push((snippet.to_string(), note.to_string()));
     }
@@ -7626,19 +7702,50 @@ fn the_release_shell_reader_reads_and_refuses_each_listed_form() {
             "{snippet:?}: not noted as {note:?}: {unseen:?}"
         );
     }
-    // The check refuses what the reader notes, and passes what it reads
-    // (key_traps stands for the guard's function here).
+    // The check refuses each note, and passes what it reads (key_traps
+    // stands for the guard's function here).
     let allowed: Vec<String> = ["rm", "awk", "python3", "cat", "sed", "key_traps"]
         .iter()
         .map(|s| s.to_string())
         .collect();
     let problems = |snippet: &str| shell_problems(snippet, &allowed, &[]);
-    for (snippet, _) in &noted {
+    for (snippet, note) in &noted {
+        let found = problems(snippet);
         assert!(
-            !problems(snippet).is_empty(),
-            "{snippet:?} passed the check"
+            found.iter().any(|p| p.contains(note.as_str())),
+            "{snippet:?} was not refused for {note:?}: {found:?}"
         );
     }
+    // The rule against backquotes: no backquote anywhere, comments
+    // included; the plain search refuses the snippet for it alone, naming
+    // the line, before the reader reads it. (where, the snippet, the line)
+    for (what, snippet, line) in [
+        ("in a command", "x=`date`\n", 1),
+        ("in double quotes", "echo \"`date`\"\n", 1),
+        ("in single quotes", "echo '`date`'\n", 1),
+        ("in ${...}", "echo \"${x:-`date`}\"\n", 1),
+        ("in $((...))", "n=$(( `date` + 1 ))\n", 1),
+        ("in a comment line", "# the old form: `date`\n", 1),
+        (
+            "in an unquoted here-document line that starts with #",
+            "cat <<EOF\n# `date`\nEOF\n",
+            2,
+        ),
+        ("in an awk text", "awk \"BEGIN { x = `date` }\" x\n", 1),
+        ("in a python3 text", "python3 -I -c 'print(\"`\")'\n", 1),
+    ] {
+        let found = problems(snippet);
+        assert_eq!(
+            found,
+            [format!("{line}: a backquote, which this check refuses")],
+            "a backquote {what} was not refused by the plain search"
+        );
+    }
+    assert_eq!(
+        python_runs("import subprocess\n# `date`\n"),
+        Err("2: a backquote, which this check refuses".to_string()),
+        "a backquote in changes.py was not refused by the plain search"
+    );
     for (what, snippet) in [
         ("a checked name, an allowed variable", "rm -f x\n\"$GPG\" --list\n"),
         (
@@ -7650,110 +7757,319 @@ fn the_release_shell_reader_reads_and_refuses_each_listed_form() {
             "python3 -I scripts/changes.py collect\npython3 -I \"$own/scripts/changes.py\" has-notes\n",
         ),
         (
-            "awk's || and a | in a regular expression, sed's own options",
-            "awk -F: -v a=1 '$1 == \"x\" || /a|b/ { print $2 }' x\nsed -n -e 's/a/b/p' -i -E x\n",
+            "awk's ||, sed's own options",
+            "awk -F: -v a=1 '$1 == \"x\" || $2 == \"y\" { print $2 }' x\nawk '{ print ($1 || $2) }' x\nsed -n -e 's/a/b/p' -i -E x\n",
         ),
         (
             "an awk text of single- and double-quoted parts",
             "awk '{ print \"'\"'\"'\" $1 }' x\n",
         ),
         (
-            "a Python text that runs nothing",
+            "a Python text without a refused word",
             "python3 -I -c 'import json, sys; json.load(sys.stdin)' x\n",
         ),
         (
             "a function handed to key_traps",
             "f() { :; }\nkey_traps \"$key\" f\nkey_traps \"$key\"\n",
         ),
-        (
-            "a | in an awk string, || after print, a | after a print statement",
-            "awk '{ print \"a|b\" }' x\nawk '{ print ($1 || $2) }' x\nawk '{ print $1 }; /a|b/ { n++ }' x\n",
-        ),
     ] {
         let found = problems(snippet);
         assert!(found.is_empty(), "{what}: {found:?}");
     }
-    for (what, snippet) in [
-        ("an unchecked name", "curl x\n"),
-        ("a variable no check covers", "\"$unknown\" arg\n"),
-        ("a substitution as the command word", "$(command -v rm) x\n"),
+    // (what, the snippet, what the refusal says)
+    for (what, snippet, says) in [
+        ("an unchecked name", "curl x\n", "runs curl by name"),
+        (
+            "a variable no check covers",
+            "\"$unknown\" arg\n",
+            "runs the program \"$unknown\" names",
+        ),
+        (
+            "a substitution as the command word",
+            "$(command -v rm) x\n",
+            "runs the program $(command -v rm) names",
+        ),
         (
             "a file read in that the check does not read",
             ". \"$own/scripts/other.sh\"\n",
+            "reads in or runs \"$own/scripts/other.sh\"",
         ),
         (
             "a script run that the check does not read",
             "/bin/sh \"$own/scripts/other.sh\"\n",
+            "reads in or runs \"$own/scripts/other.sh\"",
         ),
         (
             "a file python3 runs that the check does not read",
             "python3 -I scripts/other.py\n",
+            "python3 runs scripts/other.py",
         ),
-        ("awk's system(", "awk 'BEGIN { system(\"rm x\") }'\n"),
-        ("awk's system (", "awk 'BEGIN { system (\"rm x\") }'\n"),
+        (
+            "a file python3 named by a path runs",
+            "/usr/bin/python3 x.py\n",
+            "python3 runs x.py",
+        ),
+        (
+            "awk's system(",
+            "awk 'BEGIN { system(\"rm x\") }'\n",
+            "awk's program text holds system,",
+        ),
+        (
+            "awk's system (",
+            "awk 'BEGIN { system (\"rm x\") }'\n",
+            "awk's program text holds system,",
+        ),
         (
             "awk's system( in a double-quoted text",
             "awk \"BEGIN { system(\\\"rm x\\\") }\"\n",
+            "awk's program text holds system,",
         ),
-        ("awk's print |", "awk '{ print $1 | \"sh\" }' x\n"),
-        ("awk's printf |", "awk '{ printf \"%s\", $1 | \"sh\" }' x\n"),
-        ("awk's |&", "awk 'BEGIN { print \"x\" |& \"sh\" }'\n"),
-        ("awk's |& getline", "awk 'BEGIN { \"sh\" |& getline x }'\n"),
-        ("awk's | getline", "awk 'BEGIN { \"date\" | getline d }'\n"),
         (
             "the checked awk's system(",
             "\"$AWK\" -F: 'BEGIN { system(\"rm x\") }'\n",
+            "awk's program text holds system,",
         ),
-        ("os.system", "python3 -I -c 'import os; os.system(\"x\")'\n"),
+        (
+            "awk's getline",
+            "awk 'BEGIN { getline line < \"/etc/hostname\" }'\n",
+            "awk's program text holds getline,",
+        ),
+        (
+            "awk's | getline",
+            "awk 'BEGIN { \"date\" | getline d }'\n",
+            "awk's program text holds getline,",
+        ),
+        (
+            "awk's |& getline",
+            "awk 'BEGIN { \"sh\" |& getline x }'\n",
+            "awk's program text holds getline,",
+        ),
+        (
+            "awk's print |",
+            "awk '{ print $1 | \"sh\" }' x\n",
+            "awk's program text holds a | other than ||,",
+        ),
+        (
+            "awk's printf |",
+            "awk '{ printf \"%s\", $1 | \"sh\" }' x\n",
+            "awk's program text holds a | other than ||,",
+        ),
+        (
+            "awk's |&",
+            "awk 'BEGIN { print \"x\" |& \"sh\" }'\n",
+            "awk's program text holds a | other than ||,",
+        ),
+        (
+            "awk's print | after a \" in a regular expression",
+            "awk '/\"/ { print | \"sh\" }' x\n",
+            "awk's program text holds a | other than ||,",
+        ),
+        (
+            "a | in an awk regular expression",
+            "awk '/a|b/ { n++ }' x\n",
+            "awk's program text holds a | other than ||,",
+        ),
+        (
+            "a | in an awk string",
+            "awk '{ print \"a|b\" }' x\n",
+            "awk's program text holds a | other than ||,",
+        ),
+        (
+            "os.system",
+            "python3 -I -c 'import os; os.system(\"x\")'\n",
+            "python3's program text holds os.system,",
+        ),
         (
             "os.exec",
             "python3 -I -c 'import os; os.execv(\"x\", [])'\n",
+            "python3's program text holds os.exec,",
         ),
         (
             "os.spawn",
             "python3 -I -c 'import os; os.spawnl(0, \"x\")'\n",
+            "python3's program text holds os.spawn,",
         ),
         (
             "os.posix_spawn",
             "python3 -I -c 'import os; os.posix_spawn(\"x\", [], {})'\n",
+            "python3's program text holds os.posix_spawn,",
         ),
-        ("os.popen", "python3 -I -c 'import os; os.popen(\"x\")'\n"),
-        ("subprocess", "python3 -c 'import subprocess'\n"),
-        ("a trap text from a variable", "trap \"$cleanup\" EXIT\n"),
+        (
+            "os.popen",
+            "python3 -I -c 'import os; os.popen(\"x\")'\n",
+            "python3's program text holds os.popen,",
+        ),
+        (
+            "subprocess",
+            "python3 -c 'import subprocess'\n",
+            "python3's program text holds subprocess,",
+        ),
+        (
+            "from subprocess import",
+            "python3 -c 'from subprocess import run'\n",
+            "python3's program text holds subprocess,",
+        ),
+        (
+            "pty",
+            "python3 -I -c 'import pty; pty.spawn(\"sh\")'\n",
+            "python3's program text holds pty,",
+        ),
+        (
+            "from os import",
+            "python3 -I -c 'from os import system; system(\"x\")'\n",
+            "python3's program text holds from os import,",
+        ),
+        (
+            "import os as",
+            "python3 -I -c 'import os as o; o.system(\"x\")'\n",
+            "python3's program text holds import os as,",
+        ),
+        (
+            "a trap text from a variable (read without its quotes)",
+            "trap \"$cleanup\" EXIT\n",
+            "runs the program $cleanup names",
+        ),
         (
             "a variable handed to key_traps",
             "key_traps \"$key\" \"$cleanup\"\n",
+            "runs the program \"$cleanup\" names",
         ),
         (
             "an unchecked name handed to key_traps",
             "key_traps \"$key\" curl\n",
+            "runs curl by name",
         ),
     ] {
-        assert!(!problems(snippet).is_empty(), "{what} passed the check");
+        let found = problems(snippet);
+        assert!(
+            found.iter().any(|p| p.contains(says)),
+            "{what} was not refused with {says:?}: {found:?}"
+        );
     }
-    // The Python file python3 may run (changes.py): its subprocess calls
-    // name their program as a list's literal first word.
+    // The rule named "changes.py may run only git": after each
+    // subprocess.NAME( (spaces before and after the parenthesis allowed)
+    // the text starts with ["git",, and the file never holds the word
+    // executable.
     assert_eq!(
         python_runs(
-            "import subprocess\nsubprocess.run([\"git\", \"log\"])\nexcept subprocess.CalledProcessError:\n"
+            "import subprocess\nsubprocess.run([\"git\", \"log\"])\nr = subprocess.run ( [\"git\", \"init\"],\n    check=True)\n"
         ),
-        Ok(vec!["git".to_string()])
+        Ok(vec!["git".to_string(), "git".to_string()])
     );
-    for (what, text) in [
-        ("a program from a variable", "subprocess.run(cmd)\n"),
+    let not_git = "does not start with [\"git\",";
+    // (what, the text, what the refusal says)
+    for (what, text, says) in [
+        (
+            "a shell, with a space before the parenthesis",
+            "subprocess.run ([\"sh\", \"-c\", \"x\"])\n",
+            not_git,
+        ),
+        (
+            "\"git\" joined to another string with +",
+            "subprocess.run([\"git\" + \"-shell\", \"x\"])\n",
+            not_git,
+        ),
+        (
+            "\"git\" joined to the next string",
+            "subprocess.run([\"git\" \"x\"])\n",
+            not_git,
+        ),
+        (
+            "executable",
+            "subprocess.run([\"git\", \"x\"], executable=\"/bin/sh\")\n",
+            "holds executable,",
+        ),
+        (
+            "timeout",
+            "subprocess.run([\"timeout\", \"5\", \"sh\", \"-c\", \"x\"])\n",
+            not_git,
+        ),
+        (
+            "a path ending in /git",
+            "subprocess.run([\"/usr/bin/git\", \"log\"])\n",
+            not_git,
+        ),
+        (
+            "env",
+            "subprocess.check_call([\"env\", \"curl\"])\n",
+            not_git,
+        ),
+        (
+            "a program from a variable",
+            "subprocess.run(cmd)\n",
+            not_git,
+        ),
         (
             "a call through a shell",
             "subprocess.run([\"git\"], shell=True)\n",
+            "holds shell=True",
         ),
-        ("os.system", "import os\nos.system(\"git log\")\n"),
+        (
+            "subprocess under another name",
+            "import subprocess\nsp = subprocess\nsp.run([\"git\"])\n",
+            "uses the word subprocess other than in `import subprocess` and subprocess.NAME( calls (sp = subprocess)",
+        ),
+        (
+            "subprocess handed on",
+            "import subprocess\ngetattr(subprocess, \"run\")([\"git\"])\n",
+            "uses the word subprocess other than in `import subprocess` and subprocess.NAME( calls (getattr",
+        ),
+        (
+            "an attribute of subprocess",
+            "except subprocess.CalledProcessError:\n",
+            "uses the word subprocess other than in `import subprocess` and subprocess.NAME( calls (except",
+        ),
+        (
+            "os.system",
+            "import os\nos.system(\"git log\")\n",
+            "holds os.system,",
+        ),
+        (
+            "os.exec",
+            "import os\nos.execvp(\"git\", [\"git\"])\n",
+            "holds os.exec,",
+        ),
+        (
+            "os.spawn",
+            "import os\nos.spawnlp(0, \"git\", \"git\")\n",
+            "holds os.spawn,",
+        ),
         (
             "os.posix_spawn",
             "os.posix_spawn(\"/usr/bin/git\", [], {})\n",
+            "holds os.posix_spawn,",
+        ),
+        (
+            "os.popen",
+            "import os\nos.popen(\"git log\")\n",
+            "holds os.popen,",
+        ),
+        ("pty", "import pty\npty.spawn([\"sh\"])\n", "holds pty,"),
+        (
+            "from os import",
+            "from os import system\nsystem(\"git log\")\n",
+            "holds from os import,",
+        ),
+        (
+            "import os as",
+            "import os as o\no.system(\"git log\")\n",
+            "holds import os as,",
+        ),
+        (
+            "from subprocess import",
+            "from subprocess import run\nrun([\"sh\"])\n",
+            "holds from subprocess import,",
+        ),
+        (
+            "import subprocess as",
+            "import subprocess as sp\nsp.run([\"sh\"])\n",
+            "holds import subprocess as,",
         ),
     ] {
+        let found = python_runs(text);
         assert!(
-            python_runs(text).is_err(),
-            "{what} passed the check of changes.py"
+            found.as_ref().is_err_and(|e| e.contains(says)),
+            "{what} was not refused in changes.py with {says:?}: {found:?}"
         );
     }
 }
@@ -7770,10 +8086,39 @@ fn the_release_shell_reader_reads_and_refuses_each_listed_form() {
 /// refusals; and GnuPG's programs by name, as the signing tool runs gpg and
 /// gpgv, must be such files too once a key is used (key_check_tools), even
 /// when the files key_find_tools takes lie in a later folder. They used to
-/// be checked by their folders only.
+/// be checked by their folders only. The check's rule against backquotes
+/// runs over the real files: on a copy of them with a backquote planted in
+/// a comment line of release.sh, the check fails for it, naming the file
+/// and line (re-check 7 of lane B's batch).
 #[test]
 fn every_program_the_release_scripts_run_by_name_is_checked_as_a_file() {
-    assert_every_name_run_is_checked();
+    assert_every_name_run_is_checked(&root());
+    let copy = tempfile::tempdir().unwrap();
+    let files = RELEASE_SCRIPTS
+        .iter()
+        .map(|s| format!("scripts/{s}"))
+        .chain([
+            "scripts/changes.py".to_string(),
+            "crates/sam-detect/src/signature.rs".to_string(),
+            "crates/sam-runner/src/zsync.rs".to_string(),
+        ]);
+    for file in files {
+        let to = copy.path().join(&file);
+        fs::create_dir_all(to.parent().unwrap()).unwrap();
+        fs::copy(root().join(&file), &to).unwrap();
+    }
+    let planted = copy.path().join("scripts/release.sh");
+    let release_text = fs::read_to_string(&planted).unwrap();
+    fs::write(&planted, format!("{release_text}# a planted `date`\n")).unwrap();
+    let message = std::panic::catch_unwind(|| assert_every_name_run_is_checked(copy.path()))
+        .err()
+        .and_then(|e| e.downcast_ref::<String>().cloned())
+        .unwrap_or_default();
+    let line = release_text.lines().count() + 1;
+    assert!(
+        message.contains(&format!("scripts/release.sh:{line}: a backquote")),
+        "the check of a copy with a backquote planted in release.sh did not refuse it: {message:?}"
+    );
     let mode = |p: &Path, m: u32| fs::set_permissions(p, fs::Permissions::from_mode(m)).unwrap();
     let loose_copy = |dest: &Path, name: &str| {
         write_exec(
@@ -8530,11 +8875,18 @@ fn no_git_or_gh_call_runs_while_the_release_key_may_be_unlocked() {
             log_text(&kit.state())
         );
         locked_at_each(&kit.state(), what);
+        // The stand-in really held the passphrase between the runs: the
+        // first GnuPG call after the copy (the copy's run asking for the
+        // key) found it unlocked. A later signature's forget would log
+        // `gpg|unlocked|` too, so only the first one counts.
         let log = log_text(&kit.state());
         let copies: Vec<&str> = log.split(" ls-tree ").skip(1).collect();
+        let first_gpg = copies
+            .first()
+            .and_then(|after| after.lines().find(|l| l.starts_with("gpg|")));
         assert!(
-            copies.len() == 1 && copies[0].contains("\ngpg|unlocked|"),
-            "{what}: the key was not unlocked after the copy of the scripts:\n{log}"
+            copies.len() == 1 && first_gpg.is_some_and(|l| l.starts_with("gpg|unlocked|")),
+            "{what}: the first GnuPG call after the copy of the scripts ({first_gpg:?}) did not find the key unlocked:\n{log}"
         );
     }
 
@@ -9172,9 +9524,12 @@ fn the_tag_vouches_only_for_the_release_changes() {
 /// sed's replacement text with `\`, `/` and `&` escaped, so a name and an
 /// email holding all three land as written and the release goes through;
 /// a name holding a line break stops the release with a message before it
-/// changes anything (no file, no commit). Before, the `/` ended sed's s
-/// command early and the rest of the name became its flags (GNU sed's `e`
-/// runs a command), and a line break started another sed command.
+/// changes anything (no file, no commit), release.sh by hand and the
+/// one-command release alike (no release branch either; re-check 4).
+/// Before, the `/` ended sed's s command early and the rest of the name
+/// became its flags (GNU sed's `e` runs a command), a line break started
+/// another sed command, and new-version.sh made the branch before
+/// release.sh refused the name.
 #[test]
 fn the_release_writes_git_user_name_into_the_fedora_spec_as_it_is() {
     let kit = ReleaseKit::new();
@@ -9215,6 +9570,99 @@ fn the_release_writes_git_user_name_into_the_fedora_spec_as_it_is() {
     );
     assert_eq!(kit.git_says(&["status", "--porcelain"]), "");
     assert_eq!(kit.git_says(&["rev-parse", "HEAD"]), head);
+
+    // The same name in the one-command release: new-version.sh stops
+    // before it makes the release branch, and nothing changes.
+    let kit = ReleaseKit::new();
+    let (t, repo) = (kit.tmp.path(), kit.path("repo"));
+    git(&repo, t, &["config", "user.name", "A\ne x"]);
+    let head = kit.git_says(&["rev-parse", "HEAD"]);
+    let out = run(kit.new_version(), 180);
+    assert!(
+        !out.status.success() && text(&out.stderr).contains("holds a line break"),
+        "the one-command release, a name with a line break: {}",
+        text(&out.stderr)
+    );
+    assert_eq!(
+        kit.git_says(&["branch", "--list", "release-0.2.0"]),
+        "",
+        "the one-command release made its branch before it refused the name"
+    );
+    assert_eq!(kit.git_says(&["branch", "--show-current"]), "main");
+    assert_eq!(kit.git_says(&["status", "--porcelain"]), "");
+    assert_eq!(kit.git_says(&["rev-parse", "HEAD"]), head);
+}
+
+/// new-version.sh's awk texts that take the pull request's notes, as
+/// [`ShellReader`] reads `script`, after the rule against backquotes
+/// ([`backquotes`]): a script holding one is refused for it, unread.
+fn notes_awk_texts(script: &str) -> Result<Vec<String>, Vec<String>> {
+    let quoted = backquotes(script);
+    if !quoted.is_empty() {
+        return Err(quoted);
+    }
+    Ok(ShellReader::read(script)
+        .programs
+        .into_iter()
+        .filter(|(kind, text, _)| *kind == "awk" && text.contains("index($0, \"## \" v)"))
+        .map(|(_, text, _)| text)
+        .collect())
+}
+
+/// The pull request's notes come from the new version's own section of
+/// CHANGELOG.md under either heading form, `## 0.2.0 - DATE` (what
+/// release.sh writes) and `## [0.2.0] - DATE`, up to the next `## `
+/// heading: new-version.sh's own awk text, as the shell reader reads it,
+/// runs on both forms (re-check 4 of lane B's batch). The bracket form
+/// cannot reach a real run's release commit: release.sh writes the plain
+/// form, and its pin of the files it edits (CHANGELOG.md among them,
+/// checked again before the tag) keeps the release commit on what it
+/// wrote; so the text itself runs here, and the whole release checks the
+/// plain form (`the_tag_vouches_only_for_the_release_changes`).
+/// new-version.sh goes through the rule against backquotes first
+/// ([`notes_awk_texts`]): a backquote planted in it is refused, with its
+/// line, before the reader reads it (re-check 7 of lane B's batch).
+#[test]
+fn the_pull_request_notes_come_from_either_heading_form() {
+    let script = fs::read_to_string(root().join("scripts/new-version.sh")).unwrap();
+    let notes = notes_awk_texts(&script)
+        .unwrap_or_else(|q| panic!("scripts/new-version.sh:\n{}", q.join("\n")));
+    assert_eq!(notes.len(), 1, "new-version.sh's notes awk text: {notes:?}");
+    // The rule against backquotes runs first: a planted one is refused
+    // with its line, before the reader reads the script.
+    let lines = script.lines().count();
+    assert_eq!(
+        notes_awk_texts(&format!("{script}# a planted `date`\n")),
+        Err(vec![format!(
+            "{}: a backquote, which this check refuses",
+            lines + 1
+        )]),
+        "a backquote planted in new-version.sh was not refused before the reader read it"
+    );
+    for (heading, older) in [
+        ("## 0.2.0 - 2026-12-01", "## 0.1.0 - 2026-01-01"),
+        ("## [0.2.0] - 2026-12-01", "## [0.1.0] - 2026-01-01"),
+    ] {
+        // A changelog of its own, in a fresh folder.
+        let tmp = tempfile::tempdir().unwrap();
+        let changelog = tmp.path().join("changelog");
+        fs::write(
+            &changelog,
+            format!("# Changelog\n\n## Unreleased\n\n{heading}\n\n### A change\n\n- something\n\n{older}\n\n- first\n"),
+        )
+        .unwrap();
+        let out = Command::new(real_tool("awk"))
+            .args(["-v", "v=0.2.0", &notes[0]])
+            .arg(&changelog)
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{heading}: {}", text(&out.stderr));
+        assert_eq!(
+            text(&out.stdout),
+            "\n### A change\n\n- something\n\n",
+            "{heading}: not the notes of 0.2.0 alone"
+        );
+    }
 }
 
 /// The change check by itself (release_changes_check in

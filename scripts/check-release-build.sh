@@ -69,7 +69,7 @@ case "$out" in
         die "$sam follows SAM's developer variables, like a developer build: debug assertions are on in this release build. Look for Cargo profile settings in the environment (CARGO_PROFILE_RELEASE_*), compiler flags (RUSTFLAGS, CARGO_ENCODED_RUSTFLAGS) and Cargo configuration files in CARGO_HOME or above the source folder. It answered:
 $out" ;;
 esac
-# Every line of the answer is `KEY   /path`, with the path below the fresh
+# Every line of the answer is 'KEY   /path', with the path below the fresh
 # home folder: anything else is an answer this check does not understand.
 printf '%s\n' "$out" | while IFS= read -r line; do
     path=$(printf '%s\n' "$line" | sed -n 's/^[a-z_][a-z_]*  *//p')
@@ -81,7 +81,7 @@ printf '%s\n' "$out" | while IFS= read -r line; do
     [ -z "$bad" ] || die "$sam answered a line this check does not expect: '$line'. It answered:
 $out"
 done || exit 1
-# The folder named after KEY in the answer (`KEY   /path`).
+# The folder named after KEY in the answer ('KEY   /path').
 folder() { printf '%s\n' "$out" | sed -n "s/^$1  *//p"; }
 for expect in \
     "config_file=$home/.config/sam/config.toml" \

@@ -219,25 +219,42 @@ release_user_tool() {
 # The programs the release scripts run by name, each a program only root
 # can change in the system's folders (release_lock_path), and the scripts
 # they run while PATH is locked too (scripts/check-release-build.sh runs
-# env; scripts/changes.py runs git); gh is added by the scripts that use
-# it, make, makepkg and appstreamcli are checked where they run
-# (release_need), and GnuPG's programs by key_check_tools when a key is
-# used. A program missing here would run unchecked from a checked folder.
+# env; scripts/changes.py is held to the rule below); gh is added by the
+# scripts that use it, make, makepkg and appstreamcli are checked where
+# they run (release_need), and GnuPG's programs by key_check_tools when a
+# key is used. A program missing here would run unchecked from a checked
+# folder.
 # A test (every_program_the_release_scripts_run_by_name_is_checked_as_a_file)
-# reads these six scripts as shell (commands and pipelines, `$(...)`,
-# `${...}`, `$((...))`, unquoted here-documents, trap texts, the names
-# handed to key_traps, and awk's and python3's program texts), with the
-# helpers they run (changes.py's git calls, the signing tool's gpg and
-# gpgv), and fails on a program they run by name that no check covers, on
-# a program named by a variable other than the checked ones, on a file a
-# shell reads in or runs, or python3 runs, that it does not read, and on
-# forms whose commands it cannot read, for example eval, xargs, a shell's
-# -c or -s, a shell reading its input, awk's or sed's -f, and awk or Python
-# program text that runs a command or holds a $ expansion (the full list is
-# in the_release_shell_reader_reads_and_refuses_each_listed_form). It is a
-# check against mistakes in these scripts, not a proof: a name run in a
-# form it neither reads nor refuses, and what sed's own scripts do, are
-# not seen.
+# holds these six scripts and scripts/changes.py to two exact rules and to
+# a list of words and forms, as a check against mistakes in these scripts,
+# not a proof. The two rules: no backquote anywhere in these files,
+# comments included (one plain search of each file's text, before anything
+# else); and the rule named "changes.py may run only git": after each
+# subprocess.NAME( in it (spaces before and after the parenthesis allowed)
+# the text starts with ["git",, and the file never holds the word
+# executable. The test reads the six scripts as shell (commands and
+# pipelines, $(...), ${...}, $((...)), unquoted here-documents, trap texts,
+# the names handed to key_traps, and awk's and python3's program texts)
+# and fails on a name run that is none of the programs checked this way
+# (release_tools; gh, which the scripts that use it add; make, makepkg and
+# appstreamcli, which release_need checks where they run; GnuPG's
+# programs, which key_check_tools checks) nor a function of the scripts,
+# on a command word from a variable other than the checked ones, on a file
+# a shell reads in or runs, or python3 runs, other than these scripts and
+# changes.py, and on these words and forms, for example (the full list
+# is in the_release_shell_reader_reads_and_refuses_each_listed_form):
+# eval, xargs, a shell's -c or -s, a shell named without a script file,
+# awk's or sed's -f; an awk program text holding system, getline or a |
+# other than ||; a python3 -c text holding os.system, os.exec, os.spawn,
+# os.posix_spawn, os.popen, subprocess, pty, "from os import" or "import os
+# as"; an awk or python3 program text holding a $ outside single quotes,
+# escaped or not. In changes.py it also refuses the same words but
+# subprocess, "from subprocess import", "import subprocess as",
+# shell=True, and any other use of the word subprocess than the line
+# "import subprocess" and subprocess.NAME( calls. The signing tool's code
+# is searched for the programs it looks up by name (gpg and gpgv). A name
+# run in a form the test neither reads nor refuses, and what sed's own
+# scripts do, are not seen.
 # shellcheck disable=SC2034 # used by the scripts that source this file.
 release_tools="sh git awk sed grep head tail sort cut tr sha256sum mktemp rm mkdir mv cp cat chmod ls date sleep seq timeout env stat readlink tty python3"
 
@@ -272,7 +289,7 @@ key_find_tools() {
 
 # The keygrips of the secret key KEY, one per line: the names under which
 # the agent keeps the key's passphrase, one for the main key and one for
-# each subkey (the `grp` records of GnuPG's colon listing). Fails unless
+# each subkey (the 'grp' records of GnuPG's colon listing). Fails unless
 # there is at least one and each is 40 upper-case hexadecimal digits.
 key_grips() {
     kg_list=$("$GPG" --batch --with-colons --with-keygrip --list-secret-keys -- "$1" 2>/dev/null) || return 1
@@ -315,7 +332,7 @@ key_forgotten() {
 # that it did. The agent caches a passphrase it asked for itself in its
 # "normal" mode, under the keygrip; CLEAR_PASSPHRASE --mode=normal removes
 # exactly that entry, and the agent's KEYINFO answer must then say "-" for
-# every keygrip of the key. If it does not, `gpgconf --reload gpg-agent`
+# every keygrip of the key. If it does not, 'gpgconf --reload gpg-agent'
 # makes the agent drop every cached passphrase, and the answer must say so
 # then. Otherwise this fails, and the caller stops before anything else
 # happens. The agent also unlocks a key with a passphrase it holds for
@@ -354,7 +371,7 @@ key_forget_quiet() {
 # passphrase prompt keep the passphrase in a password manager. A copy kept
 # there ("Save in password manager") answers the agent without asking, and
 # the agent's KEYINFO answer cannot see it, so "forgotten" would mean
-# nothing; `no-allow-external-cache` in gpg-agent.conf takes the box away.
+# nothing; 'no-allow-external-cache' in gpg-agent.conf takes the box away.
 # Only the file is read (gpgconf --list-options, which starts no agent and
 # changes nothing): a running agent cannot be asked for this setting
 # (GnuPG 2.4.4's GETINFO has no such question, checked) and takes it up
@@ -446,6 +463,26 @@ key_prompt_terminal() {
     fi
 }
 
+# release_who: git's user name and email as the Fedora spec's changelog line
+# names them ("Name <email>"), escaped for the replacement text of sed's s
+# command, where \, / and & mean something. Fails, saying why, when
+# user.email is not set or either holds a line break, which would end sed's
+# command there and start another (GNU sed's 'e' runs a command).
+# new-version.sh and release.sh ask it before they change anything.
+release_who() {
+    rw_who="$(git config user.name) <$(git config user.email)>" || {
+        echo "git's user.email is not set (git config user.email)" >&2
+        return 1
+    }
+    case $rw_who in
+        *"
+"*)
+            echo "git's user.name or user.email holds a line break, which the Fedora spec's changelog line cannot hold" >&2
+            return 1 ;;
+    esac
+    printf '%s\n' "$rw_who" | sed -e 's|[\\/&]|\\&|g'
+}
+
 # git, reading only commits, with nothing outside the repository's objects
 # changing what it shows: no replaced objects, no attributes file of this
 # computer, quoted unusual paths, and pathspecs taken literally.
@@ -456,7 +493,7 @@ rc_git() {
 # rc_diff A B PATH [OPTIONS]: the difference between the commits A and B
 # (of PATH alone unless it is empty), without rename detection, external
 # diff programs, text conversions or hidden submodules, every file shown as
-# text; the options go to git diff. The commits come before `--`, so git
+# text; the options go to git diff. The commits come before '--', so git
 # never reads them as paths.
 rc_diff() {
     rc_a=$1 rc_b=$2 rc_p=$3
@@ -557,7 +594,7 @@ rc_lines() {
                 if (nr != na || nr == 0) why = "lines were added or removed"
                 for (i = 1; i <= nr; i++) {
                     if (r[i] !~ /^sha256sums=\(\047[0123456789abcdef]*\047$/ && r[i] !~ /^ +\047[0123456789abcdef]*\047\)?$/) why = "a line other than a checksum was removed: " r[i]
-                    s = a[i]; sub(/^(sha256sums=\(| +)\047/, "", s); sub(/\047\)?$/, "", s)
+                    s = a[i]; if (s ~ /^sha256sums=\(\047/) sub(/^sha256sums=\(\047/, "", s); else sub(/^ +\047/, "", s); sub(/\047\)?$/, "", s)
                     if (!hex64(s) || (a[i] !~ /^sha256sums=\(\047/ && a[i] !~ /^ +\047/)) why = "a line other than a checksum was added: " a[i]
                 }
             } else if (rule == "srcinfo") {
@@ -613,7 +650,7 @@ release_changes_check() {
 }
 
 # The paths one commit changes against its parent, each by its rule:
-# `--raw` names each path's old and new mode and what happened to it.
+# '--raw' names each path's old and new mode and what happened to it.
 rc_commit() {
     rc_from=$1 rc_to=$2 rc_which=$3
     rc_raw=$(rc_diff "$rc_from" "$rc_to" '' --raw --abbrev=40) || { echo "the change check: the commits could not be compared" >&2; return 1; }

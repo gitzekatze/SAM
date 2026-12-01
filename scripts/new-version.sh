@@ -134,6 +134,10 @@ git rev-parse -q --verify "refs/tags/$tag" >/dev/null && die "the tag $tag exist
 git rev-parse -q --verify "refs/heads/$branch" >/dev/null && die "the branch $branch exists already; delete it if it is left over from a failed try (git branch -D $branch)"
 [ "$(git branch --show-current)" = main ] || die "switch to the main branch first"
 [ -z "$(git status --porcelain)" ] || die "there are uncommitted changes; commit or stash them first"
+# git's user name and email go into the Fedora spec's changelog line
+# (release.sh, release_who): one release.sh would refuse stops the release
+# here, before the branch is made.
+release_who >/dev/null || die "git's user name and email cannot go into the Fedora spec's changelog line (see the line above); nothing was changed"
 # scripts/release.sh runs no tests itself and stops without a program named
 # to run them; checked here, so the dry run says so and the real run stops
 # before it makes the branch.
@@ -181,7 +185,7 @@ ci=$(gh run list --repo github.com/gitzekatze/SAM --workflow ci.yml --branch mai
 python3 -I scripts/changes.py has-notes || die "nothing to release: no notes in changes/ and none under '## Unreleased' in CHANGELOG.md"
 # The upgrade test, handed to the program SAM_RELEASE_UPGRADE_COMMAND names
 # (see above). The program gets this checkout's path and the last release's
-# tag, and should run `tests/upgrade/run.sh TAG WORKDIR` in that checkout,
+# tag, and should run 'tests/upgrade/run.sh TAG WORKDIR' in that checkout,
 # which builds the checkout's own sam-jail before it checks with it, and
 # pass on its output. Only its exit status 0 together with the test's own
 # "RESULT pass" line counts as passed, so a program that ends without that

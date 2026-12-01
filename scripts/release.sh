@@ -150,17 +150,9 @@ fi
 # gzip, xz, cargo and the rest): the stated limit too.
 cargo=$(release_user_tool cargo) || die "cargo is needed to build the release"
 # git's user name and email go into the Fedora spec's changelog line as the
-# replacement text of sed's s command below. A line break would end that
-# command there and start another (GNU sed's `e` runs a command), and \, /
-# and & mean something in a replacement: a line break stops the release
-# here, before anything is changed, and the other three are escaped, so the
-# line holds exactly the name and email.
-who="$(git config user.name) <$(git config user.email)>"
-case $who in
-    *"
-"*) die "git's user.name or user.email holds a line break, which the Fedora spec's changelog line cannot hold; nothing was changed" ;;
-esac
-who=$(printf '%s\n' "$who" | sed -e 's|[\\/&]|\\&|g')
+# replacement text of sed's s command below, escaped (release_who); a line
+# break in them stops the release here, before anything is changed.
+who=$(release_who) || die "git's user name and email cannot go into the Fedora spec's changelog line (see the line above); nothing was changed"
 
 # Release notes: the Unreleased section, with the note files of changes/
 # moved into it first (one file per change, see changes/README.md).

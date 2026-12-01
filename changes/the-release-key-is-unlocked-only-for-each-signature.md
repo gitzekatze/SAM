@@ -21,7 +21,8 @@
   key is unlocked and before anything is pushed.
 - git's user name and email go into the Fedora spec's changelog line
   exactly as they are, `/`, `&` and `\` included, and one holding a line
-  break stops the release before it changes anything. Before, such a
+  break stops the release before it changes anything, also before the
+  one-command release makes its branch. Before, such a
   character broke the line, and GNU sed could have read the rest as a
   command.
 - The release scripts take every program they run by name from the
@@ -31,38 +32,53 @@
   AppImage that RUNTIME asks for, and the test and upgrade programs the
   maintainer names, run with the maintainer's PATH. The scripts they run
   while PATH is locked are held to the same rule (the release build check
-  runs env, which is now checked too). A test reads these scripts as shell
-  (commands and pipelines, `$(...)`, `${...}`, here-documents, trap texts,
-  the names handed to key_traps, and awk's and python3's program texts),
-  with the helpers they run (changes.py's git calls, the signing tool's
-  gpg and gpgv), and fails on a program they run by name that no check
-  covers, on a program named by a variable other than the checked ones, on
-  a file a shell or python3 runs that it does not read, and on forms whose
-  commands it cannot read, for example eval, xargs, a shell's -c or -s, a
-  shell reading its input, awk's or sed's -f, and awk or Python program
-  text that runs a command or holds a `$` expansion (the full list is in
-  the test). It is a check against mistakes, not a proof: a name run in a form
-  it neither reads nor refuses, and what sed's own scripts do, are not
-  seen. The programs these checked programs start in turn are not checked
-  one by one: those they start by name (git's ssh, makepkg's helpers) come
-  from the locked PATH, and git's own helpers (in /usr/lib/git-core) and
+  runs env, which is now checked too). A test holds these scripts and
+  changes.py to two exact rules and to a list of words and forms, as a
+  check against mistakes, not a proof. The two rules: no backquote
+  anywhere in these files, comments included (one plain search of each
+  file's text, before anything else); and the rule named "changes.py may
+  run only git": after each `subprocess.NAME(` in it (spaces before and
+  after the parenthesis allowed) the text starts with `["git",`, and the
+  file never holds the word `executable`. The test reads the scripts as
+  shell (commands and pipelines, `$(...)`, `${...}`, here-documents, trap
+  texts, the names handed to key_traps, and awk's and python3's program
+  texts) and fails on a name run that is none of the programs the guard
+  checks (release_tools; gh, which the scripts that use it add; make,
+  makepkg and appstreamcli, which release_need checks where they run;
+  GnuPG's programs, which key_check_tools checks) nor a function of the
+  scripts, on a command word from a variable other than the checked ones,
+  on a file a shell or python3 runs other than these scripts and
+  changes.py, and on these words and forms, for example (the full list is
+  in the test): eval, xargs, a shell's -c or -s, a shell named without a
+  script file, awk's or sed's -f; an awk program text holding `system`,
+  `getline` or a `|` other than `||`; a python3 -c text holding
+  `os.system`, `os.exec`, `os.spawn`, `os.posix_spawn`, `os.popen`,
+  `subprocess`, `pty`, `from os import` or `import os as`; an awk or
+  python3 program text holding a `$` outside single quotes, escaped or
+  not. In changes.py it also refuses the same words but `subprocess`,
+  `from subprocess import`, `import subprocess as`, `shell=True`, and any
+  other use of the word `subprocess` than the line `import subprocess`
+  and `subprocess.NAME(` calls. A name run in a form the test neither
+  reads nor refuses, and what sed's own scripts do, are not seen. The
+  programs these checked programs start in turn are not checked one by
+  one: those they start by name (git's ssh, makepkg's helpers) come from
+  the locked PATH, and git's own helpers (in /usr/lib/git-core) and
   GnuPG's agent and passphrase prompt come from the system's folders,
-  which only root can change, where git and GnuPG themselves start them. A
-  program missing there stops the release with its name. Python runs in
-  its isolated mode, every gh call
-  names SAM's repository with its host (github.com), so neither the
-  checkout's remotes nor gh's default host choose it, and a CDPATH from the
-  maintainer's shell is dropped. The scripts run from a copy of the scripts of the
-  checked commit, taken before they build anything, and read each script
-  whole before running it. The tag is signed and checked with the
-  system's gpg in OpenPGP format only, never with a signing program or
-  hook named in .git. The sealing runs the signing script of a fresh copy
-  of the tag's commit, builds its signing tool from such a copy in a fresh
-  folder before it announces GnuPG's prompt, and reads the package recipe
-  of the checked commit, never the working tree's copies or target/. The
-  sealing command printed for finishing by hand first checks that its
-  copy holds the checked release commit, and names the system's programs
-  by their paths.
+  which only root can change, where git and GnuPG themselves start them.
+  A program missing there stops the release with its name. Python runs
+  in its isolated mode, every gh call names SAM's repository with its
+  host (github.com), so neither the checkout's remotes nor gh's default
+  host choose it, and a CDPATH from the maintainer's shell is dropped.
+  The scripts run from a copy of the scripts of the checked commit, taken
+  before they build anything, and read each script whole before running
+  it. The tag is signed and checked with the system's gpg in OpenPGP
+  format only, never with a signing program or hook named in .git. The
+  sealing runs the signing script of a fresh copy of the tag's commit,
+  builds its signing tool from such a copy in a fresh folder before it
+  announces GnuPG's prompt, and reads the package recipe of the checked
+  commit, never the working tree's copies or target/. The sealing command
+  printed for finishing by hand first checks that its copy holds the
+  checked release commit, and names the system's programs by their paths.
 - So files that build code changes in the checkout cannot end up signed,
   and nothing from the checkout or from PATH runs while the key is
   unlocked, as long as nothing in the stated limit acts against the
