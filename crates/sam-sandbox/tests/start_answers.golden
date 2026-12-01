@@ -3409,6 +3409,7 @@ command: built
 mounts and settings:
   --tmpfs /tmp
   --ro-bind-try /tmp /tmp
+  --ro-bind-try /tmp/tmux-sam-golden-old /tmp/tmux-sam-golden-old
   --bind $ROOT/home/.local/share/sam/homes/appimage-hello-1234 $ROOT/home
   --dir $ROOT/home/.config
   --dir $ROOT/home/.cache
@@ -3419,7 +3420,6 @@ mounts and settings:
   --chdir $ROOT/home
   --remount-ro /
 notes:
-  SAM did not bind /tmp/tmux-sam-golden-old: it did not exist when SAM prepared the start.
   session D-Bus socket not found
 opened paths:
   (none)

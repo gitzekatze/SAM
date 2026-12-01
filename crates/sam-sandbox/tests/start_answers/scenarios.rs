@@ -55,6 +55,13 @@ pub struct Scenario {
     pub exact: Vec<PathBuf>,
     /// Places outside `$ROOT` the start names, with everything below them.
     pub below: Vec<PathBuf>,
+    /// Places outside `$ROOT` the start makes itself under a name of its
+    /// own (a folder in `/tmp`), each written in the record by the fixed
+    /// name given, so the record never depends on what this computer holds
+    /// at that fixed name.
+    pub stand_for: Vec<(PathBuf, &'static str)>,
+    /// What keeps those places there while the start is asked.
+    pub keep: Vec<tempfile::TempDir>,
     /// The app is a terminal program.
     pub terminal: bool,
     /// Another start of an app watches the same home already: what its
@@ -100,6 +107,8 @@ impl Scenario {
             vars: Vars::default(),
             exact: Vec::new(),
             below: Vec::new(),
+            stand_for: Vec::new(),
+            keep: Vec::new(),
             terminal: false,
             meanwhile: None,
         };
@@ -1064,9 +1073,20 @@ fn settings_folder_not_text(s: &mut Scenario) {
 
 fn older_tmp_grants(s: &mut Scenario) {
     s.standard_home();
-    s.fs().custom_read = vec!["/tmp".to_string(), "/tmp/tmux-sam-golden-old".to_string()];
+    // The socket folder in /tmp is there, made by the start itself under a
+    // name of its own: SAM binds only a place that is there, so a fixed name
+    // would make the record depend on this computer. The record writes it
+    // as `/tmp/tmux-sam-golden-old`.
+    let made = tempfile::Builder::new()
+        .prefix("tmux-sam-golden-")
+        .tempdir_in("/tmp")
+        .unwrap();
+    let old = made.path().to_path_buf();
+    s.fs().custom_read = vec!["/tmp".to_string(), old.to_string_lossy().into_owned()];
     s.exact.push(PathBuf::from("/tmp"));
-    s.exact.push(PathBuf::from("/tmp/tmux-sam-golden-old"));
+    s.exact.push(old.clone());
+    s.stand_for.push((old, "/tmp/tmux-sam-golden-old"));
+    s.keep.push(made);
 }
 
 fn unfinished_raw_arguments(s: &mut Scenario) {
@@ -1116,6 +1136,9 @@ pub struct Norm {
     above: Vec<String>,
     exact: Vec<String>,
     below: Vec<String>,
+    /// Places the start made under a name of its own, and the fixed name
+    /// the record writes for each ([`Scenario::stand_for`]).
+    stand_for: Vec<(String, &'static str)>,
 }
 
 impl Norm {
@@ -1126,6 +1149,7 @@ impl Norm {
             above: s.root.ancestors().skip(1).map(text).collect(),
             exact: s.exact.iter().map(|p| text(p)).collect(),
             below: s.below.iter().map(|p| text(p)).collect(),
+            stand_for: s.stand_for.iter().map(|(p, n)| (text(p), *n)).collect(),
         }
     }
 
@@ -1147,7 +1171,10 @@ impl Norm {
 
     /// `value` as the record writes it.
     pub fn text(&self, value: &str) -> String {
-        let out = replace_path(value, &self.root, "$ROOT");
+        let mut out = replace_path(value, &self.root, "$ROOT");
+        for (made, name) in &self.stand_for {
+            out = replace_path(&out, made, name);
+        }
         // One record line per value: a line break stays visible.
         out.replace('\n', "\\n").replace('\x1b', "\\e")
     }
