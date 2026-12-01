@@ -1,10 +1,10 @@
-//! SAM holds the places it opened for a start only while its helper has
-//! still to check them: a start made anyway without the helper holds none
-//! of them while the app runs, so a folder on a drive stays free to
-//! unmount. In its own file: it copies SAM's programs and runs them, which
-//! a test copying programs at the same time in the same process could make
-//! fail ("Text file busy"). Skipped where Bubblewrap cannot run (fails where
-//! every test must run).
+//! SAM holds the places it opened for a start, the AppImage file among
+//! them, only while its helper has still to check them: none of them while
+//! the app runs, with the helper or without it (a start made anyway), so a
+//! folder or an AppImage on a drive stays free to unmount. In its own file:
+//! it copies SAM's programs and runs them, which a test copying programs at
+//! the same time in the same process could make fail ("Text file busy").
+//! Skipped where Bubblewrap cannot run (fails where every test must run).
 #![allow(clippy::unwrap_used, clippy::panic)] // a test: a panic is a failed test
 
 use std::fs;
@@ -41,16 +41,17 @@ fn text(o: &Output) -> String {
     )
 }
 
-/// A start made anyway without SAM's helper holds none of the places SAM
-/// opened while the app runs: nothing checks them, and a folder on a drive
-/// stays free to unmount. A stand-in Bubblewrap makes the app wait inside
-/// the finished sandbox while a program of its own outside looks whether
-/// SAM (the program that started the stand-in) holds an open handle of the
-/// granted folder, looking again for up to two seconds while the app
-/// waits: SAM gives the handles back right after it started the sandbox,
-/// so a first look could come before that. Held after those two seconds,
-/// it is held while the app runs. The control, the same start with the
-/// helper next to SAM, holds it there, until the helper has checked it.
+/// SAM holds none of the places it opened while the app runs: neither the
+/// granted folder nor the AppImage file, with SAM's helper or in a start
+/// made anyway without it. A stand-in Bubblewrap makes the start wait twice
+/// while a program of its own outside looks whether SAM (the program that
+/// started the stand-in) holds an open handle of each place, looking again
+/// for up to two seconds, since SAM gives the handles back right after an
+/// event (the helper's report, or the start of the sandbox without the
+/// helper): first inside the finished sandbox before the helper and the
+/// app, then while the app runs. Held after those two seconds, a place is
+/// held. The control: with the helper next to SAM, SAM holds both places
+/// at the first look, until the helper has checked them.
 #[test]
 fn a_start_without_sams_helper_holds_no_place_open() {
     if !bwrap_works() {
@@ -79,16 +80,21 @@ fn a_start_without_sams_helper_holds_no_place_open() {
         .unwrap();
     let root = fs::canonicalize(tmp.path()).unwrap();
     assert!(!root.starts_with("/tmp"), "{}", root.display());
-    let (bin, tools, sync) = (root.join("bin"), root.join("tools"), root.join("sync"));
+    let (bin, tools, sync, seen) = (
+        root.join("bin"),
+        root.join("tools"),
+        root.join("sync"),
+        root.join("seen"),
+    );
     let home = root.join("home");
     let work = home.join("work");
-    for d in [&bin, &tools, &sync, &root.join("config"), &work] {
+    for d in [&bin, &tools, &sync, &seen, &root.join("config"), &work] {
         fs::create_dir_all(d).unwrap();
     }
     // sam-jail alone, without sam-jail-run next to it.
     fs::copy(env!("CARGO_BIN_EXE_sam-jail"), bin.join("sam-jail")).unwrap();
     let real = sam_core::util::which("bwrap").unwrap();
-    let (held, looked) = (root.join("held"), root.join("looked"));
+    let img = root.join("Held-1.0-x86_64.AppImage");
     let stand_in = tools.join("bwrap");
     fs::write(
         &stand_in,
@@ -99,18 +105,33 @@ real = {real:?}
 a = sys.argv[1:]
 if a[:1] != ['--json-status-fd']:
     os.execv(real, [real] + a)
-def holds(pid):
+places = {{'work': {work:?}, 'appimage': {img:?}}}
+def holds(pid, place):
     try:
         names = os.listdir(f'/proc/{{pid}}/fd')
     except OSError:
         return False
     for n in names:
         try:
-            if os.readlink(f'/proc/{{pid}}/fd/{{n}}') == {place:?}:
+            if os.readlink(f'/proc/{{pid}}/fd/{{n}}') == place:
                 return True
         except OSError:
             pass
     return False
+def look(phase):
+    for name, place in places.items():
+        still = time.time() + 2
+        while holds(launcher, place) and time.time() < still:
+            time.sleep(0.01)
+        if holds(launcher, place):
+            open(os.path.join({seen:?}, f'held-{{phase}}-{{name}}'), 'w').close()
+    open(os.path.join({seen:?}, f'looked-{{phase}}'), 'w').close()
+def wait_for(path):
+    until = time.time() + 30
+    while not os.path.exists(path):
+        if time.time() > until:
+            os._exit(1)
+        time.sleep(0.01)
 launcher = os.getppid()
 end = a.index('--')
 wait = (': > /sync/ready; n=0; '
@@ -119,30 +140,29 @@ wait = (': > /sync/ready; n=0; '
 out = ['--bind', {sync:?}, '/sync'] + a[:end] + ['--', '/bin/sh', '-c', wait, 'sh'] + a[end + 1:]
 if os.fork() == 0:
     if os.fork() == 0:
-        until = time.time() + 30
-        while not os.path.exists({ready:?}):
-            if time.time() > until:
-                os._exit(1)
-            time.sleep(0.01)
-        still = time.time() + 2
-        while holds(launcher) and time.time() < still:
-            time.sleep(0.01)
-        if holds(launcher):
-            open({held:?}, 'w').close()
-        open({looked:?}, 'w').close()
+        # None of SAM's channels stays open here (the helper's report
+        # would never end while this program lives).
+        os.closerange(3, 65536)
+        wait_for({ready:?})
+        look('start')
         open({go:?}, 'w').close()
+        wait_for({running:?})
+        look('run')
+        open({go2:?}, 'w').close()
         os._exit(0)
     os._exit(0)
 os.wait()
 os.execv(real, [real] + out)
 "#,
             real = real.to_string_lossy(),
-            place = work.to_string_lossy(),
-            held = held.to_string_lossy(),
-            looked = looked.to_string_lossy(),
+            work = work.to_string_lossy(),
+            img = img.to_string_lossy(),
+            seen = seen.to_string_lossy(),
             sync = sync.to_string_lossy(),
             ready = sync.join("ready").to_string_lossy(),
             go = sync.join("go").to_string_lossy(),
+            running = work.join("running").to_string_lossy(),
+            go2 = work.join("go2").to_string_lossy(),
         ),
     )
     .unwrap();
@@ -169,13 +189,18 @@ os.execv(real, [real] + out)
         }
         c.stdin(Stdio::null()).output().unwrap()
     };
+    // The app says it runs, then waits for the second look.
     let apprun = root.join("apprun");
     fs::write(
         &apprun,
-        "#!/bin/sh\n: > \"$HOME/work/ran\" && echo RAN=yes\n",
+        concat!(
+            "#!/bin/sh\n",
+            ": > \"$HOME/work/running\"\n",
+            "n=0; while [ ! -e \"$HOME/work/go2\" ] && [ $n -lt 3000 ]; do /usr/bin/sleep 0.01; n=$((n+1)); done\n",
+            ": > \"$HOME/work/ran\" && echo RAN=yes\n"
+        ),
     )
     .unwrap();
-    let img = root.join("Held-1.0-x86_64.AppImage");
     let made = sam(&[
         "dev",
         "make-fixture",
@@ -204,36 +229,56 @@ os.execv(real, [real] + out)
     }
     let reviewed = sam(&["review", &id]);
     assert!(reviewed.status.success(), "{}", text(&reviewed));
+    let seen_now = || -> Vec<String> {
+        let mut v: Vec<String> = fs::read_dir(&seen)
+            .unwrap()
+            .flatten()
+            .map(|e| e.file_name().to_string_lossy().into_owned())
+            .collect();
+        v.sort();
+        v
+    };
+    let clear = || {
+        for f in [
+            work.join("ran"),
+            work.join("running"),
+            work.join("go2"),
+            sync.join("ready"),
+            sync.join("go"),
+        ] {
+            let _ = fs::remove_file(f);
+        }
+        fs::remove_dir_all(&seen).unwrap();
+        fs::create_dir_all(&seen).unwrap();
+    };
 
-    // Without the helper, started anyway: the app runs, and SAM holds the
-    // granted folder no longer.
+    // Without the helper, started anyway: the app runs, and SAM holds
+    // neither the granted folder nor the AppImage file at either look.
     let anyway = sam(&["run", "--start-anyway", &id]);
     assert!(work.join("ran").exists(), "{}", text(&anyway));
-    assert!(
-        looked.exists(),
-        "the stand-in never looked: {}",
+    assert_eq!(
+        seen_now(),
+        ["looked-run", "looked-start"],
+        "without its helper, SAM held a place open: {}",
         text(&anyway)
     );
-    assert!(
-        !held.exists(),
-        "SAM held the granted folder open while the app ran without its helper"
-    );
-    for f in [work.join("ran"), looked.clone()] {
-        fs::remove_file(f).unwrap();
-    }
-    for f in ["ready", "go"] {
-        fs::remove_file(sync.join(f)).unwrap();
-    }
+    clear();
 
-    // The control: with the helper next to SAM, SAM holds it until the
-    // helper has checked it.
+    // With the helper next to SAM: both places are held until the helper
+    // has checked them (the control), and neither while the app runs.
     fs::copy(env!("CARGO_BIN_EXE_sam-jail-run"), bin.join("sam-jail-run")).unwrap();
     let run = sam(&["run", &id]);
     assert!(run.status.success(), "{}", text(&run));
     assert!(work.join("ran").exists(), "{}", text(&run));
-    assert!(looked.exists(), "the stand-in never looked: {}", text(&run));
-    assert!(
-        held.exists(),
-        "control: SAM did not hold the granted folder until its helper checked it"
+    assert_eq!(
+        seen_now(),
+        [
+            "held-start-appimage",
+            "held-start-work",
+            "looked-run",
+            "looked-start"
+        ],
+        "{}",
+        text(&run)
     );
 }

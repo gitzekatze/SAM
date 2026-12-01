@@ -3203,16 +3203,18 @@ impl Section<'_> {
         // ([`sam_core::sandbox::AppImageFile`]). A key or any other file
         // there, whoever put it there, is not shown. Bound at its real place
         // and noted for SAM's helper from the launcher's own handle of the
-        // checked file, so a file put there after the check ends the start.
-        // Where SAM cannot tell that the sandbox reaches that place without a
+        // checked file, so a file put there after the check ends the start;
+        // once the launcher gave that handle back, not bound at all. Where
+        // SAM cannot tell that the sandbox reaches that place without a
         // link, bound as before, unchecked.
         if let Some(img) = &ctx.appimage {
             if reached_without_link(a, &ctx.host.home, &img.inside) {
-                match img.handle.try_clone() {
-                    Ok(handle) => {
+                match img.handle.as_ref().map(|h| h.try_clone()) {
+                    Some(Ok(handle)) => {
                         a.bind_opened("--ro-bind-try", &img.file, &img.inside, handle);
                     }
-                    Err(e) => a.changed.push((img.file.clone(), e)),
+                    Some(Err(e)) => a.changed.push((img.file.clone(), e)),
+                    None => {}
                 }
             } else {
                 a.op2("--ro-bind-try", &img.file, &img.inside);

@@ -440,38 +440,64 @@ fn source_missing() -> Warning {
 /// says why and how to take the new file; `$APPIMAGE` is then not set. The
 /// build binds and records this very file from the handle, so one put
 /// there after this check ends the start. Every start has a recorded
-/// fingerprint: SAM starts only an app it unpacked.
+/// fingerprint: SAM starts only an app it unpacked. Nothing but a regular
+/// file is ever opened for reading there ([`sam_core::util::open_regular_only`]):
+/// a device, a named pipe, a socket or a folder is not the AppImage, and
+/// makes nothing wait. A file SAM cannot open or read is not shown either,
+/// with that reason.
 fn appimage_to_show(
     app: &AppEntry,
     x: &sam_core::model::ExtractionInfo,
     warns: &mut Vec<Warning>,
 ) -> Option<sam_core::sandbox::AppImageFile> {
     let name = app.source_path.file_name()?;
-    let opened = match sam_core::util::open_regular(&app.source_path) {
+    let opened = match sam_core::util::open_regular_only(&app.source_path) {
         Ok(f) => f,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
             warns.push(source_missing());
             return None;
         }
-        Err(_) => {
+        Err(e) if e.kind() == std::io::ErrorKind::InvalidInput => {
             warns.push(appimage_not_shown());
+            return None;
+        }
+        Err(e) => {
+            warns.push(appimage_unreadable(&app.source_path, &e));
             return None;
         }
     };
     match fingerprint::check_file(&opened, &x.source) {
         Ok(SourceStatus::Unchanged | SourceStatus::Touched(_)) => {
-            sam_core::sandbox::AppImageFile::new(name, opened.into())
-                .ok()
-                .or_else(|| {
-                    warns.push(appimage_not_shown());
+            match sam_core::sandbox::AppImageFile::new(name, opened.into()) {
+                Ok(shown) => Some(shown),
+                Err(e) => {
+                    warns.push(appimage_unreadable(&app.source_path, &e));
                     None
-                })
+                }
+            }
         }
-        _ => {
+        Ok(_) => {
             warns.push(appimage_not_shown());
             None
         }
+        Err(e) => {
+            warns.push(appimage_unreadable(&app.source_path, &format!("{e:#}")));
+            None
+        }
     }
+}
+
+/// The warning for an AppImage file SAM could not open or read
+/// ([`appimage_to_show`]): not shown, for that reason.
+fn appimage_unreadable(path: &Path, error: &dyn std::fmt::Display) -> Warning {
+    Warning::warn(
+        "source-unreadable",
+        "AppImage not readable",
+        sam_core::i18n::trf(
+            "SAM could not open {path} to compare it with the AppImage SAM unpacked ({error}), so the app does not see it (APPIMAGE is not set) and SAM starts the unpacked copy.",
+            &[("path", &sam_core::util::tildify(path)), ("error", error)],
+        ),
+    )
 }
 
 /// The warning for a file at the AppImage's place that is not the
@@ -1052,6 +1078,13 @@ pub fn prepare(
     let mut command = sam_sandbox::Bubblewrap
         .build(&ctx)
         .map_err(|e| with_moved(e, &moved_at_start))?;
+    // The launcher's own handle of the AppImage file goes now: the
+    // command's copy of it is held no longer than the other places SAM
+    // checks, so a drive that holds the AppImage can be unmounted while
+    // the app runs.
+    if let Some(img) = ctx.appimage.as_mut() {
+        img.release();
+    }
     after_build();
     refuse_unexpected_unchecked_places(&command, &ctx, places_expected, opts)
         .map_err(|e| with_moved(e, &moved_at_start))?;
@@ -4618,6 +4651,85 @@ mod tests {
             );
             assert_eq!(p.context.appimage.as_ref().unwrap().file, real);
         }
+    }
+
+    /// A named pipe at the AppImage's place (a link there to one) never
+    /// makes a start wait: SAM opens nothing there for reading unless it is
+    /// a regular file, so the start goes on at once, shows nothing at
+    /// `$APPIMAGE` and says that the file is not the AppImage SAM unpacked.
+    #[test]
+    fn a_named_pipe_at_the_appimage_never_makes_a_start_wait() {
+        let (_tmp, root) = scratch_beside_tests();
+        let apps = root.join("apps");
+        fs::create_dir_all(&apps).unwrap();
+        let img = apps.join("Tool.AppImage");
+        fs::write(&img, "the AppImage SAM unpacked").unwrap();
+        let app = app_from(&root, &img, &[]);
+        let pipe = root.join("pipe");
+        let made = std::process::Command::new("mkfifo").arg(&pipe).status();
+        assert!(made.is_ok_and(|s| s.success()), "mkfifo");
+        fs::remove_file(&img).unwrap();
+        std::os::unix::fs::symlink(&pipe, &img).unwrap();
+        let (tx, rx) = std::sync::mpsc::channel();
+        let at = root.clone();
+        std::thread::spawn(move || {
+            let shown = shown_at_appimage(&preview_in(&at, &app));
+            let _ = tx.send(shown);
+        });
+        match rx.recv_timeout(std::time::Duration::from_secs(20)) {
+            Ok(shown) => assert_eq!(shown, None),
+            Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
+                // Let a waiting start go before failing.
+                use std::os::unix::fs::OpenOptionsExt;
+                let _ = fs::OpenOptions::new()
+                    .write(true)
+                    .custom_flags(libc::O_NONBLOCK)
+                    .open(&pipe);
+                panic!("the start waited on the named pipe at the AppImage's place");
+            }
+            Err(e) => panic!("the start failed: {e}"),
+        }
+    }
+
+    /// An AppImage file SAM cannot open (here: no right to read it) is not
+    /// shown either, and the start gives that reason, not that the file is
+    /// another one.
+    #[test]
+    fn an_appimage_sam_cannot_open_is_not_shown_and_says_why() {
+        use std::os::unix::fs::PermissionsExt;
+        let (_tmp, root) = scratch_beside_tests();
+        let apps = root.join("apps");
+        fs::create_dir_all(&apps).unwrap();
+        let img = apps.join("Tool.AppImage");
+        fs::write(&img, "the AppImage SAM unpacked").unwrap();
+        let app = app_from(&root, &img, &[]);
+        fs::set_permissions(&img, fs::Permissions::from_mode(0o000)).unwrap();
+        if fs::File::open(&img).is_ok() {
+            crate::contracts::not_here("this test runs with rights that read every file");
+            return;
+        }
+        let p = preview_in(&root, &app);
+        assert!(p.context.appimage.is_none());
+        assert!(!p.context.app_env.iter().any(|(k, _)| k == "APPIMAGE"));
+        let why = p
+            .warnings
+            .iter()
+            .find(|w| w.code == "source-unreadable")
+            .unwrap_or_else(|| panic!("{:?}", p.warnings));
+        assert!(
+            why.message.contains("could not open")
+                && why.message.contains("Tool.AppImage")
+                && !why.message.contains("not the AppImage SAM unpacked"),
+            "{}",
+            why.message
+        );
+        assert!(
+            !p.warnings
+                .iter()
+                .any(|w| w.message.contains("not the AppImage SAM unpacked")),
+            "{:?}",
+            p.warnings
+        );
     }
 
     /// Room service takes what SAM judged at each place it checks for the

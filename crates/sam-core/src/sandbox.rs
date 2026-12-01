@@ -151,8 +151,10 @@ pub struct AppImageFile {
     /// Its real place, with no link on the way, as the handle names it:
     /// what Bubblewrap mounts.
     pub file: PathBuf,
-    /// The file the launcher opened and checked.
-    pub handle: Arc<OwnedFd>,
+    /// The file the launcher opened and checked, until the start's own
+    /// build has taken its copy ([`AppImageFile::release`]); that copy is
+    /// held no longer than the other places SAM checks.
+    pub handle: Option<Arc<OwnedFd>>,
 }
 
 impl AppImageFile {
@@ -165,8 +167,15 @@ impl AppImageFile {
         Ok(Self {
             inside: appimage_inside(name),
             file,
-            handle: Arc::new(opened),
+            handle: Some(Arc::new(opened)),
         })
+    }
+
+    /// Gives the launcher's handle back once the start's command is built:
+    /// SAM does not keep the AppImage file open while the app runs, so a
+    /// drive that holds it can be unmounted.
+    pub fn release(&mut self) {
+        self.handle = None;
     }
 
     /// The regular file at `path`, opened as a start opens it, following
@@ -175,7 +184,7 @@ impl AppImageFile {
         let name = path
             .file_name()
             .ok_or_else(|| std::io::Error::from(std::io::ErrorKind::InvalidInput))?;
-        Self::new(name, crate::util::open_regular(path)?.into())
+        Self::new(name, crate::util::open_regular_only(path)?.into())
     }
 }
 
