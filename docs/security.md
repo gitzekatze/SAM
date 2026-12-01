@@ -483,19 +483,25 @@ link counts on the way below the place the decision found
 app's own home kept between starts and SAM's own binds are SAM's own
 folders, which no sandbox shows: every link on the way to one of them
 (`~/.local/share` kept as a link, say) counts as part of that folder's
-place, as SAM always took them, and below them no link counts. A link at
-the AppImage file's name or on its way that lies in a folder the app
-cannot change is followed as before (its folder moved to another disk,
-with a link left in its place, keeps starting): SAM follows the links
-once, when it looks, and binds and records the file they lead to, opened
-there without following any further link
-(`the_appimage_file_behind_a_link_is_recorded_where_the_link_leads`,
-`an_appimage_whose_folder_became_a_link_keeps_starting`). One that lies
-in a folder the app can change is never followed: the app could have
-made it lead to a key, and at `$APPIMAGE` no protection of the key's
-place hides it. SAM then does not show the AppImage file at all, the
-start names the link, and the app starts from SAM's unpacked copy
-(`an_appimage_file_behind_a_link_the_app_can_change_is_never_shown`,
+place, as SAM always took them, and below them no link counts. The
+AppImage file is shown only when it is the AppImage SAM unpacked: SAM
+opens the file at the AppImage's place once, following the links on its
+way as Bubblewrap did before (its folder moved to another disk, with a
+link left in its place, keeps starting), and compares that very file with
+the fingerprint it recorded when it unpacked it (device, inode, size and
+time, and where they differ, the checksum read from the same opened
+file). A copy with the same content counts as the AppImage. Anything else
+at that place, a link to a key or any other file, whoever made it and
+whenever, is not shown: no bind, `$APPIMAGE` is not set, the app starts
+from SAM's unpacked copy, and the start says that the file is not the
+AppImage SAM unpacked and that *Unpack Again* takes a new one. SAM binds
+and records the very file it compared, without walking its path again,
+so a file put there after the comparison ends the start
+(`only_the_appimage_sam_unpacked_is_shown_at_appimage`,
+`the_persons_own_link_to_the_appimage_keeps_appimage`,
+`the_appimage_file_is_recorded_where_the_app_finds_it`,
+`the_appimage_file_behind_a_link_is_recorded_where_the_link_leads`,
+`an_appimage_whose_folder_became_a_link_keeps_starting`,
 `an_appimage_file_the_app_made_a_link_to_a_key_is_never_shown`). A place
 the sandbox shows elsewhere than where it lies on your computer (the
 AppImage file at `$APPIMAGE`, the app's own home, SAM's own binds, an
@@ -632,10 +638,11 @@ the folder from its memory, and folders that a program mounts on demand
   place below `/dev` or below a folder shown from another place) is bound
   by its path as before: checked there, it would end every such start
   (`the_sandbox_reaches_a_place_without_a_link_only_where_sam_can_tell`).
-- A link that another program puts at the AppImage file's name or on its
-  way, in a folder this app cannot change, before SAM looks, is followed
-  as before: `$APPIMAGE` then shows whatever file it leads to. Only a swap
-  after SAM's look ends the start.
+- The AppImage file changed in place by a program that keeps its inode,
+  size and modification time: SAM reads its checksum only where these
+  differ from what it recorded, as for its warning before. A copy with the
+  same content as the AppImage SAM unpacked is shown, which is harmless:
+  the app's unpacked files hold that content anyway.
 - On a filesystem whose inode numbers come from the path (mergerfs) or
   repeat across the server's filesystems (a CIFS share that spans several
   of them), another folder put at the place can carry the same numbers, so
@@ -2068,7 +2075,10 @@ C4 are added after every grant (see *No grant undoes these protections*).
   the credential stores are hidden unless you allow them, also where a
   link leads and after every other mount; the switches that allow them
   count only with the whole home (see *Hidden unless you allow them
-  explicitly* and *Key folders that are links*).
+  explicitly* and *Key folders that are links*). At `$APPIMAGE`, where
+  these masks do not reach, SAM shows only the AppImage SAM unpacked, so
+  a link there to a key shows nothing (see [The places SAM binds are
+  checked before the app starts](#the-places-sam-binds-are-checked-before-the-app-starts)).
 
   *Not given yet:* stores in a settings or data folder outside the home;
   a key folder or store that its own variable moves (`GNUPGHOME`); a store
@@ -2076,13 +2086,8 @@ C4 are added after every grant (see *No grant undoes these protections*).
   that shows no start place or key folder writable; a change a program
   outside the sandbox makes while the app runs; a start whose environment does
   not name the settings or data folder that holds the stores; a second
-  name made with a hard link; a key that a link at the AppImage file's
-  name or on its way leads to, where another program made that link in a
-  folder this app cannot change before SAM looks (shown at `$APPIMAGE`;
-  a link in a folder the app can change is never followed, see
-  [The places SAM binds are checked before the app starts](#the-places-sam-binds-are-checked-before-the-app-starts))
-  (see *Hidden unless you allow them explicitly* and *No grant undoes
-  these protections*).
+  name made with a hard link (see *Hidden unless you allow them
+  explicitly* and *No grant undoes these protections*).
 - **C2, SAM's own folders are hidden.** SAM's folders, and folders named
   like them, are hidden wherever anything would show them (see *Hidden
   whenever anything would show them*).
