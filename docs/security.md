@@ -542,6 +542,7 @@ place the preparation may still make (an extra writable `~/.config` that
 is not there yet), and again after it, to make room for that many open
 files (`the_count_before_the_build_is_the_builds_own`,
 `the_place_count_is_taken_after_the_home_is_prepared`,
+`a_place_the_preparation_makes_is_counted_before_it_is_there`,
 `a_place_the_preparation_makes_brings_sams_helper`). A start begun
 without the helper holds none of the places SAM opened while the app
 runs, so a removable drive among them can be unmounted

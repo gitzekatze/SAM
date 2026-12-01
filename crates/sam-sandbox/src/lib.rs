@@ -3254,7 +3254,8 @@ impl Section<'_> {
                 ..Args::default()
             };
             f(&mut m);
-            if !m.v.is_empty() || !m.bad.is_empty() || !m.changed.is_empty() {
+            // Also one that only counts a place not there yet (`look`).
+            if !m.v.is_empty() || !m.bad.is_empty() || !m.changed.is_empty() || m.expected > 0 {
                 mounts.push((at.components().count(), m));
             }
         };
@@ -14212,5 +14213,25 @@ mod checked_place_tests {
         let built = Bubblewrap.build(&c).unwrap();
         assert_eq!(built.checked_places.len(), 1, "{:?}", built.checked_places);
         assert_eq!(places_to_check(&c), 2);
+    }
+
+    /// On a fresh home without `~/.config` and with an extra writable
+    /// `~/.config`, the place this start binds comes into being only while
+    /// SAM prepares the home (it makes `~/.config/autostart`). The count
+    /// asked before the preparation counts it all the same, so SAM's helper
+    /// comes, and once it is there the build records it.
+    #[test]
+    fn a_place_the_preparation_makes_is_counted_before_it_is_there() {
+        let (_t, root) = scratch();
+        let home = root.join("home");
+        fs::create_dir_all(&home).unwrap();
+        let mut c = start_in(&home);
+        c.permissions.filesystem.custom_write = vec![st(&home.join(".config"))];
+        assert!(binds_checked_places(&c), "counted before it is there");
+        // What the preparation makes, then the build's own records.
+        fs::create_dir_all(home.join(".config/autostart")).unwrap();
+        let built = Bubblewrap.build(&c).unwrap();
+        assert!(!built.checked_places.is_empty());
+        assert!(places_to_check(&c) >= built.checked_places.len());
     }
 }

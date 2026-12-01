@@ -297,6 +297,7 @@ tests = [
   "the_count_before_the_build_is_the_builds_own",
   "the_place_count_is_taken_after_the_home_is_prepared",
   "a_place_the_preparation_makes_brings_sams_helper",
+  "a_place_the_preparation_makes_is_counted_before_it_is_there",
   "a_start_without_sams_helper_holds_no_place_open",
   "the_appimage_file_is_recorded_where_the_app_finds_it",
   "an_appimage_file_swapped_for_a_link_to_a_key_is_never_shown",
