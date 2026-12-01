@@ -100,10 +100,38 @@ All of them run in CI and block a merge when they fail:
   checkout in Python's isolated mode, and every other Python script a
   workflow runs uses that mode too, so a module a pull request places
   beside a script does not run in its place; SAM's own programs come after the
-  system's in `PATH`; skip logs never come from the cache; the draft
-  release takes artifacts only by name, and each job of a matrix names
-  its artifacts after its runner; and a look-up of an earlier run names
-  its event, so a fork's run never counts.
+  system's in `PATH`; skip logs never come from the cache; every job that
+  may write release contents, build provenance or an identity token takes
+  artifacts only by name, and each job of a matrix names its artifacts
+  after its runner; and a look-up of an earlier run names its event, so a
+  fork's run never counts.
+  These rules read workflows line by line, not as YAML. Where that is not
+  enough, whole files are pinned: every workflow that may write, ask for
+  an identity token or write build provenance, and the release build that
+  release.yml calls (approval.yml, canary.yml, pages.yml, release.yml,
+  release-build.yml, upkeep.yml, upstream-watch.yml), must be a regular
+  file in git whose stored bytes have the SHA-256 `PINNED_WORKFLOWS` in
+  `scripts/workflow-check.py` lists. The check reads git's own entries for
+  `.github/workflows` (and any untracked one): a changed byte, a missing
+  pinned file, an entry that is not a regular file (a link, a submodule, an
+  executable), or any other entry of any name or extension that is not
+  listed as read-only (`READ_ONLY_WORKFLOWS`: ci.yml) fails. A pin changes
+  only by a reviewed change of that list
+  (`scripts/workflow-check.py --pins` prints the values as git stores the
+  files); what a pinned file does is decided by that review, and for the
+  release also by a test of the release workflow. Not pinned: the scripts
+  the pinned workflows run from the checkout (for example
+  `scripts/test-shipped.sh`, `scripts/canary-report.py`,
+  `scripts/upstream-watch.py`), which their own reviews and tests cover.
+  ci.yml is not pinned. For it the rights check is best effort: it reads
+  lines, not YAML, refuses the forms it knows it cannot read (a `jobs:`
+  key not written plainly and once, jobs not at an indent of two, a job
+  name that is not a plain word) and counts a write right it cannot read
+  as a write, but it can miss a form, and then a job's write right is not
+  seen. The backstop is the owner's review of ci.yml, a gate file. The
+  release does not rely on this check: its workflow files are pinned
+  whole, and the signing script accepts only build provenance signed by
+  release.yml, from the tag's commit.
   Not checked against a fixed checksum: the tools `pipx` fetches (ruff,
   zizmor) and `cargo install` builds (cargo-mutants), and the SBOM
   action's syft, each pinned by version; Rust through rustup (a fixed

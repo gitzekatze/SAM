@@ -46,12 +46,13 @@ the steps; the list says what it does and what stays a person's job.
 7. **The changelog** has every user-visible change under *Unreleased*, in
    whole sentences.
 8. **The Rust version for release builds** is still the one you want:
-   `RUST_VERSION` in `.github/workflows/release.yml` (fixed, so that the
-   same tag aims for the same files; nothing builds an AppImage twice to
-   compare, so this is not checked; CI tests with the newest stable Rust). It is
-   named twice there, for the AppImage build and for the test app of the
-   container test; raise both together, on purpose, after CI has been green
-   with that version.
+   `RUST_VERSION` (fixed, so that the same tag aims for the same files;
+   nothing builds an AppImage twice to compare, so this is not checked; CI
+   tests with the newest stable Rust). It is named twice: in
+   `.github/workflows/release-build.yml` for the AppImage build, and in
+   `.github/workflows/release.yml` for the test app of the container test;
+   raise both together, on purpose, after CI has been green with that
+   version (a test fails when they differ).
 8a. **SAM's own xdg-dbus-proxy is the newest fixed release.** SAM's
     AppImage and `make install` bring xdg-dbus-proxy, built from the
     release that `scripts/build-dbus-proxy.sh` pins (`VERSION` and
@@ -182,11 +183,39 @@ Fedora, Arch and openSUSE, the ARM AppImage on Ubuntu, Debian and Fedora),
 and makes a **draft** release with the files and the changelog as notes.
 Before the containers, the AppImages also run mounted through FUSE on the
 runner itself, where they must use their own translations; this test runs
-only on GitHub-hosted runners. The build jobs themselves add build provenance for every file they
-made, the unsigned AppImages included: GitHub's signed statement that this
-workflow built them from this tag. The SBOM is made in a job of its own that
-can change nothing, and gets its provenance from another job that runs no
-third-party action; only the job that makes the draft may write.
+only on GitHub-hosted runners.
+
+The jobs that build never vouch for what they built. Each architecture is
+built by a job of its own (`appimage-x86_64` and `appimage-aarch64`, both
+running the steps of `.github/workflows/release-build.yml`), which runs the
+crates' build scripts and upstream's tests and may write nothing: it only
+declares the SHA-256 of every file it made, as its job output. The SBOM is
+made in a job of its own that can change nothing and declares its file the
+same way. One comparison checks a job's files against its declaration: each
+artifact taken by name into a folder of its own must hold exactly the
+declared files (no file more or less, no link or folder, the same SHA-256,
+no name twice, the SBOM only under its own name). It is written out, the
+same text, in the three jobs that run it (a test checks that). The
+container tests run it right before the tests, in a job that builds
+nothing: the test app comes from a job of its own (`test-app`), so no
+crate's build code runs there after the check. During the tests themselves
+the AppImage under test, the test app and the distributions' privileged
+test containers run on the runner; the test app is built by the crates'
+build code and its artifact is not compared, so a changed test app, or a
+file changed by one of these during the tests, is not seen. After the tests
+passed, the job `provenance`, which has no checkout and runs none of the
+builds' code, runs the comparison on both builds and the SBOM and only then
+adds build provenance for every file, the unsigned AppImages included:
+GitHub's signed statement that this workflow built them from this tag. The
+job that makes the draft runs it once more, so it takes exactly these
+checked files or makes no draft; it is the only job that may write release
+contents. `release.yml` and `release-build.yml` are pinned:
+`scripts/workflow-check.py` accepts each only as the reviewed file whose
+SHA-256 it lists, byte for byte, so a change to either needs a reviewed
+change of that list; the scripts they run from the checkout are not
+pinned. Started by hand on a branch, the workflow runs all of these checks
+but adds no provenance and makes no draft; started by hand on a tag, it
+runs as for a pushed tag.
 
 The AppImages' programs contain no test or release tools
 ([Testing](testing.md)): the AppImage build writes the update information

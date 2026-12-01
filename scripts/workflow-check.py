@@ -36,8 +36,10 @@ Workflow safety:
 11. A skip log (SAM_SKIP_LOG) lies below $RUNNER_TEMP, or the step removes
    it first (`rm -f` of the same path): the build folder is restored from
    the cache, and lines from an older run would be judged again.
-12. Every `download-artifact` names what it takes (`name:` or `pattern:`):
-   a job of the run that went wrong could otherwise add a file of its own.
+12. Every `download-artifact` names what it takes (`name:` or `pattern:`
+   in its `with:`), and a job that may write `contents`, `attestations` or
+   `id-token` takes artifacts only by `name:`: a job of the run that went
+   wrong could otherwise add a file of its own.
    An `upload-artifact` in a matrix job has a name with a matrix value in
    it: a second job of the matrix would fail on the same name.
 13. Every `gh run list` names the event it looks for (`--event`): a fork's
@@ -46,6 +48,24 @@ Workflow safety:
 14. No action in UNCHECKED_DOWNLOADS: each fetches a program with no
    checksum when it runs, so the program is installed in a `run:` step and
    checked there instead (rule 5).
+17. The workflows that may write, or that the release trusts, are reviewed
+   files (R127). Every entry git has below .github/workflows (and every
+   untracked one there), of any name or extension, is a regular file
+   (mode 100644) that is either pinned in PINNED_WORKFLOWS, by the SHA-256
+   of the blob git stores, or listed in READ_ONLY_WORKFLOWS. A changed
+   byte, a missing pinned file, a link, a submodule, an executable or any
+   other entry fails. A pin is changed on purpose by a reviewed change of
+   PINNED_WORKFLOWS; `--pins` prints the values as git stores the files.
+   The other rules read workflows line by line, not as YAML. For a
+   read-only workflow (ci.yml) the rights check (rule 4) is best effort: it
+   refuses the forms it knows it cannot read (a `jobs:` key not written
+   plainly and once, jobs not at an indent of two, a job name that is not
+   a plain word) and counts a permission it cannot read as a write, but it
+   can miss a form, and then a job's write right is not seen. The backstop
+   is the owner's review of ci.yml, a gate file. The release does not rely
+   on it: its workflow files are pinned whole, and sign-release.sh accepts
+   only provenance signed by release.yml.
+   Not pinned: the scripts the pinned workflows run from the checkout.
 
 What the documents say about CI (checked here, because this runs for
 changes to documents alone too):
@@ -75,13 +95,18 @@ What the checks cover:
 
     scripts/workflow-check.py              check the repository
     scripts/workflow-check.py --self-test  check the rules on made-up files
+    scripts/workflow-check.py --pins       print the SHA-256 of every
+                                           workflow file (rule 17)
 """
 import ast
 import fnmatch
+import hashlib
 import pathlib
 import re
+import stat
 import subprocess
 import sys
+import tempfile
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 UNTRUSTED = re.compile(
@@ -96,14 +121,38 @@ PINNED = re.compile(r"^[\w.-]+/[\w.-]+(/[\w./-]+)?@[0-9a-f]{40}$")
 # (workflow, job) -> the rights that job may write; everything else reads.
 WRITES = {
     ("approval.yml", "forget-approval"): {"pull-requests"},
-    ("release.yml", "appimage"): {"id-token", "attestations"},
-    ("release.yml", "sbom-provenance"): {"id-token", "attestations"},
+    ("release.yml", "provenance"): {"id-token", "attestations"},
     ("release.yml", "draft"): {"contents"},
     ("pages.yml", "deploy"): {"pages", "id-token"},
     ("canary.yml", "report"): {"issues"},
     ("upkeep.yml", "report"): {"issues"},
     ("upstream-watch.yml", "watch"): {"issues"},
 }
+# Rule 17: every workflow that holds a write right (WRITES) or that the
+# release trusts (release-build.yml, which release.yml calls), pinned to the
+# SHA-256 of its exact bytes. Change a value only after a review of the
+# file as it now stands: `scripts/workflow-check.py --pins` prints them.
+PINNED_WORKFLOWS = {
+    # The approval check; its job forget-approval may write pull-requests.
+    "approval.yml": "c26d0dd869058755b0a7950e6074fc79486b80804b8e6b0758c3c4e293007bf7",
+    # The nightly canary; its report may write issues.
+    "canary.yml": "191f9a9bd3da1eb36e8ccd234a3f4e36b4e118a8f2829979a30f31463fd1071a",
+    # The website; its deploy may write pages and ask for an identity token.
+    "pages.yml": "fd78ee46f1ea3d5eef0db6f45ca20e353a78976f5830b3a9bf0011c6f720d345",
+    # The release build that release.yml calls; it may write nothing.
+    "release-build.yml": "2afd3d6ac015ee87eb713b9f0be493cd88afa4052f5af402d6a7f48e20b1cf8c",
+    # The release: provenance and the draft.
+    "release.yml": "bbeb1d593f3fe8c06d62c4417a1061a2f90ada5a053aae128af9f6198955bf3e",
+    # The weekly upkeep; its report may write issues.
+    "upkeep.yml": "0513f130b01f01c0d3aed5e24ea84b634af9a556657c7a7a0aed85962fdb7b73",
+    # The daily watch of the programs SAM ships; it may write issues.
+    "upstream-watch.yml": "fd798f622c05517e41c3397488540c8aa037d4583f7096f06a0d10806bdb4a84",
+}
+# The workflows that hold no write right; the line rules above check them.
+READ_ONLY_WORKFLOWS = {"ci.yml"}
+# The permission levels that write nothing; any other value, an empty one
+# or one this check cannot read included, counts as a write (rule 4).
+READ_LEVELS = {"read", "none", "read-all"}
 
 
 def indent(line):
@@ -111,32 +160,63 @@ def indent(line):
 
 
 def block(lines, start):
-    """The lines below lines[start] that are indented deeper (blank lines
-    included), as (number, line) pairs."""
+    """The lines below lines[start] that are indented deeper, as (number,
+    line) pairs. Blank lines and comment lines are included at any column:
+    YAML goes on with the same mapping after them."""
     out, base = [], indent(lines[start])
     for n in range(start + 1, len(lines)):
-        if lines[n].strip() and indent(lines[n]) <= base:
+        if lines[n].strip() and not lines[n].lstrip().startswith("#") and indent(lines[n]) <= base:
             break
         out.append((n, lines[n]))
     return out
 
 
 def jobs(lines):
-    """{job name: (line number, its lines)} under the top-level `jobs:`."""
+    """{job name: (line number, its lines)} under the top-level `jobs:`; a
+    job name may be followed by a comment."""
     out = {}
     for n, line in enumerate(lines):
         if line.rstrip() == "jobs:":
             for m, l in block(lines, n):
-                if l.strip() and indent(l) == 2 and re.match(r"\s*[\w-]+:\s*$", l):
-                    out[l.strip()[:-1]] = (m, [x for _, x in block(lines, m)])
+                if l.strip() and indent(l) == 2 and (j := re.match(r"\s*([\w-]+):\s*(#.*)?$", l)):
+                    out[j.group(1)] = (m, [x for _, x in block(lines, m)])
     return out
+
+
+def job_name_problems(name, lines):
+    """Rule 4 reads jobs only under one plain top-level `jobs:` (nothing
+    after the colon), at an indent of two, each under a plain name: any
+    other spelling of the key (a comment after it, quoted, a flow mapping,
+    a space before the colon, written twice), jobs at another indent, or a
+    job name that is not a plain word (quoted, a job on one line) could
+    hide a job's rights from it."""
+    errs = []
+    keys = [n for n, line in enumerate(lines) if re.match(r"""["']?jobs["']?\s*:""", line)]
+    for n in keys:
+        if lines[n].rstrip() != "jobs:":
+            errs.append(f"{name}:{n + 1}: the jobs: key written otherwise than plainly: {lines[n].strip()}")
+    if len(keys) > 1:
+        errs.append(f"{name}: the jobs: key is written {len(keys)} times")
+    if not keys:
+        errs.append(f"{name}: no jobs: key at the top level (a workflow written as one flow mapping, as JSON?)")
+    for n, line in enumerate(lines):
+        if line.rstrip() == "jobs:":
+            first = next((l for _, l in block(lines, n) if l.strip() and not l.lstrip().startswith("#")), None)
+            if first is not None and indent(first) != 2:
+                errs.append(f"{name}:{n + 2}: the jobs are not at an indent of two: {first.strip()}")
+            for m, l in block(lines, n):
+                if (l.strip() and not l.lstrip().startswith("#") and indent(l) == 2
+                        and not re.match(r"\s*[\w-]+:\s*(#.*)?$", l)):
+                    errs.append(f"{name}:{m + 1}: a job name that is not a plain word on a line of its own: "
+                                f"{l.strip()}")
+    return errs
 
 
 def run_blocks(lines):
     """(first line number, text) of every `run:` command."""
     out = []
     for n, line in enumerate(lines):
-        m = re.match(r"\s*(- )?run:(.*)$", line)
+        m = re.match(r"\s*(-\s+)?run:(.*)$", line)
         if m:
             text = m.group(2) + "\n" + "\n".join(l for _, l in block(lines, n))
             out.append((n + 1, text))
@@ -168,13 +248,19 @@ def unquote(s):
 
 
 def permissions(lines):
-    """{right: level} of the first `permissions:` in lines (or None): a
-    block, a flow mapping (`{ contents: write }`) or one level for all
-    (`write-all`), quoted or not."""
+    """{right: level} of the `permissions:` at the indent of lines' first
+    key (a job's own keys, or the workflow's top level), or None: a block,
+    a flow mapping (`{ contents: write }`) or one level for all
+    (`write-all`), quoted or not. A deeper `permissions:` (in an env: or a
+    run: text) is not the job's; a flow mapping not closed on its line
+    reads as {"*": "?"}, which counts as a write."""
+    k = next((indent(l) for l in lines if l.strip() and not l.lstrip().startswith("#")), 0)
     for n, line in enumerate(lines):
         m = re.match(r"\s*permissions:\s*(.*?)\s*(#.*)?$", line)
-        if m:
+        if m and indent(line) == k:
             value = m.group(1)
+            if value.startswith("{") and not value.endswith("}"):
+                return {"*": "?"}
             if value.startswith("{"):
                 pairs = value.strip("{}").split(",")
             elif value:
@@ -186,12 +272,87 @@ def permissions(lines):
                 if ":" in pair:
                     k, v = pair.split(":", 1)
                     out[unquote(k)] = unquote(v)
+                elif pair.strip():
+                    # A level on a line of its own (`write-all` below
+                    # `permissions:`, or below a right).
+                    return {"*": unquote(pair)}
             return out
     return None
 
 
+def written(job_lines):
+    """The rights a job may write ("*" for write-all, or for a level this
+    check cannot read, such as an alias)."""
+    return {r for r, level in (permissions(job_lines) or {}).items() if level not in READ_LEVELS}
+
+
+def step_uses(st):
+    """The action a step uses (`owner/name@ref`), or None."""
+    return next((re.match(r"\s*(-\s+)?uses:\s*(\S+)", l).group(2) for l in st
+                 if re.match(r"\s*(-\s+)?uses:\s*\S", l)), None)
+
+
+def step_with(st):
+    """{key: value} of a step's `with:`."""
+    for n, l in enumerate(st):
+        if re.match(r"\s*with:\s*$", l):
+            return {m.group(1): m.group(2) for _, x in block(st, n)
+                    if (m := re.match(r"\s*([\w-]+):\s*(.*?)\s*$", x))}
+    return {}
+
+
+def workflow_entries(root):
+    """[(path below .github/workflows, git mode, bytes or None)]: every
+    entry git has for the folder, with the blob git stores for a regular
+    file (mode 100644), and every untracked entry there as it stands, so
+    that a link, a submodule or an executable is seen as what it is."""
+    folder = ".github/workflows/"
+
+    def git(*args):
+        return subprocess.run(["git", "-C", str(root), *args], check=True, capture_output=True).stdout
+    out = []
+    for rec in git("ls-files", "-s", "-z", "--", folder).split(b"\0"):
+        if rec:
+            meta, path = rec.split(b"\t", 1)
+            mode, obj, stage = meta.decode().split()
+            data = git("cat-file", "blob", obj) if mode == "100644" else None
+            out.append((path.decode(errors="surrogateescape")[len(folder):], mode if stage == "0" else "?", data))
+    for rec in git("ls-files", "-z", "--others", "--", folder).split(b"\0"):
+        if rec:
+            path = pathlib.Path(root) / rec.decode(errors="surrogateescape")
+            st = path.lstat()
+            mode = ("120000" if stat.S_ISLNK(st.st_mode) else "?" if not stat.S_ISREG(st.st_mode)
+                    else "100755" if st.st_mode & 0o111 else "100644")
+            out.append((rec.decode(errors="surrogateescape")[len(folder):], mode,
+                        path.read_bytes() if mode == "100644" else None))
+    return out
+
+
+def pin_problems(entries, pinned=None, read_only=None):
+    """Rule 17 for the workflow entries `entries` (workflow_entries)."""
+    pinned = PINNED_WORKFLOWS if pinned is None else pinned
+    read_only = READ_ONLY_WORKFLOWS if read_only is None else read_only
+    errs = []
+    names = [name for name, _, _ in entries]
+    for name in sorted(set(pinned) - set(names)):
+        errs.append(f".github/workflows/{name} is pinned in workflow-check.py PINNED_WORKFLOWS but missing")
+    for name, mode, data in sorted(entries, key=lambda e: e[0]):
+        if mode != "100644":
+            errs.append(f".github/workflows/{name} is not a regular file (git mode {mode}): a link, a "
+                        "submodule or an executable is refused")
+            continue
+        got = hashlib.sha256(data).hexdigest()
+        if name in pinned and got != pinned[name]:
+            errs.append(f".github/workflows/{name} is not the reviewed file pinned in workflow-check.py "
+                        f"PINNED_WORKFLOWS (its SHA-256 is now {got}): review the change, then update the pin")
+        elif name not in pinned and name not in read_only:
+            errs.append(f".github/workflows/{name} is neither pinned in workflow-check.py PINNED_WORKFLOWS nor "
+                        "listed in READ_ONLY_WORKFLOWS")
+    return errs
+
+
 def workflow_problems(name, text):
-    """Rules 1 to 5 for one workflow file."""
+    """The line rules (all but 17) for one workflow file."""
     errs = []
     lines = text.splitlines()
     base = name.rsplit("/", 1)[-1]
@@ -226,8 +387,7 @@ def workflow_problems(name, text):
             if m and indent(l) == keys:
                 pinned(unquote(m.group(1)))
     for st in steps(lines):
-        uses = next((re.match(r"\s*(- )?uses:\s*(\S+)", l).group(2) for l in st
-                     if re.match(r"\s*(- )?uses:\s*\S", l)), None)
+        uses = step_uses(st)
         if uses is None:
             continue
         pinned(uses)
@@ -240,29 +400,37 @@ def workflow_problems(name, text):
     top = top_level(lines)
     if top is None:
         errs.append(f"{name}: no top-level permissions (they default to whatever the repository allows)")
-    elif any(v in ("write", "write-all") for v in top.values()):
+    elif any(v not in READ_LEVELS for v in top.values()):
         errs.append(f"{name}: write rights for every job; give them to the job that needs them")
     for job, (_, jl) in the_jobs.items():
         p = permissions(jl) or {}
         for right, level in p.items():
-            if level in ("write", "write-all") and right not in WRITES.get((base, job), set()):
+            if level not in READ_LEVELS and right not in WRITES.get((base, job), set()):
                 errs.append(f"{name}: job {job} may write {right}, which is not in workflow-check.py WRITES")
     for first, body in run_blocks(lines):
         if re.search(r"\b(curl|wget)\b", body) and not re.search(r"sha256sum -c|SHA256\b|_SHA256=", body):
             errs.append(f"{name}:{first}: a download without a fixed checksum in the same step")
     errs += gate_problems(name, lines) + shell_problems(name, lines) + skip_log_problems(name, lines)
+    errs += job_name_problems(name, lines)
     for job, (_, jl) in the_jobs.items():
         if not any(re.match(r"\s*matrix:", l) for l in jl):
             continue
         for st in steps(jl):
-            if any(re.match(r"\s*(- )?uses:\s*actions/upload-artifact@", l) for l in st):
+            if (step_uses(st) or "").startswith("actions/upload-artifact@"):
                 names = [l for l in st if re.match(r"\s*name:\s*\S", l) and "uses:" not in l]
                 if not any("matrix." in l for l in names[-1:]):
                     errs.append(f"{name}: job {job} uploads an artifact whose name has no matrix value")
-    for st in steps(lines):
-        if any(re.match(r"\s*(- )?uses:\s*actions/download-artifact@", l) for l in st) and not any(
-                re.match(r"\s*(name|pattern):\s*\S", l) for l in st[1:]):
-            errs.append(f"{name}: a download-artifact without name: or pattern: takes every artifact of the run")
+    for job, (_, jl) in the_jobs.items():
+        writes = written(jl)
+        for st in steps(jl):
+            if not (step_uses(st) or "").startswith("actions/download-artifact@"):
+                continue
+            w = step_with(st)
+            if not ({"name", "pattern"} & w.keys()):
+                errs.append(f"{name}: a download-artifact without name: or pattern: takes every artifact of the run")
+            elif writes & {"contents", "attestations", "id-token", "*"} and "name" not in w:
+                errs.append(f"{name}: job {job} may write {', '.join(sorted(writes))} and takes artifacts by "
+                            "pattern; it must take each by name:")
     for first, body in run_blocks(lines):
         for k, l in enumerate(body.splitlines()):
             if re.search(r"\bgh\s+run\s+list\b", l) and "--event" not in l:
@@ -303,7 +471,7 @@ def shell_problems(name, lines):
     if not top:
         errs.append(f"{name}: no top-level `defaults: run: shell: bash` (steps would run without pipefail)")
     for n, line in enumerate(lines):
-        m = re.match(r"\s*(- )?shell:\s*(.*?)\s*(#.*)?$", line)
+        m = re.match(r"\s*(-\s+)?shell:\s*(.*?)\s*(#.*)?$", line)
         if m and m.group(2) != "bash":
             errs.append(f"{name}:{n + 1}: shell: {m.group(2)} (only bash, which GitHub runs with -eo pipefail)")
     return errs
@@ -631,6 +799,41 @@ def self_test():
         ("a quoted write", wf.replace("    runs-on: u\n", "    runs-on: u\n    permissions:\n      contents: \"write\"\n"), 1),
         ("a quoted top-level write", wf.replace("contents: read", "contents: 'write'"), 1),
         ("write-all with a comment", wf.replace("    runs-on: u\n", "    runs-on: u\n    permissions: write-all # all\n"), 1),
+        # Rule 4 reads only the job's own permissions: key, and counts what
+        # it cannot read as a write.
+        ("a write below a decoy permissions: read",
+         wf.replace("    runs-on: u\n", "    runs-on: u\n    env:\n      permissions: read\n    permissions:\n"
+                    "      contents: write\n"), 1),
+        ("a flow mapping of permissions over two lines",
+         wf.replace("    runs-on: u\n", "    runs-on: u\n    permissions: {\n      contents: read, id-token: write }\n"), 1),
+        ("a job's write-all on the next line",
+         wf.replace("    runs-on: u\n", "    runs-on: u\n    permissions:\n      write-all\n"), 1),
+        # A job name with a comment is a job; any other form of job name
+        # is refused (rule 4 could not see that job's rights).
+        ("a writing job whose name carries a comment",
+         wf + "  evil: # x\n    runs-on: u\n    permissions:\n      id-token: write\n", 1),
+        ("a quoted job name", wf + "  \"evil\":\n    runs-on: u\n", 1),
+        # YAML goes on with the jobs after a comment at column 0.
+        ("a writing job after a comment at column 0",
+         wf + "# x\n  y:\n    runs-on: u\n    permissions:\n      id-token: write\n", 1),
+        # The jobs: key only plainly, once, with the jobs at an indent of
+        # two: otherwise rule 4 would see no job at all.
+        ("jobs: with a comment after it", wf.replace("jobs:\n", "jobs: # x\n"), 1),
+        ("a quoted jobs: key", wf.replace("jobs:\n", "\"jobs\":\n"), 1),
+        ("jobs: with a space before the colon", wf.replace("jobs:\n", "jobs :\n"), 1),
+        ("jobs as a flow mapping", wf.split("jobs:\n")[0] + "jobs: {x: {runs-on: u, permissions: write-all}}\n", 1),
+        ("jobs: twice", wf + "jobs:\n  y:\n    runs-on: u\n", 1),
+        ("jobs at an indent of four",
+         wf.replace("  x:\n    runs-on: u\n    steps:\n", "    x:\n      runs-on: u\n      steps:\n"), 1),
+        # No top-level permissions, no defaults, and no jobs: key.
+        ("a workflow written as one flow mapping",
+         '{"on": "push", "permissions": {"contents": "read"}, "jobs": {"x": {"permissions": "write-all"}}}\n', 3),
+        ("a top-level write-all on the next line", wf.replace("permissions:\n  contents: read\n",
+                                                              "permissions:\n  write-all\n"), 1),
+        ("a permission with an empty level", wf.replace("    runs-on: u\n", "    runs-on: u\n    permissions:\n"
+                                                        "      id-token:\n"), 1),
+        ("an action after a dash and two spaces", wf + "      -  uses: someone/action@v2\n", 1),
+        ("a run: after a dash and two spaces", wf + "      -  run: echo ${{ inputs.since }}\n", 1),
         ("a reusable workflow on a tag", wf + "  y:\n    uses: someone/repo/.github/workflows/w.yml@v1\n", 1),
         ("a pinned reusable workflow",
          wf + "  y:\n    uses: someone/repo/.github/workflows/w.yml@3d3c42e5aac5ba805825da76410c181273ba90b1\n", 0),
@@ -690,6 +893,97 @@ def self_test():
     allowed = wf.replace("  x:\n", "  draft:\n").replace("    runs-on: u\n", "    runs-on: u\n    permissions:\n      contents: write\n")
     if workflow_problems("release.yml", allowed) or not workflow_problems("other.yml", allowed):
         wrong.append("WRITES is not read per workflow and job")
+    # A permission level this check cannot read (an alias) counts as a write.
+    if written(["    permissions: *w"]) != {"*"} or written(["    permissions:", "      contents: none"]):
+        wrong.append("a permission level that is not read or none does not count as a write")
+
+    # Rule 12 for a job that may write release contents.
+    head = wf.split("jobs:\n")[0] + "jobs:\n"
+    draft = ("  draft:\n    runs-on: u\n    permissions:\n      contents: write\n    steps:\n"
+             "      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8\n"
+             "        with:\n          pattern: dist-*\n          path: dist\n          merge-multiple: true\n")
+    writer_cases = [
+        ("a draft that takes artifacts by pattern", head + draft, 1),
+        ("a draft that takes artifacts by name",
+         head + draft.replace("pattern: dist-*", "name: dist-x86_64").replace("          merge-multiple: true\n", ""), 0),
+    ]
+    for what, text, want in writer_cases:
+        got = workflow_problems("release.yml", text)
+        if len(got) != want:
+            wrong.append(f"rule 12, {what}: {len(got)} problems, expected {want}: {got}")
+
+    # Rule 17 on the real workflow files (read from the folder here, so
+    # that the self-test runs without the repository's git), pinned as they
+    # stand: a byte changed in each pinned file, a missing one, and any
+    # other entry, of any name, extension or kind, fail; a read-only file
+    # changes freely. The kinds are read from a git repository made here.
+    real = {n: (ROOT / ".github" / "workflows" / n).read_bytes() for n in [*PINNED_WORKFLOWS, *READ_ONLY_WORKFLOWS]}
+    pins = {n: hashlib.sha256(real[n]).hexdigest() for n in PINNED_WORKFLOWS}
+    changed, extra, missing, kind = "is not the reviewed file", "neither pinned", "but missing", "not a regular file"
+
+    def entries(files):
+        return [(n, "100644", d) for n, d in files.items()]
+
+    def flip(name):
+        data = bytearray(real[name])
+        data[len(data) // 2] ^= 1
+        return entries({**real, name: bytes(data)})
+
+    def in_git(change, track=True):
+        """The entries of a git repository holding the real files, after
+        `change(folder)`, added to git unless `track` is false."""
+        with tempfile.TemporaryDirectory() as t:
+            folder = pathlib.Path(t) / ".github" / "workflows"
+            folder.mkdir(parents=True)
+            for name, data in real.items():
+                (folder / name).write_bytes(data)
+            subprocess.run(["git", "-C", t, "init", "-q"], check=True, capture_output=True)
+            subprocess.run(["git", "-C", t, "add", "-A"], check=True, capture_output=True)
+            change(folder)
+            if track:
+                subprocess.run(["git", "-C", t, "add", "-A"], check=True, capture_output=True)
+            return workflow_entries(t)
+
+    def link_to_copy(folder):
+        (folder.parent.parent / "copy.yml").write_bytes(real["release.yml"])
+        (folder / "release.yml").unlink()
+        (folder / "release.yml").symlink_to("../../copy.yml")
+
+    def executable(folder):
+        (folder / "x.yml").write_bytes(b"on: push\n")
+        (folder / "x.yml").chmod(0o755)
+
+    def submodule(folder):
+        subprocess.run(["git", "-C", str(folder.parent.parent), "update-index", "--add", "--cacheinfo",
+                        f"160000,{'1' * 40},.github/workflows/sub"], check=True, capture_output=True)
+    file_cases = [(f"a byte changed in {n}", flip(n), changed) for n in sorted(PINNED_WORKFLOWS)]
+    file_cases += [
+        ("a pinned file missing", entries({k: v for k, v in real.items() if k != "release-build.yml"}), missing),
+        ("a new workflow file", entries({**real, "extra.yml": b"on: push\n"}), extra),
+        ("a .yaml file", in_git(lambda f: (f / "extra.yaml").write_bytes(b"on: push\n")), extra),
+        ("an untracked file in a subfolder",
+         in_git(lambda f: ((f / "more").mkdir(), (f / "more" / "x.txt").write_bytes(b"x\n")), track=False), extra),
+        ("a pinned name as a link to a copy of its reviewed bytes", in_git(link_to_copy), kind),
+        ("a dangling link", in_git(lambda f: (f / "x.yml").symlink_to("nowhere")), kind),
+        ("a link to a folder", in_git(lambda f: (f / "x.yml").symlink_to("..")), kind),
+        ("an untracked link", in_git(lambda f: (f / "x.yml").symlink_to("nowhere"), track=False), kind),
+        ("an executable workflow file", in_git(executable), kind),
+        ("a submodule in the folder", in_git(submodule, track=False), kind),
+    ]
+    for what, found, own in file_cases:
+        got = pin_problems(found, pins)
+        if not got or not all(own in g for g in got):
+            wrong.append(f"rule 17, {what}: {got or 'no problem found'}")
+    for what, found in [("the files as they stand", entries(real)),
+                        ("the files as git stores them", in_git(lambda f: None)),
+                        # The pins are of the blob git stores, which is what a
+                        # commit holds, not of the checkout's file.
+                        ("a pinned file changed in the checkout only",
+                         in_git(lambda f: (f / "release.yml").write_bytes(b"x\n"), track=False)),
+                        ("a read-only file changed", entries({**real, "ci.yml": real["ci.yml"] + b"#\n"}))]:
+        got = pin_problems(found, pins)
+        if got:
+            wrong.append(f"rule 17, {what}: {got}")
 
     ci = ("      - run: shellcheck -S warning scripts/*.sh tests/*/*.sh\n      - run: pipx run ruff==0.17.5 check scripts tests\n"
           "        run: for f in scripts/*.sh tests/*/*.sh; do sh -n \"$f\" || exit 1; done\n"
@@ -795,7 +1089,8 @@ def self_test():
         got = mutation_command_problems(d)
         if len(got) != want:
             wrong.append(f"mutation commands, {what}: {len(got)} problems, expected {want}: {got}")
-    total = len(cases) + 1 + len(lint_cases) + len(doc_cases) + len(sb_cases) + len(cover_cases) + len(mut_cases)
+    total = (len(cases) + 2 + len(writer_cases) + len(file_cases) + 4 + len(lint_cases) + len(doc_cases)
+             + len(sb_cases) + len(cover_cases) + len(mut_cases))
     for w in wrong:
         print("  wrong:", w)
     print(f"workflow-check self-test: {total - len(wrong)} of {total} right")
@@ -821,12 +1116,20 @@ def is_shell(f):
 def main():
     if "--self-test" in sys.argv:
         self_test()
-    errs = []
-    flows = sorted((ROOT / ".github" / "workflows").glob("*.yml"))
-    for f in flows:
-        name = str(f.relative_to(ROOT))
-        errs += workflow_problems(name, f.read_text())
-        errs += sandbox_problems(name, f.read_text(), "workflow")
+    found = workflow_entries(ROOT)
+    if "--pins" in sys.argv:
+        # For a reviewed change of PINNED_WORKFLOWS (rule 17): the values as
+        # git stores the files now, to be compared with the review.
+        for name, mode, data in found:
+            print(f"    \"{name}\": \"{hashlib.sha256(data).hexdigest()}\"," if data is not None
+                  else f"    # {name}: git mode {mode}, not a regular file")
+        sys.exit(0)
+    errs = pin_problems(found)
+    for rel, _, data in found:
+        if data is not None and rel.endswith((".yml", ".yaml")):
+            name = f".github/workflows/{rel}"
+            errs += workflow_problems(name, data.decode())
+            errs += sandbox_problems(name, data.decode(), "workflow")
     files = tracked_files()
     shell = [f for f in files if is_shell(f)]
     for f in shell:
