@@ -581,7 +581,7 @@ Run everything: `cargo test --workspace` (unit and integration tests),
 
 ## sam-runner: Operations: add, launch, verify, repair, update, group changes; the sandbox at run time
 
-706 tests.
+707 tests.
 
 | Promise | Test |
 |---|---|
@@ -1223,6 +1223,7 @@ Run everything: `cargo test --workspace` (unit and integration tests),
 | With the whole home writable, SAM locks the start file `~/.bashrc` (bound read-only onto itself). | [`a_locked_start_place_renamed_away_for_a_decoy_is_refused`](../crates/sam-runner/tests/swapped_places.rs#L796) |
 | With the home private, an extra read-only folder `~/ref` is swapped for a link to the key folder `~/.ssh` (holding a stand-in key) after SAM looked at it and before Bubblewrap mounts it. | [`a_read_grant_swapped_for_a_link_to_a_key_folder_is_never_shown`](../crates/sam-runner/tests/swapped_places.rs#L850) |
 | Two sandboxes SAM builds from the same home, both with the whole home writable, so both lock the start file `~/.bashrc` (bound read-only onto itself). | [`a_second_sandbox_cannot_move_a_start_file_another_app_holds_locked`](../crates/sam-runner/tests/swapped_places.rs#L899) |
+| With the home kept behind a link (`/home/u` a link to `/data/u`, as Fedora Atomic's `/home` is a link to `/var/home`) and the whole home writable, SAM's helper checks the home, the folders SAM pins and the start files it locks where the sandbox shows them, under the home's name, with what SAM found at the home's real place: the start runs as before, the app writes in its home and cannot write a locked start file, and the record says how many places were checked. | [`a_home_kept_behind_a_link_passes_the_place_check_in_a_real_sandbox`](../crates/sam-runner/tests/swapped_places.rs#L958) |
 | An old switch folder stays hidden from a real sandbox. | [`an_old_switch_folder_stays_hidden_from_a_real_sandbox`](../crates/sam-runner/tests/switch_folders.rs#L68) |
 | Every known syscall has been reviewed. | [`every_known_syscall_has_been_reviewed`](../crates/sam-runner/tests/syscalls.rs#L67) |
 | The review list says what the filter does with each syscall; it must say exactly that, or the review describes a filter that does not exist. | [`the_review_list_matches_the_filter`](../crates/sam-runner/tests/syscalls.rs#L89) |
@@ -1650,4 +1651,4 @@ Run everything: `cargo test --workspace` (unit and integration tests),
 | `tests/real-apps/run.sh` | Real AppImages from the test sets start in their sandbox; results are compared with the last baseline. |
 | `tests/shipped/on-host.sh` | The finished AppImage, mounted through FUSE on a GitHub-hosted runner (the check refuses to run anywhere else), speaks German when asked; the same AppImage run unpacked, with the same wish, speaks English, because SAM uses the translations inside its AppImage only when they lie on the read-only mount. |
 
-Total: 1562 automated Rust tests plus 9 scripted checks.
+Total: 1563 automated Rust tests plus 9 scripted checks.

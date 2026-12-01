@@ -473,7 +473,8 @@ root of the mount Bubblewrap made there. SAM opens each place as its
 decision took it: a link that holds the home itself (`/home/u` a link to
 `/data/u`, or Fedora Atomic's `/home` a link to `/var/home`) counts as the
 home's real place, and below that place no link counts
-(`a_home_kept_behind_a_link_is_recorded_where_its_link_leads`). A place
+(`a_home_kept_behind_a_link_is_recorded_where_its_link_leads`,
+`a_home_kept_behind_a_link_passes_the_place_check_in_a_real_sandbox`). A place
 the sandbox shows elsewhere than where it lies on your computer (the app's
 own home, SAM's own binds, an extra socket at the name you listed) is
 checked where the app reaches it. A second program that can write a
@@ -642,7 +643,13 @@ rule: **no more than the app, no less than asked.**
     A source that exists but cannot be opened then (most likely when SAM's
     launcher has no descriptors left) is never left out quietly: no room is
     built that start, SAM warns when the app starts, and every refusal
-    names the place.
+    names the place. The same holds for a source at a place SAM's helper
+    checks in the app's own sandbox that is not the very file or folder
+    SAM judged there for the app, as when a second program swapped it after
+    SAM's look and back before the app's own mount: the app's record
+    decides what the source is, not Room service's look by name
+    (`a_room_never_shows_a_source_swapped_after_the_apps_start`,
+    `a_source_that_is_not_what_sam_judged_for_the_app_refuses_every_room`).
     A path the request names below a source is opened without following
     any link (a link the app made could lead to a place it sees protected
     or hidden); such a request is refused. Before the room's Bubblewrap

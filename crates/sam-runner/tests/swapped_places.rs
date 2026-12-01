@@ -947,3 +947,54 @@ fn a_second_sandbox_cannot_move_a_start_file_another_app_holds_locked() {
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
+
+/// With the home kept behind a link (`/home/u` a link to `/data/u`, as
+/// Fedora Atomic's `/home` is a link to `/var/home`) and the whole home
+/// writable, SAM's helper checks the home, the folders SAM pins and the
+/// start files it locks where the sandbox shows them, under the home's
+/// name, with what SAM found at the home's real place: the start runs as
+/// before, the app writes in its home and cannot write a locked start
+/// file, and the record says how many places were checked.
+#[test]
+fn a_home_kept_behind_a_link_passes_the_place_check_in_a_real_sandbox() {
+    let _turn = TURN.lock().unwrap_or_else(|e| e.into_inner());
+    let Some((w, _guard)) = world() else { return };
+    let real = w.root.join("home/tester-real");
+    fs::rename(&w.home, &real).unwrap();
+    std::os::unix::fs::symlink(&real, &w.home).unwrap();
+    fs::create_dir_all(real.join(".config/autostart")).unwrap();
+    fs::write(real.join(".bashrc"), "# the person's\n").unwrap();
+    let mut p = PermissionSet::strict_gui();
+    p.filesystem.home = true;
+    p.filesystem.home_access = Access::Rw;
+    let mut e = w.app(
+        "LinkedHome",
+        "#!/bin/sh\necho x >> \"$HOME/.bashrc\" && echo START_FILE=written || echo START_FILE=locked\n: > \"$HOME/made\" && echo MADE=yes\necho END=1\n",
+        p,
+    );
+    let rec = w.start(&mut e, &[], &w.bwrap);
+    let log = log_of(&rec);
+    let mut failures = Vec::new();
+    for words in ["END=1", "START_FILE=locked", "MADE=yes"] {
+        if !log.contains(words) {
+            failures.push(format!("the app's output lacks {words}: {log}"));
+        }
+    }
+    if !real.join("made").is_file()
+        || fs::read_to_string(real.join(".bashrc")).ok().as_deref() != Some("# the person's\n")
+    {
+        failures.push("the app did not write in its home alone".into());
+    }
+    // The home, its pinned `.config` and the locks on `.bashrc` and
+    // `.config/autostart`, at least.
+    let checked = rec
+        .enforcement
+        .as_deref()
+        .and_then(|e| e.split("places: ").nth(1))
+        .and_then(|n| n.split(' ').next())
+        .and_then(|n| n.parse::<usize>().ok());
+    if !checked.is_some_and(|n| n >= 4) {
+        failures.push(format!("the places checked: {:?}", rec.enforcement));
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
