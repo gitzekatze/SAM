@@ -16,13 +16,21 @@
 //! was listed by (owner decision 11 of 2026-11-23). The control: listed by
 //! its real name, the agent is reached.
 //!
-//! In its own file because it sets `HOME` for the test process.
+//! A socket listed in a folder the app cannot change, swapped by another
+//! program for another program's socket while the start is prepared, ends
+//! the start before the app runs: SAM's helper checks it like every place
+//! SAM binds.
+//!
+//! In its own file because it sets `HOME` for the test process; the tests
+//! take turns.
 #![allow(clippy::unwrap_used, clippy::panic)] // a test: a panic is a failed test
 
 use std::collections::HashMap;
 use std::fs;
+use std::os::unix::fs::PermissionsExt;
 use std::os::unix::net::UnixListener;
 use std::path::Path;
+use std::sync::Mutex;
 
 use sam_core::permissions::*;
 use sam_core::{HostInfo, Paths};
@@ -50,6 +58,9 @@ print("END=1")
 
 const APPRUN: &str = "#!/bin/sh\nexec python3 \"$APPDIR/usr/bin/probe.py\"\n";
 
+/// Each test sets `HOME` for the process: they take turns.
+static TURN: Mutex<()> = Mutex::new(());
+
 fn parse(log: &Path) -> HashMap<String, String> {
     fs::read_to_string(log)
         .unwrap()
@@ -67,6 +78,7 @@ fn was_reached(l: &UnixListener) -> bool {
 
 #[test]
 fn an_app_cannot_turn_its_extra_socket_into_a_link_to_another_one() {
+    let _turn = TURN.lock().unwrap_or_else(|e| e.into_inner());
     let host = HostInfo::probe();
     if host.tools.bwrap.is_none()
         || sam_runner::doctor::bwrap_functional(&host).is_err()
@@ -236,4 +248,165 @@ fn an_app_cannot_turn_its_extra_socket_into_a_link_to_another_one() {
         !was_reached(&gpg_l),
         "GnuPG's agent was reached through a link listed under another name"
     );
+}
+
+/// An extra socket listed in a folder the app cannot change (here `~/run`,
+/// which the app is not shown) is checked like every place SAM binds:
+/// another program with its own access to that folder swaps it for
+/// another program's socket (here a stand-in for a password manager's
+/// agent, moved to the listed name) after SAM looked at it and before
+/// Bubblewrap mounts it. The app would talk to that agent at the name it
+/// was given. SAM's helper ends the start before the app runs, naming the
+/// socket, and the agent is never reached. The control, through the same
+/// stand-in Bubblewrap without the swap, reaches the listed socket. The
+/// stand-in makes the swap right before the computer's own Bubblewrap
+/// builds the app's sandbox, every time.
+#[test]
+fn an_extra_socket_swapped_for_another_programs_socket_is_refused() {
+    let _turn = TURN.lock().unwrap_or_else(|e| e.into_inner());
+    let host = HostInfo::probe();
+    let real_bwrap = match &host.tools.bwrap {
+        Some(t)
+            if sam_runner::doctor::bwrap_functional(&host).is_ok()
+                && sam_core::util::which("python3").is_some() =>
+        {
+            t.clone()
+        }
+        _ => {
+            sam_runner::contracts::skip("bubblewrap is not functional here, or python3 is missing")
+                .unwrap_or_else(|e| panic!("{e}"));
+            return;
+        }
+    };
+    let _contracts =
+        sam_runner::contracts::guard(&["bwrap-core"]).unwrap_or_else(|e| panic!("{e}"));
+    // Beside the test program, never below /tmp: SAM treats a place
+    // reached through /tmp as one where programs outside listen.
+    let exe = std::env::current_exe().unwrap();
+    let tmp = tempfile::Builder::new()
+        .prefix("socket-swap-")
+        .tempdir_in(exe.parent().unwrap())
+        .unwrap();
+    let root = fs::canonicalize(tmp.path()).unwrap();
+    sam_runner::testenv::isolate_this_process(&root);
+    let home = root.join("home/tester");
+    fs::create_dir_all(home.join("run")).unwrap();
+    std::env::set_var("HOME", &home);
+    std::env::set_var("XDG_CONFIG_HOME", home.join(".config"));
+    std::env::set_var("XDG_DATA_HOME", home.join(".local/share"));
+    let listed = home.join("run/app.sock");
+    let listed_l = UnixListener::bind(&listed).unwrap();
+    let agent = root.join("agent.sock");
+    let agent_l = UnixListener::bind(&agent).unwrap();
+
+    let img = root.join("Swapped-1.0-x86_64.AppImage");
+    let mut spec = FixtureSpec::hello("Swapped");
+    spec.apprun = APPRUN.into();
+    spec.host_binary = None;
+    spec.files.push(FixtureFile {
+        path: "usr/bin/probe.py".into(),
+        data: PROBE_PY.as_bytes().to_vec(),
+        mode: 0o644,
+    });
+    build(&img, &spec).unwrap();
+    let app = Sam::with_paths(Paths::rooted(&root.join("sam"))).unwrap();
+    let id = app
+        .add(
+            &img,
+            &AddOptions {
+                accept: true,
+                launcher: Some(false),
+                ..Default::default()
+            },
+        )
+        .unwrap()
+        .entry
+        .id;
+    let mut p = PermissionSet::strict_gui();
+    p.sockets.custom = vec![listed.display().to_string()];
+    for (k, v) in [
+        ("SAM_TEST_STEP", "connect".to_string()),
+        ("SAM_TEST_LISTED", listed.display().to_string()),
+    ] {
+        p.environment.set.insert(k.into(), v);
+    }
+    let mut e = app.set_permissions(&id, p).unwrap();
+    // A stand-in Bubblewrap that runs `swap` right before the computer's
+    // own builds the app's sandbox (SAM's start passes its status channel
+    // first), and for nothing else SAM asks Bubblewrap.
+    let start = |e: &mut sam_core::AppEntry, name: &str, swap: &str| {
+        let at = root.join(name);
+        fs::write(
+            &at,
+            format!(
+                "#!/bin/sh\nif [ \"$1\" = --json-status-fd ]; then\n{swap}\nfi\nexec {} \"$@\"\n",
+                real_bwrap.path.display()
+            ),
+        )
+        .unwrap();
+        fs::set_permissions(&at, fs::Permissions::from_mode(0o755)).unwrap();
+        let mut host = sam_runner::testenv::test_host(HostInfo::probe());
+        host.tools.bwrap = Some(sam_core::host::Tool {
+            path: at,
+            version: real_bwrap.version.clone(),
+        });
+        run(
+            e,
+            &LaunchOptions {
+                quiet: true,
+                ..Default::default()
+            },
+            &app.config,
+            &app.paths,
+            &host,
+        )
+    };
+
+    let rec = start(&mut e, "bwrap-still", ":").unwrap();
+    let r = parse(rec.log_file.as_ref().unwrap());
+    assert_eq!(
+        r.get("CONNECT").map(String::as_str),
+        Some("ok"),
+        "control: the listed socket is passed in: {}\n{}",
+        rec.summary,
+        fs::read_to_string(rec.log_file.as_ref().unwrap()).unwrap_or_default()
+    );
+    assert!(
+        was_reached(&listed_l),
+        "control: the listed socket's program"
+    );
+    assert!(!was_reached(&agent_l));
+
+    let swap = format!(
+        "mv {l} {l}.away && mv {a} {l}",
+        l = listed.display(),
+        a = agent.display()
+    );
+    let err = match start(&mut e, "bwrap-swaps", &swap) {
+        Ok(rec) => panic!(
+            "the start was not stopped: {}\n{}",
+            rec.summary,
+            fs::read_to_string(rec.log_file.as_ref().unwrap()).unwrap_or_default()
+        ),
+        Err(err) => err,
+    };
+    let mut failures = Vec::new();
+    if fs::symlink_metadata(&agent).is_ok()
+        || fs::symlink_metadata(home.join("run/app.sock.away")).is_err()
+    {
+        failures.push("the swap did not take place".to_string());
+    }
+    if was_reached(&agent_l) {
+        failures.push("the other program's socket was reached at the listed name".into());
+    }
+    if sam_core::error::code_of(&err) != Some(sam_runner::launch::PLACE_CHANGED) {
+        failures.push(format!("the ending has its own code: {err:#}"));
+    }
+    let message = format!("{err:#}");
+    for words in ["~/run/app.sock", "SAM chose for this start", "Try again."] {
+        if !message.contains(words) {
+            failures.push(format!("the ending does not say {words:?}: {message}"));
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
 }

@@ -1167,7 +1167,6 @@ mounts and settings:
   --ro-bind-try $ROOT/data/Documents $ROOT/data/Documents
   --bind-try $ROOT/data/Music $ROOT/data/Music
   --symlink $ROOT/data/Music $ROOT/data/MusicLink
-  --ro-bind-try $ROOT/data/Missing $ROOT/data/Missing
   --bind $ROOT/home/.config $ROOT/home/.config
   --bind $ROOT/home/.local $ROOT/home/.local
   --bind $ROOT/home/.local/share $ROOT/home/.local/share
@@ -1205,6 +1204,7 @@ mounts and settings:
   --chdir $ROOT/home
   --remount-ro /
 notes:
+  SAM did not bind $ROOT/data/Missing: it did not exist when SAM prepared the start.
   session D-Bus socket not found
 opened paths:
   (none)
@@ -2388,7 +2388,6 @@ mounts and settings:
   --bind $ROOT/home/.local/share/sam/homes/appimage-hello-1234 $ROOT/home
   --dir $ROOT/home/.config
   --dir $ROOT/home/.cache
-  --ro-bind-try $ROOT/home/not-here $ROOT/home/not-here
   --ro-bind-try $ROOT/home/rel-notes $ROOT/home/rel-notes
   --dir $ROOT/home/.local/share
   --dir $ROOT/home/.local/state
@@ -2397,6 +2396,7 @@ mounts and settings:
   --chdir $ROOT/home
   --remount-ro /
 notes:
+  SAM did not bind ~/not-here: it did not exist when SAM prepared the start.
   SAM did not bind ~/not-yet: it did not exist when SAM prepared the start.
   SAM did not bind $ROOT/elsewhere/missing/deeper: it did not exist when SAM prepared the start.
   session D-Bus socket not found
@@ -3409,7 +3409,6 @@ command: built
 mounts and settings:
   --tmpfs /tmp
   --ro-bind-try /tmp /tmp
-  --ro-bind-try /tmp/tmux-sam-golden-old /tmp/tmux-sam-golden-old
   --bind $ROOT/home/.local/share/sam/homes/appimage-hello-1234 $ROOT/home
   --dir $ROOT/home/.config
   --dir $ROOT/home/.cache
@@ -3420,6 +3419,7 @@ mounts and settings:
   --chdir $ROOT/home
   --remount-ro /
 notes:
+  SAM did not bind /tmp/tmux-sam-golden-old: it did not exist when SAM prepared the start.
   session D-Bus socket not found
 opened paths:
   (none)

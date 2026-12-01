@@ -145,10 +145,11 @@ fn a_missing_layer_is_told_once_when_sam_starts_the_app_again() {
         vec![rec.missing_layers.clone()],
         "told once, for the first try"
     );
+    // The app's own home and the granted folder.
     assert!(
         rec.enforcement
             .as_deref()
-            .is_some_and(|e| e.contains("places: 1 checked")),
+            .is_some_and(|e| e.contains("places: 2 checked")),
         "{:?}",
         rec.enforcement
     );

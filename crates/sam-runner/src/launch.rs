@@ -249,7 +249,7 @@ fn helper_missing_warnings(want_layers: bool, want_rooms: bool, want_places: boo
         out.push(Warning::warn(
             "place-check-unavailable",
             "Place check unavailable",
-            "sam-jail-run was not found next to sam-jail; SAM cannot check that each granted folder and opened file is the one it chose before the app starts.",
+            "sam-jail-run was not found next to sam-jail; SAM cannot check that each place it binds from the home and each granted folder and opened file is the one it chose before the app starts.",
         ));
     }
     if want_layers {
@@ -320,7 +320,7 @@ fn protection_check(missing: &MissingAtStart, opts: &LaunchOptions) -> Result<()
     }
     if missing.places {
         what.push(sam_core::i18n::tr(
-            "the check that each granted folder and opened file is the one SAM chose",
+            "the check that each place SAM binds from the home and each granted folder and opened file is the one SAM chose",
         ));
     }
     let mut why = Vec::new();
@@ -674,10 +674,11 @@ pub fn prepare(
     // Room service needs SAM's helper in the sandbox (its stand-in for
     // Bubblewrap), even where the app itself gets no layer from it.
     let (want_landlock, want_seccomp) = wanted_layers(perms, cfg, host);
-    // The places this start binds as SAM judges them, which SAM's helper
-    // checks inside the finished sandbox before the app runs.
-    let places_to_check = sam_sandbox::places_to_check(&ctx);
-    let places_expected = places_to_check > 0;
+    // Whether this start binds places as SAM judges them, which SAM's
+    // helper checks inside the finished sandbox before the app runs: nearly
+    // every start (the home, the app's own home, the fonts), so the helper
+    // comes for nearly every start (owner decision C1).
+    let places_expected = sam_sandbox::binds_checked_places(&ctx);
     let wanted = helper_wanted(
         want_landlock,
         want_seccomp,
@@ -946,7 +947,10 @@ pub fn prepare(
         }
     }
     // SAM holds one open handle per checked place while the sandbox is
-    // built: room for them first, or a plain refusal.
+    // built: room for them first, or a plain refusal. Counted now, after
+    // the home was prepared: the start places made there are locked, and
+    // so checked, too.
+    let places_to_check = sam_sandbox::places_to_check(&ctx);
     let file_limit = FileLimit::for_handles(places_to_check).map_err(|limit| {
         anyhow::anyhow!(
             "{}",
@@ -986,8 +990,12 @@ pub fn prepare(
             .iter()
             .map(|d| d.path.clone())
             .collect();
-        let plan = crate::room_rules::FloorPlan::from_bwrap_args(&command.args)
-            .map(|p| p.without_devices(&watched));
+        // With what SAM judged at the places it checks for the app: a room
+        // never shows a source that differs from it.
+        let plan = crate::room_rules::FloorPlan::from_bwrap_args(&command.args).map(|p| {
+            p.without_devices(&watched)
+                .with_checked_places(&command.checked_places)
+        });
         let room_ctx = crate::room_service::RoomContext {
             plan: plan.clone().unwrap_or_default(),
             facts: crate::room_rules::AppFacts {

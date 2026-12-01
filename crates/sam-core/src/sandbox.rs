@@ -497,12 +497,14 @@ pub struct SandboxCommand {
     /// sandbox once their name shows another device (game controllers).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub watched_devices: Vec<WatchedDevice>,
-    /// The host places this start binds as SAM judged them (the extra
-    /// writable folders and the files and folders opened with the app),
-    /// each with what SAM found there: SAM's helper checks every one inside
-    /// the finished sandbox before the app runs, and the start ends when
-    /// one is not what SAM chose. In the order Bubblewrap mounts them, one
-    /// per place the app reaches it at.
+    /// The host places this start binds as SAM judged them (the home, the
+    /// app's own home kept between starts, the user folders, the fonts and
+    /// theme files, the extra folders, the files and folders opened with
+    /// the app, the pins and locks, SAM's own binds and the extra
+    /// sockets), each with what SAM found there: SAM's helper checks every
+    /// one inside the finished sandbox before the app runs, and the start
+    /// ends when one is not what SAM chose. In the order Bubblewrap mounts
+    /// them, one per place the app reaches it at.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub checked_places: Vec<CheckedPlace>,
     /// The launcher's open handles of the places in `checked_places`.
@@ -516,7 +518,10 @@ pub struct SandboxCommand {
 /// without any link.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CheckedPlace {
-    /// Where the app reaches it, which for these binds is the host place.
+    /// Where the app reaches it: the host place itself for a bind onto
+    /// itself, otherwise where the sandbox shows it (the app's own home
+    /// kept between starts at the home, SAM's own binds, an extra socket at
+    /// the name it is listed by).
     pub at: PathBuf,
     #[serde(with = "ExpectDef")]
     pub expect: Expect,

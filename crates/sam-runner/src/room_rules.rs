@@ -27,6 +27,7 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
+use sam_core::sandbox::CheckedPlace;
 use serde::{Deserialize, Serialize};
 
 /// The version of the message between stand-in and service.
@@ -369,6 +370,10 @@ pub struct FloorPlan {
     /// The app's own sandbox has no network of the computer (SAM's setting
     /// or the person's own Bubblewrap arguments).
     pub no_network: bool,
+    /// What SAM judged at the places of the app it checks before the app
+    /// runs ([`FloorPlan::with_checked_places`]), each by its place in the
+    /// app's sandbox.
+    pub checked: Vec<CheckedPlace>,
 }
 
 /// Places of the app a room never gets: Room service's own socket (no room
@@ -561,7 +566,17 @@ impl FloorPlan {
         Ok(FloorPlan {
             entries,
             no_network: !network,
+            checked: Vec::new(),
         })
+    }
+
+    /// The plan with the places SAM's helper checks in the app's own
+    /// sandbox (`SandboxCommand::checked_places`): Room service compares
+    /// the source it opens for each place with what SAM judged there for
+    /// the app, and builds no room this start when one differs.
+    pub fn with_checked_places(mut self, places: &[CheckedPlace]) -> FloorPlan {
+        self.checked = places.to_vec();
+        self
     }
 }
 

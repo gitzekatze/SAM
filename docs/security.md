@@ -158,11 +158,16 @@ folders between that grant and the folder pinned, so the app cannot
 rename or remove them meanwhile. Neither makes anything
 readable or writable, and the start names it.
 
+A program running alongside (also a running copy of the app) that swaps a
+part of the way for a link between SAM's look and the mount makes the
+start end before the app runs: SAM's helper checks these places as every
+place SAM binds from your files (`a_font_place_is_recorded_as_sam_judged`;
+see [The places SAM binds are checked before the app starts](#the-places-sam-binds-are-checked-before-the-app-starts)).
+
 **Not covered.**
-- A program running alongside (also a running copy of the app) can swap
-  a part of the way for a link between SAM's look and the mount, and that
-  link is then followed. This stays open until SAM binds these places
-  through a folder it opened.
+- A place a program outside the sandbox renames while the app runs, and
+  a swap on a filesystem whose inode numbers come from the path or repeat
+  (see [The places SAM binds are checked before the app starts](#the-places-sam-binds-are-checked-before-the-app-starts)).
 - A place missing at the start is not bound (Bubblewrap skips it), so a
   grant that shows its folder writable (the whole home, an extra writable
   `~/.config`) lets the app create it, and programs outside the sandbox
@@ -455,16 +460,35 @@ before.
 
 ### The places SAM binds are checked before the app starts
 
-SAM binds each extra writable folder and each file or folder you open with
-the app at the place it judged, and its helper checks every one the app
-reaches through that bind inside the finished sandbox, before Landlock, the
-syscall filter and the app: the place must be exactly the file or folder
-SAM opened when it bound it (same device and inode), reached without
-following any link, and the root of the mount Bubblewrap made there. A
-second program that can write a folder on the way (another sandbox, or a
-running copy of the app with other settings) and swaps a part of the way
-for a link, or the place for another file or folder, between SAM's look
-and Bubblewrap's mount makes the start end before the app runs. SAM names
+SAM binds every place it shows the app from your files at the place it
+judged: the home, the app's own home kept between starts, the user
+folders, the fonts and theme files, the extra folders, each file or folder
+you open with the app, the folders it pins and the places it locks (start
+files, menu entries, its own programs), its own binds and the extra
+sockets. Its helper checks every one the app reaches through that bind
+inside the finished sandbox, before Landlock, the syscall filter and the
+app: the place must be exactly the file or folder SAM opened when it bound
+it (same device and inode), reached without following any link, and the
+root of the mount Bubblewrap made there. SAM opens each place as its
+decision took it: a link that holds the home itself (`/home/u` a link to
+`/data/u`, or Fedora Atomic's `/home` a link to `/var/home`) counts as the
+home's real place, and below that place no link counts
+(`a_home_kept_behind_a_link_is_recorded_where_its_link_leads`). A place
+the sandbox shows elsewhere than where it lies on your computer (the app's
+own home, SAM's own binds, an extra socket at the name you listed) is
+checked where the app reaches it. A second program that can write a
+folder on the way (another sandbox, or a running copy of the app with
+other settings) and swaps a part of the way for a link, or the place for
+another file or folder, between SAM's look and Bubblewrap's mount makes
+the start end before the app runs: a pin swapped for a link can no longer
+make a start place writable at a folder the app may write, a lock can no
+longer be carried away and leave a decoy of the other program's in its
+place, and a read grant or an extra socket swapped for a key folder or
+another program's socket never reaches the app
+(`a_pin_swapped_for_a_link_never_shows_a_start_place_writable`,
+`a_locked_start_place_renamed_away_for_a_decoy_is_refused`,
+`a_read_grant_swapped_for_a_link_to_a_key_folder_is_never_shown`,
+`an_extra_socket_swapped_for_another_programs_socket_is_refused`). SAM names
 the place, and the filesystems where they differ, and asks you to try
 again; nothing starts the app past it, and a new start looks and checks
 again. Such a try is no failed start of the app: SAM offers nothing to
@@ -491,12 +515,24 @@ window answers such an ending only from the try SAM kept for that very
 start (its launcher's process, begun since the click), never from the
 exit code alone, which an app can end with itself
 (`the_window_answers_a_start_from_sams_record_not_from_the_exit_code`). A place that is not there when
-SAM binds it is not bound, with a note. SAM's helper comes for this check
-also when every kernel layer is off; without the helper, the start stops
-and offers *Start anyway, this time*, as for a missing layer, and a start
-without the check names it among the missing layers. Each report of SAM's
-helper for a start with places to check, the sandbox check's among them,
-says how many places it checked.
+SAM binds it is not bound, with a note for a place you granted; one the
+sandbox cannot do without (the home, a pin, one of SAM's own binds) stops
+the start and names it, where Bubblewrap ended such a start before. The
+app's own home kept between starts, which SAM makes right before, is
+bound as before when it is not there, and Bubblewrap ends the start
+(`a_place_the_sandbox_cannot_do_without_stops_the_build_when_it_is_not_there`).
+Nearly every start has places to check (the home, the app's own home, the
+fonts), so SAM's helper comes for nearly every start, also when every
+kernel layer is off; without the helper, the start stops and offers
+*Start anyway, this time*, as for a missing layer, and a start without the
+check names it among the missing layers. SAM counts the places to check
+before it builds the sandbox from the very decisions of the build, after
+it prepared the home (`the_count_before_the_build_is_the_builds_own`).
+Each report of SAM's helper for a start with places to check, the sandbox
+check's among them, says how many places it checked. Room service builds
+no room in a start where a source it opens for the rooms is not the very
+file or folder SAM judged at that place for the app (see
+[Room service](#room-service-sandboxes-that-programs-ask-for)).
 The check needs Linux 5.8 or newer; on an older kernel the start stops and
 says so
 (`a_write_grant_swapped_for_a_link_after_sams_look_never_reaches_the_app`,
@@ -504,7 +540,18 @@ says so
 `the_start_ends_before_the_app_runs_when_a_place_is_not_what_sam_judged`,
 `a_place_that_is_not_the_one_sam_chose_ends_the_start`,
 `each_judged_bind_is_recorded_with_what_sam_judged`,
+`the_whole_home_is_recorded_as_sam_judged`,
+`the_apps_own_home_is_recorded_where_the_sandbox_shows_it`,
+`a_user_folder_is_recorded_as_sam_judged`,
+`a_font_place_is_recorded_as_sam_judged`,
+`an_extra_read_only_folder_is_recorded_as_sam_judged`,
+`a_pin_is_recorded_as_sam_judged`,
+`a_lock_is_recorded_as_sam_judged`,
+`a_lock_on_sams_program_is_recorded_as_sam_judged`,
+`sams_own_bind_is_recorded_where_the_sandbox_shows_it`,
+`an_extra_socket_is_recorded_at_the_name_it_is_listed_by`,
 `a_place_covered_by_a_later_mount_is_checked_only_once`,
+`the_home_keeps_its_record_beside_the_pins_and_locks_inside_it`,
 `a_bind_whose_way_holds_a_link_at_emission_stops_the_build`,
 `a_start_without_a_protection_it_asks_for_stops_unless_started_anyway`,
 `a_start_with_places_to_check_stops_without_the_helper`).
@@ -524,12 +571,22 @@ the folder from its memory, and folders that a program mounts on demand
 
 **Not covered.**
 - The check is made once, at the start: a program outside the sandbox that
-  renames a place's mount point while the app runs is not caught.
-- Only the extra writable folders and the files and folders you open are
-  checked yet. The home, the user folders, the extra read-only folders,
-  the fonts and theme files, SAM's own binds, the folders SAM pins and
-  locks, the extra sockets, and the empty folders and masks SAM puts over
-  places are bound by their path as before.
+  renames a place's mount point while the app runs is not caught. Another
+  app's sandbox that SAM built with the same start file locked cannot move
+  that file (`a_second_sandbox_cannot_move_a_start_file_another_app_holds_locked`);
+  a program outside every sandbox that saves over a locked start file does
+  remove the lock while the app runs (see [Full home access](#full-home-access-what-stays-guarded-and-what-does-not)).
+- The empty folders and masks SAM puts over places (over SAM's own
+  folders, the key folders and credential stores, the theme files'
+  private parts) are bound by their path as before, and so are the
+  system's places, SAM's own runtime files, and the display, sound, bus
+  and key-agent sockets SAM passes in.
+- An extra socket at the name you listed, or one of SAM's own binds,
+  where SAM cannot tell that the sandbox reaches that place without a
+  link (a link on the way that the sandbox shows, or a place below `/dev`
+  or below a folder shown from another place) is bound by its path as
+  before: checked there, it would end every such start
+  (`the_sandbox_reaches_a_place_without_a_link_only_where_sam_can_tell`).
 - On a filesystem whose inode numbers come from the path (mergerfs) or
   repeat across the server's filesystems (a CIFS share that spans several
   of them), another folder put at the place can carry the same numbers, so
@@ -1246,7 +1303,12 @@ hard link, is not locked either. The lock holds the start file as it was
 when the app started: a program outside the sandbox that replaces the file
 while the app runs (an editor that saves by writing a new file and
 renaming it over the old one) leaves the new file unlocked until the next
-start; a fix is planned.
+start; a fix is planned. Another app SAM runs with the same start file
+locked cannot make that move: the file is a mount point in its sandbox
+too (`a_second_sandbox_cannot_move_a_start_file_another_app_holds_locked`).
+A lock moved away for a decoy while a start is prepared ends that start
+before the app runs (see [The places SAM binds are checked before the app
+starts](#the-places-sam-binds-are-checked-before-the-app-starts)).
 
 How these stay protected with the home writable:
 
@@ -1294,8 +1356,8 @@ How these stay protected with the home writable:
   that can already write a folder above a grant and swaps a part of its
   way for a link, or the grant for another folder, in the short time
   between SAM's look and Bubblewrap's mount, SAM's helper checks each
-  extra writable folder SAM binds before the app runs, and such a start
-  ends there, naming the folder (see [The places SAM binds are checked
+  extra folder SAM binds, writable or read-only, before the app runs, and
+  such a start ends there, naming the folder (see [The places SAM binds are checked
   before the app starts](#the-places-sam-binds-are-checked-before-the-app-starts)).
   Such a program can still write there when a start place holds a link
   into a folder it can write, which SAM does not lock yet (see *Not
@@ -1309,13 +1371,14 @@ How these stay protected with the home writable:
   of one app may run side by side) cannot rename `~/Sync` away and put a
   link in its place while SAM starts the app again
   (`the_folders_above_a_folder_bound_at_its_own_access_are_pinned`,
-  `the_folders_above_a_read_only_user_folder_cannot_be_renamed`). For a
-  read-only extra folder and a user folder the same race stays open, for
-  a second program with other settings and for a folder that did not
-  exist yet when the running copy started (it holds no mount there):
-  swapped for a link between SAM's look and the mount, such a folder is
-  bound where that link leads, and nothing checks it before the app runs
-  yet. An extra writable folder is checked as above.
+  `the_folders_above_a_read_only_user_folder_cannot_be_renamed`). A
+  second program with other settings, or a folder that did not exist yet
+  when the running copy started (it holds no mount there), gets no further:
+  a read-only extra folder, a user folder and an extra writable folder
+  swapped for a link between SAM's look and the mount end the start before
+  the app runs, as the folders SAM pins do
+  (`a_read_grant_swapped_for_a_link_to_a_key_folder_is_never_shown`,
+  `a_pin_swapped_for_a_link_never_shows_a_start_place_writable`).
   An extra folder inside SAM's own folders is not shown at all, also inside
   the folders named like them (`~/.config/sam`, `~/.local/share/sam`) while
   SAM keeps its own elsewhere, wherever they lead; inside one that SAM only
@@ -1618,8 +1681,8 @@ How these stay protected with the home writable:
   Such a program can also swap the checked folder for a link between
   SAM's look and Bubblewrap's mount, and so can another account that owns
   a folder on the way of a grant written with `..` (which asks first, as
-  *Dangerous*): for a writable grant, SAM's helper then ends the start
-  before the app runs; a read-only grant is not checked yet. The folder's name can be seen
+  *Dangerous*): SAM's helper then ends the start before the app runs, for
+  a writable and a read-only grant alike. The folder's name can be seen
   by every account on this computer, so it tells them which apps you use,
   and another account can make that folder first and so stop the app from
   starting until it is gone.
@@ -1673,11 +1736,11 @@ How these stay protected with the home writable:
     is a link to `/mnt/wslg/.X11-unix`), in a runtime folder, in `/proc`
     or in `/dev`, also where the way ends somewhere else. Links in the rest of
     `/run` are the system's own and are followed (NixOS's
-    `/run/current-system`). Not covered: a program running alongside
-    (also a running copy of the app) that swaps a part of the way between
-    SAM's look and the mount of a place SAM does not check yet (an extra
-    writable folder and a file you open are checked before the app runs);
-    and a socket folder kept anywhere else, which
+    `/run/current-system`). A program running alongside (also a running
+    copy of the app) that swaps a part of the way between SAM's look and
+    the mount ends the start before the app runs: every place SAM binds
+    from your files is checked first. Not covered: a socket folder kept
+    anywhere else, which
     SAM does not know and treats like any folder (WSLg's
     `/mnt/wslg/.X11-unix` reached directly rather than through
     `/tmp/.X11-unix`, LXD's under `/var/snap/lxd`, Incus's under
@@ -1734,10 +1797,10 @@ How these stay protected with the home writable:
   a link leads on its own, whoever made it and in whichever start (see
   [Your fonts and theme files follow no link](#your-fonts-and-theme-files-follow-no-link)). A link
   to one of the places listed above where programs outside the sandbox
-  listen stays refused in every start, except where a program running
-  alongside (also a running copy of the app) swaps a part of the way
-  between SAM's look and the mount of a place SAM does not check yet (an
-  extra writable folder is checked before the app runs). SAM knows only
+  listen stays refused in every start; a program running alongside (also
+  a running copy of the app) that swaps a part of the way between SAM's
+  look and the mount ends the start before the app runs, as every place
+  SAM binds from your files is checked first. SAM knows only
   those places: a link
   the app made in such a start to a socket folder kept elsewhere (WSLg's
   `/mnt/wslg/.X11-unix`, LXD's under `/var/snap/lxd`, Incus's under
@@ -1782,7 +1845,17 @@ How these stay protected with the home writable:
   the socket before the start and Bubblewrap takes it by name a moment
   later, so a running copy of the app could swap it in between
   (`an_extra_socket_in_a_folder_the_app_can_change_is_not_passed_in`).
-  Not covered: another app with its own access to that folder.
+  A socket SAM passes in is bound as SAM found it where it really is, and
+  SAM's helper checks it at the name you listed before the app runs: another
+  program with its own access to that folder (another app, or a program
+  outside the sandbox) that swaps the socket for another one while the
+  start is prepared ends the start before the app runs, naming the socket
+  (`an_extra_socket_swapped_for_another_programs_socket_is_refused`,
+  `an_extra_socket_is_recorded_at_the_name_it_is_listed_by`; see
+  [The places SAM binds are checked before the app starts](#the-places-sam-binds-are-checked-before-the-app-starts)).
+  Not covered: a socket listed at a name SAM cannot tell the sandbox
+  reaches without a link, which is bound by its name, unchecked, as
+  before.
 - **Files whose mere presence changes behaviour** (`.bash_profile`, `.zshrc`,
   `.xprofile`, `.vimrc`, `.pam_environment` and the like) cannot be protected
   by a mount before they exist: making one would create the file. So SAM
@@ -1880,8 +1953,9 @@ C4 are added after every grant (see *No grant undoes these protections*).
   a link; theme files with the whole home or with host theme settings
   off; a further link on the way to where a font link leads; a font or
   theme file that is a hard link; a way swapped between SAM's look and
-  the mount (see *Not covered* under
-  [Your fonts and theme files follow no link](#your-fonts-and-theme-files-follow-no-link)).
+  the mount on a filesystem whose inode numbers come from the path or
+  repeat (elsewhere such a swap ends the start before the app runs, see
+  [The places SAM binds are checked before the app starts](#the-places-sam-binds-are-checked-before-the-app-starts)).
 - **F3, the user folders.** Each user folder you grant is shown at its
   own access where `user-dirs.dirs` names it, also with the whole home.
   SAM gives no place of its own to one set to a place it refuses or
@@ -1891,10 +1965,11 @@ C4 are added after every grant (see *No grant undoes these protections*).
   *Not given yet:* with the whole home, a user folder SAM refuses is seen
   wherever the home shows it, at the home's access, also one refused for
   a link on its way; a home kept behind a link; a folder on the way that a
-  second program swaps between SAM's look and the mount, or that did not
-  exist when a running copy of the app started (see *User folders are
-  only what they are* and *Extra folders inside a start place stay
-  read-only*).
+  second program swaps between SAM's look and the mount on a filesystem
+  whose inode numbers come from the path or repeat (elsewhere such a swap
+  ends the start before the app runs, see *The places SAM binds are
+  checked before the app starts*; see also *User folders are only what
+  they are* and *Extra folders inside a start place stay read-only*).
 - **F4, the extra folders.** SAM binds each extra folder where its links
   lead, unless a rule on this page leaves it out. A writable one that is
   or lies in a start place is shown read-only, and one below a folder the
@@ -1902,11 +1977,10 @@ C4 are added after every grant (see *No grant undoes these protections*).
   inside a start place stay read-only* and *Links never take a bind where
   it must not lead*).
 
-  *Not given yet:* for an extra read-only folder, a way that a second
-  program swaps between SAM's look and the mount, also at a folder that
-  did not exist when a running copy of the app started (a writable one
-  ends the start before the app runs, see [The places SAM binds are
-  checked before the app starts](#the-places-sam-binds-are-checked-before-the-app-starts));
+  *Not given yet:* a way that a second program swaps between SAM's look
+  and the mount on a filesystem whose inode numbers come from the path or
+  repeat (elsewhere such a swap ends the start before the app runs, see
+  [The places SAM binds are checked before the app starts](#the-places-sam-binds-are-checked-before-the-app-starts));
   socket folders SAM does not know by name; a link the
   app made in an earlier start with more write access (see *Extra folders
   inside a start place stay read-only* and *Links never take a bind where
@@ -1965,10 +2039,8 @@ C4 are added after every grant (see *No grant undoes these protections*).
   home, at the top of the home where a variable is set to the home itself,
   or in a start whose environment does not name that folder; the user
   folders file behind a link; a way swapped between SAM's look and the
-  mount of a place SAM does not check yet, or on a filesystem whose inode
-  numbers come from the path or repeat (for an extra writable folder and a
-  file or folder you open such a swap ends the start before the app runs
-  elsewhere, see
+  mount on a filesystem whose inode numbers come from the path or repeat
+  (elsewhere such a swap ends the start before the app runs, see
   [The places SAM binds are checked before the app starts](#the-places-sam-binds-are-checked-before-the-app-starts));
   the moment before SAM moves a file aside; settings
   of programs not in the table (see *Not covered by these locks*, *Hidden
@@ -2664,12 +2736,14 @@ was easily misread.
   says whether the place is the root of its mount (Linux 5.8). An older
   kernel, or a container whose syscall filter blocks `openat2` or `statx`,
   refuses every room, with a message naming the cause.
-- **The place check needs Linux 5.8 or later.** SAM opens each extra
-  writable folder and each file or folder you open with `openat2`, which
-  refuses links, and its helper checks it with `statx`, which says whether
-  the place is the root of its mount (Linux 5.8). An older kernel, or a
-  container whose syscall filter blocks `openat2` or `statx`, stops every
-  start that binds such a place, with a message naming the cause.
+- **The place check needs Linux 5.8 or later.** SAM opens each place it
+  binds from your files (the home, the app's own home, the user folders,
+  the fonts, the extra folders, the files you open, the pins and locks)
+  with `openat2`, which refuses links, and its helper checks it with
+  `statx`, which says whether the place is the root of its mount (Linux
+  5.8). An older kernel, or a container whose syscall filter blocks
+  `openat2` or `statx`, stops every start that binds such a place, nearly
+  every start, with a message naming the cause.
 - **D-Bus filtering needs `xdg-dbus-proxy`.** SAM's AppImage and `make
   install` bring the D-Bus filter they need; without it, apps with filtered
   D-Bus get no session bus at all. `cargo install` and SAM's packages for a

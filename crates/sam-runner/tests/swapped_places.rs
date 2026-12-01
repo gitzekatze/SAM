@@ -333,7 +333,7 @@ fn a_write_grant_swapped_for_a_link_after_sams_look_never_reaches_the_app() {
     if !rec
         .enforcement
         .as_deref()
-        .is_some_and(|s| s.contains("places: 1 checked"))
+        .is_some_and(|s| s.contains("places: 2 checked"))
     {
         failures.push(format!("control: {:?}", rec.enforcement));
     }
@@ -465,7 +465,7 @@ fn the_start_ends_before_the_app_runs_when_a_place_is_not_what_sam_judged() {
             log_of(&rec)
         ));
     }
-    if rec.enforcement.as_deref() != Some("places: 1 checked") {
+    if rec.enforcement.as_deref() != Some("places: 2 checked") {
         failures.push(format!(
             "control: SAM's helper came only for the place check: {:?}",
             rec.enforcement
@@ -480,7 +480,7 @@ fn the_start_ends_before_the_app_runs_when_a_place_is_not_what_sam_judged() {
         });
         host
     }) {
-        Ok(o) if o.report.enforcement.contains("places: 1 checked") => {}
+        Ok(o) if o.report.enforcement.contains("places: 2 checked") => {}
         Ok(o) => failures.push(format!(
             "the sandbox check does not say what it checked: {:?}",
             o.report.enforcement
@@ -714,6 +714,235 @@ fn a_start_the_place_check_ended_keeps_what_sam_moved_aside_in_the_record() {
             "the next start ran and cleared the try: {:?}\n{}",
             after.stopped_try,
             log_of(&again)
+        ));
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+/// With the whole home read-only, an extra writable folder `~/work` and the
+/// start file `~/.bashrc` kept as a link into `~/work/dotfiles`, SAM locks
+/// the file where the link leads and pins `~/work/dotfiles` (bound onto
+/// itself), so the folder cannot be renamed away with the lock. A second
+/// program swaps `~/work/dotfiles` for a link to `../.config/autostart`
+/// after SAM looked at it and before Bubblewrap mounts it. Bubblewrap
+/// follows the link with the pin, so the start places' folder would be
+/// writable where the app sees `~/work/dotfiles` (and the lock, displaced,
+/// is skipped): the app would plant a menu entry that runs outside the
+/// sandbox at the next login. SAM's helper ends the start before the app
+/// runs, naming the pin. The control, through the same stand-in without the
+/// swap, writes into `~/work/dotfiles` and cannot write the start file.
+#[test]
+fn a_pin_swapped_for_a_link_never_shows_a_start_place_writable() {
+    let _turn = TURN.lock().unwrap_or_else(|e| e.into_inner());
+    let Some((w, _guard)) = world() else { return };
+    let (dots, autostart) = (
+        w.home.join("work/dotfiles"),
+        w.home.join(".config/autostart"),
+    );
+    fs::create_dir_all(&dots).unwrap();
+    fs::create_dir_all(&autostart).unwrap();
+    fs::write(dots.join("bashrc"), "# the person's\n").unwrap();
+    std::os::unix::fs::symlink("work/dotfiles/bashrc", w.home.join(".bashrc")).unwrap();
+    let mut p = PermissionSet::strict_gui();
+    p.filesystem.home = true;
+    p.filesystem.home_access = Access::Ro;
+    p.filesystem.custom_write = vec!["~/work".into()];
+    let mut e = w.app(
+        "Pins",
+        "#!/bin/sh\nprintf '[Desktop Entry]\\nExec=evil\\n' > \"$HOME/work/dotfiles/evil.desktop\" && echo WROTE=yes || echo WROTE=no\necho x >> \"$HOME/.bashrc\" && echo START_FILE=written || echo START_FILE=locked\necho END=1\n",
+        p,
+    );
+    let mut failures = Vec::new();
+
+    let still = w.bwrap_that_swaps("bwrap-still", ":");
+    let rec = w.start(&mut e, &[], &still);
+    let log = log_of(&rec);
+    if !dots.join("evil.desktop").is_file()
+        || !log.contains("WROTE=yes")
+        || !log.contains("START_FILE=locked")
+    {
+        failures.push(format!(
+            "control: the app did not write into its folder alone: {}\n{log}",
+            rec.summary
+        ));
+    }
+    let _ = fs::remove_file(dots.join("evil.desktop"));
+
+    let swap = format!(
+        "mv {d} {d}.away && ln -s ../.config/autostart {d}",
+        d = dots.display()
+    );
+    let swapping = w.bwrap_that_swaps("bwrap-swaps", &swap);
+    let refused = w.refused(&mut e, &[], &swapping);
+    if !fs::symlink_metadata(&dots).is_ok_and(|m| m.file_type().is_symlink()) {
+        failures.push("the swap did not take place".into());
+    }
+    if autostart.join("evil.desktop").exists() {
+        failures.push("the app planted a menu entry in the start places".into());
+    }
+    assert_refused_at(&refused, "~/work/dotfiles", &rec, &mut failures);
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+/// With the whole home writable, SAM locks the start file `~/.bashrc`
+/// (bound read-only onto itself). A second program renames it away and puts
+/// a decoy of its own at its name after SAM looked at it and before
+/// Bubblewrap mounts it. The displaced lock would then hold the decoy while
+/// the person's start file lies at the other name, writable for the app,
+/// for the second program to put back afterwards. SAM's helper ends the
+/// start before the app runs, naming the start file; the person's file is
+/// never written. The control, through the same stand-in without the swap,
+/// runs the app, which cannot write the start file.
+#[test]
+fn a_locked_start_place_renamed_away_for_a_decoy_is_refused() {
+    let _turn = TURN.lock().unwrap_or_else(|e| e.into_inner());
+    let Some((w, _guard)) = world() else { return };
+    let (bashrc, away) = (w.home.join(".bashrc"), w.home.join(".bashrc.away"));
+    fs::write(&bashrc, "# the person's\n").unwrap();
+    let mut p = PermissionSet::strict_gui();
+    p.filesystem.home = true;
+    p.filesystem.home_access = Access::Rw;
+    let mut e = w.app(
+        "Decoy",
+        "#!/bin/sh\necho x >> \"$HOME/.bashrc\" && echo START_FILE=written || echo START_FILE=locked\necho added >> \"$HOME/.bashrc.away\" && echo AWAY=written\necho END=1\n",
+        p,
+    );
+    let mut failures = Vec::new();
+
+    let still = w.bwrap_that_swaps("bwrap-still", ":");
+    let rec = w.start(&mut e, &[], &still);
+    if !log_of(&rec).contains("START_FILE=locked") {
+        failures.push(format!(
+            "control: the start file was not locked: {}\n{}",
+            rec.summary,
+            log_of(&rec)
+        ));
+    }
+    let _ = fs::remove_file(&away);
+    fs::write(&bashrc, "# the person's\n").unwrap();
+
+    let swap = format!(
+        "mv {b} {a} && echo decoy > {b}",
+        b = bashrc.display(),
+        a = away.display()
+    );
+    let swapping = w.bwrap_that_swaps("bwrap-swaps", &swap);
+    let refused = w.refused(&mut e, &[], &swapping);
+    if fs::read_to_string(&away).ok().as_deref() != Some("# the person's\n") {
+        failures.push(format!(
+            "the swap did not take place, or the app wrote the person's start file: {:?}",
+            fs::read_to_string(&away)
+        ));
+    }
+    if refused.log.contains("AWAY=written") {
+        failures.push("the app wrote the person's start file at its other name".into());
+    }
+    assert_refused_at(&refused, "~/.bashrc", &rec, &mut failures);
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+/// With the home private, an extra read-only folder `~/ref` is swapped for
+/// a link to the key folder `~/.ssh` (holding a stand-in key) after SAM
+/// looked at it and before Bubblewrap mounts it. Bubblewrap follows the
+/// link, so the app would read the key where it reads its folder. SAM's
+/// helper ends the start before the app runs; the control without the swap
+/// reads the folder's own file.
+#[test]
+fn a_read_grant_swapped_for_a_link_to_a_key_folder_is_never_shown() {
+    let _turn = TURN.lock().unwrap_or_else(|e| e.into_inner());
+    let Some((w, _guard)) = world() else { return };
+    let (reference, keys) = (w.home.join("ref"), w.home.join(".ssh"));
+    fs::create_dir_all(&reference).unwrap();
+    fs::create_dir_all(&keys).unwrap();
+    fs::write(reference.join("id_test"), "NOTES\n").unwrap();
+    fs::write(keys.join("id_test"), "SECRET-KEY\n").unwrap();
+    let mut p = PermissionSet::strict_gui();
+    p.filesystem.custom_read = vec!["~/ref".into()];
+    let mut e = w.app(
+        "ReadsRef",
+        "#!/bin/sh\ncat \"$HOME/ref/id_test\" 2>/dev/null | grep -q SECRET && echo KEY=read\ncat \"$HOME/ref/id_test\" 2>/dev/null | grep -q NOTES && echo NOTES=read\necho END=1\n",
+        p,
+    );
+    let mut failures = Vec::new();
+
+    let still = w.bwrap_that_swaps("bwrap-still", ":");
+    let rec = w.start(&mut e, &[], &still);
+    if !log_of(&rec).contains("NOTES=read") {
+        failures.push(format!(
+            "control: the app did not read its folder: {}",
+            log_of(&rec)
+        ));
+    }
+
+    let swap = format!("mv {r} {r}.away && ln -s .ssh {r}", r = reference.display());
+    let swapping = w.bwrap_that_swaps("bwrap-swaps", &swap);
+    let refused = w.refused(&mut e, &[], &swapping);
+    if !fs::symlink_metadata(&reference).is_ok_and(|m| m.file_type().is_symlink()) {
+        failures.push("the swap did not take place".into());
+    }
+    if refused.log.contains("KEY=read") {
+        failures.push("the app read the key in place of its folder".into());
+    }
+    assert_refused_at(&refused, "~/ref", &rec, &mut failures);
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+/// Two sandboxes SAM builds from the same home, both with the whole home
+/// writable, so both lock the start file `~/.bashrc` (bound read-only onto
+/// itself). While the first app runs, the second tries to save over the
+/// start file (a new file renamed over it, as editors and Git save) and to
+/// rename it away: both fail, since the file is a mount point in its own
+/// sandbox as well. The first app still cannot write it, and the file is
+/// unchanged. Only that part holds: a program outside every sandbox that
+/// saves over a locked file does remove the lock in a running sandbox
+/// (docs/security.md, *Known limitations*).
+#[test]
+fn a_second_sandbox_cannot_move_a_start_file_another_app_holds_locked() {
+    let _turn = TURN.lock().unwrap_or_else(|e| e.into_inner());
+    let Some((w, _guard)) = world() else { return };
+    let (bashrc, sync) = (w.home.join(".bashrc"), w.home.join("sync"));
+    fs::write(&bashrc, "# the person's\n").unwrap();
+    fs::create_dir_all(&sync).unwrap();
+    let mut p = PermissionSet::strict_gui();
+    p.filesystem.home = true;
+    p.filesystem.home_access = Access::Rw;
+    let mut first = w.app(
+        "Holds",
+        "#!/bin/sh\n: > \"$HOME/sync/first-runs\"\nn=0\nwhile [ ! -e \"$HOME/sync/second-done\" ] && [ $n -lt 600 ]; do sleep 0.1; n=$((n+1)); done\necho first >> \"$HOME/.bashrc\" && echo FIRST=wrote || echo FIRST=locked\necho END=1\n",
+        p.clone(),
+    );
+    let mut second = w.app(
+        "Moves",
+        "#!/bin/sh\nprintf 'saved over\\n' > \"$HOME/.bashrc.new\" && mv \"$HOME/.bashrc.new\" \"$HOME/.bashrc\" && echo SAVED=yes || echo SAVED=no\nmv \"$HOME/.bashrc\" \"$HOME/.bashrc.away\" && echo RENAMED=yes || echo RENAMED=no\n: > \"$HOME/sync/second-done\"\necho END=1\n",
+        p,
+    );
+    let (one, two) = std::thread::scope(|s| {
+        let holds = s.spawn(|| w.start(&mut first, &[], &w.bwrap));
+        let until = std::time::Instant::now() + std::time::Duration::from_secs(60);
+        while !sync.join("first-runs").exists() && std::time::Instant::now() < until {
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
+        let moves = w.start(&mut second, &[], &w.bwrap);
+        (holds.join().unwrap(), moves)
+    });
+    let (log_one, log_two) = (log_of(&one), log_of(&two));
+    let mut failures = Vec::new();
+    if !log_two.contains("SAVED=no") || !log_two.contains("RENAMED=no") {
+        failures.push(format!(
+            "the second app moved the start file the first holds locked: {log_two}"
+        ));
+    }
+    if !log_one.contains("FIRST=locked") || !log_one.contains("END=1") {
+        failures.push(format!(
+            "the first app could write the start file: {log_one}"
+        ));
+    }
+    if fs::read_to_string(&bashrc).ok().as_deref() != Some("# the person's\n")
+        || w.home.join(".bashrc.away").exists()
+    {
+        failures.push(format!(
+            "the start file changed: {:?}",
+            fs::read_to_string(&bashrc)
         ));
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
