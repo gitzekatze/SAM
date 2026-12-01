@@ -1459,6 +1459,7 @@ code = ["scripts/sign-release.sh", "scripts/release.sh", "scripts/workflow-check
 tests = [
   "the_release_key_signs_no_appimage_the_release_build_did_not_make",
   "an_appimage_built_for_an_older_release_is_not_signed",
+  "a_file_vouched_for_under_another_name_is_not_signed",
   "a_file_added_to_a_draft_release_stops_the_signing",
   "a_moved_or_unsigned_tag_stops_the_signing",
   "the_vouching_job_attests_only_the_files_the_builds_declared",
@@ -1506,3 +1507,28 @@ tests = [
   "the_makefile_builds_and_installs_sams_copy_before_its_programs",
 ]
 checks = ["scripts/workflow-check.py", "tests/shipped/in-container.sh"]
+
+[[function]]
+id = 44
+area = "I"
+internal = true
+promise = "SAM's release key is unlocked only for each signature (owner decision R129 of 2026-11-30): the release scripts make GnuPG's agent forget its passphrase before any build code runs (in a dry run too), right before and right after the tag's signature and the sealing of the AppImages, and whenever they stop (a closed terminal, Ctrl-C, Ctrl-\\ and TERM included), count it as forgotten only when the agent answers so for every keygrip of the key, stop while GnuPG's prompt may keep the passphrase in a password manager, never pass GnuPG a passphrase, and stop otherwise; the signed tag vouches only for the release's own changes: the starting commit is fixed before any build code runs, the commits are checked before the tag and again before the push, the files the release edits must hold what it wrote before the first build code ran, the tag goes on exactly the approved release commit the script made, and the push, the sealing (with the signing script and package recipe of the checked commit) and the merge compare against it; the release scripts take every program they run by name from the system's folders as files only root can change, never from PATH, at every step (only cargo, and the test and upgrade programs the maintainer names, run with the maintainer's PATH), and stop with the program's name when one is missing there; they run from a copy of the scripts of the checked commit taken before they build anything, each read whole before any of it runs; the tag is signed and checked with the system's gpg in OpenPGP format only, never with a signing program, hook or signing setting from .git; and the sealing runs the signing script of a fresh copy of the tag's commit (by hand only when that copy holds the checked release commit) with a signing tool built from such a copy in a fresh folder, never from the checkout's target/, before GnuPG's prompt is announced; so files that build code changes in the checkout cannot end up signed, and nothing from the checkout or from PATH runs while the key is unlocked, as long as nothing in the stated limit acts against the release; the key signs no file of the release built on the maintainer's computer, and the AppImage build refuses it. The stated limit, what still comes from the maintainer's home: cargo and the Rust toolchain on the maintainer's PATH, with their caches and settings, which build the release and the signing tool; the checkout, and the test and upgrade programs the maintainer names, which run with the maintainer's PATH; the maintainer's git and GnuPG settings, the passphrase prompt included; programs left running as the maintainer."
+code = ["scripts/release-guard.sh", "scripts/new-version.sh", "scripts/release.sh", "scripts/sign-release.sh", "scripts/make-appimage.sh"]
+tests = [
+  "the_release_key_is_locked_whenever_build_code_runs",
+  "new_version_unlocks_nothing_before_the_tag",
+  "the_sealing_unlocks_the_key_only_while_it_signs",
+  "an_interrupted_release_forgets_the_key_and_stops",
+  "forgotten_counts_only_on_a_positive_answer",
+  "the_tag_vouches_only_for_the_release_changes",
+  "the_change_check_allows_only_the_release_own_changes",
+  "the_signing_script_reads_the_package_recipe_from_the_checked_commit",
+  "nothing_build_code_leaves_in_the_checkout_runs_while_the_key_is_unlocked",
+  "make_appimage_refuses_the_release_key",
+  "no_release_script_hands_gnupg_a_passphrase",
+  "the_agent_forgets_only_the_key_it_is_told",
+  "gnupg_programs_come_only_from_folders_only_root_can_change",
+  "the_release_scripts_run_from_a_copy_build_code_cannot_change",
+  "the_sealing_by_hand_runs_only_the_checked_commit",
+  "the_fresh_copy_takes_nothing_from_this_computer",
+]
