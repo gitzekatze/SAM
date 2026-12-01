@@ -72,6 +72,63 @@ passphrase never go into the repository, the chat or GitHub.
   (`crates/sam-runner/src/release_key.rs`) and release a new version signed
   with the old key if you still have it. Without the old key, people must
   download the new version by hand; say so in a security advisory.
+- **Two prompts per release, no more.** The release scripts keep the key
+  locked while SAM is built and tested, and GnuPG asks for its passphrase
+  twice: to sign the tag after the tests, and to seal the AppImages about
+  45 minutes later (the terminal bell rings first). Each time GnuPG forgets
+  it again right after the signature. A passphrase prompt at any other
+  moment does not come from the release: cancel it.
+- **No "Save in password manager".** A copy of the passphrase saved there
+  from GnuPG's prompt answers GnuPG without asking you, and the release
+  scripts cannot see it, so the key would stay unlocked for every program
+  of yours. The release scripts therefore stop until
+  `~/.gnupg/gpg-agent.conf` has the line `no-allow-external-cache` (the dry
+  run says whether it is there). They can read only the file, not the
+  running agent, which takes the line up only when it starts or reloads: so
+  after adding it, run `gpgconf --reload gpg-agent`. If you ticked the box
+  before, also delete the entry the prompt saved in your desktop's keyring;
+  the scripts cannot see whether one is there.
+- **A passphrase of its own.** Use the release key's passphrase for no
+  other key. GnuPG's agent unlocks a key with a passphrase it holds for
+  another key that shares it, without asking and without the release
+  scripts noticing (checked with GnuPG 2.4.4), so a shared passphrase would
+  leave the release key unlocked whenever your other key is.
+- **What the locked key does not stop.** Every build on this computer runs
+  as you, the release's builds and everyday builds alike, and its build
+  code comes from more than 150 outside crates; it can change what lives
+  in your home folder. The release scripts take every program they run by
+  name from the system's folders, as files only root can change, never
+  from PATH (only cargo, make's build of the source tarballs and of the
+  unsigned AppImage that `RUNTIME` asks for, and the test and upgrade
+  programs you name, run with your PATH), run from a copy of their
+  scripts, and sign only the release commit the change check approved,
+  the files GitHub's release build of that tag made (the AppImages, which
+  they seal, the source and crate tarballs, the SBOM and the rest), and
+  the checksum files they write from them (`SHA256SUMS`, each AppImage's
+  `.sha256` and `.zsync`). So files that build code changes in the
+  checkout cannot end up signed, and nothing from the checkout or from
+  PATH runs while the key is unlocked, as long as nothing on the following
+  list acts against the release. What still comes from your home is the
+  stated limit, which no script can close ([Releasing](../releasing.md)):
+  cargo and the Rust toolchain on your PATH, with their caches and
+  settings, which build the release and the signing tool; the checkout,
+  make's builds of the source tarballs and of the unsigned AppImage that
+  `RUNTIME` asks for, and the test and upgrade programs you name, which run
+  with your PATH; the shell that starts the release (and the one that runs
+  the printed by-hand command), with its environment; the settings,
+  sign-ins and caches of the programs the release runs: git, ssh (for an
+  ssh remote), GnuPG with its passphrase prompt, gh and makepkg; programs
+  left running as you.
+- **If the release stopped at a prompt** (a wrong passphrase, a cancelled
+  prompt): at the tag nothing was pushed, so start again with
+  `git switch main`, `git branch -D release-X.Y.Z` and
+  `scripts/new-version.sh X.Y.Z`; at the sealing nothing was uploaded, so
+  finish with the command `new-version.sh` printed (*Sign the AppImages* in
+  [Releasing](../releasing.md)) and merge the pull request with a merge
+  commit. If a release was killed outright (or the computer lost power)
+  while the key was unlocked, GnuPG keeps the passphrase until its own
+  limit (10 minutes without use by default); the next release run forgets
+  it at its start, or end the agent at once: `gpgconf --kill gpg-agent`.
 
 ## When something goes wrong
 

@@ -14,6 +14,10 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 use std::time::{Duration, Instant};
 
+// The guard that stops a test's gpg-agent (the release key's contract test).
+#[path = "../../sam-runner/tests/gpg_agent/mod.rs"]
+mod gpg_agent;
+
 fn root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..")
 }
@@ -925,16 +929,17 @@ fn release_build_paths_check_the_programs_they_build() {
             r#"--target-dir "$root/target/appimage" "#,
             r#"install -Dm755 "$bin/sam-jail""#,
         ),
+        // The signing tool it builds for each sealing, in a fresh folder.
         (
             "scripts/sign-release.sh",
             r#""$sam""#,
-            r#"sam="$root/target/sign-tools/release/sam-jail""#,
-            "gpg ",
+            r#"sam="$work/target/release/sam-jail""#,
+            r#""$GPG" --batch --list-secret-keys"#,
         ),
         (
             "scripts/release.sh",
             "target/release/sam-jail",
-            "cargo build --release --locked -p sam-jail-cli",
+            "\"$cargo\" build --release --locked -p sam-jail-cli",
             "target/release/sam-jail man",
         ),
         // The build steps, right after the release build: builders often
@@ -1211,10 +1216,19 @@ const SBOM: &str = "sam-v1.2.3.spdx.json";
 
 /// GitHub's command line: the draft release is a folder, uploads land in
 /// another, and build provenance is a list of "sha256 workflow ref commit
-/// runner" lines. `gh attestation verify` checks the file's digest and only
-/// the constraints it is asked for, as the real one does.
+/// runner name" lines (name: the file the statement names). `gh
+/// attestation verify` checks the file's digest and only the constraints
+/// it is asked for, as the real one does, not the name, and the signer
+/// workflow only by the start of its path (likely, as gh does); with
+/// `--format json` it answers with the statements that pass, in the layout
+/// of gh's JSON (verificationResult.statement.subject: name and digest;
+/// verificationResult.signature.certificate.buildSignerURI). Each call
+/// goes into the GnuPG stand-ins' log, with whether the release key is
+/// unlocked then (`gnupg_stand_ins`).
 const GH: &str = r#"#!/bin/sh
 set -eu
+. "$GNUPG_STATE/lib.sh"
+note gh "$*"
 case "$1 $2" in
 "release view") echo true ;;
 "release download")
@@ -1222,10 +1236,16 @@ case "$1 $2" in
     while [ $# -gt 0 ]; do case "$1" in --dir) dir=$2; shift 2 ;; *) shift ;; esac; done
     cp "$FAKE/draft/"* "$dir/" ;;
 "release upload")
-    shift 3; mkdir -p "$FAKE/uploaded"
-    for f in "$@"; do [ "$f" = --clobber ] || cp "$f" "$FAKE/uploaded/"; done ;;
+    shift 2; mkdir -p "$FAKE/uploaded"; tag=
+    while [ $# -gt 0 ]; do
+        case "$1" in
+            --clobber) shift ;;
+            --repo) shift 2 ;;
+            *) if [ -z "$tag" ]; then tag=$1; else cp "$1" "$FAKE/uploaded/"; fi; shift ;;
+        esac
+    done ;;
 "attestation verify")
-    shift 2; file=$1; shift; wf=; ref=; src=; signer=; hosted=
+    shift 2; file=$1; shift; wf=; ref=; src=; signer=; hosted=; format=
     while [ $# -gt 0 ]; do
         case "$1" in
             --signer-workflow) wf=$2; shift 2 ;;
@@ -1233,54 +1253,85 @@ case "$1 $2" in
             --source-digest) src=$2; shift 2 ;;
             --signer-digest) signer=$2; shift 2 ;;
             --deny-self-hosted-runners) hosted=1; shift ;;
+            --format) format=$2; shift 2 ;;
             *) shift ;;
         esac
     done
     sum=$(sha256sum "$file" | cut -d' ' -f1)
-    while read -r s w r c runner; do
+    found=
+    while read -r s w r c runner name; do
         [ "$s" = "$sum" ] || continue
-        [ -z "$wf" ] || [ "$w" = "$wf" ] || continue
+        # gh matches the start of the signer workflow's path only.
+        [ -z "$wf" ] || case $w in "$wf"*) ;; *) continue ;; esac
         [ -z "$ref" ] || [ "$r" = "$ref" ] || continue
         [ -z "$src" ] || [ "$c" = "$src" ] || continue
         [ -z "$signer" ] || [ "$c" = "$signer" ] || continue
         [ -z "$hosted" ] || [ "$runner" = github-hosted ] || continue
-        exit 0
+        found="$found${found:+,}{\"attestation\": {}, \"verificationResult\": {\"signature\": {\"certificate\": {\"buildSignerURI\": \"https://github.com/$w@$r\"}}, \"statement\": {\"_type\": \"https://in-toto.io/Statement/v1\", \"subject\": [{\"name\": \"$name\", \"digest\": {\"sha256\": \"$s\"}}], \"predicateType\": \"https://slsa.dev/provenance/v1\"}}}"
     done < "$FAKE/attestations"
-    echo "no attestation matches $file" >&2; exit 1 ;;
+    [ -n "$found" ] || { echo "no attestation matches $file" >&2; exit 1; }
+    if [ "$format" = json ]; then echo "[$found]"; else echo "Verification succeeded!"; fi ;;
 *) echo "gh stand-in: unexpected: $*" >&2; exit 2 ;;
 esac
 "#;
 
 /// The commit the tag points to, here and on GitHub.
 const COMMIT: &str = "c0ffee00c0ffee00c0ffee00c0ffee00c0ffee00";
+/// The PKGBUILD commit right after it, which holds the package recipe's
+/// checksums.
+const PKG_COMMIT: &str = "f00df00df00df00df00df00df00df00df00df00d";
 
 /// git in the maintainer's checkout: the tag's signature as `git
 /// verify-tag --raw` reports it ($FAKE/tag-status, empty when the tag is not
 /// signed), the signed tag object ($FAKE/tag-object), Cargo.toml at the
 /// tag's commit ($FAKE/cargo-toml), the tag's commit here
-/// ($FAKE/local-commit) and on GitHub ($FAKE/remote-commit).
+/// ($FAKE/local-commit) and on GitHub ($FAKE/remote-commit), and the
+/// checkout's history: the PKGBUILD commit ($FAKE/pkg-commit), its parent
+/// ($FAKE/pkg-parent) and the package recipe it holds ($FAKE/pkgbuild). It
+/// verifies a tag only when told to use the stand-in gpg for OpenPGP (`-c
+/// gpg.program=` and `-c gpg.openpgp.program=`) and no verifier for the
+/// other formats (`-c gpg.x509.program=/dev/null`, `-c
+/// gpg.ssh.program=/dev/null`), as the signing script pins them; a clone
+/// makes an empty folder whose commit is the tag's and writes its name
+/// into $FAKE/cloned-to. Each call goes into the GnuPG stand-ins' log, with
+/// whether the release key is unlocked then.
 const GIT: &str = r#"#!/bin/sh
-[ "$1" = -C ] && shift 2
+. "$GNUPG_STATE/lib.sh"
+note git "$*"
+pinned=
+while :; do
+    case "$1" in
+        -C) shift 2 ;;
+        -c)
+            case "$2" in
+                gpg.program=@GPG@ | gpg.openpgp.program=@GPG@ | gpg.x509.program=/dev/null | gpg.ssh.program=/dev/null)
+                    pinned="$pinned ${2%%=*}" ;;
+            esac
+            shift 2 ;;
+        *) break ;;
+    esac
+done
+for last; do :; done
 case "$1" in
-verify-tag) cat "$FAKE/tag-status" >&2; [ -s "$FAKE/tag-status" ] ;;
-cat-file) cat "$FAKE/tag-object" ;;
+verify-tag)
+    [ "$pinned" = " gpg.program gpg.openpgp.program gpg.x509.program gpg.ssh.program" ] || { echo "git stand-in: verify-tag with a verifier from git's settings" >&2; exit 1; }
+    cat "$FAKE/tag-status" >&2; [ -s "$FAKE/tag-status" ] ;;
+clone) mkdir -p "$last"; echo "$last" > "$FAKE/cloned-to" ;;
+cat-file)
+    case "$2 $last" in
+        "blob $(cat "$FAKE/pkg-commit"):packaging/arch/PKGBUILD") cat "$FAKE/pkgbuild" ;;
+        blob*) exit 128 ;;
+        *) cat "$FAKE/tag-object" ;;
+    esac ;;
 show) cat "$FAKE/cargo-toml" ;;
-rev-parse) cat "$FAKE/local-commit" ;;
+rev-parse)
+    case "$last" in
+        *^1) [ "${last%^1}" = "$(cat "$FAKE/pkg-commit")" ] && cat "$FAKE/pkg-parent" || exit 128 ;;
+        *) cat "$FAKE/local-commit" ;;
+    esac ;;
+rev-list) printf '%s %s\n' "$(cat "$FAKE/pkg-commit")" "$(cat "$FAKE/pkg-parent")" ;;
 ls-remote) printf '0000000000000000000000000000000000000001\trefs/tags/v1.2.3\n%s\trefs/tags/v1.2.3^{}\n' "$(cat "$FAKE/remote-commit")" ;;
 *) echo "git stand-in: unexpected: $*" >&2; exit 2 ;;
-esac
-"#;
-
-/// GnuPG with the release key: a detached signature records the checksum
-/// of what it signed, and every signed file is written down.
-const GPG: &str = r#"#!/bin/sh
-case "$*" in
-*--list-secret-keys*) exit 0 ;;
-*--detach-sign*)
-    for f; do :; done
-    echo "signed $(sha256sum "$f" | cut -d' ' -f1)" > "$f.asc"
-    echo "$f" >> "$FAKE/signed" ;;
-*) echo "gpg stand-in: unexpected: $*" >&2; exit 2 ;;
 esac
 "#;
 
@@ -1290,11 +1341,21 @@ esac
 /// scripts/check-release-build.sh reads. Like a
 /// release build, it ignores SAM's folder switches and names the standard
 /// folders below `$HOME`, in the real program's layout
-/// (`the_release_stand_in_answers_like_the_real_program`).
+/// (`the_release_stand_in_answers_like_the_real_program`). Its signature
+/// comes from gpg, called with the arguments and the piped input of the
+/// real `sign-appimage` (crates/sam-detect/src/signature.rs, checked in
+/// `the_sealing_unlocks_the_key_only_while_it_signs`). `make-zsync` sends
+/// the signal $SIGNAL_AT_ZSYNC, when set, to the script that called it, and
+/// fails while $FAIL_AT_ZSYNC is set.
 const SAM: &str = r#"#!/bin/sh
 case "$1 $2" in
-"dev sign-appimage") printf 'release-signature' >> "$3" ;;
-"dev make-zsync") echo "zsync of $(sha256sum "$3" | cut -d' ' -f1)" > "$3.zsync" ;;
+"dev sign-appimage")
+    printf '%s' "the digest of $3" | gpg --batch --yes --armor --detach-sign --local-user "$5" --output - >/dev/null || exit 1
+    printf 'release-signature' >> "$3" ;;
+"dev make-zsync")
+    [ -z "${SIGNAL_AT_ZSYNC:-}" ] || kill -s "$SIGNAL_AT_ZSYNC" "$PPID"
+    [ -z "${FAIL_AT_ZSYNC:-}" ] || exit 1
+    echo "zsync of $(sha256sum "$3" | cut -d' ' -f1)" > "$3.zsync" ;;
 "man "*) ;;
 "config path")
     printf '%-14s %s\n' applications "$HOME/.local/share/applications" \
@@ -1322,12 +1383,33 @@ impl Draft {
             )
             .unwrap();
         }
-        // The signing tool: a release build with the release tools on
-        // (sign-release.sh, owner decision of 2026-11-27).
-        write_exec(&repo.join("target/sign-tools/release/sam-jail"), SAM);
+        // The signing tool the script builds: a release build with the
+        // release tools on (sign-release.sh, owner decision of 2026-11-27).
+        // cargo "builds" $FAKE/tool into the build folder it is given, and
+        // writes where it ran and whether that folder was there before into
+        // $FAKE/built. With $FAKE/change-check, it also changes the
+        // release-build check, and with $FAKE/append-script it appends a
+        // command to the running signing script, as build code could.
+        write_exec(&t.join("tool"), SAM);
+        write_exec(
+            &t.join("bin/cargo"),
+            "#!/bin/sh\nexport SAM_TEST_IN_BUILD=build\n. \"$GNUPG_STATE/lib.sh\"\nnote cargo \"$*\"\ntd=\n\
+             [ ! -e \"$FAKE/change-check\" ] || echo 'exit 0' >> \"$FAKE/repo/scripts/check-release-build.sh\"\n\
+             [ ! -e \"$FAKE/append-script\" ] || echo 'echo appended > \"$FAKE/appended\"' >> \"$FAKE/repo/scripts/sign-release.sh\"\n\
+             while [ $# -gt 0 ]; do case \"$1\" in --target-dir) td=$2; shift 2 ;; *) shift ;; esac; done\n\
+             if [ -e \"$td\" ]; then was=there; else was=new; fi\n\
+             printf '%s|%s|%s\\n' \"$PWD\" \"$td\" \"$was\" > \"$FAKE/built\"\n\
+             mkdir -p \"$td/release\"\ncp \"$FAKE/tool\" \"$td/release/sam-jail\"\nchmod 755 \"$td/release/sam-jail\"\n",
+        );
         write_exec(&t.join("bin/gh"), GH);
-        write_exec(&t.join("bin/gpg"), GPG);
-        write_exec(&t.join("bin/git"), GIT);
+        // GnuPG with the release key, its state in the draft's folder; the
+        // key starts unlocked, as if another program had unlocked it.
+        gnupg_stand_ins(&t.join("bin"), t);
+        release_guard_for_test(&repo.join("scripts/release-guard.sh"), t);
+        write_exec(
+            &t.join("bin/git"),
+            &GIT.replace("@GPG@", &t.join("bin/gpg").display().to_string()),
+        );
         // The tag as scripts/release.sh makes it: signed with the release
         // key, the same commit here and on GitHub.
         fs::write(
@@ -1337,7 +1419,7 @@ impl Draft {
         .unwrap();
         fs::write(
             t.join("tag-object"),
-            format!("object {COMMIT}\ntype commit\ntag {TAG}\ntagger T <t@example.invalid> 1764288000 +0000\n\nSAM 1.2.3\n"),
+            format!("object {COMMIT}\ntype commit\ntag {TAG}\ntagger T <t@example.invalid> 1764288000 +0000\n\nSAM 1.2.3\n-----BEGIN PGP SIGNATURE-----\n\nc3RhbmQtaW4=\n-----END PGP SIGNATURE-----\n"),
         )
         .unwrap();
         fs::write(
@@ -1347,6 +1429,8 @@ impl Draft {
         .unwrap();
         fs::write(t.join("local-commit"), format!("{COMMIT}\n")).unwrap();
         fs::write(t.join("remote-commit"), COMMIT).unwrap();
+        fs::write(t.join("pkg-commit"), PKG_COMMIT).unwrap();
+        fs::write(t.join("pkg-parent"), format!("{COMMIT}\n")).unwrap();
         let draft = t.join("draft");
         fs::create_dir_all(&draft).unwrap();
         for (name, content) in [
@@ -1368,12 +1452,14 @@ impl Draft {
         }
         fs::write(t.join("attestations"), "").unwrap();
         let d = Draft { tmp };
-        // The checksums release.sh wrote into the package recipe.
+        // The checksums release.sh wrote into the package recipe, in the
+        // PKGBUILD commit and, as it was left, in the working tree.
         let pkgbuild = format!(
             "pkgver=1.2.3\nsha256sums=('{}'\n            '{}')\n",
             sha256(&draft.join(SOURCE)),
             sha256(&draft.join(VENDOR))
         );
+        fs::write(d.path("pkgbuild"), &pkgbuild).unwrap();
         fs::create_dir_all(repo.join("packaging/arch")).unwrap();
         fs::write(repo.join("packaging/arch/PKGBUILD"), pkgbuild).unwrap();
         d
@@ -1398,8 +1484,22 @@ impl Draft {
     /// Build provenance made from `commit` on a `runner` ("github-hosted"
     /// or "self-hosted").
     fn attest_from(&self, name: &str, workflow: &str, git_ref: &str, commit: &str, runner: &str) {
+        self.attest_as(name, name, workflow, git_ref, commit, runner);
+    }
+
+    /// Build provenance for the content of the draft's file `name`, in a
+    /// statement that names the file `subject`.
+    fn attest_as(
+        &self,
+        name: &str,
+        subject: &str,
+        workflow: &str,
+        git_ref: &str,
+        commit: &str,
+        runner: &str,
+    ) {
         let line = format!(
-            "{} {workflow} {git_ref} {commit} {runner}\n",
+            "{} {workflow} {git_ref} {commit} {runner} {subject}\n",
             sha256(&self.path("draft").join(name))
         );
         let mut all = fs::read_to_string(self.path("attestations")).unwrap();
@@ -1411,18 +1511,42 @@ impl Draft {
     fn attest_all(&self) {
         self.attest(APPIMAGE, &format!("refs/tags/{TAG}"));
         self.attest(SBOM, &format!("refs/tags/{TAG}"));
+        self.attest_tarballs();
+    }
+
+    /// The source and crate tarballs, which the release workflow's x86_64
+    /// build makes (make dist) and the provenance job attests, attested for
+    /// this tag.
+    fn attest_tarballs(&self) {
+        self.attest(SOURCE, &format!("refs/tags/{TAG}"));
+        self.attest(VENDOR, &format!("refs/tags/{TAG}"));
     }
 
     fn sign(&self) -> Output {
-        let mut cmd = Command::new("sh");
+        run(self.sign_command(), 60)
+    }
+
+    /// The signing script's command, with the stand-ins and without any of
+    /// GnuPG's real programs on PATH.
+    fn sign_command(&self) -> Command {
+        let mut cmd = Command::new("/bin/sh");
         cmd.arg(self.path("repo/scripts/sign-release.sh"))
             .arg(TAG)
             .env("SIGN_KEY", SIGN_KEY)
             .env("FAKE", self.tmp.path())
+            .env("GNUPG_STATE", self.tmp.path())
             .env("HOME", self.tmp.path())
-            .env("PATH", path_with(&self.path("bin")))
+            .env_remove("SIGNAL_AT_ZSYNC")
+            .env_remove("FAIL_AT_ZSYNC")
+            .env_remove("SAM_RELEASE_REPO")
+            .env_remove("SAM_RELEASE_HEAD")
+            .env_remove("SAM_RELEASE_COMMIT")
+            .env(
+                "PATH",
+                path_without_gnupg(self.tmp.path(), &self.path("bin")),
+            )
             .current_dir(self.tmp.path());
-        run(cmd, 60)
+        cmd
     }
 
     /// Nothing got the release key, and nothing went back to the draft.
@@ -1452,11 +1576,24 @@ type TagCase<'a> = (&'a str, &'a dyn Fn(&Draft), &'a str);
 /// files built and attested from another commit under the same tag name
 /// (or on a runner that is not GitHub's own) stop the signing before the
 /// release key signs anything: whoever could move the tag would otherwise
-/// choose the workflow that builds and vouches for the draft.
+/// choose the workflow that builds and vouches for the draft. A tag signed
+/// in another format than OpenPGP is refused too: git would check it with
+/// a verifier named in .git/config (the script points those nowhere).
 #[test]
 fn a_moved_or_unsigned_tag_stops_the_signing() {
     let other = "deadbeefdeadbeefdeadbeefdeadbeefdeadbeef";
-    let cases: [TagCase; 7] = [
+    let cases: [TagCase; 8] = [
+        (
+            "a tag signed in another format than OpenPGP",
+            &|d: &Draft| {
+                fs::write(
+                    d.path("tag-object"),
+                    format!("object {COMMIT}\ntype commit\ntag {TAG}\n\nSAM 1.2.3\n-----BEGIN SIGNED MESSAGE-----\nMIIx\n-----END SIGNED MESSAGE-----\n"),
+                )
+                .unwrap()
+            },
+            "carries no OpenPGP signature",
+        ),
         (
             "another release's signed tag under this name",
             &|d: &Draft| {
@@ -1504,7 +1641,7 @@ fn a_moved_or_unsigned_tag_stops_the_signing() {
             "the files were built from another commit",
             &|d: &Draft| {
                 fs::write(d.path("attestations"), "").unwrap();
-                for f in [APPIMAGE, SBOM] {
+                for f in [APPIMAGE, SBOM, SOURCE, VENDOR] {
                     d.attest_from(
                         f,
                         WORKFLOW,
@@ -1520,7 +1657,7 @@ fn a_moved_or_unsigned_tag_stops_the_signing() {
             "the files were built on a self-hosted runner",
             &|d: &Draft| {
                 fs::write(d.path("attestations"), "").unwrap();
-                for f in [APPIMAGE, SBOM] {
+                for f in [APPIMAGE, SBOM, SOURCE, VENDOR] {
                     d.attest_from(
                         f,
                         WORKFLOW,
@@ -1549,15 +1686,24 @@ fn a_moved_or_unsigned_tag_stops_the_signing() {
 
 /// The release key signs no AppImage that the release build did not make:
 /// a draft can be edited by anyone with access, and GitHub's build
-/// provenance is what tells a changed file apart (audit P1).
+/// provenance is what tells a changed file apart (audit P1). Only
+/// provenance signed by exactly release.yml of this repository at this tag
+/// counts: gh's own check of the signer workflow matches the start of its
+/// path only.
 #[test]
 fn the_release_key_signs_no_appimage_the_release_build_did_not_make() {
     // The draft's AppImage was replaced: no provenance matches its content;
     // or another workflow of the repository vouches for it, not the
-    // release build.
-    for other in [None, Some("gitzekatze/SAM/.github/workflows/ci.yml")] {
+    // release build, also one whose path only starts like release.yml's
+    // (gh's --signer-workflow matches that much).
+    for other in [
+        None,
+        Some("gitzekatze/SAM/.github/workflows/ci.yml"),
+        Some("gitzekatze/SAM/.github/workflows/release.yml-something"),
+    ] {
         let d = Draft::new();
         d.attest(SBOM, &format!("refs/tags/{TAG}"));
+        d.attest_tarballs();
         if let Some(workflow) = other {
             d.attest_by(APPIMAGE, workflow, &format!("refs/tags/{TAG}"));
         }
@@ -1579,32 +1725,135 @@ fn an_appimage_built_for_an_older_release_is_not_signed() {
     let d = Draft::new();
     d.attest(APPIMAGE, "refs/tags/v1.2.2");
     d.attest(SBOM, &format!("refs/tags/{TAG}"));
+    d.attest_tarballs();
     let out = d.sign();
     d.assert_nothing_signed(&out);
 }
 
-/// Only the signing tool signs: a release build with SAM's release tools
-/// on (owner decision of 2026-11-27), so signing runs like the shipped
-/// program, with developer variables off. With only a developer build or
-/// a plain release build present, the script stops before it uses the
-/// release key and says how to build the tool; it used to fall back to
-/// them.
+/// Build provenance vouches for a file only under the file's own name: gh
+/// checks the digest alone, so a statement the release workflow of this
+/// very tag made for another file (a tampered step that attests a file of
+/// its own as the SBOM, say) would otherwise vouch for an AppImage with the
+/// same content that someone who can edit the draft uploaded. Such an
+/// AppImage, or an SBOM vouched for under the AppImage's name, is refused
+/// before the release key signs anything.
 #[test]
-fn only_the_signing_tool_signs_a_release() {
-    for other in ["target/debug/sam-jail", "target/release/sam-jail"] {
+fn a_file_vouched_for_under_another_name_is_not_signed() {
+    let tag_ref = format!("refs/tags/{TAG}");
+    for (file, other) in [(APPIMAGE, SBOM), (SBOM, APPIMAGE)] {
         let d = Draft::new();
-        d.attest_all();
-        let dest = d.path("repo").join(other);
-        fs::create_dir_all(dest.parent().unwrap()).unwrap();
-        fs::rename(d.path("repo/target/sign-tools/release/sam-jail"), &dest).unwrap();
+        fs::write(d.path("draft").join(file), "a file someone uploaded").unwrap();
+        d.attest_as(file, other, WORKFLOW, &tag_ref, COMMIT, "github-hosted");
+        d.attest(other, &tag_ref);
+        d.attest_tarballs();
         let out = d.sign();
         d.assert_nothing_signed(&out);
         assert!(
-            text(&out.stderr).contains("build the signing tool first"),
-            "{other}: {}",
+            text(&out.stderr).contains(&format!("{file} is not a file the release build")),
+            "{file}: {}",
             text(&out.stderr)
         );
     }
+}
+
+/// Only the signing tool signs: a release build with SAM's release tools
+/// on (owner decision of 2026-11-27), so signing runs like the shipped
+/// program, with developer variables off. The signing script builds it for
+/// each sealing, from a fresh copy of the tag's commit into a fresh folder,
+/// with the key locked; a program in the checkout's target/ (a developer
+/// build, a plain release build, or one build code left where the signing
+/// tool used to be built) never runs. It used to fall back to such builds,
+/// and then to run whatever lay at target/sign-tools/. The release-build
+/// check that asks the tool runs as it was before the build, and a command
+/// the build appends to the running signing script never runs.
+#[test]
+fn only_the_signing_tool_signs_a_release() {
+    let d = Draft::new();
+    d.attest_all();
+    let planted = d.path("planted-ran");
+    for other in [
+        "target/debug/sam-jail",
+        "target/release/sam-jail",
+        "target/sign-tools/release/sam-jail",
+    ] {
+        write_exec(
+            &d.path("repo").join(other),
+            &format!("#!/bin/sh\necho {other} >> '{}'\n", planted.display()),
+        );
+    }
+    // The build also appends a command to the running signing script.
+    fs::write(d.path("append-script"), "").unwrap();
+    let out = d.sign();
+    assert!(
+        out.status.success(),
+        "{}{}",
+        text(&out.stdout),
+        text(&out.stderr)
+    );
+    assert!(
+        !d.path("appended").exists(),
+        "a command appended to the signing script during the build ran"
+    );
+    assert!(
+        !planted.exists(),
+        "a program from the checkout's target/ ran: {}",
+        fs::read_to_string(&planted).unwrap_or_default()
+    );
+    let log = calls(d.tmp.path());
+    let build = log
+        .iter()
+        .find(|c| c.tool == "cargo")
+        .expect("the signing tool was not built");
+    assert!(
+        build
+            .args
+            .starts_with("build --release --locked --target-dir ")
+            && build
+                .args
+                .ends_with(" -p sam-jail-cli --features dev-tools")
+            && !build.args.contains(&d.path("repo").display().to_string())
+            && !build.unlocked,
+        "the signing tool was built elsewhere or with the key unlocked: {}",
+        build.args
+    );
+    assert!(
+        fs::read_to_string(d.path("uploaded").join(APPIMAGE))
+            .unwrap()
+            .ends_with("release-signature"),
+        "the fresh tool did not seal the AppImage"
+    );
+    // Built in the fresh copy of the tag's commit, into a build folder that
+    // was not there before, both in the sealing's own folder, which is gone
+    // afterwards.
+    let built = fs::read_to_string(d.path("built")).unwrap();
+    let parts: Vec<&str> = built.trim_end().split('|').collect();
+    let copy = fs::read_to_string(d.path("cloned-to")).unwrap();
+    let copy = Path::new(copy.trim_end());
+    let target = Path::new(parts[1]);
+    assert!(
+        Path::new(parts[0]) == copy && parts[2] == "new" && target.parent() == copy.parent(),
+        "the tool was not built in a fresh copy into a fresh folder: {built} (copy {copy:?})"
+    );
+    assert!(
+        !copy.parent().unwrap().exists(),
+        "the sealing's folder is left behind"
+    );
+
+    // The release-build check runs as it was before the build: build code
+    // that changes it while the tool is built stops the sealing.
+    let d = Draft::new();
+    d.attest_all();
+    fs::write(d.path("change-check"), "").unwrap();
+    let out = d.sign();
+    let err = text(&out.stderr);
+    assert!(
+        !out.status.success(),
+        "the sealing passed with a changed check:\n{err}"
+    );
+    assert!(
+        err.contains("scripts/check-release-build.sh changed while the signing tool was built"),
+        "{err}"
+    );
 }
 
 /// A signing tool that follows SAM's developer variables, a developer
@@ -1616,11 +1865,8 @@ fn only_the_signing_tool_signs_a_release() {
 fn a_signing_tool_that_follows_developer_variables_signs_nothing() {
     let d = Draft::new();
     d.attest_all();
-    fs::copy(
-        env!("CARGO_BIN_EXE_sam-jail"),
-        d.path("repo/target/sign-tools/release/sam-jail"),
-    )
-    .unwrap();
+    // The build the signing script makes is SAM's real developer build.
+    fs::copy(env!("CARGO_BIN_EXE_sam-jail"), d.path("tool")).unwrap();
     let out = d.sign();
     d.assert_nothing_signed(&out);
     let err = text(&out.stderr);
@@ -1660,6 +1906,107 @@ fn source_files_that_differ_from_the_package_recipe_are_not_signed() {
         "{}",
         text(&out.stderr)
     );
+}
+
+/// A source or crate tarball that matches the package recipe is signed
+/// only when the release build of this very tag made it too (GitHub's build
+/// provenance, as for every other file): the checksums in the PKGBUILD come
+/// from the local build, which runs with the maintainer's PATH (make dist),
+/// so build code that changed that build, and someone who then replaced the
+/// draft's tarball with its output, would otherwise get the release key's
+/// signature. A tarball without provenance, or with provenance from an
+/// older tag, stops the sealing before anything is signed.
+#[test]
+fn source_tarballs_the_release_build_did_not_make_are_not_signed() {
+    for tarball in [SOURCE, VENDOR] {
+        for older in [false, true] {
+            let d = Draft::new();
+            d.attest(APPIMAGE, &format!("refs/tags/{TAG}"));
+            d.attest(SBOM, &format!("refs/tags/{TAG}"));
+            for other in [SOURCE, VENDOR] {
+                if other != tarball {
+                    d.attest(other, &format!("refs/tags/{TAG}"));
+                } else if older {
+                    d.attest(other, "refs/tags/v1.2.2");
+                }
+            }
+            // It matches the package recipe (Draft::new writes its checksum
+            // into the PKGBUILD commit).
+            let out = d.sign();
+            d.assert_nothing_signed(&out);
+            assert!(
+                text(&out.stderr).contains(&format!("{tarball} is not a file the release build")),
+                "{tarball} (older provenance: {older}): {}",
+                text(&out.stderr)
+            );
+        }
+    }
+}
+
+/// The signing script takes the package recipe's checksums from the
+/// PKGBUILD commit, the one commit whose only parent is the tag's commit,
+/// never from the working tree, which build code that ran after the
+/// release commit can change: a swapped source tarball whose checksum
+/// stands only in the working tree's PKGBUILD is refused. A tag that does
+/// not point to the release commit new-version.sh checked
+/// (SAM_RELEASE_COMMIT), or a PKGBUILD commit (SAM_RELEASE_HEAD) that does
+/// not sit right on the tag's commit, stops it too, before the key signs
+/// anything.
+#[test]
+fn the_signing_script_reads_the_package_recipe_from_the_checked_commit() {
+    let other = "deadbeefdeadbeefdeadbeefdeadbeefdeadbeef";
+    let d = Draft::new();
+    d.attest_all();
+    fs::write(d.path("draft").join(SOURCE), "a swapped source").unwrap();
+    fs::write(
+        d.path("repo/packaging/arch/PKGBUILD"),
+        format!(
+            "pkgver=1.2.3\nsha256sums=('{}'\n            '{}')\n",
+            sha256(&d.path("draft").join(SOURCE)),
+            sha256(&d.path("draft").join(VENDOR))
+        ),
+    )
+    .unwrap();
+    let out = d.sign();
+    d.assert_nothing_signed(&out);
+    assert!(
+        text(&out.stderr).contains(&format!("the PKGBUILD checksum in {PKG_COMMIT}")),
+        "{}",
+        text(&out.stderr)
+    );
+
+    // (what, the setting, how the history is changed, what it says)
+    type Case<'a> = (&'a str, (&'a str, &'a str), Option<&'a str>, &'a str);
+    let cases: [Case; 2] = [
+        (
+            "another checked release commit",
+            ("SAM_RELEASE_COMMIT", other),
+            None,
+            "not to the checked release commit",
+        ),
+        (
+            "a PKGBUILD commit on another commit",
+            ("SAM_RELEASE_HEAD", PKG_COMMIT),
+            Some(other),
+            "found no commit right after the tag's commit",
+        ),
+    ];
+    for (what, (name, value), parent, says) in cases {
+        let d = Draft::new();
+        d.attest_all();
+        if let Some(p) = parent {
+            fs::write(d.path("pkg-parent"), p).unwrap();
+        }
+        let mut cmd = d.sign_command();
+        cmd.env(name, value);
+        let out = run(cmd, 60);
+        d.assert_nothing_signed(&out);
+        assert!(
+            text(&out.stderr).contains(says),
+            "{what}: {}",
+            text(&out.stderr)
+        );
+    }
 }
 
 /// A draft whose files all check out is signed, and the checksum lists the
@@ -1711,6 +2058,542 @@ fn a_checked_draft_is_signed_with_its_checksum_lists_written_again() {
             "{f}: its signature is not for the uploaded file"
         );
     }
+}
+
+/// The release key's keygrips as the GnuPG stand-ins name them: its main
+/// key's and its signing subkey's, which makes the signatures (as GnuPG
+/// does with a key that has a signing subkey).
+const GRIP_MAIN: &str = "8F2E5C1A7B3D9E4F6A0B2C8D1E3F5A7B9C0D2E4F";
+const GRIP_SIGN: &str = "3C5E7A9B1D2F4A6C8E0B1D3F5A7C9E2B4D6F8A0C";
+/// A developer's key, which is no release key, and its keygrip.
+const DEV_KEY: &str = "0123456789ABCDEF0123456789ABCDEF01234567";
+const GRIP_DEV: &str = "D0D1D2D3D4D5D6D7D8D9DADBDCDDDEDFE0E1E2E3";
+
+/// Shared by the GnuPG stand-ins and the recorders of the release tests,
+/// in the state folder $GNUPG_STATE: the agent holds a passphrase while a
+/// file `cached-KEYGRIP` is there (the mark), and `note` writes a line
+/// "what|locked or unlocked|arguments" into `log`.
+const GNUPG_LIB: &str = r#"S=$GNUPG_STATE
+mark() {
+    for m in "$S"/cached-*; do
+        [ -e "$m" ] && { echo unlocked; return; }
+    done
+    echo locked
+}
+note() { printf '%s|%s|%s\n' "$1" "$(mark)" "$2" >> "$S/log"; }
+"#;
+
+/// gpg with the release key and a developer's key. `--list-secret-keys`
+/// finds a key by its fingerprint in any case, its key ID or its user ID,
+/// and with `--with-colons` answers `sec`, `fpr`, `grp` (only with
+/// `--with-keygrip`) and `uid` records as GnuPG does; $S/grips makes the
+/// keygrips lower-case, one digit short or absent. A signature leaves the
+/// signing subkey's mark (the agent keeps the passphrase it asked for) and
+/// is logged as "gpg-sign-asked" (a prompt) or "gpg-sign-cached"; it fails
+/// with "Bad passphrase" while $S/bad-passphrase exists, and while
+/// $S/stick-after-sign exists the agent says "1" for every keygrip after
+/// the signature, whatever it is told (KEYINFO "one"). `--verify`, as git's
+/// verify-tag calls it, answers VALIDSIG for the release key only for a
+/// signature this stand-in made; while $S/bad-signature exists, the tag's
+/// signature is another one. git's tag
+/// signature (`-bsau`) gets the SIG_CREATED status git waits for; a
+/// signature of piped input (`--output -`, as sign-appimage asks) goes to
+/// standard output; a file's goes to FILE.asc, and the file is written
+/// into $S/signed. The names of gpg's environment variables go into
+/// $S/gpg-env. While $S/unlock-pending exists, the first gpg call takes it
+/// away and unlocks the key (another program used it meanwhile).
+const GNUPG_GPG: &str = r#"#!/bin/sh
+. "$GNUPG_STATE/lib.sh"
+if [ -e "$S/unlock-pending" ]; then
+    rm -f "$S/unlock-pending"
+    : > "$S/cached-@GRIP_SIGN@"
+fi
+env | sed -n 's/^\([A-Za-z_][A-Za-z0-9_]*\)=.*/\1/p' >> "$S/gpg-env"
+for q; do :; done
+case " $* " in
+*" --list-secret-keys "*)
+    note gpg "$*"
+    case $(printf '%s' "$q" | tr '[:lower:]' '[:upper:]') in
+        *72A238E6 | *72A238E6! | *"SAM RELEASE KEY"* | *RELEASE@EXAMPLE.INVALID*)
+            fpr=@RELEASE_FPR@ main=@GRIP_MAIN@ sub=@GRIP_SIGN@ uid='SAM release key <release@example.invalid>' ;;
+        *01234567 | *DEVELOPER*)
+            fpr=@DEV_FPR@ main=@GRIP_DEV@ sub= uid='A developer <developer@example.invalid>' ;;
+        *) echo "gpg: error reading key: No secret key" >&2; exit 2 ;;
+    esac
+    case " $* " in
+        *" --with-colons "*) ;;
+        *) printf 'sec   ed25519 2026-11-15 [SC]\n      %s\nuid           [ultimate] %s\n' "$fpr" "$uid"; exit 0 ;;
+    esac
+    withgrip=
+    case " $* " in *" --with-keygrip "*) withgrip=1 ;; esac
+    grips=$(cat "$S/grips" 2>/dev/null)
+    grp() {
+        [ -n "$withgrip" ] && [ "$grips" != none ] || return 0
+        case $grips in
+            lower) g=$(printf '%s' "$1" | tr '[:upper:]' '[:lower:]') ;;
+            short) g=$(printf '%s' "$1" | cut -c1-39) ;;
+            *) g=$1 ;;
+        esac
+        printf 'grp:::::::::%s:\n' "$g"
+    }
+    printf 'sec:u:255:22:%s:1763164800:1857772800::u:::scESC:::+:::ed25519:::0:\n' "$(printf '%s' "$fpr" | cut -c25-40)"
+    printf 'fpr:::::::::%s:\n' "$fpr"
+    grp "$main"
+    printf 'uid:u::::1763164800::0000::%s::::::::::0:\n' "$uid"
+    if [ -n "$sub" ]; then
+        printf 'ssb:u:255:22:5A7C9E2B4D6F8A0C:1763164800:1857772800:::::s:::+:::ed25519::\n'
+        printf 'fpr:::::::::9E1B3D5F7A9C1E3B5D7F9A1C3E5A7C9E2B4D6F8A:\n'
+        grp "$sub"
+    fi
+    exit 0 ;;
+*" --verify "*)
+    cat > /dev/null
+    sig= take=
+    for a; do
+        [ -z "$take" ] || { sig=$a; take=; }
+        [ "$a" != --verify ] || take=1
+    done
+    note gpg-verify "$*"
+    if grep -q 'c3RhbmQtaW4=' "$sig" 2>/dev/null; then
+        printf '[GNUPG:] NEWSIG\n[GNUPG:] GOODSIG B1764CFD72A238E6 SAM release key\n[GNUPG:] VALIDSIG %s 2026-11-30 1764288000 0 4 0 22 10 00 %s\n' @RELEASE_FPR@ @RELEASE_FPR@
+        exit 0
+    fi
+    printf '[GNUPG:] NEWSIG\n[GNUPG:] BADSIG B1764CFD72A238E6 SAM release key\n'
+    exit 1 ;;
+*" --detach-sign "* | *" -bsau "*)
+    if [ -e "$S/bad-passphrase" ]; then
+        note gpg-sign-failed "$*"
+        echo "gpg: signing failed: Bad passphrase" >&2
+        exit 2
+    fi
+    if [ -e "$S/cached-@GRIP_SIGN@" ]; then how=cached; else how=asked; fi
+    : > "$S/cached-@GRIP_SIGN@"
+    note "gpg-sign-$how" "$*"
+    # From here on the agent keeps saying it holds the passphrase.
+    [ ! -e "$S/stick-after-sign" ] || echo one > "$S/keyinfo"
+    case " $* " in
+        *" -bsau "*)
+            cat > /dev/null
+            printf '[GNUPG:] KEY_CONSIDERED %s 0\n[GNUPG:] BEGIN_SIGNING H8\n[GNUPG:] SIG_CREATED D 22 8 00 1764288000 %s\n' @RELEASE_FPR@ @RELEASE_FPR@ >&2
+            body=c3RhbmQtaW4=
+            [ ! -e "$S/bad-signature" ] || body=c3RhbmQtb3RoZXI=
+            printf '%s\n' '-----BEGIN PGP SIGNATURE-----' '' "$body" '-----END PGP SIGNATURE-----' ;;
+        *" --output - "*)
+            printf '%s\n' '-----BEGIN PGP SIGNATURE-----' "signed $(sha256sum | cut -d' ' -f1)" '-----END PGP SIGNATURE-----'
+            echo - >> "$S/signed" ;;
+        *)
+            echo "signed $(sha256sum "$q" | cut -d' ' -f1)" > "$q.asc"
+            echo "$q" >> "$S/signed" ;;
+    esac ;;
+*) note gpg-unexpected "$*"; echo "gpg stand-in: unexpected: $*" >&2; exit 2 ;;
+esac
+"#;
+
+/// gpg-connect-agent as GnuPG 2.4 answers. CLEAR_PASSPHRASE removes the
+/// keygrip's mark only with --mode=normal (without it the real agent clears
+/// only entries a caller preset), and not while $S/clear says "ignored";
+/// it answers OK either way, as the real one does. KEYINFO answers from the
+/// mark ("1" or "-" as the 7th word), or as $S/keyinfo asks: "ok-only"
+/// (no S line), "err", "other" (a line for another keygrip), "one" (always
+/// 1), "short" (too few words) or "fail" (a right answer, but exit 1).
+const GNUPG_AGENT: &str = r#"#!/bin/sh
+. "$GNUPG_STATE/lib.sh"
+note gpg-connect-agent "$*"
+# shellcheck disable=SC2086
+set -- $1
+case "$1" in
+CLEAR_PASSPHRASE)
+    for g; do :; done
+    if [ "$2" = --mode=normal ] && [ "$(cat "$S/clear" 2>/dev/null)" != ignored ]; then
+        rm -f "$S/cached-$g"
+    fi
+    echo OK ;;
+KEYINFO)
+    if [ -e "$S/cached-$2" ]; then c=1; else c=-; fi
+    case $(cat "$S/keyinfo" 2>/dev/null) in
+        ok-only) echo OK ;;
+        err) echo 'ERR 67108881 No secret key <GPG Agent>' ;;
+        other) printf 'S KEYINFO %s D - - - P - - -\nOK\n' @GRIP_DEV@ ;;
+        one) printf 'S KEYINFO %s D - - 1 P - - -\nOK\n' "$2" ;;
+        short) printf 'S KEYINFO %s D -\nOK\n' "$2" ;;
+        fail) printf 'S KEYINFO %s D - - - P - - -\nOK\n' "$2"; exit 1 ;;
+        *) printf 'S KEYINFO %s D - - %s P - - -\nOK\n' "$2" "$c" ;;
+    esac ;;
+*) echo 'ERR 275 Unknown IPC command <GPG Agent>' ;;
+esac
+"#;
+
+/// Stand-ins in `bin` for GnuPG's programs, their state in `state` (the
+/// scripts get it as GNUPG_STATE): gpg (GNUPG_GPG), gpg-connect-agent
+/// (GNUPG_AGENT), gpgconf, whose `--reload gpg-agent` removes every mark
+/// unless $S/reload says "useless" and whose `--list-options gpg-agent`
+/// shows `no-allow-external-cache` set, as GnuPG 2.4 does with that line in
+/// gpg-agent.conf, unless $S/external-cache says "allowed" (checked
+/// against the real gpgconf in `the_agent_forgets_only_the_key_it_is_told`),
+/// and gpg-preset-passphrase and gpgv, which only
+/// record that they ran. Every run starts with the release key unlocked
+/// (both its keygrips marked), as if another program had unlocked it.
+fn gnupg_stand_ins(bin: &Path, state: &Path) {
+    let fill = |s: &str| {
+        s.replace("@RELEASE_FPR@", SIGN_KEY)
+            .replace("@GRIP_MAIN@", GRIP_MAIN)
+            .replace("@GRIP_SIGN@", GRIP_SIGN)
+            .replace("@DEV_FPR@", DEV_KEY)
+            .replace("@GRIP_DEV@", GRIP_DEV)
+    };
+    fs::create_dir_all(state).unwrap();
+    fs::write(state.join("lib.sh"), GNUPG_LIB).unwrap();
+    write_exec(&bin.join("gpg"), &fill(GNUPG_GPG));
+    write_exec(&bin.join("gpg-connect-agent"), &fill(GNUPG_AGENT));
+    write_exec(
+        &bin.join("gpgconf"),
+        "#!/bin/sh\n. \"$GNUPG_STATE/lib.sh\"\nnote gpgconf \"$*\"\n\
+         if [ \"$*\" = '--reload gpg-agent' ] && [ \"$(cat \"$S/reload\" 2>/dev/null)\" != useless ]; then rm -f \"$S\"/cached-*; fi\n\
+         if [ \"$*\" = '--list-options gpg-agent' ]; then\n\
+         v=1; [ \"$(cat \"$S/external-cache\" 2>/dev/null)\" != allowed ] || v=\n\
+         echo 'default-cache-ttl:24:0:expire cached PINs after N seconds:3:3:N:600::'\n\
+         echo \"no-allow-external-cache:8:0:disallow the use of an external password cache:0:0::::$v\"\n\
+         fi\n",
+    );
+    write_exec(
+        &bin.join("gpg-preset-passphrase"),
+        "#!/bin/sh\n. \"$GNUPG_STATE/lib.sh\"\nnote gpg-preset-passphrase \"$*\"\nexit 2\n",
+    );
+    // gpgv, which the release guard checks as a file because the signing
+    // tool runs it by name; the stand-in signing tool never calls it.
+    write_exec(
+        &bin.join("gpgv"),
+        "#!/bin/sh\n. \"$GNUPG_STATE/lib.sh\"\nnote gpgv \"$*\"\nexit 2\n",
+    );
+    for grip in [GRIP_MAIN, GRIP_SIGN] {
+        fs::write(state.join(format!("cached-{grip}")), "").unwrap();
+    }
+}
+
+/// PATH for the release tests: `bin` (the stand-ins) first, then this
+/// test's PATH without any of GnuPG's programs (`t/path-N` hold links to
+/// everything else in each folder), so a script reaches only the stand-ins
+/// and never a real key or agent, and a stand-in left out counts as not
+/// installed.
+fn path_without_gnupg(t: &Path, bin: &Path) -> String {
+    let mut dirs = vec![bin.to_path_buf()];
+    let path = std::env::var_os("PATH").unwrap_or_default();
+    for (i, dir) in std::env::split_paths(&path).enumerate() {
+        let Ok(entries) = fs::read_dir(&dir) else {
+            continue;
+        };
+        let shadow = t.join(format!("path-{i}"));
+        fs::create_dir_all(&shadow).unwrap();
+        for e in entries.flatten() {
+            let name = e.file_name();
+            let n = name.to_string_lossy();
+            if ["gpg", "pinentry", "scdaemon", "dirmngr", "keyboxd"]
+                .iter()
+                .any(|g| n.starts_with(g))
+            {
+                continue;
+            }
+            // Made again by a second run in the same folder: already there.
+            let _ = std::os::unix::fs::symlink(e.path(), shadow.join(&name));
+        }
+        dirs.push(shadow);
+    }
+    std::env::join_paths(dirs).unwrap().into_string().unwrap()
+}
+
+/// One line of the stand-ins' log: what ran, whether the release key was
+/// unlocked then, and its arguments.
+#[derive(Debug)]
+struct Call {
+    tool: String,
+    unlocked: bool,
+    args: String,
+}
+
+fn calls(state: &Path) -> Vec<Call> {
+    fs::read_to_string(state.join("log"))
+        .unwrap_or_default()
+        .lines()
+        .filter_map(|l| {
+            let mut p = l.splitn(3, '|');
+            Some(Call {
+                tool: p.next()?.to_string(),
+                unlocked: p.next()? == "unlocked",
+                args: p.next().unwrap_or("").to_string(),
+            })
+        })
+        .collect()
+}
+
+/// The log as it stands, for messages.
+fn log_text(state: &Path) -> String {
+    fs::read_to_string(state.join("log")).unwrap_or_default()
+}
+
+/// Whether the stand-ins' agent still holds a passphrase.
+fn unlocked(state: &Path) -> bool {
+    fs::read_dir(state).unwrap().any(|e| {
+        e.unwrap()
+            .file_name()
+            .to_string_lossy()
+            .starts_with("cached-")
+    })
+}
+
+/// Whether `c` tells the agent to forget the keygrip `grip`.
+fn clears(c: &Call, grip: &str) -> bool {
+    c.tool == "gpg-connect-agent"
+        && c.args.starts_with("CLEAR_PASSPHRASE --mode=normal ")
+        && c.args.contains(grip)
+}
+
+/// No release script hands GnuPG a passphrase or a way to get one without
+/// its prompt: no argument names `passphrase` (a gpg option), `loopback`
+/// or `preset` (in any case), gpg-preset-passphrase never runs, and no gpg
+/// call gets an environment variable with PASSPHRASE in its name that the
+/// test itself does not have.
+fn assert_no_passphrase_handed(state: &Path, case: &str) {
+    for c in calls(state) {
+        let lower = c.args.to_lowercase();
+        assert!(
+            !c.args.contains("passphrase")
+                && !lower.contains("loopback")
+                && !lower.contains("preset"),
+            "{case}: {} got {:?}",
+            c.tool,
+            c.args
+        );
+        assert_ne!(c.tool, "gpg-preset-passphrase", "{case}: {:?}", c.args);
+    }
+    let own: Vec<String> = std::env::vars().map(|(k, _)| k).collect();
+    let env = fs::read_to_string(state.join("gpg-env")).unwrap_or_default();
+    for name in env.lines() {
+        assert!(
+            !name.to_uppercase().contains("PASSPHRASE") || own.iter().any(|o| o == name),
+            "{case}: gpg got the variable {name}"
+        );
+    }
+}
+
+/// The arguments the real `sam-jail dev sign-appimage` gives gpg
+/// (crates/sam-detect/src/signature.rs), in order, with `key_id` for the
+/// key, and that it pipes gpg's input.
+fn sign_appimage_gpg_args() -> Vec<String> {
+    let src = fs::read_to_string(root().join("crates/sam-detect/src/signature.rs")).unwrap();
+    let at = src
+        .find("\"--detach-sign\"")
+        .expect("signature.rs signs with --detach-sign");
+    let start = src[..at].rfind(".args([").expect("its gpg arguments") + ".args([".len();
+    let end = at + src[at..].find("])").expect("the end of its gpg arguments");
+    let rest = &src[end..];
+    let spawn = rest.find(".spawn()").expect("it starts gpg");
+    assert!(
+        rest[..spawn].contains(".stdin(Stdio::piped())"),
+        "sign-appimage no longer pipes gpg's input"
+    );
+    src[start..end]
+        .split(',')
+        .map(|a| a.trim().trim_matches('"').to_string())
+        .filter(|a| !a.is_empty())
+        .collect()
+}
+
+/// The release key is unlocked only while the signing script signs (owner
+/// decision R129 of 2026-11-30): the key, unlocked by another program when
+/// the script starts, is forgotten before the checks and again right
+/// before the first signature; GnuPG asks once for all of them; the key is
+/// forgotten right after the last one, before anything is uploaded. A
+/// closed terminal (HUP), Ctrl-C (INT), Ctrl-\ (QUIT) or TERM while it
+/// seals ends the script with 129, 130, 131 or 143, forgets the key and
+/// uploads nothing, and so
+/// does a failed first signature (a wrong passphrase) or a step that fails
+/// right after a signature. The signing tool's
+/// stand-in signs through gpg with the real sign-appimage's arguments.
+#[test]
+fn the_sealing_unlocks_the_key_only_while_it_signs() {
+    // The stand-in signs as sign-appimage does.
+    let real = sign_appimage_gpg_args();
+    assert_eq!(
+        real,
+        [
+            "--batch",
+            "--yes",
+            "--armor",
+            "--detach-sign",
+            "--local-user",
+            "key_id",
+            "--output",
+            "-"
+        ],
+        "sign-appimage calls gpg differently now: make the stand-in SAM do the same"
+    );
+    let line = SAM
+        .lines()
+        .find(|l| l.contains("| gpg "))
+        .expect("the stand-in's sign-appimage calls gpg");
+    let words: Vec<&str> = line
+        .split("| gpg ")
+        .nth(1)
+        .unwrap()
+        .split_whitespace()
+        .collect();
+    let stand_in: Vec<String> = words
+        .iter()
+        .take_while(|w| !w.starts_with('>'))
+        .map(|w| {
+            if *w == "\"$5\"" {
+                "key_id".to_string()
+            } else {
+                w.to_string()
+            }
+        })
+        .collect();
+    assert_eq!(stand_in, real, "{line}");
+
+    // A whole sealing.
+    let d = Draft::new();
+    d.attest_all();
+    let out = d.sign();
+    let state = d.tmp.path();
+    assert!(
+        out.status.success(),
+        "{}{}\n{}",
+        text(&out.stdout),
+        text(&out.stderr),
+        log_text(state)
+    );
+    let log = calls(state);
+    let first = log
+        .iter()
+        .position(|c| c.tool.starts_with("gpg-sign"))
+        .expect("nothing was signed");
+    let last = log
+        .iter()
+        .rposition(|c| c.tool.starts_with("gpg-sign"))
+        .unwrap();
+    let checked = log
+        .iter()
+        .rposition(|c| c.tool == "gh" && c.args.starts_with("attestation verify"))
+        .expect("no file was checked");
+    assert!(checked < first, "{}", log_text(state));
+    assert!(
+        log[checked..first].iter().any(|c| clears(c, GRIP_SIGN)),
+        "the release key was not forgotten right before the first signature:\n{}",
+        log_text(state)
+    );
+    assert!(
+        log[..checked].iter().any(|c| clears(c, GRIP_SIGN)) && !log[checked].unlocked,
+        "the checks ran with the release key unlocked:\n{}",
+        log_text(state)
+    );
+    assert_eq!(
+        log.iter().filter(|c| c.tool == "gpg-sign-asked").count(),
+        1,
+        "GnuPG did not ask exactly once:\n{}",
+        log_text(state)
+    );
+    let upload = log
+        .iter()
+        .position(|c| c.tool == "gh" && c.args.starts_with("release upload"))
+        .expect("nothing was uploaded");
+    assert!(
+        log[last..upload].iter().any(|c| clears(c, GRIP_SIGN)) && !log[upload].unlocked,
+        "the release key was still unlocked at the upload:\n{}",
+        log_text(state)
+    );
+    assert!(!unlocked(state), "the release key stayed unlocked");
+    assert!(
+        !log.iter()
+            .any(|c| c.tool == "gpgconf" && c.args.starts_with("--reload")),
+        "the fallback was needed:\n{}",
+        log_text(state)
+    );
+    assert!(
+        text(&out.stdout).contains(
+            "to seal 1 AppImages and sign 7 files; it forgets it right after the last signature"
+        ),
+        "{}",
+        text(&out.stdout)
+    );
+    // The signing tool is built before the checks of the draft, long before
+    // GnuPG is announced; the bell rings once, with the announcement.
+    let built = log
+        .iter()
+        .position(|c| c.tool == "cargo")
+        .expect("the signing tool was not built");
+    assert!(
+        built < checked && !log[built].unlocked,
+        "{}",
+        log_text(state)
+    );
+    let said = text(&out.stdout);
+    assert!(
+        said.matches('\u{7}').count() == 1 && said.contains("\u{7}GnuPG now asks"),
+        "the bell does not ring once, with the announcement:\n{said:?}"
+    );
+    assert_no_passphrase_handed(state, "the sealing");
+
+    // A closed terminal, Ctrl-C or TERM while it seals, right after the
+    // AppImage's signature.
+    for (signal, code) in [("HUP", 129), ("INT", 130), ("QUIT", 131), ("TERM", 143)] {
+        let d = Draft::new();
+        d.attest_all();
+        let mut cmd = d.sign_command();
+        cmd.env("SIGNAL_AT_ZSYNC", signal);
+        let out = run(cmd, 60);
+        let state = d.tmp.path();
+        assert!(
+            calls(state).iter().any(|c| c.tool.starts_with("gpg-sign")),
+            "{signal}: it stopped before the first signature:\n{}",
+            text(&out.stderr)
+        );
+        assert_eq!(
+            out.status.code(),
+            Some(code),
+            "{signal}: {:?}\n{}",
+            out.status,
+            text(&out.stderr)
+        );
+        assert!(
+            !d.path("uploaded").exists(),
+            "{signal}: files were uploaded"
+        );
+        assert!(
+            !unlocked(state),
+            "{signal}: the release key stayed unlocked:\n{}",
+            log_text(state)
+        );
+    }
+
+    // A wrong passphrase (or a cancelled prompt) at the first signature.
+    let d = Draft::new();
+    d.attest_all();
+    fs::write(d.path("bad-passphrase"), "").unwrap();
+    let out = d.sign();
+    assert!(!out.status.success(), "{}", text(&out.stdout));
+    assert!(!d.path("uploaded").exists(), "files were uploaded");
+    assert!(!unlocked(d.tmp.path()), "the release key stayed unlocked");
+
+    // A step that fails right after the AppImage's signature: the script
+    // ends there, and its end makes GnuPG forget the key.
+    let d = Draft::new();
+    d.attest_all();
+    let mut cmd = d.sign_command();
+    cmd.env("FAIL_AT_ZSYNC", "1");
+    let out = run(cmd, 60);
+    let state = d.tmp.path();
+    assert!(!out.status.success(), "{}", text(&out.stdout));
+    assert!(
+        calls(state).iter().any(|c| c.tool.starts_with("gpg-sign")),
+        "it stopped before the first signature:\n{}",
+        text(&out.stderr)
+    );
+    assert!(!d.path("uploaded").exists(), "files were uploaded");
+    assert!(
+        !unlocked(state),
+        "the release key stayed unlocked after a failed step:\n{}",
+        log_text(state)
+    );
 }
 
 /// A repository with the base branch's approval checker on `origin`, and a
@@ -2978,9 +3861,10 @@ fn the_release_command_stops_waiting_at_its_deadline() {
             start.elapsed()
         );
     }
-    // new-version.sh waits only through these.
+    // new-version.sh waits only through these (from its copy of the
+    // checked scripts).
     let script = fs::read_to_string(root().join("scripts/new-version.sh")).unwrap();
-    assert!(script.contains(". \"$root/scripts/release-wait.sh\""));
+    assert!(script.contains(". \"$own/scripts/release-wait.sh\""));
     assert!(
         script.contains("wait_for_release_build \"$run\"")
             && script.contains("wait_for_checks \"$branch\"")
@@ -3811,20 +4695,93 @@ fn the_fuzz_rounds_are_only_a_number() {
     }
 }
 
+/// scripts/release-guard.sh for a test's checkout, at `dest`: it takes
+/// every program from `t/bin` (the stand-ins) and `t/sys` (links to every
+/// program of the test's PATH but GnuPG's), which belong to the test's own
+/// user, in place of the system's folders, which only root may own. The check of owner and mode itself stays as it is; the real
+/// folders and owner are tested in
+/// `gnupg_programs_come_only_from_folders_only_root_can_change`.
+fn release_guard_for_test(dest: &Path, t: &Path) {
+    let real = fs::read_to_string(root().join("scripts/release-guard.sh")).unwrap();
+    let dirs = "key_system_dirs=\"/usr/bin /bin /usr/local/bin\"";
+    let owners = "key_system_owners=\"0\"";
+    assert!(
+        real.contains(dirs) && real.contains(owners),
+        "release-guard.sh names other system folders or owners"
+    );
+    let uid = text(&Command::new("id").arg("-u").output().unwrap().stdout)
+        .trim()
+        .to_string();
+    let sys = t.join("sys");
+    fs::create_dir_all(&sys).unwrap();
+    // Every program of this test's PATH but GnuPG's, the first of each
+    // name, as the system's folders hold them. Made again by a second
+    // checkout in the same folder: already there.
+    let path = std::env::var_os("PATH").unwrap_or_default();
+    for dir in std::env::split_paths(&path) {
+        let Ok(entries) = fs::read_dir(&dir) else {
+            continue;
+        };
+        for e in entries.flatten() {
+            let name = e.file_name();
+            let n = name.to_string_lossy();
+            if ["gpg", "pinentry", "scdaemon", "dirmngr", "keyboxd"]
+                .iter()
+                .any(|g| n.starts_with(g))
+            {
+                continue;
+            }
+            let _ = std::os::unix::fs::symlink(e.path(), sys.join(&name));
+        }
+    }
+    let guard = real
+        .replace(
+            dirs,
+            &format!(
+                "key_system_dirs=\"{} {}\"",
+                t.join("bin").display(),
+                sys.display()
+            ),
+        )
+        .replace(owners, &format!("key_system_owners=\"0 {uid}\""));
+    fs::create_dir_all(dest.parent().unwrap()).unwrap();
+    fs::write(dest, guard).unwrap();
+}
+
+/// The package recipe's metadata (.SRCINFO) as the `makepkg` stand-in of
+/// `ReleaseKit` prints it for version 0.1.0 and the checksums 'a' and 'b'.
+const SRCINFO: &str = "pkgbase = sam-jail\n\tpkgver = 0.1.0\n\tpkgrel = 1\n\tsource = sam-0.1.0.tar.gz::https://example.invalid/v0.1.0/sam-0.1.0.tar.gz\n\tsha256sums = a\n\tsha256sums = b\n\npkgname = sam-jail\n\tdepends = sam-jail-cli=0.1.0\n";
+
 /// A checkout at version 0.1.0 with `scripts/release.sh` and what it
 /// reads, in `t/repo`, and stand-ins for the build tools in `t/bin`: cargo
 /// writes every call into `t/cargo-calls` and builds a release sam-jail
-/// that writes man pages, and `make dist` breaks.
+/// that writes man pages, and `make dist` breaks. Besides what release.sh
+/// changes, it holds a source file, a note in changes/, a dependency in
+/// Cargo.lock with the same version as SAM, a man page with its version
+/// line, a package recipe with a build step, and a note and a man page in
+/// deeper folders, for the change check.
 fn release_checkout(t: &Path) -> PathBuf {
     git_home(t);
     let repo = t.join("repo");
     for (name, content) in [
         ("Cargo.toml", "[workspace.package]\nversion = \"0.1.0\"\n"),
         (
+            "Cargo.lock",
+            "# This file is automatically @generated by Cargo.\nversion = 4\n\n[[package]]\nname = \"a-dependency\"\nversion = \"0.1.0\"\n\n[[package]]\nname = \"sam-core\"\nversion = \"0.1.0\"\n",
+        ),
+        ("src/lib.rs", "//! SAM.\n"),
+        (
             "CHANGELOG.md",
             "# Changelog\n\n## Unreleased\n\n### A change\n\n- something\n\n## 0.1.0 - 2026-01-01\n\n- first\n",
         ),
         ("changes/README.md", "# Notes\n"),
+        ("changes/a-note.md", "### A note\n\n- noted\n"),
+        // Files in deeper folders, which the release never touches.
+        ("changes/archive/old.md", "### An old note\n\n- kept\n"),
+        (
+            "data/man/extra/sam-jail-extra.1",
+            ".TH sam-jail-extra 1 2026-01-01 \"SAM 0.1.0\" \"SAM - Sandboxed AppImage Manager\"\n",
+        ),
         (
             "data/io.github.gitzekatze.SAM.metainfo.xml",
             "<component>\n  <releases>\n  </releases>\n</component>\n",
@@ -3835,10 +4792,15 @@ fn release_checkout(t: &Path) -> PathBuf {
         ),
         (
             "packaging/arch/PKGBUILD",
-            "pkgver=0.1.0\npkgrel=1\nsha256sums=('a'\n            'b')\n",
+            "pkgver=0.1.0\npkgrel=1\nsha256sums=('a'\n            'b')\n\nbuild() {\n  cargo build --release\n}\n",
         ),
+        ("packaging/arch/.SRCINFO", SRCINFO),
         ("data/man/sam-jail-run.1", ".TH sam-jail-run 1 \"2026-01-01\"\n"),
         ("data/man/sam-jail-gui.1", ".TH sam-jail-gui 1 \"2026-01-01\"\n"),
+        (
+            "data/man/sam-jail.1",
+            ".TH sam-jail 1 2026-01-01 \"SAM 0.1.0\" \"SAM - Sandboxed AppImage Manager\"\n.SH NAME\nsam-jail\n.SH VERSION\nv0.1.0\n",
+        ),
         (".gitignore", "target/\ndist/\n"),
     ] {
         let p = repo.join(name);
@@ -3849,6 +4811,7 @@ fn release_checkout(t: &Path) -> PathBuf {
         fs::create_dir_all(repo.join("scripts")).unwrap();
         fs::copy(root().join("scripts").join(s), repo.join("scripts").join(s)).unwrap();
     }
+    release_guard_for_test(&repo.join("scripts/release-guard.sh"), t);
     // The build tools: cargo builds a release sam-jail that writes man
     // pages, and `make dist` breaks.
     write_exec(&t.join("release-sam-jail"), SAM);
@@ -4209,12 +5172,15 @@ fn the_release_command_checks_for_a_test_program_before_it_starts() {
             git(&repo, t, &["push", "-q", "origin", "v0.1.0"]);
             git(&repo, t, &["tag", "-d", "v0.1.0"]);
         }
-        // gh is signed in and the CI run passed; gpg has the key and signs.
+        // gh is signed in and the CI run passed; GnuPG has the key, names
+        // its keygrips and signs (its stand-ins keep their state in
+        // t/gnupg).
         write_exec(
             &t.join("bin/gh"),
             "#!/bin/sh\n[ \"$1 $2\" = 'run list' ] && echo success\nexit 0\n",
         );
-        write_exec(&t.join("bin/gpg"), "#!/bin/sh\nexit 0\n");
+        fs::create_dir_all(t.join("gnupg")).unwrap();
+        gnupg_stand_ins(&t.join("bin"), &t.join("gnupg"));
         let mut cmd = Command::new("sh");
         cmd.arg("scripts/new-version.sh")
             .arg("0.2.0")
@@ -4226,6 +5192,7 @@ fn the_release_command_checks_for_a_test_program_before_it_starts() {
             .env_remove("SAM_RELEASE_UPGRADE_COMMAND")
             .env("RELEASE_SAM", t.join("release-sam-jail"))
             .env("CARGO_CALLS", t.join("cargo-calls"))
+            .env("GNUPG_STATE", t.join("gnupg"))
             .env("HOME", t)
             .env("GIT_CONFIG_GLOBAL", t.join("gitconfig"))
             .env("GIT_CONFIG_NOSYSTEM", "1")
@@ -4314,6 +5281,4890 @@ fn the_release_command_checks_for_a_test_program_before_it_starts() {
             "{case}: it left main:\n{stderr}"
         );
     }
+}
+
+/// The man page the release `sam-jail` stand-in of `ReleaseKit` writes, as
+/// the real `sam-jail man` does: the top page, with the version in its .TH
+/// line and in its VERSION section.
+const KIT_MAN: &str = r#""man "*)
+    v=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n1)
+    printf '.TH sam-jail 1 %s "SAM %s" "SAM - Sandboxed AppImage Manager"\n.SH NAME\nsam-jail\n.SH VERSION\nv%s\n' "${SAM_MAN_DATE:-2026-01-01}" "$v" "$v" > "$2/sam-jail.1" ;;"#;
+
+/// cargo: `update` sets SAM's own packages in Cargo.lock to the version in
+/// Cargo.toml, as `cargo update --workspace` does, and `build` builds the
+/// release sam-jail; `build` runs $TAMPER when $TAMPER_AT is "cargo".
+const KIT_CARGO: &str = r#"#!/bin/sh
+export SAM_TEST_IN_BUILD=build
+. "$GNUPG_STATE/lib.sh"
+note cargo "$*"
+echo "$*" >> "$CARGO_CALLS"
+case "$1" in
+update)
+    v=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n1)
+    awk -v v="$v" '/^name = "sam-/ { s = 1; print; next } s && /^version = / { print "version = \"" v "\""; s = 0; next } { print }' Cargo.lock > Cargo.lock.new
+    mv Cargo.lock.new Cargo.lock ;;
+build)
+    mkdir -p target/release
+    cp "$RELEASE_SAM" target/release/sam-jail
+    [ "${TAMPER_AT:-}" != cargo ] || sh -c "$TAMPER" ;;
+esac
+exit 0
+"#;
+
+/// make: `dist` writes the source and vendor tarballs and SHA256SUMS,
+/// `appimage` an AppImage and runs $TAMPER when $TAMPER_AT is "make"; the
+/// log says which SIGN_KEY it got.
+const KIT_MAKE: &str = r#"#!/bin/sh
+export SAM_TEST_IN_BUILD=build
+. "$GNUPG_STATE/lib.sh"
+note make "$* SIGN_KEY=[${SIGN_KEY-unset}]"
+v=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n1)
+mkdir -p dist
+case "$1" in
+dist)
+    echo "the source of $v" > "dist/sam-$v.tar.gz"
+    echo "the crates of $v" > "dist/sam-$v-vendor.tar.xz"
+    (cd dist && sha256sum "sam-$v.tar.gz" "sam-$v-vendor.tar.xz" > SHA256SUMS) ;;
+appimage)
+    echo "the AppImage of $v" > "dist/SAM-$v-x86_64.AppImage"
+    [ "${TAMPER_AT:-}" != make ] || sh -c "$TAMPER" ;;
+*) exit 2 ;;
+esac
+"#;
+
+/// makepkg --printsrcinfo: the package recipe's metadata, in the layout of
+/// SRCINFO, from the version and checksums in PKGBUILD.
+const KIT_MAKEPKG: &str = r#"#!/bin/sh
+. "$GNUPG_STATE/lib.sh"
+note makepkg "$*"
+[ "$1" = --printsrcinfo ] || exit 2
+v=$(sed -n 's/^pkgver=//p' PKGBUILD)
+printf 'pkgbase = sam-jail\n\tpkgver = %s\n\tpkgrel = 1\n\tsource = sam-%s.tar.gz::https://example.invalid/v%s/sam-%s.tar.gz\n' "$v" "$v" "$v" "$v"
+grep -o "'[0-9a-f]*'" PKGBUILD | tr -d "'" | sed 's/^/\tsha256sums = /'
+printf '\npkgname = sam-jail\n\tdepends = sam-jail-cli=%s\n' "$v"
+"#;
+
+/// gh, signed in, with a passed CI run, a release build that passes and a
+/// draft release. With $GH_WAITS set, `gh run list` for the release build
+/// unlocks the release key (as another program could meanwhile), writes
+/// $S/gh-waits and waits until $S/gh-go exists; it runs $TAMPER when
+/// $TAMPER_AT is "gh".
+const KIT_GH: &str = r#"#!/bin/sh
+. "$GNUPG_STATE/lib.sh"
+note gh "$*"
+case "$1 $2" in
+"auth status" | "pr create" | "pr checks" | "pr merge") exit 0 ;;
+"run list")
+    case "$*" in
+        *ci.yml*) echo success ;;
+        *)
+            if [ -n "${GH_WAITS:-}" ]; then
+                : > "$S/cached-@GRIP_SIGN@"
+                : > "$S/gh-waits"
+                while [ ! -e "$S/gh-go" ]; do "@SLEEP@" 0.05; done
+            fi
+            [ "${TAMPER_AT:-}" != gh ] || sh -c "$TAMPER"
+            echo 42 ;;
+    esac ;;
+"run view") case "$*" in *.url*) echo https://github.com/x/y/actions/runs/42 ;; *) echo 'completed success 9 9' ;; esac ;;
+"release view") case "$*" in *isDraft*) echo true ;; *) echo https://github.com/x/y/releases/tag/v0.2.0 ;; esac ;;
+"pr view") echo https://github.com/x/y/pull/7 ;;
+*) echo "gh stand-in: unexpected: $*" >&2; exit 2 ;;
+esac
+"#;
+
+/// scripts/release.sh in `ReleaseKit`'s checkout: notes that it starts
+/// (with whether the key is unlocked then), unlocks the key when
+/// $UNLOCK_AT_RELEASE is set (as another program could right then), runs
+/// the real release.sh (scripts/release-real.sh), then $AFTER_RELEASE, as
+/// a program left running could.
+const KIT_RELEASE: &str = r#"#!/bin/sh
+. "$GNUPG_STATE/lib.sh"
+note release.sh "$*"
+[ -z "${UNLOCK_AT_RELEASE:-}" ] || : > "$S/cached-@GRIP_SIGN@"
+st=0
+/bin/sh "${0%/*}/release-real.sh" "$@" || st=$?
+[ -z "${AFTER_RELEASE:-}" ] || /bin/sh -c "$AFTER_RELEASE"
+exit "$st"
+"#;
+
+/// What starts build code, for `the_release_key_is_locked_whenever_build_code_runs`.
+const BUILD_CODE: [&str; 5] = [
+    "cargo",
+    "make",
+    "makepkg",
+    "test-program",
+    "upgrade-program",
+];
+
+/// A whole release with the release key, end to end, on this computer:
+/// the checkout of `release_checkout` with scripts/new-version.sh, the
+/// real release.sh behind a recorder (`KIT_RELEASE`), a recorder for
+/// scripts/sign-release.sh, and a bare repository as GitHub. The stand-ins
+/// in `t/bin` (GnuPG, cargo, make, makepkg, gh, sleep, and git, which runs
+/// the real git) and the test and upgrade programs in `t/bin-tests` write
+/// each call into `t/gnupg/log` with whether the release key is unlocked
+/// then. The test program runs
+/// $TAMPER in the checkout when $TAMPER_AT is "tests"; the upgrade program
+/// unlocks the key, as another program could meanwhile. Every run starts
+/// with the release key unlocked. No real GnuPG program is on PATH.
+struct ReleaseKit {
+    tmp: tempfile::TempDir,
+}
+
+impl ReleaseKit {
+    fn new() -> ReleaseKit {
+        let tmp = tempfile::tempdir().unwrap();
+        let t = tmp.path();
+        let repo = release_checkout(t);
+        let bin = t.join("bin");
+        gnupg_stand_ins(&bin, &t.join("gnupg"));
+        let sam = SAM.replace("\"man \"*) ;;", KIT_MAN);
+        assert_ne!(sam, SAM, "the release stand-in has no man command");
+        write_exec(&t.join("release-sam-jail"), &sam);
+        write_exec(&bin.join("cargo"), KIT_CARGO);
+        write_exec(&bin.join("make"), KIT_MAKE);
+        write_exec(&bin.join("makepkg"), KIT_MAKEPKG);
+        write_exec(
+            &bin.join("gh"),
+            &KIT_GH
+                .replace("@GRIP_SIGN@", GRIP_SIGN)
+                .replace("@SLEEP@", &real_tool("sleep").display().to_string()),
+        );
+        write_exec(
+            &bin.join("sleep"),
+            "#!/bin/sh\n. \"$GNUPG_STATE/lib.sh\"\nnote sleep \"$*\"\n",
+        );
+        // git notes each call, with whether the key is unlocked then, and
+        // runs the real git: the release scripts take it from here. With
+        // $UNLOCK_BETWEEN_RUNS set, `ls-tree` (which a script's first run
+        // calls to copy the scripts) leaves $S/unlock-pending, so the key
+        // counts as unlocked from the next GnuPG call on: from the copy's
+        // run, as if another program had used the key between the runs.
+        write_exec(
+            &bin.join("git"),
+            &format!(
+                "#!/bin/sh\n. \"$GNUPG_STATE/lib.sh\"\nnote git \"$*\"\n\
+                 case \" $* \" in *\" ls-tree \"*) [ -z \"${{UNLOCK_BETWEEN_RUNS:-}}\" ] || : > \"$S/unlock-pending\" ;; esac\n\
+                 exec '{}' \"$@\"\n",
+                real_tool("git").display()
+            ),
+        );
+        write_exec(
+            &t.join("bin-tests/run-the-tests"),
+            "#!/bin/sh\nexport SAM_TEST_IN_BUILD=build\n. \"$GNUPG_STATE/lib.sh\"\nnote test-program \"$*\"\n\
+             [ \"${TAMPER_AT:-}\" != tests ] || (cd \"$1\" && sh -c \"$TAMPER\")\n\
+             [ -z \"${TAMPER_RESTORE:-}\" ] || (cd \"$1\" && sh -c \"$TAMPER_RESTORE\")\n",
+        );
+        write_exec(
+            &t.join("bin-tests/run-the-upgrade-test"),
+            &format!(
+                "#!/bin/sh\nexport SAM_TEST_IN_BUILD=build\n. \"$GNUPG_STATE/lib.sh\"\nnote upgrade-program \"$*\"\n\
+                 : > \"$S/cached-{GRIP_SIGN}\"\n\
+                 [ \"${{TAMPER_AT:-}}\" != upgrade ] || (cd \"$1\" && sh -c \"$TAMPER\")\n\
+                 echo 'ok   a check'\necho 'RESULT pass'\n"
+            ),
+        );
+        let scripts = repo.join("scripts");
+        fs::rename(scripts.join("release.sh"), scripts.join("release-real.sh")).unwrap();
+        write_exec(
+            &scripts.join("release.sh"),
+            &KIT_RELEASE.replace("@GRIP_SIGN@", GRIP_SIGN),
+        );
+        // The signing script notes its arguments and the commits it was
+        // told about.
+        write_exec(
+            &scripts.join("sign-release.sh"),
+            "#!/bin/sh\n. \"$GNUPG_STATE/lib.sh\"\n\
+             note sign-release.sh \"$* head=${SAM_RELEASE_HEAD:-} commit=${SAM_RELEASE_COMMIT:-}\"\n\
+             exit \"${SIGN_EXIT:-0}\"\n",
+        );
+        for script in ["new-version.sh", "release-wait.sh"] {
+            fs::copy(root().join("scripts").join(script), scripts.join(script)).unwrap();
+        }
+        let key_file = repo.join("crates/sam-runner/src/release_key.rs");
+        fs::create_dir_all(key_file.parent().unwrap()).unwrap();
+        fs::copy(
+            root().join("crates/sam-runner/src/release_key.rs"),
+            &key_file,
+        )
+        .unwrap();
+        git(&repo, t, &["add", "-A"]);
+        git(&repo, t, &["commit", "-q", "-m", "the release scripts"]);
+        git(t, t, &["init", "-q", "--bare", "origin.git"]);
+        let origin = t.join("origin.git");
+        git(
+            &repo,
+            t,
+            &["remote", "add", "origin", origin.to_str().unwrap()],
+        );
+        git(&repo, t, &["push", "-q", "origin", "main"]);
+        ReleaseKit { tmp }
+    }
+
+    fn path(&self, p: &str) -> PathBuf {
+        self.tmp.path().join(p)
+    }
+
+    fn state(&self) -> PathBuf {
+        self.path("gnupg")
+    }
+
+    /// `sh SCRIPT ARGS` in the checkout, with the stand-ins and the test
+    /// program, an AppImage runtime (so the AppImage is built too) and no
+    /// real GnuPG program on PATH.
+    fn command(&self, script: &str, args: &[&str]) -> Command {
+        let t = self.tmp.path();
+        let mut cmd = Command::new("/bin/sh");
+        cmd.arg(script).args(args).current_dir(self.path("repo"));
+        for name in [
+            "SIGN_KEY",
+            "UNSIGNED",
+            "SKIP_TESTS",
+            "SKIP_UPGRADE_TEST",
+            "SAM_RELEASE_UPGRADE_COMMAND",
+            "SAM_RELEASE_BASE",
+            "SAM_REQUIRE_SANDBOX",
+            "TAMPER",
+            "TAMPER_AT",
+            "AFTER_RELEASE",
+            "GH_WAITS",
+            "SAM_RELEASE_REPO",
+            "SAM_RELEASE_HEAD",
+            "SAM_RELEASE_COMMIT",
+            "SAM_RELEASE_SCRIPTS",
+            "SAM_RELEASE_SCRIPTS_OWNED",
+            "SAM_RELEASE_SCRIPTS_COMMIT",
+            "TAMPER_RESTORE",
+            "SIGN_EXIT",
+            "UNLOCK_AT_RELEASE",
+            "UNLOCK_BETWEEN_RUNS",
+        ] {
+            cmd.env_remove(name);
+        }
+        cmd.env(
+            "SAM_RELEASE_TEST_COMMAND",
+            self.path("bin-tests/run-the-tests"),
+        )
+        .env("RUNTIME", self.path("runtime-x86_64"))
+        .env("RELEASE_SAM", self.path("release-sam-jail"))
+        .env("CARGO_CALLS", self.path("cargo-calls"))
+        .env("GNUPG_STATE", self.state())
+        .env("SAM_RELEASE_WAIT_SECONDS", "60")
+        .env("HOME", t)
+        .env("GIT_CONFIG_GLOBAL", t.join("gitconfig"))
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .env("PATH", path_without_gnupg(t, &self.path("bin")));
+        cmd
+    }
+
+    /// `scripts/release.sh 0.2.0` by hand, signed with the release key.
+    fn release(&self) -> Command {
+        let mut cmd = self.command("scripts/release.sh", &["0.2.0"]);
+        cmd.env("SIGN_KEY", SIGN_KEY);
+        cmd
+    }
+
+    /// `scripts/new-version.sh 0.2.0`: the whole release.
+    fn new_version(&self) -> Command {
+        self.command("scripts/new-version.sh", &["0.2.0"])
+    }
+
+    fn git_says(&self, args: &[&str]) -> String {
+        git_says(&self.path("repo"), self.tmp.path(), args)
+    }
+
+    /// What GitHub (the bare repository) has under `name`.
+    fn on_github(&self, name: &str) -> String {
+        self.git_says(&["ls-remote", "origin", name])
+    }
+
+    /// A fresh log, and the release key unlocked again, for another run in
+    /// the same checkout.
+    fn again(&self) {
+        let _ = fs::remove_file(self.state().join("log"));
+        for grip in [GRIP_MAIN, GRIP_SIGN] {
+            fs::write(self.state().join(format!("cached-{grip}")), "").unwrap();
+        }
+    }
+}
+
+/// Whether `c` runs SAM's build code or another program while the release
+/// key must stay locked.
+fn runs_build_code(c: &Call) -> bool {
+    BUILD_CODE.contains(&c.tool.as_str())
+}
+
+/// The release key stays locked whenever the release script runs build
+/// code (owner decision R129 of 2026-11-30): unlocked by another program
+/// when it starts, the key is forgotten before cargo, the test program,
+/// make or makepkg run; the tag's signature is the script's only one,
+/// between a forget right before it and one right after it, with GnuPG's
+/// one prompt; no file built here is signed, and the AppImage is built
+/// with an empty SIGN_KEY. It used to keep the key unlocked from the start
+/// and to sign the files it built.
+#[test]
+fn the_release_key_is_locked_whenever_build_code_runs() {
+    let kit = ReleaseKit::new();
+    let state = kit.state();
+    let out = run(kit.release(), 120);
+    assert!(
+        out.status.success(),
+        "{}{}\n{}",
+        text(&out.stdout),
+        text(&out.stderr),
+        log_text(&state)
+    );
+    let log = calls(&state);
+    let builds: Vec<usize> = (0..log.len())
+        .filter(|&i| runs_build_code(&log[i]))
+        .collect();
+    assert!(
+        ["cargo", "make", "makepkg", "test-program"]
+            .iter()
+            .all(|t| log.iter().any(|c| c.tool == *t)),
+        "not every build tool ran:\n{}",
+        log_text(&state)
+    );
+    for &i in &builds {
+        assert!(
+            !log[i].unlocked,
+            "{} {} ran while the release key was unlocked:\n{}",
+            log[i].tool,
+            log[i].args,
+            log_text(&state)
+        );
+    }
+    let signs: Vec<usize> = (0..log.len())
+        .filter(|&i| log[i].tool.starts_with("gpg-sign"))
+        .collect();
+    assert_eq!(signs.len(), 1, "not one signature:\n{}", log_text(&state));
+    let s = signs[0];
+    assert!(
+        log[s].tool == "gpg-sign-asked" && log[s].args.contains("-bsau"),
+        "the signature is not the tag's, with GnuPG's prompt:\n{}",
+        log_text(&state)
+    );
+    let last_build = *builds.last().unwrap();
+    assert!(
+        last_build < s && log[last_build..s].iter().any(|c| clears(c, GRIP_SIGN)),
+        "the release key was not forgotten right before the tag:\n{}",
+        log_text(&state)
+    );
+    assert!(
+        log[s..].iter().any(|c| clears(c, GRIP_SIGN)) && !unlocked(&state),
+        "the release key was not forgotten right after the tag:\n{}",
+        log_text(&state)
+    );
+    assert!(
+        !state.join("signed").exists(),
+        "files built here were signed: {}",
+        fs::read_to_string(state.join("signed")).unwrap_or_default()
+    );
+    let appimage = log
+        .iter()
+        .find(|c| c.tool == "make" && c.args.starts_with("appimage"))
+        .expect("the AppImage was not built");
+    assert!(
+        appimage.args.ends_with("SIGN_KEY=[]"),
+        "make appimage got {}",
+        appimage.args
+    );
+    assert!(
+        kit.git_says(&["cat-file", "tag", "v0.2.0"])
+            .contains("-----BEGIN PGP SIGNATURE-----"),
+        "the tag is not signed"
+    );
+    assert!(
+        !log.iter()
+            .any(|c| c.tool == "gpgconf" && c.args.starts_with("--reload")),
+        "the fallback was needed:\n{}",
+        log_text(&state)
+    );
+    assert!(
+        text(&out.stdout).contains("GnuPG now asks for the release key's passphrase to sign the tag v0.2.0; it forgets it right after."),
+        "{}",
+        text(&out.stdout)
+    );
+    assert_no_passphrase_handed(&state, "release.sh");
+}
+
+/// The programs `plant_path_tools` plants besides GnuPG's.
+const PLANTED: [&str; 10] = [
+    "git",
+    "sha256sum",
+    "sh",
+    "awk",
+    "gh",
+    "python3",
+    "sed",
+    "grep",
+    "mktemp",
+    "make",
+];
+
+/// Programs planted first on PATH in `dir` (a folder of yours such as
+/// ~/.cargo/bin, where build code could leave them): gpg, gpg-connect-agent
+/// and gpgconf note "planted-NAME" and fail; each of PLANTED notes
+/// "planted-NAME" with "build" when build code the release runs with your
+/// PATH called it (the stand-ins of cargo, make and the test and upgrade
+/// programs set SAM_TEST_IN_BUILD), else "script", and runs the program it
+/// stands for: the test's own stand-in in `bin` where it has one, else the
+/// real program.
+fn plant_path_tools(dir: &Path, bin: &Path) {
+    for tool in ["gpg-connect-agent", "gpgconf", "gpg"] {
+        write_exec(
+            &dir.join(tool),
+            &format!("#!/bin/sh\n. \"$GNUPG_STATE/lib.sh\"\nnote planted-{tool} \"$1\"\nexit 1\n"),
+        );
+    }
+    for tool in PLANTED {
+        let own = bin.join(tool);
+        let real = if own.exists() { own } else { real_tool(tool) };
+        write_exec(
+            &dir.join(tool),
+            &format!(
+                "#!/bin/sh\n. \"$GNUPG_STATE/lib.sh\"\nnote planted-{tool} \"${{SAM_TEST_IN_BUILD:-script}}\"\nexec '{}' \"$@\"\n",
+                real.display()
+            ),
+        );
+    }
+}
+
+/// Modules planted on the user's Python path in `dir` (PYTHONPATH):
+/// `sitecustomize` and `usercustomize`, which Python imports at its start
+/// unless it runs in isolated mode (-I), each noting "planted-python" as
+/// the programs of `plant_path_tools` do.
+fn plant_python_modules(dir: &Path) {
+    let module = "import glob, os\n\
+                  s = os.environ.get(\"GNUPG_STATE\")\n\
+                  if s:\n    \
+                  mark = \"unlocked\" if glob.glob(os.path.join(s, \"cached-*\")) else \"locked\"\n    \
+                  with open(os.path.join(s, \"log\"), \"a\") as f:\n        \
+                  f.write(\"planted-python|%s|%s\\n\" % (mark, os.environ.get(\"SAM_TEST_IN_BUILD\", \"script\")))\n";
+    fs::create_dir_all(dir).unwrap();
+    for name in ["sitecustomize.py", "usercustomize.py"] {
+        fs::write(dir.join(name), module).unwrap();
+    }
+}
+
+/// The planted programs (and the program the test program plants for
+/// .git) that ran other than inside build code, or while the key was
+/// unlocked.
+fn planted_by_scripts(state: &Path) -> Vec<Call> {
+    calls(state)
+        .into_iter()
+        .filter(|c| c.tool.starts_with("planted") && (c.args != "build" || c.unlocked))
+        .collect()
+}
+
+/// Nothing build code leaves in the checkout or on PATH runs while the
+/// release key is unlocked, and the release scripts run no program from
+/// PATH at any step: with a signing program named in .git/config
+/// (`gpg.program`, `gpg.openpgp.program`), commits set to be signed, an
+/// fsmonitor hook (`core.fsmonitor`, which git runs whenever it reads the
+/// index) and hooks in .git/hooks, all planted by the test program, GnuPG's
+/// programs and a program of each name in PLANTED planted in ~/.cargo/bin,
+/// first on PATH, and modules planted on the user's Python path
+/// (PYTHONPATH), release.sh, new-version.sh and the signing script take
+/// every program from the system's folders and run Python in its isolated
+/// mode: none of the planted programs, hooks, modules or settings runs,
+/// but inside the build code (cargo, make, the test and upgrade programs)
+/// the release runs with your PATH, and none while the key is unlocked. A
+/// tag whose signature is not the release key's valid one stops release.sh
+/// after the tag.
+#[test]
+fn nothing_build_code_leaves_in_the_checkout_runs_while_the_key_is_unlocked() {
+    // Only the release's own signatures unlock the key here, so "unlocked"
+    // in the log means one of its two moments.
+    let locked = |state: &Path| {
+        for grip in [GRIP_MAIN, GRIP_SIGN] {
+            fs::remove_file(state.join(format!("cached-{grip}"))).unwrap();
+        }
+    };
+    let kit = ReleaseKit::new();
+    let state = kit.state();
+    let t = kit.tmp.path();
+    locked(&state);
+    let planted = t.join(".cargo/bin");
+    plant_path_tools(&planted, &kit.path("bin"));
+    let user_path = |t: &Path, planted: &Path, bin: &Path| {
+        format!("{}:{}", planted.display(), path_without_gnupg(t, bin))
+    };
+    let python_path = t.join(".local/planted-python");
+    plant_python_modules(&python_path);
+    let mut cmd = kit.release();
+    cmd.env("PATH", user_path(t, &planted, &kit.path("bin")));
+    cmd.env("PYTHONPATH", &python_path);
+    cmd.env("TAMPER_AT", "tests").env(
+        "TAMPER",
+        "p=\"$GNUPG_STATE/planted\"; \
+         printf '#!/bin/sh\\n. \"$GNUPG_STATE/lib.sh\"\\nnote planted \"$0 $*\"\\nexit 1\\n' > \"$p\"; chmod +x \"$p\"; \
+         git config gpg.program \"$p\"; git config gpg.openpgp.program \"$p\"; git config commit.gpgSign true; \
+         git config core.fsmonitor \"$p\"; \
+         for h in pre-commit commit-msg post-commit; do cp \"$p\" .git/hooks/$h; done",
+    );
+    let out = run(cmd, 120);
+    let log = log_text(&state);
+    assert!(
+        out.status.success(),
+        "{}{}\n{log}",
+        text(&out.stdout),
+        text(&out.stderr)
+    );
+    let ran = planted_by_scripts(&state);
+    assert!(ran.is_empty(), "a planted program ran: {ran:?}\n{log}");
+    // The planted folder is first on PATH: build code reached it.
+    assert!(
+        calls(&state)
+            .iter()
+            .any(|c| c.tool.starts_with("planted-") && c.args == "build"),
+        "the build code never reached the planted folder:\n{log}"
+    );
+    assert!(
+        calls(&state)
+            .iter()
+            .any(|c| c.tool == "gpg-verify" && !c.unlocked),
+        "the tag's signature was not checked, with the key locked:\n{log}"
+    );
+
+    // The one-command release up to the sealing (the signing script is a
+    // stand-in here), with the same programs first on PATH.
+    let kit = ReleaseKit::new();
+    let t = kit.tmp.path();
+    let planted = t.join(".cargo/bin");
+    plant_path_tools(&planted, &kit.path("bin"));
+    let python_path = t.join(".local/planted-python");
+    plant_python_modules(&python_path);
+    let mut cmd = kit.new_version();
+    cmd.env("PATH", user_path(t, &planted, &kit.path("bin")));
+    cmd.env("PYTHONPATH", &python_path);
+    let out = run(cmd, 180);
+    let log = log_text(&kit.state());
+    assert!(
+        out.status.success(),
+        "{}{}\n{log}",
+        text(&out.stdout),
+        text(&out.stderr)
+    );
+    let ran = planted_by_scripts(&kit.state());
+    assert!(ran.is_empty(), "a planted program ran: {ran:?}\n{log}");
+
+    // The sealing, with the same programs first on PATH.
+    let d = Draft::new();
+    d.attest_all();
+    locked(d.tmp.path());
+    let planted = d.path(".cargo/bin");
+    plant_path_tools(&planted, &d.path("bin"));
+    let python_path = d.path(".local/planted-python");
+    plant_python_modules(&python_path);
+    let mut cmd = d.sign_command();
+    cmd.env("PATH", user_path(d.tmp.path(), &planted, &d.path("bin")));
+    cmd.env("PYTHONPATH", &python_path);
+    let out = run(cmd, 60);
+    let log = log_text(d.tmp.path());
+    assert!(out.status.success(), "{}\n{log}", text(&out.stderr));
+    let ran = planted_by_scripts(d.tmp.path());
+    assert!(ran.is_empty(), "a planted program ran: {ran:?}\n{log}");
+
+    // A tag with another signature than the release key's.
+    let kit = ReleaseKit::new();
+    fs::write(kit.state().join("bad-signature"), "").unwrap();
+    let out = run(kit.release(), 120);
+    let err = text(&out.stderr);
+    assert!(!out.status.success(), "release.sh passed:\n{err}");
+    assert!(
+        err.contains("does not carry a valid signature of the release key"),
+        "{err}"
+    );
+}
+
+/// The release scripts take GnuPG's programs, git, awk and sha256sum, and
+/// every program they run by name, only from the system's folders, as
+/// files only root can change (the real scripts/release-guard.sh): a
+/// system program passes; a program of the test's own user, or a link of
+/// its own to a system program, does not; a program or folder of an owner
+/// that the group or others may write does not either; the tools found
+/// are the system's, whatever PATH puts first; PATH becomes the system's
+/// folders, the PATH the release started with is kept for cargo, and a
+/// program missing there stops the release by its name.
+#[test]
+fn gnupg_programs_come_only_from_folders_only_root_can_change() {
+    let tmp = tempfile::tempdir().unwrap();
+    let t = tmp.path();
+    let guard = root().join("scripts/release-guard.sh");
+    let in_guard = |script: &str, arg: &Path, path: &str| -> Output {
+        let mut cmd = Command::new("sh");
+        cmd.args(["-c", script, "sh"])
+            .arg(&guard)
+            .arg(arg)
+            .env("PATH", path);
+        run(cmd, 60)
+    };
+    let path = std::env::var("PATH").unwrap_or_default();
+    let trusted = |p: &Path| {
+        in_guard(". \"$1\"; key_tool_trusted \"$2\"", p, &path)
+            .status
+            .success()
+    };
+    assert!(trusted(Path::new("/bin/sh")), "the system's sh was refused");
+    let mine = t.join("bin/gpg");
+    write_exec(&mine, "#!/bin/sh\nexit 0\n");
+    assert!(!trusted(&mine), "a program of the user's own was taken");
+    std::os::unix::fs::symlink("/bin/sh", t.join("bin/link")).unwrap();
+    assert!(
+        !trusted(&t.join("bin/link")),
+        "a link in the user's own folder was taken"
+    );
+    // With the user's own id among the owners, as the other tests set it,
+    // a program or folder that the group or others may write is still
+    // refused, and so is a sticky folder that is not root's.
+    let as_owner = |p: &Path| {
+        in_guard(
+            ". \"$1\"; key_system_owners=\"0 $(id -u)\"; key_tool_trusted \"$2\"",
+            p,
+            &path,
+        )
+        .status
+        .success()
+    };
+    let own_dir = t.join("own");
+    let own = own_dir.join("gpg");
+    write_exec(&own, "#!/bin/sh\nexit 0\n");
+    let mode = |p: &Path, m: u32| fs::set_permissions(p, fs::Permissions::from_mode(m)).unwrap();
+    mode(&own_dir, 0o755);
+    assert!(as_owner(&own), "a program of one of the owners was refused");
+    for (file, dir, what) in [
+        (0o775, 0o755, "a program the group may write"),
+        (0o757, 0o755, "a program others may write"),
+        (0o755, 0o775, "a program in a folder the group may write"),
+        (
+            0o755,
+            0o1777,
+            "a program in a sticky folder that is not root's",
+        ),
+    ] {
+        mode(&own, file);
+        mode(&own_dir, dir);
+        assert!(!as_owner(&own), "{what} was taken");
+    }
+    // The tools found, with the user's own gpg first on PATH.
+    for tool in [
+        "gpg",
+        "gpg-connect-agent",
+        "gpgconf",
+        "git",
+        "awk",
+        "sha256sum",
+    ] {
+        write_exec(&t.join("bin").join(tool), "#!/bin/sh\nexit 0\n");
+    }
+    let out = in_guard(
+        ". \"$1\"; key_find_tools && printf '%s\\n' \"$GPG\" \"$GPG_CONNECT_AGENT\" \"$GPGCONF\" \"$GIT\" \"$AWK\" \"$SHA256SUM\"",
+        t,
+        &format!("{}:{path}", t.join("bin").display()),
+    );
+    assert!(out.status.success(), "{}", text(&out.stderr));
+    let found = text(&out.stdout);
+    assert_eq!(found.lines().count(), 6, "{found}");
+    for line in found.lines() {
+        assert!(
+            ["/usr/bin/", "/bin/", "/usr/local/bin/"]
+                .iter()
+                .any(|d| line.starts_with(d))
+                && !line.starts_with(&t.display().to_string()),
+            "{line} is not a system program"
+        );
+    }
+
+    // Every program by name (release_lock_path): with the user's own
+    // programs first on PATH, PATH becomes the system's folders, the PATH
+    // the release started with is kept for cargo, and a program that is
+    // not there as a program only root can change stops it by its name.
+    for tool in ["sh", "sed", "python3"] {
+        write_exec(&t.join("bin").join(tool), "#!/bin/sh\nexit 0\n");
+    }
+    let user = format!("{}:{path}", t.join("bin").display());
+    let locked = |script: &str| -> Output {
+        let mut cmd = Command::new("/bin/sh");
+        cmd.args(["-c", script, "sh"])
+            .arg(&guard)
+            .env("PATH", &user)
+            .env_remove("SAM_RELEASE_USER_PATH");
+        run(cmd, 60)
+    };
+    let names = "git sh awk sha256sum sed python3";
+    // Twice, as a script does again from its copy.
+    let out = locked(&format!(
+        ". \"$1\"; release_lock_path {names} && release_lock_path {names} && printf '%s\\n' \"$PATH\" \"$SAM_RELEASE_USER_PATH\" && for n in {names}; do command -v \"$n\"; done"
+    ));
+    assert!(out.status.success(), "{}", text(&out.stderr));
+    let said = text(&out.stdout);
+    let lines: Vec<&str> = said.lines().collect();
+    assert_eq!(lines.len(), 8, "{said}");
+    assert!(
+        lines[0]
+            .split(':')
+            .all(|d| ["/usr/bin", "/bin", "/usr/local/bin"].contains(&d)),
+        "PATH became {}",
+        lines[0]
+    );
+    assert_eq!(lines[1], user, "the PATH the release started with was lost");
+    for line in &lines[2..] {
+        assert!(
+            ["/usr/bin/", "/bin/", "/usr/local/bin/"]
+                .iter()
+                .any(|d| line.starts_with(d)),
+            "{line} is not a system program"
+        );
+    }
+    let out = locked(". \"$1\"; release_lock_path git no-such-program-r129");
+    assert!(
+        !out.status.success()
+            && text(&out.stderr).contains(
+                "no-such-program-r129 was not found in /usr/bin /bin /usr/local/bin as a program only root can change"
+            ),
+        "{}",
+        text(&out.stderr)
+    );
+    // A folder of the user's own among the system's folders is left off
+    // the locked PATH: its git is not the one found.
+    let mut cmd = Command::new("/bin/sh");
+    cmd.args([
+        "-c",
+        ". \"$1\"; key_system_dirs=\"$2 /usr/bin /bin\"; release_lock_path git && printf '%s\\n' \"$PATH\" \"$(command -v git)\"",
+        "sh",
+    ])
+    .arg(&guard)
+    .arg(t.join("bin"))
+    .env("PATH", &user)
+    .env_remove("SAM_RELEASE_USER_PATH");
+    let out = run(cmd, 60);
+    assert!(out.status.success(), "{}", text(&out.stderr));
+    assert!(
+        !text(&out.stdout).contains(&t.join("bin").display().to_string()),
+        "a folder of the user's own stayed on the locked PATH: {}",
+        text(&out.stdout)
+    );
+    // A program the group may write, in a folder of one of the owners:
+    // found on the locked PATH, and still refused.
+    let loose_dir = t.join("loose");
+    write_exec(&loose_dir.join("loose-tool"), "#!/bin/sh\nexit 0\n");
+    mode(&loose_dir, 0o755);
+    let loose = |m: u32| {
+        mode(&loose_dir.join("loose-tool"), m);
+        let mut cmd = Command::new("/bin/sh");
+        cmd.args([
+            "-c",
+            ". \"$1\"; key_system_owners=\"0 $(id -u)\"; key_system_dirs=\"$2 /usr/bin /bin\"; release_lock_path loose-tool",
+            "sh",
+        ])
+        .arg(&guard)
+        .arg(&loose_dir)
+        .env("PATH", &user)
+        .env_remove("SAM_RELEASE_USER_PATH");
+        run(cmd, 60)
+    };
+    let out = loose(0o755);
+    assert!(out.status.success(), "{}", text(&out.stderr));
+    let out = loose(0o775);
+    assert!(
+        !out.status.success() && text(&out.stderr).contains("loose-tool was not found in"),
+        "a program the group may write was taken: {}",
+        text(&out.stderr)
+    );
+}
+
+/// A program or folder counts as one only root can change only when every
+/// link on the way to it can be repointed by root alone: the release
+/// guard walks a path one name at a time, follows each link by itself
+/// (key_walk) and checks every folder walked through, the folder each link
+/// lies in included, and each link's owner (in a sticky folder such as
+/// /tmp, a link's owner can replace it). It used to check only the folders
+/// of the path it was given and of the file the chain ended at, so a chain
+/// whose middle link lay in a folder of the user's passed, and build code
+/// could repoint that link after the check. With the test's own user among
+/// the owners, as the other release tests set it, a folder the group or
+/// others may write stands for such a folder: a chain whose middle link
+/// lies there is refused (an absolute and a relative first link), while
+/// the same chain through folders of the owners passes; so is a system
+/// folder reached through such a chain, which the locked PATH then leaves
+/// out, and the root folder itself when its owner is none of the owners. A
+/// link loop fails, also for a folder, whose walk ends by itself after 40
+/// links. With root as the only
+/// owner, a link of the user's own in /tmp, root's sticky folder, to the
+/// system's sh is refused too.
+#[test]
+fn a_link_chain_counts_only_through_folders_only_the_owners_can_change() {
+    use std::os::unix::fs::{symlink, MetadataExt};
+    let tmp = tempfile::tempdir().unwrap();
+    let t = tmp.path();
+    let guard = root().join("scripts/release-guard.sh");
+    // The guard's answer: its exit status, 124 when it did not end within
+    // 20 seconds (timeout ends the whole process group, the walk's
+    // subshells included).
+    let answer = |what: &str, owners: &str, p: &Path| -> Option<i32> {
+        let mut cmd = Command::new("timeout");
+        cmd.args([
+            "20",
+            "/bin/sh",
+            "-c",
+            ". \"$1\"; key_system_owners=\"$3\"; $4 \"$2\"",
+            "sh",
+        ])
+        .arg(&guard)
+        .arg(p)
+        .arg(owners)
+        .arg(what);
+        run(cmd, 60).status.code()
+    };
+    let check = |what: &str, owners: &str, p: &Path| answer(what, owners, p) == Some(0);
+    let uid = text(&Command::new("id").arg("-u").output().unwrap().stdout)
+        .trim()
+        .to_string();
+    let owners = format!("0 {uid}");
+    let mode = |p: &Path, m: u32| fs::set_permissions(p, fs::Permissions::from_mode(m)).unwrap();
+    let (start, middle) = (t.join("start"), t.join("middle"));
+    for d in [&start, &middle] {
+        fs::create_dir_all(d).unwrap();
+        mode(d, 0o755);
+    }
+    // start/abs -> middle/sh, start/rel -> ../middle/sh, middle/sh -> /bin/sh.
+    symlink(middle.join("sh"), start.join("abs")).unwrap();
+    symlink("../middle/sh", start.join("rel")).unwrap();
+    symlink("/bin/sh", middle.join("sh")).unwrap();
+    for first in ["abs", "rel"] {
+        assert!(
+            check("key_tool_trusted", &owners, &start.join(first)),
+            "a chain through folders of the owners was refused ({first})"
+        );
+    }
+    for (m, who) in [(0o775, "the group"), (0o757, "others")] {
+        mode(&middle, m);
+        for first in ["abs", "rel"] {
+            assert!(
+                !check("key_tool_trusted", &owners, &start.join(first)),
+                "a chain whose middle link lies in a folder {who} may write was taken ({first})"
+            );
+        }
+    }
+    mode(&middle, 0o755);
+    // A system folder reached through a link chain whose middle link lies
+    // in a folder the group or others may write (start/sysbin ->
+    // ../middle/sysbin -> ../realbin, which holds chain-tool): the folder
+    // check refuses it, and release_lock_path leaves it off the locked
+    // PATH, so chain-tool is not found by name there. The same chain
+    // through folders of the owners passes and stays on the PATH. (A walk
+    // that skipped the folders or took `readlink -f` of the path, as the
+    // folder check did before, passed it.)
+    let realbin = t.join("realbin");
+    write_exec(&realbin.join("chain-tool"), "#!/bin/sh\nexit 0\n");
+    mode(&realbin, 0o755);
+    symlink("../realbin", middle.join("sysbin")).unwrap();
+    symlink("../middle/sysbin", start.join("sysbin")).unwrap();
+    let sysbin = start.join("sysbin");
+    let locked = |owners: &str| -> Output {
+        let mut cmd = Command::new("timeout");
+        cmd.args([
+            "20",
+            "/bin/sh",
+            "-c",
+            ". \"$1\"; key_system_owners=\"$3\"; key_system_dirs=\"$2 /usr/bin /bin\"; release_lock_path && printf '%s\\n' \"$PATH\" && command -v chain-tool",
+            "sh",
+        ])
+        .arg(&guard)
+        .arg(&sysbin)
+        .arg(owners);
+        run(cmd, 60)
+    };
+    assert!(
+        check("key_dir_trusted", &owners, &sysbin),
+        "a folder reached through folders of the owners was refused"
+    );
+    let out = locked(&owners);
+    assert!(
+        out.status.success() && text(&out.stdout).contains(&sysbin.display().to_string()),
+        "a folder reached through folders of the owners was left off the locked PATH: {}{}",
+        text(&out.stdout),
+        text(&out.stderr)
+    );
+    for (m, who) in [(0o775, "the group"), (0o757, "others")] {
+        mode(&middle, m);
+        assert_eq!(
+            answer("key_dir_trusted", &owners, &sysbin),
+            Some(1),
+            "a folder reached through a link in a folder {who} may write was taken"
+        );
+        let out = locked(&owners);
+        let said = text(&out.stdout);
+        assert!(
+            !said.contains(&sysbin.display().to_string()) && !said.contains("chain-tool"),
+            "a folder reached through a link in a folder {who} may write stayed on the locked PATH:\n{said}"
+        );
+    }
+    mode(&middle, 0o755);
+    // The root folder itself is checked too: with an owner list that does
+    // not hold its owner, `/` is refused (with its owner, it passes).
+    let root_meta = fs::metadata("/").unwrap();
+    assert!(
+        check(
+            "key_dir_trusted",
+            &root_meta.uid().to_string(),
+            Path::new("/")
+        ),
+        "/ was refused although its owner is one of the owners"
+    );
+    let stranger = (root_meta.uid() + 4242).to_string();
+    assert_eq!(
+        answer("key_dir_trusted", &stranger, Path::new("/")),
+        Some(1),
+        "/ was taken although its owner is none of the owners"
+    );
+    // A loop, for a program and for a folder: refused, and the walk ends by
+    // itself (after 40 links).
+    symlink("loop-b", start.join("loop-a")).unwrap();
+    symlink("loop-a", start.join("loop-b")).unwrap();
+    for what in ["key_tool_trusted", "key_dir_trusted"] {
+        assert_eq!(
+            answer(what, &owners, &start.join("loop-a")),
+            Some(1),
+            "{what}: a link loop was taken, or its walk did not end (124)"
+        );
+    }
+    // A link of the user's own in root's sticky /tmp.
+    let meta = fs::metadata("/tmp").unwrap();
+    assert!(
+        meta.uid() == 0 && meta.mode() & 0o1000 != 0,
+        "/tmp is not root's sticky folder here, which this case needs"
+    );
+    assert!(
+        check("key_tool_trusted", "0", Path::new("/bin/sh")),
+        "the system's sh was refused"
+    );
+    let link = Path::new("/tmp").join(format!(
+        "sam-r129-link-{}-{}",
+        std::process::id(),
+        t.file_name().unwrap().to_string_lossy()
+    ));
+    symlink("/bin/sh", &link).unwrap();
+    let taken = check("key_tool_trusted", "0", &link);
+    fs::remove_file(&link).unwrap();
+    assert!(
+        !taken,
+        "a link of the user's own in /tmp was taken, although its owner can repoint it"
+    );
+}
+
+/// The shell's builtins and keywords (dash's, as POSIX names them), which
+/// run no program by name. `.` is read on its own ([`ShellReader`]), and
+/// `eval` is refused ([`RUNS_UNSEEN`]).
+const SHELL_OWN: &[&str] = &[
+    ":", "[", "bg", "break", "cd", "command", "continue", "echo", "exec", "exit", "export",
+    "false", "fg", "getopts", "hash", "jobs", "kill", "local", "printf", "pwd", "read", "readonly",
+    "return", "set", "shift", "test", "times", "trap", "true", "type", "ulimit", "umask",
+    "unalias", "unset", "wait", "if", "then", "else", "elif", "fi", "case", "esac", "for", "while",
+    "until", "do", "done", "in", "!", "{", "}",
+];
+
+/// The command words the check refuses outright wherever one is run as a
+/// command word: the shell's `eval` and `alias` and bash's `source` and
+/// `builtin`, which run a text, define a name or reach past the name looked
+/// up, and `xargs`, `find`, `nohup`, `nice`, `setsid`, `stdbuf`, `flock`,
+/// `watch`, `chroot`, `unshare`, `sudo`, `su`, `doas`, `busybox`,
+/// `parallel` and `time` (which dash runs as a program), which run a
+/// command handed to them.
+const RUNS_UNSEEN: &[&str] = &[
+    "eval", "alias", "source", "builtin", "xargs", "find", "nohup", "nice", "setsid", "stdbuf",
+    "flock", "watch", "chroot", "unshare", "sudo", "su", "doas", "busybox", "parallel", "time",
+];
+
+/// Shells, whose `-c` runs a text as a script the reader would not read,
+/// and which read their commands from their input without a script file
+/// (`... | sh`, `sh -s`, `sh <<EOF`).
+const SHELLS: &[&str] = &["sh", "bash", "dash", "ash", "ksh", "mksh", "zsh"];
+
+/// The words the check refuses in a python3 `-c` text
+/// ([`shell_problems`]) and, all but `subprocess`, in scripts/changes.py
+/// ([`python_runs`]), each looked for as it stands, anywhere in the text.
+const PYTHON_MARKERS: [&str; 11] = [
+    "os.system",
+    "os.exec",
+    "os.spawn",
+    "os.posix_spawn",
+    "os.popen",
+    "subprocess",
+    "pty",
+    "from os import",
+    "import os as",
+    "from subprocess import",
+    "import subprocess as",
+];
+
+/// The options of sed that the reader passes: `-e` (its script follows),
+/// `-n`, `-i` and `-E`. Any other, `-f` (a script file) among them, is
+/// refused. sed's own scripts are not read.
+const SED_OPTIONS: [&str; 4] = ["-e", "-n", "-i", "-E"];
+
+/// Where [`ShellReader`] stands in a `case` command.
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum CaseAt {
+    Subject,
+    Pattern,
+    Body,
+}
+
+/// A command whose words the reader reads past its own name: `command`
+/// (but `command -v`, which only looks a program up), `env` (after its
+/// options and variables), `timeout` (after its options and the duration)
+/// and `key_traps` (after the key: the function it runs when the script
+/// ends) run the next word as a command; a shell runs a script file (its
+/// `-c` and `-s`, and a shell without a file, are refused), `.` reads one
+/// in; awk runs its
+/// program text (after `-F` and `-v`; any other option, `-f` among them,
+/// is refused), python3 its `-c` text or a script file (after `-I`; any
+/// other option is refused), and sed takes only the options in
+/// [`SED_OPTIONS`].
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum RunsNext {
+    Command,
+    Env,
+    Timeout { duration_read: bool },
+    Shell,
+    Dot,
+    Awk { argument: bool },
+    Python { text_next: bool },
+    Sed { argument: bool },
+    KeyTraps { key_read: bool },
+}
+
+/// What a shell script runs, as [`ShellReader`] reads it, each with its
+/// line: the programs it runs by name; the command words that come from an
+/// expansion (`"$GPG"`), as written; what the reader notes for the check to
+/// refuse (`unseen`: the list at [`ShellReader`]); the files it reads in
+/// (`.`) or has a shell run, and those python3
+/// runs, as written; the program texts of awk and python3, each with its
+/// program (`awk` or `python3`); and the functions it defines.
+#[derive(Default, Debug)]
+struct ShellNames {
+    run: Vec<(String, usize)>,
+    variables: Vec<(String, usize)>,
+    unseen: Vec<(String, usize)>,
+    files: Vec<(String, usize)>,
+    python_files: Vec<(String, usize)>,
+    programs: Vec<(&'static str, String, usize)>,
+    defined: Vec<String>,
+}
+
+/// A small reader of the shell's grammar as the release scripts use it, a
+/// check against mistakes in SAM's own scripts, not a proof: the first word
+/// of every simple command and pipeline part, in `$(...)`, `${...}`,
+/// `$((...))`, subshells, `case` branches, `trap` texts (single- or
+/// double-quoted) and unquoted here-documents too, after the words that
+/// only set variables, and the command `exec`, `command`, `env`, `timeout`
+/// and `key_traps` run ([`RunsNext`]). A quoted word without `$` counts as
+/// a name; a word with a `/` is a path; a command word from an expansion is
+/// noted as written (`variables`). It reads quotes, comments, line
+/// continuations, redirections, `case` patterns and `for` lists, and the
+/// program texts of awk and python3 when they hold no `$` outside single
+/// quotes, escaped or not. It notes, for the check to refuse (`unseen`):
+/// the words in [`RUNS_UNSEEN`] as command words; a shell's option with a
+/// `c` or an `s`, and a shell named without a script file; awk's options
+/// but `-F` and `-v`, and awk without a program text; python3's options
+/// but `-I` and `-c`, and python3 without a `-c` text or a file; sed's
+/// options outside [`SED_OPTIONS`]; and an awk or python3 program text
+/// with a `$` outside single quotes, escaped or not.
+/// awk, python3 and sed named by a path are read the same way. sed's own
+/// scripts are not read. A backquote is an ordinary character to it: the
+/// check runs the rule against backquotes ([`backquotes`]) before it reads
+/// a text, and refuses a text that holds one without reading it.
+struct ShellReader {
+    s: Vec<char>,
+    i: usize,
+    line: usize,
+    /// Here-documents announced on the line being read: the delimiter,
+    /// whether leading tabs are stripped (`<<-`), and whether the body is
+    /// expanded (an unquoted delimiter), so its `$(...)` runs.
+    heredocs: Vec<(String, bool, bool)>,
+    found: ShellNames,
+}
+
+impl ShellReader {
+    fn read(script: &str) -> ShellNames {
+        let mut r = ShellReader {
+            s: script.chars().collect(),
+            i: 0,
+            line: 1,
+            heredocs: Vec::new(),
+            found: ShellNames::default(),
+        };
+        r.commands(false);
+        r.found
+    }
+
+    fn peek(&self, k: usize) -> Option<char> {
+        self.s.get(self.i + k).copied()
+    }
+
+    /// Commands up to the end of the text, or, in `$(...)`, up to the `)`
+    /// that closes it (which it takes).
+    fn commands(&mut self, in_substitution: bool) {
+        let mut at_start = true;
+        let mut runs: Option<RunsNext> = None;
+        let mut cases: Vec<CaseAt> = Vec::new();
+        let mut in_for = false;
+        let mut depth = 0usize;
+        let mut target = false;
+        let mut trap_text = false;
+        while let Some(c) = self.peek(0) {
+            let in_pattern = cases.last() == Some(&CaseAt::Pattern);
+            match c {
+                ' ' | '\t' => self.i += 1,
+                '\\' if self.peek(1) == Some('\n') => {
+                    self.i += 2;
+                    self.line += 1;
+                }
+                '\n' => {
+                    self.end_command(&mut runs);
+                    self.i += 1;
+                    self.line += 1;
+                    self.skip_heredocs();
+                    at_start = true;
+                    target = false;
+                }
+                '#' => {
+                    while self.peek(0).is_some_and(|c| c != '\n') {
+                        self.i += 1;
+                    }
+                }
+                ';' => {
+                    self.end_command(&mut runs);
+                    self.i += 1;
+                    if self.peek(0) == Some(';') {
+                        self.i += 1;
+                        if let Some(top) = cases.last_mut() {
+                            *top = CaseAt::Pattern;
+                        }
+                    }
+                    at_start = true;
+                }
+                '&' | '|' => {
+                    self.i += 1;
+                    if !in_pattern {
+                        self.end_command(&mut runs);
+                        at_start = true;
+                    }
+                }
+                '(' => {
+                    self.i += 1;
+                    if !in_pattern {
+                        depth += 1;
+                        at_start = true;
+                    }
+                }
+                ')' => {
+                    self.i += 1;
+                    if in_pattern {
+                        *cases.last_mut().unwrap() = CaseAt::Body;
+                        at_start = true;
+                    } else if depth > 0 {
+                        self.end_command(&mut runs);
+                        depth -= 1;
+                        at_start = false;
+                    } else if in_substitution {
+                        self.end_command(&mut runs);
+                        return;
+                    } else {
+                        panic!("line {}: a ) that closes nothing", self.line);
+                    }
+                }
+                '<' | '>' => {
+                    let mut op = String::new();
+                    while let Some(c) = self.peek(0).filter(|c| "<>&|-".contains(*c)) {
+                        op.push(c);
+                        self.i += 1;
+                    }
+                    if op.starts_with("<<") {
+                        while matches!(self.peek(0), Some(' ' | '\t')) {
+                            self.i += 1;
+                        }
+                        let delim_raw = self.word();
+                        // Only an unquoted delimiter lets the shell expand
+                        // the body, `$(...)` included.
+                        let expands = !delim_raw.contains(['\'', '"', '\\']);
+                        let delim: String = delim_raw
+                            .chars()
+                            .filter(|c| *c != '\'' && *c != '"' && *c != '\\')
+                            .collect();
+                        self.heredocs.push((delim, op.ends_with('-'), expands));
+                    } else {
+                        target = true;
+                    }
+                }
+                _ => {
+                    let line = self.line;
+                    let start = self.i;
+                    let word = self.word();
+                    let written: String = self.s[start..self.i].iter().collect();
+                    if target {
+                        target = false;
+                        continue;
+                    }
+                    if trap_text {
+                        // The text a trap runs is read as a script of its
+                        // own: single-quoted as it stands, double-quoted as
+                        // it stands after its expansions (a `$x` in it then
+                        // names a program by a variable), and an unquoted
+                        // word (a function's name) too. `-` and an empty
+                        // text run nothing.
+                        trap_text = false;
+                        let inner = written
+                            .strip_prefix('\'')
+                            .and_then(|w| w.strip_suffix('\''))
+                            .or_else(|| written.strip_prefix('"').and_then(|w| w.strip_suffix('"')))
+                            .unwrap_or(&written);
+                        if inner != "-" && !inner.is_empty() {
+                            let more = ShellReader::read(inner);
+                            for (n, _) in more.run {
+                                self.found.run.push((n, line));
+                            }
+                            for (n, _) in more.variables {
+                                self.found.variables.push((n, line));
+                            }
+                            for (n, _) in more.unseen {
+                                self.found.unseen.push((n, line));
+                            }
+                            for (n, _) in more.files {
+                                self.found.files.push((n, line));
+                            }
+                            for (n, _) in more.python_files {
+                                self.found.python_files.push((n, line));
+                            }
+                            for (kind, text, _) in more.programs {
+                                self.found.programs.push((kind, text, line));
+                            }
+                            self.found.defined.extend(more.defined);
+                        }
+                        continue;
+                    }
+                    match cases.last() {
+                        Some(CaseAt::Subject) => {
+                            if word == "in" {
+                                *cases.last_mut().unwrap() = CaseAt::Pattern;
+                            }
+                            continue;
+                        }
+                        Some(CaseAt::Pattern) => {
+                            if word == "esac" {
+                                cases.pop();
+                                at_start = false;
+                            }
+                            continue;
+                        }
+                        _ => {}
+                    }
+                    if in_for {
+                        if word == "do" {
+                            in_for = false;
+                            at_start = true;
+                        }
+                        continue;
+                    }
+                    if word == "esac" && cases.last() == Some(&CaseAt::Body) {
+                        cases.pop();
+                        at_start = false;
+                        continue;
+                    }
+                    let mut command_word = at_start;
+                    // The word without its quotes, for options.
+                    let bare: String = word.chars().filter(|c| *c != '\'' && *c != '"').collect();
+                    if let Some(r) = runs {
+                        match r {
+                            RunsNext::Command if word == "-v" || word == "-V" => {
+                                runs = None;
+                                continue;
+                            }
+                            RunsNext::Env if word.starts_with('-') || is_assignment(&word) => {
+                                continue;
+                            }
+                            RunsNext::Timeout { .. } if word.starts_with('-') => continue,
+                            RunsNext::Timeout {
+                                duration_read: false,
+                            } => {
+                                runs = Some(RunsNext::Timeout {
+                                    duration_read: true,
+                                });
+                                continue;
+                            }
+                            RunsNext::Command if word == "--" => continue,
+                            // A shell's options: `-c` runs a text as a
+                            // script, `-s` reads the commands from its
+                            // input; the reader reads neither.
+                            RunsNext::Shell if bare.starts_with('-') && bare != "--" => {
+                                if !bare.starts_with("--") && bare.contains('c') {
+                                    self.found.unseen.push(("a shell's -c".into(), line));
+                                }
+                                if !bare.starts_with("--") && bare.contains('s') {
+                                    self.found.unseen.push(("a shell's -s".into(), line));
+                                }
+                                continue;
+                            }
+                            RunsNext::Shell | RunsNext::Dot => {
+                                runs = None;
+                                self.found.files.push((written, line));
+                                continue;
+                            }
+                            // awk: -F and -v with their words, then the
+                            // program text.
+                            RunsNext::Awk { argument: true } => {
+                                runs = Some(RunsNext::Awk { argument: false });
+                                continue;
+                            }
+                            RunsNext::Awk { .. } => {
+                                if bare == "-F" || bare == "-v" {
+                                    runs = Some(RunsNext::Awk { argument: true });
+                                } else if bare.starts_with("-F")
+                                    || bare.starts_with("-v")
+                                    || bare == "--"
+                                {
+                                } else if bare.starts_with('-') {
+                                    self.found
+                                        .unseen
+                                        .push((format!("awk's option {bare}"), line));
+                                    runs = None;
+                                } else {
+                                    self.program("awk", &written, line);
+                                    runs = None;
+                                }
+                                continue;
+                            }
+                            // python3: -I, then -c and its program text,
+                            // or a script file.
+                            RunsNext::Python { text_next: true } => {
+                                self.program("python3", &written, line);
+                                runs = None;
+                                continue;
+                            }
+                            RunsNext::Python { .. } => {
+                                if bare == "-I" {
+                                } else if bare == "-c" {
+                                    runs = Some(RunsNext::Python { text_next: true });
+                                } else if bare.starts_with('-') {
+                                    self.found
+                                        .unseen
+                                        .push((format!("python3's option {bare}"), line));
+                                    runs = None;
+                                } else {
+                                    self.found.python_files.push((written, line));
+                                    runs = None;
+                                }
+                                continue;
+                            }
+                            // sed: its options up to the command's end;
+                            // its scripts are not read.
+                            RunsNext::Sed { argument: true } => {
+                                runs = Some(RunsNext::Sed { argument: false });
+                                continue;
+                            }
+                            RunsNext::Sed { .. } => {
+                                if bare == "-e" {
+                                    runs = Some(RunsNext::Sed { argument: true });
+                                } else if bare.starts_with('-')
+                                    && bare != "-"
+                                    && !SED_OPTIONS.contains(&bare.as_str())
+                                {
+                                    self.found
+                                        .unseen
+                                        .push((format!("sed's option {bare}"), line));
+                                }
+                                continue;
+                            }
+                            // key_traps KEY NAME: NAME runs when the script
+                            // ends, read as a command word.
+                            RunsNext::KeyTraps { key_read: false } => {
+                                runs = Some(RunsNext::KeyTraps { key_read: true });
+                                continue;
+                            }
+                            _ => {
+                                runs = None;
+                                command_word = true;
+                            }
+                        }
+                    }
+                    if !command_word {
+                        continue;
+                    }
+                    if word.chars().all(|c| c.is_ascii_digit())
+                        && matches!(self.peek(0), Some('<' | '>'))
+                    {
+                        continue;
+                    }
+                    if is_assignment(&word) {
+                        continue;
+                    }
+                    if self.peek(0) == Some('(') && self.peek(1) == Some(')') {
+                        self.i += 2;
+                        self.found.defined.push(word);
+                        at_start = true;
+                        continue;
+                    }
+                    at_start = false;
+                    // A quoted word without `$` is a name all the same.
+                    let name: String = word.chars().filter(|c| *c != '\'' && *c != '"').collect();
+                    let last = name.rsplit('/').next().unwrap_or("");
+                    match name.as_str() {
+                        // A command word from an expansion names a program
+                        // the reader cannot see: noted as written. The
+                        // checked awk (`"$AWK"`) runs its program text.
+                        _ if word.contains('$') => {
+                            if written == "\"$AWK\"" {
+                                runs = Some(RunsNext::Awk { argument: false });
+                            }
+                            self.found.variables.push((written, line))
+                        }
+                        // A path names no program to look up; a shell's,
+                        // awk's, python3's or sed's path reads its words
+                        // as the name does.
+                        _ if name.contains('/') => {
+                            if SHELLS.contains(&last) {
+                                runs = Some(RunsNext::Shell);
+                            } else if let Some(r) = reads_its_words(last) {
+                                runs = Some(r);
+                            }
+                        }
+                        "if" | "then" | "else" | "elif" | "while" | "until" | "do" | "!" | "{"
+                        | "exec" => at_start = true,
+                        "case" => cases.push(CaseAt::Subject),
+                        "for" => in_for = true,
+                        "command" => runs = Some(RunsNext::Command),
+                        "trap" => trap_text = true,
+                        "." => runs = Some(RunsNext::Dot),
+                        n if RUNS_UNSEEN.contains(&n) => {
+                            self.found.unseen.push((n.to_string(), line))
+                        }
+                        n if SHELL_OWN.contains(&n) => {}
+                        n => {
+                            if n == "env" {
+                                runs = Some(RunsNext::Env);
+                            } else if n == "timeout" {
+                                runs = Some(RunsNext::Timeout {
+                                    duration_read: false,
+                                });
+                            } else if SHELLS.contains(&n) {
+                                runs = Some(RunsNext::Shell);
+                            } else if n == "key_traps" {
+                                runs = Some(RunsNext::KeyTraps { key_read: false });
+                            } else if let Some(r) = reads_its_words(n) {
+                                runs = Some(r);
+                            }
+                            self.found.run.push((n.to_string(), line));
+                        }
+                    }
+                }
+            }
+        }
+        self.end_command(&mut runs);
+        assert!(
+            !in_substitution,
+            "line {}: a $( that is never closed",
+            self.line
+        );
+    }
+
+    /// The end of a simple command: a shell named without a script file
+    /// (it reads its commands from its input), python3 without a `-c` text
+    /// or a file (it reads its program from there too), and awk without a
+    /// program text are noted.
+    fn end_command(&mut self, runs: &mut Option<RunsNext>) {
+        let what = match runs.take() {
+            Some(RunsNext::Shell) => "a shell named without a script file",
+            Some(RunsNext::Python { .. }) => "python3 without a -c text or a file",
+            Some(RunsNext::Awk { .. }) => "awk without a program text",
+            _ => return,
+        };
+        self.found.unseen.push((what.into(), self.line));
+    }
+
+    /// The program text of awk or python3 (`kind`) in the word `written`:
+    /// read when it holds no `$` outside single quotes, escaped or not
+    /// ([`constant_text`]), else noted as unseen.
+    fn program(&mut self, kind: &'static str, written: &str, line: usize) {
+        match constant_text(written) {
+            Some(text) => self.found.programs.push((kind, text, line)),
+            None => self.found.unseen.push((
+                format!("{kind}'s program text with a $ outside single quotes"),
+                line,
+            )),
+        }
+    }
+
+    /// One word, with its quotes; a substitution in it is read (and what
+    /// it runs found) and stands as `$(…)`, `$((…))` or `${…}`.
+    fn word(&mut self) -> String {
+        let mut w = String::new();
+        while let Some(c) = self.peek(0) {
+            match c {
+                ' ' | '\t' | '\n' | ';' | '&' | '|' | '(' | ')' | '<' | '>' => break,
+                '\\' => {
+                    if self.peek(1) == Some('\n') {
+                        self.line += 1;
+                    } else {
+                        w.push(c);
+                        w.extend(self.peek(1));
+                    }
+                    self.i += 2;
+                }
+                '\'' => {
+                    w.push('\'');
+                    self.i += 1;
+                    let mut text = String::new();
+                    while let Some(c) = self.peek(0) {
+                        self.i += 1;
+                        if c == '\'' {
+                            break;
+                        }
+                        if c == '\n' {
+                            self.line += 1;
+                        }
+                        text.push(c);
+                    }
+                    w.push_str(&text);
+                    w.push('\'');
+                }
+                '"' => {
+                    w.push('"');
+                    self.i += 1;
+                    self.double_quoted(&mut w);
+                    w.push('"');
+                }
+                '$' => self.dollar(&mut w),
+                _ => {
+                    w.push(c);
+                    self.i += 1;
+                }
+            }
+        }
+        w
+    }
+
+    fn double_quoted(&mut self, w: &mut String) {
+        while let Some(c) = self.peek(0) {
+            match c {
+                '"' => {
+                    self.i += 1;
+                    return;
+                }
+                '\\' => {
+                    w.push(c);
+                    if let Some(n) = self.peek(1) {
+                        if n == '\n' {
+                            self.line += 1;
+                        }
+                        w.push(n);
+                    }
+                    self.i += 2;
+                }
+                '$' => self.dollar(w),
+                _ => {
+                    if c == '\n' {
+                        self.line += 1;
+                    }
+                    w.push(c);
+                    self.i += 1;
+                }
+            }
+        }
+    }
+
+    fn dollar(&mut self, w: &mut String) {
+        match (self.peek(1), self.peek(2)) {
+            (Some('('), Some('(')) => {
+                self.arithmetic();
+                w.push_str("$((…))");
+            }
+            (Some('('), _) => {
+                self.i += 2;
+                self.commands(true);
+                w.push_str("$(…)");
+            }
+            (Some('{'), _) => {
+                self.braces();
+                w.push_str("${…}");
+            }
+            _ => {
+                w.push('$');
+                self.i += 1;
+            }
+        }
+    }
+
+    /// `$((...))`, with the commands of a `$(...)` in it.
+    fn arithmetic(&mut self) {
+        self.i += 3;
+        let mut depth = 0usize;
+        while let Some(c) = self.peek(0) {
+            if c == '$' && self.peek(1) == Some('(') && self.peek(2) != Some('(') {
+                self.i += 2;
+                self.commands(true);
+                continue;
+            }
+            self.i += 1;
+            match c {
+                '(' => depth += 1,
+                ')' if depth == 0 => {
+                    if self.peek(0) == Some(')') {
+                        self.i += 1;
+                    }
+                    break;
+                }
+                ')' => depth -= 1,
+                '\n' => self.line += 1,
+                _ => {}
+            }
+        }
+    }
+
+    /// `${...}`, read as `$((...))` is: the commands of a `$(...)` in its
+    /// word (`${x:-$(git ...)}`) run, in quotes too, and so do those of a
+    /// `${...}` or `$((...))` in it.
+    fn braces(&mut self) {
+        self.i += 2;
+        let mut depth = 1usize;
+        let mut inner = String::new();
+        while let Some(c) = self.peek(0) {
+            match c {
+                '$' if self.peek(1) == Some('{') => {
+                    self.i += 2;
+                    depth += 1;
+                }
+                '$' => self.dollar(&mut inner),
+                '}' => {
+                    self.i += 1;
+                    depth -= 1;
+                    if depth == 0 {
+                        break;
+                    }
+                }
+                '\'' => {
+                    self.i += 1;
+                    while let Some(c) = self.peek(0) {
+                        self.i += 1;
+                        if c == '\'' {
+                            break;
+                        }
+                        if c == '\n' {
+                            self.line += 1;
+                        }
+                    }
+                }
+                '"' => {
+                    self.i += 1;
+                    self.double_quoted(&mut inner);
+                }
+                '\\' => self.i += 2,
+                _ => {
+                    if c == '\n' {
+                        self.line += 1;
+                    }
+                    self.i += 1;
+                }
+            }
+        }
+    }
+
+    /// The bodies of the here-documents announced on the line just ended:
+    /// an expanded body (unquoted delimiter) runs the commands of each
+    /// `$(...)`, `${...}` and `$((...))` in it.
+    fn skip_heredocs(&mut self) {
+        for (delim, tabs, expands) in std::mem::take(&mut self.heredocs) {
+            while self.peek(0).is_some() {
+                let start = self.i;
+                let mut end = start;
+                while self.s.get(end).is_some_and(|c| *c != '\n') {
+                    end += 1;
+                }
+                let text: String = self.s[start..end].iter().collect();
+                let text = if tabs {
+                    text.trim_start_matches('\t').to_string()
+                } else {
+                    text
+                };
+                if text == delim {
+                    self.i = end;
+                    if self.peek(0).is_some() {
+                        self.i += 1;
+                        self.line += 1;
+                    }
+                    break;
+                }
+                if expands {
+                    let mut body = String::new();
+                    while self.peek(0).is_some_and(|c| c != '\n') {
+                        match self.peek(0) {
+                            Some('\\') => self.i += 2,
+                            Some('$') => self.dollar(&mut body),
+                            _ => self.i += 1,
+                        }
+                    }
+                } else {
+                    self.i = end;
+                }
+                if self.peek(0).is_some() {
+                    self.i += 1;
+                    self.line += 1;
+                }
+            }
+        }
+    }
+}
+
+/// How [`ShellReader`] reads the words after the program `name` when it
+/// runs a text of its own: awk's program text, python3's program or script
+/// file, sed's options.
+fn reads_its_words(name: &str) -> Option<RunsNext> {
+    match name {
+        "awk" => Some(RunsNext::Awk { argument: false }),
+        "python3" => Some(RunsNext::Python { text_next: false }),
+        "sed" => Some(RunsNext::Sed { argument: false }),
+        _ => None,
+    }
+}
+
+/// The text the shell word `written` stands for, when it holds no `$`
+/// outside single quotes: its single-quoted, double-quoted and unquoted
+/// parts joined, quotes and escapes taken away. `None` for a `$` outside
+/// single quotes, escaped or not. A backquote is an ordinary character
+/// here: the check refuses a text that holds one before it reads it
+/// ([`backquotes`]).
+fn constant_text(written: &str) -> Option<String> {
+    let mut out = String::new();
+    let mut chars = written.chars();
+    while let Some(c) = chars.next() {
+        match c {
+            '\'' => {
+                for c in chars.by_ref() {
+                    if c == '\'' {
+                        break;
+                    }
+                    out.push(c);
+                }
+            }
+            '"' => loop {
+                match chars.next()? {
+                    '"' => break,
+                    '\\' => match chars.next()? {
+                        '\n' => {}
+                        '$' => return None,
+                        n @ ('"' | '\\') => out.push(n),
+                        n => {
+                            out.push('\\');
+                            out.push(n);
+                        }
+                    },
+                    '$' => return None,
+                    c => out.push(c),
+                }
+            },
+            '\\' => match chars.next()? {
+                '\n' => {}
+                '$' => return None,
+                n => out.push(n),
+            },
+            '$' => return None,
+            c => out.push(c),
+        }
+    }
+    Some(out)
+}
+
+/// The rule against backquotes: no backquote character anywhere in a file
+/// the release check reads, comments included, one line each in the result
+/// (none: the file holds none). A plain search of the text, before anything
+/// reads it, since a backquote (the old form of `$(...)`) runs a command
+/// wherever the shell expands text, in a here-document line that starts
+/// with `#` too.
+fn backquotes(text: &str) -> Vec<String> {
+    text.lines()
+        .enumerate()
+        .filter(|(_, line)| line.contains('`'))
+        .map(|(n, _)| format!("{}: a backquote, which this check refuses", n + 1))
+        .collect()
+}
+
+/// What the check refuses in the awk program `text`, looked for as it
+/// stands, anywhere in the text, strings and regular expressions included:
+/// the words `system` and `getline`, and a `|` that is not one of the two
+/// of `||` (so `print |`, `|&` and `| getline` too).
+fn awk_marker(text: &str) -> Option<&'static str> {
+    if text.contains("system") {
+        return Some("system");
+    }
+    if text.contains("getline") {
+        return Some("getline");
+    }
+    if text.replace("||", "").contains('|') {
+        return Some("a | other than ||");
+    }
+    None
+}
+
+/// Whether the shell word `w` only sets a variable (`NAME=value`).
+fn is_assignment(w: &str) -> bool {
+    w.split_once('=').is_some_and(|(name, _)| {
+        name.chars()
+            .next()
+            .is_some_and(|c| c.is_ascii_alphabetic() || c == '_')
+            && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+    })
+}
+
+/// The words of the release guard's line `NAME="..."` or of its loop
+/// `for NAME in ...; do`.
+fn guard_words(guard: &str, start: &str, end: &str) -> Vec<String> {
+    let at = guard
+        .find(start)
+        .unwrap_or_else(|| panic!("the release guard has no {start}"));
+    let rest = &guard[at + start.len()..];
+    rest[..rest.find(end).unwrap()]
+        .split_whitespace()
+        .map(String::from)
+        .collect()
+}
+
+/// The release scripts the check reads: a file they read in (`.`) or have a
+/// shell run must be one of them.
+const RELEASE_SCRIPTS: [&str; 6] = [
+    "release-guard.sh",
+    "release.sh",
+    "new-version.sh",
+    "release-wait.sh",
+    "sign-release.sh",
+    "check-release-build.sh",
+];
+
+/// The command words from an expansion that the release scripts may run,
+/// as written, each a program a check covers: the files key_find_tools
+/// found (GnuPG's, awk's, sha256sum's), cargo (release_user_tool), make
+/// (release_need), the signing tool the sealing builds, the test and
+/// upgrade programs you name (the stated limit: they run with your PATH),
+/// git as release_git names it (`$GIT`, or the checked git), and the
+/// function key_traps runs when a script ends, whose name the reader reads
+/// where each script calls key_traps ([`RunsNext::KeyTraps`]).
+const VARIABLE_COMMANDS: [&str; 12] = [
+    "\"$GPG\"",
+    "\"$GPG_CONNECT_AGENT\"",
+    "\"$GPGCONF\"",
+    "\"$AWK\"",
+    "\"$SHA256SUM\"",
+    "\"$cargo\"",
+    "\"$make_bin\"",
+    "\"$sam\"",
+    "\"$test_command\"",
+    "\"$upgrade_command\"",
+    "\"${GIT:-git}\"",
+    "$key_trap_then",
+];
+
+/// What in the shell script `script` the check refuses, one line each
+/// (none: nothing to refuse). First the rule against backquotes
+/// ([`backquotes`]): a script holding one is refused for it alone and not
+/// read. Then, as [`ShellReader`] reads it: a name run outside `allowed`
+/// that no function of `defined` or of the script holds; a command word
+/// from an expansion
+/// outside [`VARIABLE_COMMANDS`]; each note of [`ShellReader`] (`unseen`:
+/// the words in [`RUNS_UNSEEN`], a shell's `-c` or `-s`, a shell named
+/// without a script file, awk's `-f`, sed's `-f`, and the rest listed
+/// there); a file read in or run by a shell that is none of
+/// [`RELEASE_SCRIPTS`] (or the script itself, `${0##*/}`); a file python3
+/// runs other than scripts/changes.py (which
+/// [`assert_every_name_run_is_checked`] reads); and an awk program text
+/// holding one of [`awk_marker`]'s marks or a python3 `-c` text holding one
+/// of [`PYTHON_MARKERS`]. It is a check against mistakes, not a proof: a
+/// name run in a form it neither reads nor refuses is not seen, nor is what
+/// sed's own scripts do.
+fn shell_problems(script: &str, allowed: &[String], defined: &[String]) -> Vec<String> {
+    let quoted = backquotes(script);
+    if !quoted.is_empty() {
+        return quoted;
+    }
+    let found = ShellReader::read(script);
+    let mut out = Vec::new();
+    for (name, line) in &found.run {
+        if !allowed.contains(name) && !defined.contains(name) && !found.defined.contains(name) {
+            out.push(format!(
+                "{line}: runs {name} by name, which no check of the release guard covers: add it to release_tools (or check it where it runs)"
+            ));
+        }
+    }
+    for (written, line) in &found.variables {
+        if !VARIABLE_COMMANDS.contains(&written.as_str()) {
+            out.push(format!(
+                "{line}: runs the program {written} names, which no check covers"
+            ));
+        }
+    }
+    for (what, line) in &found.unseen {
+        out.push(format!("{line}: {what}, which this check refuses"));
+    }
+    for (written, line) in &found.files {
+        let file = written.trim_matches('"');
+        if !RELEASE_SCRIPTS
+            .iter()
+            .any(|s| file.ends_with(&format!("/scripts/{s}")))
+            && !file.ends_with("/scripts/${0##*/}")
+        {
+            out.push(format!(
+                "{line}: reads in or runs {written}, which this check does not read"
+            ));
+        }
+    }
+    for (written, line) in &found.python_files {
+        if !written.trim_matches('"').ends_with("scripts/changes.py") {
+            out.push(format!(
+                "{line}: python3 runs {written}, which this check does not read"
+            ));
+        }
+    }
+    for (kind, text, line) in &found.programs {
+        let marker = if *kind == "awk" {
+            awk_marker(text)
+        } else {
+            PYTHON_MARKERS.into_iter().find(|m| text.contains(m))
+        };
+        if let Some(marker) = marker {
+            out.push(format!(
+                "{line}: {kind}'s program text holds {marker}, which this check refuses"
+            ));
+        }
+    }
+    out
+}
+
+/// The rule named "changes.py may run only git" over the Python file `text`
+/// (scripts/changes.py): after each `subprocess.NAME(` (spaces before and
+/// after the parenthesis allowed) the text starts with `["git",`, and the
+/// file never holds the word `executable`. Anything else after
+/// `subprocess.NAME(` is an error, whatever it is (a shell, env, timeout,
+/// python3, a path, a variable, `"git" + ...`, `"git" "..."`). An error
+/// too for the rule against backquotes ([`backquotes`]), checked first;
+/// for `shell=True`; for each of [`PYTHON_MARKERS`] but `subprocess`; and
+/// for any use of the word `subprocess` other than the line
+/// `import subprocess` and `subprocess.NAME(` (`sp = subprocess`,
+/// `getattr(subprocess, ...)`, an attribute such as `subprocess.PIPE`).
+/// The result has one entry, `git`, for each `subprocess.NAME(`.
+fn python_runs(text: &str) -> Result<Vec<String>, String> {
+    let quoted = backquotes(text);
+    if !quoted.is_empty() {
+        return Err(quoted.join("\n"));
+    }
+    if text.contains("shell=True") {
+        return Err("it holds shell=True, which this check refuses".into());
+    }
+    if let Some(m) = PYTHON_MARKERS
+        .into_iter()
+        .find(|m| *m != "subprocess" && text.contains(m))
+    {
+        return Err(format!("it holds {m}, which this check refuses"));
+    }
+    if text.contains("executable") {
+        return Err("it holds executable, which this check refuses".into());
+    }
+    let mut runs = Vec::new();
+    for line in text.lines() {
+        if line.trim() == "import subprocess" {
+            continue;
+        }
+        for part in line.split("subprocess").skip(1) {
+            let call: String = part
+                .strip_prefix('.')
+                .unwrap_or("")
+                .chars()
+                .take_while(|c| c.is_ascii_alphanumeric() || *c == '_')
+                .collect();
+            let Some(args) = part
+                .strip_prefix('.')
+                .map(|p| p[call.len()..].trim_start())
+                .and_then(|p| p.strip_prefix('('))
+                .filter(|_| !call.is_empty())
+            else {
+                return Err(format!(
+                    "it uses the word subprocess other than in `import subprocess` and subprocess.NAME( calls ({}), which this check refuses",
+                    line.trim()
+                ));
+            };
+            if !args.trim_start().starts_with("[\"git\",") {
+                return Err(format!(
+                    "the text after subprocess.{call}( does not start with [\"git\", ({}): changes.py may run only git, which this check refuses",
+                    line.trim()
+                ));
+            }
+            runs.push("git".to_string());
+        }
+    }
+    Ok(runs)
+}
+
+/// Fails unless the release scripts, and the scripts they run while PATH
+/// is locked, pass the release check. First the rule against backquotes
+/// ([`backquotes`]) over the six of [`RELEASE_SCRIPTS`] and
+/// scripts/changes.py, before anything reads them. Then each of the six,
+/// read as shell ([`shell_problems`]), may run by name only: a name in
+/// `release_tools` (release_lock_path checks it as a file at the start),
+/// gh in the scripts that lock PATH with it, the names a script checks
+/// with `release_need` before it runs them (make, makepkg, appstreamcli),
+/// GnuPG's programs that key_check_tools checks, and the functions the
+/// scripts define; a program named by a variable only as
+/// [`VARIABLE_COMMANDS`] allows; and nothing [`shell_problems`] refuses.
+/// scripts/changes.py passes the rule named "changes.py may run only git"
+/// ([`python_runs`]): after each `subprocess.NAME(` in it (spaces before
+/// and after the parenthesis allowed) the text starts with `["git",`, and
+/// the file never holds the word `executable`; and the names it gives are
+/// on the checked list. The signing
+/// tool's code: the names crates/sam-detect/src/signature.rs looks up with
+/// `which("NAME")` must include gpg and gpgv and be GnuPG programs
+/// key_check_tools checks, and crates/sam-runner/src/zsync.rs must hold
+/// neither `Command` nor `which(`. Before, check-release-build.sh ran env
+/// unchecked. All these files are read under the folder `top` (SAM's
+/// sources, or a copy of them).
+fn assert_every_name_run_is_checked(top: &Path) {
+    let script = |name: &str| fs::read_to_string(top.join("scripts").join(name)).unwrap();
+    // No backquote anywhere in these files, comments included: one plain
+    // search, before anything reads them.
+    let quoted: Vec<String> = RELEASE_SCRIPTS
+        .iter()
+        .copied()
+        .chain(["changes.py"])
+        .flat_map(|name| {
+            backquotes(&script(name))
+                .into_iter()
+                .map(move |p| format!("scripts/{name}:{p}"))
+        })
+        .collect();
+    assert!(quoted.is_empty(), "{}", quoted.join("\n"));
+    let guard = script("release-guard.sh");
+    let tools = guard_words(&guard, "\nrelease_tools=\"", "\"");
+    let gnupg = guard_words(&guard, "for kn_name in ", ";");
+    assert!(
+        tools.len() > 20 && gnupg.contains(&"gpg".to_string()),
+        "the release guard's lists were not read: {tools:?} {gnupg:?}"
+    );
+    // Each script, the scripts whose PATH lock and release_need checks it
+    // runs under, and names it must be seen to run (so the reader cannot
+    // pass by reading nothing).
+    let scripts: [(&str, &[&str], &[&str]); 6] = [
+        (
+            "release-guard.sh",
+            &[],
+            &["stat", "readlink", "awk", "git", "mktemp"],
+        ),
+        (
+            "release.sh",
+            &["release.sh"],
+            &["makepkg", "appstreamcli", "git", "sed", "python3"],
+        ),
+        (
+            "new-version.sh",
+            &["new-version.sh"],
+            &["gh", "git", "python3", "seq", "sleep"],
+        ),
+        (
+            "release-wait.sh",
+            &["new-version.sh"],
+            &["gh", "timeout", "seq", "date", "sleep"],
+        ),
+        (
+            "sign-release.sh",
+            &["sign-release.sh"],
+            &["gh", "python3", "sha256sum", "cut", "git"],
+        ),
+        (
+            "check-release-build.sh",
+            &[],
+            &["env", "mktemp", "sed", "rm"],
+        ),
+    ];
+    let read: Vec<(&str, ShellNames)> = scripts
+        .iter()
+        .map(|(name, ..)| (*name, ShellReader::read(&script(name))))
+        .collect();
+    let defined: Vec<String> = read
+        .iter()
+        .flat_map(|(_, r)| r.defined.iter().cloned())
+        .collect();
+    for ((name, under, seen), (_, found)) in scripts.iter().zip(&read) {
+        let mut allowed: Vec<String> = tools.iter().chain(&gnupg).cloned().collect();
+        for runner in *under {
+            let text = script(runner);
+            for line in text.lines() {
+                let line = line.trim_start();
+                if let Some(rest) = line.strip_prefix("release_lock_path $release_tools ") {
+                    allowed.extend(
+                        rest.split("||")
+                            .next()
+                            .unwrap()
+                            .split_whitespace()
+                            .map(String::from),
+                    );
+                }
+            }
+            for part in text.split("release_need ").skip(1) {
+                let word: String = part
+                    .chars()
+                    .take_while(|c| c.is_ascii_alphanumeric() || *c == '-')
+                    .collect();
+                if !word.is_empty() {
+                    allowed.push(word);
+                }
+            }
+        }
+        let names: Vec<&str> = found.run.iter().map(|(n, _)| n.as_str()).collect();
+        for want in *seen {
+            assert!(
+                names.contains(want),
+                "scripts/{name}: the reader did not find {want} among {names:?}"
+            );
+        }
+        let problems = shell_problems(&script(name), &allowed, &defined);
+        assert!(
+            problems.is_empty(),
+            "scripts/{name}:\n{}",
+            problems.join("\n")
+        );
+    }
+    // sign-release.sh finds the PKGBUILD commit with git and awk inside a
+    // `${…}`: both are read, on that very line.
+    let sign = script("sign-release.sh");
+    let at = sign
+        .lines()
+        .position(|l| l.contains("pkg_commit=${SAM_RELEASE_HEAD:-$("))
+        .expect("sign-release.sh finds the PKGBUILD commit")
+        + 1;
+    let found = ShellReader::read(&sign);
+    for want in ["git", "awk"] {
+        assert!(
+            found.run.iter().any(|(n, l)| n == want && *l == at),
+            "sign-release.sh:{at}: {want} inside ${{…}} was not read"
+        );
+    }
+    // changes.py, which both scripts run with Python on the locked PATH
+    // (the one file python3 may run, shell_problems).
+    let changes = script("changes.py");
+    let changes_runs = python_runs(&changes).unwrap_or_else(|e| panic!("scripts/changes.py: {e}"));
+    assert!(
+        changes_runs.contains(&"git".to_string()),
+        "scripts/changes.py: no git found: {changes_runs:?}"
+    );
+    for name in &changes_runs {
+        assert!(
+            tools.contains(name),
+            "scripts/changes.py runs {name:?} by name, which no check of the release guard covers"
+        );
+    }
+    // The signing tool, which runs while the key is unlocked.
+    let signature = fs::read_to_string(top.join("crates/sam-detect/src/signature.rs")).unwrap();
+    let looked_up: Vec<String> = signature
+        .split("which(\"")
+        .skip(1)
+        .map(|p| p.chars().take_while(|c| *c != '"').collect())
+        .collect();
+    assert!(
+        looked_up.contains(&"gpg".to_string()) && looked_up.contains(&"gpgv".to_string()),
+        "signature.rs: {looked_up:?}"
+    );
+    for name in &looked_up {
+        assert!(
+            gnupg.contains(name),
+            "the signing tool runs {name} by name, which key_check_tools does not check"
+        );
+    }
+    let zsync = fs::read_to_string(top.join("crates/sam-runner/src/zsync.rs")).unwrap();
+    assert!(
+        !zsync.contains("Command") && !zsync.contains("which("),
+        "the signing tool's make-zsync now runs a program: check it in the release guard"
+    );
+}
+
+/// The reader behind `assert_every_name_run_is_checked` reads each form it
+/// promises to read, and the check refuses each word and form the texts
+/// name, each for its own reason, with a table case each (re-checks 2 to 6
+/// of lane B's batch). It finds the name in a `$(...)` inside `${...}` and
+/// inside `$((...))`, a quoted name, an unquoted here-document's `$(...)`
+/// (a quoted one runs nothing), single- and double-quoted trap texts, the
+/// command `env`, `timeout`, `command` and `key_traps` run (`command -v`
+/// runs none), and `case` branches, `for` and `while` bodies and functions
+/// (a `for` list runs nothing). It notes, and the check refuses with that
+/// note: every word of [`RUNS_UNSEEN`]; for every shell of [`SHELLS`], its
+/// `-c`, its `-s`, and the shell named without a script file (a pipe into
+/// it, a here-document, a file on its input, `$(sh)`); awk's `-f`,
+/// `--file`, `-E`, awk without a program text, and a program text with a
+/// `$` outside single quotes, escaped or not; python3's `-m`, `-`, `-Ic`,
+/// python3 without a `-c` text or a file, and a `-c` text with a `$`
+/// outside single quotes, escaped or not; sed's `-f`, `--file`, `-nf` and
+/// `-s`; awk and sed named by a path. The rule against backquotes
+/// ([`backquotes`]): a backquote in a command, in double quotes, in single
+/// quotes, in `${...}`, in `$((...))`, in a comment line, in an unquoted
+/// here-document line that starts with `#`, in an awk text and in a
+/// python3 text is refused by the plain search alone, with its line, and
+/// so is one in changes.py. The check ([`shell_problems`]) also refuses,
+/// each with its message: a name no check covers; a command word from an
+/// expansion other than the allowed ones (a trap's, a substitution's, a
+/// name handed to key_traps); a file read in or run by a shell, or run by
+/// python3 (also named by a path), that it does not read; an awk program
+/// text holding `system`, `getline` or a `|` other than `||` (in a string,
+/// a regular expression, after a `"` in a regular expression,
+/// double-quoted texts too); a python3 `-c` text holding each of
+/// [`PYTHON_MARKERS`]. It passes awk's `||`. The rule named "changes.py
+/// may run only git" ([`python_runs`]): after each `subprocess.NAME(`
+/// (spaces before and after the parenthesis allowed) the text starts with
+/// `["git",`, and the file never holds the word `executable`. Text that
+/// starts so passes; text starting with a shell, `"git" + "-shell"`,
+/// `"git" "x"`, timeout, a path ending in `/git`, env or a variable is
+/// refused, and so is `executable`; and so are `shell=True`, any other
+/// use of the word `subprocess` than the line `import subprocess` and
+/// `subprocess.NAME(` (`sp = subprocess`, `getattr(subprocess, ...)`, an
+/// attribute), and each of [`PYTHON_MARKERS`] but `subprocess`, each with
+/// its message. Before, a pipe into a shell, `sh -s`, a file python3 runs,
+/// awk's and sed's `-f`, `print |`, `os.posix_spawn`, a double-quoted
+/// program text and a name handed to key_traps passed (re-check 3); so did
+/// `from os import`, `import os as`, `pty` and an awk `|` after a `"` in a
+/// regular expression (re-check 4); `subprocess.run (` with a space and
+/// `sp = subprocess` went unread (re-check 5); a backquote in `$((...))`,
+/// and env or timeout as the first word in changes.py, passed (re-check
+/// 6); and `"git" + "-shell"`, `"git" "x"` and `executable=` passed (the
+/// coordinator's check of round 7).
+#[test]
+fn the_release_shell_reader_reads_and_refuses_each_listed_form() {
+    let names = |snippet: &str| -> Vec<String> {
+        ShellReader::read(snippet)
+            .run
+            .into_iter()
+            .map(|(n, _)| n)
+            .collect()
+    };
+    // (what, the snippet, names it must find, names it must not)
+    let cases: [(&str, &str, &[&str], &[&str]); 10] = [
+        (
+            "a command substitution inside ${…}",
+            "x=${y:-$(in-braces a | in-braces-too)}\necho \"${z:+$(in-quoted-braces)}\"\n",
+            &["in-braces", "in-braces-too", "in-quoted-braces"],
+            &[],
+        ),
+        (
+            "a command substitution inside $((…))",
+            "n=$(( $(in-arithmetic) + 1 ))\n",
+            &["in-arithmetic"],
+            &[],
+        ),
+        (
+            "a quoted name",
+            "\"double-quoted-name\" arg\n'single-quoted-name' arg\n",
+            &["double-quoted-name", "single-quoted-name"],
+            &[],
+        ),
+        (
+            "an unquoted here-document",
+            "cat <<EOF\nthe body $(in-heredoc) ${x:-$(in-heredoc-braces)}\nEOF\nafter-heredoc\n",
+            &["cat", "in-heredoc", "in-heredoc-braces", "after-heredoc"],
+            &[],
+        ),
+        (
+            "a quoted here-document",
+            "cat <<'EOF'\n$(not-run-heredoc)\nEOF\nafter-quoted-heredoc\n",
+            &["cat", "after-quoted-heredoc"],
+            &["not-run-heredoc"],
+        ),
+        (
+            "a single-quoted trap text",
+            "trap 'in-trap-single; rm -f x' EXIT\n",
+            &["in-trap-single", "rm"],
+            &[],
+        ),
+        (
+            "a double-quoted trap text",
+            "trap \"in-trap-double '$x'\" EXIT\n",
+            &["in-trap-double"],
+            &[],
+        ),
+        (
+            "env, timeout and command",
+            "env -i A=b in-env\ntimeout 5 in-timeout\ncommand in-command\ncommand -v not-run-lookup\n",
+            &["env", "in-env", "timeout", "in-timeout", "in-command"],
+            &["not-run-lookup"],
+        ),
+        (
+            "case, for, while and functions",
+            "f() { in-function; }\ncase $x in a) in-case ;; esac\nfor a in not-run-list; do in-for; done\nwhile in-while; do :; done\n",
+            &["in-function", "in-case", "in-for", "in-while"],
+            &["not-run-list", "f"],
+        ),
+        (
+            "the name key_traps runs at the end",
+            "key_traps \"$key\" at-the-end\n",
+            &["key_traps", "at-the-end"],
+            &[],
+        ),
+    ];
+    for (what, snippet, finds, not) in cases {
+        let found = names(snippet);
+        for name in finds {
+            assert!(
+                found.iter().any(|n| n == name),
+                "{what}: {name} was not found in {found:?}"
+            );
+        }
+        for name in not {
+            assert!(
+                !found.iter().any(|n| n == name),
+                "{what}: {name} was taken for a program run: {found:?}"
+            );
+        }
+    }
+    // What the reader notes for the check to refuse, one table case each:
+    // (the snippet, the note).
+    let mut noted: Vec<(String, String)> = RUNS_UNSEEN
+        .iter()
+        .map(|w| (format!("{w} rm x\n"), w.to_string()))
+        .collect();
+    for sh in SHELLS {
+        for (snippet, note) in [
+            (format!("{sh} -c 'rm x'\n"), "a shell's -c"),
+            (format!("/bin/{sh} -ec 'rm x'\n"), "a shell's -c"),
+            (format!("{sh} -s < x\n"), "a shell's -s"),
+            (
+                format!("printf 'rm x' | {sh}\n"),
+                "a shell named without a script file",
+            ),
+            (
+                format!("{sh} <<EOF\nrm x\nEOF\n"),
+                "a shell named without a script file",
+            ),
+            (
+                format!("{sh} < commands\n"),
+                "a shell named without a script file",
+            ),
+            (
+                format!("x=$({sh})\n"),
+                "a shell named without a script file",
+            ),
+        ] {
+            noted.push((snippet, note.to_string()));
+        }
+    }
+    for (snippet, note) in [
+        ("awk -f prog.awk x\n", "awk's option -f"),
+        ("awk --file=prog.awk x\n", "awk's option --file=prog.awk"),
+        ("awk -E prog.awk x\n", "awk's option -E"),
+        ("awk -v a=1\n", "awk without a program text"),
+        (
+            "awk \"$prog\" x\n",
+            "awk's program text with a $ outside single quotes",
+        ),
+        (
+            "awk $prog x\n",
+            "awk's program text with a $ outside single quotes",
+        ),
+        (
+            "awk '/^## '\"$v\"'/ { print }' x\n",
+            "awk's program text with a $ outside single quotes",
+        ),
+        (
+            "awk \"{ print \\$1 }\" x\n",
+            "awk's program text with a $ outside single quotes",
+        ),
+        ("\"$AWK\" -f prog.awk x\n", "awk's option -f"),
+        ("/usr/bin/awk -f prog.awk x\n", "awk's option -f"),
+        ("python3 -m http.server\n", "python3's option -m"),
+        ("python3 - <<EOF\nprint(1)\nEOF\n", "python3's option -"),
+        ("python3 -Ic 'print(1)'\n", "python3's option -Ic"),
+        (
+            "printf x | python3 -I\n",
+            "python3 without a -c text or a file",
+        ),
+        (
+            "python3 -I -c \"$prog\"\n",
+            "python3's program text with a $ outside single quotes",
+        ),
+        (
+            "python3 -I -c x=\\$1\n",
+            "python3's program text with a $ outside single quotes",
+        ),
+        ("sed -f prog.sed x\n", "sed's option -f"),
+        ("sed --file=prog.sed x\n", "sed's option --file=prog.sed"),
+        ("sed -nf prog.sed x\n", "sed's option -nf"),
+        ("sed -n -e 's/a/b/' -s x\n", "sed's option -s"),
+        ("/usr/bin/sed -f prog.sed x\n", "sed's option -f"),
+    ] {
+        noted.push((snippet.to_string(), note.to_string()));
+    }
+    for (snippet, note) in &noted {
+        let unseen = ShellReader::read(snippet).unseen;
+        assert!(
+            unseen.iter().any(|(n, _)| n == note),
+            "{snippet:?}: not noted as {note:?}: {unseen:?}"
+        );
+    }
+    // The check refuses each note, and passes what it reads (key_traps
+    // stands for the guard's function here).
+    let allowed: Vec<String> = ["rm", "awk", "python3", "cat", "sed", "key_traps"]
+        .iter()
+        .map(|s| s.to_string())
+        .collect();
+    let problems = |snippet: &str| shell_problems(snippet, &allowed, &[]);
+    for (snippet, note) in &noted {
+        let found = problems(snippet);
+        assert!(
+            found.iter().any(|p| p.contains(note.as_str())),
+            "{snippet:?} was not refused for {note:?}: {found:?}"
+        );
+    }
+    // The rule against backquotes: no backquote anywhere, comments
+    // included; the plain search refuses the snippet for it alone, naming
+    // the line, before the reader reads it. (where, the snippet, the line)
+    for (what, snippet, line) in [
+        ("in a command", "x=`date`\n", 1),
+        ("in double quotes", "echo \"`date`\"\n", 1),
+        ("in single quotes", "echo '`date`'\n", 1),
+        ("in ${...}", "echo \"${x:-`date`}\"\n", 1),
+        ("in $((...))", "n=$(( `date` + 1 ))\n", 1),
+        ("in a comment line", "# the old form: `date`\n", 1),
+        (
+            "in an unquoted here-document line that starts with #",
+            "cat <<EOF\n# `date`\nEOF\n",
+            2,
+        ),
+        ("in an awk text", "awk \"BEGIN { x = `date` }\" x\n", 1),
+        ("in a python3 text", "python3 -I -c 'print(\"`\")'\n", 1),
+    ] {
+        let found = problems(snippet);
+        assert_eq!(
+            found,
+            [format!("{line}: a backquote, which this check refuses")],
+            "a backquote {what} was not refused by the plain search"
+        );
+    }
+    assert_eq!(
+        python_runs("import subprocess\n# `date`\n"),
+        Err("2: a backquote, which this check refuses".to_string()),
+        "a backquote in changes.py was not refused by the plain search"
+    );
+    for (what, snippet) in [
+        ("a checked name, an allowed variable", "rm -f x\n\"$GPG\" --list\n"),
+        (
+            "a file of the release scripts read in and run",
+            ". \"$own/scripts/release-guard.sh\"\n/bin/sh \"$own/scripts/check-release-build.sh\" x\n",
+        ),
+        (
+            "changes.py, which the check reads",
+            "python3 -I scripts/changes.py collect\npython3 -I \"$own/scripts/changes.py\" has-notes\n",
+        ),
+        (
+            "awk's ||, sed's own options",
+            "awk -F: -v a=1 '$1 == \"x\" || $2 == \"y\" { print $2 }' x\nawk '{ print ($1 || $2) }' x\nsed -n -e 's/a/b/p' -i -E x\n",
+        ),
+        (
+            "an awk text of single- and double-quoted parts",
+            "awk '{ print \"'\"'\"'\" $1 }' x\n",
+        ),
+        (
+            "a Python text without a refused word",
+            "python3 -I -c 'import json, sys; json.load(sys.stdin)' x\n",
+        ),
+        (
+            "a function handed to key_traps",
+            "f() { :; }\nkey_traps \"$key\" f\nkey_traps \"$key\"\n",
+        ),
+    ] {
+        let found = problems(snippet);
+        assert!(found.is_empty(), "{what}: {found:?}");
+    }
+    // (what, the snippet, what the refusal says)
+    for (what, snippet, says) in [
+        ("an unchecked name", "curl x\n", "runs curl by name"),
+        (
+            "a variable no check covers",
+            "\"$unknown\" arg\n",
+            "runs the program \"$unknown\" names",
+        ),
+        (
+            "a substitution as the command word",
+            "$(command -v rm) x\n",
+            "runs the program $(command -v rm) names",
+        ),
+        (
+            "a file read in that the check does not read",
+            ". \"$own/scripts/other.sh\"\n",
+            "reads in or runs \"$own/scripts/other.sh\"",
+        ),
+        (
+            "a script run that the check does not read",
+            "/bin/sh \"$own/scripts/other.sh\"\n",
+            "reads in or runs \"$own/scripts/other.sh\"",
+        ),
+        (
+            "a file python3 runs that the check does not read",
+            "python3 -I scripts/other.py\n",
+            "python3 runs scripts/other.py",
+        ),
+        (
+            "a file python3 named by a path runs",
+            "/usr/bin/python3 x.py\n",
+            "python3 runs x.py",
+        ),
+        (
+            "awk's system(",
+            "awk 'BEGIN { system(\"rm x\") }'\n",
+            "awk's program text holds system,",
+        ),
+        (
+            "awk's system (",
+            "awk 'BEGIN { system (\"rm x\") }'\n",
+            "awk's program text holds system,",
+        ),
+        (
+            "awk's system( in a double-quoted text",
+            "awk \"BEGIN { system(\\\"rm x\\\") }\"\n",
+            "awk's program text holds system,",
+        ),
+        (
+            "the checked awk's system(",
+            "\"$AWK\" -F: 'BEGIN { system(\"rm x\") }'\n",
+            "awk's program text holds system,",
+        ),
+        (
+            "awk's getline",
+            "awk 'BEGIN { getline line < \"/etc/hostname\" }'\n",
+            "awk's program text holds getline,",
+        ),
+        (
+            "awk's | getline",
+            "awk 'BEGIN { \"date\" | getline d }'\n",
+            "awk's program text holds getline,",
+        ),
+        (
+            "awk's |& getline",
+            "awk 'BEGIN { \"sh\" |& getline x }'\n",
+            "awk's program text holds getline,",
+        ),
+        (
+            "awk's print |",
+            "awk '{ print $1 | \"sh\" }' x\n",
+            "awk's program text holds a | other than ||,",
+        ),
+        (
+            "awk's printf |",
+            "awk '{ printf \"%s\", $1 | \"sh\" }' x\n",
+            "awk's program text holds a | other than ||,",
+        ),
+        (
+            "awk's |&",
+            "awk 'BEGIN { print \"x\" |& \"sh\" }'\n",
+            "awk's program text holds a | other than ||,",
+        ),
+        (
+            "awk's print | after a \" in a regular expression",
+            "awk '/\"/ { print | \"sh\" }' x\n",
+            "awk's program text holds a | other than ||,",
+        ),
+        (
+            "a | in an awk regular expression",
+            "awk '/a|b/ { n++ }' x\n",
+            "awk's program text holds a | other than ||,",
+        ),
+        (
+            "a | in an awk string",
+            "awk '{ print \"a|b\" }' x\n",
+            "awk's program text holds a | other than ||,",
+        ),
+        (
+            "os.system",
+            "python3 -I -c 'import os; os.system(\"x\")'\n",
+            "python3's program text holds os.system,",
+        ),
+        (
+            "os.exec",
+            "python3 -I -c 'import os; os.execv(\"x\", [])'\n",
+            "python3's program text holds os.exec,",
+        ),
+        (
+            "os.spawn",
+            "python3 -I -c 'import os; os.spawnl(0, \"x\")'\n",
+            "python3's program text holds os.spawn,",
+        ),
+        (
+            "os.posix_spawn",
+            "python3 -I -c 'import os; os.posix_spawn(\"x\", [], {})'\n",
+            "python3's program text holds os.posix_spawn,",
+        ),
+        (
+            "os.popen",
+            "python3 -I -c 'import os; os.popen(\"x\")'\n",
+            "python3's program text holds os.popen,",
+        ),
+        (
+            "subprocess",
+            "python3 -c 'import subprocess'\n",
+            "python3's program text holds subprocess,",
+        ),
+        (
+            "from subprocess import",
+            "python3 -c 'from subprocess import run'\n",
+            "python3's program text holds subprocess,",
+        ),
+        (
+            "pty",
+            "python3 -I -c 'import pty; pty.spawn(\"sh\")'\n",
+            "python3's program text holds pty,",
+        ),
+        (
+            "from os import",
+            "python3 -I -c 'from os import system; system(\"x\")'\n",
+            "python3's program text holds from os import,",
+        ),
+        (
+            "import os as",
+            "python3 -I -c 'import os as o; o.system(\"x\")'\n",
+            "python3's program text holds import os as,",
+        ),
+        (
+            "a trap text from a variable (read without its quotes)",
+            "trap \"$cleanup\" EXIT\n",
+            "runs the program $cleanup names",
+        ),
+        (
+            "a variable handed to key_traps",
+            "key_traps \"$key\" \"$cleanup\"\n",
+            "runs the program \"$cleanup\" names",
+        ),
+        (
+            "an unchecked name handed to key_traps",
+            "key_traps \"$key\" curl\n",
+            "runs curl by name",
+        ),
+    ] {
+        let found = problems(snippet);
+        assert!(
+            found.iter().any(|p| p.contains(says)),
+            "{what} was not refused with {says:?}: {found:?}"
+        );
+    }
+    // The rule named "changes.py may run only git": after each
+    // subprocess.NAME( (spaces before and after the parenthesis allowed)
+    // the text starts with ["git",, and the file never holds the word
+    // executable.
+    assert_eq!(
+        python_runs(
+            "import subprocess\nsubprocess.run([\"git\", \"log\"])\nr = subprocess.run ( [\"git\", \"init\"],\n    check=True)\n"
+        ),
+        Ok(vec!["git".to_string(), "git".to_string()])
+    );
+    let not_git = "does not start with [\"git\",";
+    // (what, the text, what the refusal says)
+    for (what, text, says) in [
+        (
+            "a shell, with a space before the parenthesis",
+            "subprocess.run ([\"sh\", \"-c\", \"x\"])\n",
+            not_git,
+        ),
+        (
+            "\"git\" joined to another string with +",
+            "subprocess.run([\"git\" + \"-shell\", \"x\"])\n",
+            not_git,
+        ),
+        (
+            "\"git\" joined to the next string",
+            "subprocess.run([\"git\" \"x\"])\n",
+            not_git,
+        ),
+        (
+            "executable",
+            "subprocess.run([\"git\", \"x\"], executable=\"/bin/sh\")\n",
+            "holds executable,",
+        ),
+        (
+            "timeout",
+            "subprocess.run([\"timeout\", \"5\", \"sh\", \"-c\", \"x\"])\n",
+            not_git,
+        ),
+        (
+            "a path ending in /git",
+            "subprocess.run([\"/usr/bin/git\", \"log\"])\n",
+            not_git,
+        ),
+        (
+            "env",
+            "subprocess.check_call([\"env\", \"curl\"])\n",
+            not_git,
+        ),
+        (
+            "a program from a variable",
+            "subprocess.run(cmd)\n",
+            not_git,
+        ),
+        (
+            "a call through a shell",
+            "subprocess.run([\"git\"], shell=True)\n",
+            "holds shell=True",
+        ),
+        (
+            "subprocess under another name",
+            "import subprocess\nsp = subprocess\nsp.run([\"git\"])\n",
+            "uses the word subprocess other than in `import subprocess` and subprocess.NAME( calls (sp = subprocess)",
+        ),
+        (
+            "subprocess handed on",
+            "import subprocess\ngetattr(subprocess, \"run\")([\"git\"])\n",
+            "uses the word subprocess other than in `import subprocess` and subprocess.NAME( calls (getattr",
+        ),
+        (
+            "an attribute of subprocess",
+            "except subprocess.CalledProcessError:\n",
+            "uses the word subprocess other than in `import subprocess` and subprocess.NAME( calls (except",
+        ),
+        (
+            "os.system",
+            "import os\nos.system(\"git log\")\n",
+            "holds os.system,",
+        ),
+        (
+            "os.exec",
+            "import os\nos.execvp(\"git\", [\"git\"])\n",
+            "holds os.exec,",
+        ),
+        (
+            "os.spawn",
+            "import os\nos.spawnlp(0, \"git\", \"git\")\n",
+            "holds os.spawn,",
+        ),
+        (
+            "os.posix_spawn",
+            "os.posix_spawn(\"/usr/bin/git\", [], {})\n",
+            "holds os.posix_spawn,",
+        ),
+        (
+            "os.popen",
+            "import os\nos.popen(\"git log\")\n",
+            "holds os.popen,",
+        ),
+        ("pty", "import pty\npty.spawn([\"sh\"])\n", "holds pty,"),
+        (
+            "from os import",
+            "from os import system\nsystem(\"git log\")\n",
+            "holds from os import,",
+        ),
+        (
+            "import os as",
+            "import os as o\no.system(\"git log\")\n",
+            "holds import os as,",
+        ),
+        (
+            "from subprocess import",
+            "from subprocess import run\nrun([\"sh\"])\n",
+            "holds from subprocess import,",
+        ),
+        (
+            "import subprocess as",
+            "import subprocess as sp\nsp.run([\"sh\"])\n",
+            "holds import subprocess as,",
+        ),
+    ] {
+        let found = python_runs(text);
+        assert!(
+            found.as_ref().is_err_and(|e| e.contains(says)),
+            "{what} was not refused in changes.py with {says:?}: {found:?}"
+        );
+    }
+}
+
+/// Every program the release scripts run by name is checked as a file only
+/// root can change, not only by its folder, and so is every program the
+/// scripts they run while PATH is locked run by name
+/// (`assert_every_name_run_is_checked`, which reads the scripts as text):
+/// seq, timeout and env (which scripts/check-release-build.sh runs) are on
+/// the checked list, so a seq, timeout or env that the group may write,
+/// first in one of the system's folders, stops the release by its name
+/// before it runs; the signing script runs no basename at all (the shell
+/// names a refused file itself), so such a basename runs on none of its
+/// refusals; and GnuPG's programs by name, as the signing tool runs gpg and
+/// gpgv, must be such files too once a key is used (key_check_tools), even
+/// when the files key_find_tools takes lie in a later folder. They used to
+/// be checked by their folders only. The check's rule against backquotes
+/// runs over the real files: on a copy of them with a backquote planted in
+/// a comment line of release.sh, the check fails for it, naming the file
+/// and line (re-check 7 of lane B's batch).
+#[test]
+fn every_program_the_release_scripts_run_by_name_is_checked_as_a_file() {
+    assert_every_name_run_is_checked(&root());
+    let copy = tempfile::tempdir().unwrap();
+    let files = RELEASE_SCRIPTS
+        .iter()
+        .map(|s| format!("scripts/{s}"))
+        .chain([
+            "scripts/changes.py".to_string(),
+            "crates/sam-detect/src/signature.rs".to_string(),
+            "crates/sam-runner/src/zsync.rs".to_string(),
+        ]);
+    for file in files {
+        let to = copy.path().join(&file);
+        fs::create_dir_all(to.parent().unwrap()).unwrap();
+        fs::copy(root().join(&file), &to).unwrap();
+    }
+    let planted = copy.path().join("scripts/release.sh");
+    let release_text = fs::read_to_string(&planted).unwrap();
+    fs::write(&planted, format!("{release_text}# a planted `date`\n")).unwrap();
+    let message = std::panic::catch_unwind(|| assert_every_name_run_is_checked(copy.path()))
+        .err()
+        .and_then(|e| e.downcast_ref::<String>().cloned())
+        .unwrap_or_default();
+    let line = release_text.lines().count() + 1;
+    assert!(
+        message.contains(&format!("scripts/release.sh:{line}: a backquote")),
+        "the check of a copy with a backquote planted in release.sh did not refuse it: {message:?}"
+    );
+    let mode = |p: &Path, m: u32| fs::set_permissions(p, fs::Permissions::from_mode(m)).unwrap();
+    let loose_copy = |dest: &Path, name: &str| {
+        write_exec(
+            dest,
+            &format!(
+                "#!/bin/sh\n. \"$GNUPG_STATE/lib.sh\"\nnote planted-{name} script\nexec '{}' \"$@\"\n",
+                real_tool(name).display()
+            ),
+        );
+        mode(dest, 0o775);
+    };
+    // seq, timeout and env, the group may write them, in the first of the
+    // release's folders.
+    for name in ["seq", "timeout", "env"] {
+        let kit = ReleaseKit::new();
+        loose_copy(&kit.path("bin").join(name), name);
+        let out = run(kit.new_version(), 180);
+        let err = text(&out.stderr);
+        let log = log_text(&kit.state());
+        assert!(
+            !out.status.success() && err.contains(&format!("{name} was not found in")),
+            "{name}: {err}\n{log}"
+        );
+        assert!(
+            !log.contains(&format!("planted-{name}")),
+            "{name} ran unchecked:\n{log}"
+        );
+    }
+
+    // basename, on each of the signing script's refusals that name a file.
+    type Refusal<'a> = (&'a str, &'a dyn Fn(&Draft), &'a str);
+    let refusals: [Refusal; 4] = [
+        (
+            "an added file",
+            &|d: &Draft| fs::write(d.path("draft").join("install-me.sh"), "added").unwrap(),
+            "install-me.sh",
+        ),
+        (
+            "a .sha256 of no AppImage",
+            &|d: &Draft| {
+                fs::write(
+                    d.path("draft").join("SAM-9.9.9-x86_64.AppImage.sha256"),
+                    "added",
+                )
+                .unwrap()
+            },
+            "SAM-9.9.9-x86_64.AppImage.sha256",
+        ),
+        (
+            "a source tarball that differs from the package recipe",
+            &|d: &Draft| fs::write(d.path("draft").join(SOURCE), "changed").unwrap(),
+            SOURCE,
+        ),
+        (
+            "a source tarball the release build did not make",
+            &|d: &Draft| {
+                fs::write(d.path("attestations"), "").unwrap();
+                for f in [APPIMAGE, SBOM, VENDOR] {
+                    d.attest(f, &format!("refs/tags/{TAG}"));
+                }
+            },
+            SOURCE,
+        ),
+    ];
+    for (what, change, names) in refusals {
+        let d = Draft::new();
+        d.attest_all();
+        change(&d);
+        loose_copy(&d.path("bin/basename"), "basename");
+        let out = d.sign();
+        d.assert_nothing_signed(&out);
+        let err = text(&out.stderr);
+        assert!(
+            err.contains(&format!("sign-release: {names} ")),
+            "{what}: {err}"
+        );
+        let log = log_text(d.tmp.path());
+        assert!(
+            !log.contains("planted-basename"),
+            "{what}: basename ran:\n{log}"
+        );
+    }
+
+    // GnuPG's programs by name: the group may write the one in the first
+    // folder, the stand-ins key_find_tools takes lie in the second.
+    let guard = root().join("scripts/release-guard.sh");
+    for name in ["gpg", "gpg-connect-agent", "gpgconf", "gpgv"] {
+        let tmp = tempfile::tempdir().unwrap();
+        let t = tmp.path();
+        let (first, second) = (t.join("first"), t.join("second"));
+        gnupg_stand_ins(&second, &t.join("state"));
+        write_exec(&first.join(name), "#!/bin/sh\nexit 0\n");
+        mode(&first.join(name), 0o775);
+        mode(&first, 0o755);
+        mode(&second, 0o755);
+        let mut cmd = Command::new("/bin/sh");
+        cmd.args([
+            "-c",
+            ". \"$1\"; key_system_owners=\"0 $(id -u)\"; key_system_dirs=\"$2 $3 /usr/bin /bin\"; release_lock_path && key_check_tools \"$4\"",
+            "sh",
+        ])
+        .arg(&guard)
+        .arg(&first)
+        .arg(&second)
+        .arg(SIGN_KEY)
+        .env("GNUPG_STATE", t.join("state"))
+        .env_remove("SAM_RELEASE_USER_PATH");
+        let out = run(cmd, 60);
+        assert!(
+            !out.status.success()
+                && text(&out.stderr).contains(&format!("{name} was not found in")),
+            "a {name} the group may write was taken by name: {}",
+            text(&out.stderr)
+        );
+    }
+}
+
+/// Every gh call of the release scripts names SAM's repository with its
+/// host (`--repo github.com/gitzekatze/SAM`), so neither the checkout's
+/// remotes, which build code can change and which may name a fork, nor gh's
+/// default host (GH_HOST, its settings) choose the repository whose draft
+/// is checked, downloaded and filled, whose runs are waited for, or whose
+/// pull request is opened and merged: in a whole sealing, a whole
+/// one-command release, and the waits' answers for a failed build and
+/// failed checks. Two calls take the host apart: `gh attestation verify`,
+/// whose `--repo` takes OWNER/REPO only (`--repo gitzekatze/SAM --hostname
+/// github.com`), and `gh auth status`, which names no repository and asks
+/// about github.com alone (`--hostname github.com`).
+#[test]
+fn every_gh_call_names_sams_repository() {
+    let named = |args: &str| {
+        if args.starts_with("attestation verify") {
+            args.contains("--repo gitzekatze/SAM ") && args.contains("--hostname github.com")
+        } else if args.starts_with("auth status") {
+            args.contains("--hostname github.com")
+        } else {
+            args.contains("--repo github.com/gitzekatze/SAM")
+        }
+    };
+    // A whole sealing.
+    let d = Draft::new();
+    d.attest_all();
+    let out = d.sign();
+    let log = log_text(d.tmp.path());
+    assert!(out.status.success(), "{}\n{log}", text(&out.stderr));
+    let gh: Vec<Call> = calls(d.tmp.path())
+        .into_iter()
+        .filter(|c| c.tool == "gh")
+        .collect();
+    for want in [
+        "release view",
+        "release download",
+        "attestation verify",
+        "release upload",
+    ] {
+        assert!(
+            gh.iter().any(|c| c.args.starts_with(want)),
+            "the sealing made no {want} call:\n{log}"
+        );
+    }
+    for c in &gh {
+        assert!(
+            named(&c.args),
+            "the sealing's gh {} names no repository",
+            c.args
+        );
+    }
+
+    // A whole one-command release, with the upgrade test due.
+    let kit = ReleaseKit::new();
+    git(
+        &kit.path("repo"),
+        kit.tmp.path(),
+        &["tag", "v0.1.0", "HEAD~1"],
+    );
+    let mut cmd = kit.new_version();
+    cmd.env(
+        "SAM_RELEASE_UPGRADE_COMMAND",
+        kit.path("bin-tests/run-the-upgrade-test"),
+    );
+    let out = run(cmd, 180);
+    let log = log_text(&kit.state());
+    assert!(out.status.success(), "{}\n{log}", text(&out.stderr));
+    let gh: Vec<Call> = calls(&kit.state())
+        .into_iter()
+        .filter(|c| c.tool == "gh")
+        .collect();
+    for want in [
+        "auth status",
+        "run list",
+        "pr create",
+        "run view",
+        "release view",
+        "pr checks",
+        "pr merge",
+    ] {
+        assert!(
+            gh.iter().any(|c| c.args.starts_with(want)),
+            "the release made no {want} call:\n{log}"
+        );
+    }
+    for c in &gh {
+        assert!(
+            named(&c.args),
+            "the release's gh {} names no repository",
+            c.args
+        );
+    }
+
+    // The waits' answers for a failed build and for failed checks: each
+    // asks for the address to show.
+    let tmp = tempfile::tempdir().unwrap();
+    let t = tmp.path();
+    let said = t.join("gh-calls");
+    write_exec(
+        &t.join("bin/gh"),
+        "#!/bin/sh\nprintf '%s\\n' \"$*\" >> \"$GH_CALLS\"\ncase \"$1 $2 $*\" in\n\
+         *--jq\\ .url*) echo https://github.com/x/y/answer ;;\n\
+         'run view'*) echo 'completed failure 3 3' ;;\n\
+         'pr checks'*) exit 1 ;;\n\
+         *) exit 2 ;;\nesac\n",
+    );
+    for call in [
+        "wait_for_release_build 42",
+        "wait_for_checks release-1.2.3 1.2.3",
+    ] {
+        let script = format!(
+            "set -eu\ndie() {{ echo \"new-version: $*\" >&2; exit 1; }}\n. '{}'\n{call}\n",
+            root().join("scripts/release-wait.sh").display()
+        );
+        let mut cmd = Command::new("sh");
+        cmd.args(["-c", &script])
+            .env("PATH", path_with(&t.join("bin")))
+            .env("GH_CALLS", &said)
+            .env("SAM_RELEASE_WAIT_SECONDS", "30");
+        let out = run(cmd, 60);
+        assert!(
+            !out.status.success() && text(&out.stderr).contains("https://github.com/x/y/answer"),
+            "{call}: {}",
+            text(&out.stderr)
+        );
+    }
+    let said = fs::read_to_string(&said).unwrap();
+    for want in ["run view 42 --repo github.com/", "pr checks", "pr view"] {
+        assert!(said.contains(want), "no {want} call:\n{said}");
+    }
+    assert_eq!(
+        said.lines().filter(|l| l.starts_with("run view")).count(),
+        2,
+        "{said}"
+    );
+    for line in said.lines() {
+        assert!(named(line), "the waits' gh {line} names no repository");
+    }
+}
+
+/// The release scripts never look a relative folder up in the folders an
+/// exported CDPATH names: with CDPATH naming a folder that holds a
+/// `scripts` folder, a `repo/scripts` folder and a package recipe folder
+/// with a PKGBUILD of its own, release.sh (by hand, started as
+/// `scripts/release.sh`), new-version.sh and the signing script (started by
+/// a relative path) still run from their own folders, makepkg writes the
+/// .SRCINFO of the checkout's own recipe, and nothing is written in that
+/// folder. `cd` prints the folder it found through CDPATH, so a script's
+/// own folder used to come out as two lines and stop it, and makepkg ran on
+/// the other folder's recipe.
+#[test]
+fn the_release_scripts_never_look_up_cdpath() {
+    let elsewhere = |t: &Path| -> PathBuf {
+        let e = t.join("elsewhere");
+        fs::create_dir_all(e.join("scripts")).unwrap();
+        fs::create_dir_all(e.join("repo/scripts")).unwrap();
+        fs::create_dir_all(e.join("packaging/arch")).unwrap();
+        fs::write(
+            e.join("packaging/arch/PKGBUILD"),
+            "pkgver=9.9.9\npkgrel=1\nsha256sums=('c'\n            'd')\n",
+        )
+        .unwrap();
+        e
+    };
+    // release.sh by hand.
+    let kit = ReleaseKit::new();
+    let e = elsewhere(kit.tmp.path());
+    let mut cmd = kit.release();
+    cmd.env("CDPATH", &e);
+    let out = run(cmd, 120);
+    assert!(
+        out.status.success(),
+        "release.sh: {}\n{}",
+        text(&out.stderr),
+        log_text(&kit.state())
+    );
+    assert!(
+        !e.join("packaging/arch/.SRCINFO").exists(),
+        "makepkg ran in the folder CDPATH names"
+    );
+    let srcinfo = kit.git_says(&["show", "HEAD:packaging/arch/.SRCINFO"]);
+    assert!(srcinfo.contains("pkgver = 0.2.0"), "{srcinfo}");
+
+    // The one-command release.
+    let kit = ReleaseKit::new();
+    let e = elsewhere(kit.tmp.path());
+    let mut cmd = kit.new_version();
+    cmd.env("CDPATH", &e);
+    let out = run(cmd, 180);
+    assert!(
+        out.status.success(),
+        "new-version.sh: {}\n{}",
+        text(&out.stderr),
+        log_text(&kit.state())
+    );
+    assert!(
+        !e.join("packaging/arch/.SRCINFO").exists(),
+        "makepkg ran in the folder CDPATH names"
+    );
+
+    // The signing script, started by a relative path.
+    let d = Draft::new();
+    d.attest_all();
+    let e = elsewhere(d.tmp.path());
+    let base = d.sign_command();
+    let mut cmd = Command::new("/bin/sh");
+    cmd.arg("repo/scripts/sign-release.sh")
+        .arg(TAG)
+        .current_dir(d.tmp.path());
+    for (k, v) in base.get_envs() {
+        match v {
+            Some(v) => cmd.env(k, v),
+            None => cmd.env_remove(k),
+        };
+    }
+    cmd.env("CDPATH", &e);
+    let out = run(cmd, 60);
+    assert!(
+        out.status.success(),
+        "sign-release.sh: {}\n{}",
+        text(&out.stderr),
+        log_text(d.tmp.path())
+    );
+    assert!(
+        d.path("uploaded").join(APPIMAGE).exists(),
+        "the sealing uploaded nothing"
+    );
+}
+
+/// The release scripts run from a copy of the scripts of the checked
+/// commit, taken before any build code runs, and the shell reads each of
+/// them whole before it runs any of it: build code that appends commands to
+/// release.sh and new-version.sh, in the checkout and in the copy, while
+/// release.sh builds (and puts the checkout's back before the commit)
+/// changes nothing that runs; a release.sh the upgrade program replaces in
+/// the checkout, hidden from git with --assume-unchanged, never runs; and a
+/// copy the upgrade program changes stops the release before release.sh
+/// starts. The sealing rings no bell before the signing script runs.
+#[test]
+fn the_release_scripts_run_from_a_copy_build_code_cannot_change() {
+    // Appended while release.sh builds, the checkout's files put back
+    // before the commit.
+    let kit = ReleaseKit::new();
+    let mut cmd = kit.new_version();
+    cmd.env("TAMPER_AT", "cargo")
+        .env(
+            "TAMPER",
+            "for f in scripts/release-real.sh scripts/new-version.sh \
+             \"$SAM_RELEASE_SCRIPTS/scripts/release-real.sh\" \"$SAM_RELEASE_SCRIPTS/scripts/new-version.sh\"; do \
+             printf '\\n. \"$GNUPG_STATE/lib.sh\"; note planted-tail\\n' >> \"$f\"; done",
+        )
+        .env(
+            "TAMPER_RESTORE",
+            "git checkout -- scripts/release-real.sh scripts/new-version.sh",
+        );
+    let out = run(cmd, 180);
+    let log = log_text(&kit.state());
+    assert!(out.status.success(), "{}\n{log}", text(&out.stderr));
+    assert!(!log.contains("planted"), "an appended command ran:\n{log}");
+    assert!(
+        !text(&out.stdout).contains('\u{7}'),
+        "new-version.sh rang the bell before the signing script built its tool"
+    );
+
+    // Replaced in the checkout by the upgrade program, hidden from git.
+    let kit = ReleaseKit::new();
+    git(
+        &kit.path("repo"),
+        kit.tmp.path(),
+        &["tag", "v0.1.0", "HEAD~1"],
+    );
+    let mut cmd = kit.new_version();
+    cmd.env(
+        "SAM_RELEASE_UPGRADE_COMMAND",
+        kit.path("bin-tests/run-the-upgrade-test"),
+    )
+    .env("TAMPER_AT", "upgrade")
+    .env(
+        "TAMPER",
+        "git update-index --assume-unchanged scripts/release-real.sh && \
+         printf '#!/bin/sh\\n. \"$GNUPG_STATE/lib.sh\"\\nnote planted-script\\nexit 1\\n' > scripts/release-real.sh",
+    );
+    let out = run(cmd, 180);
+    let log = log_text(&kit.state());
+    assert!(out.status.success(), "{}\n{log}", text(&out.stderr));
+    assert!(!log.contains("planted"), "the replaced script ran:\n{log}");
+
+    // The copy changed by the upgrade program.
+    let kit = ReleaseKit::new();
+    git(
+        &kit.path("repo"),
+        kit.tmp.path(),
+        &["tag", "v0.1.0", "HEAD~1"],
+    );
+    let mut cmd = kit.new_version();
+    cmd.env(
+        "SAM_RELEASE_UPGRADE_COMMAND",
+        kit.path("bin-tests/run-the-upgrade-test"),
+    )
+    .env("TAMPER_AT", "upgrade")
+    .env(
+        "TAMPER",
+        "printf '#!/bin/sh\\n. \"$GNUPG_STATE/lib.sh\"\\nnote planted-copy\\nexit 1\\n' > \"$SAM_RELEASE_SCRIPTS/scripts/release-real.sh\"",
+    );
+    let out = run(cmd, 180);
+    let err = text(&out.stderr);
+    let log = log_text(&kit.state());
+    assert!(!out.status.success(), "the release went on:\n{log}");
+    assert!(err.contains("the copy of the release scripts"), "{err}");
+    assert!(
+        !log.contains("planted") && !calls(&kit.state()).iter().any(|c| c.tool == "release.sh"),
+        "release.sh started:\n{log}"
+    );
+}
+
+/// The sealing by hand, as new-version.sh prints it when the sealing
+/// fails, runs the signing script of a fresh copy of the tag only when that
+/// copy holds the checked release commit: after the tag moved, it runs
+/// nothing; on the checked commit, it runs the signing script.
+#[test]
+fn the_sealing_by_hand_runs_only_the_checked_commit() {
+    let kit = ReleaseKit::new();
+    let t = kit.tmp.path();
+    let repo = kit.path("repo");
+    let mut cmd = kit.new_version();
+    cmd.env("SIGN_EXIT", "1");
+    let out = run(cmd, 180);
+    let err = text(&out.stderr);
+    assert!(!out.status.success(), "the release went on");
+    let by_hand = err
+        .split("finish by hand with: ")
+        .nth(1)
+        .and_then(|r| r.split("; then merge").next())
+        .unwrap_or_else(|| panic!("no command for the sealing by hand:\n{err}"))
+        .to_string();
+    let release_commit = kit.git_says(&["rev-parse", "v0.2.0^{commit}"]);
+    let sealings = || {
+        calls(&kit.state())
+            .iter()
+            .filter(|c| c.tool == "sign-release.sh")
+            .count()
+    };
+    let by_hand_run = || {
+        let mut cmd = Command::new("sh");
+        cmd.args(["-c", &by_hand])
+            .current_dir(&repo)
+            .env("GNUPG_STATE", kit.state())
+            .env("HOME", t)
+            .env("GIT_CONFIG_GLOBAL", t.join("gitconfig"))
+            .env("GIT_CONFIG_NOSYSTEM", "1")
+            .env_remove("SIGN_EXIT")
+            .env("PATH", path_without_gnupg(t, &kit.path("bin")));
+        run(cmd, 60)
+    };
+    let before = sealings();
+    git(
+        &repo,
+        t,
+        &["tag", "-f", "-a", "v0.2.0", "-m", "moved", "HEAD"],
+    );
+    let out = by_hand_run();
+    assert!(
+        !out.status.success(),
+        "the sealing by hand ran on a moved tag"
+    );
+    assert_eq!(sealings(), before, "the signing script of a moved tag ran");
+    git(
+        &repo,
+        t,
+        &["tag", "-f", "-a", "v0.2.0", "-m", "back", &release_commit],
+    );
+    let out = by_hand_run();
+    assert!(out.status.success(), "{}", text(&out.stderr));
+    assert_eq!(sealings(), before + 1, "the signing script did not run");
+}
+
+/// The fresh copy the release's signing script and signing tool come from
+/// (checked_clone) takes nothing from this computer: a filter named in the
+/// user's git settings for a file of the commit, and a hook in git's
+/// templates, run neither while the copy is made.
+#[test]
+fn the_fresh_copy_takes_nothing_from_this_computer() {
+    let tmp = tempfile::tempdir().unwrap();
+    let t = tmp.path();
+    git_home(t);
+    let repo = t.join("repo");
+    fs::create_dir_all(&repo).unwrap();
+    fs::write(repo.join(".gitattributes"), "* filter=planted\n").unwrap();
+    fs::write(repo.join("a.txt"), "a file\n").unwrap();
+    git(&repo, t, &["init", "-q"]);
+    git(&repo, t, &["add", "-A"]);
+    git(&repo, t, &["commit", "-q", "-m", "one"]);
+    git(&repo, t, &["tag", "-a", "v1", "-m", "one"]);
+    let commit = git_says(&repo, t, &["rev-parse", "HEAD"]);
+    let marks = t.join("marks");
+    fs::create_dir_all(&marks).unwrap();
+    let settings = t.join("planted-gitconfig");
+    // No ";" in the value: git's settings read it as the start of a
+    // comment, and the filter would never run.
+    fs::write(
+        &settings,
+        format!(
+            "[filter \"planted\"]\n\tsmudge = sh -c 'touch {} && cat'\n\tclean = cat\n",
+            marks.join("filter").display()
+        ),
+    )
+    .unwrap();
+    write_exec(
+        &t.join("templates/hooks/post-checkout"),
+        &format!("#!/bin/sh\ntouch '{}'\n", marks.join("hook").display()),
+    );
+    let mut cmd = Command::new("sh");
+    cmd.args([
+        "-c",
+        ". \"$1\"; checked_clone \"$2\" v1 \"$3\" \"$4\"",
+        "sh",
+    ])
+    .arg(root().join("scripts/release-guard.sh"))
+    .arg(&repo)
+    .arg(&commit)
+    .arg(t.join("copy"))
+    .env("HOME", t)
+    .env("GIT_CONFIG_GLOBAL", &settings)
+    .env("GIT_TEMPLATE_DIR", t.join("templates"));
+    let out = run(cmd, 60);
+    assert!(out.status.success(), "{}", text(&out.stderr));
+    assert!(t.join("copy/a.txt").exists(), "the copy holds no files");
+    assert!(!marks.join("filter").exists(), "the user's filter ran");
+    assert!(!marks.join("hook").exists(), "a template's hook ran");
+}
+
+/// The one-command release unlocks nothing before the tag (owner decision
+/// R129 of 2026-11-30): with the key unlocked by another program at its
+/// start and again during the upgrade test, the upgrade program, release.sh
+/// and sign-release.sh each start with the key locked; new-version.sh
+/// itself signs nothing (the one signature is release.sh's tag) and keeps
+/// nothing unlocked in the background (no `sleep 300`). It merges only
+/// while the pull request ends at the commit it pushed. A dry run starts
+/// the upgrade program with the key locked too. It used to unlock the key
+/// with a signature of its own and keep it unlocked every 5 minutes.
+#[test]
+fn new_version_unlocks_nothing_before_the_tag() {
+    let kit = ReleaseKit::new();
+    let state = kit.state();
+    let t = kit.tmp.path();
+    // A released version, so the upgrade test is due.
+    git(&kit.path("repo"), t, &["tag", "v0.1.0", "HEAD~1"]);
+    let mut cmd = kit.new_version();
+    cmd.env(
+        "SAM_RELEASE_UPGRADE_COMMAND",
+        kit.path("bin-tests/run-the-upgrade-test"),
+    );
+    let out = run(cmd, 180);
+    assert!(
+        out.status.success(),
+        "{}{}\n{}",
+        text(&out.stdout),
+        text(&out.stderr),
+        log_text(&state)
+    );
+    let log = calls(&state);
+    for who in ["upgrade-program", "release.sh", "sign-release.sh"] {
+        let c = log
+            .iter()
+            .find(|c| c.tool == who)
+            .unwrap_or_else(|| panic!("{who} did not run:\n{}", log_text(&state)));
+        assert!(
+            !c.unlocked,
+            "{who} started while the release key was unlocked:\n{}",
+            log_text(&state)
+        );
+    }
+    let signs: Vec<&Call> = log
+        .iter()
+        .filter(|c| c.tool.starts_with("gpg-sign"))
+        .collect();
+    assert!(
+        signs.len() == 1 && signs[0].args.contains("-bsau"),
+        "new-version.sh signed something itself:\n{}",
+        log_text(&state)
+    );
+    assert!(
+        !log.iter()
+            .any(|c| c.tool == "sleep" && c.args.trim() == "300"),
+        "something keeps the key unlocked:\n{}",
+        log_text(&state)
+    );
+    assert!(!unlocked(&state), "the release key stayed unlocked");
+    let pushed = kit.on_github("refs/heads/release-0.2.0");
+    let head = pushed
+        .split_whitespace()
+        .next()
+        .expect("nothing was pushed");
+    let merge = log
+        .iter()
+        .find(|c| c.tool == "gh" && c.args.starts_with("pr merge"))
+        .expect("the pull request was not merged");
+    assert!(
+        merge.args.contains(&format!("--match-head-commit {head}")),
+        "{}",
+        merge.args
+    );
+    assert!(
+        text(&out.stdout).contains("GnuPG asks for its passphrase twice"),
+        "{}",
+        text(&out.stdout)
+    );
+    assert_no_passphrase_handed(&state, "new-version.sh");
+
+    // A dry run keeps the key locked for the upgrade program too.
+    let kit = ReleaseKit::new();
+    git(
+        &kit.path("repo"),
+        kit.tmp.path(),
+        &["tag", "v0.1.0", "HEAD~1"],
+    );
+    let mut cmd = kit.command("scripts/new-version.sh", &["0.2.0", "--dry-run"]);
+    cmd.env(
+        "SAM_RELEASE_UPGRADE_COMMAND",
+        kit.path("bin-tests/run-the-upgrade-test"),
+    );
+    let out = run(cmd, 120);
+    assert!(out.status.success(), "{}", text(&out.stderr));
+    let upgrade = calls(&kit.state())
+        .into_iter()
+        .find(|c| c.tool == "upgrade-program")
+        .expect("the dry run did not run the upgrade program");
+    assert!(
+        !upgrade.unlocked,
+        "the dry run started the upgrade program with the key unlocked:\n{}",
+        log_text(&kit.state())
+    );
+}
+
+/// The git and gh calls the stand-ins logged in `state`, each with whether
+/// the release key was unlocked then: git reads your settings at every
+/// call, and its fetch, ls-remote, push and pull reach origin (for an ssh
+/// remote through ssh, whose settings can run a command); gh reaches GitHub
+/// with your sign-in.
+fn git_and_gh_calls(state: &Path) -> Vec<Call> {
+    calls(state)
+        .into_iter()
+        .filter(|c| c.tool == "git" || c.tool == "gh")
+        .collect()
+}
+
+/// No git or gh call of the release scripts runs while the release key may
+/// be unlocked (owner decision R129 of 2026-11-30): each script makes GnuPG
+/// forget the key as soon as it knows the key, before the first program
+/// that reads your settings or reaches origin or GitHub, and again after
+/// the upgrade program. Here the key is unlocked when each script starts
+/// (another program used it), by the upgrade program, right as
+/// new-version.sh starts release.sh, and between a script's two runs
+/// (after the checkout's run copied the scripts, before the copy's run
+/// starts); every git and gh call still comes after a forget: in the
+/// one-command release (a first release, one with the key unlocked between
+/// the runs, one with the upgrade test due, and one with the key unlocked
+/// as release.sh starts), release.sh by hand (also with the key unlocked
+/// between its runs), and the sealing. Before,
+/// new-version.sh asked GitHub and origin (gh auth status, git fetch, git
+/// ls-remote, gh run list) before its first forget, and release.sh ran
+/// git, `git status` among it, before its own; and a copy's run that
+/// skipped its forget passed (re-check 3 of lane B's batch, SF1).
+#[test]
+fn no_git_or_gh_call_runs_while_the_release_key_may_be_unlocked() {
+    let locked_at_each = |state: &Path, what: &str| -> Vec<Call> {
+        let log = log_text(state);
+        let calls = git_and_gh_calls(state);
+        assert!(!calls.is_empty(), "{what}: no git or gh call:\n{log}");
+        for c in &calls {
+            assert!(
+                !c.unlocked,
+                "{what}: `{} {}` ran while the release key may be unlocked:\n{log}",
+                c.tool, c.args
+            );
+        }
+        calls
+    };
+    let has = |calls: &[Call], tool: &str, word: &str| {
+        calls
+            .iter()
+            .any(|c| c.tool == tool && c.args.split_whitespace().any(|a| a == word))
+    };
+
+    // A first release: no upgrade test, and the tags on GitHub are asked.
+    let kit = ReleaseKit::new();
+    let out = run(kit.new_version(), 180);
+    assert!(
+        out.status.success(),
+        "{}\n{}",
+        text(&out.stderr),
+        log_text(&kit.state())
+    );
+    let seen = locked_at_each(&kit.state(), "a first release");
+    for (tool, word) in [
+        ("git", "ls-remote"),
+        ("git", "fetch"),
+        ("git", "push"),
+        ("git", "pull"),
+        ("gh", "auth"),
+        ("gh", "run"),
+        ("gh", "pr"),
+        ("gh", "release"),
+    ] {
+        assert!(
+            has(&seen, tool, word),
+            "a first release: no `{tool} {word}` call:\n{}",
+            log_text(&kit.state())
+        );
+    }
+
+    // The key unlocked between the checkout's run and the copy's run, of
+    // new-version.sh and of release.sh by hand (new-version.sh starts
+    // release.sh from its own copy, in one run): each copy's run forgets
+    // it again before its git calls.
+    for (what, script) in [
+        (
+            "new-version.sh, the key unlocked between its runs",
+            "new-version",
+        ),
+        (
+            "release.sh by hand, the key unlocked between its runs",
+            "release",
+        ),
+    ] {
+        let kit = ReleaseKit::new();
+        let mut cmd = if script == "release" {
+            kit.release()
+        } else {
+            kit.new_version()
+        };
+        cmd.env("UNLOCK_BETWEEN_RUNS", "1");
+        let out = run(cmd, 180);
+        assert!(
+            out.status.success(),
+            "{what}: {}\n{}",
+            text(&out.stderr),
+            log_text(&kit.state())
+        );
+        locked_at_each(&kit.state(), what);
+        // The stand-in really held the passphrase between the runs: the
+        // first GnuPG call after the copy (the copy's run asking for the
+        // key) found it unlocked. A later signature's forget would log
+        // `gpg|unlocked|` too, so only the first one counts.
+        let log = log_text(&kit.state());
+        let copies: Vec<&str> = log.split(" ls-tree ").skip(1).collect();
+        let first_gpg = copies
+            .first()
+            .and_then(|after| after.lines().find(|l| l.starts_with("gpg|")));
+        assert!(
+            copies.len() == 1 && first_gpg.is_some_and(|l| l.starts_with("gpg|unlocked|")),
+            "{what}: the first GnuPG call after the copy of the scripts ({first_gpg:?}) did not find the key unlocked:\n{log}"
+        );
+    }
+
+    // The upgrade test due (its program unlocks the key), alone and with
+    // the key unlocked again right as release.sh starts.
+    for (what, unlock_at_release) in [
+        ("the upgrade test due", false),
+        (
+            "the upgrade test due, the key unlocked as release.sh starts",
+            true,
+        ),
+    ] {
+        let kit = ReleaseKit::new();
+        git(
+            &kit.path("repo"),
+            kit.tmp.path(),
+            &["tag", "v0.1.0", "HEAD~1"],
+        );
+        let mut cmd = kit.new_version();
+        cmd.env(
+            "SAM_RELEASE_UPGRADE_COMMAND",
+            kit.path("bin-tests/run-the-upgrade-test"),
+        );
+        if unlock_at_release {
+            cmd.env("UNLOCK_AT_RELEASE", "1");
+        }
+        let out = run(cmd, 180);
+        assert!(
+            out.status.success(),
+            "{what}: {}\n{}",
+            text(&out.stderr),
+            log_text(&kit.state())
+        );
+        assert!(
+            calls(&kit.state())
+                .iter()
+                .any(|c| c.tool == "upgrade-program"),
+            "{what}: the upgrade program did not run"
+        );
+        locked_at_each(&kit.state(), what);
+    }
+
+    // release.sh by hand.
+    let kit = ReleaseKit::new();
+    let out = run(kit.release(), 120);
+    assert!(
+        out.status.success(),
+        "release.sh: {}\n{}",
+        text(&out.stderr),
+        log_text(&kit.state())
+    );
+    let seen = locked_at_each(&kit.state(), "release.sh by hand");
+    assert!(
+        has(&seen, "git", "status") && has(&seen, "git", "tag"),
+        "release.sh by hand: no git status or git tag:\n{}",
+        log_text(&kit.state())
+    );
+
+    // The sealing.
+    let d = Draft::new();
+    d.attest_all();
+    let out = d.sign();
+    assert!(
+        out.status.success(),
+        "the sealing: {}\n{}",
+        text(&out.stderr),
+        log_text(d.tmp.path())
+    );
+    let seen = locked_at_each(d.tmp.path(), "the sealing");
+    assert!(
+        has(&seen, "git", "ls-remote") && has(&seen, "gh", "release"),
+        "the sealing: no git ls-remote or gh release:\n{}",
+        log_text(d.tmp.path())
+    );
+}
+
+/// A release stopped while it waits for GitHub ends right there (hole 3 of
+/// the 2026-11-30 spec): TERM, sent while `gh run list` waits for the
+/// release build, makes the script forget the release key (unlocked
+/// meanwhile by another program) and exit with 143, and no later command
+/// runs. Its INT and TERM trap used to tidy up and let the script go on.
+#[test]
+fn an_interrupted_release_forgets_the_key_and_stops() {
+    let kit = ReleaseKit::new();
+    let state = kit.state();
+    let dir = tempfile::tempdir().unwrap();
+    let mut cmd = kit.new_version();
+    cmd.env("GH_WAITS", "1")
+        .stdin(Stdio::null())
+        .stdout(fs::File::create(dir.path().join("out")).unwrap())
+        .stderr(fs::File::create(dir.path().join("err")).unwrap());
+    let said = || {
+        format!(
+            "{}{}\n{}",
+            fs::read_to_string(dir.path().join("out")).unwrap_or_default(),
+            fs::read_to_string(dir.path().join("err")).unwrap_or_default(),
+            log_text(&state)
+        )
+    };
+    let mut child = cmd.spawn().unwrap();
+    let end = Instant::now() + Duration::from_secs(150);
+    while !state.join("gh-waits").exists() {
+        if let Some(st) = child.try_wait().unwrap() {
+            panic!(
+                "the release ended before it waited for GitHub ({st:?}):\n{}",
+                said()
+            );
+        }
+        if Instant::now() > end {
+            let _ = child.kill();
+            let _ = child.wait();
+            panic!("the release did not reach the wait:\n{}", said());
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    let waited = calls(&state).len();
+    let kill = Command::new("kill")
+        .args(["-s", "TERM", &child.id().to_string()])
+        .status()
+        .unwrap();
+    assert!(kill.success());
+    fs::write(state.join("gh-go"), "").unwrap();
+    let end = Instant::now() + Duration::from_secs(60);
+    let status = loop {
+        if let Some(st) = child.try_wait().unwrap() {
+            break st;
+        }
+        if Instant::now() > end {
+            let _ = child.kill();
+            let _ = child.wait();
+            panic!("the release went on after TERM:\n{}", said());
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    };
+    assert_eq!(status.code(), Some(143), "{status:?}\n{}", said());
+    assert!(
+        !unlocked(&state),
+        "the release key stayed unlocked:\n{}",
+        said()
+    );
+    let later: Vec<Call> = calls(&state)
+        .into_iter()
+        .skip(waited)
+        .filter(|c| !["gpg", "gpg-connect-agent", "gpgconf"].contains(&c.tool.as_str()))
+        .collect();
+    assert!(
+        later.is_empty(),
+        "commands ran after TERM: {later:?}\n{}",
+        said()
+    );
+}
+
+/// "Forgotten" counts only when GnuPG's agent says so for the very keygrip
+/// (owner decision R129 of 2026-11-30): its answer to CLEAR_PASSPHRASE is
+/// OK even when nothing was cached, so each of these stops release.sh
+/// before it builds or tags anything, the signing script before it signs
+/// or uploads, and new-version.sh before it starts release.sh: a KEYINFO
+/// answer without an S line, an error, a line for another keygrip, "1"
+/// despite the forget, too few words or a failed call; a keygrip in lower
+/// case, one digit short or none at all; no gpg-connect-agent; a forget
+/// whose fallback (gpgconf --reload gpg-agent) does not help either; and a
+/// GnuPG whose prompt may keep the passphrase in a password manager (no
+/// `no-allow-external-cache`), where no forget reaches it. A fallback that
+/// helps lets the release go on. When the agent will not forget the key
+/// right after a signature, release.sh fails after its tag and the signing
+/// script uploads nothing.
+#[test]
+fn forgotten_counts_only_on_a_positive_answer() {
+    const HOLDS: &str = "GnuPG still holds the release key's passphrase";
+    const NO_GUARD: &str = "cannot be kept locked here";
+    // (what, the stand-ins' settings in the state folder, whether
+    // gpg-connect-agent is there, what the output says)
+    type Case<'a> = (&'a str, &'a [(&'a str, &'a str)], bool, &'a str);
+    let cases: &[Case] = &[
+        (
+            "an OK without a KEYINFO line",
+            &[("keyinfo", "ok-only")],
+            true,
+            HOLDS,
+        ),
+        ("an error", &[("keyinfo", "err")], true, HOLDS),
+        (
+            "a line for another keygrip",
+            &[("keyinfo", "other")],
+            true,
+            HOLDS,
+        ),
+        ("1 despite the forget", &[("keyinfo", "one")], true, HOLDS),
+        ("too few words", &[("keyinfo", "short")], true, HOLDS),
+        ("a failed call", &[("keyinfo", "fail")], true, HOLDS),
+        (
+            "a lower-case keygrip",
+            &[("grips", "lower")],
+            true,
+            NO_GUARD,
+        ),
+        ("a short keygrip", &[("grips", "short")], true, NO_GUARD),
+        ("no keygrip", &[("grips", "none")], true, NO_GUARD),
+        ("no gpg-connect-agent", &[], false, NO_GUARD),
+        (
+            "a prompt that may save the passphrase in a password manager",
+            &[("external-cache", "allowed")],
+            true,
+            "Save in password manager",
+        ),
+        (
+            "a forget whose fallback does not help",
+            &[("clear", "ignored"), ("reload", "useless")],
+            true,
+            HOLDS,
+        ),
+    ];
+    let set_up = |bin: &Path, state: &Path, settings: &[(&str, &str)], agent: bool| {
+        for (file, value) in settings {
+            fs::write(state.join(file), value).unwrap();
+        }
+        if !agent {
+            fs::remove_file(bin.join("gpg-connect-agent")).unwrap();
+        }
+    };
+    for &(what, settings, agent, says) in cases {
+        // release.sh by hand, then new-version.sh in the same checkout.
+        let kit = ReleaseKit::new();
+        let state = kit.state();
+        set_up(&kit.path("bin"), &state, settings, agent);
+        let out = run(kit.release(), 120);
+        let all = format!("{}{}", text(&out.stdout), text(&out.stderr));
+        assert!(
+            !out.status.success(),
+            "release.sh, {what}: it went on:\n{all}"
+        );
+        assert!(all.contains(says), "release.sh, {what}:\n{all}");
+        assert_eq!(
+            kit.git_says(&["tag", "-l"]),
+            "",
+            "release.sh, {what}: a tag"
+        );
+        let log = calls(&state);
+        assert!(
+            !log.iter()
+                .any(|c| runs_build_code(c) || c.tool.starts_with("gpg-sign")),
+            "release.sh, {what}: it went on:\n{}",
+            log_text(&state)
+        );
+        assert_eq!(
+            kit.git_says(&["status", "--porcelain"]),
+            "",
+            "release.sh, {what}: it changed the checkout"
+        );
+        kit.again();
+        let out = run(kit.new_version(), 120);
+        let all = format!("{}{}", text(&out.stdout), text(&out.stderr));
+        assert!(
+            !out.status.success(),
+            "new-version.sh, {what}: it went on:\n{all}"
+        );
+        assert!(all.contains(says), "new-version.sh, {what}:\n{all}");
+        assert!(
+            !calls(&state)
+                .iter()
+                .any(|c| c.tool == "release.sh" || c.tool.starts_with("gpg-sign")),
+            "new-version.sh, {what}: release.sh started:\n{}",
+            log_text(&state)
+        );
+        assert_eq!(
+            kit.on_github("refs/heads/release-0.2.0"),
+            "",
+            "new-version.sh, {what}: it pushed"
+        );
+
+        // The signing script.
+        let d = Draft::new();
+        d.attest_all();
+        set_up(&d.path("bin"), d.tmp.path(), settings, agent);
+        let out = d.sign();
+        d.assert_nothing_signed(&out);
+        let all = format!("{}{}", text(&out.stdout), text(&out.stderr));
+        assert!(all.contains(says), "sign-release.sh, {what}:\n{all}");
+        assert!(
+            !calls(d.tmp.path())
+                .iter()
+                .any(|c| c.tool.starts_with("gpg-sign")),
+            "sign-release.sh, {what}: it signed"
+        );
+    }
+
+    // A fallback that helps: the agent ignores the targeted forget, but
+    // forgets everything when it reloads.
+    let kit = ReleaseKit::new();
+    fs::write(kit.state().join("clear"), "ignored").unwrap();
+    let out = run(kit.release(), 120);
+    assert!(
+        out.status.success(),
+        "{}{}\n{}",
+        text(&out.stdout),
+        text(&out.stderr),
+        log_text(&kit.state())
+    );
+    assert!(
+        calls(&kit.state())
+            .iter()
+            .any(|c| c.tool == "gpgconf" && c.args == "--reload gpg-agent"),
+        "the fallback was not used:\n{}",
+        log_text(&kit.state())
+    );
+    assert!(!unlocked(&kit.state()), "the release key stayed unlocked");
+
+    // The agent will not forget the key right after its signature: the
+    // forget right after the tag fails release.sh (the forget when it ends
+    // only warns), and the signing script uploads nothing.
+    let kit = ReleaseKit::new();
+    fs::write(kit.state().join("stick-after-sign"), "").unwrap();
+    let out = run(kit.release(), 120);
+    let err = text(&out.stderr);
+    assert!(!out.status.success(), "release.sh passed:\n{err}");
+    assert!(
+        err.contains("GnuPG still holds the release key's passphrase after the tag's signature"),
+        "{err}"
+    );
+    let d = Draft::new();
+    d.attest_all();
+    fs::write(d.path("stick-after-sign"), "").unwrap();
+    let out = d.sign();
+    let err = text(&out.stderr);
+    assert!(!out.status.success(), "sign-release.sh passed:\n{err}");
+    assert!(!d.path("uploaded").exists(), "files were uploaded:\n{err}");
+    assert!(
+        err.contains("after the signatures") && err.contains("nothing was uploaded"),
+        "{err}"
+    );
+}
+
+/// The signed tag vouches only for the release's own changes: build code
+/// that release.sh runs as you (cargo, the test program, make) can change
+/// the checkout, and such a change must never reach the tag. A changed
+/// source file, a new file, a line besides the version in Cargo.toml or
+/// Cargo.lock, a man page's body, a package recipe made executable or with
+/// a changed build step, a commit added to the branch, the release commit
+/// rewritten (even into one the check would approve), or a line added to
+/// the notes in CHANGELOG.md each stop the release before the release key
+/// signs anything, and nothing is pushed. A commit the upgrade program
+/// makes stops new-version.sh before release.sh, and release.sh by hand
+/// stops when the checkout is not at the commit it is told to start from.
+/// A commit added after release.sh, or a tag moved off the release commit,
+/// stops new-version.sh before the push, and a tag moved after the push
+/// stops it before the sealing. A clean release passes, its pull request is
+/// merged only at the commit pushed, and the sealing runs the signing
+/// script of a fresh copy of the tag's commit with that commit's notes,
+/// never a copy that build code changed in the working tree.
+#[test]
+fn the_tag_vouches_only_for_the_release_changes() {
+    // (what, when, the change, what the output names, whether release.sh's
+    // tag was made)
+    type Case<'a> = (&'a str, &'a str, &'a str, &'a str, bool);
+    let cases: &[Case] = &[
+        (
+            "a rewritten release commit",
+            "make",
+            "git commit -q --amend --allow-empty -m swapped",
+            "but this script made",
+            false,
+        ),
+        (
+            "a line added to the notes",
+            "tests",
+            "echo '- planted' >> CHANGELOG.md",
+            "CHANGELOG.md in the release commit differs",
+            false,
+        ),
+        (
+            "a commit made by the upgrade program",
+            "upgrade",
+            "git commit -q --allow-empty -m planted",
+            "the checkout moved from",
+            false,
+        ),
+        ("a changed source file", "tests", "echo '// changed' >> src/lib.rs", "src/lib.rs", false),
+        ("a new file", "tests", "echo 'fn main() {}' > planted.rs", "planted.rs", false),
+        (
+            "a line besides the version in Cargo.toml",
+            "tests",
+            "echo 'build = \"planted.rs\"' >> Cargo.toml",
+            "Cargo.toml",
+            false,
+        ),
+        (
+            "a line besides the versions in Cargo.lock",
+            "cargo",
+            "printf '\\n[[package]]\\nname = \"planted\"\\nversion = \"9.9.9\"\\n' >> Cargo.lock",
+            "Cargo.lock",
+            false,
+        ),
+        (
+            "a man page's body",
+            "tests",
+            "echo '.SH PLANTED' >> data/man/sam-jail-run.1",
+            "data/man/sam-jail-run.1",
+            false,
+        ),
+        (
+            "an executable package recipe",
+            "tests",
+            "chmod +x packaging/arch/PKGBUILD",
+            "packaging/arch/PKGBUILD",
+            false,
+        ),
+        (
+            "a changed build step in the package recipe",
+            "make",
+            "sed -i 's/cargo build --release/cargo build --release; sh planted.sh/' packaging/arch/PKGBUILD",
+            "packaging/arch/PKGBUILD",
+            false,
+        ),
+        (
+            "a commit on the branch",
+            "make",
+            "git commit -q --allow-empty -m planted",
+            "other commits",
+            false,
+        ),
+        (
+            "a commit after release.sh",
+            "after",
+            "git commit -q --allow-empty -m planted",
+            "other commits",
+            true,
+        ),
+        (
+            "a tag moved off the release commit",
+            "after",
+            "git tag -f -a v0.2.0 -m planted HEAD",
+            "does not point to the release commit",
+            true,
+        ),
+    ];
+    for &(what, when, change, names, tagged) in cases {
+        let kit = ReleaseKit::new();
+        let state = kit.state();
+        let mut cmd = kit.new_version();
+        if when == "upgrade" {
+            // A released version, so the upgrade program runs.
+            git(
+                &kit.path("repo"),
+                kit.tmp.path(),
+                &["tag", "v0.1.0", "HEAD~1"],
+            );
+            cmd.env(
+                "SAM_RELEASE_UPGRADE_COMMAND",
+                kit.path("bin-tests/run-the-upgrade-test"),
+            );
+        }
+        if when == "after" {
+            cmd.env("AFTER_RELEASE", change);
+        } else {
+            cmd.env("TAMPER_AT", when).env("TAMPER", change);
+        }
+        let out = run(cmd, 180);
+        let all = format!("{}{}", text(&out.stdout), text(&out.stderr));
+        assert!(
+            !out.status.success(),
+            "{what}: the release went through:\n{all}"
+        );
+        assert!(
+            all.contains(names),
+            "{what}: the output does not name {names:?}:\n{all}"
+        );
+        let signs = calls(&state)
+            .iter()
+            .filter(|c| c.tool.starts_with("gpg-sign"))
+            .count();
+        assert_eq!(
+            signs,
+            usize::from(tagged),
+            "{what}: the release key signed:\n{}",
+            log_text(&state)
+        );
+        assert!(
+            all.contains(match (when, tagged) {
+                ("upgrade", _) => "the release starts only from the matched commit",
+                (_, true) => "nothing was pushed",
+                _ => "nothing is tagged",
+            }),
+            "{what}:\n{all}"
+        );
+        for name in ["refs/heads/release-0.2.0", "refs/tags/v0.2.0"] {
+            assert_eq!(kit.on_github(name), "", "{what}: {name} was pushed");
+        }
+        assert!(!unlocked(&state), "{what}: the release key stayed unlocked");
+    }
+
+    // The tag moved on this computer after the push, before the sealing:
+    // the sealing's fresh copy of the tag is not the checked release
+    // commit, so nothing is sealed.
+    let kit = ReleaseKit::new();
+    let mut cmd = kit.new_version();
+    cmd.env("TAMPER_AT", "gh")
+        .env("TAMPER", "git tag -f -a v0.2.0 -m planted HEAD");
+    let out = run(cmd, 180);
+    let all = format!("{}{}", text(&out.stdout), text(&out.stderr));
+    assert!(!out.status.success(), "the release went through:\n{all}");
+    assert!(
+        all.contains("not the checked release commit") && all.contains("nothing was sealed"),
+        "{all}"
+    );
+    assert!(
+        !calls(&kit.state())
+            .iter()
+            .any(|c| c.tool == "sign-release.sh"),
+        "the sealing ran:\n{}",
+        log_text(&kit.state())
+    );
+
+    // release.sh by hand, told to start from another commit than the one
+    // checked out.
+    let kit = ReleaseKit::new();
+    let mut cmd = kit.release();
+    cmd.env("SAM_RELEASE_BASE", kit.git_says(&["rev-parse", "HEAD~1"]));
+    let out = run(cmd, 120);
+    let err = text(&out.stderr);
+    assert!(!out.status.success(), "it went on:\n{err}");
+    assert!(
+        err.contains("not at the commit the release starts from"),
+        "{err}"
+    );
+    assert!(
+        !calls(&kit.state())
+            .iter()
+            .any(|c| runs_build_code(c) || c.tool.starts_with("gpg-sign")),
+        "it went on:\n{}",
+        log_text(&kit.state())
+    );
+
+    // The notes of the pull request come from the checked commit, while
+    // build code adds a note to the working tree after the release commit
+    // (the dirty tree stops the script later, at its switch back to main).
+    let kit = ReleaseKit::new();
+    let mut cmd = kit.new_version();
+    cmd.env("TAMPER_AT", "make").env(
+        "TAMPER",
+        "sed -i 's/^## 0.2.0 - .*$/&\\n\\n- a planted note/' CHANGELOG.md",
+    );
+    let out = run(cmd, 180);
+    let opened = log_text(&kit.state());
+    assert!(
+        opened.contains("|pr create ") && !opened.contains("a planted note"),
+        "{}\n{opened}",
+        text(&out.stderr)
+    );
+    // They are the notes of this version, not of the one before: the
+    // version reaches awk as a variable (never inside its program text).
+    // The pull request's entry alone counts, up to the next logged call
+    // (the release commit and the tag carry the notes too).
+    let start = opened.find("|pr create ").unwrap();
+    let pr = opened[start..]
+        .lines()
+        .enumerate()
+        .take_while(|(i, l)| {
+            *i == 0
+                || !l
+                    .split('|')
+                    .nth(1)
+                    .is_some_and(|m| m == "locked" || m == "unlocked")
+        })
+        .map(|(_, l)| l)
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert!(
+        pr.contains("### A change") && pr.contains("### A note") && !pr.contains("- first"),
+        "the pull request does not hold the notes of 0.2.0 alone:\n{pr}"
+    );
+
+    // A clean release, while build code changes the signing script in the
+    // working tree after the release commit.
+    let kit = ReleaseKit::new();
+    let mut cmd = kit.new_version();
+    cmd.env("TAMPER_AT", "make").env(
+        "TAMPER",
+        "printf '#!/bin/sh\\n. \"$GNUPG_STATE/lib.sh\"\\nnote planted-signing \"$*\"\\n' > scripts/sign-release.sh",
+    );
+    let out = run(cmd, 180);
+    assert!(
+        out.status.success(),
+        "{}{}\n{}",
+        text(&out.stdout),
+        text(&out.stderr),
+        log_text(&kit.state())
+    );
+    let log = log_text(&kit.state());
+    assert!(
+        !log.contains("planted"),
+        "the sealing ran or read what build code changed:\n{log}"
+    );
+    let pushed = kit.on_github("refs/heads/release-0.2.0");
+    let head = pushed
+        .split_whitespace()
+        .next()
+        .expect("the branch was not pushed");
+    assert_eq!(head, kit.git_says(&["rev-parse", "release-0.2.0"]));
+    let tags = kit.git_says(&["ls-remote", "--tags", "origin"]);
+    let release_commit = kit.git_says(&["rev-parse", "release-0.2.0^"]);
+    assert!(
+        tags.contains(&format!("{release_commit}\trefs/tags/v0.2.0^{{}}")),
+        "the tag on GitHub is not on the release commit {release_commit}:\n{tags}"
+    );
+    let merge = calls(&kit.state())
+        .into_iter()
+        .find(|c| c.tool == "gh" && c.args.starts_with("pr merge"))
+        .expect("the pull request was not merged");
+    assert!(
+        merge.args.contains(&format!("--match-head-commit {head}")),
+        "{}",
+        merge.args
+    );
+    // The sealing got the checked commits.
+    let sealed = calls(&kit.state())
+        .into_iter()
+        .find(|c| c.tool == "sign-release.sh")
+        .expect("the sealing did not run");
+    assert_eq!(
+        sealed.args,
+        format!("v0.2.0 head={head} commit={release_commit}")
+    );
+    // The working tree still holds what build code wrote: the sealing ran
+    // the checked commit's script, not the working tree's.
+    assert!(
+        fs::read_to_string(kit.path("repo/scripts/sign-release.sh"))
+            .unwrap()
+            .contains("planted-signing"),
+        "the planted script was not there to ignore"
+    );
+}
+
+/// git's user name and email reach the Fedora spec's changelog line exactly
+/// as they are (re-check 3 of lane B's batch): release.sh hands them to
+/// sed's replacement text with `\`, `/` and `&` escaped, so a name and an
+/// email holding all three land as written and the release goes through;
+/// a name holding a line break stops the release with a message before it
+/// changes anything (no file, no commit), release.sh by hand and the
+/// one-command release alike (no release branch either; re-check 4).
+/// Before, the `/` ended sed's s command early and the rest of the name
+/// became its flags (GNU sed's `e` runs a command), a line break started
+/// another sed command, and new-version.sh made the branch before
+/// release.sh refused the name.
+#[test]
+fn the_release_writes_git_user_name_into_the_fedora_spec_as_it_is() {
+    let kit = ReleaseKit::new();
+    let (t, repo) = (kit.tmp.path(), kit.path("repo"));
+    git(&repo, t, &["config", "user.name", "A/B & C\\D"]);
+    git(
+        &repo,
+        t,
+        &["config", "user.email", "a&b/c\\d@example.invalid"],
+    );
+    let out = run(kit.release(), 120);
+    assert!(
+        out.status.success(),
+        "{}\n{}",
+        text(&out.stderr),
+        log_text(&kit.state())
+    );
+    let spec = fs::read_to_string(repo.join("packaging/fedora/sam-jail.spec")).unwrap();
+    let line = spec
+        .lines()
+        .find(|l| l.starts_with("* ") && l.ends_with(" - 0.2.0-1"))
+        .unwrap_or_else(|| panic!("no changelog line for 0.2.0:\n{spec}"));
+    assert!(
+        line.ends_with(" A/B & C\\D <a&b/c\\d@example.invalid> - 0.2.0-1"),
+        "the changelog line does not hold the name and email as they are: {line}"
+    );
+
+    // A line break in the name: nothing changes.
+    let kit = ReleaseKit::new();
+    let (t, repo) = (kit.tmp.path(), kit.path("repo"));
+    git(&repo, t, &["config", "user.name", "A\ne x"]);
+    let head = kit.git_says(&["rev-parse", "HEAD"]);
+    let out = run(kit.release(), 120);
+    assert!(
+        !out.status.success() && text(&out.stderr).contains("holds a line break"),
+        "a name with a line break: {}",
+        text(&out.stderr)
+    );
+    assert_eq!(kit.git_says(&["status", "--porcelain"]), "");
+    assert_eq!(kit.git_says(&["rev-parse", "HEAD"]), head);
+
+    // The same name in the one-command release: new-version.sh stops
+    // before it makes the release branch, and nothing changes.
+    let kit = ReleaseKit::new();
+    let (t, repo) = (kit.tmp.path(), kit.path("repo"));
+    git(&repo, t, &["config", "user.name", "A\ne x"]);
+    let head = kit.git_says(&["rev-parse", "HEAD"]);
+    let out = run(kit.new_version(), 180);
+    assert!(
+        !out.status.success() && text(&out.stderr).contains("holds a line break"),
+        "the one-command release, a name with a line break: {}",
+        text(&out.stderr)
+    );
+    assert_eq!(
+        kit.git_says(&["branch", "--list", "release-0.2.0"]),
+        "",
+        "the one-command release made its branch before it refused the name"
+    );
+    assert_eq!(kit.git_says(&["branch", "--show-current"]), "main");
+    assert_eq!(kit.git_says(&["status", "--porcelain"]), "");
+    assert_eq!(kit.git_says(&["rev-parse", "HEAD"]), head);
+}
+
+/// new-version.sh's awk texts that take the pull request's notes, as
+/// [`ShellReader`] reads `script`, after the rule against backquotes
+/// ([`backquotes`]): a script holding one is refused for it, unread.
+fn notes_awk_texts(script: &str) -> Result<Vec<String>, Vec<String>> {
+    let quoted = backquotes(script);
+    if !quoted.is_empty() {
+        return Err(quoted);
+    }
+    Ok(ShellReader::read(script)
+        .programs
+        .into_iter()
+        .filter(|(kind, text, _)| *kind == "awk" && text.contains("index($0, \"## \" v)"))
+        .map(|(_, text, _)| text)
+        .collect())
+}
+
+/// The pull request's notes come from the new version's own section of
+/// CHANGELOG.md under either heading form, `## 0.2.0 - DATE` (what
+/// release.sh writes) and `## [0.2.0] - DATE`, up to the next `## `
+/// heading: new-version.sh's own awk text, as the shell reader reads it,
+/// runs on both forms (re-check 4 of lane B's batch). The bracket form
+/// cannot reach a real run's release commit: release.sh writes the plain
+/// form, and its pin of the files it edits (CHANGELOG.md among them,
+/// checked again before the tag) keeps the release commit on what it
+/// wrote; so the text itself runs here, and the whole release checks the
+/// plain form (`the_tag_vouches_only_for_the_release_changes`).
+/// new-version.sh goes through the rule against backquotes first
+/// ([`notes_awk_texts`]): a backquote planted in it is refused, with its
+/// line, before the reader reads it (re-check 7 of lane B's batch).
+#[test]
+fn the_pull_request_notes_come_from_either_heading_form() {
+    let script = fs::read_to_string(root().join("scripts/new-version.sh")).unwrap();
+    let notes = notes_awk_texts(&script)
+        .unwrap_or_else(|q| panic!("scripts/new-version.sh:\n{}", q.join("\n")));
+    assert_eq!(notes.len(), 1, "new-version.sh's notes awk text: {notes:?}");
+    // The rule against backquotes runs first: a planted one is refused
+    // with its line, before the reader reads the script.
+    let lines = script.lines().count();
+    assert_eq!(
+        notes_awk_texts(&format!("{script}# a planted `date`\n")),
+        Err(vec![format!(
+            "{}: a backquote, which this check refuses",
+            lines + 1
+        )]),
+        "a backquote planted in new-version.sh was not refused before the reader read it"
+    );
+    for (heading, older) in [
+        ("## 0.2.0 - 2026-12-01", "## 0.1.0 - 2026-01-01"),
+        ("## [0.2.0] - 2026-12-01", "## [0.1.0] - 2026-01-01"),
+    ] {
+        // A changelog of its own, in a fresh folder.
+        let tmp = tempfile::tempdir().unwrap();
+        let changelog = tmp.path().join("changelog");
+        fs::write(
+            &changelog,
+            format!("# Changelog\n\n## Unreleased\n\n{heading}\n\n### A change\n\n- something\n\n{older}\n\n- first\n"),
+        )
+        .unwrap();
+        let out = Command::new(real_tool("awk"))
+            .args(["-v", "v=0.2.0", &notes[0]])
+            .arg(&changelog)
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{heading}: {}", text(&out.stderr));
+        assert_eq!(
+            text(&out.stdout),
+            "\n### A change\n\n- something\n\n",
+            "{heading}: not the notes of 0.2.0 alone"
+        );
+    }
+}
+
+/// The change check by itself (release_changes_check in
+/// scripts/release-guard.sh), on the commits of a real release run with one
+/// change slipped into the release commit or the PKGBUILD commit each time:
+/// a `%post` section or a line after the changelog entry in the Fedora
+/// spec, a second `<release>` line in the metainfo file, a deleted
+/// changes/README.md, an added note, a note deleted in a deeper folder of
+/// changes/, a man page in a deeper folder of data/man, a link, a changed
+/// or added line in .SRCINFO, and another file in the PKGBUILD commit are
+/// each refused, with the file's name; the release's own commits pass.
+#[test]
+fn the_change_check_allows_only_the_release_own_changes() {
+    let kit = ReleaseKit::new();
+    let out = run(kit.release(), 120);
+    assert!(out.status.success(), "{}", text(&out.stderr));
+    let t = kit.tmp.path();
+    let repo = kit.path("repo");
+    let rev = |r: &str| kit.git_says(&["rev-parse", r]);
+    let (base, release, pkgbuild) = (rev("HEAD~2"), rev("HEAD~1"), rev("HEAD"));
+    let in_repo = |script: &str, args: &[&str]| -> Output {
+        let mut cmd = Command::new("sh");
+        cmd.args(["-c", script, "sh"])
+            .args(args)
+            .current_dir(&repo)
+            .env("HOME", t)
+            .env("GIT_CONFIG_GLOBAL", t.join("gitconfig"))
+            .env("GIT_CONFIG_NOSYSTEM", "1")
+            // The kit's git notes each call there.
+            .env("GNUPG_STATE", kit.state())
+            .env("PATH", path_without_gnupg(t, &kit.path("bin")));
+        run(cmd, 60)
+    };
+    let check = |tip: &str| {
+        in_repo(
+            ". scripts/release-guard.sh; release_changes_check \"$1\" \"$2\"",
+            &[&base, tip],
+        )
+    };
+    let out = check(&pkgbuild);
+    assert!(
+        out.status.success(),
+        "the release's own commits were refused: {}",
+        text(&out.stderr)
+    );
+    // (what, the commit changed, the change, the file named)
+    let cases: &[(&str, &str, &str, &str)] = &[
+        (
+            "a %post section in the Fedora spec",
+            "release",
+            "sed -i 's/^%changelog$/%post\\n\\/bin\\/true\\n\\n%changelog/' packaging/fedora/sam-jail.spec",
+            "packaging/fedora/sam-jail.spec",
+        ),
+        (
+            "a line after the Fedora changelog entry",
+            "release",
+            "echo '- planted' >> packaging/fedora/sam-jail.spec",
+            "packaging/fedora/sam-jail.spec",
+        ),
+        (
+            "a second release line in the metainfo file",
+            "release",
+            "sed -i 's|  </releases>|    <release version=\"9.9.9\" date=\"2026-01-01\"/>\\n  </releases>|' data/io.github.gitzekatze.SAM.metainfo.xml",
+            "data/io.github.gitzekatze.SAM.metainfo.xml",
+        ),
+        (
+            "a deleted changes/README.md",
+            "release",
+            "git rm -q changes/README.md",
+            "changes/README.md",
+        ),
+        (
+            "an added note",
+            "release",
+            "printf '### Planted\\n' > changes/planted.md",
+            "changes/planted.md",
+        ),
+        (
+            "a note deleted in a deeper folder",
+            "release",
+            "git rm -q changes/archive/old.md",
+            "changes/archive/old.md",
+        ),
+        (
+            "a man page in a deeper folder",
+            "release",
+            "sed -i 's/2026-01-01/2026-02-02/' data/man/extra/sam-jail-extra.1",
+            "data/man/extra/sam-jail-extra.1",
+        ),
+        (
+            "a link",
+            "release",
+            "ln -s ../../src/lib.rs data/man/sam-jail-link.1",
+            "data/man/sam-jail-link.1",
+        ),
+        (
+            "a changed line in .SRCINFO",
+            "pkgbuild",
+            "sed -i 's/^\\tdepends = sam-jail-cli=.*$/\\tdepends = planted/' packaging/arch/.SRCINFO",
+            "packaging/arch/.SRCINFO",
+        ),
+        (
+            "an added line in .SRCINFO",
+            "pkgbuild",
+            "printf '\\tinstall = planted.install\\n' >> packaging/arch/.SRCINFO",
+            "packaging/arch/.SRCINFO",
+        ),
+        (
+            "another file in the PKGBUILD commit",
+            "pkgbuild",
+            "echo '// planted' >> src/lib.rs",
+            "src/lib.rs",
+        ),
+    ];
+    for &(what, commit, change, names) in cases {
+        let at = if commit == "release" {
+            &release
+        } else {
+            &pkgbuild
+        };
+        git(&repo, t, &["checkout", "-q", "--detach", at]);
+        let out = in_repo(change, &[]);
+        assert!(out.status.success(), "{what}: {}", text(&out.stderr));
+        git(&repo, t, &["add", "-A"]);
+        git(
+            &repo,
+            t,
+            &["commit", "-q", "--amend", "--no-edit", "--allow-empty"],
+        );
+        if commit == "release" {
+            git(&repo, t, &["cherry-pick", "--allow-empty", &pkgbuild]);
+        }
+        let out = check(&rev("HEAD"));
+        assert!(!out.status.success(), "{what}: the change check passed");
+        assert!(
+            text(&out.stderr).contains(&format!("the change check: {names}")),
+            "{what}: {}",
+            text(&out.stderr)
+        );
+    }
+}
+
+/// The AppImage build never signs with a release key (owner decision R129
+/// of 2026-11-30): it runs build code as you, and only the signing script
+/// seals with that key, after GitHub's release build. SIGN_KEY naming a
+/// key of RELEASE_KEYS (crates/sam-runner/src/release_key.rs) as its
+/// fingerprint, in lower case, as its long key ID or as its user ID, or a
+/// key GnuPG does not have, stops scripts/make-appimage.sh before cargo
+/// runs; a developer's key, or no SIGN_KEY, passes the guard.
+#[test]
+fn make_appimage_refuses_the_release_key() {
+    let lower = SIGN_KEY.to_lowercase();
+    let cases: &[(&str, bool, &str)] = &[
+        (SIGN_KEY, false, "names SAM's release key"),
+        (&lower, false, "names SAM's release key"),
+        ("B1764CFD72A238E6", false, "names SAM's release key"),
+        ("0xB1764CFD72A238E6", false, "names SAM's release key"),
+        ("SAM release key", false, "names SAM's release key"),
+        ("release@example.invalid", false, "names SAM's release key"),
+        ("NOBODY", false, "GnuPG has no secret key"),
+        (DEV_KEY, true, ""),
+        ("", true, ""),
+    ];
+    for &(key, passes, says) in cases {
+        let tmp = tempfile::tempdir().unwrap();
+        let t = tmp.path();
+        let repo = t.join("repo");
+        fs::create_dir_all(repo.join("scripts")).unwrap();
+        fs::copy(
+            root().join("scripts/make-appimage.sh"),
+            repo.join("scripts/make-appimage.sh"),
+        )
+        .unwrap();
+        let key_file = repo.join("crates/sam-runner/src/release_key.rs");
+        fs::create_dir_all(key_file.parent().unwrap()).unwrap();
+        fs::copy(
+            root().join("crates/sam-runner/src/release_key.rs"),
+            &key_file,
+        )
+        .unwrap();
+        fs::write(
+            repo.join("Cargo.toml"),
+            "[workspace.package]\nversion = \"0.2.0\"\n",
+        )
+        .unwrap();
+        let runtime = t.join("runtime");
+        fs::write(&runtime, "an AppImage runtime").unwrap();
+        let bin = t.join("bin");
+        gnupg_stand_ins(&bin, &t.join("gnupg"));
+        // cargo records that it ran and stops the build there.
+        write_exec(
+            &bin.join("cargo"),
+            "#!/bin/sh\n. \"$GNUPG_STATE/lib.sh\"\nnote cargo \"$*\"\nexit 1\n",
+        );
+        write_exec(&bin.join("mksquashfs"), "#!/bin/sh\nexit 0\n");
+        let mut cmd = Command::new("sh");
+        cmd.arg("scripts/make-appimage.sh")
+            .current_dir(&repo)
+            .env("SIGN_KEY", key)
+            .env("RUNTIME", &runtime)
+            .env("RUNTIME_SHA256", sha256(&runtime))
+            .env("GNUPG_STATE", t.join("gnupg"))
+            .env("HOME", t)
+            .env("PATH", path_without_gnupg(t, &bin));
+        let out = run(cmd, 60);
+        let built = calls(&t.join("gnupg")).iter().any(|c| c.tool == "cargo");
+        assert!(
+            !out.status.success(),
+            "{key:?}: the stand-in cargo did not stop it"
+        );
+        assert_eq!(built, passes, "{key:?}: {}", text(&out.stderr));
+        assert!(
+            text(&out.stderr).contains(says),
+            "{key:?}: {}",
+            text(&out.stderr)
+        );
+        assert!(
+            !calls(&t.join("gnupg"))
+                .iter()
+                .any(|c| c.tool.starts_with("gpg-sign")),
+            "{key:?}: something was signed"
+        );
+    }
+}
+
+/// No release script hands GnuPG a passphrase (owner decision R129 of
+/// 2026-11-30): GnuPG asks for it through its own prompt, and the scripts
+/// never read, store or pass it. Across a release by hand, a sealing and a
+/// whole one-command release, no gpg or agent call gets a passphrase
+/// option, a loopback prompt or a preset passphrase, gpg-preset-passphrase
+/// never runs, and no gpg call gets a variable with PASSPHRASE in its
+/// name. Nor does any of the scripts' code name one.
+#[test]
+fn no_release_script_hands_gnupg_a_passphrase() {
+    for script in [
+        "new-version.sh",
+        "release.sh",
+        "sign-release.sh",
+        "release-guard.sh",
+        "make-appimage.sh",
+    ] {
+        let src = fs::read_to_string(root().join("scripts").join(script)).unwrap();
+        for line in src.lines().filter(|l| !l.trim_start().starts_with('#')) {
+            let lower = line.to_lowercase();
+            for word in ["--passphrase", "pinentry-mode", "loopback", "preset"] {
+                assert!(!lower.contains(word), "{script}: {line}");
+            }
+        }
+    }
+    let kit = ReleaseKit::new();
+    let out = run(kit.release(), 120);
+    assert!(out.status.success(), "{}", text(&out.stderr));
+    assert_no_passphrase_handed(&kit.state(), "release.sh");
+
+    let d = Draft::new();
+    d.attest_all();
+    let out = d.sign();
+    assert!(out.status.success(), "{}", text(&out.stderr));
+    assert_no_passphrase_handed(d.tmp.path(), "sign-release.sh");
+
+    let kit = ReleaseKit::new();
+    let out = run(kit.new_version(), 180);
+    assert!(out.status.success(), "{}", text(&out.stderr));
+    assert_no_passphrase_handed(&kit.state(), "new-version.sh");
+}
+
+/// The release key's guard against the real GnuPG (scripts/release-guard.sh;
+/// owner decision R129 of 2026-11-30): in a throwaway GnuPG folder with two
+/// throwaway keys and a prompt stand-in that counts the passphrase
+/// requests, each key signs as sign-appimage signs (`--batch`, the input
+/// piped), GnuPG asks once for each, and the guard's own reading of the
+/// agent's KEYINFO answer sees both cached. After the guard forgets the
+/// first key, the agent holds the second key's passphrase still and not the
+/// first's, the fallback (gpgconf --reload gpg-agent, which forgets every
+/// key) was not used, and signing with the first key asks again while the
+/// second does not. A wrong CLEAR_PASSPHRASE mode would leave the first
+/// key cached, and the fallback would forget the second too. Each key has
+/// a passphrase of its own: GnuPG's agent unlocks a key with a passphrase
+/// it holds for another key that shares it (docs/handbook/care.md). The
+/// guard also reads GnuPG's own setting for the prompt's password manager:
+/// it refuses until gpg-agent.conf says `no-allow-external-cache` (asked as
+/// the release scripts ask it, on the locked PATH; with a gpgconf of the
+/// user's own first on PATH, it refuses that gpgconf by name). Runs
+/// only with SAM_TEST_GPG=1 (CI sets it; then missing tools fail the
+/// test).
+#[test]
+fn the_agent_forgets_only_the_key_it_is_told() {
+    if std::env::var("SAM_TEST_GPG").as_deref() != Ok("1") {
+        sam_runner::contracts::skip("set SAM_TEST_GPG=1 (with GnuPG installed)")
+            .unwrap_or_else(|e| panic!("{e}"));
+        return;
+    }
+    // gpgv too: key_check_tools checks it by name, as the signing tool runs it.
+    for tool in ["gpg", "gpg-agent", "gpg-connect-agent", "gpgconf", "gpgv"] {
+        assert!(
+            sam_core::util::which(tool).is_some(),
+            "SAM_TEST_GPG=1, but {tool} is not installed"
+        );
+    }
+    let tmp = tempfile::tempdir().unwrap();
+    let t = tmp.path();
+    let home = t.join("gnupg");
+    fs::create_dir(&home).unwrap();
+    fs::set_permissions(&home, fs::Permissions::from_mode(0o700)).unwrap();
+    // Stops the throwaway agent at the end, also when the test fails.
+    let _agent = gpg_agent::Stop::new(&home);
+    // The prompt stand-in answers with the passphrase of the key the
+    // agent's description names.
+    let asked = t.join("asked");
+    let pinentry = t.join("pinentry");
+    write_exec(
+        &pinentry,
+        &format!(
+            "#!/bin/sh\necho 'OK Pleased to meet you'\npass=\nwhile IFS= read -r line; do\n\
+             case $line in\n\
+             SETDESC*a@example.invalid*) pass='the passphrase of a@example.invalid'; echo OK ;;\n\
+             SETDESC*b@example.invalid*) pass='the passphrase of b@example.invalid'; echo OK ;;\n\
+             GETPIN*) echo asked >> '{asked}'; printf 'D %s\\nOK\\n' \"$pass\" ;;\n\
+             'GETINFO pid'*) printf 'D %s\\nOK\\n' \"$$\" ;;\n\
+             BYE*) echo 'OK closing connection'; exit 0 ;;\n\
+             *) echo OK ;;\n\
+             esac\ndone\n",
+            asked = asked.display()
+        ),
+    );
+    fs::write(
+        home.join("gpg-agent.conf"),
+        format!("pinentry-program {}\n", pinentry.display()),
+    )
+    .unwrap();
+    // A gpgconf first on PATH writes down its calls and runs the real one:
+    // the guard takes GnuPG's programs only from the system's folders, so
+    // it never runs this one. (That the fallback, which forgets every key,
+    // was not used shows in the second key, still cached.)
+    let gpgconf_calls = t.join("gpgconf-calls");
+    write_exec(
+        &t.join("bin/gpgconf"),
+        &format!(
+            "#!/bin/sh\necho \"$*\" >> '{}'\nexec '{}' \"$@\"\n",
+            gpgconf_calls.display(),
+            real_tool("gpgconf").display()
+        ),
+    );
+    let path = path_with(&t.join("bin"));
+    let in_home = |mut cmd: Command| -> Output {
+        cmd.env("GNUPGHOME", &home).env("PATH", &path);
+        run(cmd, 60)
+    };
+    let mut keys = Vec::new();
+    for (who, mail) in [
+        ("A <a@example.invalid>", "a@example.invalid"),
+        ("B <b@example.invalid>", "b@example.invalid"),
+    ] {
+        let passphrase = format!("the passphrase of {mail}");
+        let mut cmd = Command::new("gpg");
+        cmd.args(["--batch", "--pinentry-mode", "loopback", "--passphrase"])
+            .arg(&passphrase)
+            .args(["--quick-gen-key", who, "ed25519", "sign", "never"]);
+        let out = in_home(cmd);
+        assert!(out.status.success(), "{who}: {}", text(&out.stderr));
+        let mut cmd = Command::new("gpg");
+        cmd.args(["--batch", "--with-colons", "--list-secret-keys", who]);
+        let listing = text(&in_home(cmd).stdout);
+        let fpr = listing
+            .lines()
+            .find(|l| l.starts_with("fpr:"))
+            .and_then(|l| l.split(':').nth(9))
+            .unwrap_or_else(|| panic!("{who}: no fingerprint:\n{listing}"))
+            .to_string();
+        keys.push(fpr);
+    }
+    // The guard's own functions, sourced as the release scripts do.
+    let guard = |call: &str, arg: &str| -> Output {
+        let mut cmd = Command::new("sh");
+        cmd.args([
+            "-c",
+            &format!(". \"$1\"; key_find_tools && {call} \"$2\""),
+            "sh",
+        ])
+        .arg(root().join("scripts/release-guard.sh"))
+        .arg(arg);
+        in_home(cmd)
+    };
+    let grips = |fpr: &str| -> Vec<String> {
+        let out = guard("key_grips", fpr);
+        assert!(
+            out.status.success(),
+            "no keygrips for {fpr}: {}",
+            text(&out.stderr)
+        );
+        text(&out.stdout).lines().map(String::from).collect()
+    };
+    let word = |grip: &str| -> String {
+        let out = guard("key_cached_word", grip);
+        assert!(
+            out.status.success(),
+            "the guard cannot read the agent's answer for {grip}"
+        );
+        text(&out.stdout).trim().to_string()
+    };
+    let sign = |fpr: &str| {
+        let mut cmd = Command::new("sh");
+        cmd.args([
+            "-c",
+            "printf '%s' 'a digest' | gpg --batch --yes --armor --detach-sign --local-user \"$1\" --output -",
+            "sh",
+            fpr,
+        ]);
+        let out = in_home(cmd);
+        assert!(
+            out.status.success() && text(&out.stdout).contains("BEGIN PGP SIGNATURE"),
+            "{fpr} did not sign: {}",
+            text(&out.stderr)
+        );
+    };
+    let prompts = || {
+        fs::read_to_string(&asked)
+            .unwrap_or_default()
+            .lines()
+            .count()
+    };
+    let (a, b) = (&keys[0], &keys[1]);
+    let (grips_a, grips_b) = (grips(a), grips(b));
+    // The guard reads GnuPG's own setting: the prompt may keep the
+    // passphrase in a password manager until gpg-agent.conf says
+    // no-allow-external-cache. As the release scripts call it, on the
+    // locked PATH (it checks GnuPG's programs by name there too): with the
+    // gpgconf of the user's own first on PATH, it refuses that one by name.
+    let out = guard("key_check_tools", a);
+    assert!(
+        !out.status.success() && text(&out.stderr).contains("gpgconf was not found in"),
+        "the guard took a gpgconf of the user's own by name: {}",
+        text(&out.stderr)
+    );
+    let out = guard("release_lock_path && key_check_tools", a);
+    assert!(
+        !out.status.success() && text(&out.stderr).contains("Save in password manager"),
+        "the guard did not see that the external cache is allowed: {}",
+        text(&out.stderr)
+    );
+    let conf = home.join("gpg-agent.conf");
+    let mut settings = fs::read_to_string(&conf).unwrap();
+    settings.push_str("no-allow-external-cache\n");
+    fs::write(&conf, settings).unwrap();
+    let out = guard("release_lock_path && key_check_tools", a);
+    assert!(
+        out.status.success(),
+        "the guard did not see no-allow-external-cache: {}",
+        text(&out.stderr)
+    );
+    // Start from an agent that holds nothing (the key generation's
+    // passphrases included).
+    let mut cmd = Command::new(real_tool("gpgconf"));
+    cmd.args(["--reload", "gpg-agent"]);
+    assert!(in_home(cmd).status.success());
+    for g in grips_a.iter().chain(&grips_b) {
+        assert_eq!(word(g), "-", "{g} is cached before any signature");
+    }
+    let before = prompts();
+    sign(a);
+    sign(b);
+    assert_eq!(prompts(), before + 2, "GnuPG did not ask once for each key");
+    for g in grips_a.iter().chain(&grips_b) {
+        assert_eq!(
+            word(g),
+            "1",
+            "the agent does not hold {g} after its signature"
+        );
+    }
+    let out = guard("key_forget", a);
+    assert!(
+        out.status.success(),
+        "the guard did not forget {a}: {}",
+        text(&out.stderr)
+    );
+    for g in &grips_a {
+        assert_eq!(word(g), "-", "{g} is still cached after the forget");
+    }
+    for g in &grips_b {
+        assert_eq!(
+            word(g),
+            "1",
+            "the other key was forgotten too: the targeted forget missed, and the fallback forgot every key"
+        );
+    }
+    assert!(
+        !gpgconf_calls.exists(),
+        "the guard ran the gpgconf on PATH: {}",
+        fs::read_to_string(&gpgconf_calls).unwrap_or_default()
+    );
+    sign(a);
+    assert_eq!(
+        prompts(),
+        before + 3,
+        "signing with the forgotten key did not ask"
+    );
+    sign(b);
+    assert_eq!(
+        prompts(),
+        before + 3,
+        "signing with the other key asked again"
+    );
 }
 
 /// The upgrade test builds the sam-jail it checks from its own checkout

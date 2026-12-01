@@ -450,8 +450,8 @@ tests = [
 [[function]]
 id = 13
 area = "C"
-promise = "The app reaches only allowed desktop services (a filtered D-Bus) and can't start programs outside its sandbox."
-code = ["sam-runner/src/dbus_proxy.rs", "sam-sandbox/src/lib.rs", "sam-core/src/permissions.rs", "sam-runner/src/kernel.rs", "sam-core/src/host.rs"]
+promise = "The app reaches only allowed desktop services (a filtered D-Bus) and can't start programs outside its sandbox; a signal it sends to its whole process group never ends SAM itself; started on SAM's terminal, it can end only its own sandbox."
+code = ["sam-runner/src/dbus_proxy.rs", "sam-sandbox/src/lib.rs", "sam-core/src/permissions.rs", "sam-runner/src/kernel.rs", "sam-core/src/host.rs", "sam-runner/src/launch.rs", "sam-runner/src/pty.rs"]
 tests = [
   "the_sockets_follow_the_sessions_variables",
   "a_release_build_keeps_no_dbus_log",
@@ -1083,6 +1083,28 @@ tests = ["steps_that_add_are_undone_and_tried_steps_are_no_hints", "only_an_ordi
   "turning_compatibility_mode_off_after_an_undo_brings_no_folder_back",
   "info_names_every_folder_a_step_applied_twice_added",
   "turning_compatibility_mode_off_after_an_undo_brings_no_setting_back",
+  "switching_off_all_steps_puts_back_the_copy_while_a_step_of_sam_0_1_0_is_listed",
+  "switching_off_all_steps_of_sam_0_1_0_puts_compatibility_mode_back_as_it_was",
+  "without_the_copy_steps_of_sam_0_1_0_are_switched_off_to_the_recommendation",
+  "a_step_of_sam_0_1_0_is_switched_off_only_together_with_the_others",
+  "switching_off_all_steps_is_offered_while_a_step_is_listed",
+  "a_step_of_sam_0_1_0_applied_again_beside_a_newer_step_goes_with_the_copy",
+  "a_reset_takes_off_no_sandbox_that_a_step_of_sam_0_1_0_added",
+  "a_failed_trial_of_a_newer_step_keeps_the_steps_of_sam_0_1_0_and_the_copy",
+  "repair_offers_undo_while_a_step_is_listed",
+  "the_page_offers_switching_off_all_steps_while_a_step_is_listed",
+  "a_newer_step_on_a_record_of_sam_0_1_0_without_the_copy_saves_no_copy",
+  "putting_back_the_copy_asks_before_it_turns_something_on",
+  "the_page_asks_before_switching_off_steps_turns_something_on",
+  "switching_off_compatibility_mode_as_a_step_puts_back_the_settings_from_before_it",
+  "repair_undo_asks_before_the_copy_turns_something_on",
+  "an_argument_the_copy_brings_back_waits_for_a_yes",
+  "a_yes_to_switch_off_steps_covers_only_what_the_page_showed",
+  "the_page_says_what_switching_off_did",
+  "repair_undo_step_asks_and_takes_only_the_fingerprint_shown",
+  "repair_undo_names_what_compatibility_mode_keeps_in_the_copy",
+  "repair_expect_goes_only_with_switching_steps_off",
+  "repair_undo_names_what_turning_compatibility_mode_off_would_give",
 ]
 
 [[function]]
@@ -1287,7 +1309,7 @@ id = 33
 area = "G"
 promise = "The doctor check finds problems with the system or an app."
 code = ["sam-runner/src/doctor.rs", "sam-runner/src/bwrap.rs", "sam-runner/src/dbus_check.rs", "sam-core/src/host.rs"]
-tests = ["a_setuid_bubblewrap_is_told_from_a_normal_one", "the_bubblewrap_option_check_counts_only_the_option_itself", "the_user_namespace_knobs_are_read_as_meant", "the_landlock_version_is_the_kernels", "the_kernel_release_gives_the_least_landlock_version", "a_landlock_answer_of_zero_is_no_landlock", "missing_bubblewrap_names_the_package_to_install", "disabled_user_namespaces_are_explained_not_called_missing", "setuid_bubblewrap_works_without_user_namespaces", "reaches_the_session_bus", "the_bus_check_message_has_the_correct_wire_format", "the_built_in_contract_map_parses", "every_contract_probe_is_known", "the_login_files_check_looks_for_shadow", "a_missing_portal_interface_breaks_the_portal_contract", "the_quick_checks_notice_a_broken_or_missing_tool", "a_broken_contract_fails_a_test_with_its_name_and_playbook",
+tests = ["a_setuid_bubblewrap_is_told_from_a_normal_one", "the_bubblewrap_option_check_counts_only_the_option_itself", "the_user_namespace_knobs_are_read_as_meant", "the_landlock_version_is_the_kernels", "the_kernel_release_gives_the_least_landlock_version", "a_landlock_answer_of_zero_is_no_landlock", "missing_bubblewrap_names_the_package_to_install", "disabled_user_namespaces_are_explained_not_called_missing", "a_setuid_bubblewrap_is_tried_where_only_unprivileged_user_namespaces_are_off", "reaches_the_session_bus", "the_bus_check_message_has_the_correct_wire_format", "the_built_in_contract_map_parses", "every_contract_probe_is_known", "the_login_files_check_looks_for_shadow", "a_missing_portal_interface_breaks_the_portal_contract", "the_quick_checks_notice_a_broken_or_missing_tool", "a_broken_contract_fails_a_test_with_its_name_and_playbook",
   "a_broken_contract_ends_with_not_passed",
   "doctor_ends_with_what_it_reports",
   "the_install_hint_fits_the_distribution",
@@ -1301,6 +1323,7 @@ tests = ["a_setuid_bubblewrap_is_told_from_a_normal_one", "the_bubblewrap_option
   "doctor_warns_about_a_setuid_bubblewrap",
   "no_bubblewrap_gets_past_a_user_namespace_limit_of_zero",
   "the_sandbox_test_uses_the_user_namespace_options_of_sams_sandboxes",
+  "the_system_check_says_to_keep_a_deliberate_hardening",
 ]
 
 [[function]]
@@ -1454,11 +1477,12 @@ tests = ["times_are_shown_without_a_date_library", "the_permission_model_depends
 id = 42
 area = "I"
 internal = true
-promise = "SAM is checked and released as it says: the release key signs only files the release build of that very tag made, source files that match the package recipe and checksum lists the signing script writes itself; a failed release build leaves no tag; the owner's approval counts only for the version on the pull request when the label is set and is judged by the base branch's checker; the CI scripts fail when the tests could not run; the programs SAM ships contain none of its test and release tools, and every path that builds or uses a program SAM ships or signs (the AppImage build, which the release workflow runs through make appimage, the release and signing scripts and the package recipes' build steps, which builders cannot skip like their test steps, but not the Makefile's cli target, which a developer runs for local use) refuses a built program that follows SAM's developer variables, checked with an empty environment and every folder in a temporary folder; the xdg-dbus-proxy SAM ships is built only from upstream's pinned release and refused when its checksum differs, and the release's copy, like every copy built in CI or in a container of its own, is installed only after all of upstream's tests passed with none skipped, while a build on a desktop leaves them out and says so; and every workflow keeps pinned actions, least rights and a fixed checksum for every file it fetches with curl or wget."
+promise = "SAM is checked and released as it says: the release key signs only files the release build of that very tag made (the AppImages, which the signing script seals, the source and crate tarballs, the SBOM and the rest), source files only when they also match the package recipe, and checksum lists the signing script writes itself (SHA256SUMS, each AppImage's .sha256 and .zsync); a failed release build leaves no tag; the owner's approval counts only for the version on the pull request when the label is set and is judged by the base branch's checker; the CI scripts fail when the tests could not run; the programs SAM ships contain none of its test and release tools, and every path that builds or uses a program SAM ships or signs (the AppImage build, which the release workflow runs through make appimage, the release and signing scripts and the package recipes' build steps, which builders cannot skip like their test steps, but not the Makefile's cli target, which a developer runs for local use) refuses a built program that follows SAM's developer variables, checked with an empty environment and every folder in a temporary folder; the xdg-dbus-proxy SAM ships is built only from upstream's pinned release and refused when its checksum differs, and the release's copy, like every copy built in CI or in a container of its own, is installed only after all of upstream's tests passed with none skipped, while a build on a desktop leaves them out and says so; and every workflow keeps pinned actions, least rights and a fixed checksum for every file it fetches with curl or wget."
 code = ["scripts/sign-release.sh", "scripts/release.sh", "scripts/workflow-check.py", ".github/workflows/approval.yml", ".github/workflows/release.yml", ".github/workflows/release-build.yml", ".github/workflows/pages.yml", "tests/gui/desktop-sandbox.sh", "Cargo.toml", "sam-test-guard/src/lib.rs", "scripts/make-appimage.sh", "tests/shipped/in-container.sh", "tests/not-on-a-desktop.sh", "packaging/arch/PKGBUILD", "packaging/fedora/sam-jail.spec", "scripts/check-release-build.sh", "Makefile", "scripts/build-dbus-proxy.sh"]
 tests = [
   "the_release_key_signs_no_appimage_the_release_build_did_not_make",
   "an_appimage_built_for_an_older_release_is_not_signed",
+  "a_file_vouched_for_under_another_name_is_not_signed",
   "a_file_added_to_a_draft_release_stops_the_signing",
   "a_moved_or_unsigned_tag_stops_the_signing",
   "the_vouching_job_attests_only_the_files_the_builds_declared",
@@ -1474,6 +1498,7 @@ tests = [
   "only_the_signing_tool_signs_a_release",
   "a_signing_tool_that_follows_developer_variables_signs_nothing",
   "source_files_that_differ_from_the_package_recipe_are_not_signed",
+  "source_tarballs_the_release_build_did_not_make_are_not_signed",
   "a_checked_draft_is_signed_with_its_checksum_lists_written_again",
   "a_release_that_fails_to_build_leaves_no_tag",
   "the_release_script_runs_no_tests_itself",
@@ -1506,3 +1531,36 @@ tests = [
   "the_makefile_builds_and_installs_sams_copy_before_its_programs",
 ]
 checks = ["scripts/workflow-check.py", "tests/shipped/in-container.sh"]
+
+[[function]]
+id = 44
+area = "I"
+internal = true
+promise = "SAM's release key is unlocked only for each signature (owner decision R129 of 2026-11-30): the release scripts make GnuPG's agent forget its passphrase as soon as they know the key, before the first git or gh call and before any build code runs (in a dry run too), again after the upgrade program, right before and right after the tag's signature and the sealing of the AppImages, and whenever they stop (a closed terminal, Ctrl-C, Ctrl-\\ and TERM included), count it as forgotten only when the agent answers so for every keygrip of the key, stop while GnuPG's prompt may keep the passphrase in a password manager, never pass GnuPG a passphrase, and stop otherwise; the signed tag vouches only for the release's own changes: the starting commit is fixed before any build code runs, the commits are checked before the tag and again before the push, the files the release edits must hold what it wrote before the first build code ran, the tag goes on exactly the approved release commit the script made, and the push, the sealing (with the signing script and package recipe of the checked commit) and the merge compare against it; the pull request carries the notes of the checked commit, the new version's section alone (under ## X.Y.Z or ## [X.Y.Z]); the release scripts take every program they run by name from the system's folders as files only root can change, reached only through folders and links only root can change, never from PATH, at every step (only cargo, make's builds of the source tarballs and of the unsigned AppImage that RUNTIME asks for, and the test and upgrade programs the maintainer names, run with the maintainer's PATH), the scripts they run while PATH is locked included (the release build check, changes.py); a test holds these scripts and changes.py to two exact rules and to a list of words and forms, as a check against mistakes in these scripts, not a proof: the two rules are no backquote anywhere in these files, comments included (one plain search of each file's text, before anything else), and the rule named \"changes.py may run only git\": after each subprocess.NAME( in it (spaces before and after the parenthesis allowed) the text starts with [\"git\",, and the file never holds the word executable; the test reads the scripts as shell (commands and pipelines, $(...), ${...}, here-documents, trap texts, the names handed to key_traps, and awk's and python3's program texts) and fails on a name run that is none of the programs the guard checks (release_tools; gh, which the scripts that use it add; make, makepkg and appstreamcli, which release_need checks where they run; GnuPG's programs, which key_check_tools checks) nor a function of the scripts, on a command word from a variable other than the checked ones, on a file a shell or python3 runs other than these scripts and changes.py, and on these words and forms, for example (the full list is in the test): eval, xargs, a shell's -c or -s, a shell named without a script file, awk's or sed's -f; an awk program text holding system, getline or a | other than ||; a python3 -c text holding os.system, os.exec, os.spawn, os.posix_spawn, os.popen, subprocess, pty, from os import or import os as; an awk or python3 program text holding a $ outside single quotes, escaped or not; in changes.py also the same words but subprocess, from subprocess import, import subprocess as, shell=True, and any other use of the word subprocess than the line import subprocess and subprocess.NAME( calls; the signing tool's code is searched for the programs it looks up by name (gpg and gpgv); a name run in a form the test neither reads nor refuses, and what sed's own scripts do, are not seen; the scripts stop with the program's name when one is missing there (the programs these start in turn are not checked one by one: those started by name, git's ssh say, come from the locked PATH, and git's own helpers and GnuPG's agent and passphrase prompt from the system's folders, started by git and GnuPG themselves); git's user name and email reach the Fedora spec's changelog line escaped for sed, and a line break in them stops the release before anything changes (in the one-command release, before its branch is made); they run Python in its isolated mode, name SAM's repository with its host in every gh call (gh auth status, which names no repository, asks about github.com alone), check the tag on GitHub through the checkout's remote origin, whose address belongs to the checkout in the stated limit, and drop a CDPATH from the maintainer's shell; they run from a copy of the scripts of the checked commit taken before they build anything, each read whole before any of it runs; the tag is signed and checked with the system's gpg in OpenPGP format only, never with a signing program, hook or signing setting from .git; and the sealing runs the signing script of a fresh copy of the tag's commit (by hand only when that copy holds the checked release commit) with a signing tool built from such a copy in a fresh folder, never from the checkout's target/, before GnuPG's prompt is announced; so files that build code changes in the checkout cannot end up signed, and nothing from the checkout or from PATH runs while the key is unlocked, as long as nothing in the stated limit acts against the release; the key signs no file of the release built on the maintainer's computer, and the AppImage build refuses it. The stated limit, what still comes from the maintainer's home: cargo and the Rust toolchain on the maintainer's PATH, with their caches and settings, which build the release and the signing tool; the checkout, make's builds of the source tarballs and of the unsigned AppImage that RUNTIME asks for, and the test and upgrade programs the maintainer names, which run with the maintainer's PATH; the shell that starts the release (and the one that runs the printed by-hand command), with its environment; the settings, sign-ins and caches of the programs the release runs: git, ssh (for an ssh remote), GnuPG with its passphrase prompt, gh and makepkg; programs left running as the maintainer."
+code = ["scripts/release-guard.sh", "scripts/new-version.sh", "scripts/release.sh", "scripts/sign-release.sh", "scripts/make-appimage.sh"]
+tests = [
+  "the_release_key_is_locked_whenever_build_code_runs",
+  "new_version_unlocks_nothing_before_the_tag",
+  "the_sealing_unlocks_the_key_only_while_it_signs",
+  "an_interrupted_release_forgets_the_key_and_stops",
+  "forgotten_counts_only_on_a_positive_answer",
+  "the_tag_vouches_only_for_the_release_changes",
+  "the_change_check_allows_only_the_release_own_changes",
+  "the_signing_script_reads_the_package_recipe_from_the_checked_commit",
+  "nothing_build_code_leaves_in_the_checkout_runs_while_the_key_is_unlocked",
+  "make_appimage_refuses_the_release_key",
+  "no_release_script_hands_gnupg_a_passphrase",
+  "the_agent_forgets_only_the_key_it_is_told",
+  "gnupg_programs_come_only_from_folders_only_root_can_change",
+  "the_release_scripts_run_from_a_copy_build_code_cannot_change",
+  "the_sealing_by_hand_runs_only_the_checked_commit",
+  "the_fresh_copy_takes_nothing_from_this_computer",
+  "a_link_chain_counts_only_through_folders_only_the_owners_can_change",
+  "every_program_the_release_scripts_run_by_name_is_checked_as_a_file",
+  "every_gh_call_names_sams_repository",
+  "the_release_scripts_never_look_up_cdpath",
+  "the_release_shell_reader_reads_and_refuses_each_listed_form",
+  "no_git_or_gh_call_runs_while_the_release_key_may_be_unlocked",
+  "the_release_writes_git_user_name_into_the_fedora_spec_as_it_is",
+  "the_pull_request_notes_come_from_either_heading_form",
+]

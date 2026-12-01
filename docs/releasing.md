@@ -118,22 +118,186 @@ does not skip it. When no release tag is reachable from the checkout, the
 script asks GitHub: if GitHub has one (a shallow clone or a missing tag),
 it stops; otherwise there is no earlier release and nothing to check.
 
-It asks once for
-the key's passphrase and keeps GnuPG from forgetting it during the release.
-Then it makes a branch `release-X.Y.Z` (`main` is protected and takes
-changes only through pull requests), runs `scripts/release.sh` there (set
-`SAM_RELEASE_TEST_COMMAND` first, see below: that script runs no tests
-itself), pushes
-the branch and the tag, and opens the pull request *Release X.Y.Z*. It waits
-for the *Release* workflow, seals the AppImages with
-`scripts/sign-release.sh`, waits for the pull request's checks and merges it
-with a merge commit. Each wait for GitHub ends after at most two hours
+The release key stays locked while SAM is built and tested (owner decision
+R129 of 2026-11-30): GnuPG asks for its passphrase twice, to sign the tag
+after the tests and to seal the AppImages about 45 minutes later (the
+terminal bell rings first), and forgets it right after each signature. The
+scripts make GnuPG's agent forget the passphrase as soon as they know the
+key, before the first program that reads your settings or reaches origin
+or GitHub (git, gh) other than GnuPG's own programs (which the forget
+needs, and which read GnuPG's settings, part of the stated limit below),
+and before any build code runs, again after the upgrade program, right
+before and right after each signature, and whenever they stop (a closed
+terminal, Ctrl-C, Ctrl-\ or TERM included; the dry run too), and
+they count it as forgotten only when the agent says so for each part of the
+key (`scripts/release-guard.sh`); otherwise they stop. They also stop until
+GnuPG's prompt can no longer keep the passphrase in a password manager
+(`no-allow-external-cache`, see [care](handbook/care.md#the-release-key)).
+A passphrase prompt at any other moment does not come from the release:
+cancel it. The scripts never read or pass the passphrase; GnuPG's own
+prompt asks for it.
+
+The commit the release starts from is fixed right where the script matched
+it with GitHub, before any build code runs; a commit made meanwhile (by the
+upgrade program, say) stops the release. Then it makes a branch
+`release-X.Y.Z` (`main` is protected and takes changes only through pull
+requests), runs `scripts/release.sh` there (set `SAM_RELEASE_TEST_COMMAND`
+first, see below: that script runs no tests itself), checks again that the
+branch holds only the release's own changes (see below), pushes exactly
+those commits and the tag, and opens the pull request *Release X.Y.Z* with
+the notes of the checked commit. It waits for the *Release* workflow, seals
+the AppImages with `scripts/sign-release.sh` from a fresh copy of the tag's
+commit (made through git's own transfer, which names every object by its
+content, into a new folder, never the working tree's copy), waits for the
+pull request's checks and merges it with a merge commit, only while the
+pull request still ends at the commit it pushed. The signing script builds
+its signing tool for each sealing from such a copy, into a fresh folder,
+and never takes one from the checkout's `target/`; it builds it first, and
+only then rings the terminal bell and says that GnuPG asks now, so no build
+code runs between that announcement and the signatures. Each wait for GitHub ends after at most two hours
 (`SAM_RELEASE_WAIT_SECONDS`); then the script stops with the address of
 the run or the pull request to look at. A merge commit keeps the tagged commit in `main`'s
 history; a squash merge would not, and the next release's upgrade test would
 not find the tag. It ends with the address of the draft release; publishing
 it is a person's click. If a step fails, it stops and says what, and nothing
 is published.
+
+If GnuPG does not sign the tag (a wrong passphrase or a cancelled prompt),
+nothing has been pushed: start again with `git switch main`,
+`git branch -D release-X.Y.Z`, then `scripts/new-version.sh X.Y.Z`. If the
+sealing fails the same way, nothing is uploaded (the script uploads only
+after its last signature): finish by hand with the sealing below (*Sign the
+AppImages*), which `new-version.sh` also prints with the commits filled in,
+then merge the pull request *Release X.Y.Z* with a merge commit.
+
+**What holds, and what the locked key does not stop.** Every build on this
+computer runs as you, the release's builds and everyday builds alike, and
+its build code comes from more than 150 outside crates; it can change what
+lives in your home folder. The release scripts guard against that as far
+as a script can:
+
+- they take every program they run by name (git, sha256sum, sh, awk, gh,
+  python3, seq, timeout, GnuPG's programs and the rest) from `/usr/bin`,
+  `/bin` or `/usr/local/bin`, as files that root owns and only root can
+  change, reached only through folders and links only root can change,
+  never from PATH, at every step; only cargo, make's build of the source
+  tarballs (`make dist`, with the programs `scripts/make-release.sh` takes
+  from PATH) and of the unsigned AppImage that `RUNTIME` asks for, and the
+  test and upgrade programs you name, run with your PATH; the scripts they
+  run while PATH is locked (`scripts/check-release-build.sh`, which runs
+  env, and `scripts/changes.py`) are held to the same list. A test holds
+  these scripts and `scripts/changes.py` to two exact rules and to a list
+  of words and forms, as a check against mistakes in these scripts, not a
+  proof. The two rules: no backquote anywhere in these files, comments
+  included (one plain search of each file's text, before anything else);
+  and the rule named "`scripts/changes.py` may run only git": after each
+  `subprocess.NAME(` in it (spaces before and after the parenthesis
+  allowed) the text starts with `["git",`, and the file never holds the
+  word `executable`. The test reads the scripts as shell (commands and
+  pipelines, `$(...)`, `${...}`, `$((...))`, unquoted here-documents,
+  trap texts, the names handed to `key_traps`, and awk's and python3's
+  program texts) and fails on a name run that is none of the programs the
+  guard checks (`release_tools`; gh, which the scripts that use it add;
+  make, makepkg and appstreamcli, which `release_need` checks where they
+  run; GnuPG's programs, which `key_check_tools` checks) nor a function
+  of the scripts, on a command word from a variable other than the
+  checked ones, on a file a shell reads in or runs, or python3 runs,
+  other than these scripts and `scripts/changes.py`, and on these words
+  and forms, for example (the full list is in the test): `eval`, `xargs`,
+  a shell's `-c` or `-s`, a shell named without a script file, awk's or
+  sed's `-f`; an awk program text holding `system`, `getline` or a `|`
+  other than `||`; a python3 `-c` text holding `os.system`, `os.exec`,
+  `os.spawn`, `os.posix_spawn`, `os.popen`, `subprocess`, `pty`,
+  `from os import` or `import os as`; an awk or python3 program text
+  holding a `$` outside single quotes, escaped or not. In
+  `scripts/changes.py` it also refuses the same words but `subprocess`,
+  `from subprocess import`, `import subprocess as`, `shell=True`, and any
+  other use of the word `subprocess` than the line `import subprocess`
+  and `subprocess.NAME(` calls. The signing tool's code is searched for
+  the programs it looks up by name (gpg and gpgv). A name run in a form
+  the test neither reads nor refuses, and what sed's own scripts do, are
+  not seen. The programs these checked programs start in turn are not
+  checked one by one: those they start by name (git's ssh, makepkg's
+  helpers) come from the locked PATH, and git's own helpers (in
+  `/usr/lib/git-core`) and GnuPG's agent and passphrase prompt come from
+  the system's folders, which only root can change, where git and GnuPG
+  themselves start them. Python runs in its isolated mode
+  (`python3 -I`), every `gh` call names SAM's repository with its
+  host (`--repo github.com/gitzekatze/SAM`; `gh attestation verify`, whose
+  `--repo` takes no host, adds `--hostname github.com`, and `gh auth
+  status` asks about github.com alone), so neither the checkout's remotes
+  nor gh's default host choose it, and a `CDPATH` from your shell is
+  dropped. A program missing there stops the release with its name:
+  install it from your distribution;
+- `new-version.sh` and `release.sh` run from a copy of the scripts of the
+  checked-out commit, taken before they build anything (`new-version.sh`
+  hands its copy on to `release.sh`, and stops if the copy changed), and
+  each script's whole body is one function the shell reads before it runs
+  any of it, so build code that rewrites a script in the checkout changes
+  nothing that runs;
+- the tag goes only on the release commit the change check below
+  approved, and is signed and checked with the system's gpg in OpenPGP
+  format only, never with a signing program, hook or signing setting from
+  `.git/config` or `.git/hooks` (a signature of another format would make
+  git run the verifier `.git/config` names for it);
+- the sealing runs its script and a signing tool built for it from a fresh
+  copy of the tag's commit, never the checkout's scripts or `target/`,
+  builds the tool before it announces GnuPG's prompt, and signs only files
+  GitHub's release build of that tag made (the AppImages, which it seals,
+  the source and crate tarballs, the SBOM and the rest), and the checksum
+  files it writes from them (`SHA256SUMS` from the tarballs, each
+  AppImage's `.sha256` and `.zsync` from the sealed AppImage).
+
+So files that build code changes in the checkout cannot end up signed, and
+nothing from the checkout or from PATH runs while the key is unlocked, as
+long as nothing on the following list acts against the release. What
+still comes from your home is the stated limit, which no script can close:
+
+- cargo and the Rust toolchain on your PATH, with their caches and
+  settings, which build the release and the signing tool;
+- the checkout, make's builds of the source tarballs and of the unsigned
+  AppImage that `RUNTIME` asks for, and the test and upgrade programs you
+  name, which run with your PATH;
+- the shell that starts the release (and the one that runs the printed
+  by-hand command), with its environment;
+- the settings, sign-ins and caches of the programs the release runs:
+  git, ssh (for an ssh remote), GnuPG with its passphrase prompt, gh and
+  makepkg;
+- programs left running as you.
+
+A program left running can sign during the two short moments the key is
+unlocked; a changed passphrase prompt can copy the passphrase; a changed
+cargo, toolchain or cache can change the signing tool, which runs while
+the key is unlocked; the shell's environment (`LD_PRELOAD`, say, or an
+exported function named like a program) reaches GnuPG and the signing tool
+while the key is unlocked; gh's sign-in lets code that runs as you edit
+the draft release; for an ssh remote, ssh's settings can run a command at
+every fetch, `ls-remote`, push and pull (all with the key locked, as the
+scripts forget it before their first git or gh call). Likewise,
+GnuPG's agent unlocks the release key with
+a passphrase it holds for another of your keys when both keys share it,
+so the release key's passphrase must be used for no other key
+([care](handbook/care.md#the-release-key)).
+
+**The change check.** Build code that runs during the release could also
+change files in the checkout. Before the tag is signed, and again before
+anything is pushed, the scripts read the release commits (never the working
+tree, with git's attributes, external diff programs and text conversions
+switched off) and allow only the release's own changes: the version line
+in `Cargo.toml` and version lines in `Cargo.lock`, the changelog, the notes
+deleted from `changes/`, one `<release>` line in the metainfo file, the
+Fedora spec's Version and Release lines and its new changelog entry,
+`pkgver` and `pkgrel` in the PKGBUILD, the man pages' `.TH` and version
+lines, and in the commit after it only the checksums of the PKGBUILD and
+`.SRCINFO` with its version lines. Any other change, an added file, a
+changed file mode or a link stops the release with the file's name, before
+the key is unlocked. `scripts/release.sh` also notes the contents of every
+file it edits, except the man pages, before the first build code runs, and
+the release commit must hold exactly these (so no build code adds a line to
+the notes). It reads the branch once, and tags exactly the release commit
+the check approved, and only when that is the commit it made itself; the
+tag must point to it afterwards, and the push, the sealing and the merge
+each compare against it.
 
 The sections below are what it does, step by step, for when a step has to be
 repeated by hand.
@@ -146,10 +310,25 @@ SAM_RELEASE_TEST_COMMAND=/path/to/run-tests-in-a-container \
 SIGN_KEY=AFE940EDA5A0C5C4B94B0A3FB1764CFD72A238E6 scripts/release.sh X.Y.Z
 ```
 
-The script checks that the tree is clean and the version is new, sets the
-version everywhere, dates the changelog, runs clippy, has the whole test
-suite run, commits "Release X.Y.Z", makes a signed tag `vX.Y.Z`, and builds
-the source files. It pushes nothing. GnuPG asks for the passphrase.
+The script first takes every program it runs by name but cargo from the
+system's folders, copies the scripts of the commit checked out and runs
+from that copy. It
+checks that the tree is clean and the version is new, makes GnuPG forget
+the release key, sets the version everywhere, dates the
+changelog, runs clippy, has the whole test suite run, commits "Release
+X.Y.Z", builds the source files and, with `RUNTIME` set, an unsigned
+AppImage, commits the PKGBUILD's checksums, runs the change check against
+the commit it started from (`SAM_RELEASE_BASE`, which `new-version.sh`
+sets; by hand the commit checked out at the start), and only then makes the
+signed tag `vX.Y.Z` on the release commit the check approved, with the
+system's gpg, and checks the tag's signature. GnuPG
+asks for the passphrase for this one signature and forgets it right after.
+Its commits run no hooks and sign nothing, whatever `.git/config` says. The
+tag is the only thing the script signs: no file of the release built on this
+computer is signed with the release key; the files of the release are
+signed by `scripts/sign-release.sh`, after GitHub built them, and
+`scripts/make-appimage.sh` refuses `SIGN_KEY` when it names the release
+key. It pushes nothing.
 
 The script never runs the test suite itself: it hands it to the program
 `SAM_RELEASE_TEST_COMMAND` names. The tests start real sandboxes and SAM's
@@ -167,8 +346,8 @@ Without that variable the script stops before it changes anything, unless
 Then push the branch and the tag, and open the pull request:
 
 ```sh
-git push -u origin release-X.Y.Z && git push origin vX.Y.Z
-gh pr create --base main --title "Release X.Y.Z" --fill
+git push origin release-X.Y.Z && git push origin vX.Y.Z
+gh pr create --repo github.com/gitzekatze/SAM --base main --title "Release X.Y.Z" --fill
 ```
 
 Merge the pull request once its checks pass, with **Create a merge commit**
@@ -238,37 +417,81 @@ assertions turned on by Cargo settings from outside the repository);
 because a developer builds with it for local use and the check starts the
 built program ([Packaging](packaging.md)).
 
-1. **Sign the AppImages** on this computer, so the key never goes to GitHub:
+1. **Sign the AppImages** on this computer, so the key never goes to GitHub.
+   In the checkout, on the branch `release-X.Y.Z`, run the signing script
+   of a fresh copy of the tag's commit, never the checkout's own copy
+   (build code ran in the checkout), and only when that copy holds the
+   release commit the tag was made on (`COMMIT`, the commit `release.sh`
+   tagged): build code could have moved the local tag. The command names
+   the system's programs by their paths, so nothing from PATH runs (here
+   `/usr/bin`; `new-version.sh` fills in the paths it found). When the
+   sealing in `new-version.sh` fails, it prints this command with the
+   commits filled in:
 
    ```sh
-   cargo build --release --locked --target-dir target/sign-tools -p sam-jail-cli --features dev-tools
-   SIGN_KEY=AFE940EDA5A0C5C4B94B0A3FB1764CFD72A238E6 scripts/sign-release.sh vX.Y.Z
+   d=$(/usr/bin/mktemp -d) && { GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 \
+     GIT_ATTR_NOSYSTEM=1 /usr/bin/git -c core.hooksPath=/dev/null \
+     -c core.attributesFile=/dev/null clone -q --no-local --depth 1 \
+     --branch vX.Y.Z "file://$PWD" "$d/src" && \
+   test "$(/usr/bin/git -C "$d/src" rev-parse HEAD)" = COMMIT && \
+   SIGN_KEY=AFE940EDA5A0C5C4B94B0A3FB1764CFD72A238E6 SAM_RELEASE_REPO="$PWD" \
+     SAM_RELEASE_COMMIT=COMMIT /bin/sh "$d/src/scripts/sign-release.sh" vX.Y.Z; \
+   st=$?; /usr/bin/rm -rf "$d"; [ "$st" = 0 ]; }
    ```
 
-   First it checks the tag: it must carry the release key's signature
+   The script builds its signing tool itself, from another fresh copy of
+   the tag's commit, into a new folder it removes when it ends; no program
+   in the checkout's `target/` runs. It takes every program it runs by
+   name but cargo from the system's folders before it does anything else,
+   and names SAM's repository with its host in every `gh` call. First
+   it checks the tag, with that gpg, in OpenPGP format only (never a
+   signing program git's settings name, and a tag signed in another format
+   stops it): it must carry the release key's signature
    (`git verify-tag`), name itself (not another release's signed tag placed
    under this name), point to a commit whose `Cargo.toml` has its version,
-   and point to the same commit on this computer and on GitHub. Whoever could move the tag on GitHub would choose the workflow
+   and point to the same commit on this computer and on GitHub, as the
+   checkout's remote `origin` answers (`git ls-remote origin`: its address
+   belongs to the checkout, part of the stated limit above, and the build
+   provenance below binds every file to the tag's commit all the same).
+   Whoever could move the tag on GitHub would choose the workflow
    that builds and vouches for the draft's files. Then it downloads the
    draft's files and checks every one of them, before the key signs
    anything (a draft can be edited, and the release key must never sign
    anything else):
-   - every AppImage, and every other file the script does not write itself
-     (the SBOM), must be the file the release build of **this tag** made,
+   - every AppImage, the source and crate tarballs, and every other file
+     the script does not write itself (the SBOM), must be the file the
+     release build of **this tag** made,
      from the tag's commit, on one of GitHub's own runners (`gh attestation
      verify --source-ref refs/tags/vX.Y.Z --source-digest COMMIT
      --signer-digest COMMIT --deny-self-hosted-runners`: a file built for
      an older release, or from another commit under the same tag name, is
-     refused too);
-   - the source tarballs must have the checksums `scripts/release.sh` wrote
-     into the PKGBUILD;
-   - `SHA256SUMS` and the AppImages' `.zsync` and `.sha256` files are
-     written again from the checked files, never taken from the draft.
+     refused too), and the statement must name the file by its own name:
+     `gh` matches the content alone, so a statement made for another file
+     (the SBOM, say) never vouches for an AppImage with the same content;
+     its signer must be exactly `.github/workflows/release.yml` of
+     `gitzekatze/SAM` at `refs/tags/vX.Y.Z` (the certificate's
+     `buildSignerURI`), since `--signer-workflow` may match only the start of
+     the path and would also take a `release.yml-something`;
+   - the source tarballs must also have the checksums `scripts/release.sh`
+     wrote into the PKGBUILD, as the commit right after the tag's commit
+     holds them, never the working tree's copy, so the package recipe names
+     the files GitHub built (the local build ran with your PATH, so its
+     checksums alone vouch for nothing);
+   - `SHA256SUMS` (from the checked tarballs) and the AppImages' `.zsync`
+     and `.sha256` files (from the sealed AppImages) are written again
+     here, never taken from the draft.
 
    A file that passes none of these (one added to the draft, say) stops the
-   script with its name; remove it from the draft and start again. Then it
-   writes the signature into each AppImage and checks it, adds a detached
-   `.asc` signature to every file and uploads them to the draft.
+   script with its name; remove it from the draft and start again. The
+   release key stays locked through all these checks: the script makes
+   GnuPG forget its passphrase first, since it builds and starts the
+   signing tool. Then it makes GnuPG forget it again, says how many AppImages and
+   files it signs, writes the signature into each AppImage and checks it,
+   adds a detached `.asc` signature to every file (GnuPG asks once, at the
+   first signature), makes GnuPG forget the passphrase right after the last
+   signature, and only then uploads them to the draft. A closed terminal,
+   Ctrl-C or TERM while it signs ends it with nothing uploaded and the key
+   forgotten.
 2. Check the draft: every file is there (AppImages with `.zsync`, `.sha256`
    and `.asc`, source and vendored tarballs, `SHA256SUMS`, the SBOM `sam-vX.Y.Z.spdx.json`), and the notes
    read well.
@@ -278,7 +501,7 @@ built program ([Packaging](packaging.md)).
 
 Anyone can check a file with the public key:
 `gpg --verify SAM-X.Y.Z-x86_64.AppImage.asc`, and a file's provenance with
-`gh attestation verify sam-X.Y.Z.tar.gz --repo gitzekatze/SAM
---signer-workflow gitzekatze/SAM/.github/workflows/release.yml --source-ref
+`gh attestation verify sam-X.Y.Z.tar.gz --repo gitzekatze/SAM --hostname
+github.com --signer-workflow gitzekatze/SAM/.github/workflows/release.yml --source-ref
 refs/tags/vX.Y.Z`. With `--repo` alone, a statement from any workflow of
 the repository, made from any branch, would count.

@@ -275,7 +275,7 @@ pub fn system_report(app: &Sam, host: &HostInfo) -> DiagnosticReport {
             "userns",
             "User namespaces",
             CheckStatus::Warn,
-            "switched off on this system for programs without root's rights (kernel.unprivileged_userns_clone = 0), a deliberate hardening: keep it. SAM tries the setuid Bubblewrap, which may still make one: the check \"Sandbox test\" shows whether the user namespace options of SAM's sandboxes work with it, and SAM cannot build a sandbox here unless that check passes (see also the check \"Setuid Bubblewrap\")",
+            "switched off on this system for programs without root's rights (kernel.unprivileged_userns_clone = 0), a deliberate hardening: keep it. SAM tries the setuid Bubblewrap, which may still make one: the check \"Sandbox test\" shows whether the user namespace options of SAM's sandboxes work with it, and SAM cannot build the sandboxes in which it starts an app, unpacks an AppImage or relays sound here unless that check passes (see also the check \"Setuid Bubblewrap\")",
         )
     } else if host.userns.usable() {
         check(
@@ -1236,6 +1236,20 @@ mod tests {
             let p = t.path().join(name);
             std::fs::write(&p, format!("#!/bin/sh\n{body}\n")).unwrap();
             std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o755)).unwrap();
+            // A process another test starts at this moment inherits the new
+            // file's open handle for an instant, and Linux then refuses to
+            // run it ("Text file busy"), so doctor would find a copy that
+            // does not start: run it until it starts, for at most two
+            // seconds, as the other tests here do (it failed this way once
+            // in the full suite).
+            let start = std::time::Instant::now();
+            while std::process::Command::new(&p)
+                .output()
+                .is_err_and(|e| e.kind() == std::io::ErrorKind::ExecutableFileBusy)
+                && start.elapsed() < std::time::Duration::from_secs(2)
+            {
+                std::thread::sleep(std::time::Duration::from_millis(20));
+            }
             sam_core::host::Tool {
                 path: p,
                 version: None,
@@ -1486,6 +1500,54 @@ mod tests {
                 line.detail
             );
         }
+    }
+
+    /// Where a system switches unprivileged user namespaces off on purpose
+    /// (`kernel.unprivileged_userns_clone = 0`), the system check's user
+    /// namespace line says to keep that hardening, with a setuid Bubblewrap
+    /// and without one. With a
+    /// setuid Bubblewrap it names the sandboxes that need the sandbox test
+    /// to pass (app starts, unpacking, sound), not every sandbox: curl's
+    /// download sandbox makes no user namespace (batch review 3 of the
+    /// escape-tests train, nits 2 and 3).
+    #[test]
+    fn the_system_check_says_to_keep_a_deliberate_hardening() {
+        let tmp = tempfile::tempdir().unwrap();
+        let sam = Sam::with_paths(sam_core::Paths::rooted(tmp.path())).unwrap();
+        let mut host = sam_core::sandbox::sample_context().host;
+        let userns = |host: &HostInfo| {
+            system_report(&sam, host)
+                .checks
+                .into_iter()
+                .find(|c| c.id == "userns")
+                .expect("the user namespace line")
+        };
+        host.userns.unprivileged_clone = Some(false);
+
+        host.userns.bwrap_setuid = true;
+        let line = userns(&host);
+        assert_eq!(line.status, CheckStatus::Warn, "{}", line.detail);
+        assert!(
+            line.detail.contains("a deliberate hardening: keep it."),
+            "{}",
+            line.detail
+        );
+        assert!(
+            line.detail.contains(
+                "cannot build the sandboxes in which it starts an app, unpacks an AppImage or relays sound here unless that check passes"
+            ),
+            "{}",
+            line.detail
+        );
+
+        host.userns.bwrap_setuid = false;
+        let line = userns(&host);
+        assert_eq!(line.status, CheckStatus::Fail, "{}", line.detail);
+        assert!(
+            line.detail.contains("a deliberate hardening. Keep it."),
+            "{}",
+            line.detail
+        );
     }
 
     /// Doctor's sandbox test passes Bubblewrap the user namespace options

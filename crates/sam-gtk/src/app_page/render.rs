@@ -963,11 +963,9 @@ impl AppPage {
             if want {
                 me.apply_suggestion(s.clone(), true, false);
             } else {
-                let id = util::str_of(&s, "id").to_string();
-                me.simple(
-                    vec!["repair".into(), me.app_id.clone(), "--undo-step".into(), id],
-                    &crate::i18n::tr("Repair step switched off"),
-                );
+                // Asks first when switching it off turns something on,
+                // such as the compatibility mode step putting back a grant.
+                me.switch_off(Some(util::str_of(&s, "id").to_string()));
             }
             glib::Propagation::Stop
         });
@@ -1122,23 +1120,10 @@ impl AppPage {
                 self.add_dynamic(&g, &row);
             }
         }
-        if e.get("repair_backup").is_some_and(|b| !b.is_null()) {
-            let applied = util::list_of(e, "repairs_applied").join(", ");
-            self.button_row(
-                &g,
-                "edit-undo-symbolic",
-                &crate::i18n::tr("Switch off all repair steps"),
-                &crate::i18n::trf(
-                    "Puts back the settings from before the first step. Applied: {applied}",
-                    &[("applied", &applied)],
-                ),
-                |me| {
-                    me.simple(
-                        vec!["repair".into(), me.app_id.clone(), "--undo".into()],
-                        &crate::i18n::tr("Repairs undone"),
-                    )
-                },
-            );
+        if let Some((title, subtitle)) = super::switch_off_all_row(e) {
+            self.button_row(&g, "edit-undo-symbolic", &title, &subtitle, |me| {
+                me.switch_off(None)
+            });
         }
         self.button_row(
             &g,
