@@ -209,11 +209,12 @@ fn a_start_with_more_opened_files_than_the_soft_limit_checks_each_of_them() {
         "the app keeps the soft limit: {said}"
     );
     let last = json(&s.sam(&["--json", "info", &s.id]))["data"]["entry"]["last_launch"].clone();
-    // The 120 files and the app's own home kept between starts.
+    // The 120 files, the app's own home kept between starts and the
+    // AppImage file.
     assert!(
         last["enforcement"]
             .as_str()
-            .is_some_and(|e| e.contains("places: 121 checked")),
+            .is_some_and(|e| e.contains("places: 122 checked")),
         "{last}"
     );
 
@@ -228,7 +229,7 @@ fn a_start_with_more_opened_files_than_the_soft_limit_checks_each_of_them() {
         .unwrap_or_default()
         .to_string();
     assert!(
-        why.contains("121 files and folders") && why.contains("(64)"),
+        why.contains("122 files and folders") && why.contains("(64)"),
         "{why}"
     );
     assert!(!said.contains("READ="), "the app did not run: {said}");

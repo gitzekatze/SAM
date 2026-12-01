@@ -6,6 +6,10 @@
 //! moment, every time, and then runs the computer's own Bubblewrap with
 //! the arguments SAM gave it (the `bwrap-core` contract ties it to the
 //! real tool). The tests take turns: each sets `HOME` for the process.
+//! The same holds for the other places SAM binds from the home as it
+//! judged them (a pin, a lock, a read grant, an extra socket, the AppImage
+//! file), and a place that only the start's preparation makes brings
+//! SAM's helper for that check.
 #![allow(clippy::unwrap_used, clippy::panic)] // a test: a panic is a failed test
 
 use std::fs;
@@ -330,10 +334,11 @@ fn a_write_grant_swapped_for_a_link_after_sams_look_never_reaches_the_app() {
             log_of(&rec)
         ));
     }
+    // The granted folder, the app's own home and the AppImage file.
     if !rec
         .enforcement
         .as_deref()
-        .is_some_and(|s| s.contains("places: 2 checked"))
+        .is_some_and(|s| s.contains("places: 3 checked"))
     {
         failures.push(format!("control: {:?}", rec.enforcement));
     }
@@ -465,7 +470,8 @@ fn the_start_ends_before_the_app_runs_when_a_place_is_not_what_sam_judged() {
             log_of(&rec)
         ));
     }
-    if rec.enforcement.as_deref() != Some("places: 2 checked") {
+    // The granted folder, the app's own home and the AppImage file.
+    if rec.enforcement.as_deref() != Some("places: 3 checked") {
         failures.push(format!(
             "control: SAM's helper came only for the place check: {:?}",
             rec.enforcement
@@ -480,7 +486,7 @@ fn the_start_ends_before_the_app_runs_when_a_place_is_not_what_sam_judged() {
         });
         host
     }) {
-        Ok(o) if o.report.enforcement.contains("places: 2 checked") => {}
+        Ok(o) if o.report.enforcement.contains("places: 3 checked") => {}
         Ok(o) => failures.push(format!(
             "the sandbox check does not say what it checked: {:?}",
             o.report.enforcement
@@ -895,7 +901,7 @@ fn a_read_grant_swapped_for_a_link_to_a_key_folder_is_never_shown() {
 /// sandbox as well. The first app still cannot write it, and the file is
 /// unchanged. Only that part holds: a program outside every sandbox that
 /// saves over a locked file does remove the lock in a running sandbox
-/// (docs/security.md, *Known limitations*).
+/// (docs/security.md, *Full home access*, *Not covered by these locks*).
 #[test]
 fn a_second_sandbox_cannot_move_a_start_file_another_app_holds_locked() {
     let _turn = TURN.lock().unwrap_or_else(|e| e.into_inner());
@@ -996,5 +1002,100 @@ fn a_home_kept_behind_a_link_passes_the_place_check_in_a_real_sandbox() {
     if !checked.is_some_and(|n| n >= 4) {
         failures.push(format!("the places checked: {:?}", rec.enforcement));
     }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+/// On a fresh home without `~/.config`, with an extra writable `~/.config`,
+/// no home kept between starts, every kernel layer off, no Room service and
+/// the AppImage file gone (SAM runs the copy it unpacked, without
+/// `$APPIMAGE`), the only places this start binds come into being while SAM
+/// prepares the home (it makes `~/.config/autostart` to lock it). SAM's helper comes
+/// all the same: SAM counts a judged place that is not there yet when it
+/// decides, so the start runs, its places are checked, and it never ends
+/// with "try again" because a place appeared that SAM had not expected.
+#[test]
+fn a_place_the_preparation_makes_brings_sams_helper() {
+    let _turn = TURN.lock().unwrap_or_else(|e| e.into_inner());
+    let Some((w, _guard)) = world() else { return };
+    fs::remove_dir_all(w.home.join(".config")).unwrap();
+    let mut p = PermissionSet::strict_gui();
+    p.filesystem.custom_write = vec!["~/.config".into()];
+    p.advanced.persistent_home = false;
+    p.advanced.landlock = Some(false);
+    p.advanced.seccomp_baseline = false;
+    p.advanced.seccomp_strict = false;
+    p.advanced.room_service = false;
+    let mut e = w.app(
+        "Fresh",
+        "#!/bin/sh\n: > \"$HOME/.config/made\" && echo MADE=yes\necho END=1\n",
+        p,
+    );
+    // Nothing else to check: no AppImage file to show at `$APPIMAGE`.
+    fs::remove_file(w.root.join("Fresh-1.0-x86_64.AppImage")).unwrap();
+    let rec = match w.try_start(&mut e, &[], &w.bwrap) {
+        Ok(rec) => rec,
+        Err(err) => panic!("the start did not run: {err:#}"),
+    };
+    let log = log_of(&rec);
+    assert!(
+        log.contains("MADE=yes") && log.contains("END=1"),
+        "{}\n{log}",
+        rec.summary
+    );
+    assert!(w.home.join(".config/autostart").is_dir());
+    assert!(
+        rec.enforcement
+            .as_deref()
+            .is_some_and(|s| s.starts_with("places: ") && !s.starts_with("places: 0")),
+        "SAM's helper came only for the place check: {:?}",
+        rec.enforcement
+    );
+}
+
+/// The AppImage file itself, kept here beside the home (as in a Downloads
+/// folder another app may write), is shown to the app read-only at
+/// `$APPIMAGE`. A second program swaps it for a link to a key after SAM
+/// looked at it and before Bubblewrap mounts it. Bubblewrap follows the
+/// link, so the app would read the key at `$APPIMAGE`. SAM's helper ends
+/// the start before the app runs; the control, through the same stand-in
+/// without the swap, reads its own AppImage there.
+#[test]
+fn an_appimage_file_swapped_for_a_link_to_a_key_is_never_shown() {
+    let _turn = TURN.lock().unwrap_or_else(|e| e.into_inner());
+    let Some((w, _guard)) = world() else { return };
+    let key = w.home.join(".ssh/id_test");
+    fs::create_dir_all(key.parent().unwrap()).unwrap();
+    fs::write(&key, "SECRET-KEY\n").unwrap();
+    let mut e = w.app(
+        "OwnFile",
+        "#!/bin/sh\ngrep -q SECRET \"$APPIMAGE\" 2>/dev/null && echo KEY=read\n[ -s \"$APPIMAGE\" ] && echo OWN=read\necho END=1\n",
+        PermissionSet::strict_gui(),
+    );
+    let img = w.root.join("OwnFile-1.0-x86_64.AppImage");
+    let mut failures = Vec::new();
+
+    let still = w.bwrap_that_swaps("bwrap-still", ":");
+    let rec = w.start(&mut e, &[], &still);
+    let log = log_of(&rec);
+    if !log.contains("OWN=read") || log.contains("KEY=read") {
+        failures.push(format!("control: the app did not read its own file: {log}"));
+    }
+
+    let swap = format!(
+        "mv {i} {i}.away && ln -s {k} {i}",
+        i = img.display(),
+        k = key.display()
+    );
+    let swapping = w.bwrap_that_swaps("bwrap-swaps", &swap);
+    let refused = w.refused(&mut e, &[], &swapping);
+    if !fs::symlink_metadata(&img).is_ok_and(|m| m.file_type().is_symlink()) {
+        failures.push("the swap did not take place".into());
+    }
+    if refused.log.contains("KEY=read") {
+        failures.push("the app read the key in place of its AppImage".into());
+    }
+    // Named where the app finds it, at `$APPIMAGE`.
+    let inside = sam_core::sandbox::appimage_inside(img.file_name().unwrap());
+    assert_refused_at(&refused, &inside.display().to_string(), &rec, &mut failures);
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }

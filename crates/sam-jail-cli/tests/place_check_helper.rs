@@ -226,8 +226,9 @@ fn a_start_with_places_to_check_stops_without_the_helper() {
     assert!(run.status.success(), "{}", text(&run));
     assert!(work.join("ran").exists(), "{}", text(&run));
     let last = json(&sam(&["--json", "info", &id]))["data"]["entry"]["last_launch"].clone();
-    // The granted folder and the app's own home kept between starts.
-    assert_eq!(last["enforcement"], "places: 2 checked", "{last}");
+    // The granted folder, the app's own home kept between starts and the
+    // AppImage file.
+    assert_eq!(last["enforcement"], "places: 3 checked", "{last}");
     assert!(
         last["missing_layers"]
             .as_array()

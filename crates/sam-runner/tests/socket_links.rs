@@ -280,23 +280,32 @@ fn an_extra_socket_swapped_for_another_programs_socket_is_refused() {
     };
     let _contracts =
         sam_runner::contracts::guard(&["bwrap-core"]).unwrap_or_else(|e| panic!("{e}"));
-    // Beside the test program, never below /tmp: SAM treats a place
-    // reached through /tmp as one where programs outside listen.
-    let exe = std::env::current_exe().unwrap();
+    // In the build folder's own folder for tests, with short names: a
+    // socket's path must stay below 108 bytes, whatever folder the build
+    // lies in, and never below /tmp, where SAM treats a place as one where
+    // programs outside listen.
     let tmp = tempfile::Builder::new()
-        .prefix("socket-swap-")
-        .tempdir_in(exe.parent().unwrap())
+        .prefix("ss")
+        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
         .unwrap();
     let root = fs::canonicalize(tmp.path()).unwrap();
+    assert!(!root.starts_with("/tmp"), "{}", root.display());
     sam_runner::testenv::isolate_this_process(&root);
-    let home = root.join("home/tester");
+    let home = root.join("h");
     fs::create_dir_all(home.join("run")).unwrap();
     std::env::set_var("HOME", &home);
     std::env::set_var("XDG_CONFIG_HOME", home.join(".config"));
     std::env::set_var("XDG_DATA_HOME", home.join(".local/share"));
     let listed = home.join("run/app.sock");
-    let listed_l = UnixListener::bind(&listed).unwrap();
     let agent = root.join("agent.sock");
+    for socket in [&listed, &agent] {
+        assert!(
+            socket.as_os_str().len() < 100,
+            "the build folder lies too deep for a socket's path (at most 107 bytes): {}",
+            socket.display()
+        );
+    }
+    let listed_l = UnixListener::bind(&listed).unwrap();
     let agent_l = UnixListener::bind(&agent).unwrap();
 
     let img = root.join("Swapped-1.0-x86_64.AppImage");

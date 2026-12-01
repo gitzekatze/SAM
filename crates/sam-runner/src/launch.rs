@@ -474,6 +474,26 @@ pub fn sam_runtime_folders(paths: &Paths) -> Vec<PathBuf> {
         .collect()
 }
 
+// A test's step in [`prepare`] right after SAM built the command, before
+// Room service opens its sources: where a second program would swap one.
+#[cfg(test)]
+thread_local! {
+    static AFTER_BUILD: std::cell::RefCell<Option<Box<dyn Fn()>>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+/// Runs a test's step set in `AFTER_BUILD`; outside the tests, nothing.
+/// A function of its own, so that the step's test-only lines never sit in
+/// the middle of [`prepare`].
+fn after_build() {
+    #[cfg(test)]
+    AFTER_BUILD.with(|step| {
+        if let Some(step) = step.borrow().as_ref() {
+            step();
+        }
+    });
+}
+
 pub fn prepare(
     app: &AppEntry,
     opts: &LaunchOptions,
@@ -676,8 +696,8 @@ pub fn prepare(
     let (want_landlock, want_seccomp) = wanted_layers(perms, cfg, host);
     // Whether this start binds places as SAM judges them, which SAM's
     // helper checks inside the finished sandbox before the app runs: nearly
-    // every start (the home, the app's own home, the fonts), so the helper
-    // comes for nearly every start (owner decision C1).
+    // every start (the AppImage file, the home, the app's own home, the
+    // fonts), so the helper comes for nearly every start (owner decision C1).
     let places_expected = sam_sandbox::binds_checked_places(&ctx);
     let wanted = helper_wanted(
         want_landlock,
@@ -969,6 +989,7 @@ pub fn prepare(
     let mut command = sam_sandbox::Bubblewrap
         .build(&ctx)
         .map_err(|e| with_moved(e, &moved_at_start))?;
+    after_build();
     refuse_unexpected_unchecked_places(&command, &ctx, places_expected, opts)
         .map_err(|e| with_moved(e, &moved_at_start))?;
     // Bubblewrap never walks a link the app planted in a tree it can write
@@ -1590,6 +1611,9 @@ pub(crate) struct FileLimit {
     original: Option<libc::rlimit>,
     /// The soft limit SAM set.
     raised_to: libc::rlim_t,
+    /// The handles it makes room for (read by the tests only).
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub(crate) handles: usize,
 }
 
 /// Open files kept free besides the handles: what a start opens on its own
@@ -1610,6 +1634,7 @@ impl FileLimit {
             return Ok(FileLimit {
                 original: None,
                 raised_to: 0,
+                handles,
             });
         }
         let need =
@@ -1618,6 +1643,7 @@ impl FileLimit {
             return Ok(FileLimit {
                 original: None,
                 raised_to: lim.rlim_cur,
+                handles,
             });
         }
         if need > lim.rlim_max {
@@ -1634,6 +1660,7 @@ impl FileLimit {
         Ok(FileLimit {
             original: Some(lim),
             raised_to: need,
+            handles,
         })
     }
 
@@ -1918,11 +1945,17 @@ fn run_once(
     // helper has checked them inside the sandbox (its report has come, or
     // it is gone): while Bubblewrap mounts a place, its folder object stays
     // the one SAM noted, also where a filesystem makes up inode numbers.
-    // Without a report from SAM's helper, until the start has ended.
+    // With the helper but no report from it, until the start has ended.
+    // Without SAM's helper in this sandbox (started anyway) nothing checks
+    // the places, so none of them is held while the app runs: a folder on
+    // a drive (the home, a user folder, the fonts) stays free to unmount.
     let mut held = Some((
         std::mem::take(&mut prepared.command.held),
         prepared.file_limit.take(),
     ));
+    if prepared.context.helper.is_none() {
+        drop(held.take());
+    }
     let helper_status_reader = match channels.helper_status {
         Some(r) => {
             let reader = read_fd_in_thread(r, child_done.clone(), None);
@@ -4302,6 +4335,159 @@ mod tests {
         fs::remove_file(own.join(".local")).unwrap();
         fs::create_dir_all(own.join(".local/share")).unwrap();
         drop(prepare(&app, &preview, &cfg, &paths, &host).unwrap());
+    }
+
+    /// An unpacked app at `root` with the permissions `perms`, reviewed,
+    /// for a start prepared in a test.
+    fn app_at(root: &Path, perms: sam_core::permissions::PermissionSet) -> AppEntry {
+        let appdir = root.join("AppDir");
+        fs::create_dir_all(&appdir).unwrap();
+        fs::write(appdir.join("AppRun"), "#!/bin/sh\n").unwrap();
+        let mut app = AppEntry {
+            id: "appimage-places-1".into(),
+            name: "Places".into(),
+            extraction: Some(sam_core::model::ExtractionInfo {
+                root: root.to_path_buf(),
+                appdir,
+                entry: "AppRun".into(),
+                ..Default::default()
+            }),
+            reviewed: true,
+            ..Default::default()
+        };
+        app.profile.permissions = perms;
+        app
+    }
+
+    /// The number of files SAM makes room for before it builds the
+    /// sandbox is the number of places the build holds, counted after SAM
+    /// prepared the home: on a fresh home with the whole home writable, the
+    /// start places the preparation makes are locked, and so held, too;
+    /// counted before the preparation, they were missing from it.
+    #[test]
+    fn the_place_count_is_taken_after_the_home_is_prepared() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = fs::canonicalize(tmp.path()).unwrap();
+        let paths = Paths::rooted(&root.join("sam"));
+        let mut perms = sam_core::permissions::PermissionSet::strict_gui();
+        perms.audio.enabled = false;
+        perms.advanced.room_service = false;
+        perms.filesystem.home = true;
+        perms.filesystem.home_access = sam_core::permissions::Access::Rw;
+        let app = app_at(&root, perms);
+        let mut host = sam_core::sandbox::sample_context().host.without_desktop();
+        host.home = root.join("home");
+        host.xdg_dirs.clear();
+        fs::create_dir_all(&host.home).unwrap();
+        let preview = LaunchOptions {
+            preview: true,
+            ..Default::default()
+        };
+        let prepared = prepare(&app, &preview, &Config::default(), &paths, &host).unwrap();
+        assert!(
+            host.home.join(".config/autostart").is_dir(),
+            "the preparation made the start places"
+        );
+        let counted = prepared.file_limit.as_ref().unwrap().handles;
+        let after = sam_sandbox::places_to_check(&prepared.context);
+        assert_eq!(counted, after, "counted after the preparation");
+        assert!(
+            counted >= prepared.command.checked_places.len() && counted > 3,
+            "{counted}: {:?}",
+            prepared.command.checked_places
+        );
+    }
+
+    /// Room service takes what SAM judged at each place it checks for the
+    /// app from the start's own command: a second program that swaps a
+    /// source after SAM built the command (here the extra read-only folder
+    /// `ref` for the folder `decoy`, renamed into its place) makes Room
+    /// service build no room in that start, and the start says why. The
+    /// same start without the swap has Room service serving.
+    #[test]
+    fn room_service_compares_its_sources_with_the_starts_own_record() {
+        let probed = HostInfo::probe();
+        let Some(bwrap) = probed.tools.bwrap.clone() else {
+            crate::contracts::skip("bubblewrap is not installed").unwrap_or_else(|e| panic!("{e}"));
+            return;
+        };
+        if crate::find_helper().is_none() {
+            crate::contracts::skip("SAM's helper is not built beside this test")
+                .unwrap_or_else(|e| panic!("{e}"));
+            return;
+        }
+        if !crate::room_service::bwrap_builds_rooms(&bwrap.path) {
+            crate::contracts::not_here("this Bubblewrap builds no room");
+            return;
+        }
+        // Room service's socket lives below the start's runtime folder,
+        // whose path must stay short; the folders the app is granted lie
+        // beside the test program, never below /tmp.
+        let tmp = tempfile::tempdir().unwrap();
+        let root = fs::canonicalize(tmp.path()).unwrap();
+        let exe = std::env::current_exe().unwrap();
+        let near = tempfile::Builder::new()
+            .prefix("rooms-")
+            .tempdir_in(exe.parent().unwrap())
+            .unwrap();
+        let near = fs::canonicalize(near.path()).unwrap();
+        assert!(!near.starts_with("/tmp"), "{}", near.display());
+        let (reference, decoy) = (near.join("ref"), near.join("decoy"));
+        fs::create_dir_all(&reference).unwrap();
+        fs::create_dir_all(&decoy).unwrap();
+        let paths = Paths::rooted(&root.join("sam"));
+        let mut perms = sam_core::permissions::PermissionSet::strict_gui();
+        perms.audio.enabled = false;
+        perms.advanced.room_service = true;
+        perms.filesystem.custom_read = vec![reference.display().to_string()];
+        let app = app_at(&root, perms);
+        let mut host = probed.without_desktop();
+        host.home = root.join("home");
+        host.xdg_dirs.clear();
+        fs::create_dir_all(&host.home).unwrap();
+        let refusal = |p: &Prepared| {
+            p.warnings
+                .iter()
+                .find(|w| w.code == "room-service-failed")
+                .map(|w| w.message.clone())
+        };
+        let prepared = prepare(
+            &app,
+            &LaunchOptions::default(),
+            &Config::default(),
+            &paths,
+            &host,
+        )
+        .unwrap();
+        assert!(prepared.rooms.is_some(), "Room service serves this start");
+        assert_eq!(refusal(&prepared), None, "control");
+        drop(prepared);
+
+        let (r, d) = (reference.clone(), decoy.clone());
+        let away = near.join("ref.away");
+        AFTER_BUILD.with(|step| {
+            *step.borrow_mut() = Some(Box::new(move || {
+                fs::rename(&r, &away).unwrap();
+                fs::rename(&d, &r).unwrap();
+            }))
+        });
+        let prepared = prepare(
+            &app,
+            &LaunchOptions::default(),
+            &Config::default(),
+            &paths,
+            &host,
+        );
+        AFTER_BUILD.with(|step| *step.borrow_mut() = None);
+        let prepared = prepared.unwrap();
+        assert!(!decoy.exists(), "the swap took place");
+        let why = refusal(&prepared).unwrap_or_default();
+        assert!(
+            why.contains(&reference.display().to_string())
+                && why.contains("no room is built this start"),
+            "{why:?} {:?}",
+            prepared.warnings
+        );
     }
 
     /// Only an ordinary start decides the repair steps on trial: not a
