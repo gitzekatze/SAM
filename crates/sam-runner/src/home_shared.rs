@@ -151,6 +151,16 @@ impl Turns {
     /// mid-look) or the lock file cannot be opened. The watch is the
     /// protection; the turn only keeps the reports right.
     pub fn settle(&self, watch: &HomeWatch, aside: &Path) -> Vec<MovedAside> {
+        self.settle_with_links(watch, aside).0
+    }
+
+    /// [`Turns::settle`], and each watched link the look put back
+    /// ([`HomeWatch::settle_with_links`]).
+    pub fn settle_with_links(
+        &self,
+        watch: &HomeWatch,
+        aside: &Path,
+    ) -> (Vec<MovedAside>, Vec<String>) {
         // `std::fs` opens with O_CLOEXEC: no program SAM starts keeps it.
         let lock = fs::OpenOptions::new()
             .create(true)
@@ -168,7 +178,7 @@ impl Turns {
             }
             std::thread::sleep(Duration::from_millis(10));
         });
-        let moved = watch.settle(aside);
+        let looked = watch.settle_with_links(aside);
         if let Some(f) = &turn {
             // Ended now, not when the file is closed: a program started in
             // this moment shares the open file until it runs its own, and
@@ -176,7 +186,7 @@ impl Turns {
             // SAFETY: `f` is open; flock only takes its descriptor.
             unsafe { libc::flock(f.as_raw_fd(), libc::LOCK_UN) };
         }
-        moved
+        looked
     }
 }
 
@@ -225,9 +235,9 @@ impl Shared {
     }
 
     /// [`Shared::running`], and each place, in whichever home, that the
-    /// last look for a launch whose launcher is gone put back or moved
-    /// aside: a start that decided before that look checks its places
-    /// against them.
+    /// last look for a launch whose launcher is gone moved aside, and each
+    /// watched link it put back: a start that decided before that look
+    /// stops when there is any.
     pub fn running_and_settled(&self) -> (Vec<HomeWatch>, Vec<PathBuf>) {
         let mut settled: Vec<PathBuf> = Vec::new();
         let mut running: Vec<(u128, HomeWatch)> = Vec::new();
@@ -250,8 +260,8 @@ impl Shared {
             }
             // Its launcher is gone without its last look.
             if let Some(r) = record.filter(|r| r.boot == boot) {
-                let moved = self.turns.settle(&r.watch, &r.aside);
-                settled.extend(moved.iter().map(|m| r.watch.home().join(&m.place)));
+                let (moved, put_back) = self.turns.settle_with_links(&r.watch, &r.aside);
+                settled.extend(changed_by(&r.watch, &moved, &put_back));
                 if let Some(log) = r.log.filter(|_| !moved.is_empty()) {
                     note_in_log(&log, &moved);
                 }
@@ -303,6 +313,17 @@ impl Shared {
             turns: self.turns.clone(),
         })
     }
+}
+
+/// Each place in the home of `watch` that its look changed: what it moved
+/// aside (`moved`) and each watched link it put back (`put_back`).
+fn changed_by(watch: &HomeWatch, moved: &[MovedAside], put_back: &[String]) -> Vec<PathBuf> {
+    let home = watch.home();
+    moved
+        .iter()
+        .map(|m| home.join(&m.place))
+        .chain(put_back.iter().map(|l| home.join(l)))
+        .collect()
 }
 
 /// Lines in the log of a launch whose launcher was killed: what its app
@@ -358,9 +379,12 @@ impl Registration {
     /// turn: what a running app planted in a place this launch takes over
     /// as empty, or in place of a link, is moved aside before this one
     /// starts. Here, not in the launch, so that a test can hold the turn
-    /// while it looks.
-    pub fn first_look(&self) -> Vec<MovedAside> {
-        self.turns.settle(&self.watch, &self.aside)
+    /// while it looks. Returns what it moved aside, and each place it
+    /// changed: what it moved aside and each watched link it put back.
+    pub fn first_look(&self) -> (Vec<MovedAside>, Vec<PathBuf>) {
+        let (moved, put_back) = self.turns.settle_with_links(&self.watch, &self.aside);
+        let changed = changed_by(&self.watch, &moved, &put_back);
+        (moved, changed)
     }
 
     /// The launch's last look, after its app has ended, in its turn: what
@@ -648,7 +672,7 @@ mod tests {
         let held = hold_turn(&folder(&paths));
         let (tx, rx) = std::sync::mpsc::channel();
         let look = std::thread::spawn(move || {
-            let _ = tx.send(r.first_look());
+            let _ = tx.send(r.first_look().0);
         });
         std::thread::sleep(Duration::from_millis(300));
         assert!(

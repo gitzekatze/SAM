@@ -19,11 +19,12 @@ fn highest_open() -> libc::rlim_t {
         .unwrap()
 }
 
-/// With room for both, a start's plan holds both extra writable folders
-/// and its command is built. With the soft limit of open files taken down
-/// to one free place, the plan holds the first and cannot open the second
-/// (`EMFILE`): building the command then stops, naming the second folder
-/// and why, rather than binding it without SAM's hold.
+/// A place the start's plan cannot hold because SAM may open no more files
+/// (`EMFILE`) stops the start when its command is built, naming the place
+/// and why, rather than being bound without SAM's hold. The control: with
+/// room for both, the plan holds both extra writable folders and the
+/// command is built. Then, with the soft limit of open files taken down to
+/// one free place, the plan holds the first and cannot open the second.
 #[test]
 fn a_place_the_plan_cannot_hold_for_lack_of_open_files_stops_the_start() {
     // Beside the test program, never below /tmp.

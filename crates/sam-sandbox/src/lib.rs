@@ -828,7 +828,15 @@ impl HomeWatch {
     /// whatever replaced a link, is moved into `aside` (keeping its place
     /// in the name), and the links are put back. Returns what was moved.
     pub fn settle(&self, aside: &Path) -> Vec<MovedAside> {
+        self.settle_with_links(aside).0
+    }
+
+    /// [`HomeWatch::settle`], and each watched link it found changed or
+    /// gone and put back (relative to the home), also one with nothing at
+    /// its name to move aside.
+    pub fn settle_with_links(&self, aside: &Path) -> (Vec<MovedAside>, Vec<String>) {
         let mut moved = Vec::new();
+        let mut put_back = Vec::new();
         // The protected places themselves (and the folders above them, and
         // the key folders): what cannot be moved from them is deleted. A
         // place only on the way a link leads (`~/Sync`, which the person's
@@ -913,9 +921,10 @@ impl HomeWatch {
                     }
                 }
                 let _ = std::os::unix::fs::symlink(target, &path);
+                put_back.push(rel.clone());
             }
         }
-        moved
+        (moved, put_back)
     }
 }
 
@@ -1384,16 +1393,20 @@ impl Args {
     /// when SAM's helper checks it. One the plan does not hold (not there
     /// when SAM decided, which the start's preparation may make) as every
     /// judged bind ([`Args::bind_held`]). A place the plan holds that has
-    /// no name left since SAM decided (deleted) while something else is at
-    /// its name now (a folder removed and made again, a file an editor
-    /// saved by renaming another over it) is a place that changed: the
-    /// start stops, naming it ([`Args::swapped`]), as for any swap, so a
-    /// grant that narrows access (a read-only folder in a writable home)
-    /// is never left out while the app reaches the new place through
-    /// another grant. One with nothing at its name now is not bound where
-    /// the sandbox may do without it, as one that is not there. One the
-    /// plan could not hold although it was there, because SAM could open
-    /// no more files, stops the start, naming it.
+    /// no name left since SAM decided (deleted) while another file or
+    /// folder is at its name now (a folder removed and made again, a file
+    /// an editor saved by renaming another over it, a link) is a place that
+    /// changed: the start stops, naming it ([`Args::swapped`]), as for any
+    /// swap, so a grant that narrows access (a read-only folder in a
+    /// writable home) is never left out while the app reaches the new place
+    /// through another grant. The held one itself still at its name (its
+    /// device and inode) is no swap, also on a file system that counts no
+    /// links for a live place (some FUSE file systems may), where every
+    /// start stopped otherwise: it goes on as before. One with nothing at
+    /// its name now is not bound where the sandbox may do without it, as
+    /// one that is not there. One the plan could not hold although it was
+    /// there, because SAM could open no more files, stops the start,
+    /// naming it.
     fn bind_grant(&mut self, plan: &StartPlan, g: &Grant) -> HeldBind {
         let op = g.op();
         // There, but not held for lack of open files: never bound unheld.
@@ -1409,16 +1422,20 @@ impl Args {
             }
             Some(Ok(handle)) => {
                 use std::os::unix::fs::MetadataExt;
-                let gone = sam_core::place_check::metadata(&handle).is_ok_and(|m| m.nlink() == 0);
-                if gone && fs::symlink_metadata(judged_place(&g.source, &g.accepted)).is_ok() {
-                    self.swapped.push(g.source.clone());
-                    return HeldBind::Refused;
-                }
-                if gone && op.ends_with("-try") {
-                    if self.count_only {
-                        self.expected += 1;
+                let meta = sam_core::place_check::metadata(&handle).ok();
+                if let Some(held) = meta.filter(|m| link_count(m) == 0) {
+                    let other =
+                        |now: fs::Metadata| (now.dev(), now.ino()) != (held.dev(), held.ino());
+                    if fs::symlink_metadata(judged_place(&g.source, &g.accepted)).is_ok_and(other) {
+                        self.swapped.push(g.source.clone());
+                        return HeldBind::Refused;
                     }
-                    return HeldBind::Missing;
+                    if op.ends_with("-try") {
+                        if self.count_only {
+                            self.expected += 1;
+                        }
+                        return HeldBind::Missing;
+                    }
                 }
                 self.bind_opened(op, &g.source, &g.dest, handle)
             }
@@ -1689,6 +1706,24 @@ fn after_eloop() {
             step();
         }
     });
+}
+
+// A test's stand-in for the link count a file system reports for the places
+// the plan holds ([`link_count`]): a file system that counts no links for
+// a live place.
+#[cfg(test)]
+thread_local! {
+    static LINKS_REPORTED: std::cell::Cell<Option<u64>> = const { std::cell::Cell::new(None) };
+}
+
+/// The link count of the place `m` describes, as its file system reports
+/// it ([`Args::bind_grant`]); in a test, `LINKS_REPORTED` where one is set.
+fn link_count(m: &fs::Metadata) -> u64 {
+    #[cfg(test)]
+    if let Some(n) = LINKS_REPORTED.with(std::cell::Cell::get) {
+        return n;
+    }
+    std::os::unix::fs::MetadataExt::nlink(m)
 }
 
 /// Completes what SAM's helper checks at each cover ([`Args::cover`]) once
@@ -7143,6 +7178,34 @@ mod guard_tests {
         fs::create_dir_all(home.join(".ssh")).unwrap();
         assert!(w.settle(&aside).is_empty());
         assert!(home.join(".ssh").is_dir());
+    }
+
+    /// The look says each watched link it put back, also one the app only
+    /// removed, with nothing at its name to move aside: a start that chose
+    /// its places before that look stops on it as on a link it moved aside
+    /// and put back. A look that finds the link as it was says nothing.
+    #[test]
+    fn a_link_put_back_is_said_also_where_nothing_was_moved_aside() {
+        let t = tempfile::tempdir().unwrap();
+        let home = t.path().join("home");
+        fs::create_dir_all(home.join(".config")).unwrap();
+        fs::create_dir_all(home.join("dots/git")).unwrap();
+        std::os::unix::fs::symlink(home.join("dots/git"), home.join(".config/git")).unwrap();
+        let mut p = PermissionSet::default();
+        p.filesystem.home = true;
+        p.filesystem.home_access = Access::Rw;
+        let w = HomeWatch::before(&ctx_for(&p, &home)).unwrap();
+        let aside = t.path().join("aside");
+        assert_eq!(w.settle_with_links(&aside), (Vec::new(), Vec::new()));
+        fs::remove_file(home.join(".config/git")).unwrap();
+        let (moved, put_back) = w.settle_with_links(&aside);
+        assert!(moved.is_empty(), "{moved:?}");
+        assert_eq!(put_back, [".config/git"]);
+        assert_eq!(
+            fs::read_link(home.join(".config/git")).unwrap(),
+            home.join("dots/git"),
+            "the link is back"
+        );
     }
 
     /// With a writable home, the folders above protected places are mount

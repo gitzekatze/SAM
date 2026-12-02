@@ -227,10 +227,6 @@ pub struct StartPlan {
     /// The files and folders named on the command line that are shared,
     /// each writable or not ([`crate::opened_paths`]).
     pub(crate) opened: Vec<(PathBuf, bool)>,
-    /// Where they are named on the command line (relative ones from the
-    /// folder the app was started in), before SAM followed the links on
-    /// their way; empty when none is shared.
-    named_args: Vec<PathBuf>,
     /// Those named but not shared, because files opened with the app are
     /// set to "No access" ([`crate::withheld_opened_paths`]).
     pub(crate) withheld: Vec<PathBuf>,
@@ -357,17 +353,6 @@ impl StartPlan {
             g.writable = *rw;
             grants.push(g);
         }
-        // The files and folders named on the command line as the person
-        // named them, where any is shared.
-        let named_args = if opened.is_empty() {
-            Vec::new()
-        } else {
-            ctx.args
-                .iter()
-                .filter(|a| !a.is_empty() && !a.starts_with('-'))
-                .map(|a| ctx.owd.join(a))
-                .collect()
-        };
         StartPlan {
             mode,
             sams,
@@ -375,7 +360,6 @@ impl StartPlan {
             user_folders,
             grants,
             opened,
-            named_args,
             withheld,
             base,
             views,
@@ -461,37 +445,6 @@ impl StartPlan {
     /// How many places the plan holds now.
     pub fn holds(&self) -> usize {
         self.held.len()
-    }
-
-    /// The first place this start binds whose way, as the person names it
-    /// or as the decision found it, passes one of `changed`: places in the
-    /// home `home` that SAM's look at the start put back or moved aside
-    /// after the plan was decided (a link another app had replaced, put
-    /// back; what another app planted, moved away), each with that place.
-    /// The decision walked that way before SAM put it right, so it may have
-    /// followed the other app's link to a place the person never granted:
-    /// the start must not go on with it. `None` where no way passes them.
-    pub fn reached_through(
-        &self,
-        changed: &[PathBuf],
-        home: &std::path::Path,
-    ) -> Option<(PathBuf, PathBuf)> {
-        let real_home = resolve(home);
-        let ways = self
-            .grants
-            .iter()
-            .filter(|g| g.bound())
-            .flat_map(|g| [g.named.clone(), g.source.clone()])
-            .chain(self.named_args.iter().cloned());
-        for way in ways {
-            for c in changed {
-                let real = c.strip_prefix(home).map(|rel| real_home.join(rel));
-                if way.starts_with(c) || real.is_ok_and(|r| way.starts_with(r)) {
-                    return Some((way, c.clone()));
-                }
-            }
-        }
-        None
     }
 
     /// A copy of the plan's own handle of the grant `g`, where the plan
@@ -1015,5 +968,42 @@ mod tests {
         assert_eq!(stop.place, docs);
         assert!(stop.message.contains("Try again"), "{}", stop.message);
         assert!(stop.own_link.is_none());
+    }
+
+    /// On a file system that counts no links for a live place (some FUSE
+    /// file systems may), the place the plan holds, still at its name, is
+    /// no place that changed: the start goes on. Only another folder at
+    /// that name stops it. Taken for a swap by its link count alone, every
+    /// start there stopped, and trying again never helped.
+    #[test]
+    fn a_held_place_still_at_its_name_is_no_swap_where_no_links_are_counted() {
+        let (_t, root) = scratch();
+        let home = root.join("home");
+        let proj = home.join("proj");
+        fs::create_dir_all(&proj).unwrap();
+        let mut c = start_in(&home);
+        c.permissions.filesystem.custom_write = vec![proj.to_string_lossy().into_owned()];
+        let mut plan = StartPlan::decide(&c, Mode::Hold);
+        plan.hold();
+        assert_eq!(
+            plan.grants_from(Origin::ExtraWrite)
+                .filter(|g| g.held())
+                .count(),
+            1,
+            "the plan holds the folder"
+        );
+        crate::LINKS_REPORTED.with(|n| n.set(Some(0)));
+        let same = Bubblewrap.build_from(&c, &plan);
+        fs::remove_dir(&proj).unwrap();
+        fs::create_dir(&proj).unwrap();
+        let other = Bubblewrap.build_from(&c, &plan);
+        crate::LINKS_REPORTED.with(|n| n.set(None));
+        if let Err(e) = same {
+            panic!("the same folder at its name stopped the start: {e:#}");
+        }
+        let e = other.unwrap_err();
+        let stop = sam_core::error::changed_place_of(&e)
+            .unwrap_or_else(|| panic!("not a place that changed: {e:#}"));
+        assert_eq!(stop.place, proj);
     }
 }
