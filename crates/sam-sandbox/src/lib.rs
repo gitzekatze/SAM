@@ -1384,7 +1384,7 @@ impl Args {
             }
         };
         after_open(src);
-        self.bind_opened(op, src, dest, handle)
+        self.bind_opened(op, src, dest, &open_at, handle)
     }
     /// Binds the grant `g` as the start's plan `plan` decided it, and notes
     /// it for SAM's helper. Where the plan holds the place
@@ -1401,10 +1401,13 @@ impl Args {
     /// changed: the start stops, naming it ([`Args::swapped`]), as for any
     /// swap, so a grant that narrows access (a read-only folder in a
     /// writable home) is never left out while the app reaches the new place
-    /// through another grant. The held one itself still at its name (its
+    /// through another grant; this holds for the grants the sandbox cannot
+    /// do without too (the home, the home SAM keeps for the app, SAM's own
+    /// binds). The rest is [`Args::bind_opened`]'s, for the place as the
+    /// decision judged it: the held one itself still at its name (its
     /// device and inode) is bound as any held place, also on a file system
     /// that counts no links for a live place (some FUSE file systems may;
-    /// [`no_name_left`]). One with nothing at its name now is not bound
+    /// [`no_name_left`]), and one with nothing at its name now is not bound
     /// where the sandbox may do without it, as one that is not there. One
     /// the plan could not hold although it was there, because SAM could
     /// open no more files, stops the start, naming it.
@@ -1429,20 +1432,15 @@ impl Args {
                     self.swapped.push(g.source.clone());
                     return HeldBind::Refused;
                 }
-                if gone && op.ends_with("-try") {
-                    if self.count_only {
-                        self.expected += 1;
-                    }
-                    return HeldBind::Missing;
-                }
-                self.bind_opened(op, &g.source, &g.dest, handle)
+                self.bind_opened(op, &g.source, &g.dest, &name, handle)
             }
         }
     }
     /// Binds `src` at `dest` with `op` and notes the file or folder SAM
-    /// already opened there (`handle`) for SAM's helper, which checks at
-    /// `dest` that Bubblewrap mounted this very one ([`Args::bind_held`]).
-    /// For the AppImage file, the launcher's handle of the file it checked
+    /// already opened at `name` (`handle`; `src` as the decision judged
+    /// it) for SAM's helper, which checks at `dest` that Bubblewrap mounted
+    /// this very one ([`Args::bind_held`]). For the AppImage file, the
+    /// launcher's handle of the file it checked
     /// ([`sam_core::sandbox::AppImageFile`]): its path is not walked again
     /// between that check and the record.
     fn bind_opened(
@@ -1450,6 +1448,7 @@ impl Args {
         op: &str,
         src: &Path,
         dest: &Path,
+        name: &Path,
         handle: std::os::fd::OwnedFd,
     ) -> HeldBind {
         use sam_core::place_check;
@@ -1477,8 +1476,8 @@ impl Args {
         // one. The very one still at its name is bound ([`no_name_left`]):
         // left out where its file system counts no links for a live place,
         // a read-only folder in a writable home was writable through it.
-        if !required && no_name_left(&meta, src) {
-            if fs::symlink_metadata(src).is_ok() {
+        if !required && no_name_left(&meta, name) {
+            if fs::symlink_metadata(name).is_ok() {
                 self.swapped.push(src.to_path_buf());
                 return HeldBind::Refused;
             }
@@ -3494,7 +3493,7 @@ impl Section<'_> {
             if reached_without_link(a, &ctx.host.home, &img.inside) {
                 match img.handle.as_ref().map(|h| h.try_clone()) {
                     Some(Ok(handle)) => {
-                        a.bind_opened("--ro-bind-try", &img.file, &img.inside, handle);
+                        a.bind_opened("--ro-bind-try", &img.file, &img.inside, &img.file, handle);
                     }
                     Some(Err(e)) => a.changed.push((img.file.clone(), e)),
                     None => {}

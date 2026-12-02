@@ -972,6 +972,39 @@ mod tests {
         assert!(stop.own_link.is_none());
     }
 
+    /// A grant the sandbox cannot do without (here the whole home), held by
+    /// the plan and removed and made again at its name after SAM opened it,
+    /// stops the start before the sandbox is built, naming it, as an
+    /// optional grant does. Bound by its path instead, only SAM's helper
+    /// would have stopped the start, inside the finished sandbox.
+    #[test]
+    fn a_required_grant_removed_and_made_again_stops_the_start() {
+        let (_t, root) = scratch();
+        let home = root.join("home");
+        fs::create_dir_all(&home).unwrap();
+        let mut c = start_in(&home);
+        c.permissions.filesystem.home = true;
+        c.permissions.filesystem.home_access = Access::Rw;
+        let mut plan = StartPlan::decide(&c, Mode::Hold);
+        plan.hold();
+        // The control: as decided, it is bound.
+        let h = home.to_string_lossy().into_owned();
+        let cmd = Bubblewrap.build_from(&c, &plan).unwrap();
+        assert!(
+            cmd.args.windows(3).any(|w| w == ["--bind", &h, &h]),
+            "{:?}",
+            cmd.args
+        );
+        // Removed and made again.
+        fs::remove_dir_all(&home).unwrap();
+        fs::create_dir(&home).unwrap();
+        let e = Bubblewrap.build_from(&c, &plan).unwrap_err();
+        let stop = sam_core::error::changed_place_of(&e)
+            .unwrap_or_else(|| panic!("not a place that changed: {e:#}"));
+        assert_eq!(stop.place, home);
+        assert!(stop.message.contains("Try again"), "{}", stop.message);
+    }
+
     /// On a file system that counts no links for a live place (some FUSE
     /// file systems may), a place still at its name is bound and recorded
     /// as any other, read-only where granted read-only, whether the plan
