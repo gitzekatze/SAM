@@ -45,7 +45,8 @@ required, and these checks must pass: the tests on Ubuntu 24.04 and 26.04,
 each on Intel/AMD and on ARM processors (`test (ubuntu-24.04)`,
 `test (ubuntu-24.04-arm)`, `test (ubuntu-26.04)`, `test (ubuntu-26.04-arm)`),
 the Fedora sandbox tests, the window tests under KDE and under GNOME, the
-dependency check, `every-test-ran`, and "Needs your approval"
+dependency check, the linters and the website build (`lint`),
+`every-test-ran`, and "Needs your approval"
 (AUTOMATION.md); the rules apply to you as admin too, and nobody can
 rewrite or delete `main`. The Ubuntu 26.04 checks and `every-test-ran` are
 new: the owner adds them to the required checks in GitHub's settings
