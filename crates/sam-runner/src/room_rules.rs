@@ -357,7 +357,7 @@ impl Entry {
     }
 
     /// Whether it is a mount (covers what lies at and below its place).
-    fn is_mount(&self) -> bool {
+    pub(crate) fn is_mount(&self) -> bool {
         !matches!(self, Entry::Link { .. } | Entry::Dir { .. })
     }
 }

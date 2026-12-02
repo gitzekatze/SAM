@@ -181,7 +181,37 @@ pub enum Expect {
     /// The root of a mount that shows the file, folder or device with
     /// this device and inode.
     MountOf { dev: u64, ino: u64 },
+    /// The cover SAM put over the place to hide it: the root of a mount of
+    /// that kind, reached without any link, in the folder SAM judged as the
+    /// one holding the place (its device and inode). `None` where that
+    /// folder is one Bubblewrap makes inside the sandbox (an empty folder,
+    /// or a folder on the way to another mount), which no program outside
+    /// the sandbox can change: then the place's kind, its mount and the way
+    /// to it without a link are checked. The place's name in that folder is
+    /// the last part of the path the record names.
+    CoveredIn {
+        parent: Option<(u64, u64)>,
+        cover: Cover,
+    },
 }
+
+/// What SAM puts over a place to hide it ([`Expect::CoveredIn`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Cover {
+    /// An empty folder (Bubblewrap's `--tmpfs`): a folder on a tmpfs.
+    Tmpfs,
+    /// `/dev/null` bound over a file (`--ro-bind /dev/null`): the character
+    /// device 1:3.
+    DevNull,
+}
+
+/// The type a tmpfs reports through `statfs` (`TMPFS_MAGIC`), which every
+/// empty folder Bubblewrap makes with `--tmpfs` lies on.
+pub const TMPFS: u64 = 0x0102_1994;
+
+/// The device numbers of `/dev/null` (major 1, minor 3), fixed in the
+/// kernel's list of devices.
+pub const NULL_DEVICE: (u64, u64) = (1, 3);
 
 /// Why a place is not what SAM chose.
 #[derive(Debug)]
@@ -196,6 +226,13 @@ pub enum Mismatch {
     NotAMount,
     /// The kernel does not report whether a place is the root of a mount.
     MountUnknown,
+    /// Another folder than the one SAM judged holds the covered place (the
+    /// device and inode of the folder found): the cover would hide a place
+    /// there while the place SAM hid lies elsewhere, visible.
+    OtherParent { dev: u64, ino: u64 },
+    /// A mount is at the covered place, but not the cover SAM put there (a
+    /// folder that is not on a tmpfs, a device that is not `/dev/null`).
+    NotTheCover,
 }
 
 impl fmt::Display for Mismatch {
@@ -214,17 +251,45 @@ impl fmt::Display for Mismatch {
                 f,
                 "this kernel does not report whether a place is a mount (Linux 5.8 or newer is needed)"
             ),
+            Mismatch::OtherParent { .. } => {
+                write!(f, "another folder than the one SAM chose holds it")
+            }
+            Mismatch::NotTheCover => write!(
+                f,
+                "what is mounted there is not the empty folder or /dev/null SAM put there"
+            ),
         }
     }
 }
 
 /// Checks that `at` is what `expect` says, reached without following any
-/// link (not even in its last part).
+/// link (not even in its last part). For a cover, the folder holding `at`
+/// is opened without following any link, and `at`'s name strictly inside
+/// that very folder, so both answers are about one way.
 pub fn check(at: &Path, expect: &Expect) -> Result<(), Mismatch> {
-    let fd = open_no_link(at).map_err(Mismatch::NotReached)?;
-    let found = identity(&fd).map_err(Mismatch::NotReached)?;
-    let root = mount_root(&fd).map_err(Mismatch::NotReached)?;
-    verdict(found, root, expect)
+    match *expect {
+        Expect::MountOf { .. } => {
+            let fd = open_no_link(at).map_err(Mismatch::NotReached)?;
+            let found = identity(&fd).map_err(Mismatch::NotReached)?;
+            let root = mount_root(&fd).map_err(Mismatch::NotReached)?;
+            verdict(found, root, expect)
+        }
+        Expect::CoveredIn { parent, cover } => {
+            let (Some(folder), Some(name)) = (at.parent(), at.file_name()) else {
+                return Err(Mismatch::NotReached(io::Error::from(
+                    io::ErrorKind::InvalidInput,
+                )));
+            };
+            let dir = open_folder_no_link(folder).map_err(Mismatch::NotReached)?;
+            let fd = open_beneath(&dir, Path::new(name)).map_err(Mismatch::NotReached)?;
+            let found = CoverFound {
+                parent: identity(&dir).map_err(Mismatch::NotReached)?,
+                root: mount_root(&fd).map_err(Mismatch::NotReached)?,
+                kind: kind_of(&fd).map_err(Mismatch::NotReached)?,
+            };
+            cover_verdict(&found, parent, cover)
+        }
+    }
 }
 
 /// The verdict on what was found (device and inode, and whether it is the
@@ -238,13 +303,104 @@ fn verdict(found: (u64, u64), root: Option<bool>, expect: &Expect) -> Result<(),
                     ino: found.1,
                 });
             }
-            match root {
-                Some(true) => Ok(()),
-                Some(false) => Err(Mismatch::NotAMount),
-                None => Err(Mismatch::MountUnknown),
-            }
+            mount_verdict(root)
+        }
+        // A cover is judged with the folder that holds it
+        // ([`cover_verdict`]); judged as one file, folder or device it
+        // fails closed.
+        Expect::CoveredIn { .. } => Err(Mismatch::NotTheCover),
+    }
+}
+
+/// Whether a place SAM mounted something at is the root of a mount.
+fn mount_verdict(root: Option<bool>) -> Result<(), Mismatch> {
+    match root {
+        Some(true) => Ok(()),
+        Some(false) => Err(Mismatch::NotAMount),
+        None => Err(Mismatch::MountUnknown),
+    }
+}
+
+/// What the check found at a covered place ([`Expect::CoveredIn`]).
+#[derive(Debug, Clone, Copy)]
+struct CoverFound {
+    /// The device and inode of the folder that holds it.
+    parent: (u64, u64),
+    /// Whether it is the root of a mount (`None`: the kernel does not say).
+    root: Option<bool>,
+    kind: Kind,
+}
+
+/// What kind of file is at a place, as far as a cover is concerned.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Kind {
+    /// A folder, on the filesystem of this type (`statfs`).
+    Folder { filesystem: u64 },
+    /// A character device, with this device number (`st_rdev`).
+    CharDevice { rdev: u64 },
+    /// Anything else.
+    Other,
+}
+
+/// The verdict on a covered place: first the folder that holds it (where
+/// SAM named one), then the mount, then its kind. In that order, a cover
+/// that landed elsewhere is named as such even where the place it should
+/// have hidden happens to be a mount of the same kind.
+fn cover_verdict(
+    found: &CoverFound,
+    parent: Option<(u64, u64)>,
+    cover: Cover,
+) -> Result<(), Mismatch> {
+    if let Some(p) = parent {
+        if found.parent != p {
+            return Err(Mismatch::OtherParent {
+                dev: found.parent.0,
+                ino: found.parent.1,
+            });
         }
     }
+    mount_verdict(found.root)?;
+    if is_cover(found.kind, cover) {
+        Ok(())
+    } else {
+        Err(Mismatch::NotTheCover)
+    }
+}
+
+/// Whether what is of `kind` is the cover `cover`: an empty folder lies on
+/// a tmpfs ([`TMPFS`]), `/dev/null` is the character device 1:3
+/// ([`NULL_DEVICE`]).
+pub fn is_cover(kind: Kind, cover: Cover) -> bool {
+    match (cover, kind) {
+        (Cover::Tmpfs, Kind::Folder { filesystem }) => filesystem == TMPFS,
+        (Cover::DevNull, Kind::CharDevice { rdev }) => device_numbers(rdev) == NULL_DEVICE,
+        _ => false,
+    }
+}
+
+/// What kind of file an open file, folder or device is (also one opened
+/// with `O_PATH`), as far as a cover is concerned.
+pub fn kind_of(fd: &OwnedFd) -> io::Result<Kind> {
+    use std::os::unix::fs::FileTypeExt;
+    let m = metadata(fd)?;
+    let t = m.file_type();
+    Ok(if t.is_dir() {
+        Kind::Folder {
+            filesystem: filesystem_type(fd)?,
+        }
+    } else if t.is_char_device() {
+        Kind::CharDevice { rdev: m.rdev() }
+    } else {
+        Kind::Other
+    })
+}
+
+/// The major and minor number of a device number (`st_rdev`), as the C
+/// library splits it (`major()`, `minor()`).
+pub fn device_numbers(rdev: u64) -> (u64, u64) {
+    let major = ((rdev >> 32) & 0xffff_f000) | ((rdev >> 8) & 0x0000_0fff);
+    let minor = ((rdev >> 12) & 0xffff_ff00) | (rdev & 0x0000_00ff);
+    (major, minor)
 }
 
 /// Device and inode of what the absolute path `p` names, opened without
@@ -379,6 +535,18 @@ pub fn open_beneath(dir: &OwnedFd, rel: &Path) -> io::Result<OwnedFd> {
         dir.as_raw_fd(),
         rel,
         0,
+        RESOLVE_BENEATH | RESOLVE_NO_SYMLINKS | RESOLVE_NO_MAGICLINKS,
+    )
+}
+
+/// [`open_beneath`] for a folder (`O_DIRECTORY`): anything but a folder at
+/// `rel` refuses (`ENOTDIR`), and an automount point there is mounted
+/// first, as Bubblewrap's mount below it mounts it.
+pub fn open_folder_beneath(dir: &OwnedFd, rel: &Path) -> io::Result<OwnedFd> {
+    openat2(
+        dir.as_raw_fd(),
+        rel,
+        O_DIRECTORY,
         RESOLVE_BENEATH | RESOLVE_NO_SYMLINKS | RESOLVE_NO_MAGICLINKS,
     )
 }
@@ -1225,6 +1393,193 @@ mod tests {
             layer.walk(&parts("usr/bin/x"), None),
             Err(TreeStop::Link(_))
         ));
+    }
+
+    /// The numbers a cover is judged by are the kernel's and the C
+    /// library's own: the type a tmpfs reports, the device numbers of
+    /// `/dev/null`, and how a device number splits into its two parts.
+    #[test]
+    fn the_numbers_a_cover_is_judged_by_are_the_kernels() {
+        assert_eq!(TMPFS, libc::TMPFS_MAGIC as u64);
+        for (major, minor) in [
+            (1, 3),
+            (1, 5),
+            (5, 0),
+            (259, 1),
+            (4095, 255),
+            (4096, 1_048_575),
+        ] {
+            let rdev = libc::makedev(major, minor);
+            assert_eq!(
+                device_numbers(rdev),
+                (u64::from(libc::major(rdev)), u64::from(libc::minor(rdev))),
+                "{major}:{minor}"
+            );
+            assert_eq!(device_numbers(rdev), (u64::from(major), u64::from(minor)));
+        }
+        let null = std::fs::metadata("/dev/null").unwrap();
+        use std::os::unix::fs::FileTypeExt;
+        assert!(null.file_type().is_char_device());
+        assert_eq!(device_numbers(null.rdev()), NULL_DEVICE);
+        let fd = open_path(Path::new("/dev/null")).unwrap();
+        assert!(is_cover(kind_of(&fd).unwrap(), Cover::DevNull));
+    }
+
+    /// What a cover's check found: in the folder `parent`, a mount root
+    /// (`root`) of `kind`.
+    fn found(parent: (u64, u64), root: Option<bool>, kind: Kind) -> CoverFound {
+        CoverFound { parent, root, kind }
+    }
+
+    /// The verdict on a covered place: the right cover in the folder SAM
+    /// judged passes (an empty folder on a tmpfs, `/dev/null` as the
+    /// character device 1:3), also with no folder named where Bubblewrap
+    /// makes it. Each other finding fails with its own reason: another
+    /// folder holding the place (the cover landed elsewhere), a place that
+    /// is no mount root, a kernel that does not say, and a mount of another
+    /// kind (a bind of a real folder in place of an empty one, another
+    /// device in place of `/dev/null`, a file or a folder in place of the
+    /// other cover). The folder holding it is judged first: a cover that
+    /// landed elsewhere is named so even where the place found is a mount.
+    #[test]
+    fn a_cover_is_judged_by_its_folder_its_mount_and_its_kind() {
+        let dir = (41, 7);
+        let empty = Kind::Folder { filesystem: TMPFS };
+        let null = Kind::CharDevice {
+            rdev: libc::makedev(1, 3),
+        };
+        for (kind, cover) in [(empty, Cover::Tmpfs), (null, Cover::DevNull)] {
+            cover_verdict(&found(dir, Some(true), kind), Some(dir), cover).unwrap();
+            cover_verdict(&found((9, 9), Some(true), kind), None, cover).unwrap();
+            match cover_verdict(&found((41, 8), Some(true), kind), Some(dir), cover) {
+                Err(Mismatch::OtherParent { dev: 41, ino: 8 }) => {}
+                other => panic!("another folder: {other:?}"),
+            }
+            match cover_verdict(&found((41, 8), Some(false), Kind::Other), Some(dir), cover) {
+                Err(Mismatch::OtherParent { .. }) => {}
+                other => panic!("the folder first: {other:?}"),
+            }
+            assert!(matches!(
+                cover_verdict(&found(dir, Some(false), kind), Some(dir), cover),
+                Err(Mismatch::NotAMount)
+            ));
+            assert!(matches!(
+                cover_verdict(&found(dir, None, kind), Some(dir), cover),
+                Err(Mismatch::MountUnknown)
+            ));
+        }
+        let real_folder = Kind::Folder {
+            filesystem: 0x9123_683e,
+        };
+        let zero = Kind::CharDevice {
+            rdev: libc::makedev(1, 5),
+        };
+        for (kind, cover) in [
+            (real_folder, Cover::Tmpfs),
+            (null, Cover::Tmpfs),
+            (Kind::Other, Cover::Tmpfs),
+            (zero, Cover::DevNull),
+            (empty, Cover::DevNull),
+            (Kind::Other, Cover::DevNull),
+        ] {
+            match cover_verdict(&found(dir, Some(true), kind), Some(dir), cover) {
+                Err(Mismatch::NotTheCover) => {}
+                other => panic!("{kind:?} as {cover:?}: {other:?}"),
+            }
+        }
+        // A cover is never judged as one file or folder: that fails closed.
+        assert!(matches!(
+            verdict(
+                (1, 2),
+                Some(true),
+                &Expect::CoveredIn {
+                    parent: None,
+                    cover: Cover::Tmpfs
+                }
+            ),
+            Err(Mismatch::NotTheCover)
+        ));
+        for m in [
+            Mismatch::OtherParent { dev: 1, ino: 2 },
+            Mismatch::NotTheCover,
+        ] {
+            let text = m.to_string();
+            assert!(!text.contains("link") && !text.is_empty(), "{text}");
+        }
+    }
+
+    /// The check of a covered place on real folders: the folder holding it
+    /// is opened without following any link, and the place by its name
+    /// strictly inside that very folder. A link as the folder, or on its
+    /// way, refuses (`ELOOP`), and so does a link at the place itself, even
+    /// one that leads to the right cover; another folder at the folder's
+    /// name is named as such; the place in the right folder that is no
+    /// mount root is not the cover; and a mount root of another kind (`/proc`
+    /// in `/`, a mount in every mount namespace that has one) is not either.
+    /// A place without a folder above it is never a cover.
+    #[test]
+    fn a_cover_is_checked_in_the_very_folder_that_holds_it() {
+        let tmp = tempfile::tempdir().unwrap();
+        let keys = tmp.path().join("keys");
+        std::fs::create_dir_all(keys.join("gnupg")).unwrap();
+        let decoy = tmp.path().join("decoy");
+        std::fs::create_dir_all(decoy.join("gnupg")).unwrap();
+        symlink("decoy", tmp.path().join("lnk")).unwrap();
+        symlink("/proc", keys.join("proc")).unwrap();
+        let covered = |parent: &Path, cover| Expect::CoveredIn {
+            parent: Some(of(parent)),
+            cover,
+        };
+        for at in [
+            tmp.path().join("lnk/gnupg"),
+            tmp.path().join("lnk/x/gnupg"),
+            keys.join("proc"),
+        ] {
+            match check(&at, &covered(&keys, Cover::Tmpfs)) {
+                Err(Mismatch::NotReached(e)) => {
+                    assert_eq!(e.raw_os_error(), Some(ELOOP), "{}", at.display())
+                }
+                other => panic!("{}: {other:?}", at.display()),
+            }
+        }
+        match check(&decoy.join("gnupg"), &covered(&keys, Cover::Tmpfs)) {
+            Err(Mismatch::OtherParent { dev, ino }) => assert_eq!((dev, ino), of(&decoy)),
+            other => panic!("another folder: {other:?}"),
+        }
+        assert!(matches!(
+            check(&keys.join("gnupg"), &covered(&keys, Cover::Tmpfs)),
+            Err(Mismatch::NotAMount)
+        ));
+        let root = Path::new("/");
+        assert!(matches!(
+            check(Path::new("/proc"), &covered(root, Cover::Tmpfs)),
+            Err(Mismatch::NotTheCover)
+        ));
+        assert!(matches!(
+            check(
+                Path::new("/proc"),
+                &Expect::CoveredIn {
+                    parent: None,
+                    cover: Cover::DevNull
+                }
+            ),
+            Err(Mismatch::NotTheCover)
+        ));
+        match check(root, &covered(root, Cover::Tmpfs)) {
+            Err(Mismatch::NotReached(e)) => assert_eq!(e.kind(), io::ErrorKind::InvalidInput),
+            other => panic!("{other:?}"),
+        }
+        // The folder opener below a held folder takes no link either.
+        let held = open_folder_no_link(tmp.path()).unwrap();
+        assert_eq!(
+            identity(&open_folder_beneath(&held, Path::new("keys")).unwrap()).unwrap(),
+            of(&keys)
+        );
+        for rel in ["lnk", "lnk/gnupg", "../x"] {
+            assert!(open_folder_beneath(&held, Path::new(rel)).is_err(), "{rel}");
+        }
+        let e = open_folder_beneath(&held, Path::new("keys/proc")).unwrap_err();
+        assert_eq!(e.raw_os_error(), Some(ELOOP));
     }
 
     /// The filesystem type of a handle is the kernel's own number for the

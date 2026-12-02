@@ -798,14 +798,27 @@ pub(crate) enum SourceHandle {
 /// The app's record decides what the source is, not this look by name: a
 /// difference, or such a place missing now, is an error, and no room is
 /// built this start (owner decision R1 of 2026-11-24: refuse every room,
-/// fail closed).
+/// fail closed). Where SAM covers a place for the app, the last mount
+/// there must be that cover: `/dev/null`, opened as the null device, for a
+/// file SAM hides, and no source at all for an empty folder.
 fn plan_at_start_with(
     mut plan: FloorPlan,
     removable: impl Fn(&Path, u64) -> bool,
 ) -> Result<(FloorPlan, Vec<Option<SourceHandle>>), String> {
+    use sam_core::place_check::{self, Cover, Expect};
     let mut sources = Vec::new();
     let mut entries = Vec::new();
-    for e in std::mem::take(&mut plan.entries) {
+    let all = std::mem::take(&mut plan.entries);
+    // Whether each entry is the last mount at its place in the floor plan,
+    // which keeps the order of the app's own mounts.
+    let last: Vec<bool> = (0..all.len())
+        .map(|k| {
+            !all[k + 1..]
+                .iter()
+                .any(|l| l.is_mount() && l.at() == all[k].at())
+        })
+        .collect();
+    for (e, last) in all.into_iter().zip(last) {
         match e.source() {
             Some(p) => {
                 let failed = |err: std::io::Error| {
@@ -815,13 +828,19 @@ fn plan_at_start_with(
                     )
                 };
                 // What SAM judged at this place for the app, the last
-                // record there as in the app's own sandbox.
+                // record there as in the app's own sandbox. A cover's record
+                // speaks of the cover only, the last mount at its place (SAM
+                // drops it once any later mount is at its place or above
+                // it): a source mounted there before it lies below the
+                // cover, in the app and in every room, and SAM judged
+                // nothing of it.
                 let judged = plan
                     .checked
                     .iter()
                     .rev()
                     .find(|c| c.at == e.at())
-                    .map(|c| c.expect);
+                    .map(|c| c.expect)
+                    .filter(|x| last || !matches!(x, Expect::CoveredIn { .. }));
                 let fd = match open_path(p) {
                     Ok(fd) => fd,
                     Err(err) if err.kind() == std::io::ErrorKind::NotFound && judged.is_none() => {
@@ -830,13 +849,35 @@ fn plan_at_start_with(
                     Err(err) => return Err(failed(err)),
                 };
                 let (dev, ino) = identity(&fd).map_err(failed)?;
-                if let Some(sam_core::place_check::Expect::MountOf { dev: d, ino: i }) = judged {
-                    if (d, i) != (dev, ino) {
-                        return Err(sam_core::i18n::trf(
-                            "{place} is no longer the file or folder SAM checked for the app when it started, so no room is built this start",
-                            &[("place", &e.at().display())],
-                        ));
+                let differs = match judged {
+                    Some(Expect::MountOf { dev: d, ino: i }) => (d, i) != (dev, ino),
+                    // `/dev/null` SAM laid over the place for the app: the
+                    // source here must be `/dev/null`, and what Room service
+                    // opened there for the rooms the null device.
+                    Some(Expect::CoveredIn {
+                        cover: Cover::DevNull,
+                        ..
+                    }) => {
+                        p != Path::new("/dev/null")
+                            || !place_check::is_cover(
+                                place_check::kind_of(&fd).map_err(failed)?,
+                                Cover::DevNull,
+                            )
                     }
+                    // An empty folder SAM put there for the app has no
+                    // source: a source at its place is not what SAM put
+                    // there.
+                    Some(Expect::CoveredIn {
+                        cover: Cover::Tmpfs,
+                        ..
+                    }) => true,
+                    None => false,
+                };
+                if differs {
+                    return Err(sam_core::i18n::trf(
+                        "{place} is no longer the file or folder SAM checked for the app when it started, so no room is built this start",
+                        &[("place", &e.at().display())],
+                    ));
                 }
                 let handle = if removable(p, dev) {
                     SourceHandle::Known {
@@ -3662,6 +3703,92 @@ mod tests {
         );
         let (left, _) = plan_at_start_with(plan, |_, _| false).unwrap();
         assert!(left.entries.is_empty());
+    }
+
+    /// Where SAM covers a place of the app (its record says the cover), the
+    /// floor plan's last mount at that place must be that cover: `/dev/null`
+    /// for a file SAM hides, opened as the null device, and no source at
+    /// all for an empty folder. A file of the computer as the last mount
+    /// there, where SAM's record says `/dev/null` or an empty folder,
+    /// refuses every room of the start and names the place. A source
+    /// mounted there before the cover lies below it, in the app and in
+    /// every room: SAM judged nothing of it, and it is kept as before, also
+    /// when it is missing now.
+    #[test]
+    fn a_cover_of_the_app_is_the_last_mount_at_its_place_in_every_room() {
+        use sam_core::place_check::{Cover, Expect};
+        let tmp = tempfile::tempdir().unwrap();
+        let file = tmp.path().join("netrc");
+        std::fs::write(&file, "machine x password SECRET\n").unwrap();
+        let (f, at) = (file.to_str().unwrap(), "/home/me/.netrc");
+        let covered = |cover| {
+            [sam_core::sandbox::CheckedPlace {
+                at: at.into(),
+                expect: Expect::CoveredIn {
+                    parent: Some((1, 2)),
+                    cover,
+                },
+                filesystem: 0,
+                folder: false,
+            }]
+        };
+        let plan_of = |args: &[&str]| {
+            let mut a = args.to_vec();
+            a.extend(["--", "x"]);
+            FloorPlan::from_bwrap_args(&s(&a)).unwrap()
+        };
+        let null = plan_of(&["--ro-bind", "/dev/null", at]);
+        let (kept, sources) = plan_at_start_with(
+            null.clone().with_checked_places(&covered(Cover::DevNull)),
+            |_, _| false,
+        )
+        .unwrap();
+        assert_eq!((kept.entries.len(), sources.len()), (1, 1));
+        for (args, cover) in [
+            (vec!["--ro-bind", f, at], Cover::DevNull),
+            (vec!["--ro-bind", f, at], Cover::Tmpfs),
+            (vec!["--ro-bind", "/dev/null", at], Cover::Tmpfs),
+            (
+                vec!["--ro-bind", "/dev/null", at, "--ro-bind", f, at],
+                Cover::DevNull,
+            ),
+        ] {
+            let Err(why) = plan_at_start_with(
+                plan_of(&args).with_checked_places(&covered(cover)),
+                |_, _| false,
+            ) else {
+                panic!("{args:?} kept where SAM put {cover:?}");
+            };
+            assert!(
+                why.contains(at) && why.contains("no room is built this start"),
+                "{why}"
+            );
+        }
+        // Below the cover: kept as before, and left out when missing.
+        let below = plan_of(&["--ro-bind-try", f, at, "--ro-bind", "/dev/null", at]);
+        let (kept, _) = plan_at_start_with(
+            below.clone().with_checked_places(&covered(Cover::DevNull)),
+            |_, _| false,
+        )
+        .unwrap();
+        assert_eq!(kept.entries.len(), 2);
+        std::fs::remove_file(&file).unwrap();
+        let (kept, _) = plan_at_start_with(
+            below.with_checked_places(&covered(Cover::DevNull)),
+            |_, _| false,
+        )
+        .unwrap();
+        assert_eq!(
+            kept.entries.len(),
+            1,
+            "the missing source below the cover leaves the plan"
+        );
+        // An empty folder has no source: nothing to open.
+        let empty = plan_of(&["--tmpfs", at]);
+        plan_at_start_with(empty.with_checked_places(&covered(Cover::Tmpfs)), |_, _| {
+            false
+        })
+        .unwrap();
     }
 
     /// An answer to a stand-in that has already gone never ends SAM's
