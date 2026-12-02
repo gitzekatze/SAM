@@ -72,7 +72,6 @@ shown extra folders:
   (none)
 shown user folders:
   $ROOT/home/Documents
-  $ROOT/home/Downloads
   $ROOT/home/Pics
 SAM's folders:
   $ROOT/home/.config/sam
@@ -1216,7 +1215,6 @@ shown extra folders:
 shown user folders:
   $ROOT/data/Documents
   $ROOT/data/MusicLink
-  $ROOT/data/Missing
 SAM's folders:
   $ROOT/home/.config/sam
   $ROOT/home/.local/share/sam
@@ -3568,11 +3566,6 @@ shown extra folders:
   (none)
 shown user folders:
   $ROOT/home/Documents
-  $ROOT/home/Downloads
-  $ROOT/home/Music
-  $ROOT/home/Pictures
-  $ROOT/home/Videos
-  $ROOT/home/Desktop
 SAM's folders:
   $ROOT/home/.config/sam
   $ROOT/home/.local/share/sam
@@ -3618,11 +3611,7 @@ shown extra folders:
   (none)
 shown user folders:
   $ROOT/home/Documents
-  $ROOT/home/Downloads
   $ROOT/music
-  $ROOT/home/Pictures
-  $ROOT/home/Videos
-  $ROOT/home/Desktop
 SAM's folders:
   $ROOT/home/.config/sam
   $ROOT/home/.local/share/sam
@@ -3665,11 +3654,6 @@ shown extra folders:
   (none)
 shown user folders:
   $ROOT/home/Documents
-  $ROOT/home/Downloads
-  $ROOT/home/Music
-  $ROOT/home/Pictures
-  $ROOT/home/Videos
-  $ROOT/home/Desktop
 SAM's folders:
   $ROOT/sam/config
   $ROOT/sam/data
@@ -3707,11 +3691,6 @@ shown extra folders:
   (none)
 shown user folders:
   $ROOT/home/Documents
-  $ROOT/home/Downloads
-  $ROOT/home/Music
-  $ROOT/home/Pictures
-  $ROOT/home/Videos
-  $ROOT/home/Desktop
 SAM's folders:
   $ROOT/home/.config/sam
   $ROOT/home/.local/share/sam
@@ -3751,11 +3730,6 @@ shown extra folders:
   (none)
 shown user folders:
   $ROOT/home/Documents
-  $ROOT/home/Downloads
-  $ROOT/home/Music
-  $ROOT/home/Pictures
-  $ROOT/home/Videos
-  $ROOT/home/Desktop
 SAM's folders:
   $ROOT/home/.config/sam
   $ROOT/home/.local/share/sam

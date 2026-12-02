@@ -200,6 +200,9 @@ fn refused_user_folders(p: &PermissionSet, ctx: &WarningContext) -> Vec<Warning>
             ctx.sam_dirs,
             &crate::places::shown_folders(p, host),
         ),
+        // A hidden setting kept in a user folder makes it read-only, never
+        // refused: the page needs no listing of the top for this.
+        hidden_links: Vec::new(),
     };
     // Also one "your files" shows, not set on its own
     // ([`crate::permissions::FilesystemPerms::user_folder`]).
@@ -241,6 +244,7 @@ fn own_place_links(p: &PermissionSet, ctx: &WarningContext) -> Option<Warning> {
         writable: Vec::new(),
         sam_runtime: ctx.sam_runtime.to_vec(),
         sams: sams.clone(),
+        hidden_links: Vec::new(),
     };
     let note = crate::places::own_place_links_note_from_settings(p, host, &sams, &this)?;
     Some(Warning::info(
@@ -378,9 +382,27 @@ pub fn evaluate(p: &PermissionSet, ctx: &WarningContext) -> Vec<Warning> {
         ));
     }
     // "Your files", at the Think-twice level the risk words give it, with
-    // what each access still allows (docs/security.md, *Your files*).
+    // what each access still allows (docs/security.md, *Your files*). With
+    // the whole home too, the home shows the hidden settings and passwords:
+    // the warning does not say they stay out.
     match fs.files {
         Access::None => {}
+        Access::Ro if fs.home => w.push(
+            Warning::warn(
+                "your-files",
+                "Your files",
+                "The app can read every file you see in your home folder, including secrets kept in project folders.",
+            )
+            .with_key("filesystem.files"),
+        ),
+        Access::Rw if fs.home => w.push(
+            Warning::warn(
+                "your-files",
+                "Your files",
+                "The app can change and delete every file you see in your home folder, and leave files there that other programs open or run later, for example in project folders.",
+            )
+            .with_key("filesystem.files"),
+        ),
         Access::Ro => w.push(
             Warning::warn(
                 "your-files",
@@ -1801,6 +1823,13 @@ mod tests {
                 "{}",
                 mine.message
             );
+            // With the whole home too, the home shows them: the warning
+            // does not say they stay out.
+            p.filesystem.home = true;
+            let w = evaluate(&p, &quiet);
+            let mine = w.iter().find(|w| w.code == "your-files").unwrap();
+            assert!(mine.message.contains(says), "{}", mine.message);
+            assert!(!mine.message.contains("stay out"), "{}", mine.message);
         }
         let mut p = PermissionSet::strict_gui();
         p.filesystem.custom_read = vec!["~/.gitconfig".into()];

@@ -136,10 +136,18 @@ pub fn plan(p: &PermissionSet, cfg: &Config, paths: &Paths, host: &HostInfo) -> 
     // where their links lead: nothing writable (it opens no folder and
     // has no binds of SAM's) and SAM's runtime folders, the folder that
     // holds every app's start folders, as the sandbox takes them.
+    // With "your files", the hidden links at the top of the home, as the
+    // start's one listing finds them: a hidden setting kept in a user
+    // folder makes it read-only.
+    let hidden_links = match fs.files.is_granted() {
+        true => sam_core::places::hidden_links_at_top(&host.home),
+        false => Vec::new(),
+    };
     let this = sam_core::places::ThisStart {
         writable: Vec::new(),
         sam_runtime: crate::launch::sam_runtime_folders(paths),
         sams: sam_dirs.clone(),
+        hidden_links,
     };
     let home_locked = fs.home
         && fs.home_access == Perm::Rw
@@ -240,9 +248,7 @@ pub fn plan(p: &PermissionSet, cfg: &Config, paths: &Paths, host: &HostInfo) -> 
             // read and write, Pictures read-only, both `~/Media`): the
             // stricter one decides for both, as in the sandbox, and "your
             // files" by its rule.
-            level(sam_core::places::user_folder_access(
-                p, host, key, &sam_dirs,
-            ))
+            level(sam_core::places::user_folder_access(p, host, key, &this))
         } else if through_home {
             home_level
         } else {
@@ -1537,6 +1543,27 @@ mod tests {
             folder(&plan_with(&h, Perm::Rw), "Downloads"),
             Access::Hidden
         );
+    }
+
+    /// With "your files" read and write, a user folder only "your files"
+    /// shows that holds a hidden setting kept there through a link at the
+    /// top of the home (`~/.vim` a link to `~/Documents/vim`) is shown
+    /// read-only by the sandbox, so the check expects it read-only; the
+    /// other user folders, and Documents without that link, writable.
+    #[test]
+    fn the_check_expects_a_user_folder_holding_a_hidden_setting_read_only() {
+        let t = scratch();
+        let h = host_in(t.path());
+        let cfg = Config::default();
+        let mut p = PermissionSet::strict_gui();
+        p.filesystem.files = Perm::Rw;
+        let pl = plan(&p, &cfg, &sam_paths(), &h);
+        assert_eq!(folder(&pl, "Documents"), Access::ReadWrite);
+        fs::create_dir_all(h.home.join("Documents/vim")).unwrap();
+        std::os::unix::fs::symlink(h.home.join("Documents/vim"), h.home.join(".vim")).unwrap();
+        let pl = plan(&p, &cfg, &sam_paths(), &h);
+        assert_eq!(folder(&pl, "Documents"), Access::ReadOnly);
+        assert_eq!(folder(&pl, "Pictures"), Access::ReadWrite);
     }
 
     /// SAM's runtime folder holds the sockets of SAM's helpers for every

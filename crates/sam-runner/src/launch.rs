@@ -6148,6 +6148,35 @@ mod tests {
         );
     }
 
+    /// With "your files", every user folder counts as granted; the start
+    /// line names only one the start mounts: a user folder outside the
+    /// home that is there, never one that does not exist.
+    #[test]
+    fn a_terminal_apps_start_line_names_no_user_folder_that_is_not_there() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = std::fs::canonicalize(tmp.path()).unwrap();
+        let home = root.join("home");
+        for d in ["home", "data/Docs"] {
+            std::fs::create_dir_all(root.join(d)).unwrap();
+        }
+        let mut ctx = sam_core::sandbox::sample_context();
+        ctx.host.home = home.clone();
+        ctx.owd = home.clone();
+        ctx.host.xdg_dirs = [("documents", "data/Docs"), ("music", "data/Missing")]
+            .into_iter()
+            .map(|(k, v)| (k.to_string(), root.join(v)))
+            .collect();
+        ctx.permissions = sam_core::permissions::PermissionSet::strict_gui();
+        ctx.permissions.filesystem.files = sam_core::permissions::Access::Rw;
+        let app = AppEntry {
+            name: "Tool".into(),
+            ..Default::default()
+        };
+        let line = terminal_banner(&app, &ctx);
+        assert!(line.contains("data/Docs"), "{line}");
+        assert!(!line.contains("data/Missing"), "{line}");
+    }
+
     /// A terminal app's start line names the extra folders the sandbox
     /// shows, never one inside SAM's own folders, which the sandbox leaves
     /// out wherever SAM keeps them (SAM's data in `~/Games/sam`): read-only
