@@ -310,9 +310,13 @@ pub fn landlock_spec(
         write.push(host.home.clone());
     }
     // At the access the sandbox shows each at: two set to one place at
-    // different access are both read-only (stricter wins).
-    for key in XDG_DIR_KEYS {
-        if sam_core::places::user_folder_access(p, host, key) == Access::Rw {
+    // different access are both read-only (stricter wins), and one only
+    // "your files" grants by its rule. SAM's own folders are not known
+    // here: a start passes its plan's answer in `extra_write` too, and a
+    // user folder that only they leave out is not mounted, so a rule for
+    // it allows nothing the mounts show.
+    for (key, acc) in sam_core::places::user_folder_accesses(p, host, &[]) {
+        if acc == Access::Rw {
             if let Some(d) = host.xdg_dir(key) {
                 write.push(d.to_path_buf());
             }
@@ -328,6 +332,10 @@ pub fn landlock_spec(
         }
     }
     write.extend(extra_write.iter().cloned());
+    // Each place once, in the order first named: a user folder both rules
+    // name (the start's plan and the permissions) is one rule.
+    let mut seen = std::collections::HashSet::new();
+    write.retain(|w| seen.insert(w.clone()));
     LandlockSpec {
         read: vec![PathBuf::from("/")],
         write,

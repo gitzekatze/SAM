@@ -64,6 +64,9 @@ fn environment() {
             "SAM_RUNTIME_DIR",
             "GNUPGHOME",
             "LANGUAGE",
+            "XDG_STATE_HOME",
+            "XDG_CACHE_HOME",
+            "PASSWORD_STORE_DIR",
         ] {
             std::env::remove_var(v);
         }
@@ -1059,6 +1062,31 @@ fn rows() -> Vec<Row> {
             (docs, Want::Firm(Rw, Rule::F3UserFolderOwnLevel)),
             (pics, Want::Firm(Ro, Rule::F3UserFolderOwnLevel)),
             (music, Want::Firm(Rw, Rule::F3UserFolderOwnLevel)),
+        ],
+    );
+    // "Your files" (F6): a user folder only it shows follows the rules of
+    // an entry: Documents holds the real `~/.gnupg` and is not shown,
+    // Pictures holds the real `~/.bashrc` and is read-only.
+    let c = Computer::standard();
+    let gnupg = c.dir("Documents/gnupg");
+    c.link(".gnupg", &gnupg);
+    let dots = c.dir("Pictures/dots");
+    fs::write(dots.join("bashrc"), "x").unwrap();
+    c.link(".bashrc", &dots.join("bashrc"));
+    let (docs, pics) = (c.home.join("Documents"), c.home.join("Pictures"));
+    let sc = Scenario::new(
+        "your files read and write, user folders holding a key folder and a start file",
+        c,
+        |f| f.files = Perm::Rw,
+    );
+    add(
+        sc,
+        vec![
+            (
+                docs,
+                Want::Firm(Hidden, Rule::F3UserFolderRefused(Refusal::YourFiles)),
+            ),
+            (pics, Want::Firm(Ro, Rule::F3UserFolderOwnLevel)),
         ],
     );
     rows

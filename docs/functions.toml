@@ -425,6 +425,13 @@ tests = [
   "private_dirs_stops_below_its_base",
   "every_start_answer_stays_as_recorded",
   "every_consumer_answer_stays_as_recorded",
+  "a_setting_of_your_own_keeps_its_access_under_your_files",
+  "a_link_at_the_top_never_widens_a_read_only_grant",
+  "the_targets_of_links_at_the_top_count_each_other_as_writable",
+  "a_user_folder_inside_an_entry_is_bound_after_it",
+  "a_start_beside_one_that_holds_the_lock_keeps_its_leftovers",
+  "only_a_start_alone_changes_the_own_home",
+  "a_stopped_try_changes_nothing_in_the_apps_own_home",
 ]
 
 [[function]]
@@ -433,7 +440,15 @@ area = "C"
 promise = "Keys, passwords and the files of your other apps stay hidden, even with full home access."
 code = ["sam-sandbox/src/lib.rs", "sam-core/src/risk.rs", "sam-core/src/paths.rs", "sam-core/src/places.rs"]
 tests = [
-  "rules_r1_to_r3_decide_guarded_entries_as_a_whole",
+  "guarded_entries_are_decided_as_a_whole_by_where_they_are",
+  "your_files_judges_the_links_on_the_way_to_a_guarded_place",
+  "your_files_leaves_out_the_folders_the_variables_name",
+  "a_user_folder_only_your_files_grants_follows_the_rules_of_an_entry",
+  "a_user_folder_only_your_files_grants_is_judged_as_an_entry",
+  "a_user_folder_only_your_files_shows_follows_the_rules_of_an_entry",
+  "a_link_on_the_way_to_a_start_file_cannot_be_retargeted",
+  "reading_a_start_place_that_leads_to_a_secret_is_dangerous",
+  "an_entry_that_is_no_folder_or_file_when_held_stops_the_start",
   "a_namespace_the_app_makes_shows_no_hidden_file_either",
   "your_files_judges_each_entry_by_where_things_really_are",
   "a_link_in_an_entry_of_your_files_counts_as_one_the_app_could_plant",

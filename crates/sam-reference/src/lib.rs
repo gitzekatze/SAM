@@ -84,6 +84,9 @@ pub enum Refusal {
     /// A link on its way lies in a folder the app can change in this start:
     /// the app could have made it.
     PlantedLink,
+    /// Only "your files" shows it, and it is, holds or lies in a place rule
+    /// F6 keeps out, or holds a link on the way to one (rule F6).
+    YourFiles,
 }
 
 /// The rule of docs/security.md behind an answer.
@@ -746,23 +749,6 @@ impl Reading {
                 changeable.push(real(&p));
             }
         }
-        // F6: "your files", each folder and file at the top of the home
-        // whose name does not start with a dot, read here from the home
-        // itself; with read and write, the app can change each of them.
-        let top = match Level::of(s.files) {
-            Some(_) => top_entries(w),
-            None => Vec::new(),
-        };
-        if s.files == Access::Rw {
-            changeable.extend(top.iter().map(|(_, r)| r.clone()));
-        }
-        let user_reals: Vec<(&str, PathBuf)> = USER_FOLDERS
-            .iter()
-            .filter(|(key, _, _)| user_access(s, key) == Access::Rw)
-            .filter_map(|(key, _, _)| w.user_folder(key).map(|p| (*key, real(p))))
-            .collect();
-
-        // F3: the user folders, where user-dirs.dirs puts them.
         let sams_reals: Vec<PathBuf> = w
             .sam_dirs
             .iter()
@@ -774,20 +760,106 @@ impl Reading {
                     .map(|(_, r)| r.clone()),
             )
             .collect();
-        // F6: an entry that is, holds or lies in a credential store, a key
-        // folder or one of SAM's folders is not shown; one that is, holds or
-        // lies in a start place or a folder above one is read-only; with
-        // the whole home too, either stays as the whole home shows it.
-        if let Some(level) = Level::of(s.files) {
-            let mut starts_above: Vec<PathBuf> = start_reals.clone();
-            for r in &start_reals {
-                let mut up = r.parent();
-                while let Some(a) = up.filter(|a| *a != home_real && under(a, &home_real)) {
-                    starts_above.push(a.to_path_buf());
-                    up = a.parent();
-                }
+        // F6's guarded places. The folders for settings, data, state and
+        // caches (four variables, as set or by default) and the key and
+        // password folders their variables name are kept out like a store;
+        // one of the four that is the home or a folder above it leaves out
+        // every entry at the top. Stores below a settings folder outside the
+        // home count too. Each link on the way to a guarded place counts as
+        // the place where an entry is or holds it.
+        let settings: Vec<PathBuf> = [
+            &w.xdg_config_home,
+            &w.xdg_data_home,
+            &w.xdg_state_home,
+            &w.xdg_cache_home,
+        ]
+        .iter()
+        .map(|p| real(p))
+        .collect();
+        let top_out = settings.iter().any(|f| under(&home_real, f));
+        let kept_out_named: Vec<PathBuf> = stores
+            .iter()
+            .map(|(p, _, _)| p.clone())
+            .chain(w.key_folders_by_variable.iter().cloned())
+            .chain(w.sam_dirs.iter().cloned())
+            .chain(names.iter().map(|(n, _)| n.clone()))
+            .chain(
+                [
+                    &w.xdg_config_home,
+                    &w.xdg_data_home,
+                    &w.xdg_state_home,
+                    &w.xdg_cache_home,
+                ]
+                .iter()
+                .map(|p| p.to_path_buf()),
+            )
+            .collect();
+        let kept_out: Vec<PathBuf> = store_reals
+            .iter()
+            .cloned()
+            .chain(
+                stores
+                    .iter()
+                    .filter(|(_, _, at)| *at == Where::Outside)
+                    .map(|(p, _, _)| real(p)),
+            )
+            .chain(sams_reals.iter().cloned())
+            .chain(w.key_folders_by_variable.iter().map(|p| real(p)))
+            .chain(settings.iter().filter(|f| !under(&home_real, f)).cloned())
+            .collect();
+        let start_named: Vec<PathBuf> = at_each_place(w, START_PLACES)
+            .into_iter()
+            .map(|(p, _, _)| p)
+            .collect();
+        let holders = |places: &[PathBuf]| -> Vec<PathBuf> {
+            places
+                .iter()
+                .flat_map(|p| lead::walk(p).1)
+                .map(|l| l.holder)
+                .collect()
+        };
+        let kept_out_holders = holders(&kept_out_named);
+        let start_holders = holders(&start_named);
+        let mut starts_above: Vec<PathBuf> = start_reals.clone();
+        for r in &start_reals {
+            let mut up = r.parent();
+            while let Some(a) = up.filter(|a| *a != home_real && under(a, &home_real)) {
+                starts_above.push(a.to_path_buf());
+                up = a.parent();
             }
-            let touches = |e: &Path, x: &Path| under(x, e) || under(e, x);
+        }
+        let touches = |e: &Path, x: &Path| under(x, e) || under(e, x);
+        // R1: kept out; R2 and R3: read-only.
+        let f6_kept_out = |e: &Path| {
+            kept_out.iter().any(|x| touches(e, x)) || kept_out_holders.iter().any(|h| under(h, e))
+        };
+        let f6_read_only = |e: &Path| {
+            starts_above.iter().any(|x| touches(e, x)) || start_holders.iter().any(|h| under(h, e))
+        };
+
+        // F6: "your files", each folder and file at the top of the home
+        // whose name does not start with a dot, read here from the home
+        // itself; with read and write, the app can change each of them.
+        let top = match Level::of(s.files) {
+            Some(_) if !top_out => top_entries(w),
+            _ => Vec::new(),
+        };
+        if s.files == Access::Rw {
+            changeable.extend(top.iter().map(|(_, r)| r.clone()));
+        }
+        let user_reals: Vec<(&str, PathBuf)> = USER_FOLDERS
+            .iter()
+            .filter(|(key, _, _)| user_access(s, key) == Access::Rw)
+            .filter_map(|(key, _, _)| w.user_folder(key).map(|p| (*key, real(p))))
+            .collect();
+
+        // F6: an entry that is, holds or lies in a credential store, a key
+        // folder, a folder for other programs' settings, data, state or
+        // caches, or one of SAM's folders, or holds a link on the way to one,
+        // is not shown; one that is, holds or lies in a start place or a
+        // folder above one, or holds a link on the way to one, is read-only;
+        // with the whole home too, either stays as the whole home shows it.
+        if let Some(level) = Level::of(s.files) {
             for (named, er) in &top {
                 if !home_links.is_empty() {
                     maybe.push(Maybe {
@@ -798,14 +870,10 @@ impl Reading {
                     });
                     continue;
                 }
-                if store_reals
-                    .iter()
-                    .chain(&sams_reals)
-                    .any(|x| touches(er, x))
-                {
+                if f6_kept_out(er) {
                     continue;
                 }
-                let guarded = starts_above.iter().any(|x| touches(er, x));
+                let guarded = f6_read_only(er);
                 if s.home && guarded {
                     continue;
                 }
@@ -884,6 +952,20 @@ impl Reading {
                 refused.push((ur, why));
                 continue;
             }
+            // F6: a user folder only "your files" shows follows the rules of
+            // an entry, wherever it is: not shown (R1) or read-only (R2,
+            // R3); with the whole home, one in the home that they restrict
+            // is seen as the whole home shows it.
+            let restricted =
+                own_access(s, key) == Access::None && (f6_kept_out(&ur) || f6_read_only(&ur));
+            if restricted && s.home && under(&ur, &home_real) {
+                continue;
+            }
+            if restricted && f6_kept_out(&ur) {
+                refused.push((ur, Refusal::YourFiles));
+                continue;
+            }
+            let level = if restricted { Level::ReadOnly } else { level };
             let open_why = if listening.way(&links).is_none() {
                 Some("F3: a link on the way leaves the home, and the model was not given the runtime folder")
             } else if start_reals
@@ -975,6 +1057,34 @@ impl Reading {
                     named: Some(p),
                     level,
                     kind,
+                });
+            }
+        }
+
+        // F6: where a link at the top of the home leads outside the home,
+        // which the model does not judge: open up to the access of "your
+        // files", but never above a user folder or an extra folder set
+        // read-only that shows that place ("a setting of your own is never
+        // widened").
+        if let Some(level) = Level::of(s.files).filter(|_| !top_out && home_links.is_empty()) {
+            for (named, target) in top_links(w) {
+                if under(&target, &home_real) {
+                    continue;
+                }
+                let read_only_around = grants.iter().any(|g| {
+                    matches!(g.kind, Kind::UserFolder | Kind::ExtraRead)
+                        && g.level == Level::ReadOnly
+                        && under(&target, &g.real)
+                });
+                maybe.push(Maybe {
+                    real: target,
+                    named: Some(named),
+                    level: if read_only_around {
+                        Level::ReadOnly
+                    } else {
+                        level
+                    },
+                    why: "F6: the model does not judge where a link at the top of the home leads",
                 });
             }
         }
@@ -1293,7 +1403,6 @@ fn cap(p: &Path, level: Level, rule: Rule) -> Cap {
     }
 }
 
-/// The setting of the user folder `key`.
 /// The entries "your files" shows by itself (F6), as named and where they
 /// really are: each folder or file at the top of the home whose name does
 /// not start with a dot, other than the place of a user folder (F3). A
@@ -1326,8 +1435,42 @@ fn top_entries(w: &World) -> Vec<(PathBuf, PathBuf)> {
     out
 }
 
+/// The links at the top of the home whose name does not start with a dot,
+/// as named and where they really lead (F6).
+fn top_links(w: &World) -> Vec<(PathBuf, PathBuf)> {
+    let Ok(rd) = fs::read_dir(&w.home) else {
+        return Vec::new();
+    };
+    let mut out: Vec<(PathBuf, PathBuf)> = rd
+        .flatten()
+        .filter(|e| !e.file_name().to_string_lossy().starts_with('.'))
+        .map(|e| w.home.join(e.file_name()))
+        .filter(|p| fs::symlink_metadata(p).is_ok_and(|m| m.file_type().is_symlink()))
+        .map(|p| {
+            let r = real(&p);
+            (p, r)
+        })
+        .collect();
+    out.sort();
+    out
+}
+
+/// The setting of the user folder `key`: its own, or "your files" where
+/// that is not set.
 fn user_access(s: &FilesystemPerms, key: &str) -> Access {
-    let own = match key {
+    let own = own_access(s, key);
+    // F6: "a user folder not set on its own is shown at the access your
+    // files sets"; "No access" means not set.
+    if own == Access::None {
+        s.files
+    } else {
+        own
+    }
+}
+
+/// The user folder `key`'s own setting ("No access": not set).
+fn own_access(s: &FilesystemPerms, key: &str) -> Access {
+    match key {
         "documents" => s.documents,
         "downloads" => s.downloads,
         "music" => s.music,
@@ -1335,13 +1478,6 @@ fn user_access(s: &FilesystemPerms, key: &str) -> Access {
         "videos" => s.videos,
         "desktop" => s.desktop,
         _ => Access::None,
-    };
-    // F6: "a user folder not set on its own is shown at the access your
-    // files sets"; "No access" means not set.
-    if own == Access::None {
-        s.files
-    } else {
-        own
     }
 }
 

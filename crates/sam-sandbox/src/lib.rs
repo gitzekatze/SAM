@@ -1558,12 +1558,15 @@ impl Args {
     }
 }
 
-/// `ENOENT`, `ENOTDIR`, `ENOSYS` and `ELOOP`: the same numbers on every processor
-/// SAM is built for (sam-sandbox has no C library binding of its own).
+/// `ENOENT`, `ENOTDIR`, `ENOSYS`, `ELOOP` and `ESTALE`: the same numbers on
+/// every processor SAM is built for (sam-sandbox has no C library binding
+/// of its own). `ESTALE` here: what SAM holds is no longer the kind of
+/// place the plan decided on.
 const ENOENT: i32 = 2;
 const ENOTDIR: i32 = 20;
 const ENOSYS: i32 = 38;
 const ELOOP: i32 = 40;
+pub(crate) const ESTALE: i32 = 116;
 
 /// Where SAM opens the place `src` that a decision judged with the links
 /// holding `accepted` taken as its real place ([`Args::bind_held`]): below
@@ -2280,6 +2283,11 @@ enum NotShown {
     /// could have planted, or to where programs outside the sandbox listen
     /// ([`sam_core::places::user_folder_left_out`]).
     LeftOut(PathBuf, sam_core::places::LeftOut),
+    /// Only "your files" grants it, and its rule leaves it out (R1): it is,
+    /// holds or lies in a place where passwords, keys, other programs'
+    /// settings or SAM's own folders are kept
+    /// ([`sam_core::places::files_user_folder_rule`]).
+    Files(PathBuf, sam_core::places::TopEntry),
 }
 
 /// A granted user folder as it is bound: where `user-dirs.dirs` says it is,
@@ -2334,6 +2342,9 @@ fn user_dir_in(
         }
         Some(UserFolderRefused::Link(link)) => return Err(NotShown::Link(dir.to_path_buf(), link)),
         Some(UserFolderRefused::Sockets) => return Err(NotShown::Sockets(dir.to_path_buf())),
+        Some(UserFolderRefused::Files(rule)) => {
+            return Err(NotShown::Files(dir.to_path_buf(), rule))
+        }
         None => {}
     }
     match sam_core::places::user_folder_place(dir, &ctx.host.home) {
@@ -2368,6 +2379,9 @@ fn user_folder_note(key: &str, why: &NotShown, write: bool) -> String {
         }
         NotShown::LeftOut(dir, why) => {
             refused_note(key, dir, UserFolderRefused::LeftOut(why.clone()), write)
+        }
+        NotShown::Files(dir, rule) => {
+            refused_note(key, dir, UserFolderRefused::Files(rule.clone()), write)
         }
     }
 }
@@ -2778,31 +2792,39 @@ fn guard_home(a: &mut Args, home: &Path, fsp: &FilesystemPerms, views: &Views, s
 /// in between ends the start before the app runs, as SAM's helper checks
 /// each place bound this way first ([`Args::bind_held`], docs/security.md).
 ///
-/// From a plan of its own ([`StartPlan::decide`], nothing opened): for what
-/// SAM tells the person and for Landlock, which do not read a start's plan
-/// yet.
+/// From a plan of its own ([`StartPlan::decide`], nothing opened), for a
+/// question outside a start; a start reads its own plan
+/// ([`opened_paths_of`]).
 pub fn opened_paths(ctx: &LaunchContext) -> Vec<(PathBuf, bool)> {
     StartPlan::decide(ctx, plan::Mode::Look).opened
 }
 
-/// What this start shows writable besides the home and the permissions'
-/// folders, for Landlock, which does not read a start's plan yet: the files
-/// and folders opened with the app writable ([`opened_paths`]), and what
-/// "your files" shows writable: each entry at the top of the home (in a
-/// read-only whole home the only way to write there) and each place outside
-/// the home where a link at the top leads, from one plan of its own. Read
-/// from the permissions alone, Landlock refused a write the mount allowed.
-pub fn writable_this_start(ctx: &LaunchContext) -> Vec<PathBuf> {
-    let plan = StartPlan::decide(ctx, plan::Mode::Look);
+/// What the start of `plan` shows writable besides the home and the
+/// extra writable folders, for Landlock, from the start's own plan (the
+/// launcher's, never a second one): the files and folders opened with the
+/// app writable ([`opened_paths`]), each user folder the plan shows
+/// writable, where the app looks for it, and what "your files" shows
+/// writable: each entry at the top of the home (in a read-only whole home
+/// the only way to write there) and each place outside the home where a
+/// link at the top leads. Read from the permissions alone, Landlock refused
+/// a write the mount allowed; read from a plan of its own, the top of the
+/// home was listed twice per start.
+pub fn writable_this_start(ctx: &LaunchContext, plan: &StartPlan) -> Vec<PathBuf> {
     let targets = plan
         .grants_from(Origin::Entry)
         .chain(plan.grants_from(Origin::EntryTarget))
         .filter(|g| g.writable && g.bound())
         .map(|g| g.dest.clone());
+    let user_folders = plan
+        .user_folders
+        .iter()
+        .filter(|(_, acc, shown)| *acc == Access::Rw && shown.is_ok())
+        .filter_map(|(key, _, _)| ctx.host.xdg_dir(key).map(Path::to_path_buf));
     plan.opened
         .iter()
         .filter(|(_, rw)| *rw)
         .map(|(p, _)| p.clone())
+        .chain(user_folders)
         .chain(targets)
         .collect()
 }
@@ -2814,9 +2836,13 @@ pub fn writable_this_start(ctx: &LaunchContext) -> Vec<PathBuf> {
 /// covered by the empty folder in place of SAM's). Listed anyway, a
 /// terminal app's start line named a folder the app never sees
 /// (independent review of decision 9). From a plan of its own, as
-/// [`opened_paths`].
+/// [`opened_paths`]; a start reads its own ([`shown_extra_folders_of`]).
 pub fn shown_extra_folders(ctx: &LaunchContext) -> Vec<String> {
-    let plan = StartPlan::decide(ctx, plan::Mode::Look);
+    shown_extra_folders_of(&StartPlan::decide(ctx, plan::Mode::Look))
+}
+
+/// [`shown_extra_folders`] as the start of `plan` decided them.
+pub fn shown_extra_folders_of(plan: &StartPlan) -> Vec<String> {
     let reads = plan.grants_from(Origin::ExtraRead).filter(|g| {
         !sam_core::places::inside_sams_folders(&g.source, &plan.sams) && g.why == Why::Granted
     });
@@ -2832,14 +2858,30 @@ pub fn shown_extra_folders(ctx: &LaunchContext) -> Vec<String> {
 /// ([`user_dir_in`]: the home, a folder above it, a system or key folder, a
 /// start place or one inside SAM's folders), with or without the whole
 /// home, inside the home or outside it. From a plan of its own, as
-/// [`opened_paths`].
+/// [`opened_paths`]; a start reads its own ([`shown_user_folders_of`]).
 pub fn shown_user_folders(ctx: &LaunchContext) -> Vec<PathBuf> {
-    StartPlan::decide(ctx, plan::Mode::Look)
-        .user_folders
+    shown_user_folders_of(ctx, &StartPlan::decide(ctx, plan::Mode::Look))
+}
+
+/// [`shown_user_folders`] as the start of `plan` decided them.
+pub fn shown_user_folders_of(ctx: &LaunchContext, plan: &StartPlan) -> Vec<PathBuf> {
+    plan.user_folders
         .iter()
         .filter(|(_, _, shown)| shown.is_ok())
         .filter_map(|(key, _, _)| ctx.host.xdg_dir(key).map(Path::to_path_buf))
         .collect()
+}
+
+/// The files and folders opened with the app that the start of `plan`
+/// shares, each writable or not ([`opened_paths`]).
+pub fn opened_paths_of(plan: &StartPlan) -> &[(PathBuf, bool)] {
+    &plan.opened
+}
+
+/// The files and folders named on the command line that the start of
+/// `plan` does not share ([`withheld_opened_paths`]).
+pub fn withheld_opened_paths_of(plan: &StartPlan) -> &[PathBuf] {
+    &plan.withheld
 }
 
 /// [`opened_paths`] against the grants `views` worked out once for this
@@ -3197,13 +3239,14 @@ fn not_there_note(place: &str) -> String {
 }
 
 /// The error that stops the build at a place SAM could not bind as it
-/// judged it ([`Args::changed`]): a link on its way now ends the start as a
-/// place that changed ([`sam_core::error::ChangedPlace`]), which the
-/// launcher keeps as a stopped try (owner decision A); any other reason (no
-/// access on the way, a kernel without `openat2`) stays a failed start.
+/// judged it ([`Args::changed`]): a link on its way now, or an entry of
+/// "your files" that is no folder or file now, ends the start as a place
+/// that changed ([`sam_core::error::ChangedPlace`]), which the launcher
+/// keeps as a stopped try (owner decision A); any other reason (no access
+/// on the way, a kernel without `openat2`) stays a failed start.
 pub fn changed_place_error(place: &Path, e: &std::io::Error) -> anyhow::Error {
     let message = changed_place_refusal(place, e);
-    if e.raw_os_error() == Some(ELOOP) {
+    if matches!(e.raw_os_error(), Some(ELOOP | ESTALE)) {
         anyhow::Error::new(sam_core::error::ChangedPlace {
             place: place.to_path_buf(),
             message,
@@ -3265,6 +3308,11 @@ fn changed_place_refusal(place: &Path, e: &std::io::Error) -> String {
     if e.raw_os_error() == Some(ELOOP) {
         sam_core::i18n::trf(
             "SAM did not start the app: {path} is not the place SAM chose for this start; a link lies on its way there now, so something changed it while the start was prepared. Try again.",
+            &[("path", &place)],
+        )
+    } else if e.raw_os_error() == Some(ESTALE) {
+        sam_core::i18n::trf(
+            "SAM did not start the app: {path} is not the place SAM chose for this start; something changed it while the start was prepared. Try again.",
             &[("path", &place)],
         )
     } else {

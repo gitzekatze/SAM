@@ -32,7 +32,7 @@ use sam_core::sandbox::HeldPlaces;
 use sam_core::util::expand_home;
 use sam_core::LaunchContext;
 
-use crate::{NotShown, Views};
+use crate::{NotShown, Views, ESTALE};
 
 // How often a plan was decided in this thread, for the tests that show a
 // start decides once.
@@ -156,7 +156,8 @@ pub(crate) struct Grant {
     /// ([`StartPlan::hold`]).
     handle: Option<usize>,
     /// Why the plan could not hold it although it is there: SAM may open
-    /// no more files (`EMFILE`, `ENFILE`). The start stops at it.
+    /// no more files (`EMFILE`, `ENFILE`), or an entry of "your files" is
+    /// no folder or file now (`ESTALE`). The start stops at it.
     unheld: Option<i32>,
 }
 
@@ -284,6 +285,10 @@ pub(crate) struct Top {
     pub(crate) made: Vec<OsString>,
     /// The visible names at the top of the app's own home before the start.
     pub(crate) own_before: Vec<OsString>,
+    /// No entry at the top is shown: a folder for other programs'
+    /// settings, data, state or caches is the home itself or a folder above
+    /// it ([`sam_core::places::TopRules::top_left_out`]).
+    pub(crate) none_shown: bool,
 }
 
 /// What SAM found in the app's own home, at the name of an entry or a link
@@ -336,11 +341,30 @@ impl StartPlan {
             .map(|k| {
                 (
                     *k,
-                    user_folder_access(p, h, k),
+                    user_folder_access(p, h, k, &sams),
                     crate::user_dir_in(ctx, k, &sams, &this),
                 )
             })
             .collect();
+        // A user folder only "your files" grants that it shows read-only by
+        // its rule (R2, R3) is named as such an entry is, unless the whole
+        // home shows it as it is.
+        let rules = sam_core::places::files_user_folder_rules(p, h, &sams);
+        for (k, acc, shown) in &user_folders {
+            let Some((_, rule)) = rules.iter().find(|(r, _)| r == k) else {
+                continue;
+            };
+            let dir = h.xdg_dir(k).unwrap_or(home.as_path());
+            let as_the_home = fsp.home && {
+                let real = resolve(dir);
+                real.starts_with(home) || real.starts_with(resolve(home))
+            };
+            let read_only = matches!(rule, sam_core::places::TopEntry::ReadOnly { .. });
+            if read_only && shown.is_ok() && *acc == Access::Ro && !as_the_home {
+                top.notes
+                    .extend(sam_core::places::top_entry_note(dir, rule));
+            }
+        }
         let reads: Vec<Grant> = fsp
             .custom_read
             .iter()
@@ -478,6 +502,14 @@ impl StartPlan {
         &self.top.made
     }
 
+    /// Whether "your files", where it is granted, shows the entries at the
+    /// top of the home in this start: not where a folder for other
+    /// programs' settings, data, state or caches is the home itself or a
+    /// folder above it.
+    pub fn shows_the_top(&self) -> bool {
+        !self.top.none_shown
+    }
+
     /// The visible names at the top of the app's own home before the start
     /// ("your files" with the home SAM keeps for the app between starts).
     pub fn own_home_before(&self) -> &[OsString] {
@@ -561,6 +593,18 @@ impl StartPlan {
                 continue;
             }
             match crate::open_judged(&crate::judged_place(&g.source, &g.accepted)) {
+                // An entry of "your files", or where a link at the top leads,
+                // was a folder or a file when the plan looked: anything else
+                // held now (a named pipe or a socket another program put
+                // there since) is never bound, and the start stops at it as
+                // at a place that changed.
+                Ok(h)
+                    if matches!(g.origin, Origin::Entry | Origin::EntryTarget)
+                        && !sam_core::place_check::metadata(&h)
+                            .is_ok_and(|m| m.is_dir() || m.is_file()) =>
+                {
+                    g.unheld = Some(ESTALE);
+                }
                 Ok(h) => {
                     g.handle = Some(handles.len());
                     handles.push(h);
@@ -950,11 +994,48 @@ fn top_of_the_home(
     if let Some(own) = own {
         top.own_before = visible_names(own);
     }
+    // A folder for other programs' settings, data, state or caches is the
+    // home itself or a folder above it (`XDG_CONFIG_HOME=$HOME`): every
+    // entry at the top may be another program's, so none is shown, nor
+    // where a link there leads. The user folders keep their own rules.
+    if let Some((var, at)) = rules.top_left_out() {
+        if !whole {
+            top.notes.push(sam_core::places::top_left_out_note(var, at));
+        }
+        top.none_shown = true;
+        return (grants, top);
+    }
     let mut names: Vec<OsString> = fs::read_dir(home)
         .map(|rd| rd.flatten().map(|e| e.file_name()).collect())
         .unwrap_or_default();
     names.sort();
     top_listed();
+    // Each place outside the home where a link at the top leads counts as
+    // one the app can change for every other such link when "your files"
+    // is read and write: with `~/A` a link to `/data/a` and `~/B` one to
+    // `/data/a/sub`, the app could make `/data/a/sub` a link of its own
+    // through `~/A`, and judged alone, `~/B` followed it.
+    let mut this_all = this.clone();
+    if rw {
+        for name in names
+            .iter()
+            .filter(|n| !n.to_string_lossy().starts_with('.'))
+        {
+            let at = home.join(name);
+            if fs::symlink_metadata(&at).is_ok_and(|m| m.file_type().is_symlink()) {
+                let leads = sam_core::places::follow(&at).leads;
+                if !(leads.starts_with(home) || leads.starts_with(&real_home)) {
+                    this_all.writable.push(leads);
+                }
+            }
+        }
+    }
+    let this = &this_all;
+    let read_only = if rw {
+        read_only_grants(ctx, sams)
+    } else {
+        Vec::new()
+    };
     for name in names {
         if name.to_string_lossy().starts_with('.') {
             continue;
@@ -989,6 +1070,7 @@ fn top_of_the_home(
                 &rules,
                 sams,
                 this,
+                &read_only,
                 own,
                 &mut grants,
                 &mut top,
@@ -1102,6 +1184,7 @@ fn top_link(
     rules: &sam_core::places::TopRules,
     sams: &[PathBuf],
     this: &ThisStart,
+    read_only: &[PathBuf],
     own: Option<&PathBuf>,
     grants: &mut Vec<Grant>,
     top: &mut Top,
@@ -1177,10 +1260,39 @@ fn top_link(
     if leads.to_str().is_none() || !leads.exists() {
         return;
     }
+    // The strictest access of every grant that shows that place: a user
+    // folder or an extra folder set read-only keeps it read-only, also one
+    // folder deeper (Music read-only at `/data/Music` and `~/M` a link to
+    // `/data/Music/Album` would otherwise bind the album writable, inside
+    // the read-only Music).
+    let read_only_around = rw && read_only.iter().any(|g| leads.starts_with(g));
     let mut g = Grant::new(Origin::EntryTarget, &entry, leads, home);
     g.named = at.to_path_buf();
-    g.writable = rw;
+    g.writable = rw && !read_only_around;
     grants.push(g);
+}
+
+/// The places the settings of `ctx` show read-only on their own, each where
+/// it really is: each user folder shown read-only
+/// ([`sam_core::places::user_folder_access`], with SAM's folders `sams`)
+/// and each extra read-only folder. Judged from the settings, whether the
+/// start binds them or not: a target of a link at the top that lies in one
+/// is shown read-only ([`top_link`]), which never shows more.
+fn read_only_grants(ctx: &LaunchContext, sams: &[PathBuf]) -> Vec<PathBuf> {
+    let p = &ctx.permissions;
+    let h = &ctx.host;
+    let mut out: Vec<PathBuf> = sam_core::places::user_folder_accesses(p, h, sams)
+        .into_iter()
+        .filter(|(_, a)| *a == Access::Ro)
+        .filter_map(|(k, _)| h.xdg_dir(k))
+        .flat_map(|d| [d.to_path_buf(), resolve(d)])
+        .collect();
+    for c in &p.filesystem.custom_read {
+        let named = expand_home(c);
+        out.push(resolve(&named));
+        out.push(named);
+    }
+    out
 }
 
 /// A user folder kept as a link in a home of the app's own ([`Grant::link_at`],
@@ -1896,5 +2008,196 @@ mod tests {
         let cmd = Bubblewrap.build_from(&c, &plan).unwrap();
         let p = named.join("Projects");
         assert!(has(&cmd.args, "--bind-try", &p, &p), "{:?}", cmd.args);
+    }
+
+    /// The places outside the home where links at the top lead count as
+    /// writable for each other: with `~/A` a link to `/data/a` and `~/B` a
+    /// link to `/data/a/sub`, where the app made `sub` a link to a backup
+    /// drive through `~/A` in an earlier start, `~/B`'s way holds a link in
+    /// a folder the app can change, so its target is left out, with a
+    /// note, while `/data/a` is shown writable. Read-only, nothing is
+    /// writable and the way is followed as the person made it.
+    #[test]
+    fn the_targets_of_links_at_the_top_count_each_other_as_writable() {
+        use std::os::unix::fs::symlink;
+        let (_t, root) = scratch();
+        let mut c = your_files_start(&root, Access::Rw);
+        let home = c.host.home.clone();
+        let (a, backup) = (root.join("data/a"), root.join("backup"));
+        fs::create_dir_all(&a).unwrap();
+        fs::create_dir_all(&backup).unwrap();
+        symlink(&backup, a.join("sub")).unwrap();
+        symlink(&a, home.join("A")).unwrap();
+        symlink(a.join("sub"), home.join("B")).unwrap();
+        let targets = |plan: &StartPlan| -> Vec<(PathBuf, bool)> {
+            plan.grants_from(Origin::EntryTarget)
+                .map(|g| (g.source.clone(), g.writable))
+                .collect()
+        };
+        let plan = StartPlan::decide(&c, Mode::Hold);
+        let t = targets(&plan);
+        assert!(t.contains(&(a.clone(), true)), "{t:?}");
+        assert!(!t.iter().any(|(s, _)| *s == backup), "{t:?}");
+        assert!(
+            plan.top
+                .notes
+                .iter()
+                .any(|n| n.contains("~/B") || n.contains("/B")),
+            "{:?}",
+            plan.top.notes
+        );
+        c.permissions.filesystem.files = Access::Ro;
+        let plan = StartPlan::decide(&c, Mode::Hold);
+        assert!(targets(&plan).contains(&(backup.clone(), false)));
+    }
+
+    /// The place outside the home where a link at the top leads takes the
+    /// strictest access of every grant that shows it: Music set read-only
+    /// at `/data/Music` keeps `/data/Music/Album` read-only, also where
+    /// "your files" read and write leads there through `~/M`, and an extra
+    /// read-only folder keeps what lies in it read-only too. A target no
+    /// other grant shows is writable (the control).
+    #[test]
+    fn a_link_at_the_top_never_widens_a_read_only_grant() {
+        use std::os::unix::fs::symlink;
+        let (_t, root) = scratch();
+        let mut c = your_files_start(&root, Access::Rw);
+        let home = c.host.home.clone();
+        let music = root.join("data/Music");
+        let x = root.join("data/x");
+        let y = root.join("data/y");
+        for d in [music.join("Album"), x.join("sub"), y.clone()] {
+            fs::create_dir_all(d).unwrap();
+        }
+        symlink(music.join("Album"), home.join("M")).unwrap();
+        symlink(x.join("sub"), home.join("X")).unwrap();
+        symlink(&y, home.join("Y")).unwrap();
+        c.host.xdg_dirs.insert("music".into(), music.clone());
+        c.permissions.filesystem.music = Access::Ro;
+        c.permissions.filesystem.custom_read = vec![x.to_string_lossy().into_owned()];
+        let plan = StartPlan::decide(&c, Mode::Hold);
+        let target = |p: &Path| {
+            plan.grants_from(Origin::EntryTarget)
+                .find(|g| g.source == p)
+                .map(|g| g.writable)
+        };
+        assert_eq!(target(&music.join("Album")), Some(false));
+        assert_eq!(target(&x.join("sub")), Some(false));
+        assert_eq!(target(&y), Some(true));
+        let w = crate::writable_this_start(&c, &plan);
+        assert!(!w.contains(&music.join("Album")), "{w:?}");
+        assert!(w.contains(&y), "{w:?}");
+    }
+
+    /// A user folder only "your files" grants follows the rules of an
+    /// entry: Documents, which holds the real `~/.gnupg`, is not shown and
+    /// named with the rule's note; Pictures, which holds the real
+    /// `~/.bashrc`, is shown read-only and named; Videos is shown at the
+    /// access of "your files". Set on its own, Documents keeps its own
+    /// rules and access. Landlock reads the plan's answer.
+    #[test]
+    fn a_user_folder_only_your_files_grants_is_judged_as_an_entry() {
+        use std::os::unix::fs::symlink;
+        let (_t, root) = scratch();
+        let mut c = your_files_start(&root, Access::Rw);
+        let home = c.host.home.clone();
+        for d in ["Documents/gnupg", "Pictures/dots", "Videos"] {
+            fs::create_dir_all(home.join(d)).unwrap();
+        }
+        fs::remove_file(home.join(".bashrc")).unwrap();
+        fs::write(home.join("Pictures/dots/bashrc"), "# mine").unwrap();
+        symlink("Documents/gnupg", home.join(".gnupg")).unwrap();
+        symlink("Pictures/dots/bashrc", home.join(".bashrc")).unwrap();
+        for (k, d) in [
+            ("documents", "Documents"),
+            ("pictures", "Pictures"),
+            ("videos", "Videos"),
+        ] {
+            c.host.xdg_dirs.insert(k.into(), home.join(d));
+        }
+        let plan = StartPlan::decide(&c, Mode::Hold);
+        let folder = |k: &str| {
+            plan.user_folders
+                .iter()
+                .find(|(key, _, _)| *key == k)
+                .map(|(_, a, s)| (*a, s.is_ok()))
+        };
+        assert_eq!(folder("documents").map(|(_, s)| s), Some(false));
+        assert_eq!(folder("pictures"), Some((Access::Ro, true)));
+        assert_eq!(folder("videos"), Some((Access::Rw, true)));
+        let cmd = Bubblewrap.build_from(&c, &plan).unwrap();
+        let notes = cmd.notes.join("\n");
+        assert!(
+            notes.contains("Documents") && notes.contains(".gnupg"),
+            "{notes}"
+        );
+        assert!(
+            notes.contains("Pictures") && notes.contains("read-only"),
+            "{notes}"
+        );
+        let docs = home.join("Documents");
+        assert!(
+            !cmd.args.contains(&docs.to_string_lossy().into_owned()),
+            "{:?}",
+            cmd.args
+        );
+        assert!(!plan.writes_start_places(), "Pictures is read-only");
+        let w = crate::writable_this_start(&c, &plan);
+        assert!(w.contains(&home.join("Videos")) && !w.contains(&home.join("Pictures")));
+        // Set on its own: its own rules, as before.
+        c.permissions.filesystem.documents = Access::Rw;
+        let plan = StartPlan::decide(&c, Mode::Hold);
+        assert!(plan
+            .user_folders
+            .iter()
+            .any(|(k, a, s)| *k == "documents" && *a == Access::Rw && s.is_ok()));
+    }
+
+    /// The entries of "your files" are bound before the user folders, so a
+    /// user folder inside an entry, set read-only on its own, wins there:
+    /// `~/Stuff` writable, `~/Stuff/Documents` read-only.
+    #[test]
+    fn a_user_folder_inside_an_entry_is_bound_after_it() {
+        let (_t, root) = scratch();
+        let mut c = your_files_start(&root, Access::Rw);
+        let home = c.host.home.clone();
+        let (stuff, docs) = (home.join("Stuff"), home.join("Stuff/Documents"));
+        fs::create_dir_all(&docs).unwrap();
+        c.host.xdg_dirs.insert("documents".into(), docs.clone());
+        c.permissions.filesystem.documents = Access::Ro;
+        let plan = StartPlan::decide(&c, Mode::Hold);
+        let cmd = Bubblewrap.build_from(&c, &plan).unwrap();
+        let pos = |op: &str, p: &Path| {
+            let p = p.to_string_lossy();
+            cmd.args
+                .windows(3)
+                .position(|w| w[0] == op && w[1] == p && w[2] == p)
+                .unwrap_or_else(|| panic!("{op} {p}: {:?}", cmd.args))
+        };
+        assert!(pos("--bind-try", &stuff) < pos("--ro-bind-try", &docs));
+    }
+
+    /// An entry of "your files" that another program turned into a socket
+    /// after the plan looked is never held or bound: the start stops at
+    /// it as at a place that changed.
+    #[test]
+    fn an_entry_that_is_no_folder_or_file_when_held_stops_the_start() {
+        let (_t, root) = scratch();
+        let c = your_files_start(&root, Access::Rw);
+        let notes = c.host.home.join("notes.txt");
+        let mut plan = StartPlan::decide(&c, Mode::Hold);
+        fs::remove_file(&notes).unwrap();
+        let _socket = std::os::unix::net::UnixListener::bind(&notes).unwrap();
+        plan.hold();
+        let g = plan
+            .grants_from(Origin::Entry)
+            .find(|g| g.source == notes)
+            .unwrap();
+        assert!(!g.held() && g.unheld().is_some());
+        let e = Bubblewrap.build_from(&c, &plan).unwrap_err();
+        let stop = e
+            .downcast_ref::<sam_core::error::ChangedPlace>()
+            .unwrap_or_else(|| panic!("not a place that changed: {e:#}"));
+        assert_eq!(stop.place, notes);
     }
 }

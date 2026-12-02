@@ -773,24 +773,156 @@ pub fn user_folder_link_the_app_can_change(
 /// views, its check, a terminal app's start line and the app page take
 /// this one answer, so none expects one folder at two accesses. A user
 /// folder not set on its own takes the access of "your files"
-/// ([`crate::permissions::FilesystemPerms::user_folder`]), and counts as
-/// set to it here too: with "your files" read-only and Music read and
-/// write at `~/Media`, Pictures, also set to `~/Media`, makes the place
-/// read-only.
-pub fn user_folder_access(p: &PermissionSet, host: &HostInfo, key: &str) -> Access {
-    let own = p.filesystem.user_folder(key);
-    let Some(real) = shown_user_folder(p, host, key) else {
-        return own;
-    };
-    let stricter_at_same_place = XDG_DIR_KEYS.iter().any(|k| {
-        p.filesystem.user_folder(k) == Access::Ro
-            && shown_user_folder(p, host, k).as_ref() == Some(&real)
-    });
-    if stricter_at_same_place {
-        Access::Ro
-    } else {
-        own
+/// ([`crate::permissions::FilesystemPerms::user_folder`]) by the rule of
+/// "your files" for it ([`files_user_folder_rule`], with SAM's folders
+/// `sams`): read-only where it is, holds or lies in a start place or a
+/// folder above one, and, with the whole home, as the home shows it where
+/// that rule restricts a folder in the home. It counts as set to that
+/// access here too: with "your files" read-only and Music read and write
+/// at `~/Media`, Pictures, also set to `~/Media`, makes the place
+/// read-only. One that rule leaves out ([`user_folder_refused`]) is
+/// read-only here and counts for no other.
+pub fn user_folder_access(
+    p: &PermissionSet,
+    host: &HostInfo,
+    key: &str,
+    sams: &[PathBuf],
+) -> Access {
+    user_folder_accesses(p, host, sams)
+        .into_iter()
+        .find(|(k, _)| *k == key)
+        .map_or(Access::None, |(_, a)| a)
+}
+
+/// [`user_folder_access`] for every granted user folder, in the order of
+/// [`XDG_DIR_KEYS`], with the rules of "your files" worked out once.
+pub fn user_folder_accesses(
+    p: &PermissionSet,
+    host: &HostInfo,
+    sams: &[PathBuf],
+) -> Vec<(&'static str, Access)> {
+    let own = own_user_folders(p, host, sams);
+    let shown: Vec<Option<PathBuf>> = own
+        .iter()
+        .map(|(k, o)| match o {
+            OwnFolder::At(_) => shown_user_folder(p, host, k),
+            _ => None,
+        })
+        .collect();
+    own.iter()
+        .zip(&shown)
+        .map(|((k, o), real)| {
+            let acc = match o {
+                OwnFolder::At(a) => *a,
+                OwnFolder::AsTheHome => p.filesystem.home_access,
+                OwnFolder::LeftOut(_) => Access::Ro,
+            };
+            let stricter_at_same_place = real.is_some()
+                && own.iter().zip(&shown).any(|((_, o2), r2)| {
+                    *o2 == OwnFolder::At(Access::Ro) && r2.as_ref() == real.as_ref()
+                });
+            (
+                *k,
+                if stricter_at_same_place {
+                    Access::Ro
+                } else {
+                    acc
+                },
+            )
+        })
+        .collect()
+}
+
+/// How a granted user folder is shown on its own, before two at one place
+/// are compared ([`own_user_folders`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum OwnFolder {
+    /// At this access: its own switch, or "your files" by its rule.
+    At(Access),
+    /// Only "your files" grants it, its rule restricts it, and the whole
+    /// home shows it: as the home shows it, like an entry at the top.
+    AsTheHome,
+    /// Only "your files" grants it, and its rule leaves it out (R1).
+    LeftOut(TopEntry),
+}
+
+/// Each granted user folder, in the order of [`XDG_DIR_KEYS`], and how it
+/// is shown on its own: at its own switch's access where that is set;
+/// otherwise by the rule of "your files" for it ([`files_user_folder_rules`]):
+/// at the access of "your files" where it shows the folder as an entry,
+/// as the home shows it where the whole home shows a folder in the home
+/// that the rule restricts, read-only where it is, holds or lies in a
+/// start place or a folder above one (R2, R3), and left out where it is,
+/// holds or lies in a place R1 guards.
+fn own_user_folders(
+    p: &PermissionSet,
+    host: &HostInfo,
+    sams: &[PathBuf],
+) -> Vec<(&'static str, OwnFolder)> {
+    let fs = &p.filesystem;
+    let rules = files_user_folder_rules(p, host, sams);
+    XDG_DIR_KEYS
+        .iter()
+        .filter(|k| fs.user_folder(k).is_granted())
+        .map(|k| {
+            let rule = rules.iter().find(|(r, _)| r == k).map(|(_, r)| r);
+            let in_the_home = || host.xdg_dir(k).is_some_and(|d| in_home(host, &resolve(d)));
+            let o = match rule {
+                None | Some(TopEntry::Shown) => OwnFolder::At(fs.user_folder(k)),
+                Some(_) if fs.home && in_the_home() => OwnFolder::AsTheHome,
+                Some(TopEntry::ReadOnly { .. }) => OwnFolder::At(Access::Ro),
+                Some(r) => OwnFolder::LeftOut(r.clone()),
+            };
+            (*k, o)
+        })
+        .collect()
+}
+
+/// The rule of "your files" for the user folder `key` when only "your
+/// files" grants it (its own switch is not set): its place judged by the
+/// rules of an entry at the top of the home ([`TopRules::folder`]),
+/// wherever it is, with SAM's folders `sams`. R1 leaves it out (outside
+/// what the whole home shows, [`user_folder_refused`]), and R2 and R3
+/// show it read-only ([`user_folder_access`]). With `~/.gnupg` a link to
+/// `~/Documents/gnupg`, Documents not set and "your files" read and write,
+/// Documents was shown writable with the keys in it. `None` where its own
+/// switch is set (its own rules decide), "your files" is not granted or
+/// the folder is not set.
+pub fn files_user_folder_rule(
+    p: &PermissionSet,
+    host: &HostInfo,
+    key: &str,
+    sams: &[PathBuf],
+) -> Option<TopEntry> {
+    files_user_folder_rules(p, host, sams)
+        .into_iter()
+        .find(|(k, _)| *k == key)
+        .map(|(_, r)| r)
+}
+
+/// [`files_user_folder_rule`] for every user folder, with the rules worked
+/// out once.
+pub fn files_user_folder_rules(
+    p: &PermissionSet,
+    host: &HostInfo,
+    sams: &[PathBuf],
+) -> Vec<(&'static str, TopEntry)> {
+    let fs = &p.filesystem;
+    if !fs.files.is_granted() {
+        return Vec::new();
     }
+    let dirs: Vec<(&'static str, &Path)> = XDG_DIR_KEYS
+        .iter()
+        .filter(|k| !fs.xdg_access(k).is_granted())
+        .filter_map(|k| host.xdg_dir(k).map(|d| (*k, d)))
+        .collect();
+    if dirs.is_empty() {
+        return Vec::new();
+    }
+    let rules = TopRules::new(&host.home, sams);
+    dirs.into_iter()
+        .map(|(k, d)| (k, rules.folder(d)))
+        .collect()
 }
 
 /// Where the granted user folder `key` is shown ([`user_folder_shown`]),
@@ -1501,17 +1633,15 @@ fn shows_writable(
     ) {
         shows.push((entry, rw));
     }
-    for key in XDG_DIR_KEYS.iter().filter(|k| Some(**k) != without) {
-        if !fs.user_folder(key).is_granted() {
-            continue;
-        }
+    let accesses = user_folder_accesses(p, host, &this.sams);
+    for (key, acc) in accesses.iter().filter(|(k, _)| Some(*k) != without) {
         let Some(real) = host
             .xdg_dir(key)
             .and_then(|d| user_folder_place(d, &host.home))
         else {
             continue;
         };
-        let rw = user_folder_access(p, host, key) == Access::Rw;
+        let rw = *acc == Access::Rw;
         let counts = match without {
             None => user_folder_refused(p, host, key, this).is_none(),
             Some(_) => !rw,
@@ -1683,6 +1813,10 @@ pub enum UserFolderRefused {
     /// programs outside the sandbox listen
     /// ([`crate::risk::shows_host_sockets`]).
     Sockets,
+    /// Only "your files" grants it, and that rule leaves it out (R1): it
+    /// is, holds or lies in a place where passwords, keys, other programs'
+    /// settings or SAM's own folders are kept ([`files_user_folder_rule`]).
+    Files(TopEntry),
 }
 
 /// Whether SAM refuses the user folder `key` for a link or for programs
@@ -1708,6 +1842,14 @@ pub fn user_folder_refused(
     this: &ThisStart,
 ) -> Option<UserFolderRefused> {
     let dir = host.xdg_dir(key)?;
+    // The rule of "your files" first: it decides by the settings and the
+    // places alone, and names what the folder holds.
+    if let Some((_, OwnFolder::LeftOut(rule))) = own_user_folders(p, host, &this.sams)
+        .into_iter()
+        .find(|(k, _)| *k == key)
+    {
+        return Some(UserFolderRefused::Files(rule));
+    }
     if let Some(why) = user_folder_left_out(p, host, key, this) {
         return Some(UserFolderRefused::LeftOut(why));
     }
@@ -1872,6 +2014,7 @@ pub fn user_folder_refused_note(
         ),
         UserFolderRefused::Link(link) => user_folder_link_note(key, dir, link),
         UserFolderRefused::Sockets => user_folder_sockets_note(key, dir),
+        UserFolderRefused::Files(rule) => top_entry_note(dir, rule).unwrap_or_default(),
     }
 }
 
@@ -2043,15 +2186,46 @@ pub enum TopEntry {
     ReadOnly { place: PathBuf, how: Touch },
     /// Left out as a whole (rule R1): it is, holds or lies in a password
     /// file or folder ([`sensitive_places`]), a key folder (`~/.ssh`,
-    /// `~/.gnupg`) or, with `sams`, one of SAM's own folders: `~/snap`, or
-    /// `~/Sync` where `~/.gnupg` is a link into it. The place, as SAM names
-    /// it.
+    /// `~/.gnupg`), a folder where programs keep their settings, data,
+    /// state or caches, or one of SAM's own folders ([`Guard`]): `~/snap`,
+    /// or `~/Sync` where `~/.gnupg` is a link into it. The place, as SAM
+    /// names it.
     LeftOut {
         place: PathBuf,
-        sams: bool,
+        by: Guard,
         how: Touch,
     },
 }
+
+/// What kind of place rule R1 keeps an entry out for ([`TopEntry::LeftOut`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Guard {
+    /// A password file or folder, or a key folder: by its usual name
+    /// (`None`), or where the variable named (`GNUPGHOME`,
+    /// `PASSWORD_STORE_DIR`) puts it.
+    Secrets(Option<&'static str>),
+    /// The folder the variable named (`XDG_CONFIG_HOME`, `XDG_DATA_HOME`,
+    /// `XDG_STATE_HOME`, `XDG_CACHE_HOME`) gives programs for their
+    /// settings, data, state or caches, as set or by default (`~/.config`):
+    /// what other programs load from there can make them run code.
+    Settings(&'static str),
+    /// One of SAM's own folders.
+    Sams,
+}
+
+/// The variables that name the folders where programs keep their settings,
+/// data, state and caches, with each folder's place in the home when the
+/// variable is not set ([`Guard::Settings`]).
+const SETTINGS_VARS: [(&str, &str); 4] = [
+    ("XDG_CONFIG_HOME", ".config"),
+    ("XDG_DATA_HOME", ".local/share"),
+    ("XDG_STATE_HOME", ".local/state"),
+    ("XDG_CACHE_HOME", ".cache"),
+];
+
+/// The variables that move the key folder and the password folder
+/// ([`Guard::Secrets`]).
+const SECRET_VARS: [&str; 2] = ["GNUPGHOME", "PASSWORD_STORE_DIR"];
 
 /// How an entry at the top of the home meets a guarded place ([`TopEntry`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -2063,15 +2237,29 @@ pub enum Touch {
     /// It lies inside the place (one that leads to the home or a folder
     /// above it).
     LiesIn,
+    /// The way to the place leads through a link that it is or holds: an
+    /// app that could write there could change where the place is.
+    Way,
 }
 
 /// The guarded places "your files" judges each entry at the top of the home
 /// by, each as named, under the home's real place, where its links lead
-/// (also through a link whose target is not there yet, [`follow`]) and
-/// with its links resolved: worked out once ([`TopRules::new`]) and asked
-/// for each entry ([`TopRules::entry`]). One rule for the start's plan,
-/// which lists the top of the home once per start, and for every question
-/// about a single place ([`files_shows`]), so they never disagree.
+/// (also through a link whose target is not there yet, [`follow`]), with
+/// its links resolved, and every link on its way where that link really
+/// lies: worked out once ([`TopRules::new`]) and asked for each entry
+/// ([`TopRules::entry`]) and for each user folder only "your files" grants
+/// ([`TopRules::folder`]). One rule for the start's plan, which lists the
+/// top of the home once per start, and for every question about a single
+/// place ([`files_shows`], [`files_user_folder_rule`]), so they never
+/// disagree.
+///
+/// A link on the way counts as the place: with `~/.bashrc` a link to
+/// `~/Projects/dots/bashrc` and `~/Projects/dots` a link to `~/.dotfiles`,
+/// an app that could write in `~/Projects` could make `dots` a folder of
+/// its own holding a `bashrc`, and the next shell would run it. So
+/// `~/Projects`, which holds that link, is shown read-only. A link that
+/// is the home or a folder above it (`/home` a link to `/var/home`) does
+/// not count: every entry lies there.
 ///
 /// Rules R1 to R3 decide each entry as a whole at the start, with no
 /// run-time window: an entry left out is never mounted, and one shown
@@ -2079,50 +2267,147 @@ pub enum Touch {
 /// stays read-only. A read-only entry also keeps the start from showing a
 /// start place writable, so no home watch runs and SAM makes no start
 /// place in the person's home for such a start
-/// (`StartPlan::writes_start_places`).
+/// (`StartPlan::writes_start_places`). Hard links are not followed: a
+/// second name of a password file inside a visible folder looks like any
+/// other file there.
 #[derive(Debug, Clone)]
 pub struct TopRules {
     home: PathBuf,
     real_home: PathBuf,
-    /// R1: each password file or folder, key folder and folder of SAM's,
-    /// as named, every place it really is, and whether it is SAM's.
-    secrets: Vec<(PathBuf, Vec<PathBuf>, bool)>,
+    /// R1: each password file or folder, key folder, folder where programs
+    /// keep their settings, data, state or caches, and folder of SAM's, as
+    /// named, every place it really is, and its kind.
+    secrets: Vec<(PathBuf, Forms, Guard)>,
     /// R2 and R3: each start place and folder above one, as named and every
     /// place it really is.
-    starts: Vec<(PathBuf, Vec<PathBuf>)>,
+    starts: Vec<(PathBuf, Forms)>,
+    /// A folder where programs keep their settings, data, state or caches
+    /// that is the home itself or a folder above it, with the variable that
+    /// names it (`XDG_CONFIG_HOME=$HOME`): every entry at the top lies in
+    /// it, so "your files" shows none ([`TopRules::top_left_out`]).
+    top_out: Option<(&'static str, PathBuf)>,
+}
+
+/// Every name of a guarded place ([`guarded_forms`]).
+#[derive(Debug, Clone)]
+struct Forms {
+    /// As named, under the home's real place, where its links lead and
+    /// with its links resolved.
+    at: Vec<PathBuf>,
+    /// Each link on its way, where it really lies, that is not the home or
+    /// a folder above it.
+    links: Vec<PathBuf>,
+}
+
+/// How a place by every name it has (`forms`) touches a guarded place by
+/// every name it has (`g`): is it, holds it or lies in it, or else is or
+/// holds a link on its way ([`TopRules`]). A place that lies in such a link
+/// does not count: what it holds cannot change the link.
+fn touch(forms: &[PathBuf], g: &Forms) -> Option<Touch> {
+    let pairs = || forms.iter().flat_map(|e| g.at.iter().map(move |f| (e, f)));
+    if pairs().any(|(e, f)| e == f) {
+        Some(Touch::Is)
+    } else if pairs().any(|(e, f)| f.starts_with(e)) {
+        Some(Touch::Holds)
+    } else if pairs().any(|(e, f)| e.starts_with(f)) {
+        Some(Touch::LiesIn)
+    } else if forms
+        .iter()
+        .any(|e| g.links.iter().any(|l| l.starts_with(e)))
+    {
+        Some(Touch::Way)
+    } else {
+        None
+    }
+}
+
+/// Every name the place `at` has ([`TopRules`]): as named, under the home's
+/// real place `real_home`, where its links lead, with its links resolved,
+/// and each link on its way that is not the home or a folder above it.
+fn guarded_forms(home: &Path, real_home: &Path, at: &Path) -> Forms {
+    let mut v = vec![at.to_path_buf()];
+    let way = follow(at);
+    let rel = at.strip_prefix(home).map(|r| real_home.join(r)).ok();
+    for f in [rel, Some(way.leads), Some(resolve(at))]
+        .into_iter()
+        .flatten()
+    {
+        if !v.contains(&f) {
+            v.push(f);
+        }
+    }
+    let mut links: Vec<PathBuf> = Vec::new();
+    for l in way.links {
+        if !(home.starts_with(&l) || real_home.starts_with(&l) || links.contains(&l)) {
+            links.push(l);
+        }
+    }
+    Forms { at: v, links }
 }
 
 impl TopRules {
     /// The rules for the home `home` in a start whose own folders are
-    /// `sams` ([`sams_folders`]), with `XDG_CONFIG_HOME` and `XDG_DATA_HOME`
-    /// as set.
+    /// `sams` ([`sams_folders`]), with `XDG_CONFIG_HOME`, `XDG_DATA_HOME`,
+    /// `XDG_STATE_HOME`, `XDG_CACHE_HOME`, `GNUPGHOME` and
+    /// `PASSWORD_STORE_DIR` as set.
     pub fn new(home: &Path, sams: &[PathBuf]) -> TopRules {
-        let var = |v: &str| std::env::var_os(v).map(PathBuf::from);
-        TopRules::with(home, sams, var("XDG_CONFIG_HOME"), var("XDG_DATA_HOME"))
+        TopRules::with_vars(home, sams, &|v| std::env::var_os(v).map(PathBuf::from))
     }
 
-    /// [`TopRules::new`] with `XDG_CONFIG_HOME` and `XDG_DATA_HOME` given.
+    /// [`TopRules::new`] with `XDG_CONFIG_HOME` and `XDG_DATA_HOME` given,
+    /// and no other of those variables set.
     pub fn with(
         home: &Path,
         sams: &[PathBuf],
         config: Option<PathBuf>,
         data: Option<PathBuf>,
     ) -> TopRules {
+        TopRules::with_vars(home, sams, &|v| match v {
+            "XDG_CONFIG_HOME" => config.clone(),
+            "XDG_DATA_HOME" => data.clone(),
+            _ => None,
+        })
+    }
+
+    /// [`TopRules::new`] with the variables `var` gives.
+    pub fn with_vars(
+        home: &Path,
+        sams: &[PathBuf],
+        var: &dyn Fn(&str) -> Option<PathBuf>,
+    ) -> TopRules {
+        let config = var("XDG_CONFIG_HOME");
+        let data = var("XDG_DATA_HOME");
         let real_home = resolve(home);
-        let forms = |at: &Path| -> Vec<PathBuf> {
-            let mut v = vec![at.to_path_buf()];
-            let rel = at.strip_prefix(home).map(|r| real_home.join(r));
-            for f in [rel.ok(), Some(follow(at).leads), Some(resolve(at))]
-                .into_iter()
-                .flatten()
-            {
-                if !v.contains(&f) {
-                    v.push(f);
-                }
+        let forms = |at: &Path| -> Forms { guarded_forms(home, &real_home, at) };
+        let mut secrets: Vec<(PathBuf, Forms, Guard)> = Vec::new();
+        // First the folders the variables name, so that a note names the
+        // variable: the key folder and the password folder where their
+        // variables put them (`PASSWORD_STORE_DIR=~/Sync/pass`), then the
+        // folders where programs keep their settings, data, state and
+        // caches, as set or by default: other programs load code from
+        // there (`~/mpv/scripts` with `XDG_CONFIG_HOME=$HOME`). One that is
+        // the home or a folder above it holds every entry at the top: none
+        // is shown.
+        for v in SECRET_VARS {
+            if let Some(at) = var(v).filter(|d| d.is_absolute()) {
+                secrets.push((at.clone(), forms(&at), Guard::Secrets(Some(v))));
             }
-            v
-        };
-        let mut secrets: Vec<(PathBuf, Vec<PathBuf>, bool)> = Vec::new();
+        }
+        let mut top_out = None;
+        for (v, default) in SETTINGS_VARS {
+            let at = var(v)
+                .filter(|d| d.is_absolute())
+                .unwrap_or_else(|| home.join(default));
+            let f = forms(&at);
+            if f.at
+                .iter()
+                .any(|g| home.starts_with(g) || real_home.starts_with(g))
+            {
+                top_out = top_out.or(Some((v, at)));
+                continue;
+            }
+            secrets.push((at, f, Guard::Settings(v)));
+        }
         let stores = sensitive_places_with(home, config.clone(), data.clone())
             .into_iter()
             .chain([".ssh".to_string(), ".gnupg".to_string()])
@@ -2146,10 +2431,10 @@ impl TopRules {
             v
         };
         for at in stores.chain(outside(SENSITIVE_DOTFILES)) {
-            secrets.push((at.clone(), forms(&at), false));
+            secrets.push((at.clone(), forms(&at), Guard::Secrets(None)));
         }
         for s in sams {
-            secrets.push((s.clone(), forms(s), true));
+            secrets.push((s.clone(), forms(s), Guard::Sams));
         }
         let starts = start_places_and_folders_above_with(home, config.clone(), data.clone())
             .into_iter()
@@ -2162,37 +2447,73 @@ impl TopRules {
             real_home,
             secrets,
             starts,
+            top_out,
         }
+    }
+
+    /// The variable and the folder it names when that folder, where
+    /// programs keep their settings, data, state or caches, is the home
+    /// itself or a folder above it: then "your files" shows no entry at the
+    /// top of the home, only the user folders, each by its own rule
+    /// ([`TopRules::folder`]).
+    pub fn top_left_out(&self) -> Option<(&'static str, &Path)> {
+        self.top_out.as_ref().map(|(v, at)| (*v, at.as_path()))
     }
 
     /// The rule for the entry `name` at the top of the home, a folder or a
     /// file there (a link at the top is made anew as a link and shows only
-    /// what the rule of where it leads shows).
+    /// what the rule of where it leads shows). Left out where a settings
+    /// folder is the home itself or above it ([`TopRules::top_left_out`]).
     pub fn entry(&self, name: &std::ffi::OsStr) -> TopEntry {
+        if let Some((v, at)) = &self.top_out {
+            return TopEntry::LeftOut {
+                place: at.clone(),
+                by: Guard::Settings(v),
+                how: Touch::LiesIn,
+            };
+        }
         self.place(&[self.home.join(name), self.real_home.join(name)])
+    }
+
+    /// The rule for the user folder at `dir` that only "your files" grants
+    /// ([`files_user_folder_rule`]), judged where it is as named, where its
+    /// links lead and with its links resolved, by the rules of an entry,
+    /// wherever it is: inside the home or outside it.
+    pub fn folder(&self, dir: &Path) -> TopEntry {
+        let mut forms = vec![dir.to_path_buf()];
+        for f in [follow(dir).leads, resolve(dir)] {
+            if !forms.contains(&f) {
+                forms.push(f);
+            }
+        }
+        self.place(&forms)
+    }
+
+    /// Whether a place by every name it has (`forms`) is, holds or lies in
+    /// a password file or folder, a key folder (also where `GNUPGHOME` or
+    /// `PASSWORD_STORE_DIR` puts it, and under an `XDG_CONFIG_HOME` outside
+    /// the home) or one of SAM's own folders: rule R1 without the folders
+    /// for settings, data, state and caches, which hold every start place
+    /// under `~/.config`. Decision A asks this of a read-only grant of a
+    /// start place ([`crate::risk::reads_only_a_start_place`]).
+    pub fn touches_secrets(&self, forms: &[PathBuf]) -> bool {
+        self.secrets
+            .iter()
+            .filter(|(_, _, by)| !matches!(by, Guard::Settings(_)))
+            .any(|(_, g, _)| touch(forms, g).is_some())
     }
 
     /// The rule for a place by every name it has (`forms`: as named, where
     /// it really is): R1 first, then R2 and R3. The place touches a
-    /// guarded one where it is, holds or lies in it, in any of their forms.
+    /// guarded one where it is, holds or lies in it, in any of their forms,
+    /// or is or holds a link on its way ([`Touch::Way`]).
     pub fn place(&self, forms: &[PathBuf]) -> TopEntry {
-        let touch = |g: &[PathBuf]| -> Option<Touch> {
-            let pairs = || forms.iter().flat_map(|e| g.iter().map(move |f| (e, f)));
-            if pairs().any(|(e, f)| e == f) {
-                Some(Touch::Is)
-            } else if pairs().any(|(e, f)| f.starts_with(e)) {
-                Some(Touch::Holds)
-            } else if pairs().any(|(e, f)| e.starts_with(f)) {
-                Some(Touch::LiesIn)
-            } else {
-                None
-            }
-        };
-        for (at, g, sams) in &self.secrets {
+        let touch = |g: &Forms| touch(forms, g);
+        for (at, g, by) in &self.secrets {
             if let Some(how) = touch(g) {
                 return TopEntry::LeftOut {
                     place: at.clone(),
-                    sams: *sams,
+                    by: *by,
                     how,
                 };
             }
@@ -2288,7 +2609,7 @@ pub fn top_entry_note(entry: &Path, rule: &TopEntry) -> Option<String> {
     Some(match rule {
         TopEntry::Shown => return None,
         TopEntry::LeftOut {
-            sams: true,
+            by: Guard::Sams,
             how: Touch::Is,
             ..
         } => trf(
@@ -2297,7 +2618,7 @@ pub fn top_entry_note(entry: &Path, rule: &TopEntry) -> Option<String> {
         ),
         TopEntry::LeftOut {
             place,
-            sams: true,
+            by: Guard::Sams,
             how: Touch::Holds,
         } => trf(
             "SAM does not show {entry}: it holds {place}, one of SAM's own folders, which apps never see.",
@@ -2305,11 +2626,107 @@ pub fn top_entry_note(entry: &Path, rule: &TopEntry) -> Option<String> {
         ),
         TopEntry::LeftOut {
             place,
-            sams: true,
+            by: Guard::Sams,
             how: Touch::LiesIn,
         } => trf(
             "SAM does not show {entry}: it lies in {place}, one of SAM's own folders, which apps never see.",
             &[("entry", &e), ("place", &at(place))],
+        ),
+        // A link on the way to the guarded place lies there: the app could
+        // change where the place is.
+        TopEntry::LeftOut {
+            place,
+            by: Guard::Sams,
+            how: Touch::Way,
+        } => trf(
+            "SAM does not show {entry}: the way to {place}, one of SAM's own folders, leads through a link there, which the app could change.",
+            &[("entry", &e), ("place", &at(place))],
+        ),
+        TopEntry::LeftOut {
+            place,
+            by: Guard::Settings(v),
+            how: Touch::Way,
+        } => trf(
+            "SAM does not show {entry}: the way to {place}, which {var} names as the folder where programs keep their settings, data or caches, leads through a link there, which the app could change.",
+            &[("entry", &e), ("place", &at(place)), ("var", v)],
+        ),
+        TopEntry::LeftOut {
+            place,
+            by: Guard::Secrets(Some(v)),
+            how: Touch::Way,
+        } => trf(
+            "SAM does not show {entry}: the way to {place}, which {var} names as the folder where keys or passwords are kept, leads through a link there, which the app could change.",
+            &[("entry", &e), ("place", &at(place)), ("var", v)],
+        ),
+        TopEntry::LeftOut {
+            place,
+            how: Touch::Way,
+            ..
+        } => trf(
+            "SAM does not show {entry}: the way to {place}, where passwords or keys are kept, leads through a link there, which the app could change.",
+            &[("entry", &e), ("place", &at(place))],
+        ),
+        TopEntry::ReadOnly {
+            place,
+            how: Touch::Way,
+        } if user_dirs_file(place) => trf(
+            "SAM shows {entry} read-only: the way to {place}, from which programs read where your folders are, leads through a link there.",
+            &[("entry", &e), ("place", &at(place))],
+        ),
+        TopEntry::ReadOnly {
+            place,
+            how: Touch::Way,
+        } => trf(
+            "SAM shows {entry} read-only: the way to {place}, which can make your computer run programs, leads through a link there.",
+            &[("entry", &e), ("place", &at(place))],
+        ),
+        TopEntry::LeftOut {
+            by: Guard::Settings(v),
+            how: Touch::Is,
+            ..
+        } => trf(
+            "SAM does not show {entry}: {var} names it as the folder where programs keep their settings, data or caches, and what other programs load from there can make them run code.",
+            &[("entry", &e), ("var", v)],
+        ),
+        TopEntry::LeftOut {
+            place,
+            by: Guard::Settings(v),
+            how: Touch::Holds,
+        } => trf(
+            "SAM does not show {entry}: it holds {place}, which {var} names as the folder where programs keep their settings, data or caches.",
+            &[("entry", &e), ("place", &at(place)), ("var", v)],
+        ),
+        TopEntry::LeftOut {
+            place,
+            by: Guard::Settings(v),
+            how: Touch::LiesIn,
+        } => trf(
+            "SAM does not show {entry}: it lies in {place}, which {var} names as the folder where programs keep their settings, data or caches.",
+            &[("entry", &e), ("place", &at(place)), ("var", v)],
+        ),
+        TopEntry::LeftOut {
+            by: Guard::Secrets(Some(v)),
+            how: Touch::Is,
+            ..
+        } => trf(
+            "SAM does not show {entry}: {var} names it as the folder where keys or passwords are kept.",
+            &[("entry", &e), ("var", v)],
+        ),
+        TopEntry::LeftOut {
+            place,
+            by: Guard::Secrets(Some(v)),
+            how: Touch::Holds,
+        } => trf(
+            "SAM does not show {entry}: it holds {place}, which {var} names as the folder where keys or passwords are kept.",
+            &[("entry", &e), ("place", &at(place)), ("var", v)],
+        ),
+        TopEntry::LeftOut {
+            place,
+            by: Guard::Secrets(Some(v)),
+            how: Touch::LiesIn,
+        } => trf(
+            "SAM does not show {entry}: it lies in {place}, which {var} names as the folder where keys or passwords are kept.",
+            &[("entry", &e), ("place", &at(place)), ("var", v)],
         ),
         TopEntry::LeftOut { how: Touch::Is, .. } => trf(
             "SAM does not show {entry}: programs keep passwords or keys there. Grant it as an extra folder if the app needs it.",
@@ -2331,6 +2748,22 @@ pub fn top_entry_note(entry: &Path, rule: &TopEntry) -> Option<String> {
             "SAM does not show {entry}: it lies in {place}, where passwords or keys are kept.",
             &[("entry", &e), ("place", &at(place))],
         ),
+        // The file that names the user folders runs nothing; programs read
+        // from it where your folders are.
+        TopEntry::ReadOnly {
+            place,
+            how: Touch::Is,
+        } if user_dirs_file(place) => trf(
+            "SAM shows {entry} read-only: programs read from it where your folders are.",
+            &[("entry", &e)],
+        ),
+        TopEntry::ReadOnly {
+            place,
+            how: Touch::Holds,
+        } if user_dirs_file(place) => trf(
+            "SAM shows {entry} read-only: it holds {place}, from which programs read where your folders are.",
+            &[("entry", &e), ("place", &at(place))],
+        ),
         TopEntry::ReadOnly { how: Touch::Is, .. } => trf(
             "SAM shows {entry} read-only: what it holds can make your computer run programs.",
             &[("entry", &e)],
@@ -2350,6 +2783,23 @@ pub fn top_entry_note(entry: &Path, rule: &TopEntry) -> Option<String> {
             &[("entry", &e), ("place", &at(place))],
         ),
     })
+}
+
+/// Whether the guarded place `place` is the file that names the user
+/// folders (`user-dirs.dirs`), which no program runs.
+fn user_dirs_file(place: &Path) -> bool {
+    place.file_name() == Some(std::ffi::OsStr::new("user-dirs.dirs"))
+}
+
+/// What a start says when "your files" shows no entry at the top of the
+/// home because the variable `var` names the home itself, or a folder
+/// above it, as the folder `place` where programs keep their settings,
+/// data, state or caches ([`TopRules::top_left_out`]).
+pub fn top_left_out_note(var: &str, place: &Path) -> String {
+    crate::i18n::trf(
+        "SAM shows no file or folder at the top of your home folder: the folder {var} names, {place}, is your home folder or holds it, so other programs keep their settings, data or caches among your files there. Your user folders are shown by their own rules.",
+        &[("var", &var), ("place", &crate::util::tildify(place))],
+    )
 }
 
 /// The places of the home (relative to it) that SAM shows an app with the
@@ -2575,8 +3025,7 @@ impl GrantsShown {
         if fs.home {
             grants.push((host.home.clone(), fs.home_access == Access::Rw));
         }
-        for key in XDG_DIR_KEYS {
-            let acc = user_folder_access(p, host, key);
+        for (key, acc) in user_folder_accesses(p, host, sams) {
             let Some(dir) = host.xdg_dir(key).filter(|_| acc.is_granted()) else {
                 continue;
             };
@@ -6069,7 +6518,7 @@ mod tests {
             rule("snap"),
             TopEntry::LeftOut {
                 place: home.join("snap"),
-                sams: false,
+                by: Guard::Secrets(None),
                 how: Touch::Is
             }
         );
@@ -6077,7 +6526,7 @@ mod tests {
             rule("Sync"),
             TopEntry::LeftOut {
                 place: home.join(".gnupg"),
-                sams: false,
+                by: Guard::Secrets(None),
                 how: Touch::Holds
             }
         );
@@ -6085,8 +6534,8 @@ mod tests {
             matches!(
                 rule("cfg"),
                 TopEntry::LeftOut {
-                    sams: false,
-                    how: Touch::Holds,
+                    by: Guard::Settings("XDG_CONFIG_HOME"),
+                    how: Touch::Is,
                     ..
                 }
             ),
@@ -6097,7 +6546,7 @@ mod tests {
             rule("Apps"),
             TopEntry::LeftOut {
                 place: home.join("Apps/sam"),
-                sams: true,
+                by: Guard::Sams,
                 how: Touch::Holds
             }
         );
@@ -6133,7 +6582,7 @@ mod tests {
             rules.entry(std::ffi::OsStr::new("Projects")),
             TopEntry::LeftOut {
                 place: home.join(".aws"),
-                sams: false,
+                by: Guard::Secrets(None),
                 how: Touch::LiesIn
             }
         );
@@ -6144,6 +6593,216 @@ mod tests {
             top_entry_note(&home.join("Projects"), &TopEntry::Shown),
             None
         );
+    }
+
+    /// Every link on the way to a guarded place counts as that place: an
+    /// entry that holds such a link is read-only (start places) or left
+    /// out (keys), since an app that could write there could change the
+    /// link. A link that is the home or a folder above it counts for
+    /// nothing, or every entry would lie in it.
+    #[test]
+    fn your_files_judges_the_links_on_the_way_to_a_guarded_place() {
+        use std::os::unix::fs::symlink;
+        let t = scratch();
+        let real = std::fs::canonicalize(t.path()).unwrap();
+        // The home reached through a link, as `/home` on Fedora Atomic.
+        std::fs::create_dir_all(real.join("var/home/u")).unwrap();
+        symlink(real.join("var/home"), real.join("home")).unwrap();
+        let home = real.join("home/u");
+        for d in ["Projects", "Work", ".dotfiles", ".k/ssh", "Music"] {
+            std::fs::create_dir_all(home.join(d)).unwrap();
+        }
+        std::fs::write(home.join(".dotfiles/bashrc"), "# mine\n").unwrap();
+        symlink(home.join(".dotfiles"), home.join("Projects/dots")).unwrap();
+        symlink(home.join("Projects/dots/bashrc"), home.join(".bashrc")).unwrap();
+        symlink(home.join(".k"), home.join("Work/keys")).unwrap();
+        symlink(home.join("Work/keys/ssh"), home.join(".ssh")).unwrap();
+        let rules = TopRules::with(&home, &[], None, None);
+        let rule = |n: &str| rules.entry(std::ffi::OsStr::new(n));
+        assert_eq!(
+            rule("Projects"),
+            TopEntry::ReadOnly {
+                place: home.join(".bashrc"),
+                how: Touch::Way
+            }
+        );
+        assert_eq!(
+            rule("Work"),
+            TopEntry::LeftOut {
+                place: home.join(".ssh"),
+                by: Guard::Secrets(None),
+                how: Touch::Way
+            }
+        );
+        assert_eq!(rule("Music"), TopEntry::Shown, "the home's own link");
+        assert_eq!(rules.top_left_out(), None);
+        let note = top_entry_note(&home.join("Projects"), &rule("Projects")).unwrap();
+        assert!(
+            note.contains("the way to") && note.contains(".bashrc"),
+            "{note}"
+        );
+        // What lies in a link on the way cannot change it.
+        std::fs::create_dir_all(home.join(".dotfiles/inner")).unwrap();
+        assert_eq!(
+            rules.place(&[real.join("var/home/u/Projects/dots/inner")]),
+            TopEntry::Shown
+        );
+    }
+
+    /// The folders the variables name where programs keep their settings,
+    /// data, state and caches, and the key and password folders their
+    /// variables move, are left out by rule R1, each note naming its
+    /// variable; one of the four settings folders that is the home itself
+    /// leaves out every entry at the top, with one note, and the user
+    /// folders are judged by their own places.
+    #[test]
+    fn your_files_leaves_out_the_folders_the_variables_name() {
+        use std::os::unix::fs::symlink;
+        let t = scratch();
+        let home = std::fs::canonicalize(t.path()).unwrap().join("home");
+        for d in [
+            "cfg", "data", "state", "cache", "keys", "pass", "Cache", "Docs", "Projects",
+        ] {
+            std::fs::create_dir_all(home.join(d)).unwrap();
+        }
+        let set = [
+            ("XDG_CONFIG_HOME", "cfg"),
+            ("XDG_DATA_HOME", "data"),
+            ("XDG_STATE_HOME", "state"),
+            ("XDG_CACHE_HOME", "cache"),
+            ("GNUPGHOME", "keys"),
+            ("PASSWORD_STORE_DIR", "pass"),
+        ];
+        for (v, d) in set {
+            let at = home.join(d);
+            let rules = TopRules::with_vars(&home, &[], &|w| (w == v).then(|| at.clone()));
+            let rule = rules.entry(std::ffi::OsStr::new(d));
+            let by = match v {
+                "GNUPGHOME" | "PASSWORD_STORE_DIR" => Guard::Secrets(Some(v)),
+                _ => Guard::Settings(v),
+            };
+            assert_eq!(
+                rule,
+                TopEntry::LeftOut {
+                    place: at.clone(),
+                    by,
+                    how: Touch::Is
+                },
+                "{v}"
+            );
+            let note = top_entry_note(&at, &rule).unwrap();
+            assert!(note.contains(v), "{note}");
+            assert_eq!(
+                rules.entry(std::ffi::OsStr::new("Projects")),
+                TopEntry::Shown,
+                "{v}"
+            );
+        }
+        // The folder by default, kept as a link into a visible folder.
+        symlink(home.join("Cache"), home.join(".cache")).unwrap();
+        let rules = TopRules::with(&home, &[], None, None);
+        assert_eq!(
+            rules.entry(std::ffi::OsStr::new("Cache")),
+            TopEntry::LeftOut {
+                place: home.join(".cache"),
+                by: Guard::Settings("XDG_CACHE_HOME"),
+                how: Touch::Is
+            }
+        );
+        // The settings folder is the home itself: no entry, one note, and a
+        // user folder judged by its own place.
+        let rules = TopRules::with(&home, &[], Some(home.clone()), None);
+        assert_eq!(
+            rules.top_left_out(),
+            Some(("XDG_CONFIG_HOME", home.as_path()))
+        );
+        assert!(matches!(
+            rules.entry(std::ffi::OsStr::new("Projects")),
+            TopEntry::LeftOut { .. }
+        ));
+        assert_eq!(rules.folder(&home.join("Docs")), TopEntry::Shown);
+        assert!(top_left_out_note("XDG_CONFIG_HOME", &home).contains("XDG_CONFIG_HOME"));
+        // A folder above the home counts as the home.
+        let above = home.parent().unwrap().to_path_buf();
+        let rules = TopRules::with(&home, &[], None, Some(above));
+        assert_eq!(rules.top_left_out().map(|(v, _)| v), Some("XDG_DATA_HOME"));
+    }
+
+    /// A user folder only "your files" grants is judged as an entry,
+    /// wherever it is: left out where it holds a key folder (R1, with the
+    /// note of that rule), read-only where it holds a start file (R3), as
+    /// the whole home shows it where that home shows it, and one set on its
+    /// own keeps its own access.
+    #[test]
+    fn a_user_folder_only_your_files_grants_follows_the_rules_of_an_entry() {
+        use std::os::unix::fs::symlink;
+        let t = scratch();
+        let home = std::fs::canonicalize(t.path()).unwrap().join("home");
+        let data = home.parent().unwrap().join("data");
+        for d in ["Documents/gnupg", "Music/dots", "Pictures"] {
+            std::fs::create_dir_all(home.join(d)).unwrap();
+        }
+        std::fs::create_dir_all(data.join("Videos/fish")).unwrap();
+        std::fs::create_dir_all(home.join(".config")).unwrap();
+        symlink(home.join("Documents/gnupg"), home.join(".gnupg")).unwrap();
+        std::fs::write(home.join("Music/dots/bashrc"), "# mine\n").unwrap();
+        symlink(home.join("Music/dots/bashrc"), home.join(".bashrc")).unwrap();
+        symlink(data.join("Videos/fish"), home.join(".config/fish")).unwrap();
+        let mut host = HostInfo {
+            home: home.clone(),
+            ..Default::default()
+        };
+        for (k, d) in [
+            ("documents", home.join("Documents")),
+            ("music", home.join("Music")),
+            ("pictures", home.join("Pictures")),
+            ("videos", data.join("Videos")),
+        ] {
+            host.xdg_dirs.insert(k.into(), d);
+        }
+        let mut p = PermissionSet::strict_gui();
+        p.filesystem.files = Access::Rw;
+        let this = ThisStart::default();
+        assert!(matches!(
+            files_user_folder_rule(&p, &host, "documents", &[]),
+            Some(TopEntry::LeftOut {
+                by: Guard::Secrets(None),
+                how: Touch::Holds,
+                ..
+            })
+        ));
+        assert!(matches!(
+            user_folder_refused(&p, &host, "documents", &this),
+            Some(UserFolderRefused::Files(_))
+        ));
+        let note = user_folder_refused_note(
+            "documents",
+            &home.join("Documents"),
+            &user_folder_refused(&p, &host, "documents", &this).unwrap(),
+            true,
+        );
+        assert!(note.contains(".gnupg"), "{note}");
+        assert_eq!(user_folder_access(&p, &host, "music", &[]), Access::Ro);
+        assert_eq!(user_folder_access(&p, &host, "videos", &[]), Access::Ro);
+        assert_eq!(user_folder_access(&p, &host, "pictures", &[]), Access::Rw);
+        assert_eq!(user_folder_refused(&p, &host, "music", &this), None);
+        // With the whole home read-only: as the home shows it, in the home;
+        // outside it, by the rule.
+        p.filesystem.home = true;
+        p.filesystem.home_access = Access::Ro;
+        assert_eq!(user_folder_refused(&p, &host, "documents", &this), None);
+        assert_eq!(user_folder_access(&p, &host, "documents", &[]), Access::Ro);
+        assert_eq!(user_folder_access(&p, &host, "videos", &[]), Access::Ro);
+        p.filesystem.home = false;
+        // Set on its own: its own rules, its own access.
+        p.filesystem.documents = Access::Rw;
+        p.filesystem.music = Access::Rw;
+        assert_eq!(files_user_folder_rule(&p, &host, "documents", &[]), None);
+        assert!(!matches!(
+            user_folder_refused(&p, &host, "documents", &this),
+            Some(UserFolderRefused::Files(_))
+        ));
+        assert_eq!(user_folder_access(&p, &host, "music", &[]), Access::Rw);
     }
 
     /// The same rule for a single place, as the sandbox's folder lists ask
@@ -6194,10 +6853,13 @@ mod tests {
         assert_eq!(p.filesystem.user_folder("documents"), Access::Ro);
         p.filesystem.documents = Access::Rw;
         assert_eq!(p.filesystem.user_folder("documents"), Access::Rw);
-        assert_eq!(user_folder_access(&p, &host, "documents"), Access::Rw);
+        assert_eq!(user_folder_access(&p, &host, "documents", &[]), Access::Rw);
         p.filesystem.files = Access::None;
         p.filesystem.documents = Access::None;
-        assert_eq!(user_folder_access(&p, &host, "documents"), Access::None);
+        assert_eq!(
+            user_folder_access(&p, &host, "documents", &[]),
+            Access::None
+        );
     }
 
     /// With "your files" read and write, a link in an entry it binds counts

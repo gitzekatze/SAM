@@ -202,6 +202,17 @@ impl Scenario {
                 None => std::env::remove_var(name),
             }
         }
+        // The other folders "your files" judges by their variables, never
+        // set by a start here: the computer's own values must not change a
+        // record.
+        for name in [
+            "XDG_STATE_HOME",
+            "XDG_CACHE_HOME",
+            "GNUPGHOME",
+            "PASSWORD_STORE_DIR",
+        ] {
+            std::env::remove_var(name);
+        }
         std::env::set_current_dir(&self.ctx.owd).unwrap();
     }
 

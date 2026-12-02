@@ -148,6 +148,103 @@ pub fn for_change_within(paths: &Paths, id: &str, wait: Duration) -> Result<Opti
     }))
 }
 
+/// How long a start waits for another start of the app that is changing
+/// the top of the app's own home (milliseconds of work) before it stops.
+pub const OWN_HOME_WAIT: Duration = Duration::from_secs(5);
+
+/// The lock of the top of an app's own home kept between starts, held by a
+/// start from before its decision to its end, shared; taken exclusively,
+/// without waiting, only to change that top: to clear a leftover or a link
+/// before the start, and to remove this start's leftovers after the run
+/// (the plan's `own_home_to_clear` and `own_home_leftovers`). Only one start
+/// that holds it alone changes anything, so it never takes away the mount
+/// point of another start of the app that runs or is being prepared.
+///
+/// A record lock of the open file (`F_OFD_SETLK`), not `flock`: a start
+/// holds the app's start lock ([`for_start`]) shared already, and turning
+/// a shared `flock` into an exclusive one is not atomic (Linux drops the
+/// shared lock when the exclusive one is refused, so a change of the
+/// sandbox could begin under the running start). A record lock turns
+/// exclusive or back in one step, or stays as it was. Its file is
+/// `.<id>.home.lock`, beside the app's start lock.
+#[derive(Debug)]
+pub struct OwnHomeLock {
+    file: fs::File,
+}
+
+/// The lock file of the top of app `id`'s own home.
+pub fn own_home_path(paths: &Paths, id: &str) -> PathBuf {
+    paths
+        .runtime_dir(id)
+        .with_file_name(format!(".{id}.home.lock"))
+}
+
+/// Sets the record lock `kind` (`F_RDLCK`, `F_WRLCK`) on the whole of `f`,
+/// without waiting: Ok(false) when another holds it the other way.
+fn record_lock(f: &fs::File, kind: i32) -> Result<bool> {
+    // SAFETY: an all-zero `flock` is a valid value; the fields are set below.
+    let mut l: libc::flock = unsafe { std::mem::zeroed() };
+    l.l_type = kind as libc::c_short;
+    l.l_whence = libc::SEEK_SET as libc::c_short;
+    loop {
+        // SAFETY: `f` is an open file and `l` a valid lock description.
+        if unsafe { libc::fcntl(f.as_raw_fd(), libc::F_OFD_SETLK, &l) } == 0 {
+            return Ok(true);
+        }
+        let err = std::io::Error::last_os_error();
+        match err.raw_os_error() {
+            Some(libc::EINTR) => continue,
+            Some(libc::EAGAIN | libc::EACCES) => return Ok(false),
+            _ => return Err(err).context("locking the app's own home folder"),
+        }
+    }
+}
+
+/// Holds the top of app `id`'s own home for a start, shared, waiting at
+/// most `wait` while another start changes it. None when that start still
+/// changes it after `wait`.
+pub fn for_own_home(paths: &Paths, id: &str, wait: Duration) -> Result<Option<OwnHomeLock>> {
+    let p = own_home_path(paths, id);
+    if let Some(dir) = p.parent() {
+        fs::DirBuilder::new()
+            .recursive(true)
+            .mode(0o700)
+            .create(dir)
+            .with_context(|| format!("creating {}", dir.display()))?;
+    }
+    let file = fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .create(true)
+        .mode(0o600)
+        .custom_flags(libc::O_NOFOLLOW | libc::O_CLOEXEC)
+        .open(&p)
+        .with_context(|| format!("opening {}", p.display()))?;
+    let until = Instant::now() + wait;
+    loop {
+        if record_lock(&file, libc::F_RDLCK)? {
+            return Ok(Some(OwnHomeLock { file }));
+        }
+        if Instant::now() >= until {
+            return Ok(None);
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+}
+
+impl OwnHomeLock {
+    /// Takes it exclusively, without waiting: true when no other start of
+    /// the app holds it, false (still shared) when one does.
+    pub fn alone(&self) -> Result<bool> {
+        record_lock(&self.file, libc::F_WRLCK)
+    }
+
+    /// Shares it again after a change, so another start can begin.
+    pub fn share(&self) -> Result<()> {
+        record_lock(&self.file, libc::F_RDLCK).map(|_| ())
+    }
+}
+
 /// SAM's own update, held until dropped.
 #[derive(Debug)]
 pub struct SelfUpdateLock {
@@ -267,6 +364,51 @@ mod tests {
         assert!(!other.join().unwrap(), "the outer change still holds it");
         drop(outer);
         assert!(start_soon(&paths, "app-1a2b"), "free again once dropped");
+    }
+
+    /// The top of an app's own home: two starts hold it shared at once;
+    /// neither takes it alone while the other holds it, and a refused try
+    /// keeps the shared hold (a change of the sandbox still waits). Alone
+    /// once the other ends; a start waits for one that changes it, then
+    /// gives up. The start lock is untouched by all of it.
+    #[test]
+    fn only_a_start_alone_changes_the_own_home() {
+        let tmp = tempfile::tempdir().unwrap();
+        let paths = Paths::rooted(tmp.path());
+        let start = for_start(&paths, "app-1a2b").unwrap().unwrap();
+        let first = for_own_home(&paths, "app-1a2b", Duration::ZERO)
+            .unwrap()
+            .unwrap();
+        let second = for_own_home(&paths, "app-1a2b", Duration::ZERO)
+            .unwrap()
+            .expect("two starts at once");
+        assert!(!first.alone().unwrap(), "another start holds it");
+        assert!(!second.alone().unwrap(), "another start holds it");
+        let p = paths.clone();
+        let change = std::thread::spawn(move || {
+            for_change_within(&p, "app-1a2b", Duration::ZERO)
+                .unwrap()
+                .is_some()
+        });
+        assert!(!change.join().unwrap(), "the start lock is still held");
+        drop(second);
+        let until = Instant::now() + Duration::from_secs(1);
+        while !first.alone().unwrap() {
+            assert!(Instant::now() < until, "alone once the other ends");
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        let t = Instant::now();
+        let wait = Duration::from_millis(200);
+        assert!(
+            for_own_home(&paths, "app-1a2b", wait).unwrap().is_none(),
+            "a start waits for one that changes it"
+        );
+        assert!(t.elapsed() >= wait, "it waited first");
+        first.share().unwrap();
+        assert!(for_own_home(&paths, "app-1a2b", Duration::ZERO)
+            .unwrap()
+            .is_some());
+        drop(start);
     }
 
     /// No program SAM starts inherits an app's lock: the lock files close

@@ -158,7 +158,7 @@ fn answers(s: &Scenario, norm: &Norm) -> String {
         perms,
         host,
         &format!("/run/user/{}", host.uid),
-        &super::launch_writable_paths(ctx),
+        &super::launch_writable_paths(ctx, &plan),
     );
     r.list("landlock reads", landlock.read.iter().map(|p| norm.path(p)));
     r.list(
@@ -169,7 +169,10 @@ fn answers(s: &Scenario, norm: &Norm) -> String {
         name: ctx.app_name.clone(),
         ..Default::default()
     };
-    r.line("start line", norm.text(&super::terminal_banner(&app, ctx)));
+    r.line(
+        "start line",
+        norm.text(&super::terminal_banner_of(&app, ctx, &plan)),
+    );
     r.end()
 }
 

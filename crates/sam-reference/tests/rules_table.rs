@@ -2196,3 +2196,121 @@ fn the_model_follows_rule_f6() {
     );
     t.check();
 }
+
+/// Rule F6 at its edges: a user folder only "your files" shows follows the
+/// rules of an entry (Music holds the real `~/.config`: not shown; Videos
+/// holds the real `~/.bashrc`: read-only); a link on the way to a start
+/// file counts as the start file (`~/Work` holds `dots`, a link on the way
+/// to `~/.profile`); the folder a settings variable names is kept out
+/// (`~/cache` named by `XDG_CACHE_HOME`, `~/pass` by `PASSWORD_STORE_DIR`);
+/// where a link at the top leads outside the home is open up to "your
+/// files", but never above a read-only user folder there; and a settings
+/// folder that is the home itself leaves out every entry.
+#[test]
+fn the_model_follows_rule_f6_at_its_edges() {
+    let mut t = Table::default();
+    let c = Computer::new();
+    for d in [
+        "Music/config",
+        "Videos/dots",
+        "Work",
+        ".dotfiles",
+        "cache",
+        "pass",
+        "Projects",
+    ] {
+        c.dir(d);
+    }
+    fs::write(c.at("Videos/dots/bashrc"), "x").unwrap();
+    fs::write(c.at(".dotfiles/profile"), "x").unwrap();
+    c.user_dir("MUSIC", &c.at("Music").to_string_lossy());
+    c.user_dir("VIDEOS", &c.at("Videos").to_string_lossy());
+    let pictures = c.root.join("outside/Pictures");
+    fs::create_dir_all(pictures.join("Album")).unwrap();
+    fs::create_dir_all(c.root.join("outside/elsewhere")).unwrap();
+    c.user_dir("PICTURES", &pictures.to_string_lossy());
+    // The user folders file first, then `~/.config` moved into Music.
+    fs::rename(c.at(".config"), c.at("Music/config/real")).unwrap();
+    c.link(".config", &c.at("Music/config/real"));
+    c.link(".bashrc", &c.at("Videos/dots/bashrc"));
+    c.link("Work/dots", &c.at(".dotfiles"));
+    c.link(".profile", &c.at("Work/dots/profile"));
+    c.link("P", &pictures.join("Album"));
+    c.link("E", &c.root.join("outside/elsewhere"));
+    let w = c
+        .world()
+        .with_folder_variables(None, Some(&c.at("cache")), vec![c.at("pass")]);
+    let s = FilesystemPerms {
+        files: Access::Rw,
+        pictures: Access::Ro,
+        ..settings()
+    };
+    t.row(
+        "F6 a user folder holding the settings folder",
+        &s,
+        &w,
+        &c.at("Music"),
+        FIRM_HIDDEN,
+        Rule::F3UserFolderRefused(Refusal::YourFiles),
+    );
+    t.row(
+        "F6 a user folder holding a start file",
+        &s,
+        &w,
+        &c.at("Videos"),
+        FIRM_RO,
+        Rule::F3UserFolderOwnLevel,
+    );
+    t.row(
+        "F6 an entry holding a link on the way to a start file",
+        &s,
+        &w,
+        &c.at("Work"),
+        FIRM_RO,
+        Rule::F6YourFiles,
+    );
+    for (what, rel) in [
+        ("F6 the cache folder its variable names", "cache"),
+        ("F6 the password folder its variable names", "pass"),
+    ] {
+        t.row(what, &s, &w, &c.at(rel), FIRM_HIDDEN, Rule::F1PrivateHome);
+    }
+    t.row(
+        "F6 an ordinary entry",
+        &s,
+        &w,
+        &c.at("Projects"),
+        FIRM_RW,
+        Rule::F6YourFiles,
+    );
+    t.row(
+        "F6 a link at the top into a read-only user folder",
+        &s,
+        &w,
+        &pictures.join("Album"),
+        FIRM_RO,
+        Rule::F3UserFolderOwnLevel,
+    );
+    t.row(
+        "F6 a link at the top to a place outside the home",
+        &s,
+        &w,
+        &c.root.join("outside/elsewhere"),
+        (Hidden, Rw),
+        Rule::NotJudged("F6: the model does not judge where a link at the top of the home leads"),
+    );
+    // The settings folder is the home itself: no entry.
+    let mut c2 = Computer::new();
+    c2.dir("Projects");
+    c2.xdg_config = Some(c2.home.clone());
+    let w2 = c2.world();
+    t.row(
+        "F6 no entry where the settings folder is the home",
+        &s,
+        &w2,
+        &c2.at("Projects"),
+        FIRM_HIDDEN,
+        Rule::F1PrivateHome,
+    );
+    t.check();
+}

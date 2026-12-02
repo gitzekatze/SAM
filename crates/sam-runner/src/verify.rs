@@ -224,16 +224,25 @@ pub fn plan(p: &PermissionSet, cfg: &Config, paths: &Paths, host: &HostInfo) -> 
             path.starts_with(&host.home) && real.starts_with(sam_core::places::resolve(&host.home));
         // Granted and not refused for showing more than a user folder, for
         // listening programs in `/tmp` or for a link the app could have put
-        // on its way: the sandbox shows it at its own access.
-        let shown_own =
-            a.is_granted() && sam_core::places::user_folder_shown(p, host, path).is_some();
+        // on its way, nor left out by the rule of "your files" where only it
+        // grants the folder: the sandbox shows it at its own access.
+        let by_files = matches!(
+            sam_core::places::user_folder_refused(p, host, key, &this),
+            Some(sam_core::places::UserFolderRefused::Files(_))
+        );
+        let shown_own = a.is_granted()
+            && !by_files
+            && sam_core::places::user_folder_shown(p, host, path).is_some();
         let want = if sam_core::places::inside_sams_folders(&real, &sam_dirs) {
             Access::Hidden
         } else if shown_own {
             // Two user folders at one place at different access (Music
             // read and write, Pictures read-only, both `~/Media`): the
-            // stricter one decides for both, as in the sandbox.
-            level(sam_core::places::user_folder_access(p, host, key))
+            // stricter one decides for both, as in the sandbox, and "your
+            // files" by its rule.
+            level(sam_core::places::user_folder_access(
+                p, host, key, &sam_dirs,
+            ))
         } else if through_home {
             home_level
         } else {

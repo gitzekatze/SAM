@@ -3654,7 +3654,7 @@ mounts and settings:
 notes:
   SAM shows ~/bin read-only: what it holds can make your computer run programs.
   SAM shows ~/dotfiles read-only: it holds ~/.bashrc, which can make your computer run programs.
-  SAM does not show ~/dots: it holds ~/.config/gcloud, where passwords or keys are kept. Grant it as an extra folder if the app needs it.
+  SAM does not show ~/dots: it holds ~/.config, which XDG_CONFIG_HOME names as the folder where programs keep their settings, data or caches.
   SAM does not show ~/snap: programs keep passwords or keys there. Grant it as an extra folder if the app needs it.
   session D-Bus socket not found
 opened paths:
@@ -3689,11 +3689,6 @@ mounts and settings:
   --bind $ROOT/home/.local/share/sam/homes/appimage-hello-1234 $ROOT/home
   --dir $ROOT/home/.config
   --dir $ROOT/home/.cache
-  --bind-try $ROOT/home/Projects $ROOT/home/Projects
-  --ro-bind-try $ROOT/home/autostart $ROOT/home/autostart
-  --ro-bind-try $ROOT/home/bin $ROOT/home/bin
-  --bind-try $ROOT/home/notes.txt $ROOT/home/notes.txt
-  --ro-bind-try $ROOT/home/user-dirs.dirs $ROOT/home/user-dirs.dirs
   --bind-try $ROOT/home/Documents $ROOT/home/Documents
   --dir $ROOT/home/.local/share
   --dir $ROOT/home/.local/state
@@ -3702,11 +3697,7 @@ mounts and settings:
   --chdir $ROOT/home
   --remount-ro /
 notes:
-  SAM shows ~/autostart read-only: what it holds can make your computer run programs.
-  SAM shows ~/bin read-only: what it holds can make your computer run programs.
-  SAM does not show ~/gh: programs keep passwords or keys there. Grant it as an extra folder if the app needs it.
-  SAM does not show ~/snap: programs keep passwords or keys there. Grant it as an extra folder if the app needs it.
-  SAM shows ~/user-dirs.dirs read-only: what it holds can make your computer run programs.
+  SAM shows no file or folder at the top of your home folder: the folder XDG_CONFIG_HOME names, ~, is your home folder or holds it, so other programs keep their settings, data or caches among your files there. Your user folders are shown by their own rules.
   session D-Bus socket not found
 opened paths:
   (none)

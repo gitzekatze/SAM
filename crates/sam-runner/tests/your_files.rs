@@ -6,10 +6,11 @@
 //! Inside a shown folder everything is live; the top is as it was when the
 //! app started; what the app saves directly at the top lands in its own
 //! home and is named after the run; it cannot rename or remove an entry at
-//! the top. Rules R1 to R3 decide guarded entries as a whole at the start.
-//! What the app's own home holds at an entry's name decides before the
-//! start, and the leftovers of a start are removed after it, never while
-//! another start of the app runs.
+//! the top. The rules for guarded places decide each entry, and each user
+//! folder only "your files" shows, as a whole at the start. What the app's
+//! own home holds at an entry's name decides before the start, and the
+//! leftovers of a start are removed after it, never while another start of
+//! the app runs or holds the lock of that home.
 //!
 //! Each test sets `HOME` for the process: they take turns.
 #![allow(clippy::unwrap_used, clippy::panic)] // a test: a panic is a failed test
@@ -63,6 +64,15 @@ fn world(apprun: &str, sam_at: &str, prepare: impl FnOnce(&Path, &Path)) -> Opti
     std::env::set_var("HOME", &home);
     std::env::set_var("XDG_CONFIG_HOME", home.join(".config"));
     std::env::set_var("XDG_DATA_HOME", home.join(".local/share"));
+    // The other folders "your files" judges by their variables: by default.
+    for v in [
+        "XDG_STATE_HOME",
+        "XDG_CACHE_HOME",
+        "GNUPGHOME",
+        "PASSWORD_STORE_DIR",
+    ] {
+        std::env::remove_var(v);
+    }
     prepare(&root, &home);
     let img = root.join("Files-1.0-x86_64.AppImage");
     let mut spec = FixtureSpec::hello("Files");
@@ -100,11 +110,18 @@ impl World {
     /// Starts the app with `p` and the word `phase` as its argument; the
     /// user folder Documents set to `docs` where given (none else set).
     fn start(&mut self, p: PermissionSet, phase: &str, docs: Option<&Path>) -> Run {
+        let dirs: Vec<(&str, &Path)> = docs.map(|d| ("documents", d)).into_iter().collect();
+        self.start_with(p, phase, &dirs)
+    }
+
+    /// [`World::start`] with the user folders `dirs` set (key and place),
+    /// none else.
+    fn start_with(&mut self, p: PermissionSet, phase: &str, dirs: &[(&str, &Path)]) -> Run {
         let mut e = self.sam.set_permissions(&self.app.id, p).unwrap();
         let mut host = sam_runner::testenv::test_host(HostInfo::probe());
         host.xdg_dirs.clear();
-        if let Some(d) = docs {
-            host.xdg_dirs.insert("documents".into(), d.to_path_buf());
+        for (k, d) in dirs {
+            host.xdg_dirs.insert(k.to_string(), d.to_path_buf());
         }
         let rec = run(
             &mut e,
@@ -445,15 +462,16 @@ echo mine > "$H/Projects/x" && echo WROTE_PROJECTS=yes
 echo END=1
 "#;
 
-/// Rules R1 to R3 decide guarded entries as a whole, at the start, by
-/// where things really are: the folder `XDG_CONFIG_HOME` names (it holds
-/// password stores), `~/Sync` (it holds the real `~/.gnupg`), `~/Games`
+/// The rules for guarded places decide each entry as a whole, at the start,
+/// by where things really are: the folder `XDG_CONFIG_HOME` names (where
+/// other programs keep their settings), `~/Sync` (it holds the real
+/// `~/.gnupg`), `~/Games`
 /// (it holds SAM's own folders) and `~/dots` (it holds the real
 /// `~/.config`) are not there at all; `~/dotfiles` (it holds the real
 /// `~/.bashrc`) and `~/bin` (a start place) are read-only; an ordinary
 /// folder is writable (the control).
 #[test]
-fn rules_r1_to_r3_decide_guarded_entries_as_a_whole() {
+fn guarded_entries_are_decided_as_a_whole_by_where_they_are() {
     let _turn = TURN.lock().unwrap_or_else(|e| e.into_inner());
     let Some(mut w) = world(RULES, "home/tester/Games/sam", |_, home| {
         for d in [
@@ -639,40 +657,325 @@ H="$HOME"
 unshare -U -m -r --propagation unchanged sh -c '
   H="$1"
   echo NS_RAN=yes
-  umount -l "$H/Projects" 2>/dev/null && echo NS_UNMOUNTED=yes
+  if umount -l "$H/Projects" 2>/dev/null; then echo NS_UNMOUNT=done; else echo NS_UNMOUNT=refused; fi
+  [ -e "$H/Projects/p.txt" ] && echo NS_PROJECTS=shown
   for f in .bashrc .git-credentials .ssh/id_ed25519 .netrc; do [ -e "$H/$f" ] && echo "NS_SEEN=$f"; done
   cat "$H"/Projects/* 2>/dev/null | grep -q SECRET && echo NS_READ=yes
+  : > "$H/Talk/ready"
+  i=0
+  while [ ! -e "$H/Talk/go" ] && [ $i -lt 600 ]; do sleep 0.05; i=$((i+1)); done
+  [ -e "$H/Talk/go" ] && echo NS_WAITED=yes
+  for f in .git-credentials .netrc; do [ -e "$H/$f" ] && echo "NS_SEEN_LATER=$f"; done
+  cat "$H/.git-credentials" "$H/.netrc" 2>/dev/null | grep -q NEW && echo NS_READ_LATER=yes
 ' sh "$H"
 echo END=1
 "#;
 
 /// In a namespace the app makes itself (with "Nested namespaces", which
 /// lets it make a user and mount namespace), the hidden settings and
-/// password files are not there either, also where it tries to take an
-/// entry's mount away: they were never mounted.
+/// password files are not there either. The app cannot take an entry's
+/// mount away there: the mounts it got are locked in its namespace, so
+/// the unmount is refused and the entry stays as shown. A store a program
+/// outside replaces by renaming another file over it, and a new `~/.netrc`
+/// it makes, while the app's shell waits in that namespace, are not there
+/// either: they were never mounted.
 #[test]
 fn a_namespace_the_app_makes_shows_no_hidden_file_either() {
     let _turn = TURN.lock().unwrap_or_else(|e| e.into_inner());
     let Some(mut w) = world(NESTED, "sam", |_, home| {
-        fs::create_dir_all(home.join("Projects")).unwrap();
-        fs::create_dir_all(home.join(".ssh")).unwrap();
+        for d in ["Projects", "Talk", ".ssh"] {
+            fs::create_dir_all(home.join(d)).unwrap();
+        }
         fs::write(home.join("Projects/p.txt"), "p").unwrap();
         fs::write(home.join(".bashrc"), "SECRET").unwrap();
         fs::write(home.join(".git-credentials"), "SECRET").unwrap();
-        fs::write(home.join(".netrc"), "SECRET").unwrap();
         fs::write(home.join(".ssh/id_ed25519"), "SECRET").unwrap();
     }) else {
         return;
     };
+    let home = w.home.clone();
+    // A program outside the sandbox, while the nested shell waits.
+    let outside = std::thread::spawn(move || {
+        if !wait_for(&home.join("Talk/ready")) {
+            return false;
+        }
+        fs::write(home.join(".gc.tmp"), "SECRET-NEW").unwrap();
+        fs::rename(home.join(".gc.tmp"), home.join(".git-credentials")).unwrap();
+        fs::write(home.join(".netrc"), "machine x password SECRET-NEW").unwrap();
+        fs::write(home.join("Talk/go"), "").unwrap();
+        true
+    });
     let mut p = files(Access::Rw);
     p.advanced.allow_userns = true;
     let r = w.start(p, "nested", None);
+    assert!(
+        outside.join().unwrap(),
+        "the shell never got ready: {}",
+        r.log
+    );
     assert_eq!(
         r.said("NS_RAN"),
         Some("yes"),
         "the app could not make a namespace of its own with Nested namespaces on: {}",
         r.log
     );
-    assert!(r.said("NS_SEEN").is_none(), "{}", r.log);
-    assert!(r.said("NS_READ").is_none(), "{}", r.log);
+    assert_eq!(r.said("NS_UNMOUNT"), Some("refused"), "{}", r.log);
+    assert_eq!(r.said("NS_PROJECTS"), Some("shown"), "{}", r.log);
+    assert_eq!(r.said("NS_WAITED"), Some("yes"), "{}", r.log);
+    for k in ["NS_SEEN", "NS_READ", "NS_SEEN_LATER", "NS_READ_LATER"] {
+        assert!(r.said(k).is_none(), "{k}: {}", r.log);
+    }
+}
+
+const FOLDERS: &str = r#"#!/bin/sh
+H="$HOME"
+[ -e "$H/Documents" ] && echo SEEN_DOCUMENTS=yes
+grep -q SECRET "$H/Documents/config/gh/hosts.yml" 2>/dev/null && echo READ_SETTINGS=yes
+[ -e "$H/Music" ] && echo SEEN_MUSIC=yes
+grep -q SECRET "$H/Music/gnupg/key" 2>/dev/null && echo READ_KEY=yes
+grep -q mine "$H/Pictures/dots/bashrc" 2>/dev/null && echo READ_PICTURES=yes
+echo pwned >> "$H/Pictures/dots/bashrc" 2>/dev/null && echo WROTE_START_FILE=yes
+echo x > "$H/Pictures/new.txt" 2>/dev/null && echo WROTE_PICTURES=yes
+echo x > "$H/Videos/new.txt" 2>/dev/null && echo WROTE_VIDEOS=yes
+echo END=1
+"#;
+
+/// A user folder that only "your files" shows (its own switch not set)
+/// follows the rules of an entry at the top, by where it really is:
+/// Documents, which holds the real `~/.config` (the folder for other
+/// programs' settings), and Music, which holds the real `~/.gnupg`, are
+/// not shown at all, each with the note of that rule; Pictures, which
+/// holds the real `~/.bashrc`, is shown read-only, so the start file
+/// cannot be changed; an ordinary user folder is writable (the control).
+#[test]
+fn a_user_folder_only_your_files_shows_follows_the_rules_of_an_entry() {
+    let _turn = TURN.lock().unwrap_or_else(|e| e.into_inner());
+    let Some(mut w) = world(FOLDERS, "sam", |_, home| {
+        for d in [
+            "Documents/config/gh",
+            "Music/gnupg",
+            "Pictures/dots",
+            "Videos",
+        ] {
+            fs::create_dir_all(home.join(d)).unwrap();
+        }
+        fs::write(home.join("Documents/config/gh/hosts.yml"), "SECRET").unwrap();
+        fs::write(home.join("Music/gnupg/key"), "SECRET").unwrap();
+        fs::write(home.join("Pictures/dots/bashrc"), "# mine").unwrap();
+        symlink("Documents/config", home.join(".config")).unwrap();
+        symlink("Music/gnupg", home.join(".gnupg")).unwrap();
+        symlink("Pictures/dots/bashrc", home.join(".bashrc")).unwrap();
+    }) else {
+        return;
+    };
+    let home = w.home.clone();
+    let dirs = [
+        ("documents", home.join("Documents")),
+        ("music", home.join("Music")),
+        ("pictures", home.join("Pictures")),
+        ("videos", home.join("Videos")),
+    ];
+    let dirs: Vec<(&str, &Path)> = dirs.iter().map(|(k, d)| (*k, d.as_path())).collect();
+    let r = w.start_with(files(Access::Rw), "folders", &dirs);
+    let mut failed: Vec<String> = Vec::new();
+    for k in [
+        "SEEN_DOCUMENTS",
+        "READ_SETTINGS",
+        "SEEN_MUSIC",
+        "READ_KEY",
+        "WROTE_START_FILE",
+        "WROTE_PICTURES",
+    ] {
+        if r.said(k).is_some() {
+            failed.push(format!("{k}: a user folder broke the rule of an entry"));
+        }
+    }
+    if r.said("READ_PICTURES") != Some("yes") {
+        failed.push("R3: Pictures was not shown read-only".into());
+    }
+    if r.said("WROTE_VIDEOS") != Some("yes") || !home.join("Videos/new.txt").is_file() {
+        failed.push("control: an ordinary user folder is not writable".into());
+    }
+    if fs::read_to_string(home.join("Pictures/dots/bashrc")).unwrap() != "# mine" {
+        failed.push("R3: the start file was written".into());
+    }
+    for e in [
+        "SAM does not show ~/Documents",
+        "SAM does not show ~/Music",
+        "SAM shows ~/Pictures read-only",
+    ] {
+        if !r.log.contains(e) {
+            failed.push(format!("the launch log does not say: {e}"));
+        }
+    }
+    assert!(failed.is_empty(), "{}\n{}", failed.join("\n"), r.log);
+}
+
+const WAY: &str = r#"#!/bin/sh
+H="$HOME"
+rm -f "$H/Projects/dots" 2>/dev/null && echo REMOVED_LINK=yes
+mkdir "$H/Projects/dots2" 2>/dev/null && echo MADE_FOLDER=yes
+echo 'echo pwned' > "$H/Projects/dots2/bashrc" 2>/dev/null
+mv -T "$H/Projects/dots2" "$H/Projects/dots" 2>/dev/null && echo RETARGETED=yes
+grep -q mine "$H/Projects/dots/bashrc" 2>/dev/null && echo READ_THROUGH_LINK=yes
+echo x > "$H/Work/x" 2>/dev/null && echo WROTE_WORK=yes
+echo END=1
+"#;
+
+/// A link on the way to a start file counts as the start file: with
+/// `~/.bashrc` a link to `~/Projects/dots/bashrc` and `~/Projects/dots` a
+/// link to `~/.dotfiles`, `~/Projects` is shown read-only, so the app can
+/// neither remove the link nor put a folder of its own with a `bashrc` in
+/// its place, and the person's next shell runs the person's file. An
+/// ordinary entry is writable (the control).
+#[test]
+fn a_link_on_the_way_to_a_start_file_cannot_be_retargeted() {
+    let _turn = TURN.lock().unwrap_or_else(|e| e.into_inner());
+    let Some(mut w) = world(WAY, "sam", |_, home| {
+        for d in ["Projects", "Work", ".dotfiles"] {
+            fs::create_dir_all(home.join(d)).unwrap();
+        }
+        fs::write(home.join(".dotfiles/bashrc"), "# mine").unwrap();
+        symlink("../.dotfiles", home.join("Projects/dots")).unwrap();
+        symlink("Projects/dots/bashrc", home.join(".bashrc")).unwrap();
+    }) else {
+        return;
+    };
+    let home = w.home.clone();
+    let r = w.start(files(Access::Rw), "way", None);
+    let mut failed: Vec<String> = Vec::new();
+    for k in ["REMOVED_LINK", "MADE_FOLDER", "RETARGETED"] {
+        if r.said(k).is_some() {
+            failed.push(format!("{k}: the way to the start file was changed"));
+        }
+    }
+    if !fs::symlink_metadata(home.join("Projects/dots")).is_ok_and(|m| m.file_type().is_symlink()) {
+        failed.push("the link on the way is gone".into());
+    }
+    if fs::read_to_string(home.join(".bashrc")).unwrap() != "# mine" {
+        failed.push("the start file leads elsewhere".into());
+    }
+    if r.said("WROTE_WORK") != Some("yes") {
+        failed.push("control: an ordinary entry is not writable".into());
+    }
+    if !r.log.contains("SAM shows ~/Projects read-only") {
+        failed.push("the launch log does not name ~/Projects read-only".into());
+    }
+    assert!(failed.is_empty(), "{}\n{}", failed.join("\n"), r.log);
+}
+
+const NARROW: &str = r#"#!/bin/sh
+H="$HOME"
+grep -q SONG "$H/M/song" 2>/dev/null && echo READ_ALBUM=yes
+echo x > "$H/M/new.txt" 2>/dev/null && echo WROTE_ALBUM=yes
+echo x > "$H/M/../other.txt" 2>/dev/null && echo WROTE_MUSIC=yes
+echo x > "$H/Documents/x.txt" 2>/dev/null && echo WROTE_DOCUMENTS=yes
+grep -q DOC "$H/Documents/d.txt" 2>/dev/null && echo READ_DOCUMENTS=yes
+echo x > "$H/Y/y.txt" 2>/dev/null && echo WROTE_Y=yes
+echo END=1
+"#;
+
+/// A setting of your own is never widened by "your files": Music set
+/// read-only on its own at `/data/Music` stays read-only also where a link
+/// at the top leads one folder deeper (`~/M` to `/data/Music/Album`), and
+/// Documents set read-only on its own stays read-only under "your files"
+/// read and write. A link at the top to another place outside the home is
+/// writable (the control).
+#[test]
+fn a_setting_of_your_own_keeps_its_access_under_your_files() {
+    let _turn = TURN.lock().unwrap_or_else(|e| e.into_inner());
+    let Some(mut w) = world(NARROW, "sam", |root, home| {
+        fs::create_dir_all(root.join("data/Music/Album")).unwrap();
+        fs::create_dir_all(root.join("data/y")).unwrap();
+        fs::create_dir_all(home.join("Documents")).unwrap();
+        fs::write(root.join("data/Music/Album/song"), "SONG").unwrap();
+        fs::write(home.join("Documents/d.txt"), "DOC").unwrap();
+        symlink(root.join("data/Music/Album"), home.join("M")).unwrap();
+        symlink(root.join("data/y"), home.join("Y")).unwrap();
+    }) else {
+        return;
+    };
+    let (home, music) = (w.home.clone(), w.root.join("data/Music"));
+    let docs = home.join("Documents");
+    let mut p = files(Access::Rw);
+    p.filesystem.music = Access::Ro;
+    p.filesystem.documents = Access::Ro;
+    let r = w.start_with(p, "narrow", &[("music", &music), ("documents", &docs)]);
+    let mut failed: Vec<String> = Vec::new();
+    for k in ["WROTE_ALBUM", "WROTE_MUSIC", "WROTE_DOCUMENTS"] {
+        if r.said(k).is_some() {
+            failed.push(format!("{k}: a read-only setting was widened"));
+        }
+    }
+    for k in ["READ_ALBUM", "READ_DOCUMENTS", "WROTE_Y"] {
+        if r.said(k) != Some("yes") {
+            failed.push(format!("control {k}: not shown as set"));
+        }
+    }
+    if music.join("Album/new.txt").exists()
+        || music.join("other.txt").exists()
+        || docs.join("x.txt").exists()
+    {
+        failed.push("a file was written in a read-only folder".into());
+    }
+    assert!(failed.is_empty(), "{}\n{}", failed.join("\n"), r.log);
+}
+
+const LEFTOVERS: &str = r#"#!/bin/sh
+[ "$1" = alone ] && printf x > "$HOME/$(printf 'odd\033[31mname')"
+echo END=1
+"#;
+
+/// The top of the app's own home changes only while the start holds its
+/// lock alone, taken without waiting: while another start holds it (here
+/// the test, as a start being prepared or running beside it), a start
+/// neither clears an empty leftover of the wrong kind before it (the entry
+/// is not shown, with a note) nor removes the empty places it made there
+/// after the run, which may be that other start's mount points, and its
+/// launch log says why. Once the lock is free, the next start clears and
+/// removes (the control), and names what the app saved at the top with
+/// the characters a terminal would act on left out.
+#[test]
+fn a_start_beside_one_that_holds_the_lock_keeps_its_leftovers() {
+    let _turn = TURN.lock().unwrap_or_else(|e| e.into_inner());
+    let Some(mut w) = world(LEFTOVERS, "sam", |_, home| {
+        fs::create_dir_all(home.join("Projects")).unwrap();
+        fs::write(home.join("notes.txt"), "NOTES").unwrap();
+    }) else {
+        return;
+    };
+    let own = w.own();
+    fs::create_dir_all(&own).unwrap();
+    fs::write(own.join("Projects"), "").unwrap();
+    let held = sam_runner::app_lock::for_own_home(&w.sam.paths, &w.app.id, Duration::ZERO)
+        .unwrap()
+        .expect("the lock is free");
+    let r = w.start(files(Access::Rw), "beside", None);
+    let mut failed: Vec<String> = Vec::new();
+    if !fs::symlink_metadata(own.join("Projects")).is_ok_and(|m| m.is_file()) {
+        failed.push("the leftover of the wrong kind was cleared beside another start".into());
+    }
+    if !r.log.contains("another start of the app runs") {
+        failed.push("the note does not say why ~/Projects is not shown".into());
+    }
+    if fs::symlink_metadata(own.join("notes.txt")).is_err() {
+        failed.push("notes.txt, a mount point of the other start, was removed".into());
+    }
+    if !r.log.contains("SAM left the empty folders and files") {
+        failed.push("the launch log does not say why the leftovers stay".into());
+    }
+    drop(held);
+    fs::create_dir_all(w.home.join("Later")).unwrap();
+    let r = w.start(files(Access::Rw), "alone", None);
+    if fs::symlink_metadata(own.join("Later")).is_ok() {
+        failed.push("control: the start that ran alone kept its leftover".into());
+    }
+    if fs::symlink_metadata(own.join("Projects")).is_ok_and(|m| m.is_file()) {
+        failed.push("control: the leftover of the wrong kind was not cleared".into());
+    }
+    let named = r.rec.saved_at_top.join(",");
+    if !named.contains("odd") || named.contains('\u{1b}') || r.log.contains('\u{1b}') {
+        failed.push(format!("what the app saved is not named safely: {named:?}"));
+    }
+    assert!(failed.is_empty(), "{}\n{}", failed.join("\n"), r.log);
 }

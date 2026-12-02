@@ -1701,3 +1701,55 @@ fn an_entry_of_your_files_swapped_for_a_link_to_a_key_folder_is_never_shown() {
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
+
+/// A try that SAM's place check stopped, whose app never ran, changes
+/// nothing in the app's own home after it: the empty folder Bubblewrap
+/// made there as the place of an entry of "your files" stays, and nothing
+/// is named as saved by the app. The entry `~/work` is swapped for another
+/// folder (a hidden one, which "your files" does not bind itself) after SAM
+/// looked at it, which every Bubblewrap mounts and SAM's helper refuses.
+/// The control, without the swap, runs alone and removes that empty folder
+/// after the run.
+#[test]
+fn a_stopped_try_changes_nothing_in_the_apps_own_home() {
+    let _turn = TURN.lock().unwrap_or_else(|e| e.into_inner());
+    let Some((w, _guard)) = world() else { return };
+    let (work, decoy) = (w.home.join("work"), w.home.join(".decoy"));
+    fs::create_dir_all(&work).unwrap();
+    fs::create_dir_all(&decoy).unwrap();
+    let mut p = PermissionSet::strict_gui();
+    p.filesystem.files = Access::Rw;
+    let mut e = w.app(
+        "Tidies",
+        "#!/bin/sh\necho saved > \"$HOME/saved.txt\"\necho END=1\n",
+        p,
+    );
+    let own = w.sam.paths.app_home(&e.id);
+    let mut failures = Vec::new();
+
+    let still = w.bwrap_that_swaps("bwrap-still", ":");
+    let rec = w.start(&mut e, &[], &still);
+    if fs::symlink_metadata(own.join("work")).is_ok() {
+        failures.push("control: the start that ran alone kept its leftover".into());
+    }
+    if rec.saved_at_top != vec!["saved.txt".to_string()] {
+        failures.push(format!("control: named {:?}", rec.saved_at_top));
+    }
+    fs::remove_file(own.join("saved.txt")).unwrap();
+
+    let swap = format!(
+        "mv {p} {p}.away && mv {d} {p}",
+        p = work.display(),
+        d = decoy.display()
+    );
+    let swapping = w.bwrap_that_swaps("bwrap-swaps", &swap);
+    let refused = w.refused(&mut e, &[], &swapping);
+    if !fs::symlink_metadata(own.join("work")).is_ok_and(|m| m.is_dir()) {
+        failures.push("the stopped try removed what Bubblewrap made in the app's home".into());
+    }
+    if own.join("saved.txt").exists() || refused.log.contains("directly in its home folder") {
+        failures.push(format!("the app ran or was named: {}", refused.log));
+    }
+    assert_refused_at(&refused, "~/work", &rec, &mut failures);
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}

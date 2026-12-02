@@ -1222,9 +1222,7 @@ landlock writes:
   $ROOT/home/Pictures
   $ROOT/home/Videos
   $ROOT/home/Desktop
-  $ROOT/home/Projects
-  $ROOT/home/notes.txt
-start line: \e[2msam-jail: Hello runs sandboxed, in a terminal of its own. It sees the folders and files you see in your home folder and its private home (files it saves anywhere else stay there). It cannot type into this shell or use the clipboard through the terminal.\e[0m
+start line: \e[2msam-jail: Hello runs sandboxed, in a terminal of its own. It sees ~/Documents, ~/Downloads, ~/Music, ~/Pictures, ~/Videos, ~/Desktop and its private home (files it saves anywhere else stay there). It cannot type into this shell or use the clipboard through the terminal.\e[0m
 
 ## your files read and write, the whole home read-only
 warnings about files:
