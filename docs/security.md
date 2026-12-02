@@ -1405,11 +1405,14 @@ place of `dots`).
   data, state or caches, as `XDG_CONFIG_HOME`, `XDG_DATA_HOME`,
   `XDG_STATE_HOME` and `XDG_CACHE_HOME` name them (set or by default:
   `~/dots` where `~/.config` is a link into it, the folder
-  `XDG_CONFIG_HOME` names when it is a visible one), or in the key and
-  password folders `GNUPGHOME` and `PASSWORD_STORE_DIR` name. The launch
-  log names it, with the variable where one names the place, and the way
-  out: grant it as an extra folder, which then has the protections of an
-  extra folder.
+  `XDG_CONFIG_HOME` names when it is a visible one), or in a folder in
+  your home that `XDG_CONFIG_DIRS` or `XDG_DATA_DIRS` lists (programs read
+  settings and start entries there too), or in the key and password
+  folders `GNUPGHOME` and `PASSWORD_STORE_DIR` name. SAM reads these
+  variables once with its other facts about the computer at each start.
+  The launch log names it, with the variable where one names the place,
+  and the way out: grant it as an extra folder, which then has the
+  protections of an extra folder.
 - An entry that is, holds or lies in a start place or a folder above one,
   or holds a link on the way to one, is shown read-only as a whole:
   `~/bin`, `~/dotfiles` where `~/.bashrc` is a link into it, `~/Projects`
@@ -1418,7 +1421,8 @@ place of `dots`).
   home for it (unless the whole home is writable, or an extra writable
   folder shows one).
 - Where one of those four folders is your home itself or a folder above
-  it (`XDG_CONFIG_HOME=$HOME`), every entry at the top may be another
+  it (`XDG_CONFIG_HOME=$HOME`), or one of those lists names your home
+  itself, every entry at the top may be another
   program's (`~/mpv/scripts`): *Your files* then shows no entry at the
   top and no link there, only the user folders, each by these rules, and
   the launch log says why.
@@ -1431,7 +1435,8 @@ the launch log names it with the way out (an extra folder). One that
 leads outside the home has its target shown at its own
 place, at the same access, under the rules of an extra folder reached
 through a link (see *Links never take a bind where it must not lead*),
-where the places all such links lead count as writable for each other;
+where the places such links lead that SAM shows count as writable for
+each other (one it refuses, such as `/` for `~/root`, counts for none);
 never with more access than a user folder or extra folder you set
 read-only gives there (Music read-only at `/data/Music` keeps
 `/data/Music/Album` read-only when `~/M` leads there); and not at all
@@ -2506,7 +2511,8 @@ C4 are added after every grant (see *No grant undoes these protections*).
   folder, a key folder (also where `GNUPGHOME` or `PASSWORD_STORE_DIR`
   puts it, and below an `XDG_CONFIG_HOME` outside the home), a folder
   that `XDG_CONFIG_HOME`, `XDG_DATA_HOME`, `XDG_STATE_HOME` or
-  `XDG_CACHE_HOME` names (set or by default), or SAM's folders is not
+  `XDG_CACHE_HOME` names (set or by default), a folder in the home that
+  `XDG_CONFIG_DIRS` or `XDG_DATA_DIRS` lists, or SAM's folders is not
   shown; one that is, holds or lies in a start place or a folder above one
   is read-only; one that is or holds a link on the way to such a place
   counts as that place. Where one of those four folders is the home or a

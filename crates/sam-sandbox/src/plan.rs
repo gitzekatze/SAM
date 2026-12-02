@@ -947,8 +947,9 @@ fn visible_names(dir: &Path) -> Vec<OsString> {
 ///   the rule of where it leads shows; where it leads outside the home,
 ///   that place is a grant at its own place ([`Origin::EntryTarget`])
 ///   under the rules of an extra folder reached through a link
-///   ([`sam_core::places::linked_place_left_out`]), the places all such
-///   links lead counting as writable for each other, at the strictest
+///   ([`sam_core::places::linked_place_left_out`]), the places such links
+///   lead that this rule shows counting as writable for each other, at the
+///   strictest
 ///   access of a user folder or extra folder set read-only there, and
 ///   never a system folder, the home or a folder above it, nor a place
 ///   that is, holds or lies in a guarded one;
