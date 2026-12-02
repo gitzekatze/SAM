@@ -854,9 +854,11 @@ pub fn prepare(
         )
     };
     let places_before = sam_sandbox::places_to_check(&ctx, &plan);
-    // What Landlock lets the app write besides the permissions' folders,
-    // from this start's own plan: no second plan, no second look at the
-    // top of the home.
+    // What Landlock lets the app write besides the home and the extra
+    // writable folders, from this start's own plan: no second plan, no
+    // second look at the top of the home, no second answer for a user
+    // folder.
+    let landlock_user_folders = sam_sandbox::writable_user_folders(&ctx, &plan);
     let landlock_writable = launch_writable_paths(&ctx, &plan);
     let mut file_limit =
         FileLimit::for_handles(places_before).map_err(|limit| too_many(places_before, limit))?;
@@ -1127,6 +1129,7 @@ pub fn prepare(
                                 perms,
                                 host,
                                 &format!("/run/user/{}", host.uid),
+                                &landlock_user_folders,
                                 &landlock_writable,
                             )
                         }),
@@ -1254,6 +1257,7 @@ pub fn prepare(
                 perms,
                 host,
                 &format!("/run/user/{}", host.uid),
+                &landlock_user_folders,
                 &landlock_writable,
             ),
             seccomp: kernel::SeccompSpec {
@@ -1383,12 +1387,13 @@ fn write_room_standin(runtime_dir: &Path, bwrap: &Path) -> Result<()> {
 }
 
 /// Paths mounted writable only for this launch, from its plan `plan`:
-/// files and folders named on the command line, the user folders the plan
-/// shows writable, what "your files" shows writable (each entry at the top
-/// of the home and each place outside the home where a link there leads,
-/// [`sam_sandbox::writable_this_start`]), and writable extra binds.
+/// files and folders named on the command line, what "your files" shows
+/// writable (each entry at the top of the home and each place outside the
+/// home where a link there leads, [`sam_sandbox::writable_this_start`]),
+/// and writable extra binds. The user folders come from the plan on their
+/// own ([`sam_sandbox::writable_user_folders`]).
 fn launch_writable_paths(ctx: &LaunchContext, plan: &sam_sandbox::plan::StartPlan) -> Vec<PathBuf> {
-    let mut out: Vec<PathBuf> = sam_sandbox::writable_this_start(ctx, plan);
+    let mut out: Vec<PathBuf> = sam_sandbox::writable_this_start(plan);
     out.extend(
         ctx.extra_binds
             .iter()
@@ -1700,6 +1705,12 @@ fn tidy_own_home(
     let alone = lock.is_some_and(|l| l.alone().unwrap_or(false))
         && !another_start_of(paths, &ctx.app_id, &ctx.runtime_dir);
     if !alone {
+        // Where the look at the start folders vetoes it, the lock taken
+        // alone goes back at once: a start that begins now must not wait
+        // for this launch to end.
+        if let Some(l) = lock {
+            let _ = l.share();
+        }
         let note = (!plan.own_home_leftovers().is_empty()).then(|| {
             sam_core::i18n::tr(
                 "SAM left the empty folders and files it made for your files in the app's home folder: another start of the app runs, and SAM changes nothing there while it does.",
@@ -6364,6 +6375,45 @@ mod tests {
         assert!(
             another_start_of(&paths, "appimage-x-1", &own),
             "this process's other start"
+        );
+    }
+
+    /// Where the look at the start folders vetoes the tidy-up after a run
+    /// (another start of the app runs), the lock of the app's own home that
+    /// the tidy-up took alone goes back at once: a start that begins in
+    /// that moment gets it without waiting.
+    #[test]
+    fn a_tidy_up_another_start_vetoes_gives_the_lock_back_at_once() {
+        let t = tempfile::tempdir().unwrap();
+        let paths = Paths::rooted(t.path());
+        let mut ctx = sam_core::sandbox::sample_context();
+        ctx.app_id = "appimage-x-1".into();
+        let base = paths.runtime_dir(&ctx.app_id);
+        ctx.runtime_dir = base.join(format!("l{}-0", std::process::id()));
+        fs::create_dir_all(&ctx.runtime_dir).unwrap();
+        fs::create_dir_all(base.join(format!("l{}-7", std::process::id()))).unwrap();
+        ctx.host.home = t.path().join("home");
+        ctx.host.xdg_dirs.clear();
+        ctx.private_home = t.path().join("own");
+        ctx.appimage = None;
+        for d in [&ctx.host.home, &ctx.private_home] {
+            fs::create_dir_all(d).unwrap();
+        }
+        ctx.permissions = sam_core::permissions::PermissionSet::strict_gui();
+        ctx.permissions.filesystem.files = sam_core::permissions::Access::Rw;
+        ctx.permissions.advanced.persistent_home = true;
+        let plan = sam_sandbox::plan::StartPlan::decide(&ctx, sam_sandbox::plan::Mode::Hold);
+        let wait = std::time::Duration::ZERO;
+        let lock = crate::app_lock::for_own_home(&paths, &ctx.app_id, wait)
+            .unwrap()
+            .unwrap();
+        let (saved, _) = tidy_own_home(&ctx, &plan, &paths, Some(&lock));
+        assert!(saved.is_empty(), "another start runs: {saved:?}");
+        assert!(
+            crate::app_lock::for_own_home(&paths, &ctx.app_id, wait)
+                .unwrap()
+                .is_some(),
+            "a start that begins now waits for the tidy-up's lock"
         );
     }
 

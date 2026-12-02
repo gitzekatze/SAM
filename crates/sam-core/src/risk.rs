@@ -899,9 +899,19 @@ fn path_risk(path: &str, write: bool) -> RiskLevel {
 /// push people to the wide one). Otherwise Think twice when writable and
 /// Some access when read-only.
 pub fn grant_risk_in(path: &str, write: bool, home: &std::path::Path) -> RiskLevel {
-    grant_risk_with(path, write, home, &|| {
-        crate::places::TopRules::new(home, &sams_own_folders(home))
-    })
+    grant_risk_with(path, write, home, &|| rules_of_this_computer(home))
+}
+
+/// The rules of "your files" for the home `home` as this program's
+/// environment sets the folder variables, which a start reads too when it
+/// probes the computer ([`crate::host::FolderVars::from_env`]): the rating
+/// asks outside a start, in the window or on the command line.
+fn rules_of_this_computer(home: &std::path::Path) -> crate::places::TopRules {
+    crate::places::TopRules::with_vars(
+        home,
+        &sams_own_folders(home),
+        &crate::host::FolderVars::from_env(),
+    )
 }
 
 /// [`grant_risk_in`] with the rules of "your files" for the home that
@@ -941,8 +951,7 @@ fn grant_risk_with(
 /// `PASSWORD_STORE_DIR` name, every link on their way, and SAM's own
 /// folders with its unpack folder.
 pub fn reads_only_a_start_place(path: &str, home: &std::path::Path) -> bool {
-    let rules = crate::places::TopRules::new(home, &sams_own_folders(home));
-    reads_only_a_start_place_with(path, home, &rules)
+    reads_only_a_start_place_with(path, home, &rules_of_this_computer(home))
 }
 
 /// SAM's own folders as this SAM keeps them (its settings, its data and
@@ -1897,9 +1906,14 @@ mod tests {
     /// and a start file that is a link to a key folder.
     #[test]
     fn reading_a_start_place_is_think_twice_writing_it_dangerous() {
-        let t = tempfile::tempdir().unwrap();
+        let t = beside_the_test();
         let home = std::fs::canonicalize(t.path()).unwrap().join("home");
         std::fs::create_dir_all(home.join(".ssh")).unwrap();
+        // The folder variables as the test sets them: none.
+        let plain = || crate::places::TopRules::with(&home, &[], None, None);
+        let grant_risk_in = |path: &str, write: bool, home: &std::path::Path| {
+            grant_risk_with(path, write, home, &plain)
+        };
         for path in [
             "~/.gitconfig",
             "~/.config/fish",
@@ -1946,62 +1960,71 @@ mod tests {
         assert_eq!(grant_risk_in("~/Projects", true, &home), RiskLevel::High);
     }
 
+    /// A folder of the test's own beside the test program, never in the
+    /// computer's temporary folder: `/var/tmp` and `/run` count as system
+    /// folders, so a place there would rate for that, not for what it holds.
+    fn beside_the_test() -> tempfile::TempDir {
+        let exe = std::env::current_exe().unwrap();
+        tempfile::Builder::new()
+            .prefix("risk-")
+            .tempdir_in(exe.parent().unwrap())
+            .unwrap()
+    }
+
     /// Decision A holds exactly at its boundary: a start file kept as a link
-    /// to a password file under an `XDG_CONFIG_HOME` outside the home, to a
-    /// key folder `GNUPGHOME` names, or into SAM's unpack folder, and a start
-    /// place leading to a system folder, are not "only a start place": the
-    /// secrets are the ones "your files" keeps out.
+    /// to a password file below a moved `XDG_CONFIG_HOME`, to a key folder
+    /// `GNUPGHOME` names, or into SAM's unpack folder, and a start place
+    /// leading to a system folder, are not "only a start place": the
+    /// secrets are the ones "your files" keeps out. Each such row has a twin
+    /// without the secret (the same link, no variable; another folder of
+    /// the test's own) that rates Think twice, so it fails for the secret
+    /// and for nothing else. The targets lie in a folder the test makes in
+    /// its own home.
     #[test]
     fn reading_a_start_place_that_leads_to_a_secret_is_dangerous() {
+        use crate::host::FolderVars;
         use crate::places::TopRules;
         use std::os::unix::fs::symlink;
-        let t = tempfile::tempdir().unwrap();
-        let root = std::fs::canonicalize(t.path()).unwrap();
-        let home = root.join("home");
-        let cfg = root.join("data/cfg");
+        let t = beside_the_test();
+        let home = std::fs::canonicalize(t.path()).unwrap().join("home");
+        let own = home.join("own");
+        let cfg = own.join("cfg");
         std::fs::create_dir_all(home.join(".config")).unwrap();
         std::fs::create_dir_all(cfg.join("gh")).unwrap();
+        std::fs::create_dir_all(own.join("plain")).unwrap();
         std::fs::write(cfg.join("gh/hosts.yml"), "token\n").unwrap();
         symlink(cfg.join("gh/hosts.yml"), home.join(".gitconfig")).unwrap();
-        let rules = || TopRules::with(&home, &[], Some(cfg.clone()), None);
-        assert_eq!(
-            grant_risk_with("~/.gitconfig", false, &home, &rules),
-            RiskLevel::Dangerous
-        );
-        // The same file without that variable: only a start place.
         let plain = || TopRules::with(&home, &[], None, None);
-        assert_eq!(
-            grant_risk_with("~/.gitconfig", false, &home, &plain),
-            RiskLevel::High
-        );
+        let rate =
+            |path: &str, rules: &dyn Fn() -> TopRules| grant_risk_with(path, false, &home, rules);
+        let moved = || TopRules::with(&home, &[], Some(cfg.clone()), None);
+        assert_eq!(rate("~/.gitconfig", &moved), RiskLevel::Dangerous);
+        assert_eq!(rate("~/.gitconfig", &plain), RiskLevel::High, "twin");
         // A key folder `GNUPGHOME` names.
-        let keys = root.join("keys");
+        let keys = own.join("keys");
         std::fs::create_dir_all(&keys).unwrap();
         symlink(&keys, home.join(".config/fish")).unwrap();
-        let gnupg =
-            || TopRules::with_vars(&home, &[], &|v| (v == "GNUPGHOME").then(|| keys.clone()));
-        assert_eq!(
-            grant_risk_with("~/.config/fish", false, &home, &gnupg),
-            RiskLevel::Dangerous
-        );
-        assert_eq!(
-            grant_risk_with("~/.config/fish", false, &home, &plain),
-            RiskLevel::High
-        );
+        let gnupg = || {
+            TopRules::with_vars(
+                &home,
+                &[],
+                &FolderVars::default().with("GNUPGHOME", keys.clone()),
+            )
+        };
+        assert_eq!(rate("~/.config/fish", &gnupg), RiskLevel::Dangerous);
+        assert_eq!(rate("~/.config/fish", &plain), RiskLevel::High, "twin");
         // SAM's unpack folder.
-        let unpack = root.join("Apps/sam");
+        let unpack = own.join("Apps/sam");
         std::fs::create_dir_all(&unpack).unwrap();
         symlink(&unpack, home.join(".config/nvim")).unwrap();
         let sams = || TopRules::with(&home, std::slice::from_ref(&unpack), None, None);
-        assert_eq!(
-            grant_risk_with("~/.config/nvim", false, &home, &sams),
-            RiskLevel::Dangerous
-        );
-        // A start place leading to a system folder.
+        assert_eq!(rate("~/.config/nvim", &sams), RiskLevel::Dangerous);
+        assert_eq!(rate("~/.config/nvim", &plain), RiskLevel::High, "twin");
+        // A start place leading to a system folder, and its twin leading to
+        // a folder of the test's own.
         symlink("/etc", home.join(".config/tmux")).unwrap();
-        assert_eq!(
-            grant_risk_with("~/.config/tmux", false, &home, &plain),
-            RiskLevel::Dangerous
-        );
+        symlink(own.join("plain"), home.join(".config/systemd")).unwrap();
+        assert_eq!(rate("~/.config/tmux", &plain), RiskLevel::Dangerous);
+        assert_eq!(rate("~/.config/systemd", &plain), RiskLevel::High, "twin");
     }
 }

@@ -427,6 +427,81 @@ pub struct HostInfo {
     /// Where the input devices are, for game controllers.
     #[serde(default)]
     pub input_devices: InputDevices,
+    /// The folders the variables for other programs' settings, data, state,
+    /// caches, keys and passwords name, read once with the other facts of
+    /// this computer ([`FolderVars`]): "your files" judges the top of the
+    /// home by them, so a start and every question about it read one
+    /// snapshot, and a test sets them itself.
+    #[serde(default)]
+    pub folder_vars: FolderVars,
+}
+
+/// The folders that these variables name, as the environment sets them
+/// (absolute values only; `XDG_CONFIG_DIRS` and `XDG_DATA_DIRS` are lists
+/// separated by `:`): `XDG_CONFIG_HOME`, `XDG_DATA_HOME`, `XDG_STATE_HOME`,
+/// `XDG_CACHE_HOME`, `GNUPGHOME`, `PASSWORD_STORE_DIR`, `XDG_CONFIG_DIRS`,
+/// `XDG_DATA_DIRS`. A variable that is not set, empty or relative is not
+/// here: the default of the XDG rules counts then.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FolderVars {
+    /// Each set variable and the folders it names.
+    pub vars: BTreeMap<String, Vec<PathBuf>>,
+}
+
+impl FolderVars {
+    /// The variables read ([`FolderVars`]).
+    pub const NAMES: [&'static str; 8] = [
+        "XDG_CONFIG_HOME",
+        "XDG_DATA_HOME",
+        "XDG_STATE_HOME",
+        "XDG_CACHE_HOME",
+        "GNUPGHOME",
+        "PASSWORD_STORE_DIR",
+        "XDG_CONFIG_DIRS",
+        "XDG_DATA_DIRS",
+    ];
+
+    /// The variables as this program's environment sets them.
+    pub fn from_env() -> FolderVars {
+        FolderVars::from_lookup(&|v| std::env::var_os(v))
+    }
+
+    /// The variables as `lookup` gives them.
+    pub fn from_lookup(lookup: &dyn Fn(&str) -> Option<std::ffi::OsString>) -> FolderVars {
+        let mut vars = BTreeMap::new();
+        for name in FolderVars::NAMES {
+            let Some(value) = lookup(name) else {
+                continue;
+            };
+            let list = name.ends_with("_DIRS");
+            let folders: Vec<PathBuf> = match list {
+                true => std::env::split_paths(&value).collect(),
+                false => vec![PathBuf::from(value)],
+            };
+            let folders: Vec<PathBuf> = folders.into_iter().filter(|p| p.is_absolute()).collect();
+            if !folders.is_empty() {
+                vars.insert(name.to_string(), folders);
+            }
+        }
+        FolderVars { vars }
+    }
+
+    /// The folder the single-valued variable `name` names, where it is set.
+    pub fn get(&self, name: &str) -> Option<PathBuf> {
+        self.vars.get(name).and_then(|v| v.first()).cloned()
+    }
+
+    /// The folders the list variable `name` names (none where it is not
+    /// set).
+    pub fn list(&self, name: &str) -> &[PathBuf] {
+        self.vars.get(name).map_or(&[], Vec::as_slice)
+    }
+
+    /// The same variables with `name` set to `folder`.
+    pub fn with(mut self, name: &str, folder: PathBuf) -> FolderVars {
+        self.vars.insert(name.to_string(), vec![folder]);
+        self
+    }
 }
 
 /// Where input devices and udev's records of them are: `/dev/input` and
@@ -544,6 +619,7 @@ impl HostInfo {
             extra_lib_dirs: extra_lib_dirs(&home),
             xdg_dirs: xdg_user_dirs(&home),
             input_devices: InputDevices::default(),
+            folder_vars: FolderVars::from_env(),
             home,
         }
     }

@@ -364,7 +364,6 @@ landlock writes:
   /proc
   /run/user/1000
   $ROOT/home
-  /etc
 start line: \e[2msam-jail: Hello runs sandboxed, in a terminal of its own. It sees only its private home (files it saves anywhere else stay there). It cannot type into this shell or use the clipboard through the terminal.\e[0m
 
 ## Documents set to /etc, the whole home writable
@@ -384,7 +383,6 @@ landlock writes:
   /proc
   /run/user/1000
   $ROOT/home
-  /etc
 start line: \e[2msam-jail: Hello runs sandboxed, in a terminal of its own. It sees your home folder and its private home (files it saves anywhere else stay there). It cannot type into this shell or use the clipboard through the terminal.\e[0m
 
 ## user folders outside the home, the whole home writable
@@ -562,8 +560,6 @@ landlock writes:
   /proc
   /run/user/1000
   $ROOT/home
-  /tmp/tmux-sam-golden-dl
-  $ROOT/home/MusicLink
 start line: \e[2msam-jail: Hello runs sandboxed, in a terminal of its own. It sees your home folder and its private home (files it saves anywhere else stay there). It cannot type into this shell or use the clipboard through the terminal.\e[0m
 
 ## two user folders set to one place, a private home
@@ -952,7 +948,6 @@ landlock writes:
   /proc
   /run/user/1000
   $ROOT/home
-  $ROOT/home/MusicLink
   $ROOT/home/x
 start line: \e[2msam-jail: Hello runs sandboxed, in a terminal of its own. It sees your home folder and its private home (files it saves anywhere else stay there). It cannot type into this shell or use the clipboard through the terminal.\e[0m
 

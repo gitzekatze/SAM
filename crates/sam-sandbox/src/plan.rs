@@ -991,7 +991,7 @@ fn top_of_the_home(
     let home_rw = fsp.home_access == Access::Rw;
     let own = (!whole && p.advanced.persistent_home).then_some(&ctx.private_home);
     let may_change = mode == Mode::Look || ctx.only_start;
-    let rules = TopRules::new(home, sams);
+    let rules = TopRules::for_host(h, sams);
     let real_home = resolve(home);
     let user_places: Vec<PathBuf> = XDG_DIR_KEYS
         .iter()
@@ -1021,7 +1021,9 @@ fn top_of_the_home(
     // one the app can change for every other such link when "your files"
     // is read and write: with `~/A` a link to `/data/a` and `~/B` one to
     // `/data/a/sub`, the app could make `/data/a/sub` a link of its own
-    // through `~/A`, and judged alone, `~/B` followed it.
+    // through `~/A`, and judged alone, `~/B` followed it. Only a place the
+    // first pass shows counts: a refused one (`~/root` a link to `/`)
+    // would count every folder as one the app can change.
     let mut this_all = this.clone();
     if rw {
         for name in names
@@ -1031,7 +1033,11 @@ fn top_of_the_home(
             let at = home.join(name);
             if fs::symlink_metadata(&at).is_ok_and(|m| m.file_type().is_symlink()) {
                 let leads = sam_core::places::follow(&at).leads;
-                if !(leads.starts_with(home) || leads.starts_with(&real_home)) {
+                let outside = !(leads.starts_with(home) || leads.starts_with(&real_home));
+                let shown = sam_core::places::user_folder_place(&leads, home).is_some()
+                    && !sam_core::places::inside_sams_folders(&leads, sams)
+                    && rules.place(&[leads.clone(), resolve(&leads)]) == TopEntry::Shown;
+                if outside && shown {
                     this_all.writable.push(leads);
                 }
             }
@@ -2092,7 +2098,7 @@ mod tests {
         assert_eq!(target(&music.join("Album")), Some(false));
         assert_eq!(target(&x.join("sub")), Some(false));
         assert_eq!(target(&y), Some(true));
-        let w = crate::writable_this_start(&c, &plan);
+        let w = crate::writable_this_start(&plan);
         assert!(!w.contains(&music.join("Album")), "{w:?}");
         assert!(w.contains(&y), "{w:?}");
     }
@@ -2150,7 +2156,7 @@ mod tests {
             cmd.args
         );
         assert!(!plan.writes_start_places(), "Pictures is read-only");
-        let w = crate::writable_this_start(&c, &plan);
+        let w = crate::writable_user_folders(&c, &plan);
         assert!(w.contains(&home.join("Videos")) && !w.contains(&home.join("Pictures")));
         // Set on its own: its own rules, as before.
         c.permissions.filesystem.documents = Access::Rw;
@@ -2161,33 +2167,102 @@ mod tests {
             .any(|(k, a, s)| *k == "documents" && *a == Access::Rw && s.is_ok()));
     }
 
-    /// The entries of "your files" are bound before the user folders, so a
-    /// user folder inside an entry, set read-only on its own, wins there:
-    /// `~/Stuff` writable, `~/Stuff/Documents` read-only.
+    /// A user folder only "your files" grants that is set to the home itself
+    /// (`XDG_DESKTOP_DIR=$HOME`, where no Desktop folder exists) is refused
+    /// without a word, as before the rules of "your files" judged user
+    /// folders: no note at the start, no warning on the app page.
     #[test]
-    fn a_user_folder_inside_an_entry_is_bound_after_it() {
+    fn a_user_folder_set_to_the_home_is_refused_without_a_note() {
         let (_t, root) = scratch();
         let mut c = your_files_start(&root, Access::Rw);
         let home = c.host.home.clone();
-        let (stuff, docs) = (home.join("Stuff"), home.join("Stuff/Documents"));
-        fs::create_dir_all(&docs).unwrap();
-        c.host.xdg_dirs.insert("documents".into(), docs.clone());
-        c.permissions.filesystem.documents = Access::Ro;
+        c.host.xdg_dirs.insert("desktop".into(), home.clone());
         let plan = StartPlan::decide(&c, Mode::Hold);
+        assert!(plan
+            .user_folders
+            .iter()
+            .any(|(k, _, s)| *k == "desktop" && matches!(s, Err(NotShown::Refused(_)))));
         let cmd = Bubblewrap.build_from(&c, &plan).unwrap();
-        let pos = |op: &str, p: &Path| {
-            let p = p.to_string_lossy();
-            cmd.args
-                .windows(3)
-                .position(|w| w[0] == op && w[1] == p && w[2] == p)
-                .unwrap_or_else(|| panic!("{op} {p}: {:?}", cmd.args))
+        let named = cmd
+            .notes
+            .iter()
+            .find(|n| n.contains("Desktop") || n.contains(&format!("show {}:", home.display())));
+        assert!(named.is_none(), "{named:?}");
+        let this = sam_core::places::ThisStart {
+            sams: plan.sams.clone(),
+            ..Default::default()
         };
-        assert!(pos("--bind-try", &stuff) < pos("--ro-bind-try", &docs));
+        assert_eq!(
+            sam_core::places::user_folder_refused(&c.permissions, &c.host, "desktop", &this),
+            None
+        );
     }
 
-    /// An entry of "your files" that another program turned into a socket
-    /// after the plan looked is never held or bound: the start stops at
-    /// it as at a place that changed.
+    /// Only a place outside the home that the first pass shows counts as
+    /// writable for the other links at the top: `~/root`, a link to `/`,
+    /// is refused, and so it does not make `~/B` refused, whose way passes
+    /// a link the person made in a folder no grant shows.
+    #[test]
+    fn a_refused_target_at_the_top_counts_for_no_other_link() {
+        use std::os::unix::fs::symlink;
+        let (_t, root) = scratch();
+        let c = your_files_start(&root, Access::Rw);
+        let home = c.host.home.clone();
+        let (b, real) = (root.join("data/b"), root.join("data/c"));
+        fs::create_dir_all(&real).unwrap();
+        symlink(&real, &b).unwrap();
+        symlink("/", home.join("root")).unwrap();
+        symlink(&b, home.join("B")).unwrap();
+        let plan = StartPlan::decide(&c, Mode::Hold);
+        let targets: Vec<PathBuf> = plan
+            .grants_from(Origin::EntryTarget)
+            .map(|g| g.source.clone())
+            .collect();
+        assert!(targets.contains(&real), "{targets:?}");
+        assert!(!targets.contains(&PathBuf::from("/")), "{targets:?}");
+    }
+
+    /// A grant you set at the very place of an entry of "your files" is
+    /// bound after the entry, at the same depth, so its access wins: the
+    /// extra read-only folders `~/notes.txt` and `~/Projects` stay
+    /// read-only although "your files" is read and write, with the whole
+    /// home or without it.
+    #[test]
+    fn a_grant_at_an_entrys_place_is_bound_after_the_entry() {
+        for whole in [false, true] {
+            let (_t, root) = scratch();
+            let mut c = your_files_start(&root, Access::Rw);
+            let home = c.host.home.clone();
+            c.permissions.filesystem.home = whole;
+            c.permissions.filesystem.home_access = Access::Ro;
+            let places = [home.join("notes.txt"), home.join("Projects")];
+            c.permissions.filesystem.custom_read = places
+                .iter()
+                .map(|p| p.to_string_lossy().into_owned())
+                .collect();
+            let plan = StartPlan::decide(&c, Mode::Hold);
+            let cmd = Bubblewrap.build_from(&c, &plan).unwrap();
+            for p in &places {
+                let s = p.to_string_lossy();
+                let pos = |op: &str| {
+                    cmd.args
+                        .windows(3)
+                        .rposition(|w| w[0] == op && w[1] == s && w[2] == s)
+                        .unwrap_or_else(|| panic!("{op} {s}: {:?}", cmd.args))
+                };
+                assert!(
+                    pos("--bind-try") < pos("--ro-bind-try"),
+                    "whole home {whole}, {s}: the entry was bound last"
+                );
+            }
+        }
+    }
+
+    /// An entry of "your files" that another program turned into a named
+    /// pipe after the plan looked is never held or bound: the start stops
+    /// at it as at a place that changed. (A named pipe, not a socket: a
+    /// socket's path may have at most 107 bytes, wherever the build folder
+    /// lies.)
     #[test]
     fn an_entry_that_is_no_folder_or_file_when_held_stops_the_start() {
         let (_t, root) = scratch();
@@ -2195,7 +2270,11 @@ mod tests {
         let notes = c.host.home.join("notes.txt");
         let mut plan = StartPlan::decide(&c, Mode::Hold);
         fs::remove_file(&notes).unwrap();
-        let _socket = std::os::unix::net::UnixListener::bind(&notes).unwrap();
+        let made = std::process::Command::new("mkfifo")
+            .arg(&notes)
+            .status()
+            .expect("mkfifo runs");
+        assert!(made.success());
         plan.hold();
         let g = plan
             .grants_from(Origin::Entry)

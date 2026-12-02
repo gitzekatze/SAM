@@ -901,7 +901,10 @@ pub fn files_user_folder_rule(
 }
 
 /// [`files_user_folder_rule`] for every user folder, with the rules worked
-/// out once.
+/// out once. A folder that shows more than a user folder (the home, a
+/// folder above it, a system folder, [`user_folder_place`]) gets no rule:
+/// it is refused before, without a note for one only "your files" grants
+/// (`XDG_DESKTOP_DIR=$HOME` where no Desktop folder exists).
 pub fn files_user_folder_rules(
     p: &PermissionSet,
     host: &HostInfo,
@@ -915,11 +918,12 @@ pub fn files_user_folder_rules(
         .iter()
         .filter(|k| !fs.xdg_access(k).is_granted())
         .filter_map(|k| host.xdg_dir(k).map(|d| (*k, d)))
+        .filter(|(_, d)| user_folder_place(d, &host.home).is_some())
         .collect();
     if dirs.is_empty() {
         return Vec::new();
     }
-    let rules = TopRules::new(&host.home, sams);
+    let rules = TopRules::for_host(host, sams);
     dirs.into_iter()
         .map(|(k, d)| (k, rules.folder(d)))
         .collect()
@@ -2247,7 +2251,7 @@ pub enum Touch {
 /// by, each as named, under the home's real place, where its links lead
 /// (also through a link whose target is not there yet, [`follow`]), with
 /// its links resolved, and every link on its way where that link really
-/// lies: worked out once ([`TopRules::new`]) and asked for each entry
+/// lies: worked out once ([`TopRules::for_host`]) and asked for each entry
 /// ([`TopRules::entry`]) and for each user folder only "your files" grants
 /// ([`TopRules::folder`]). One rule for the start's plan, which lists the
 /// top of the home once per start, and for every question about a single
@@ -2347,35 +2351,34 @@ fn guarded_forms(home: &Path, real_home: &Path, at: &Path) -> Forms {
 }
 
 impl TopRules {
-    /// The rules for the home `home` in a start whose own folders are
-    /// `sams` ([`sams_folders`]), with `XDG_CONFIG_HOME`, `XDG_DATA_HOME`,
-    /// `XDG_STATE_HOME`, `XDG_CACHE_HOME`, `GNUPGHOME` and
-    /// `PASSWORD_STORE_DIR` as set.
-    pub fn new(home: &Path, sams: &[PathBuf]) -> TopRules {
-        TopRules::with_vars(home, sams, &|v| std::env::var_os(v).map(PathBuf::from))
+    /// The rules for the home of `host` in a start whose own folders are
+    /// `sams` ([`sams_folders`]), with the folder variables `host` read
+    /// once with its other facts ([`crate::host::FolderVars`]): never the
+    /// variables of the program that asks, so a test sets them itself.
+    pub fn for_host(host: &HostInfo, sams: &[PathBuf]) -> TopRules {
+        TopRules::with_vars(&host.home, sams, &host.folder_vars)
     }
 
-    /// [`TopRules::new`] with `XDG_CONFIG_HOME` and `XDG_DATA_HOME` given,
-    /// and no other of those variables set.
+    /// The rules with `XDG_CONFIG_HOME` and `XDG_DATA_HOME` given, and no
+    /// other of those variables set.
     pub fn with(
         home: &Path,
         sams: &[PathBuf],
         config: Option<PathBuf>,
         data: Option<PathBuf>,
     ) -> TopRules {
-        TopRules::with_vars(home, sams, &|v| match v {
-            "XDG_CONFIG_HOME" => config.clone(),
-            "XDG_DATA_HOME" => data.clone(),
-            _ => None,
-        })
+        let mut vars = crate::host::FolderVars::default();
+        for (name, value) in [("XDG_CONFIG_HOME", config), ("XDG_DATA_HOME", data)] {
+            if let Some(v) = value {
+                vars = vars.with(name, v);
+            }
+        }
+        TopRules::with_vars(home, sams, &vars)
     }
 
-    /// [`TopRules::new`] with the variables `var` gives.
-    pub fn with_vars(
-        home: &Path,
-        sams: &[PathBuf],
-        var: &dyn Fn(&str) -> Option<PathBuf>,
-    ) -> TopRules {
+    /// The rules with the folder variables `vars`.
+    pub fn with_vars(home: &Path, sams: &[PathBuf], vars: &crate::host::FolderVars) -> TopRules {
+        let var = |v: &str| vars.get(v);
         let config = var("XDG_CONFIG_HOME");
         let data = var("XDG_DATA_HOME");
         let real_home = resolve(home);
@@ -2408,6 +2411,24 @@ impl TopRules {
                 continue;
             }
             secrets.push((at, f, Guard::Settings(v)));
+        }
+        // The folders `XDG_CONFIG_DIRS` and `XDG_DATA_DIRS` list, where
+        // programs also read settings and start entries (`autostart`,
+        // `applications`): one that lies in the home is kept out the same
+        // way, and one that is the home itself puts them at the top.
+        for v in ["XDG_CONFIG_DIRS", "XDG_DATA_DIRS"] {
+            for at in vars.list(v) {
+                let f = forms(at);
+                let is_home = f.at.iter().any(|g| g == home || *g == real_home);
+                let in_home =
+                    f.at.iter()
+                        .any(|g| g.starts_with(home) || g.starts_with(&real_home));
+                if is_home {
+                    top_out = top_out.or(Some((v, at.clone())));
+                } else if in_home {
+                    secrets.push((at.clone(), f, Guard::Settings(v)));
+                }
+            }
         }
         let stores = sensitive_places_with(home, config.clone(), data.clone())
             .into_iter()
@@ -2582,7 +2603,7 @@ pub fn files_shows(
         return None;
     }
     let entry = visible_top_entry(host, at)?;
-    match TopRules::new(&host.home, sams).entry(entry.file_name()?) {
+    match TopRules::for_host(host, sams).entry(entry.file_name()?) {
         TopEntry::Shown => Some(fs.files == Access::Rw),
         TopEntry::ReadOnly { .. } => Some(false),
         TopEntry::LeftOut { .. } => None,
@@ -6676,7 +6697,8 @@ mod tests {
         ];
         for (v, d) in set {
             let at = home.join(d);
-            let rules = TopRules::with_vars(&home, &[], &|w| (w == v).then(|| at.clone()));
+            let vars = crate::host::FolderVars::default().with(v, at.clone());
+            let rules = TopRules::with_vars(&home, &[], &vars);
             let rule = rules.entry(std::ffi::OsStr::new(d));
             let by = match v {
                 "GNUPGHOME" | "PASSWORD_STORE_DIR" => Guard::Secrets(Some(v)),
@@ -6727,6 +6749,31 @@ mod tests {
         let above = home.parent().unwrap().to_path_buf();
         let rules = TopRules::with(&home, &[], None, Some(above));
         assert_eq!(rules.top_left_out().map(|(v, _)| v), Some("XDG_DATA_HOME"));
+        // The lists `XDG_CONFIG_DIRS` and `XDG_DATA_DIRS`: a folder in them
+        // that lies in the home is kept out; one outside it counts for
+        // nothing; one that is the home itself leaves out every entry.
+        for v in ["XDG_CONFIG_DIRS", "XDG_DATA_DIRS"] {
+            let value =
+                std::env::join_paths([PathBuf::from("/etc/xdg"), home.join("Docs")]).unwrap();
+            let vars = crate::host::FolderVars::from_lookup(&|w| (w == v).then(|| value.clone()));
+            let rules = TopRules::with_vars(&home, &[], &vars);
+            assert_eq!(
+                rules.entry(std::ffi::OsStr::new("Docs")),
+                TopEntry::LeftOut {
+                    place: home.join("Docs"),
+                    by: Guard::Settings(v),
+                    how: Touch::Is
+                },
+                "{v}"
+            );
+            assert_eq!(
+                rules.entry(std::ffi::OsStr::new("Projects")),
+                TopEntry::Shown
+            );
+            let at_home = crate::host::FolderVars::default().with(v, home.clone());
+            let rules = TopRules::with_vars(&home, &[], &at_home);
+            assert_eq!(rules.top_left_out().map(|(w, _)| w), Some(v));
+        }
     }
 
     /// A user folder only "your files" grants is judged as an entry,

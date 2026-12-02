@@ -70,6 +70,8 @@ fn world(apprun: &str, sam_at: &str, prepare: impl FnOnce(&Path, &Path)) -> Opti
         "XDG_CACHE_HOME",
         "GNUPGHOME",
         "PASSWORD_STORE_DIR",
+        "XDG_CONFIG_DIRS",
+        "XDG_DATA_DIRS",
     ] {
         std::env::remove_var(v);
     }
@@ -658,7 +660,9 @@ H="$HOME"
 unshare -U -m -r --propagation unchanged sh -c '
   H="$1"
   echo NS_RAN=yes
-  if umount -l "$H/Projects" 2>/dev/null; then echo NS_UNMOUNT=done; else echo NS_UNMOUNT=refused; fi
+  if ! command -v umount >/dev/null 2>&1; then echo NS_UNMOUNT=missing
+  elif umount -l "$H/Projects" 2>/dev/null; then echo NS_UNMOUNT=done
+  else echo NS_UNMOUNT=refused; fi
   [ -e "$H/Projects/p.txt" ] && echo NS_PROJECTS=shown
   for f in .bashrc .git-credentials .ssh/id_ed25519 .netrc; do [ -e "$H/$f" ] && echo "NS_SEEN=$f"; done
   cat "$H"/Projects/* 2>/dev/null | grep -q SECRET && echo NS_READ=yes

@@ -239,6 +239,18 @@ pub fn all(base: &Path) -> Vec<Scenario> {
         .map(|(i, (name, setup))| {
             let mut s = Scenario::new(base, i + 1, name);
             setup(&mut s);
+            // The folder variables a start reads with its facts about the
+            // computer ("your files"), as this start sets them.
+            let mut vars = sam_core::host::FolderVars::default();
+            for (name, value) in [
+                ("XDG_CONFIG_HOME", &s.vars.config),
+                ("XDG_DATA_HOME", &s.vars.data),
+            ] {
+                if let Some(v) = value {
+                    vars = vars.with(name, v.clone());
+                }
+            }
+            s.ctx.host.folder_vars = vars;
             s
         })
         .collect()

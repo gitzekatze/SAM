@@ -2799,33 +2799,41 @@ pub fn opened_paths(ctx: &LaunchContext) -> Vec<(PathBuf, bool)> {
     StartPlan::decide(ctx, plan::Mode::Look).opened
 }
 
-/// What the start of `plan` shows writable besides the home and the
-/// extra writable folders, for Landlock, from the start's own plan (the
-/// launcher's, never a second one): the files and folders opened with the
-/// app writable ([`opened_paths`]), each user folder the plan shows
-/// writable, where the app looks for it, and what "your files" shows
-/// writable: each entry at the top of the home (in a read-only whole home
-/// the only way to write there) and each place outside the home where a
-/// link at the top leads. Read from the permissions alone, Landlock refused
-/// a write the mount allowed; read from a plan of its own, the top of the
-/// home was listed twice per start.
-pub fn writable_this_start(ctx: &LaunchContext, plan: &StartPlan) -> Vec<PathBuf> {
+/// What the start of `plan` shows writable besides the home, the user
+/// folders ([`writable_user_folders`]) and the extra writable folders, for
+/// Landlock, from the start's own plan (the launcher's, never a second
+/// one): the files and folders opened with the app writable
+/// ([`opened_paths`]), and what "your files" shows writable: each entry at
+/// the top of the home (in a read-only whole home the only way to write
+/// there) and each place outside the home where a link at the top leads.
+/// Read from the permissions alone, Landlock refused a write the mount
+/// allowed; read from a plan of its own, the top of the home was listed
+/// twice per start.
+pub fn writable_this_start(plan: &StartPlan) -> Vec<PathBuf> {
     let targets = plan
         .grants_from(Origin::Entry)
         .chain(plan.grants_from(Origin::EntryTarget))
         .filter(|g| g.writable && g.bound())
         .map(|g| g.dest.clone());
-    let user_folders = plan
-        .user_folders
-        .iter()
-        .filter(|(_, acc, shown)| *acc == Access::Rw && shown.is_ok())
-        .filter_map(|(key, _, _)| ctx.host.xdg_dir(key).map(Path::to_path_buf));
     plan.opened
         .iter()
         .filter(|(_, rw)| *rw)
         .map(|(p, _)| p.clone())
-        .chain(user_folders)
         .chain(targets)
+        .collect()
+}
+
+/// Each user folder the start of `plan` shows writable, where the app
+/// looks for it (`user-dirs.dirs`), for Landlock: the plan's one answer
+/// ([`sam_core::places::user_folder_access`] with this start's SAM
+/// folders, and [`user_dir_in`]), never worked out a second time from the
+/// settings. Two set to one place at different access are both read-only
+/// there; one only "your files" grants follows its rules.
+pub fn writable_user_folders(ctx: &LaunchContext, plan: &StartPlan) -> Vec<PathBuf> {
+    plan.user_folders
+        .iter()
+        .filter(|(_, acc, shown)| *acc == Access::Rw && shown.is_ok())
+        .filter_map(|(key, _, _)| ctx.host.xdg_dir(key).map(Path::to_path_buf))
         .collect()
 }
 
@@ -3619,20 +3627,36 @@ impl Section<'_> {
         // decided it, and checked by SAM's helper before the app runs
         // ([`Args::bind_grant`], [`Args::bind_held`]).
         let count_only = self.a.count_only;
-        let mut mount = |at: &Path, f: &dyn Fn(&mut Args)| {
+        let made = std::cell::Cell::new(0usize);
+        let made_mount = |at: &Path, f: &dyn Fn(&mut Args)| -> Option<(usize, Args)> {
             let mut m = Args {
                 count_only,
                 ..Args::default()
             };
             f(&mut m);
             // Also one that only counts a place not there yet.
-            if !m.v.is_empty()
+            let kept = !m.v.is_empty()
                 || !m.bad.is_empty()
                 || !m.changed.is_empty()
                 || !m.swapped.is_empty()
-                || m.expected > 0
-            {
-                mounts.push((at.components().count(), m));
+                || m.expected > 0;
+            kept.then(|| (at.components().count(), m))
+        };
+        let mut mount = |at: &Path, f: &dyn Fn(&mut Args)| {
+            if let Some(m) = made_mount(at, f) {
+                mounts.push(m);
+                made.set(made.get() + 1);
+            }
+        };
+        // The mounts of "your files", kept apart and put back where they
+        // were made (`entries_at`), before the user folders, the extra
+        // folders and the opened files: at one depth, such a grant at an
+        // entry's place is bound after the entry and wins.
+        let mut entry_mounts: Vec<(usize, Args)> = Vec::new();
+        let entries_at: usize;
+        let mut mount_entry = |at: &Path, f: &dyn Fn(&mut Args)| {
+            if let Some(m) = made_mount(at, f) {
+                entry_mounts.push(m);
             }
         };
         // Home. Bubblewrap cannot build the sandbox without it, so one that
@@ -3666,7 +3690,8 @@ impl Section<'_> {
                     m.bind_grant(plan, g);
                 });
             }
-            your_files(&mut mount, notes);
+            entries_at = made.get();
+            your_files(&mut mount_entry, notes);
             // Each granted user folder at its own access, wherever the home
             // does not already show it at exactly that access, as the plan
             // decided it (`user_folders_in_the_home` in `plan.rs`). The
@@ -3732,7 +3757,8 @@ impl Section<'_> {
                     m.push("--dir").path(&dir);
                 });
             }
-            your_files(&mut mount, notes);
+            entries_at = made.get();
+            your_files(&mut mount_entry, notes);
             // Each granted user folder that is there, as the plan decided it
             // (`user_folders_alone` in `plan.rs`): at its real place, and a
             // link where the app looks for it when that is a link on the
@@ -4110,8 +4136,11 @@ impl Section<'_> {
                 notes.push(sam_core::places::home_read_only_note(&place));
             }
         }
-        // Stable: at equal depth, the order above stays (a pin after the
-        // grant it is in).
+        // The mounts of "your files" where they were made, then stable: at
+        // equal depth, the order above stays (a pin after the grant it is
+        // in, a grant at an entry's place after the entry).
+        let at = entries_at.min(mounts.len());
+        mounts.splice(at..at, entry_mounts);
         mounts.sort_by_key(|(d, _)| *d);
         let a = &mut self.a;
         for (_, m) in mounts {

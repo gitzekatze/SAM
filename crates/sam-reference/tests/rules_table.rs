@@ -2312,5 +2312,33 @@ fn the_model_follows_rule_f6_at_its_edges() {
         FIRM_HIDDEN,
         Rule::F1PrivateHome,
     );
+    // A store below a settings folder outside the home whose real place
+    // lies in an entry: `XDG_CONFIG_HOME` is `ROOT/outside/cfg`, and its
+    // `gh` a link to `~/Sync/gh`, which holds the token.
+    let mut c3 = Computer::new();
+    c3.dir("Sync/gh");
+    c3.dir("Projects");
+    fs::write(c3.at("Sync/gh/hosts.yml"), "token").unwrap();
+    let cfg = c3.root.join("outside/cfg");
+    fs::create_dir_all(&cfg).unwrap();
+    symlink(c3.at("Sync/gh"), cfg.join("gh")).unwrap();
+    c3.xdg_config = Some(cfg);
+    let w3 = c3.world();
+    t.row(
+        "F6 an entry holding a store of a settings folder outside the home",
+        &s,
+        &w3,
+        &c3.at("Sync"),
+        FIRM_HIDDEN,
+        Rule::F1PrivateHome,
+    );
+    t.row(
+        "F6 an ordinary entry beside it",
+        &s,
+        &w3,
+        &c3.at("Projects"),
+        FIRM_RW,
+        Rule::F6YourFiles,
+    );
     t.check();
 }

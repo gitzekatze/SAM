@@ -70,6 +70,18 @@ fn world() -> Option<(World, sam_runner::contracts::Guard)> {
     std::env::set_var("HOME", &home);
     std::env::set_var("XDG_CONFIG_HOME", home.join(".config"));
     std::env::set_var("XDG_DATA_HOME", home.join(".local/share"));
+    // The other folder variables SAM reads when it probes the computer
+    // ("your files"): by default, never the runner's.
+    for v in [
+        "XDG_STATE_HOME",
+        "XDG_CACHE_HOME",
+        "GNUPGHOME",
+        "PASSWORD_STORE_DIR",
+        "XDG_CONFIG_DIRS",
+        "XDG_DATA_DIRS",
+    ] {
+        std::env::remove_var(v);
+    }
     let sam = Sam::with_paths(Paths::rooted(&root.join("sam"))).unwrap();
     Some((
         World {
