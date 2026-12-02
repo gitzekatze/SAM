@@ -1662,7 +1662,9 @@ with the app). Rebuilt are so `~/.cargo`, `~/.gem`, `~/.terraform.d`,
 lies in (`~/dotfiles`, with `~/.git-credentials` a link into it). The
 places SAM hides there (the key folders you did not give, the password
 files and folders unless you show hidden files, SAM's own folders) are
-left out: not covered, simply not there. Their names lie in folders of
+left out: not covered, simply not there (one that a grant of yours shows
+something inside, an extra folder in `~/.aws` say, keeps its cover over
+that grant, as before). Their names lie in folders of
 the sandbox's own, which no program outside reaches, so a password file
 there that a program outside replaces by renaming a new file over it
 (Git's credential store saves `~/.git-credentials` and

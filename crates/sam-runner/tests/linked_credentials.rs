@@ -152,7 +152,13 @@ fn credentials_behind_links_pipes_and_sockets_stay_hidden() {
         // What the app really gets at a credential file SAM hides with
         // `/dev/null`: the file is there, but opening it gives "Permission
         // denied" (Bubblewrap binds without device access), as for a file
-        // the app may not read; it is no empty file.
+        // the app may not read; it is no empty file. With the whole home
+        // read-only, SAM rebuilds `~/.config/git`, which directly holds it,
+        // and leaves it out: it is not there at all.
+        if access == Access::Ro {
+            assert_eq!(r["TARGET_SEEN"], "no", "home {access:?}: {r:?}");
+            continue;
+        }
         assert_eq!(r["TARGET_SEEN"], "yes", "home {access:?}: {r:?}");
         assert_eq!(r["TARGET_READ"], "denied", "home {access:?}: {r:?}");
     }
