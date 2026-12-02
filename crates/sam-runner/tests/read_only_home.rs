@@ -373,9 +373,10 @@ echo END=1
 /// app started: `~/.gitconfig` saved by renaming a new file over it during
 /// the run keeps its old `user.name` for the app, and a new `~/new.txt`
 /// is not seen, while a new file inside the folder `~/Talk`, bound whole,
-/// is. The top and the rebuilt `~/.cargo` stay read-only. This is the
-/// price of the rebuilt top; bound as one mount, the home showed the new
-/// file at the top.
+/// is. The top and the rebuilt `~/.cargo` stay read-only, with Landlock
+/// off too, so that this is the work of SAM's remount of the rebuilt
+/// folders, not of Landlock's rules. This is the price of the rebuilt top;
+/// bound as one mount, the home showed the new file at the top.
 #[test]
 fn a_read_only_home_shows_its_top_as_it_was_at_the_start() {
     let _turn = TURN.lock().unwrap_or_else(|e| e.into_inner());
@@ -383,7 +384,8 @@ fn a_read_only_home_shows_its_top_as_it_was_at_the_start() {
         return;
     };
     let outside = change_from_outside(&w.home);
-    let p = read_only_home_talking(&w.home);
+    let mut p = read_only_home_talking(&w.home);
+    p.advanced.landlock = Some(false);
     let r = w.start(p, &[]);
     assert!(
         outside.join().unwrap(),
