@@ -32,7 +32,7 @@ proves it, is in [threat-model.md](threat-model.md).
 
 | Path in the sandbox | What it is |
 |---|---|
-| `$HOME` | the app's **private home** (`~/.local/share/sam/homes/<app>`), plus the folders you granted; with *Your files*, also every folder and file you see at the top of your home, each by itself, and never a hidden one (see [Your files](#your-files)). Also shown, read-only: your fonts (`~/.local/share/fonts`, `~/.fonts`, `~/.config/fontconfig`) and, with *Host theme settings* (on by default), your desktop's look: the GTK, Qt and KDE settings (`~/.config/gtk-3.0`, `~/.config/gtk-4.0`, `~/.config/kdeglobals` and similar), icons and themes. The file chooser's bookmarks and server list in the GTK folders stay out, unless you grant their folder. SAM binds none of these on its own when it, or a folder on its way in your home, is a link (see [Your fonts and theme files follow no link](#your-fonts-and-theme-files-follow-no-link)) |
+| `$HOME` | the app's **private home** (`~/.local/share/sam/homes/<app>`), plus the folders you granted; with *Your files*, also the folders and files you see at the top of your home, each by itself, except those that hold passwords, keys or other programs' settings, and never a hidden one (see [Your files](#your-files)). Also shown, read-only: your fonts (`~/.local/share/fonts`, `~/.fonts`, `~/.config/fontconfig`) and, with *Host theme settings* (on by default), your desktop's look: the GTK, Qt and KDE settings (`~/.config/gtk-3.0`, `~/.config/gtk-4.0`, `~/.config/kdeglobals` and similar), icons and themes. The file chooser's bookmarks and server list in the GTK folders stay out, unless you grant their folder. SAM binds none of these on its own when it, or a folder on its way in your home, is a link (see [Your fonts and theme files follow no link](#your-fonts-and-theme-files-follow-no-link)) |
 | `/opt/app` | the unpacked app, read-only |
 | `/usr/lib`, `/usr/bin` | the system's libraries and programs, read-only (all of `/usr` with `advanced.host_runtime full` or compatibility mode) |
 | `/usr/share/…` | selected shared data (fonts, icons, locales, themes), read-only |
@@ -210,7 +210,16 @@ not hold is looked at in the unpacked app. A link on the way to such a
 place stops the start, in the layer or in the unpacked app, and so does a
 link at the place itself, unless Bubblewrap makes a link there and the
 link already leads exactly where Bubblewrap's would (SAM's own link from
-an earlier start). With a writable app folder, SAM binds a system library
+an earlier start). Where SAM makes a link in the private home for a user
+folder kept as a link, for every app, or for a link at the top with
+*Your files*, a link already there with another target is removed
+without being followed and replaced by SAM's own, only when no other
+start of the app runs, and a start note names it and where it pointed.
+Beside another start, a user folder's link still stops the start, and a
+link at the top is not made in that start, with a note. No other place
+changes: a link where Bubblewrap mounts or makes a folder stops the start
+as before.
+With a writable app folder, SAM binds a system library
 that the AppImage names through a link of its own (`usr/lib -> ../lib`, or
 a library file that is a link to its versioned name) at the file's real
 place in the app as SAM unpacked it, so no link lies on the way and the
@@ -1348,18 +1357,22 @@ Each sandbox has its own shared memory folder.
 ## Your files
 
 `filesystem.files` (*Your files* in the window) shows an app the folders
-and files you see in your home folder, read-only or read and write, and
-none of the hidden settings, keys and password files there. It is meant
-for an app that needs more than the user folders (`~/Projects`, a sync
-folder, a file at the top of your home). Your hidden settings and
-passwords stay out; a visible folder may still hold another program's
-data, which the app then sees too. SAM rates it *Think twice* at either
-access, also with the network, and asks first.
+and files you see in your home folder, read-only or read and write,
+except those that hold passwords, keys or other programs' settings. It
+is meant for an app that needs more than the user folders
+(`~/Projects`, a sync folder, a file at the top of your home). *Your
+files* itself shows none of the hidden files and folders at the top of
+your home (your settings, keys and password files); a visible folder may
+still hold another program's data, or a setting you keep there, which the
+app then sees too (a setting kept there through a link at the top only
+read-only, unless another grant shows that folder writable). SAM rates it *Think twice* at either access, also with the
+network, and asks first.
 
 **What the app sees.**
 - Every folder and file at the top of your home whose name does not start
-  with a dot, each bound by itself onto the app's own home, as it was when
-  the app started, at the access you chose. Inside each one it sees
+  with a dot, each bound by itself onto the app's own home, at the access
+  you chose unless the rules below restrict it; without the whole home,
+  the top is as it was when the app started. Inside each one it sees
   everything, live, hidden files included (`~/Projects/app/.git`, a `.env`
   file): these are your files.
 - The user folders (Documents, Downloads, Music, Pictures, Videos,
@@ -1371,17 +1384,23 @@ access, also with the network, and asks first.
   the home that these rules restrict is seen as the whole home shows it.
   A user folder you set on its own keeps its own access and its own
   rules, whether it says more or less; one set to *No access* counts as
-  not set. Two user folders at one place at different access are both
+  not set. A link at the top that leads into it shows that part at the
+  access of *Your files* where that is stricter (Music set read and
+  write, *Your files* read-only and `~/M` a link to `/data/Music/Album`:
+  the album is read-only). Two user folders at one place at different access are both
   read-only there, also where one of them only takes the access of *Your
   files*.
 - Its own home, which SAM keeps for it between starts, at the home: the
   app keeps its own settings there, as without *Your files*. An app that
   had the whole home before starts with fresh settings.
 
-**What it never sees.**
-- Anything at the top of your home whose name starts with a dot: your
-  shells' and programs' settings, `~/.ssh`, `~/.gnupg`,
-  `~/.git-credentials`, `~/.netrc` and the rest. *Your files* never
+**What it never sees, without the whole home.**
+- Anything at the top of your home whose name starts with a dot, at that
+  place: `~/.ssh`, `~/.gnupg`, `~/.git-credentials`, `~/.netrc`, your
+  shells' and programs' settings and the rest. A setting you keep in a
+  visible folder and link to from the top is seen in that folder,
+  read-only unless another grant shows that folder writable (see the
+  rules below). *Your files* never
   mounts a hidden entry, so nothing it shows can uncover one: a password
   file that a program outside the sandbox replaces or makes while the
   app runs stays out, also in a namespace the app makes itself (the
@@ -1414,16 +1433,33 @@ place of `dots`).
   settings and start entries there too), or in the key and password
   folders `GNUPGHOME` and `PASSWORD_STORE_DIR` name. SAM reads these
   variables once with its other facts about the computer at each start.
-  The launch log names it, with the variable where one names the place,
-  and the way out: grant it as an extra folder, which then has the
-  protections of an extra folder.
+  The launch log names it, with the variable where one names the place;
+  for a password or key folder by its usual name it also names the way
+  out: grant it as an extra folder, which then has the protections of an
+  extra folder. SAM's own folders are never shown.
 - An entry that is, holds or lies in a start place or a folder above one,
   or holds a link on the way to one, is shown read-only as a whole:
   `~/bin`, `~/dotfiles` where `~/.bashrc` is a link into it, `~/Projects`
-  above. The launch log names it. So such a start shows no start place
-  writable through *Your files*, and SAM makes no start place in your
-  home for it (unless the whole home is writable, or an extra writable
-  folder shows one).
+  when `~/.bashrc` is a link to `~/Projects/dots/bashrc`. The launch log
+  names it. So such a start shows no start place writable through *Your
+  files*, and SAM makes no start place in your home for it (unless
+  another grant shows one writable: the whole home, a user folder you set
+  read and write on its own, or an extra writable folder).
+- An entry that is or holds a hidden setting kept there, or a link on the
+  way to one, is shown read-only as a whole: every name at the top of
+  your home that starts with a dot and is a link is a setting kept
+  somewhere else, from the one listing of the top each start makes
+  (dotfiles kept with GNU Stow: `~/dotfiles` where `~/.vim` is a link to
+  `~/dotfiles/vim`, Documents where `~/.emacs.d` leads into it). The app
+  can read such a setting, including a secret in it, but cannot change
+  it, so it cannot add a plugin there that runs outside the sandbox,
+  unless another grant shows that folder writable (the whole home, a
+  user folder you set read and write on its own, or an extra writable
+  folder). The launch log names it. The rules above come first: such a
+  folder that also holds a password or key folder is not shown. Only the
+  links at the top count: a setting linked from inside a hidden folder
+  (`~/.config/kitty` a link to `~/dotfiles/kitty`) leaves its folder at
+  the access you chose, unless it is a start place SAM knows.
 - Where one of those four folders is your home itself or a folder above
   it (`XDG_CONFIG_HOME=$HOME`), or one of those lists names your home
   itself, every entry at the top may be another
@@ -1433,9 +1469,11 @@ place of `dots`).
 
 **Links at the top.** A link among the entries is made anew as a link in
 the app's home. One to another entry works; one into a hidden folder, or
-to an entry SAM does not show, leads into the app's own home (`~/Cfg` a
-link to `.config` reaches the app's own `~/.config`), never to yours, and
-the launch log names it with the way out (an extra folder). One that
+to an entry SAM does not show, leads to what the app's home shows there:
+the app's own `~/.config` (`~/Cfg` a link to `.config`), or what an extra
+folder or SAM's font and theme binds show; never to anything else of
+yours. Where no grant of the start shows that place, the launch log names
+the link with the way out (an extra folder). One that
 leads outside the home has its target shown at its own
 place, at the same access, under the rules of an extra folder reached
 through a link (see *Links never take a bind where it must not lead*),
@@ -1445,22 +1483,24 @@ never with more access than a user folder or extra folder you set
 read-only gives there (Music read-only at `/data/Music` keeps
 `/data/Music/Album` read-only when `~/M` leads there); and not at all
 where that place is a system folder, the home or a folder above it, or
-is, holds or lies in a guarded place: the launch log says so.
+where the rules above would restrict it in any way (a guarded place, a
+start place or a hidden setting kept there): such a target is left out
+as a whole, never shown read-only instead, and the launch log says so.
 
-**Without the whole home writable, the top of the home is as it was at
-the start.** An entry you make at the top while the app runs appears for
+**Without the whole home, the top of the home is as it was at the
+start.** An entry you make at the top while the app runs appears for
 it at its next start, and one you replace there by renaming looks old to
 it until then; inside the entries everything is live. The app cannot
 rename, replace or remove an entry at the top: each is a mount point
 ("Device or resource busy"). An editor that saves a file at the top by
 replacing it reports an error there, while saving inside any folder
-works. With the whole home writable, the top is the home's own (see
-*With the whole home too*).
+works. With the whole home, read-only or writable, the top is the home's
+own (see *With the whole home too*).
 
-**What the app saves at the top** lands in its own home, not in yours,
-and stays there (*Files This App Saved*). After the run, SAM names each
-such file or folder in the launch log and in the start's record. SAM only
-reads names for this, in its own folder.
+**What the app saves at the top**, without the whole home, lands in its
+own home, not in yours, and stays there (*Files This App Saved*). After
+the run, SAM names each new visible file or folder there in the launch
+log and in the start's record. SAM only reads names for this, in its own folder.
 
 **Leftovers.** Bubblewrap leaves an empty folder or file in the app's own
 home for each entry it binds there. After the run, SAM removes each one
@@ -1471,12 +1511,17 @@ does not see an empty one of something you removed later, except where
 
 **The app's own home first.** Before the start, SAM reads what the app's
 own home holds at each entry's name, never following a link. An empty
-leftover of the other kind is replaced, and so is a link SAM made there in
-an earlier start whose target you changed since (also for a user folder
-kept as a link); before, such a link stopped every start. Anything else
+leftover of the other kind is replaced, and so is a link with another
+target where SAM makes a link (a link at the top, or a user folder kept
+as a link, also for an app without *Your files*): SAM's own from an
+earlier start whose target you changed since, or one the app made. SAM
+removes it without following it, and a start note in the launch log
+names it and where it pointed; before, such a link stopped every start.
+Anything else
 stays where it is: the app's own folder or file of the same kind at a name
 you use is covered by yours while the app runs (nothing is lost, and the
-launch log says so), and one of the other kind, or a link of the app's,
+launch log says so), and one of the other kind, or a link where SAM
+binds a folder or a file,
 keeps that entry from being shown in that start, with a note. The start
 fails over it in one case only: where that name changed after SAM's look
 and before it replaced it, the start stops and asks you to try again.
@@ -1485,13 +1530,14 @@ and before it replaced it, the start stops and asks you to try again.
 kept holds a lock of that home's top, shared, from before it decides
 until it ends, and changes the top only while it holds that lock alone,
 taken without waiting. So while another start of the app runs, or is
-being prepared, SAM changes nothing in the app's own home: it removes no
-leftover and replaces nothing, since such a name may be a mount point of
-the other start, and removing it would take that start's mount away. An
+being prepared, SAM removes and replaces nothing at the top of the app's
+own home: no leftover and no link, since such a name may be a mount
+point of the other start, and removing it would take that start's mount away. An
 entry that would need such a change is not shown in that start, with a
 note; after the run, the launch log says that the leftovers stay, and
-nothing is named as saved at the top; a link of SAM's for a user folder
-with another target still stops that start, as before. A start of an
+nothing is named as saved at the top; a link with another target where
+SAM makes a link for a user folder still stops that start, as before. A
+start of an
 older SAM holds no such lock: SAM also counts it by its start folder. A
 start that meets another one changing the top waits for it a few seconds
 and otherwise stops, asking you to try again. A preview (`sam-jail
@@ -1523,6 +1569,14 @@ then write a new folder at the old name through the whole home.
   files, tokens in `.git/config`), and with the network it can send them.
   A visible folder may also hold another program's data, which the app
   then reads too.
+- A setting you keep in a visible folder and link to from the top of
+  your home (dotfiles kept with GNU Stow) is seen there read-only: the
+  app can read it, including a token in a shell startup file, but cannot
+  change it, unless another grant shows that folder writable. Only the
+  links at the top count: a setting linked from inside a hidden folder
+  (`~/.config/kitty` a link to `~/dotfiles/kitty`) leaves the folder it
+  lies in at the access you chose, unless it is a start place SAM knows
+  (`~/.config/nvim`), so with read and write the app can change it.
 - A file you pick in the desktop's file dialog outside what the app sees
   is not visible to it; one it saves through that dialog directly at the
   top of your home lands in its own home as well.
@@ -1533,14 +1587,20 @@ then write a new folder at the old name through the whole home.
   that entry later, the app sees an empty one there.
 - A second name (a hard link) of a password file inside a visible
   folder: SAM cannot tell it from any other file there.
-- A link that the app made inside an entry in an earlier start with more
-  write access, which SAM judges by the access of the start at hand.
+- A link that the app made at the top or inside an entry in an earlier
+  start with more write access, which SAM judges by the access of the
+  start at hand.
+- A setting kept in a visible folder and linked from the top is seen
+  there read-only, and one linked from inside a hidden folder
+  (`~/.config/kitty`) leaves its folder at the access you chose, unless it
+  is a start place SAM knows (see *What it still allows*).
 - An entry at the top bound by its path on a filesystem whose inode
   numbers come from the path or repeat (elsewhere a swap ends the start
   before the app runs, see [The places SAM binds are checked before the
   app starts](#the-places-sam-binds-are-checked-before-the-app-starts)).
 - The app page judges a font or theme link that leads into an entry of
-  *Your files* without that entry, so it may name a little less as kept
+  *Your files* without that entry, and judges the user folders without
+  the hidden links at the top, so it may name a little less as kept
   read-only than the start does; the sandbox check does not probe each
   entry yet.
 
@@ -1682,9 +1742,11 @@ read-only after every mount, and Bubblewrap makes only that folder's own
 mount read-only, never one below it), the fonts and theme files stay
 read-only, and a link leads where it leads
 (`the_rebuilt_top_keeps_user_folders_grants_and_links_as_they_were`,
-`the_grants_of_a_rebuilt_home_are_bound_after_its_entries`). SAM lists
-the top of your home once per start, with the start's other decisions,
-and opens each entry as it opens every grant; its helper checks each
+`the_grants_of_a_rebuilt_home_are_bound_after_its_entries`). The entries
+come from the one listing of the top each start makes, the one *Your
+files* reads too (see [Your files](#your-files);
+`the_top_of_a_rebuilt_home_with_your_files_is_listed_once`), and SAM
+opens each entry as it opens every grant; its helper checks each
 before the app runs, and each rebuilt folder as it checks a cover, so an
 entry or a rebuilt folder that a program swaps between SAM's look and the
 mount ends the start
@@ -1997,8 +2059,8 @@ How these stay protected with the home writable:
   in `/tmp` (`/tmp/downloads`, or a socket folder by another name such as
   `/tmp/tmate-1000`) is shown as set, and only a link that leads there is
   refused (below) (a
-  user folder that holds one of SAM's folders is shown, with SAM's folder
-  hidden inside it). With the whole home shared, the launch log names such
+  user folder set on its own that holds one of SAM's folders is shown,
+  with SAM's folder hidden inside it). With the whole home shared, the launch log names such
   a folder only when it is refused for listening programs or for a link
   (below); a folder refused for another reason gets no note, no place of
   its own, and the app sees that place only where the home shows it, with
@@ -2609,31 +2671,26 @@ C4 are added after every grant (see *No grant undoes these protections*).
   command line*).
 - **F6, your files.** With `filesystem.files`, the app sees each folder
   and file at the top of your home whose name does not start with a dot,
-  each by itself, at the access it sets, and the user folders not set on
-  their own wherever they are; never a hidden entry at the top. An entry,
-  or such a user folder, that is, holds or lies in a password file or
-  folder, a key folder (also where `GNUPGHOME` or `PASSWORD_STORE_DIR`
-  puts it, and below an `XDG_CONFIG_HOME` outside the home), a folder
-  that `XDG_CONFIG_HOME`, `XDG_DATA_HOME`, `XDG_STATE_HOME` or
-  `XDG_CACHE_HOME` names (set or by default), a folder in the home that
-  `XDG_CONFIG_DIRS` or `XDG_DATA_DIRS` lists, or SAM's folders is not
-  shown; one that is, holds or lies in a start place or a folder above one
-  is read-only; one that is or holds a link on the way to such a place
-  counts as that place. Where one of those four folders is the home or a
-  folder above it, no entry at the top is shown. A link there is made
-  anew as a link; where it leads outside the home, its target is shown
-  under the rules of an extra folder reached through a link, never with
-  more access than a read-only user folder or extra folder there gives.
-  With the whole home too, each entry is shown at the access this setting
-  sets, and a restricted one, or a restricted user folder in the home, as
-  the whole home shows it (see [Your files](#your-files)).
+  each by itself, and the user folders not set on their own, at the
+  access it sets; through this setting never a hidden entry at the top.
+  An entry or such a user folder that is, holds or lies in a place of
+  passwords, keys, other programs' settings or SAM's is not shown, and
+  one that is, holds or lies in a start place, or holds a hidden setting
+  kept there through a link at the top, is read-only unless another grant
+  shows it writable (the full rules, links at the top and the whole home:
+  see [Your files](#your-files)).
 
   *Not given yet:* leftovers of a start whose launcher was killed, or of
-  one that ran beside another start of the app; a link the app made in an
-  earlier start with more write access; a way swapped between SAM's look
-  and the mount on a filesystem whose inode numbers come from the path or
-  repeat; a second name (a hard link) of a password file inside a visible
-  folder (see [Your files](#your-files)).
+  one that ran beside another start of the app; a link the app made at
+  the top or inside an entry in an earlier start with more write access;
+  the reading of a setting kept in a visible folder, and a setting linked
+  from inside a hidden folder, which leaves its folder at the access you
+  chose; a way swapped between SAM's look and the mount on a filesystem
+  whose inode numbers come from the path or repeat; a second name (a hard
+  link) of a password file inside a visible folder; the app page's view
+  of a font or theme link into an entry and of the hidden links at the
+  top; the sandbox check does not probe each entry yet (see
+  [Your files](#your-files)).
 - **C1, keys and credential stores are hidden.** `~/.ssh`, `~/.gnupg` and
   the credential stores are hidden unless you allow them, also where a
   link leads and after every other mount; the switches that allow them
@@ -3308,7 +3365,7 @@ The preview and the unpacked app use the same desktop file
 |---|---|---|
 | **Low** | Harmless | fonts, icons, locales, time zone (read-only), Wayland, filtered D-Bus, "This computer only", the app's own ports |
 | **Medium** | Some access | GPU, sound, folder access, all of `/usr`, nested namespaces, names the app may own, passed-through variables |
-| **High** | Think twice | network, X11, whole home read-only, *Your files* read-only or read and write (also with the network: it shows no hidden settings, keys or password files), a read-only extra folder that only reads a start place (`~/.gitconfig`, `~/.config/fish`, `~/bin`, where it neither is, holds nor lies in a password file or folder, a key folder or SAM's folders, also where its links lead, and where `GNUPGHOME`, `PASSWORD_STORE_DIR` or an `XDG_CONFIG_HOME` outside the home put them; `~/.gitconfig` kept as a link to `/data/cfg/gh/hosts.yml` with `XDG_CONFIG_HOME=/data/cfg` is Dangerous), webcam, keyring (also a password service allowed by name), direct PipeWire, raw sound devices (ALSA), local services the app may reach, a passed-through variable that holds a secret, the syscall filter or Landlock switched off, single functions of a service |
+| **High** | Think twice | network, X11, whole home read-only, *Your files* read-only or read and write (also with the network: it shows no hidden entry at the top of your home, key folder or password file, and a setting kept in a visible folder and linked from the top only read-only, unless another grant shows that folder writable), a read-only extra folder that only reads a start place (`~/.gitconfig`, `~/.config/fish`, `~/bin`, where it neither is, holds nor lies in a password file or folder, a key folder or SAM's folders, also where its links lead, and where `GNUPGHOME`, `PASSWORD_STORE_DIR` or an `XDG_CONFIG_HOME` outside the home put them; `~/.gitconfig` kept as a link to `/data/cfg/gh/hosts.yml` with `XDG_CONFIG_HOME=/data/cfg` is Dangerous, and so is a start place that holds a link on the way to a key folder), webcam, keyring (also a password service allowed by name), direct PipeWire, raw sound devices (ALSA), local services the app may reach, a passed-through variable that holds a secret, the syscall filter or Landlock switched off, single functions of a service |
 | **Dangerous** | Dangerous | whole home read/write, full session D-Bus, system D-Bus, raw input and USB devices, exposed keys, raw Bubblewrap arguments, compatibility mode, the SSH agent and, as an extra socket, a key agent at its usual places: GnuPG's agent (`S.gpg-agent`), OpenSSH's (`~/.ssh/agent/…` and `/tmp/ssh-…/agent.…`), `ssh-agent` in a name (systemd's, Bitwarden's), `openssh_agent`, GNOME Keyring's (`keyring/ssh`), gcr's (`gcr/ssh`) and 1Password's (`~/.1password/agent.sock`) (the app can decrypt, sign or log in to other computers as you), sound without SAM's relay (also the sound server's socket as an extra socket), a service that can act outside the sandbox allowed by name or one of its functions (a terminal that runs any command it is sent included), a wildcard over the portal, an extra folder that is a system folder, the home, a folder above it or `/tmp` (however it is written), an extra folder that shows a key folder, a credential store or SAM's own folders, a writable one that is or lies in a start place, and the network together with your home, keys (a key agent included) or passwords (it can send what it reads) |
 
 An app's risk is the level of its riskiest permission. SAM shows the level

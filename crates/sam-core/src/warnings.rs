@@ -200,6 +200,9 @@ fn refused_user_folders(p: &PermissionSet, ctx: &WarningContext) -> Vec<Warning>
             ctx.sam_dirs,
             &crate::places::shown_folders(p, host),
         ),
+        // A hidden setting kept in a user folder makes it read-only, never
+        // refused: the page needs no listing of the top for this.
+        hidden_links: Vec::new(),
     };
     // Also one "your files" shows, not set on its own
     // ([`crate::permissions::FilesystemPerms::user_folder`]).
@@ -241,6 +244,7 @@ fn own_place_links(p: &PermissionSet, ctx: &WarningContext) -> Option<Warning> {
         writable: Vec::new(),
         sam_runtime: ctx.sam_runtime.to_vec(),
         sams: sams.clone(),
+        hidden_links: Vec::new(),
     };
     let note = crate::places::own_place_links_note_from_settings(p, host, &sams, &this)?;
     Some(Warning::info(
@@ -378,14 +382,32 @@ pub fn evaluate(p: &PermissionSet, ctx: &WarningContext) -> Vec<Warning> {
         ));
     }
     // "Your files", at the Think-twice level the risk words give it, with
-    // what each access still allows (docs/security.md, *Your files*).
+    // what each access still allows (docs/security.md, *Your files*). With
+    // the whole home too, the home shows the hidden settings and passwords:
+    // the warning does not say they stay out.
     match fs.files {
         Access::None => {}
+        Access::Ro if fs.home => w.push(
+            Warning::warn(
+                "your-files",
+                "Your files",
+                "The app can read every file you see in your home folder, including secrets kept in project folders.",
+            )
+            .with_key("filesystem.files"),
+        ),
+        Access::Rw if fs.home => w.push(
+            Warning::warn(
+                "your-files",
+                "Your files",
+                "The app can change and delete every file you see in your home folder, and leave files there that other programs open or run later, for example in project folders.",
+            )
+            .with_key("filesystem.files"),
+        ),
         Access::Ro => w.push(
             Warning::warn(
                 "your-files",
                 "Your files",
-                "The app can read every file you see in your home folder, including secrets kept in project folders. Your hidden settings and passwords stay out.",
+                "The app can read every file you see in your home folder, including secrets kept in project folders. This setting itself shows none of the hidden files and folders at the top of your home; SAM's own read-only font and theme folders, and extra folders you grant, may still show some.",
             )
             .with_key("filesystem.files"),
         ),
@@ -393,7 +415,7 @@ pub fn evaluate(p: &PermissionSet, ctx: &WarningContext) -> Vec<Warning> {
             Warning::warn(
                 "your-files",
                 "Your files",
-                "The app can change and delete every file you see in your home folder, and leave files there that other programs open or run later, for example in project folders. Your hidden settings and passwords stay out.",
+                "The app can change and delete every file you see in your home folder, and leave files there that other programs open or run later, for example in project folders. This setting itself shows none of the hidden files and folders at the top of your home; SAM's own read-only font and theme folders, and extra folders you grant, may still show some.",
             )
             .with_key("filesystem.files"),
         ),
@@ -427,8 +449,8 @@ pub fn evaluate(p: &PermissionSet, ctx: &WarningContext) -> Vec<Warning> {
         } else if is_dangerous_grant(path) {
             // The one rule that rates the grant ([`crate::risk::grant_risk_in`]):
             // a read-only grant that only reads a start place is Think
-            // twice there (owner decision A of 2026-12-02), and its warning
-            // says what it still allows.
+            // twice there (reading a start file cannot make anything run),
+            // and its warning says what it still allows.
             let write = key == "filesystem.custom_write";
             if crate::risk::grant_risk_in(path, write, &crate::util::home_dir())
                 == crate::risk::RiskLevel::Dangerous
@@ -446,7 +468,7 @@ pub fn evaluate(p: &PermissionSet, ctx: &WarningContext) -> Vec<Warning> {
                     Warning::warn(
                         "start-place-read",
                         "Startup settings readable",
-                        crate::i18n::trf("'{path}' holds settings that make programs on your computer run things. The app can read them but not change them, including any secret you keep there, such as a token in a shell startup file.", &[("path", &path)]),
+                        crate::i18n::trf("'{path}' holds files that make your computer run programs. The app can read them, including any secret you keep there, such as a token in a shell startup file, but cannot change them.", &[("path", &path)]),
                     )
                     .with_key(key),
                 );
@@ -1779,9 +1801,11 @@ mod tests {
     }
 
     /// "Your files" is warned about at the Think-twice level the risk words
-    /// give it, with what each access still allows; a read-only grant that
-    /// only reads a start place says so at that level too (owner decision A
-    /// of 2026-12-02), while writing one stays a danger.
+    /// give it, with what each access still allows, and without saying that
+    /// hidden settings stay out where the whole home shows them; a read-only
+    /// grant that only reads a start place says so at that level too
+    /// (reading a start file cannot make anything run), while writing one
+    /// stays a danger.
     #[test]
     fn your_files_and_reading_a_start_place_are_warned_at_think_twice() {
         let quiet = WarningContext::default();
@@ -1797,10 +1821,17 @@ mod tests {
             assert_eq!(mine.key.as_deref(), Some("filesystem.files"));
             assert!(mine.message.contains(says), "{}", mine.message);
             assert!(
-                mine.message.contains("passwords stay out"),
+                mine.message.contains("shows none of the hidden files"),
                 "{}",
                 mine.message
             );
+            // With the whole home too, the home shows them: the warning
+            // says nothing about hidden files.
+            p.filesystem.home = true;
+            let w = evaluate(&p, &quiet);
+            let mine = w.iter().find(|w| w.code == "your-files").unwrap();
+            assert!(mine.message.contains(says), "{}", mine.message);
+            assert!(!mine.message.contains("hidden"), "{}", mine.message);
         }
         let mut p = PermissionSet::strict_gui();
         p.filesystem.custom_read = vec!["~/.gitconfig".into()];

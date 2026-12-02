@@ -2283,7 +2283,8 @@ enum NotShown {
     /// could have planted, or to where programs outside the sandbox listen
     /// ([`sam_core::places::user_folder_left_out`]).
     LeftOut(PathBuf, sam_core::places::LeftOut),
-    /// Only "your files" grants it, and its rule leaves it out (R1): it is,
+    /// Only "your files" grants it, and the rule for passwords, keys and
+    /// SAM's folders leaves it out: it is,
     /// holds or lies in a place where passwords, keys, other programs'
     /// settings or SAM's own folders are kept
     /// ([`sam_core::places::files_user_folder_rule`]).
@@ -2514,6 +2515,8 @@ fn this_start_with(ctx: &LaunchContext, sams: &[PathBuf]) -> sam_core::places::T
         writable,
         sam_runtime,
         sams: sams.to_vec(),
+        // Found by the plan's one listing of the top ("your files").
+        hidden_links: Vec::new(),
     }
 }
 
@@ -2973,9 +2976,11 @@ pub fn shown_extra_folders_of(plan: &StartPlan) -> Vec<String> {
 /// app, where the app looks for them (`user-dirs.dirs`), for what SAM tells
 /// the person: every granted one the sandbox does not refuse
 /// ([`user_dir_in`]: the home, a folder above it, a system or key folder, a
-/// start place or one inside SAM's folders), with or without the whole
-/// home, inside the home or outside it. From a plan of its own, as
-/// [`opened_paths`]; a start reads its own ([`shown_user_folders_of`]).
+/// start place or one inside SAM's folders) and that is there to mount,
+/// with or without the whole home, inside the home or outside it: with
+/// "your files" every user folder counts as granted, and one that does not
+/// exist is not named. From a plan of its own, as [`opened_paths`]; a
+/// start reads its own ([`shown_user_folders_of`]).
 pub fn shown_user_folders(ctx: &LaunchContext) -> Vec<PathBuf> {
     shown_user_folders_of(ctx, &StartPlan::decide(ctx, plan::Mode::Look))
 }
@@ -2984,7 +2989,7 @@ pub fn shown_user_folders(ctx: &LaunchContext) -> Vec<PathBuf> {
 pub fn shown_user_folders_of(ctx: &LaunchContext, plan: &StartPlan) -> Vec<PathBuf> {
     plan.user_folders
         .iter()
-        .filter(|(_, _, shown)| shown.is_ok())
+        .filter(|(_, _, shown)| shown.as_ref().is_ok_and(|real| real.exists()))
         .filter_map(|(key, _, _)| ctx.host.xdg_dir(key).map(Path::to_path_buf))
         .collect()
 }

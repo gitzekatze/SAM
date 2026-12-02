@@ -615,8 +615,9 @@ pub fn assess(p: &PermissionSet) -> RiskAssessment {
     }
     // Together worse than apart: what the app can read, it can send with
     // the network (audit U-M10: full home and full network read the same as
-    // the network alone). Not "your files": it shows no hidden settings,
-    // key folder or password file, so with the network it stays Think
+    // the network alone). Not "your files": it shows no hidden entry at the
+    // top of the home, key folder or password file (a setting kept in a
+    // visible folder it reads like any file there), so with the network it stays Think
     // twice, which the network alone already is.
     let reads_secrets = fs.home
         || fs.ssh
@@ -893,8 +894,8 @@ fn path_risk(path: &str, write: bool) -> RiskLevel {
 /// risk words and the app page's warnings. Dangerous where
 /// [`is_dangerous_grant`] says so by its name, except a read-only grant
 /// that only reads a start place ([`reads_only_a_start_place`]), which is
-/// Think twice (owner decision A of 2026-12-02: reading a start file cannot
-/// make anything run, and the whole home read-only, which reads every
+/// Think twice (reading a start file cannot make anything run, and the
+/// whole home read-only, which reads every
 /// start file, is Think twice too; a higher word on the narrow grant would
 /// push people to the wide one). Otherwise Think twice when writable and
 /// Some access when read-only.
@@ -935,7 +936,7 @@ fn grant_risk_with(
 }
 
 /// Whether the extra folder `path`, granted read-only in the home `home`,
-/// only reads a start place (owner decision A of 2026-12-02): it is or lies
+/// only reads a start place, which cannot make anything run: it is or lies
 /// in a start place (`~/.gitconfig`, `~/.config/fish`, `~/bin`; the list
 /// SAM locks, also where `XDG_CONFIG_HOME` and `XDG_DATA_HOME` put it,
 /// [`crate::places::protected_places`]), and neither as written nor where
@@ -1868,8 +1869,10 @@ mod tests {
     }
 
     /// "Your files" is Think twice, read-only and read and write, also with
-    /// the full network: it shows no hidden settings, key folder or
-    /// password file, so it is no grant that reads secrets. The whole home
+    /// the full network: it shows no hidden entry at the top of the home,
+    /// key folder or password file, so it is no grant that reads your keys
+    /// or passwords (a setting kept in a visible folder it reads like any
+    /// file there). The whole home
     /// with the network stays Dangerous (the control).
     #[test]
     fn your_files_is_think_twice_also_with_the_network() {
@@ -1898,8 +1901,8 @@ mod tests {
     }
 
     /// Reading a start place is Think twice, where it holds and lies in no
-    /// password file, key folder or SAM's folder (owner decision A of
-    /// 2026-12-02): `~/.gitconfig`, `~/.config/fish`, `~/bin`, also under
+    /// password file, key folder or SAM's folder, since reading a start file
+    /// cannot make anything run: `~/.gitconfig`, `~/.config/fish`, `~/bin`, also under
     /// `XDG_CONFIG_HOME`. Writing one stays Dangerous, and so does reading
     /// `~/.config/git` (it holds Git's password file), `~/.config/sam`,
     /// `~/.ssh`, `~/.config`, a system folder, `/tmp`, a path with `..`,
@@ -1971,7 +1974,8 @@ mod tests {
             .unwrap()
     }
 
-    /// Decision A holds exactly at its boundary: a start file kept as a link
+    /// The rule that reading a start place is Think twice holds exactly at
+    /// its boundary: a start file kept as a link
     /// to a password file below a moved `XDG_CONFIG_HOME`, to a key folder
     /// `GNUPGHOME` names, or into SAM's unpack folder, and a start place
     /// leading to a system folder, are not "only a start place": the

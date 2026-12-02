@@ -23,9 +23,10 @@ fn answers(ctx: &LaunchContext, places: &[PathBuf]) -> String {
     let plan = StartPlan::decide(ctx, Mode::Look);
     let p = &ctx.permissions;
     let h = &ctx.host;
+    let none = sam_core::places::ThisStart::default();
     let shows: Vec<Option<bool>> = places
         .iter()
-        .map(|at| sam_core::places::files_shows(p, h, at, &[]))
+        .map(|at| sam_core::places::files_shows(p, h, at, &none))
         .collect();
     format!(
         "writable {:?} {:?}\nuser folders {:?}\ntop {}\nshows {:?}\naccess {:?}\nrules {:?}",
@@ -34,8 +35,8 @@ fn answers(ctx: &LaunchContext, places: &[PathBuf]) -> String {
         sam_sandbox::shown_user_folders_of(ctx, &plan),
         plan.shows_the_top(),
         shows,
-        sam_core::places::user_folder_accesses(p, h, &[]),
-        sam_core::places::files_user_folder_rules(p, h, &[]),
+        sam_core::places::user_folder_accesses(p, h, &none),
+        sam_core::places::files_user_folder_rules(p, h, &none),
     )
 }
 

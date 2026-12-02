@@ -2342,3 +2342,84 @@ fn the_model_follows_rule_f6_at_its_edges() {
     );
     t.check();
 }
+
+/// Rule F6 for hidden settings kept elsewhere: every name at the top of the
+/// home that starts with a dot and is a link is a setting, so an entry that
+/// holds its real place (`~/dotfiles` where `~/.vim` leads) and a user
+/// folder only "your files" shows that holds one (Documents where
+/// `~/.emacs.d` leads) are read-only, everything inside too; the rule for
+/// passwords and keys comes first (`~/keys2` where `~/.ssh` leads is not
+/// shown); a hidden link to the home itself restricts no entry; and with
+/// the whole home too, such an entry is as the whole home shows it.
+#[test]
+fn the_model_follows_rule_f6_for_hidden_settings_kept_elsewhere() {
+    let mut t = Table::default();
+    let c = Computer::new();
+    for d in ["dotfiles/vim", "Documents/emacs", "keys2/ssh", "Projects"] {
+        c.dir(d);
+    }
+    c.link(".vim", &c.at("dotfiles/vim"));
+    c.link(".emacs.d", &c.at("Documents/emacs"));
+    c.link(".ssh", &c.at("keys2/ssh"));
+    c.link(".home", &c.home);
+    c.user_dir("DOCUMENTS", &c.at("Documents").to_string_lossy());
+    let w = c.world();
+    let s = FilesystemPerms {
+        files: Access::Rw,
+        ..settings()
+    };
+    let f6 = Rule::F6YourFiles;
+    t.row(
+        "F6 an entry holding a hidden setting",
+        &s,
+        &w,
+        &c.at("dotfiles"),
+        FIRM_RO,
+        f6.clone(),
+    );
+    t.row(
+        "F6 inside an entry holding a hidden setting",
+        &s,
+        &w,
+        &c.at("dotfiles/vim"),
+        FIRM_RO,
+        f6.clone(),
+    );
+    t.row(
+        "F6 a user folder holding a hidden setting",
+        &s,
+        &w,
+        &c.at("Documents"),
+        FIRM_RO,
+        Rule::F3UserFolderOwnLevel,
+    );
+    t.row(
+        "F6 an entry holding a key folder kept as a hidden link",
+        &s,
+        &w,
+        &c.at("keys2"),
+        FIRM_HIDDEN,
+        Rule::F1PrivateHome,
+    );
+    t.row(
+        "F6 an ordinary entry beside a hidden link to the home",
+        &s,
+        &w,
+        &c.at("Projects"),
+        FIRM_RW,
+        f6.clone(),
+    );
+    let s = FilesystemPerms {
+        files: Access::Rw,
+        ..home(Access::Rw)
+    };
+    t.row(
+        "F6 an entry holding a hidden setting with the whole home",
+        &s,
+        &w,
+        &c.at("dotfiles"),
+        FIRM_RW,
+        Rule::F2HomeGrant,
+    );
+    t.check();
+}

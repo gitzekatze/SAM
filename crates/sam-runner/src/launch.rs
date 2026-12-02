@@ -2921,7 +2921,7 @@ fn terminal_banner_of(
         // "Your files": without it named, the line said the app saw only
         // its private home.
         sees.push(sam_core::i18n::tr(
-            "the folders and files you see in your home folder",
+            "the folders and files you see in your home folder (except those that hold passwords, keys or other programs' settings)",
         ));
     }
     // The user folders the sandbox shows, as it decides them: never one it
@@ -6148,6 +6148,36 @@ mod tests {
         );
     }
 
+    /// With "your files", every user folder counts as granted; the start
+    /// line names only one the start mounts: a user folder outside the
+    /// home that is there, never one that does not exist. Built beside the
+    /// test program: in a temporary folder of the system (`/var/tmp`,
+    /// `/run/user/…`), SAM would refuse the folder that is there too.
+    #[test]
+    fn a_terminal_apps_start_line_names_no_user_folder_that_is_not_there() {
+        let (_tmp, root) = scratch_beside_tests();
+        let home = root.join("home");
+        for d in ["home", "data/Docs"] {
+            std::fs::create_dir_all(root.join(d)).unwrap();
+        }
+        let mut ctx = sam_core::sandbox::sample_context();
+        ctx.host.home = home.clone();
+        ctx.owd = home.clone();
+        ctx.host.xdg_dirs = [("documents", "data/Docs"), ("music", "data/Missing")]
+            .into_iter()
+            .map(|(k, v)| (k.to_string(), root.join(v)))
+            .collect();
+        ctx.permissions = sam_core::permissions::PermissionSet::strict_gui();
+        ctx.permissions.filesystem.files = sam_core::permissions::Access::Rw;
+        let app = AppEntry {
+            name: "Tool".into(),
+            ..Default::default()
+        };
+        let line = terminal_banner(&app, &ctx);
+        assert!(line.contains("data/Docs"), "{line}");
+        assert!(!line.contains("data/Missing"), "{line}");
+    }
+
     /// A terminal app's start line names the extra folders the sandbox
     /// shows, never one inside SAM's own folders, which the sandbox leaves
     /// out wherever SAM keeps them (SAM's data in `~/Games/sam`): read-only
@@ -6384,7 +6414,8 @@ mod tests {
     /// that moment gets it without waiting.
     #[test]
     fn a_tidy_up_another_start_vetoes_gives_the_lock_back_at_once() {
-        let t = tempfile::tempdir().unwrap();
+        // Beside the test program: the plan judges the home it is given.
+        let (t, _) = scratch_beside_tests();
         let paths = Paths::rooted(t.path());
         let mut ctx = sam_core::sandbox::sample_context();
         ctx.app_id = "appimage-x-1".into();
