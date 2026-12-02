@@ -139,6 +139,7 @@ pub fn plan(p: &PermissionSet, cfg: &Config, paths: &Paths, host: &HostInfo) -> 
     let this = sam_core::places::ThisStart {
         writable: Vec::new(),
         sam_runtime: crate::launch::sam_runtime_folders(paths),
+        sams: sam_dirs.clone(),
     };
     let home_locked = fs.home
         && fs.home_access == Perm::Rw
@@ -188,14 +189,19 @@ pub fn plan(p: &PermissionSet, cfg: &Config, paths: &Paths, host: &HostInfo) -> 
     // The folder checks, in order: id, title, path and what it should
     // find; `None` for one the sandbox leaves out through a link.
     let mut folders: Vec<(&str, String, PathBuf, Option<Access>)> = Vec::new();
-    for (key, title, a) in [
-        ("documents", "Documents", fs.documents),
-        ("downloads", "Downloads", fs.downloads),
-        ("pictures", "Pictures", fs.pictures),
-        ("music", "Music", fs.music),
-        ("videos", "Videos", fs.videos),
-        ("desktop", "Desktop folder", fs.desktop),
+    for (key, title) in [
+        ("documents", "Documents"),
+        ("downloads", "Downloads"),
+        ("pictures", "Pictures"),
+        ("music", "Music"),
+        ("videos", "Videos"),
+        ("desktop", "Desktop folder"),
     ] {
+        // Its own switch, or "your files" where that is not set: the access
+        // the sandbox shows it at ([`sam_core::places::user_folder_access`]).
+        // Read from the switch alone, a check of a start with "your files"
+        // expected an unset Documents hidden that the sandbox shows.
+        let a = fs.user_folder(key);
         let Some(path) = host.xdg_dir(key) else {
             continue;
         };

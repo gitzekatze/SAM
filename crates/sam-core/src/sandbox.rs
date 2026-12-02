@@ -103,6 +103,15 @@ pub struct LaunchContext {
     pub sam_program_folder: Option<PathBuf>,
     /// Room service's socket for this start (shown at /run/sam/rooms).
     pub room_socket: Option<PathBuf>,
+    /// No other start of this app runs or is being prepared: the launcher
+    /// looks at the app's other start folders right before it decides the
+    /// start's plan. Only then may a start change what the app's own home
+    /// holds at the top for "your files" (an empty leftover of the wrong
+    /// kind, a link of SAM's with another target before, its leftovers
+    /// after the run): in a start running beside it, such a name may be a
+    /// mount point, and removing it there takes the mount away. `false`
+    /// changes nothing.
+    pub only_start: bool,
 }
 
 impl LaunchContext {
@@ -805,6 +814,7 @@ pub fn sample_context() -> LaunchContext {
         sam_programs: vec![],
         sam_program_folder: None,
         room_socket: None,
+        only_start: false,
     }
 }
 

@@ -1116,3 +1116,143 @@ landlock writes:
   $ROOT/home/Games/sam/lnk.sock
 start line: \e[2msam-jail: Hello runs sandboxed, in a terminal of its own. It sees only its private home (files it saves anywhere else stay there). It cannot type into this shell or use the clipboard through the terminal.\e[0m
 
+## your files read-only, a private home kept between starts
+warnings about files:
+  Warning your-files filesystem.files: Your files: The app can read every file you see in your home folder, including secrets kept in project folders. Your hidden settings and passwords stay out.
+sandbox check:
+  home (Your home folder stays private): $ROOT/home folder, expects Hidden
+    identity: $ROOT/home
+  documents (Documents): $ROOT/home/Documents folder, expects ReadOnly
+    identity: $ROOT/home/Documents
+  keys (SSH keys): $ROOT/home/.ssh folder, expects Hidden
+    identity: $ROOT/home/.ssh
+landlock reads:
+  /
+landlock writes:
+  /tmp
+  /var/tmp
+  /dev
+  /proc
+  /run/user/1000
+  $ROOT/home
+start line: \e[2msam-jail: Hello runs sandboxed, in a terminal of its own. It sees the folders and files you see in your home folder and its private home (files it saves anywhere else stay there). It cannot type into this shell or use the clipboard through the terminal.\e[0m
+
+## your files read and write, with links at the top and a user folder outside the home
+warnings about files:
+  Warning your-files filesystem.files: Your files: The app can change and delete every file you see in your home folder, and leave files there that other programs open or run later, for example in project folders. Your hidden settings and passwords stay out.
+sandbox check:
+  home (Your home folder stays private): $ROOT/home folder, expects Hidden
+    identity: $ROOT/home
+  documents (Documents): $ROOT/home/Documents folder, expects ReadOnly
+    identity: $ROOT/home/Documents
+  music (Music): $ROOT/music folder, expects ReadWrite
+    identity: $ROOT/music
+  keys (SSH keys): $ROOT/home/.ssh folder, expects Hidden
+    identity: $ROOT/home/.ssh
+landlock reads:
+  /
+landlock writes:
+  /tmp
+  /var/tmp
+  /dev
+  /proc
+  /run/user/1000
+  $ROOT/home
+  $ROOT/home/Downloads
+  $ROOT/music
+  $ROOT/home/Pictures
+  $ROOT/home/Videos
+  $ROOT/home/Desktop
+  $ROOT/home/Projects
+  $ROOT/home/notes.txt
+  $ROOT/data/Media
+start line: \e[2msam-jail: Hello runs sandboxed, in a terminal of its own. It sees the folders and files you see in your home folder, $ROOT/music and its private home (files it saves anywhere else stay there). It cannot type into this shell or use the clipboard through the terminal.\e[0m
+
+## your files read and write, with ~/.config kept as a link into ~/dots
+warnings about files:
+  Warning your-files filesystem.files: Your files: The app can change and delete every file you see in your home folder, and leave files there that other programs open or run later, for example in project folders. Your hidden settings and passwords stay out.
+sandbox check:
+  home (Your home folder stays private): $ROOT/home folder, expects Hidden
+    identity: $ROOT/home
+  documents (Documents): $ROOT/home/Documents folder, expects ReadWrite
+    identity: $ROOT/home/Documents
+  keys (SSH keys): $ROOT/home/.ssh folder, expects Hidden
+    identity: $ROOT/home/.ssh
+landlock reads:
+  /
+landlock writes:
+  /tmp
+  /var/tmp
+  /dev
+  /proc
+  /run/user/1000
+  $ROOT/home
+  $ROOT/home/Documents
+  $ROOT/home/Downloads
+  $ROOT/home/Music
+  $ROOT/home/Pictures
+  $ROOT/home/Videos
+  $ROOT/home/Desktop
+  $ROOT/home/Projects
+  $ROOT/home/notes.txt
+start line: \e[2msam-jail: Hello runs sandboxed, in a terminal of its own. It sees the folders and files you see in your home folder and its private home (files it saves anywhere else stay there). It cannot type into this shell or use the clipboard through the terminal.\e[0m
+
+## your files read and write, the settings folder is the home itself
+warnings about files:
+  Warning your-files filesystem.files: Your files: The app can change and delete every file you see in your home folder, and leave files there that other programs open or run later, for example in project folders. Your hidden settings and passwords stay out.
+sandbox check:
+  home (Your home folder stays private): $ROOT/home folder, expects Hidden
+    identity: $ROOT/home
+  documents (Documents): $ROOT/home/Documents folder, expects ReadWrite
+    identity: $ROOT/home/Documents
+  keys (SSH keys): $ROOT/home/.ssh folder, expects Hidden
+    identity: $ROOT/home/.ssh
+landlock reads:
+  /
+landlock writes:
+  /tmp
+  /var/tmp
+  /dev
+  /proc
+  /run/user/1000
+  $ROOT/home
+  $ROOT/home/Documents
+  $ROOT/home/Downloads
+  $ROOT/home/Music
+  $ROOT/home/Pictures
+  $ROOT/home/Videos
+  $ROOT/home/Desktop
+  $ROOT/home/Projects
+  $ROOT/home/notes.txt
+start line: \e[2msam-jail: Hello runs sandboxed, in a terminal of its own. It sees the folders and files you see in your home folder and its private home (files it saves anywhere else stay there). It cannot type into this shell or use the clipboard through the terminal.\e[0m
+
+## your files read and write, the whole home read-only
+warnings about files:
+  Danger full-home filesystem.home: Full home access: The app can read and write every file in your home folder, including other apps' settings and files that programs outside the sandbox read, so it could make them run its code later. SAM protects the usual places (shell startup, autostart, menu entries), not every one. Only for apps you trust.
+  Warning your-files filesystem.files: Your files: The app can change and delete every file you see in your home folder, and leave files there that other programs open or run later, for example in project folders. Your hidden settings and passwords stay out.
+sandbox check:
+  home (Your home folder): $ROOT/home folder, expects ReadOnly
+    identity: $ROOT/home
+  documents (Documents): $ROOT/home/Documents folder, expects ReadWrite
+    identity: $ROOT/home/Documents
+  keys (SSH keys): $ROOT/home/.ssh folder, expects Hidden
+    identity: $ROOT/home/.ssh
+  persist (Autostart entries cannot be created): $ROOT/home/.config/autostart not writable
+landlock reads:
+  /
+landlock writes:
+  /tmp
+  /var/tmp
+  /dev
+  /proc
+  /run/user/1000
+  $ROOT/home/Documents
+  $ROOT/home/Downloads
+  $ROOT/home/Music
+  $ROOT/home/Pictures
+  $ROOT/home/Videos
+  $ROOT/home/Desktop
+  $ROOT/home/Projects
+  $ROOT/home/notes.txt
+start line: \e[2msam-jail: Hello runs sandboxed, in a terminal of its own. It sees your home folder and its private home (files it saves anywhere else stay there). It cannot type into this shell or use the clipboard through the terminal.\e[0m
+

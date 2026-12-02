@@ -71,6 +71,15 @@ pub struct FilesystemPerms {
     pub home: bool,
     /// Access level used when `home` is true.
     pub home_access: Access,
+    /// "Your files": every entry at the top of the home whose name does
+    /// not start with a dot, each bound by itself at this access, and the
+    /// user folders not set on their own, wherever they are
+    /// ([`FilesystemPerms::user_folder`]). Hidden settings and password
+    /// files at the top are never mounted. Left out of the saved settings
+    /// while it is `none`, so older records keep their checksum and load
+    /// with `none`.
+    #[serde(skip_serializing_if = "is_no_access")]
+    pub files: Access,
     pub documents: Access,
     pub downloads: Access,
     pub music: Access,
@@ -94,6 +103,7 @@ impl Default for FilesystemPerms {
             opened_files: Access::Rw,
             home: false,
             home_access: Access::Rw,
+            files: Access::None,
             documents: Access::None,
             downloads: Access::None,
             music: Access::None,
@@ -129,6 +139,24 @@ impl FilesystemPerms {
             "videos" => self.videos,
             "desktop" => self.desktop,
             _ => Access::None,
+        }
+    }
+
+    /// The access the user folder `key` gets in a start: its own switch
+    /// where it is set, otherwise "your files" (`files`), which shows every
+    /// user folder not set on its own at its access, also outside the home
+    /// (`XDG_DOCUMENTS_DIR=/data/Documents`). Where its own switch is set,
+    /// it wins whether it says more or less: the deeper, narrower setting
+    /// decides, as for a user folder inside the whole home. "No access",
+    /// every user folder's default, means "not set" here. The sandbox, its
+    /// check, Landlock and the app page read this one answer
+    /// ([`crate::places::user_folder_access`]).
+    pub fn user_folder(&self, key: &str) -> Access {
+        let own = self.xdg_access(key);
+        if own.is_granted() {
+            own
+        } else {
+            self.files
         }
     }
 
@@ -1177,6 +1205,7 @@ const LEFT_OUT_WHEN_EMPTY: &[(&str, &str)] = &[
     ("dbus.session.broadcasts", "[]"),
     ("advanced.landlock", "null"),
     ("advanced.room_service", "true"),
+    ("filesystem.files", "\"none\""),
 ];
 
 /// The value of a key the saved form leaves out while it has its default
@@ -1195,6 +1224,11 @@ fn room_service_on() -> bool {
 #[allow(clippy::trivially_copy_pass_by_ref)] // serde passes a reference
 fn is_on(v: &bool) -> bool {
     *v
+}
+
+#[allow(clippy::trivially_copy_pass_by_ref)] // serde passes a reference
+fn is_no_access(a: &Access) -> bool {
+    *a == Access::None
 }
 
 macro_rules! perm {
@@ -1238,6 +1272,8 @@ pub fn permission_catalog() -> Vec<PermissionInfo> {
             "Lets the app access your Videos folder.", Medium),
         perm!("filesystem.desktop", "Filesystem", "Desktop folder",
             "Lets the app access files on your Desktop.", Medium),
+        perm!("filesystem.files", "Filesystem", "Your files",
+            "Every folder and file you see in your home folder. Your hidden settings, passwords and other apps' settings stay out.", High),
         perm!("filesystem.ssh", "Filesystem", "SSH keys",
             "With full home access, also exposes ~/.ssh. Your SSH private keys could be stolen.", Dangerous, advanced),
         perm!("filesystem.gnupg", "Filesystem", "GnuPG keys",
@@ -1864,5 +1900,30 @@ mod rename_tests {
         ] {
             assert!(!super::is_library_name(bad), "{bad}");
         }
+    }
+
+    /// "Your files" is left out of the saved settings while it is `none`,
+    /// so a record from before it keeps its saved form (and its checksum)
+    /// and loads with `none`; it is a setting all the same, read and set by
+    /// its key like any other.
+    #[test]
+    fn your_files_keeps_older_records_as_they_are() {
+        use super::{Access, PermissionSet};
+        let p = PermissionSet::strict_gui();
+        let saved = toml::to_string(&p).unwrap();
+        assert!(!saved.lines().any(|l| l.starts_with("files =")), "{saved}");
+        let back: PermissionSet = toml::from_str(&saved).unwrap();
+        assert_eq!(back.filesystem.files, Access::None);
+        assert_eq!(
+            p.get_key("filesystem.files").unwrap(),
+            serde_json::json!("none")
+        );
+        let mut p = p;
+        p.set_key("filesystem.files", "ro").unwrap();
+        assert_eq!(p.filesystem.files, Access::Ro);
+        let saved = toml::to_string(&p).unwrap();
+        assert!(saved.contains("files = \"ro\""), "{saved}");
+        let back: PermissionSet = toml::from_str(&saved).unwrap();
+        assert_eq!(back.filesystem.files, Access::Ro);
     }
 }

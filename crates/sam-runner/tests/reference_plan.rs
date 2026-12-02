@@ -1042,6 +1042,25 @@ fn rows() -> Vec<Row> {
         |f| f.custom_write = vec![text(&proj)],
     );
     add(sc, vec![(proj, Want::Firm(Ro, Rule::C2SamsFolder))]);
+    // "Your files" (F6): a user folder not set on its own is shown at its
+    // access, also outside the home; one set on its own keeps its access.
+    let mut c = Computer::standard();
+    let music = c.outside("Music");
+    c.user_folder("music", &music);
+    c.dir("Projects");
+    let (docs, pics) = (c.home.join("Documents"), c.home.join("Pictures"));
+    let sc = Scenario::new("your files read and write, Pictures read-only", c, |f| {
+        f.files = Perm::Rw;
+        f.pictures = Perm::Ro;
+    });
+    add(
+        sc,
+        vec![
+            (docs, Want::Firm(Rw, Rule::F3UserFolderOwnLevel)),
+            (pics, Want::Firm(Ro, Rule::F3UserFolderOwnLevel)),
+            (music, Want::Firm(Rw, Rule::F3UserFolderOwnLevel)),
+        ],
+    );
     rows
 }
 

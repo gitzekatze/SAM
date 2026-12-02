@@ -6,7 +6,7 @@
 //! (`tests/independence.rs` fails if one does), so a mistake here can at
 //! most fail a test, never widen a sandbox.
 //!
-//! The model follows the numbered rules F1 to F5 (the grants) and C1 to C4
+//! The model follows the numbered rules F1 to F6 (the grants) and C1 to C4
 //! (the protections) in the section "What an app sees: the file rules" of
 //! docs/security.md. For a place it answers a range, [`Bounds`]: what the
 //! app must see there at least, and may see at most. Where the docs are
@@ -16,7 +16,8 @@
 //!
 //! What it does not judge, and answers with an open range: files opened
 //! with the app (F5, beyond the value `none`), fonts and theme files (F1,
-//! F2), a home kept behind a link (F3), every gap the rules list under *Not
+//! F2), a home kept behind a link (F3, F6), where a link at the top of the
+//! home leads under "your files" (F6), every gap the rules list under *Not
 //! given yet*, and anything that depends on a program running beside the
 //! app. It judges one start that opens no file and holds no writable bind
 //! of SAM's own; the docs count those as folders the app can change, and
@@ -97,6 +98,8 @@ pub enum Rule {
     /// sandbox listen: SAM leaves it out.
     F4ExtraLeftOut,
     F5Opened,
+    /// An entry at the top of the home that "your files" shows by itself.
+    F6YourFiles,
     C1Credential,
     C2SamsFolder,
     C2SamsNameAtHomeReadOnly,
@@ -116,6 +119,7 @@ impl Rule {
             Rule::F3UserFolderOwnLevel | Rule::F3UserFolderRefused(_) => "F3, the user folders",
             Rule::F4ExtraGrant | Rule::F4ExtraLeftOut => "F4, the extra folders",
             Rule::F5Opened => "F5, the files you open",
+            Rule::F6YourFiles => "F6, your files",
             Rule::C1Credential => "C1, keys and credential stores are hidden",
             Rule::C2SamsFolder | Rule::C2SamsNameAtHomeReadOnly => {
                 "C2, SAM's own folders are hidden"
@@ -139,6 +143,7 @@ impl Rule {
                 "Extra folders inside a start place stay read-only; Links never take a bind where it must not lead"
             }
             Rule::F5Opened => "Files named on the command line",
+            Rule::F6YourFiles => "Your files",
             Rule::C1Credential => "Hidden unless you allow them explicitly; Key folders that are links",
             Rule::C2SamsFolder | Rule::C2SamsNameAtHomeReadOnly => {
                 "Hidden whenever anything would show them"
@@ -523,6 +528,8 @@ enum Kind {
     UserFolder,
     ExtraRead,
     ExtraWrite,
+    /// An entry at the top of the home, by "your files" (F6).
+    TopEntry,
 }
 
 /// A grant where it really leads.
@@ -739,6 +746,16 @@ impl Reading {
                 changeable.push(real(&p));
             }
         }
+        // F6: "your files", each folder and file at the top of the home
+        // whose name does not start with a dot, read here from the home
+        // itself; with read and write, the app can change each of them.
+        let top = match Level::of(s.files) {
+            Some(_) => top_entries(w),
+            None => Vec::new(),
+        };
+        if s.files == Access::Rw {
+            changeable.extend(top.iter().map(|(_, r)| r.clone()));
+        }
         let user_reals: Vec<(&str, PathBuf)> = USER_FOLDERS
             .iter()
             .filter(|(key, _, _)| user_access(s, key) == Access::Rw)
@@ -757,6 +774,49 @@ impl Reading {
                     .map(|(_, r)| r.clone()),
             )
             .collect();
+        // F6: an entry that is, holds or lies in a credential store, a key
+        // folder or one of SAM's folders is not shown; one that is, holds or
+        // lies in a start place or a folder above one is read-only; with
+        // the whole home too, either stays as the whole home shows it.
+        if let Some(level) = Level::of(s.files) {
+            let mut starts_above: Vec<PathBuf> = start_reals.clone();
+            for r in &start_reals {
+                let mut up = r.parent();
+                while let Some(a) = up.filter(|a| *a != home_real && under(a, &home_real)) {
+                    starts_above.push(a.to_path_buf());
+                    up = a.parent();
+                }
+            }
+            let touches = |e: &Path, x: &Path| under(x, e) || under(e, x);
+            for (named, er) in &top {
+                if !home_links.is_empty() {
+                    maybe.push(Maybe {
+                        real: er.clone(),
+                        named: Some(named.clone()),
+                        level,
+                        why: "F6: the model does not judge a home kept behind a link",
+                    });
+                    continue;
+                }
+                if store_reals
+                    .iter()
+                    .chain(&sams_reals)
+                    .any(|x| touches(er, x))
+                {
+                    continue;
+                }
+                let guarded = starts_above.iter().any(|x| touches(er, x));
+                if s.home && guarded {
+                    continue;
+                }
+                grants.push(Grant {
+                    real: er.clone(),
+                    named: Some(named.clone()),
+                    level: if guarded { Level::ReadOnly } else { level },
+                    kind: Kind::TopEntry,
+                });
+            }
+        }
         let home_dot = [home_real.join(".config"), home_real.join(".local")];
         for (key, _, default) in USER_FOLDERS {
             let Some(level) = Level::of(user_access(s, key)) else {
@@ -1029,6 +1089,7 @@ impl Reading {
                         Kind::Home => Rule::F2HomeGrant,
                         Kind::UserFolder => Rule::F3UserFolderOwnLevel,
                         Kind::ExtraRead | Kind::ExtraWrite => Rule::F4ExtraGrant,
+                        Kind::TopEntry => Rule::F6YourFiles,
                     });
                 }
                 let lo = deepest
@@ -1042,7 +1103,11 @@ impl Reading {
                     .max()
                     .unwrap_or(Level::Hidden);
                 let above = shallower.iter().map(|g| g.level).max();
-                let user_folder = deepest.iter().any(|g| g.kind == Kind::UserFolder);
+                // An entry of "your files" too: "each entry is shown at the
+                // access your files sets and the rest at the whole home's".
+                let user_folder = deepest
+                    .iter()
+                    .any(|g| matches!(g.kind, Kind::UserFolder | Kind::TopEntry));
                 if lo != hi && deepest.iter().all(|g| g.kind == Kind::UserFolder) {
                     // "Two user folders set to one place at different
                     // access ... are shown at one access, the stricter one."
@@ -1229,8 +1294,40 @@ fn cap(p: &Path, level: Level, rule: Rule) -> Cap {
 }
 
 /// The setting of the user folder `key`.
+/// The entries "your files" shows by itself (F6), as named and where they
+/// really are: each folder or file at the top of the home whose name does
+/// not start with a dot, other than the place of a user folder (F3). A
+/// link there is made anew as a link, which the model does not follow.
+fn top_entries(w: &World) -> Vec<(PathBuf, PathBuf)> {
+    let mut out = Vec::new();
+    let Ok(rd) = fs::read_dir(&w.home) else {
+        return out;
+    };
+    for e in rd.flatten() {
+        let name = e.file_name();
+        if name.to_string_lossy().starts_with('.') {
+            continue;
+        }
+        let named = w.home.join(&name);
+        let Ok(m) = fs::symlink_metadata(&named) else {
+            continue;
+        };
+        if !(m.is_dir() || m.is_file()) {
+            continue;
+        }
+        if USER_FOLDERS
+            .iter()
+            .any(|(k, _, _)| w.user_folder(k) == Some(named.as_path()))
+        {
+            continue;
+        }
+        out.push((named.clone(), real(&named)));
+    }
+    out
+}
+
 fn user_access(s: &FilesystemPerms, key: &str) -> Access {
-    match key {
+    let own = match key {
         "documents" => s.documents,
         "downloads" => s.downloads,
         "music" => s.music,
@@ -1238,6 +1335,13 @@ fn user_access(s: &FilesystemPerms, key: &str) -> Access {
         "videos" => s.videos,
         "desktop" => s.desktop,
         _ => Access::None,
+    };
+    // F6: "a user folder not set on its own is shown at the access your
+    // files sets"; "No access" means not set.
+    if own == Access::None {
+        s.files
+    } else {
+        own
     }
 }
 

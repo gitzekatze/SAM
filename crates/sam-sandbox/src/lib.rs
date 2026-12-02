@@ -250,18 +250,18 @@ fn shown_writable(views: &Views, p: &Path) -> bool {
 /// the start places, the folders above them, and the key folders the app
 /// was not given (a planted ~/.ssh/authorized_keys or
 /// ~/.gnupg/gpg-agent.conf would act later). Not the places hidden for
-/// holding secrets: a browser creating its profile is fine.
+/// holding secrets: a browser creating its profile is fine. The start
+/// places and the folders above them are the list "your files" keeps an
+/// entry read-only by ([`sam_core::places::TopRules`]), so an entry that
+/// holds one never makes this start write a start place.
 fn watched_places(p: &PermissionSet, home: &Path) -> Vec<String> {
     let fs = &p.filesystem;
     let keys = [(".ssh", fs.ssh_given()), (".gnupg", fs.gnupg_given())]
         .into_iter()
         .filter(|(_, granted)| !granted)
         .map(|(k, _)| k.to_string());
-    protected_places(home)
+    sam_core::places::start_places_and_folders_above(home)
         .into_iter()
-        .chain(ancestors_of(
-            protected_places(home).iter().map(String::as_str),
-        ))
         .chain(keys)
         .collect()
 }
@@ -559,23 +559,7 @@ fn programs_to_guard(ctx: &LaunchContext) -> Vec<PathBuf> {
 fn protected_ancestors(home: &Path) -> Vec<String> {
     let places = protected_places(home);
     let stores = sensitive_places(home);
-    ancestors_of(places.iter().chain(&stores).map(String::as_str))
-}
-
-/// The folders above each of `places` (relative to the home), parents first.
-fn ancestors_of<'a>(places: impl Iterator<Item = &'a str>) -> Vec<String> {
-    let mut out: Vec<String> = Vec::new();
-    for p in places {
-        let parts: Vec<&str> = p.split('/').collect();
-        for n in 1..parts.len() {
-            let a = parts[..n].join("/");
-            if !out.contains(&a) {
-                out.push(a);
-            }
-        }
-    }
-    out.sort_by_key(|a| a.matches('/').count());
-    out
+    sam_core::places::ancestors_of(places.iter().chain(&stores).map(String::as_str))
 }
 
 /// What a writable home held before a start, for the places whose mere
@@ -842,15 +826,10 @@ impl HomeWatch {
         // place only on the way a link leads (`~/Sync`, which the person's
         // sync tool may create while an app runs) is never deleted: it is
         // moved aside or said to be still there (review of PR 128).
-        let named: Vec<String> = {
-            let places = protected_places(&self.home);
-            let above = ancestors_of(places.iter().map(String::as_str));
-            places
-                .into_iter()
-                .chain(above)
-                .chain([".ssh".to_string(), ".gnupg".to_string()])
-                .collect()
-        };
+        let named: Vec<String> = sam_core::places::start_places_and_folders_above(&self.home)
+            .into_iter()
+            .chain([".ssh".to_string(), ".gnupg".to_string()])
+            .collect();
         // A folder on the way to a watched place that is now a link: the app
         // renamed the folder and put a link of its own in its place, so a
         // link it holds with the same text, or a place it made, leads where
@@ -2488,7 +2467,12 @@ fn this_start(ctx: &LaunchContext) -> sam_core::places::ThisStart {
 /// - SAM's runtime folders: this start's own (`<base>/<app>/<start>`) and
 ///   the two folders above it that hold every app's and every start's,
 ///   never a folder at the top of the computer (`/tmp`) or one that holds
-///   the home.
+///   the home;
+/// - SAM's own folders `sams`, which "your files" never shows.
+///
+/// The plan adds the places outside the home that "your files" shows
+/// writable where a link at the top of the home leads, once it has decided
+/// them (`StartPlan::decide`).
 fn this_start_with(ctx: &LaunchContext, sams: &[PathBuf]) -> sam_core::places::ThisStart {
     let mut writable: Vec<PathBuf> = ctx
         .extra_binds
@@ -2515,6 +2499,7 @@ fn this_start_with(ctx: &LaunchContext, sams: &[PathBuf]) -> sam_core::places::T
     sam_core::places::ThisStart {
         writable,
         sam_runtime,
+        sams: sams.to_vec(),
     }
 }
 
@@ -2798,6 +2783,28 @@ fn guard_home(a: &mut Args, home: &Path, fsp: &FilesystemPerms, views: &Views, s
 /// yet.
 pub fn opened_paths(ctx: &LaunchContext) -> Vec<(PathBuf, bool)> {
     StartPlan::decide(ctx, plan::Mode::Look).opened
+}
+
+/// What this start shows writable besides the home and the permissions'
+/// folders, for Landlock, which does not read a start's plan yet: the files
+/// and folders opened with the app writable ([`opened_paths`]), and what
+/// "your files" shows writable: each entry at the top of the home (in a
+/// read-only whole home the only way to write there) and each place outside
+/// the home where a link at the top leads, from one plan of its own. Read
+/// from the permissions alone, Landlock refused a write the mount allowed.
+pub fn writable_this_start(ctx: &LaunchContext) -> Vec<PathBuf> {
+    let plan = StartPlan::decide(ctx, plan::Mode::Look);
+    let targets = plan
+        .grants_from(Origin::Entry)
+        .chain(plan.grants_from(Origin::EntryTarget))
+        .filter(|g| g.writable && g.bound())
+        .map(|g| g.dest.clone());
+    plan.opened
+        .iter()
+        .filter(|(_, rw)| *rw)
+        .map(|(p, _)| p.clone())
+        .chain(targets)
+        .collect()
 }
 
 /// The extra folders (`filesystem.custom_read`, then `custom_write`, as
@@ -3308,6 +3315,9 @@ struct Section<'c> {
     watched_devices: Vec<sam_core::sandbox::WatchedDevice>,
 }
 
+/// How the home's section adds a mount at a place: its depth sorts it.
+type MountAt<'m> = dyn FnMut(&Path, &dyn Fn(&mut Args)) + 'm;
+
 impl Section<'_> {
     /// Namespaces, ids and process hygiene.
     fn namespaces(&mut self) {
@@ -3579,12 +3589,36 @@ impl Section<'_> {
         };
         // Home. Bubblewrap cannot build the sandbox without it, so one that
         // is not there stops the start.
+        // "Your files": each entry at the top of the home by itself, and each
+        // place outside the home where a link at the top leads, as the plan
+        // decided them once (`top_of_the_home` in `plan.rs`), each checked
+        // by SAM's helper before the app runs ([`Args::bind_grant`]); one
+        // that is not there is not bound. Emitted before the user folders,
+        // so a user folder, an extra folder or an opened file at the same
+        // place is bound after it and wins (the sort below is stable).
+        let your_files = |mount: &mut MountAt<'_>, notes: &mut Vec<String>| {
+            for g in plan
+                .grants_from(Origin::Entry)
+                .chain(plan.grants_from(Origin::EntryTarget))
+            {
+                let bound = std::cell::Cell::new(HeldBind::Skipped);
+                mount(&g.dest, &|m| bound.set(m.bind_grant(plan, g)));
+                if bound.get() == HeldBind::Missing {
+                    notes.push(not_there_note(&g.written));
+                }
+            }
+            for (at, target) in &plan.top.links {
+                mount(at, &|m| m.op2("--symlink", target, at));
+            }
+            notes.extend(plan.top.notes.iter().cloned());
+        };
         if fsp.home {
             for g in plan.grants_from(Origin::Home) {
                 mount(&home, &|m| {
                     m.bind_grant(plan, g);
                 });
             }
+            your_files(&mut mount, notes);
             // Each granted user folder at its own access, wherever the home
             // does not already show it at exactly that access, as the plan
             // decided it (`user_folders_in_the_home` in `plan.rs`). The
@@ -3598,7 +3632,10 @@ impl Section<'_> {
                 let bound = std::cell::Cell::new(HeldBind::Skipped);
                 mount(real, &|m| bound.set(m.bind_grant(plan, g)));
                 if bound.get() == HeldBind::Missing {
-                    notes.push(not_there_note(&real.display().to_string()));
+                    // Not for one only "your files" shows: it was not set.
+                    if fsp.xdg_access(key).is_granted() {
+                        notes.push(not_there_note(&real.display().to_string()));
+                    }
                     continue;
                 }
                 own_mounts.push(real.clone());
@@ -3647,13 +3684,17 @@ impl Section<'_> {
                     m.push("--dir").path(&dir);
                 });
             }
+            your_files(&mut mount, notes);
             // Each granted user folder that is there, as the plan decided it
             // (`user_folders_alone` in `plan.rs`): at its real place, and a
             // link where the app looks for it when that is a link on the
-            // host; each other one named.
+            // host; each other one named, except one "your files" shows
+            // that is not there: it was not set, so its absence is no news.
             for (key, g) in plan.user_folder_grants() {
                 if let Why::NotShown(why) = &g.why {
-                    notes.push(user_folder_note(key, why, g.writable));
+                    if !(*why == NotShown::Missing && !fsp.xdg_access(key).is_granted()) {
+                        notes.push(user_folder_note(key, why, g.writable));
+                    }
                     continue;
                 }
                 let real = &g.source;
@@ -8705,7 +8746,7 @@ mod guard_tests {
         for want in ["cfg/autostart", "dotfiles/cfg/autostart"] {
             assert!(p.iter().any(|x| x == want), "{want} missing: {p:?}");
         }
-        let watched = ancestors_of(p.iter().map(String::as_str));
+        let watched = sam_core::places::ancestors_of(p.iter().map(String::as_str));
         assert!(watched.iter().any(|x| x == "cfg"), "{watched:?}");
     }
 

@@ -112,6 +112,10 @@ area = "B"
 promise = "SAM explains every permission in plain language and shows how risky it is."
 code = ["sam-core/src/permissions.rs", "sam-core/src/risk.rs", "sam-core/src/warnings.rs", "sam-gtk/src/all_perms.rs", "sam-jail-cli/src/output.rs"]
 tests = ["the_strictest_window_profile_is_low_risk", "full_home_is_dangerous", "network_and_x11_high", "each_dangerous_setting_produces_its_warning", "strict_has_no_danger", "x11_warning_can_be_disabled", "tags_and_the_risk_list_use_the_same_words", "folder_explanations_name_the_path",
+  "your_files_is_think_twice_also_with_the_network",
+  "reading_a_start_place_is_think_twice_writing_it_dangerous",
+  "your_files_and_reading_a_start_place_are_warned_at_think_twice",
+  "your_files_keeps_older_records_as_they_are",
   "risk_has_the_same_three_words_everywhere",
   "the_preset_question_names_the_risk_in_its_words",
   "presets_name_the_risk_in_its_words",
@@ -249,8 +253,19 @@ about = "Inside the sandbox an app sees only what you allowed: files, network, d
 id = 10
 area = "C"
 promise = "The app sees only a private home folder and the folders you grant."
-code = ["sam-sandbox/src/lib.rs", "sam-core/src/host.rs", "sam-core/src/util.rs", "sam-core/src/place_check.rs", "sam-core/src/sandbox.rs", "sam-runner/src/kernel.rs", "sam-runner/src/launch.rs"]
+code = ["sam-sandbox/src/lib.rs", "sam-sandbox/src/plan.rs", "sam-core/src/host.rs", "sam-core/src/util.rs", "sam-core/src/place_check.rs", "sam-core/src/sandbox.rs", "sam-runner/src/kernel.rs", "sam-runner/src/launch.rs"]
 tests = [
+  "your_files_shows_visible_entries_and_never_the_hidden_ones",
+  "the_apps_own_home_decides_before_the_start_and_is_tidied_after_it",
+  "an_entry_of_your_files_swapped_for_a_link_to_a_key_folder_is_never_shown",
+  "your_files_binds_each_visible_entry_by_itself_and_never_a_hidden_one",
+  "the_top_of_the_home_is_listed_once_per_start",
+  "what_the_apps_own_home_holds_at_a_name_decides_before_the_start",
+  "the_entries_are_grants_every_rule_of_the_plan_sees",
+  "with_the_whole_home_an_entry_is_bound_only_where_its_access_differs",
+  "your_files_answers_for_one_place_as_for_its_entry",
+  "another_start_is_one_whose_folder_is_held_or_whose_process_lives",
+  "a_name_in_the_apps_own_home_is_removed_only_as_it_was_found",
   "a_link_planted_in_the_private_home_never_makes_bubblewrap_create_anything_outside",
   "a_link_planted_in_the_app_folders_upper_layer_never_makes_bubblewrap_create_anything_outside",
   "a_link_planted_where_the_apps_own_link_leads_never_makes_bubblewrap_create_anything_outside",
@@ -416,6 +431,10 @@ area = "C"
 promise = "Keys, passwords and the files of your other apps stay hidden, even with full home access."
 code = ["sam-sandbox/src/lib.rs", "sam-core/src/risk.rs", "sam-core/src/paths.rs", "sam-core/src/places.rs"]
 tests = [
+  "rules_r1_to_r3_decide_guarded_entries_as_a_whole",
+  "a_namespace_the_app_makes_shows_no_hidden_file_either",
+  "your_files_judges_each_entry_by_where_things_really_are",
+  "a_link_in_an_entry_of_your_files_counts_as_one_the_app_could_plant",
   "an_opened_file_swapped_for_a_link_to_a_key_is_never_shown",
   "a_grant_inside_sams_folder_does_not_show_it", "opened_files_are_judged_by_name_and_by_where_they_lead", "keys_start_places_and_sams_files_are_never_opened", "start_places_and_credential_stores_count_as_sensitive", "grants_of_parts_of_the_home_never_reach_start_places_or_secrets", "sams_own_folders_stay_hidden_inside_an_opened_folder", "key_and_system_folders_count_as_sensitive", "every_breakout_attempt_from_a_real_sandbox_fails", "every_hostile_appimage_fails_to_escape", "credential_files_and_folders_in_the_home_are_masked", "home_protection_is_prepared_only_for_a_writable_home", "sams_own_folders_stay_hidden_inside_a_granted_folder",
   "user_folder_locations_stay_read_only_with_a_writable_home",

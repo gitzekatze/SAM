@@ -19,7 +19,9 @@
 //! `~/.config` exists only once SAM made `~/.config/autostart`, and decided
 //! before, its pin would be missing.
 
-use std::path::PathBuf;
+use std::ffi::OsString;
+use std::fs;
+use std::path::{Path, PathBuf};
 
 use sam_core::permissions::{Access, XDG_DIR_KEYS};
 use sam_core::places::{
@@ -37,6 +39,8 @@ use crate::{NotShown, Views};
 #[cfg(test)]
 thread_local! {
     pub(crate) static DECIDED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    /// How often the top of the home was listed for "your files".
+    pub(crate) static TOP_LISTED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
 /// How a start uses its plan ([`StartPlan::mode`]).
@@ -81,6 +85,13 @@ pub(crate) enum Origin {
     Opened,
     /// A bind of SAM's own ([`LaunchContext::extra_binds`]).
     SamBind,
+    /// An entry at the top of the home that "your files"
+    /// (`filesystem.files`) binds by itself, by its name: a folder or a
+    /// file ([`top_of_the_home`]).
+    Entry,
+    /// The place outside the home where a link at the top of the home
+    /// leads, which "your files" binds at its own place.
+    EntryTarget,
 }
 
 /// What the plan decided about a grant ([`Grant::why`]).
@@ -211,6 +222,8 @@ impl Grant {
 #[derive(Debug)]
 pub struct StartPlan {
     mode: Mode,
+    /// The home, as the app sees it.
+    home: PathBuf,
     /// SAM's own folders in this start ([`crate::sams_folders`]), once:
     /// both hidings of SAM's folders read this one list.
     pub(crate) sams: Vec<PathBuf>,
@@ -242,8 +255,49 @@ pub struct StartPlan {
     /// Whether this start shows a start place writable
     /// ([`StartPlan::writes_start_places`]).
     writes_start_places: bool,
+    /// What "your files" shows at the top of the home besides its grants
+    /// ([`top_of_the_home`]).
+    pub(crate) top: Top,
     /// SAM's handles of the grants it holds ([`StartPlan::hold`]).
     held: HeldPlaces,
+}
+
+/// What "your files" (`filesystem.files`) does at the top of the home in a
+/// start besides its grants, decided once with the plan
+/// ([`top_of_the_home`]).
+#[derive(Debug, Default, Clone)]
+pub(crate) struct Top {
+    /// Each link at the top made anew as a link in the sandbox's home
+    /// (`--symlink`): where, and its target as the link holds it.
+    pub(crate) links: Vec<(PathBuf, PathBuf)>,
+    /// What the start says about the top: an entry left out or shown
+    /// read-only and why, one the app's own home keeps from being shown,
+    /// a link that leads to a place not shown.
+    pub(crate) notes: Vec<String>,
+    /// What the launcher clears in the app's own home before the start, so
+    /// that the entry or the link can be made there: each name and what
+    /// SAM found there ([`StartPlan::own_home_to_clear`]).
+    pub(crate) clear: Vec<(OsString, OwnFound)>,
+    /// The entries whose place Bubblewrap makes in the app's own home in
+    /// this start because nothing of their kind was there: SAM removes each
+    /// after the run where it is still empty ([`StartPlan::own_home_leftovers`]).
+    pub(crate) made: Vec<OsString>,
+    /// The visible names at the top of the app's own home before the start.
+    pub(crate) own_before: Vec<OsString>,
+}
+
+/// What SAM found in the app's own home, at the name of an entry or a link
+/// "your files" shows, that the launcher clears before the start
+/// ([`StartPlan::own_home_to_clear`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum OwnFound {
+    /// An empty folder where a file or a link is to be made: a leftover.
+    EmptyFolder,
+    /// An empty file where a folder or a link is to be made: a leftover.
+    EmptyFile,
+    /// A link with this target where SAM makes a link with another one: its
+    /// own from an earlier start, whose target the person changed since.
+    Link(PathBuf),
 }
 
 impl StartPlan {
@@ -262,10 +316,23 @@ impl StartPlan {
         let fsp = &p.filesystem;
         let home = &h.home;
         let sams = crate::sams_folders(ctx);
-        let this = crate::this_start_with(ctx, &sams);
+        let mut this = crate::this_start_with(ctx, &sams);
+        // "Your files": the top of the home, listed and judged here once.
+        // The places outside the home it shows writable where a link at the
+        // top leads count as folders the app can change for every bind
+        // decided after it.
+        let (entries, mut top) = top_of_the_home(ctx, mode, &sams, &this);
+        this.writable.extend(
+            entries
+                .iter()
+                .filter(|g| g.origin == Origin::EntryTarget && g.writable)
+                .map(|g| g.source.clone()),
+        );
+        // Each user folder set on its own, or shown by "your files" where it
+        // is not ([`sam_core::permissions::FilesystemPerms::user_folder`]).
         let user_folders: Vec<(&'static str, Access, Result<PathBuf, NotShown>)> = XDG_DIR_KEYS
             .iter()
-            .filter(|k| fsp.xdg_access(k).is_granted())
+            .filter(|k| fsp.user_folder(k).is_granted())
             .map(|k| {
                 (
                     *k,
@@ -295,6 +362,14 @@ impl StartPlan {
             without_writes
                 .grants
                 .push((home.clone(), fsp.home_access == Access::Rw));
+        }
+        // The entries of "your files" at their access, before the extra
+        // writable folders are decided: one below a writable entry is
+        // already shown writable (`Why::Below`), and the pins, the locks,
+        // SAM's program locks and whether the start shows a start place
+        // writable all read them from the views.
+        for g in &entries {
+            without_writes.grants.push((g.source.clone(), g.writable));
         }
         for (_, acc, shown) in &user_folders {
             if let Ok(d) = shown {
@@ -331,6 +406,7 @@ impl StartPlan {
             let mut g = Grant::new(Origin::Home, "", home.clone(), home);
             g.writable = fsp.home_access == Access::Rw;
             grants.push(g);
+            grants.extend(entries);
             grants.extend(user_folders_in_the_home(ctx, &user_folders, &views));
         } else {
             if p.advanced.persistent_home {
@@ -340,7 +416,13 @@ impl StartPlan {
                 g.writable = true;
                 grants.push(g);
             }
-            grants.extend(user_folders_alone(ctx, &user_folders));
+            // After the home SAM keeps for the app and before the user
+            // folders: each user folder, extra folder or opened file at an
+            // entry's place is bound after it and wins.
+            grants.extend(entries);
+            let folders = user_folders_alone(ctx, &user_folders);
+            links_of_user_folders(ctx, mode, &folders, &mut top);
+            grants.extend(folders);
         }
         grants.extend(reads);
         grants.extend(writes);
@@ -357,6 +439,7 @@ impl StartPlan {
         }
         StartPlan {
             mode,
+            home: home.clone(),
             sams,
             this_start: this,
             user_folders,
@@ -366,8 +449,66 @@ impl StartPlan {
             base,
             views,
             writes_start_places,
+            top,
             held: HeldPlaces::default(),
         }
+    }
+
+    /// What the launcher clears in the app's own home before a start that
+    /// may change it ([`LaunchContext::only_start`]), each name at the top
+    /// of that home with what SAM found there: an empty leftover of another
+    /// kind where an entry of "your files" or a link is made, or a link of
+    /// SAM's from an earlier start with another target. The launcher
+    /// removes each below a handle of that home, never following a link,
+    /// only while it is still exactly that; Bubblewrap then makes the
+    /// right one. Empty for a plan that only looks.
+    pub fn own_home_to_clear(&self) -> &[(OsString, OwnFound)] {
+        match self.mode {
+            Mode::Look => &[],
+            Mode::Hold => &self.top.clear,
+        }
+    }
+
+    /// The names of the entries of "your files" whose place Bubblewrap
+    /// makes in the app's own home kept between starts in this start, where
+    /// nothing of their kind was before it: after the run, the launcher
+    /// removes each that is still an empty folder or an empty file, when
+    /// no other start of the app runs.
+    pub fn own_home_leftovers(&self) -> &[OsString] {
+        &self.top.made
+    }
+
+    /// The visible names at the top of the app's own home before the start
+    /// ("your files" with the home SAM keeps for the app between starts).
+    pub fn own_home_before(&self) -> &[OsString] {
+        &self.top.own_before
+    }
+
+    /// The names at the top of the home that this start mounts or makes a
+    /// link at, as the app sees the home: what lies at them in the app's
+    /// own home after the run comes from SAM, not from the app.
+    pub fn places_made_at_the_top(&self) -> Vec<OsString> {
+        let home = &self.home;
+        let first = |p: &std::path::Path| match p.strip_prefix(home).ok()?.components().next() {
+            Some(std::path::Component::Normal(n)) => Some(n.to_os_string()),
+            _ => None,
+        };
+        let mut out: Vec<OsString> = Vec::new();
+        let places = self
+            .grants
+            .iter()
+            .filter(|g| g.origin != Origin::OwnHome)
+            .flat_map(|g| [Some(g.dest.clone()), g.link_at.clone()])
+            .flatten()
+            .chain(self.top.links.iter().map(|(at, _)| at.clone()));
+        for p in places {
+            if let Some(n) = first(&p) {
+                if !out.contains(&n) {
+                    out.push(n);
+                }
+            }
+        }
+        out
     }
 
     /// Whether the start only shows its command ([`Mode::Look`]) or runs
@@ -588,7 +729,7 @@ fn user_folders_in_the_home(
             Err(NotShown::Missing | NotShown::Refused(_)) => continue,
             Err(why) => {
                 let mut g = Grant::new(Origin::UserFolder(key), "", PathBuf::new(), home);
-                g.writable = fsp.xdg_access(key) == Access::Rw;
+                g.writable = fsp.user_folder(key) == Access::Rw;
                 g.why = Why::NotShown(why.clone());
                 out.push(g);
                 continue;
@@ -662,13 +803,415 @@ fn user_folders_alone(
                 g.source = real;
             }
             Err(why) => {
-                g.writable = fsp.xdg_access(key) == Access::Rw;
+                g.writable = fsp.user_folder(key) == Access::Rw;
                 g.why = Why::NotShown(why);
             }
         }
         out.push(g);
     }
     out
+}
+
+/// What lies in the app's own home kept between starts at a name where a
+/// start makes a folder, a file or a link ([`own_at`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Own {
+    /// Nothing: Bubblewrap makes it.
+    Nothing,
+    /// A folder or a file of the kind needed; `empty`: a leftover.
+    Same { empty: bool },
+    /// A link where a link is needed, with this target.
+    Link(PathBuf),
+    /// Something SAM may clear when no other start runs
+    /// ([`StartPlan::own_home_to_clear`]).
+    Clear(OwnFound),
+    /// A link where a folder or a file is needed: the app's own, which SAM
+    /// never binds anything at (owner decision B1 of 2026-11-30).
+    LinkOfTheApp,
+    /// A folder (`true`) or a file of the app's own of the other kind, not
+    /// empty, or anything else: kept as it is.
+    Other(bool),
+}
+
+/// What is needed at a name in the app's own home ([`own_at`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Want {
+    Folder,
+    File,
+    Link,
+}
+
+/// What the app's own home `own` holds at `name`, read without following a
+/// link and without changing anything, for a start that makes a `want`
+/// there (spec of "your files", the place check and a clash of kinds).
+fn own_at(own: &Path, name: &std::ffi::OsStr, want: Want) -> Own {
+    let at = own.join(name);
+    let Ok(m) = fs::symlink_metadata(&at) else {
+        return Own::Nothing;
+    };
+    let ft = m.file_type();
+    let empty_folder = || ft.is_dir() && fs::read_dir(&at).is_ok_and(|mut d| d.next().is_none());
+    let empty_file = || ft.is_file() && m.len() == 0;
+    match want {
+        Want::Folder if ft.is_dir() => Own::Same {
+            empty: empty_folder(),
+        },
+        Want::File if ft.is_file() => Own::Same {
+            empty: empty_file(),
+        },
+        Want::Link if ft.is_symlink() => match fs::read_link(&at) {
+            Ok(t) => Own::Link(t),
+            Err(_) => Own::Other(false),
+        },
+        _ if ft.is_symlink() => Own::LinkOfTheApp,
+        _ if empty_folder() => Own::Clear(OwnFound::EmptyFolder),
+        _ if empty_file() => Own::Clear(OwnFound::EmptyFile),
+        _ => Own::Other(ft.is_dir()),
+    }
+}
+
+/// The visible names at the top of the folder `dir`.
+fn visible_names(dir: &Path) -> Vec<OsString> {
+    let mut out: Vec<OsString> = fs::read_dir(dir)
+        .map(|rd| rd.flatten().map(|e| e.file_name()).collect())
+        .unwrap_or_default();
+    out.retain(|n| !n.to_string_lossy().starts_with('.'));
+    out.sort();
+    out
+}
+
+/// What "your files" (`filesystem.files`) shows at the top of the home in
+/// the start of `ctx`, decided once per start: the top of the home is
+/// listed here once (read where the home really is, each entry named under
+/// the home as the app sees it: on Fedora Atomic `/home` is a link to
+/// `/var/home`), and each name is judged by the one rule for an entry
+/// ([`sam_core::places::TopRules`], with SAM's folders `sams`):
+/// - a name that starts with a dot is never shown, nor anything else at
+///   the top;
+/// - the place of a user folder is left to the user folder's own code,
+///   refusals included;
+/// - a folder or a file is a grant of its own ([`Origin::Entry`]), at the
+///   access "your files" sets, read-only where it is, holds or lies in a
+///   start place or a folder above one (R2, R3), and left out, with a
+///   note, where it is, holds or lies in a password file or folder, a key
+///   folder or SAM's folders (R1);
+/// - a link is made anew as a link (`--symlink`), so it shows only what
+///   the rule of where it leads shows; where it leads outside the home,
+///   that place is a grant at its own place ([`Origin::EntryTarget`])
+///   under the rules of an extra folder reached through a link
+///   ([`sam_core::places::linked_place_left_out`]), and never a system
+///   folder, the home or a folder above it, nor a place that is, holds or
+///   lies in a guarded one;
+/// - anything else (a socket, a named pipe, a device) is left out, with a
+///   note.
+///
+/// With the whole home too, each entry is shown at the access "your files"
+/// sets and the rest at the home's: an entry gets a grant only where its
+/// access differs from the home's, and "your files" never adds access to an
+/// entry the rules restrict, which stays as the whole home shows it, with
+/// its covers and locks.
+///
+/// In the app's own home kept between starts, SAM first reads what lies at
+/// each name, never following a link ([`own_at`]): an empty leftover of
+/// another kind, or a link of SAM's own with another target, is cleared by
+/// the launcher when no other start of the app runs
+/// ([`LaunchContext::only_start`]; a plan that only looks changes nothing
+/// and shows the entry as such a start would); anything else stays where it
+/// is, that entry is not shown, and the start says why. The start never
+/// fails over it.
+fn top_of_the_home(
+    ctx: &LaunchContext,
+    mode: Mode,
+    sams: &[PathBuf],
+    this: &ThisStart,
+) -> (Vec<Grant>, Top) {
+    use sam_core::places::{TopEntry, TopRules};
+    let p = &ctx.permissions;
+    let h = &ctx.host;
+    let fsp = &p.filesystem;
+    let home = &h.home;
+    let mut grants: Vec<Grant> = Vec::new();
+    let mut top = Top::default();
+    if !fsp.files.is_granted() {
+        return (grants, top);
+    }
+    let rw = fsp.files == Access::Rw;
+    let whole = fsp.home;
+    let home_rw = fsp.home_access == Access::Rw;
+    let own = (!whole && p.advanced.persistent_home).then_some(&ctx.private_home);
+    let may_change = mode == Mode::Look || ctx.only_start;
+    let rules = TopRules::new(home, sams);
+    let real_home = resolve(home);
+    let user_places: Vec<PathBuf> = XDG_DIR_KEYS
+        .iter()
+        .filter_map(|k| h.xdg_dir(k))
+        .map(Path::to_path_buf)
+        .collect();
+    if let Some(own) = own {
+        top.own_before = visible_names(own);
+    }
+    let mut names: Vec<OsString> = fs::read_dir(home)
+        .map(|rd| rd.flatten().map(|e| e.file_name()).collect())
+        .unwrap_or_default();
+    names.sort();
+    #[cfg(test)]
+    TOP_LISTED.with(|n| n.set(n.get() + 1));
+    for name in names {
+        if name.to_string_lossy().starts_with('.') {
+            continue;
+        }
+        let at = home.join(&name);
+        if user_places
+            .iter()
+            .any(|d| *d == at || *d == real_home.join(&name))
+        {
+            continue;
+        }
+        // Gone since the listing: nothing to show.
+        let Ok(meta) = fs::symlink_metadata(&at) else {
+            continue;
+        };
+        let entry = tildify(&at);
+        if at.to_str().is_none() {
+            if !whole {
+                top.notes.push(sam_core::i18n::trf(
+                    "SAM does not show {entry}: its name is not valid text, and the sandbox builder takes only text.",
+                    &[("entry", &entry)],
+                ));
+            }
+            continue;
+        }
+        let kind = meta.file_type();
+        if kind.is_symlink() {
+            top_link(
+                ctx,
+                mode,
+                &at,
+                &rules,
+                sams,
+                this,
+                own,
+                &mut grants,
+                &mut top,
+            );
+            continue;
+        }
+        if !(kind.is_dir() || kind.is_file()) {
+            if !whole {
+                top.notes.push(sam_core::i18n::trf(
+                    "SAM does not show {entry}: it is not a folder, a file or a link.",
+                    &[("entry", &entry)],
+                ));
+            }
+            continue;
+        }
+        let rule = rules.entry(&name);
+        let writable = match &rule {
+            TopEntry::Shown => rw,
+            // With the whole home, as the home shows it, with its covers
+            // and locks.
+            _ if whole => continue,
+            TopEntry::ReadOnly { .. } => false,
+            TopEntry::LeftOut { .. } => {
+                top.notes
+                    .extend(sam_core::places::top_entry_note(&at, &rule));
+                continue;
+            }
+        };
+        // The whole home shows it at exactly this access already.
+        if whole && writable == home_rw {
+            continue;
+        }
+        if let Some(own) = own {
+            let want = if kind.is_dir() {
+                Want::Folder
+            } else {
+                Want::File
+            };
+            match own_at(own, &name, want) {
+                Own::Nothing => top.made.push(name.clone()),
+                Own::Same { empty: true } => {}
+                Own::Same { empty: false } => top.notes.push(sam_core::i18n::trf(
+                    "The app's own {entry} in its home folder is covered by yours while it runs; what it holds is kept.",
+                    &[("entry", &entry)],
+                )),
+                Own::Clear(found) if may_change => {
+                    top.clear.push((name.clone(), found));
+                    top.made.push(name.clone());
+                }
+                other => {
+                    top.notes.push(not_shown_for_own(&entry, &other));
+                    continue;
+                }
+            }
+        }
+        top.notes
+            .extend(sam_core::places::top_entry_note(&at, &rule));
+        let mut g = Grant::new(Origin::Entry, &entry, at, home);
+        g.writable = writable;
+        grants.push(g);
+    }
+    (grants, top)
+}
+
+/// What the start says about the entry `entry` that what the app's own
+/// home holds at its name keeps from being shown ([`own_at`]).
+fn not_shown_for_own(entry: &str, own: &Own) -> String {
+    match own {
+        Own::LinkOfTheApp => sam_core::i18n::trf(
+            "{entry} is not shown: the app keeps a link of its own by that name.",
+            &[("entry", &entry)],
+        ),
+        Own::Other(true) => sam_core::i18n::trf(
+            "{entry} is not shown: the app keeps its own folder by that name.",
+            &[("entry", &entry)],
+        ),
+        Own::Clear(_) | Own::Link(_) => sam_core::i18n::trf(
+            "{entry} is not shown in this start: another start of the app runs, and SAM changes nothing in the app's own home folder while it does.",
+            &[("entry", &entry)],
+        ),
+        _ => sam_core::i18n::trf(
+            "{entry} is not shown: the app keeps its own file by that name.",
+            &[("entry", &entry)],
+        ),
+    }
+}
+
+/// A link at the top of the home (`at`) under "your files"
+/// ([`top_of_the_home`]): made anew as a link in a home of the app's own,
+/// with what the app's own home `own` holds at its name read first; where
+/// it leads outside the home, that place bound at its own place under the
+/// rules of an extra folder reached through a link, unless it is a system
+/// folder, the home or a folder above it, or is, holds or lies in a
+/// guarded place.
+#[allow(clippy::too_many_arguments)]
+fn top_link(
+    ctx: &LaunchContext,
+    mode: Mode,
+    at: &Path,
+    rules: &sam_core::places::TopRules,
+    sams: &[PathBuf],
+    this: &ThisStart,
+    own: Option<&PathBuf>,
+    grants: &mut Vec<Grant>,
+    top: &mut Top,
+) {
+    use sam_core::places::TopEntry;
+    let p = &ctx.permissions;
+    let h = &ctx.host;
+    let home = &h.home;
+    let real_home = resolve(home);
+    let whole = p.filesystem.home;
+    let rw = p.filesystem.files == Access::Rw;
+    let may_change = mode == Mode::Look || ctx.only_start;
+    let entry = tildify(at);
+    let Ok(target) = fs::read_link(at) else {
+        return;
+    };
+    let leads = sam_core::places::follow(at).leads;
+    let in_home = leads.starts_with(home) || leads.starts_with(&real_home);
+    if !whole {
+        if let (Some(own), Some(name)) = (own, at.file_name()) {
+            match own_at(own, name, Want::Link) {
+                Own::Nothing => {}
+                Own::Link(t) if t == target => {}
+                Own::Link(t) if may_change => {
+                    top.clear.push((name.to_os_string(), OwnFound::Link(t)))
+                }
+                Own::Clear(found) if may_change => top.clear.push((name.to_os_string(), found)),
+                other => {
+                    top.notes.push(not_shown_for_own(&entry, &other));
+                    return;
+                }
+            }
+        }
+        top.links.push((at.to_path_buf(), target));
+        // Into the home: it shows what the entry or user folder it leads
+        // into shows; into anything else, nothing.
+        let shown_there = sam_core::places::visible_top_entry(h, &leads).is_some_and(|e| {
+            e.file_name()
+                .is_some_and(|n| !matches!(rules.entry(n), TopEntry::LeftOut { .. }))
+        }) || XDG_DIR_KEYS.iter().any(|k| {
+            h.xdg_dir(k)
+                .is_some_and(|d| leads.starts_with(d) || leads.starts_with(resolve(d)))
+        });
+        if in_home && !shown_there {
+            top.notes.push(sam_core::i18n::trf(
+                "{entry} leads to {place}, which SAM does not show this app. Grant that place as an extra folder if the app needs it.",
+                &[("entry", &entry), ("place", &tildify(&leads))],
+            ));
+        }
+    }
+    if in_home {
+        return;
+    }
+    if let Some(why) = sam_core::places::linked_place_left_out(p, h, at, rw, this) {
+        top.notes.push(sam_core::places::left_out_note(
+            &entry,
+            &why,
+            sam_core::places::LeftOutPlace::Extra,
+            rw,
+        ));
+        return;
+    }
+    let refused = sam_core::places::user_folder_place(&leads, home).is_none()
+        || sam_core::places::inside_sams_folders(&leads, sams)
+        || rules.place(&[leads.clone(), resolve(&leads)]) != TopEntry::Shown;
+    if refused {
+        top.notes.push(sam_core::i18n::trf(
+            "SAM does not show where {entry} leads, {place}: it would show more than your files, or passwords, keys, start files or SAM's own folders.",
+            &[("entry", &entry), ("place", &tildify(&leads))],
+        ));
+        return;
+    }
+    if leads.to_str().is_none() || !leads.exists() {
+        return;
+    }
+    let mut g = Grant::new(Origin::EntryTarget, &entry, leads, home);
+    g.named = at.to_path_buf();
+    g.writable = rw;
+    grants.push(g);
+}
+
+/// A user folder kept as a link in a home of the app's own ([`Grant::link_at`],
+/// in the home): what the app's own home holds at its name is read first,
+/// by the rule for the links of "your files" ([`top_link`]). A link of
+/// SAM's from an earlier start with another target, or an empty leftover,
+/// is cleared by the launcher when no other start of the app runs; while
+/// another runs, it stays, and the start stops at it as before
+/// (`refuse_planted_links` in the launcher).
+fn links_of_user_folders(ctx: &LaunchContext, mode: Mode, folders: &[Grant], top: &mut Top) {
+    let home = &ctx.host.home;
+    let may_change = mode == Mode::Look || ctx.only_start;
+    if !ctx.permissions.advanced.persistent_home || !may_change {
+        return;
+    }
+    for g in folders.iter().filter(|g| g.bound()) {
+        let Some(link) = &g.link_at else {
+            continue;
+        };
+        let Ok(rel) = link.strip_prefix(home) else {
+            continue;
+        };
+        let mut parts = rel.components();
+        let (Some(std::path::Component::Normal(name)), None) = (parts.next(), parts.next()) else {
+            continue;
+        };
+        if top.clear.iter().any(|(n, _)| n == name) {
+            continue;
+        }
+        let target = g.source.clone();
+        match own_at(&ctx.private_home, name, Want::Link) {
+            Own::Link(t) if t != target => top.clear.push((name.to_os_string(), OwnFound::Link(t))),
+            Own::Clear(found) => top.clear.push((name.to_os_string(), found)),
+            _ => {}
+        }
+    }
+}
+
+/// `p` with the home written as `~`, for the start's notes.
+fn tildify(p: &Path) -> String {
+    sam_core::util::tildify(p)
 }
 
 #[cfg(test)]
@@ -1054,5 +1597,258 @@ mod tests {
         let stop = sam_core::error::changed_place_of(&e)
             .unwrap_or_else(|| panic!("not a place that changed: {e:#}"));
         assert_eq!(stop.place, docs);
+    }
+
+    /// A home for "your files": visible folders and files, hidden settings
+    /// and password files, `~/bin` and `~/snap`, a link to a visible entry,
+    /// one into a hidden folder and one outside the home, and the app's
+    /// own home kept between starts, empty. Returns the start and the root.
+    fn your_files_start(root: &Path, access: Access) -> LaunchContext {
+        use std::os::unix::fs::symlink;
+        let home = root.join("home");
+        for d in [
+            "Projects/app",
+            "bin",
+            "snap/app",
+            ".ssh",
+            ".config/autostart",
+            ".local/share/notes",
+        ] {
+            fs::create_dir_all(home.join(d)).unwrap();
+        }
+        fs::write(home.join("notes.txt"), "notes").unwrap();
+        fs::write(home.join(".bashrc"), "# mine").unwrap();
+        fs::write(home.join(".ssh/id_ed25519"), "SECRET").unwrap();
+        fs::create_dir_all(root.join("data/Music")).unwrap();
+        symlink("Projects", home.join("Docs")).unwrap();
+        symlink(".local/share/notes", home.join("Notes")).unwrap();
+        symlink(root.join("data/Music"), home.join("Music")).unwrap();
+        fs::create_dir_all(root.join("own")).unwrap();
+        let mut c = start_in(&home);
+        c.private_home = root.join("own");
+        c.permissions.filesystem.files = access;
+        c.only_start = true;
+        c
+    }
+
+    /// Whether `args` hold the three arguments `op`, `a`, `b` in a row.
+    fn has(args: &[String], op: &str, a: &Path, b: &Path) -> bool {
+        let (a, b) = (a.to_string_lossy(), b.to_string_lossy());
+        args.windows(3)
+            .any(|w| w[0] == op && w[1] == a && w[2] == b)
+    }
+
+    /// "Your files" binds each visible folder and file at the top of the
+    /// home by itself, at its access, onto the app's own home, and never a
+    /// hidden one: `~/.bashrc` and `~/.ssh` are not mounted at all. `~/bin`
+    /// is shown read-only (a start place), `~/snap` not at all (a password
+    /// store), each with a note. A link at the top is made anew as a link;
+    /// one leading outside the home has its target bound at its own place,
+    /// and one into a hidden folder leads nowhere, with a note. Each entry
+    /// is checked by SAM's helper. Read-only, every entry is read-only.
+    #[test]
+    fn your_files_binds_each_visible_entry_by_itself_and_never_a_hidden_one() {
+        for access in [Access::Rw, Access::Ro] {
+            let (_t, root) = scratch();
+            let c = your_files_start(&root, access);
+            let home = c.host.home.clone();
+            let plan = StartPlan::decide(&c, Mode::Hold);
+            let cmd = Bubblewrap.build_from(&c, &plan).unwrap();
+            let a = &cmd.args;
+            let shown = if access == Access::Rw {
+                "--bind-try"
+            } else {
+                "--ro-bind-try"
+            };
+            for e in ["Projects", "notes.txt"] {
+                let at = home.join(e);
+                assert!(has(a, shown, &at, &at), "{access:?} {e}: {a:?}");
+                assert!(cmd.checked_places.iter().any(|r| r.at == at), "{e} checked");
+            }
+            let bin = home.join("bin");
+            assert!(has(a, "--ro-bind-try", &bin, &bin), "{a:?}");
+            for hidden in [
+                ".bashrc",
+                ".ssh",
+                ".ssh/id_ed25519",
+                "snap",
+                ".local/share/notes",
+            ] {
+                let at = home.join(hidden).to_string_lossy().into_owned();
+                assert!(!a.contains(&at), "{hidden} mounted: {a:?}");
+            }
+            assert!(
+                has(a, "--symlink", Path::new("Projects"), &home.join("Docs")),
+                "{a:?}"
+            );
+            let music = root.join("data/Music");
+            assert!(has(a, shown, &music, &music), "{a:?}");
+            assert!(has(a, "--symlink", &music, &home.join("Music")), "{a:?}");
+            let notes = cmd.notes.join("\n");
+            for want in ["snap", "bin", "Notes"] {
+                assert!(notes.contains(want), "{want} not named: {notes}");
+            }
+        }
+    }
+
+    /// The top of the home is listed and judged once per start: the count,
+    /// the hold and the command all read the one plan.
+    #[test]
+    fn the_top_of_the_home_is_listed_once_per_start() {
+        let (_t, root) = scratch();
+        let c = your_files_start(&root, Access::Rw);
+        let listed = TOP_LISTED.with(|n| n.get());
+        let mut plan = StartPlan::decide(&c, Mode::Hold);
+        let _ = crate::places_to_check(&c, &plan);
+        plan.hold();
+        let _ = Bubblewrap.build_from(&c, &plan).unwrap();
+        assert_eq!(TOP_LISTED.with(|n| n.get()) - listed, 1);
+        assert!(plan.grants_from(Origin::Entry).any(|g| g.held()));
+    }
+
+    /// What the app's own home holds at an entry's name decides before the
+    /// start, never Bubblewrap's refusal: an empty leftover of another kind
+    /// is cleared by the start that runs alone and the entry shown; while
+    /// another start runs, nothing changes and the entry is not shown, with
+    /// a note; a preview changes nothing and shows it as such a start would.
+    /// Anything else stays where it is, that entry is not shown, and the
+    /// note says why: the app's own folder where a file is bound, or a link
+    /// of the app's. The app's own folder of the same kind is covered,
+    /// named in a note. A link of SAM's from an earlier start with another
+    /// target is cleared as a leftover is.
+    #[test]
+    fn what_the_apps_own_home_holds_at_a_name_decides_before_the_start() {
+        use std::os::unix::fs::symlink;
+        let (_t, root) = scratch();
+        let mut c = your_files_start(&root, Access::Rw);
+        let home = c.host.home.clone();
+        fs::create_dir_all(home.join("Work")).unwrap();
+        fs::create_dir_all(home.join("Games")).unwrap();
+        let own = c.private_home.clone();
+        fs::write(own.join("Projects"), "").unwrap();
+        fs::create_dir_all(own.join("notes.txt/kept")).unwrap();
+        symlink("/elsewhere", own.join("Games")).unwrap();
+        fs::create_dir_all(own.join("Work/mine")).unwrap();
+        symlink("Old", own.join("Docs")).unwrap();
+        let entry = |plan: &StartPlan, n: &str| {
+            plan.grants_from(Origin::Entry)
+                .any(|g| g.source == home.join(n))
+        };
+        let plan = StartPlan::decide(&c, Mode::Hold);
+        assert!(entry(&plan, "Projects") && entry(&plan, "Work"));
+        assert!(!entry(&plan, "notes.txt") && !entry(&plan, "Games"));
+        assert_eq!(
+            plan.own_home_to_clear(),
+            &[
+                (OsString::from("Docs"), OwnFound::Link("Old".into())),
+                (OsString::from("Projects"), OwnFound::EmptyFile),
+            ]
+        );
+        assert!(plan
+            .own_home_leftovers()
+            .contains(&OsString::from("Projects")));
+        let notes = plan.top.notes.join("\n");
+        assert!(notes.contains("its own folder by that name"), "{notes}");
+        assert!(notes.contains("a link of its own"), "{notes}");
+        assert!(notes.contains("covered by yours"), "{notes}");
+        // Another start runs: nothing is cleared, the entry not shown.
+        c.only_start = false;
+        let plan = StartPlan::decide(&c, Mode::Hold);
+        assert!(!entry(&plan, "Projects"));
+        assert!(plan.own_home_to_clear().is_empty());
+        assert!(plan
+            .top
+            .links
+            .iter()
+            .all(|(at, _)| *at != home.join("Docs")));
+        assert!(plan
+            .top
+            .notes
+            .join("\n")
+            .contains("another start of the app runs"));
+        // A preview: shown, nothing to clear.
+        let look = StartPlan::decide(&c, Mode::Look);
+        assert!(entry(&look, "Projects"));
+        assert!(look.own_home_to_clear().is_empty());
+    }
+
+    /// The entries of "your files" are in the plan's views at their access
+    /// before the extra writable folders are decided: one below a writable
+    /// entry is not bound a second time, one below a read-only entry is.
+    /// An entry holding a start file's real place is read-only, so the
+    /// start shows no start place writable (no home watch, nothing made in
+    /// the home), where the whole home writable does (the control). An
+    /// extra folder at an entry's place is bound after the entry and wins.
+    #[test]
+    fn the_entries_are_grants_every_rule_of_the_plan_sees() {
+        use std::os::unix::fs::symlink;
+        let (_t, root) = scratch();
+        let mut c = your_files_start(&root, Access::Rw);
+        let home = c.host.home.clone();
+        fs::create_dir_all(home.join("dotfiles")).unwrap();
+        fs::remove_file(home.join(".bashrc")).unwrap();
+        fs::write(home.join("dotfiles/bashrc"), "# mine").unwrap();
+        symlink("dotfiles/bashrc", home.join(".bashrc")).unwrap();
+        let sub = home.join("Projects/app");
+        c.permissions.filesystem.custom_write = vec![sub.to_string_lossy().into_owned()];
+        c.permissions.filesystem.custom_read =
+            vec![home.join("notes.txt").to_string_lossy().into_owned()];
+        let plan = StartPlan::decide(&c, Mode::Hold);
+        let w = plan.grants_from(Origin::ExtraWrite).next().unwrap();
+        assert_eq!(w.why, Why::Below(home.join("Projects")));
+        assert!(!plan.writes_start_places(), "dotfiles is read-only");
+        let dots = plan
+            .grants_from(Origin::Entry)
+            .find(|g| g.source == home.join("dotfiles"));
+        assert!(dots.is_some_and(|g| !g.writable));
+        let cmd = Bubblewrap.build_from(&c, &plan).unwrap();
+        let notes_txt = home.join("notes.txt");
+        let pos = |op: &str| {
+            cmd.args
+                .windows(3)
+                .position(|w| w[0] == op && w[1] == notes_txt.to_string_lossy() && w[2] == w[1])
+                .unwrap()
+        };
+        assert!(
+            pos("--bind-try") < pos("--ro-bind-try"),
+            "the extra folder wins"
+        );
+        c.permissions.filesystem.files = Access::Ro;
+        let plan = StartPlan::decide(&c, Mode::Hold);
+        let w = plan.grants_from(Origin::ExtraWrite).next().unwrap();
+        assert_eq!(w.why, Why::Granted, "below a read-only entry");
+        let mut whole = c.clone();
+        whole.permissions.filesystem.files = Access::None;
+        whole.permissions.filesystem.home = true;
+        assert!(StartPlan::decide(&whole, Mode::Hold).writes_start_places());
+    }
+
+    /// With the whole home too, each entry shows at the access "your files"
+    /// sets and the rest at the home's: an entry gets a bind of its own
+    /// only where its access differs from the home's, and never one where a
+    /// rule restricts it (`~/bin`, `~/snap`), which the home shows with its
+    /// locks and covers.
+    #[test]
+    fn with_the_whole_home_an_entry_is_bound_only_where_its_access_differs() {
+        let (_t, root) = scratch();
+        let mut c = your_files_start(&root, Access::Ro);
+        let home = c.host.home.clone();
+        c.permissions.filesystem.home = true;
+        c.permissions.filesystem.home_access = Access::Rw;
+        let plan = StartPlan::decide(&c, Mode::Hold);
+        let entries: Vec<PathBuf> = plan
+            .grants_from(Origin::Entry)
+            .map(|g| g.source.clone())
+            .collect();
+        assert!(entries.contains(&home.join("Projects")), "{entries:?}");
+        for not in ["bin", "snap", "Docs"] {
+            assert!(!entries.contains(&home.join(not)), "{not}: {entries:?}");
+        }
+        let cmd = Bubblewrap.build_from(&c, &plan).unwrap();
+        let p = home.join("Projects");
+        assert!(has(&cmd.args, "--ro-bind-try", &p, &p), "{:?}", cmd.args);
+        c.permissions.filesystem.files = Access::Rw;
+        let plan = StartPlan::decide(&c, Mode::Hold);
+        assert!(plan.grants_from(Origin::Entry).next().is_none());
     }
 }

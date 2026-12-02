@@ -3536,3 +3536,239 @@ SAM's folders:
 made after the home protection:
   (none)
 
+## your files read-only, a private home kept between starts
+writes start places: false
+made by the home protection:
+  (none)
+home watch: none
+command: built
+mounts and settings:
+  --bind $ROOT/home/.local/share/sam/homes/appimage-hello-1234 $ROOT/home
+  --dir $ROOT/home/.config
+  --dir $ROOT/home/.cache
+  --ro-bind-try $ROOT/home/Projects $ROOT/home/Projects
+  --ro-bind-try $ROOT/home/bin $ROOT/home/bin
+  --ro-bind-try $ROOT/home/notes.txt $ROOT/home/notes.txt
+  --ro-bind-try $ROOT/home/Documents $ROOT/home/Documents
+  --dir $ROOT/home/.local/share
+  --dir $ROOT/home/.local/state
+  --setenv HOME $ROOT/home
+  --setenv OWD $ROOT/home
+  --chdir $ROOT/home
+  --remount-ro /
+notes:
+  SAM shows ~/bin read-only: what it holds can make your computer run programs.
+  SAM does not show ~/snap: programs keep passwords or keys there. Grant it as an extra folder if the app needs it.
+  session D-Bus socket not found
+opened paths:
+  (none)
+withheld opened paths:
+  (none)
+shown extra folders:
+  (none)
+shown user folders:
+  $ROOT/home/Documents
+  $ROOT/home/Downloads
+  $ROOT/home/Music
+  $ROOT/home/Pictures
+  $ROOT/home/Videos
+  $ROOT/home/Desktop
+SAM's folders:
+  $ROOT/home/.config/sam
+  $ROOT/home/.local/share/sam
+  $ROOT/home/.local/share/sam/extracted
+made after the home protection:
+  (none)
+
+## your files read and write, with links at the top and a user folder outside the home
+writes start places: false
+made by the home protection:
+  (none)
+home watch: none
+command: built
+mounts and settings:
+  --bind $ROOT/home/.local/share/sam/homes/appimage-hello-1234 $ROOT/home
+  --bind-try $ROOT/music $ROOT/music
+  --dir $ROOT/home/.config
+  --dir $ROOT/home/.cache
+  --bind-try $ROOT/home/Projects $ROOT/home/Projects
+  --ro-bind-try $ROOT/home/bin $ROOT/home/bin
+  --bind-try $ROOT/home/notes.txt $ROOT/home/notes.txt
+  --bind-try $ROOT/data/Media $ROOT/data/Media
+  --symlink Projects $ROOT/home/Docs
+  --symlink $ROOT/data/Media $ROOT/home/Media
+  --symlink .local/share/notes $ROOT/home/Notes
+  --ro-bind-try $ROOT/home/Documents $ROOT/home/Documents
+  --dir $ROOT/home/.local/share
+  --dir $ROOT/home/.local/state
+  --setenv HOME $ROOT/home
+  --setenv OWD $ROOT/home
+  --chdir $ROOT/home
+  --remount-ro /
+notes:
+  ~/Notes leads to ~/.local/share/notes, which SAM does not show this app. Grant that place as an extra folder if the app needs it.
+  SAM shows ~/bin read-only: what it holds can make your computer run programs.
+  SAM does not show ~/snap: programs keep passwords or keys there. Grant it as an extra folder if the app needs it.
+  session D-Bus socket not found
+opened paths:
+  (none)
+withheld opened paths:
+  (none)
+shown extra folders:
+  (none)
+shown user folders:
+  $ROOT/home/Documents
+  $ROOT/home/Downloads
+  $ROOT/music
+  $ROOT/home/Pictures
+  $ROOT/home/Videos
+  $ROOT/home/Desktop
+SAM's folders:
+  $ROOT/home/.config/sam
+  $ROOT/home/.local/share/sam
+  $ROOT/home/.local/share/sam/extracted
+made after the home protection:
+  (none)
+
+## your files read and write, with ~/.config kept as a link into ~/dots
+writes start places: false
+made by the home protection:
+  (none)
+home watch: none
+command: built
+mounts and settings:
+  --bind $ROOT/sam/data/homes/appimage-hello-1234 $ROOT/home
+  --dir $ROOT/home/.config
+  --dir $ROOT/home/.cache
+  --bind-try $ROOT/home/Projects $ROOT/home/Projects
+  --ro-bind-try $ROOT/home/bin $ROOT/home/bin
+  --ro-bind-try $ROOT/home/dotfiles $ROOT/home/dotfiles
+  --bind-try $ROOT/home/notes.txt $ROOT/home/notes.txt
+  --bind-try $ROOT/home/Documents $ROOT/home/Documents
+  --dir $ROOT/home/.local/share
+  --dir $ROOT/home/.local/state
+  --setenv HOME $ROOT/home
+  --setenv OWD $ROOT/home
+  --chdir $ROOT/home
+  --remount-ro /
+notes:
+  SAM shows ~/bin read-only: what it holds can make your computer run programs.
+  SAM shows ~/dotfiles read-only: it holds ~/.bashrc, which can make your computer run programs.
+  SAM does not show ~/dots: it holds ~/.config/gcloud, where passwords or keys are kept. Grant it as an extra folder if the app needs it.
+  SAM does not show ~/snap: programs keep passwords or keys there. Grant it as an extra folder if the app needs it.
+  session D-Bus socket not found
+opened paths:
+  (none)
+withheld opened paths:
+  (none)
+shown extra folders:
+  (none)
+shown user folders:
+  $ROOT/home/Documents
+  $ROOT/home/Downloads
+  $ROOT/home/Music
+  $ROOT/home/Pictures
+  $ROOT/home/Videos
+  $ROOT/home/Desktop
+SAM's folders:
+  $ROOT/sam/config
+  $ROOT/sam/data
+  $ROOT/sam/data/extracted
+  $ROOT/home/.config/sam
+  $ROOT/home/.local/share/sam
+made after the home protection:
+  (none)
+
+## your files read and write, the settings folder is the home itself
+writes start places: false
+made by the home protection:
+  (none)
+home watch: none
+command: built
+mounts and settings:
+  --bind $ROOT/home/.local/share/sam/homes/appimage-hello-1234 $ROOT/home
+  --dir $ROOT/home/.config
+  --dir $ROOT/home/.cache
+  --bind-try $ROOT/home/Projects $ROOT/home/Projects
+  --ro-bind-try $ROOT/home/autostart $ROOT/home/autostart
+  --ro-bind-try $ROOT/home/bin $ROOT/home/bin
+  --bind-try $ROOT/home/notes.txt $ROOT/home/notes.txt
+  --ro-bind-try $ROOT/home/user-dirs.dirs $ROOT/home/user-dirs.dirs
+  --bind-try $ROOT/home/Documents $ROOT/home/Documents
+  --dir $ROOT/home/.local/share
+  --dir $ROOT/home/.local/state
+  --setenv HOME $ROOT/home
+  --setenv OWD $ROOT/home
+  --chdir $ROOT/home
+  --remount-ro /
+notes:
+  SAM shows ~/autostart read-only: what it holds can make your computer run programs.
+  SAM shows ~/bin read-only: what it holds can make your computer run programs.
+  SAM does not show ~/gh: programs keep passwords or keys there. Grant it as an extra folder if the app needs it.
+  SAM does not show ~/snap: programs keep passwords or keys there. Grant it as an extra folder if the app needs it.
+  SAM shows ~/user-dirs.dirs read-only: what it holds can make your computer run programs.
+  session D-Bus socket not found
+opened paths:
+  (none)
+withheld opened paths:
+  (none)
+shown extra folders:
+  (none)
+shown user folders:
+  $ROOT/home/Documents
+  $ROOT/home/Downloads
+  $ROOT/home/Music
+  $ROOT/home/Pictures
+  $ROOT/home/Videos
+  $ROOT/home/Desktop
+SAM's folders:
+  $ROOT/home/.config/sam
+  $ROOT/home/.local/share/sam
+  $ROOT/home/.local/share/sam/extracted
+made after the home protection:
+  (none)
+
+## your files read and write, the whole home read-only
+writes start places: false
+made by the home protection:
+  (none)
+home watch: none
+command: built
+mounts and settings:
+  --ro-bind $ROOT/home $ROOT/home
+  --bind-try $ROOT/home/Projects $ROOT/home/Projects
+  --bind-try $ROOT/home/notes.txt $ROOT/home/notes.txt
+  --bind-try $ROOT/home/Documents $ROOT/home/Documents
+  --tmpfs $ROOT/home/.config/sam
+  --tmpfs $ROOT/home/.local/share/sam
+  --tmpfs $ROOT/home/.ssh
+  --ro-bind /dev/null $ROOT/home/.git-credentials
+  --tmpfs $ROOT/home/snap
+  --tmpfs $ROOT/home/.config/sam
+  --tmpfs $ROOT/home/.local/share/sam
+  --setenv HOME $ROOT/home
+  --setenv OWD $ROOT/home
+  --chdir $ROOT/home
+  --remount-ro /
+notes:
+  session D-Bus socket not found
+opened paths:
+  (none)
+withheld opened paths:
+  (none)
+shown extra folders:
+  (none)
+shown user folders:
+  $ROOT/home/Documents
+  $ROOT/home/Downloads
+  $ROOT/home/Music
+  $ROOT/home/Pictures
+  $ROOT/home/Videos
+  $ROOT/home/Desktop
+SAM's folders:
+  $ROOT/home/.config/sam
+  $ROOT/home/.local/share/sam
+  $ROOT/home/.local/share/sam/extracted
+made after the home protection:
+  (none)
+

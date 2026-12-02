@@ -481,7 +481,103 @@ const STARTS: &[(&str, Setup)] = &[
         "extra sockets in SAM's own folders kept in ~/Games/sam",
         sockets_in_sams_folders,
     ),
+    (
+        "your files read-only, a private home kept between starts",
+        your_files_read_only,
+    ),
+    (
+        "your files read and write, with links at the top and a user folder outside the home",
+        your_files_with_links,
+    ),
+    (
+        "your files read and write, with ~/.config kept as a link into ~/dots",
+        your_files_with_linked_settings,
+    ),
+    (
+        "your files read and write, the settings folder is the home itself",
+        your_files_settings_folder_is_the_home,
+    ),
+    (
+        "your files read and write, the whole home read-only",
+        your_files_with_the_whole_home_read_only,
+    ),
 ];
+
+/// An ordinary home for "your files": visible folders and files, a start
+/// place (`~/bin`), a password store (`~/snap`), hidden settings, keys and
+/// password files, and Documents not set on its own.
+fn your_files_home(s: &mut Scenario, access: Access) {
+    s.standard_home();
+    s.fs().files = access;
+    for d in [
+        "Projects/app/.git",
+        "bin",
+        "snap/app",
+        ".ssh",
+        ".config/autostart",
+        "Documents",
+    ] {
+        dir(&s.at(d));
+    }
+    for f in [
+        "notes.txt",
+        ".bashrc",
+        ".git-credentials",
+        ".ssh/id_ed25519",
+    ] {
+        file(&s.at(f));
+    }
+}
+
+fn your_files_read_only(s: &mut Scenario) {
+    your_files_home(s, Access::Ro);
+}
+
+fn your_files_with_links(s: &mut Scenario) {
+    your_files_home(s, Access::Rw);
+    // To a visible entry, into a hidden folder, outside the home.
+    link("Projects", &s.at("Docs"));
+    dir(&s.at(".local/share/notes"));
+    link(".local/share/notes", &s.at("Notes"));
+    dir(&s.out("data/Media"));
+    link(s.out("data/Media"), &s.at("Media"));
+    // Music, not set on its own, outside the home; Documents set read-only.
+    dir(&s.out("music"));
+    s.ctx.host.xdg_dirs.insert("music".into(), s.out("music"));
+    s.user_folder("documents", s.at("Documents"), Access::Ro);
+}
+
+fn your_files_with_linked_settings(s: &mut Scenario) {
+    your_files_home(s, Access::Rw);
+    // Dotfiles kept elsewhere: the start file's folder is shown read-only,
+    // the folder holding the settings (and so their password stores) not
+    // at all.
+    std::fs::remove_file(s.at(".bashrc")).unwrap();
+    file(&s.at("dotfiles/bashrc"));
+    link("dotfiles/bashrc", &s.at(".bashrc"));
+    std::fs::remove_dir_all(s.at(".config/autostart")).unwrap();
+    dir(&s.at("dots/config/autostart"));
+    // SAM keeps its own folders outside the home here, so `~/.config` may
+    // be a link of its own.
+    s.sam_elsewhere();
+    std::fs::remove_dir_all(s.at(".config")).unwrap();
+    link("dots/config", &s.at(".config"));
+}
+
+fn your_files_settings_folder_is_the_home(s: &mut Scenario) {
+    your_files_home(s, Access::Rw);
+    s.vars.config = Some(s.home.clone());
+    // A password store and the user folders file at the top, and a start
+    // folder that only follows there by name.
+    dir(&s.at("gh"));
+    file(&s.at("user-dirs.dirs"));
+    dir(&s.at("autostart"));
+}
+
+fn your_files_with_the_whole_home_read_only(s: &mut Scenario) {
+    your_files_home(s, Access::Rw);
+    s.whole_home(Access::Ro);
+}
 
 fn private_home_with_fonts(s: &mut Scenario) {
     s.standard_home();

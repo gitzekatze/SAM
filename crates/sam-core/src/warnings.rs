@@ -195,14 +195,21 @@ fn refused_user_folders(p: &PermissionSet, ctx: &WarningContext) -> Vec<Warning>
     let this = crate::places::ThisStart {
         writable: Vec::new(),
         sam_runtime: ctx.sam_runtime.to_vec(),
+        sams: crate::places::sams_folders(
+            &host.home,
+            ctx.sam_dirs,
+            &crate::places::shown_folders(p, host),
+        ),
     };
+    // Also one "your files" shows, not set on its own
+    // ([`crate::permissions::FilesystemPerms::user_folder`]).
     XDG_DIR_KEYS
         .iter()
-        .filter(|key| p.filesystem.xdg_access(key).is_granted())
+        .filter(|key| p.filesystem.user_folder(key).is_granted())
         .filter_map(|key| {
             let dir = host.xdg_dir(key)?;
             let why = crate::places::user_folder_refused(p, host, key, &this)?;
-            let write = p.filesystem.xdg_access(key) == Access::Rw;
+            let write = p.filesystem.user_folder(key) == Access::Rw;
             let note = crate::places::user_folder_refused_note(key, dir, &why, write);
             Some(
                 Warning::warn("user-folder-not-shown", "Not shown", note)
@@ -220,18 +227,21 @@ fn refused_user_folders(p: &PermissionSet, ctx: &WarningContext) -> Vec<Warning>
 /// whole home, which still sees them through the home. Told only in the
 /// launch log, fonts kept with GNU Stow went missing in an app without a
 /// word on its page. The app page cannot know the folders a start opens,
-/// so a start may keep a little more read-only than the page says.
+/// nor the entries at the top of the home that "your files" binds (it
+/// does not list the home), so a start may keep a little more read-only
+/// than the page says.
 fn own_place_links(p: &PermissionSet, ctx: &WarningContext) -> Option<Warning> {
     let host = ctx.host?;
-    let this = crate::places::ThisStart {
-        writable: Vec::new(),
-        sam_runtime: ctx.sam_runtime.to_vec(),
-    };
     let sams = crate::places::sams_folders(
         &host.home,
         ctx.sam_dirs,
         &crate::places::shown_folders(p, host),
     );
+    let this = crate::places::ThisStart {
+        writable: Vec::new(),
+        sam_runtime: ctx.sam_runtime.to_vec(),
+        sams: sams.clone(),
+    };
     let note = crate::places::own_place_links_note_from_settings(p, host, &sams, &this)?;
     Some(Warning::info(
         "own-place-links",
@@ -258,7 +268,7 @@ fn user_folders_at_one_place(p: &PermissionSet, ctx: &WarningContext) -> Vec<War
             let w = Warning::warn("user-folders-one-place", "Shown read-only", note);
             match keys
                 .iter()
-                .find(|k| p.filesystem.xdg_access(k) == Access::Rw)
+                .find(|k| p.filesystem.user_folder(k) == Access::Rw)
             {
                 Some(k) => w.with_key(&format!("filesystem.{k}")),
                 None => w,
@@ -367,6 +377,27 @@ pub fn evaluate(p: &PermissionSet, ctx: &WarningContext) -> Vec<Warning> {
             "SSH keys, GnuPG keys or other credential stores are visible to the app.",
         ));
     }
+    // "Your files", at the Think-twice level the risk words give it, with
+    // what each access still allows (docs/security.md, *Your files*).
+    match fs.files {
+        Access::None => {}
+        Access::Ro => w.push(
+            Warning::warn(
+                "your-files",
+                "Your files",
+                "The app can read every file you see in your home folder, including secrets kept in project folders. Your hidden settings and passwords stay out.",
+            )
+            .with_key("filesystem.files"),
+        ),
+        Access::Rw => w.push(
+            Warning::warn(
+                "your-files",
+                "Your files",
+                "The app can change and delete every file you see in your home folder, and leave files there that other programs open or run later, for example in project folders. Your hidden settings and passwords stay out.",
+            )
+            .with_key("filesystem.files"),
+        ),
+    }
     w.extend(read_only_grants(p, ctx));
     w.extend(refused_user_folders(p, ctx));
     w.extend(user_folders_at_one_place(p, ctx));
@@ -394,14 +425,32 @@ pub fn evaluate(p: &PermissionSet, ctx: &WarningContext) -> Vec<Warning> {
                 .with_key(key),
             );
         } else if is_dangerous_grant(path) {
-            w.push(
-                Warning::danger(
-                    "sensitive-path",
-                    "Sensitive path exposed",
-                    crate::i18n::trf("'{path}' contains system or credential data. Exposing it weakens the sandbox significantly.", &[("path", &path)]),
-                )
-                .with_key(key),
-            );
+            // The one rule that rates the grant ([`crate::risk::grant_risk_in`]):
+            // a read-only grant that only reads a start place is Think
+            // twice there (owner decision A of 2026-12-02), and its warning
+            // says what it still allows.
+            let write = key == "filesystem.custom_write";
+            if crate::risk::grant_risk_in(path, write, &crate::util::home_dir())
+                == crate::risk::RiskLevel::Dangerous
+            {
+                w.push(
+                    Warning::danger(
+                        "sensitive-path",
+                        "Sensitive path exposed",
+                        crate::i18n::trf("'{path}' contains system or credential data. Exposing it weakens the sandbox significantly.", &[("path", &path)]),
+                    )
+                    .with_key(key),
+                );
+            } else {
+                w.push(
+                    Warning::warn(
+                        "start-place-read",
+                        "Startup settings readable",
+                        crate::i18n::trf("'{path}' holds settings that make programs on your computer run things. The app can read them but not change them, including any secret you keep there, such as a token in a shell startup file.", &[("path", &path)]),
+                    )
+                    .with_key(key),
+                );
+            }
         }
     }
     if p.network.mode == NetworkMode::Full && ctx.app_needs_network == Some(false) {
@@ -1727,5 +1776,42 @@ mod tests {
             ),
             "{note}"
         );
+    }
+
+    /// "Your files" is warned about at the Think-twice level the risk words
+    /// give it, with what each access still allows; a read-only grant that
+    /// only reads a start place says so at that level too (owner decision A
+    /// of 2026-12-02), while writing one stays a danger.
+    #[test]
+    fn your_files_and_reading_a_start_place_are_warned_at_think_twice() {
+        let quiet = WarningContext::default();
+        for (access, says) in [
+            (Access::Ro, "read every file"),
+            (Access::Rw, "change and delete"),
+        ] {
+            let mut p = PermissionSet::strict_gui();
+            p.filesystem.files = access;
+            let w = evaluate(&p, &quiet);
+            let mine = w.iter().find(|w| w.code == "your-files").unwrap();
+            assert_eq!(mine.severity, Severity::Warning, "{access:?}");
+            assert_eq!(mine.key.as_deref(), Some("filesystem.files"));
+            assert!(mine.message.contains(says), "{}", mine.message);
+            assert!(
+                mine.message.contains("passwords stay out"),
+                "{}",
+                mine.message
+            );
+        }
+        let mut p = PermissionSet::strict_gui();
+        p.filesystem.custom_read = vec!["~/.gitconfig".into()];
+        let w = evaluate(&p, &quiet);
+        let c = codes(&w);
+        assert!(c.contains(&"start-place-read"), "{c:?}");
+        assert!(!c.contains(&"sensitive-path"), "{c:?}");
+        let mut p = PermissionSet::strict_gui();
+        p.filesystem.custom_write = vec!["~/.gitconfig".into()];
+        let w = evaluate(&p, &quiet);
+        let danger = w.iter().find(|w| w.code == "sensitive-path").unwrap();
+        assert_eq!(danger.severity, Severity::Danger);
     }
 }

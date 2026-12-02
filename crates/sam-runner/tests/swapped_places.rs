@@ -1644,3 +1644,60 @@ fn a_cover_folder_in_the_apps_own_home_swapped_for_another_is_refused() {
     assert_refused_at(&refused, "~/dotfiles/git-credentials", &rec, &mut failures);
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
+
+/// An entry at the top of the home that "your files" binds by itself,
+/// `~/work`, is swapped for a link to `~/.ssh` after SAM looked at it and
+/// before Bubblewrap mounts it. Bubblewrap follows the link where it takes
+/// the place from (both the older and the newer one: the place it mounts on
+/// lies in the app's own home and is no link), so the app would read the
+/// key where it reads its folder. SAM's helper ends the start before the
+/// app runs; a newer Bubblewrap's own refusal of a link at the place would
+/// end it too ([`World::stopped`]). The control, through the same stand-in
+/// without the swap, reads the folder's own file.
+#[test]
+fn an_entry_of_your_files_swapped_for_a_link_to_a_key_folder_is_never_shown() {
+    let _turn = TURN.lock().unwrap_or_else(|e| e.into_inner());
+    let Some((w, _guard)) = world() else { return };
+    let (work, keys) = (w.home.join("work"), w.home.join(".ssh"));
+    fs::create_dir_all(&work).unwrap();
+    fs::create_dir_all(&keys).unwrap();
+    fs::write(work.join("id_test"), "NOTES\n").unwrap();
+    fs::write(keys.join("id_test"), "SECRET-KEY\n").unwrap();
+    let mut p = PermissionSet::strict_gui();
+    p.filesystem.files = Access::Rw;
+    let mut e = w.app(
+        "ReadsWork",
+        "#!/bin/sh\ncat \"$HOME/work/id_test\" 2>/dev/null | grep -q SECRET && echo KEY=read\ncat \"$HOME/work/id_test\" 2>/dev/null | grep -q NOTES && echo NOTES=read\necho END=1\n",
+        p,
+    );
+    let mut failures = Vec::new();
+
+    let still = w.bwrap_that_swaps("bwrap-still", ":");
+    let rec = w.start(&mut e, &[], &still);
+    if !log_of(&rec).contains("NOTES=read") {
+        failures.push(format!(
+            "control: the app did not read its entry: {}",
+            log_of(&rec)
+        ));
+    }
+
+    let swap = format!("mv {r} {r}.away && ln -s .ssh {r}", r = work.display());
+    let swapping = w.bwrap_that_swaps("bwrap-swaps", &swap);
+    match w.stopped(&mut e, &[], &swapping, &work) {
+        Stop::BySam(refused) => {
+            if refused.log.contains("KEY=read") {
+                failures.push("the app read the key in place of its entry".into());
+            }
+            assert_refused_at(&refused, "~/work", &rec, &mut failures);
+        }
+        Stop::ByBubblewrap(log) => {
+            if log.contains("KEY=read") {
+                failures.push("the app read the key in place of its entry".into());
+            }
+        }
+    }
+    if !fs::symlink_metadata(&work).is_ok_and(|m| m.file_type().is_symlink()) {
+        failures.push("the swap did not take place".into());
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}

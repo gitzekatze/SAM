@@ -1,6 +1,6 @@
 //! The reference model against the rules of docs/security.md, "What an
 //! app sees: the file rules": one hand-written row per rule and per
-//! example the docs give. Each row names its rule (F1 to F5, C1 to C4),
+//! example the docs give. Each row names its rule (F1 to F6, C1 to C4),
 //! and a failing row prints the rule and the docs section it points to.
 //! The expectations come from the docs, never from SAM's output.
 #![allow(clippy::unwrap_used, clippy::panic)] // a test: a panic is a failed test
@@ -100,6 +100,7 @@ fn settings() -> FilesystemPerms {
         opened_files: Access::Rw,
         home: false,
         home_access: Access::Rw,
+        files: Access::None,
         documents: Access::None,
         downloads: Access::None,
         music: Access::None,
@@ -2071,4 +2072,127 @@ fn the_model_asks_inside_each_protected_folder() {
     };
     let b = sight(&s, &w, &c.at(".local/share/sam/docs/deep"));
     assert_eq!((b.at_least, b.at_most), (Hidden, Hidden), "{b:?}");
+}
+
+/// F6, "your files": each folder and file at the top of the home whose
+/// name does not start with a dot is shown at the access it sets, and the
+/// hidden ones are not; an entry that holds a credential store's real
+/// place is not shown, one that is or holds a start place is read-only; a
+/// user folder not set on its own is shown at its access, one set on its
+/// own at that. With the whole home too, an entry is shown at the access
+/// "your files" sets, a guarded one as the whole home shows it.
+#[test]
+fn the_model_follows_rule_f6() {
+    let mut t = Table::default();
+    let c = Computer::new();
+    for d in [
+        "Projects/app/.git",
+        "bin",
+        "Sync/gnupg",
+        "dotfiles",
+        "Documents",
+        "Pictures",
+    ] {
+        c.dir(d);
+    }
+    fs::write(c.at("notes.txt"), "notes").unwrap();
+    fs::write(c.at(".bashrc"), "x").unwrap();
+    fs::write(c.at("dotfiles/profile"), "x").unwrap();
+    c.link(".gnupg", &c.at("Sync/gnupg"));
+    c.link(".profile", &c.at("dotfiles/profile"));
+    c.user_dir("DOCUMENTS", &c.at("Documents").to_string_lossy());
+    c.user_dir("PICTURES", &c.at("Pictures").to_string_lossy());
+    let w = c.world();
+    let s = FilesystemPerms {
+        files: Access::Rw,
+        pictures: Access::Ro,
+        ..settings()
+    };
+    let f6 = Rule::F6YourFiles;
+    t.row(
+        "F6 a folder",
+        &s,
+        &w,
+        &c.at("Projects"),
+        FIRM_RW,
+        f6.clone(),
+    );
+    t.row(
+        "F6 inside one",
+        &s,
+        &w,
+        &c.at("Projects/app/.git"),
+        FIRM_RW,
+        f6.clone(),
+    );
+    t.row("F6 a file", &s, &w, &c.at("notes.txt"), FIRM_RW, f6.clone());
+    t.row(
+        "F6 a start place",
+        &s,
+        &w,
+        &c.at("bin"),
+        FIRM_RO,
+        f6.clone(),
+    );
+    t.row(
+        "F6 a start file's real place",
+        &s,
+        &w,
+        &c.at("dotfiles"),
+        FIRM_RO,
+        f6.clone(),
+    );
+    t.row(
+        "F6 a hidden file",
+        &s,
+        &w,
+        &c.at(".bashrc"),
+        FIRM_HIDDEN,
+        Rule::F1PrivateHome,
+    );
+    t.row(
+        "F6 a key folder's real place",
+        &s,
+        &w,
+        &c.at("Sync"),
+        FIRM_HIDDEN,
+        Rule::F1PrivateHome,
+    );
+    t.row(
+        "F6 Documents not set",
+        &s,
+        &w,
+        &c.at("Documents"),
+        FIRM_RW,
+        Rule::F3UserFolderOwnLevel,
+    );
+    t.row(
+        "F6 Pictures set read-only",
+        &s,
+        &w,
+        &c.at("Pictures"),
+        FIRM_RO,
+        Rule::F3UserFolderOwnLevel,
+    );
+    let s = FilesystemPerms {
+        files: Access::Ro,
+        ..home(Access::Rw)
+    };
+    t.row(
+        "F6 with the whole home",
+        &s,
+        &w,
+        &c.at("Projects"),
+        FIRM_RO,
+        f6.clone(),
+    );
+    t.row(
+        "F6 a start place with the whole home",
+        &s,
+        &w,
+        &c.at("bin"),
+        FIRM_RO,
+        Rule::C3StartPlace,
+    );
+    t.check();
 }

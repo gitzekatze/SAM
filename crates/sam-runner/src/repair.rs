@@ -155,10 +155,13 @@ fn hints(e: &AppEntry, chromium_blocked: bool) -> Vec<Suggestion> {
     if p.network.mode == NetworkMode::None && (req.network || req.electron) {
         out.push(s("network", "No internet", "The app has no network access. If it loads web content, syncs, signs in or talks to an AI model, it will seem broken. 'This computer only' is a middle ground for apps that use local servers.", set("network.mode", "full"), RiskLevel::High));
     }
+    // "Your files" shows the folders too: the hint would say the app sees
+    // none of them.
     let any_folder = p.filesystem.home
+        || p.filesystem.files.is_granted()
         || XDG_DIR_KEYS
             .iter()
-            .any(|k| p.filesystem.xdg_access(k).is_granted());
+            .any(|k| p.filesystem.user_folder(k).is_granted());
     if !any_folder {
         out.push(s("files", "Files stay inside the sandbox", "The app cannot see your folders. Files it saves land in its private folder (open it with \"Files This App Saved\" under Launching). Grant Downloads to save there instead.", set("filesystem.downloads", "rw"), RiskLevel::Medium));
     }

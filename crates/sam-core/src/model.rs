@@ -402,6 +402,12 @@ pub struct LaunchRecord {
     pub summary: String,
     /// What the app's output suggests went wrong, with fixes.
     pub findings: Vec<Suggestion>,
+    /// With "your files" and the app's own home kept between starts: each
+    /// visible file or folder the app saved directly at the top of its home
+    /// folder in this start, which lands in its own home, not in yours
+    /// (named after the run; older records have none).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub saved_at_top: Vec<String>,
 }
 
 /// A try to start the app that SAM's helper stopped before the app ran,
