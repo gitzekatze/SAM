@@ -1507,6 +1507,7 @@ fn planted_link_error(
     app: &str,
 ) -> anyhow::Error {
     use sam_core::place_check::TreeStop;
+    let named_app = app;
     let app = sam_core::util::display_safe(app, 80);
     let own_link = match &stop {
         TreeStop::Link(p) if !layer => Some(p.clone()),
@@ -1528,10 +1529,10 @@ fn planted_link_error(
             (p, message)
         }
         TreeStop::Link(p) => {
-            let message = sam_core::i18n::trf(
-                "SAM did not start {app}: {place}, inside a folder of this app, is a link, and SAM never lets the sandbox builder follow a link there. Look at it in your file manager: if you made it, put the folder itself in its place; if you did not, the app made it.",
-                &[("app", &app), ("place", &sam_core::util::tildify(&p))],
-            );
+            // The same words as SAM's stop at a link the app left on the
+            // way to a cover's folder in that home (sam-sandbox's
+            // `settle_covers`).
+            let message = sam_core::sandbox::link_in_own_home(named_app, &p);
             (p, message)
         }
         TreeStop::Unsearchable(p) => {
@@ -4870,6 +4871,81 @@ mod tests {
             "{why:?} {:?}",
             prepared.warnings
         );
+    }
+
+    /// The app's running copy keeps a link at the folder holding a cover in
+    /// the home SAM keeps for it (`~/dotfiles` there, where a credential
+    /// file of the computer's home kept as a link into it is hidden) while
+    /// SAM builds the start, and puts a real folder in its place right
+    /// after, before SAM's look at the places Bubblewrap makes in that
+    /// home. The start ends at the build, naming that link in the home SAM
+    /// keeps for the app as the app's own, with the words of that look, and
+    /// the try is kept as such a stop: nothing of the app runs, and nothing
+    /// is made through the link.
+    #[test]
+    fn a_link_the_app_keeps_at_a_covers_folder_in_its_own_home_ends_the_start() {
+        let probed = HostInfo::probe();
+        if probed.tools.bwrap.is_none() {
+            crate::contracts::skip("bubblewrap is not installed").unwrap_or_else(|e| panic!("{e}"));
+            return;
+        }
+        let tmp = tempfile::tempdir().unwrap();
+        let root = fs::canonicalize(tmp.path()).unwrap();
+        let paths = Paths::rooted(&root.join("sam"));
+        let mut host = probed.without_desktop();
+        host.home = root.join("home");
+        host.xdg_dirs.clear();
+        let home = host.home.clone();
+        fs::create_dir_all(home.join(".config/git")).unwrap();
+        fs::create_dir_all(home.join("dotfiles")).unwrap();
+        fs::write(home.join("dotfiles/git-credentials"), "SECRET\n").unwrap();
+        std::os::unix::fs::symlink(
+            "../../dotfiles/git-credentials",
+            home.join(".config/git/credentials"),
+        )
+        .unwrap();
+        let mut perms = sam_core::permissions::PermissionSet::strict_gui();
+        perms.audio.enabled = false;
+        perms.advanced.room_service = false;
+        perms.advanced.persistent_home = true;
+        perms.filesystem.custom_read = vec![home.join(".config/git").display().to_string()];
+        let app = app_at(&root, perms);
+        let own = paths.app_home(&app.id);
+        fs::create_dir_all(own.join("elsewhere")).unwrap();
+        let link = own.join("dotfiles");
+        std::os::unix::fs::symlink("elsewhere", &link).unwrap();
+        let l = link.clone();
+        AFTER_BUILD.with(|step| {
+            *step.borrow_mut() = Some(Box::new(move || {
+                fs::remove_file(&l).unwrap();
+                fs::create_dir(&l).unwrap();
+            }))
+        });
+        let r = prepare(
+            &app,
+            &LaunchOptions::default(),
+            &Config::default(),
+            &paths,
+            &host,
+        );
+        AFTER_BUILD.with(|step| *step.borrow_mut() = None);
+        let Err(e) = r else {
+            panic!("the start goes on past the app's own link at a cover's folder");
+        };
+        let c = sam_core::error::changed_place_of(&e)
+            .unwrap_or_else(|| panic!("not kept as a stopped try: {e:#}"));
+        assert_eq!(c.own_link.as_deref(), Some(link.as_path()));
+        assert_eq!(c.place, link);
+        assert_eq!(
+            c.message,
+            sam_core::sandbox::link_in_own_home(app.display_name(), &link)
+        );
+        assert!(
+            fs::symlink_metadata(&link).is_ok_and(|m| m.file_type().is_symlink()),
+            "SAM stopped while it built the start, before the link was gone"
+        );
+        assert_eq!(fs::read_dir(own.join("elsewhere")).unwrap().count(), 0);
+        assert_kept_as_a_stopped_try(e, &link);
     }
 
     /// Only an ordinary start decides the repair steps on trial: not a

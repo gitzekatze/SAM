@@ -807,7 +807,8 @@ SAM's folders:
   $ROOT/home/.local/share/sam
   $ROOT/home/.local/share/sam/extracted
 made after the home protection:
-  (none)
+  $ROOT/home/.local/share/sam/homes/appimage-hello-1234/.local (folder)
+  $ROOT/home/.local/share/sam/homes/appimage-hello-1234/.local/share (folder)
 
 ## files and folders named on the command line, shared read and write
 writes start places: false
@@ -2212,7 +2213,8 @@ SAM's folders:
   $ROOT/home/cfg/sam
   $ROOT/home/dat/sam
 made after the home protection:
-  (none)
+  $ROOT/sam/data/homes/appimage-hello-1234/cfg (folder)
+  $ROOT/sam/data/homes/appimage-hello-1234/dat (folder)
 
 ## folders named by SAM's folder switches
 writes start places: false
@@ -2252,7 +2254,7 @@ SAM's folders:
   $ROOT/devcfg
   $ROOT/home/.local/share
 made after the home protection:
-  (none)
+  $ROOT/home/.local/share/sam/homes/appimage-hello-1234/.local (folder)
 
 ## ~/.config/sam made a link to the home, the whole home writable
 writes start places: true
@@ -2498,7 +2500,8 @@ SAM's folders:
   $ROOT/home/.local/share/sam
   $ROOT/home/.local/share/sam/extracted
 made after the home protection:
-  (none)
+  $ROOT/home/.local/share/sam/homes/appimage-hello-1234/.local (folder)
+  $ROOT/home/.local/share/sam/homes/appimage-hello-1234/.local/share (folder)
 
 ## a start beside another start that watches the home
 writes start places: true

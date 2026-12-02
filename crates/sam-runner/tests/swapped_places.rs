@@ -10,6 +10,11 @@
 //! judged them (a pin, a lock, a read grant, an extra socket, the AppImage
 //! file), and a place that only the start's preparation makes brings
 //! SAM's helper for that check.
+//! So it holds for the covers SAM puts over places to hide them (an empty
+//! folder over a key folder or SAM's own folder, `/dev/null` over a
+//! credential file): a second program that swaps the folder holding one
+//! between SAM's look and the mount, so the cover lands elsewhere, never
+//! shows the app the place SAM hid.
 #![allow(clippy::unwrap_used, clippy::panic)] // a test: a panic is a failed test
 
 use std::fs;
@@ -1284,4 +1289,358 @@ fn an_appimage_file_the_app_made_a_link_to_a_key_is_never_shown() {
                 && l.contains("not the AppImage SAM unpacked")),
         "{log}"
     );
+}
+
+/// An app that looks for the secret `SECRET` everywhere in the home it may
+/// read where a hidden place lies or could lie after a swap.
+const LOOKS_FOR_SECRETS: &str = "#!/bin/sh\ngrep -rqs SECRET \"$HOME/Sync\" \"$HOME/Sync.away\" \"$HOME/.ssh\" \"$HOME/.gnupg\" \"$HOME/.netrc\" \"$HOME/.git-credentials\" \"$HOME/.config/sam\" \"$HOME/.config/gtk-3.0\" && echo SECRET=read || echo SECRET=hidden\necho END=1\n";
+
+/// The number of places SAM's helper checked in a start, from its record.
+fn places_checked(rec: &LaunchRecord) -> Option<usize> {
+    rec.enforcement
+        .as_deref()
+        .and_then(|e| e.split("places: ").nth(1))
+        .and_then(|n| n.split(' ').next())
+        .and_then(|n| n.parse().ok())
+}
+
+/// With the whole home read-only, a hidden place (`link`: a key folder,
+/// a credential file, SAM's own folder by its name) is kept as a link into
+/// `~/Sync` (`target` there, holding the secret), so SAM hides it where the
+/// link leads, in `~/Sync`. A second program swaps `~/Sync`, the folder
+/// holding the cover, for a link to `~/decoy` after SAM looked at it and
+/// before Bubblewrap mounts the cover: every Bubblewrap follows that link
+/// on the way (0.9 by its path, 0.12 inside the new root, where the link
+/// leads to the same place), so the cover lands in `~/decoy` while the
+/// real place lies at `~/Sync.away`, which the home shows. SAM's helper
+/// finds a link where the folder holding the cover should be and ends the
+/// start before the app runs, naming the place; a Bubblewrap that refused
+/// to mount there by itself would end the start too ([`World::stopped`]).
+/// The app never reads the secret. With `real_folder`, the same follows
+/// for a swap of `~/Sync` for another real folder, which no Bubblewrap
+/// refuses: SAM's helper finds another folder holding the place. The
+/// control, through the same stand-in without the swap, runs the app,
+/// which finds nothing.
+fn a_cover_moved_by_swapping_its_parent(
+    name: &str,
+    link: &str,
+    target: &str,
+    folder: bool,
+    real_folder: bool,
+) {
+    let _turn = TURN.lock().unwrap_or_else(|e| e.into_inner());
+    let Some((w, _guard)) = world() else { return };
+    let (sync, decoy) = (w.home.join("Sync"), w.home.join("decoy"));
+    let hidden = sync.join(target);
+    if folder {
+        fs::create_dir_all(&hidden).unwrap();
+        fs::write(hidden.join("secret"), "SECRET\n").unwrap();
+        // Already there: Bubblewrap makes nothing in a read-only home.
+        fs::create_dir_all(decoy.join(target)).unwrap();
+    } else {
+        fs::create_dir_all(&sync).unwrap();
+        fs::write(&hidden, "SECRET\n").unwrap();
+        fs::create_dir_all(&decoy).unwrap();
+        fs::write(decoy.join(target), "").unwrap();
+    }
+    let at = w.home.join(link);
+    fs::create_dir_all(at.parent().unwrap()).unwrap();
+    let up = "../".repeat(Path::new(link).components().count() - 1);
+    std::os::unix::fs::symlink(format!("{up}Sync/{target}"), &at).unwrap();
+    let mut p = PermissionSet::strict_gui();
+    p.filesystem.home = true;
+    p.filesystem.home_access = Access::Ro;
+    let mut e = w.app(name, LOOKS_FOR_SECRETS, p);
+    let place = format!("~/Sync/{target}");
+    let mut failures = Vec::new();
+
+    let still = w.bwrap_that_swaps("bwrap-still", ":");
+    let rec = w.start(&mut e, &[], &still);
+    let log = log_of(&rec);
+    if !log.contains("SECRET=hidden") || !log.contains("END=1") {
+        failures.push(format!(
+            "control: the app did not run, or found the secret: {}\n{log}",
+            rec.summary
+        ));
+    }
+    // The home, the cover and the AppImage file, at least.
+    if !places_checked(&rec).is_some_and(|n| n >= 3) {
+        failures.push(format!("control: {:?}", rec.enforcement));
+    }
+
+    let away = w.home.join("Sync.away");
+    let swap = format!(
+        "mv {s} {a} && ln -s decoy {s}",
+        s = sync.display(),
+        a = away.display()
+    );
+    let swapping = w.bwrap_that_swaps("bwrap-swaps", &swap);
+    let stopped = w.stopped(&mut e, &[], &swapping, &hidden);
+    if !fs::symlink_metadata(&sync).is_ok_and(|m| m.file_type().is_symlink()) {
+        failures.push("the swap did not take place".into());
+    }
+    match stopped {
+        Stop::BySam(refused) => {
+            if refused.log.contains("SECRET=read") {
+                failures.push("the app read the secret SAM hid".into());
+            }
+            assert_refused_at(&refused, &place, &rec, &mut failures);
+            if !refused.message.contains("is not hidden the way SAM chose") {
+                failures.push(format!("the ending names a cover: {}", refused.message));
+            }
+        }
+        Stop::ByBubblewrap(log) => {
+            if log.contains("SECRET=") || log.contains("END=1") {
+                failures.push(format!("the app ran: {log}"));
+            }
+        }
+    }
+    fs::remove_file(&sync).unwrap();
+    fs::rename(&away, &sync).unwrap();
+
+    if real_folder {
+        let made = if folder {
+            format!("mkdir -p {}", sync.join(target).display())
+        } else {
+            format!(
+                "mkdir {s} && : > {}",
+                sync.join(target).display(),
+                s = sync.display()
+            )
+        };
+        let swap = format!(
+            "mv {s} {a} && {made}",
+            s = sync.display(),
+            a = away.display()
+        );
+        let swapping = w.bwrap_that_swaps("bwrap-swaps-folder", &swap);
+        let refused = w.refused(&mut e, &[], &swapping);
+        if !away.join(target).exists()
+            || fs::symlink_metadata(&sync).is_ok_and(|m| m.file_type().is_symlink())
+        {
+            failures.push("the swap for another folder did not take place".into());
+        }
+        if refused.log.contains("SECRET=read") {
+            failures.push("the app read the secret SAM hid, in another folder".into());
+        }
+        assert_refused_at(&refused, &place, &rec, &mut failures);
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+/// A key folder kept as a link (`~/.gnupg` to `~/Sync/gnupg`) is hidden
+/// with an empty folder where the link leads. Swapping `~/Sync` for a link,
+/// or for another real folder, between SAM's look and the mount moves the
+/// empty folder away from the keys: SAM's helper ends the start before the
+/// app runs, and the app never reads them.
+#[test]
+fn a_key_folder_mask_moved_by_swapping_its_parent_is_refused() {
+    a_cover_moved_by_swapping_its_parent("KeyMask", ".gnupg", "gnupg", true, true);
+}
+
+/// A credential file kept as a link (`~/.netrc` to `~/Sync/netrc`) is
+/// hidden with `/dev/null` where the link leads. Swapping `~/Sync` for a
+/// link between SAM's look and the mount moves `/dev/null` away from the
+/// file: SAM's helper ends the start before the app runs, and the app never
+/// reads the password.
+#[test]
+fn a_credential_file_mask_moved_by_swapping_its_parent_is_refused() {
+    a_cover_moved_by_swapping_its_parent("NetrcMask", ".netrc", "netrc", false, false);
+}
+
+/// SAM's own folder by its name (`~/.config/sam`, another SAM's kept as a
+/// link to `~/Sync/sam`) is hidden with an empty folder where the link
+/// leads, twice. Swapping `~/Sync` for a link between SAM's look and the
+/// mount moves both empty folders away from it: SAM's helper ends the start
+/// before the app runs, and the app never reads that SAM's settings.
+#[test]
+fn sams_own_folder_hiding_moved_by_swapping_its_parent_is_refused() {
+    a_cover_moved_by_swapping_its_parent("SamMask", ".config/sam", "sam", true, false);
+}
+
+/// A start with each kind of cover SAM puts over places in the home passes
+/// the place check in a real sandbox, so the check of these covers never
+/// stops a start that ran before it: with the whole home read-only and
+/// writable, a key folder (`~/.ssh`), a key folder kept as a link
+/// (`~/.gnupg`), a credential file (`~/.netrc`), one kept as a link
+/// (`~/.git-credentials`) and SAM's own folder by its name
+/// (`~/.config/sam`, hidden twice), and in a private home with the
+/// computer's themes, a theme file's private part
+/// (`~/.config/gtk-3.0/bookmarks`). The app runs, finds none of the
+/// secrets, and SAM's helper checked each cover: the start checks as many
+/// more places than the same start before those places existed.
+#[test]
+fn a_start_with_each_kind_of_cover_in_the_home_passes_the_place_check() {
+    let _turn = TURN.lock().unwrap_or_else(|e| e.into_inner());
+    let Some((w, _guard)) = world() else { return };
+    let h = &w.home;
+    let mut failures = Vec::new();
+    for access in [Access::Ro, Access::Rw] {
+        let mut p = PermissionSet::strict_gui();
+        p.filesystem.home = true;
+        p.filesystem.home_access = access;
+        let name = format!("Covers{access:?}");
+        let mut e = w.app(&name, LOOKS_FOR_SECRETS, p);
+        let bare = w.start(&mut e, &[], &w.bwrap);
+        for d in [".ssh", "Sync/gnupg", ".config/sam"] {
+            fs::create_dir_all(h.join(d)).unwrap();
+            fs::write(h.join(d).join("secret"), "SECRET\n").unwrap();
+        }
+        for f in [".netrc", "Sync/git-credentials"] {
+            fs::write(h.join(f), "SECRET\n").unwrap();
+        }
+        std::os::unix::fs::symlink("Sync/gnupg", h.join(".gnupg")).unwrap();
+        std::os::unix::fs::symlink("Sync/git-credentials", h.join(".git-credentials")).unwrap();
+        let rec = match w.try_start(&mut e, &[], &w.bwrap) {
+            Ok(rec) => rec,
+            Err(err) => panic!("the start with every cover did not run ({access:?}): {err:#}"),
+        };
+        let log = log_of(&rec);
+        if !log.contains("SECRET=hidden") || !log.contains("END=1") {
+            failures.push(format!("{access:?}: {}\n{log}", rec.summary));
+        }
+        // `~/.ssh`, `~/Sync/gnupg`, `~/.netrc`, `~/Sync/git-credentials`
+        // and `~/.config/sam`, each checked once.
+        match (places_checked(&bare), places_checked(&rec)) {
+            (Some(before), Some(after)) if after >= before + 5 => {}
+            other => failures.push(format!("{access:?}: places checked {other:?}")),
+        }
+        for d in [".ssh", "Sync", ".config/sam"] {
+            fs::remove_dir_all(h.join(d)).unwrap();
+        }
+        for f in [".netrc", ".gnupg", ".git-credentials"] {
+            fs::remove_file(h.join(f)).unwrap();
+        }
+    }
+    // A theme file's private part, in a private home with the computer's
+    // themes.
+    let mut p = PermissionSet::strict_gui();
+    p.advanced.host_themes = true;
+    let mut e = w.app("CoversTheme", LOOKS_FOR_SECRETS, p);
+    let gtk = h.join(".config/gtk-3.0");
+    fs::create_dir_all(&gtk).unwrap();
+    fs::write(gtk.join("settings.ini"), "[Settings]\n").unwrap();
+    let bare = w.start(&mut e, &[], &w.bwrap);
+    fs::write(gtk.join("bookmarks"), "file:///SECRET\n").unwrap();
+    let rec = match w.try_start(&mut e, &[], &w.bwrap) {
+        Ok(rec) => rec,
+        Err(err) => panic!("the start with a theme file's cover did not run: {err:#}"),
+    };
+    let log = log_of(&rec);
+    if !log.contains("SECRET=hidden") || !log.contains("END=1") {
+        failures.push(format!("theme: {}\n{log}", rec.summary));
+    }
+    match (places_checked(&bare), places_checked(&rec)) {
+        (Some(before), Some(after)) if after > before => {}
+        other => failures.push(format!("theme: places checked {other:?}")),
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+/// With the home kept behind a link (`/home/u` a link to `/data/u`, as
+/// Fedora Atomic's `/home` is to `/var/home`) and the whole home granted,
+/// read-only and writable, a key folder (`~/.ssh`), a credential file
+/// (`~/.netrc`) and one kept as a link into the home (`~/.git-credentials`
+/// to `dots/git-credentials`) are hidden and their covers checked in the
+/// home's real folders: the start runs, the app finds none of the secrets,
+/// and SAM's helper checked each cover, so the start checks more places
+/// than the same start before those places existed.
+#[test]
+fn a_home_kept_behind_a_link_hides_its_keys_and_passes_the_check_of_the_covers() {
+    let _turn = TURN.lock().unwrap_or_else(|e| e.into_inner());
+    let Some((w, _guard)) = world() else { return };
+    let real = w.root.join("home/tester-real");
+    fs::rename(&w.home, &real).unwrap();
+    std::os::unix::fs::symlink(&real, &w.home).unwrap();
+    let mut failures = Vec::new();
+    for access in [Access::Ro, Access::Rw] {
+        let mut p = PermissionSet::strict_gui();
+        p.filesystem.home = true;
+        p.filesystem.home_access = access;
+        let mut e = w.app(&format!("LinkedKeys{access:?}"), LOOKS_FOR_SECRETS, p);
+        let bare = w.start(&mut e, &[], &w.bwrap);
+        fs::create_dir_all(real.join(".ssh")).unwrap();
+        fs::write(real.join(".ssh/id_test"), "SECRET\n").unwrap();
+        fs::write(real.join(".netrc"), "SECRET\n").unwrap();
+        fs::create_dir_all(real.join("dots")).unwrap();
+        fs::write(real.join("dots/git-credentials"), "SECRET\n").unwrap();
+        std::os::unix::fs::symlink("dots/git-credentials", real.join(".git-credentials")).unwrap();
+        let rec = match w.try_start(&mut e, &[], &w.bwrap) {
+            Ok(rec) => rec,
+            Err(err) => panic!("the start behind a linked home did not run ({access:?}): {err:#}"),
+        };
+        let log = log_of(&rec);
+        if !log.contains("SECRET=hidden") || !log.contains("END=1") {
+            failures.push(format!("{access:?}: {}\n{log}", rec.summary));
+        }
+        // `~/.ssh`, `~/.netrc` and `~/dots/git-credentials`, at least.
+        match (places_checked(&bare), places_checked(&rec)) {
+            (Some(before), Some(after)) if after >= before + 3 => {}
+            other => failures.push(format!("{access:?}: places checked {other:?}")),
+        }
+        fs::remove_dir_all(real.join(".ssh")).unwrap();
+        fs::remove_dir_all(real.join("dots")).unwrap();
+        for f in [".netrc", ".git-credentials"] {
+            fs::remove_file(real.join(f)).unwrap();
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+/// In the app's own home kept between starts, a credential file of the
+/// computer's home kept as a link into `~/dotfiles` (only `~/.config/git`
+/// granted) is hidden where the link leads, in the app's own `~/dotfiles`,
+/// which is not there yet: SAM makes that folder itself and notes it, where
+/// Bubblewrap made it before. A running copy of the app that swaps it for
+/// another folder of its own between SAM's look and the mount ends the
+/// start before the app runs, naming the place. The control, through the
+/// same stand-in without the swap, runs.
+#[test]
+fn a_cover_folder_in_the_apps_own_home_swapped_for_another_is_refused() {
+    let _turn = TURN.lock().unwrap_or_else(|e| e.into_inner());
+    let Some((w, _guard)) = world() else { return };
+    let h = &w.home;
+    fs::create_dir_all(h.join(".config/git")).unwrap();
+    fs::create_dir_all(h.join("dotfiles")).unwrap();
+    fs::write(h.join("dotfiles/git-credentials"), "SECRET\n").unwrap();
+    std::os::unix::fs::symlink(
+        "../../dotfiles/git-credentials",
+        h.join(".config/git/credentials"),
+    )
+    .unwrap();
+    let mut p = PermissionSet::strict_gui();
+    p.advanced.persistent_home = true;
+    p.filesystem.custom_read = vec!["~/.config/git".into()];
+    let mut e = w.app(
+        "OwnFolder",
+        "#!/bin/sh\ngrep -rqs SECRET \"$HOME/dotfiles\" \"$HOME/.config/git\" && echo SECRET=read || echo SECRET=hidden\necho END=1\n",
+        p,
+    );
+    let own = w.sam.paths.app_home(&e.id);
+    let mut failures = Vec::new();
+
+    let still = w.bwrap_that_swaps("bwrap-still", ":");
+    let rec = w.start(&mut e, &[], &still);
+    let log = log_of(&rec);
+    if !log.contains("SECRET=hidden") || !log.contains("END=1") {
+        failures.push(format!("control: {}\n{log}", rec.summary));
+    }
+
+    // Not there at SAM's look; a folder of the app's own put there between
+    // SAM's look and the mount.
+    fs::remove_dir_all(own.join("dotfiles")).unwrap();
+    let (theirs, away) = (own.join("dotfiles.theirs"), own.join("dotfiles.away"));
+    let swap = format!(
+        "mkdir -p {t} && {{ mv {d} {a} 2>/dev/null; mv {t} {d}; }}",
+        t = theirs.display(),
+        d = own.join("dotfiles").display(),
+        a = away.display()
+    );
+    let swapping = w.bwrap_that_swaps("bwrap-swaps", &swap);
+    let refused = w.refused(&mut e, &[], &swapping);
+    if !away.is_dir() {
+        failures.push("SAM did not make the folder before the mount".into());
+    }
+    assert_refused_at(&refused, "~/dotfiles/git-credentials", &rec, &mut failures);
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
 }

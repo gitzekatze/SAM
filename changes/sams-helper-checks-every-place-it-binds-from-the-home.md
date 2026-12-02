@@ -48,8 +48,11 @@
 - Another app that SAM runs with the same start file locked cannot save
   over that file or rename it away while the first app runs, as before; a
   test now shows it.
-- Not covered, bound by their path as before: the empty folders and masks
-  SAM puts over places; the system's places and the system's font cache;
+- Not covered, bound by their path as before: the empty folders SAM makes
+  for its own places (the empty folders and the `/dev/null` it puts over
+  places it hides are checked too in the app's own sandbox, see the change
+  on covers); the system's
+  places and the system's font cache;
   the device nodes an app is given; the unpacked app and the system
   libraries that replace bundled ones; SAM's own runtime files (the
   account files, the `hosts` file, the X11 login cookie, its tool

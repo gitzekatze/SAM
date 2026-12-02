@@ -123,7 +123,9 @@ fn answers(s: &Scenario, norm: &Norm) -> String {
         "SAM's folders",
         sam_sandbox::sams_folders(ctx).iter().map(|p| norm.path(p)),
     );
-    // Building the command and the lists has no effect on disk.
+    // Building the command and the lists has no effect on disk, but for the
+    // folders SAM makes in the app's own home kept between starts, where a
+    // cover lies in a folder not there yet (`settle_covers`).
     r.list(
         "made after the home protection",
         scenarios::made(&prepared, &scenarios::files(&s.root), norm),

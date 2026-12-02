@@ -24,6 +24,7 @@ use std::path::{Component, Path, PathBuf};
 
 use anyhow::{Context, Result};
 use sam_core::permissions::*;
+use sam_core::place_check::Cover;
 use sam_core::places::{
     protected_places, resolve, sensitive_places, start_place_of_bound_write_grant,
     UserFolderRefused,
@@ -1111,6 +1112,10 @@ struct Args {
     /// Every link SAM makes in the sandbox (`--symlink`), at its place, in
     /// the order Bubblewrap makes them ([`reached_without_link`]).
     links: Vec<PathBuf>,
+    /// Links the app left in the home SAM keeps for it between starts, on
+    /// the way to the folder holding a cover there ([`settle_covers`]): the
+    /// start stops, naming the first as the app's own.
+    own_links: Vec<PathBuf>,
 }
 
 // The mounts the last command built in this thread noted, for the test
@@ -1130,8 +1135,12 @@ struct Mount {
     /// What the sandbox shows at and below `at` ([`reached_without_link`]).
     shows: Shows,
     /// The place SAM judged and holds open, for a bind made by
-    /// [`Args::bind_held`].
+    /// [`Args::bind_held`]; for a cover ([`Args::cover`]), what SAM's
+    /// helper checks there, once [`settle_covers`] has found the folder
+    /// that holds it.
     held: Option<Held>,
+    /// The cover SAM put here to hide the place ([`Args::cover`]).
+    cover: Option<Cover>,
 }
 
 /// What a mount shows ([`Mount::shows`]).
@@ -1215,6 +1224,7 @@ impl Args {
                 onto_itself,
                 shows: Shows::of(option),
                 held: None,
+                cover: None,
             });
         } else if option == "--symlink" {
             self.links.extend(values.get(1).map(PathBuf::from));
@@ -1403,8 +1413,38 @@ impl Args {
                 // Counting only: given back at once.
                 handle: (!self.look).then_some(handle),
             }),
+            cover: None,
         });
         HeldBind::Bound
+    }
+    /// Puts the cover `cover` over the place `at` to hide it: an empty
+    /// folder (`--tmpfs`) or `/dev/null` (`--ro-bind /dev/null`), with
+    /// exactly the arguments SAM always gave for it, and notes the cover for
+    /// SAM's helper, which checks it inside the finished sandbox before the
+    /// app runs: that the folder holding `at` is the one SAM judged, and
+    /// that `at` is a mount of that cover, reached without any link
+    /// ([`sam_core::place_check::Expect::CoveredIn`]). The one function that
+    /// emits a cover, for every kind: SAM's own folders hidden with an empty
+    /// folder (in the home's protections and again with the sockets), the
+    /// key folders with an empty folder, the other credential stores and
+    /// the theme files' private parts with `/dev/null`.
+    ///
+    /// The folder that holds the place is taken once every mount is noted
+    /// ([`settle_covers`]), below the very folder SAM holds for the bind
+    /// that shows it there: a theme file's cover is made apart from its
+    /// folder's bind and merged with it by depth, so only the whole order
+    /// says which mount shows the folder holding a cover.
+    fn cover(&mut self, cover: Cover, at: &Path) {
+        let before = self.mounts.len();
+        match cover {
+            Cover::Tmpfs => self.op1("--tmpfs", at),
+            Cover::DevNull => self.op2("--ro-bind", "/dev/null", at),
+        }
+        if self.mounts.len() > before {
+            if let Some(m) = self.mounts.last_mut() {
+                m.cover = Some(cover);
+            }
+        }
     }
     /// A path as one argument. A name that is not valid text stops the
     /// start, as for a required mount: written with a replaced character it
@@ -1463,9 +1503,15 @@ const ELOOP: i32 = 40;
 /// counts (a lock after the grant at its place, both bound onto
 /// themselves), and a place is checked once. A mount below a place covers
 /// nothing of it: the home's record stays beside the locks and pins
-/// inside it, and a pin's beside the lock below it. Returns the records
-/// and the handles to hold, in the same order (no handles where SAM only
-/// counts the places, [`Args::look`]).
+/// inside it, and a pin's beside the lock below it. A cover
+/// ([`Args::cover`]) is the same: a later mount at a folder above it,
+/// the folder holding it among them, hides it, and any later mount at its
+/// place replaces it (a bind onto itself there would show the hidden
+/// place again), so of SAM's own folder hidden twice the second cover
+/// counts; a mount below it leaves it as it is. Returns the records and
+/// the handles to hold, in the same order (no handles where SAM only
+/// counts the places, [`Args::look`], and none for a cover in a folder
+/// Bubblewrap makes, [`settle_covers`]).
 fn checked_places(
     mounts: Vec<Mount>,
 ) -> (
@@ -1476,7 +1522,7 @@ fn checked_places(
         let m = &mounts[i];
         mounts[i + 1..].iter().any(|later| {
             if later.at == m.at {
-                later.held.is_some() || !later.onto_itself
+                m.cover.is_some() || later.held.is_some() || !later.onto_itself
             } else {
                 m.at.starts_with(&later.at)
             }
@@ -1515,11 +1561,17 @@ fn checked_places(
 /// reaches without a link by how it is found ([`Views::mount_points`], a
 /// path with its links resolved, the home's own place).
 fn reached_without_link(a: &Args, home: &Path, p: &Path) -> bool {
-    let link_here = |q: &Path| a.links.iter().any(|l| l == q);
+    reached_without_link_after(&a.mounts, &a.links, home, p)
+}
+
+/// [`reached_without_link`] after the mounts `mounts` and the links
+/// `links` SAM noted, in the order Bubblewrap makes them.
+fn reached_without_link_after(mounts: &[Mount], links: &[PathBuf], home: &Path, p: &Path) -> bool {
+    let link_here = |q: &Path| links.iter().any(|l| l == q);
     p.ancestors().filter(|q| q.parent().is_some()).all(|q| {
         // The last mount at or above `q`, as noted in the order Bubblewrap
         // makes them, decides what is there.
-        match a.mounts.iter().rev().find(|m| q.starts_with(&m.at)) {
+        match mounts.iter().rev().find(|m| q.starts_with(&m.at)) {
             Some(m) if m.at == q => true,
             Some(m) if m.shows == Shows::Computer && m.onto_itself => {
                 !fs::symlink_metadata(q).is_ok_and(|m| m.file_type().is_symlink())
@@ -1530,6 +1582,124 @@ fn reached_without_link(a: &Args, home: &Path, p: &Path) -> bool {
             None => !link_here(q),
         }
     })
+}
+
+/// Completes what SAM's helper checks at each cover ([`Args::cover`]) once
+/// every mount is noted, from the order Bubblewrap makes them: the last
+/// mount before the cover at or above the folder that holds it decides
+/// what the sandbox shows at that folder.
+/// - A bind of a place SAM judged and holds ([`Args::bind_held`]; the home,
+///   the app's own home kept between starts, a user folder, an extra
+///   folder, a folder SAM pins, one of SAM's own binds): the folder is
+///   opened below the very folder SAM holds for that bind, without
+///   following any link, so it is found as that bind's decision took it
+///   (the links that hold the home count as its real place, a key folder
+///   kept as a link is covered where the link leads), and its device and
+///   inode are recorded; its handle is held like the bind's. Below a bind
+///   of a place onto itself, SAM's decision found that folder where the
+///   sandbox shows it: a link on the way there now, or that folder gone,
+///   stops the start, naming it, since the cover would land elsewhere and
+///   the place it hides would stay visible. Below a bind of another place
+///   (the app's own home kept between starts at the home, a bind of SAM's
+///   own at another path) the decision looked at the computer's place of
+///   that name, never at the bound folder: a folder not there yet there
+///   (`.config` on the app's first start) is one Bubblewrap would make on
+///   disk, where a running copy of the app can write, so SAM makes it
+///   itself, below the very folder it holds, following no link, and
+///   records it as any other, so a swap for another folder ends the start.
+///   A link on the way in the app's own home (`own`, bound at the home) is
+///   the app's own: the start stops right here, naming that link in the
+///   home SAM keeps for the app with the words SAM's look at the places
+///   Bubblewrap makes there uses (sam-runner's `refuse_planted_links`,
+///   owner decision of 2026-11-30), so a link kept there only while SAM
+///   takes the folder, and a real folder put back before that look, end
+///   the start too ([`Args::own_links`]). A link below a bind of SAM's own
+///   at another path stops the start, naming the folder.
+/// - An empty folder of the sandbox's own (`--tmpfs`), or no mount at all
+///   (the folders Bubblewrap makes itself on the way to another mount): no
+///   program outside the sandbox can change that folder, so the cover's
+///   kind, its mount and the way to it without a link are checked, where
+///   SAM can tell that the sandbox reaches it without a link
+///   ([`reached_without_link`]), and no folder is named.
+/// - Anything else (a bind SAM does not check, `/dev`, an overlay, the
+///   person's own raw arguments): SAM cannot tell what the sandbox shows
+///   there, and checked, the cover would end every such start, so it stays
+///   unchecked, as before.
+///
+/// While SAM only counts the places ([`Args::look`]) nothing is opened
+/// (the binds' handles were given back at once): the record then names no
+/// folder, and only the count is used.
+fn settle_covers(a: &mut Args, home: &Path, own: &Path) {
+    use sam_core::place_check::{self, Expect};
+    for i in 0..a.mounts.len() {
+        let Some(cover) = a.mounts[i].cover else {
+            continue;
+        };
+        let at = a.mounts[i].at.clone();
+        let Some(folder) = at.parent() else {
+            continue;
+        };
+        let before = &a.mounts[..i];
+        let shows = before.iter().rev().find(|m| folder.starts_with(&m.at));
+        let (parent, handle) = match shows {
+            Some(m) if m.cover.is_none() && m.held.is_some() => {
+                match m.held.as_ref().and_then(|h| h.handle.as_ref()) {
+                    // Counting only.
+                    None => (None, None),
+                    Some(h) => {
+                        let rel = folder.strip_prefix(&m.at).unwrap_or(Path::new(""));
+                        let opened = if rel.as_os_str().is_empty() {
+                            h.try_clone()
+                        } else if m.onto_itself {
+                            place_check::open_folder_beneath(h, rel)
+                        } else {
+                            place_check::make_folders_beneath(h, rel)
+                        };
+                        match opened.and_then(|fd| place_check::identity(&fd).map(|id| (fd, id))) {
+                            Ok((fd, id)) => (Some(id), Some(fd)),
+                            Err(e)
+                                if !m.onto_itself
+                                    && m.at == home
+                                    && e.raw_os_error() == Some(ELOOP) =>
+                            {
+                                // The first part of the way that is a link,
+                                // where it lies in the app's own home.
+                                let mut way = PathBuf::new();
+                                let mut link = None;
+                                for part in rel.components() {
+                                    way.push(part);
+                                    let opened = place_check::open_folder_beneath(h, &way);
+                                    if opened.is_err_and(|e| e.raw_os_error() == Some(ELOOP)) {
+                                        link = Some(way.clone());
+                                        break;
+                                    }
+                                }
+                                a.own_links
+                                    .push(own.join(link.unwrap_or(rel.to_path_buf())));
+                                continue;
+                            }
+                            Err(e) => {
+                                a.changed.push((folder.to_path_buf(), e));
+                                continue;
+                            }
+                        }
+                    }
+                }
+            }
+            Some(m) if m.shows != Shows::Empty => continue,
+            _ if reached_without_link_after(before, &a.links, home, &at) => (None, None),
+            _ => continue,
+        };
+        a.mounts[i].held = Some(Held {
+            place: sam_core::sandbox::CheckedPlace {
+                at,
+                expect: Expect::CoveredIn { parent, cover },
+                filesystem: 0,
+                folder: cover == Cover::Tmpfs,
+            },
+            handle,
+        });
+    }
 }
 
 /// Bind a whitelisted host path read-only, plus the targets of symlinks
@@ -2498,7 +2668,9 @@ fn guard_home(a: &mut Args, home: &Path, fsp: &FilesystemPerms, views: &Views, s
         let hide = sams.contains(&path);
         for c in views.mount_points(&path) {
             if hide && c.is_dir() {
-                a.op1("--tmpfs", &c);
+                // Checked by SAM's helper before the app runs
+                // ([`Args::cover`]).
+                a.cover(Cover::Tmpfs, &c);
             } else if views.writable(&c) && c.exists() {
                 // Checked by SAM's helper before the app runs
                 // ([`Args::lock`]).
@@ -2527,15 +2699,14 @@ fn guard_home(a: &mut Args, home: &Path, fsp: &FilesystemPerms, views: &Views, s
                 }
             }
         }
+        // Each checked by SAM's helper before the app runs ([`Args::cover`]).
         for c in places {
             match fs::metadata(&c) {
-                Ok(t) if t.is_dir() => {
-                    a.op1("--tmpfs", &c);
-                }
+                Ok(t) if t.is_dir() => a.cover(Cover::Tmpfs, &c),
                 // A file, and also a named pipe or a socket: `~/.netrc` as
                 // a pipe a password manager feeds stayed readable
                 // (mutation run 2026-11-23).
-                Ok(_) => a.op2("--ro-bind", "/dev/null", &c),
+                Ok(_) => a.cover(Cover::DevNull, &c),
                 Err(_) => {}
             }
         }
@@ -2877,8 +3048,23 @@ impl Bubblewrap {
                 )
             );
         }
+        // What SAM's helper checks at each cover, now that every mount is
+        // noted ([`settle_covers`]).
+        settle_covers(&mut s.a, home, &ctx.private_home);
         if let Some((place, e)) = s.a.changed.first() {
             return Err(changed_place_error(place, e));
+        }
+        // A link the app left in its own home on the way to a cover's
+        // folder: the app's own, named in the home SAM keeps for it, as SAM's
+        // look at the places Bubblewrap makes there names one.
+        if let Some(link) = s.a.own_links.first() {
+            return Err(anyhow::Error::new(sam_core::error::ChangedPlace {
+                place: link.clone(),
+                message: sam_core::sandbox::link_in_own_home(&ctx.app_name, link),
+                own_link: Some(link.clone()),
+                moved_aside: Vec::new(),
+                program_name: false,
+            }));
         }
         let generated_files = vec![
             ctx.runtime_dir.join("passwd"),
@@ -2887,10 +3073,12 @@ impl Bubblewrap {
         ];
         #[cfg(test)]
         NOTED.with(|n| *n.borrow_mut() = s.a.mounts.iter().map(|m| m.at.clone()).collect());
-        // Every judged place SAM opened for this command: until the record
-        // below drops those a later mount covers, SAM holds a handle of each.
-        // While only counting, also each one not there yet, which the start's
-        // preparation may make before the build.
+        // Every judged place SAM opened for this command, and every cover
+        // SAM's helper checks (the folder holding each, where SAM names
+        // one): until the record below drops those a later mount covers,
+        // SAM holds a handle of each. While only counting, also each one
+        // not there yet, which the start's preparation may make before the
+        // build.
         let opened = s.a.mounts.iter().filter(|m| m.held.is_some()).count() + s.a.expected;
         // Worked out once, from every mount in the order Bubblewrap makes
         // them ([`checked_places`]).
@@ -3371,7 +3559,9 @@ impl Section<'_> {
             }
         } else {
             if p.advanced.persistent_home {
-                // The launch pipeline creates the directory; build() has no side effects.
+                // The launch pipeline creates the directory; build() makes
+                // nothing else but the folders in it that hold a cover and
+                // are not there yet ([`settle_covers`]).
                 // SAM's own folder, shown at the home: checked there, where
                 // the app finds it, as the folder SAM keeps for the app
                 // (links on the way to SAM's folders count as theirs). One
@@ -3583,14 +3773,16 @@ impl Section<'_> {
             // a theme folder bound above: below one skipped for a link,
             // the mask followed the link and left an empty file in the
             // sandbox's home or the private home on disk. Only a plain
-            // file: Bubblewrap cannot mount over a link.
+            // file: Bubblewrap cannot mount over a link. Checked by SAM's
+            // helper before the app runs, in the theme folder SAM bound
+            // ([`Args::cover`]).
             for f in THEME_PRIVATE_FILES {
                 let at = home.join(f);
                 if bound_rels.iter().any(|r| Path::new(f).starts_with(r))
                     && !self.views.visible(&at)
                     && fs::symlink_metadata(&at).is_ok_and(|m| m.file_type().is_file())
                 {
-                    mount(&at, &|m| m.op2("--ro-bind", "/dev/null", &at));
+                    mount(&at, &|m| m.cover(Cover::DevNull, &at));
                 }
             }
         }
@@ -4218,14 +4410,17 @@ impl Section<'_> {
                     places.push(c);
                 }
             }
+            // Each checked by SAM's helper before the app runs, as the
+            // first hiding in the home's protections ([`Args::cover`]); the
+            // same place hidden twice is checked once.
             for c in places {
-                a.op1("--tmpfs", &c);
+                a.cover(Cover::Tmpfs, &c);
             }
             // Where a bind shows it under another path in the sandbox.
             for (h, sb, _) in &ctx.extra_binds {
                 if h != sb {
                     if let Ok(rel) = d.strip_prefix(h) {
-                        a.op1("--tmpfs", sb.join(rel));
+                        a.cover(Cover::Tmpfs, &sb.join(rel));
                     }
                 }
             }
@@ -11290,8 +11485,9 @@ mod guard_tests {
         assert!(lost.is_empty(), "{lost:#?}");
     }
 
-    /// With the whole home granted, credential files are replaced by an
-    /// empty file and credential folders by an empty folder.
+    /// With the whole home granted, credential files are covered with
+    /// `/dev/null`, which the app sees but cannot open, and credential
+    /// folders with an empty folder.
     #[test]
     fn credential_files_and_folders_in_the_home_are_masked() {
         let t = tempfile::tempdir().unwrap();
@@ -13485,6 +13681,7 @@ mod checked_place_tests {
                 },
                 handle: Some(handle(root)),
             }),
+            cover: None,
         }
     }
 
@@ -13494,6 +13691,7 @@ mod checked_place_tests {
             onto_itself,
             shows: Shows::Computer,
             held: None,
+            cover: None,
         }
     }
 
@@ -14289,5 +14487,548 @@ mod checked_place_tests {
         let built = Bubblewrap.build(&c).unwrap();
         assert!(!built.checked_places.is_empty());
         assert!(places_to_check(&c) >= built.checked_places.len());
+    }
+
+    /// Device and inode of what is at `p` on the computer, links followed.
+    fn id(p: &Path) -> (u64, u64) {
+        let m = fs::metadata(p).unwrap();
+        (m.dev(), m.ino())
+    }
+
+    /// What SAM's helper must find at `at`: the cover `cover`, in the
+    /// folder at `parent` on the computer as it is now (`None`: a folder
+    /// Bubblewrap makes in the sandbox).
+    fn covered_in(at: &Path, parent: Option<&Path>, cover: Cover) -> CheckedPlace {
+        CheckedPlace {
+            at: at.to_path_buf(),
+            expect: Expect::CoveredIn {
+                parent: parent.map(id),
+                cover,
+            },
+            filesystem: 0,
+            folder: cover == Cover::Tmpfs,
+        }
+    }
+
+    /// The words SAM always gave Bubblewrap for the cover `cover` at `at`.
+    fn cover_words(cover: Cover, at: &Path) -> Vec<String> {
+        match cover {
+            Cover::Tmpfs => vec!["--tmpfs".into(), st(at)],
+            Cover::DevNull => vec!["--ro-bind".into(), "/dev/null".into(), st(at)],
+        }
+    }
+
+    /// How often `seq` stands in `v`.
+    fn count_seq(v: &[String], seq: &[String]) -> usize {
+        v.windows(seq.len()).filter(|w| *w == seq).count()
+    }
+
+    /// Whether SAM holds a handle of the folder `p` for the command.
+    fn holds(cmd: &SandboxCommand, p: &Path) -> bool {
+        let real = fs::canonicalize(p).unwrap();
+        cmd.held
+            .numbers()
+            .iter()
+            .any(|fd| fs::read_link(format!("/proc/self/fd/{fd}")).is_ok_and(|t| t == real))
+    }
+
+    /// Builds `c` and asserts that the cover `cover` at `at` is put there
+    /// with exactly the words SAM always gave, once, and recorded once for
+    /// SAM's helper in the folder at `parent` (`None`: a folder Bubblewrap
+    /// makes), with SAM holding that very folder until its helper checked
+    /// it; the count before the build counts it.
+    fn assert_covered(
+        c: &LaunchContext,
+        at: &Path,
+        parent: Option<&Path>,
+        cover: Cover,
+    ) -> SandboxCommand {
+        let cmd = Bubblewrap.build(c).unwrap();
+        let words = cover_words(cover, at);
+        assert!(
+            count_seq(&cmd.args, &words) >= 1,
+            "{words:?}: {:?}",
+            cmd.args
+        );
+        let want = covered_in(at, parent, cover);
+        let at_place: Vec<&CheckedPlace> =
+            cmd.checked_places.iter().filter(|p| p.at == at).collect();
+        assert_eq!(at_place, vec![&want], "{:?}", cmd.checked_places);
+        if let Some(p) = parent {
+            assert!(holds(&cmd, p), "SAM holds {}", p.display());
+        }
+        let (counted, opened) = Bubblewrap.build_with(c, true).unwrap();
+        assert!(
+            counted.checked_places.iter().any(|p| p.at == at
+                && matches!(p.expect, Expect::CoveredIn { cover: k, .. } if k == cover)),
+            "{:?}",
+            counted.checked_places
+        );
+        assert!(counted.held.is_empty());
+        assert!(opened >= cmd.checked_places.len(), "{opened}");
+        cmd
+    }
+
+    /// A key folder SAM hides with an empty folder (`~/.ssh` with the whole
+    /// home) is recorded for SAM's helper: the empty folder at its place, in
+    /// the home SAM judged, whose handle SAM holds.
+    #[test]
+    fn a_key_folder_is_covered_in_the_folder_sam_judged() {
+        let (_t, root) = scratch();
+        let home = root.join("home");
+        fs::create_dir_all(home.join(".ssh")).unwrap();
+        for access in [Access::Ro, Access::Rw] {
+            let c = whole_home(&home, access);
+            assert_covered(&c, &home.join(".ssh"), Some(&home), Cover::Tmpfs);
+        }
+    }
+
+    /// A credential file SAM hides with `/dev/null` (`~/.netrc` with the
+    /// whole home) is recorded for SAM's helper: `/dev/null` at its place,
+    /// in the home SAM judged.
+    #[test]
+    fn a_credential_file_is_covered_in_the_folder_sam_judged() {
+        let (_t, root) = scratch();
+        let home = root.join("home");
+        fs::create_dir_all(&home).unwrap();
+        fs::write(home.join(".netrc"), "machine x password SECRET\n").unwrap();
+        let c = whole_home(&home, Access::Ro);
+        assert_covered(&c, &home.join(".netrc"), Some(&home), Cover::DevNull);
+    }
+
+    /// A key folder and a credential file kept as links (`~/.gnupg` to
+    /// `Sync/gnupg`, `~/.netrc` to `Sync/netrc`) are hidden where the links
+    /// lead, and recorded there, in the folder the links lead into as the
+    /// hiding's decision found it: below the whole home, and below an extra
+    /// read-only `~/Sync` in a private home, in the folder SAM holds for
+    /// that bind.
+    #[test]
+    fn a_credential_behind_a_link_is_covered_where_the_link_leads() {
+        let (_t, root) = scratch();
+        let home = root.join("home");
+        let sync = home.join("Sync");
+        fs::create_dir_all(sync.join("gnupg")).unwrap();
+        fs::write(sync.join("netrc"), "machine x password SECRET\n").unwrap();
+        std::os::unix::fs::symlink("Sync/gnupg", home.join(".gnupg")).unwrap();
+        std::os::unix::fs::symlink("Sync/netrc", home.join(".netrc")).unwrap();
+        let mut grant = start_in(&home);
+        grant.permissions.filesystem.custom_read = vec![st(&sync)];
+        for c in [whole_home(&home, Access::Ro), grant] {
+            assert_covered(&c, &sync.join("gnupg"), Some(&sync), Cover::Tmpfs);
+            assert_covered(&c, &sync.join("netrc"), Some(&sync), Cover::DevNull);
+        }
+    }
+
+    /// SAM's own folder by its name in the home (`~/.config/sam`) is hidden
+    /// with an empty folder twice, with the home's protections and again
+    /// with the sockets, with the same words as before. Both are noted and
+    /// counted (SAM holds the folder holding each until the record drops
+    /// the first), and SAM's helper checks the place once, in the folder SAM
+    /// judged.
+    #[test]
+    fn sams_own_folder_hidden_twice_is_covered_once_in_the_folder_sam_judged() {
+        let (_t, root) = scratch();
+        let home = root.join("home");
+        let sam = home.join(".config/sam");
+        fs::create_dir_all(&sam).unwrap();
+        let c = whole_home(&home, Access::Ro);
+        let cmd = assert_covered(&c, &sam, Some(&home.join(".config")), Cover::Tmpfs);
+        assert_eq!(
+            count_seq(&cmd.args, &cover_words(Cover::Tmpfs, &sam)),
+            2,
+            "{:?}",
+            cmd.args
+        );
+        // The home and the folder holding SAM's own, twice.
+        let (_, opened) = Bubblewrap.build_with(&c, true).unwrap();
+        assert_eq!(
+            opened,
+            cmd.checked_places.len() + 1,
+            "{:?}",
+            cmd.checked_places
+        );
+        assert_eq!(cmd.checked_places.len(), 2, "{:?}", cmd.checked_places);
+        assert_eq!(cmd.held.len(), 2);
+    }
+
+    /// A cover whose folder the sandbox shows from the app's own home kept
+    /// between starts (bound at the home from SAM's own folders): a
+    /// credential file of the computer's home kept as a link into
+    /// `~/dotfiles`, with only `~/.config/git` granted, is hidden where the
+    /// link leads, and in the sandbox `~/dotfiles` is the app's own. Where
+    /// that folder is not there yet, SAM makes it itself in the app's own
+    /// home (as Bubblewrap would), below the folder it holds, and records
+    /// it, with SAM holding it, so a running copy of the app that swaps it
+    /// for another folder ends the start; the start goes on (it stopped
+    /// when SAM took a folder not there for a change). Where it is there,
+    /// it is recorded the same way. A link the app left on the way is never
+    /// followed and nothing is made through it: the build stops, naming
+    /// that link in the home SAM keeps for the app as the app's own, with
+    /// the words SAM's look at the places Bubblewrap makes there uses.
+    /// While SAM only counts the places, it makes nothing.
+    #[test]
+    fn a_cover_in_the_apps_own_home_is_recorded_in_the_folder_sam_makes_there() {
+        let (_t, root) = scratch();
+        let (home, own) = (root.join("home"), root.join("sam/homes/app"));
+        fs::create_dir_all(home.join(".config/git")).unwrap();
+        fs::create_dir_all(home.join("dotfiles")).unwrap();
+        fs::create_dir_all(&own).unwrap();
+        fs::write(home.join("dotfiles/git-credentials"), "SECRET\n").unwrap();
+        std::os::unix::fs::symlink(
+            "../../dotfiles/git-credentials",
+            home.join(".config/git/credentials"),
+        )
+        .unwrap();
+        let mut c = start_in(&home);
+        c.permissions.advanced.persistent_home = true;
+        c.private_home = own.clone();
+        c.permissions.filesystem.custom_read = vec![st(&home.join(".config/git"))];
+        let at = home.join("dotfiles/git-credentials");
+        let _ = Bubblewrap.build_with(&c, true).unwrap();
+        assert!(!own.join("dotfiles").exists(), "counting makes nothing");
+        let cmd = assert_covered(&c, &at, Some(&own.join("dotfiles")), Cover::DevNull);
+        assert!(own.join("dotfiles").is_dir(), "made in the app's own home");
+        assert!(has_seq(&cmd.args, &["--bind", &st(&own), &st(&home)]));
+        // Again, now that it is there.
+        assert_covered(&c, &at, Some(&own.join("dotfiles")), Cover::DevNull);
+        // A link the app left on the way.
+        fs::remove_dir(own.join("dotfiles")).unwrap();
+        fs::create_dir_all(root.join("elsewhere")).unwrap();
+        std::os::unix::fs::symlink("../../../elsewhere", own.join("dotfiles")).unwrap();
+        let e = Bubblewrap.build(&c).unwrap_err();
+        let stop = sam_core::error::changed_place_of(&e)
+            .unwrap_or_else(|| panic!("not a stop at the app's own link: {e:#}"));
+        assert_eq!(
+            stop.own_link.as_deref(),
+            Some(own.join("dotfiles").as_path())
+        );
+        assert_eq!(stop.place, own.join("dotfiles"));
+        assert_eq!(
+            stop.message,
+            sam_core::sandbox::link_in_own_home(&c.app_name, &own.join("dotfiles"))
+        );
+        assert_eq!(fs::read_dir(root.join("elsewhere")).unwrap().count(), 0);
+    }
+
+    /// Below a bind of SAM's own at another path in the sandbox, a folder
+    /// holding a cover that is not there yet is made by SAM itself below
+    /// the folder it holds for that bind, following no link, and recorded
+    /// with SAM holding it; a link on the way there stops the build, naming
+    /// the folder, and nothing is made through it.
+    #[test]
+    fn a_cover_below_sams_bind_at_another_path_is_recorded_in_the_folder_sam_makes() {
+        let (_t, root) = scratch();
+        let (shared, view) = (root.join("shared"), root.join("view"));
+        fs::create_dir_all(&shared).unwrap();
+        fs::create_dir_all(root.join("elsewhere")).unwrap();
+        let at = view.join("inner/sam");
+        let noted = || {
+            let mut a = Args::default();
+            assert_eq!(
+                a.bind_held("--bind", &shared, &view, &shared),
+                HeldBind::Bound
+            );
+            a.cover(Cover::Tmpfs, &at);
+            settle_covers(&mut a, &root.join("home"), &root.join("own"));
+            a
+        };
+        let a = noted();
+        assert!(a.changed.is_empty(), "{:?}", a.changed);
+        assert!(shared.join("inner").is_dir());
+        assert_eq!(
+            a.mounts[1].held.as_ref().map(|h| &h.place),
+            Some(&covered_in(&at, Some(&shared.join("inner")), Cover::Tmpfs))
+        );
+        assert!(a.mounts[1]
+            .held
+            .as_ref()
+            .is_some_and(|h| h.handle.is_some()));
+        fs::remove_dir(shared.join("inner")).unwrap();
+        std::os::unix::fs::symlink("../elsewhere", shared.join("inner")).unwrap();
+        let a = noted();
+        let Some((place, e)) = a.changed.first() else {
+            panic!("the build did not stop at a link below SAM's own bind");
+        };
+        assert_eq!(
+            (place, e.raw_os_error()),
+            (&view.join("inner"), Some(ELOOP))
+        );
+        assert!(a.mounts[1].held.is_none());
+        assert_eq!(fs::read_dir(root.join("elsewhere")).unwrap().count(), 0);
+    }
+
+    /// A theme file's private part (`~/.config/gtk-3.0/bookmarks`) that SAM
+    /// hides with `/dev/null` in a private home with the host's themes is
+    /// recorded in the theme folder SAM binds above it: the cover is made
+    /// apart from that bind and merged with it by depth, and still found in
+    /// the folder SAM holds for it.
+    #[test]
+    fn a_theme_files_private_part_is_covered_in_its_theme_folder() {
+        let (_t, root) = scratch();
+        let home = root.join("home");
+        let gtk = home.join(".config/gtk-3.0");
+        fs::create_dir_all(&gtk).unwrap();
+        fs::write(gtk.join("bookmarks"), "file:///secret-project\n").unwrap();
+        let mut c = start_in(&home);
+        c.permissions.advanced.host_themes = true;
+        assert_covered(&c, &gtk.join("bookmarks"), Some(&gtk), Cover::DevNull);
+    }
+
+    /// SAM's own folder that a bind of SAM's shows under another path in
+    /// the sandbox is hidden there too (the second hiding, with the
+    /// sockets), and recorded in the folder SAM holds for that bind: the
+    /// folder holding the cover in the sandbox is the bind's own place.
+    #[test]
+    fn sams_own_folder_shown_under_another_path_is_covered_in_the_bind_that_shows_it() {
+        let (_t, root) = scratch();
+        let home = root.join("home");
+        fs::create_dir_all(&home).unwrap();
+        let (shared, view) = (root.join("shared"), root.join("view"));
+        fs::create_dir_all(shared.join("sam")).unwrap();
+        let mut c = start_in(&home);
+        c.sam_dirs = vec![shared.join("sam")];
+        c.extra_binds = vec![(shared.clone(), view.clone(), false)];
+        let cmd = assert_covered(&c, &view.join("sam"), Some(&shared), Cover::Tmpfs);
+        assert!(has_seq(&cmd.args, &["--ro-bind", &st(&shared), &st(&view)]));
+    }
+
+    /// A cover in a folder that Bubblewrap makes in the sandbox (SAM's own
+    /// folder outside the home, shown only because one of SAM's binds lies
+    /// inside it) names no folder: nothing outside the sandbox can change
+    /// that folder, so SAM's helper checks the cover's kind, its mount and
+    /// the way to it without a link. A cover where SAM cannot tell what the
+    /// sandbox shows (below a bind of SAM's it does not check, here one at
+    /// `/dev`) is put there as before and not recorded: checked, it would
+    /// end every such start.
+    #[test]
+    fn a_cover_in_a_folder_bubblewrap_makes_names_no_folder_and_one_sam_cannot_tell_stays_unchecked(
+    ) {
+        let (_t, root) = scratch();
+        let home = root.join("home");
+        fs::create_dir_all(&home).unwrap();
+        let (data, elsewhere) = (root.join("data"), root.join("elsewhere"));
+        fs::create_dir_all(data.join("sam")).unwrap();
+        fs::create_dir_all(&elsewhere).unwrap();
+        let mut c = start_in(&home);
+        c.sam_dirs = vec![data.join("sam")];
+        c.extra_binds = vec![(elsewhere.clone(), data.join("sam/inner"), false)];
+        assert_covered(&c, &data.join("sam"), None, Cover::Tmpfs);
+        // Below a bind of SAM's at `/dev`, which SAM does not check.
+        let shared = root.join("shared");
+        fs::create_dir_all(shared.join("sam")).unwrap();
+        c.sam_dirs = vec![shared.join("sam")];
+        c.extra_binds = vec![(shared.clone(), PathBuf::from("/dev/sam-diag"), false)];
+        let cmd = Bubblewrap.build(&c).unwrap();
+        let at = Path::new("/dev/sam-diag/sam");
+        assert!(
+            has_seq(&cmd.args, &["--tmpfs", "/dev/sam-diag/sam"]),
+            "{:?}",
+            cmd.args
+        );
+        assert!(
+            !cmd.checked_places.iter().any(|p| p.at == at),
+            "{:?}",
+            cmd.checked_places
+        );
+    }
+
+    /// With the home kept behind a link (`/home/u` a link to `/data/u`, as
+    /// Fedora Atomic's `/home` is to `/var/home`), a cover under the home's
+    /// name is recorded in the home's real folders: `~/.ssh` in the home
+    /// itself, SAM's own folder in its real `.config`, and a credential file
+    /// kept as a link into the home's own `dots` in the real `dots`. Where
+    /// the hiding also lands at the link's resolved place, a folder of the
+    /// sandbox's own that Bubblewrap makes (the home's real path, which no
+    /// grant shows), that cover names no folder.
+    #[test]
+    fn a_cover_in_a_home_kept_behind_a_link_is_recorded_in_the_homes_real_folders() {
+        let (_t, root) = scratch();
+        let (home, real) = (root.join("home"), root.join("data/u"));
+        fs::create_dir_all(real.join(".ssh")).unwrap();
+        fs::create_dir_all(real.join(".config/sam")).unwrap();
+        fs::create_dir_all(real.join("dots")).unwrap();
+        fs::write(real.join("dots/netrc"), "machine x password SECRET\n").unwrap();
+        std::os::unix::fs::symlink("dots/netrc", real.join(".netrc")).unwrap();
+        std::os::unix::fs::symlink(&real, &home).unwrap();
+        let c = whole_home(&home, Access::Ro);
+        assert_covered(&c, &home.join(".ssh"), Some(&real), Cover::Tmpfs);
+        assert_covered(
+            &c,
+            &home.join(".config/sam"),
+            Some(&real.join(".config")),
+            Cover::Tmpfs,
+        );
+        assert_covered(
+            &c,
+            &home.join("dots/netrc"),
+            Some(&real.join("dots")),
+            Cover::DevNull,
+        );
+        assert_covered(&c, &real.join("dots/netrc"), None, Cover::DevNull);
+    }
+
+    /// A cover is checked only where no later mount covers it, once: a
+    /// later mount at a folder above it (the folder holding it among them)
+    /// hides it, any later mount at its place replaces it (also a bind
+    /// onto itself, which would show the hidden place again), and of two
+    /// covers at one place the last counts. Binds below it, before or after
+    /// it, leave its record as it is, and it drops their records where it
+    /// covers them. In a real start: the person's own Bubblewrap arguments
+    /// count like SAM's.
+    #[test]
+    fn a_cover_is_checked_only_where_no_later_mount_covers_it() {
+        let (_t, root) = scratch();
+        let r = &root;
+        let cover_at = |at: &str| Mount {
+            cover: Some(Cover::Tmpfs),
+            shows: Shows::Empty,
+            held: Some(Held {
+                place: covered_in(Path::new(at), None, Cover::Tmpfs),
+                handle: None,
+            }),
+            ..mount_at(at, false)
+        };
+        for (later, kept) in [
+            (mount_at("/h", false), false),
+            (mount_at("/h/.config", true), false),
+            (mount_at("/h/.config/sam", true), false),
+            (mount_at("/h/.config/sam", false), false),
+            (held_at(r, "/h/.config/sam"), false),
+            (mount_at("/h/.config/sam/inner", true), true),
+            (held_at(r, "/h/.config/sam/inner"), true),
+            (mount_at("/h/.config/samba", true), true),
+        ] {
+            let what = format!("{} {}", later.at.display(), later.onto_itself);
+            let (places, _) = checked_places(vec![cover_at("/h/.config/sam"), later]);
+            let has = places.iter().any(|p| {
+                p.at == Path::new("/h/.config/sam") && matches!(p.expect, Expect::CoveredIn { .. })
+            });
+            assert_eq!(has, kept, "{what}");
+        }
+        // A bind below it made before it: its record goes, the cover's
+        // stays; the home's record above it stays too.
+        let (places, _) = checked_places(vec![
+            held_at(r, "/h"),
+            held_at(r, "/h/.config/sam/inner"),
+            cover_at("/h/.config/sam"),
+        ]);
+        let at: Vec<String> = places.iter().map(|p| st(&p.at)).collect();
+        assert_eq!(at, vec!["/h", "/h/.config/sam"]);
+        // Two covers at one place: the last one counts.
+        let mut second = cover_at("/h/.config/sam");
+        if let Some(h) = second.held.as_mut() {
+            h.place.expect = Expect::CoveredIn {
+                parent: Some((7, 8)),
+                cover: Cover::Tmpfs,
+            };
+        }
+        let (places, _) = checked_places(vec![cover_at("/h/.config/sam"), second]);
+        assert_eq!(places.len(), 1);
+        assert!(matches!(
+            places[0].expect,
+            Expect::CoveredIn {
+                parent: Some((7, 8)),
+                ..
+            }
+        ));
+
+        let home = root.join("home");
+        let ssh = home.join(".ssh");
+        fs::create_dir_all(ssh.join("inner")).unwrap();
+        let c = whole_home(&home, Access::Ro);
+        let raw = |words: &[&str]| -> Vec<CheckedPlace> {
+            let mut c = c.clone();
+            c.permissions.advanced.extra_bwrap_args = words.iter().map(|w| w.to_string()).collect();
+            Bubblewrap.build(&c).unwrap().checked_places
+        };
+        let covers = |places: &[CheckedPlace]| places.iter().filter(|p| p.at == ssh).count();
+        assert_eq!(covers(&raw(&[])), 1);
+        assert_eq!(covers(&raw(&["--tmpfs", &st(&home)])), 0, "above");
+        assert_eq!(
+            covers(&raw(&["--ro-bind", &st(&ssh), &st(&ssh)])),
+            0,
+            "shown again"
+        );
+        let inner = st(&ssh.join("inner"));
+        assert_eq!(covers(&raw(&["--tmpfs", &inner])), 1, "below");
+    }
+
+    /// A cover whose folder is no longer the one SAM's decision found when
+    /// SAM records it (a link on the way there now, or the folder gone) is
+    /// not recorded, and the build stops, naming that folder, as for any
+    /// place that changed while the start was prepared: the cover would
+    /// land elsewhere, and the place it hides would stay visible. A folder
+    /// still as it was is recorded, with SAM holding it.
+    #[test]
+    fn a_cover_whose_folder_changed_since_sams_look_stops_the_build() {
+        let (_t, root) = scratch();
+        let home = root.join("home");
+        let (sync, decoy) = (home.join("Sync"), home.join("decoy"));
+        fs::create_dir_all(sync.join("gnupg")).unwrap();
+        fs::create_dir_all(decoy.join("gnupg")).unwrap();
+        let noted = |a: &mut Args| {
+            assert_eq!(
+                a.bind_held("--ro-bind", &home, &home, &home),
+                HeldBind::Bound
+            );
+            a.cover(Cover::Tmpfs, &sync.join("gnupg"));
+        };
+        let mut a = Args::default();
+        noted(&mut a);
+        settle_covers(&mut a, &home, &root.join("own"));
+        assert!(a.changed.is_empty());
+        assert_eq!(
+            a.mounts[1].held.as_ref().map(|h| &h.place),
+            Some(&covered_in(&sync.join("gnupg"), Some(&sync), Cover::Tmpfs))
+        );
+        for (swap, code) in [("link", ELOOP), ("gone", ENOENT)] {
+            let mut a = Args::default();
+            noted(&mut a);
+            fs::rename(&sync, home.join("Sync.away")).unwrap();
+            if swap == "link" {
+                std::os::unix::fs::symlink("decoy", &sync).unwrap();
+            }
+            settle_covers(&mut a, &home, &root.join("own"));
+            let Some((at, e)) = a.changed.first() else {
+                panic!("{swap}: the build did not stop at the changed folder");
+            };
+            assert_eq!((at, e.raw_os_error()), (&sync, Some(code)), "{swap}");
+            assert!(a.mounts[1].held.is_none(), "{swap}: not recorded");
+            // The words for Bubblewrap stay as they were; the start stops.
+            assert!(has_seq(&a.v, &["--tmpfs", &st(&sync.join("gnupg"))]));
+            let why = changed_place_error(at, e).to_string();
+            assert!(why.contains(&st(&sync)) || why.contains("Sync"), "{why}");
+            if swap == "link" {
+                fs::remove_file(&sync).unwrap();
+            }
+            fs::rename(home.join("Sync.away"), &sync).unwrap();
+        }
+    }
+
+    /// The count of the places to check, taken before the build, counts
+    /// every cover SAM's helper checks: a start whose home holds a key
+    /// folder, a credential file and SAM's own folder counts each, and
+    /// counts as many more places as the build records covers and as
+    /// SAM's own folder is hidden twice.
+    #[test]
+    fn the_count_before_the_build_counts_every_cover() {
+        let (_t, root) = scratch();
+        let home = root.join("home");
+        fs::create_dir_all(&home).unwrap();
+        let c = whole_home(&home, Access::Ro);
+        let before = places_to_check(&c);
+        assert_eq!(before, Bubblewrap.build(&c).unwrap().checked_places.len());
+        fs::create_dir_all(home.join(".ssh")).unwrap();
+        fs::create_dir_all(home.join(".config/sam")).unwrap();
+        fs::write(home.join(".netrc"), "").unwrap();
+        let built = Bubblewrap.build(&c).unwrap();
+        let covers = built
+            .checked_places
+            .iter()
+            .filter(|p| matches!(p.expect, Expect::CoveredIn { .. }))
+            .count();
+        assert_eq!(covers, 3, "{:?}", built.checked_places);
+        assert_eq!(places_to_check(&c), before + covers + 1);
+        assert_eq!(built.held.len(), built.checked_places.len());
     }
 }
