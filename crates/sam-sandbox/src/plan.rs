@@ -3457,7 +3457,10 @@ mod tests {
                 PathBuf::from(std::ffi::OsStr::from_bytes(b"/home/u/disk\xff")),
             ])
         );
-        assert_eq!(mount_points_of(b"22 1 0:21 /\n"), None);
+        assert_eq!(
+            mount_points_of(b"22 1 0:21 / /proc rw - proc proc rw\n23 1 0:22 /\n"),
+            None
+        );
         assert_eq!(mount_points_of(b""), None);
     }
 
