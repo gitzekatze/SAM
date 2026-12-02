@@ -1,4 +1,4 @@
-### SAM decides once per start what an app sees, and a page view changes nothing in your home
+### SAM decides once per start what an app sees, and opening an app's page no longer changes your home
 
 - SAM now decides once per start what the start shows of your files (the
   home, the user folders, the extra folders, the files you open with the
@@ -19,10 +19,10 @@
   it, as before. One deleted after SAM decided is not shown, and the
   start's notes say it was not there.
 - Opening an app's page, which shows the command a start would run, and
-  `sam-jail command` no longer change anything in your home: no empty start
-  files or empty files at the names of SAM's programs are made, no record
-  of your home is kept, and nothing another app left in a start place is
-  moved aside. The command shown is the one for your home as it is now; a
+  `sam-jail command` no longer change anything in your home outside SAM's
+  own folders: no empty start files or empty files at the names of SAM's
+  programs are made, no record of your home is kept, and nothing another
+  app left in a start place is moved aside. The command shown is the one for your home as it is now; a
   start may first make the missing start places and lock them too. Both
   still stop at a link at a name of SAM's programs and at a link the app
   planted where the sandbox makes a place.

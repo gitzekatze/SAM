@@ -1128,8 +1128,9 @@ fn the_command_preview_ends_with_the_arguments_given() {
 }
 
 /// `command APP`, the preview the app page shows each time it is opened,
-/// changes nothing in the home, also for an app that may write the whole
-/// home and the folder of SAM's programs: on a fresh home it makes no
+/// changes nothing in the home outside SAM's own folders, also for an app
+/// that may write the whole home and the folder of SAM's programs: on a
+/// fresh home it makes no
 /// start place or start file and no empty file at a name of SAM's
 /// programs, keeps no record of the home, and settles nothing: a file a
 /// launch whose launcher is gone left in a start place stays where it is,

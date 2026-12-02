@@ -219,10 +219,13 @@ folder SAM cannot look into, a part `.` or `..` in a place, and any other
 error stop the start too. A start, the sandbox check and `sam-jail command`
 stop alike. `sam-jail command`, which the app page runs each time it is
 opened, only looks: it makes, moves, settles and registers nothing in your
-home (no start place or start file, no empty file at a name of SAM's
-programs, no record of the home, nothing moved aside), so the command it
-shows is the one for your home as it is now, and a start may first make
-the start places that are missing there and lock them too
+home outside SAM's own folders (no start place or start file, no empty
+file at a name of SAM's programs, no record of the home, nothing moved
+aside), so the command it shows is the one for your home as it is now,
+and a start may first make the start places that are missing there and
+lock them too. In SAM's own folders it makes the app's own home kept
+between starts, and a missing folder in it that holds a place SAM hides,
+as the next start makes them
 (`a_command_preview_creates_nothing_in_the_home`,
 `a_look_plan_makes_nothing_in_the_home`). A room never places anything inside a folder the app can
 write; below the other folders of the private home a room shows, Room

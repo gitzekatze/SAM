@@ -45,12 +45,16 @@ pub enum Mode {
     /// Only shown, never started: `sam-jail command`, which the app page
     /// runs each time it is opened. The places are opened only to count
     /// and record them, then given back. Nothing is made, moved, settled
-    /// or registered in the home: no start place, no empty file at a name
-    /// of SAM's programs (`prepare_home_protection_alongside`), and the
-    /// launcher keeps no record of the home, takes no watch and settles
-    /// nothing. The looks that only read still stop it: a link at a name
-    /// of SAM's programs, and a link the app planted where Bubblewrap
-    /// makes a place.
+    /// or registered in the home outside SAM's own folders: no start
+    /// place, no empty file at a name of SAM's programs
+    /// (`prepare_home_protection_alongside`), and the launcher keeps no
+    /// record of the home, takes no watch and settles nothing. The looks
+    /// that only read still stop it: a link at a name of SAM's programs,
+    /// and a link the app planted where Bubblewrap makes a place. In the
+    /// app's own home kept between starts, which lies in SAM's own
+    /// folders, the build still makes a missing folder that holds a cover,
+    /// as the next start makes it, so that the cover's folder is recorded
+    /// as for a start.
     Look,
     /// A start, or the sandbox check: the missing start places and names
     /// of SAM's programs are made and locked, and the plan holds each

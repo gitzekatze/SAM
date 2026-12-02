@@ -13292,7 +13292,7 @@ mod guard_tests {
     }
 
     /// A folder this start shows writable besides the permissions holds
-    /// links the app may have made, as `write_grants` counts it: a folder
+    /// links the app may have made, as the start's plan counts it: a folder
     /// opened with the app while opened files are writable, and a writable
     /// bind of SAM's. In a private home, an extra read-only folder named
     /// by a link in such a folder to a folder the app is not shown is left
