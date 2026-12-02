@@ -1411,6 +1411,12 @@ network, and asks first.
   whose name is not valid text: the launch log names each. An entry that
   another program turns into such a thing after SAM looked at it stops
   the start; trying again reads it anew.
+- An entry at the top where something is mounted (a second drive, a
+  network folder, as the system's mount table names it), which SAM does
+  not open by itself, so that one whose server no longer answers cannot
+  hold up the start: the launch log names it; grant it as an extra folder
+  if the app needs it. With the whole home, it is seen as the whole home
+  shows it (`a_mount_at_the_top_of_the_home_is_never_opened_by_itself`).
 
 **Rules for guarded entries.** SAM judges each entry at the top, and each
 user folder that only *Your files* shows, as a whole, when the app starts,
@@ -1603,6 +1609,9 @@ then write a new folder at the old name through the whole home.
   the hidden links at the top, so it may name a little less as kept
   read-only than the start does; the sandbox check does not probe each
   entry yet.
+- A user folder that only *Your files* shows is opened by SAM as every
+  user folder you grant is, also where something is mounted there, so a
+  network folder whose server no longer answers can hold up the start.
 
 ---
 
@@ -1641,11 +1650,10 @@ the app started: when a program outside the sandbox puts a new one in its
 place while the app runs (Git's credential store saves `~/.git-credentials`
 by writing a new file and renaming it over the old one), the app can read
 the new one, or connect to a new socket, until its next start. With the
-whole home read-only, so it is too in `~/.config`, `~/.local/share` and
-the folders `XDG_CONFIG_HOME` and `XDG_DATA_HOME` name; at the top of the
-home and in the small folders SAM rebuilds there, a store replaced or made
-while the app runs is not there for the app (see *The whole home
-read-only is rebuilt* below). Git's second
+whole home read-only, at the top of the home and in the small folders SAM
+rebuilds there, a store replaced or made while the app runs is not there
+for the app; everywhere else SAM keeps the covers with this limit (the
+places are listed under *The whole home read-only is rebuilt* below). Git's second
 credential file is hidden on its own too, inside `~/.config/git`, which
 SAM keeps read-only as a start place, so a read-only lock alone would let
 the app read it (`git_credentials_under_config_git_stay_hidden`). Where
@@ -1682,7 +1690,8 @@ variable moves (`GNUPGHOME`, `PASSWORD_STORE_DIR`) is hidden only at its
 usual name. A store that is missing when the app starts is not hidden, so
 one that a program outside the sandbox creates while the app runs is
 visible until the next start, except at the top of a whole home shown
-read-only and in the small folders SAM rebuilds there, which show nothing
+read-only and in the small folders SAM rebuilds there (among them the
+folder a password file kept as a link would lie in), which show nothing
 made after the start. A key folder (`~/.ssh`, `~/.gnupg`) missing
 when the app starts is moved aside when it appears only in a start that
 shows a start place or key folder writable; in other starts, one created
@@ -1709,17 +1718,26 @@ sits on the name of your own file, and a program outside the sandbox that
 puts a new file in its place takes the cover away with the old one. The
 top of your home is instead an empty folder of the sandbox's own, with
 each file and folder there bound read-only by itself and each link made
-anew as a link. So is each small folder that directly holds a place SAM
+anew as a link; one whose name, or a link whose target, is not valid text
+is left out, and the start says so, since the sandbox builder takes only
+text. So is each small folder that directly holds a place SAM
 hides, by one rule: the folder that holds such a place where the app
-reaches it (where a link to it leads, and a password file's usual place
-also while nothing is there yet), unless that folder is `~/.config`,
+reaches it (where a link to it leads, also where the file a link names is
+not there yet, and a password file's usual place also while nothing is
+there yet), unless that folder is `~/.config`,
 `~/.local/share` or a folder `XDG_CONFIG_HOME` or `XDG_DATA_HOME` names
 (each holds hundreds of entries, which would slow every start), lies in a
-place SAM hides, or lies in a place another permission shows on its own
+place SAM hides, lies in a place another permission shows on its own
 (a user folder or extra folder, an entry of *Your files*, a file opened
-with the app). Rebuilt are so `~/.cargo`, `~/.gem`, `~/.terraform.d`,
+with the app), holds more than 200 entries (which would slow the start),
+or holds a place where something is mounted (see below). Rebuilt are so
+`~/.cargo`, `~/.gem`, `~/.terraform.d`,
 `~/.var`, `~/.config/git` and the folder a password file kept as a link
-lies in (`~/dotfiles`, with `~/.git-credentials` a link into it). The
+lies in (`~/dotfiles`, with `~/.git-credentials` a link into it), also
+before Git's credential store first makes that file there
+(`the_folder_a_missing_password_file_kept_as_a_link_would_lie_in_is_rebuilt`,
+`a_password_file_made_behind_a_link_while_a_read_only_home_app_runs_stays_hidden`,
+`a_small_folder_too_big_to_rebuild_keeps_its_covers`). The
 places SAM hides there (the key folders you did not give, the password
 files and folders unless you show hidden files, SAM's own folders) are
 left out: not covered, simply not there (one that a grant of yours shows
@@ -1754,26 +1772,52 @@ mount ends the start
 `an_entry_of_the_rebuilt_home_removed_and_made_again_stops_the_start`,
 `a_small_folder_the_read_only_home_rebuilds_swapped_for_a_link_is_refused`).
 
+A start the rebuild cannot serve shows your home as one read-only mount,
+with every cover after every other grant, as before, and says why in its
+notes:
+- a start with a grant whose place is your home itself or a folder above
+  it (an extra folder `~` or `/home`, your home opened with the app):
+  that grant would lie over the rebuilt top and show your real home with
+  the places SAM leaves out uncovered
+  (`a_grant_of_the_home_or_above_it_keeps_the_keys_and_password_files_covered`,
+  `a_grant_of_the_home_or_a_folder_above_it_keeps_the_home_as_one_mount_with_its_covers`);
+- a start with an entry at the top where something is mounted (a second
+  drive, a network folder, as the system's mount table names it): SAM
+  would have to open that entry by itself, which the single mount never
+  did, and one whose server no longer answers could hold up the start
+  (`a_mount_at_the_top_of_the_home_is_never_opened_by_itself`). SAM finds
+  such a place in the mount table alone, without looking into it.
+
 The price: the app sees the top of your home and the rebuilt folders as
 they were when it started. A file saved there by putting a new file in
 place of the old one keeps its old content for the app (Git's user name
 after `git config --global` changed it), and a file or folder made there
-stays unseen until the app's next start; inside every folder bound whole
-(your documents, your projects, `~/.config`) everything stays live
+stays unseen until the app's next start; inside every other folder bound
+whole (your documents, your projects, `~/.config` apart from the rebuilt
+`~/.config/git`) everything stays live
 (`a_read_only_home_shows_its_top_as_it_was_at_the_start`). Each entry is
 one more mount and one more file SAM holds open while it prepares the
 start, so a start takes a little longer with many entries at the top
 (measured with Bubblewrap alone, to a shell's first answer: 8 ms with 31
-entries against 3 ms for one mount, 30 ms with 106, 81 ms with 206); with
-Room service on, Room service keeps each
-entry open for the rooms while the app runs, so with several hundred
-entries at the top it may run short of open files, and then no room is
-built for that start, which the start says.
+entries against 3 ms for one mount, 30 ms with 106, 81 ms with 206). SAM
+raises its own limit of open files for them, so a top with more entries
+than that limit still starts
+(`a_read_only_home_with_more_entries_than_the_open_file_limit_still_starts`).
+With Room service on, Room service keeps each entry open for the rooms
+while the app runs, so with several hundred entries at the top it may run
+short of open files.
 
-Not covered: the stores in `~/.config`, `~/.local/share` and the folders
-`XDG_CONFIG_HOME` and `XDG_DATA_HOME` name keep their covers, with their
-limits above: one a program outside replaces or makes while the app runs
-can be read until the next start. A rebuilt folder inside a folder bound
+Not covered: the covers stay, with their limits above (a store a program
+outside replaces or makes while the app runs can be read until the next
+start, and one missing at the start is not hidden), in these places:
+`~/.config`, `~/.local/share` and the folders `XDG_CONFIG_HOME` and
+`XDG_DATA_HOME` name; folders outside the home; a folder at or below a
+place another permission shows on its own (a user folder, an extra
+folder, an entry of *Your files*, a file opened with the app); a small
+folder with more than 200 entries, or one that holds a place where
+something is mounted; the folder a password file kept as a link would
+lie in, where that folder itself is not there; and every place of a
+start shown as one mount, as before (above). A rebuilt folder inside a folder bound
 whole (`~/.config/git` in `~/.config`) lies on a name of your own: a
 program outside that replaces it as a whole while the app runs (renames
 it away and makes a new one) leaves SAM's empty folder on the old one,
@@ -2718,11 +2762,14 @@ C4 are added after every grant (see *No grant undoes these protections*).
   name made with a hard link (see *Hidden unless you allow them
   explicitly* and *No grant undoes these protections*). With the whole
   home read-only, the store missing at the start and the change made while
-  the app runs are not given only in `~/.config`, `~/.local/share` and the
-  folders `XDG_CONFIG_HOME` and `XDG_DATA_HOME` name, which SAM does not
-  rebuild, and in a rebuilt folder inside a folder bound whole
-  (`~/.config/git`) that a program outside the sandbox replaces as a
-  whole while the app runs.
+  the app runs are given at the top of the home and in the small folders
+  SAM rebuilds there; they stay not given everywhere SAM keeps its covers
+  (the places *The whole home read-only is rebuilt* lists under *Not
+  covered*: the settings and data folders, folders outside the home or
+  shown by another permission, a folder too big to rebuild or holding a
+  mount, a start shown as one mount, as before) and in a rebuilt folder
+  inside a folder bound whole (`~/.config/git`) that a program outside the
+  sandbox replaces as a whole while the app runs.
 - **C2, SAM's own folders are hidden.** SAM's folders, and folders named
   like them, are hidden wherever anything would show them (see *Hidden
   whenever anything would show them*).

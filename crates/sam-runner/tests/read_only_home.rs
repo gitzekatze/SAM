@@ -438,8 +438,13 @@ fn a_read_only_home_shows_its_top_as_it_was_at_the_start() {
         r.said("GITCONFIG") == Some("old"),
         "the old ~/.gitconfig after its save",
     );
+    // Where this computer has Git, the app has it too.
     check(
-        r.said("GIT_NAME").is_none_or(|n| n == "OLDNAME"),
+        if sam_core::util::which("git").is_some() {
+            r.said("GIT_NAME") == Some("OLDNAME")
+        } else {
+            r.said("GIT_NAME").is_none()
+        },
         "git reads the old user.name",
     );
     check(

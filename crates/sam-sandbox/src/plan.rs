@@ -1849,9 +1849,14 @@ fn rebuilt_home(
 /// the home's `.config` and `.local/share`, and the folders
 /// `XDG_CONFIG_HOME` and `XDG_DATA_HOME` name. Each holds hundreds of
 /// entries (rebuilt, a start took half a second), so [`rebuilt_home`]
-/// leaves each as it is, with its covers.
+/// leaves each as it is, with its covers. A variable that names no absolute
+/// path counts as not set, as everywhere SAM reads them.
 fn settings_folders(home: &Path) -> Vec<PathBuf> {
-    let var = |v: &str| std::env::var_os(v).map(PathBuf::from);
+    let var = |v: &str| {
+        std::env::var_os(v)
+            .map(PathBuf::from)
+            .filter(|p| p.is_absolute())
+    };
     [
         Some(home.join(".config")),
         Some(home.join(".local/share")),
@@ -2968,7 +2973,7 @@ mod tests {
     /// or folder), each held and recorded for SAM's helper and counted
     /// before the plan holds it, and a link made anew as a link. The places
     /// the start hides are left out, with no cover over them: the key
-    /// folder `~/.ssh`, the password files `~/.netrc` and `~/.aws`, the
+    /// folder `~/.ssh`, the password file `~/.netrc` and folder `~/.aws`, the
     /// store `~/snap`. A key folder given and the password files shown (the
     /// switches) are bound as any other entry. The top is made read-only
     /// after every mount, right before the root. A plan that only looks

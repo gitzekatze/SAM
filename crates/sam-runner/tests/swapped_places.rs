@@ -1786,17 +1786,17 @@ fn a_stopped_try_changes_nothing_in_the_apps_own_home() {
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
 
-/// With the whole home read-only, SAM rebuilds the top of the home and
-/// binds each entry there by itself. An entry, `~/ref`, is swapped for a
-/// link to `~/.ssh` (which the rebuilt top leaves out) after SAM looked at
-/// it and before Bubblewrap mounts it. Bubblewrap follows the link where it
-/// takes the place from (both the older and the newer one: the place it
-/// mounts on lies in the sandbox's own empty folder at the home and is no
-/// link), so the app would read the key where it reads its folder. SAM's
-/// helper ends the start before the app runs; a newer Bubblewrap's own
-/// refusal of a link at the place would end it too ([`World::stopped`]).
-/// The control, through the same stand-in without the swap, reads the
-/// folder's own file and finds no key.
+/// An entry at the top of a read-only home swapped for a link to a key
+/// folder between SAM's look and the mount never shows the key: SAM's
+/// helper ends the start before the app runs. With the whole home
+/// read-only, SAM rebuilds the top of the home and binds each entry there
+/// by itself. The entry `~/ref` is swapped for a link to `~/.ssh` (which
+/// the rebuilt top leaves out) after SAM looked at it and before
+/// Bubblewrap mounts it. Bubblewrap follows the link where it takes the
+/// place from (the place it mounts on lies in the sandbox's own empty
+/// folder at the home and is no link), so the app would read the key
+/// where it reads its folder. The control, through the same stand-in
+/// without the swap, reads the folder's own file and finds no key.
 #[test]
 fn an_entry_of_the_rebuilt_read_only_home_swapped_for_a_link_to_a_key_folder_is_never_shown() {
     let _turn = TURN.lock().unwrap_or_else(|e| e.into_inner());
@@ -1846,7 +1846,10 @@ fn an_entry_of_the_rebuilt_read_only_home_swapped_for_a_link_to_a_key_folder_is_
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
 
-/// With the whole home read-only, SAM rebuilds `~/.config/git`, the small
+/// A small folder the read-only home rebuilds, swapped for a link between
+/// SAM's look and the mount, ends the start before the app runs, and the
+/// app never reads the password file in it. With the whole home read-only,
+/// SAM rebuilds `~/.config/git`, the small
 /// folder that holds Git's second password file, as an empty folder of the
 /// sandbox's own below the entry `~/.config`, which it binds whole. That
 /// empty folder lies on a name of the person's own: a second program swaps
