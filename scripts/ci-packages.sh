@@ -28,10 +28,13 @@
 # - ports.ubuntu.com, the only server for ARM, served package lists that
 #   did not match its own index, on and off for hours: one try failed, the
 #   next half an hour later worked, the one after failed (2026-12-02).
-# So the lists are fetched up to TRIES times. After a failed try on GitHub's
-# mirror (x86) the next try asks Ubuntu's main server at once; otherwise
-# the same server is asked again after a wait that doubles (1, 2, 4
-# minutes). A failing list is never skipped: apt would then install older
+# So the lists are fetched up to TRIES times. When GitHub's mirror or a
+# regional copy of the archive failed (x86), the next try asks Ubuntu's
+# main server at once; otherwise the same server is asked again after a
+# wait that doubles from 1 minute, as long as the time budget allows. The
+# first try ends after TRY_SECONDS, so that a stuck mirror is left soon;
+# a later try may take what is left of the budget, so that a slow but
+# working server (2026-11-19) is not cut off. A failing list is never skipped: apt would then install older
 # packages from another list (without that list's security fixes) and the
 # tests would run against other versions than SAM's users have. The whole
 # script stays within TOTAL_SECONDS, below the 20 minutes CI's steps allow,
@@ -79,6 +82,8 @@ WAIT_SECONDS=${WAIT_SECONDS:-60}
 TOTAL_SECONDS=${TOTAL_SECONDS:-1140}
 # Kept for the downloads: the lists are not tried again when less is left.
 DOWNLOAD_SECONDS=${DOWNLOAD_SECONDS:-300}
+# A list try shorter than this is not started.
+MIN_TRY_SECONDS=${MIN_TRY_SECONDS:-60}
 SOURCES=${SOURCES:-/etc/apt/sources.list.d/ubuntu.sources}
 
 here=$(dirname -- "$0")
@@ -98,11 +103,12 @@ elapsed() {
 }
 
 # apt-get with a time limit: its output is shown as it comes and kept in
-# $log; the status is apt's own (124 when the time limit ended it).
+# $log; the status is apt's own (124 when the time limit ended it; an apt
+# that ignores the request to stop is killed 30 s later).
 run_apt() {
     limit=$1
     shift
-    { rc=0; sudo timeout "$limit" apt-get "$@" || rc=$?; echo "$rc" >"$log.rc"; } 2>&1 | tee "$log"
+    { rc=0; sudo timeout -k 30 "$limit" apt-get "$@" || rc=$?; echo "$rc" >"$log.rc"; } 2>&1 | tee "$log"
     return "$(cat "$log.rc")"
 }
 
@@ -121,7 +127,15 @@ report() {
 # runners: azure.archive.ubuntu.com, us-east-1.ec2.archive.ubuntu.com) is
 # swapped for Ubuntu's main server; on ARM the sources already name
 # Ubuntu's only server for it, ports.ubuntu.com, and nothing changes.
+# Only when the try ran out of time or a server other than
+# security.ubuntu.com failed: that one is never swapped, so a stale list
+# there is asked again after a wait.
 REGIONAL='https?://[a-z0-9.-]+[.]archive[.]ubuntu[.]com'
+FAILED='^(Err:[0-9]+|[EW]: Failed to fetch) '
+mirror_failed() {
+    [ "$1" -eq 124 ] ||
+        grep -E "$FAILED" "$log" | grep -q -v -E "${FAILED}https?://security[.]ubuntu[.]com([/ ]|$)"
+}
 main_server() {
     grep -q -E -e 'mirror[+]file:/etc/apt/apt-mirrors[.]txt' -e "$REGIONAL" "$SOURCES" 2>/dev/null || return 1
     sudo sed -i -E \
@@ -132,25 +146,29 @@ main_server() {
 
 try=1
 wait=$WAIT_SECONDS
+limit=$TRY_SECONDS
 while :; do
     rc=0
     # shellcheck disable=SC2086 # OPTS is split into words on purpose.
-    run_apt "$TRY_SECONDS" update $OPTS || rc=$?
+    run_apt "$limit" update $OPTS || rc=$?
     [ "$rc" -ne 0 ] || break
-    left=$((TOTAL_SECONDS - $(elapsed)))
-    if [ "$try" -lt "$TRIES" ] && main_server; then
+    # What a next try may take, the downloads' share kept.
+    left=$((TOTAL_SECONDS - $(elapsed) - DOWNLOAD_SECONDS))
+    if [ "$try" -lt "$TRIES" ] && [ "$left" -ge "$MIN_TRY_SECONDS" ] && mirror_failed "$rc" && main_server; then
         pause=0
         next="Try $((try + 1)) of $TRIES now, on Ubuntu's main server archive.ubuntu.com."
-    elif [ "$try" -lt "$TRIES" ] && [ $((wait + TRY_SECONDS + DOWNLOAD_SECONDS)) -le "$left" ]; then
+    elif [ "$try" -lt "$TRIES" ] && [ $((left - wait)) -ge "$MIN_TRY_SECONDS" ]; then
         pause=$wait
         next="Try $((try + 1)) of $TRIES on the same server in $wait s."
         wait=$((wait * 2))
     else
-        report lists error "$rc" "$TRY_SECONDS" "Gave up after $try tries in $(elapsed) s; the step fails here, before any package is installed."
+        if [ "$try" -eq 1 ]; then tries="1 try"; else tries="$try tries"; fi
+        report lists error "$rc" "$limit" "Gave up after $tries in $(elapsed) s; the step fails here, before any package is installed."
         exit 1
     fi
-    report lists warning "$rc" "$TRY_SECONDS" "$next"
+    report lists warning "$rc" "$limit" "$next"
     sleep "$pause"
+    limit=$((left - pause))
     try=$((try + 1))
 done
 
@@ -168,6 +186,6 @@ rc=0
 # shellcheck disable=SC2086 # OPTS and the package list are split into words on purpose.
 run_apt "$left" install -y --no-install-recommends $OPTS $want || rc=$?
 if [ "$rc" -ne 0 ]; then
-    report downloads error "$rc" "$left" "The step fails here, after $(elapsed) s."
+    report install error "$rc" "$left" "The step fails here, after $(elapsed) s."
     exit 1
 fi

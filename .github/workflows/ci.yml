@@ -132,6 +132,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
+          # The whole history, as pages.yml has it: the website lists the
+          # newest commits and orders the change notes by when git saw them.
+          fetch-depth: 0
       - name: Shell scripts
         run: shellcheck -S warning scripts/*.sh tests/*.sh tests/*/*.sh
       - name: Python scripts

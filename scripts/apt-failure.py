@@ -5,7 +5,7 @@ with apt's output). A failure in CI should name its exact part: "the
 package server ports.ubuntu.com served a file that does not match its own
 index" instead of a test that later cannot import a module.
 
-    scripts/apt-failure.py --phase lists|downloads --level warning|error
+    scripts/apt-failure.py --phase lists|install --level warning|error
                            [--timed-out SECONDS] [--next TEXT] LOG
     scripts/apt-failure.py --self-test
 
@@ -37,6 +37,8 @@ KINDS = [
      "the server could not be reached"),
 ]
 
+SERVER = "Ubuntu package server"
+APT = "apt"
 FETCH = re.compile(r"^[EW]: Failed to fetch (\S+)\s+(.*)$")
 ERR = re.compile(r"^Err:\d+ (\S+) (.*)$")
 TALK = re.compile(r"^(?:Get|Hit|Ign|Err):\d+ (\S+)")
@@ -110,26 +112,31 @@ def escape(s):
 
 
 def messages(text, phase, level, timed_out=None, next_step=""):
-    what = {"lists": "Package lists (apt-get update)", "downloads": "Package downloads (apt-get install)"}[phase]
+    what = {"lists": "Package lists (apt-get update)", "install": "Package install (apt-get install)"}[phase]
     groups = {}
     for host, name, kind, f in failures(text):
         files = groups.setdefault((host, name, kind), [])
         if f not in files:
             files.append(f)
+    # (title, text): a server's failure is titled so; one on this machine
+    # (no such package, a lock, a failed install script) is apt's own.
     out = []
-    for (host, _, kind), files in groups.items():
+    for (host, name, kind), files in groups.items():
         shown = "; ".join(files[:3]) + (f"; and {len(files) - 3} more" if len(files) > 3 else "")
-        out.append(f"{what}: apt could not use {host}: {kind}. Files: {shown}.")
+        if name == "no-package":
+            out.append((APT, f"{what}: apt found no package {shown} in this Ubuntu release's package lists."))
+        else:
+            out.append((SERVER, f"{what}: apt could not use {host}: {kind}. Files: {shown}."))
     if timed_out:
         host = last_host(text)
-        out.append(f"{what}: no complete answer within {timed_out} s"
-                   + (f"; apt was last talking to {host}" if host else "") + ".")
+        out.append((SERVER, f"{what}: no complete answer within {timed_out} s"
+                    + (f"; apt was last talking to {host}" if host else "") + "."))
     if not out:
         first = next((line for line in text.splitlines() if line.startswith("E: ")), None)
-        out.append(f"{what}: apt failed; its first error: {first[3:]}" if first
-                   else f"{what}: apt failed without naming a server; its own lines above say more.")
+        out.append((APT, f"{what}: apt failed; its first error: {first[3:]}" if first
+                    else f"{what}: apt failed without naming a server; its own lines above say more."))
     tail = f" {next_step}" if next_step else ""
-    return [f"::{level} title=Ubuntu package server::{escape(m + tail)}" for m in out]
+    return [f"::{level} title={title}::{escape(m + tail)}" for title, m in out]
 
 
 def self_test():
@@ -165,22 +172,25 @@ def self_test():
         (arm, "lists", None, "Try 2 of 4 in 60 s.", [
             "apt could not use ports.ubuntu.com: the file does not match the server's own index",
             "dists/noble-security/universe/binary-arm64/Packages.xz (1345296 bytes, its index expects 1345984)",
-            "dists/noble-security/main/binary-arm64/Packages.xz", "Try 2 of 4 in 60 s."], 1),
-        (install_503, "downloads", None, "", [
-            "Package downloads (apt-get install): apt could not use security.ubuntu.com: the server answered "
+            "dists/noble-security/main/binary-arm64/Packages.xz", "Try 2 of 4 in 60 s.",
+            "::error title=Ubuntu package server::"], 1),
+        (install_503, "install", None, "", [
+            "Package install (apt-get install): apt could not use security.ubuntu.com: the server answered "
             "with an error (503 Service Unavailable). Files: pool/universe/k/kconfig/"], 1),
-        (stopped, "downloads", 900, "", [
+        (stopped, "install", 900, "", [
             "security.ubuntu.com: the server answered with an error (503 Service Unavailable)",
             "libkf5configcore5", "no complete answer within 900 s; apt was last talking to security.ubuntu.com"],
          2),
         (unreachable, "lists", None, "", ["azure.archive.ubuntu.com: the server could not be reached"], 1),
         (slow, "lists", 150, "", ["no complete answer within 150 s; apt was last talking to archive.ubuntu.com"],
          1),
-        ("E: Unable to locate package python3-markdownx\n", "downloads", None, "", [
-            "the package lists: no such package in this Ubuntu release. Files: python3-markdownx."], 1),
-        ("E: Could not get lock /var/lib/dpkg/lock-frontend\n", "downloads", None, "", [
-            "apt failed; its first error: Could not get lock /var/lib/dpkg/lock-frontend"], 1),
-        ("", "lists", None, "", ["apt failed without naming a server"], 1),
+        ("E: Unable to locate package python3-markdownx\n", "install", None, "", [
+            "::error title=apt::Package install (apt-get install): apt found no package python3-markdownx in "
+            "this Ubuntu release's package lists."], 1),
+        ("E: Could not get lock /var/lib/dpkg/lock-frontend\n", "install", None, "", [
+            "::error title=apt::Package install (apt-get install): apt failed; its first error: Could not get "
+            "lock /var/lib/dpkg/lock-frontend"], 1),
+        ("", "lists", None, "", ["::error title=apt::", "apt failed without naming a server"], 1),
         # A reason that tries to end the annotation and start a command of its own.
         ("E: Failed to fetch http://evil.example/dists/x  bad%0A::error::owned\n", "lists", None, "",
          ["bad%250A::error::owned"], 1),
@@ -188,7 +198,8 @@ def self_test():
     wrong = []
     for text, phase, timed_out, next_step, wants, count in cases:
         got = messages(text, phase, "error", timed_out, next_step)
-        if len(got) != count or not all(g.startswith("::error title=Ubuntu package server::") for g in got):
+        if len(got) != count or not all(g.startswith(("::error title=Ubuntu package server::", "::error title=apt::"))
+                                        for g in got):
             wrong.append(f"{len(got)} messages, expected {count}: {got}")
         if any("\n" in g or "\r" in g for g in got):
             wrong.append(f"a line break in a message: {got}")
@@ -215,9 +226,9 @@ def main():
         elif log is None and not a.startswith("-"):
             log = a
         else:
-            sys.exit(f"usage: {sys.argv[0]} --phase lists|downloads --level warning|error "
+            sys.exit(f"usage: {sys.argv[0]} --phase lists|install --level warning|error "
                      "[--timed-out SECONDS] [--next TEXT] LOG")
-    if opts["--phase"] not in ("lists", "downloads") or opts["--level"] not in ("warning", "error") or not log:
+    if opts["--phase"] not in ("lists", "install") or opts["--level"] not in ("warning", "error") or not log:
         sys.exit("apt-failure.py: --phase, --level and a log are needed")
     with open(log, encoding="utf-8", errors="replace") as f:
         text = f.read()

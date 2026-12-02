@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """The rules every GitHub workflow of SAM keeps (AUTOMATION.md). It runs in
 the required test job, so a change that breaks one cannot be merged; the
-lint job (zizmor, actionlint, shellcheck, ruff) only warns.
+lint job (zizmor, actionlint, shellcheck, ruff, and the website build) is
+required too.
 
 Workflow safety:
 1. `pull_request_target` together with a checkout of the pull request's
