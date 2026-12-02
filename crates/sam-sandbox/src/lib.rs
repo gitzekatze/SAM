@@ -1598,11 +1598,16 @@ fn reached_without_link_after(mounts: &[Mount], links: &[PathBuf], home: &Path, 
 ///   the place it hides would stay visible. Below a bind of another place
 ///   (the app's own home kept between starts at the home, a bind of SAM's
 ///   own at another path) the decision looked at the computer's place of
-///   that name, never at the bound folder: a folder not there yet is one
-///   Bubblewrap makes there (`.config` on the app's first start), and a
-///   link there lies in the app's own home, which SAM's look at the places
-///   Bubblewrap makes there names (sam-runner's `refuse_planted_links`).
-///   Such a cover is checked as in a folder Bubblewrap makes (below).
+///   that name, never at the bound folder: a folder not there yet there
+///   (`.config` on the app's first start) is one Bubblewrap would make on
+///   disk, where a running copy of the app can write, so SAM makes it
+///   itself, below the very folder it holds, following no link, and
+///   records it as any other, so a swap for another folder ends the start.
+///   A link on the way in the app's own home is the app's own, which SAM's
+///   look at the places Bubblewrap makes there names (sam-runner's
+///   `refuse_planted_links`) and stops the start for: that cover is
+///   checked as in a folder Bubblewrap makes (below). A link below a bind
+///   of SAM's own at another path stops the start, naming the folder.
 /// - An empty folder of the sandbox's own (`--tmpfs`), or no mount at all
 ///   (the folders Bubblewrap makes itself on the way to another mount): no
 ///   program outside the sandbox can change that folder, so the cover's
@@ -1638,14 +1643,17 @@ fn settle_covers(a: &mut Args, home: &Path) {
                         let rel = folder.strip_prefix(&m.at).unwrap_or(Path::new(""));
                         let opened = if rel.as_os_str().is_empty() {
                             h.try_clone()
-                        } else {
+                        } else if m.onto_itself {
                             place_check::open_folder_beneath(h, rel)
+                        } else {
+                            place_check::make_folders_beneath(h, rel)
                         };
                         match opened.and_then(|fd| place_check::identity(&fd).map(|id| (fd, id))) {
                             Ok((fd, id)) => (Some(id), Some(fd)),
                             Err(e)
                                 if !m.onto_itself
-                                    && matches!(e.raw_os_error(), Some(ENOENT | ELOOP)) =>
+                                    && m.at == home
+                                    && e.raw_os_error() == Some(ELOOP) =>
                             {
                                 if reached_without_link_after(before, &a.links, home, &at) {
                                     (None, None)
@@ -3522,7 +3530,9 @@ impl Section<'_> {
             }
         } else {
             if p.advanced.persistent_home {
-                // The launch pipeline creates the directory; build() has no side effects.
+                // The launch pipeline creates the directory; build() makes
+                // nothing else but the folders in it that hold a cover and
+                // are not there yet ([`settle_covers`]).
                 // SAM's own folder, shown at the home: checked there, where
                 // the app finds it, as the folder SAM keeps for the app
                 // (links on the way to SAM's folders count as theirs). One
@@ -11446,8 +11456,9 @@ mod guard_tests {
         assert!(lost.is_empty(), "{lost:#?}");
     }
 
-    /// With the whole home granted, credential files are replaced by an
-    /// empty file and credential folders by an empty folder.
+    /// With the whole home granted, credential files are covered with
+    /// `/dev/null`, which the app sees but cannot open, and credential
+    /// folders with an empty folder.
     #[test]
     fn credential_files_and_folders_in_the_home_are_masked() {
         let t = tempfile::tempdir().unwrap();
@@ -14616,13 +14627,17 @@ mod checked_place_tests {
     /// credential file of the computer's home kept as a link into
     /// `~/dotfiles`, with only `~/.config/git` granted, is hidden where the
     /// link leads, and in the sandbox `~/dotfiles` is the app's own. Where
-    /// that folder is not there yet, Bubblewrap makes it in the app's own
-    /// home: the cover is checked by its kind, its mount and the way to it,
-    /// with no folder named, and the start goes on (it stopped when SAM
-    /// took a folder not there for a change). Where it is there, it is
-    /// recorded as the folder of the app's own home that SAM holds.
+    /// that folder is not there yet, SAM makes it itself in the app's own
+    /// home (as Bubblewrap would), below the folder it holds, and records
+    /// it, with SAM holding it, so a running copy of the app that swaps it
+    /// for another folder ends the start; the start goes on (it stopped
+    /// when SAM took a folder not there for a change). Where it is there,
+    /// it is recorded the same way. A link the app left on the way is never
+    /// followed and nothing is made through it: that cover names no folder,
+    /// and SAM's look at the places Bubblewrap makes there stops the start.
+    /// While SAM only counts the places, it makes nothing.
     #[test]
-    fn a_cover_in_the_apps_own_home_is_checked_where_bubblewrap_makes_its_folder() {
+    fn a_cover_in_the_apps_own_home_is_recorded_in_the_folder_sam_makes_there() {
         let (_t, root) = scratch();
         let (home, own) = (root.join("home"), root.join("sam/homes/app"));
         fs::create_dir_all(home.join(".config/git")).unwrap();
@@ -14639,10 +14654,66 @@ mod checked_place_tests {
         c.private_home = own.clone();
         c.permissions.filesystem.custom_read = vec![st(&home.join(".config/git"))];
         let at = home.join("dotfiles/git-credentials");
-        assert_covered(&c, &at, None, Cover::DevNull);
-        fs::create_dir_all(own.join("dotfiles")).unwrap();
+        let _ = Bubblewrap.build_with(&c, true).unwrap();
+        assert!(!own.join("dotfiles").exists(), "counting makes nothing");
         let cmd = assert_covered(&c, &at, Some(&own.join("dotfiles")), Cover::DevNull);
+        assert!(own.join("dotfiles").is_dir(), "made in the app's own home");
         assert!(has_seq(&cmd.args, &["--bind", &st(&own), &st(&home)]));
+        // Again, now that it is there.
+        assert_covered(&c, &at, Some(&own.join("dotfiles")), Cover::DevNull);
+        // A link the app left on the way.
+        fs::remove_dir(own.join("dotfiles")).unwrap();
+        fs::create_dir_all(root.join("elsewhere")).unwrap();
+        std::os::unix::fs::symlink("../../../elsewhere", own.join("dotfiles")).unwrap();
+        assert_covered(&c, &at, None, Cover::DevNull);
+        assert_eq!(fs::read_dir(root.join("elsewhere")).unwrap().count(), 0);
+    }
+
+    /// Below a bind of SAM's own at another path in the sandbox, a folder
+    /// holding a cover that is not there yet is made by SAM itself below
+    /// the folder it holds for that bind, following no link, and recorded
+    /// with SAM holding it; a link on the way there stops the build, naming
+    /// the folder, and nothing is made through it.
+    #[test]
+    fn a_cover_below_sams_bind_at_another_path_is_recorded_in_the_folder_sam_makes() {
+        let (_t, root) = scratch();
+        let (shared, view) = (root.join("shared"), root.join("view"));
+        fs::create_dir_all(&shared).unwrap();
+        fs::create_dir_all(root.join("elsewhere")).unwrap();
+        let at = view.join("inner/sam");
+        let noted = || {
+            let mut a = Args::default();
+            assert_eq!(
+                a.bind_held("--bind", &shared, &view, &shared),
+                HeldBind::Bound
+            );
+            a.cover(Cover::Tmpfs, &at);
+            settle_covers(&mut a, &root.join("home"));
+            a
+        };
+        let a = noted();
+        assert!(a.changed.is_empty(), "{:?}", a.changed);
+        assert!(shared.join("inner").is_dir());
+        assert_eq!(
+            a.mounts[1].held.as_ref().map(|h| &h.place),
+            Some(&covered_in(&at, Some(&shared.join("inner")), Cover::Tmpfs))
+        );
+        assert!(a.mounts[1]
+            .held
+            .as_ref()
+            .is_some_and(|h| h.handle.is_some()));
+        fs::remove_dir(shared.join("inner")).unwrap();
+        std::os::unix::fs::symlink("../elsewhere", shared.join("inner")).unwrap();
+        let a = noted();
+        let Some((place, e)) = a.changed.first() else {
+            panic!("the build did not stop at a link below SAM's own bind");
+        };
+        assert_eq!(
+            (place, e.raw_os_error()),
+            (&view.join("inner"), Some(ELOOP))
+        );
+        assert!(a.mounts[1].held.is_none());
+        assert_eq!(fs::read_dir(root.join("elsewhere")).unwrap().count(), 0);
     }
 
     /// A theme file's private part (`~/.config/gtk-3.0/bookmarks`) that SAM

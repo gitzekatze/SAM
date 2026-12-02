@@ -1198,6 +1198,18 @@ const WAYS_OUT: &[(&str, &str, &str, &str)] = &[
     (
         "crates/sam-core/src/place_check.rs",
         "",
+        "unsafe extern \"C\" {",
+        "SAM's own declaration of mkdirat of the C library, for the folder holding a cover that SAM makes in the app's own home or in a bind of its own, never through a link.",
+    ),
+    (
+        "crates/sam-core/src/place_check.rs",
+        "",
+        "let r = unsafe { mkdirat(here.as_raw_fd(), c.as_ptr(), 0o755) };",
+        "mkdirat of a folder in a folder SAM holds, where a cover lies and the folder is not there yet; nothing is sent.",
+    ),
+    (
+        "crates/sam-core/src/place_check.rs",
+        "",
         "let r = unsafe { fstatat(dir.as_raw_fd(), c.as_ptr(), &mut st, AT_SYMLINK_NOFOLLOW) };",
         "fstatat on a name in a folder SAM opened, to see what is there without following a link; nothing is sent.",
     ),

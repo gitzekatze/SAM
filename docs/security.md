@@ -656,12 +656,18 @@ SAM names the place and asks you to try again
 Where the folder holding a hidden place is one Bubblewrap makes in the
 sandbox (on the way to another mount, or inside an empty folder), no
 program outside the sandbox can change it, and SAM's helper checks the
-cover's kind, its mount and the way to it without a link. So it does where
-that folder lies in the app's own home kept between starts and is not
-there yet (Bubblewrap makes it there): a link the app left on that way
-stops the start, as for every place Bubblewrap makes there (see
-[Bubblewrap never walks a link the app planted](#bubblewrap-never-walks-a-link-the-app-planted);
-`a_cover_in_the_apps_own_home_is_checked_where_bubblewrap_makes_its_folder`).
+cover's kind, its mount and the way to it without a link. Where that folder
+lies in the app's own home kept between starts, or in a bind of SAM's own
+at another path, and is not there yet, SAM makes it there itself,
+following no link, where Bubblewrap made it before (also when it only
+shows the command or runs the sandbox check), and notes it like any
+other, so a running copy of the app that swaps it for another folder ends
+the start (`a_cover_in_the_apps_own_home_is_recorded_in_the_folder_sam_makes_there`,
+`a_cover_below_sams_bind_at_another_path_is_recorded_in_the_folder_sam_makes`,
+`a_cover_folder_in_the_apps_own_home_swapped_for_another_is_refused`); a
+link the app left on that way in its own home stops the start, as for
+every place Bubblewrap makes there (see
+[Bubblewrap never walks a link the app planted](#bubblewrap-never-walks-a-link-the-app-planted)).
 SAM's own folder,
 hidden twice, is checked once, and a cover that a later mount covers is not
 checked (`a_cover_is_checked_only_where_no_later_mount_covers_it`,
@@ -671,17 +677,21 @@ A folder holding a hidden place that is no longer the one SAM's decision
 found when SAM takes it (a link on its way now, or gone) stops the start
 before the sandbox is built, naming that folder
 (`a_cover_whose_folder_changed_since_sams_look_stops_the_build`). The
-count of places to check counts the covers, and a start with every kind of
-cover passes the check in a real sandbox
+count of places to check counts the covers, and a start with each kind of
+cover in the home passes the check in a real sandbox, also with the home
+kept behind a link
 (`the_count_before_the_build_counts_every_cover`,
-`a_start_with_every_kind_of_cover_passes_the_place_check`). Room service
+`a_start_with_each_kind_of_cover_in_the_home_passes_the_place_check`,
+`a_home_kept_behind_a_link_hides_its_keys_and_passes_the_check_of_the_covers`). Room service
 builds no room in a start where the last mount at such a place in its floor
 plan is not that cover: `/dev/null`, opened as the null device, or an
 empty folder, which has no source
 (`a_cover_of_the_app_is_the_last_mount_at_its_place_in_every_room`). The
 check takes two facts of the system as given, each tested where SAM's tests
-run: an empty folder that Bubblewrap makes lies on a tmpfs, and `/dev/null`
-is the character device 1:3
+run: an empty folder that Bubblewrap makes lies on a tmpfs, as a real start
+with the computer's own Bubblewrap shows
+(`a_start_with_each_kind_of_cover_in_the_home_passes_the_place_check`), and
+`/dev/null` is the character device 1:3
 (`the_numbers_a_cover_is_judged_by_are_the_kernels`); a system where either
 does not hold stops every start that hides something.
 
@@ -693,9 +703,10 @@ does not hold stops every start that hides something.
   a program outside every sandbox that saves over a locked start file does
   remove the lock while the app runs (see [Full home access](#full-home-access-what-stays-guarded-and-what-does-not)).
 - These are bound by their path as before, unchecked: the empty folders
-  SAM makes for its own places, which hide nothing of yours (`/tmp`,
-  `/var/tmp`, the runtime folder, `/dev/shm`, the home of an app without a
-  home kept between starts, the folder of the devices SAM watches); the
+  SAM makes for the sandbox's own places, in folders the sandbox makes
+  itself, out of reach of programs outside it (`/tmp`, `/var/tmp`, the
+  runtime folder, `/dev/shm`, the home of an app without a home kept
+  between starts, the folder of the devices SAM watches); the
   system's places (`/usr`, the files of `/etc`, `/sys`, the system's font
   cache);
   the device nodes an app is given; the unpacked app (also the layer
@@ -721,9 +732,24 @@ does not hold stops every start that hides something.
   there, it would end every such start
   (`a_cover_in_a_folder_bubblewrap_makes_names_no_folder_and_one_sam_cannot_tell_stays_unchecked`).
 - SAM takes the folder holding a hidden place once it has worked out the
-  whole start, a few milliseconds after it decided where to hide the place:
-  a folder swapped for another real folder in between is taken as it is
-  then, and the cover lands in it.
+  rest of the start, after it decided where to hide the place: that
+  folder, or a folder on its way, swapped for another real folder in
+  between is taken as it is then; the cover lands there, and the hidden
+  place stays visible at the name it was moved to.
+- SAM hides places by their names. A program that renames a hidden place
+  itself within its folder (`~/Sync/gnupg` to `~/Sync/gnupg.away`) and
+  puts a new file or folder at its name between SAM's look and the mount
+  passes the check: the cover lands on the new one, and the app sees the
+  place at its new name, as when it was renamed before the start. Only a
+  program that may change that folder and reaches the place itself can do
+  so: one outside every sandbox, which can read the place anyway, or a
+  sandbox that shows the place; in a sandbox of SAM's that hides it, the
+  place is a mount point, which cannot be renamed.
+- In a room (see [Room service](#room-service-sandboxes-that-programs-ask-for)),
+  the covers come along by their path, as before: SAM's room helper does
+  not check the folder holding each, so a program that swaps that folder
+  while the room is built moves the room's cover. Room service checks only
+  that the last mount at such a place in its floor plan is the cover.
 - The AppImage file changed in place by a program that keeps its inode,
   size and modification time: SAM reads its checksum only where these
   differ from what it recorded, as for its warning before. A copy with the

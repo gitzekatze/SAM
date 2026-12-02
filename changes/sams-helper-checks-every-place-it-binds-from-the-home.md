@@ -50,7 +50,8 @@
   test now shows it.
 - Not covered, bound by their path as before: the empty folders SAM makes
   for its own places (the empty folders and the `/dev/null` it puts over
-  places it hides are checked too, see the change on covers); the system's
+  places it hides are checked too in the app's own sandbox, see the change
+  on covers); the system's
   places and the system's font cache;
   the device nodes an app is given; the unpacked app and the system
   libraries that replace bundled ones; SAM's own runtime files (the

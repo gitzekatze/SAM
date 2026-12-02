@@ -334,7 +334,7 @@ Bubblewrap's `--tmpfs` mounts an empty folder of the filesystem type tmpfs, whic
 - **When it breaks:** SAM does not start the sandbox and says why.
 - **SAM functions that rely on it:** [10](functions.md#10), [11](functions.md#11)
 - **Quick check:** none (only the tests below)
-- **Tests:** `a_start_with_every_kind_of_cover_passes_the_place_check`, `a_key_folder_mask_moved_by_swapping_its_parent_is_refused`, `the_numbers_a_cover_is_judged_by_are_the_kernels` (fully)
+- **Tests:** `a_start_with_each_kind_of_cover_in_the_home_passes_the_place_check`, `a_key_folder_mask_moved_by_swapping_its_parent_is_refused`, `the_numbers_a_cover_is_judged_by_are_the_kernels` (fully)
 - **If it breaks:** A Bubblewrap or a kernel whose empty folders report another type (a kernel built without tmpfs makes them on ramfs) stops every start that hides a key folder or SAM's own folder, and SAM names the place. Check the type `stat -f -c %t` reports inside `bwrap --tmpfs /x`, and decide whether that type may count as an empty folder.
 
 ## kernel-null-device
@@ -345,7 +345,7 @@ Bubblewrap's `--tmpfs` mounts an empty folder of the filesystem type tmpfs, whic
 - **When it breaks:** SAM does not start the sandbox and says why.
 - **SAM functions that rely on it:** [11](functions.md#11), [41](functions.md#41)
 - **Quick check:** none (only the tests below)
-- **Tests:** `the_numbers_a_cover_is_judged_by_are_the_kernels`, `a_start_with_every_kind_of_cover_passes_the_place_check`, `a_credential_file_mask_moved_by_swapping_its_parent_is_refused`, `a_cover_of_the_app_is_the_last_mount_at_its_place_in_every_room` (fully)
+- **Tests:** `the_numbers_a_cover_is_judged_by_are_the_kernels`, `a_start_with_each_kind_of_cover_in_the_home_passes_the_place_check`, `a_credential_file_mask_moved_by_swapping_its_parent_is_refused`, `a_cover_of_the_app_is_the_last_mount_at_its_place_in_every_room` (fully)
 - **If it breaks:** A system whose /dev/null has other numbers stops every start that hides a credential file, and SAM names the place; Room service builds no room there. Such a system is broken; check `stat -c %t:%T /dev/null`.
 
 ## kernel-procfs

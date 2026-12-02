@@ -68,6 +68,12 @@ unsafe extern "C" {
     fn readlinkat(dirfd: c_int, path: *const c_char, buf: *mut c_char, size: usize) -> isize;
 }
 
+// A folder made in an open folder ([`make_folders_beneath`]): a name that
+// is already there, a link among them, is never followed.
+unsafe extern "C" {
+    fn mkdirat(dirfd: c_int, path: *const c_char, mode: c_uint) -> c_int;
+}
+
 // The numbers and the layout of `struct stat` below are those of x86-64
 // and aarch64, the processors SAM is built for. On any other processor the
 // build stops here: another layout, read as one of these, would make the
@@ -549,6 +555,44 @@ pub fn open_folder_beneath(dir: &OwnedFd, rel: &Path) -> io::Result<OwnedFd> {
         O_DIRECTORY,
         RESOLVE_BENEATH | RESOLVE_NO_SYMLINKS | RESOLVE_NO_MAGICLINKS,
     )
+}
+
+/// The folder `rel` strictly beneath the open folder `dir`, opened as
+/// [`open_folder_beneath`] does, with each part of the way that is not
+/// there made first (`mkdirat`, mode 0755 as Bubblewrap makes the folders
+/// on the way to a mount), one part at a time: a link on the way, also one
+/// put there meanwhile, refuses (`ELOOP`) and is never followed, and
+/// anything but a folder there refuses too. `rel` holds plain names only.
+pub fn make_folders_beneath(dir: &OwnedFd, rel: &Path) -> io::Result<OwnedFd> {
+    use std::path::Component;
+    let mut at: Option<OwnedFd> = None;
+    for part in rel.components() {
+        let Component::Normal(name) = part else {
+            return Err(io::Error::from(io::ErrorKind::InvalidInput));
+        };
+        let here = at.as_ref().unwrap_or(dir);
+        let next = match open_folder_beneath(here, Path::new(name)) {
+            Err(e) if e.raw_os_error() == Some(ENOENT) => {
+                let c = CString::new(name.as_bytes())
+                    .map_err(|_| io::Error::from(io::ErrorKind::InvalidInput))?;
+                // SAFETY: mkdirat of a C string in our own open folder.
+                let r = unsafe { mkdirat(here.as_raw_fd(), c.as_ptr(), 0o755) };
+                if r != 0 {
+                    let e = io::Error::last_os_error();
+                    if e.kind() != io::ErrorKind::AlreadyExists {
+                        return Err(e);
+                    }
+                }
+                open_folder_beneath(here, Path::new(name))?
+            }
+            other => other?,
+        };
+        at = Some(next);
+    }
+    match at {
+        Some(fd) => Ok(fd),
+        None => dir.try_clone(),
+    }
 }
 
 /// A tree of folders the app can write, in which Bubblewrap makes places
@@ -1580,6 +1624,45 @@ mod tests {
         }
         let e = open_folder_beneath(&held, Path::new("keys/proc")).unwrap_err();
         assert_eq!(e.raw_os_error(), Some(ELOOP));
+    }
+
+    /// The folders SAM makes below a folder it holds: each part of the way
+    /// that is not there is made, one at a time, and the handle is the made
+    /// folder's own; a folder already there is opened as it is. A link on
+    /// the way, or at the folder itself, refuses (`ELOOP`) and nothing is
+    /// made through it; a file on the way refuses; only plain names count.
+    #[test]
+    fn folders_are_made_below_a_held_folder_without_following_a_link() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (top, outside) = (tmp.path().join("top"), tmp.path().join("outside"));
+        std::fs::create_dir_all(top.join("there")).unwrap();
+        std::fs::create_dir_all(&outside).unwrap();
+        std::fs::write(top.join("file"), "x").unwrap();
+        symlink(&outside, top.join("lnk")).unwrap();
+        let held = open_folder_no_link(&top).unwrap();
+        let made = make_folders_beneath(&held, Path::new("new/deeper")).unwrap();
+        assert!(top.join("new/deeper").is_dir());
+        assert_eq!(identity(&made).unwrap(), of(&top.join("new/deeper")));
+        let there = make_folders_beneath(&held, Path::new("there")).unwrap();
+        assert_eq!(identity(&there).unwrap(), of(&top.join("there")));
+        for rel in ["lnk", "lnk/made", "there/../lnk/made"] {
+            let e = make_folders_beneath(&held, Path::new(rel)).unwrap_err();
+            assert!(
+                e.raw_os_error() == Some(ELOOP) || e.kind() == io::ErrorKind::InvalidInput,
+                "{rel}: {e}"
+            );
+        }
+        assert_eq!(
+            std::fs::read_dir(&outside).unwrap().count(),
+            0,
+            "nothing made outside"
+        );
+        assert!(make_folders_beneath(&held, Path::new("file/x")).is_err());
+        assert!(!top.join("file").is_dir());
+        assert_eq!(
+            identity(&make_folders_beneath(&held, Path::new("")).unwrap()).unwrap(),
+            of(&top)
+        );
     }
 
     /// The filesystem type of a handle is the kernel's own number for the

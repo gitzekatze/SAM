@@ -17,6 +17,10 @@
   the link leads, and a home kept behind a link (`/home/u` a link to
   `/data/u`, or Fedora Atomic's `/home` a link to `/var/home`) works as
   before.
+- Where the folder holding a hidden place lies in the app's own home kept
+  between starts and is not there yet (on the app's first start, say),
+  SAM now makes it itself, where Bubblewrap made it before, and checks it
+  like any other, so a running copy of the app cannot swap it unseen.
 - The arguments SAM gives Bubblewrap are the same as before. Room service
   builds no room in a start where the last mount at such a place is not
   that cover.
@@ -26,10 +30,16 @@
 - Not covered: a cover where SAM cannot tell what the sandbox shows at the
   folder holding the hidden place (below a bind SAM does not check, or
   below a mount your own raw Bubblewrap arguments make), which is put there
-  as before, unchecked; the empty folders SAM makes for its own places
-  (`/tmp`, `/var/tmp`, the runtime folder, `/dev/shm`, the home of an app
-  without a home kept between starts, the folder of the devices SAM
-  watches), which hide nothing of yours; a folder swapped for another real
-  folder in the few milliseconds between SAM's decision where to hide a
-  place and SAM taking that folder; and a cover that a program outside
-  every sandbox moves while the app runs.
+  as before, unchecked; the empty folders SAM makes for the sandbox's own
+  places (`/tmp`, `/var/tmp`, the runtime folder, `/dev/shm`, the home of
+  an app without a home kept between starts, the folder of the devices SAM
+  watches), which lie in folders the sandbox makes itself, out of reach of
+  programs outside it; the folder holding a hidden place, or a folder on
+  its way, swapped for another real folder while SAM works out the rest of
+  the start, after it decided where to hide the place, which SAM then
+  takes as it is, so the hidden place stays visible at the name it was
+  moved to; a hidden place renamed within its own folder, with a new file
+  or folder put at its name, before the mount, which the app then sees at
+  its new name; the covers in a room, which come along by their path as
+  before, with no check of the folder holding each; and a cover that a
+  program outside every sandbox moves while the app runs.

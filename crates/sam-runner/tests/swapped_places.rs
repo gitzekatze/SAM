@@ -1458,11 +1458,11 @@ fn sams_own_folder_hiding_moved_by_swapping_its_parent_is_refused() {
     a_cover_moved_by_swapping_its_parent("SamMask", ".config/sam", "sam", true, false);
 }
 
-/// A start with every kind of cover SAM puts over places passes the place
-/// check in a real sandbox, so the check of the covers never stops a start
-/// that ran before it: with the whole home read-only and writable, a key
-/// folder (`~/.ssh`), a key folder kept as a link (`~/.gnupg`), a
-/// credential file (`~/.netrc`), one kept as a link
+/// A start with each kind of cover SAM puts over places in the home passes
+/// the place check in a real sandbox, so the check of these covers never
+/// stops a start that ran before it: with the whole home read-only and
+/// writable, a key folder (`~/.ssh`), a key folder kept as a link
+/// (`~/.gnupg`), a credential file (`~/.netrc`), one kept as a link
 /// (`~/.git-credentials`) and SAM's own folder by its name
 /// (`~/.config/sam`, hidden twice), and in a private home with the
 /// computer's themes, a theme file's private part
@@ -1470,7 +1470,7 @@ fn sams_own_folder_hiding_moved_by_swapping_its_parent_is_refused() {
 /// secrets, and SAM's helper checked each cover: the start checks as many
 /// more places than the same start before those places existed.
 #[test]
-fn a_start_with_every_kind_of_cover_passes_the_place_check() {
+fn a_start_with_each_kind_of_cover_in_the_home_passes_the_place_check() {
     let _turn = TURN.lock().unwrap_or_else(|e| e.into_inner());
     let Some((w, _guard)) = world() else { return };
     let h = &w.home;
@@ -1534,5 +1534,113 @@ fn a_start_with_every_kind_of_cover_passes_the_place_check() {
         (Some(before), Some(after)) if after > before => {}
         other => failures.push(format!("theme: places checked {other:?}")),
     }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+/// With the home kept behind a link (`/home/u` a link to `/data/u`, as
+/// Fedora Atomic's `/home` is to `/var/home`) and the whole home granted,
+/// read-only and writable, a key folder (`~/.ssh`), a credential file
+/// (`~/.netrc`) and one kept as a link into the home (`~/.git-credentials`
+/// to `dots/git-credentials`) are hidden and their covers checked in the
+/// home's real folders: the start runs, the app finds none of the secrets,
+/// and SAM's helper checked each cover, so the start checks more places
+/// than the same start before those places existed.
+#[test]
+fn a_home_kept_behind_a_link_hides_its_keys_and_passes_the_check_of_the_covers() {
+    let _turn = TURN.lock().unwrap_or_else(|e| e.into_inner());
+    let Some((w, _guard)) = world() else { return };
+    let real = w.root.join("home/tester-real");
+    fs::rename(&w.home, &real).unwrap();
+    std::os::unix::fs::symlink(&real, &w.home).unwrap();
+    let mut failures = Vec::new();
+    for access in [Access::Ro, Access::Rw] {
+        let mut p = PermissionSet::strict_gui();
+        p.filesystem.home = true;
+        p.filesystem.home_access = access;
+        let mut e = w.app(&format!("LinkedKeys{access:?}"), LOOKS_FOR_SECRETS, p);
+        let bare = w.start(&mut e, &[], &w.bwrap);
+        fs::create_dir_all(real.join(".ssh")).unwrap();
+        fs::write(real.join(".ssh/id_test"), "SECRET\n").unwrap();
+        fs::write(real.join(".netrc"), "SECRET\n").unwrap();
+        fs::create_dir_all(real.join("dots")).unwrap();
+        fs::write(real.join("dots/git-credentials"), "SECRET\n").unwrap();
+        std::os::unix::fs::symlink("dots/git-credentials", real.join(".git-credentials")).unwrap();
+        let rec = match w.try_start(&mut e, &[], &w.bwrap) {
+            Ok(rec) => rec,
+            Err(err) => panic!("the start behind a linked home did not run ({access:?}): {err:#}"),
+        };
+        let log = log_of(&rec);
+        if !log.contains("SECRET=hidden") || !log.contains("END=1") {
+            failures.push(format!("{access:?}: {}\n{log}", rec.summary));
+        }
+        // `~/.ssh`, `~/.netrc` and `~/dots/git-credentials`, at least.
+        match (places_checked(&bare), places_checked(&rec)) {
+            (Some(before), Some(after)) if after >= before + 3 => {}
+            other => failures.push(format!("{access:?}: places checked {other:?}")),
+        }
+        fs::remove_dir_all(real.join(".ssh")).unwrap();
+        fs::remove_dir_all(real.join("dots")).unwrap();
+        for f in [".netrc", ".git-credentials"] {
+            fs::remove_file(real.join(f)).unwrap();
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+/// In the app's own home kept between starts, a credential file of the
+/// computer's home kept as a link into `~/dotfiles` (only `~/.config/git`
+/// granted) is hidden where the link leads, in the app's own `~/dotfiles`,
+/// which is not there yet: SAM makes that folder itself and notes it, where
+/// Bubblewrap made it before. A running copy of the app that swaps it for
+/// another folder of its own between SAM's look and the mount ends the
+/// start before the app runs, naming the place. The control, through the
+/// same stand-in without the swap, runs.
+#[test]
+fn a_cover_folder_in_the_apps_own_home_swapped_for_another_is_refused() {
+    let _turn = TURN.lock().unwrap_or_else(|e| e.into_inner());
+    let Some((w, _guard)) = world() else { return };
+    let h = &w.home;
+    fs::create_dir_all(h.join(".config/git")).unwrap();
+    fs::create_dir_all(h.join("dotfiles")).unwrap();
+    fs::write(h.join("dotfiles/git-credentials"), "SECRET\n").unwrap();
+    std::os::unix::fs::symlink(
+        "../../dotfiles/git-credentials",
+        h.join(".config/git/credentials"),
+    )
+    .unwrap();
+    let mut p = PermissionSet::strict_gui();
+    p.advanced.persistent_home = true;
+    p.filesystem.custom_read = vec!["~/.config/git".into()];
+    let mut e = w.app(
+        "OwnFolder",
+        "#!/bin/sh\ngrep -rqs SECRET \"$HOME/dotfiles\" \"$HOME/.config/git\" && echo SECRET=read || echo SECRET=hidden\necho END=1\n",
+        p,
+    );
+    let own = w.sam.paths.app_home(&e.id);
+    let mut failures = Vec::new();
+
+    let still = w.bwrap_that_swaps("bwrap-still", ":");
+    let rec = w.start(&mut e, &[], &still);
+    let log = log_of(&rec);
+    if !log.contains("SECRET=hidden") || !log.contains("END=1") {
+        failures.push(format!("control: {}\n{log}", rec.summary));
+    }
+
+    // Not there at SAM's look; a folder of the app's own put there between
+    // SAM's look and the mount.
+    fs::remove_dir_all(own.join("dotfiles")).unwrap();
+    let (theirs, away) = (own.join("dotfiles.theirs"), own.join("dotfiles.away"));
+    let swap = format!(
+        "mkdir -p {t} && {{ mv {d} {a} 2>/dev/null; mv {t} {d}; }}",
+        t = theirs.display(),
+        d = own.join("dotfiles").display(),
+        a = away.display()
+    );
+    let swapping = w.bwrap_that_swaps("bwrap-swaps", &swap);
+    let refused = w.refused(&mut e, &[], &swapping);
+    if !away.is_dir() {
+        failures.push("SAM did not make the folder before the mount".into());
+    }
+    assert_refused_at(&refused, "~/dotfiles/git-credentials", &rec, &mut failures);
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }

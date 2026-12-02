@@ -2699,8 +2699,8 @@ mod tests {
     }
 
     /// SAM hides a credential file reached through a link (`~/.netrc`
-    /// into `~/dotfiles`) with an empty file over it: that counts as a
-    /// hiding as an empty folder does. With the folder above it not
+    /// into `~/dotfiles`) with `/dev/null` over it, which the app sees but
+    /// cannot open: that counts as a hiding as an empty folder does. With the folder above it not
     /// pinned, the app could rename it (`~/dotfiles` to `~/y`) and a room
     /// asking for `~/y` showed the real file (review B2 S2b).
     #[test]
