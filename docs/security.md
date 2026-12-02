@@ -1417,6 +1417,10 @@ network, and asks first.
   hold up the start: the launch log names it; grant it as an extra folder
   if the app needs it. With the whole home, it is seen as the whole home
   shows it (`a_mount_at_the_top_of_the_home_is_never_opened_by_itself`).
+  Where SAM cannot read the system's mount table, it cannot tell such an
+  entry: *Your files* then shows the entries as usual, each opened by
+  itself, and the launch log says that SAM could not tell
+  (`a_mount_table_that_tells_nothing_keeps_the_home_as_one_mount`).
 
 **Rules for guarded entries.** SAM judges each entry at the top, and each
 user folder that only *Your files* shows, as a whole, when the app starts,
@@ -1787,7 +1791,9 @@ notes:
   `a_grant_of_the_real_place_of_a_home_behind_a_link_keeps_the_home_as_one_mount`);
 - a start with an entry at the top where anything is mounted, a local
   one too (a second drive at `~/Games`, a `tmpfs` at `~/.cache`) as well
-  as a network folder: SAM would have to open that entry by itself, which
+  as a network folder, other than at a place SAM hides there (a key
+  folder or password folder, which it leaves out without opening): SAM
+  would have to open that entry by itself, which
   the single mount never did, and one whose server no longer answers
   could hold up the start. SAM finds such a place in the system's mount
   table alone, read as it is, a name that is not valid text included,
@@ -1796,8 +1802,8 @@ notes:
   (`a_mount_at_the_top_of_a_read_only_home_keeps_the_home_as_one_mount`,
   `a_mount_at_the_top_of_the_home_is_never_opened_by_itself`,
   `a_mount_table_that_tells_nothing_keeps_the_home_as_one_mount`). If
-  you keep a drive mounted at the top of your home, the rebuilt top never
-  applies to your starts.
+  you keep a drive mounted at the top of your home, other than at a place
+  SAM hides there, the rebuilt top never applies to your starts.
 
 The price: the app sees the top of your home and the rebuilt folders as
 they were when it started. A file saved there by putting a new file in

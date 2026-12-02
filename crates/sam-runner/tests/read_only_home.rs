@@ -784,7 +784,15 @@ fn a_mount_at_the_top_of_a_read_only_home_keeps_the_home_as_one_mount() {
         mount_at_the_top_inside(PathBuf::from(root));
         return;
     }
+    use std::io::Read;
     let _turn = TURN.lock().unwrap_or_else(|e| e.into_inner());
+    for tool in ["unshare", "setpriv", "mount"] {
+        if sam_core::util::which(tool).is_none() {
+            sam_runner::contracts::skip(&format!("{tool} is not installed here"))
+                .unwrap_or_else(|e| panic!("{e}"));
+            return;
+        }
+    }
     let (_tmp, root) = test_folder();
     let nas = root.join("home/tester/nas");
     fs::create_dir_all(&nas).unwrap();
@@ -797,7 +805,7 @@ fn a_mount_at_the_top_of_a_read_only_home_keeps_the_home_as_one_mount() {
         reason = "a test: unshare makes the namespace with the mount"
     )]
     let mut cmd = std::process::Command::new("unshare");
-    let out = cmd
+    let child = cmd
         .args([
             "--user",
             "--map-current-user",
@@ -815,19 +823,48 @@ fn a_mount_at_the_top_of_a_read_only_home_keeps_the_home_as_one_mount() {
         .arg(&nas)
         .arg(&exe)
         .env(MOUNT_TEST_ROOT, &root)
-        .output();
-    let out = match out {
-        Ok(out) => out,
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn();
+    let mut child = match child {
+        Ok(child) => child,
         Err(e) => {
             sam_runner::contracts::skip(&format!("unshare cannot run here: {e}"))
                 .unwrap_or_else(|e| panic!("{e}"));
             return;
         }
     };
+    let reader = |mut pipe: Box<dyn Read + Send>| {
+        std::thread::spawn(move || {
+            let mut s = String::new();
+            let _ = pipe.read_to_string(&mut s);
+            s
+        })
+    };
+    let out_t = reader(Box::new(child.stdout.take().unwrap()));
+    let err_t = reader(Box::new(child.stderr.take().unwrap()));
+    // The world and the start in the namespace, within a deadline: one
+    // that hangs fails here, never holds up the run.
+    let until = Instant::now() + Duration::from_secs(180);
+    let status = loop {
+        if let Some(status) = child.try_wait().unwrap() {
+            break status;
+        }
+        if Instant::now() > until {
+            let _ = child.kill();
+            let _ = child.wait();
+            panic!(
+                "the start in the namespace with the mount at {} did not end within 180 seconds",
+                nas.display()
+            );
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    };
     let said = format!(
         "{}\n{}",
-        String::from_utf8_lossy(&out.stdout),
-        String::from_utf8_lossy(&out.stderr)
+        out_t.join().unwrap_or_default(),
+        err_t.join().unwrap_or_default()
     );
     if !said.contains("running 1 test") {
         sam_runner::contracts::skip(&format!(
@@ -837,7 +874,7 @@ fn a_mount_at_the_top_of_a_read_only_home_keeps_the_home_as_one_mount() {
         return;
     }
     assert!(
-        out.status.success() && said.contains("test result: ok. 1 passed"),
+        status.success() && said.contains("test result: ok. 1 passed"),
         "{said}"
     );
 }

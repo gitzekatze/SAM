@@ -19,7 +19,9 @@ this way), the app could read the new one until it ended.
   the system's list of mounts, shows your home as one read-only folder
   with its covers, as before, and says why. SAM never opens such a mounted folder by
   itself, so one that does not answer cannot hold up the start; *Your
-  files* leaves it out and says so.
+  files* leaves it out and says so. Where SAM cannot read the list of
+  mounts, *Your files* shows its entries as usual, each opened by itself,
+  and says that SAM could not tell.
 - The keys and password files SAM hides there are simply not there, so
   one that another program replaces or makes while the app runs stays
   out, also in a namespace the app makes itself.
