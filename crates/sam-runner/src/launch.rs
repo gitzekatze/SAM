@@ -974,11 +974,13 @@ pub fn prepare(
         // the decision may have followed the changed way to a place never
         // granted, or read a planted file (where the user folders are) or
         // a link in a planted folder. Whatever lies behind it, the start
-        // ends once as a place that changed, and the next start decides on
-        // the home as it is now (owner decision B of 2026-12-02).
+        // ends as a place that changed, and the next start decides on the
+        // home as it is now (owner decision B of 2026-12-02): once per
+        // change, in any home SAM keeps a record of, so an app that keeps
+        // changing a watched place stops each start again.
         if let Some(place) = settled.into_iter().next() {
             let message = sam_core::i18n::trf(
-                "SAM did not start the app: after it had chosen what this start shows, it put {changed} back as it was before an app changed it. Try again.",
+                "SAM did not start the app: after it had chosen what this start shows, it undid what an app had changed at {changed}: it put back a link or moved aside what the app had left there. Try again.",
                 &[("changed", &sam_core::util::tildify(&place))],
             );
             return Err(with_moved(
@@ -4806,10 +4808,13 @@ mod tests {
             // The start waits once it opened the records' lock too.
             let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
             while open_at(&lock_file) < 2 {
-                assert!(
-                    std::time::Instant::now() < deadline && !start.is_finished(),
-                    "the start never waited for the records"
-                );
+                if std::time::Instant::now() >= deadline || start.is_finished() {
+                    // Given back first, so that a start still on its way
+                    // to the records ends and the scope's join returns.
+                    // SAFETY: `lock` is open; flock only takes its descriptor.
+                    unsafe { libc::flock(lock.as_raw_fd(), libc::LOCK_UN) };
+                    panic!("the start never waited for the records");
+                }
                 std::thread::sleep(std::time::Duration::from_millis(10));
             }
             std::thread::sleep(std::time::Duration::from_millis(200));
@@ -4931,6 +4936,41 @@ mod tests {
         let other = home.join("other").display().to_string();
         assert!(args.contains(&real), "{args:?}");
         assert!(!args.iter().any(|a| a.starts_with(&other)), "{args:?}");
+    }
+
+    /// When SAM's look at the start only puts back a watched link an app
+    /// removed, moving nothing aside, the start stops once as a place that
+    /// changed, before anything of the app runs, and the next start goes
+    /// on: SAM chose what the start shows while that link was missing.
+    #[test]
+    fn a_start_stops_once_when_sams_look_only_puts_back_a_removed_link() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = fs::canonicalize(tmp.path()).unwrap();
+        let home = root.join("home");
+        fs::create_dir_all(home.join("real")).unwrap();
+        let (paths, host, app) = looked_at_start(&root, &[]);
+        let line = format!("link {} {}", hex(".config"), hex("real"));
+        launch_record(&paths, "l1-0-gone", &home, &line);
+        let start = LaunchOptions {
+            start_anyway: true,
+            ..Default::default()
+        };
+        let e = prepare(&app, &start, &Config::default(), &paths, &host)
+            .map(drop)
+            .unwrap_err();
+        assert_eq!(
+            fs::read_link(home.join(".config")).unwrap(),
+            Path::new("real"),
+            "SAM's look put the link back"
+        );
+        assert!(!root.join("aside").exists(), "nothing was moved aside");
+        let stop = sam_core::error::changed_place_of(&e)
+            .unwrap_or_else(|| panic!("not a place that changed: {e:#}"));
+        assert_eq!(stop.place, home.join(".config"));
+        assert!(stop.message.contains("Try again"), "{}", stop.message);
+        assert!(stop.moved_aside.is_empty(), "{:?}", stop.moved_aside);
+        // Once: the next start goes on.
+        drop(prepare(&app, &start, &Config::default(), &paths, &host).unwrap());
     }
 
     /// When SAM's look at the start only moves aside a file an app planted

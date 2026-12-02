@@ -57,8 +57,10 @@ pub enum Mode {
     /// as for a start.
     Look,
     /// A start, or the sandbox check: the missing start places and names
-    /// of SAM's programs are made and locked, and the plan holds each
-    /// grant it binds from its decision on ([`StartPlan::hold`]).
+    /// of SAM's programs are made and locked, and, where SAM's helper
+    /// checks the start, the launcher has the plan hold each grant it binds
+    /// from right after any wait for the records of the running apps until
+    /// the command is built ([`StartPlan::hold`]).
     Hold,
 }
 
@@ -396,9 +398,9 @@ impl StartPlan {
     /// keeps the handle until the start's command is built
     /// ([`StartPlan::release`]). The build binds the place from a copy of
     /// that handle and never walks its path again, so SAM's helper checks
-    /// the very file or folder the decision judged: one swapped for another
-    /// after the decision, also for a real folder of the same name, ends
-    /// the start. A place that cannot be opened now (not there yet, a link
+    /// the very file or folder opened here, as the decision judged it: one
+    /// swapped for another after that, also for a real folder of the same
+    /// name, ends the start. A place that cannot be opened now (not there yet, a link
     /// on its way) keeps the rule of the binds SAM checks: the build looks
     /// for it when it binds it, since the start's preparation may make it
     /// (an extra writable `~/.config` on a fresh home), and a link there
@@ -971,39 +973,53 @@ mod tests {
     }
 
     /// On a file system that counts no links for a live place (some FUSE
-    /// file systems may), the place the plan holds, still at its name, is
-    /// no place that changed: the start goes on. Only another folder at
-    /// that name stops it. Taken for a swap by its link count alone, every
-    /// start there stopped, and trying again never helped.
+    /// file systems may), a place still at its name is bound and recorded
+    /// as any other, read-only where granted read-only, whether the plan
+    /// holds it or SAM opens it when it binds it, with no note that it was
+    /// not there; only another folder at that name stops the start. Taken
+    /// for a swap by its link count alone, every start there stopped; left
+    /// out, a read-only Documents in a writable home was writable there.
     #[test]
-    fn a_held_place_still_at_its_name_is_no_swap_where_no_links_are_counted() {
+    fn a_place_still_at_its_name_is_bound_where_no_links_are_counted() {
         let (_t, root) = scratch();
         let home = root.join("home");
-        let proj = home.join("proj");
-        fs::create_dir_all(&proj).unwrap();
+        let docs = home.join("Documents");
+        fs::create_dir_all(&docs).unwrap();
         let mut c = start_in(&home);
-        c.permissions.filesystem.custom_write = vec![proj.to_string_lossy().into_owned()];
-        let mut plan = StartPlan::decide(&c, Mode::Hold);
-        plan.hold();
-        assert_eq!(
-            plan.grants_from(Origin::ExtraWrite)
-                .filter(|g| g.held())
-                .count(),
-            1,
-            "the plan holds the folder"
+        c.host.xdg_dirs.insert("documents".into(), docs.clone());
+        c.permissions.filesystem.home = true;
+        c.permissions.filesystem.home_access = Access::Rw;
+        c.permissions.filesystem.documents = Access::Ro;
+        let mut held = StartPlan::decide(&c, Mode::Hold);
+        held.hold();
+        assert!(
+            held.user_folder_grants().any(|(_, g)| g.held()),
+            "the plan holds Documents"
         );
+        let unheld = StartPlan::decide(&c, Mode::Hold);
         crate::LINKS_REPORTED.with(|n| n.set(Some(0)));
-        let same = Bubblewrap.build_from(&c, &plan);
-        fs::remove_dir(&proj).unwrap();
-        fs::create_dir(&proj).unwrap();
-        let other = Bubblewrap.build_from(&c, &plan);
+        let built = [
+            Bubblewrap.build_from(&c, &held),
+            Bubblewrap.build_from(&c, &unheld),
+        ];
+        fs::remove_dir(&docs).unwrap();
+        fs::create_dir(&docs).unwrap();
+        let other = Bubblewrap.build_from(&c, &held);
         crate::LINKS_REPORTED.with(|n| n.set(None));
-        if let Err(e) = same {
-            panic!("the same folder at its name stopped the start: {e:#}");
+        let d = docs.to_string_lossy().into_owned();
+        for cmd in built {
+            let cmd = cmd.unwrap_or_else(|e| panic!("the same folder stopped the start: {e:#}"));
+            assert!(
+                cmd.args.windows(3).any(|w| w == ["--ro-bind-try", &d, &d]),
+                "{:?}",
+                cmd.args
+            );
+            assert!(cmd.checked_places.iter().any(|r| r.at == docs));
+            assert!(!cmd.notes.contains(&crate::not_there_note(&d)));
         }
         let e = other.unwrap_err();
         let stop = sam_core::error::changed_place_of(&e)
             .unwrap_or_else(|| panic!("not a place that changed: {e:#}"));
-        assert_eq!(stop.place, proj);
+        assert_eq!(stop.place, docs);
     }
 }

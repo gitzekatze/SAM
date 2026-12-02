@@ -1388,25 +1388,24 @@ impl Args {
     /// it for SAM's helper. Where the plan holds the place
     /// ([`StartPlan::hold`]), from a copy of that very handle
     /// ([`Args::bind_opened`]): its path is not walked again, so the record
-    /// carries what SAM found when it decided, and a place swapped since
+    /// carries what SAM found when it opened it, and a place swapped since
     /// for another, also for a real folder of the same name, ends the start
     /// when SAM's helper checks it. One the plan does not hold (not there
-    /// when SAM decided, which the start's preparation may make) as every
-    /// judged bind ([`Args::bind_held`]). A place the plan holds that has
-    /// no name left since SAM decided (deleted) while another file or
+    /// when SAM opened the places, which the start's preparation may make)
+    /// as every judged bind ([`Args::bind_held`]). A place the plan holds
+    /// that has no name left since SAM opened it (deleted) while another file or
     /// folder is at its name now (a folder removed and made again, a file
     /// an editor saved by renaming another over it, a link) is a place that
     /// changed: the start stops, naming it ([`Args::swapped`]), as for any
     /// swap, so a grant that narrows access (a read-only folder in a
     /// writable home) is never left out while the app reaches the new place
     /// through another grant. The held one itself still at its name (its
-    /// device and inode) is no swap, also on a file system that counts no
-    /// links for a live place (some FUSE file systems may), where every
-    /// start stopped otherwise: it goes on as before. One with nothing at
-    /// its name now is not bound where the sandbox may do without it, as
-    /// one that is not there. One the plan could not hold although it was
-    /// there, because SAM could open no more files, stops the start,
-    /// naming it.
+    /// device and inode) is bound as any held place, also on a file system
+    /// that counts no links for a live place (some FUSE file systems may;
+    /// [`no_name_left`]). One with nothing at its name now is not bound
+    /// where the sandbox may do without it, as one that is not there. One
+    /// the plan could not hold although it was there, because SAM could
+    /// open no more files, stops the start, naming it.
     fn bind_grant(&mut self, plan: &StartPlan, g: &Grant) -> HeldBind {
         let op = g.op();
         // There, but not held for lack of open files: never bound unheld.
@@ -1421,21 +1420,18 @@ impl Args {
                 HeldBind::Refused
             }
             Some(Ok(handle)) => {
-                use std::os::unix::fs::MetadataExt;
-                let meta = sam_core::place_check::metadata(&handle).ok();
-                if let Some(held) = meta.filter(|m| link_count(m) == 0) {
-                    let other =
-                        |now: fs::Metadata| (now.dev(), now.ino()) != (held.dev(), held.ino());
-                    if fs::symlink_metadata(judged_place(&g.source, &g.accepted)).is_ok_and(other) {
-                        self.swapped.push(g.source.clone());
-                        return HeldBind::Refused;
+                let name = judged_place(&g.source, &g.accepted);
+                let gone =
+                    sam_core::place_check::metadata(&handle).is_ok_and(|m| no_name_left(&m, &name));
+                if gone && fs::symlink_metadata(&name).is_ok() {
+                    self.swapped.push(g.source.clone());
+                    return HeldBind::Refused;
+                }
+                if gone && op.ends_with("-try") {
+                    if self.count_only {
+                        self.expected += 1;
                     }
-                    if op.ends_with("-try") {
-                        if self.count_only {
-                            self.expected += 1;
-                        }
-                        return HeldBind::Missing;
-                    }
+                    return HeldBind::Missing;
                 }
                 self.bind_opened(op, &g.source, &g.dest, handle)
             }
@@ -1471,8 +1467,11 @@ impl Args {
                 return HeldBind::Refused;
             }
         };
-        // As every optional bind: a file without a name left.
-        if meta.nlink() == 0 && !required {
+        // As every optional bind: a file without a name left. The very one
+        // still at its name is bound ([`no_name_left`]): left out where its
+        // file system counts no links for a live place, a read-only folder
+        // in a writable home was writable through the home.
+        if !required && no_name_left(&meta, src) {
             return HeldBind::Skipped;
         }
         self.v
@@ -1717,13 +1716,24 @@ thread_local! {
 }
 
 /// The link count of the place `m` describes, as its file system reports
-/// it ([`Args::bind_grant`]); in a test, `LINKS_REPORTED` where one is set.
+/// it ([`no_name_left`]); in a test, `LINKS_REPORTED` where one is set.
 fn link_count(m: &fs::Metadata) -> u64 {
     #[cfg(test)]
     if let Some(n) = LINKS_REPORTED.with(std::cell::Cell::get) {
         return n;
     }
     std::os::unix::fs::MetadataExt::nlink(m)
+}
+
+/// Whether the place SAM opened (`opened`, what its handle says) has no
+/// name left: no link counted, and not that very place (its device and
+/// inode) at `name`, where SAM opened it. A file system that counts no
+/// links for a live place (some FUSE file systems may) still has it at its
+/// name.
+fn no_name_left(opened: &fs::Metadata, name: &Path) -> bool {
+    use std::os::unix::fs::MetadataExt;
+    let same = |now: fs::Metadata| (now.dev(), now.ino()) == (opened.dev(), opened.ino());
+    link_count(opened) == 0 && !fs::symlink_metadata(name).is_ok_and(same)
 }
 
 /// Completes what SAM's helper checks at each cover ([`Args::cover`]) once
@@ -1831,8 +1841,9 @@ fn settle_covers(a: &mut Args, home: &Path, own: &Path) {
                                     Some(link) => a.own_links.push(own.join(link)),
                                     // Gone again while SAM looked for it: a
                                     // place that changed while the start was
-                                    // prepared, which trying again clears.
-                                    None => a.swapped.push(folder.to_path_buf()),
+                                    // prepared, which trying again clears,
+                                    // named where it lies in the app's own home.
+                                    None => a.swapped.push(own.join(rel)),
                                 }
                                 continue;
                             }
@@ -14781,7 +14792,8 @@ mod checked_place_tests {
     /// gone again while SAM looks for it (the app took it away right after
     /// it refused SAM's open) is no link of the app's that every start
     /// meets: the build stops as at a place that changed, naming the
-    /// cover's folder, and offers to try again, which helps.
+    /// cover's folder where it lies in the app's own home, and offers to
+    /// try again, which helps.
     #[test]
     fn a_link_gone_again_on_the_way_to_a_covers_folder_is_a_place_that_changed() {
         let (_t, root) = scratch();
@@ -14813,7 +14825,7 @@ mod checked_place_tests {
         let stop = sam_core::error::changed_place_of(&e)
             .unwrap_or_else(|| panic!("not a place that changed: {e:#}"));
         assert!(!own.join("dotfiles").exists(), "the link was taken away");
-        assert_eq!(stop.place, home.join("dotfiles"));
+        assert_eq!(stop.place, own.join("dotfiles"));
         assert!(stop.own_link.is_none(), "not named as the app's own link");
         assert!(stop.message.contains("Try again"), "{}", stop.message);
         assert!(!stop.message.contains("a link lies"), "{}", stop.message);
