@@ -660,6 +660,11 @@ impl HeldPlaces {
         use std::os::fd::AsRawFd;
         self.0.iter().map(AsRawFd::as_raw_fd).collect()
     }
+    /// The handle at `i`, in the order they were given, while it is held.
+    pub fn get(&self, i: usize) -> Option<std::os::fd::BorrowedFd<'_>> {
+        use std::os::fd::AsFd;
+        self.0.get(i).map(AsFd::as_fd)
+    }
 }
 
 impl std::fmt::Debug for HeldPlaces {
