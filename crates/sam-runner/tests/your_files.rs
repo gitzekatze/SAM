@@ -1026,10 +1026,11 @@ fn a_link_of_sams_with_another_target_is_replaced_and_named_at_the_start() {
     if r.said("DOCS_READ") != Some("yes") || r.said("OLD_SEEN").is_some() {
         failed.push("Documents was not read through SAM's own link".into());
     }
-    let note = format!(
-        "SAM replaced the link Documents in the app's own home; it pointed to {}.",
-        old.display()
-    );
+    // The note shows at most 200 characters of the target, then "…".
+    let target = old.to_string_lossy();
+    let shown: String = target.chars().take(200).collect();
+    let note =
+        format!("SAM replaced the link Documents in the app's own home; it pointed to {shown}");
     if !r.log.contains(&note) {
         failed.push("the launch log does not name the replaced link".into());
     }

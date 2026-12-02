@@ -6150,11 +6150,12 @@ mod tests {
 
     /// With "your files", every user folder counts as granted; the start
     /// line names only one the start mounts: a user folder outside the
-    /// home that is there, never one that does not exist.
+    /// home that is there, never one that does not exist. Built beside the
+    /// test program: in a temporary folder of the system (`/var/tmp`,
+    /// `/run/user/…`), SAM would refuse the folder that is there too.
     #[test]
     fn a_terminal_apps_start_line_names_no_user_folder_that_is_not_there() {
-        let tmp = tempfile::tempdir().unwrap();
-        let root = std::fs::canonicalize(tmp.path()).unwrap();
+        let (_tmp, root) = scratch_beside_tests();
         let home = root.join("home");
         for d in ["home", "data/Docs"] {
             std::fs::create_dir_all(root.join(d)).unwrap();
@@ -6413,7 +6414,8 @@ mod tests {
     /// that moment gets it without waiting.
     #[test]
     fn a_tidy_up_another_start_vetoes_gives_the_lock_back_at_once() {
-        let t = tempfile::tempdir().unwrap();
+        // Beside the test program: the plan judges the home it is given.
+        let (t, _) = scratch_beside_tests();
         let paths = Paths::rooted(t.path());
         let mut ctx = sam_core::sandbox::sample_context();
         ctx.app_id = "appimage-x-1".into();

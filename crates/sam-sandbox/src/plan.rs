@@ -2047,6 +2047,8 @@ mod tests {
                 "SAM replaced the link Docs in the app's own home; it pointed to Old.".to_string()
             ]
         );
+        // A preview of that start: nothing said replaced.
+        assert!(replaced(&StartPlan::decide(&c, Mode::Look)).is_empty());
         c.only_start = false;
         assert!(replaced(&StartPlan::decide(&c, Mode::Hold)).is_empty());
     }
