@@ -238,6 +238,52 @@ os.execv(real, [real] + out)
         };
         run(e, &opts, &self.sam.config, &self.sam.paths, &host)
     }
+
+    /// A start in which a place SAM binds onto itself, at a place where the
+    /// sandbox shows the computer's own way to it, was swapped for a link
+    /// after SAM looked at it. An older Bubblewrap (0.9, as in Ubuntu 24.04)
+    /// follows the link, and SAM's place check stops the start
+    /// ([`World::refused`]). A newer one (as in Fedora) refuses to mount on
+    /// the link by itself and ends the start before SAM's helper runs, with
+    /// exactly that refusal, naming `place`, in the launch log. A start
+    /// that ran, or ended in any other way, is neither, and fails here.
+    fn stopped(&self, e: &mut AppEntry, args: &[PathBuf], bwrap: &Path, place: &Path) -> Stop {
+        let err = match self.try_start(e, args, bwrap) {
+            Ok(rec) => {
+                let log = log_of(&rec);
+                let place = place.to_string_lossy();
+                let refusal = log
+                    .lines()
+                    .any(|l| l.contains(BWRAP_REFUSES_A_LINK) && l.contains(&*place));
+                assert!(refusal, "the start was not stopped: {}\n{log}", rec.summary);
+                return Stop::ByBubblewrap(log);
+            }
+            Err(err) => err,
+        };
+        let newest = fs::read_dir(self.sam.paths.app_logs_dir(&e.id))
+            .unwrap()
+            .flatten()
+            .max_by_key(|f| (f.metadata().unwrap().modified().unwrap(), f.file_name()))
+            .unwrap();
+        Stop::BySam(Box::new(Refused {
+            code: sam_core::error::code_of(&err),
+            message: format!("{err:#}"),
+            log: fs::read_to_string(newest.path()).unwrap(),
+            entry: self.sam.registry().get(&e.id).unwrap().unwrap(),
+        }))
+    }
+}
+
+/// A newer Bubblewrap's own refusal to mount on a place that is a link now
+/// ([`World::stopped`]).
+const BWRAP_REFUSES_A_LINK: &str = "bwrap: Can't mount on symlink destination";
+
+/// How a start ended whose place was swapped for a link ([`World::stopped`]).
+enum Stop {
+    /// SAM's place check stopped it.
+    BySam(Box<Refused>),
+    /// Bubblewrap refused to mount on the link itself: the launch log.
+    ByBubblewrap(String),
 }
 
 /// What a start the place check stopped left ([`World::refused`]).
@@ -730,13 +776,16 @@ fn a_start_the_place_check_ended_keeps_what_sam_moved_aside_in_the_record() {
 /// the file where the link leads and pins `~/work/dotfiles` (bound onto
 /// itself), so the folder cannot be renamed away with the lock. A second
 /// program swaps `~/work/dotfiles` for a link to `../.config/autostart`
-/// after SAM looked at it and before Bubblewrap mounts it. Bubblewrap
-/// follows the link with the pin, so the start places' folder would be
+/// after SAM looked at it and before Bubblewrap mounts it. A Bubblewrap that
+/// follows the link with the pin (0.9) would show the start places' folder
 /// writable where the app sees `~/work/dotfiles` (and the lock, displaced,
 /// is skipped): the app would plant a menu entry that runs outside the
 /// sandbox at the next login. SAM's helper ends the start before the app
-/// runs, naming the pin. The control, through the same stand-in without the
-/// swap, writes into `~/work/dotfiles` and cannot write the start file.
+/// runs, naming the pin; a newer Bubblewrap refuses to mount on the link by
+/// itself ([`World::stopped`]). Either way the app never runs, no menu entry
+/// is planted and the start file is unchanged. The control, through the same
+/// stand-in without the swap, writes into `~/work/dotfiles` and cannot write
+/// the start file.
 #[test]
 fn a_pin_swapped_for_a_link_never_shows_a_start_place_writable() {
     let _turn = TURN.lock().unwrap_or_else(|e| e.into_inner());
@@ -779,14 +828,27 @@ fn a_pin_swapped_for_a_link_never_shows_a_start_place_writable() {
         d = dots.display()
     );
     let swapping = w.bwrap_that_swaps("bwrap-swaps", &swap);
-    let refused = w.refused(&mut e, &[], &swapping);
+    let stopped = w.stopped(&mut e, &[], &swapping, &dots);
     if !fs::symlink_metadata(&dots).is_ok_and(|m| m.file_type().is_symlink()) {
         failures.push("the swap did not take place".into());
     }
     if autostart.join("evil.desktop").exists() {
         failures.push("the app planted a menu entry in the start places".into());
     }
-    assert_refused_at(&refused, "~/work/dotfiles", &rec, &mut failures);
+    let start_file = w.home.join("work/dotfiles.away/bashrc");
+    if fs::read_to_string(&start_file).ok().as_deref() != Some("# the person's\n") {
+        failures.push("the start file changed".into());
+    }
+    match stopped {
+        Stop::BySam(refused) => {
+            assert_refused_at(&refused, "~/work/dotfiles", &rec, &mut failures);
+        }
+        Stop::ByBubblewrap(log) => {
+            if log.contains("WROTE=") || log.contains("END=1") {
+                failures.push(format!("the app ran: {log}"));
+            }
+        }
+    }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
 
