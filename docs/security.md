@@ -1780,12 +1780,16 @@ it away and makes a new one) leaves SAM's empty folder on the old one,
 under its new name, and the app sees the new one until its next start, as
 for the covers there. The whole home writable is
 not rebuilt: its locks and covers hold the file or folder that was there
-when the app started (see *Not covered by these locks* below). The
-sandbox check expects no file or folder of your computer at the home
-itself, only a folder the app can read and not write; it checks the user
-folders there by identity, so it reports a user folder that SAM rebuilds
-(one that directly holds where a password file kept as a link lies) as a
-failure, although the sandbox shows that folder's entries as it should.
+when the app started (see *Not covered by these locks* below).
+
+The sandbox check expects no file or folder of your computer at the home
+itself, only a folder the app can read and not write. It checks the user
+folders there by identity, except one that the start rebuilds (one that
+directly holds where a password file kept as a link lies): that one it
+expects as the start shows it, read-only and no folder of your computer,
+from the start's own decision, so it does not report a failure for a
+sandbox that does what it should
+(`the_sandbox_check_passes_a_user_folder_the_read_only_home_rebuilds`).
 
 **Hidden whenever anything would show them:** SAM's own folders
 (configuration, data and unpacked apps, wherever they are, and the folders

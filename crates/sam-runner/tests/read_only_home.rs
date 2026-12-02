@@ -508,3 +508,50 @@ fn the_rebuilt_top_keeps_user_folders_grants_and_links_as_they_were() {
     }
     assert!(failed.is_empty(), "{failed:#?}\n{}", r.log);
 }
+
+/// The sandbox check of an app with the whole home read-only passes a
+/// user folder the start rebuilds: `~/Documents`, where `~/.netrc`, a
+/// link, keeps the password file, is an empty folder of the sandbox's own
+/// with each entry bound by itself, and the check expects it as the
+/// start's plan shows it (read-only, no folder of the computer), so it
+/// does not fail a sandbox that does what it should. It expected the
+/// computer's own Documents there and reported a failure.
+#[test]
+fn the_sandbox_check_passes_a_user_folder_the_read_only_home_rebuilds() {
+    let _turn = TURN.lock().unwrap_or_else(|e| e.into_inner());
+    let Some(w) = world(KEEPS, |home| {
+        fs::create_dir_all(home.join("Documents")).unwrap();
+        fs::write(home.join("Documents/letter.txt"), "a letter\n").unwrap();
+        fs::write(
+            home.join("Documents/netrc"),
+            "machine example.org password SECRET\n",
+        )
+        .unwrap();
+        std::os::unix::fs::symlink("Documents/netrc", home.join(".netrc")).unwrap();
+    }) else {
+        return;
+    };
+    // The check runs in SAM's helper.
+    if sam_runner::find_helper().is_none() {
+        sam_runner::contracts::skip("SAM's helper (sam-jail-run) is not built here")
+            .unwrap_or_else(|e| panic!("{e}"));
+        return;
+    }
+    w.sam.set_permissions(&w.app.id, read_only_home()).unwrap();
+    let out = w.sam.verify(&w.app.id).unwrap();
+    let shown: Vec<String> = out
+        .report
+        .results
+        .iter()
+        .map(|r| format!("{} {}={:?} ({})", r.id, r.title, r.ok, r.observed))
+        .collect();
+    let documents: Vec<_> = out
+        .report
+        .results
+        .iter()
+        .filter(|r| r.id == "documents")
+        .collect();
+    assert_eq!(documents.len(), 1, "{shown:#?}");
+    assert_eq!(documents[0].ok, Some(true), "{shown:#?}");
+    assert!(out.report.failed().is_empty(), "{shown:#?}");
+}

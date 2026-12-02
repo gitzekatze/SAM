@@ -1134,7 +1134,12 @@ pub fn prepare(
                             )
                         }),
                         seccomp: want_seccomp.then(|| seccomp_spec(app)),
-                        probe: opts.probe.clone(),
+                        // The sandbox check, with what this start's plan
+                        // rebuilds expected as the start shows it.
+                        probe: opts
+                            .probe
+                            .clone()
+                            .map(|p| crate::verify::at_the_start(p, &plan)),
                         env: Vec::new(),
                         places: Vec::new(),
                     };

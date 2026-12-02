@@ -19,7 +19,9 @@ this way), the app could read the new one until it ended.
 - SAM's helper checks each of these places before the app runs, so one
   swapped while the start is prepared ends the start.
 - The sandbox check now expects no folder of your computer at the home
-  itself, only a folder the app can read and not write.
+  itself, only a folder the app can read and not write, and expects each
+  small folder SAM rebuilds, a user folder among them, as the start shows
+  it.
 
 The price: the app sees the top of your home and these small folders as
 they were when it started. A file you save there by replacing it looks
@@ -35,6 +37,4 @@ still be read until the next start, and so can one in `~/.config/git`
 where a program replaces that whole folder. The whole home writable is not
 rebuilt and keeps its limits. With Room service on, a home with several
 hundred files and folders at its top may leave too few open files for
-rooms, and the start then says that no room is built. The sandbox check
-fails a user folder SAM rebuilds (one that holds a password file kept as a
-link), though the sandbox shows it as it should.
+rooms, and the start then says that no room is built.

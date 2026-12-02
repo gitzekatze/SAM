@@ -166,7 +166,8 @@ pub fn plan(p: &PermissionSet, cfg: &Config, paths: &Paths, host: &HostInfo) -> 
         // is an empty folder of the sandbox's own with each entry of the
         // home bound by itself, so the check expects no object of the
         // computer there, only a folder the app can read and not write;
-        // the user folders it shows are checked by identity below.
+        // the user folders it shows are checked by identity below, except
+        // one the start rebuilds as well ([`at_the_start`]).
         let rebuilt = fs.home_access == Perm::Ro;
         v.push(c(
             "home",
@@ -1107,10 +1108,43 @@ fn add_outside_results(
     report.results.extend(wayland);
 }
 
+/// The check's plan `planned` as the start whose plan is `start` runs it.
+/// A folder that start rebuilds ([`sam_sandbox::plan::StartPlan::rebuilt_folders`]:
+/// the whole home shown read-only, and each small folder in it that
+/// directly holds a place the start hides, a user folder such as
+/// `~/Documents` among them when a password file kept as a link lies
+/// there) is an empty folder of the sandbox's own with each entry bound
+/// by itself: the check expects no object of the computer there, only the
+/// access it expects anyway, which the rebuilt folder keeps (read-only).
+/// It expected the user folder itself and failed a sandbox that did what
+/// it should. The answer is the start's own, taken from its one plan: the
+/// check plans before any start, and which folders a start rebuilds
+/// follows from what that start mounts and hides, so a second answer in
+/// the check would be a second rule.
+pub(crate) fn at_the_start(
+    mut planned: ProbePlan,
+    start: &sam_sandbox::plan::StartPlan,
+) -> ProbePlan {
+    let rebuilt = start.rebuilt_folders();
+    for check in &mut planned.checks {
+        if let ProbeTest::Folder { path, host_id, .. } = &mut check.test {
+            let real = sam_core::places::resolve(path);
+            if rebuilt.iter().any(|f| f == path || *f == real) {
+                *host_id = None;
+            }
+        }
+    }
+    planned
+}
+
 /// Runs the sandbox check for an app.
 pub fn verify(app: &AppEntry, cfg: &Config, paths: &Paths, host: &HostInfo) -> Result<Outcome> {
     let plan = plan(&app.profile.permissions, cfg, paths, host);
-    // The key of the plan that runs, not of one made afterwards.
+    // The key of the plan that runs, not of one made afterwards; the key
+    // [`check_key`] computes for the app list and for the check before
+    // each start. Which folders the start rebuilds ([`at_the_start`]) is
+    // not part of it: it only takes the object of the computer out of a
+    // folder's check, never what the folder must allow.
     let key = check_key_of(app, cfg, host, &plan);
     let prepared = prepare(
         app,
