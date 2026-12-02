@@ -11,6 +11,12 @@ SAM runs on Linux with a recent desktop:
 - **Ubuntu 24.04** or newer, **Debian 13**, **Fedora 40** or newer, **Arch
   Linux**, **CachyOS** or **openSUSE Tumbleweed** (others with the same
   software work too);
+- **Linux 5.8 or newer**: SAM opens each place it binds from your files
+  with `openat2`, which refuses links, and its helper checks it with
+  `statx`, which says whether the place is the root of its mount (Linux
+  5.8). An older kernel, or a container whose syscall filter blocks
+  `openat2` or `statx`, stops nearly every start, with a message naming
+  the cause (see [Known limitations](security.md#known-limitations));
 - **Bubblewrap**, which builds the sandboxes, and **GTK 4** with
   **libadwaita 1.5** or newer, which most of these systems have installed;
 - optional, for some features: **passt** ("This computer only" network)

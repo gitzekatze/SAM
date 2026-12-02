@@ -338,8 +338,9 @@ pub fn sandbox_exec(spec_path: &Path, argv: &[String]) -> Result<()> {
     let mut report: Vec<String> = Vec::new();
     // Step 0, before every layer and before the app: each place SAM bound
     // for this start is exactly the one SAM chose. A second program that
-    // swapped a granted folder or an opened file for a link (or for another
-    // folder) between SAM's look and Bubblewrap's mount ends the start
+    // swapped one of them (the home, a grant, an opened file, a pin, a
+    // lock, a socket) for a link, or for another file or folder, between
+    // SAM's look and Bubblewrap's mount ends the start
     // here; it is reported to SAM on its private channel, and nothing of
     // the app runs. A move made later, while the app runs, is not caught.
     match check_places(&spec.places) {

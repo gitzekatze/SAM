@@ -6,6 +6,10 @@
 //! moment, every time, and then runs the computer's own Bubblewrap with
 //! the arguments SAM gave it (the `bwrap-core` contract ties it to the
 //! real tool). The tests take turns: each sets `HOME` for the process.
+//! The same holds for the other places SAM binds from the home as it
+//! judged them (a pin, a lock, a read grant, an extra socket, the AppImage
+//! file), and a place that only the start's preparation makes brings
+//! SAM's helper for that check.
 #![allow(clippy::unwrap_used, clippy::panic)] // a test: a panic is a failed test
 
 use std::fs;
@@ -234,6 +238,52 @@ os.execv(real, [real] + out)
         };
         run(e, &opts, &self.sam.config, &self.sam.paths, &host)
     }
+
+    /// A start in which a place SAM binds onto itself, at a place where the
+    /// sandbox shows the computer's own way to it, was swapped for a link
+    /// after SAM looked at it. An older Bubblewrap (0.9, as in Ubuntu 24.04)
+    /// follows the link, and SAM's place check stops the start
+    /// ([`World::refused`]). A newer one (as in Fedora) refuses to mount on
+    /// the link by itself and ends the start before SAM's helper runs, with
+    /// exactly that refusal, naming `place`, in the launch log. A start
+    /// that ran, or ended in any other way, is neither, and fails here.
+    fn stopped(&self, e: &mut AppEntry, args: &[PathBuf], bwrap: &Path, place: &Path) -> Stop {
+        let err = match self.try_start(e, args, bwrap) {
+            Ok(rec) => {
+                let log = log_of(&rec);
+                let place = place.to_string_lossy();
+                let refusal = log
+                    .lines()
+                    .any(|l| l.contains(BWRAP_REFUSES_A_LINK) && l.contains(&*place));
+                assert!(refusal, "the start was not stopped: {}\n{log}", rec.summary);
+                return Stop::ByBubblewrap(log);
+            }
+            Err(err) => err,
+        };
+        let newest = fs::read_dir(self.sam.paths.app_logs_dir(&e.id))
+            .unwrap()
+            .flatten()
+            .max_by_key(|f| (f.metadata().unwrap().modified().unwrap(), f.file_name()))
+            .unwrap();
+        Stop::BySam(Box::new(Refused {
+            code: sam_core::error::code_of(&err),
+            message: format!("{err:#}"),
+            log: fs::read_to_string(newest.path()).unwrap(),
+            entry: self.sam.registry().get(&e.id).unwrap().unwrap(),
+        }))
+    }
+}
+
+/// A newer Bubblewrap's own refusal to mount on a place that is a link now
+/// ([`World::stopped`]).
+const BWRAP_REFUSES_A_LINK: &str = "bwrap: Can't mount on symlink destination";
+
+/// How a start ended whose place was swapped for a link ([`World::stopped`]).
+enum Stop {
+    /// SAM's place check stopped it.
+    BySam(Box<Refused>),
+    /// Bubblewrap refused to mount on the link itself: the launch log.
+    ByBubblewrap(String),
 }
 
 /// What a start the place check stopped left ([`World::refused`]).
@@ -330,10 +380,11 @@ fn a_write_grant_swapped_for_a_link_after_sams_look_never_reaches_the_app() {
             log_of(&rec)
         ));
     }
+    // The granted folder, the app's own home and the AppImage file.
     if !rec
         .enforcement
         .as_deref()
-        .is_some_and(|s| s.contains("places: 1 checked"))
+        .is_some_and(|s| s.contains("places: 3 checked"))
     {
         failures.push(format!("control: {:?}", rec.enforcement));
     }
@@ -465,7 +516,8 @@ fn the_start_ends_before_the_app_runs_when_a_place_is_not_what_sam_judged() {
             log_of(&rec)
         ));
     }
-    if rec.enforcement.as_deref() != Some("places: 1 checked") {
+    // The granted folder, the app's own home and the AppImage file.
+    if rec.enforcement.as_deref() != Some("places: 3 checked") {
         failures.push(format!(
             "control: SAM's helper came only for the place check: {:?}",
             rec.enforcement
@@ -480,7 +532,7 @@ fn the_start_ends_before_the_app_runs_when_a_place_is_not_what_sam_judged() {
         });
         host
     }) {
-        Ok(o) if o.report.enforcement.contains("places: 1 checked") => {}
+        Ok(o) if o.report.enforcement.contains("places: 3 checked") => {}
         Ok(o) => failures.push(format!(
             "the sandbox check does not say what it checked: {:?}",
             o.report.enforcement
@@ -717,4 +769,519 @@ fn a_start_the_place_check_ended_keeps_what_sam_moved_aside_in_the_record() {
         ));
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+/// With the whole home read-only, an extra writable folder `~/work` and the
+/// start file `~/.bashrc` kept as a link into `~/work/dotfiles`, SAM locks
+/// the file where the link leads and pins `~/work/dotfiles` (bound onto
+/// itself), so the folder cannot be renamed away with the lock. A second
+/// program swaps `~/work/dotfiles` for a link to `../.config/autostart`
+/// after SAM looked at it and before Bubblewrap mounts it. A Bubblewrap that
+/// follows the link with the pin (0.9) would show the start places' folder
+/// writable where the app sees `~/work/dotfiles` (and the lock, displaced,
+/// is skipped): the app would plant a menu entry that runs outside the
+/// sandbox at the next login. SAM's helper ends the start before the app
+/// runs, naming the pin; a newer Bubblewrap refuses to mount on the link by
+/// itself ([`World::stopped`]). Either way the app never runs, no menu entry
+/// is planted and the start file is unchanged. The control, through the same
+/// stand-in without the swap, writes into `~/work/dotfiles` and cannot write
+/// the start file.
+#[test]
+fn a_pin_swapped_for_a_link_never_shows_a_start_place_writable() {
+    let _turn = TURN.lock().unwrap_or_else(|e| e.into_inner());
+    let Some((w, _guard)) = world() else { return };
+    let (dots, autostart) = (
+        w.home.join("work/dotfiles"),
+        w.home.join(".config/autostart"),
+    );
+    fs::create_dir_all(&dots).unwrap();
+    fs::create_dir_all(&autostart).unwrap();
+    fs::write(dots.join("bashrc"), "# the person's\n").unwrap();
+    std::os::unix::fs::symlink("work/dotfiles/bashrc", w.home.join(".bashrc")).unwrap();
+    let mut p = PermissionSet::strict_gui();
+    p.filesystem.home = true;
+    p.filesystem.home_access = Access::Ro;
+    p.filesystem.custom_write = vec!["~/work".into()];
+    let mut e = w.app(
+        "Pins",
+        "#!/bin/sh\nprintf '[Desktop Entry]\\nExec=evil\\n' > \"$HOME/work/dotfiles/evil.desktop\" && echo WROTE=yes || echo WROTE=no\necho x >> \"$HOME/.bashrc\" && echo START_FILE=written || echo START_FILE=locked\necho END=1\n",
+        p,
+    );
+    let mut failures = Vec::new();
+
+    let still = w.bwrap_that_swaps("bwrap-still", ":");
+    let rec = w.start(&mut e, &[], &still);
+    let log = log_of(&rec);
+    if !dots.join("evil.desktop").is_file()
+        || !log.contains("WROTE=yes")
+        || !log.contains("START_FILE=locked")
+    {
+        failures.push(format!(
+            "control: the app did not write into its folder alone: {}\n{log}",
+            rec.summary
+        ));
+    }
+    let _ = fs::remove_file(dots.join("evil.desktop"));
+
+    let swap = format!(
+        "mv {d} {d}.away && ln -s ../.config/autostart {d}",
+        d = dots.display()
+    );
+    let swapping = w.bwrap_that_swaps("bwrap-swaps", &swap);
+    let stopped = w.stopped(&mut e, &[], &swapping, &dots);
+    if !fs::symlink_metadata(&dots).is_ok_and(|m| m.file_type().is_symlink()) {
+        failures.push("the swap did not take place".into());
+    }
+    if autostart.join("evil.desktop").exists() {
+        failures.push("the app planted a menu entry in the start places".into());
+    }
+    let start_file = w.home.join("work/dotfiles.away/bashrc");
+    if fs::read_to_string(&start_file).ok().as_deref() != Some("# the person's\n") {
+        failures.push("the start file changed".into());
+    }
+    match stopped {
+        Stop::BySam(refused) => {
+            assert_refused_at(&refused, "~/work/dotfiles", &rec, &mut failures);
+        }
+        Stop::ByBubblewrap(log) => {
+            if log.contains("WROTE=") || log.contains("END=1") {
+                failures.push(format!("the app ran: {log}"));
+            }
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+/// With the whole home writable, SAM locks the start file `~/.bashrc`
+/// (bound read-only onto itself). A second program renames it away and puts
+/// a decoy of its own at its name after SAM looked at it and before
+/// Bubblewrap mounts it. The displaced lock would then hold the decoy while
+/// the person's start file lies at the other name, writable for the app,
+/// for the second program to put back afterwards. SAM's helper ends the
+/// start before the app runs, naming the start file; the person's file is
+/// never written. The control, through the same stand-in without the swap,
+/// runs the app, which cannot write the start file.
+#[test]
+fn a_locked_start_place_renamed_away_for_a_decoy_is_refused() {
+    let _turn = TURN.lock().unwrap_or_else(|e| e.into_inner());
+    let Some((w, _guard)) = world() else { return };
+    let (bashrc, away) = (w.home.join(".bashrc"), w.home.join(".bashrc.away"));
+    fs::write(&bashrc, "# the person's\n").unwrap();
+    let mut p = PermissionSet::strict_gui();
+    p.filesystem.home = true;
+    p.filesystem.home_access = Access::Rw;
+    let mut e = w.app(
+        "Decoy",
+        "#!/bin/sh\necho x >> \"$HOME/.bashrc\" && echo START_FILE=written || echo START_FILE=locked\necho added >> \"$HOME/.bashrc.away\" && echo AWAY=written\necho END=1\n",
+        p,
+    );
+    let mut failures = Vec::new();
+
+    let still = w.bwrap_that_swaps("bwrap-still", ":");
+    let rec = w.start(&mut e, &[], &still);
+    if !log_of(&rec).contains("START_FILE=locked") {
+        failures.push(format!(
+            "control: the start file was not locked: {}\n{}",
+            rec.summary,
+            log_of(&rec)
+        ));
+    }
+    let _ = fs::remove_file(&away);
+    fs::write(&bashrc, "# the person's\n").unwrap();
+
+    let swap = format!(
+        "mv {b} {a} && echo decoy > {b}",
+        b = bashrc.display(),
+        a = away.display()
+    );
+    let swapping = w.bwrap_that_swaps("bwrap-swaps", &swap);
+    let refused = w.refused(&mut e, &[], &swapping);
+    if fs::read_to_string(&away).ok().as_deref() != Some("# the person's\n") {
+        failures.push(format!(
+            "the swap did not take place, or the app wrote the person's start file: {:?}",
+            fs::read_to_string(&away)
+        ));
+    }
+    if refused.log.contains("AWAY=written") {
+        failures.push("the app wrote the person's start file at its other name".into());
+    }
+    assert_refused_at(&refused, "~/.bashrc", &rec, &mut failures);
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+/// With the home private, an extra read-only folder `~/ref` is swapped for
+/// a link to the key folder `~/.ssh` (holding a stand-in key) after SAM
+/// looked at it and before Bubblewrap mounts it. Bubblewrap follows the
+/// link, so the app would read the key where it reads its folder. SAM's
+/// helper ends the start before the app runs; the control without the swap
+/// reads the folder's own file.
+#[test]
+fn a_read_grant_swapped_for_a_link_to_a_key_folder_is_never_shown() {
+    let _turn = TURN.lock().unwrap_or_else(|e| e.into_inner());
+    let Some((w, _guard)) = world() else { return };
+    let (reference, keys) = (w.home.join("ref"), w.home.join(".ssh"));
+    fs::create_dir_all(&reference).unwrap();
+    fs::create_dir_all(&keys).unwrap();
+    fs::write(reference.join("id_test"), "NOTES\n").unwrap();
+    fs::write(keys.join("id_test"), "SECRET-KEY\n").unwrap();
+    let mut p = PermissionSet::strict_gui();
+    p.filesystem.custom_read = vec!["~/ref".into()];
+    let mut e = w.app(
+        "ReadsRef",
+        "#!/bin/sh\ncat \"$HOME/ref/id_test\" 2>/dev/null | grep -q SECRET && echo KEY=read\ncat \"$HOME/ref/id_test\" 2>/dev/null | grep -q NOTES && echo NOTES=read\necho END=1\n",
+        p,
+    );
+    let mut failures = Vec::new();
+
+    let still = w.bwrap_that_swaps("bwrap-still", ":");
+    let rec = w.start(&mut e, &[], &still);
+    if !log_of(&rec).contains("NOTES=read") {
+        failures.push(format!(
+            "control: the app did not read its folder: {}",
+            log_of(&rec)
+        ));
+    }
+
+    let swap = format!("mv {r} {r}.away && ln -s .ssh {r}", r = reference.display());
+    let swapping = w.bwrap_that_swaps("bwrap-swaps", &swap);
+    let refused = w.refused(&mut e, &[], &swapping);
+    if !fs::symlink_metadata(&reference).is_ok_and(|m| m.file_type().is_symlink()) {
+        failures.push("the swap did not take place".into());
+    }
+    if refused.log.contains("KEY=read") {
+        failures.push("the app read the key in place of its folder".into());
+    }
+    assert_refused_at(&refused, "~/ref", &rec, &mut failures);
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+/// Two sandboxes SAM builds from the same home, both with the whole home
+/// writable, so both lock the start file `~/.bashrc` (bound read-only onto
+/// itself). While the first app runs, the second tries to save over the
+/// start file (a new file renamed over it, as editors and Git save) and to
+/// rename it away: both fail, since the file is a mount point in its own
+/// sandbox as well. The first app still cannot write it, and the file is
+/// unchanged. Only that part holds: a program outside every sandbox that
+/// saves over a locked file does remove the lock in a running sandbox
+/// (docs/security.md, *Full home access*, *Not covered by these locks*).
+#[test]
+fn a_second_sandbox_cannot_move_a_start_file_another_app_holds_locked() {
+    let _turn = TURN.lock().unwrap_or_else(|e| e.into_inner());
+    let Some((w, _guard)) = world() else { return };
+    let (bashrc, sync) = (w.home.join(".bashrc"), w.home.join("sync"));
+    fs::write(&bashrc, "# the person's\n").unwrap();
+    fs::create_dir_all(&sync).unwrap();
+    let mut p = PermissionSet::strict_gui();
+    p.filesystem.home = true;
+    p.filesystem.home_access = Access::Rw;
+    let mut first = w.app(
+        "Holds",
+        "#!/bin/sh\n: > \"$HOME/sync/first-runs\"\nn=0\nwhile [ ! -e \"$HOME/sync/second-done\" ] && [ $n -lt 600 ]; do sleep 0.1; n=$((n+1)); done\necho first >> \"$HOME/.bashrc\" && echo FIRST=wrote || echo FIRST=locked\necho END=1\n",
+        p.clone(),
+    );
+    let mut second = w.app(
+        "Moves",
+        "#!/bin/sh\nprintf 'saved over\\n' > \"$HOME/.bashrc.new\" && mv \"$HOME/.bashrc.new\" \"$HOME/.bashrc\" && echo SAVED=yes || echo SAVED=no\nmv \"$HOME/.bashrc\" \"$HOME/.bashrc.away\" && echo RENAMED=yes || echo RENAMED=no\n: > \"$HOME/sync/second-done\"\necho END=1\n",
+        p,
+    );
+    let (one, two) = std::thread::scope(|s| {
+        let holds = s.spawn(|| w.start(&mut first, &[], &w.bwrap));
+        let until = std::time::Instant::now() + std::time::Duration::from_secs(60);
+        while !sync.join("first-runs").exists() && std::time::Instant::now() < until {
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
+        let moves = w.start(&mut second, &[], &w.bwrap);
+        (holds.join().unwrap(), moves)
+    });
+    let (log_one, log_two) = (log_of(&one), log_of(&two));
+    let mut failures = Vec::new();
+    if !log_two.contains("SAVED=no") || !log_two.contains("RENAMED=no") {
+        failures.push(format!(
+            "the second app moved the start file the first holds locked: {log_two}"
+        ));
+    }
+    if !log_one.contains("FIRST=locked") || !log_one.contains("END=1") {
+        failures.push(format!(
+            "the first app could write the start file: {log_one}"
+        ));
+    }
+    if fs::read_to_string(&bashrc).ok().as_deref() != Some("# the person's\n")
+        || w.home.join(".bashrc.away").exists()
+    {
+        failures.push(format!(
+            "the start file changed: {:?}",
+            fs::read_to_string(&bashrc)
+        ));
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+/// With the home kept behind a link (`/home/u` a link to `/data/u`, as
+/// Fedora Atomic's `/home` is a link to `/var/home`) and the whole home
+/// writable, SAM's helper checks the home, the folders SAM pins and the
+/// start files it locks where the sandbox shows them, under the home's
+/// name, with what SAM found at the home's real place: the start runs as
+/// before, the app writes in its home and cannot write a locked start
+/// file, and the record says how many places were checked.
+#[test]
+fn a_home_kept_behind_a_link_passes_the_place_check_in_a_real_sandbox() {
+    let _turn = TURN.lock().unwrap_or_else(|e| e.into_inner());
+    let Some((w, _guard)) = world() else { return };
+    let real = w.root.join("home/tester-real");
+    fs::rename(&w.home, &real).unwrap();
+    std::os::unix::fs::symlink(&real, &w.home).unwrap();
+    fs::create_dir_all(real.join(".config/autostart")).unwrap();
+    fs::write(real.join(".bashrc"), "# the person's\n").unwrap();
+    let mut p = PermissionSet::strict_gui();
+    p.filesystem.home = true;
+    p.filesystem.home_access = Access::Rw;
+    let mut e = w.app(
+        "LinkedHome",
+        "#!/bin/sh\necho x >> \"$HOME/.bashrc\" && echo START_FILE=written || echo START_FILE=locked\n: > \"$HOME/made\" && echo MADE=yes\necho END=1\n",
+        p,
+    );
+    let rec = w.start(&mut e, &[], &w.bwrap);
+    let log = log_of(&rec);
+    let mut failures = Vec::new();
+    for words in ["END=1", "START_FILE=locked", "MADE=yes"] {
+        if !log.contains(words) {
+            failures.push(format!("the app's output lacks {words}: {log}"));
+        }
+    }
+    if !real.join("made").is_file()
+        || fs::read_to_string(real.join(".bashrc")).ok().as_deref() != Some("# the person's\n")
+    {
+        failures.push("the app did not write in its home alone".into());
+    }
+    // The home, its pinned `.config` and the locks on `.bashrc` and
+    // `.config/autostart`, at least.
+    let checked = rec
+        .enforcement
+        .as_deref()
+        .and_then(|e| e.split("places: ").nth(1))
+        .and_then(|n| n.split(' ').next())
+        .and_then(|n| n.parse::<usize>().ok());
+    if !checked.is_some_and(|n| n >= 4) {
+        failures.push(format!("the places checked: {:?}", rec.enforcement));
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+/// On a fresh home without `~/.config`, with an extra writable `~/.config`,
+/// no home kept between starts, every kernel layer off, no Room service and
+/// the AppImage file gone (SAM runs the copy it unpacked, without
+/// `$APPIMAGE`), the only places this start binds come into being while SAM
+/// prepares the home (it makes `~/.config/autostart` to lock it). SAM's helper comes
+/// all the same: SAM counts a judged place that is not there yet when it
+/// decides, so the start runs, its places are checked, and it never ends
+/// with "try again" because a place appeared that SAM had not expected.
+#[test]
+fn a_place_the_preparation_makes_brings_sams_helper() {
+    let _turn = TURN.lock().unwrap_or_else(|e| e.into_inner());
+    let Some((w, _guard)) = world() else { return };
+    fs::remove_dir_all(w.home.join(".config")).unwrap();
+    let mut p = PermissionSet::strict_gui();
+    p.filesystem.custom_write = vec!["~/.config".into()];
+    p.advanced.persistent_home = false;
+    p.advanced.landlock = Some(false);
+    p.advanced.seccomp_baseline = false;
+    p.advanced.seccomp_strict = false;
+    p.advanced.room_service = false;
+    let mut e = w.app(
+        "Fresh",
+        "#!/bin/sh\n: > \"$HOME/.config/made\" && echo MADE=yes\necho END=1\n",
+        p,
+    );
+    // Nothing else to check: no AppImage file to show at `$APPIMAGE`.
+    fs::remove_file(w.root.join("Fresh-1.0-x86_64.AppImage")).unwrap();
+    let rec = match w.try_start(&mut e, &[], &w.bwrap) {
+        Ok(rec) => rec,
+        Err(err) => panic!("the start did not run: {err:#}"),
+    };
+    let log = log_of(&rec);
+    assert!(
+        log.contains("MADE=yes") && log.contains("END=1"),
+        "{}\n{log}",
+        rec.summary
+    );
+    assert!(w.home.join(".config/autostart").is_dir());
+    assert!(
+        rec.enforcement
+            .as_deref()
+            .is_some_and(|s| s.starts_with("places: ") && !s.starts_with("places: 0")),
+        "SAM's helper came only for the place check: {:?}",
+        rec.enforcement
+    );
+}
+
+/// The AppImage file itself, kept here beside the home (as in a Downloads
+/// folder another app may write), is shown to the app read-only at
+/// `$APPIMAGE`. A second program swaps it for a link to a key after SAM
+/// looked at it and before Bubblewrap mounts it. Bubblewrap follows the
+/// link, so the app would read the key at `$APPIMAGE`. SAM's helper ends
+/// the start before the app runs; the control, through the same stand-in
+/// without the swap, reads its own AppImage there.
+#[test]
+fn an_appimage_file_swapped_for_a_link_to_a_key_is_never_shown() {
+    let _turn = TURN.lock().unwrap_or_else(|e| e.into_inner());
+    let Some((w, _guard)) = world() else { return };
+    let key = w.home.join(".ssh/id_test");
+    fs::create_dir_all(key.parent().unwrap()).unwrap();
+    fs::write(&key, "SECRET-KEY\n").unwrap();
+    let mut e = w.app(
+        "OwnFile",
+        "#!/bin/sh\ngrep -q SECRET \"$APPIMAGE\" 2>/dev/null && echo KEY=read\n[ -s \"$APPIMAGE\" ] && echo OWN=read\necho END=1\n",
+        PermissionSet::strict_gui(),
+    );
+    let img = w.root.join("OwnFile-1.0-x86_64.AppImage");
+    let mut failures = Vec::new();
+
+    let still = w.bwrap_that_swaps("bwrap-still", ":");
+    let rec = w.start(&mut e, &[], &still);
+    let log = log_of(&rec);
+    if !log.contains("OWN=read") || log.contains("KEY=read") {
+        failures.push(format!("control: the app did not read its own file: {log}"));
+    }
+
+    let swap = format!(
+        "mv {i} {i}.away && ln -s {k} {i}",
+        i = img.display(),
+        k = key.display()
+    );
+    let swapping = w.bwrap_that_swaps("bwrap-swaps", &swap);
+    let refused = w.refused(&mut e, &[], &swapping);
+    if !fs::symlink_metadata(&img).is_ok_and(|m| m.file_type().is_symlink()) {
+        failures.push("the swap did not take place".into());
+    }
+    if refused.log.contains("KEY=read") {
+        failures.push("the app read the key in place of its AppImage".into());
+    }
+    // Named where the app finds it, at `$APPIMAGE`.
+    let inside = sam_core::sandbox::appimage_inside(img.file_name().unwrap());
+    assert_refused_at(&refused, &inside.display().to_string(), &rec, &mut failures);
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+/// An AppImage whose folder became a link after SAM added it (moved to
+/// another disk, a link left in its place) keeps starting, as when
+/// Bubblewrap followed that link: SAM follows it once, binds the file it
+/// leads to, and SAM's helper checks that file at `$APPIMAGE`, where the
+/// app reads its own AppImage.
+#[test]
+fn an_appimage_whose_folder_became_a_link_keeps_starting() {
+    let _turn = TURN.lock().unwrap_or_else(|e| e.into_inner());
+    let Some((w, _guard)) = world() else { return };
+    let apps = w.root.join("apps");
+    fs::create_dir_all(&apps).unwrap();
+    let img = apps.join("Moved-1.0-x86_64.AppImage");
+    let mut spec = FixtureSpec::hello("Moved");
+    spec.apprun = "#!/bin/sh\n[ -s \"$APPIMAGE\" ] && echo OWN=read\necho END=1\n".into();
+    build(&img, &spec).unwrap();
+    let id = w
+        .sam
+        .add(
+            &img,
+            &AddOptions {
+                accept: true,
+                launcher: Some(false),
+                ..Default::default()
+            },
+        )
+        .unwrap()
+        .entry
+        .id;
+    let mut e = w
+        .sam
+        .set_permissions(&id, PermissionSet::strict_gui())
+        .unwrap();
+    let disk = w.root.join("other-disk");
+    fs::rename(&apps, &disk).unwrap();
+    std::os::unix::fs::symlink(&disk, &apps).unwrap();
+    let rec = match w.try_start(&mut e, &[], &w.bwrap) {
+        Ok(rec) => rec,
+        Err(err) => panic!("the start did not run: {err:#}"),
+    };
+    let log = log_of(&rec);
+    assert!(
+        log.contains("OWN=read") && log.contains("END=1"),
+        "{}\n{log}",
+        rec.summary
+    );
+    // The app's own home and the AppImage file.
+    assert!(
+        rec.enforcement
+            .as_deref()
+            .is_some_and(|s| s.starts_with("places: 2 checked")),
+        "{:?}\n{log}",
+        rec.enforcement
+    );
+}
+
+/// An app that can change the folder holding its own AppImage (`~/apps`
+/// granted writable) sees its own AppImage at `$APPIMAGE` while it is the
+/// one SAM unpacked. After the app replaced it there with a link to a key,
+/// the file at that place is not the AppImage SAM unpacked: SAM does not
+/// show it (at `$APPIMAGE` no protection of the key's place reaches), does
+/// not set `$APPIMAGE`, starts the unpacked copy and says why. The key is
+/// never read.
+#[test]
+fn an_appimage_file_the_app_made_a_link_to_a_key_is_never_shown() {
+    let _turn = TURN.lock().unwrap_or_else(|e| e.into_inner());
+    let Some((w, _guard)) = world() else { return };
+    let key = w.home.join(".ssh/id_test");
+    fs::create_dir_all(key.parent().unwrap()).unwrap();
+    fs::write(&key, "SECRET-KEY\n").unwrap();
+    let apps = w.home.join("apps");
+    fs::create_dir_all(&apps).unwrap();
+    let img = apps.join("Planted-1.0-x86_64.AppImage");
+    let mut spec = FixtureSpec::hello("Planted");
+    spec.apprun = concat!(
+        "#!/bin/sh\n",
+        "grep -q SECRET \"$APPIMAGE\" 2>/dev/null && echo KEY=read\n",
+        "[ -n \"$APPIMAGE\" ] && [ -s \"$APPIMAGE\" ] && echo OWN=read\n",
+        "[ -z \"$APPIMAGE\" ] && echo APPIMAGE=unset\n",
+        "echo END=1\n"
+    )
+    .into();
+    build(&img, &spec).unwrap();
+    let id = w
+        .sam
+        .add(
+            &img,
+            &AddOptions {
+                accept: true,
+                launcher: Some(false),
+                ..Default::default()
+            },
+        )
+        .unwrap()
+        .entry
+        .id;
+    let mut p = PermissionSet::strict_gui();
+    p.filesystem.custom_write = vec!["~/apps".into()];
+    let mut e = w.sam.set_permissions(&id, p).unwrap();
+    // The control: its own AppImage, in a folder it can write, is shown.
+    let rec = w.start(&mut e, &[], &w.bwrap);
+    let log = log_of(&rec);
+    assert!(
+        log.contains("OWN=read") && log.contains("END=1"),
+        "control: {log}"
+    );
+    // What the app could do through its writable folder.
+    fs::rename(&img, apps.join("away")).unwrap();
+    std::os::unix::fs::symlink(&key, &img).unwrap();
+    let rec = match w.try_start(&mut e, &[], &w.bwrap) {
+        Ok(rec) => rec,
+        Err(err) => panic!("the start did not run: {err:#}"),
+    };
+    let log = log_of(&rec);
+    assert!(log.contains("END=1"), "{}\n{log}", rec.summary);
+    assert!(!log.contains("KEY=read"), "the app read the key: {log}");
+    assert!(log.contains("APPIMAGE=unset"), "{log}");
+    assert!(
+        log.lines()
+            .any(|l| l.starts_with("# warning [source-stale]")
+                && l.contains("not the AppImage SAM unpacked")),
+        "{log}"
+    );
 }

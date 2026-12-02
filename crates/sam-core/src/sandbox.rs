@@ -43,8 +43,9 @@ pub struct LaunchContext {
     pub sandbox_appdir: PathBuf,
     /// Entry point relative to the AppDir.
     pub entry: String,
-    /// The original AppImage, if it still exists.
-    pub appimage_path: Option<PathBuf>,
+    /// The AppImage file shown at `$APPIMAGE`, when it is the AppImage SAM
+    /// unpacked; `None`: not shown.
+    pub appimage: Option<AppImageFile>,
     /// Original working directory of the launch.
     pub owd: PathBuf,
     pub args: Vec<String>,
@@ -133,6 +134,58 @@ pub fn appimage_inside(name: &std::ffi::OsStr) -> PathBuf {
         base.join("app").join(name)
     } else {
         base.join(name)
+    }
+}
+
+/// The AppImage file a start shows the app at `$APPIMAGE`: the very file
+/// the launcher opened at the AppImage's place, following the links on
+/// its way as Bubblewrap did before, and found to be the AppImage SAM
+/// unpacked by its fingerprint, read through this handle. The build binds
+/// it at its real place and notes this very file for SAM's helper, without
+/// walking its path again: a file put there after the check ends the start.
+#[derive(Debug, Clone)]
+pub struct AppImageFile {
+    /// Where the app finds it ([`appimage_inside`] of the name the person
+    /// knows it by).
+    pub inside: PathBuf,
+    /// Its real place, with no link on the way, as the handle names it:
+    /// what Bubblewrap mounts.
+    pub file: PathBuf,
+    /// The file the launcher opened and checked, until the start's own
+    /// build has taken its copy ([`AppImageFile::release`]); that copy is
+    /// held no longer than the other places SAM checks.
+    pub handle: Option<Arc<OwnedFd>>,
+}
+
+impl AppImageFile {
+    /// The file `opened`, which SAM opened for the AppImage named `name`
+    /// (the file name the person knows it by).
+    pub fn new(name: &std::ffi::OsStr, opened: OwnedFd) -> std::io::Result<Self> {
+        use std::os::fd::AsRawFd;
+        let link = std::path::Path::new("/proc/self/fd").join(opened.as_raw_fd().to_string());
+        let file = std::fs::read_link(link)?;
+        Ok(Self {
+            inside: appimage_inside(name),
+            file,
+            handle: Some(Arc::new(opened)),
+        })
+    }
+
+    /// Gives the launcher's handle back once the start's command is built:
+    /// the place check does not keep the AppImage file open while the app
+    /// runs (Room service keeps its own handle only on the file system of
+    /// the root or of the home), so a drive that may be unmounted is free.
+    pub fn release(&mut self) {
+        self.handle = None;
+    }
+
+    /// The regular file at `path`, opened as a start opens it, following
+    /// the links on its way, unchecked: for tests of the build.
+    pub fn open(path: &std::path::Path) -> std::io::Result<Self> {
+        let name = path
+            .file_name()
+            .ok_or_else(|| std::io::Error::from(std::io::ErrorKind::InvalidInput))?;
+        Self::new(name, crate::util::open_regular_only(path)?.into())
     }
 }
 
@@ -497,12 +550,14 @@ pub struct SandboxCommand {
     /// sandbox once their name shows another device (game controllers).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub watched_devices: Vec<WatchedDevice>,
-    /// The host places this start binds as SAM judged them (the extra
-    /// writable folders and the files and folders opened with the app),
-    /// each with what SAM found there: SAM's helper checks every one inside
-    /// the finished sandbox before the app runs, and the start ends when
-    /// one is not what SAM chose. In the order Bubblewrap mounts them, one
-    /// per place the app reaches it at.
+    /// The host places this start binds as SAM judged them (the home, the
+    /// app's own home kept between starts, the user folders, the fonts and
+    /// theme files, the extra folders, the files and folders opened with
+    /// the app, the pins and locks, SAM's own binds and the extra
+    /// sockets), each with what SAM found there: SAM's helper checks every
+    /// one inside the finished sandbox before the app runs, and the start
+    /// ends when one is not what SAM chose. In the order Bubblewrap mounts
+    /// them, one per place the app reaches it at.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub checked_places: Vec<CheckedPlace>,
     /// The launcher's open handles of the places in `checked_places`.
@@ -516,7 +571,10 @@ pub struct SandboxCommand {
 /// without any link.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CheckedPlace {
-    /// Where the app reaches it, which for these binds is the host place.
+    /// Where the app reaches it: the host place itself for a bind onto
+    /// itself, otherwise where the sandbox shows it (the app's own home
+    /// kept between starts at the home, SAM's own binds, an extra socket at
+    /// the name it is listed by).
     pub at: PathBuf,
     #[serde(with = "ExpectDef")]
     pub expect: Expect,
@@ -686,7 +744,7 @@ pub fn sample_context() -> LaunchContext {
         appdir: "/data/extracted/appimage-hello-1234/AppDir".into(),
         sandbox_appdir: "/opt/app".into(),
         entry: "AppRun".into(),
-        appimage_path: Some("/home/tester/Applications/Hello.AppImage".into()),
+        appimage: None,
         owd: "/home/tester".into(),
         args: vec![],
         permissions: PermissionSet::strict_gui(),

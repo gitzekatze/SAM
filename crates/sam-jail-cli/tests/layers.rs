@@ -145,7 +145,7 @@ fn a_start_without_the_helper_reports_its_missing_layers() {
     // about the abstract-socket fence (an older one, or one that lost it).
     // A start that shares the computer's network on a kernel with the fence
     // (Linux 6.12, Landlock 6) relies on it, so the record names it as
-    // missing; a start without network does not, and nothing is missing.
+    // missing; a start without network does not, and the fence is not named.
     // On an older kernel nothing can be fenced, and nothing is named.
     fs::write(bin.join("sam-jail-run"), OLD_HELPER).unwrap();
     fs::set_permissions(
@@ -176,14 +176,22 @@ fn a_start_without_the_helper_reports_its_missing_layers() {
             })
             .unwrap_or_default()
     };
-    assert_eq!(missing_with("none"), Vec::<String>::new(), "no network");
+    // Such an older helper checks none of the places the start binds
+    // either (the app's own home kept between starts), so the record names
+    // the place check as missing in both starts.
+    let place_check = sam_core::model::PLACE_CHECK_LAYER.to_string();
+    assert_eq!(
+        missing_with("none"),
+        vec![place_check.clone()],
+        "no network"
+    );
     let fence = sam_core::host::landlock_abi().is_some_and(|v| v >= 6);
     assert_eq!(
         missing_with("full"),
         if fence {
-            vec!["Landlock socket fence".to_string()]
+            vec!["Landlock socket fence".to_string(), place_check]
         } else {
-            vec![]
+            vec![place_check]
         },
         "full network, Landlock {:?}",
         sam_core::host::landlock_abi()

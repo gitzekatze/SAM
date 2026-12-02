@@ -114,13 +114,8 @@ pub enum SourceStatus {
     Missing,
 }
 
-/// Compare the file on disk with a known fingerprint. With `deep`, the
-/// checksum is always recomputed.
-pub fn check(path: &Path, known: &Fingerprint, deep: bool) -> Result<SourceStatus> {
-    if !path.exists() {
-        return Ok(SourceStatus::Missing);
-    }
-    let q = quick(path)?;
+/// What differs between the details `q` and the fingerprint `known`.
+fn differences(q: &Fingerprint, known: &Fingerprint) -> Vec<String> {
     let mut reasons = Vec::new();
     if q.size != known.size {
         reasons.push(format!("size changed ({} -> {})", known.size, q.size));
@@ -131,6 +126,59 @@ pub fn check(path: &Path, known: &Fingerprint, deep: bool) -> Result<SourceStatu
     if q.inode != known.inode || q.device != known.device {
         reasons.push(sam_core::i18n::tr("file was replaced (inode changed)"));
     }
+    reasons
+}
+
+/// [`check`] for the file `f` SAM already opened, never by its path again:
+/// its device, inode, size and time from the handle, and where they differ
+/// from `known`, its checksum read through the same handle. So what a start
+/// shows the app is the very file compared here, wherever a link at its
+/// place leads.
+pub fn check_file(f: &File, known: &Fingerprint) -> Result<SourceStatus> {
+    use std::os::unix::fs::FileExt;
+    let m = f.metadata()?;
+    let q = Fingerprint {
+        size: m.len(),
+        mtime: m.mtime(),
+        inode: m.ino(),
+        device: m.dev(),
+        sha256: String::new(),
+    };
+    let mut reasons = differences(&q, known);
+    if reasons.is_empty() {
+        return Ok(SourceStatus::Unchanged);
+    }
+    let mut h = Sha256::new();
+    let mut buf = vec![0u8; 1 << 20];
+    let mut at = 0u64;
+    loop {
+        let n = f.read_at(&mut buf, at)?;
+        if n == 0 {
+            break;
+        }
+        h.update(&buf[..n]);
+        at += n as u64;
+    }
+    let full = Fingerprint {
+        sha256: hex(&h.finalize()),
+        ..q
+    };
+    if full.sha256 == known.sha256 {
+        Ok(SourceStatus::Touched(full))
+    } else {
+        reasons.push("SHA-256 checksum changed".into());
+        Ok(SourceStatus::Changed { new: full, reasons })
+    }
+}
+
+/// Compare the file on disk with a known fingerprint. With `deep`, the
+/// checksum is always recomputed.
+pub fn check(path: &Path, known: &Fingerprint, deep: bool) -> Result<SourceStatus> {
+    if !path.exists() {
+        return Ok(SourceStatus::Missing);
+    }
+    let q = quick(path)?;
+    let mut reasons = differences(&q, known);
     if reasons.is_empty() && !deep {
         return Ok(SourceStatus::Unchanged);
     }

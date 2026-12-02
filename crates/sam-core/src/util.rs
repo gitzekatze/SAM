@@ -127,6 +127,42 @@ pub fn open_regular(path: &Path) -> std::io::Result<std::fs::File> {
     Ok(f)
 }
 
+/// Opens `path`, following the links on its way, for reading only if it
+/// is a regular file, and opens nothing else for reading at all: it is
+/// first opened without reading (`O_PATH`), its type is checked through
+/// that handle, and only a regular file is then opened for reading through
+/// the same handle (`/proc/self/fd/N`), never by its path again. A device a
+/// link leads to (a webcam, `/dev/zero`), a named pipe, a socket or a
+/// folder is refused unopened, so it has no side effect and makes nothing
+/// wait. Anything not a regular file is an `InvalidInput` error.
+pub fn open_regular_only(path: &Path) -> std::io::Result<std::fs::File> {
+    use std::os::fd::AsRawFd;
+    use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
+    let at = std::fs::OpenOptions::new()
+        .read(true)
+        .custom_flags(libc::O_PATH)
+        .open(path)?;
+    let found = at.metadata()?;
+    if !found.is_file() {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            "not a regular file",
+        ));
+    }
+    let f = std::fs::OpenOptions::new()
+        .read(true)
+        .custom_flags(libc::O_NONBLOCK)
+        .open(Path::new("/proc/self/fd").join(at.as_raw_fd().to_string()))?;
+    let opened = f.metadata()?;
+    if !opened.is_file() || (opened.dev(), opened.ino()) != (found.dev(), found.ino()) {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            "not a regular file",
+        ));
+    }
+    Ok(f)
+}
+
 /// Reads at most `limit` bytes of a regular file. Files inside an unpacked
 /// AppImage are the AppImage's choice: a link to `/dev/zero` or a huge file
 /// must not fill SAM's memory. The type is checked on the opened file, so a

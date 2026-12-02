@@ -788,6 +788,17 @@ pub(crate) enum SourceHandle {
 /// a link loop) is an error, and no room is built this start: the app
 /// still has the place, and leaving it out could take away a protection,
 /// such as a read-only file inside a writable home, from every room.
+///
+/// Where SAM's helper checks the place in the app's own sandbox
+/// ([`FloorPlan::checked`]), what Room service opens must be the very file
+/// or folder SAM judged there (same device and inode): a second program
+/// that swaps the source between SAM's look and this open (and back
+/// before Bubblewrap mounts the app's place, which the app's own check
+/// would catch) would otherwise have every room show what it put there.
+/// The app's record decides what the source is, not this look by name: a
+/// difference, or such a place missing now, is an error, and no room is
+/// built this start (owner decision R1 of 2026-11-24: refuse every room,
+/// fail closed).
 fn plan_at_start_with(
     mut plan: FloorPlan,
     removable: impl Fn(&Path, u64) -> bool,
@@ -803,12 +814,30 @@ fn plan_at_start_with(
                         e.at().display()
                     )
                 };
+                // What SAM judged at this place for the app, the last
+                // record there as in the app's own sandbox.
+                let judged = plan
+                    .checked
+                    .iter()
+                    .rev()
+                    .find(|c| c.at == e.at())
+                    .map(|c| c.expect);
                 let fd = match open_path(p) {
                     Ok(fd) => fd,
-                    Err(err) if err.kind() == std::io::ErrorKind::NotFound => continue,
+                    Err(err) if err.kind() == std::io::ErrorKind::NotFound && judged.is_none() => {
+                        continue
+                    }
                     Err(err) => return Err(failed(err)),
                 };
                 let (dev, ino) = identity(&fd).map_err(failed)?;
+                if let Some(sam_core::place_check::Expect::MountOf { dev: d, ino: i }) = judged {
+                    if (d, i) != (dev, ino) {
+                        return Err(sam_core::i18n::trf(
+                            "{place} is no longer the file or folder SAM checked for the app when it started, so no room is built this start",
+                            &[("place", &e.at().display())],
+                        ));
+                    }
+                }
                 let handle = if removable(p, dev) {
                     SourceHandle::Known {
                         // Where it really is, every link resolved now
@@ -3578,6 +3607,61 @@ mod tests {
         let at: Vec<&Path> = plan.entries.iter().map(|e| e.at()).collect();
         assert_eq!(at, vec![Path::new("/dev/null")]);
         assert_eq!(sources.len(), plan.entries.len());
+    }
+
+    /// Where SAM's helper checks a place of the app (its record in the
+    /// floor plan), Room service keeps the source it opens only while it is
+    /// the very file or folder SAM judged there: another one at that name
+    /// now (also on a drive that may be unmounted), or none, refuses every
+    /// room of the start and names the place, and the same one is kept. A
+    /// place SAM does not check that is missing now still just leaves the
+    /// plan.
+    #[test]
+    fn a_source_that_is_not_what_sam_judged_for_the_app_refuses_every_room() {
+        use std::os::unix::fs::MetadataExt;
+        let tmp = tempfile::tempdir().unwrap();
+        let (real, other) = (tmp.path().join("real"), tmp.path().join("other"));
+        std::fs::create_dir_all(&real).unwrap();
+        std::fs::create_dir_all(&other).unwrap();
+        let text = real.to_str().unwrap().to_string();
+        let plan = FloorPlan::from_bwrap_args(&s(&["--ro-bind", &text, &text, "--", "x"])).unwrap();
+        let judged = |p: &Path| {
+            let m = std::fs::metadata(p).unwrap();
+            sam_core::sandbox::CheckedPlace {
+                at: real.clone(),
+                expect: sam_core::place_check::Expect::MountOf {
+                    dev: m.dev(),
+                    ino: m.ino(),
+                },
+                filesystem: 0,
+                folder: true,
+            }
+        };
+        let (kept, sources) = plan_at_start_with(
+            plan.clone().with_checked_places(&[judged(&real)]),
+            |_, _| false,
+        )
+        .unwrap();
+        assert_eq!((kept.entries.len(), sources.len()), (1, 1));
+        for removable in [false, true] {
+            let Err(why) = plan_at_start_with(
+                plan.clone().with_checked_places(&[judged(&other)]),
+                |_, _| removable,
+            ) else {
+                panic!("a source that is not what SAM judged was kept");
+            };
+            assert!(
+                why.contains(&text) && why.contains("no room is built this start"),
+                "{why}"
+            );
+        }
+        let gone = judged(&other);
+        std::fs::remove_dir(&real).unwrap();
+        assert!(
+            plan_at_start_with(plan.clone().with_checked_places(&[gone]), |_, _| false).is_err()
+        );
+        let (left, _) = plan_at_start_with(plan, |_, _| false).unwrap();
+        assert!(left.entries.is_empty());
     }
 
     /// An answer to a stand-in that has already gone never ends SAM's

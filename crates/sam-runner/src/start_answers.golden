@@ -1039,6 +1039,8 @@ sandbox check:
     identity: $ROOT/home
   custom (Extra folder /tmp): /tmp folder, expects ReadOnly
     identity: /tmp
+  custom (Extra folder /tmp/tmux-sam-golden-old): /tmp/tmux-sam-golden-old folder, expects ReadOnly
+    identity: /tmp/tmux-sam-golden-old
 landlock reads:
   /
 landlock writes:

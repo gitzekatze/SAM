@@ -6,6 +6,8 @@
 //! stand-in Bubblewrap shows another folder in place of the handle, and
 //! another one lets a program outside the app's sandbox move a place's
 //! mount away while the room is built.
+//! Room service also builds no room in a start where a source it opens is
+//! not what SAM judged at that place for the app's own sandbox.
 #![allow(clippy::unwrap_used, clippy::panic)] // a test: a panic is a failed test
 #![allow(clippy::disallowed_macros)] // a test's own notes, not SAM's output
 
@@ -410,6 +412,111 @@ fn a_room_place_whose_mount_was_moved_away_and_the_original_put_back_is_refused(
         failures.push(format!(
             "the room whose place was moved away was not ended by SAM's helper for that reason ({:?}): {:?}; {}",
             out.code, out.record, out.stderr
+        ));
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+/// Serves one room request as [`serve_room`] does, with the floor plan
+/// holding `judged`: what SAM judged at the app's places when the app
+/// started, which SAM's helper checks in the app's own sandbox.
+fn serve_judged_room(
+    w: &World,
+    name: &str,
+    plan_args: &[String],
+    judged: &[sam_core::sandbox::CheckedPlace],
+    ops: &[Vec<String>],
+    file: &str,
+) -> Outcome {
+    let dir = w.root.join(name);
+    fs::create_dir_all(&dir).unwrap();
+    let mut service = RoomService::open(&dir).unwrap();
+    service.serve(RoomContext {
+        plan: FloorPlan::from_bwrap_args(plan_args)
+            .unwrap()
+            .with_checked_places(judged),
+        facts: AppFacts::default(),
+        bwrap: w.host.tools.bwrap.as_ref().unwrap().path.clone(),
+        landlock: sam_runner::kernel::LandlockSpec {
+            read: vec!["/".into()],
+            write: vec![],
+        },
+        seccomp: sam_runner::kernel::SeccompSpec::default(),
+        writable_trees: vec![],
+    });
+    ask(service, ops.to_vec(), grep_for_real(file))
+}
+
+/// Room service opens each source of the app's floor plan when the app
+/// starts, and compares it with what SAM judged at the same place for the
+/// app's own sandbox, which SAM's helper checks there before the app runs.
+/// A second program that swaps such a source (here the folder `real` for
+/// the folder `decoy`, renamed into its place) after SAM's look at the
+/// app's start and before Room service opens it, and back before
+/// Bubblewrap mounts the app's place, would otherwise have every room show
+/// what it put there while the app's own check passes. Every room of that
+/// start is refused instead (fail closed), and the refusal names the place.
+/// The control: with the same record and no swap, the room shows the real
+/// folder.
+#[test]
+fn a_room_never_shows_a_source_swapped_after_the_apps_start() {
+    let _turn = ONE_WORLD.lock().unwrap_or_else(|e| e.into_inner());
+    if !rooms_common::require() {
+        return;
+    }
+    let _contracts = sam_runner::contracts::guard(&["bwrap-core", "bwrap-rooms"])
+        .unwrap_or_else(|e| panic!("{e}"));
+    let w = World::new();
+    let base = w.root.join("judged");
+    let (real, decoy) = (base.join("real"), base.join("decoy"));
+    fs::create_dir_all(&real).unwrap();
+    fs::create_dir_all(&decoy).unwrap();
+    fs::write(real.join("f"), "real\n").unwrap();
+    fs::write(decoy.join("f"), "decoy\n").unwrap();
+    let real_s = real.to_string_lossy().into_owned();
+    let mut plan_args = system_places();
+    plan_args.extend(["--ro-bind".into(), real_s.clone(), real_s.clone()]);
+    let mut ops: Vec<Vec<String>> = system_places().chunks(3).map(<[String]>::to_vec).collect();
+    ops.push(vec!["--ro-bind".into(), real_s.clone(), real_s.clone()]);
+    let file = format!("{real_s}/f");
+    // What SAM judged at the app's start.
+    let m = fs::metadata(&real).unwrap();
+    let judged = vec![sam_core::sandbox::CheckedPlace {
+        at: real.clone(),
+        expect: sam_core::place_check::Expect::MountOf {
+            dev: m.dev(),
+            ino: m.ino(),
+        },
+        filesystem: 0,
+        folder: true,
+    }];
+    let mut failures = Vec::new();
+
+    let out = serve_judged_room(&w, "judged-still", &plan_args, &judged, &ops, &file);
+    if out.code != Some(0) {
+        failures.push(format!(
+            "control: the room did not show the real folder ({:?}): {:?}",
+            out.code, out.record
+        ));
+    }
+
+    // The swap, after SAM's look at the app's start.
+    fs::rename(&real, base.join("real.away")).unwrap();
+    fs::rename(&decoy, &real).unwrap();
+    let out = serve_judged_room(&w, "judged-swapped", &plan_args, &judged, &ops, &file);
+    if out.code == Some(1) {
+        failures.push("a room showed the folder swapped in after the app's start".into());
+    }
+    if out.code.is_some()
+        || !out.record.iter().any(|l| {
+            l.starts_with("sam-room: refused grep")
+                && l.contains(&real_s)
+                && l.contains("no room is built this start")
+        })
+    {
+        failures.push(format!(
+            "the room was not refused for the swapped source ({:?}): {:?}",
+            out.code, out.record
         ));
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));

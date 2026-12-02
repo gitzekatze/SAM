@@ -249,7 +249,7 @@ fn helper_missing_warnings(want_layers: bool, want_rooms: bool, want_places: boo
         out.push(Warning::warn(
             "place-check-unavailable",
             "Place check unavailable",
-            "sam-jail-run was not found next to sam-jail; SAM cannot check that each granted folder and opened file is the one it chose before the app starts.",
+            "sam-jail-run was not found next to sam-jail; SAM cannot check that each place it binds from the home and each granted folder and opened file is the one it chose before the app starts.",
         ));
     }
     if want_layers {
@@ -320,7 +320,7 @@ fn protection_check(missing: &MissingAtStart, opts: &LaunchOptions) -> Result<()
     }
     if missing.places {
         what.push(sam_core::i18n::tr(
-            "the check that each granted folder and opened file is the one SAM chose",
+            "the check that each place SAM binds from the home and each granted folder and opened file is the one SAM chose",
         ));
     }
     let mut why = Vec::new();
@@ -399,8 +399,122 @@ pub(crate) fn socket_limit_incomplete(
 /// Environment checks before launching. Returns blocking errors
 /// and non-blocking warnings.
 pub fn preflight(app: &AppEntry) -> (Vec<String>, Vec<Warning>) {
+    let (errors, mut warns) = preflight_record(app);
+    if !app.source_path.exists() {
+        warns.push(source_missing());
+    } else if let Some(x) = &app.extraction {
+        if let Ok(SourceStatus::Changed { .. }) =
+            fingerprint::check(&app.source_path, &x.source, false)
+        {
+            // "May not be": when the closing save of an "Unpack Again"
+            // failed (another SAM process kept the record lock too long, a
+            // full disk), the unpacked copy already holds this file while
+            // the record still names the file unpacked before.
+            warns.push(Warning::warn(
+                "source-stale",
+                "AppImage changed",
+                "The AppImage changed since SAM last recorded unpacking it, so the unpacked copy SAM starts may not be this file. Unpack it again so that SAM starts this file and its record describes it.",
+            ));
+        }
+    }
+    (errors, warns)
+}
+
+/// The warning for an AppImage file that is no longer there.
+fn source_missing() -> Warning {
+    Warning::warn(
+        "source-missing",
+        "AppImage missing",
+        "The selected AppImage no longer exists. SAM runs the last unpacked copy; APPIMAGE is not set.",
+    )
+}
+
+/// The AppImage file a start shows the app at `$APPIMAGE`: the file at the
+/// AppImage's place, opened once and following the links on its way as
+/// Bubblewrap did before (a folder moved to another disk with a link left
+/// in its place), and only when that very file is the AppImage SAM
+/// unpacked, by the fingerprint SAM recorded when it unpacked it, read
+/// through the same handle (its device, inode, size and time, and where
+/// they differ its checksum). A key or any other file put at that place,
+/// through a link or not, by whatever program, is not shown, and the start
+/// says why and how to take the new file; `$APPIMAGE` is then not set. The
+/// build binds and records this very file from the handle, so one put
+/// there after this check ends the start. Every start has a recorded
+/// fingerprint: SAM starts only an app it unpacked. Nothing but a regular
+/// file is ever opened for reading there ([`sam_core::util::open_regular_only`]):
+/// a device, a named pipe, a socket or a folder is not the AppImage, and
+/// makes nothing wait. A file SAM cannot open or read is not shown either,
+/// with that reason.
+fn appimage_to_show(
+    app: &AppEntry,
+    x: &sam_core::model::ExtractionInfo,
+    warns: &mut Vec<Warning>,
+) -> Option<sam_core::sandbox::AppImageFile> {
+    let name = app.source_path.file_name()?;
+    let opened = match sam_core::util::open_regular_only(&app.source_path) {
+        Ok(f) => f,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            warns.push(source_missing());
+            return None;
+        }
+        Err(e) if e.kind() == std::io::ErrorKind::InvalidInput => {
+            warns.push(appimage_not_shown());
+            return None;
+        }
+        Err(e) => {
+            warns.push(appimage_unreadable(&app.source_path, &e));
+            return None;
+        }
+    };
+    match fingerprint::check_file(&opened, &x.source) {
+        Ok(SourceStatus::Unchanged | SourceStatus::Touched(_)) => {
+            match sam_core::sandbox::AppImageFile::new(name, opened.into()) {
+                Ok(shown) => Some(shown),
+                Err(e) => {
+                    warns.push(appimage_unreadable(&app.source_path, &e));
+                    None
+                }
+            }
+        }
+        Ok(_) => {
+            warns.push(appimage_not_shown());
+            None
+        }
+        Err(e) => {
+            warns.push(appimage_unreadable(&app.source_path, &format!("{e:#}")));
+            None
+        }
+    }
+}
+
+/// The warning for an AppImage file SAM could not open or read
+/// ([`appimage_to_show`]): not shown, for that reason.
+fn appimage_unreadable(path: &Path, error: &dyn std::fmt::Display) -> Warning {
+    Warning::warn(
+        "source-unreadable",
+        "AppImage not readable",
+        sam_core::i18n::trf(
+            "SAM could not open or read {path} to compare it with the AppImage SAM unpacked ({error}), so the app does not see it (APPIMAGE is not set) and SAM starts the unpacked copy.",
+            &[("path", &sam_core::util::tildify(path)), ("error", error)],
+        ),
+    )
+}
+
+/// The warning for a file at the AppImage's place that is not the
+/// AppImage SAM unpacked ([`appimage_to_show`]).
+fn appimage_not_shown() -> Warning {
+    Warning::warn(
+        "source-stale",
+        "AppImage changed",
+        "The file at the AppImage's place is not the AppImage SAM unpacked, so the app does not see it (APPIMAGE is not set) and SAM starts the unpacked copy. If you replaced the AppImage yourself, Unpack Again makes SAM take the new file.",
+    )
+}
+
+/// [`preflight`] without looking at the AppImage file itself, which a
+/// start reads once ([`appimage_to_show`]).
+fn preflight_record(app: &AppEntry) -> (Vec<String>, Vec<Warning>) {
     let mut errors = Vec::new();
-    let mut warns = Vec::new();
+    let warns: Vec<Warning> = Vec::new();
     if app.changed_outside {
         errors.push(sam_core::i18n::trf(
             "The settings of {app} were changed outside SAM (by a script, another program or a damaged file). SAM does not start the app until you have looked at them: open the app in SAM and confirm its settings, or run `sam-jail review {id}`.",
@@ -436,27 +550,6 @@ pub fn preflight(app: &AppEntry) -> (Vec<String>, Vec<Warning>) {
             }
         }
     }
-    if !app.source_path.exists() {
-        warns.push(Warning::warn(
-            "source-missing",
-            "AppImage missing",
-            "The selected AppImage no longer exists. SAM runs the last unpacked copy; APPIMAGE is not set.",
-        ));
-    } else if let Some(x) = &app.extraction {
-        if let Ok(SourceStatus::Changed { .. }) =
-            fingerprint::check(&app.source_path, &x.source, false)
-        {
-            // "May not be": when the closing save of an "Unpack Again"
-            // failed (another SAM process kept the record lock too long, a
-            // full disk), the unpacked copy already holds this file while
-            // the record still names the file unpacked before.
-            warns.push(Warning::warn(
-                "source-stale",
-                "AppImage changed",
-                "The AppImage changed since SAM last recorded unpacking it, so the unpacked copy SAM starts may not be this file. Unpack it again so that SAM starts this file and its record describes it.",
-            ));
-        }
-    }
     (errors, warns)
 }
 
@@ -474,6 +567,26 @@ pub fn sam_runtime_folders(paths: &Paths) -> Vec<PathBuf> {
         .collect()
 }
 
+// A test's step in [`prepare`] right after SAM built the command, before
+// Room service opens its sources: where a second program would swap one.
+#[cfg(test)]
+thread_local! {
+    static AFTER_BUILD: std::cell::RefCell<Option<Box<dyn Fn()>>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+/// Runs a test's step set in `AFTER_BUILD`; outside the tests, nothing.
+/// A function of its own, so that the step's test-only lines never sit in
+/// the middle of [`prepare`].
+fn after_build() {
+    #[cfg(test)]
+    AFTER_BUILD.with(|step| {
+        if let Some(step) = step.borrow().as_ref() {
+            step();
+        }
+    });
+}
+
 pub fn prepare(
     app: &AppEntry,
     opts: &LaunchOptions,
@@ -481,7 +594,7 @@ pub fn prepare(
     paths: &Paths,
     host: &HostInfo,
 ) -> Result<Prepared> {
-    let (errors, mut warnings) = preflight(app);
+    let (errors, mut warnings) = preflight_record(app);
     if let Some(e) = errors.first() {
         bail!("{e}");
     }
@@ -489,6 +602,8 @@ pub fn prepare(
         .extraction
         .as_ref()
         .context(sam_core::i18n::tr("the AppImage has not been unpacked"))?;
+    // The AppImage file, read once for this start.
+    let appimage = appimage_to_show(app, x, &mut warnings);
     let sandbox = crate::bwrap::check(host)?;
     let perms = &app.profile.permissions;
 
@@ -530,16 +645,10 @@ pub fn prepare(
         .clone()
         .or_else(|| std::env::current_dir().ok())
         .unwrap_or_else(|| host.home.clone());
-    let source_exists = app.source_path.exists();
-    let appimage_env = if source_exists {
-        app.source_path.file_name().map(|n| {
-            sam_core::sandbox::appimage_inside(n)
-                .to_string_lossy()
-                .into_owned()
-        })
-    } else {
-        None
-    };
+    // Set only where the app finds its AppImage file.
+    let appimage_env = appimage
+        .as_ref()
+        .map(|a| a.inside.to_string_lossy().into_owned());
     let mut app_env: Vec<(String, String)> = vec![
         ("APPDIR".into(), "@APPDIR@".into()),
         (
@@ -569,7 +678,7 @@ pub fn prepare(
         appdir: x.appdir.clone(),
         sandbox_appdir: PathBuf::from("/opt/app"),
         entry: x.entry.clone(),
-        appimage_path: source_exists.then(|| app.source_path.clone()),
+        appimage,
         owd,
         args: app
             .profile
@@ -674,10 +783,11 @@ pub fn prepare(
     // Room service needs SAM's helper in the sandbox (its stand-in for
     // Bubblewrap), even where the app itself gets no layer from it.
     let (want_landlock, want_seccomp) = wanted_layers(perms, cfg, host);
-    // The places this start binds as SAM judges them, which SAM's helper
-    // checks inside the finished sandbox before the app runs.
-    let places_to_check = sam_sandbox::places_to_check(&ctx);
-    let places_expected = places_to_check > 0;
+    // Whether this start binds places as SAM judges them, which SAM's
+    // helper checks inside the finished sandbox before the app runs: nearly
+    // every start (the AppImage file, the home, the app's own home, the
+    // fonts), so the helper comes for nearly every start (owner decision C1).
+    let places_expected = sam_sandbox::binds_checked_places(&ctx);
     let wanted = helper_wanted(
         want_landlock,
         want_seccomp,
@@ -946,7 +1056,10 @@ pub fn prepare(
         }
     }
     // SAM holds one open handle per checked place while the sandbox is
-    // built: room for them first, or a plain refusal.
+    // built: room for them first, or a plain refusal. Counted now, after
+    // the home was prepared: the start places made there are locked, and
+    // so checked, too.
+    let places_to_check = sam_sandbox::places_to_check(&ctx);
     let file_limit = FileLimit::for_handles(places_to_check).map_err(|limit| {
         anyhow::anyhow!(
             "{}",
@@ -965,6 +1078,14 @@ pub fn prepare(
     let mut command = sam_sandbox::Bubblewrap
         .build(&ctx)
         .map_err(|e| with_moved(e, &moved_at_start))?;
+    // The launcher's own handle of the AppImage file goes now: the
+    // command's copy of it is held no longer than the other places SAM
+    // checks, so a drive that holds the AppImage can be unmounted while
+    // the app runs.
+    if let Some(img) = ctx.appimage.as_mut() {
+        img.release();
+    }
+    after_build();
     refuse_unexpected_unchecked_places(&command, &ctx, places_expected, opts)
         .map_err(|e| with_moved(e, &moved_at_start))?;
     // Bubblewrap never walks a link the app planted in a tree it can write
@@ -986,8 +1107,12 @@ pub fn prepare(
             .iter()
             .map(|d| d.path.clone())
             .collect();
-        let plan = crate::room_rules::FloorPlan::from_bwrap_args(&command.args)
-            .map(|p| p.without_devices(&watched));
+        // With what SAM judged at the places it checks for the app: a room
+        // never shows a source that differs from it.
+        let plan = crate::room_rules::FloorPlan::from_bwrap_args(&command.args).map(|p| {
+            p.without_devices(&watched)
+                .with_checked_places(&command.checked_places)
+        });
         let room_ctx = crate::room_service::RoomContext {
             plan: plan.clone().unwrap_or_default(),
             facts: crate::room_rules::AppFacts {
@@ -1582,6 +1707,9 @@ pub(crate) struct FileLimit {
     original: Option<libc::rlimit>,
     /// The soft limit SAM set.
     raised_to: libc::rlim_t,
+    /// The handles it makes room for (read by the tests only).
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub(crate) handles: usize,
 }
 
 /// Open files kept free besides the handles: what a start opens on its own
@@ -1602,6 +1730,7 @@ impl FileLimit {
             return Ok(FileLimit {
                 original: None,
                 raised_to: 0,
+                handles,
             });
         }
         let need =
@@ -1610,6 +1739,7 @@ impl FileLimit {
             return Ok(FileLimit {
                 original: None,
                 raised_to: lim.rlim_cur,
+                handles,
             });
         }
         if need > lim.rlim_max {
@@ -1626,6 +1756,7 @@ impl FileLimit {
         Ok(FileLimit {
             original: Some(lim),
             raised_to: need,
+            handles,
         })
     }
 
@@ -1910,11 +2041,17 @@ fn run_once(
     // helper has checked them inside the sandbox (its report has come, or
     // it is gone): while Bubblewrap mounts a place, its folder object stays
     // the one SAM noted, also where a filesystem makes up inode numbers.
-    // Without a report from SAM's helper, until the start has ended.
+    // With the helper but no report from it, until the start has ended.
+    // Without SAM's helper in this sandbox (started anyway) nothing checks
+    // the places, so none of them is held while the app runs: a folder on
+    // a drive (the home, a user folder, the fonts) stays free to unmount.
     let mut held = Some((
         std::mem::take(&mut prepared.command.held),
         prepared.file_limit.take(),
     ));
+    if prepared.context.helper.is_none() {
+        drop(held.take());
+    }
     let helper_status_reader = match channels.helper_status {
         Some(r) => {
             let reader = read_fd_in_thread(r, child_done.clone(), None);
@@ -4294,6 +4431,445 @@ mod tests {
         fs::remove_file(own.join(".local")).unwrap();
         fs::create_dir_all(own.join(".local/share")).unwrap();
         drop(prepare(&app, &preview, &cfg, &paths, &host).unwrap());
+    }
+
+    /// An unpacked app at `root` with the permissions `perms`, reviewed,
+    /// for a start prepared in a test.
+    fn app_at(root: &Path, perms: sam_core::permissions::PermissionSet) -> AppEntry {
+        let appdir = root.join("AppDir");
+        fs::create_dir_all(&appdir).unwrap();
+        fs::write(appdir.join("AppRun"), "#!/bin/sh\n").unwrap();
+        let mut app = AppEntry {
+            id: "appimage-places-1".into(),
+            name: "Places".into(),
+            extraction: Some(sam_core::model::ExtractionInfo {
+                root: root.to_path_buf(),
+                appdir,
+                entry: "AppRun".into(),
+                ..Default::default()
+            }),
+            reviewed: true,
+            ..Default::default()
+        };
+        app.profile.permissions = perms;
+        app
+    }
+
+    /// The number of files SAM makes room for before it builds the
+    /// sandbox is the number of places the build holds, counted after SAM
+    /// prepared the home: on a fresh home with the whole home writable, the
+    /// start places the preparation makes are locked, and so held, too;
+    /// counted before the preparation, they were missing from it.
+    #[test]
+    fn the_place_count_is_taken_after_the_home_is_prepared() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = fs::canonicalize(tmp.path()).unwrap();
+        let paths = Paths::rooted(&root.join("sam"));
+        let mut perms = sam_core::permissions::PermissionSet::strict_gui();
+        perms.audio.enabled = false;
+        perms.advanced.room_service = false;
+        perms.filesystem.home = true;
+        perms.filesystem.home_access = sam_core::permissions::Access::Rw;
+        let app = app_at(&root, perms);
+        let mut host = sam_core::sandbox::sample_context().host.without_desktop();
+        host.home = root.join("home");
+        host.xdg_dirs.clear();
+        fs::create_dir_all(&host.home).unwrap();
+        let preview = LaunchOptions {
+            preview: true,
+            ..Default::default()
+        };
+        let prepared = prepare(&app, &preview, &Config::default(), &paths, &host).unwrap();
+        assert!(
+            host.home.join(".config/autostart").is_dir(),
+            "the preparation made the start places"
+        );
+        let counted = prepared.file_limit.as_ref().unwrap().handles;
+        let after = sam_sandbox::places_to_check(&prepared.context);
+        assert_eq!(counted, after, "counted after the preparation");
+        assert!(
+            counted >= prepared.command.checked_places.len() && counted > 3,
+            "{counted}: {:?}",
+            prepared.command.checked_places
+        );
+    }
+
+    /// An app like [`app_at`] whose AppImage file is `img`, unpacked by SAM
+    /// from exactly that file, with the extra writable folders `writable`.
+    fn app_from(root: &Path, img: &Path, writable: &[&Path]) -> AppEntry {
+        let mut perms = sam_core::permissions::PermissionSet::strict_gui();
+        perms.audio.enabled = false;
+        perms.advanced.room_service = false;
+        perms.filesystem.custom_write = writable.iter().map(|w| w.display().to_string()).collect();
+        let mut app = app_at(root, perms);
+        app.source_path = img.to_path_buf();
+        app.extraction.as_mut().unwrap().source = fingerprint::compute(img).unwrap();
+        app
+    }
+
+    /// A preview of the start of `app`, with a home in `root`.
+    fn preview_in(root: &Path, app: &AppEntry) -> Prepared {
+        let paths = Paths::rooted(&root.join("sam"));
+        let mut host = sam_core::sandbox::sample_context().host.without_desktop();
+        host.home = root.join("home");
+        host.xdg_dirs.clear();
+        fs::create_dir_all(&host.home).unwrap();
+        let preview = LaunchOptions {
+            preview: true,
+            ..Default::default()
+        };
+        prepare(app, &preview, &Config::default(), &paths, &host).unwrap()
+    }
+
+    /// What the start shows at `$APPIMAGE`: the record SAM's helper checks
+    /// there, and the variable; `None` where it shows nothing, then with
+    /// the start's word that the file is not the AppImage SAM unpacked.
+    fn shown_at_appimage(p: &Prepared) -> Option<sam_core::place_check::Expect> {
+        let inside = p.context.appimage.as_ref().map(|a| a.inside.clone());
+        let env = p.context.app_env.iter().find(|(k, _)| k == "APPIMAGE");
+        let record = inside.as_ref().and_then(|at| {
+            p.command
+                .checked_places
+                .iter()
+                .find(|c| &c.at == at)
+                .map(|c| c.expect)
+        });
+        match (inside, env, record) {
+            (Some(at), Some((_, v)), Some(expect)) if Path::new(v) == at => Some(expect),
+            (None, None, None) => {
+                assert!(
+                    !p.command
+                        .args
+                        .iter()
+                        .any(|a| a.starts_with("/run/sam/") && a.ends_with(".AppImage")),
+                    "{:?}",
+                    p.command.args
+                );
+                assert!(
+                    p.warnings
+                        .iter()
+                        .any(|w| w.message.contains("not the AppImage SAM unpacked")),
+                    "{:?}",
+                    p.warnings
+                );
+                None
+            }
+            other => panic!("shown halfway: {other:?}"),
+        }
+    }
+
+    /// The very file at `p` as SAM's helper expects it.
+    fn expect_of(p: &Path) -> sam_core::place_check::Expect {
+        use std::os::unix::fs::MetadataExt;
+        let m = fs::metadata(p).unwrap();
+        sam_core::place_check::Expect::MountOf {
+            dev: m.dev(),
+            ino: m.ino(),
+        }
+    }
+
+    /// SAM shows the app its AppImage file at `$APPIMAGE` only when the
+    /// file at the AppImage's place is the AppImage SAM unpacked, judged
+    /// through the very handle it binds and records: the file itself, and a
+    /// copy with the same content at another inode (by its checksum), are
+    /// shown; another file there, or a link there to a stand-in key, also
+    /// in a folder the app can write, is not shown, `$APPIMAGE` is not set,
+    /// and the start says so.
+    #[test]
+    fn only_the_appimage_sam_unpacked_is_shown_at_appimage() {
+        let (_tmp, root) = scratch_beside_tests();
+        let apps = root.join("apps");
+        fs::create_dir_all(&apps).unwrap();
+        let img = apps.join("Tool.AppImage");
+        fs::write(&img, "the AppImage SAM unpacked").unwrap();
+        let app = app_from(&root, &img, &[]);
+        assert_eq!(
+            shown_at_appimage(&preview_in(&root, &app)),
+            Some(expect_of(&img))
+        );
+
+        // A copy with the same content at another inode: shown.
+        fs::copy(&img, apps.join("copy")).unwrap();
+        fs::rename(apps.join("copy"), &img).unwrap();
+        assert_eq!(
+            shown_at_appimage(&preview_in(&root, &app)),
+            Some(expect_of(&img))
+        );
+
+        // Another file at the place: not shown.
+        fs::write(apps.join("other"), "another program's file").unwrap();
+        fs::rename(apps.join("other"), &img).unwrap();
+        assert_eq!(shown_at_appimage(&preview_in(&root, &app)), None);
+
+        // A link there to a stand-in key, in a folder the app cannot write
+        // and in one it can.
+        let key = root.join("home/.ssh/id_test");
+        fs::create_dir_all(key.parent().unwrap()).unwrap();
+        fs::write(&key, "SECRET-KEY").unwrap();
+        fs::remove_file(&img).unwrap();
+        std::os::unix::fs::symlink(&key, &img).unwrap();
+        assert_eq!(shown_at_appimage(&preview_in(&root, &app)), None);
+        let mut writable = app.clone();
+        writable.profile.permissions.filesystem.custom_write = vec![apps.display().to_string()];
+        assert_eq!(shown_at_appimage(&preview_in(&root, &writable)), None);
+    }
+
+    /// A scratch folder beside the test program, never below `/tmp`, where
+    /// SAM refuses extra folders.
+    fn scratch_beside_tests() -> (tempfile::TempDir, PathBuf) {
+        let exe = std::env::current_exe().unwrap();
+        let tmp = tempfile::Builder::new()
+            .prefix("appimage-")
+            .tempdir_in(exe.parent().unwrap())
+            .unwrap();
+        let root = fs::canonicalize(tmp.path()).unwrap();
+        assert!(!root.starts_with("/tmp"), "{}", root.display());
+        (tmp, root)
+    }
+
+    /// A link the person keeps on the way to the AppImage (its folder moved
+    /// to another disk, a link left in its place) leads to the AppImage SAM
+    /// unpacked, so `$APPIMAGE` shows it, also where the app can change the
+    /// folder that holds the link.
+    #[test]
+    fn the_persons_own_link_to_the_appimage_keeps_appimage() {
+        let (_tmp, root) = scratch_beside_tests();
+        let (shelf, disk) = (root.join("shelf"), root.join("disk"));
+        fs::create_dir_all(&shelf).unwrap();
+        fs::create_dir_all(&disk).unwrap();
+        let real = disk.join("Tool.AppImage");
+        fs::write(&real, "the AppImage SAM unpacked").unwrap();
+        std::os::unix::fs::symlink(&disk, shelf.join("apps")).unwrap();
+        let img = shelf.join("apps/Tool.AppImage");
+        for writable in [vec![], vec![shelf.as_path()]] {
+            let app = app_from(&root, &img, &writable);
+            let p = preview_in(&root, &app);
+            assert_eq!(
+                shown_at_appimage(&p),
+                Some(expect_of(&real)),
+                "{writable:?}"
+            );
+            assert_eq!(p.context.appimage.as_ref().unwrap().file, real);
+        }
+    }
+
+    /// A named pipe at the AppImage's place (a link there to one) is never
+    /// opened for reading and never makes a start wait: SAM opens nothing
+    /// there for reading unless it is a regular file. A writer the test
+    /// starts first waits in its open of the pipe until any reader opens it,
+    /// also one that does not wait itself; it still waits after the start,
+    /// which went on at once, showed nothing at `$APPIMAGE` and said that
+    /// the file is not the AppImage SAM unpacked.
+    #[test]
+    fn a_named_pipe_at_the_appimage_never_makes_a_start_wait() {
+        use std::os::unix::fs::OpenOptionsExt;
+        use std::time::{Duration, Instant};
+        let (_tmp, root) = scratch_beside_tests();
+        let apps = root.join("apps");
+        fs::create_dir_all(&apps).unwrap();
+        let img = apps.join("Tool.AppImage");
+        fs::write(&img, "the AppImage SAM unpacked").unwrap();
+        let app = app_from(&root, &img, &[]);
+        let pipe = root.join("pipe");
+        let made = std::process::Command::new("mkfifo").arg(&pipe).status();
+        assert!(made.is_ok_and(|s| s.success()), "mkfifo");
+        fs::remove_file(&img).unwrap();
+        std::os::unix::fs::symlink(&pipe, &img).unwrap();
+
+        // The writer, waiting in its open until a reader opens the pipe.
+        let (place_tx, place_rx) = std::sync::mpsc::channel();
+        let (opened_tx, opened_rx) = std::sync::mpsc::channel();
+        let p = pipe.clone();
+        std::thread::spawn(move || {
+            let _ = place_tx.send(fs::read_link("/proc/thread-self").ok());
+            let _ = opened_tx.send(fs::OpenOptions::new().write(true).open(&p).is_ok());
+        });
+        let thread = place_rx
+            .recv_timeout(Duration::from_secs(5))
+            .unwrap()
+            .expect("this thread's place in /proc");
+        let syscall = Path::new("/proc").join(thread).join("syscall");
+        let waits_in_open = || {
+            fs::read_to_string(&syscall).is_ok_and(|s| {
+                s.split_whitespace()
+                    .next()
+                    .and_then(|n| n.parse::<libc::c_long>().ok())
+                    == Some(libc::SYS_openat)
+            })
+        };
+        let until = Instant::now() + Duration::from_secs(5);
+        while !waits_in_open() {
+            assert!(
+                Instant::now() < until,
+                "the writer never waited in its open"
+            );
+            std::thread::sleep(Duration::from_millis(10));
+        }
+
+        let (tx, rx) = std::sync::mpsc::channel();
+        let at = root.clone();
+        std::thread::spawn(move || {
+            let shown = shown_at_appimage(&preview_in(&at, &app));
+            let _ = tx.send(shown);
+        });
+        match rx.recv_timeout(Duration::from_secs(20)) {
+            Ok(shown) => assert_eq!(shown, None),
+            Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
+                // Let a waiting start go before failing.
+                let _ = fs::OpenOptions::new()
+                    .write(true)
+                    .custom_flags(libc::O_NONBLOCK)
+                    .open(&pipe);
+                panic!("the start waited on the named pipe at the AppImage's place");
+            }
+            Err(e) => panic!("the start failed: {e}"),
+        }
+
+        // Nothing opened the pipe for reading: the writer still waits.
+        assert!(
+            opened_rx.try_recv().is_err() && waits_in_open(),
+            "the start opened the named pipe at the AppImage's place for reading"
+        );
+        // Let the writer go.
+        let _reader = fs::OpenOptions::new()
+            .read(true)
+            .custom_flags(libc::O_NONBLOCK)
+            .open(&pipe)
+            .unwrap();
+        assert_eq!(opened_rx.recv_timeout(Duration::from_secs(5)), Ok(true));
+    }
+
+    /// An AppImage file SAM cannot open (here: no right to read it) is not
+    /// shown either, and the start gives that reason, not that the file is
+    /// another one.
+    #[test]
+    fn an_appimage_sam_cannot_open_is_not_shown_and_says_why() {
+        use std::os::unix::fs::PermissionsExt;
+        let (_tmp, root) = scratch_beside_tests();
+        let apps = root.join("apps");
+        fs::create_dir_all(&apps).unwrap();
+        let img = apps.join("Tool.AppImage");
+        fs::write(&img, "the AppImage SAM unpacked").unwrap();
+        let app = app_from(&root, &img, &[]);
+        fs::set_permissions(&img, fs::Permissions::from_mode(0o000)).unwrap();
+        if fs::File::open(&img).is_ok() {
+            crate::contracts::not_here("this test runs with rights that read every file");
+            return;
+        }
+        let p = preview_in(&root, &app);
+        assert!(p.context.appimage.is_none());
+        assert!(!p.context.app_env.iter().any(|(k, _)| k == "APPIMAGE"));
+        let why = p
+            .warnings
+            .iter()
+            .find(|w| w.code == "source-unreadable")
+            .unwrap_or_else(|| panic!("{:?}", p.warnings));
+        assert!(
+            why.message.contains("could not open")
+                && why.message.contains("Tool.AppImage")
+                && !why.message.contains("not the AppImage SAM unpacked"),
+            "{}",
+            why.message
+        );
+        assert!(
+            !p.warnings
+                .iter()
+                .any(|w| w.message.contains("not the AppImage SAM unpacked")),
+            "{:?}",
+            p.warnings
+        );
+    }
+
+    /// Room service takes what SAM judged at each place it checks for the
+    /// app from the start's own command: a second program that swaps a
+    /// source after SAM built the command (here the extra read-only folder
+    /// `ref` for the folder `decoy`, renamed into its place) makes Room
+    /// service build no room in that start, and the start says why. The
+    /// same start without the swap has Room service serving.
+    #[test]
+    fn room_service_compares_its_sources_with_the_starts_own_record() {
+        let probed = HostInfo::probe();
+        let Some(bwrap) = probed.tools.bwrap.clone() else {
+            crate::contracts::skip("bubblewrap is not installed").unwrap_or_else(|e| panic!("{e}"));
+            return;
+        };
+        if crate::find_helper().is_none() {
+            crate::contracts::skip("SAM's helper is not built beside this test")
+                .unwrap_or_else(|e| panic!("{e}"));
+            return;
+        }
+        if !crate::room_service::bwrap_builds_rooms(&bwrap.path) {
+            crate::contracts::not_here("this Bubblewrap builds no room");
+            return;
+        }
+        // Room service's socket lives below the start's runtime folder,
+        // whose path must stay short; the folders the app is granted lie
+        // beside the test program, never below /tmp.
+        let tmp = tempfile::tempdir().unwrap();
+        let root = fs::canonicalize(tmp.path()).unwrap();
+        let exe = std::env::current_exe().unwrap();
+        let near = tempfile::Builder::new()
+            .prefix("rooms-")
+            .tempdir_in(exe.parent().unwrap())
+            .unwrap();
+        let near = fs::canonicalize(near.path()).unwrap();
+        assert!(!near.starts_with("/tmp"), "{}", near.display());
+        let (reference, decoy) = (near.join("ref"), near.join("decoy"));
+        fs::create_dir_all(&reference).unwrap();
+        fs::create_dir_all(&decoy).unwrap();
+        let paths = Paths::rooted(&root.join("sam"));
+        let mut perms = sam_core::permissions::PermissionSet::strict_gui();
+        perms.audio.enabled = false;
+        perms.advanced.room_service = true;
+        perms.filesystem.custom_read = vec![reference.display().to_string()];
+        let app = app_at(&root, perms);
+        let mut host = probed.without_desktop();
+        host.home = root.join("home");
+        host.xdg_dirs.clear();
+        fs::create_dir_all(&host.home).unwrap();
+        let refusal = |p: &Prepared| {
+            p.warnings
+                .iter()
+                .find(|w| w.code == "room-service-failed")
+                .map(|w| w.message.clone())
+        };
+        let prepared = prepare(
+            &app,
+            &LaunchOptions::default(),
+            &Config::default(),
+            &paths,
+            &host,
+        )
+        .unwrap();
+        assert!(prepared.rooms.is_some(), "Room service serves this start");
+        assert_eq!(refusal(&prepared), None, "control");
+        drop(prepared);
+
+        let (r, d) = (reference.clone(), decoy.clone());
+        let away = near.join("ref.away");
+        AFTER_BUILD.with(|step| {
+            *step.borrow_mut() = Some(Box::new(move || {
+                fs::rename(&r, &away).unwrap();
+                fs::rename(&d, &r).unwrap();
+            }))
+        });
+        let prepared = prepare(
+            &app,
+            &LaunchOptions::default(),
+            &Config::default(),
+            &paths,
+            &host,
+        );
+        AFTER_BUILD.with(|step| *step.borrow_mut() = None);
+        let prepared = prepared.unwrap();
+        assert!(!decoy.exists(), "the swap took place");
+        let why = refusal(&prepared).unwrap_or_default();
+        assert!(
+            why.contains(&reference.display().to_string())
+                && why.contains("no room is built this start"),
+            "{why:?} {:?}",
+            prepared.warnings
+        );
     }
 
     /// Only an ordinary start decides the repair steps on trial: not a

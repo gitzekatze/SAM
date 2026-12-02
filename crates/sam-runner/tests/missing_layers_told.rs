@@ -123,12 +123,13 @@ fn a_missing_layer_is_told_while_the_app_runs() {
         rec.missing_layers,
         "told exactly what the record says"
     );
-    // SAM's helper checked the granted folder: the place check is in
-    // place, so it is neither recorded nor told as missing.
+    // SAM's helper checked the app's own home, the granted folder, SAM's
+    // own bind and the AppImage file: the place check is in place, so it
+    // is neither recorded nor told as missing.
     assert!(
         rec.enforcement
             .as_deref()
-            .is_some_and(|e| e.contains("places: 1 checked")),
+            .is_some_and(|e| e.contains("places: 4 checked")),
         "{:?}",
         rec.enforcement
     );
