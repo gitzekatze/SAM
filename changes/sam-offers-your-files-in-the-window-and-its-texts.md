@@ -10,9 +10,10 @@ SAM offers *Your files* in its place where it can:
   one *Your files* already has stays) and leaves the whole home off.
   *Cancel* changes nothing.
 - The page of an app that has the whole home shows a note with *Use Your
-  Files*. SAM never makes this change by itself. The click asks first,
-  since the change adds *Your files*, rated Think twice, and the question
-  names what the change takes away. Read-only stays read-only, read and
+  Files*. SAM never makes this change by itself. Where the change adds
+  *Your files* (rated Think twice), the click asks first, as any change
+  that adds such a grant, and the question names what the change takes
+  away. Read-only stays read-only, read and
   write stays read and write, and every other setting stays as it was; the
   key switches stay stored but count only with the whole home. The app
   then keeps its own settings in its own folder, so it may start with

@@ -1581,8 +1581,9 @@ its three key switches.
   Files*. SAM never makes this change by itself. The click turns the whole
   home off and *Your files* on at the whole home's access (read-only stays
   read-only), keeps the key switches as they are (they count only with the
-  whole home), and asks first by the one rule for asking, since it adds
-  *Your files*; the question also names what the change takes away. The
+  whole home), and asks first by the one rule for asking where it adds
+  *Your files* (when the app has no *Your files* at that access yet); the
+  question also names what the change takes away. The
   app then keeps its own settings in its own home, not in yours, so it may
   start with fresh settings.
 - The page names each new visible file or folder the app saved directly
@@ -3530,7 +3531,7 @@ applying it adds. The rule is worked out from the
 settings themselves, so it holds even when the window's list of
 permissions fails to load. Raw Bubblewrap arguments count by what they
 say: other arguments ask again, even when the app already had some. The
-app page's change from the whole home to *Your files* asks too, since it
+app page's change from the whole home to *Your files* asks too where it
 adds *Your files* (*Think twice*), although it takes the whole home away.
 
 **Settings nobody has confirmed** do not start. SAM's recommendation is

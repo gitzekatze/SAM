@@ -342,7 +342,7 @@ impl AppPage {
         if super::shows_whole_home_note(sandboxed, self.perms().as_ref()) {
             let row = adw::ActionRow::builder()
                 .title(esc(&tr("Whole home, with hidden settings")))
-                .subtitle(esc(&tr("This app sees your whole home, including hidden settings. If it only works with your files, give it Your files instead. It then keeps its own settings in its own folder, not in yours, so it may start with fresh settings. SAM asks before it changes anything.")))
+                .subtitle(esc(&tr("This app sees your whole home, including hidden settings. If it only works with your files, give it Your files instead. It then keeps its own settings in its own folder, not in yours, so it may start with fresh settings. SAM changes nothing until you click Use Your Files, and asks first where that adds Your files.")))
                 .build();
             row.add_prefix(&status_icon("dialog-information-symbolic", "accent"));
             let switch = gtk::Button::builder()

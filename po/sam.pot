@@ -2675,7 +2675,7 @@ msgid "The app left something that would have run outside its sandbox later (for
 msgstr ""
 
 #: crates/sam-gtk/src/app_page/render.rs:345
-msgid "This app sees your whole home, including hidden settings. If it only works with your files, give it Your files instead. It then keeps its own settings in its own folder, not in yours, so it may start with fresh settings. SAM asks before it changes anything."
+msgid "This app sees your whole home, including hidden settings. If it only works with your files, give it Your files instead. It then keeps its own settings in its own folder, not in yours, so it may start with fresh settings. SAM changes nothing until you click Use Your Files, and asks first where that adds Your files."
 msgstr ""
 
 #: crates/sam-gtk/src/app_page/render.rs:349
