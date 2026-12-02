@@ -187,10 +187,14 @@ impl FilesystemPerms {
     /// window offers it when the whole home is turned on and on the page of
     /// an app that has it; `None` without the whole home. The whole home is
     /// turned off and "your files" gets the access the whole home had
-    /// (`home_access`), or keeps its own where that is more: it never gives
-    /// write access the settings did not give before. Everything else stays
-    /// as it was, the key and credential switches too (they count only with
-    /// the whole home, [`Self::ssh_given`]).
+    /// (`home_access`), or keeps its own where that is more: inside the home
+    /// it never gives a higher access than the settings gave before
+    /// (read-only stays read-only). "Your files" also shows the user folders
+    /// kept outside the home and the places outside it that links at the
+    /// top lead to, which the whole home alone did not show; the question
+    /// before the change says so ([`your_files_outside_home_note`]).
+    /// Everything else stays as it was, the key and credential switches too
+    /// (they count only with the whole home, [`Self::ssh_given`]).
     pub fn your_files_instead_of_home(&self) -> Option<FilesystemPerms> {
         if !self.home {
             return None;
@@ -201,6 +205,22 @@ impl FilesystemPerms {
             ..self.clone()
         })
     }
+}
+
+/// Whether the change from `before` to `after` turns "your files" on or
+/// raises its access: a change that shows the places outside the home
+/// "your files" reaches, or shows them writable.
+pub fn turns_on_your_files(before: &FilesystemPerms, after: &FilesystemPerms) -> bool {
+    after.files > before.files
+}
+
+/// The one sentence every question before "your files" is turned on says
+/// (the window's questions, the repair step's offer, the command line's
+/// refusal without `--yes`): it also shows places outside the home, named
+/// by their kind, never as a list of today's places (owner decision D1 of
+/// 2026-12-03).
+pub fn your_files_outside_home_note() -> String {
+    crate::i18n::tr("“Your files” also shows your folders kept outside your home folder and the places that links at the top of your home folder lead to, at every start.")
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -1885,13 +1905,13 @@ mod tests {
         assert_eq!(p, back);
     }
 
-    /// "Your files" in place of the whole home never gives write access the
-    /// whole home did not give: the whole home read-only becomes "your
-    /// files" read-only, read and write becomes read and write, a "your
-    /// files" already set is never lowered, the whole home is turned off,
-    /// and every other setting (the key switches too) stays as it was.
+    /// "Your files" in place of the whole home keeps the whole home's access
+    /// inside the home: the whole home read-only becomes "your files"
+    /// read-only, read and write becomes read and write, a "your files"
+    /// already set is never lowered, the whole home is turned off, and
+    /// every other setting (the key switches too) stays as it was.
     #[test]
-    fn your_files_instead_of_the_whole_home_never_gives_more_write_access() {
+    fn your_files_instead_of_the_whole_home_keeps_its_access_inside_the_home() {
         for home_access in [Access::Ro, Access::Rw] {
             for files in [Access::None, Access::Ro, Access::Rw] {
                 let mut f = PermissionSet::strict_gui().filesystem;
@@ -1907,12 +1927,11 @@ mod tests {
                 let case = format!("home {home_access:?}, files {files:?}");
                 assert!(!out.home, "{case}: the whole home stays on");
                 assert_eq!(out.files, files.max(home_access), "{case}");
-                assert!(
-                    out.files <= home_access || out.files == files,
-                    "{case}: more than the whole home gave: {:?}",
-                    out.files
-                );
                 assert!(out.files.is_granted(), "{case}: your files not on");
+                assert!(
+                    super::turns_on_your_files(&f, &out) == (home_access > files),
+                    "{case}: whether it turns your files on or raises it"
+                );
                 let mut rest = out.clone();
                 rest.home = true;
                 rest.files = files;
@@ -1922,6 +1941,10 @@ mod tests {
         let mut off = PermissionSet::strict_gui().filesystem;
         off.files = Access::Ro;
         assert_eq!(off.your_files_instead_of_home(), None);
+        let mut rw = off.clone();
+        rw.files = Access::Rw;
+        assert!(super::turns_on_your_files(&off, &rw), "ro to rw raises it");
+        assert!(!super::turns_on_your_files(&rw, &off), "rw to ro lowers it");
     }
 }
 

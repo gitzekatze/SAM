@@ -875,9 +875,10 @@ const SAVED_AT_TOP_SHOWN: usize = 5;
 /// The page's lines for what the app saved directly at the top of its home
 /// folder at its last start with "your files" (`last_launch.saved_at_top`):
 /// one sentence per name, at most [`SAVED_AT_TOP_SHOWN`], then how many
-/// more. Ready for a label's markup: each name is shown as text only (line
-/// breaks and other invisible characters taken out, `<`, `>` and `&` never
-/// read as markup). None when it saved nothing there.
+/// more, those the record only counts (`last_launch.saved_at_top_more`)
+/// included. Ready for a label's markup: each name is shown as text only
+/// (line breaks and other invisible characters taken out, `<`, `>` and `&`
+/// never read as markup). None when it saved nothing there.
 fn saved_at_top_text(entry: &Value) -> Option<String> {
     let names: Vec<String> = util::get(entry, "last_launch.saved_at_top")?
         .as_array()?
@@ -894,14 +895,16 @@ fn saved_at_top_text(entry: &Value) -> Option<String> {
         .take(SAVED_AT_TOP_SHOWN)
         .map(|n| esc(&sam_core::places::saved_at_top_note(n)))
         .collect();
-    let more = names.len().saturating_sub(SAVED_AT_TOP_SHOWN);
+    let counted = util::get(entry, "last_launch.saved_at_top_more")
+        .and_then(Value::as_u64)
+        .and_then(|n| usize::try_from(n).ok())
+        .unwrap_or(0);
+    let more = names
+        .len()
+        .saturating_sub(SAVED_AT_TOP_SHOWN)
+        .saturating_add(counted);
     if more > 0 {
-        lines.push(esc(&crate::i18n::trn(
-            "It saved {n} more file or folder there.",
-            "It saved {n} more files or folders there.",
-            more as u64,
-            &[],
-        )));
+        lines.push(esc(&sam_core::places::saved_at_top_more_note(more)));
     }
     Some(lines.join("\n"))
 }
@@ -1202,6 +1205,15 @@ mod tests {
                 .last()
                 .is_some_and(|l| l.contains('3') && !l.contains(".txt")),
             "the count of the others: {text}"
+        );
+        // Names the record only counts are in the count too.
+        let counted = json!({"last_launch": {"saved_at_top": ["a.txt"], "saved_at_top_more": 40}});
+        let text = super::saved_at_top_text(&counted).expect("lines for the saved files");
+        assert!(
+            text.lines()
+                .last()
+                .is_some_and(|l| l.contains("40") && !l.contains(".txt")),
+            "the count the record keeps: {text}"
         );
         for none in [json!({}), json!({"last_launch": {"saved_at_top": []}})] {
             assert_eq!(super::saved_at_top_text(&none), None, "{none}");
@@ -1675,7 +1687,7 @@ mod tests {
     }
 
     /// "Confirm Settings" names what the changed settings let the app do
-    /// before it may start again: full home and X11 written into the record
+    /// before it may start again: the whole home and X11 written into the record
     /// from outside appear in the question (audit G-F12/13: one click
     /// confirmed them unseen).
     #[test]

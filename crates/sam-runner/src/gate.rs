@@ -200,14 +200,18 @@ fn settings(added: &[RiskItem]) -> Result<()> {
         .iter()
         .map(|i| format!("{} ({})", i.title, i.level.words()))
         .collect();
-    Err(CodedError::new(
-        "change-needs-yes",
-        trf(
-            "This change adds {items}. Look at it, then repeat it with --yes, or make it in SAM's window, which asks.",
-            &[("items", &list.join(", "))],
-        ),
-    )
-    .into())
+    let mut text = trf(
+        "This change adds {items}. Look at it, then repeat it with --yes, or make it in SAM's window, which asks.",
+        &[("items", &list.join(", "))],
+    );
+    // "Your files" turned on or raised: the refusal says, as every question
+    // before it does, that it also shows places outside the home (owner
+    // decision D1 of 2026-12-03).
+    if added.iter().any(|i| i.key == "filesystem.files") {
+        text.push(' ');
+        text.push_str(&sam_core::permissions::your_files_outside_home_note());
+    }
+    Err(CodedError::new("change-needs-yes", text).into())
 }
 
 /// Compatibility mode is turned on only with `--yes`: the whole session bus
@@ -475,6 +479,22 @@ mod tests {
         };
         assert_eq!(code(confirm(&settings, false)), Some("change-needs-yes"));
         assert!(confirm(&settings, true).is_ok());
+        // Turning "your files" on: the refusal also names, as every question
+        // before it does, the places outside the home it shows; X11 does not.
+        let note = sam_core::permissions::your_files_outside_home_note();
+        let mut files = before.clone();
+        files.filesystem.files = sam_core::permissions::Access::Ro;
+        let err = confirm(
+            &Change::Settings {
+                before: &before,
+                after: &files,
+            },
+            false,
+        )
+        .unwrap_err();
+        assert!(format!("{err:#}").contains(&note), "{err:#}");
+        let err = confirm(&settings, false).unwrap_err();
+        assert!(!format!("{err:#}").contains(&note), "{err:#}");
         let harmless = Change::Settings {
             before: &before,
             after: &gpu,

@@ -5,29 +5,39 @@ SAM offers *Your files* in its place where it can:
 
 - In the window's Files group, the whole home sits right below *Your
   files*, with its access and its three key switches. Turning it on asks
-  as before, and the question offers *Your Files* first: choosing it turns
-  *Your files* on at the access the whole home would have had (a higher
-  one *Your files* already has stays) and leaves the whole home off.
-  *Cancel* changes nothing.
+  as before, and the question offers *Your Files* in its place and says
+  what each answer gives, *Your files* with its access in words. Choosing
+  *Your Files* turns *Your files* on at the access the whole home would
+  have had (a higher one *Your files* already has stays) and leaves the
+  whole home off. *Cancel* is the default answer and changes nothing.
+- *Your files* also shows your folders kept outside your home folder and
+  the places that links at the top of your home folder lead to, at every
+  start, which the whole home alone does not show. Every question before
+  *Your files* is turned on or its access raised says so: in the window,
+  in the repair step's offer and in the command line's refusal without
+  `--yes`.
 - The page of an app that has the whole home shows a note with *Use Your
   Files*. SAM never makes this change by itself. Where the change adds
   *Your files* (rated Think twice), the click asks first, as any change
   that adds such a grant, and the question names what the change takes
-  away. Read-only stays read-only, read and
-  write stays read and write, and every other setting stays as it was; the
-  key switches stay stored but count only with the whole home. The app
-  then keeps its own settings in its own folder, so it may start with
-  fresh settings.
-- The page names what the app saved directly at the top of its home
-  folder at its last start with *Your files* (the first five names, then
-  how many more): it is in *Files This App Saved*.
+  away. Inside the home, read-only stays read-only and read and write
+  stays read and write, and every other setting stays as it was; the key
+  switches stay stored but count only with the whole home. The app then
+  keeps its own settings in its own folder, so it may start with fresh
+  settings.
+- While SAM keeps the app's own home between starts (the default), after
+  a start that ran without another start of the app, the page names what
+  the app saved directly at the top of its home folder with *Your files*
+  (the first five names, then how many more): it is in *Files This App
+  Saved*. A start's record keeps at most 100 such names and counts the
+  rest, so an app that makes many cannot grow it.
 - When an app reports that it could not open a file directly in your home
-  folder whose name does not start with a dot, SAM no longer only refuses
-  it as too broad: to an app that has neither *Your files* nor the whole
-  home, the repair steps offer *Your files, read-only*. It is rated Think
-  twice and comes from the app's own words, so SAM always asks first, in
-  the window and on the command line. It never offers read and write or
-  the whole home there.
+  folder whose name does not start with a dot and that is no sensitive
+  place, SAM no longer only refuses it as too broad: to an app that has
+  neither *Your files* nor the whole home, the repair steps offer *Your
+  files, read-only*. It is rated Think twice and comes from the app's own
+  words, so SAM always asks first, in the window and on the command line.
+  It never offers read and write or the whole home there.
 - The whole home's texts call SAM's locks and hiding a safety net, not a
   wall. Its warning now has the level of its rating: read-only, it is a
   Think twice warning that says the app can change nothing through the
@@ -41,6 +51,8 @@ SAM offers *Your files* in its place where it can:
   outer Bubblewrap, which ends the app's sandbox, but never ends SAM
   itself.
 
-Not covered: the command line offers no *Your files* in place of the
-whole home, and with the whole home writable SAM's protections stay a
-safety net.
+Not covered: the questions name the kind of place outside the home, not
+each place, and a link added later at the top of the home is shown at
+later starts. `sam-jail set APP filesystem.home true` and a preset that
+holds the whole home offer no *Your files* in its place. With the whole
+home writable, SAM's protections stay a safety net.

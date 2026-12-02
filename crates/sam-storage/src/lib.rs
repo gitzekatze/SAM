@@ -2085,7 +2085,7 @@ dbus_system = "none"
 
     /// The risk word of a preset is worked out from its permissions, never
     /// taken from the file: a file placed in the presets folder that says
-    /// "low" for full home and network is listed as Dangerous (review F6).
+    /// "low" for the whole home and network is listed as Dangerous (review F6).
     #[test]
     fn a_presets_risk_word_comes_from_its_permissions() {
         let tmp = tempfile::tempdir().unwrap();

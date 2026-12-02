@@ -199,12 +199,28 @@ if home:
     check("turning the whole home on asks and offers Your Files", narrower is not None)
     check("…beside Whole Home", find(app, lambda s: s == "Whole Home", "button") is not None)
     check("…and says that most apps need only your files", find(app, lambda s: s.startswith("Most apps need only your files")) is not None)
+    check("…and that your files also shows places outside the home", find(app, lambda s: s.startswith("Most apps need only your files") and "outside your home folder" in s) is not None)
     cancel = find(app, lambda s: s == "Cancel", "button")
     if cancel:
         cancel.get_action_iface().do_action(0)
     time.sleep(1.5)
     f = info()["filesystem"]
     check("…after Cancel nothing changed", f["home"] is False and f.get("files", "none") == "none", f)
+    # Your Files: "your files" at the whole home's access, the whole home off.
+    home = wait(lambda: find(app, lambda s: s == "Whole home, with hidden settings", "switch"))
+    if home:
+        home.get_action_iface().do_action(0)
+        narrower = wait(lambda: find(app, lambda s: s == "Your Files", "button"))
+        if narrower:
+            narrower.get_action_iface().do_action(0)
+    def narrowed():
+        f = info()["filesystem"]
+        return f["home"] is False and f.get("files") == access
+    check("…and Your Files gives your files at the whole home's access, without the whole home", wait(narrowed) is True, info()["filesystem"])
+    # Back to no "your files" (taking away asks nothing), so the note's
+    # change below adds it again and asks.
+    subprocess.run([os.environ["SAM_TEST_BIN"] + "/sam-jail", "set", os.environ["SAM_TEST_APP"], "filesystem.files", "none"],
+                   capture_output=True, check=True)
     home = wait(lambda: find(app, lambda s: s == "Whole home, with hidden settings", "switch"))
     if home:
         home.get_action_iface().do_action(0)

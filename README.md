@@ -84,7 +84,7 @@ repository.
   the reason for each), and <!-- fact:apps_refused -->1<!-- /fact --> built for another processor
   is turned away with a clear message
   ([report of <!-- fact:apps_date -->2026-11-20<!-- /fact -->](docs/reports/real-apps-2026-11-20.md)).
-- **<!-- fact:tests -->1,704<!-- /fact --> automated tests guard <!-- fact:functions -->44<!-- /fact --> functions.**
+- **<!-- fact:tests -->1,707<!-- /fact --> automated tests guard <!-- fact:functions -->44<!-- /fact --> functions.**
   [Functions and their proofs](docs/functions.md) shows which tests prove
   which function. A fixed bug gets a test that fails without the fix.
 - **Every security promise is attacked by a test, most from inside a real sandbox.**
@@ -147,7 +147,8 @@ warning before they apply.
 
 - **Files:** private home, XDG folders (read-only or read/write), your own
   paths, *Your files* (the folders and files you see in your home folder,
-  without your hidden settings and password files) and, for apps that need
+  except those that hold passwords, keys or other programs' settings, and
+  no hidden file or folder at the top of your home) and, for apps that need
   other programs' settings, *Whole home, with hidden settings*. Files you
   open with an app are granted one by one.
 - **Network:** none, *This computer only* (no internet, but the app's own web

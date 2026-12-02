@@ -2013,10 +2013,18 @@ pub enum Choice {
     Narrower,
 }
 
+/// The default response (Enter) and the close response (Escape) of
+/// [`choose_narrower`]: both Cancel, as in every question before a grant,
+/// so no key alone grants anything.
+fn narrower_question_defaults() -> (&'static str, &'static str) {
+    ("cancel", "cancel")
+}
+
 /// Asks before a grant (`heading`, `body`) and offers a narrower one in its
 /// place: Cancel, the wider grant (`wider`) and the narrower one
-/// (`narrower`), which is suggested and the default. `None` when the person
-/// cancelled or closed the question: then nothing changes.
+/// (`narrower`), which is suggested; Cancel is the default
+/// ([`narrower_question_defaults`]). `None` when the person cancelled or
+/// closed the question: then nothing changes.
 pub async fn choose_narrower(
     win: &adw::ApplicationWindow,
     heading: &str,
@@ -2032,8 +2040,9 @@ pub async fn choose_narrower(
     ]);
     d.set_response_appearance("wider", adw::ResponseAppearance::Destructive);
     d.set_response_appearance("narrower", adw::ResponseAppearance::Suggested);
-    d.set_default_response(Some("narrower"));
-    d.set_close_response("cancel");
+    let (default, close) = narrower_question_defaults();
+    d.set_default_response(Some(default));
+    d.set_close_response(close);
     choice_of(d.choose_future(Some(win)).await.as_str())
 }
 
@@ -2198,7 +2207,8 @@ mod tests {
 
     /// The question that offers a narrower grant changes something only for
     /// its two grant buttons: Cancel, closing it (Escape) or any other
-    /// answer is no choice, so nothing is saved.
+    /// answer is no choice, so nothing is saved; Enter and Escape both
+    /// answer Cancel, so no key alone grants anything.
     #[test]
     fn only_the_two_grant_buttons_of_the_narrower_question_choose() {
         use super::{choice_of, Choice};
@@ -2207,6 +2217,9 @@ mod tests {
         for none in ["cancel", "close", ""] {
             assert_eq!(choice_of(none), None, "{none:?}");
         }
+        let (default, close) = super::narrower_question_defaults();
+        assert_eq!(choice_of(default), None, "Enter grants {default:?}");
+        assert_eq!(choice_of(close), None, "Escape grants {close:?}");
     }
 
     /// The window's answer to a start's end comes from SAM's record, never

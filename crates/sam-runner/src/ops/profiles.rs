@@ -1578,11 +1578,15 @@ mod record_lock_tests {
         const ID: &str = "appimage-your-files-1a2b";
         strict_app(&sam, ID);
         let before = sam.resolve(ID).unwrap().profile.permissions;
-        let home = sam_core::util::home_dir().display().to_string();
-        let offer = crate::repair::analyze(
-            &format!("EACCES: permission denied, open '{home}/notes.txt'"),
+        // A fixed home: the runner's own may hold characters where the
+        // reading of the app's line ends.
+        let home = std::path::Path::new("/home/sam-test-home");
+        let offer = crate::repair::analyze_in(
+            "EACCES: permission denied, open '/home/sam-test-home/notes.txt'",
             &before,
             None,
+            false,
+            home,
         )
         .into_iter()
         .find(|s| s.id == "your-files")

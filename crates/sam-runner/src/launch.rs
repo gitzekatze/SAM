@@ -2689,6 +2689,9 @@ fn run_once(
     } else {
         (Vec::new(), None)
     };
+    // At most a fixed number of names kept, the rest counted: the app
+    // chooses how many it makes, and the record the page reads stays small.
+    let (saved_at_top, saved_at_top_more) = sam_core::places::kept_saved_at_top(saved_at_top);
     let moved: Vec<String> = found.iter().map(describe_moved).collect();
     // Best effort: a full disk (which the app may have caused on purpose)
     // must not stop the record below, with what the start was missing and
@@ -2699,6 +2702,14 @@ fn run_once(
         }
         for name in &saved_at_top {
             writeln!(l, "# {}", sam_core::places::saved_at_top_note(name)).ok();
+        }
+        if saved_at_top_more > 0 {
+            writeln!(
+                l,
+                "# {}",
+                sam_core::places::saved_at_top_more_note(saved_at_top_more)
+            )
+            .ok();
         }
         if let Some(note) = &leftovers_kept {
             writeln!(l, "# {note}").ok();
@@ -2800,6 +2811,7 @@ fn run_once(
         },
         summary: outcome.summary,
         saved_at_top,
+        saved_at_top_more,
     };
     if !rec.missing_layers.is_empty() && !opts.quiet {
         errln!(

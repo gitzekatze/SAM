@@ -1339,7 +1339,7 @@ mod tests {
     /// own setting, one without a setting as the home shows it (a
     /// read-only home shows Documents read-only even when Documents has no
     /// setting; a writable folder in a read-only home stays writable); keys
-    /// only with full home and their own switch; extra folders like the
+    /// only with the whole home and their own switch; extra folders like the
     /// home inside it.
     #[test]
     fn the_check_expects_each_folder_as_its_settings_show_it() {

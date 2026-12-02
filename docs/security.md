@@ -1572,29 +1572,44 @@ then write a new folder at the old name through the whole home.
 user folders, with *No access*, *Read-only* and *Read & write*; *Whole
 home, with hidden settings* follows right below it, with its access and
 its three key switches.
+- *Your files* also shows your folders kept outside your home folder and
+  the places that links at the top of your home folder lead to, at every
+  start; the whole home alone shows neither. Every question before *Your
+  files* is turned on or its access raised says so in one sentence (in
+  the window, in the repair step's offer and in the command line's
+  refusal without `--yes`): it names the kind of place, not each place,
+  and a link added later at the top is shown at later starts.
 - Turning the whole home on asks first, as before, and the same question
-  offers *Your Files* first. Choosing it turns *Your files* on at the
-  access the whole home would have had (it keeps a higher one *Your
-  files* already has) and leaves the whole home off; *Cancel* changes
-  nothing.
+  offers *Your Files* in its place. It says what each answer gives:
+  *Your files* with its access in words (that of the whole home's access
+  row, read & write unless you changed it) and the places outside the
+  home, and what the whole home adds. Choosing *Your Files* turns *Your
+  files* on at the access the whole home would have had (it keeps a
+  higher one *Your files* already has) and leaves the whole home off.
+  *Cancel* is the default answer and changes nothing.
 - The page of an app that has the whole home shows a note with *Use Your
   Files*. SAM never makes this change by itself. The click turns the whole
-  home off and *Your files* on at the whole home's access (read-only stays
-  read-only), keeps the key switches as they are (they count only with the
-  whole home), and asks first by the one rule for asking where it adds
-  *Your files* (when the app has no *Your files* at that access yet); the
-  question also names what the change takes away. The
-  app then keeps its own settings in its own home, not in yours, so it may
-  start with fresh settings.
-- The page names each new visible file or folder the app saved directly
-  at the top of its home at its last start (the first five, then how many
-  more), as text only: it is in *Files This App Saved*.
+  home off and *Your files* on at the whole home's access, or the higher
+  one it has (inside the home never a higher access: read-only stays
+  read-only, read & write stays read & write), keeps the key switches as
+  they are (they count only with the whole home), and asks first by the
+  one rule for asking where it adds *Your files* (when the app has no
+  *Your files* at that access yet); the question names the places outside
+  the home and what the change takes away. The app then keeps its own
+  settings in its own home, not in yours, so it may start with fresh
+  settings.
+- While SAM keeps the app's own home between starts, after a start that
+  ran without another start of the app, the page names each new visible
+  file or folder the app saved directly at the top of its home (the first
+  five, then how many more; the start's record keeps at most 100 names
+  and counts the rest), as text only: it is in *Files This App Saved*.
 - When the app reports that it could not open a file or folder directly in
   your home folder whose name does not start with a dot, its repair steps offer
   *Your files, read-only* (*Think twice*; it comes from the app's own
   words, so SAM always asks first), to an app that has neither *Your
-  files* nor the whole home. It is never read and write and never the whole
-  home; other paths keep the steps they had (an extra folder, or none).
+  files* nor the whole home, unless the path is a sensitive one (such as
+  `~/bin`). It is never read and write and never the whole home; other
+  paths keep the steps they had (an extra folder, or a refusal).
 
 **What it still allows (said plainly).**
 - With read and write, the app can change or delete every file you see in
@@ -1658,19 +1673,25 @@ it was called *Full home access* before) shows the app your whole home,
 also the hidden settings of all your programs. It is meant for apps that
 need other programs' settings, such as development tools and terminals.
 Most apps need only *Your files* (see [Your files](#your-files)), which
-shows none of your hidden settings and password files: the window places
-it right above the whole home and offers it first in the question it asks
+shows no hidden file or folder at the top of your home: the window places
+it right above the whole home and offers it in the question it asks
 when the whole home is turned on, and the page of an app that has the
 whole home offers the change to it (see *Your files*, *In the window*).
 
 The protections below are a safety net, not a wall. They cover the usual
 password files and the usual places that make your computer run
-something, not every program's settings. With the whole home writable,
-a lock or a hidden store also holds only the file or folder that was
-there when the app started (see below). With the whole home read-only,
-the password files at the top of the home and in the small folders SAM
-rebuilds there are not there at all (see *The whole home read-only is
-rebuilt*).
+something, not every program's settings, and not the key folders and
+password stores you turn on with the whole home's switches. With the
+whole home writable, a lock or a hidden store also holds only the file or
+folder that was there when the app started (see below). With the whole
+home read-only, SAM usually rebuilds the top of the home, and the
+password files it hides there and in the small folders it rebuilds are
+not there at all; where it keeps the home as one mount (a grant of the
+home or a folder above it, something mounted at the top, a mount table it
+cannot read) and in a folder it does not rebuild (`~/.config`,
+`~/.local/share`, one with more than 200 entries), they are covered, with
+the same limit as with the whole home writable (see *The whole home
+read-only is rebuilt*).
 
 Granting the whole home, or a folder that contains it (such as `/home`),
 still keeps these protections:
