@@ -2688,13 +2688,61 @@ fn guard_programs(a: &mut Args, programs: &[PathBuf], views: &Views, home: &Path
     }
 }
 
+/// What step 2 of the protections ([`guard_home`]) does at one place the
+/// sandbox shows a start place at ([`start_place_guards`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum StartPlaceGuard {
+    /// SAM's own folder by its name: hidden with an empty folder.
+    Hide(PathBuf),
+    /// A start place shown writable: locked read-only.
+    Lock(PathBuf),
+}
+
 /// Step 2 of the protections, after every mount (a later mount covers an
 /// earlier one: a grant of `/home` or `~/.local` after them showed `~/.ssh`
 /// and made autostart writable again; regression, audit S-F2): start files
 /// and menu entries read-only, SAM's own folders replaced by an empty
 /// folder, and last the credential stores hidden, whatever kind of file
-/// they are, at every place the sandbox shows them.
-fn guard_home(a: &mut Args, home: &Path, fsp: &FilesystemPerms, views: &Views, sams: &[PathBuf]) {
+/// they are, at every place the sandbox shows them. Never a cover at a
+/// place the start's rebuilt read-only home leaves out (`gone`,
+/// [`StartPlan::rebuilt_left_out`]): nothing is there to hide, and the
+/// cover would only make an empty place where the app finds none.
+fn guard_home(
+    a: &mut Args,
+    home: &Path,
+    fsp: &FilesystemPerms,
+    views: &Views,
+    sams: &[PathBuf],
+    gone: &[PathBuf],
+) {
+    for guard in start_place_guards(home, views, sams) {
+        match guard {
+            // Checked by SAM's helper before the app runs ([`Args::cover`]).
+            StartPlaceGuard::Hide(c) if !gone.contains(&c) => a.cover(Cover::Tmpfs, &c),
+            StartPlaceGuard::Hide(_) => {}
+            // Checked by SAM's helper before the app runs ([`Args::lock`]).
+            StartPlaceGuard::Lock(c) => {
+                a.lock(&c, home);
+            }
+        }
+    }
+    // The credential stores last: a later bind of a folder above one
+    // covers the hiding. With `~/.git-credentials` a link into
+    // `~/.config/git`, the protected place bound read-only after it showed
+    // the real file again (mutation run 2026-11-23). Each checked by SAM's
+    // helper before the app runs ([`Args::cover`]).
+    for (c, cover) in store_covers(home, fsp, views) {
+        if !gone.contains(&c) {
+            a.cover(cover, &c);
+        }
+    }
+}
+
+/// What [`guard_home`] does at the start places, in its order: SAM's own
+/// folders by their names hidden, every other start place the sandbox
+/// shows writable locked.
+fn start_place_guards(home: &Path, views: &Views, sams: &[PathBuf]) -> Vec<StartPlaceGuard> {
+    let mut out = Vec::new();
     for prot in protected_places(home) {
         let path = home.join(&prot);
         // Never on a link (dotfiles kept elsewhere): what it points to is
@@ -2723,20 +2771,20 @@ fn guard_home(a: &mut Args, home: &Path, fsp: &FilesystemPerms, views: &Views, s
         let hide = sams.contains(&path);
         for c in views.mount_points(&path) {
             if hide && c.is_dir() {
-                // Checked by SAM's helper before the app runs
-                // ([`Args::cover`]).
-                a.cover(Cover::Tmpfs, &c);
+                out.push(StartPlaceGuard::Hide(c));
             } else if views.writable(&c) && c.exists() {
-                // Checked by SAM's helper before the app runs
-                // ([`Args::lock`]).
-                a.lock(&c, home);
+                out.push(StartPlaceGuard::Lock(c));
             }
         }
     }
-    // The credential stores last: a later bind of a folder above one
-    // covers the hiding. With `~/.git-credentials` a link into
-    // `~/.config/git`, the protected place bound read-only after it showed
-    // the real file again (mutation run 2026-11-23).
+    out
+}
+
+/// Where [`guard_home`] hides the credential stores this start hides
+/// ([`masked_places`]), and with what: every place the sandbox shows one,
+/// an empty folder over a folder and `/dev/null` over anything else.
+fn store_covers(home: &Path, fsp: &FilesystemPerms, views: &Views) -> Vec<(PathBuf, Cover)> {
+    let mut out = Vec::new();
     for m in masked_places(home, fsp) {
         let path = home.join(m);
         let Ok(md) = fs::symlink_metadata(&path) else {
@@ -2754,18 +2802,79 @@ fn guard_home(a: &mut Args, home: &Path, fsp: &FilesystemPerms, views: &Views, s
                 }
             }
         }
-        // Each checked by SAM's helper before the app runs ([`Args::cover`]).
         for c in places {
             match fs::metadata(&c) {
-                Ok(t) if t.is_dir() => a.cover(Cover::Tmpfs, &c),
+                Ok(t) if t.is_dir() => out.push((c, Cover::Tmpfs)),
                 // A file, and also a named pipe or a socket: `~/.netrc` as
                 // a pipe a password manager feeds stayed readable
                 // (mutation run 2026-11-23).
-                Ok(_) => a.cover(Cover::DevNull, &c),
+                Ok(_) => out.push((c, Cover::DevNull)),
                 Err(_) => {}
             }
         }
     }
+    out
+}
+
+/// Every place where today's protections of the home hide something in
+/// this start, from the views `views` and SAM's folders `sams`: SAM's own
+/// folders by their names ([`start_place_guards`]), the credential stores
+/// and key folders this start hides ([`store_covers`]), and SAM's own
+/// folders wherever a grant shows them ([`sams_hiding`]). The one
+/// answer to "what does this start hide where", which the rebuilt
+/// read-only home leaves out instead of covering
+/// ([`StartPlan::rebuilt_left_out`]): no second list, no second rule for
+/// what is a password file.
+fn hidden_places(
+    home: &Path,
+    fsp: &FilesystemPerms,
+    views: &Views,
+    sams: &[PathBuf],
+) -> Vec<PathBuf> {
+    let mut out: Vec<PathBuf> = Vec::new();
+    let named = start_place_guards(home, views, sams)
+        .into_iter()
+        .filter_map(|g| match g {
+            StartPlaceGuard::Hide(c) => Some(c),
+            StartPlaceGuard::Lock(_) => None,
+        });
+    let stores = store_covers(home, fsp, views).into_iter().map(|(c, _)| c);
+    let sams_shown = sams_hiding(views, sams).into_iter().flat_map(|(_, p)| p);
+    for c in named.chain(stores).chain(sams_shown) {
+        if !out.contains(&c) {
+            out.push(c);
+        }
+    }
+    out
+}
+
+/// SAM's own folders `sams` that the sandbox shows, each with the places
+/// where it hides that folder with an empty folder (the second hiding,
+/// with the sockets): where the app reaches it, never through a link
+/// ([`Views::mount_points`]: with `~/.config` a link to a place nothing
+/// grants, the empty folder on `~/.config/sam` stopped every start with
+/// the whole home granted; security review 2026-11-23, SB-6), and also
+/// where a grant shows only something inside it (audit S-F13: a folder
+/// granted inside SAM's moved folder was shown; no grant shows a folder
+/// above that place, so the way there leads through no link inside). A
+/// folder inside another hidden one is hidden with it, and one that is no
+/// folder is not hidden here.
+fn sams_hiding(views: &Views, sams: &[PathBuf]) -> Vec<(PathBuf, Vec<PathBuf>)> {
+    let mut out = Vec::new();
+    for d in sams {
+        let nested = sams.iter().any(|o| o != d && d.starts_with(o));
+        if nested || !d.is_dir() {
+            continue;
+        }
+        let mut places = views.mount_points(d);
+        for c in [d.clone(), resolve(d)] {
+            if !views.visible(&c) && views.shows_any_of(&c) && !places.contains(&c) {
+                places.push(c);
+            }
+        }
+        out.push((d.clone(), places));
+    }
+    out
 }
 
 /// Files and folders named on the command line ("Open with", or typed in a
@@ -3690,6 +3799,36 @@ impl Section<'_> {
                     m.bind_grant(plan, g);
                 });
             }
+            // The whole home shown read-only, rebuilt as the plan decided it
+            // (`rebuilt_home` in `plan.rs`): an empty folder of the
+            // sandbox's own at the home and at each small folder rebuilt,
+            // each entry there bound read-only by itself and checked by
+            // SAM's helper before the app runs ([`Args::bind_grant`]), each
+            // link made anew as a link. One that is not there is not bound.
+            // Each empty folder is checked as a cover is ([`Args::cover`]):
+            // a small folder rebuilt below an entry bound whole
+            // (`~/.config/git` in `~/.config`) lies on a name of the
+            // person's own, and swapped for a link between SAM's look and
+            // the mount, the empty folder would land where the link leads
+            // while the folder's own files stayed in reach. Emitted before
+            // every other grant, so a grant at an entry's place (a writable
+            // user folder, an extra folder, an opened file, "your files")
+            // is bound after it and wins; the empty folders are made
+            // read-only after every mount, last (`finish_command`).
+            if let Some(r) = &plan.rebuilt {
+                for f in &r.folders {
+                    mount(f, &|m| m.cover(Cover::Tmpfs, f));
+                }
+                for g in plan.grants_from(Origin::Rebuilt) {
+                    mount(&g.dest, &|m| {
+                        m.bind_grant(plan, g);
+                    });
+                }
+                for (at, target) in &r.links {
+                    mount(at, &|m| m.op2("--symlink", target, at));
+                }
+                notes.extend(r.notes.iter().cloned());
+            }
             entries_at = made.get();
             your_files(&mut mount_entry, notes);
             // Each granted user folder at its own access, wherever the home
@@ -4152,7 +4291,7 @@ impl Section<'_> {
             a.expected += m.expected;
             a.links.extend(m.links);
         }
-        guard_home(a, &home, fsp, views, sams);
+        guard_home(a, &home, fsp, views, sams, plan.rebuilt_left_out());
         guard_programs(a, &programs, views, &home);
         // SAM's own binds, from its own folders (links on their way count
         // as theirs), checked where the sandbox shows them, wherever SAM
@@ -4540,31 +4679,16 @@ impl Section<'_> {
         // folders under a bind of SAM's at another path, which the first
         // does not, so both stay.
         let sams = &plan.sams;
-        for d in sams {
-            // A folder inside another hidden one is hidden with it.
-            let nested = sams.iter().any(|o| o != d && d.starts_with(o));
-            if nested || !d.is_dir() {
-                continue;
-            }
-            // Where the app reaches it, never through a link
-            // (`Views::mount_points`): with `~/.config` a link to a place
-            // nothing grants, the empty folder on `~/.config/sam` stopped
-            // every start with the whole home granted (security review
-            // 2026-11-23, SB-6). Also where a grant shows only something
-            // inside it (audit S-F13: a folder granted inside SAM's moved
-            // folder was shown); no grant shows a folder above that place,
-            // so the way there leads through no link inside.
-            let mut places = views.mount_points(d);
-            for c in [d.clone(), resolve(d)] {
-                if !views.visible(&c) && views.shows_any_of(&c) && !places.contains(&c) {
-                    places.push(c);
-                }
-            }
+        for (d, places) in sams_hiding(views, sams) {
             // Each checked by SAM's helper before the app runs, as the
             // first hiding in the home's protections ([`Args::cover`]); the
-            // same place hidden twice is checked once.
+            // same place hidden twice is checked once. None where the
+            // start's rebuilt read-only home leaves the folder out: nothing
+            // is there ([`StartPlan::rebuilt_left_out`]).
             for c in places {
-                a.cover(Cover::Tmpfs, &c);
+                if !plan.rebuilt_left_out().contains(&c) {
+                    a.cover(Cover::Tmpfs, &c);
+                }
             }
             // Where a bind shows it under another path in the sandbox.
             for (h, sb, _) in &ctx.extra_binds {
@@ -4712,6 +4836,15 @@ impl Section<'_> {
             cmd.extend(tracer.iter().cloned());
         }
         a.raw(&p.advanced.extra_bwrap_args);
+        // The folders rebuilt for the whole home shown read-only, after
+        // every mount below them, the deepest first: each empty folder of
+        // the sandbox's own becomes read-only. Bubblewrap remounts only the
+        // mount at that place, never one below it, so a writable user
+        // folder or extra folder inside stays writable (checked in the
+        // test container with Bubblewrap 0.9).
+        for f in self.plan.rebuilt_folders().iter().rev() {
+            a.push("--remount-ro").path(f);
+        }
         // Everything is mounted: make the sandbox root itself read-only.
         // (/tmp, /var/tmp, $XDG_RUNTIME_DIR and $HOME are separate mounts.)
         a.push("--remount-ro").push("/");
@@ -5358,9 +5491,11 @@ mod tests {
     }
 
     /// With the home read-only, a folder set to read/write stays writable;
-    /// one set to read-only adds nothing (the home shows it read-only). In
-    /// a home that is there, with both folders made: SAM binds only places
-    /// that are there.
+    /// one set to read-only adds nothing (the rebuilt home shows it
+    /// read-only, as an entry of its top). In a home that is there, with
+    /// both folders made: SAM binds only places that are there. The top of
+    /// the home is made read-only last, after the writable folder's mount,
+    /// which Bubblewrap's remount leaves as it is.
     #[test]
     fn a_writable_folder_stays_writable_in_a_read_only_home() {
         let exe = std::env::current_exe().unwrap();
@@ -5390,15 +5525,32 @@ mod tests {
             text(&home.join("Pictures")),
         );
         let home_at = a
+            .windows(2)
+            .position(|w| w == ["--tmpfs", h.as_str()])
+            .expect("the home rebuilt");
+        let entry_at = a
             .windows(3)
-            .position(|w| w == ["--ro-bind", h.as_str(), h.as_str()])
-            .expect("home read-only");
+            .position(|w| w == ["--ro-bind-try", docs.as_str(), docs.as_str()])
+            .expect("Documents an entry of the top");
         let docs_at = a
             .windows(3)
             .position(|w| w == ["--bind-try", docs.as_str(), docs.as_str()])
             .expect("Documents writable");
-        assert!(docs_at > home_at, "after the home, so it wins");
-        assert!(!a.contains(&pics), "read-only adds nothing");
+        assert!(
+            docs_at > entry_at && entry_at > home_at,
+            "after the home, so it wins"
+        );
+        let read_only_at = a
+            .windows(2)
+            .position(|w| w == ["--remount-ro", h.as_str()])
+            .expect("the top read-only");
+        assert!(read_only_at > docs_at, "made read-only last: {a:?}");
+        assert_eq!(
+            a.iter().filter(|x| **x == pics).count(),
+            2,
+            "read-only adds nothing to the top's entry: {a:?}"
+        );
+        assert!(has_seq(&a, &["--ro-bind-try", &pics, &pics]));
     }
 
     /// A link in /etc never brings a socket or a device into the sandbox,
@@ -10239,6 +10391,11 @@ mod guard_tests {
     /// with it. The views give the same answer as the mounts. Built outside
     /// `/tmp`, where a link counts as one to where programs outside the
     /// sandbox listen: there it is left out as well, checked at the end.
+    /// The read-only home is rebuilt: its top is an empty folder of the
+    /// sandbox's own with each entry bound read-only by itself, so a user
+    /// folder there at the home's access is that entry alone, a link there
+    /// is made anew as a link, and a user folder's own mount comes after
+    /// the entry at its place.
     #[test]
     fn a_user_folder_is_mounted_at_its_own_access_with_the_whole_home() {
         let t = scratch();
@@ -10275,26 +10432,38 @@ mod guard_tests {
                 "--ro-bind-try"
             }
         };
-        let home_bind = |a: &[String], acc: Access| {
-            let op = if acc == Access::Rw {
-                "--bind"
+        // Where the home is mounted: the whole home writable as one mount,
+        // the read-only home rebuilt, its entry at `p` after the top.
+        let home_bind = |a: &[String], acc: Access, p: &Path| {
+            if acc == Access::Rw {
+                at_seq(a, &["--bind", &st(&home), &st(&home)])[0]
             } else {
-                "--ro-bind"
-            };
-            at_seq(a, &[op, &st(&home), &st(&home)])[0]
+                at_seq(a, &["--ro-bind-try", &st(p), &st(p)])[0]
+            }
+        };
+        // How often the home shows `p` on its own: never in the writable
+        // home, as the entry of the rebuilt top in the read-only one.
+        let by_the_home = |a: &[String], acc: Access, p: &Path| {
+            let entry = at_seq(a, &["--ro-bind-try", &st(p), &st(p)]).len();
+            let all = a.iter().filter(|x| **x == st(p)).count();
+            if acc == Access::Rw {
+                all == 0
+            } else {
+                entry == 1 && all == 2
+            }
         };
         let docs = home.join("Documents");
-        let pics = st(&home.join("Pictures"));
+        let pics = home.join("Pictures");
         for (home_access, acc) in [(Access::Rw, Access::Ro), (Access::Ro, Access::Rw)] {
             let ctx = start(home_access, acc, &docs);
             let a = args_of(&ctx);
             let at = at_seq(&a, &[op(acc), &st(&docs), &st(&docs)]);
             assert!(
-                at.iter().any(|i| *i > home_bind(&a, home_access)),
+                at.iter().any(|i| *i > home_bind(&a, home_access, &docs)),
                 "{home_access:?} home, {acc:?} Documents: its own mount after the home: {a:?}"
             );
             assert!(
-                !a.contains(&pics),
+                by_the_home(&a, home_access, &pics),
                 "Pictures at the home's access needs no mount: {a:?}"
             );
             assert_eq!(
@@ -10306,7 +10475,7 @@ mod guard_tests {
         // At the home's own access: shown through the home alone.
         for acc in [Access::Rw, Access::Ro] {
             let a = args_of(&start(acc, acc, &docs));
-            assert!(!a.iter().any(|x| *x == st(&docs)), "{acc:?}: {a:?}");
+            assert!(by_the_home(&a, acc, &docs), "{acc:?}: {a:?}");
         }
         // Outside the home: bound at its own access, whatever the home's.
         for home_access in [Access::Rw, Access::Ro] {
@@ -10336,7 +10505,8 @@ mod guard_tests {
             has_seq(&a, &["--symlink", &st(&outside), &st(&link)]),
             "{a:?}"
         );
-        // A link in a read-only home: the home shows the link itself.
+        // A link in a read-only home: the home shows the link itself, made
+        // anew as a link at the top it rebuilds, and nothing is bound there.
         let in_home = home.join("Docs");
         std::os::unix::fs::symlink(&outside, &in_home).unwrap();
         let a = args_of(&start(Access::Ro, Access::Rw, &in_home));
@@ -10344,7 +10514,11 @@ mod guard_tests {
             has_seq(&a, &["--bind-try", &st(&outside), &st(&outside)]),
             "{a:?}"
         );
-        assert!(!a.iter().any(|x| *x == st(&in_home)), "{a:?}");
+        assert!(
+            has_seq(&a, &["--symlink", &st(&outside), &st(&in_home)]),
+            "{a:?}"
+        );
+        assert_eq!(a.iter().filter(|x| **x == st(&in_home)).count(), 1, "{a:?}");
         // In a writable home the app could have put that link there: where
         // it leads is not shown, and the start names the link. Both rules
         // for user folders refuse it; the one for planted links that lead
@@ -10393,8 +10567,12 @@ mod guard_tests {
         for (home_access, acc) in [(Access::Rw, Access::Ro), (Access::Ro, Access::Rw)] {
             let ctx = start(home_access, acc, &tmp_link);
             let cmd = Bubblewrap.build(&ctx).unwrap();
+            // Not mounted (the rebuilt read-only home makes the link
+            // `~/Docs` made above anew, naming it as its target).
             assert!(
-                !cmd.args.iter().any(|x| *x == st(&outside)),
+                !cmd.args.windows(3).any(
+                    |w| w[0].contains("bind") && (w[1] == st(&outside) || w[2] == st(&outside))
+                ),
                 "{home_access:?} home, {acc:?}: {:?}",
                 cmd.args
             );
@@ -11579,7 +11757,12 @@ mod guard_tests {
             let (fonts, dots) = (st(&fonts), st(&dots));
             let first = |seq: &[&str]| at_seq(&a, seq).first().copied();
             let write = first(&["--bind-try", &fonts, &fonts]).expect("Music bound writable");
-            let ro_bind = first(&["--ro-bind-try", &fonts, &fonts]).expect("bound read-only");
+            // The last read-only bind there: the font folder's own (in the
+            // rebuilt read-only home, the top's entry comes first).
+            let ro_bind = at_seq(&a, &["--ro-bind-try", &fonts, &fonts])
+                .last()
+                .copied()
+                .expect("bound read-only");
             assert!(write < ro_bind, "{case}: read-only on top: {a:?}");
             if first(&["--bind", &dots, &dots]).is_some() {
                 lost.push(format!("{case}: {dots} pinned writable: {a:?}"));
@@ -12530,7 +12713,10 @@ mod guard_tests {
     /// bound read-only onto itself), the protected place came after the
     /// hiding and showed the real file (mutation run 2026-11-23). No hidden
     /// place has a bind of itself or of a folder above it later on, with the
-    /// home writable or read-only.
+    /// home writable or read-only. In the read-only home, rebuilt, the
+    /// hidden places are not there at all: the last mount at or above each
+    /// is an empty folder of the sandbox's own (the top, or the small
+    /// folder `~/.config/git` rebuilt), and nothing is bound at them.
     #[test]
     fn no_later_bind_shows_a_hidden_credential_again() {
         let t = tempfile::tempdir().unwrap();
@@ -12561,6 +12747,23 @@ mod guard_tests {
                 .filter(|(_, p)| p.starts_with(&home) && *p != home)
                 .collect();
             for want in [".config/git/credentials", ".netrc", ".ssh"] {
+                if access == Access::Ro {
+                    let place = PathBuf::from(s(want));
+                    let last = a
+                        .windows(3)
+                        .rev()
+                        .filter_map(|w| match w[0].as_str() {
+                            "--tmpfs" => Some((true, PathBuf::from(&w[1]))),
+                            o if o.contains("bind") => Some((false, PathBuf::from(&w[2]))),
+                            _ => None,
+                        })
+                        .find(|(_, at)| place.starts_with(at));
+                    assert!(
+                        matches!(&last, Some((true, at)) if *at != place),
+                        "{want} not there, home {access:?}: {last:?} {a:?}"
+                    );
+                    continue;
+                }
                 assert!(
                     hidden.iter().any(|(_, p)| p == Path::new(&s(want))),
                     "{want} hidden, home {access:?}: {a:?}"
@@ -13408,7 +13611,9 @@ mod guard_tests {
         std::os::unix::fs::symlink(&home, &out).unwrap();
         let c = ctx(&p);
         let cmd = Bubblewrap.build(&c).unwrap();
-        assert!(has_seq(&cmd.args, &["--ro-bind", &h, &h]), "{:?}", cmd.args);
+        // The read-only home, rebuilt and made read-only.
+        assert!(has_seq(&cmd.args, &["--tmpfs", &h]), "{:?}", cmd.args);
+        assert!(has_seq(&cmd.args, &["--remount-ro", &h]), "{:?}", cmd.args);
         assert!(
             !has_seq(&cmd.args, &["--bind-try", &h, &h]),
             "the read-only home was bound writable: {:?}",
@@ -14201,7 +14406,15 @@ mod checked_place_tests {
             real.display(),
             cmd.checked_places
         );
-        assert_eq!(cmd.held.len(), cmd.checked_places.len());
+        // A handle of each, but of a cover in a folder Bubblewrap makes (the
+        // rebuilt read-only home's own empty folder), which holds nothing
+        // of the computer.
+        let holding = cmd
+            .checked_places
+            .iter()
+            .filter(|p| !matches!(p.expect, Expect::CoveredIn { parent: None, .. }))
+            .count();
+        assert_eq!(cmd.held.len(), holding);
         cmd.checked_places
     }
 
@@ -14213,20 +14426,38 @@ mod checked_place_tests {
         c
     }
 
-    /// The whole home is bound as before and recorded for SAM's helper with
-    /// what SAM found at it, read-only and writable alike.
+    /// The whole home writable is bound as before and recorded for SAM's
+    /// helper with what SAM found at it. The whole home read-only is
+    /// rebuilt: each entry at its top (a folder, a file) is bound read-only
+    /// by itself and recorded with what SAM found there, and the home's own
+    /// place, an empty folder of the sandbox's own, is recorded as a cover
+    /// is, with no object of the computer.
     #[test]
     fn the_whole_home_is_recorded_as_sam_judged() {
         let (_t, root) = scratch();
         let home = root.join("home");
-        fs::create_dir_all(&home).unwrap();
-        assert_recorded(
-            &whole_home(&home, Access::Ro),
-            "--ro-bind",
-            &home,
-            &home,
-            &home,
-        );
+        fs::create_dir_all(home.join("Projects")).unwrap();
+        fs::write(home.join("notes.txt"), "notes").unwrap();
+        let c = whole_home(&home, Access::Ro);
+        let cmd = Bubblewrap.build(&c).unwrap();
+        for entry in ["Projects", "notes.txt"] {
+            let at = home.join(entry);
+            assert!(has_seq(&cmd.args, &["--ro-bind-try", &st(&at), &st(&at)]));
+            let want = CheckedPlace {
+                at: at.clone(),
+                ..as_found(&at)
+            };
+            assert!(
+                cmd.checked_places.contains(&want),
+                "{}: {:?}",
+                at.display(),
+                cmd.checked_places
+            );
+        }
+        assert_eq!(cmd.held.len(), 2, "each entry held");
+        assert!(has_seq(&cmd.args, &["--tmpfs", &st(&home)]));
+        let top: Vec<&CheckedPlace> = cmd.checked_places.iter().filter(|p| p.at == home).collect();
+        assert_eq!(top, vec![&covered_in(&home, None, Cover::Tmpfs)]);
         assert_recorded(
             &whole_home(&home, Access::Rw),
             "--bind",
@@ -14843,39 +15074,74 @@ mod checked_place_tests {
         cmd
     }
 
+    /// Builds `c`, a start with the whole home read-only, and asserts that
+    /// its rebuilt home leaves the hidden place `at` out: the top of the
+    /// home is an empty folder of the sandbox's own, nothing is mounted at
+    /// `at` (no bind, no cover), and nothing is recorded there for SAM's
+    /// helper.
+    fn assert_left_out(c: &LaunchContext, at: &Path) -> SandboxCommand {
+        let cmd = Bubblewrap.build(c).unwrap();
+        assert!(has_seq(&cmd.args, &["--tmpfs", &st(&c.host.home)]));
+        assert!(
+            !cmd.args.iter().any(|x| *x == st(at)),
+            "{} left out: {:?}",
+            at.display(),
+            cmd.args
+        );
+        assert!(
+            !cmd.checked_places.iter().any(|p| p.at == at),
+            "{:?}",
+            cmd.checked_places
+        );
+        cmd
+    }
+
     /// A key folder SAM hides with an empty folder (`~/.ssh` with the whole
-    /// home) is recorded for SAM's helper: the empty folder at its place, in
-    /// the home SAM judged, whose handle SAM holds.
+    /// home writable) is recorded for SAM's helper: the empty folder at its
+    /// place, in the home SAM judged, whose handle SAM holds. The whole
+    /// home read-only, rebuilt, leaves it out instead.
     #[test]
     fn a_key_folder_is_covered_in_the_folder_sam_judged() {
         let (_t, root) = scratch();
         let home = root.join("home");
         fs::create_dir_all(home.join(".ssh")).unwrap();
-        for access in [Access::Ro, Access::Rw] {
-            let c = whole_home(&home, access);
-            assert_covered(&c, &home.join(".ssh"), Some(&home), Cover::Tmpfs);
-        }
+        let c = whole_home(&home, Access::Rw);
+        assert_covered(&c, &home.join(".ssh"), Some(&home), Cover::Tmpfs);
+        assert_left_out(&whole_home(&home, Access::Ro), &home.join(".ssh"));
     }
 
     /// A credential file SAM hides with `/dev/null` (`~/.netrc` with the
-    /// whole home) is recorded for SAM's helper: `/dev/null` at its place,
-    /// in the home SAM judged.
+    /// whole home writable, `~/.config/hub` with the whole home read-only,
+    /// whose `~/.config` keeps its covers) is recorded for SAM's helper:
+    /// `/dev/null` at its place, in the folder SAM judged. The whole home
+    /// read-only, rebuilt, leaves `~/.netrc` at its top out.
     #[test]
     fn a_credential_file_is_covered_in_the_folder_sam_judged() {
         let (_t, root) = scratch();
         let home = root.join("home");
-        fs::create_dir_all(&home).unwrap();
+        fs::create_dir_all(home.join(".config")).unwrap();
         fs::write(home.join(".netrc"), "machine x password SECRET\n").unwrap();
-        let c = whole_home(&home, Access::Ro);
+        fs::write(home.join(".config/hub"), "oauth_token: SECRET\n").unwrap();
+        let c = whole_home(&home, Access::Rw);
         assert_covered(&c, &home.join(".netrc"), Some(&home), Cover::DevNull);
+        let c = whole_home(&home, Access::Ro);
+        assert_covered(
+            &c,
+            &home.join(".config/hub"),
+            Some(&home.join(".config")),
+            Cover::DevNull,
+        );
+        assert_left_out(&c, &home.join(".netrc"));
     }
 
     /// A key folder and a credential file kept as links (`~/.gnupg` to
     /// `Sync/gnupg`, `~/.netrc` to `Sync/netrc`) are hidden where the links
     /// lead, and recorded there, in the folder the links lead into as the
-    /// hiding's decision found it: below the whole home, and below an extra
-    /// read-only `~/Sync` in a private home, in the folder SAM holds for
-    /// that bind.
+    /// hiding's decision found it: below the whole home writable (where
+    /// SAM pins `~/Sync`), and below an extra read-only `~/Sync` in a
+    /// private home, in the folder SAM holds for that bind. The whole home
+    /// read-only rebuilds `~/Sync`, the folder that holds them, and leaves
+    /// both out, and the links with them.
     #[test]
     fn a_credential_behind_a_link_is_covered_where_the_link_leads() {
         let (_t, root) = scratch();
@@ -14887,9 +15153,19 @@ mod checked_place_tests {
         std::os::unix::fs::symlink("Sync/netrc", home.join(".netrc")).unwrap();
         let mut grant = start_in(&home);
         grant.permissions.filesystem.custom_read = vec![st(&sync)];
-        for c in [whole_home(&home, Access::Ro), grant] {
+        for c in [whole_home(&home, Access::Rw), grant] {
             assert_covered(&c, &sync.join("gnupg"), Some(&sync), Cover::Tmpfs);
             assert_covered(&c, &sync.join("netrc"), Some(&sync), Cover::DevNull);
+        }
+        let c = whole_home(&home, Access::Ro);
+        for at in ["Sync/gnupg", "Sync/netrc", ".gnupg", ".netrc"] {
+            let cmd = assert_left_out(&c, &home.join(at));
+            assert!(
+                has_seq(&cmd.args, &["--tmpfs", &st(&sync)]),
+                "{:?}",
+                cmd.args
+            );
+            assert!(has_seq(&cmd.args, &["--remount-ro", &st(&sync)]));
         }
     }
 
@@ -14913,7 +15189,8 @@ mod checked_place_tests {
             "{:?}",
             cmd.args
         );
-        // The home and the folder holding SAM's own, twice.
+        // The read-only home rebuilt: its top's empty folder, the entry
+        // `~/.config` at its top, and the folder holding SAM's own, twice.
         let (_, opened) = build_counting(&c).unwrap();
         assert_eq!(
             opened,
@@ -14921,7 +15198,7 @@ mod checked_place_tests {
             "{:?}",
             cmd.checked_places
         );
-        assert_eq!(cmd.checked_places.len(), 2, "{:?}", cmd.checked_places);
+        assert_eq!(cmd.checked_places.len(), 3, "{:?}", cmd.checked_places);
         assert_eq!(cmd.held.len(), 2);
     }
 
@@ -15157,7 +15434,9 @@ mod checked_place_tests {
     /// kept as a link into the home's own `dots` in the real `dots`. Where
     /// the hiding also lands at the link's resolved place, a folder of the
     /// sandbox's own that Bubblewrap makes (the home's real path, which no
-    /// grant shows), that cover names no folder.
+    /// grant shows), that cover names no folder. With the whole home
+    /// read-only, rebuilt, `~/.ssh` and the file in `~/dots` are left out,
+    /// and SAM's own folder keeps its cover in the real `.config`.
     #[test]
     fn a_cover_in_a_home_kept_behind_a_link_is_recorded_in_the_homes_real_folders() {
         let (_t, root) = scratch();
@@ -15168,21 +15447,30 @@ mod checked_place_tests {
         fs::write(real.join("dots/netrc"), "machine x password SECRET\n").unwrap();
         std::os::unix::fs::symlink("dots/netrc", real.join(".netrc")).unwrap();
         std::os::unix::fs::symlink(&real, &home).unwrap();
-        let c = whole_home(&home, Access::Ro);
-        assert_covered(&c, &home.join(".ssh"), Some(&real), Cover::Tmpfs);
-        assert_covered(
-            &c,
-            &home.join(".config/sam"),
-            Some(&real.join(".config")),
-            Cover::Tmpfs,
-        );
-        assert_covered(
-            &c,
-            &home.join("dots/netrc"),
-            Some(&real.join("dots")),
-            Cover::DevNull,
-        );
-        assert_covered(&c, &real.join("dots/netrc"), None, Cover::DevNull);
+        for access in [Access::Rw, Access::Ro] {
+            let c = whole_home(&home, access);
+            assert_covered(
+                &c,
+                &home.join(".config/sam"),
+                Some(&real.join(".config")),
+                Cover::Tmpfs,
+            );
+            assert_covered(&c, &real.join("dots/netrc"), None, Cover::DevNull);
+            if access == Access::Ro {
+                // Rebuilt: the top and `~/dots`, which holds the file the
+                // link leads to, are empty folders of the sandbox's own.
+                assert_left_out(&c, &home.join(".ssh"));
+                assert_left_out(&c, &home.join("dots/netrc"));
+                continue;
+            }
+            assert_covered(&c, &home.join(".ssh"), Some(&real), Cover::Tmpfs);
+            assert_covered(
+                &c,
+                &home.join("dots/netrc"),
+                Some(&real.join("dots")),
+                Cover::DevNull,
+            );
+        }
     }
 
     /// A cover is checked only where no later mount covers it, once: a
@@ -15253,7 +15541,8 @@ mod checked_place_tests {
         let home = root.join("home");
         let ssh = home.join(".ssh");
         fs::create_dir_all(ssh.join("inner")).unwrap();
-        let c = whole_home(&home, Access::Ro);
+        // The whole home writable: the read-only one leaves `~/.ssh` out.
+        let c = whole_home(&home, Access::Rw);
         let raw = |words: &[&str]| -> Vec<CheckedPlace> {
             let mut c = c.clone();
             c.permissions.advanced.extra_bwrap_args = words.iter().map(|w| w.to_string()).collect();
@@ -15336,29 +15625,38 @@ mod checked_place_tests {
     }
 
     /// The count of the places to check, taken before the build, counts
-    /// every cover SAM's helper checks: a start whose home holds a key
-    /// folder, a credential file and SAM's own folder counts each, and
-    /// counts as many more places as the build records covers and as
-    /// SAM's own folder is hidden twice.
+    /// every cover SAM's helper checks: a start with the whole home
+    /// read-only whose home holds a credential folder and a credential file
+    /// in the folders that keep their covers (`~/.local/share`,
+    /// `~/.config`) and SAM's own folder counts each, and counts as many
+    /// more places as the build records covers and as SAM's own folder is
+    /// hidden twice; a key folder and a credential file at the top of the
+    /// home, which the rebuilt home leaves out, add none.
     #[test]
     fn the_count_before_the_build_counts_every_cover() {
         let (_t, root) = scratch();
         let home = root.join("home");
-        fs::create_dir_all(&home).unwrap();
+        fs::create_dir_all(home.join(".config")).unwrap();
+        fs::create_dir_all(home.join(".local/share")).unwrap();
         let c = whole_home(&home, Access::Ro);
         let before = places_to_check(&c);
         assert_eq!(before, Bubblewrap.build(&c).unwrap().checked_places.len());
-        fs::create_dir_all(home.join(".ssh")).unwrap();
+        fs::create_dir_all(home.join(".local/share/keyrings")).unwrap();
         fs::create_dir_all(home.join(".config/sam")).unwrap();
+        fs::write(home.join(".config/hub"), "").unwrap();
+        fs::create_dir_all(home.join(".ssh")).unwrap();
         fs::write(home.join(".netrc"), "").unwrap();
         let built = Bubblewrap.build(&c).unwrap();
+        // Not the top's own empty folder, there before too.
         let covers = built
             .checked_places
             .iter()
-            .filter(|p| matches!(p.expect, Expect::CoveredIn { .. }))
+            .filter(|p| p.at != home && matches!(p.expect, Expect::CoveredIn { .. }))
             .count();
         assert_eq!(covers, 3, "{:?}", built.checked_places);
         assert_eq!(places_to_check(&c), before + covers + 1);
-        assert_eq!(built.held.len(), built.checked_places.len());
+        // Each held but the top's empty folder, which holds nothing of the
+        // computer.
+        assert_eq!(built.held.len(), built.checked_places.len() - 1);
     }
 }

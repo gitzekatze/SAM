@@ -556,13 +556,23 @@ fn compare(check: &dyn CheckUnderTest, sc: &Scenario) -> Report {
     }
 
     // P3: each item probes the place the settings name and expects the
-    // object found there.
+    // object found there. With the whole home shown read-only, the object
+    // at the home is none of the computer's: the docs say SAM rebuilds the
+    // top of the home as an empty folder of the sandbox's own with each
+    // entry bound by itself (docs/security.md, "Full home access: what
+    // stays guarded, and what does not"), so the home's item expects no
+    // object there.
+    let rebuilt_top = sc.p.filesystem.home && sc.p.filesystem.home_access == Perm::Ro;
     for e in &items {
         let Some(named) = named_places(&e.id, sc, &w) else {
             continue;
         };
         if named.contains(&e.path) {
-            let own = World::id(&e.path);
+            let own = if rebuilt_top && e.id == "home" {
+                None
+            } else {
+                World::id(&e.path)
+            };
             if e.host_id != own {
                 r.findings.push(Finding {
                     property: Property::P3,

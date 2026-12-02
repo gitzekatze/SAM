@@ -154,13 +154,23 @@ pub fn plan(p: &PermissionSet, cfg: &Config, paths: &Paths, host: &HostInfo) -> 
 
     // Files.
     if fs.home {
+        // The whole home shown read-only is rebuilt: the folder at the home
+        // is an empty folder of the sandbox's own with each entry of the
+        // home bound by itself, so the check expects no object of the
+        // computer there, only a folder the app can read and not write;
+        // the user folders it shows are checked by identity below.
+        let rebuilt = fs.home_access == Perm::Ro;
         v.push(c(
             "home",
             "Files",
             "Your home folder",
             ProbeTest::Folder {
                 path: host.home.clone(),
-                host_id: probe::identity(&host.home),
+                host_id: if rebuilt {
+                    None
+                } else {
+                    probe::identity(&host.home)
+                },
                 expect: home_level,
             },
         ));

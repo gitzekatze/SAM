@@ -524,7 +524,55 @@ const STARTS: &[(&str, Setup)] = &[
         "your files read and write, the whole home read-only",
         your_files_with_the_whole_home_read_only,
     ),
+    (
+        "the whole home read-only, with password files in small folders and kept as a link",
+        whole_home_read_only_small_folders,
+    ),
+    (
+        "a moved settings and data folder in the home, the whole home read-only",
+        moved_settings_folder_read_only,
+    ),
 ];
+
+/// [`moved_settings_folder`] with the whole home read-only, and Git's
+/// password file in the moved settings folder's `git`.
+fn moved_settings_folder_read_only(s: &mut Scenario) {
+    moved_settings_folder(s);
+    s.whole_home(Access::Ro);
+    file(&s.at("cfg/git/credentials"));
+    file(&s.at("cfg/git/config"));
+}
+
+/// The whole home read-only with password files in the small folders that
+/// directly hold them (`~/.cargo`, `~/.gem`, `~/.var`, `~/.config/git`),
+/// one kept as a link into `~/dots`, one directly in `~/.config` (which
+/// keeps its covers), and an ordinary folder at the top.
+fn whole_home_read_only_small_folders(s: &mut Scenario) {
+    s.standard_home();
+    s.whole_home(Access::Ro);
+    for d in [
+        ".cargo/registry",
+        ".gem",
+        ".var/app/org.example.App",
+        ".config/git",
+        "Sync",
+    ] {
+        dir(&s.at(d));
+    }
+    for f in [
+        ".cargo/credentials.toml",
+        ".cargo/config.toml",
+        ".config/git/config",
+        ".config/git/credentials",
+        ".config/hub",
+        "dots/git-credentials",
+        "dots/vimrc",
+        "Sync/notes.txt",
+    ] {
+        file(&s.at(f));
+    }
+    link("dots/git-credentials", &s.at(".git-credentials"));
+}
 
 /// An ordinary home for "your files": visible folders and files, a start
 /// place (`~/bin`), a password store (`~/snap`), hidden settings, keys and

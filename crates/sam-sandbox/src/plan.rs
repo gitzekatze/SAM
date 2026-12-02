@@ -92,6 +92,11 @@ pub(crate) enum Origin {
     /// The place outside the home where a link at the top of the home
     /// leads, which "your files" binds at its own place.
     EntryTarget,
+    /// A file or folder of a folder SAM rebuilds for the whole home shown
+    /// read-only (the top of the home, and each small folder that directly
+    /// holds a place the start hides), bound read-only by itself, by its
+    /// name ([`rebuilt_home`]).
+    Rebuilt,
 }
 
 /// What the plan decided about a grant ([`Grant::why`]).
@@ -259,8 +264,54 @@ pub struct StartPlan {
     /// What "your files" shows at the top of the home besides its grants
     /// ([`top_of_the_home`]).
     pub(crate) top: Top,
+    /// The whole home shown read-only, rebuilt ([`rebuilt_home`]); `None`
+    /// for every other start.
+    pub(crate) rebuilt: Option<Rebuilt>,
     /// SAM's handles of the grants it holds ([`StartPlan::hold`]).
     held: HeldPlaces,
+}
+
+/// What the whole home shown read-only shows besides its grants
+/// ([`rebuilt_home`]), decided once with the plan.
+#[derive(Debug, Default, Clone)]
+pub(crate) struct Rebuilt {
+    /// Each folder SAM rebuilds as an empty folder of the sandbox's own,
+    /// made read-only after every mount below it: the home first, then the
+    /// small folders by depth.
+    pub(crate) folders: Vec<PathBuf>,
+    /// Each link in a rebuilt folder, made anew as a link (`--symlink`):
+    /// where, and its target as the link holds it.
+    pub(crate) links: Vec<(PathBuf, PathBuf)>,
+    /// The places this start hides that the rebuild leaves out, where no
+    /// other grant shows anything at or below them: they are not there,
+    /// so no cover goes over them.
+    pub(crate) left_out: Vec<PathBuf>,
+    /// What the start says: an entry it cannot show (a name that is not
+    /// valid text).
+    pub(crate) notes: Vec<String>,
+}
+
+/// The names at the top of the home, read once per start, the first time a
+/// part of the plan asks ("your files", the rebuilt read-only home).
+struct TopListing<'a> {
+    /// Where the home really is read: on Fedora Atomic `/home` is a link to
+    /// `/var/home`, and the names stay below the home as the app sees it.
+    home: &'a Path,
+    names: std::cell::OnceCell<Vec<OsString>>,
+}
+
+impl TopListing<'_> {
+    /// Every name at the top of the home, sorted, also the hidden ones.
+    fn names(&self) -> &[OsString] {
+        self.names.get_or_init(|| {
+            top_listed();
+            let mut names: Vec<OsString> = fs::read_dir(self.home)
+                .map(|rd| rd.flatten().map(|e| e.file_name()).collect())
+                .unwrap_or_default();
+            names.sort();
+            names
+        })
+    }
 }
 
 /// What "your files" (`filesystem.files`) does at the top of the home in a
@@ -322,11 +373,17 @@ impl StartPlan {
         let home = &h.home;
         let sams = crate::sams_folders(ctx);
         let mut this = crate::this_start_with(ctx, &sams);
-        // "Your files": the top of the home, listed and judged here once.
-        // The places outside the home it shows writable where a link at the
-        // top leads count as folders the app can change for every bind
-        // decided after it.
-        let (entries, mut top) = top_of_the_home(ctx, mode, &sams, &this);
+        // The top of the home, listed here once for every part of the plan
+        // that reads it ("your files", the rebuilt read-only home).
+        let listing = TopListing {
+            home,
+            names: std::cell::OnceCell::new(),
+        };
+        // "Your files": the top of the home, judged here once. The places
+        // outside the home it shows writable where a link at the top leads
+        // count as folders the app can change for every bind decided after
+        // it.
+        let (entries, mut top) = top_of_the_home(ctx, mode, &sams, &this, &listing);
         this.writable.extend(
             entries
                 .iter()
@@ -425,13 +482,45 @@ impl StartPlan {
         let writes_start_places = crate::watched_places(p, home)
             .iter()
             .any(|rel| crate::shown_writable(&base, &home.join(rel)));
+        let in_the_home = if fsp.home {
+            user_folders_in_the_home(ctx, &user_folders, &views)
+        } else {
+            Vec::new()
+        };
+        // The whole home shown read-only: its top, and each small folder
+        // that directly holds a place this start hides, rebuilt from their
+        // entries one by one, judged against every place another grant
+        // mounts (where one does, it shows that place as it decided).
+        let rebuilt = (fsp.home && fsp.home_access == Access::Ro).then(|| {
+            let mounted: Vec<PathBuf> = entries
+                .iter()
+                .chain(&in_the_home)
+                .chain(&reads)
+                .chain(&writes)
+                .filter(|g| g.bound())
+                .map(|g| g.dest.clone())
+                .chain(opened.iter().map(|(o, _)| o.clone()))
+                .chain(ctx.extra_binds.iter().map(|(_, sb, _)| sb.clone()))
+                .collect();
+            rebuilt_home(ctx, &listing, &views, &sams, &mounted)
+        });
         let mut grants = Vec::new();
+        let mut rebuilt_plan = None;
         if fsp.home {
-            let mut g = Grant::new(Origin::Home, "", home.clone(), home);
-            g.writable = fsp.home_access == Access::Rw;
-            grants.push(g);
+            match rebuilt {
+                // Never the home as one mount: each entry by itself.
+                Some((own, r)) => {
+                    grants.extend(own);
+                    rebuilt_plan = Some(r);
+                }
+                None => {
+                    let mut g = Grant::new(Origin::Home, "", home.clone(), home);
+                    g.writable = fsp.home_access == Access::Rw;
+                    grants.push(g);
+                }
+            }
             grants.extend(entries);
-            grants.extend(user_folders_in_the_home(ctx, &user_folders, &views));
+            grants.extend(in_the_home);
         } else {
             if p.advanced.persistent_home {
                 let own = &ctx.private_home;
@@ -474,8 +563,25 @@ impl StartPlan {
             views,
             writes_start_places,
             top,
+            rebuilt: rebuilt_plan,
             held: HeldPlaces::default(),
         }
+    }
+
+    /// The folders this start rebuilds for the whole home shown read-only
+    /// ([`rebuilt_home`]), the home first: each an empty folder of the
+    /// sandbox's own with its entries bound one by one, which the command
+    /// makes read-only after every mount below it. None for every other
+    /// start.
+    pub fn rebuilt_folders(&self) -> &[PathBuf] {
+        self.rebuilt.as_ref().map_or(&[], |r| r.folders.as_slice())
+    }
+
+    /// The places this start hides that its rebuilt read-only home leaves
+    /// out and no other grant shows anything at or below: no cover goes
+    /// there, since nothing is there.
+    pub(crate) fn rebuilt_left_out(&self) -> &[PathBuf] {
+        self.rebuilt.as_ref().map_or(&[], |r| r.left_out.as_slice())
     }
 
     /// What the launcher clears in the app's own home before a start that
@@ -926,7 +1032,8 @@ fn visible_names(dir: &Path) -> Vec<OsString> {
 
 /// What "your files" (`filesystem.files`) shows at the top of the home in
 /// the start of `ctx`, decided once per start: the top of the home is
-/// listed here once (read where the home really is, each entry named under
+/// listed once per start (`listing`, which the rebuilt read-only home
+/// reads too; read where the home really is, each entry named under
 /// the home as the app sees it: on Fedora Atomic `/home` is a link to
 /// `/var/home`), and each name is judged by the one rule for an entry
 /// ([`sam_core::places::TopRules`], with SAM's folders `sams`):
@@ -976,6 +1083,7 @@ fn top_of_the_home(
     mode: Mode,
     sams: &[PathBuf],
     this: &ThisStart,
+    listing: &TopListing<'_>,
 ) -> (Vec<Grant>, Top) {
     use sam_core::places::{TopEntry, TopRules};
     let p = &ctx.permissions;
@@ -1013,11 +1121,7 @@ fn top_of_the_home(
         top.none_shown = true;
         return (grants, top);
     }
-    let mut names: Vec<OsString> = fs::read_dir(home)
-        .map(|rd| rd.flatten().map(|e| e.file_name()).collect())
-        .unwrap_or_default();
-    names.sort();
-    top_listed();
+    let names: Vec<OsString> = listing.names().to_vec();
     // Each place outside the home where a link at the top leads counts as
     // one the app can change for every other such link when "your files"
     // is read and write: with `~/A` a link to `/data/a` and `~/B` one to
@@ -1307,6 +1411,168 @@ fn read_only_grants(ctx: &LaunchContext, sams: &[PathBuf]) -> Vec<PathBuf> {
         out.push(named);
     }
     out
+}
+
+/// The whole home shown read-only, rebuilt (owner decision of 2026-12-01
+/// on "your files": the read-only whole home gets the rebuilt top), as the
+/// start of `ctx` shows it, decided once: the grants of its entries and
+/// what the command makes besides them. Its places are judged against the
+/// views `views`, SAM's folders `sams` and the places `mounted` that
+/// another grant of the start mounts (a user folder, an extra folder, an
+/// entry of "your files", a file opened with the app, a bind of SAM's).
+///
+/// Bound as one read-only mount, the home kept SAM's covers on the names
+/// of the person's own folders, and a program outside the sandbox that
+/// put a new file in place of a password file there (Git's credential
+/// store saves `~/.git-credentials` by renaming a new file over it) took
+/// the cover away with the old one until the app ended. Rebuilt, the names
+/// lie in a folder of the sandbox's own that no program outside reaches:
+/// - the top of the home becomes an empty folder of the sandbox's own,
+///   with every entry of the real home's top bound read-only by itself
+///   (a grant of its own, held and checked as every grant,
+///   [`Origin::Rebuilt`]) and each link made anew as a link (`--symlink`);
+/// - so does each small folder that directly holds a place this start
+///   hides, by this rule: the folder that holds such a place where the app
+///   reaches it (the place a link to it leads to, also a password file's
+///   place by its name where nothing is there yet, so one made during the
+///   run stays absent: `~/.cargo`, `~/.gem`, `~/.terraform.d`, `~/.var`,
+///   `~/.config/git`, the folder a password file kept as a link really
+///   lies in), unless that folder is the home's `.config` or
+///   `.local/share` or the folder `XDG_CONFIG_HOME` or `XDG_DATA_HOME`
+///   names (hundreds of entries each; they keep their covers), lies in a
+///   place this start hides, is no folder now, or lies at or below a place
+///   another grant mounts (that grant shows it as it decided, and the
+///   rebuilt folder would be made read-only over it);
+/// - the places this start hides ([`crate::hidden_places`]: what its
+///   covers hide today, and each password file and key folder by its
+///   name) are left out of the rebuilt folders: they are not there, also
+///   when a program outside replaces one or makes one while the app runs,
+///   and in a namespace the app makes itself;
+/// - every other place stays as before: the grants that win at their
+///   place (user folders at their own access, extra folders, files opened
+///   with the app, "your files"), the fonts and themes, the covers left in
+///   `.config` and `.local/share`.
+///
+/// The cost: the rebuilt folders show their entries as they were when the
+/// app started (a file saved there by renaming a new one over it keeps its
+/// old content for the app, a new entry stays unseen until the next
+/// start), and each entry is one more mount and one more held place.
+/// Inside every entry bound whole, everything stays live. Nothing is made
+/// or changed here: the plan only reads (also for a plan that only looks).
+fn rebuilt_home(
+    ctx: &LaunchContext,
+    listing: &TopListing<'_>,
+    views: &Views,
+    sams: &[PathBuf],
+    mounted: &[PathBuf],
+) -> (Vec<Grant>, Rebuilt) {
+    let home = &ctx.host.home;
+    let fsp = &ctx.permissions.filesystem;
+    let hidden = crate::hidden_places(home, fsp, views, sams);
+    // Each password file and key folder this start hides, by its name.
+    let by_name: Vec<PathBuf> = crate::masked_places(home, fsp)
+        .iter()
+        .map(|m| home.join(m))
+        .collect();
+    let settings = settings_folders(home);
+    let mut candidates: Vec<PathBuf> = hidden
+        .iter()
+        .filter_map(|c| c.parent().map(Path::to_path_buf))
+        .collect();
+    for n in &by_name {
+        if let Some(folder) = n.parent() {
+            candidates.extend(views.mount_points(folder));
+        }
+    }
+    let mut folders = vec![home.clone()];
+    for f in candidates {
+        let real = resolve(&f);
+        let rebuilt = f != *home
+            && f.starts_with(home)
+            && f.to_str().is_some()
+            && !folders.contains(&f)
+            && !settings.iter().any(|s| *s == f || resolve(s) == real)
+            && !hidden.iter().any(|c| f.starts_with(c))
+            && !mounted.iter().any(|g| f.starts_with(g))
+            && fs::symlink_metadata(&f).is_ok_and(|m| m.is_dir());
+        if rebuilt {
+            folders.push(f);
+        }
+    }
+    // The home first, then by depth: each folder's own empty folder before
+    // anything in it.
+    folders.sort_by_key(|f| f.components().count());
+    let mut grants = Vec::new();
+    let mut r = Rebuilt::default();
+    for folder in &folders {
+        let names: Vec<OsString> = if folder == home {
+            listing.names().to_vec()
+        } else {
+            let mut n: Vec<OsString> = fs::read_dir(folder)
+                .map(|rd| rd.flatten().map(|e| e.file_name()).collect())
+                .unwrap_or_default();
+            n.sort();
+            n
+        };
+        for name in names {
+            let at = folder.join(&name);
+            // Rebuilt on its own.
+            if folders.contains(&at) {
+                continue;
+            }
+            if hidden.contains(&at) || by_name.contains(&at) {
+                // A grant at or below it mounts there all the same: its cover
+                // stays, as before.
+                if !mounted.iter().any(|g| g.starts_with(&at)) {
+                    r.left_out.push(at);
+                }
+                continue;
+            }
+            // Gone since the listing: nothing to show.
+            let Ok(meta) = fs::symlink_metadata(&at) else {
+                continue;
+            };
+            let entry = tildify(&at);
+            let target = meta
+                .file_type()
+                .is_symlink()
+                .then(|| fs::read_link(&at).ok())
+                .flatten();
+            if at.to_str().is_none() || target.as_ref().is_some_and(|t| t.to_str().is_none()) {
+                r.notes.push(sam_core::i18n::trf(
+                    "SAM does not show {entry}: its name is not valid text, and the sandbox builder takes only text.",
+                    &[("entry", &entry)],
+                ));
+                continue;
+            }
+            match target {
+                Some(t) => r.links.push((at, t)),
+                None if meta.file_type().is_symlink() => {}
+                None => grants.push(Grant::new(Origin::Rebuilt, &entry, at, home)),
+            }
+        }
+    }
+    r.folders = folders;
+    (grants, r)
+}
+
+/// The folders that hold other programs' settings and data where the
+/// stores this start hides follow them ([`sam_core::places::sensitive_places`]):
+/// the home's `.config` and `.local/share`, and the folders
+/// `XDG_CONFIG_HOME` and `XDG_DATA_HOME` name. Each holds hundreds of
+/// entries (rebuilt, a start took half a second), so [`rebuilt_home`]
+/// leaves each as it is, with its covers.
+fn settings_folders(home: &Path) -> Vec<PathBuf> {
+    let var = |v: &str| std::env::var_os(v).map(PathBuf::from);
+    [
+        Some(home.join(".config")),
+        Some(home.join(".local/share")),
+        var("XDG_CONFIG_HOME"),
+        var("XDG_DATA_HOME"),
+    ]
+    .into_iter()
+    .flatten()
+    .collect()
 }
 
 /// A user folder kept as a link in a home of the app's own ([`Grant::link_at`],
@@ -2287,5 +2553,417 @@ mod tests {
             .downcast_ref::<sam_core::error::ChangedPlace>()
             .unwrap_or_else(|| panic!("not a place that changed: {e:#}"));
         assert_eq!(stop.place, notes);
+    }
+
+    /// A start of the whole home read-only in `home`.
+    fn read_only_home(home: &Path) -> LaunchContext {
+        let mut c = start_in(home);
+        c.permissions.filesystem.home = true;
+        c.permissions.filesystem.home_access = Access::Ro;
+        c
+    }
+
+    /// Where the words `seq` stand in `args`, each time.
+    fn at_seq(args: &[String], seq: &[&str]) -> Vec<usize> {
+        args.windows(seq.len())
+            .enumerate()
+            .filter(|(_, w)| w.iter().zip(seq).all(|(a, b)| a == b))
+            .map(|(i, _)| i)
+            .collect()
+    }
+
+    /// `p` as text.
+    fn st(p: &Path) -> String {
+        p.to_string_lossy().into_owned()
+    }
+
+    /// Every file and folder below `dir`, links not followed.
+    fn listing(dir: &Path) -> Vec<PathBuf> {
+        let mut out = vec![dir.to_path_buf()];
+        let mut i = 0;
+        while i < out.len() {
+            let d = out[i].clone();
+            i += 1;
+            if fs::symlink_metadata(&d).is_ok_and(|m| m.is_dir()) {
+                let mut more: Vec<PathBuf> = fs::read_dir(&d)
+                    .unwrap()
+                    .flatten()
+                    .map(|e| e.path())
+                    .collect();
+                more.sort();
+                out.extend(more);
+            }
+        }
+        out
+    }
+
+    /// The whole home read-only is rebuilt: an empty folder of the
+    /// sandbox's own at the home, each entry of the home's top bound
+    /// read-only by itself (a folder, a file, a named pipe, a hidden file
+    /// or folder), each held and recorded for SAM's helper and counted
+    /// before the plan holds it, and a link made anew as a link. The places
+    /// the start hides are left out, with no cover over them: the key
+    /// folder `~/.ssh`, the password files `~/.netrc` and `~/.aws`, the
+    /// store `~/snap`. A key folder given and the password files shown (the
+    /// switches) are bound as any other entry. The top is made read-only
+    /// after every mount, right before the root. A plan that only looks
+    /// makes nothing.
+    #[test]
+    fn a_read_only_home_is_rebuilt_from_its_entries_one_by_one() {
+        let (_t, root) = scratch();
+        let home = root.join("home");
+        for d in ["Projects", ".config/app", ".ssh", ".aws", "snap"] {
+            fs::create_dir_all(home.join(d)).unwrap();
+        }
+        for f in ["notes.txt", ".bashrc", ".netrc"] {
+            fs::write(home.join(f), "x").unwrap();
+        }
+        let made = std::process::Command::new("mkfifo")
+            .arg(home.join("pipe"))
+            .status()
+            .expect("mkfifo runs");
+        assert!(made.success());
+        std::os::unix::fs::symlink("Projects", home.join("Docs")).unwrap();
+        let c = read_only_home(&home);
+        let before = listing(&root);
+        let look = StartPlan::decide(&c, Mode::Look);
+        let counted = crate::places_to_check(&c, &look);
+        let _ = Bubblewrap.build_from(&c, &look).unwrap();
+        assert_eq!(listing(&root), before, "a look makes nothing");
+        let mut plan = StartPlan::decide(&c, Mode::Hold);
+        plan.hold();
+        let shown = ["Projects", ".config", "notes.txt", ".bashrc", "pipe"];
+        assert_eq!(plan.holds(), shown.len());
+        // Each entry, and the top's empty folder, checked as a cover is.
+        assert_eq!(counted, shown.len() + 1, "counted before the hold");
+        let cmd = Bubblewrap.build_from(&c, &plan).unwrap();
+        let a = &cmd.args;
+        let h = st(&home);
+        let top = at_seq(a, &["--tmpfs", &h]);
+        assert_eq!(top.len(), 1, "{a:?}");
+        for e in shown {
+            let p = st(&home.join(e));
+            let bound = at_seq(a, &["--ro-bind-try", &p, &p]);
+            assert!(bound.len() == 1 && bound[0] > top[0], "{e}: {a:?}");
+            assert!(
+                cmd.checked_places.iter().any(|c| c.at == home.join(e)),
+                "{e} recorded: {:?}",
+                cmd.checked_places
+            );
+        }
+        assert!(!at_seq(a, &["--symlink", "Projects", &st(&home.join("Docs"))]).is_empty());
+        for hidden in [".ssh", ".netrc", ".aws", "snap"] {
+            let p = st(&home.join(hidden));
+            assert!(!a.contains(&p), "{hidden} left out: {a:?}");
+        }
+        // The top: no object of the computer, an empty folder of the
+        // sandbox's own, reached without a link, checked as a cover is.
+        let top_record: Vec<&Expect> = cmd
+            .checked_places
+            .iter()
+            .filter(|c| c.at == home)
+            .map(|c| &c.expect)
+            .collect();
+        assert!(
+            matches!(
+                top_record[..],
+                [Expect::CoveredIn {
+                    parent: None,
+                    cover: sam_core::place_check::Cover::Tmpfs
+                }]
+            ),
+            "{top_record:?}"
+        );
+        let last_mount = a
+            .iter()
+            .rposition(|x| x.starts_with(&h) && *x != h)
+            .unwrap();
+        let read_only = at_seq(a, &["--remount-ro", &h]);
+        assert_eq!(read_only.len(), 1, "{a:?}");
+        assert!(
+            read_only[0] > last_mount,
+            "read-only after every mount: {a:?}"
+        );
+        assert_eq!(
+            &a[read_only[0] + 2..read_only[0] + 4],
+            ["--remount-ro", "/"]
+        );
+        drop(plan);
+        // A key folder given, the password files shown.
+        let mut c = read_only_home(&home);
+        c.permissions.filesystem.ssh = true;
+        c.permissions.filesystem.hidden_files = true;
+        let a = Bubblewrap.build(&c).unwrap().args;
+        for e in [".ssh", ".netrc", ".aws", "snap"] {
+            let p = st(&home.join(e));
+            assert_eq!(
+                at_seq(&a, &["--ro-bind-try", &p, &p]).len(),
+                1,
+                "{e}: {a:?}"
+            );
+        }
+    }
+
+    /// The small folders that directly hold a place the start hides are
+    /// rebuilt the same way, by one rule: `~/.cargo` (also while its
+    /// password file is not there yet, so one made during the run stays
+    /// absent), `~/.gem`, `~/.terraform.d`, `~/.var` (it holds the apps'
+    /// data `~/.var/app`), `~/.config/git`, and `~/dots`, where the password
+    /// file `~/.git-credentials` kept as a link really lies. Their other
+    /// entries are bound read-only by themselves, the places hidden are
+    /// left out, and each is made read-only after every mount, the deepest
+    /// first, the home last. Never `~/.config` and `~/.local/share`
+    /// themselves, which keep their covers (`~/.config/hub`,
+    /// `~/.local/share/keyrings`), nor a folder in a writable user folder
+    /// or an extra folder, which shows it as decided, its cover kept.
+    #[test]
+    fn the_small_folders_that_directly_hold_a_hidden_place_are_rebuilt() {
+        let (_t, root) = scratch();
+        let home = root.join("home");
+        for d in [
+            ".cargo/registry",
+            ".gem",
+            ".terraform.d",
+            ".var/app/org.example.App",
+            ".config/git",
+            ".local/share/keyrings",
+            "dots",
+            "Downloads/dots",
+            "work",
+        ] {
+            fs::create_dir_all(home.join(d)).unwrap();
+        }
+        for f in [
+            ".gem/credentials",
+            ".terraform.d/plugins.txt",
+            ".config/git/config",
+            ".config/git/credentials",
+            ".config/hub",
+            "dots/git-credentials",
+            "dots/vimrc",
+            "Downloads/dots/netrc",
+            "work/pypirc",
+        ] {
+            fs::write(home.join(f), "x").unwrap();
+        }
+        std::os::unix::fs::symlink("dots/git-credentials", home.join(".git-credentials")).unwrap();
+        std::os::unix::fs::symlink("Downloads/dots/netrc", home.join(".netrc")).unwrap();
+        std::os::unix::fs::symlink("work/pypirc", home.join(".pypirc")).unwrap();
+        let mut c = read_only_home(&home);
+        c.host
+            .xdg_dirs
+            .insert("downloads".into(), home.join("Downloads"));
+        c.permissions.filesystem.downloads = Access::Rw;
+        c.permissions.filesystem.custom_write = vec![st(&home.join("work"))];
+        let plan = StartPlan::decide(&c, Mode::Look);
+        let mut rebuilt: Vec<PathBuf> = plan.rebuilt_folders().to_vec();
+        assert_eq!(rebuilt[0], home, "the home first");
+        rebuilt.sort();
+        let mut want: Vec<PathBuf> = [
+            "",
+            ".cargo",
+            ".config/git",
+            ".gem",
+            ".terraform.d",
+            ".var",
+            "dots",
+        ]
+        .iter()
+        .map(|r| {
+            if r.is_empty() {
+                home.clone()
+            } else {
+                home.join(r)
+            }
+        })
+        .collect();
+        want.sort();
+        assert_eq!(rebuilt, want);
+        let cmd = Bubblewrap.build_from(&c, &plan).unwrap();
+        let a = &cmd.args;
+        // Each empty folder checked as a cover is: `~/.config/git`, below
+        // the entry `~/.config` bound whole, in the folder SAM judged.
+        let recorded = |r: &str| {
+            cmd.checked_places
+                .iter()
+                .find(|p| p.at == home.join(r))
+                .map(|p| p.expect)
+        };
+        assert_eq!(
+            recorded(".config/git"),
+            Some(Expect::CoveredIn {
+                parent: Some(id(&home.join(".config"))),
+                cover: sam_core::place_check::Cover::Tmpfs,
+            })
+        );
+        assert_eq!(
+            recorded(".cargo"),
+            Some(Expect::CoveredIn {
+                parent: None,
+                cover: sam_core::place_check::Cover::Tmpfs,
+            })
+        );
+        let bound = |r: &str| {
+            let p = st(&home.join(r));
+            at_seq(a, &["--ro-bind-try", &p, &p]).len() == 1
+        };
+        for r in [
+            ".cargo/registry",
+            ".config/git/config",
+            "dots/vimrc",
+            ".terraform.d/plugins.txt",
+        ] {
+            assert!(bound(r), "{r}: {a:?}");
+        }
+        for r in [
+            ".config/git/credentials",
+            "dots/git-credentials",
+            ".gem/credentials",
+            ".var/app",
+            ".git-credentials",
+        ] {
+            assert!(!a.contains(&st(&home.join(r))), "{r} left out: {a:?}");
+        }
+        // Kept covers: in the settings folders, and in folders a writable
+        // grant shows.
+        let cover = |r: &str, words: &[&str]| {
+            let p = st(&home.join(r));
+            let mut w: Vec<&str> = words.to_vec();
+            w.push(&p);
+            !at_seq(a, &w).is_empty()
+        };
+        assert!(cover(".config/hub", &["--ro-bind", "/dev/null"]), "{a:?}");
+        assert!(cover(".local/share/keyrings", &["--tmpfs"]), "{a:?}");
+        assert!(
+            cover("Downloads/dots/netrc", &["--ro-bind", "/dev/null"]),
+            "{a:?}"
+        );
+        assert!(cover("work/pypirc", &["--ro-bind", "/dev/null"]), "{a:?}");
+        // Made read-only after every mount, the deepest first, the home last.
+        let remounts: Vec<String> = a
+            .windows(2)
+            .filter(|w| w[0] == "--remount-ro" && w[1] != "/")
+            .map(|w| w[1].clone())
+            .collect();
+        let mut by_depth: Vec<String> =
+            plan.rebuilt_folders().iter().rev().map(|f| st(f)).collect();
+        by_depth.dedup();
+        assert_eq!(remounts, by_depth);
+        let first_remount = at_seq(a, &["--remount-ro", &remounts[0]])[0];
+        assert!(
+            !a[first_remount..]
+                .windows(1)
+                .any(|w| w[0].contains("bind") || w[0] == "--tmpfs"),
+            "a mount after the read-only remounts: {a:?}"
+        );
+    }
+
+    /// Each entry of the rebuilt read-only home is held by the plan from
+    /// its decision on: one that another program removes and makes again
+    /// at its name after SAM opened it is a place that changed, and the
+    /// start stops, naming it. Bound by its path instead, the new folder
+    /// was bound and checked as if it were the one SAM decided on.
+    #[test]
+    fn an_entry_of_the_rebuilt_home_removed_and_made_again_stops_the_start() {
+        let (_t, root) = scratch();
+        let home = root.join("home");
+        let projects = home.join("Projects");
+        fs::create_dir_all(&projects).unwrap();
+        let c = read_only_home(&home);
+        let mut plan = StartPlan::decide(&c, Mode::Hold);
+        plan.hold();
+        assert!(plan
+            .grants_from(Origin::Rebuilt)
+            .any(|g| g.source == projects && g.held()));
+        let p = st(&projects);
+        let cmd = Bubblewrap.build_from(&c, &plan).unwrap();
+        assert!(!at_seq(&cmd.args, &["--ro-bind-try", &p, &p]).is_empty());
+        fs::remove_dir(&projects).unwrap();
+        fs::create_dir(&projects).unwrap();
+        let e = Bubblewrap.build_from(&c, &plan).unwrap_err();
+        let stop = sam_core::error::changed_place_of(&e)
+            .unwrap_or_else(|| panic!("not a place that changed: {e:#}"));
+        assert_eq!(stop.place, projects);
+        assert!(stop.message.contains("Try again"), "{}", stop.message);
+    }
+
+    /// Every grant that wins at its place is bound after the rebuilt entry
+    /// there, and the rebuilt folders are made read-only after them: a
+    /// writable Documents and an extra writable `~/work` at the top, an
+    /// extra writable folder in the rebuilt `~/.cargo`, a file opened with
+    /// the app writable, an entry "your files" shows writable. A place the
+    /// rebuilt home leaves out that a grant shows something in keeps its
+    /// cover after that grant (an extra read-only folder in `~/.aws`).
+    #[test]
+    fn the_grants_of_a_rebuilt_home_are_bound_after_its_entries() {
+        let (_t, root) = scratch();
+        let home = root.join("home");
+        for d in [
+            "Documents",
+            "work",
+            "Projects",
+            ".cargo/registry",
+            ".aws/conf",
+        ] {
+            fs::create_dir_all(home.join(d)).unwrap();
+        }
+        fs::write(home.join("notes.txt"), "x").unwrap();
+        let mut c = read_only_home(&home);
+        c.host
+            .xdg_dirs
+            .insert("documents".into(), home.join("Documents"));
+        let fsp = &mut c.permissions.filesystem;
+        fsp.documents = Access::Rw;
+        fsp.files = Access::Rw;
+        fsp.opened_files = Access::Rw;
+        fsp.custom_write = vec![st(&home.join("work")), st(&home.join(".cargo/registry"))];
+        fsp.custom_read = vec![st(&home.join(".aws/conf"))];
+        c.args = vec![st(&home.join("notes.txt"))];
+        let a = Bubblewrap.build(&c).unwrap().args;
+        let first = |seq: &[&str]| at_seq(&a, seq).first().copied();
+        let h = st(&home);
+        let top_read_only = first(&["--remount-ro", &h]).expect("the top read-only");
+        for (r, op) in [
+            ("Documents", "--bind-try"),
+            ("work", "--bind-try"),
+            ("Projects", "--bind-try"),
+            ("notes.txt", "--bind-try"),
+            (".cargo/registry", "--bind-try"),
+        ] {
+            let p = st(&home.join(r));
+            let entry = first(&["--ro-bind-try", &p, &p]).unwrap_or_else(|| panic!("{r}: {a:?}"));
+            let grant = at_seq(&a, &[op, &p, &p])
+                .last()
+                .copied()
+                .unwrap_or_else(|| panic!("{r} granted: {a:?}"));
+            assert!(entry < grant && grant < top_read_only, "{r}: {a:?}");
+        }
+        let cargo = st(&home.join(".cargo"));
+        assert!(first(&["--tmpfs", &cargo]).is_some(), "{a:?}");
+        assert!(first(&["--remount-ro", &cargo]).is_some_and(|i| i < top_read_only));
+        let aws = st(&home.join(".aws"));
+        let conf = st(&home.join(".aws/conf"));
+        let shown = first(&["--ro-bind-try", &conf, &conf]).expect("the extra folder");
+        let hidden = at_seq(&a, &["--tmpfs", &aws]);
+        assert!(hidden.iter().any(|i| *i > shown), "the cover stays: {a:?}");
+    }
+
+    /// The top of the home is listed once per start also where "your
+    /// files" and the rebuilt read-only home both read it.
+    #[test]
+    fn the_top_of_a_rebuilt_home_with_your_files_is_listed_once() {
+        let (_t, root) = scratch();
+        let home = root.join("home");
+        fs::create_dir_all(home.join("Projects")).unwrap();
+        let mut c = read_only_home(&home);
+        c.permissions.filesystem.files = Access::Rw;
+        let listed = TOP_LISTED.with(|n| n.get());
+        let mut plan = StartPlan::decide(&c, Mode::Hold);
+        let _ = crate::places_to_check(&c, &plan);
+        plan.hold();
+        let _ = Bubblewrap.build_from(&c, &plan).unwrap();
+        assert_eq!(TOP_LISTED.with(|n| n.get()) - listed, 1);
+        assert!(plan.grants_from(Origin::Rebuilt).any(|g| g.held()));
+        assert!(plan.grants_from(Origin::Entry).any(|g| g.held()));
     }
 }

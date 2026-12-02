@@ -88,21 +88,24 @@ made by the home protection:
 home watch: none
 command: built
 mounts and settings:
-  --ro-bind $ROOT/home $ROOT/home
+  --tmpfs $ROOT/home
+  --ro-bind-try $ROOT/home/.bashrc $ROOT/home/.bashrc
+  --ro-bind-try $ROOT/home/.config $ROOT/home/.config
+  --ro-bind-try $ROOT/home/.fonts $ROOT/home/.fonts
+  --ro-bind-try $ROOT/home/.local $ROOT/home/.local
+  --ro-bind-try $ROOT/home/Documents $ROOT/home/Documents
+  --ro-bind-try $ROOT/home/work $ROOT/home/work
   --bind-try $ROOT/home/Documents $ROOT/home/Documents
   --ro-bind-try $ROOT/home/.fonts $ROOT/home/.fonts
   --bind-try $ROOT/home/work $ROOT/home/work
   --tmpfs $ROOT/home/.config/sam
   --tmpfs $ROOT/home/.local/share/sam
-  --tmpfs $ROOT/home/.ssh
-  --tmpfs $ROOT/home/.gnupg
-  --tmpfs $ROOT/home/.aws
-  --ro-bind /dev/null $ROOT/home/.netrc
   --tmpfs $ROOT/home/.config/sam
   --tmpfs $ROOT/home/.local/share/sam
   --setenv HOME $ROOT/home
   --setenv OWD $ROOT/home
   --chdir $ROOT/home
+  --remount-ro $ROOT/home
   --remount-ro /
 notes:
   session D-Bus socket not found
@@ -1453,7 +1456,11 @@ home watch:
   link .bashrc -> work/dotfiles/bashrc
 command: built
 mounts and settings:
-  --ro-bind $ROOT/home $ROOT/home
+  --tmpfs $ROOT/home
+  --ro-bind-try $ROOT/home/.config $ROOT/home/.config
+  --ro-bind-try $ROOT/home/.local $ROOT/home/.local
+  --ro-bind-try $ROOT/home/work $ROOT/home/work
+  --symlink work/dotfiles/bashrc $ROOT/home/.bashrc
   --bind-try $ROOT/home/work $ROOT/home/work
   --bind $ROOT/home/work/dotfiles $ROOT/home/work/dotfiles
   --tmpfs $ROOT/home/.config/sam
@@ -1464,6 +1471,7 @@ mounts and settings:
   --setenv HOME $ROOT/home
   --setenv OWD $ROOT/home
   --chdir $ROOT/home
+  --remount-ro $ROOT/home
   --remount-ro /
 notes:
   session D-Bus socket not found
@@ -1525,7 +1533,11 @@ made by the home protection:
 home watch: none
 command: built
 mounts and settings:
-  --ro-bind $ROOT/home $ROOT/home
+  --tmpfs $ROOT/home
+  --ro-bind-try $ROOT/home/.config $ROOT/home/.config
+  --ro-bind-try $ROOT/home/.local $ROOT/home/.local
+  --ro-bind-try $ROOT/home/dotfiles $ROOT/home/dotfiles
+  --symlink dotfiles/fonts $ROOT/home/.fonts
   --bind-try $ROOT/home/dotfiles $ROOT/home/dotfiles
   --ro-bind-try $ROOT/home/dotfiles/fonts $ROOT/home/dotfiles/fonts
   --bind $ROOT/home/dotfiles/fc $ROOT/home/dotfiles/fc
@@ -1538,6 +1550,7 @@ mounts and settings:
   --setenv HOME $ROOT/home
   --setenv OWD $ROOT/home
   --chdir $ROOT/home
+  --remount-ro $ROOT/home
   --remount-ro /
 notes:
   SAM does not bind ~/.fonts (a link to ~/dotfiles/fonts); ~/.config/fontconfig (a link to ~/dotfiles/fc/.config/fontconfig) for this app on its own: each is a link, or lies behind a link, in your home, and SAM does not follow such a link for your fonts and theme files. The app still sees what its other folders show there. SAM keeps ~/dotfiles/fonts, ~/dotfiles/fc/.config/fontconfig read-only where the app's other folders show them.
@@ -3726,20 +3739,25 @@ made by the home protection:
 home watch: none
 command: built
 mounts and settings:
-  --ro-bind $ROOT/home $ROOT/home
+  --tmpfs $ROOT/home
+  --ro-bind-try $ROOT/home/.bashrc $ROOT/home/.bashrc
+  --ro-bind-try $ROOT/home/.config $ROOT/home/.config
+  --ro-bind-try $ROOT/home/.local $ROOT/home/.local
+  --ro-bind-try $ROOT/home/Documents $ROOT/home/Documents
+  --ro-bind-try $ROOT/home/Projects $ROOT/home/Projects
+  --ro-bind-try $ROOT/home/bin $ROOT/home/bin
+  --ro-bind-try $ROOT/home/notes.txt $ROOT/home/notes.txt
   --bind-try $ROOT/home/Projects $ROOT/home/Projects
   --bind-try $ROOT/home/notes.txt $ROOT/home/notes.txt
   --bind-try $ROOT/home/Documents $ROOT/home/Documents
   --tmpfs $ROOT/home/.config/sam
   --tmpfs $ROOT/home/.local/share/sam
-  --tmpfs $ROOT/home/.ssh
-  --ro-bind /dev/null $ROOT/home/.git-credentials
-  --tmpfs $ROOT/home/snap
   --tmpfs $ROOT/home/.config/sam
   --tmpfs $ROOT/home/.local/share/sam
   --setenv HOME $ROOT/home
   --setenv OWD $ROOT/home
   --chdir $ROOT/home
+  --remount-ro $ROOT/home
   --remount-ro /
 notes:
   session D-Bus socket not found
@@ -3760,6 +3778,103 @@ SAM's folders:
   $ROOT/home/.config/sam
   $ROOT/home/.local/share/sam
   $ROOT/home/.local/share/sam/extracted
+made after the home protection:
+  (none)
+
+## the whole home read-only, with password files in small folders and kept as a link
+writes start places: false
+made by the home protection:
+  (none)
+home watch: none
+command: built
+mounts and settings:
+  --tmpfs $ROOT/home
+  --tmpfs $ROOT/home/dots
+  --tmpfs $ROOT/home/.var
+  --tmpfs $ROOT/home/.cargo
+  --tmpfs $ROOT/home/.gem
+  --ro-bind-try $ROOT/home/.config $ROOT/home/.config
+  --ro-bind-try $ROOT/home/.local $ROOT/home/.local
+  --ro-bind-try $ROOT/home/Sync $ROOT/home/Sync
+  --tmpfs $ROOT/home/.config/git
+  --ro-bind-try $ROOT/home/dots/vimrc $ROOT/home/dots/vimrc
+  --ro-bind-try $ROOT/home/.cargo/config.toml $ROOT/home/.cargo/config.toml
+  --ro-bind-try $ROOT/home/.cargo/registry $ROOT/home/.cargo/registry
+  --ro-bind-try $ROOT/home/.config/git/config $ROOT/home/.config/git/config
+  --tmpfs $ROOT/home/.config/sam
+  --tmpfs $ROOT/home/.local/share/sam
+  --ro-bind /dev/null $ROOT/home/.config/hub
+  --tmpfs $ROOT/home/.config/sam
+  --tmpfs $ROOT/home/.local/share/sam
+  --setenv HOME $ROOT/home
+  --setenv OWD $ROOT/home
+  --chdir $ROOT/home
+  --remount-ro $ROOT/home/.config/git
+  --remount-ro $ROOT/home/.gem
+  --remount-ro $ROOT/home/.cargo
+  --remount-ro $ROOT/home/.var
+  --remount-ro $ROOT/home/dots
+  --remount-ro $ROOT/home
+  --remount-ro /
+notes:
+  session D-Bus socket not found
+opened paths:
+  (none)
+withheld opened paths:
+  (none)
+shown extra folders:
+  (none)
+shown user folders:
+  (none)
+SAM's folders:
+  $ROOT/home/.config/sam
+  $ROOT/home/.local/share/sam
+  $ROOT/home/.local/share/sam/extracted
+made after the home protection:
+  (none)
+
+## a moved settings and data folder in the home, the whole home read-only
+writes start places: false
+made by the home protection:
+  (none)
+home watch: none
+command: built
+mounts and settings:
+  --tmpfs $ROOT/home
+  --ro-bind-try $ROOT/home/cfg $ROOT/home/cfg
+  --ro-bind-try $ROOT/home/dat $ROOT/home/dat
+  --tmpfs $ROOT/home/cfg/git
+  --ro-bind-try $ROOT/home/cfg/git/config $ROOT/home/cfg/git/config
+  --tmpfs $ROOT/home/cfg/sam
+  --tmpfs $ROOT/home/dat/sam
+  --tmpfs $ROOT/home/cfg/gh
+  --tmpfs $ROOT/home/dat/keyrings
+  --tmpfs $ROOT/home/cfg/sam
+  --tmpfs $ROOT/home/dat/sam
+  --setenv HOME $ROOT/home
+  --setenv OWD $ROOT/home
+  --chdir $ROOT/home
+  --remount-ro $ROOT/home/cfg/git
+  --remount-ro $ROOT/home
+  --remount-ro /
+notes:
+  session D-Bus socket not found
+opened paths:
+  (none)
+withheld opened paths:
+  (none)
+shown extra folders:
+  (none)
+shown user folders:
+  (none)
+SAM's folders:
+  $ROOT/sam/config
+  $ROOT/sam/data
+  $ROOT/sam/data/extracted
+  $ROOT/home/.config/sam
+  $ROOT/home/.local/share/sam
+  $ROOT/home/cfg/sam
+  $ROOT/home/dat/sam
 made after the home protection:
   (none)
 
