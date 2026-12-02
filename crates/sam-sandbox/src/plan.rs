@@ -42,8 +42,9 @@ thread_local! {
     /// How often the top of the home was listed for "your files".
     pub(crate) static TOP_LISTED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
     /// The mount table a test gives the plan in place of the launcher's
-    /// own ([`mount_table_text`]): a test cannot mount anything.
-    pub(crate) static MOUNT_TABLE: std::cell::RefCell<Option<String>> =
+    /// own ([`mount_table_bytes`]), `Some(None)` for one that cannot be
+    /// read: a test cannot mount anything.
+    pub(crate) static MOUNT_TABLE: std::cell::RefCell<Option<Option<Vec<u8>>>> =
         const { std::cell::RefCell::new(None) };
 }
 
@@ -60,8 +61,11 @@ pub(crate) const REBUILT_FOLDER_LIMIT: usize = 200;
 /// that table: a place where something is mounted (a second drive, a
 /// network folder, an automount point) is never opened or looked at here,
 /// so that one whose server no longer answers cannot hold up the start.
+/// Read as bytes: a mount point whose name is not valid text is a mount
+/// point all the same.
 struct MountTable {
-    points: std::cell::OnceCell<Vec<PathBuf>>,
+    /// `None` where the table could not be read or understood.
+    points: std::cell::OnceCell<Option<Vec<PathBuf>>>,
 }
 
 impl MountTable {
@@ -72,57 +76,66 @@ impl MountTable {
     }
 
     /// The names in the folder `folder` (as named, or where it really is)
-    /// at which something is mounted.
-    fn names_in(&self, folder: &Path) -> Vec<OsString> {
+    /// at which something is mounted; `None` where the mount table could
+    /// not be read or understood, so that SAM cannot tell: the caller then
+    /// never takes that for "nothing is mounted there".
+    fn names_in(&self, folder: &Path) -> Option<Vec<OsString>> {
         let real = resolve(folder);
-        self.points
-            .get_or_init(|| mount_points_of(&mount_table_text()))
-            .iter()
-            .filter(|p| p.parent().is_some_and(|d| d == folder || d == real))
-            .filter_map(|p| p.file_name().map(OsString::from))
-            .collect()
+        let points = self
+            .points
+            .get_or_init(|| mount_table_bytes().and_then(|t| mount_points_of(&t)))
+            .as_ref()?;
+        Some(
+            points
+                .iter()
+                .filter(|p| p.parent().is_some_and(|d| d == folder || d == real))
+                .filter_map(|p| p.file_name().map(OsString::from))
+                .collect(),
+        )
     }
 }
 
-/// The launcher's mount table, or the one a test gives ([`MOUNT_TABLE`]).
-fn mount_table_text() -> String {
+/// The launcher's mount table as bytes, or the one a test gives
+/// ([`MOUNT_TABLE`]); `None` where it cannot be read.
+fn mount_table_bytes() -> Option<Vec<u8>> {
     #[cfg(test)]
     if let Some(t) = MOUNT_TABLE.with(|m| m.borrow().clone()) {
         return t;
     }
-    fs::read_to_string("/proc/self/mountinfo").unwrap_or_default()
+    fs::read("/proc/self/mountinfo").ok()
 }
 
-/// The mount points a mount table `text` lists (its fifth field, with
-/// the kernel's octal escapes for space, tab, new line and backslash
-/// undone).
-fn mount_points_of(text: &str) -> Vec<PathBuf> {
+/// The mount points a mount table `table` lists (the fifth field of each
+/// line, with the kernel's octal escapes for space, tab, new line and
+/// backslash undone, whatever bytes the name holds); `None` where a line
+/// has no fifth field or no line names a mount point, which no table of
+/// the kernel does.
+fn mount_points_of(table: &[u8]) -> Option<Vec<PathBuf>> {
     use std::os::unix::ffi::OsStringExt;
-    text.lines()
-        .filter_map(|l| l.split(' ').nth(4))
-        .map(|field| {
-            let b = field.as_bytes();
-            let mut out = Vec::with_capacity(b.len());
-            let mut i = 0;
-            while i < b.len() {
-                let octal = b
-                    .get(i + 1..i + 4)
-                    .filter(|d| b[i] == b'\\' && d.iter().all(|c| (b'0'..=b'7').contains(c)));
-                match octal {
-                    Some(d) => {
-                        let v = d.iter().fold(0u32, |n, c| n * 8 + u32::from(c - b'0'));
-                        out.push(u8::try_from(v).unwrap_or(b'?'));
-                        i += 4;
-                    }
-                    None => {
-                        out.push(b[i]);
-                        i += 1;
-                    }
+    let mut points = Vec::new();
+    for line in table.split(|c| *c == b'\n').filter(|l| !l.is_empty()) {
+        let b = line.split(|c| *c == b' ').nth(4)?;
+        let mut out = Vec::with_capacity(b.len());
+        let mut i = 0;
+        while i < b.len() {
+            let octal = b
+                .get(i + 1..i + 4)
+                .filter(|d| b[i] == b'\\' && d.iter().all(|c| (b'0'..=b'7').contains(c)));
+            match octal {
+                Some(d) => {
+                    let v = d.iter().fold(0u32, |n, c| n * 8 + u32::from(c - b'0'));
+                    out.push(u8::try_from(v).unwrap_or(b'?'));
+                    i += 4;
+                }
+                None => {
+                    out.push(b[i]);
+                    i += 1;
                 }
             }
-            PathBuf::from(OsString::from_vec(out))
-        })
-        .collect()
+        }
+        points.push(PathBuf::from(OsString::from_vec(out)));
+    }
+    (!points.is_empty()).then_some(points)
 }
 
 /// How a start uses its plan ([`StartPlan::mode`]).
@@ -1233,7 +1246,14 @@ fn top_of_the_home(
     // network folder) is never opened or looked at: one whose server no
     // longer answers would hold up the start. Such an entry is not shown
     // by "your files"; the start says so below. No link is a mount point.
-    let mounted = mounts.names_in(home);
+    // Where the mount table cannot be read, the entries are shown as
+    // before, and the start says that SAM could not tell.
+    let mounted = mounts.names_in(home).unwrap_or_else(|| {
+        top.notes.push(sam_core::i18n::tr(
+            "SAM could not read the system's mount table, so it cannot tell whether a drive or a network folder is mounted at the top of your home; it shows the entries there all the same, and one that does not answer can hold up the start.",
+        ));
+        Vec::new()
+    });
     let (at_mounts, names): (Vec<OsString>, Vec<OsString>) = listing
         .names()
         .iter()
@@ -1666,15 +1686,19 @@ fn read_only_grants(ctx: &LaunchContext, this: &ThisStart) -> Vec<PathBuf> {
 /// looks).
 ///
 /// `Err` with what the start says where the rebuild cannot serve the
-/// start, which then shows the home as one read-only mount with its
-/// covers, as before: a grant of the start whose place is the home itself
-/// or a folder above it (an extra folder `~` or `/home`, the home opened
-/// with the app) would lie over the rebuilt top and show the real home
-/// with none of the left-out places covered; and an entry at the top where
-/// something is mounted (a second drive, a network folder, read from the
-/// mount table, [`MountTable`]) would have to be opened by itself, which
-/// the single mount never did, so one whose server no longer answers could
-/// hold up the start.
+/// start, which then shows the home as one read-only mount with every
+/// cover after every grant, as before:
+/// - a grant of the start whose place is the home itself, or the folder a
+///   link at the home's name leads to, or a folder above either (an extra
+///   folder `~`, `/var/home` with `/home` a link there, `/home`, the home
+///   opened with the app): one at the home's own depth is bound after the
+///   rebuilt top and would show the real home with the left-out places
+///   uncovered, so no such grant leaves it to the order of the mounts;
+/// - an entry at the top where something is mounted (a second drive, a
+///   network folder, a tmpfs, read from the mount table, [`MountTable`]):
+///   it would have to be opened by itself, which the single mount never
+///   did, so one whose server no longer answers could hold up the start;
+/// - a mount table SAM cannot read or understand, which cannot tell.
 fn rebuilt_home(
     ctx: &LaunchContext,
     listing: &TopListing<'_>,
@@ -1705,7 +1729,17 @@ fn rebuilt_home(
             as_before(),
         ));
     }
-    let top_mounts = mounts.names_in(home);
+    // A mount table SAM cannot read or understand tells nothing: such a
+    // start never opens the entries one by one.
+    let Some(top_mounts) = mounts.names_in(home) else {
+        return Err(format!(
+            "{} {}",
+            sam_core::i18n::tr(
+                "SAM shows your home as one read-only folder in this start, as before, because it could not read the system's mount table, which tells it where a drive or a network folder is mounted.",
+            ),
+            as_before(),
+        ));
+    };
     let hidden = crate::hidden_places(home, fsp, views, sams);
     // Each password file and key folder this start hides, by its name.
     let by_name: Vec<PathBuf> = crate::masked_places(home, fsp)
@@ -1779,8 +1813,11 @@ fn rebuilt_home(
         let mut names: Vec<OsString> = rd.flatten().map(|e| e.file_name()).collect();
         names.sort();
         // Too big to rebuild without slowing the start, or holding a place
-        // where something is mounted: its covers stay.
-        let at_mounts = mounts.names_in(&f);
+        // where something is mounted, or with a table that tells nothing:
+        // its covers stay.
+        let Some(at_mounts) = mounts.names_in(&f) else {
+            continue;
+        };
         if names.len() > REBUILT_FOLDER_LIMIT || names.iter().any(|n| at_mounts.contains(n)) {
             continue;
         }
@@ -3396,25 +3433,128 @@ mod tests {
     }
 
     /// The mount table's mount points, with the kernel's octal escapes for
-    /// a space and a backslash undone; the kernel's own table names its
-    /// root and `/proc` this way.
+    /// a space and a backslash undone, and a name that is not valid text
+    /// kept as the bytes it is; the kernel's own table names its root and
+    /// `/proc` this way. A table with a line of fewer than five fields, or
+    /// with no line, tells nothing (`None`), never "nothing is mounted".
     #[test]
     fn the_mount_table_names_its_mount_points() {
-        let real = mount_points_of(&fs::read_to_string("/proc/self/mountinfo").unwrap());
+        use std::os::unix::ffi::OsStrExt;
+        let real = mount_points_of(&fs::read("/proc/self/mountinfo").unwrap()).unwrap();
         for p in ["/", "/proc"] {
             assert!(real.contains(&PathBuf::from(p)), "{p} in {real:?}");
         }
-        let text = "22 1 0:21 / /proc rw - proc proc rw\n\
-                    90 30 0:50 / /home/u/my\\040nas rw - fuse.sshfs nas rw\n\
-                    91 30 0:51 / /home/u/back\\134slash rw - tmpfs t rw\n";
+        let table = b"22 1 0:21 / /proc rw - proc proc rw\n\
+                      90 30 0:50 / /home/u/my\\040nas rw - fuse.sshfs nas rw\n\
+                      91 30 0:51 / /home/u/back\\134slash rw - tmpfs t rw\n\
+                      92 30 0:52 / /home/u/disk\xff rw - ext4 /dev/sdb1 rw\n";
         assert_eq!(
-            mount_points_of(text),
-            [
+            mount_points_of(table),
+            Some(vec![
                 PathBuf::from("/proc"),
                 PathBuf::from("/home/u/my nas"),
                 PathBuf::from("/home/u/back\\slash"),
-            ]
+                PathBuf::from(std::ffi::OsStr::from_bytes(b"/home/u/disk\xff")),
+            ])
         );
+        assert_eq!(mount_points_of(b"22 1 0:21 /\n"), None);
+        assert_eq!(mount_points_of(b""), None);
+    }
+
+    /// A mount table that SAM cannot read, or a mount point at the top
+    /// whose name is not valid text: with the whole home read-only, that
+    /// start shows the home as one read-only mount with its covers, as
+    /// before, and says why, so the protection against a mount whose
+    /// server no longer answers never switches itself off. Read as text,
+    /// such a table read as empty and every entry was opened by itself.
+    /// "Your files" says that SAM could not tell and shows its entries.
+    #[test]
+    fn a_mount_table_that_tells_nothing_keeps_the_home_as_one_mount() {
+        use std::os::unix::ffi::OsStrExt;
+        let (_t, root) = scratch();
+        let home = root.join("home");
+        let odd = std::ffi::OsStr::from_bytes(b"disk\xff");
+        for d in [Path::new("Projects"), Path::new(".ssh"), Path::new(odd)] {
+            fs::create_dir_all(home.join(d)).unwrap();
+        }
+        fs::write(home.join(".netrc"), "x").unwrap();
+        let c = read_only_home(&home);
+        let covered = |c: &LaunchContext, plan: &StartPlan| {
+            let a = Bubblewrap.build_from(c, plan).unwrap().args;
+            assert!(at_seq(&a, &["--tmpfs", &st(&home)]).is_empty(), "{a:?}");
+            assert!(!binds_of(&a, &home).is_empty(), "{a:?}");
+            assert!(!at_seq(&a, &["--tmpfs", &st(&home.join(".ssh"))]).is_empty());
+            let netrc = st(&home.join(".netrc"));
+            assert!(!at_seq(&a, &["--ro-bind", "/dev/null", &netrc]).is_empty());
+        };
+        // Not readable.
+        MOUNT_TABLE.with(|m| *m.borrow_mut() = Some(None));
+        let plan = StartPlan::decide(&c, Mode::Look);
+        assert!(plan.rebuilt_folders().is_empty());
+        assert!(
+            plan.top.notes.iter().any(|n| n.contains("mount table")),
+            "{:?}",
+            plan.top.notes
+        );
+        covered(&c, &plan);
+        let mut files = start_in(&home);
+        files.permissions.filesystem.files = Access::Ro;
+        let plan = StartPlan::decide(&files, Mode::Look);
+        assert!(plan.top.notes.iter().any(|n| n.contains("mount table")));
+        assert!(plan
+            .grants
+            .iter()
+            .any(|g| g.source == home.join("Projects")));
+        // A mount point whose name is not valid text.
+        let mut line = b"90 30 0:50 / ".to_vec();
+        line.extend_from_slice(home.join(odd).as_os_str().as_bytes());
+        line.extend_from_slice(b" rw - ext4 /dev/sdb1 rw\n");
+        MOUNT_TABLE.with(|m| *m.borrow_mut() = Some(Some(line)));
+        let plan = StartPlan::decide(&c, Mode::Look);
+        assert!(plan.rebuilt_folders().is_empty());
+        assert!(
+            plan.top
+                .notes
+                .iter()
+                .any(|n| n.contains("something is mounted at")),
+            "{:?}",
+            plan.top.notes
+        );
+        covered(&c, &plan);
+        MOUNT_TABLE.with(|m| *m.borrow_mut() = None);
+    }
+
+    /// The home kept behind a link (`~` a link to `/var/home/u`, as on
+    /// Fedora Atomic): a grant of the home's real place, or of the folder
+    /// above it, keeps the home as one read-only mount with its covers, as
+    /// a grant of the home by its name does.
+    #[test]
+    fn a_grant_of_the_real_place_of_a_home_behind_a_link_keeps_the_home_as_one_mount() {
+        let (_t, root) = scratch();
+        let real = root.join("var/home/u");
+        fs::create_dir_all(real.join(".ssh")).unwrap();
+        fs::create_dir_all(real.join("Projects")).unwrap();
+        fs::write(real.join(".netrc"), "x").unwrap();
+        fs::create_dir_all(root.join("home")).unwrap();
+        let home = root.join("home/u");
+        std::os::unix::fs::symlink(&real, &home).unwrap();
+        for place in [real.clone(), root.join("var/home")] {
+            let mut c = read_only_home(&home);
+            c.permissions.filesystem.custom_read = vec![st(&place)];
+            let plan = StartPlan::decide(&c, Mode::Look);
+            assert!(plan.rebuilt_folders().is_empty(), "{place:?}");
+            assert!(
+                plan.top.notes.iter().any(|n| n.contains("as before")),
+                "{place:?}: {:?}",
+                plan.top.notes
+            );
+        }
+        // The control: a grant beside the home rebuilds it.
+        let mut c = read_only_home(&home);
+        fs::create_dir_all(root.join("var/data")).unwrap();
+        c.permissions.filesystem.custom_read = vec![st(&root.join("var/data"))];
+        let plan = StartPlan::decide(&c, Mode::Look);
+        assert!(plan.rebuilt_folders().contains(&home));
     }
 
     /// Something mounted at an entry of the top of the home (a second
@@ -3440,7 +3580,7 @@ mod tests {
                 "90 30 0:50 / {} rw - fuse.sshfs nas rw\n",
                 st(&home.join(at))
             );
-            MOUNT_TABLE.with(|m| *m.borrow_mut() = Some(line));
+            MOUNT_TABLE.with(|m| *m.borrow_mut() = Some(Some(line.into_bytes())));
         };
         // At the top.
         table("nas");

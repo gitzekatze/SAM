@@ -375,15 +375,15 @@ Bubblewrap's `--tmpfs` mounts an empty folder of the filesystem type tmpfs, whic
 
 ## kernel-mount-table
 
-/proc/self/mountinfo lists each mount the launcher sees on a line of its own, with the place it is mounted at as the fifth field separated by single spaces, and a space, tab, new line or backslash in that place written as a backslash and three octal digits. SAM reads it to find the entries at the top of the home, and in a small folder it would rebuild, where something is mounted, without opening them.
+/proc/self/mountinfo lists each mount the launcher sees on a line of its own, with the place it is mounted at as the fifth field separated by single spaces, whatever bytes its name holds, and a space, tab, new line or backslash in that place written as a backslash and three octal digits. SAM reads it as bytes to find the entries at the top of the home, and in a small folder it would rebuild, where something is mounted, without opening them.
 
 - **Component:** Linux kernel ([releases](https://kernelnewbies.org/LinuxVersions))
 - **When it breaks:** one feature is unavailable; the sandbox is unaffected.
 - **SAM functions that rely on it:** [10](functions.md#10), [11](functions.md#11)
 - **Quick check:** none (only the tests below)
-- **Tests:** `the_mount_table_names_its_mount_points`, `a_mount_at_the_top_of_the_home_is_never_opened_by_itself` (partly: the kernel's own table is read for its root and /proc only; the tests cannot mount anything, so a mount at a test home's top comes from a stand-in table)
+- **Tests:** `the_mount_table_names_its_mount_points`, `a_mount_at_the_top_of_the_home_is_never_opened_by_itself`, `a_mount_at_the_top_of_a_read_only_home_keeps_the_home_as_one_mount`, `a_mount_table_that_tells_nothing_keeps_the_home_as_one_mount` (partly: a real mount (a tmpfs the test mounts in a namespace of its own) is read from the launcher's own table; a mount point whose name is not valid text, and a table that cannot be read, come from stand-ins)
 - **Covers:** `path:/proc/self/mountinfo`
-- **If it breaks:** SAM then finds no mount at the top of the home: with the whole home read-only it opens such an entry by itself, as it opens every other one, and a network folder whose server no longer answers can hold up that start. Check the table with `cat /proc/self/mountinfo`.
+- **If it breaks:** A table SAM cannot read or understand makes a start with the whole home read-only show the home as one read-only mount, as before, and say so; "your files" says that SAM could not tell and shows its entries. A table whose lines SAM reads wrongly can hide a mount: SAM then opens that entry by itself, and a network folder whose server no longer answers can hold up the start. Check the table with `cat /proc/self/mountinfo`.
 
 ## fs-layout
 

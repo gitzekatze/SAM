@@ -7924,76 +7924,84 @@ msgstr ""
 msgid "SAM did not replace the app's own copy of {library} with the system's copy, because the app reaches its copy through a link that leads out of the app."
 msgstr ""
 
-#: crates/sam-sandbox/src/plan.rs:1319
+#: crates/sam-sandbox/src/plan.rs:1252
+msgid "SAM could not read the system's mount table, so it cannot tell whether a drive or a network folder is mounted at the top of your home; it shows the entries there all the same, and one that does not answer can hold up the start."
+msgstr ""
+
+#: crates/sam-sandbox/src/plan.rs:1339
 #. Keep the {placeholders}; their order may change.
 msgid "SAM shows {entry} only as your whole home shows it: something is mounted there (a drive or a network folder), and SAM does not open such a place by itself, so that one that does not answer cannot hold up the start."
 msgstr ""
 
-#: crates/sam-sandbox/src/plan.rs:1324
+#: crates/sam-sandbox/src/plan.rs:1344
 #. Keep the {placeholders}; their order may change.
 msgid "SAM does not show {entry}: something is mounted there (a drive or a network folder), and SAM does not open such a place by itself, so that one that does not answer cannot hold up the start. Grant it as an extra folder if the app needs it."
 msgstr ""
 
-#: crates/sam-sandbox/src/plan.rs:1348 crates/sam-sandbox/src/plan.rs:1830
+#: crates/sam-sandbox/src/plan.rs:1368 crates/sam-sandbox/src/plan.rs:1867
 #. Keep the {placeholders}; their order may change.
 msgid "SAM does not show {entry}: its name is not valid text, and the sandbox builder takes only text."
 msgstr ""
 
-#: crates/sam-sandbox/src/plan.rs:1373
+#: crates/sam-sandbox/src/plan.rs:1393
 #. Keep the {placeholders}; their order may change.
 msgid "SAM does not show {entry}: it is not a folder, a file or a link."
 msgstr ""
 
-#: crates/sam-sandbox/src/plan.rs:1406
+#: crates/sam-sandbox/src/plan.rs:1426
 #. Keep the {placeholders}; their order may change.
 msgid "The app's own {entry} in its home folder is covered by yours while it runs; what it holds is kept."
 msgstr ""
 
-#: crates/sam-sandbox/src/plan.rs:1444
+#: crates/sam-sandbox/src/plan.rs:1464
 #. Keep the {placeholders}; their order may change.
 msgid "{entry} is not shown: the app keeps a link of its own by that name."
 msgstr ""
 
-#: crates/sam-sandbox/src/plan.rs:1448
+#: crates/sam-sandbox/src/plan.rs:1468
 #. Keep the {placeholders}; their order may change.
 msgid "{entry} is not shown: the app keeps its own folder by that name."
 msgstr ""
 
-#: crates/sam-sandbox/src/plan.rs:1452
+#: crates/sam-sandbox/src/plan.rs:1472
 #. Keep the {placeholders}; their order may change.
 msgid "{entry} is not shown in this start: another start of the app runs, and SAM changes nothing in the app's own home folder while it does."
 msgstr ""
 
-#: crates/sam-sandbox/src/plan.rs:1456
+#: crates/sam-sandbox/src/plan.rs:1476
 #. Keep the {placeholders}; their order may change.
 msgid "{entry} is not shown: the app keeps its own file by that name."
 msgstr ""
 
-#: crates/sam-sandbox/src/plan.rs:1468
+#: crates/sam-sandbox/src/plan.rs:1488
 #. Keep the {placeholders}; their order may change.
 msgid "SAM replaced the link {name} in the app's own home; it pointed to {target}."
 msgstr ""
 
-#: crates/sam-sandbox/src/plan.rs:1550
+#: crates/sam-sandbox/src/plan.rs:1570
 #. Keep the {placeholders}; their order may change.
 msgid "{entry} leads to {place}, which SAM does not show this app. Grant that place as an extra folder if the app needs it."
 msgstr ""
 
-#: crates/sam-sandbox/src/plan.rs:1572
+#: crates/sam-sandbox/src/plan.rs:1592
 #. Keep the {placeholders}; their order may change.
 msgid "SAM does not show where {entry} leads, {place}: it would show more than your files, or passwords, keys, start files or SAM's own folders."
 msgstr ""
 
-#: crates/sam-sandbox/src/plan.rs:1691
+#: crates/sam-sandbox/src/plan.rs:1715
 msgid "A password file that a program outside the sandbox replaces or makes while the app runs can be read until the next start."
 msgstr ""
 
-#: crates/sam-sandbox/src/plan.rs:1701
+#: crates/sam-sandbox/src/plan.rs:1725
 #. Keep the {placeholders}; their order may change.
 msgid "SAM shows your home as one read-only folder in this start, as before, because {place} shows your home or a folder above it."
 msgstr ""
 
-#: crates/sam-sandbox/src/plan.rs:1723
+#: crates/sam-sandbox/src/plan.rs:1737
+msgid "SAM shows your home as one read-only folder in this start, as before, because it could not read the system's mount table, which tells it where a drive or a network folder is mounted."
+msgstr ""
+
+#: crates/sam-sandbox/src/plan.rs:1757
 #. Keep the {placeholders}; their order may change.
 msgid "SAM shows your home as one read-only folder in this start, as before, because something is mounted at {entry} (a drive or a network folder), and SAM does not open such a place by itself, so that one that does not answer cannot hold up the start."
 msgstr ""

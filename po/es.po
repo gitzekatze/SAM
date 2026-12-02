@@ -11201,8 +11201,20 @@ msgstr ""
 "copia del sistema, porque la aplicación llega a su copia a través de un "
 "enlace que lleva fuera de la aplicación."
 
+#: crates/sam-sandbox/src/plan.rs:1252
+msgid ""
+"SAM could not read the system's mount table, so it cannot tell whether a "
+"drive or a network folder is mounted at the top of your home; it shows the "
+"entries there all the same, and one that does not answer can hold up the "
+"start."
+msgstr ""
+"SAM no pudo leer la tabla de montajes del sistema, así que no sabe si hay "
+"una unidad o una carpeta de red montada arriba en tu carpeta personal; "
+"muestra igualmente las entradas de ahí, y una que no responde puede detener "
+"el inicio."
+
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-sandbox/src/plan.rs:1319
+#: crates/sam-sandbox/src/plan.rs:1339
 msgid ""
 "SAM shows {entry} only as your whole home shows it: something is mounted "
 "there (a drive or a network folder), and SAM does not open such a place by "
@@ -11213,7 +11225,7 @@ msgstr ""
 "por su cuenta, para que uno que no responde no pueda detener el inicio."
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-sandbox/src/plan.rs:1324
+#: crates/sam-sandbox/src/plan.rs:1344
 msgid ""
 "SAM does not show {entry}: something is mounted there (a drive or a network "
 "folder), and SAM does not open such a place by itself, so that one that does "
@@ -11226,7 +11238,7 @@ msgstr ""
 "necesita."
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-sandbox/src/plan.rs:1348 crates/sam-sandbox/src/plan.rs:1830
+#: crates/sam-sandbox/src/plan.rs:1368 crates/sam-sandbox/src/plan.rs:1867
 msgid ""
 "SAM does not show {entry}: its name is not valid text, and the sandbox "
 "builder takes only text."
@@ -11235,13 +11247,13 @@ msgstr ""
 "construye el entorno aislado solo acepta texto."
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-sandbox/src/plan.rs:1373
+#: crates/sam-sandbox/src/plan.rs:1393
 msgid "SAM does not show {entry}: it is not a folder, a file or a link."
 msgstr ""
 "SAM no muestra {entry}: no es una carpeta, ni un archivo, ni un enlace."
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-sandbox/src/plan.rs:1406
+#: crates/sam-sandbox/src/plan.rs:1426
 msgid ""
 "The app's own {entry} in its home folder is covered by yours while it runs; "
 "what it holds is kept."
@@ -11250,17 +11262,17 @@ msgstr ""
 "tuyo mientras se ejecuta; su contenido se conserva."
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-sandbox/src/plan.rs:1444
+#: crates/sam-sandbox/src/plan.rs:1464
 msgid "{entry} is not shown: the app keeps a link of its own by that name."
 msgstr "{entry} no se muestra: la app tiene un enlace propio con ese nombre."
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-sandbox/src/plan.rs:1448
+#: crates/sam-sandbox/src/plan.rs:1468
 msgid "{entry} is not shown: the app keeps its own folder by that name."
 msgstr "{entry} no se muestra: la app tiene una carpeta propia con ese nombre."
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-sandbox/src/plan.rs:1452
+#: crates/sam-sandbox/src/plan.rs:1472
 msgid ""
 "{entry} is not shown in this start: another start of the app runs, and SAM "
 "changes nothing in the app's own home folder while it does."
@@ -11269,12 +11281,12 @@ msgstr ""
 "mientras tanto SAM no cambia nada en la carpeta personal propia de la app."
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-sandbox/src/plan.rs:1456
+#: crates/sam-sandbox/src/plan.rs:1476
 msgid "{entry} is not shown: the app keeps its own file by that name."
 msgstr "{entry} no se muestra: la app tiene un archivo propio con ese nombre."
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-sandbox/src/plan.rs:1468
+#: crates/sam-sandbox/src/plan.rs:1488
 msgid ""
 "SAM replaced the link {name} in the app's own home; it pointed to {target}."
 msgstr ""
@@ -11282,7 +11294,7 @@ msgstr ""
 "apuntaba a {target}."
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-sandbox/src/plan.rs:1550
+#: crates/sam-sandbox/src/plan.rs:1570
 msgid ""
 "{entry} leads to {place}, which SAM does not show this app. Grant that place "
 "as an extra folder if the app needs it."
@@ -11291,7 +11303,7 @@ msgstr ""
 "como carpeta adicional si la app lo necesita."
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-sandbox/src/plan.rs:1572
+#: crates/sam-sandbox/src/plan.rs:1592
 msgid ""
 "SAM does not show where {entry} leads, {place}: it would show more than your "
 "files, or passwords, keys, start files or SAM's own folders."
@@ -11300,7 +11312,7 @@ msgstr ""
 "archivos, o contraseñas, claves, archivos de inicio o las carpetas propias "
 "de SAM."
 
-#: crates/sam-sandbox/src/plan.rs:1691
+#: crates/sam-sandbox/src/plan.rs:1715
 msgid ""
 "A password file that a program outside the sandbox replaces or makes while "
 "the app runs can be read until the next start."
@@ -11310,7 +11322,7 @@ msgstr ""
 "inicio."
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-sandbox/src/plan.rs:1701
+#: crates/sam-sandbox/src/plan.rs:1725
 msgid ""
 "SAM shows your home as one read-only folder in this start, as before, "
 "because {place} shows your home or a folder above it."
@@ -11319,8 +11331,18 @@ msgstr ""
 "carpeta de solo lectura, porque {place} muestra tu carpeta personal o una "
 "carpeta por encima de ella."
 
+#: crates/sam-sandbox/src/plan.rs:1737
+msgid ""
+"SAM shows your home as one read-only folder in this start, as before, "
+"because it could not read the system's mount table, which tells it where a "
+"drive or a network folder is mounted."
+msgstr ""
+"En este inicio, SAM muestra tu carpeta personal como antes, como una sola "
+"carpeta de solo lectura, porque no pudo leer la tabla de montajes del "
+"sistema, que le indica dónde hay montada una unidad o una carpeta de red."
+
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-sandbox/src/plan.rs:1723
+#: crates/sam-sandbox/src/plan.rs:1757
 msgid ""
 "SAM shows your home as one read-only folder in this start, as before, "
 "because something is mounted at {entry} (a drive or a network folder), and "

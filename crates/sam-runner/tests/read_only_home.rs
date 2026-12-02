@@ -32,30 +32,48 @@ static TURN: Mutex<()> = Mutex::new(());
 
 /// A home and a SAM of its own for one test, with one app.
 struct World {
-    _tmp: tempfile::TempDir,
+    _tmp: Option<tempfile::TempDir>,
     home: PathBuf,
     sam: Sam,
     app: AppEntry,
 }
 
-/// A world whose app runs `apprun`, with SAM's folders outside the home,
-/// or `None` (a skip, which fails where every test must run) without a
-/// working Bubblewrap. `prepare` fills the home.
-fn world(apprun: &str, prepare: impl FnOnce(&Path)) -> Option<World> {
-    let host = HostInfo::probe();
-    if host.tools.bwrap.is_none() || sam_runner::doctor::bwrap_functional(&host).is_err() {
-        sam_runner::contracts::skip("bubblewrap is not functional here")
-            .unwrap_or_else(|e| panic!("{e}"));
-        return None;
-    }
-    // Beside the test program, never below /tmp: SAM treats a place
-    // reached through /tmp as one where programs outside listen.
+/// A folder of its own for one test, beside the test program, never below
+/// /tmp: SAM treats a place reached through /tmp as one where programs
+/// outside listen.
+fn test_folder() -> (tempfile::TempDir, PathBuf) {
     let exe = std::env::current_exe().unwrap();
     let tmp = tempfile::Builder::new()
         .prefix("ro-home-")
         .tempdir_in(exe.parent().unwrap())
         .unwrap();
     let root = fs::canonicalize(tmp.path()).unwrap();
+    (tmp, root)
+}
+
+/// A world whose app runs `apprun`, with SAM's folders outside the home,
+/// or `None` (a skip, which fails where every test must run) without a
+/// working Bubblewrap. `prepare` fills the home.
+fn world(apprun: &str, prepare: impl FnOnce(&Path)) -> Option<World> {
+    world_at(None, apprun, prepare)
+}
+
+/// [`world`] in the folder `root` the caller made ([`test_folder`]), or in
+/// a new one.
+fn world_at(root: Option<PathBuf>, apprun: &str, prepare: impl FnOnce(&Path)) -> Option<World> {
+    let host = HostInfo::probe();
+    if host.tools.bwrap.is_none() || sam_runner::doctor::bwrap_functional(&host).is_err() {
+        sam_runner::contracts::skip("bubblewrap is not functional here")
+            .unwrap_or_else(|e| panic!("{e}"));
+        return None;
+    }
+    let (tmp, root) = match root {
+        Some(root) => (None, root),
+        None => {
+            let (tmp, root) = test_folder();
+            (Some(tmp), root)
+        }
+    };
     sam_runner::testenv::isolate_this_process(&root);
     let home = root.join("home/tester");
     fs::create_dir_all(&home).unwrap();
@@ -656,10 +674,11 @@ echo END=1
 /// With the whole home read-only, a grant whose place is the home itself
 /// or a folder above it: an extra folder at the home, read-only or read
 /// and write, or the folder that holds the home (as `/home` does). Such a
-/// start shows the home as one read-only mount, as before: the key folder
+/// start keeps the home as one read-only mount, as before: the key folder
 /// and the password file stay covered after every grant, and the start
-/// says why. With the top rebuilt, the extra folder lay over it and showed
-/// both.
+/// says why. With the top rebuilt, an extra folder at the home was bound
+/// after it and showed both; the folder above the home was not (the
+/// rebuilt top lay over it), so its case shows the note and the covers.
 #[test]
 fn a_grant_of_the_home_or_above_it_keeps_the_keys_and_password_files_covered() {
     let _turn = TURN.lock().unwrap_or_else(|e| e.into_inner());
@@ -739,4 +758,105 @@ fn a_read_only_home_with_more_entries_than_the_open_file_limit_still_starts() {
     let r = w.start(read_only_home(), &[]);
     assert_eq!(r.said("LAST"), Some("seen"), "{}", r.log);
     assert_eq!(r.said("END"), Some("1"), "{}", r.log);
+}
+
+const SEES_THE_MOUNT: &str = r#"#!/bin/sh
+H="$HOME"
+grep -q NAS "$H/nas/inside.txt" && echo NAS=read
+grep -q PLAN "$H/Projects/plan.txt" && echo PROJECTS=read
+grep -qs SECRET "$H/.netrc" && echo NETRC=read
+echo END=1
+"#;
+
+/// Where the test that mounts at the top of the home runs again inside
+/// the namespace that holds the mount: its folder.
+const MOUNT_TEST_ROOT: &str = "SAM_TEST_MOUNT_AT_THE_TOP_ROOT";
+
+/// Something really mounted at the top of a read-only home (a tmpfs at
+/// `~/nas`, in a user and mount namespace the test makes, in which it then
+/// runs the start), as the launcher's own mount table shows it: the start
+/// keeps the home as one read-only mount, as before, and says why, so SAM
+/// never opens the mounted place by itself; the app reads the mount and
+/// the home through that one mount, and the password file stays covered.
+#[test]
+fn a_mount_at_the_top_of_a_read_only_home_keeps_the_home_as_one_mount() {
+    if let Some(root) = std::env::var_os(MOUNT_TEST_ROOT) {
+        mount_at_the_top_inside(PathBuf::from(root));
+        return;
+    }
+    let _turn = TURN.lock().unwrap_or_else(|e| e.into_inner());
+    let (_tmp, root) = test_folder();
+    let nas = root.join("home/tester/nas");
+    fs::create_dir_all(&nas).unwrap();
+    let exe = std::env::current_exe().unwrap();
+    // The mount needs the namespace's capabilities, which the test program
+    // then gives up before it starts anything (Bubblewrap refuses to run
+    // with capabilities it was not installed with).
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test: unshare makes the namespace with the mount"
+    )]
+    let mut cmd = std::process::Command::new("unshare");
+    let out = cmd
+        .args([
+            "--user",
+            "--map-current-user",
+            "--mount",
+            "--keep-caps",
+            "sh",
+            "-c",
+        ])
+        .arg(
+            "mount -t tmpfs sam-test \"$1\" && exec setpriv --inh-caps=-all --ambient-caps=-all \
+             \"$2\" --exact a_mount_at_the_top_of_a_read_only_home_keeps_the_home_as_one_mount \
+             --nocapture --test-threads=1",
+        )
+        .arg("sh")
+        .arg(&nas)
+        .arg(&exe)
+        .env(MOUNT_TEST_ROOT, &root)
+        .output();
+    let out = match out {
+        Ok(out) => out,
+        Err(e) => {
+            sam_runner::contracts::skip(&format!("unshare cannot run here: {e}"))
+                .unwrap_or_else(|e| panic!("{e}"));
+            return;
+        }
+    };
+    let said = format!(
+        "{}\n{}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
+    if !said.contains("running 1 test") {
+        sam_runner::contracts::skip(&format!(
+            "this computer lets no test mount in a namespace of its own: {said}"
+        ))
+        .unwrap_or_else(|e| panic!("{e}"));
+        return;
+    }
+    assert!(
+        out.status.success() && said.contains("test result: ok. 1 passed"),
+        "{said}"
+    );
+}
+
+/// The part of [`a_mount_at_the_top_of_a_read_only_home_keeps_the_home_as_one_mount`]
+/// that runs in the namespace with the mount, in its folder `root`.
+fn mount_at_the_top_inside(root: PathBuf) {
+    let Some(mut w) = world_at(Some(root), SEES_THE_MOUNT, |home| {
+        fs::create_dir_all(home.join("Projects")).unwrap();
+        fs::write(home.join("Projects/plan.txt"), "PLAN").unwrap();
+        fs::write(home.join("nas/inside.txt"), "NAS").unwrap();
+        fs::write(home.join(".netrc"), "machine x password SECRET").unwrap();
+    }) else {
+        return;
+    };
+    let r = w.start(read_only_home(), &[]);
+    assert_eq!(r.said("END"), Some("1"), "{}", r.log);
+    assert_eq!(r.said("PROJECTS"), Some("read"), "{}", r.log);
+    assert_eq!(r.said("NAS"), Some("read"), "{}", r.log);
+    assert_eq!(r.said("NETRC"), None, "{}", r.log);
+    assert!(r.log.contains("something is mounted at"), "{}", r.log);
 }
