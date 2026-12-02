@@ -498,7 +498,7 @@ AppImage SAM unpacked and that *Unpack Again* takes a new one. SAM opens
 nothing there for reading unless it is a regular file, so a device, a
 named pipe, a socket or a folder there is not shown and makes nothing
 wait; a file SAM cannot open or read is not shown either, and the start
-says that SAM could not open it. SAM binds
+says that SAM could not open or read it. SAM binds
 and records the very file it compared, without walking its path again,
 so a file put there after the comparison ends the start
 (`only_the_appimage_sam_unpacked_is_shown_at_appimage`,
@@ -569,12 +569,16 @@ is not there yet), and again after it, to make room for that many open
 files (`the_count_before_the_build_is_the_builds_own`,
 `the_place_count_is_taken_after_the_home_is_prepared`,
 `a_place_the_preparation_makes_is_counted_before_it_is_there`,
-`a_place_the_preparation_makes_brings_sams_helper`). SAM holds none of
-the places it opened, the AppImage file among them, while the app runs:
-it gives them back once its helper has checked them, and in a start
-begun without the helper as soon as the sandbox starts, so a removable
-drive among them can be unmounted
-(`a_start_without_sams_helper_holds_no_place_open`).
+`a_place_the_preparation_makes_brings_sams_helper`). The place check
+holds none of the places it opened, the AppImage file among them, while
+the app runs: SAM gives them back once its helper has checked them, and
+in a start begun without the helper as soon as the sandbox starts
+(`a_start_without_sams_helper_holds_no_place_open`). Room service, where
+it serves the start, keeps its own handles of its sources (the AppImage
+file among them) for the whole run, but only of those on the file system
+of the root or of the home, never of a place on a drive that may be
+unmounted, so a removable drive among them can be unmounted while the app
+runs (see [Room service](#room-service-sandboxes-that-programs-ask-for)).
 Each report of SAM's helper for a start with places to check, the sandbox
 check's among them, says how many places it checked. Room service builds
 no room in a start where a source it opens for the rooms is not the very

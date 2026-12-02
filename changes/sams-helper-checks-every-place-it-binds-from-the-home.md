@@ -34,9 +34,11 @@
   off, and also when only the start's own preparation makes the place (an
   extra writable `~/.config` that is not there yet). Without the helper,
   such a start stops and offers "Start anyway, this time", as for a missing
-  protection layer. SAM holds none of the places it opened, the AppImage
-  file among them, while the app runs, with its helper or in a start begun
-  that way, so a removable drive can be unmounted. The
+  protection layer. The place check holds none of the places it opened,
+  the AppImage file among them, while the app runs, with its helper or in
+  a start begun that way; Room service keeps its own handles only of
+  places on the file system of the root or of the home, so a removable
+  drive can be unmounted. The
   check needs Linux 5.8 or newer; on an older kernel, nearly every start
   stops and says so.
 - The home, a folder SAM pins or one of SAM's own binds that is not there
