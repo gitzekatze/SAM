@@ -525,26 +525,41 @@ extra socket at the name you listed) is checked where the app reaches it.
 SAM decides once per start what the start shows of your files, in one
 plan, right after it made the app's own folders and before it counts the
 places to check: the count, the preparation of the home, the home watch
-and the sandbox's command read that plan and decide nothing again. Where
-SAM's helper checks the start, SAM opens each place the plan grants that
-is there then (the home, the app's own home kept between starts, the user
-folders, the extra folders, the files and folders you open with the app,
-SAM's own binds), as its decision took it, holds it until the command is
-built and binds it from that very handle, without walking its path again,
-so the record names the place SAM decided on: one swapped after the
-decision, also for another real folder of the same name, ends the start
-when the helper checks it
+and the sandbox's command read that plan and decide nothing again.
+Landlock's rules and a terminal app's start line still work out the files
+opened with the app and the extra folders from the settings on their own,
+as before. Where SAM's helper checks the start, SAM opens each place the
+plan grants that is there then (the home, the app's own home kept between
+starts when it is there, the user folders, the extra folders, the files
+and folders you open with the app, SAM's own binds), as its decision took
+it, after the wait for the records of the running apps (which has no time
+limit, so no place is held through it) and before it prepares the home.
+It keeps that very file or folder open until the command is built and
+records it from that handle, without walking its path again; Bubblewrap
+binds the place by its path, and SAM's helper checks that the mount shows
+the place SAM decided on. One swapped after the decision, also for
+another real folder of the same name, or moved away, ends the start when
+the helper checks it, and one removed and made again at its name ends the
+start before the sandbox is built
 (`build_takes_the_plans_ids_and_never_decides_again`,
 `a_folder_swapped_after_the_starts_decision_is_recorded_as_decided`,
-`one_decision_serves_every_step_of_a_start`). A granted place that is not
-there when SAM decides (an extra writable `~/.config` that the preparation
-makes on a fresh home) is looked at when SAM binds it, and one deleted
-since the decision is not bound, with the note of a place that is not
-there (`a_grant_gone_since_the_decision_is_not_bound_and_named`). A start
-begun without SAM's helper holds nothing: SAM looks at each place when it
-binds it, as before. The pins, the locks and the covers are worked out
-when the command is built, after the preparation made the missing start
-places.
+`one_decision_serves_every_step_of_a_start`,
+`a_grant_removed_and_made_again_after_the_decision_stops_the_start`,
+`a_start_holds_no_granted_place_while_it_waits_for_the_running_apps`).
+A granted place that is not there when SAM decides (an extra writable
+`~/.config` that the preparation makes on a fresh home) is looked at
+when SAM binds it, and one deleted since the decision, with nothing at
+its name, is not bound, with the note of a place that is not there
+(`a_grant_gone_since_the_decision_is_not_bound_and_named`). Where SAM's
+look at the start puts back a link another app had replaced, or moves
+away what it planted, on the way to a place the start grants, the start
+ends as a place that changed, since SAM decided before that look; the
+next start decides on the home as it is then
+(`a_start_ends_when_sams_look_puts_back_a_link_on_the_way_to_a_granted_place`).
+A start begun without SAM's helper holds nothing: SAM looks at each place
+when it binds it, as before. The pins, the locks and the covers are
+worked out when the command is built, after the preparation made the
+missing start places.
 A second program that can write a
 folder on the way (another sandbox, or a running copy of the app with
 other settings) and swaps a part of the way for a link, or the place for
@@ -742,6 +757,11 @@ with the computer's own Bubblewrap shows
 does not hold stops every start that hides something.
 
 **Not covered.**
+- Landlock's rules and a terminal app's start line still work out the
+  files opened with the app and the extra folders from the settings on
+  their own, as before, not from the start's plan: a file named on the
+  command line that another program swaps between the plan and Landlock's
+  own look can give Landlock another answer than the mount.
 - The check is made once, at the start: a program outside the sandbox that
   renames a place's mount point while the app runs is not caught. Another
   app's sandbox that SAM built with the same start file locked cannot move
