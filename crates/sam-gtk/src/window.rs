@@ -2004,6 +2004,49 @@ pub async fn confirm(
     d.choose_future(Some(win)).await == "ok"
 }
 
+/// The answer to [`choose_narrower`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Choice {
+    /// The wider grant the person asked for.
+    Wider,
+    /// The narrower grant offered in its place.
+    Narrower,
+}
+
+/// Asks before a grant (`heading`, `body`) and offers a narrower one in its
+/// place: Cancel, the wider grant (`wider`) and the narrower one
+/// (`narrower`), which is suggested and the default. `None` when the person
+/// cancelled or closed the question: then nothing changes.
+pub async fn choose_narrower(
+    win: &adw::ApplicationWindow,
+    heading: &str,
+    body: &str,
+    wider: &str,
+    narrower: &str,
+) -> Option<Choice> {
+    let d = adw::AlertDialog::new(Some(heading), Some(body));
+    d.add_responses(&[
+        ("cancel", crate::i18n::tr("Cancel").as_str()),
+        ("wider", wider),
+        ("narrower", narrower),
+    ]);
+    d.set_response_appearance("wider", adw::ResponseAppearance::Destructive);
+    d.set_response_appearance("narrower", adw::ResponseAppearance::Suggested);
+    d.set_default_response(Some("narrower"));
+    d.set_close_response("cancel");
+    choice_of(d.choose_future(Some(win)).await.as_str())
+}
+
+/// The choice a response of [`choose_narrower`] stands for; any other
+/// response (Cancel, the dialog closed) is none.
+fn choice_of(response: &str) -> Option<Choice> {
+    match response {
+        "wider" => Some(Choice::Wider),
+        "narrower" => Some(Choice::Narrower),
+        _ => None,
+    }
+}
+
 /// The arguments of `config set KEY VALUE`, with `--yes` exactly when the
 /// window asked first (turning a protection off for every app): the
 /// command line refuses that change without it, and must refuse any change
@@ -2152,6 +2195,19 @@ fn start_end(code: i32, pid: Option<u32>, began: i64, entry: Option<&Value>) -> 
 #[cfg(test)]
 mod tests {
     use super::StartEnd;
+
+    /// The question that offers a narrower grant changes something only for
+    /// its two grant buttons: Cancel, closing it (Escape) or any other
+    /// answer is no choice, so nothing is saved.
+    #[test]
+    fn only_the_two_grant_buttons_of_the_narrower_question_choose() {
+        use super::{choice_of, Choice};
+        assert_eq!(choice_of("narrower"), Some(Choice::Narrower));
+        assert_eq!(choice_of("wider"), Some(Choice::Wider));
+        for none in ["cancel", "close", ""] {
+            assert_eq!(choice_of(none), None, "{none:?}");
+        }
+    }
 
     /// The window's answer to a start's end comes from SAM's record, never
     /// from the exit code alone: an app that ends with 76 or 75 itself

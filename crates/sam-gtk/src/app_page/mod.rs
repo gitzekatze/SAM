@@ -868,6 +868,56 @@ fn stopped_try_line(entry: &Value) -> Option<(String, String)> {
     Some((tr("The last try was stopped before the app ran"), text))
 }
 
+/// The most names of files saved at the top of the app's home that the
+/// page lists; it says how many more there are.
+const SAVED_AT_TOP_SHOWN: usize = 5;
+
+/// The page's lines for what the app saved directly at the top of its home
+/// folder at its last start with "your files" (`last_launch.saved_at_top`):
+/// one sentence per name, at most [`SAVED_AT_TOP_SHOWN`], then how many
+/// more. Ready for a label's markup: each name is shown as text only (line
+/// breaks and other invisible characters taken out, `<`, `>` and `&` never
+/// read as markup). None when it saved nothing there.
+fn saved_at_top_text(entry: &Value) -> Option<String> {
+    let names: Vec<String> = util::get(entry, "last_launch.saved_at_top")?
+        .as_array()?
+        .iter()
+        .filter_map(Value::as_str)
+        .map(|n| sam_core::util::display_safe(n, 80))
+        .filter(|n| !n.is_empty())
+        .collect();
+    if names.is_empty() {
+        return None;
+    }
+    let mut lines: Vec<String> = names
+        .iter()
+        .take(SAVED_AT_TOP_SHOWN)
+        .map(|n| esc(&sam_core::places::saved_at_top_note(n)))
+        .collect();
+    let more = names.len().saturating_sub(SAVED_AT_TOP_SHOWN);
+    if more > 0 {
+        lines.push(esc(&crate::i18n::trn(
+            "It saved {n} more file or folder there.",
+            "It saved {n} more files or folders there.",
+            more as u64,
+            &[],
+        )));
+    }
+    Some(lines.join("\n"))
+}
+
+/// Whether the page shows its note with the one-click change to "your
+/// files": for an app with a sandbox whose settings `perms` give it the
+/// whole home, read-only or read and write. A page without a sandbox asks
+/// when the whole home is turned on instead.
+fn shows_whole_home_note(sandboxed: bool, perms: Option<&Value>) -> bool {
+    sandboxed
+        && perms
+            .and_then(|p| util::get(p, "filesystem.home"))
+            .and_then(Value::as_bool)
+            == Some(true)
+}
+
 /// The protection layers the app's last start lacked although its
 /// settings ask for them (an older kernel, or SAM's helper not found).
 fn missing_layers(entry: Option<&Value>) -> Vec<String> {
@@ -1118,6 +1168,61 @@ fn passed_check_texts(total: u64, when: Option<&str>, noted: bool) -> (String, S
 #[cfg(test)]
 mod tests {
     use serde_json::json;
+
+    /// The page names what the app saved directly at the top of its home
+    /// at its last start, one sentence per name, and shows each name as
+    /// text only: a name holding `<`, `&` or a line break is never read as
+    /// markup and never starts a line of its own. Many names are cut to a
+    /// few, with how many more; nothing saved, no line.
+    #[test]
+    fn files_saved_at_the_top_are_named_as_text_only() {
+        let entry = json!({"last_launch": {"saved_at_top": ["<b>a</b>&b\nc.txt"]}});
+        let text = super::saved_at_top_text(&entry).expect("a line for the saved file");
+        assert!(text.contains("Files This App Saved"), "{text}");
+        assert!(!text.contains('<') && !text.contains('\n'), "{text}");
+        assert!(text.contains("&amp;"), "{text}");
+        assert!(
+            gtk::pango::parse_markup(&text, '\0').is_ok(),
+            "not valid markup: {text}"
+        );
+        let many: Vec<String> = (0..8).map(|i| format!("f{i}.txt")).collect();
+        let text = super::saved_at_top_text(&json!({"last_launch": {"saved_at_top": many}}))
+            .expect("lines for the saved files");
+        assert_eq!(
+            text.lines().count(),
+            super::SAVED_AT_TOP_SHOWN + 1,
+            "{text}"
+        );
+        assert!(
+            text.contains("f4.txt") && !text.contains("f5.txt"),
+            "{text}"
+        );
+        assert!(
+            text.lines()
+                .last()
+                .is_some_and(|l| l.contains('3') && !l.contains(".txt")),
+            "the count of the others: {text}"
+        );
+        for none in [json!({}), json!({"last_launch": {"saved_at_top": []}})] {
+            assert_eq!(super::saved_at_top_text(&none), None, "{none}");
+        }
+    }
+
+    /// The note with the change to "your files" is shown for an app with a
+    /// sandbox and the whole home, read-only or read and write, and for no
+    /// other: never for an app without the whole home, never on a page
+    /// without a sandbox (which asks when the whole home is turned on).
+    #[test]
+    fn the_your_files_note_is_shown_only_with_the_whole_home() {
+        for access in ["ro", "rw"] {
+            let p = json!({"filesystem": {"home": true, "home_access": access}});
+            assert!(super::shows_whole_home_note(true, Some(&p)), "{access}");
+            assert!(!super::shows_whole_home_note(false, Some(&p)), "{access}");
+        }
+        let off = json!({"filesystem": {"home": false, "files": "rw"}});
+        assert!(!super::shows_whole_home_note(true, Some(&off)));
+        assert!(!super::shows_whole_home_note(true, None));
+    }
 
     /// A passed check with a note SAM adds never says, in its title,
     /// subtitle or badge tooltip, that every setting applies in full; one

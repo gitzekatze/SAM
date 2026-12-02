@@ -300,7 +300,7 @@ pub fn preferences(app: &Rc<App>) -> adw::NavigationPage {
     switch(
         &g,
         "security.warn_full_home",
-        &crate::i18n::tr("Warn about full home access"),
+        &crate::i18n::tr("Warn about “Whole home, with hidden settings”"),
         "",
     );
     pref.add(&g);

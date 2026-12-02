@@ -1201,6 +1201,53 @@ mod tests {
         assert_eq!(check_change(&app, &new).removes_needed, vec!["sound"]);
     }
 
+    /// The change from the whole home to "your files" that the app page
+    /// offers takes away nothing the app was recommended (a recommended
+    /// user folder stays shown through "your files") and adds exactly "your
+    /// files", rated Think twice, at the access the whole home had: so the
+    /// change check asks once before it, at either access, as the window
+    /// does by the same rule.
+    #[test]
+    fn your_files_instead_of_the_whole_home_asks_once_and_removes_nothing() {
+        for (access, title) in [
+            (Access::Ro, "Your files (read-only)"),
+            (Access::Rw, "Your files (read & write)"),
+        ] {
+            let mut need = PermissionSet::strict_gui();
+            need.filesystem.documents = Access::Rw;
+            let mut cur = need.clone();
+            cur.filesystem.documents = Access::None;
+            cur.filesystem.home = true;
+            cur.filesystem.home_access = access;
+            let app = AppEntry {
+                recommended: need,
+                profile: sam_core::SandboxProfile {
+                    permissions: cur.clone(),
+                    ..Default::default()
+                },
+                ..Default::default()
+            };
+            let mut new = cur.clone();
+            new.filesystem = cur
+                .filesystem
+                .your_files_instead_of_home()
+                .expect("the app has the whole home");
+            let c = check_change(&app, &new);
+            assert!(
+                c.removes_needed.is_empty(),
+                "{access:?}: {:?}",
+                c.removes_needed
+            );
+            assert!(
+                c.removes_folders.is_empty(),
+                "{access:?}: {:?}",
+                c.removes_folders
+            );
+            assert_eq!(c.adds_dangerous, vec![title.to_string()], "{access:?}");
+            assert!(c.needs_confirmation(), "{access:?}");
+        }
+    }
+
     /// A new preset starts without home, network or system bus access.
     #[test]
     fn preset_template_is_strict() {

@@ -1,7 +1,8 @@
 #!/usr/bin/python3 -I
 """The app page through AT-SPI: the Test button and its state, the advice
 group, the visible "Files This App Saved" row, Confirm Settings for a record
-changed outside SAM, a failed save, compatibility mode turned on
+changed outside SAM, a failed save, the whole home's question with
+"Your Files" and the note that offers it, compatibility mode turned on
 through its dialog, and the remove dialog with three choices of which none
 is preselected. Prints one line per check."""
 import json, os, subprocess, sys, time
@@ -184,6 +185,48 @@ if printing:
         check("…and the page shows it off", wait(shown_off) is True)
     finally:
         os.chmod(apps, 0o755)
+# The whole home: turning it on asks, with "Your Files" offered first, and
+# Cancel changes nothing. An app that has it gets a note with "Use Your
+# Files", which changes nothing until it is clicked and the question that
+# follows is answered; then "your files" has the whole home's access and
+# the whole home is off.
+home = find(app, lambda s: s == "Whole home, with hidden settings", "switch")
+check("the whole home switch is on the page", home is not None)
+if home:
+    access = info()["filesystem"].get("home_access", "rw")
+    home.get_action_iface().do_action(0)
+    narrower = wait(lambda: find(app, lambda s: s == "Your Files", "button"))
+    check("turning the whole home on asks and offers Your Files", narrower is not None)
+    check("…beside Whole Home", find(app, lambda s: s == "Whole Home", "button") is not None)
+    check("…and says that most apps need only your files", find(app, lambda s: s.startswith("Most apps need only your files")) is not None)
+    cancel = find(app, lambda s: s == "Cancel", "button")
+    if cancel:
+        cancel.get_action_iface().do_action(0)
+    time.sleep(1.5)
+    f = info()["filesystem"]
+    check("…after Cancel nothing changed", f["home"] is False and f.get("files", "none") == "none", f)
+    home = wait(lambda: find(app, lambda s: s == "Whole home, with hidden settings", "switch"))
+    if home:
+        home.get_action_iface().do_action(0)
+        wider = wait(lambda: find(app, lambda s: s == "Whole Home", "button"))
+        if wider:
+            wider.get_action_iface().do_action(0)
+    check("…and Whole Home gives the whole home", wait(lambda: info()["filesystem"]["home"] is True) is True)
+    use = wait(lambda: find(app, lambda s: s == "Use Your Files", "button"), 20)
+    check("an app with the whole home gets a note with Use Your Files", use is not None)
+    time.sleep(1.5)
+    check("…which changes nothing by itself", info()["filesystem"]["home"] is True)
+    if use:
+        use.get_action_iface().do_action(0)
+        grant = wait(lambda: find(app, lambda s: s == "Grant", "button"))
+        check("…its click asks first", grant is not None and find(app, lambda s: s == "Grant “Your files”?") is not None)
+        check("…and names what the change takes away", find(app, lambda s: "This removes:" in s and "Whole home, with hidden settings" in s) is not None)
+        if grant:
+            grant.get_action_iface().do_action(0)
+        def moved():
+            f = info()["filesystem"]
+            return f["home"] is False and f.get("files") == access
+        check("…and after Grant the app has your files at the whole home's access, without the whole home", wait(moved) is True, info()["filesystem"])
 # Compatibility mode: the switch asks first, and after "Turn On" the app
 # really has it (regression: the window called the command line without
 # --yes, so turning it on failed after the person had confirmed).

@@ -1567,6 +1567,43 @@ mod record_lock_tests {
         assert_eq!(back.profile.permissions, settings, "Undo repairs");
     }
 
+    /// The offer of "your files" read-only for a file directly in the home
+    /// changes nothing without the person's yes (`repair --apply` without
+    /// `--yes`, or the window's question answered with Cancel, which never
+    /// sends it), and with the yes turns on only "your files" read-only.
+    #[test]
+    fn the_your_files_offer_changes_nothing_without_a_yes() {
+        let t = tempfile::tempdir().unwrap();
+        let sam = Sam::with_paths(Paths::rooted(t.path())).unwrap();
+        const ID: &str = "appimage-your-files-1a2b";
+        strict_app(&sam, ID);
+        let before = sam.resolve(ID).unwrap().profile.permissions;
+        let home = sam_core::util::home_dir().display().to_string();
+        let offer = crate::repair::analyze(
+            &format!("EACCES: permission denied, open '{home}/notes.txt'"),
+            &before,
+            None,
+        )
+        .into_iter()
+        .find(|s| s.id == "your-files")
+        .expect("offered");
+        let err = sam.apply_suggestion(ID, &offer, true, false).unwrap_err();
+        assert_eq!(
+            sam_core::error::code_of(&err),
+            Some("repair-needs-yes"),
+            "{err:#}"
+        );
+        assert_eq!(
+            sam.resolve(ID).unwrap().profile.permissions,
+            before,
+            "changed without a yes"
+        );
+        let after = sam.apply_suggestion(ID, &offer, true, true).unwrap();
+        let mut want = before.clone();
+        want.filesystem.files = sam_core::permissions::Access::Ro;
+        assert_eq!(after.profile.permissions, want);
+    }
+
     /// Two repair steps applied at the same time (the window and
     /// `sam-jail repair` from a terminal) are both applied and both
     /// listed. Before, the switches were saved one by one but the list of

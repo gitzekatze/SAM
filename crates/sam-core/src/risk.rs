@@ -119,6 +119,18 @@ fn item(items: &mut Vec<RiskItem>, key: &str, title: &str, level: RiskLevel) {
     });
 }
 
+/// The rating of the whole home at the access `home_access`: read-only is
+/// Think twice, read and write Dangerous. The risk list and the whole
+/// home's warning ([`crate::warnings`]) both take it from here, so the two
+/// never disagree.
+pub fn whole_home_level(home_access: Access) -> RiskLevel {
+    if home_access == Access::Rw {
+        RiskLevel::Dangerous
+    } else {
+        RiskLevel::High
+    }
+}
+
 /// What `after` adds that is rated Think twice or Dangerous and `before`
 /// did not have (at that level): the one rule for when a change asks first,
 /// in the window, the Permission Manager, the command line and presets
@@ -207,15 +219,11 @@ pub fn assess(p: &PermissionSet) -> RiskAssessment {
 
     let fs = &p.filesystem;
     if fs.home {
-        let lvl = if fs.home_access == Access::Rw {
-            RiskLevel::Dangerous
-        } else {
-            RiskLevel::High
-        };
+        let lvl = whole_home_level(fs.home_access);
         let t = if fs.home_access == Access::Rw {
-            crate::i18n::n_("Full home access")
+            crate::i18n::n_("Whole home, with hidden settings")
         } else {
-            crate::i18n::n_("Full home access (read-only)")
+            crate::i18n::n_("Whole home, with hidden settings (read-only)")
         };
         item(&mut items, "filesystem.home", t, lvl);
         if fs.ssh {
@@ -1371,7 +1379,7 @@ mod tests {
         assert_eq!(a.level, RiskLevel::Low);
     }
 
-    /// Full home access counts as dangerous, and as think twice when it is
+    /// The whole home counts as dangerous, and as think twice when it is
     /// read-only; its name says which, so a writable home never reads as a
     /// read-only one.
     #[test]
@@ -1387,7 +1395,7 @@ mod tests {
         assert_eq!(
             home(&p),
             (
-                "Full home access".into(),
+                "Whole home, with hidden settings".into(),
                 RiskLevel::Dangerous,
                 RiskLevel::Dangerous
             )
@@ -1396,7 +1404,7 @@ mod tests {
         assert_eq!(
             home(&p),
             (
-                "Full home access (read-only)".into(),
+                "Whole home, with hidden settings (read-only)".into(),
                 RiskLevel::High,
                 RiskLevel::High
             )

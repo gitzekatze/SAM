@@ -759,7 +759,9 @@ impl Editor {
             self.choice(&g, k, access(), Always);
         }
         // Every visible folder and file of the home, after the user folders
-        // it also shows where they are set to No access.
+        // it also shows where they are set to No access. "No access" says
+        // what the setting is (its lines for the two accesses say what each
+        // allows).
         self.choice(
             &g,
             "filesystem.files",
@@ -767,7 +769,7 @@ impl Editor {
                 opt(
                     json!("none"),
                     "No access",
-                    "The app sees only what the other settings show.",
+                    "The folders and files you see in your home folder, except those that hold passwords, keys or other programs' settings. This setting itself shows none of your hidden settings and password files.",
                 ),
                 opt(
                     json!("ro"),
@@ -782,26 +784,8 @@ impl Editor {
             ],
             Always,
         );
-        self.choice(
-            &g,
-            "filesystem.opened_files",
-            opened_files_options(),
-            Always,
-        );
-        self.list(
-            &g,
-            "filesystem.custom_read",
-            &crate::i18n::tr("Folder path, e.g. ~/Projects"),
-            true,
-            Always,
-        );
-        self.list(
-            &g,
-            "filesystem.custom_write",
-            &crate::i18n::tr("Folder path, e.g. ~/Projects"),
-            true,
-            Always,
-        );
+        // The whole home right below "your files", the narrower choice
+        // first; its access and the three key switches stay with it.
         self.switch(&g, "filesystem.home", Always);
         self.choice(
             &g,
@@ -823,6 +807,26 @@ impl Editor {
         self.switch(&g, "filesystem.ssh", FullHome);
         self.switch(&g, "filesystem.gnupg", FullHome);
         self.switch(&g, "filesystem.hidden_files", FullHome);
+        self.choice(
+            &g,
+            "filesystem.opened_files",
+            opened_files_options(),
+            Always,
+        );
+        self.list(
+            &g,
+            "filesystem.custom_read",
+            &crate::i18n::tr("Folder path, e.g. ~/Projects"),
+            true,
+            Always,
+        );
+        self.list(
+            &g,
+            "filesystem.custom_write",
+            &crate::i18n::tr("Folder path, e.g. ~/Projects"),
+            true,
+            Always,
+        );
 
         let g = self.group(
             &crate::i18n::tr("Desktop integration"),
@@ -1312,36 +1316,82 @@ impl Editor {
         }
         let before = p.clone();
         util::set(&mut p, key, v);
+        // Turning the whole home on: the question it asks anyway offers
+        // "your files" first, never more than the whole home would give
+        // (owner decision A of 2026-12-01). Choosing it is the yes.
+        if ask.is_none() && turns_on_whole_home(&before, &p) {
+            if let (Some(instead), Some(lists)) = (your_files_instead(&p), question(&before, &p)) {
+                let info = self.info(key);
+                let heading =
+                    crate::i18n::trf("Grant “{permission}”?", &[("permission", &info.title)]);
+                let body = format!(
+                    "{}\n\n{lists}",
+                    crate::i18n::tr("Most apps need only your files. Give this app your files instead? “Your files” shows none of your hidden settings and password files.")
+                );
+                let me = self.clone();
+                me.refresh();
+                glib::spawn_future_local(async move {
+                    match crate::window::choose_narrower(
+                        &me.window,
+                        &heading,
+                        &body,
+                        &crate::i18n::tr("Whole Home"),
+                        &crate::i18n::tr("Your Files"),
+                    )
+                    .await
+                    {
+                        Some(crate::window::Choice::Narrower) => me.emit(instead),
+                        Some(crate::window::Choice::Wider) => me.emit(p),
+                        None => {}
+                    }
+                });
+                return;
+            }
+        }
         // The one rule (as the command line and presets): a change that adds
         // something rated Think twice or Dangerous asks first. Worked out
         // from the settings themselves, so it asks also when the permission
         // list did not load (audit G-F11: X11, webcam, the SSH agent, the
         // filter off and more did not ask).
         if ask.is_none() {
-            let as_perms = |v: &Value| {
-                serde_json::from_value::<sam_core::permissions::PermissionSet>(v.clone()).ok()
-            };
-            if let (Some(b), Some(a)) = (as_perms(&before), as_perms(&p)) {
-                let added = sam_core::risk::new_risks(&b, &a);
-                if !added.is_empty() {
-                    let info = self.info(key);
-                    let lines: Vec<String> = added
-                        .iter()
-                        .map(|i| format!("• {} ({})", i.title, i.level.words()))
-                        .collect();
-                    ask = Some((
-                        crate::i18n::trf("Grant “{permission}”?", &[("permission", &info.title)]),
-                        format!(
-                            "{}\n\n{}\n{}",
-                            info.description,
-                            crate::i18n::tr("This adds:"),
-                            lines.join("\n")
-                        ),
-                        crate::i18n::tr("Grant"),
-                    ));
-                }
+            if let Some(lists) = question(&before, &p) {
+                let info = self.info(key);
+                ask = Some((
+                    crate::i18n::trf("Grant “{permission}”?", &[("permission", &info.title)]),
+                    format!("{}\n\n{lists}", info.description),
+                    crate::i18n::tr("Grant"),
+                ));
             }
         }
+        self.ask_then_emit(ask, p);
+    }
+
+    /// The app page's one-click change from the whole home to "your files"
+    /// (its note for an app with the whole home): the change
+    /// [`your_files_instead`] makes, asked first by the one rule as any
+    /// change on the page, and saved the same way. Nothing changes until the
+    /// person says yes; without the whole home it does nothing.
+    pub fn use_your_files(self: &Rc<Self>) {
+        let Some(before) = self.perms.borrow().clone() else {
+            return;
+        };
+        let Some(p) = your_files_instead(&before) else {
+            return;
+        };
+        let ask = question(&before, &p).map(|lists| {
+            let info = self.info("filesystem.files");
+            (
+                crate::i18n::trf("Grant “{permission}”?", &[("permission", &info.title)]),
+                format!("{}\n\n{lists}", info.description),
+                crate::i18n::tr("Grant"),
+            )
+        });
+        self.ask_then_emit(ask, p);
+    }
+
+    /// Saves `p` at once when `ask` is `None`, otherwise after the person
+    /// said yes to that question (heading, body, button).
+    fn ask_then_emit(self: &Rc<Self>, ask: Option<(String, String, String)>, p: Value) {
         let me = self.clone();
         match ask {
             None => me.emit(p),
@@ -1363,6 +1413,72 @@ impl Editor {
             f(p);
         }
     }
+}
+
+/// Whether the change from `before` to `after` turns the whole home on.
+fn turns_on_whole_home(before: &Value, after: &Value) -> bool {
+    value_of(Some(before), "filesystem.home") != json!(true)
+        && value_of(Some(after), "filesystem.home") == json!(true)
+}
+
+/// The settings `p` (as the window holds them) with "your files" in place
+/// of the whole home ([`sam_core::permissions::FilesystemPerms::your_files_instead_of_home`]):
+/// the whole home off and "your files" at the access the whole home had, or
+/// at its own where that is more; nothing else changes. `None` without the
+/// whole home or when the settings cannot be read.
+pub(crate) fn your_files_instead(p: &Value) -> Option<Value> {
+    let set: sam_core::permissions::PermissionSet = serde_json::from_value(p.clone()).ok()?;
+    let fs = set.filesystem.your_files_instead_of_home()?;
+    let mut out = p.clone();
+    util::set(&mut out, "filesystem.home", json!(false));
+    util::set(&mut out, "filesystem.files", json!(fs.files.as_str()));
+    Some(out)
+}
+
+/// The lists of the question before the change from `before` to `after`:
+/// what it adds that is rated Think twice or Dangerous
+/// ([`sam_core::risk::new_risks`], SAM's one rule for asking), and what such
+/// grants it takes away (the key switches, which count only with the whole
+/// home, among them), so a question never hides what a change removes.
+/// `None` when it adds nothing that asks, or the settings cannot be read.
+fn question(before: &Value, after: &Value) -> Option<String> {
+    use sam_core::permissions::PermissionSet;
+    let as_perms = |v: &Value| serde_json::from_value::<PermissionSet>(v.clone()).ok();
+    let (b, a) = (as_perms(before)?, as_perms(after)?);
+    let added = sam_core::risk::new_risks(&b, &a);
+    if added.is_empty() {
+        return None;
+    }
+    let line = |i: &sam_core::risk::RiskItem| format!("• {} ({})", i.title, i.level.words());
+    let lines =
+        |items: &[sam_core::risk::RiskItem]| items.iter().map(line).collect::<Vec<_>>().join("\n");
+    let mut text = format!("{}\n{}", crate::i18n::tr("This adds:"), lines(&added));
+    let removed = removed_risks(&b, &a);
+    if !removed.is_empty() {
+        text.push_str(&format!(
+            "\n\n{}\n{}",
+            crate::i18n::tr("This removes:"),
+            lines(&removed)
+        ));
+    }
+    Some(text)
+}
+
+/// What `before` grants that is rated Think twice or Dangerous and `after`
+/// no longer does (the counterpart of [`sam_core::risk::new_risks`]).
+fn removed_risks(
+    before: &sam_core::permissions::PermissionSet,
+    after: &sam_core::permissions::PermissionSet,
+) -> Vec<sam_core::risk::RiskItem> {
+    let kept = sam_core::risk::assess(after).items;
+    sam_core::risk::assess(before)
+        .items
+        .into_iter()
+        .filter(|i| {
+            sam_core::risk::waits_for_yes(i.level, false, false)
+                && !kept.iter().any(|k| k.key == i.key && k.title == i.title)
+        })
+        .collect()
 }
 
 /// Greys a setting's row out, and takes it out of the keyboard focus chain
@@ -1458,6 +1574,80 @@ mod tests {
             d.contains("only if another permission shows its folder"),
             "does not name the exception: {d}"
         );
+    }
+
+    /// Turning the whole home on offers "your files" in its place, and the
+    /// window's choice of it never gives more than the whole home would
+    /// have given: "your files" at the whole home's access (or its own where
+    /// that is more), the whole home off, every other setting as it was.
+    #[test]
+    fn your_files_offered_for_the_whole_home_never_gives_more_than_it() {
+        use sam_core::permissions::{Access, PermissionSet};
+        for home_access in [Access::Ro, Access::Rw] {
+            for files in [Access::None, Access::Ro, Access::Rw] {
+                let mut set = PermissionSet::strict_gui();
+                set.filesystem.home_access = home_access;
+                set.filesystem.files = files;
+                set.filesystem.ssh = true;
+                let before = serde_json::to_value(&set).unwrap();
+                let mut asked = before.clone();
+                crate::util::set(&mut asked, "filesystem.home", serde_json::json!(true));
+                let case = format!("home {home_access:?}, files {files:?}");
+                assert!(super::turns_on_whole_home(&before, &asked), "{case}");
+                assert!(
+                    super::question(&before, &asked).is_some(),
+                    "{case}: not asked"
+                );
+                let chosen = super::your_files_instead(&asked).expect(&case);
+                let got: PermissionSet = serde_json::from_value(chosen).unwrap();
+                assert!(!got.filesystem.home, "{case}: the whole home is on");
+                assert_eq!(got.filesystem.files, files.max(home_access), "{case}");
+                assert!(
+                    got.filesystem.files <= home_access || got.filesystem.files == files,
+                    "{case}: more than the whole home: {:?}",
+                    got.filesystem.files
+                );
+                let mut rest = got.clone();
+                rest.filesystem.files = files;
+                assert_eq!(rest, set, "{case}: another setting changed");
+            }
+        }
+        let off = serde_json::to_value(PermissionSet::strict_gui()).unwrap();
+        assert_eq!(super::your_files_instead(&off), None);
+        assert!(!super::turns_on_whole_home(&off, &off));
+    }
+
+    /// The app page's change from the whole home to "your files" asks
+    /// first, by the one rule as any change on the page (it adds "your
+    /// files", Think twice, at the whole home's access), and its question
+    /// names what the change takes away: the whole home and the key
+    /// switches that counted only with it.
+    #[test]
+    fn the_change_to_your_files_asks_and_names_what_it_takes_away() {
+        use sam_core::permissions::{Access, PermissionSet};
+        for (access, adds) in [
+            (Access::Ro, "Your files (read-only)"),
+            (Access::Rw, "Your files (read & write)"),
+        ] {
+            let mut set = PermissionSet::strict_gui();
+            set.filesystem.home = true;
+            set.filesystem.home_access = access;
+            set.filesystem.ssh = true;
+            let before = serde_json::to_value(&set).unwrap();
+            let after = super::your_files_instead(&before).expect("the whole home is on");
+            let text = super::question(&before, &after)
+                .unwrap_or_else(|| panic!("{access:?}: the change is made without a question"));
+            let (added, removed) = text
+                .split_once("\n\n")
+                .unwrap_or_else(|| panic!("{access:?}: nothing named as removed: {text}"));
+            assert!(added.contains(adds), "{access:?}: {text}");
+            assert!(
+                removed.contains("Whole home, with hidden settings"),
+                "{access:?}: {text}"
+            );
+            assert!(removed.contains("SSH keys"), "{access:?}: {text}");
+            assert!(!added.contains("SSH keys"), "{access:?}: {text}");
+        }
     }
 
     /// A switch whose key the saved form leaves out while it is at its
