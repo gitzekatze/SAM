@@ -386,8 +386,9 @@ pub const NOT_FOR_ROOMS: &[&str] = &["/run/sam/rooms"];
 /// lay anything over the folder that holds it (its program may read it).
 pub const RESERVED: &str = "/.sam-room";
 
-/// The empty file SAM lays read-only over a file the app must not read
-/// (a credential store, a theme file with private settings).
+/// The device SAM lays read-only over a file the app must not read (a
+/// credential store, a theme file with private settings): the app sees a
+/// file there but cannot open it.
 const HIDING_FILE: &str = "/dev/null";
 
 impl FloorPlan {
@@ -1252,9 +1253,10 @@ pub(crate) fn covered_later(steps: &[Step], i: usize) -> bool {
 /// such a place is not a mount point of its own (pinned). A renamed folder
 /// takes the app's hiding along in the app, but a room shows the folder
 /// from the computer, where nothing hides it. A protection is a hiding
-/// mount (an empty folder, or an empty file: SAM hides a credential file
-/// reached through a link, `~/.netrc` into `~/dotfiles`, with `/dev/null`
-/// over it, when what it hides lies in that folder), or a read-only (or
+/// mount (an empty folder, or `/dev/null`, which the app sees but cannot
+/// open: SAM hides a credential file reached through a link, `~/.netrc`
+/// into `~/dotfiles`, with it, when what it hides lies in that folder), or
+/// a read-only (or
 /// device) place showing part of that same writable folder with fewer
 /// rights; a place brought in from elsewhere (the computer's theme
 /// settings in an app's own home, and the private file SAM hides inside
@@ -1266,7 +1268,7 @@ fn protections_movable(plan: &FloorPlan, w: usize) -> bool {
         return false;
     };
     let later = &plan.entries[w + 1..];
-    // Whether the mount an empty file `j` lies on shows `w`'s folder:
+    // Whether the mount a `/dev/null` cover `j` lies on shows `w`'s folder:
     // the last mount before it at or above its place.
     let hides_in_w = |j: usize| {
         let at = plan.entries[j].at();

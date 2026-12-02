@@ -1112,6 +1112,10 @@ struct Args {
     /// Every link SAM makes in the sandbox (`--symlink`), at its place, in
     /// the order Bubblewrap makes them ([`reached_without_link`]).
     links: Vec<PathBuf>,
+    /// Links the app left in the home SAM keeps for it between starts, on
+    /// the way to the folder holding a cover there ([`settle_covers`]): the
+    /// start stops, naming the first as the app's own.
+    own_links: Vec<PathBuf>,
 }
 
 // The mounts the last command built in this thread noted, for the test
@@ -1603,11 +1607,14 @@ fn reached_without_link_after(mounts: &[Mount], links: &[PathBuf], home: &Path, 
 ///   disk, where a running copy of the app can write, so SAM makes it
 ///   itself, below the very folder it holds, following no link, and
 ///   records it as any other, so a swap for another folder ends the start.
-///   A link on the way in the app's own home is the app's own, which SAM's
-///   look at the places Bubblewrap makes there names (sam-runner's
-///   `refuse_planted_links`) and stops the start for: that cover is
-///   checked as in a folder Bubblewrap makes (below). A link below a bind
-///   of SAM's own at another path stops the start, naming the folder.
+///   A link on the way in the app's own home (`own`, bound at the home) is
+///   the app's own: the start stops right here, naming that link in the
+///   home SAM keeps for the app with the words SAM's look at the places
+///   Bubblewrap makes there uses (sam-runner's `refuse_planted_links`,
+///   owner decision of 2026-11-30), so a link kept there only while SAM
+///   takes the folder, and a real folder put back before that look, end
+///   the start too ([`Args::own_links`]). A link below a bind of SAM's own
+///   at another path stops the start, naming the folder.
 /// - An empty folder of the sandbox's own (`--tmpfs`), or no mount at all
 ///   (the folders Bubblewrap makes itself on the way to another mount): no
 ///   program outside the sandbox can change that folder, so the cover's
@@ -1622,7 +1629,7 @@ fn reached_without_link_after(mounts: &[Mount], links: &[PathBuf], home: &Path, 
 /// While SAM only counts the places ([`Args::look`]) nothing is opened
 /// (the binds' handles were given back at once): the record then names no
 /// folder, and only the count is used.
-fn settle_covers(a: &mut Args, home: &Path) {
+fn settle_covers(a: &mut Args, home: &Path, own: &Path) {
     use sam_core::place_check::{self, Expect};
     for i in 0..a.mounts.len() {
         let Some(cover) = a.mounts[i].cover else {
@@ -1655,11 +1662,21 @@ fn settle_covers(a: &mut Args, home: &Path) {
                                     && m.at == home
                                     && e.raw_os_error() == Some(ELOOP) =>
                             {
-                                if reached_without_link_after(before, &a.links, home, &at) {
-                                    (None, None)
-                                } else {
-                                    continue;
+                                // The first part of the way that is a link,
+                                // where it lies in the app's own home.
+                                let mut way = PathBuf::new();
+                                let mut link = None;
+                                for part in rel.components() {
+                                    way.push(part);
+                                    let opened = place_check::open_folder_beneath(h, &way);
+                                    if opened.is_err_and(|e| e.raw_os_error() == Some(ELOOP)) {
+                                        link = Some(way.clone());
+                                        break;
+                                    }
                                 }
+                                a.own_links
+                                    .push(own.join(link.unwrap_or(rel.to_path_buf())));
+                                continue;
                             }
                             Err(e) => {
                                 a.changed.push((folder.to_path_buf(), e));
@@ -3033,9 +3050,21 @@ impl Bubblewrap {
         }
         // What SAM's helper checks at each cover, now that every mount is
         // noted ([`settle_covers`]).
-        settle_covers(&mut s.a, home);
+        settle_covers(&mut s.a, home, &ctx.private_home);
         if let Some((place, e)) = s.a.changed.first() {
             return Err(changed_place_error(place, e));
+        }
+        // A link the app left in its own home on the way to a cover's
+        // folder: the app's own, named in the home SAM keeps for it, as SAM's
+        // look at the places Bubblewrap makes there names one.
+        if let Some(link) = s.a.own_links.first() {
+            return Err(anyhow::Error::new(sam_core::error::ChangedPlace {
+                place: link.clone(),
+                message: sam_core::sandbox::link_in_own_home(&ctx.app_name, link),
+                own_link: Some(link.clone()),
+                moved_aside: Vec::new(),
+                program_name: false,
+            }));
         }
         let generated_files = vec![
             ctx.runtime_dir.join("passwd"),
@@ -14633,8 +14662,9 @@ mod checked_place_tests {
     /// for another folder ends the start; the start goes on (it stopped
     /// when SAM took a folder not there for a change). Where it is there,
     /// it is recorded the same way. A link the app left on the way is never
-    /// followed and nothing is made through it: that cover names no folder,
-    /// and SAM's look at the places Bubblewrap makes there stops the start.
+    /// followed and nothing is made through it: the build stops, naming
+    /// that link in the home SAM keeps for the app as the app's own, with
+    /// the words SAM's look at the places Bubblewrap makes there uses.
     /// While SAM only counts the places, it makes nothing.
     #[test]
     fn a_cover_in_the_apps_own_home_is_recorded_in_the_folder_sam_makes_there() {
@@ -14665,7 +14695,18 @@ mod checked_place_tests {
         fs::remove_dir(own.join("dotfiles")).unwrap();
         fs::create_dir_all(root.join("elsewhere")).unwrap();
         std::os::unix::fs::symlink("../../../elsewhere", own.join("dotfiles")).unwrap();
-        assert_covered(&c, &at, None, Cover::DevNull);
+        let e = Bubblewrap.build(&c).unwrap_err();
+        let stop = sam_core::error::changed_place_of(&e)
+            .unwrap_or_else(|| panic!("not a stop at the app's own link: {e:#}"));
+        assert_eq!(
+            stop.own_link.as_deref(),
+            Some(own.join("dotfiles").as_path())
+        );
+        assert_eq!(stop.place, own.join("dotfiles"));
+        assert_eq!(
+            stop.message,
+            sam_core::sandbox::link_in_own_home(&c.app_name, &own.join("dotfiles"))
+        );
         assert_eq!(fs::read_dir(root.join("elsewhere")).unwrap().count(), 0);
     }
 
@@ -14688,7 +14729,7 @@ mod checked_place_tests {
                 HeldBind::Bound
             );
             a.cover(Cover::Tmpfs, &at);
-            settle_covers(&mut a, &root.join("home"));
+            settle_covers(&mut a, &root.join("home"), &root.join("own"));
             a
         };
         let a = noted();
@@ -14934,7 +14975,7 @@ mod checked_place_tests {
         };
         let mut a = Args::default();
         noted(&mut a);
-        settle_covers(&mut a, &home);
+        settle_covers(&mut a, &home, &root.join("own"));
         assert!(a.changed.is_empty());
         assert_eq!(
             a.mounts[1].held.as_ref().map(|h| &h.place),
@@ -14947,7 +14988,7 @@ mod checked_place_tests {
             if swap == "link" {
                 std::os::unix::fs::symlink("decoy", &sync).unwrap();
             }
-            settle_covers(&mut a, &home);
+            settle_covers(&mut a, &home, &root.join("own"));
             let Some((at, e)) = a.changed.first() else {
                 panic!("{swap}: the build did not stop at the changed folder");
             };

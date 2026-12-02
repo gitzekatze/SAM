@@ -462,6 +462,7 @@ tests = [
   "a_start_with_each_kind_of_cover_in_the_home_passes_the_place_check",
   "a_home_kept_behind_a_link_hides_its_keys_and_passes_the_check_of_the_covers",
   "a_cover_folder_in_the_apps_own_home_swapped_for_another_is_refused",
+  "a_link_the_app_keeps_at_a_covers_folder_in_its_own_home_ends_the_start",
   "a_key_folder_is_covered_in_the_folder_sam_judged",
   "a_credential_file_is_covered_in_the_folder_sam_judged",
   "a_credential_behind_a_link_is_covered_where_the_link_leads",

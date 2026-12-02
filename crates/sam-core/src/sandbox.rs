@@ -500,6 +500,21 @@ pub fn places_in_trees(args: &[String], tops: &[PathBuf]) -> Result<Vec<TreePlac
     Ok(out)
 }
 
+/// Why a start stops at a link in the home SAM keeps for `app` between
+/// starts, at `link`, on the way to a place Bubblewrap makes or SAM checks
+/// there: the app's own link, which every start meets until it is gone.
+/// One text for SAM's look at the places Bubblewrap makes there and for the
+/// folder holding a cover there, which never suggests removing anything.
+pub fn link_in_own_home(app: &str, link: &std::path::Path) -> String {
+    crate::i18n::trf(
+        "SAM did not start {app}: {place}, inside a folder of this app, is a link, and SAM never lets the sandbox builder follow a link there. Look at it in your file manager: if you made it, put the folder itself in its place; if you did not, the app made it.",
+        &[
+            ("app", &crate::util::display_safe(app, 80)),
+            ("place", &crate::util::tildify(link)),
+        ],
+    )
+}
+
 /// Why a start stops whose Bubblewrap arguments SAM cannot read as
 /// Bubblewrap reads them, for `app`: one text for every such case, which
 /// sends the person to the app's raw Bubblewrap arguments.

@@ -629,8 +629,9 @@ and `/dev/null` over the other credential stores and the theme files'
 private parts. For each, it opens the folder that holds the hidden place
 without following any link, which must be the folder SAM found there (same
 device and inode); SAM finds it below the very folder it holds for the
-bind that shows it in the sandbox (the home, a granted folder, a folder it
-pins, the app's own home kept between starts, one of its own binds), so it
+bind that shows it in the sandbox (the home, a granted folder, a theme
+folder, a folder it pins, the app's own home kept between starts, one of
+its own binds), so it
 is taken as the hiding's decision found it: a key folder or credential file
 kept as a link is hidden where the link leads, and a link that holds the
 home itself counts as the home's real place, as for the binds. In that
@@ -664,13 +665,16 @@ shows the command or runs the sandbox check), and notes it like any
 other, so a running copy of the app that swaps it for another folder ends
 the start (`a_cover_in_the_apps_own_home_is_recorded_in_the_folder_sam_makes_there`,
 `a_cover_below_sams_bind_at_another_path_is_recorded_in_the_folder_sam_makes`,
-`a_cover_folder_in_the_apps_own_home_swapped_for_another_is_refused`); a
-link the app left on that way in its own home stops the start, as for
-every place Bubblewrap makes there (see
-[Bubblewrap never walks a link the app planted](#bubblewrap-never-walks-a-link-the-app-planted)).
-SAM's own folder,
-hidden twice, is checked once, and a cover that a later mount covers is not
-checked (`a_cover_is_checked_only_where_no_later_mount_covers_it`,
+`a_cover_folder_in_the_apps_own_home_swapped_for_another_is_refused`). A
+link the app left on that way in its own home, also one kept there only
+while SAM takes the folder, stops the start right then, named as the app's
+own link in the home SAM keeps for it, with the same words and the same
+kept try as every place Bubblewrap makes there (see
+[Bubblewrap never walks a link the app planted](#bubblewrap-never-walks-a-link-the-app-planted);
+`a_link_the_app_keeps_at_a_covers_folder_in_its_own_home_ends_the_start`).
+SAM's own folder, hidden twice, is checked once, and a cover that a later
+mount covers is not checked
+(`a_cover_is_checked_only_where_no_later_mount_covers_it`,
 `sams_own_folder_hidden_twice_is_covered_once_in_the_folder_sam_judged`,
 `a_cover_in_a_folder_bubblewrap_makes_names_no_folder_and_one_sam_cannot_tell_stays_unchecked`).
 A folder holding a hidden place that is no longer the one SAM's decision
@@ -748,7 +752,7 @@ does not hold stops every start that hides something.
 - In a room (see [Room service](#room-service-sandboxes-that-programs-ask-for)),
   the covers come along by their path, as before: SAM's room helper does
   not check the folder holding each, so a program that swaps that folder
-  while the room is built moves the room's cover. Room service checks only
+  before or while the room is built moves the room's cover. Room service checks only
   that the last mount at such a place in its floor plan is the cover.
 - The AppImage file changed in place by a program that keeps its inode,
   size and modification time: SAM reads its checksum only where these

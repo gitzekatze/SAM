@@ -422,7 +422,7 @@ msgstr ""
 msgid "Play and record audio (through PipeWire's PulseAudio service). Recording is possible once this is on."
 msgstr ""
 
-#: crates/sam-core/src/permissions.rs:1273 crates/sam-core/src/risk.rs:350 crates/sam-runner/src/launch.rs:3127
+#: crates/sam-core/src/permissions.rs:1273 crates/sam-core/src/risk.rs:350 crates/sam-runner/src/launch.rs:3128
 msgid "Sound without SAM's relay"
 msgstr ""
 
@@ -899,27 +899,32 @@ msgstr ""
 msgid "Can send what it reads: your home, keys or passwords, with the network"
 msgstr ""
 
-#: crates/sam-core/src/sandbox.rs:508
+#: crates/sam-core/src/sandbox.rs:509
+#. Keep the {placeholders}; their order may change.
+msgid "SAM did not start {app}: {place}, inside a folder of this app, is a link, and SAM never lets the sandbox builder follow a link there. Look at it in your file manager: if you made it, put the folder itself in its place; if you did not, the app made it."
+msgstr ""
+
+#: crates/sam-core/src/sandbox.rs:523
 #. Keep the {placeholders}; their order may change.
 msgid "{option} reads more arguments from a descriptor, which SAM cannot see"
 msgstr ""
 
-#: crates/sam-core/src/sandbox.rs:512
+#: crates/sam-core/src/sandbox.rs:527
 #. Keep the {placeholders}; their order may change.
 msgid "{option} is an option SAM does not know"
 msgstr ""
 
-#: crates/sam-core/src/sandbox.rs:517
+#: crates/sam-core/src/sandbox.rs:532
 #. Keep the {placeholders}; their order may change.
 msgid "{option} lacks its values"
 msgstr ""
 
-#: crates/sam-core/src/sandbox.rs:520
+#: crates/sam-core/src/sandbox.rs:535
 #. Keep the {placeholders}; their order may change.
 msgid "{path} has a part \".\" or \"..\""
 msgstr ""
 
-#: crates/sam-core/src/sandbox.rs:523
+#: crates/sam-core/src/sandbox.rs:538
 #. Keep the {placeholders}; their order may change.
 msgid "SAM did not start {app}: it could not read the arguments it builds the sandbox with ({detail}). Check the app's raw Bubblewrap arguments in its advanced settings."
 msgstr ""
@@ -1141,7 +1146,7 @@ msgstr ""
 msgid "User namespaces unavailable"
 msgstr ""
 
-#: crates/sam-core/src/warnings.rs:590 crates/sam-sandbox/src/lib.rs:4015
+#: crates/sam-core/src/warnings.rs:590 crates/sam-sandbox/src/lib.rs:4044
 msgid "Wayland socket not available"
 msgstr ""
 
@@ -1149,7 +1154,7 @@ msgstr ""
 msgid "The Wayland socket is not available. Enable X11 or log in to a Wayland session."
 msgstr ""
 
-#: crates/sam-core/src/warnings.rs:597 crates/sam-sandbox/src/lib.rs:4035
+#: crates/sam-core/src/warnings.rs:597 crates/sam-sandbox/src/lib.rs:4064
 msgid "X11 display not available"
 msgstr ""
 
@@ -4497,7 +4502,7 @@ msgstr ""
 msgid "Start anyway"
 msgstr ""
 
-#: crates/sam-jail-cli/src/bin/sam-jail-run.rs:287 crates/sam-sandbox/src/lib.rs:2959 crates/sam-sandbox/src/lib.rs:3028
+#: crates/sam-jail-cli/src/bin/sam-jail-run.rs:287 crates/sam-sandbox/src/lib.rs:2976 crates/sam-sandbox/src/lib.rs:3045
 #. Keep the {placeholders}; their order may change.
 msgid "SAM cannot pass on {path}: its name is not valid text. Rename it, then start the app again."
 msgstr ""
@@ -4806,7 +4811,7 @@ msgid_plural "Closed {n} running launches"
 msgstr[0] ""
 msgstr[1] ""
 
-#: crates/sam-jail-cli/src/main.rs:1081 crates/sam-runner/src/launch.rs:2568
+#: crates/sam-jail-cli/src/main.rs:1081 crates/sam-runner/src/launch.rs:2569
 #. Keep the {placeholders}; their order may change.
 msgid "set by SAM's helper for the app, after its layers: {variables}"
 msgstr ""
@@ -5456,7 +5461,7 @@ msgstr ""
 msgid "The sound server is not PipeWire, so SAM cannot run its sound relay and apps get no sound. An app gets sound only with \"Sound without SAM's relay\", which lets it load code into the sound server outside the sandbox"
 msgstr ""
 
-#: crates/sam-runner/src/doctor.rs:454 crates/sam-sandbox/src/lib.rs:4088
+#: crates/sam-runner/src/doctor.rs:454 crates/sam-sandbox/src/lib.rs:4117
 msgid "No sound server found. Audio may not work."
 msgstr ""
 
@@ -5897,184 +5902,179 @@ msgstr ""
 msgid "SAM did not start {app}: {place}, where SAM would make a place for this app's sandbox, has a part \".\" or \"..\", so SAM cannot tell which folder the sandbox builder would walk. Where you set that folder (for a user folder, in ~/.config/user-dirs.dirs), write it without \".\" and \"..\", then start the app again."
 msgstr ""
 
-#: crates/sam-runner/src/launch.rs:1517
+#: crates/sam-runner/src/launch.rs:1518
 #. Keep the {placeholders}; their order may change.
 msgid "SAM did not start {app}: the changes this app made to its own app folder hold a link at {place}, and SAM never lets the sandbox builder follow it. Turn off \"Writable app folder\" for this app, then start it again."
 msgstr ""
 
-#: crates/sam-runner/src/launch.rs:1524
+#: crates/sam-runner/src/launch.rs:1525
 #. Keep the {placeholders}; their order may change.
 msgid "SAM did not start {app}: the app folder this app brings holds a link at {place}, and SAM never lets the sandbox builder follow it while the app folder is writable. Turn off \"Writable app folder\" for this app, or change its \"Raw Bubblewrap arguments\" so that they make no place in the app folder, then start it again."
 msgstr ""
 
-#: crates/sam-runner/src/launch.rs:1531
-#. Keep the {placeholders}; their order may change.
-msgid "SAM did not start {app}: {place}, inside a folder of this app, is a link, and SAM never lets the sandbox builder follow a link there. Look at it in your file manager: if you made it, put the folder itself in its place; if you did not, the app made it."
-msgstr ""
-
-#: crates/sam-runner/src/launch.rs:1538
+#: crates/sam-runner/src/launch.rs:1539
 #. Keep the {placeholders}; their order may change.
 msgid "SAM did not start {app}: it cannot look into the folder {place}, inside a folder of this app. Give that folder back your usual rights to read, write and open it (for example in your file manager's Properties), then start the app again."
 msgstr ""
 
-#: crates/sam-runner/src/launch.rs:1545
+#: crates/sam-runner/src/launch.rs:1546
 #. Keep the {placeholders}; their order may change.
 msgid "SAM did not start {app}: it could not check {place} ({error}). Start it again; if this stays, report it."
 msgstr ""
 
-#: crates/sam-runner/src/launch.rs:1693
+#: crates/sam-runner/src/launch.rs:1694
 #. Keep the {placeholders}; their order may change.
 msgid "During this start, SAM moved aside what would have run outside the sandbox: {items}"
 msgstr ""
 
-#: crates/sam-runner/src/launch.rs:1829
+#: crates/sam-runner/src/launch.rs:1830
 #. Keep the {placeholders}; their order may change.
 msgid "the app needed its own bus name {names}; SAM allowed it and starts the app again"
 msgstr ""
 
-#: crates/sam-runner/src/launch.rs:1954
+#: crates/sam-runner/src/launch.rs:1955
 #. Keep the {placeholders}; their order may change.
 msgid "warning: {text}"
 msgstr ""
 
-#: crates/sam-runner/src/launch.rs:1997
+#: crates/sam-runner/src/launch.rs:1998
 msgid "Landlock is not in place, so a handle the app holds could still reach the next device"
 msgstr ""
 
-#: crates/sam-runner/src/launch.rs:2001
+#: crates/sam-runner/src/launch.rs:2002
 msgid "the app may make namespaces of its own, which SAM cannot reach"
 msgstr ""
 
-#: crates/sam-runner/src/launch.rs:2101
+#: crates/sam-runner/src/launch.rs:2102
 msgid "no stdout pipe"
 msgstr ""
 
-#: crates/sam-runner/src/launch.rs:2114
+#: crates/sam-runner/src/launch.rs:2115
 msgid "no stderr pipe"
 msgstr ""
 
-#: crates/sam-runner/src/launch.rs:2187
+#: crates/sam-runner/src/launch.rs:2188
 msgid "ended by SAM: a game controller was unplugged and SAM could not safely take it out of the sandbox"
 msgstr ""
 
-#: crates/sam-runner/src/launch.rs:2196
+#: crates/sam-runner/src/launch.rs:2197
 msgid "ended when its terminal was closed"
 msgstr ""
 
-#: crates/sam-runner/src/launch.rs:2365
+#: crates/sam-runner/src/launch.rs:2366
 #. Keep the {placeholders}; their order may change.
 msgid "warning: this start ran without {layers}, which its settings ask for"
 msgstr ""
 
-#: crates/sam-runner/src/launch.rs:2382
+#: crates/sam-runner/src/launch.rs:2383
 #. Keep the {placeholders}; their order may change.
 msgid "the app left something that would run outside its sandbox; SAM moved it aside: {items}"
 msgstr ""
 
-#: crates/sam-runner/src/launch.rs:2417
+#: crates/sam-runner/src/launch.rs:2418
 #. Keep the {placeholders}; their order may change.
 msgid "the repair step did not help, so SAM undid it: {steps}"
 msgstr ""
 
-#: crates/sam-runner/src/launch.rs:2448
+#: crates/sam-runner/src/launch.rs:2449
 msgid "you blocked it (always blocked names)"
 msgstr ""
 
-#: crates/sam-runner/src/launch.rs:2465
+#: crates/sam-runner/src/launch.rs:2466
 msgid "your home folder"
 msgstr ""
 
-#: crates/sam-runner/src/launch.rs:2485
+#: crates/sam-runner/src/launch.rs:2486
 msgid "only its private home"
 msgstr ""
 
-#: crates/sam-runner/src/launch.rs:2487
+#: crates/sam-runner/src/launch.rs:2488
 #. Keep the {placeholders}; their order may change.
 msgid "{folders} and its private home"
 msgstr ""
 
-#: crates/sam-runner/src/launch.rs:2492
+#: crates/sam-runner/src/launch.rs:2493
 #. Keep the {placeholders}; their order may change.
 msgid "{app} runs sandboxed, in a terminal of its own. It sees {sees} (files it saves anywhere else stay there). It cannot type into this shell or use the clipboard through the terminal."
 msgstr ""
 
-#: crates/sam-runner/src/launch.rs:2504
+#: crates/sam-runner/src/launch.rs:2505
 #. Keep the {placeholders}; their order may change.
 msgid "SAM did not share {files} with it, because files you open with this app are set to No access."
 msgstr ""
 
-#: crates/sam-runner/src/launch.rs:2710
+#: crates/sam-runner/src/launch.rs:2711
 msgid "pasta command without '--'"
 msgstr ""
 
-#: crates/sam-runner/src/launch.rs:2711
+#: crates/sam-runner/src/launch.rs:2712
 msgid "pasta command without a program after '--'"
 msgstr ""
 
-#: crates/sam-runner/src/launch.rs:2876
+#: crates/sam-runner/src/launch.rs:2877
 #. Keep the {placeholders}; their order may change.
 msgid "~/{place} → {to} (renamed in place: SAM's folder could not take it)"
 msgstr ""
 
-#: crates/sam-runner/src/launch.rs:2880
+#: crates/sam-runner/src/launch.rs:2881
 #. Keep the {placeholders}; their order may change.
 msgid "~/{place}: deleted (it could not be moved)"
 msgstr ""
 
-#: crates/sam-runner/src/launch.rs:2884
+#: crates/sam-runner/src/launch.rs:2885
 #. Keep the {placeholders}; their order may change.
 msgid "~/{place}: COULD NOT BE REMOVED; it may run outside the sandbox: remove it yourself"
 msgstr ""
 
-#: crates/sam-runner/src/launch.rs:2984
+#: crates/sam-runner/src/launch.rs:2985
 msgid "sandbox setup failed (Bubblewrap could not build the sandbox)"
 msgstr ""
 
-#: crates/sam-runner/src/launch.rs:2992
+#: crates/sam-runner/src/launch.rs:2993
 msgid "closed by SAM"
 msgstr ""
 
-#: crates/sam-runner/src/launch.rs:2997
+#: crates/sam-runner/src/launch.rs:2998
 #. Keep the {placeholders}; their order may change.
 msgid "kept running for {seconds} s (test start, ended by SAM)"
 msgstr ""
 
-#: crates/sam-runner/src/launch.rs:3005
+#: crates/sam-runner/src/launch.rs:3006
 msgid "exited normally"
 msgstr ""
 
-#: crates/sam-runner/src/launch.rs:3006
+#: crates/sam-runner/src/launch.rs:3007
 #. Keep the {placeholders}; their order may change.
 msgid "exited with code {code}"
 msgstr ""
 
-#: crates/sam-runner/src/launch.rs:3007
+#: crates/sam-runner/src/launch.rs:3008
 msgid "ended by signal 11 (segmentation fault)"
 msgstr ""
 
-#: crates/sam-runner/src/launch.rs:3008
+#: crates/sam-runner/src/launch.rs:3009
 msgid "ended by signal 6 (abort)"
 msgstr ""
 
-#: crates/sam-runner/src/launch.rs:3009
+#: crates/sam-runner/src/launch.rs:3010
 #. Keep the {placeholders}; their order may change.
 msgid "ended by signal {signal}"
 msgstr ""
 
-#: crates/sam-runner/src/launch.rs:3010
+#: crates/sam-runner/src/launch.rs:3011
 msgid "finished"
 msgstr ""
 
-#: crates/sam-runner/src/launch.rs:3130
+#: crates/sam-runner/src/launch.rs:3131
 #. Keep the {placeholders}; their order may change.
 msgid "SAM's sound relay could not run ({why}), and sound without it is allowed for this app: it talks to your sound server directly and could make it load code outside the sandbox."
 msgstr ""
 
-#: crates/sam-runner/src/launch.rs:3136
+#: crates/sam-runner/src/launch.rs:3137
 msgid "No sound"
 msgstr ""
 
-#: crates/sam-runner/src/launch.rs:3139
+#: crates/sam-runner/src/launch.rs:3140
 #. Keep the {placeholders}; their order may change.
 msgid "The app has no sound: SAM's sound relay could not run ({why}). Sound straight from the sound server would let the app load code outside the sandbox; to allow that anyway, turn on \"Sound without SAM's relay\" for this app."
 msgstr ""
@@ -7556,154 +7556,154 @@ msgstr ""
 msgid "SAM did not start the app: it could not make an empty file at {path}, the name of one of SAM's programs, in a folder this start would let the app write ({error}). The app could put a program of its own there, which SAM would run outside the sandbox. Fix what the error names, or take back the app's write access to {folder}."
 msgstr ""
 
-#: crates/sam-sandbox/src/lib.rs:2187
+#: crates/sam-sandbox/src/lib.rs:2204
 #. Keep the {placeholders}; their order may change.
 msgid "{key} folder does not exist on the host; not bound"
 msgstr ""
 
-#: crates/sam-sandbox/src/lib.rs:2191
+#: crates/sam-sandbox/src/lib.rs:2208
 #. Keep the {placeholders}; their order may change.
 msgid "{key} folder is set to {path}, which shows more than a user folder (the home, a folder above it, a system or SAM folder, or a protected place); not bound"
 msgstr ""
 
-#: crates/sam-sandbox/src/lib.rs:2886
+#: crates/sam-sandbox/src/lib.rs:2903
 msgid "Bubblewrap is not installed. Install the 'bubblewrap' package."
 msgstr ""
 
-#: crates/sam-sandbox/src/lib.rs:2930
+#: crates/sam-sandbox/src/lib.rs:2947
 #. Keep the {placeholders}; their order may change.
 msgid "the extra Bubblewrap arguments end with {option}, which needs more values; SAM does not start the app until the setting is complete"
 msgstr ""
 
-#: crates/sam-sandbox/src/lib.rs:2934
+#: crates/sam-sandbox/src/lib.rs:2951
 #. Keep the {placeholders}; their order may change.
 msgid "the extra Bubblewrap arguments hold {word} where an option belongs, which Bubblewrap would run instead of the app; SAM does not start the app until the setting is fixed"
 msgstr ""
 
-#: crates/sam-sandbox/src/lib.rs:2938
+#: crates/sam-sandbox/src/lib.rs:2955
 #. Keep the {placeholders}; their order may change.
 msgid "the extra Bubblewrap arguments hold {option}, an option SAM does not know; SAM does not start the app until the setting is changed"
 msgstr ""
 
-#: crates/sam-sandbox/src/lib.rs:2967
+#: crates/sam-sandbox/src/lib.rs:2984
 #. Keep the {placeholders}; their order may change.
 msgid "SAM cannot pass on {path}: its name holds \"..\". Set the folder without \"..\", then start the app again."
 msgstr ""
 
-#: crates/sam-sandbox/src/lib.rs:2979
+#: crates/sam-sandbox/src/lib.rs:2996
 #. Keep the {placeholders}; their order may change.
 msgid "the home folder is not set (HOME is \"{home}\"); SAM does not start apps without one"
 msgstr ""
 
-#: crates/sam-sandbox/src/lib.rs:2990
+#: crates/sam-sandbox/src/lib.rs:3007
 msgid "bubblewrap (bwrap) is not installed"
 msgstr ""
 
-#: crates/sam-sandbox/src/lib.rs:3077
+#: crates/sam-sandbox/src/lib.rs:3106
 #. Keep the {placeholders}; their order may change.
 msgid "SAM did not bind {path}: it did not exist when SAM prepared the start."
 msgstr ""
 
-#: crates/sam-sandbox/src/lib.rs:3108
+#: crates/sam-sandbox/src/lib.rs:3137
 #. Keep the {placeholders}; their order may change.
 msgid "SAM did not start the app: this kernel cannot open {path} without following links, which the check of the places SAM binds needs (Linux 5.8 or newer is needed)."
 msgstr ""
 
-#: crates/sam-sandbox/src/lib.rs:3116
+#: crates/sam-sandbox/src/lib.rs:3145
 #. Keep the {placeholders}; their order may change.
 msgid "SAM did not start the app: {path} is not there, and the app's sandbox cannot be built without it."
 msgstr ""
 
-#: crates/sam-sandbox/src/lib.rs:3122
+#: crates/sam-sandbox/src/lib.rs:3151
 #. Keep the {placeholders}; their order may change.
 msgid "SAM did not start the app: {path} is not the place SAM chose for this start; a link lies on its way there now, so something changed it while the start was prepared. Try again."
 msgstr ""
 
-#: crates/sam-sandbox/src/lib.rs:3127
+#: crates/sam-sandbox/src/lib.rs:3156
 #. Keep the {placeholders}; their order may change.
 msgid "SAM did not start the app: it could not open {path} to check it ({error})."
 msgstr ""
 
-#: crates/sam-sandbox/src/lib.rs:3798
+#: crates/sam-sandbox/src/lib.rs:3827
 #. Keep the {placeholders}; their order may change.
 msgid "{path} lies inside {folder}, which the app can already change, so SAM does not bind it a second time."
 msgstr ""
 
-#: crates/sam-sandbox/src/lib.rs:3845
+#: crates/sam-sandbox/src/lib.rs:3874
 #. Keep the {placeholders}; their order may change.
 msgid "granted access to the opened folder {path}"
 msgstr ""
 
-#: crates/sam-sandbox/src/lib.rs:3850
+#: crates/sam-sandbox/src/lib.rs:3879
 #. Keep the {placeholders}; their order may change.
 msgid "granted access to the opened file {path}"
 msgstr ""
 
-#: crates/sam-sandbox/src/lib.rs:3858
+#: crates/sam-sandbox/src/lib.rs:3887
 #. Keep the {placeholders}; their order may change.
 msgid "did not share {path}, named when starting the app: files you open with this app are set to No access"
 msgstr ""
 
-#: crates/sam-sandbox/src/lib.rs:4086
+#: crates/sam-sandbox/src/lib.rs:4115
 msgid "SAM's sound relay is not running, so the app has no sound (the sound server's own connection would let it load code outside the sandbox). The start message says why."
 msgstr ""
 
-#: crates/sam-sandbox/src/lib.rs:4149
+#: crates/sam-sandbox/src/lib.rs:4178
 #. Keep the {placeholders}; their order may change.
 msgid "Not shown as game controllers, as they also report themselves as a keyboard or mouse: {nodes}"
 msgstr ""
 
-#: crates/sam-sandbox/src/lib.rs:4155
+#: crates/sam-sandbox/src/lib.rs:4184
 #. Keep the {placeholders}; their order may change.
 msgid "Not shown as game controllers, as udev has no record of what they are: {nodes}"
 msgstr ""
 
-#: crates/sam-sandbox/src/lib.rs:4161
+#: crates/sam-sandbox/src/lib.rs:4190
 msgid "No game controller is plugged in; controllers connected later are not seen until the app restarts"
 msgstr ""
 
-#: crates/sam-sandbox/src/lib.rs:4174
+#: crates/sam-sandbox/src/lib.rs:4203
 msgid "Bluetooth needs the system D-Bus; not granted"
 msgstr ""
 
-#: crates/sam-sandbox/src/lib.rs:4187
+#: crates/sam-sandbox/src/lib.rs:4216
 msgid "Input method needs the session D-Bus; not granted"
 msgstr ""
 
-#: crates/sam-sandbox/src/lib.rs:4210 crates/sam-sandbox/src/lib.rs:4233
+#: crates/sam-sandbox/src/lib.rs:4239 crates/sam-sandbox/src/lib.rs:4262
 msgid "session D-Bus socket not found"
 msgstr ""
 
-#: crates/sam-sandbox/src/lib.rs:4235
+#: crates/sam-sandbox/src/lib.rs:4264
 msgid "filtered D-Bus requested but no proxy is running; session bus disabled"
 msgstr ""
 
-#: crates/sam-sandbox/src/lib.rs:4293
+#: crates/sam-sandbox/src/lib.rs:4322
 #. Keep the {placeholders}; their order may change.
 msgid "{path} is reached through a link in a folder the app can change; it is not passed into the sandbox. List the socket by its real place."
 msgstr ""
 
-#: crates/sam-sandbox/src/lib.rs:4307
+#: crates/sam-sandbox/src/lib.rs:4336
 #. Keep the {placeholders}; their order may change.
 msgid "{path} lies below a folder the app can change, so the app could swap it for another socket during the start; this setting does not pass it in. Where the app may use that folder, it still reaches the socket there."
 msgstr ""
 
-#: crates/sam-sandbox/src/lib.rs:4314
+#: crates/sam-sandbox/src/lib.rs:4343
 #. Keep the {placeholders}; their order may change.
 msgid "{path} is not a socket; it is not passed into the sandbox"
 msgstr ""
 
-#: crates/sam-sandbox/src/lib.rs:4330
+#: crates/sam-sandbox/src/lib.rs:4359
 #. Keep the {placeholders}; their order may change.
 msgid "{path} leads elsewhere: {why}. It is not passed into the sandbox; list that socket by its real place if the app needs it."
 msgstr ""
 
-#: crates/sam-sandbox/src/lib.rs:4680
+#: crates/sam-sandbox/src/lib.rs:4709
 #. Keep the {placeholders}; their order may change.
 msgid "SAM did not replace the app's own copy of {library} with the system's copy, because the app reaches its copy through a link that leads to no file."
 msgstr ""
 
-#: crates/sam-sandbox/src/lib.rs:4684
+#: crates/sam-sandbox/src/lib.rs:4713
 #. Keep the {placeholders}; their order may change.
 msgid "SAM did not replace the app's own copy of {library} with the system's copy, because the app reaches its copy through a link that leads out of the app."
 msgstr ""
