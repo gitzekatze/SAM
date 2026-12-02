@@ -39,6 +39,8 @@ where to look.
 | [kernel-landlock](#kernel-landlock) | Linux kernel | Warns | fully |
 | [kernel-seccomp](#kernel-seccomp) | Linux kernel | Refuses | fully |
 | [kernel-place-check](#kernel-place-check) | Linux kernel | Refuses | partly |
+| [bwrap-tmpfs-type](#bwrap-tmpfs-type) | Bubblewrap | Refuses | fully |
+| [kernel-null-device](#kernel-null-device) | Linux kernel | Refuses | fully |
 | [kernel-procfs](#kernel-procfs) | Linux kernel | Warns | partly |
 | [kernel-proc-handles](#kernel-proc-handles) | Linux kernel | Loses a feature | partly |
 | [fs-layout](#fs-layout) | The distribution's file system layout | Loses a feature | partly |
@@ -64,7 +66,7 @@ where to look.
 | [xdg-folders](#xdg-folders) | freedesktop.org conventions (XDG folders, menus) | Loses a feature | partly |
 | [install-replaces-the-empty-file](#install-replaces-the-empty-file) | GNU coreutils (install) | Loses a feature | fully |
 
-18 of 45 contracts are tested fully; for the others the entry says what is not tested, mostly because CI machines have no sound, GPU, Wayland session or desktop services. The quick checks and the early-warning runs cover part of that.
+20 of 47 contracts are tested fully; for the others the entry says what is not tested, mostly because CI machines have no sound, GPU, Wayland session or desktop services. The quick checks and the early-warning runs cover part of that.
 
 ## bwrap-core
 
@@ -323,6 +325,28 @@ openat2 (Linux 5.6) opens a path without following any link (RESOLVE_NO_SYMLINKS
 - **Quick check:** none (only the tests below)
 - **Tests:** `a_place_that_is_not_the_one_sam_chose_ends_the_start`, `the_start_ends_before_the_app_runs_when_a_place_is_not_what_sam_judged`, `a_bind_whose_way_holds_a_link_at_emission_stops_the_build`, `the_same_object_at_the_root_of_a_mount_passes`, `a_place_that_is_not_the_root_of_a_mount_is_refused_where_a_mount_is_expected`, `the_mount_root_answer_reads_only_the_mount_root_bit`, `a_granted_folder_on_a_filesystem_that_makes_up_inode_numbers_passes_the_place_check` (partly: A kernel older than 5.8 is not tested: there the refusal is checked on its verdict and its message alone. A filesystem whose inode numbers come from the path (mergerfs) or repeat across a server's filesystems (a CIFS share spanning several) is not tested; the check can miss a swap there. That the held handle keeps a made-up inode number when the kernel would drop the folder from its memory, and automount points, are not tested: the overlay test shows only that such a filesystem passes while the folder stays in memory.)
 - **If it breaks:** Without openat2 SAM cannot open a place without following links, and the start stops naming the place; without the mount-root attribute SAM's helper stops the start and says that Linux 5.8 is needed. A filesystem whose bind mounts show another device or inode than the place would stop every start that binds a place on it: the message names both filesystems; check how that filesystem numbers its inodes and add a test on it.
+
+## bwrap-tmpfs-type
+
+Bubblewrap's `--tmpfs` mounts an empty folder of the filesystem type tmpfs, which statfs reports as TMPFS_MAGIC (0x01021994). SAM's helper takes an empty folder SAM put over a place to hide it (a key folder, SAM's own folder) as that cover only where it is a folder on a tmpfs and the root of a mount.
+
+- **Component:** Bubblewrap ([releases](https://github.com/containers/bubblewrap/releases))
+- **When it breaks:** SAM does not start the sandbox and says why.
+- **SAM functions that rely on it:** [10](functions.md#10), [11](functions.md#11)
+- **Quick check:** none (only the tests below)
+- **Tests:** `a_start_with_every_kind_of_cover_passes_the_place_check`, `a_key_folder_mask_moved_by_swapping_its_parent_is_refused`, `the_numbers_a_cover_is_judged_by_are_the_kernels` (fully)
+- **If it breaks:** A Bubblewrap or a kernel whose empty folders report another type (a kernel built without tmpfs makes them on ramfs) stops every start that hides a key folder or SAM's own folder, and SAM names the place. Check the type `stat -f -c %t` reports inside `bwrap --tmpfs /x`, and decide whether that type may count as an empty folder.
+
+## kernel-null-device
+
+/dev/null is the character device with major number 1 and minor number 3, as the kernel's list of devices fixes it, and Bubblewrap's `--ro-bind /dev/null` shows that device at the place it covers. SAM's helper takes a cover of a credential file or a theme file's private part as `/dev/null` only where it is that device and the root of a mount, and Room service opens it as that device for the rooms.
+
+- **Component:** Linux kernel ([releases](https://kernelnewbies.org/LinuxVersions))
+- **When it breaks:** SAM does not start the sandbox and says why.
+- **SAM functions that rely on it:** [11](functions.md#11), [41](functions.md#41)
+- **Quick check:** none (only the tests below)
+- **Tests:** `the_numbers_a_cover_is_judged_by_are_the_kernels`, `a_start_with_every_kind_of_cover_passes_the_place_check`, `a_credential_file_mask_moved_by_swapping_its_parent_is_refused`, `a_cover_of_the_app_is_the_last_mount_at_its_place_in_every_room` (fully)
+- **If it breaks:** A system whose /dev/null has other numbers stops every start that hides a credential file, and SAM names the place; Room service builds no room there. Such a system is broken; check `stat -c %t:%T /dev/null`.
 
 ## kernel-procfs
 

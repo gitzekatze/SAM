@@ -851,19 +851,16 @@ fn plan_at_start_with(
                 let (dev, ino) = identity(&fd).map_err(failed)?;
                 let differs = match judged {
                     Some(Expect::MountOf { dev: d, ino: i }) => (d, i) != (dev, ino),
-                    // `/dev/null` SAM laid over the place for the app: the
-                    // source here must be `/dev/null`, and what Room service
-                    // opened there for the rooms the null device.
+                    // `/dev/null` SAM laid over the place for the app: what
+                    // Room service opened there for the rooms must be the
+                    // null device too.
                     Some(Expect::CoveredIn {
                         cover: Cover::DevNull,
                         ..
-                    }) => {
-                        p != Path::new("/dev/null")
-                            || !place_check::is_cover(
-                                place_check::kind_of(&fd).map_err(failed)?,
-                                Cover::DevNull,
-                            )
-                    }
+                    }) => !place_check::is_cover(
+                        place_check::kind_of(&fd).map_err(failed)?,
+                        Cover::DevNull,
+                    ),
                     // An empty folder SAM put there for the app has no
                     // source: a source at its place is not what SAM put
                     // there.
