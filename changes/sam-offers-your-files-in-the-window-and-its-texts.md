@@ -14,12 +14,15 @@ SAM offers *Your files* in its place where it can:
   and the places outside your home folder that links at the top of your
   home folder lead to, at every start, which the whole home alone does not
   show. Every question before *Your files* is turned on or its access
-  raised says so: in the window (also before a preset and in *Confirm
-  Settings* after a change made outside SAM), in the repair step's offer,
-  and on the command line (the refusal without `--yes`, also of `preset
-  apply`).
-- A user folder set to *No access* is shown at *Your files*' access while
-  *Your files* is on; its row now says so.
+  raised says so: in the window (also before a preset, in *Confirm
+  Settings* after a change made outside SAM, and before switching off
+  repair steps), in the repair step's offer, and on the command line (the
+  refusal without `--yes`, also of `preset apply` and `repair --undo` and
+  `--undo-step`).
+- A user folder set to *No access* is not set on its own: while *Your
+  files* is on, it is shown at most at *Your files*' access, and with only
+  the whole home, the whole home shows it where it lies in your home
+  folder. Its row now says so instead of "hidden".
 - The page of an app that has the whole home shows a note with *Use Your
   Files*. SAM never makes this change by itself. Where the change adds
   *Your files* (rated Think twice), the click asks first, as any change
@@ -58,5 +61,8 @@ SAM offers *Your files* in its place where it can:
 Not covered: the questions name the kind of place outside the home, not
 each place, and a link added later at the top of the home is shown at
 later starts. `sam-jail set APP filesystem.home true` and a preset that
-holds the whole home offer no *Your files* in its place. With the whole
-home writable, SAM's protections stay a safety net.
+holds the whole home offer no *Your files* in its place. Turning
+compatibility mode off with its own switch, and a failed start that takes
+back the repair steps on trial, can put back a higher *Your files* without
+a question. With the whole home writable, SAM's protections stay a safety
+net.

@@ -682,7 +682,7 @@ msgstr ""
 msgid "Read-only access to GTK/Qt/KDE theme configuration so apps match your desktop."
 msgstr ""
 
-#: crates/sam-core/src/permissions.rs:1413 crates/sam-core/src/risk.rs:430 crates/sam-runner/src/doctor.rs:485 crates/sam-runner/src/doctor.rs:487 crates/sam-runner/src/doctor.rs:494 crates/sam-runner/src/repair.rs:1431
+#: crates/sam-core/src/permissions.rs:1413 crates/sam-core/src/risk.rs:430 crates/sam-runner/src/doctor.rs:485 crates/sam-runner/src/doctor.rs:487 crates/sam-runner/src/doctor.rs:494 crates/sam-runner/src/repair.rs:1458
 msgid "Writable app folder"
 msgstr ""
 
@@ -1913,7 +1913,7 @@ msgid_plural "Allow This for {n} Apps?"
 msgstr[0] ""
 msgstr[1] ""
 
-#: crates/sam-gtk/src/all_perms.rs:1242 crates/sam-gtk/src/app_page/data.rs:514 crates/sam-gtk/src/app_page/data.rs:577 crates/sam-gtk/src/perms.rs:1531
+#: crates/sam-gtk/src/all_perms.rs:1242 crates/sam-gtk/src/app_page/data.rs:514 crates/sam-gtk/src/app_page/data.rs:977 crates/sam-gtk/src/perms.rs:1553
 msgid "This adds:"
 msgstr ""
 
@@ -2115,111 +2115,111 @@ msgstr ""
 msgid "Settings reset"
 msgstr ""
 
-#: crates/sam-gtk/src/app_page/data.rs:568
+#: crates/sam-gtk/src/app_page/data.rs:567
 msgid "Switch off this repair step?"
 msgstr ""
 
-#: crates/sam-gtk/src/app_page/data.rs:569
+#: crates/sam-gtk/src/app_page/data.rs:568
 msgid "Switching this step off gives the app more than it has now: it puts back settings from before the step."
 msgstr ""
 
-#: crates/sam-gtk/src/app_page/data.rs:573
+#: crates/sam-gtk/src/app_page/data.rs:572
 msgid "Switch off all repair steps?"
 msgstr ""
 
-#: crates/sam-gtk/src/app_page/data.rs:574
+#: crates/sam-gtk/src/app_page/data.rs:573
 msgid "Switching off gives the app more than it has now: it puts back settings from before the repair steps."
 msgstr ""
 
-#: crates/sam-gtk/src/app_page/data.rs:578
+#: crates/sam-gtk/src/app_page/data.rs:577
 msgid "Switch Off"
 msgstr ""
 
-#: crates/sam-gtk/src/app_page/data.rs:594
+#: crates/sam-gtk/src/app_page/data.rs:593
 msgid "Repair step switched off"
 msgstr ""
 
-#: crates/sam-gtk/src/app_page/data.rs:596
+#: crates/sam-gtk/src/app_page/data.rs:595
 msgid "Repairs undone"
 msgstr ""
 
-#: crates/sam-gtk/src/app_page/data.rs:650
+#: crates/sam-gtk/src/app_page/data.rs:649
 #. Keep the {placeholders}; their order may change.
 msgid "This suggestion is based on messages the app printed itself. A malicious app can print messages to get more access.\n\n{explanation}"
 msgstr ""
 
-#: crates/sam-gtk/src/app_page/data.rs:660
+#: crates/sam-gtk/src/app_page/data.rs:659
 #. Keep the {placeholders}; their order may change.
 msgid "Apply “{step}”?"
 msgstr ""
 
-#: crates/sam-gtk/src/app_page/data.rs:663
+#: crates/sam-gtk/src/app_page/data.rs:662
 msgid "Apply and Start"
 msgstr ""
 
-#: crates/sam-gtk/src/app_page/data.rs:665 crates/sam-gtk/src/window.rs:1599
+#: crates/sam-gtk/src/app_page/data.rs:664 crates/sam-gtk/src/window.rs:1599
 msgid "Apply"
 msgstr ""
 
-#: crates/sam-gtk/src/app_page/data.rs:679
+#: crates/sam-gtk/src/app_page/data.rs:678
 #. Keep the {placeholders}; their order may change.
 msgid "Applied: {step}"
 msgstr ""
 
-#: crates/sam-gtk/src/app_page/data.rs:705
+#: crates/sam-gtk/src/app_page/data.rs:704
 msgid "the newest version"
 msgstr ""
 
-#: crates/sam-gtk/src/app_page/data.rs:706
+#: crates/sam-gtk/src/app_page/data.rs:705
 #. Keep the {placeholders}; their order may change.
 msgid "SAM downloads {version} from where the update source publishes it, checks it against the published checksum, and puts it in place of the current file. The current version is kept, so you can go back. Settings and files stay."
 msgstr ""
 
-#: crates/sam-gtk/src/app_page/data.rs:707
+#: crates/sam-gtk/src/app_page/data.rs:706
 msgid "Update Now?"
 msgstr ""
 
-#: crates/sam-gtk/src/app_page/data.rs:707 crates/sam-gtk/src/window.rs:1671
+#: crates/sam-gtk/src/app_page/data.rs:706 crates/sam-gtk/src/window.rs:1671
 msgid "Update"
 msgstr ""
 
-#: crates/sam-gtk/src/app_page/data.rs:712 crates/sam-gtk/src/window.rs:1674
+#: crates/sam-gtk/src/app_page/data.rs:711 crates/sam-gtk/src/window.rs:1674
 msgid "Downloading the update…"
 msgstr ""
 
-#: crates/sam-gtk/src/app_page/data.rs:727
+#: crates/sam-gtk/src/app_page/data.rs:726
 msgid "Signed With Another Key"
 msgstr ""
 
-#: crates/sam-gtk/src/app_page/data.rs:731
+#: crates/sam-gtk/src/app_page/data.rs:730
 msgid "Signing Time Unknown"
 msgstr ""
 
-#: crates/sam-gtk/src/app_page/data.rs:733
+#: crates/sam-gtk/src/app_page/data.rs:732
 msgid "Signature Not Checked"
 msgstr ""
 
-#: crates/sam-gtk/src/app_page/data.rs:736
+#: crates/sam-gtk/src/app_page/data.rs:735
 msgid "Update Anyway"
 msgstr ""
 
-#: crates/sam-gtk/src/app_page/data.rs:763
+#: crates/sam-gtk/src/app_page/data.rs:762
 msgid "Updated; the previous version is kept"
 msgstr ""
 
-#: crates/sam-gtk/src/app_page/data.rs:802
+#: crates/sam-gtk/src/app_page/data.rs:801
 msgid "The rating of this hint changed. SAM shows the page again; apply it once more to be asked first."
 msgstr ""
 
-#: crates/sam-gtk/src/app_page/data.rs:804
+#: crates/sam-gtk/src/app_page/data.rs:803
 msgid "The rating of this repair step changed. SAM shows the page again; apply it once more to be asked first."
 msgstr ""
 
-#: crates/sam-gtk/src/app_page/data.rs:946
+#: crates/sam-gtk/src/app_page/data.rs:945
 msgid "The app's settings or SAM's recommendation changed since this page was shown. SAM shows the page again; choose Reset to Recommended once more to see what it changes."
 msgstr ""
 
-#: crates/sam-gtk/src/app_page/data.rs:1015
+#: crates/sam-gtk/src/app_page/data.rs:1030
 msgid "The repair steps of this app, its settings, or what turning compatibility mode off would restore changed since this page was shown. SAM shows the page again; switch the steps off once more to see what that turns on."
 msgstr ""
 
@@ -2755,7 +2755,7 @@ msgstr ""
 msgid "Confirm Settings"
 msgstr ""
 
-#: crates/sam-gtk/src/app_page/render.rs:554 crates/sam-runner/src/ops/profiles.rs:810
+#: crates/sam-gtk/src/app_page/render.rs:554 crates/sam-runner/src/ops/profiles.rs:817
 #. Keep the {placeholders}; their order may change.
 msgid "{app} changed since this page showed it. Look at it again, then confirm."
 msgstr ""
@@ -3880,7 +3880,7 @@ msgid "Folders the app can see. Everything else in your home stays hidden."
 msgstr ""
 
 #: crates/sam-gtk/src/perms.rs:769
-msgid "Off: the app gets none of the following through this setting. Turned on, it shows the folders and files you see in your home folder, except those that hold passwords, keys or other programs' settings, your user folders kept outside it, and the places outside it that links at its top lead to; it shows no hidden file or folder at the top of your home."
+msgid "Off: the app gets none of the following through this setting. Turned on, it shows the folders and files you see in your home folder (except those that hold passwords, keys or other programs' settings), your user folders kept outside it, and the places outside it that links at its top lead to; it shows no hidden file or folder at the top of your home."
 msgstr ""
 
 #: crates/sam-gtk/src/perms.rs:774
@@ -4035,87 +4035,92 @@ msgstr ""
 msgid "No Landlock restrictions for this app."
 msgstr ""
 
-#: crates/sam-gtk/src/perms.rs:1186
+#: crates/sam-gtk/src/perms.rs:1192
 msgid "Only harmless basics: fonts, its own window and folders you share read-only."
 msgstr ""
 
-#: crates/sam-gtk/src/perms.rs:1189
+#: crates/sam-gtk/src/perms.rs:1195
 #. Keep the {placeholders}; their order may change.
 msgid "Set by the riskiest permission: {permission}."
 msgstr ""
 
-#: crates/sam-gtk/src/perms.rs:1193
+#: crates/sam-gtk/src/perms.rs:1199
 #. Keep the {placeholders}; their order may change.
 msgid "Set by the riskiest permissions: {permissions}."
 msgstr ""
 
-#: crates/sam-gtk/src/perms.rs:1207
+#: crates/sam-gtk/src/perms.rs:1213
 msgid "What raises the risk"
 msgstr ""
 
-#: crates/sam-gtk/src/perms.rs:1208
+#: crates/sam-gtk/src/perms.rs:1214
 #. Keep the {placeholders}; their order may change.
 msgid "{n} permission beyond the basics. The level is set by the riskiest one, not by how many there are."
 msgid_plural "{n} permissions beyond the basics. The level is set by the riskiest one, not by how many there are."
 msgstr[0] ""
 msgstr[1] ""
 
-#: crates/sam-gtk/src/perms.rs:1274 crates/sam-gtk/src/perms.rs:1311
+#: crates/sam-gtk/src/perms.rs:1280 crates/sam-gtk/src/perms.rs:1317
 #. Keep the {placeholders}; their order may change.
 msgid "Allow “{permissions}”?"
 msgstr ""
 
-#: crates/sam-gtk/src/perms.rs:1275
+#: crates/sam-gtk/src/perms.rs:1281
 msgid "This service can act outside the sandbox: start programs, run scripts in the desktop shell or change any setting. An app with access to it can escape the sandbox."
 msgstr ""
 
-#: crates/sam-gtk/src/perms.rs:1276 crates/sam-gtk/src/perms.rs:1317
+#: crates/sam-gtk/src/perms.rs:1282 crates/sam-gtk/src/perms.rs:1323
 msgid "Allow Anyway"
 msgstr ""
 
-#: crates/sam-gtk/src/perms.rs:1315
+#: crates/sam-gtk/src/perms.rs:1321
 msgid "An app with this can act outside the sandbox. Only allow it for apps you trust completely."
 msgstr ""
 
-#: crates/sam-gtk/src/perms.rs:1332 crates/sam-gtk/src/perms.rs:1360 crates/sam-gtk/src/perms.rs:1384
+#: crates/sam-gtk/src/perms.rs:1338 crates/sam-gtk/src/perms.rs:1366 crates/sam-gtk/src/perms.rs:1390
 #. Keep the {placeholders}; their order may change.
 msgid "Grant “{permission}”?"
 msgstr ""
 
-#: crates/sam-gtk/src/perms.rs:1340
+#: crates/sam-gtk/src/perms.rs:1346
 msgid "Whole Home"
 msgstr ""
 
-#: crates/sam-gtk/src/perms.rs:1341
+#: crates/sam-gtk/src/perms.rs:1347
 msgid "Your Files"
 msgstr ""
 
-#: crates/sam-gtk/src/perms.rs:1362 crates/sam-gtk/src/perms.rs:1386
+#: crates/sam-gtk/src/perms.rs:1368 crates/sam-gtk/src/perms.rs:1392
 msgid "Grant"
 msgstr ""
 
-#: crates/sam-gtk/src/perms.rs:1430
+#: crates/sam-gtk/src/perms.rs:1446
 #. Keep the {placeholders}; their order may change.
-msgid "Not set on its own: “Your files” shows it at its access ({access})."
+msgid "Not set on its own: shown at most at the access of “Your files” ({access}), by its rules."
 msgstr ""
 
-#: crates/sam-gtk/src/perms.rs:1460
+#: crates/sam-gtk/src/perms.rs:1452
+#. Keep the {placeholders}; their order may change.
+msgid "Not set on its own: where it lies in your home folder, the whole home shows it, at most at its access ({access})."
+msgstr ""
+
+#: crates/sam-gtk/src/perms.rs:1482
 msgid "Your Files changes nothing: the app has your files already."
 msgstr ""
 
-#: crates/sam-gtk/src/perms.rs:1464
+#: crates/sam-gtk/src/perms.rs:1486
 msgid "Most apps need only your files. Give this app your files instead? “Your files” shows no hidden file or folder at the top of your home."
 msgstr ""
 
-#: crates/sam-gtk/src/perms.rs:1465
+#: crates/sam-gtk/src/perms.rs:1487
 msgid "Your Files:"
 msgstr ""
 
-#: crates/sam-gtk/src/perms.rs:1466
+#: crates/sam-gtk/src/perms.rs:1488
 msgid "Whole Home:"
 msgstr ""
 
-#: crates/sam-gtk/src/perms.rs:1542
+#: crates/sam-gtk/src/perms.rs:1564
 msgid "This removes:"
 msgstr ""
 
@@ -6798,12 +6803,12 @@ msgstr ""
 msgid "Switching off the repair steps of {app} turns on {items}. Look at it, then repeat it with --yes, or switch them off in SAM's window, which asks."
 msgstr ""
 
-#: crates/sam-runner/src/ops/profiles.rs:848
+#: crates/sam-runner/src/ops/profiles.rs:855
 #. Keep the {placeholders}; their order may change.
 msgid "the preset “{preset}” changed after it was checked; nothing was applied. Check it again."
 msgstr ""
 
-#: crates/sam-runner/src/ops/profiles.rs:857
+#: crates/sam-runner/src/ops/profiles.rs:864
 #. Keep the {placeholders}; their order may change.
 msgid "applying the preset “{preset}”"
 msgstr ""
@@ -7356,47 +7361,47 @@ msgstr ""
 msgid "Start option {arg}"
 msgstr ""
 
-#: crates/sam-runner/src/repair.rs:1396
+#: crates/sam-runner/src/repair.rs:1423
 msgid "Show all of /usr"
 msgstr ""
 
-#: crates/sam-runner/src/repair.rs:1396
+#: crates/sam-runner/src/repair.rs:1423
 msgid "Most crashes at start are a system file hidden by SAM's minimal view."
 msgstr ""
 
-#: crates/sam-runner/src/repair.rs:1403
+#: crates/sam-runner/src/repair.rs:1430
 msgid "Turn on X11"
 msgstr ""
 
-#: crates/sam-runner/src/repair.rs:1403
+#: crates/sam-runner/src/repair.rs:1430
 msgid "For apps without Wayland support, or whose window does not appear."
 msgstr ""
 
-#: crates/sam-runner/src/repair.rs:1410
+#: crates/sam-runner/src/repair.rs:1437
 msgid "Turn on GPU acceleration"
 msgstr ""
 
-#: crates/sam-runner/src/repair.rs:1410
+#: crates/sam-runner/src/repair.rs:1437
 msgid "Some apps refuse to start without hardware graphics."
 msgstr ""
 
-#: crates/sam-runner/src/repair.rs:1417
+#: crates/sam-runner/src/repair.rs:1444
 msgid "Allow nested namespaces"
 msgstr ""
 
-#: crates/sam-runner/src/repair.rs:1417
+#: crates/sam-runner/src/repair.rs:1444
 msgid "Needed by apps that start their own sandbox (Chromium, Electron, WebKit)."
 msgstr ""
 
-#: crates/sam-runner/src/repair.rs:1424
+#: crates/sam-runner/src/repair.rs:1451
 msgid "Turn off the baseline syscall filter"
 msgstr ""
 
-#: crates/sam-runner/src/repair.rs:1424
+#: crates/sam-runner/src/repair.rs:1451
 msgid "Rarely needed: some apps use kernel interfaces the filter blocks."
 msgstr ""
 
-#: crates/sam-runner/src/repair.rs:1431
+#: crates/sam-runner/src/repair.rs:1458
 msgid "For apps that save next to themselves."
 msgstr ""
 

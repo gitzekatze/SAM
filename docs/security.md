@@ -1578,13 +1578,19 @@ its three key switches.
   neither. Every question before *Your files* is turned on or its access
   raised says so in one sentence: in the window (the Files group, the
   whole home's question, the app page's change, a preset, *Confirm
-  Settings* after a change made outside SAM), in the repair step's offer,
-  and on the command line (the refusal without `--yes` of `set`,
-  `profile set` and `profile change`, `add`, a group change, and `preset
-  apply`). It names the kind of place, not each place, and a link added
-  later at the top is shown at later starts.
+  Settings* after a change made outside SAM, switching off repair steps),
+  in the repair step's offer, and on the command line (the refusal
+  without `--yes` of `set`, `profile set` and `profile change`, `add`, a
+  group change, `preset apply`, and `repair --undo` and `--undo-step`).
+  It names the kind of place, not each place, and a link added later at
+  the top is shown at later starts. Two ways put back a higher *Your
+  files* without any question: turning compatibility mode off with its
+  own switch (the settings from before it come back), and a failed start
+  that takes back the repair steps on trial.
 - A user folder set to *No access* is not set on its own: while *Your
-  files* is on, it is shown at *Your files*' access (its row says so).
+  files* is on, it is shown at most at *Your files*' access, by its rules;
+  with only the whole home, the whole home shows it where it lies in your
+  home folder. Its row says so.
 - Turning the whole home on asks first, as before, and the same question
   offers *Your Files* in its place. It says what each answer gives:
   *Your files* with its access in words (that of the whole home's access

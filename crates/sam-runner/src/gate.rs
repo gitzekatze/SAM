@@ -510,15 +510,16 @@ mod tests {
         assert!(format!("{err:#}").contains(&note), "{err:#}");
         let mut rw = before.clone();
         rw.filesystem.files = sam_core::permissions::Access::Rw;
-        if let Err(err) = confirm(
+        let err = confirm(
             &Change::Settings {
                 before: &rw,
                 after: &files,
             },
             false,
-        ) {
-            assert!(!format!("{err:#}").contains(&note), "lowered: {err:#}");
-        }
+        )
+        .expect_err("lowering your files is judged and asks (its title changes)");
+        assert_eq!(code_of(&err), Some("change-needs-yes"));
+        assert!(!format!("{err:#}").contains(&note), "lowered: {err:#}");
         let harmless = Change::Settings {
             before: &before,
             after: &gpu,

@@ -1291,6 +1291,10 @@ pub fn switch_off_fingerprint(
 #[derive(Debug, Clone, serde::Serialize)]
 pub struct SwitchOffPreview {
     pub adds: Vec<String>,
+    /// Whether switching off turns "your files" on or raises it
+    /// ([`raises_your_files`]): the question then says that it also shows
+    /// places outside the home.
+    pub shows_places_outside_home: bool,
     pub fingerprint: String,
 }
 
@@ -1302,8 +1306,31 @@ pub fn switch_off_preview(e: &AppEntry, step: Option<&str>) -> Option<SwitchOffP
     switch_off(&mut after, step).ok()?;
     Some(SwitchOffPreview {
         adds: turned_on(&e.profile, &after.profile, &e.recommended),
+        shows_places_outside_home: raises_your_files(&e.profile, &after.profile, &e.recommended),
         fingerprint: switch_off_fingerprint(&e.profile, &after.profile, &e.recommended).ok()?,
     })
+}
+
+/// Whether going from the settings `now` to `after` turns "your files" on
+/// or raises its access, by the one rule
+/// ([`sam_core::permissions::turns_on_your_files`]): directly, or once
+/// compatibility mode, on in `after`, is turned off and puts back the
+/// settings it keeps (as [`turned_on`] counts them). A step that lowered
+/// "your files" (the `your-files` offer applied over read and write)
+/// raises it again when switched off; so may the copy from before the
+/// first step and the settings kept from before compatibility mode.
+pub fn raises_your_files(
+    now: &sam_core::model::SandboxProfile,
+    after: &sam_core::model::SandboxProfile,
+    recommended: &sam_core::permissions::PermissionSet,
+) -> bool {
+    use sam_core::permissions::turns_on_your_files;
+    turns_on_your_files(&now.permissions.filesystem, &after.permissions.filesystem)
+        || (after.compatibility_mode
+            && turns_on_your_files(
+                &settings_without_compat(now, recommended).filesystem,
+                &settings_without_compat(after, recommended).filesystem,
+            ))
 }
 
 /// The arguments the applied repair steps of the app added, which a reset

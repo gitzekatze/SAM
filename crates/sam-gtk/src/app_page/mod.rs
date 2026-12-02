@@ -1382,6 +1382,30 @@ mod tests {
         assert!(super::switch_off_all_row(&json!({})).is_none());
     }
 
+    /// The question before repair steps are switched off says, where the
+    /// preview marks that it turns "your files" on or raises it (the command
+    /// line's `shows_places_outside_home`), that "your files" also shows
+    /// places outside the home, as every question before it does; where it
+    /// does not, it says no such thing.
+    #[test]
+    fn switching_off_steps_that_raise_your_files_names_places_outside_the_home() {
+        use super::data::{switch_off_preview, switch_off_question_body};
+        let note = sam_core::permissions::your_files_outside_home_note();
+        let info = json!({"switch_off": {"steps": {
+            "your-files": {"adds": ["Your files (read & write) (Think twice)"], "shows_places_outside_home": true, "fingerprint": "f00d"},
+            "x11": {"adds": ["X11 (Think twice)"], "fingerprint": "beef"},
+        }}});
+        let (adds, _, places) = switch_off_preview(&info, Some("your-files"));
+        assert!(places, "not marked");
+        let body = switch_off_question_body("Why.", &adds, places);
+        assert!(body.contains(&note), "{body}");
+        assert!(body.contains("Your files (read & write)"), "{body}");
+        let (adds, _, places) = switch_off_preview(&info, Some("x11"));
+        assert!(!places);
+        let body = switch_off_question_body("Why.", &adds, places);
+        assert!(!body.contains(&note), "{body}");
+    }
+
     /// Before it switches off repair steps, all of them or one step's
     /// switch, the page asks exactly when SAM's command line says that
     /// turns something on (`switch_off` of `sam-jail info`), as the reset
@@ -1400,24 +1424,24 @@ mod tests {
             "steps": {"compat": {"adds": ["Write ~/Before (Think twice)"], "fingerprint": "beef"},
                       "gpu": {"adds": [], "fingerprint": "cafe"}},
         }});
-        let (adds, shown) = switch_off_preview(&info, None);
+        let (adds, shown, _) = switch_off_preview(&info, None);
         assert_eq!(
             (adds.len(), shown.as_str()),
             (2, "f00d"),
             "all steps: {adds:?}"
         );
-        let (adds, shown) = switch_off_preview(&info, Some("compat"));
+        let (adds, shown, _) = switch_off_preview(&info, Some("compat"));
         assert_eq!(
             (adds, shown.as_str()),
             (vec!["Write ~/Before (Think twice)".to_string()], "beef"),
             "the compatibility mode step"
         );
-        let (adds, shown) = switch_off_preview(&info, Some("gpu"));
+        let (adds, shown, _) = switch_off_preview(&info, Some("gpu"));
         assert!(
             adds.is_empty() && shown == "cafe",
             "a step that turns nothing on"
         );
-        let (adds, shown) = switch_off_preview(&json!({}), None);
+        let (adds, shown, _) = switch_off_preview(&json!({}), None);
         assert!(adds.is_empty() && shown.is_empty(), "no preview");
         assert_eq!(
             switch_off_args("app-1", None, true, "f00d"),

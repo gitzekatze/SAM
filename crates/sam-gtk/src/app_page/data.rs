@@ -552,7 +552,7 @@ impl AppPage {
     /// ([`switch_off_done`]).
     pub(super) fn switch_off(self: &Rc<Self>, step: Option<String>) {
         let Some(app) = self.app() else { return };
-        let (added, shown) = self
+        let (added, shown, places) = self
             .info
             .borrow()
             .as_ref()
@@ -562,7 +562,6 @@ impl AppPage {
         glib::spawn_future_local(async move {
             let asked = !added.is_empty();
             if asked {
-                let lines: Vec<String> = added.iter().map(|i| format!("• {i}")).collect();
                 let (title, why) = if step.is_some() {
                     (
                         tr("Switch off this repair step?"),
@@ -574,7 +573,7 @@ impl AppPage {
                         tr("Switching off gives the app more than it has now: it puts back settings from before the repair steps."),
                     )
                 };
-                let body = format!("{}\n\n{}\n{}", why, tr("This adds:"), lines.join("\n"));
+                let body = switch_off_question_body(&why, &added, places);
                 if !window::confirm(&app.window, &title, &body, &tr("Switch Off"), true).await {
                     // The step's switch shows its state again.
                     me.reload();
@@ -952,7 +951,7 @@ pub(super) fn reset_stale_notice(e: &crate::backend::CliError) -> Option<String>
 /// from the page's `info` (`switch_off` of `sam-jail info`, which SAM's
 /// command line works out as the switch-off itself does). Nothing to ask
 /// and no fingerprint when it is missing: the command line then decides.
-pub(super) fn switch_off_preview(info: &Value, step: Option<&str>) -> (Vec<String>, String) {
+pub(super) fn switch_off_preview(info: &Value, step: Option<&str>) -> (Vec<String>, String, bool) {
     let preview = match step {
         Some(s) => util::get(info, "switch_off.steps").and_then(|o| o.get(s)),
         None => util::get(info, "switch_off.all"),
@@ -962,9 +961,25 @@ pub(super) fn switch_off_preview(info: &Value, step: Option<&str>) -> (Vec<Strin
         Some(p) => (
             util::list_of(p, "adds"),
             util::str_of(p, "fingerprint").to_string(),
+            util::bool_of(p, "shows_places_outside_home"),
         ),
-        None => (Vec::new(), String::new()),
+        None => (Vec::new(), String::new(), false),
     }
+}
+
+/// The text of the question before repair steps are switched off: why it
+/// asks (`why`), what it adds (`added`), and, where it turns "your files"
+/// on or raises it (`places`, the preview's one rule), that "your files"
+/// also shows places outside the home, as every question before it says
+/// (owner decision D1 of 2026-12-03).
+pub(super) fn switch_off_question_body(why: &str, added: &[String], places: bool) -> String {
+    let lines: Vec<String> = added.iter().map(|i| format!("• {i}")).collect();
+    let mut body = format!("{}\n\n{}\n{}", why, tr("This adds:"), lines.join("\n"));
+    if places {
+        body.push('\n');
+        body.push_str(&sam_core::permissions::your_files_outside_home_note());
+    }
+    body
 }
 
 /// The arguments of `repair` that switch off the step `step` (or all

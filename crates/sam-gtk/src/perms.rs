@@ -769,7 +769,7 @@ impl Editor {
                 opt(
                     json!("none"),
                     "No access",
-                    "Off: the app gets none of the following through this setting. Turned on, it shows the folders and files you see in your home folder, except those that hold passwords, keys or other programs' settings, your user folders kept outside it, and the places outside it that links at its top lead to; it shows no hidden file or folder at the top of your home.",
+                    "Off: the app gets none of the following through this setting. Turned on, it shows the folders and files you see in your home folder (except those that hold passwords, keys or other programs' settings), your user folders kept outside it, and the places outside it that links at its top lead to; it shows no hidden file or folder at the top of your home.",
                 ),
                 opt(
                     json!("ro"),
@@ -1037,10 +1037,16 @@ impl Editor {
                         .map(|o| o.description.clone())
                         .filter(|d| !d.is_empty())
                         .unwrap_or_else(|| self.info(key).description);
-                    // A user folder at No access is not set on its own: with
-                    // "your files" on, it is shown at its access.
-                    let d = shown_through_your_files(key, &v, &self.value("filesystem.files"))
-                        .unwrap_or(d);
+                    // A user folder at No access is not set on its own:
+                    // "your files" or the whole home may still show it.
+                    let d = user_folder_line(
+                        key,
+                        &v,
+                        &self.value("filesystem.files"),
+                        &self.value("filesystem.home"),
+                        &self.value("filesystem.home_access"),
+                    )
+                    .unwrap_or(d);
                     row.set_subtitle(&self.describe(key, &d));
                     set_usable(row.upcast_ref(), editable && self.available(*avail));
                     self.set_risk_badge(badge, key);
@@ -1415,21 +1421,37 @@ impl Editor {
     }
 }
 
-/// The line of a user folder's row (`key`, set to `value`) while "your
-/// files" has the access `files`: one at No access is not set on its own,
-/// so "your files" shows it at its own access, also read and write and
-/// also where the folder is kept outside the home
-/// ([`sam_core::permissions::FilesystemPerms::user_folder`]). `None` for
-/// any other setting, a folder set on its own, or "your files" off.
-fn shown_through_your_files(key: &str, value: &Value, files: &Value) -> Option<String> {
+/// The line of a user folder's row (`key`, set to `value`) where something
+/// else may still show it: one at No access is not set on its own, so "your
+/// files" (`files`) shows it at most at its access, by its rules, also read
+/// and write and also where the folder is kept outside the home
+/// ([`sam_core::permissions::FilesystemPerms::user_folder`]); without "your
+/// files", the whole home (`home`, at `home_access`) shows it where it lies
+/// in the home. `None` for any other setting, a folder set on its own, or
+/// with neither on.
+fn user_folder_line(
+    key: &str,
+    value: &Value,
+    files: &Value,
+    home: &Value,
+    home_access: &Value,
+) -> Option<String> {
     let folder = key
         .strip_prefix("filesystem.")
         .is_some_and(|k| sam_core::permissions::XDG_DIR_KEYS.contains(&k));
-    let on = matches!(files.as_str(), Some("ro" | "rw"));
-    (folder && on && *value == json!("none")).then(|| {
-        crate::i18n::trf(
-            "Not set on its own: “Your files” shows it at its access ({access}).",
+    if !folder || *value != json!("none") {
+        return None;
+    }
+    if matches!(files.as_str(), Some("ro" | "rw")) {
+        return Some(crate::i18n::trf(
+            "Not set on its own: shown at most at the access of “Your files” ({access}), by its rules.",
             &[("access", &Editor::value_label(files))],
+        ));
+    }
+    (*home == json!(true)).then(|| {
+        crate::i18n::trf(
+            "Not set on its own: where it lies in your home folder, the whole home shows it, at most at its access ({access}).",
+            &[("access", &Editor::value_label(home_access))],
         )
     })
 }
@@ -1760,29 +1782,65 @@ mod tests {
         assert!(!text.contains(&note), "X11: {text}");
     }
 
-    /// A user folder at No access is not set on its own: while "your files"
-    /// is on, its row says that "your files" shows it, at which access; a
-    /// folder set on its own, "your files" off, or another setting says
-    /// nothing of it.
+    /// A user folder at No access is not set on its own, and its row never
+    /// says "hidden" where something else shows it: while "your files" is
+    /// on, it names "your files" and its access (at most, by its rules);
+    /// with the whole home and without "your files", it names the whole
+    /// home and its access. A folder set on its own, neither on, or another
+    /// setting says nothing of it.
     #[test]
-    fn a_user_folder_at_no_access_says_that_your_files_shows_it() {
-        use serde_json::json;
-        let line =
-            super::shown_through_your_files("filesystem.documents", &json!("none"), &json!("rw"))
-                .expect("named");
-        assert!(line.contains("read & write"), "{line}");
-        let ro = super::shown_through_your_files("filesystem.music", &json!("none"), &json!("ro"))
-            .expect("named");
-        assert!(ro.contains("read-only"), "{ro}");
-        for (key, value, files) in [
-            ("filesystem.documents", json!("ro"), json!("rw")),
-            ("filesystem.documents", json!("none"), json!("none")),
-            ("filesystem.opened_files", json!("none"), json!("rw")),
+    fn a_user_folder_at_no_access_says_what_still_shows_it() {
+        use serde_json::{json, Value};
+        let (off, on) = (json!(false), json!(true));
+        let line = |key: &str, value: Value, files: Value, home: &Value, access: Value| {
+            super::user_folder_line(key, &value, &files, home, &access)
+        };
+        let rw = line(
+            "filesystem.documents",
+            json!("none"),
+            json!("rw"),
+            &off,
+            json!("rw"),
+        )
+        .expect("named");
+        assert!(
+            rw.contains("Your files") && rw.contains("read & write"),
+            "{rw}"
+        );
+        let ro = line(
+            "filesystem.music",
+            json!("none"),
+            json!("ro"),
+            &on,
+            json!("rw"),
+        )
+        .expect("named");
+        assert!(
+            ro.contains("Your files") && ro.contains("read-only"),
+            "{ro}"
+        );
+        let home = line(
+            "filesystem.pictures",
+            json!("none"),
+            json!("none"),
+            &on,
+            json!("rw"),
+        )
+        .expect("named");
+        assert!(
+            home.contains("whole home") && home.contains("read & write"),
+            "{home}"
+        );
+        assert!(!home.contains("Your files"), "{home}");
+        for (key, value, files, home) in [
+            ("filesystem.documents", json!("ro"), json!("rw"), &on),
+            ("filesystem.documents", json!("none"), json!("none"), &off),
+            ("filesystem.opened_files", json!("none"), json!("rw"), &on),
         ] {
             assert_eq!(
-                super::shown_through_your_files(key, &value, &files),
+                line(key, value.clone(), files.clone(), home, json!("rw")),
                 None,
-                "{key} {value} {files}"
+                "{key} {value} {files} {home}"
             );
         }
     }
