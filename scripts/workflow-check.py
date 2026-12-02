@@ -138,7 +138,7 @@ PINNED_WORKFLOWS = {
     # The nightly canary; its report may write issues.
     "canary.yml": "191f9a9bd3da1eb36e8ccd234a3f4e36b4e118a8f2829979a30f31463fd1071a",
     # The website; its deploy may write pages and ask for an identity token.
-    "pages.yml": "fd78ee46f1ea3d5eef0db6f45ca20e353a78976f5830b3a9bf0011c6f720d345",
+    "pages.yml": "0885682ce9be2a2dccf24055248fb9418c2e3d13f02dfccdab33f165d960d610",
     # The release build that release.yml calls; it may write nothing.
     "release-build.yml": "2afd3d6ac015ee87eb713b9f0be493cd88afa4052f5af402d6a7f48e20b1cf8c",
     # The release: provenance and the draft.

@@ -117,9 +117,17 @@ jobs:
   # command, broad tokens, checkouts that keep their token), and actionlint
   # for mistakes in the workflow files themselves (unknown keys, wrong
   # expressions, the shell in run: through shellcheck). Pinned versions.
+  #
+  # The website is built here too, once per run: scripts/site.py's result
+  # does not depend on the processor or the Ubuntu release, and pages.yml
+  # publishes it from the same runner (ubuntu-24.04). It ran in each of the
+  # four test jobs before, and a package server that failed for one of
+  # them failed that job (owner, 2026-12-02).
   lint:
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    # 10 minutes for the linters; the package step may take up to 20 when
+    # a package server fails (scripts/ci-packages.sh).
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -138,6 +146,12 @@ jobs:
           echo "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8  $RUNNER_TEMP/actionlint.tar.gz" | sha256sum -c -
           tar -xzf "$RUNNER_TEMP/actionlint.tar.gz" -C "$RUNNER_TEMP" actionlint
           "$RUNNER_TEMP/actionlint" -color
+      - name: The website builds, with no broken links
+        timeout-minutes: 20
+        run: |
+          # Mirror choice, tries and time limits: see the script.
+          scripts/ci-packages.sh python3-markdown
+          python3 -I scripts/site.py "$RUNNER_TEMP/site"
 
   # Dependencies: security advisories, licences, banned crates, sources
   # (deny.toml).
@@ -195,10 +209,10 @@ jobs:
           # The whole history: the summary compares with the commit before the push.
           fetch-depth: 0
 
-      # A stuck package server fails within apt's own limits (30 s per
-      # connection, 3 tries; see scripts/ci-packages.sh). The step limit
-      # only ends a download that keeps crawling: 10 minutes were too short
-      # for a mirror at 150 KB/s (2026-11-19).
+      # A failing package server fails this step, named in an annotation
+      # (server, file, kind of failure); the script tries the lists up to 4
+      # times and stays below the step limit (see scripts/ci-packages.sh).
+      # 10 minutes were too short for a mirror at 150 KB/s (2026-11-19).
       - name: System packages
         if: env.CODE == 'true'
         timeout-minutes: 20
@@ -385,11 +399,6 @@ jobs:
             ${{ runner.temp }}/gui/*.log
           if-no-files-found: ignore
 
-      - name: The website builds, with no broken links
-        run: |
-          sudo apt-get update -q -o Acquire::Retries=3 && sudo apt-get install -y -q --no-install-recommends -o Acquire::Retries=3 python3-markdown
-          python3 -I scripts/site.py "$RUNNER_TEMP/site"
-
       - name: Shell scripts parse
         run: for f in scripts/*.sh tests/*.sh tests/*/*.sh; do sh -n "$f" || exit 1; done
 
@@ -419,6 +428,7 @@ jobs:
           python3 -I scripts/changelog-check.py --self-test
           python3 -I scripts/pr-size.py --self-test
           python3 -I scripts/changes.py --self-test
+          python3 -I scripts/apt-failure.py --self-test
 
       - name: Risk class of this change
         if: github.event_name == 'pull_request'
@@ -492,9 +502,10 @@ jobs:
             bubblewrap xdg-dbus-proxy passt squashfs-tools python3 gettext dbus \
             kwin-wayland at-spi2-core python3-gi gir1.2-atspi-2.0 locales adwaita-icon-theme \
             pipewire pipewire-pulse pulseaudio-utils libglib2.0-bin \
-            meson ninja-build libglib2.0-dev dbus-daemon
-          # Older Ubuntu packages put KWin's virtual backend in its own package.
-          sudo apt-get install -y -q --no-install-recommends kwin-wayland-backend-virtual 2>/dev/null || true
+            meson ninja-build libglib2.0-dev dbus-daemon \
+            --if-available kwin-wayland-backend-virtual
+          # Older Ubuntu packages put KWin's virtual backend in its own package
+          # (installed above where it exists; a failed install fails the step).
           sudo locale-gen en_US.UTF-8
 
       - name: Allow user namespaces for Bubblewrap
