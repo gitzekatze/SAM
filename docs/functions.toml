@@ -314,6 +314,7 @@ tests = [
   "a_grant_removed_and_made_again_after_the_decision_stops_the_start",
   "a_start_holds_no_granted_place_while_it_waits_for_the_running_apps",
   "a_place_still_at_its_name_is_bound_where_no_links_are_counted",
+  "a_lock_saved_over_right_after_sams_open_stops_the_build",
   "a_start_stops_once_when_sams_look_puts_back_a_link_after_its_choice",
   "a_start_stops_once_when_sams_look_only_puts_back_a_removed_link",
   "a_start_stops_once_when_sams_look_moves_a_planted_file_aside",

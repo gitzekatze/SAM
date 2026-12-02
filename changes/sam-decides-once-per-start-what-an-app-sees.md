@@ -21,7 +21,10 @@
   as any other, read-only where you granted it read-only, also on a file
   system that counts no links for a live folder; before, such a file
   system left it out, so a read-only folder inside a writable home was
-  writable there.
+  writable there. A locked start file, or another place SAM opens when it
+  binds it, that another program saves over right after SAM opened it now
+  ends the start too; before, it was left out, and the file stayed
+  writable through a writable home.
 - When SAM's look at the start puts back a link an app had changed, or
   moves aside what an app planted, after SAM decided what the start shows,
   the start ends as a place that changed, whatever lies behind it, since

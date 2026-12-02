@@ -531,15 +531,16 @@ opened with the app and the extra folders from the settings on their own,
 as before. Where SAM's helper checks the start, SAM opens each place the
 plan grants that is there then (the home, the app's own home kept between
 starts when it is there, the user folders, the extra folders, the files
-and folders you open with the app, SAM's own binds where SAM can tell
-that the sandbox reaches them without a link), as its decision took
+and folders you open with the app, SAM's own binds), as its decision took
 it, right after any wait for the records of the running apps and before
 it prepares the home. That wait has no time limit, so no place the plan
 grants is held through it; the launcher's handle of the AppImage file is
 held through it, as before. SAM keeps that very file or folder open until
 the command is built and records it from that handle, without walking its
 path again; Bubblewrap binds the place by its path, and SAM's helper
-checks that the mount shows the place SAM opened. One swapped after SAM
+checks that the mount shows the place SAM opened. A bind of SAM's own
+where SAM cannot tell that the sandbox reaches it without a link is held
+too, but bound by its path, unchecked, as before. One swapped after SAM
 opened it, also for another real folder of the same name, or moved away,
 ends the start when the helper checks it, and one removed and made again
 at its name ends the start before the sandbox is built. The same one
@@ -547,12 +548,18 @@ still at its name is bound and checked as any other, read-only where it
 is granted read-only, also on a file system that counts no links for a
 live place, and so is a place SAM opens when it binds it; before, such a
 file system left it out, so a read-only folder in a writable home was
-writable there
+writable there. A place SAM opens when it binds it (a lock, a pin, a
+grant the plan does not hold) that another program saves over between
+SAM's open and its look at what it opened, so that the opened one has
+no name left and another file or folder is at its name, ends the start
+before the sandbox is built; before, it was left out, and a lock or a
+read-only grant left the place writable through a writable home
 (`build_takes_the_plans_ids_and_never_decides_again`,
 `a_folder_swapped_after_the_starts_decision_is_recorded_as_decided`,
 `one_decision_serves_every_step_of_a_start`,
 `a_grant_removed_and_made_again_after_the_decision_stops_the_start`,
 `a_place_still_at_its_name_is_bound_where_no_links_are_counted`,
+`a_lock_saved_over_right_after_sams_open_stops_the_build`,
 `a_start_holds_no_granted_place_while_it_waits_for_the_running_apps`).
 A granted place that is not there when SAM opens the places (an extra
 writable `~/.config` that the preparation makes on a fresh home) is
@@ -852,8 +859,9 @@ does not hold stops every start that hides something.
   the app's unpacked files hold that content anyway.
 - On a filesystem whose inode numbers come from the path (mergerfs) or
   repeat across the server's filesystems (a CIFS share that spans several
-  of them), another folder put at the place can carry the same numbers, so
-  the check can miss a swap there.
+  of them), another folder put at the place, or a place removed and made
+  again at its name, can carry the same numbers, so the check can miss a
+  swap there.
 - The check relies on Bubblewrap building the sandbox as it says; a flaw
   in Bubblewrap itself is not covered by it.
 - An app with a private home kept between starts can leave a link in that
