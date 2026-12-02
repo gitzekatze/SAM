@@ -3688,11 +3688,14 @@ impl Section<'_> {
             // Each granted user folder that is there, as the plan decided it
             // (`user_folders_alone` in `plan.rs`): at its real place, and a
             // link where the app looks for it when that is a link on the
-            // host; each other one named, except one "your files" shows
-            // that is not there: it was not set, so its absence is no news.
+            // host; each other one named, except one only "your files"
+            // shows that is not there or is set to the home itself
+            // (`XDG_DESKTOP_DIR=$HOME`): it was not set, so that is no news.
+            // One refused for a link or for listening programs is named.
             for (key, g) in plan.user_folder_grants() {
                 if let Why::NotShown(why) = &g.why {
-                    if !(*why == NotShown::Missing && !fsp.xdg_access(key).is_granted()) {
+                    let unset = !fsp.xdg_access(key).is_granted();
+                    if !(unset && matches!(why, NotShown::Missing | NotShown::Refused(_))) {
                         notes.push(user_folder_note(key, why, g.writable));
                     }
                     continue;

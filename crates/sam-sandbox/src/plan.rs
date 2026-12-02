@@ -954,8 +954,7 @@ fn top_of_the_home(
         .map(|rd| rd.flatten().map(|e| e.file_name()).collect())
         .unwrap_or_default();
     names.sort();
-    #[cfg(test)]
-    TOP_LISTED.with(|n| n.set(n.get() + 1));
+    top_listed();
     for name in names {
         if name.to_string_lossy().starts_with('.') {
             continue;
@@ -1053,6 +1052,17 @@ fn top_of_the_home(
     }
     (grants, top)
 }
+
+/// Counts a listing of the top of the home, for the tests that show a
+/// start lists it once ([`TOP_LISTED`]); nothing outside the tests.
+#[cfg(test)]
+fn top_listed() {
+    TOP_LISTED.with(|n| n.set(n.get() + 1));
+}
+
+/// [`top_listed`] outside the tests.
+#[cfg(not(test))]
+fn top_listed() {}
 
 /// What the start says about the entry `entry` that what the app's own
 /// home holds at its name keeps from being shown ([`own_at`]).
@@ -1850,5 +1860,41 @@ mod tests {
         c.permissions.filesystem.files = Access::Rw;
         let plan = StartPlan::decide(&c, Mode::Hold);
         assert!(plan.grants_from(Origin::Entry).next().is_none());
+    }
+
+    /// A home kept behind a link (Fedora Atomic's `/home` a link to
+    /// `/var/home`): the top is listed where the home really is, each entry
+    /// is named and bound under the home as the app sees it, and the rules
+    /// judge it under both names (`~/bin` read-only, `~/snap` left out).
+    #[test]
+    fn a_home_behind_a_link_shows_each_entry_under_its_name() {
+        let (_t, root) = scratch();
+        let c = your_files_start(&root, Access::Rw);
+        let real = c.host.home.clone();
+        let named = root.join("linked-home");
+        std::os::unix::fs::symlink(&real, &named).unwrap();
+        let mut c = c;
+        c.host.home = named.clone();
+        let plan = StartPlan::decide(&c, Mode::Hold);
+        let entries: Vec<(PathBuf, bool)> = plan
+            .grants_from(Origin::Entry)
+            .map(|g| (g.dest.clone(), g.writable))
+            .collect();
+        assert!(
+            entries.contains(&(named.join("Projects"), true)),
+            "{entries:?}"
+        );
+        assert!(entries.contains(&(named.join("bin"), false)), "{entries:?}");
+        assert!(
+            !entries.iter().any(|(d, _)| d.ends_with("snap")),
+            "{entries:?}"
+        );
+        assert!(
+            entries.iter().all(|(d, _)| d.starts_with(&named)),
+            "{entries:?}"
+        );
+        let cmd = Bubblewrap.build_from(&c, &plan).unwrap();
+        let p = named.join("Projects");
+        assert!(has(&cmd.args, "--bind-try", &p, &p), "{:?}", cmd.args);
     }
 }

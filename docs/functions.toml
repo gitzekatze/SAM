@@ -263,6 +263,8 @@ tests = [
   "what_the_apps_own_home_holds_at_a_name_decides_before_the_start",
   "the_entries_are_grants_every_rule_of_the_plan_sees",
   "with_the_whole_home_an_entry_is_bound_only_where_its_access_differs",
+  "a_home_behind_a_link_shows_each_entry_under_its_name",
+  "with_the_whole_home_the_entries_take_the_access_of_your_files",
   "your_files_answers_for_one_place_as_for_its_entry",
   "another_start_is_one_whose_folder_is_held_or_whose_process_lives",
   "a_name_in_the_apps_own_home_is_removed_only_as_it_was_found",

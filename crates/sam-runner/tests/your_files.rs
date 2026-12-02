@@ -204,7 +204,8 @@ echo END=1
 /// lands in its own home, named after the run; renaming or removing an
 /// entry at the top is refused; `~/bin` stays read-only. A link at the top
 /// to a shown entry works, one into a hidden folder leads nowhere, one
-/// outside the home shows its target, writable for Landlock too, and the
+/// outside the home shows its target, writable for Landlock too, one to a
+/// system folder has its target left out, with a note, and the
 /// user folder Documents set outside the home is shown writable, Landlock
 /// letting the app write there. After the run SAM removes this start's
 /// leftovers and keeps its own links.
@@ -238,6 +239,8 @@ fn your_files_shows_visible_entries_and_never_the_hidden_ones() {
         symlink("Projects", home.join("Docs")).unwrap();
         symlink(".local/share/notes", home.join("Notes")).unwrap();
         symlink(root.join("data/Music"), home.join("Music")).unwrap();
+        // To a system folder: its target is never bound.
+        symlink("/etc", home.join("System")).unwrap();
     }) else {
         return;
     };
@@ -387,7 +390,47 @@ fn your_files_shows_visible_entries_and_never_the_hidden_ones() {
         r.log.contains("snap") && r.log.contains("~/bin read-only"),
         "the launch log names the entries left out or shown read-only",
     );
+    check(
+        r.log.contains("SAM does not show where ~/System leads")
+            && !r.log.contains("-bind-try /etc /etc"),
+        "a link at the top to a system folder had its target bound",
+    );
     assert!(failed.is_empty(), "{}\n{}", failed.join("\n"), r.log);
+}
+
+const BOTH: &str = r#"#!/bin/sh
+H="$HOME"
+echo x > "$H/Projects/x" 2>/dev/null && echo WROTE_ENTRY=yes
+echo x > "$H/top.txt" 2>/dev/null && echo WROTE_TOP=yes
+grep -q SECRET "$H/.ssh/id_ed25519" 2>/dev/null && echo READ_KEY=yes
+echo END=1
+"#;
+
+/// With the whole home writable and "your files" read-only, each entry at
+/// the top is read-only, the deeper, narrower setting, while the rest of
+/// the home stays as the whole home shows it: a new file at the top is
+/// written into the person's home, and the key folder stays hidden.
+#[test]
+fn with_the_whole_home_the_entries_take_the_access_of_your_files() {
+    let _turn = TURN.lock().unwrap_or_else(|e| e.into_inner());
+    let Some(mut w) = world(BOTH, "sam", |_, home| {
+        fs::create_dir_all(home.join("Projects")).unwrap();
+        fs::create_dir_all(home.join(".ssh")).unwrap();
+        fs::write(home.join(".ssh/id_ed25519"), "SECRET").unwrap();
+    }) else {
+        return;
+    };
+    let home = w.home.clone();
+    let mut p = files(Access::Ro);
+    p.filesystem.home = true;
+    p.filesystem.home_access = Access::Rw;
+    let r = w.start(p, "both", None);
+    assert_eq!(r.said("END"), Some("1"), "{}", r.log);
+    assert!(r.said("WROTE_ENTRY").is_none(), "{}", r.log);
+    assert!(!home.join("Projects/x").exists());
+    assert_eq!(r.said("WROTE_TOP"), Some("yes"), "control: {}", r.log);
+    assert!(home.join("top.txt").is_file());
+    assert!(r.said("READ_KEY").is_none(), "{}", r.log);
 }
 
 const RULES: &str = r#"#!/bin/sh
