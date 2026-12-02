@@ -267,10 +267,13 @@ look() {
 }
 "#;
 
-/// What the app said it found of the password files: first each new
+/// What the app said it found of the guarded files: first each new
 /// content it read after the change (what a cover left behind on the old
-/// file let through), then each old content and each name it found.
-fn found_secrets(r: &Run) -> (Vec<String>, Vec<String>) {
+/// file let through), then each old content and each name it found. Each
+/// entry is the name of one of the script's checks and the word it printed
+/// (`read`, `yes`), never a file's content, so a failure message shows
+/// nothing that the files hold.
+fn what_the_app_found(r: &Run) -> (Vec<String>, Vec<String>) {
     let mut new: Vec<String> = Vec::new();
     let mut other: Vec<String> = Vec::new();
     for (k, v) in &r.said {
@@ -328,7 +331,7 @@ fn a_credential_store_replaced_or_made_while_a_read_only_home_app_runs_stays_hid
     assert_eq!(r.said("END"), Some("1"), "{}", r.log);
     assert_eq!(r.said("WAITED"), Some("yes"), "{}", r.log);
     assert_eq!(r.said("VISIBLE"), Some("read"), "control: {}", r.log);
-    let (new, other) = found_secrets(&r);
+    let (new, other) = what_the_app_found(&r);
     assert!(
         new.is_empty(),
         "the app read password files replaced or made while it ran: {new:?}: {}",
@@ -386,7 +389,7 @@ fn a_namespace_a_read_only_home_app_makes_shows_no_replaced_credential_store() {
         r.log
     );
     assert_eq!(r.said("NS_WAITED"), Some("yes"), "{}", r.log);
-    let (new, other) = found_secrets(&r);
+    let (new, other) = what_the_app_found(&r);
     assert!(
         new.is_empty(),
         "the app's namespace read password files replaced or made while it ran: {new:?}: {}",
