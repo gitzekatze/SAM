@@ -58,11 +58,15 @@ an_appimage_for_another_processor_gets_no_sandbox = { reason = "the test changes
 an_update_built_for_another_processor_is_not_installed = { reason = "the test changes an x86-64 AppImage into an ARM one", why = "the same: it needs an x86-64 machine (runs in the x86-64 jobs)" }
 
 # The test job on Ubuntu 26.04, on x86-64: everything runs except the
-# traced privacy runs, whose own Bubblewrap AppArmor confines there.
+# traced privacy runs, whose own Bubblewrap AppArmor confines there, and
+# the tests of a namespace an app makes itself, which the same AppArmor
+# profile refuses inside SAM's sandbox.
 ["test-ubuntu-26.04"]
 everyday_commands_make_no_internet_connection = { reason = "Ubuntu's AppArmor profile for Bubblewrap refuses a sandbox inside the test's own sandbox", why = "Ubuntu 26.04's AppArmor profile for Bubblewrap (unpriv_bwrap) refuses a Bubblewrap inside the traced run's own Bubblewrap, so SAM's sandboxes cannot start there (runs on Ubuntu 24.04, both processors)" }
 the_trace_sees_an_update_check = { reason = "Ubuntu's AppArmor profile for Bubblewrap refuses a sandbox inside the test's own sandbox", why = "the same: no Bubblewrap inside the traced run's own Bubblewrap (runs on Ubuntu 24.04, both processors)" }
 the_trace_sees_inside_an_apps_sandbox = { reason = "Ubuntu's AppArmor profile for Bubblewrap refuses a sandbox inside the test's own sandbox", why = "the same: no Bubblewrap inside the traced run's own Bubblewrap (runs on Ubuntu 24.04, both processors)" }
+a_namespace_the_app_makes_shows_no_hidden_file_either = { reason = "Ubuntu's AppArmor profile for Bubblewrap refuses a namespace the app makes inside its sandbox", why = "Ubuntu 26.04's AppArmor profile for Bubblewrap (unpriv_bwrap) lets no program inside SAM's sandbox make a user namespace of its own, so the namespace this test guards cannot exist there (runs on Ubuntu 24.04, both processors)" }
+a_namespace_a_read_only_home_app_makes_shows_no_replaced_credential_store = { reason = "Ubuntu's AppArmor profile for Bubblewrap refuses a namespace the app makes inside its sandbox", why = "the same: no user namespace of the app's own inside SAM's sandbox (runs on Ubuntu 24.04, both processors, and on Fedora)" }
 
 # The same on ARM, and the tests that need an x86-64 machine.
 ["test-ubuntu-26.04-arm"]
@@ -71,6 +75,8 @@ the_trace_sees_an_update_check = { reason = "Ubuntu's AppArmor profile for Bubbl
 the_trace_sees_inside_an_apps_sandbox = { reason = "Ubuntu's AppArmor profile for Bubblewrap refuses a sandbox inside the test's own sandbox", why = "the same: no Bubblewrap inside the traced run's own Bubblewrap (runs on Ubuntu 24.04, both processors)" }
 an_appimage_for_another_processor_gets_no_sandbox = { reason = "the test changes an x86-64 AppImage into an ARM one", why = "the test turns an x86-64 AppImage into an ARM one, so it needs an x86-64 machine (runs in the x86-64 jobs)" }
 an_update_built_for_another_processor_is_not_installed = { reason = "the test changes an x86-64 AppImage into an ARM one", why = "the same: it needs an x86-64 machine (runs in the x86-64 jobs)" }
+a_namespace_the_app_makes_shows_no_hidden_file_either = { reason = "Ubuntu's AppArmor profile for Bubblewrap refuses a namespace the app makes inside its sandbox", why = "Ubuntu 26.04's AppArmor profile for Bubblewrap (unpriv_bwrap) lets no program inside SAM's sandbox make a user namespace of its own, so the namespace this test guards cannot exist there (runs on Ubuntu 24.04, both processors)" }
+a_namespace_a_read_only_home_app_makes_shows_no_replaced_credential_store = { reason = "Ubuntu's AppArmor profile for Bubblewrap refuses a namespace the app makes inside its sandbox", why = "the same: no user namespace of the app's own inside SAM's sandbox (runs on Ubuntu 24.04, both processors, and on Fedora)" }
 
 # The sandbox tests inside the KWin desktop session (window-flows).
 [desktop]

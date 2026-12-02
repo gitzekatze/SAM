@@ -657,6 +657,7 @@ fn the_apps_own_home_decides_before_the_start_and_is_tidied_after_it() {
 
 const NESTED: &str = r#"#!/bin/sh
 H="$HOME"
+echo "NS_LABEL=$(cat /proc/self/attr/apparmor/current 2>/dev/null || cat /proc/self/attr/current 2>/dev/null)"
 unshare -U -m -r --propagation unchanged sh -c '
   H="$1"
   echo NS_RAN=yes
@@ -672,9 +673,29 @@ unshare -U -m -r --propagation unchanged sh -c '
   [ -e "$H/Talk/go" ] && echo NS_WAITED=yes
   for f in .git-credentials .netrc; do [ -e "$H/$f" ] && echo "NS_SEEN_LATER=$f"; done
   cat "$H/.git-credentials" "$H/.netrc" 2>/dev/null | grep -q NEW && echo NS_READ_LATER=yes
-' sh "$H"
+  true
+' sh "$H" || { echo NS_REFUSED=yes; : > "$H/Talk/ready"; }
 echo END=1
 "#;
+
+/// Why a namespace test has nothing to check on this computer: Ubuntu's
+/// AppArmor profile for Bubblewrap (`unpriv_bwrap`, Ubuntu 26.04) lets no
+/// program inside a Bubblewrap sandbox make a user namespace of its own, so
+/// the namespace the test guards cannot be made there.
+const APPARMOR_REFUSES_A_NAMESPACE: &str =
+    "Ubuntu's AppArmor profile for Bubblewrap refuses a namespace the app makes inside its sandbox";
+
+/// Whether the app's `unshare` was refused for lack of permission while the
+/// app ran under Ubuntu's AppArmor profile for Bubblewrap. Any other reason
+/// the namespace was not made still fails the test.
+fn apparmor_refuses_a_namespace(r: &Run) -> bool {
+    r.said("NS_REFUSED") == Some("yes")
+        && r.said("NS_LABEL")
+            .is_some_and(|l| l.contains("unpriv_bwrap"))
+        && (r.log.contains("Operation not permitted")
+            || r.log.contains("Permission denied")
+            || r.log.contains("No permissions to create a new namespace"))
+}
 
 /// In a namespace the app makes itself (with "Nested namespaces", which
 /// lets it make a user and mount namespace), the hidden settings and
@@ -718,6 +739,10 @@ fn a_namespace_the_app_makes_shows_no_hidden_file_either() {
         "the shell never got ready: {}",
         r.log
     );
+    if r.said("NS_RAN").is_none() && apparmor_refuses_a_namespace(&r) {
+        sam_runner::contracts::not_here(APPARMOR_REFUSES_A_NAMESPACE);
+        return;
+    }
     assert_eq!(
         r.said("NS_RAN"),
         Some("yes"),
