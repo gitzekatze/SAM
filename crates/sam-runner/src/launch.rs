@@ -1133,6 +1133,7 @@ pub fn prepare(
     if let Some(img) = ctx.appimage.as_mut() {
         img.release();
     }
+    file_limit.settle();
     let mut command = built.map_err(|e| with_moved(e, &moved_at_start))?;
     after_build();
     refuse_unexpected_unchecked_places(&command, &ctx, places_expected, opts)
@@ -1825,6 +1826,43 @@ impl FileLimit {
         // Given back by this one, never by the step it was raised with.
         next.original = None;
         Ok(())
+    }
+
+    /// Once the command is built and the start's plan gave its handles
+    /// back: SAM's soft limit goes down to the room a start keeps for what
+    /// it holds now (the command's handles among them, and the files kept
+    /// free besides), as it was before the plan held its places, and never
+    /// below the limit SAM had. What else opens files while the app runs
+    /// (Room service) then gets the room it had before.
+    pub(crate) fn settle(&mut self) {
+        let Some(original) = self.original else {
+            return;
+        };
+        let open = fs::read_dir("/proc/self/fd").map_or(FILES_KEPT_FREE, |d| d.count());
+        let need = libc::rlim_t::try_from(open + FILES_KEPT_FREE).unwrap_or(libc::rlim_t::MAX);
+        if need >= self.raised_to {
+            return;
+        }
+        let (lowered, back) = if need <= original.rlim_cur {
+            (original, true)
+        } else {
+            (
+                libc::rlimit {
+                    rlim_cur: need,
+                    rlim_max: original.rlim_max,
+                },
+                false,
+            )
+        };
+        // SAFETY: setrlimit reads the struct given. A lower soft limit
+        // closes nothing.
+        if unsafe { libc::setrlimit(libc::RLIMIT_NOFILE, &lowered) } != 0 {
+            return;
+        }
+        self.raised_to = lowered.rlim_cur;
+        if back {
+            self.original = None;
+        }
     }
 
     /// The program `cmd` starts with the limit SAM had before it raised it.

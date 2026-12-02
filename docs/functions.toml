@@ -309,6 +309,7 @@ tests = [
   "a_folder_swapped_after_the_starts_decision_is_recorded_as_decided",
   "one_decision_serves_every_step_of_a_start",
   "a_grant_gone_since_the_decision_is_not_bound_and_named",
+  "a_place_the_plan_could_not_hold_stops_the_build",
   "a_place_the_preparation_makes_brings_sams_helper",
   "a_place_the_preparation_makes_is_counted_before_it_is_there",
   "a_start_without_sams_helper_holds_no_place_open",

@@ -1374,9 +1374,16 @@ impl Args {
     /// when SAM decided, which the start's preparation may make) as every
     /// judged bind ([`Args::bind_held`]). A grant the sandbox may do
     /// without whose place has no name left since SAM decided (deleted) is
-    /// not bound, as one that is not there.
+    /// not bound, as one that is not there. One the plan could not hold
+    /// although it was there, because SAM could open no more files, stops
+    /// the start, naming it.
     fn bind_grant(&mut self, plan: &StartPlan, g: &Grant) -> HeldBind {
         let op = g.op();
+        // There, but not held for lack of open files: never bound unheld.
+        if let Some(e) = g.unheld() {
+            self.changed.push((g.source.clone(), e));
+            return HeldBind::Refused;
+        }
         match plan.handle_of(g) {
             None => self.bind_held(op, &g.source, &g.dest, &g.accepted),
             Some(Err(e)) => {

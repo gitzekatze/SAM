@@ -134,7 +134,15 @@ pub(crate) struct Grant {
     /// Its handle among the plan's held handles, once the plan holds it
     /// ([`StartPlan::hold`]).
     handle: Option<usize>,
+    /// Why the plan could not hold it although it is there: SAM may open
+    /// no more files (`EMFILE`, `ENFILE`). The start stops at it.
+    unheld: Option<i32>,
 }
+
+/// `ENFILE` and `EMFILE`: the system's or SAM's own limit of open files,
+/// the same numbers on every processor SAM is built for.
+const ENFILE: i32 = 23;
+const EMFILE: i32 = 24;
 
 impl Grant {
     fn new(origin: Origin, written: &str, source: PathBuf, accepted: &std::path::Path) -> Grant {
@@ -148,7 +156,14 @@ impl Grant {
             writable: false,
             why: Why::Granted,
             handle: None,
+            unheld: None,
         }
+    }
+
+    /// Why the plan could not hold its place although it is there
+    /// ([`Grant::unheld`]), as the error the start stops with.
+    pub(crate) fn unheld(&self) -> Option<std::io::Error> {
+        self.unheld.map(std::io::Error::from_raw_os_error)
     }
 
     /// Whether the start binds it.
@@ -377,8 +392,12 @@ impl StartPlan {
     /// on its way) keeps the rule of the binds SAM checks: the build looks
     /// for it when it binds it, since the start's preparation may make it
     /// (an extra writable `~/.config` on a fresh home), and a link there
-    /// then stops the start. Only for a start ([`Mode::Hold`]); a look
-    /// holds nothing. Asked again, it holds nothing more.
+    /// then stops the start. One SAM cannot open because it may open no
+    /// more files stops the start when the command is built, rather than
+    /// being bound without its hold: the launcher makes room for the places
+    /// of the start before the plan holds them (`places_to_check`). Only
+    /// for a start ([`Mode::Hold`]); a look holds nothing. Asked again, it
+    /// holds nothing more.
     pub fn hold(&mut self) {
         if self.mode != Mode::Hold || !self.held.is_empty() {
             return;
@@ -388,9 +407,15 @@ impl StartPlan {
             if !g.bound() || g.source.to_str().is_none() || g.dest.to_str().is_none() {
                 continue;
             }
-            if let Ok(h) = crate::open_judged(&crate::judged_place(&g.source, &g.accepted)) {
-                g.handle = Some(handles.len());
-                handles.push(h);
+            match crate::open_judged(&crate::judged_place(&g.source, &g.accepted)) {
+                Ok(h) => {
+                    g.handle = Some(handles.len());
+                    handles.push(h);
+                }
+                Err(e) if matches!(e.raw_os_error(), Some(EMFILE | ENFILE)) => {
+                    g.unheld = e.raw_os_error();
+                }
+                Err(_) => {}
             }
         }
         self.held = HeldPlaces::new(handles);
@@ -403,6 +428,7 @@ impl StartPlan {
         self.held = HeldPlaces::default();
         for g in &mut self.grants {
             g.handle = None;
+            g.unheld = None;
         }
     }
 
@@ -828,6 +854,36 @@ mod tests {
         assert!(changed.program_name, "{stop:#}");
         assert_eq!(changed.place, other.join("bin").join(name));
         assert_eq!(files(&other), made_before, "nothing made by a look");
+    }
+
+    /// A place the plan could not hold although it was there, because SAM
+    /// could open no more files, is never bound without its hold: the
+    /// build stops, naming it and the reason, where another place SAM
+    /// holds is bound.
+    #[test]
+    fn a_place_the_plan_could_not_hold_stops_the_build() {
+        let (_t, root) = scratch();
+        let home = root.join("home");
+        let proj = root.join("work/proj");
+        fs::create_dir_all(&home).unwrap();
+        fs::create_dir_all(&proj).unwrap();
+        let mut c = start_in(&home);
+        c.permissions.filesystem.custom_write = vec![proj.to_string_lossy().into_owned()];
+        let mut plan = StartPlan::decide(&c, Mode::Hold);
+        plan.hold();
+        assert!(
+            Bubblewrap.build_from(&c, &plan).is_ok(),
+            "held, it is bound"
+        );
+        let g = plan.grants.iter_mut().find(|g| g.source == proj).unwrap();
+        g.handle = None;
+        g.unheld = Some(EMFILE);
+        let why = format!("{:#}", Bubblewrap.build_from(&c, &plan).unwrap_err());
+        assert!(why.contains("proj"), "{why}");
+        assert!(
+            why.contains(&std::io::Error::from_raw_os_error(EMFILE).to_string()),
+            "{why}"
+        );
     }
 
     /// A grant the plan holds that has no name left by the time the command

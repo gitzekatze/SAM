@@ -598,10 +598,16 @@ steps of the build: before it prepares the home, to decide whether its
 helper comes and to make room for the places the plan then holds, counting also a
 place the preparation may still make (an extra writable `~/.config` that
 is not there yet), and again after it, to make room for that many open
-files (`the_count_before_the_build_is_the_builds_own`,
+files; once the command is built and the plan gave its handles back, SAM
+keeps only the room the start needs for what it holds then
+(`the_count_before_the_build_is_the_builds_own`,
 `the_place_count_is_taken_after_the_home_is_prepared`,
 `a_place_the_preparation_makes_is_counted_before_it_is_there`,
-`a_place_the_preparation_makes_brings_sams_helper`). The place check
+`a_place_the_preparation_makes_brings_sams_helper`,
+`a_start_with_more_opened_files_than_the_soft_limit_checks_each_of_them`).
+A place the plan could not hold for lack of open files stops the start
+rather than being bound without its hold
+(`a_place_the_plan_could_not_hold_stops_the_build`). The place check
 holds none of the places it opened, the AppImage file among them, while
 the app runs: SAM gives them back once its helper has checked them, and
 in a start begun without the helper as soon as the sandbox starts
