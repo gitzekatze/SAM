@@ -1213,11 +1213,12 @@ struct Held {
 enum HeldBind {
     /// Bound and recorded for SAM's helper.
     Bound,
-    /// Not there (also a link that leads nowhere) for a bind the sandbox
-    /// can do without (`-try`): not bound.
+    /// Not there (also a link that leads nowhere, or a file without a name
+    /// left and nothing at its name) for a bind the sandbox can do without
+    /// (`-try`): not bound.
     Missing,
-    /// Left out as any optional bind is (a name that is not valid text, a
-    /// file without a name left), as before.
+    /// Left out as any optional bind is (a name that is not valid text), as
+    /// before.
     Skipped,
     /// A link lies on its way now, it cannot be opened, or a place the
     /// sandbox cannot do without (a bind without `-try`: the home, a pin,
@@ -1382,6 +1383,7 @@ impl Args {
                 return HeldBind::Refused;
             }
         };
+        after_open(src);
         self.bind_opened(op, src, dest, handle)
     }
     /// Binds the grant `g` as the start's plan `plan` decided it, and notes
@@ -1467,12 +1469,23 @@ impl Args {
                 return HeldBind::Refused;
             }
         };
-        // As every optional bind: a file without a name left. The very one
-        // still at its name is bound ([`no_name_left`]): left out where its
-        // file system counts no links for a live place, a read-only folder
-        // in a writable home was writable through the home.
+        // An optional bind with no name left and nothing at its name now is
+        // not bound, as one that is not there. Another file or folder at its
+        // name (saved over since SAM opened it) is a place that changed: the
+        // start stops, naming it, so a lock or a read-only grant is never
+        // left out while the app reaches the new place through a writable
+        // one. The very one still at its name is bound ([`no_name_left`]):
+        // left out where its file system counts no links for a live place,
+        // a read-only folder in a writable home was writable through it.
         if !required && no_name_left(&meta, src) {
-            return HeldBind::Skipped;
+            if fs::symlink_metadata(src).is_ok() {
+                self.swapped.push(src.to_path_buf());
+                return HeldBind::Refused;
+            }
+            if self.count_only {
+                self.expected += 1;
+            }
+            return HeldBind::Missing;
         }
         self.v
             .extend([op.to_string(), src_text.to_string(), dest_text.to_string()]);
@@ -1705,6 +1718,29 @@ fn after_eloop() {
             step();
         }
     });
+}
+
+// A test's step between SAM's open of a place it binds as it judged it and
+// its look at what it opened ([`Args::bind_held`]), given that place: where
+// another program could save over it.
+#[cfg(test)]
+type OpenStep = Option<Box<dyn Fn(&Path)>>;
+#[cfg(test)]
+thread_local! {
+    static AFTER_OPEN: std::cell::RefCell<OpenStep> = const { std::cell::RefCell::new(None) };
+}
+
+/// Runs a test's step set in `AFTER_OPEN` for the place `place`; outside
+/// the tests, nothing.
+fn after_open(place: &Path) {
+    #[cfg(test)]
+    AFTER_OPEN.with(|step| {
+        if let Some(step) = step.borrow().as_ref() {
+            step(place);
+        }
+    });
+    #[cfg(not(test))]
+    let _ = place;
 }
 
 // A test's stand-in for the link count a file system reports for the places
@@ -14182,6 +14218,46 @@ mod checked_place_tests {
             &bashrc,
             &bashrc,
         );
+    }
+
+    /// A lock whose place another program saves over between SAM's open
+    /// and its look at what it opened (a new file renamed over it, so the
+    /// opened one has no name left and another file is at its name) is a
+    /// place that changed: the build stops, naming it, and offers to try
+    /// again. Left out instead, the start file stayed writable through the
+    /// writable home.
+    #[test]
+    fn a_lock_saved_over_right_after_sams_open_stops_the_build() {
+        let (_t, root) = scratch();
+        let home = root.join("home");
+        fs::create_dir_all(&home).unwrap();
+        let bashrc = home.join(".bashrc");
+        fs::write(&bashrc, "").unwrap();
+        let c = whole_home(&home, Access::Rw);
+        // The control: locked as SAM found it.
+        let b = st(&bashrc);
+        let cmd = Bubblewrap.build(&c).unwrap();
+        assert!(
+            has_seq(&cmd.args, &["--ro-bind-try", &b, &b]),
+            "{:?}",
+            cmd.args
+        );
+        let (at, new) = (bashrc.clone(), home.join(".bashrc.new"));
+        AFTER_OPEN.with(|step| {
+            *step.borrow_mut() = Some(Box::new(move |p: &Path| {
+                if p == at {
+                    fs::write(&new, "saved over").unwrap();
+                    fs::rename(&new, &at).unwrap();
+                }
+            }))
+        });
+        let built = Bubblewrap.build(&c);
+        AFTER_OPEN.with(|step| *step.borrow_mut() = None);
+        let e = built.unwrap_err();
+        let stop = sam_core::error::changed_place_of(&e)
+            .unwrap_or_else(|| panic!("not a place that changed: {e:#}"));
+        assert_eq!(stop.place, bashrc);
+        assert!(stop.message.contains("Try again"), "{}", stop.message);
     }
 
     /// The lock on one of SAM's own programs that the sandbox shows
