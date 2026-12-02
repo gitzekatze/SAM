@@ -51,9 +51,14 @@ Also:
   rule goes.
 - A terminal app's start line names only the user folders the start
   mounts; one that does not exist is no longer named.
-- A link SAM made for a user folder in an app's own home in an earlier
-  start, whose target you changed since, no longer stops every start: SAM
-  replaces it when no other start of the app runs.
+- A link with another target where SAM makes a link for a user folder
+  kept as a link in an app's own home (SAM's own from an earlier start
+  whose target you changed since, or one the app made) no longer stops
+  every start, for every app: SAM removes it without following it and
+  replaces it when no other start of the app runs, and a start note names
+  it and where it pointed. Beside another start it still stops the start,
+  and a link where Bubblewrap mounts or makes a folder still stops it as
+  before.
 
 Not covered: with read and write, the app can still leave files in your
 folders that programs outside run later (project folders, launchers,

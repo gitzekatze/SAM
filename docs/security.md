@@ -210,7 +210,14 @@ not hold is looked at in the unpacked app. A link on the way to such a
 place stops the start, in the layer or in the unpacked app, and so does a
 link at the place itself, unless Bubblewrap makes a link there and the
 link already leads exactly where Bubblewrap's would (SAM's own link from
-an earlier start). With a writable app folder, SAM binds a system library
+an earlier start). Where SAM makes a link in the private home for a user
+folder kept as a link, for every app, or for a link at the top with
+*Your files*, a link already there with another target is removed
+without being followed and replaced by SAM's own, only when no other
+start of the app runs, and a start note names it and where it pointed;
+beside another start it still stops the start. No other place changes: a
+link where Bubblewrap mounts or makes a folder stops the start as before.
+With a writable app folder, SAM binds a system library
 that the AppImage names through a link of its own (`usr/lib -> ../lib`, or
 a library file that is a link to its versioned name) at the file's real
 place in the app as SAM unpacked it, so no link lies on the way and the
@@ -1490,9 +1497,13 @@ does not see an empty one of something you removed later, except where
 
 **The app's own home first.** Before the start, SAM reads what the app's
 own home holds at each entry's name, never following a link. An empty
-leftover of the other kind is replaced, and so is a link SAM made there in
-an earlier start whose target you changed since (also for a user folder
-kept as a link); before, such a link stopped every start. Anything else
+leftover of the other kind is replaced, and so is a link with another
+target where SAM makes a link (a link at the top, or a user folder kept
+as a link, also for an app without *Your files*): SAM's own from an
+earlier start whose target you changed since, or one the app made. SAM
+removes it without following it, and a start note in the launch log
+names it and where it pointed; before, such a link stopped every start.
+Anything else
 stays where it is: the app's own folder or file of the same kind at a name
 you use is covered by yours while the app runs (nothing is lost, and the
 launch log says so), and one of the other kind, or a link of the app's,
@@ -1509,8 +1520,9 @@ own home: no leftover and no link, since such a name may be a mount
 point of the other start, and removing it would take that start's mount away. An
 entry that would need such a change is not shown in that start, with a
 note; after the run, the launch log says that the leftovers stay, and
-nothing is named as saved at the top; a link of SAM's for a user folder
-with another target still stops that start, as before. A start of an
+nothing is named as saved at the top; a link with another target where
+SAM makes a link for a user folder still stops that start, as before. A
+start of an
 older SAM holds no such lock: SAM also counts it by its start folder. A
 start that meets another one changing the top waits for it a few seconds
 and otherwise stops, asking you to try again. A preview (`sam-jail
