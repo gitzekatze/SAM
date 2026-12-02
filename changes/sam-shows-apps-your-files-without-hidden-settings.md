@@ -21,7 +21,8 @@ your home:
   folder variables name it) or SAM's own folders is not shown, and one
   that holds a start place, or a hidden setting kept there through a link
   at the top (`~/dotfiles` where `~/.vim` is a link into it), is shown
-  read-only, each named in the launch log; a link on the way to such a
+  read-only unless another grant shows it writable, each named in the
+  launch log; a link on the way to such a
   place counts as the place. Where a settings folder is your home itself
   or a folder above it, no entry at the top is shown, only the user
   folders. The full rules are in the security documentation, *Your
@@ -64,13 +65,14 @@ Not covered: with read and write, the app can still leave files in your
 folders that programs outside run later (project folders, launchers,
 program folders SAM does not know), and it reads the secrets and other
 programs' data you keep in visible folders, and a setting kept there.
-A setting linked from deeper inside a hidden folder
-(`~/.config/kitty` a link to `~/dotfiles/kitty`) is not recognised,
-unless it is a start place SAM knows. A hard link of a password file
+A setting linked from inside a hidden folder (`~/.config/kitty` a link
+to `~/dotfiles/kitty`) leaves its folder at the access you chose, unless
+it is a start place SAM knows. A hard link of a password file
 inside a visible folder looks like any other file there. A link the app
 made at the top or inside an entry in an earlier start with more write
 access is judged by the access of the start at hand. Leftovers of a
 start whose launcher was killed, or that ran beside another start of the
 app, stay in the app's own home. The app page may name a little less as
 kept read-only than the start does where a font or theme link leads into
-an entry, and the sandbox check does not probe each entry yet.
+an entry or a hidden link at the top leads into a user folder, and the
+sandbox check does not probe each entry yet.

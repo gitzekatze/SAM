@@ -617,7 +617,7 @@ pub fn assess(p: &PermissionSet) -> RiskAssessment {
     // the network (audit U-M10: full home and full network read the same as
     // the network alone). Not "your files": it shows no hidden entry at the
     // top of the home, key folder or password file (a setting kept in a
-    // visible folder only read-only), so with the network it stays Think
+    // visible folder it reads like any file there), so with the network it stays Think
     // twice, which the network alone already is.
     let reads_secrets = fs.home
         || fs.ssh
@@ -1870,8 +1870,9 @@ mod tests {
 
     /// "Your files" is Think twice, read-only and read and write, also with
     /// the full network: it shows no hidden entry at the top of the home,
-    /// key folder or password file (a setting kept in a visible folder only
-    /// read-only), so it is no grant that reads secrets. The whole home
+    /// key folder or password file, so it is no grant that reads your keys
+    /// or passwords (a setting kept in a visible folder it reads like any
+    /// file there). The whole home
     /// with the network stays Dangerous (the control).
     #[test]
     fn your_files_is_think_twice_also_with_the_network() {

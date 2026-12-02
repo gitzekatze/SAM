@@ -407,7 +407,7 @@ pub fn evaluate(p: &PermissionSet, ctx: &WarningContext) -> Vec<Warning> {
             Warning::warn(
                 "your-files",
                 "Your files",
-                "The app can read every file you see in your home folder, including secrets kept in project folders. The hidden files and folders at the top of your home stay out.",
+                "The app can read every file you see in your home folder, including secrets kept in project folders. This setting itself shows none of the hidden files and folders at the top of your home; SAM's own read-only font and theme folders, and extra folders you grant, may still show some.",
             )
             .with_key("filesystem.files"),
         ),
@@ -415,7 +415,7 @@ pub fn evaluate(p: &PermissionSet, ctx: &WarningContext) -> Vec<Warning> {
             Warning::warn(
                 "your-files",
                 "Your files",
-                "The app can change and delete every file you see in your home folder, and leave files there that other programs open or run later, for example in project folders. The hidden files and folders at the top of your home stay out.",
+                "The app can change and delete every file you see in your home folder, and leave files there that other programs open or run later, for example in project folders. This setting itself shows none of the hidden files and folders at the top of your home; SAM's own read-only font and theme folders, and extra folders you grant, may still show some.",
             )
             .with_key("filesystem.files"),
         ),
@@ -1821,17 +1821,17 @@ mod tests {
             assert_eq!(mine.key.as_deref(), Some("filesystem.files"));
             assert!(mine.message.contains(says), "{}", mine.message);
             assert!(
-                mine.message.contains("top of your home stay out"),
+                mine.message.contains("shows none of the hidden files"),
                 "{}",
                 mine.message
             );
             // With the whole home too, the home shows them: the warning
-            // does not say they stay out.
+            // says nothing about hidden files.
             p.filesystem.home = true;
             let w = evaluate(&p, &quiet);
             let mine = w.iter().find(|w| w.code == "your-files").unwrap();
             assert!(mine.message.contains(says), "{}", mine.message);
-            assert!(!mine.message.contains("stay out"), "{}", mine.message);
+            assert!(!mine.message.contains("hidden"), "{}", mine.message);
         }
         let mut p = PermissionSet::strict_gui();
         p.filesystem.custom_read = vec!["~/.gitconfig".into()];

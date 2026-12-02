@@ -299,7 +299,7 @@ msgid "Your files"
 msgstr ""
 
 #: crates/sam-core/src/permissions.rs:1275
-msgid "The folders and files you see in your home folder, except those that hold passwords, keys or other programs' settings. This setting itself shows no hidden file or folder at the top of your home; a setting you keep in a visible folder is shown there read-only."
+msgid "The folders and files you see in your home folder, except those that hold passwords, keys or other programs' settings. This setting itself shows no hidden file or folder at the top of your home. A setting you keep in a visible folder and link to from the top of your home is shown there read-only, unless another grant shows that folder writable; one linked from inside a hidden folder is shown at the access you chose."
 msgstr ""
 
 #: crates/sam-core/src/permissions.rs:1277 crates/sam-core/src/risk.rs:222
@@ -1183,11 +1183,11 @@ msgid "The app can change and delete every file you see in your home folder, and
 msgstr ""
 
 #: crates/sam-core/src/warnings.rs:407
-msgid "The app can read every file you see in your home folder, including secrets kept in project folders. The hidden files and folders at the top of your home stay out."
+msgid "The app can read every file you see in your home folder, including secrets kept in project folders. This setting itself shows none of the hidden files and folders at the top of your home; SAM's own read-only font and theme folders, and extra folders you grant, may still show some."
 msgstr ""
 
 #: crates/sam-core/src/warnings.rs:415
-msgid "The app can change and delete every file you see in your home folder, and leave files there that other programs open or run later, for example in project folders. The hidden files and folders at the top of your home stay out."
+msgid "The app can change and delete every file you see in your home folder, and leave files there that other programs open or run later, for example in project folders. This setting itself shows none of the hidden files and folders at the top of your home; SAM's own read-only font and theme folders, and extra folders you grant, may still show some."
 msgstr ""
 
 #: crates/sam-core/src/warnings.rs:442
@@ -3861,7 +3861,7 @@ msgid "The app can open the folders and files you see in your home folder, excep
 msgstr ""
 
 #: crates/sam-gtk/src/perms.rs:777
-msgid "The app can change and delete the folders and files you see in your home folder, except those that hold passwords, keys or other programs' settings."
+msgid "The app can change and delete the folders and files you see in your home folder, except those that hold passwords, keys or other programs' settings; it can only read those that hold your start files or settings."
 msgstr ""
 
 #: crates/sam-gtk/src/perms.rs:794 crates/sam-gtk/src/perms.rs:801

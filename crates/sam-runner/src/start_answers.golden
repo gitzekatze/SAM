@@ -1113,7 +1113,7 @@ start line: \e[2msam-jail: Hello runs sandboxed, in a terminal of its own. It se
 
 ## your files read-only, a private home kept between starts
 warnings about files:
-  Warning your-files filesystem.files: Your files: The app can read every file you see in your home folder, including secrets kept in project folders. The hidden files and folders at the top of your home stay out.
+  Warning your-files filesystem.files: Your files: The app can read every file you see in your home folder, including secrets kept in project folders. This setting itself shows none of the hidden files and folders at the top of your home; SAM's own read-only font and theme folders, and extra folders you grant, may still show some.
 sandbox check:
   home (Your home folder stays private): $ROOT/home folder, expects Hidden
     identity: $ROOT/home
@@ -1134,7 +1134,7 @@ start line: \e[2msam-jail: Hello runs sandboxed, in a terminal of its own. It se
 
 ## your files read and write, with links at the top and a user folder outside the home
 warnings about files:
-  Warning your-files filesystem.files: Your files: The app can change and delete every file you see in your home folder, and leave files there that other programs open or run later, for example in project folders. The hidden files and folders at the top of your home stay out.
+  Warning your-files filesystem.files: Your files: The app can change and delete every file you see in your home folder, and leave files there that other programs open or run later, for example in project folders. This setting itself shows none of the hidden files and folders at the top of your home; SAM's own read-only font and theme folders, and extra folders you grant, may still show some.
 sandbox check:
   home (Your home folder stays private): $ROOT/home folder, expects Hidden
     identity: $ROOT/home
@@ -1165,7 +1165,7 @@ start line: \e[2msam-jail: Hello runs sandboxed, in a terminal of its own. It se
 
 ## your files read and write, with ~/.config kept as a link into ~/dots
 warnings about files:
-  Warning your-files filesystem.files: Your files: The app can change and delete every file you see in your home folder, and leave files there that other programs open or run later, for example in project folders. The hidden files and folders at the top of your home stay out.
+  Warning your-files filesystem.files: Your files: The app can change and delete every file you see in your home folder, and leave files there that other programs open or run later, for example in project folders. This setting itself shows none of the hidden files and folders at the top of your home; SAM's own read-only font and theme folders, and extra folders you grant, may still show some.
 sandbox check:
   home (Your home folder stays private): $ROOT/home folder, expects Hidden
     identity: $ROOT/home
@@ -1194,7 +1194,7 @@ start line: \e[2msam-jail: Hello runs sandboxed, in a terminal of its own. It se
 
 ## your files read and write, the settings folder is the home itself
 warnings about files:
-  Warning your-files filesystem.files: Your files: The app can change and delete every file you see in your home folder, and leave files there that other programs open or run later, for example in project folders. The hidden files and folders at the top of your home stay out.
+  Warning your-files filesystem.files: Your files: The app can change and delete every file you see in your home folder, and leave files there that other programs open or run later, for example in project folders. This setting itself shows none of the hidden files and folders at the top of your home; SAM's own read-only font and theme folders, and extra folders you grant, may still show some.
 sandbox check:
   home (Your home folder stays private): $ROOT/home folder, expects Hidden
     identity: $ROOT/home

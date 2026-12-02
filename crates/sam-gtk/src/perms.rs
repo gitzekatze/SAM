@@ -777,7 +777,7 @@ impl Editor {
                 opt(
                     json!("rw"),
                     "Read & write",
-                    "The app can change and delete the folders and files you see in your home folder, except those that hold passwords, keys or other programs' settings.",
+                    "The app can change and delete the folders and files you see in your home folder, except those that hold passwords, keys or other programs' settings; it can only read those that hold your start files or settings.",
                 ),
             ],
             Always,
