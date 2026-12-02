@@ -221,6 +221,15 @@ impl Shared {
     /// launches whose launcher is gone get their last look first: what their
     /// app left is moved aside, and said in their log.
     pub fn running(&self) -> Vec<HomeWatch> {
+        self.running_and_settled().0
+    }
+
+    /// [`Shared::running`], and each place, in whichever home, that the
+    /// last look for a launch whose launcher is gone put back or moved
+    /// aside: a start that decided before that look checks its places
+    /// against them.
+    pub fn running_and_settled(&self) -> (Vec<HomeWatch>, Vec<PathBuf>) {
+        let mut settled: Vec<PathBuf> = Vec::new();
         let mut running: Vec<(u128, HomeWatch)> = Vec::new();
         let boot = boot_id();
         for e in fs::read_dir(&self.dir).into_iter().flatten().flatten() {
@@ -242,6 +251,7 @@ impl Shared {
             // Its launcher is gone without its last look.
             if let Some(r) = record.filter(|r| r.boot == boot) {
                 let moved = self.turns.settle(&r.watch, &r.aside);
+                settled.extend(moved.iter().map(|m| r.watch.home().join(&m.place)));
                 if let Some(log) = r.log.filter(|_| !moved.is_empty()) {
                     note_in_log(&log, &moved);
                 }
@@ -249,7 +259,7 @@ impl Shared {
             let _ = fs::remove_file(e.path());
         }
         running.sort_by_key(|(since, _)| *since);
-        running.into_iter().map(|(_, w)| w).collect()
+        (running.into_iter().map(|(_, w)| w).collect(), settled)
     }
 
     /// Keeps `watch` on disk for the launch `name` until the returned

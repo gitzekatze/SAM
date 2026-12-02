@@ -730,6 +730,11 @@ impl HomeWatch {
         Some(w)
     }
 
+    /// The home this watch is of.
+    pub fn home(&self) -> &Path {
+        &self.home
+    }
+
     /// The watch as lines of text, for keeping it on disk while the app
     /// runs: SAM can then still look again when its launcher was killed.
     /// Paths are written as hex, so any name survives.
@@ -1129,6 +1134,12 @@ struct Args {
     /// are gone when it takes them ([`settle_covers`]): the start stops,
     /// naming the first.
     covers_gone: Vec<PathBuf>,
+    /// Places that are no longer what SAM chose for this start, with no
+    /// link on their way now: the place the start's plan holds was removed
+    /// and something else put at its name, or a link on the way to a
+    /// cover's folder in the app's own home was gone again while SAM looked
+    /// for it. The start stops, naming the first, as a place that changed.
+    swapped: Vec<PathBuf>,
 }
 
 // The mounts the last command built in this thread noted, for the test
@@ -1372,11 +1383,17 @@ impl Args {
     /// for another, also for a real folder of the same name, ends the start
     /// when SAM's helper checks it. One the plan does not hold (not there
     /// when SAM decided, which the start's preparation may make) as every
-    /// judged bind ([`Args::bind_held`]). A grant the sandbox may do
-    /// without whose place has no name left since SAM decided (deleted) is
-    /// not bound, as one that is not there. One the plan could not hold
-    /// although it was there, because SAM could open no more files, stops
-    /// the start, naming it.
+    /// judged bind ([`Args::bind_held`]). A place the plan holds that has
+    /// no name left since SAM decided (deleted) while something else is at
+    /// its name now (a folder removed and made again, a file an editor
+    /// saved by renaming another over it) is a place that changed: the
+    /// start stops, naming it ([`Args::swapped`]), as for any swap, so a
+    /// grant that narrows access (a read-only folder in a writable home)
+    /// is never left out while the app reaches the new place through
+    /// another grant. One with nothing at its name now is not bound where
+    /// the sandbox may do without it, as one that is not there. One the
+    /// plan could not hold although it was there, because SAM could open
+    /// no more files, stops the start, naming it.
     fn bind_grant(&mut self, plan: &StartPlan, g: &Grant) -> HeldBind {
         let op = g.op();
         // There, but not held for lack of open files: never bound unheld.
@@ -1393,6 +1410,10 @@ impl Args {
             Some(Ok(handle)) => {
                 use std::os::unix::fs::MetadataExt;
                 let gone = sam_core::place_check::metadata(&handle).is_ok_and(|m| m.nlink() == 0);
+                if gone && fs::symlink_metadata(judged_place(&g.source, &g.accepted)).is_ok() {
+                    self.swapped.push(g.source.clone());
+                    return HeldBind::Refused;
+                }
                 if gone && op.ends_with("-try") {
                     if self.count_only {
                         self.expected += 1;
@@ -1651,6 +1672,25 @@ fn reached_without_link_after(mounts: &[Mount], links: &[PathBuf], home: &Path, 
     })
 }
 
+// A test's step in [`settle_covers`] right after a link on the way to a
+// cover's folder in the app's own home refused the open, before SAM looks
+// for it: where the app would take the link away again.
+#[cfg(test)]
+thread_local! {
+    static AFTER_ELOOP: std::cell::RefCell<Option<Box<dyn Fn()>>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+/// Runs a test's step set in `AFTER_ELOOP`; outside the tests, nothing.
+fn after_eloop() {
+    #[cfg(test)]
+    AFTER_ELOOP.with(|step| {
+        if let Some(step) = step.borrow().as_ref() {
+            step();
+        }
+    });
+}
+
 /// Completes what SAM's helper checks at each cover ([`Args::cover`]) once
 /// every mount is noted, from the order Bubblewrap makes them: the last
 /// mount before the cover at or above the folder that holds it decides
@@ -1741,6 +1781,7 @@ fn settle_covers(a: &mut Args, home: &Path, own: &Path) {
                                 // stops at every link but the place itself,
                                 // SAM's own as well, with these words. So
                                 // this stop adds none.
+                                after_eloop();
                                 let mut way = PathBuf::new();
                                 let mut link = None;
                                 for part in rel.components() {
@@ -1756,7 +1797,7 @@ fn settle_covers(a: &mut Args, home: &Path, own: &Path) {
                                     // Gone again while SAM looked for it: a
                                     // place that changed while the start was
                                     // prepared, which trying again clears.
-                                    None => a.changed.push((folder.to_path_buf(), e)),
+                                    None => a.swapped.push(folder.to_path_buf()),
                                 }
                                 continue;
                             }
@@ -3006,6 +3047,9 @@ impl Bubblewrap {
         if let Some((place, e)) = s.a.changed.first() {
             return Err(changed_place_error(place, e));
         }
+        if let Some(place) = s.a.swapped.first() {
+            return Err(place_swapped_error(place));
+        }
         if let Some(folder) = s.a.covers_gone.first() {
             return Err(cover_folder_gone(folder));
         }
@@ -3080,6 +3124,21 @@ pub fn changed_place_error(place: &Path, e: &std::io::Error) -> anyhow::Error {
     } else {
         anyhow::anyhow!("{message}")
     }
+}
+
+/// The error that stops the build at `place`, which is no longer what SAM
+/// chose for this start and has no link on its way now ([`Args::swapped`]):
+/// a place that changed while the start was prepared, which the launcher
+/// keeps as a stopped try (owner decision A) and which trying again clears.
+fn place_swapped_error(place: &Path) -> anyhow::Error {
+    anyhow::Error::new(sam_core::error::ChangedPlace {
+        place: place.to_path_buf(),
+        message: sam_core::i18n::trf(
+            "SAM did not start the app: {path} is not the place SAM chose for this start; something changed it while the start was prepared. Try again.",
+            &[("path", &sam_core::util::tildify(place))],
+        ),
+        ..Default::default()
+    })
 }
 
 /// The error that stops the build at the folder `folder` that held a cover
@@ -3428,7 +3487,12 @@ impl Section<'_> {
             };
             f(&mut m);
             // Also one that only counts a place not there yet.
-            if !m.v.is_empty() || !m.bad.is_empty() || !m.changed.is_empty() || m.expected > 0 {
+            if !m.v.is_empty()
+                || !m.bad.is_empty()
+                || !m.changed.is_empty()
+                || !m.swapped.is_empty()
+                || m.expected > 0
+            {
                 mounts.push((at.components().count(), m));
             }
         };
@@ -3882,6 +3946,7 @@ impl Section<'_> {
             a.bad.extend(m.bad);
             a.mounts.extend(m.mounts);
             a.changed.extend(m.changed);
+            a.swapped.extend(m.swapped);
             a.expected += m.expected;
             a.links.extend(m.links);
         }
@@ -14646,6 +14711,49 @@ mod checked_place_tests {
             stop.message,
             sam_core::sandbox::link_in_own_home(&c.app_name, &own.join("dotfiles"))
         );
+        assert_eq!(fs::read_dir(root.join("elsewhere")).unwrap().count(), 0);
+    }
+
+    /// A link on the way to a cover's folder in the app's own home that is
+    /// gone again while SAM looks for it (the app took it away right after
+    /// it refused SAM's open) is no link of the app's that every start
+    /// meets: the build stops as at a place that changed, naming the
+    /// cover's folder, and offers to try again, which helps.
+    #[test]
+    fn a_link_gone_again_on_the_way_to_a_covers_folder_is_a_place_that_changed() {
+        let (_t, root) = scratch();
+        let (home, own) = (root.join("home"), root.join("sam/homes/app"));
+        fs::create_dir_all(home.join(".config/git")).unwrap();
+        fs::create_dir_all(home.join("dotfiles")).unwrap();
+        fs::create_dir_all(&own).unwrap();
+        fs::write(home.join("dotfiles/git-credentials"), "SECRET\n").unwrap();
+        std::os::unix::fs::symlink(
+            "../../dotfiles/git-credentials",
+            home.join(".config/git/credentials"),
+        )
+        .unwrap();
+        let mut c = start_in(&home);
+        c.permissions.advanced.persistent_home = true;
+        c.private_home = own.clone();
+        c.permissions.filesystem.custom_read = vec![st(&home.join(".config/git"))];
+        fs::create_dir_all(root.join("elsewhere")).unwrap();
+        std::os::unix::fs::symlink("../../../elsewhere", own.join("dotfiles")).unwrap();
+        let link = own.join("dotfiles");
+        AFTER_ELOOP.with(|step| {
+            *step.borrow_mut() = Some(Box::new(move || {
+                fs::remove_file(&link).unwrap();
+            }))
+        });
+        let built = Bubblewrap.build(&c);
+        AFTER_ELOOP.with(|step| *step.borrow_mut() = None);
+        let e = built.unwrap_err();
+        let stop = sam_core::error::changed_place_of(&e)
+            .unwrap_or_else(|| panic!("not a place that changed: {e:#}"));
+        assert!(!own.join("dotfiles").exists(), "the link was taken away");
+        assert_eq!(stop.place, home.join("dotfiles"));
+        assert!(stop.own_link.is_none(), "not named as the app's own link");
+        assert!(stop.message.contains("Try again"), "{}", stop.message);
+        assert!(!stop.message.contains("a link lies"), "{}", stop.message);
         assert_eq!(fs::read_dir(root.join("elsewhere")).unwrap().count(), 0);
     }
 

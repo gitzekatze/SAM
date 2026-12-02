@@ -3,8 +3,9 @@
 //! sandbox, which menu entries start it outside it, which apps a filter
 //! finds, what a change or a hint turns on. Each test here was missing
 //! (mutation run 2026-11-23: these answers could be turned around without
-//! any test noticing). Nothing here starts an app; adding one unpacks it
-//! in a sandbox, as in the other command-line tests.
+//! any test noticing). Nothing here starts an app but the one start that
+//! shows what the command preview leaves alone; adding one unpacks it in a
+//! sandbox, as in the other command-line tests.
 #![allow(clippy::unwrap_used, clippy::panic)] // a test: a panic is a failed test
 
 use std::fs;
@@ -1134,13 +1135,15 @@ fn the_command_preview_ends_with_the_arguments_given() {
 /// start place or start file and no empty file at a name of SAM's
 /// programs, keeps no record of the home, and settles nothing: a file a
 /// launch whose launcher is gone left in a start place stays where it is,
-/// with that launch's record. A start does each of these; the preview only
-/// shows its command.
+/// with that launch's record. The command shows that folder of SAM's
+/// programs writable, and a start of the same app on the same home then
+/// does each of these, so the preview does not leave them alone because
+/// nothing would be made anyway.
 #[test]
 fn a_command_preview_creates_nothing_in_the_home() {
     let e = Env::new();
     let id = e.add(&e.fixture("apps", "Kept", "Utility;"), true);
-    // SAM's program in a folder of its own, which the app may write,
+    // SAM's programs in a folder of their own, which the app may write,
     // beside the test program (never below /tmp).
     let progs = tempfile::Builder::new()
         .prefix("progs-")
@@ -1148,8 +1151,16 @@ fn a_command_preview_creates_nothing_in_the_home() {
         .unwrap();
     let progs = fs::canonicalize(progs.path()).unwrap();
     let sam = progs.join("sam-jail");
-    if fs::hard_link(env!("CARGO_BIN_EXE_sam-jail"), &sam).is_err() {
-        fs::copy(env!("CARGO_BIN_EXE_sam-jail"), &sam).unwrap();
+    for (from, to) in [
+        (env!("CARGO_BIN_EXE_sam-jail"), &sam),
+        (
+            env!("CARGO_BIN_EXE_sam-jail-run"),
+            &progs.join("sam-jail-run"),
+        ),
+    ] {
+        if fs::hard_link(from, to).is_err() {
+            fs::copy(from, to).unwrap();
+        }
     }
     e.edit_record(&id, |r| {
         let fsp = &mut r.profile.permissions.filesystem;
@@ -1202,9 +1213,16 @@ fn a_command_preview_creates_nothing_in_the_home() {
     let o = e.run_program(&sam, &["--json", "command", &id], None, |_| {});
     assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
     let pv: Value = serde_json::from_slice(&o.stdout).unwrap();
+    let argv: Vec<&str> = pv["data"]["argv"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(Value::as_str)
+        .collect();
+    let p = progs.to_str().unwrap();
     assert!(
-        pv["data"]["argv"].as_array().is_some_and(|a| !a.is_empty()),
-        "{pv}"
+        argv.windows(3).any(|w| w == ["--bind-try", p, p]),
+        "the folder of SAM's programs is shown writable: {argv:?}"
     );
     assert!(!home.join(".config").exists(), "no start place made");
     assert!(!home.join(".bashrc").exists(), "no start file made");
@@ -1217,6 +1235,28 @@ fn a_command_preview_creates_nothing_in_the_home() {
     assert!(!e.root().join("data/moved-aside").exists(), "nothing moved");
     assert_eq!(files(&records), before.2, "no record kept or settled");
     assert_eq!(files(&home), before.0, "nothing else in the home");
+
+    // The positive control: a start of the same app makes each of them,
+    // whatever the app then does.
+    let started = e.run_program(&sam, &["run", "--start-anyway", &id], None, |_| {});
+    let said = String::from_utf8_lossy(&started.stderr);
+    assert!(
+        home.join(".config/autostart").is_dir(),
+        "a start makes the start places: {said}"
+    );
+    assert!(
+        home.join(".bashrc").is_file(),
+        "and the start files: {said}"
+    );
+    assert!(
+        progs.join("sam-jail-gui").is_file(),
+        "and the missing names of SAM's programs: {said}"
+    );
+    assert!(
+        !home.join(".bash_profile").exists(),
+        "and settles what a gone launch left: {said}"
+    );
+    assert!(!record.exists(), "and that launch's record: {said}");
 }
 
 /// `logs APP --file F` shows exactly that log of the app, and refuses a

@@ -122,6 +122,10 @@ pub(crate) struct Grant {
     /// The computer's place, as the decision found it: for a granted
     /// folder, `~` expanded and the links on its way resolved, once.
     pub(crate) source: PathBuf,
+    /// Where the person names it, before SAM followed the links on its
+    /// way: an extra folder as written with `~` expanded, a user folder
+    /// where `user-dirs.dirs` says; the place itself for the others.
+    pub(crate) named: PathBuf,
     /// Where the app sees it.
     pub(crate) dest: PathBuf,
     /// Below this place, the links that hold it count as its real place
@@ -154,6 +158,7 @@ impl Grant {
             origin,
             written: written.to_string(),
             dest: source.clone(),
+            named: source.clone(),
             source,
             accepted: accepted.to_path_buf(),
             link_at: None,
@@ -222,6 +227,10 @@ pub struct StartPlan {
     /// The files and folders named on the command line that are shared,
     /// each writable or not ([`crate::opened_paths`]).
     pub(crate) opened: Vec<(PathBuf, bool)>,
+    /// Where they are named on the command line (relative ones from the
+    /// folder the app was started in), before SAM followed the links on
+    /// their way; empty when none is shared.
+    named_args: Vec<PathBuf>,
     /// Those named but not shared, because files opened with the app are
     /// set to "No access" ([`crate::withheld_opened_paths`]).
     pub(crate) withheld: Vec<PathBuf>,
@@ -272,6 +281,7 @@ impl StartPlan {
             .iter()
             .map(|c| {
                 let mut g = Grant::new(Origin::ExtraRead, c, crate::grant_path(c), home);
+                g.named = expand_home(c);
                 if let Some(why) = crate::read_grant_left_out_with(ctx, c, &this) {
                     g.why = Why::LeftOut(why);
                 }
@@ -347,6 +357,17 @@ impl StartPlan {
             g.writable = *rw;
             grants.push(g);
         }
+        // The files and folders named on the command line as the person
+        // named them, where any is shared.
+        let named_args = if opened.is_empty() {
+            Vec::new()
+        } else {
+            ctx.args
+                .iter()
+                .filter(|a| !a.is_empty() && !a.starts_with('-'))
+                .map(|a| ctx.owd.join(a))
+                .collect()
+        };
         StartPlan {
             mode,
             sams,
@@ -354,6 +375,7 @@ impl StartPlan {
             user_folders,
             grants,
             opened,
+            named_args,
             withheld,
             base,
             views,
@@ -439,6 +461,37 @@ impl StartPlan {
     /// How many places the plan holds now.
     pub fn holds(&self) -> usize {
         self.held.len()
+    }
+
+    /// The first place this start binds whose way, as the person names it
+    /// or as the decision found it, passes one of `changed`: places in the
+    /// home `home` that SAM's look at the start put back or moved aside
+    /// after the plan was decided (a link another app had replaced, put
+    /// back; what another app planted, moved away), each with that place.
+    /// The decision walked that way before SAM put it right, so it may have
+    /// followed the other app's link to a place the person never granted:
+    /// the start must not go on with it. `None` where no way passes them.
+    pub fn reached_through(
+        &self,
+        changed: &[PathBuf],
+        home: &std::path::Path,
+    ) -> Option<(PathBuf, PathBuf)> {
+        let real_home = resolve(home);
+        let ways = self
+            .grants
+            .iter()
+            .filter(|g| g.bound())
+            .flat_map(|g| [g.named.clone(), g.source.clone()])
+            .chain(self.named_args.iter().cloned());
+        for way in ways {
+            for c in changed {
+                let real = c.strip_prefix(home).map(|rel| real_home.join(rel));
+                if way.starts_with(c) || real.is_ok_and(|r| way.starts_with(r)) {
+                    return Some((way, c.clone()));
+                }
+            }
+        }
+        None
     }
 
     /// A copy of the plan's own handle of the grant `g`, where the plan
@@ -546,6 +599,7 @@ fn extra_writes(
                 Why::Granted
             };
             let mut g = Grant::new(Origin::ExtraWrite, &written, bound, home);
+            g.named = expand_home(&written);
             g.writable = why == Why::Granted;
             g.why = why;
             g
@@ -610,6 +664,9 @@ fn user_folders_in_the_home(
             .xdg_dir(key)
             .filter(|d| *d != real.as_path() && !d.starts_with(home))
             .map(std::path::Path::to_path_buf);
+        if let Some(d) = h.xdg_dir(key) {
+            g.named = d.to_path_buf();
+        }
         out.push(g);
     }
     out
@@ -643,6 +700,9 @@ fn user_folders_alone(
                     .xdg_dir(key)
                     .filter(|d| *d != real.as_path())
                     .map(std::path::Path::to_path_buf);
+                g.named = h
+                    .xdg_dir(key)
+                    .map_or_else(|| real.clone(), std::path::Path::to_path_buf);
                 g.dest = real.clone();
                 g.source = real;
             }
@@ -918,5 +978,42 @@ mod tests {
             "{:?}",
             cmd.notes
         );
+    }
+
+    /// A place the plan holds that another program removes and makes again
+    /// at its name after SAM decided is a place that changed: the start
+    /// stops, naming it, and offers only to try again. Left out instead, a
+    /// read-only Documents in a writable home lost its read-only bind, and
+    /// the app wrote the new folder through the home.
+    #[test]
+    fn a_grant_removed_and_made_again_after_the_decision_stops_the_start() {
+        let (_t, root) = scratch();
+        let home = root.join("home");
+        let docs = home.join("Documents");
+        fs::create_dir_all(&docs).unwrap();
+        let mut c = start_in(&home);
+        c.host.xdg_dirs.insert("documents".into(), docs.clone());
+        c.permissions.filesystem.home = true;
+        c.permissions.filesystem.home_access = Access::Rw;
+        c.permissions.filesystem.documents = Access::Ro;
+        let mut plan = StartPlan::decide(&c, Mode::Hold);
+        plan.hold();
+        // The control: as decided, it is bound read-only.
+        let d = docs.to_string_lossy().into_owned();
+        let cmd = Bubblewrap.build_from(&c, &plan).unwrap();
+        assert!(
+            cmd.args.windows(3).any(|w| w == ["--ro-bind-try", &d, &d]),
+            "{:?}",
+            cmd.args
+        );
+        // Removed and made again.
+        fs::remove_dir(&docs).unwrap();
+        fs::create_dir(&docs).unwrap();
+        let e = Bubblewrap.build_from(&c, &plan).unwrap_err();
+        let stop = sam_core::error::changed_place_of(&e)
+            .unwrap_or_else(|| panic!("not a place that changed: {e:#}"));
+        assert_eq!(stop.place, docs);
+        assert!(stop.message.contains("Try again"), "{}", stop.message);
+        assert!(stop.own_link.is_none());
     }
 }
