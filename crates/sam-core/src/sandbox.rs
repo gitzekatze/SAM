@@ -172,8 +172,9 @@ impl AppImageFile {
     }
 
     /// Gives the launcher's handle back once the start's command is built:
-    /// SAM does not keep the AppImage file open while the app runs, so a
-    /// drive that holds it can be unmounted.
+    /// the place check does not keep the AppImage file open while the app
+    /// runs (Room service keeps its own handle only on the file system of
+    /// the root or of the home), so a drive that may be unmounted is free.
     pub fn release(&mut self) {
         self.handle = None;
     }

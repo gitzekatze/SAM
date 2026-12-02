@@ -899,27 +899,27 @@ msgstr ""
 msgid "Can send what it reads: your home, keys or passwords, with the network"
 msgstr ""
 
-#: crates/sam-core/src/sandbox.rs:507
+#: crates/sam-core/src/sandbox.rs:508
 #. Keep the {placeholders}; their order may change.
 msgid "{option} reads more arguments from a descriptor, which SAM cannot see"
 msgstr ""
 
-#: crates/sam-core/src/sandbox.rs:511
+#: crates/sam-core/src/sandbox.rs:512
 #. Keep the {placeholders}; their order may change.
 msgid "{option} is an option SAM does not know"
 msgstr ""
 
-#: crates/sam-core/src/sandbox.rs:516
+#: crates/sam-core/src/sandbox.rs:517
 #. Keep the {placeholders}; their order may change.
 msgid "{option} lacks its values"
 msgstr ""
 
-#: crates/sam-core/src/sandbox.rs:519
+#: crates/sam-core/src/sandbox.rs:520
 #. Keep the {placeholders}; their order may change.
 msgid "{path} has a part \".\" or \"..\""
 msgstr ""
 
-#: crates/sam-core/src/sandbox.rs:522
+#: crates/sam-core/src/sandbox.rs:523
 #. Keep the {placeholders}; their order may change.
 msgid "SAM did not start {app}: it could not read the arguments it builds the sandbox with ({detail}). Check the app's raw Bubblewrap arguments in its advanced settings."
 msgstr ""
@@ -5758,7 +5758,7 @@ msgstr ""
 
 #: crates/sam-runner/src/launch.rs:496
 #. Keep the {placeholders}; their order may change.
-msgid "SAM could not open {path} to compare it with the AppImage SAM unpacked ({error}), so the app does not see it (APPIMAGE is not set) and SAM starts the unpacked copy."
+msgid "SAM could not open or read {path} to compare it with the AppImage SAM unpacked ({error}), so the app does not see it (APPIMAGE is not set) and SAM starts the unpacked copy."
 msgstr ""
 
 #: crates/sam-runner/src/launch.rs:506

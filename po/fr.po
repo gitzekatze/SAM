@@ -1478,29 +1478,29 @@ msgstr ""
 "passe, avec le réseau"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-core/src/sandbox.rs:507
+#: crates/sam-core/src/sandbox.rs:508
 msgid "{option} reads more arguments from a descriptor, which SAM cannot see"
 msgstr ""
 "{option} lit d’autres arguments depuis un descripteur que SAM ne peut pas "
 "voir"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-core/src/sandbox.rs:511
+#: crates/sam-core/src/sandbox.rs:512
 msgid "{option} is an option SAM does not know"
 msgstr "{option} est une option que SAM ne connaît pas"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-core/src/sandbox.rs:516
+#: crates/sam-core/src/sandbox.rs:517
 msgid "{option} lacks its values"
 msgstr "il manque ses valeurs à {option}"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-core/src/sandbox.rs:519
+#: crates/sam-core/src/sandbox.rs:520
 msgid "{path} has a part \".\" or \"..\""
 msgstr "{path} contient une partie « . » ou « .. »"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-core/src/sandbox.rs:522
+#: crates/sam-core/src/sandbox.rs:523
 msgid ""
 "SAM did not start {app}: it could not read the arguments it builds the "
 "sandbox with ({detail}). Check the app's raw Bubblewrap arguments in its "
@@ -8027,11 +8027,11 @@ msgstr "AppImage illisible"
 #. Keep the {placeholders}; their order may change.
 #: crates/sam-runner/src/launch.rs:496
 msgid ""
-"SAM could not open {path} to compare it with the AppImage SAM unpacked "
-"({error}), so the app does not see it (APPIMAGE is not set) and SAM starts "
-"the unpacked copy."
+"SAM could not open or read {path} to compare it with the AppImage SAM "
+"unpacked ({error}), so the app does not see it (APPIMAGE is not set) and SAM "
+"starts the unpacked copy."
 msgstr ""
-"SAM n’a pas pu ouvrir {path} pour le comparer à l’AppImage que SAM a "
+"SAM n’a pas pu ouvrir ni lire {path} pour le comparer à l’AppImage que SAM a "
 "décompressé ({error}) : l’app ne le voit donc pas (APPIMAGE n’est pas "
 "défini) et SAM démarre la copie décompressée."
 
@@ -10984,6 +10984,15 @@ msgstr ""
 #: crates/sam-storage/src/lib.rs:975
 msgid "unknown flat preset key '{other}'"
 msgstr "clé « {other} » inconnue dans le modèle plat"
+
+#~ msgid ""
+#~ "SAM could not open {path} to compare it with the AppImage SAM unpacked "
+#~ "({error}), so the app does not see it (APPIMAGE is not set) and SAM "
+#~ "starts the unpacked copy."
+#~ msgstr ""
+#~ "SAM n’a pas pu ouvrir {path} pour le comparer à l’AppImage que SAM a "
+#~ "décompressé ({error}) : l’app ne le voit donc pas (APPIMAGE n’est pas "
+#~ "défini) et SAM démarre la copie décompressée."
 
 #~ msgid ""
 #~ "SAM does not show the AppImage file to the app at $APPIMAGE: the link "

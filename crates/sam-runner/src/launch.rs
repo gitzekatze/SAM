@@ -494,7 +494,7 @@ fn appimage_unreadable(path: &Path, error: &dyn std::fmt::Display) -> Warning {
         "source-unreadable",
         "AppImage not readable",
         sam_core::i18n::trf(
-            "SAM could not open {path} to compare it with the AppImage SAM unpacked ({error}), so the app does not see it (APPIMAGE is not set) and SAM starts the unpacked copy.",
+            "SAM could not open or read {path} to compare it with the AppImage SAM unpacked ({error}), so the app does not see it (APPIMAGE is not set) and SAM starts the unpacked copy.",
             &[("path", &sam_core::util::tildify(path)), ("error", error)],
         ),
     )
@@ -4653,12 +4653,17 @@ mod tests {
         }
     }
 
-    /// A named pipe at the AppImage's place (a link there to one) never
-    /// makes a start wait: SAM opens nothing there for reading unless it is
-    /// a regular file, so the start goes on at once, shows nothing at
-    /// `$APPIMAGE` and says that the file is not the AppImage SAM unpacked.
+    /// A named pipe at the AppImage's place (a link there to one) is never
+    /// opened for reading and never makes a start wait: SAM opens nothing
+    /// there for reading unless it is a regular file. A writer the test
+    /// starts first waits in its open of the pipe until any reader opens it,
+    /// also one that does not wait itself; it still waits after the start,
+    /// which went on at once, showed nothing at `$APPIMAGE` and said that
+    /// the file is not the AppImage SAM unpacked.
     #[test]
     fn a_named_pipe_at_the_appimage_never_makes_a_start_wait() {
+        use std::os::unix::fs::OpenOptionsExt;
+        use std::time::{Duration, Instant};
         let (_tmp, root) = scratch_beside_tests();
         let apps = root.join("apps");
         fs::create_dir_all(&apps).unwrap();
@@ -4670,17 +4675,47 @@ mod tests {
         assert!(made.is_ok_and(|s| s.success()), "mkfifo");
         fs::remove_file(&img).unwrap();
         std::os::unix::fs::symlink(&pipe, &img).unwrap();
+
+        // The writer, waiting in its open until a reader opens the pipe.
+        let (place_tx, place_rx) = std::sync::mpsc::channel();
+        let (opened_tx, opened_rx) = std::sync::mpsc::channel();
+        let p = pipe.clone();
+        std::thread::spawn(move || {
+            let _ = place_tx.send(fs::read_link("/proc/thread-self").ok());
+            let _ = opened_tx.send(fs::OpenOptions::new().write(true).open(&p).is_ok());
+        });
+        let thread = place_rx
+            .recv_timeout(Duration::from_secs(5))
+            .unwrap()
+            .expect("this thread's place in /proc");
+        let syscall = Path::new("/proc").join(thread).join("syscall");
+        let waits_in_open = || {
+            fs::read_to_string(&syscall).is_ok_and(|s| {
+                s.split_whitespace()
+                    .next()
+                    .and_then(|n| n.parse::<libc::c_long>().ok())
+                    == Some(libc::SYS_openat)
+            })
+        };
+        let until = Instant::now() + Duration::from_secs(5);
+        while !waits_in_open() {
+            assert!(
+                Instant::now() < until,
+                "the writer never waited in its open"
+            );
+            std::thread::sleep(Duration::from_millis(10));
+        }
+
         let (tx, rx) = std::sync::mpsc::channel();
         let at = root.clone();
         std::thread::spawn(move || {
             let shown = shown_at_appimage(&preview_in(&at, &app));
             let _ = tx.send(shown);
         });
-        match rx.recv_timeout(std::time::Duration::from_secs(20)) {
+        match rx.recv_timeout(Duration::from_secs(20)) {
             Ok(shown) => assert_eq!(shown, None),
             Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
                 // Let a waiting start go before failing.
-                use std::os::unix::fs::OpenOptionsExt;
                 let _ = fs::OpenOptions::new()
                     .write(true)
                     .custom_flags(libc::O_NONBLOCK)
@@ -4689,6 +4724,19 @@ mod tests {
             }
             Err(e) => panic!("the start failed: {e}"),
         }
+
+        // Nothing opened the pipe for reading: the writer still waits.
+        assert!(
+            opened_rx.try_recv().is_err() && waits_in_open(),
+            "the start opened the named pipe at the AppImage's place for reading"
+        );
+        // Let the writer go.
+        let _reader = fs::OpenOptions::new()
+            .read(true)
+            .custom_flags(libc::O_NONBLOCK)
+            .open(&pipe)
+            .unwrap();
+        assert_eq!(opened_rx.recv_timeout(Duration::from_secs(5)), Ok(true));
     }
 
     /// An AppImage file SAM cannot open (here: no right to read it) is not

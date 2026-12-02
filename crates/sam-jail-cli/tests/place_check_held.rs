@@ -1,7 +1,8 @@
-//! SAM holds the places it opened for a start, the AppImage file among
-//! them, only while its helper has still to check them: none of them while
-//! the app runs, with the helper or without it (a start made anyway), so a
-//! folder or an AppImage on a drive stays free to unmount. In its own file:
+//! SAM's place check holds the places it opened for a start, the AppImage
+//! file among them, only while its helper has still to check them: none of
+//! them while the app runs, with the helper or without it (a start made
+//! anyway). Room service, off here, keeps handles of its own only on the
+//! file systems of the root and of the home. In its own file:
 //! it copies SAM's programs and runs them, which a test copying programs at
 //! the same time in the same process could make fail ("Text file busy").
 //! Skipped where Bubblewrap cannot run (fails where every test must run).
@@ -41,7 +42,8 @@ fn text(o: &Output) -> String {
     )
 }
 
-/// SAM holds none of the places it opened while the app runs: neither the
+/// SAM's place check holds none of the places it opened while the app runs
+/// (Room service, which keeps handles of its own, is off here): neither the
 /// granted folder nor the AppImage file, with SAM's helper or in a start
 /// made anyway without it. A stand-in Bubblewrap makes the start wait twice
 /// while a program of its own outside looks whether SAM (the program that
