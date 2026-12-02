@@ -1273,7 +1273,7 @@ pub fn permission_catalog() -> Vec<PermissionInfo> {
         perm!("filesystem.desktop", "Filesystem", "Desktop folder",
             "Lets the app access files on your Desktop.", Medium),
         perm!("filesystem.files", "Filesystem", "Your files",
-            "Every folder and file you see in your home folder. Your hidden settings and passwords stay out.", High),
+            "The folders and files you see in your home folder, except those that hold passwords, keys or other programs' settings. This setting itself shows no hidden file or folder at the top of your home; a setting you keep in a visible folder is shown there read-only.", High),
         perm!("filesystem.ssh", "Filesystem", "SSH keys",
             "With full home access, also exposes ~/.ssh. Your SSH private keys could be stolen.", Dangerous, advanced),
         perm!("filesystem.gnupg", "Filesystem", "GnuPG keys",

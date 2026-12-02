@@ -3643,7 +3643,7 @@ mounts and settings:
 notes:
   SAM shows ~/bin read-only: what it holds can make your computer run programs.
   SAM shows ~/dotfiles read-only: it holds ~/.bashrc, which can make your computer run programs.
-  SAM does not show ~/dots: it holds ~/.config, which XDG_CONFIG_HOME names as the folder where programs keep their settings, data or caches.
+  SAM does not show ~/dots: it holds ~/.config, which XDG_CONFIG_HOME names as the folder where programs keep their settings, data, state or caches.
   SAM does not show ~/snap: programs keep passwords or keys there. Grant it as an extra folder if the app needs it.
   session D-Bus socket not found
 opened paths:
@@ -3681,7 +3681,7 @@ mounts and settings:
   --chdir $ROOT/home
   --remount-ro /
 notes:
-  SAM shows no file or folder at the top of your home folder: the folder XDG_CONFIG_HOME names, ~, is your home folder or holds it, so other programs keep their settings, data or caches among your files there. Your user folders are shown by their own rules.
+  SAM shows no file or folder at the top of your home folder: the folder XDG_CONFIG_HOME names, ~, is your home folder or holds it, so other programs keep their settings, data, state or caches among your files there. Your user folders are shown by their own rules.
   session D-Bus socket not found
 opened paths:
   (none)

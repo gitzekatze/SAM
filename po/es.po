@@ -414,11 +414,11 @@ msgstr "Tus archivos"
 
 #: crates/sam-core/src/permissions.rs:1275
 msgid ""
-"Every folder and file you see in your home folder. Your hidden settings and "
-"passwords stay out."
-msgstr ""
-"Cada carpeta y cada archivo que ves en tu carpeta personal. Tus ajustes "
-"ocultos y tus contraseñas quedan fuera."
+"The folders and files you see in your home folder, except those that hold "
+"passwords, keys or other programs' settings. This setting itself shows no "
+"hidden file or folder at the top of your home; a setting you keep in a "
+"visible folder is shown there read-only."
+msgstr "Las carpetas y los archivos que ves en tu carpeta personal, salvo los que contienen contraseñas, claves o ajustes de otros programas. Este ajuste por sí mismo no muestra ningún archivo ni carpeta oculta del primer nivel de tu carpeta personal; un ajuste que guardes en una carpeta visible se muestra ahí como de solo lectura."
 
 #: crates/sam-core/src/permissions.rs:1277 crates/sam-core/src/risk.rs:222
 msgid "SSH keys"
@@ -1182,7 +1182,7 @@ msgstr ""
 "Ctrl+H muestra las carpetas ocultas, cuyos nombres empiezan por un punto."
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-core/src/places.rs:2699
+#: crates/sam-core/src/places.rs:2713
 msgid ""
 "The app saved {name} directly in its home folder; it is in Files This App "
 "Saved."
@@ -1191,7 +1191,7 @@ msgstr ""
 "que guardó esta aplicación."
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-core/src/places.rs:2718
+#: crates/sam-core/src/places.rs:2732
 msgid ""
 "SAM does not show {entry}: it is one of SAM's own folders, which apps never "
 "see."
@@ -1200,7 +1200,7 @@ msgstr ""
 "nunca ven."
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-core/src/places.rs:2726
+#: crates/sam-core/src/places.rs:2740
 msgid ""
 "SAM does not show {entry}: it holds {place}, one of SAM's own folders, which "
 "apps never see."
@@ -1209,7 +1209,7 @@ msgstr ""
 "SAM, que las apps nunca ven."
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-core/src/places.rs:2734
+#: crates/sam-core/src/places.rs:2748
 msgid ""
 "SAM does not show {entry}: it lies in {place}, one of SAM's own folders, "
 "which apps never see."
@@ -1218,7 +1218,7 @@ msgstr ""
 "de SAM, que las apps nunca ven."
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-core/src/places.rs:2744
+#: crates/sam-core/src/places.rs:2758
 msgid ""
 "SAM does not show {entry}: the way to {place}, one of SAM's own folders, "
 "leads through a link there, which the app could change."
@@ -1227,18 +1227,15 @@ msgstr ""
 "SAM, pasa por un enlace que hay ahí y que la app podría cambiar."
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-core/src/places.rs:2752
+#: crates/sam-core/src/places.rs:2766
 msgid ""
 "SAM does not show {entry}: the way to {place}, which {var} names as the "
-"folder where programs keep their settings, data or caches, leads through a "
-"link there, which the app could change."
-msgstr ""
-"SAM no muestra {entry}: el camino a {place}, que {var} indica como la "
-"carpeta donde los programas guardan sus ajustes, datos o cachés, pasa por un "
-"enlace que hay ahí y que la app podría cambiar."
+"folder where programs keep their settings, data, state or caches, leads "
+"through a link there, which the app could change."
+msgstr "SAM no muestra {entry}: el camino a {place}, que {var} indica como la carpeta donde los programas guardan sus ajustes, datos, estado o cachés, pasa por un enlace que hay ahí y que la app podría cambiar."
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-core/src/places.rs:2760
+#: crates/sam-core/src/places.rs:2774
 msgid ""
 "SAM does not show {entry}: the way to {place}, which {var} names as the "
 "folder where keys or passwords are kept, leads through a link there, which "
@@ -1249,7 +1246,7 @@ msgstr ""
 "ahí y que la app podría cambiar."
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-core/src/places.rs:2768
+#: crates/sam-core/src/places.rs:2782
 msgid ""
 "SAM does not show {entry}: the way to {place}, where passwords or keys are "
 "kept, leads through a link there, which the app could change."
@@ -1258,7 +1255,7 @@ msgstr ""
 "claves, pasa por un enlace que hay ahí y que la app podría cambiar."
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-core/src/places.rs:2775
+#: crates/sam-core/src/places.rs:2789
 msgid ""
 "SAM shows {entry} read-only: the way to {place}, from which programs read "
 "where your folders are, leads through a link there."
@@ -1267,7 +1264,7 @@ msgstr ""
 "programas leen dónde están tus carpetas, pasa por un enlace que hay ahí."
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-core/src/places.rs:2782
+#: crates/sam-core/src/places.rs:2796
 msgid ""
 "SAM shows {entry} read-only: the way to {place}, which can make your "
 "computer run programs, leads through a link there."
@@ -1276,36 +1273,29 @@ msgstr ""
 "hacer que tu ordenador ejecute programas, pasa por un enlace que hay ahí."
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-core/src/places.rs:2790
+#: crates/sam-core/src/places.rs:2804
 msgid ""
 "SAM does not show {entry}: {var} names it as the folder where programs keep "
-"their settings, data or caches, and what other programs load from there can "
-"make them run code."
-msgstr ""
-"SAM no muestra {entry}: {var} la indica como la carpeta donde los programas "
-"guardan sus ajustes, datos o cachés, y lo que otros programas cargan de ahí "
-"puede hacer que ejecuten código."
+"their settings, data, state or caches, and what other programs load from "
+"there can make them run code."
+msgstr "SAM no muestra {entry}: {var} la indica como la carpeta donde los programas guardan sus ajustes, datos, estado o cachés, y lo que otros programas cargan de ahí puede hacer que ejecuten código."
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-core/src/places.rs:2798
+#: crates/sam-core/src/places.rs:2812
 msgid ""
 "SAM does not show {entry}: it holds {place}, which {var} names as the folder "
-"where programs keep their settings, data or caches."
-msgstr ""
-"SAM no muestra {entry}: contiene {place}, que {var} indica como la carpeta "
-"donde los programas guardan sus ajustes, datos o cachés."
+"where programs keep their settings, data, state or caches."
+msgstr "SAM no muestra {entry}: contiene {place}, que {var} indica como la carpeta donde los programas guardan sus ajustes, datos, estado o cachés."
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-core/src/places.rs:2806
+#: crates/sam-core/src/places.rs:2820
 msgid ""
 "SAM does not show {entry}: it lies in {place}, which {var} names as the "
-"folder where programs keep their settings, data or caches."
-msgstr ""
-"SAM no muestra {entry}: está dentro de {place}, que {var} indica como la "
-"carpeta donde los programas guardan sus ajustes, datos o cachés."
+"folder where programs keep their settings, data, state or caches."
+msgstr "SAM no muestra {entry}: está dentro de {place}, que {var} indica como la carpeta donde los programas guardan sus ajustes, datos, estado o cachés."
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-core/src/places.rs:2814
+#: crates/sam-core/src/places.rs:2828
 msgid ""
 "SAM does not show {entry}: {var} names it as the folder where keys or "
 "passwords are kept."
@@ -1314,7 +1304,7 @@ msgstr ""
 "claves o contraseñas."
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-core/src/places.rs:2822
+#: crates/sam-core/src/places.rs:2836
 msgid ""
 "SAM does not show {entry}: it holds {place}, which {var} names as the folder "
 "where keys or passwords are kept."
@@ -1323,7 +1313,7 @@ msgstr ""
 "donde se guardan claves o contraseñas."
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-core/src/places.rs:2830
+#: crates/sam-core/src/places.rs:2844
 msgid ""
 "SAM does not show {entry}: it lies in {place}, which {var} names as the "
 "folder where keys or passwords are kept."
@@ -1332,7 +1322,7 @@ msgstr ""
 "carpeta donde se guardan claves o contraseñas."
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-core/src/places.rs:2834
+#: crates/sam-core/src/places.rs:2848
 msgid ""
 "SAM does not show {entry}: programs keep passwords or keys there. Grant it "
 "as an extra folder if the app needs it."
@@ -1341,7 +1331,7 @@ msgstr ""
 "Concédelo como carpeta adicional si la app lo necesita."
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-core/src/places.rs:2842
+#: crates/sam-core/src/places.rs:2856
 msgid ""
 "SAM does not show {entry}: it holds {place}, where passwords or keys are "
 "kept. Grant it as an extra folder if the app needs it."
@@ -1350,7 +1340,7 @@ msgstr ""
 "claves. Concédelo como carpeta adicional si la app lo necesita."
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-core/src/places.rs:2850
+#: crates/sam-core/src/places.rs:2864
 msgid ""
 "SAM does not show {entry}: it lies in {place}, where passwords or keys are "
 "kept."
@@ -1359,7 +1349,7 @@ msgstr ""
 "o claves."
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-core/src/places.rs:2859
+#: crates/sam-core/src/places.rs:2873
 msgid ""
 "SAM shows {entry} read-only: programs read from it where your folders are."
 msgstr ""
@@ -1367,7 +1357,7 @@ msgstr ""
 "están tus carpetas."
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-core/src/places.rs:2866
+#: crates/sam-core/src/places.rs:2880
 msgid ""
 "SAM shows {entry} read-only: it holds {place}, from which programs read "
 "where your folders are."
@@ -1376,7 +1366,7 @@ msgstr ""
 "programas leen dónde están tus carpetas."
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-core/src/places.rs:2870
+#: crates/sam-core/src/places.rs:2884
 msgid ""
 "SAM shows {entry} read-only: what it holds can make your computer run "
 "programs."
@@ -1385,7 +1375,7 @@ msgstr ""
 "ordenador ejecute programas."
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-core/src/places.rs:2877
+#: crates/sam-core/src/places.rs:2891
 msgid ""
 "SAM shows {entry} read-only: it holds {place}, which can make your computer "
 "run programs."
@@ -1394,7 +1384,7 @@ msgstr ""
 "que tu ordenador ejecute programas."
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-core/src/places.rs:2884
+#: crates/sam-core/src/places.rs:2898
 msgid ""
 "SAM shows {entry} read-only: it lies in {place}, which can make your "
 "computer run programs."
@@ -1403,50 +1393,49 @@ msgstr ""
 "hacer que tu ordenador ejecute programas."
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-core/src/places.rs:2891
+#: crates/sam-core/src/places.rs:2905
 msgid ""
 "SAM shows {entry} read-only: the way to your hidden setting {place} leads "
 "through a link there."
-msgstr "SAM muestra {entry} como de solo lectura: el camino a tu ajuste oculto {place} pasa por un enlace que hay ahí."
+msgstr ""
+"SAM muestra {entry} como de solo lectura: el camino a tu ajuste oculto "
+"{place} pasa por un enlace que hay ahí."
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-core/src/places.rs:2895
+#: crates/sam-core/src/places.rs:2909
 msgid "SAM shows {entry} read-only: your hidden setting {place} is kept there."
-msgstr "SAM muestra {entry} como de solo lectura: tu ajuste oculto {place} se guarda ahí."
+msgstr ""
+"SAM muestra {entry} como de solo lectura: tu ajuste oculto {place} se guarda "
+"ahí."
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-core/src/places.rs:2913
+#: crates/sam-core/src/places.rs:2927
 msgid ""
 "SAM shows no file or folder at the top of your home folder: the folder {var} "
 "names, {place}, is your home folder or holds it, so other programs keep "
-"their settings, data or caches among your files there. Your user folders are "
-"shown by their own rules."
-msgstr ""
-"SAM no muestra ningún archivo ni carpeta en el primer nivel de tu carpeta "
-"personal: la carpeta que indica {var}, {place}, es tu carpeta personal o la "
-"contiene, así que otros programas guardan ahí sus ajustes, datos o cachés "
-"entre tus archivos. Tus carpetas de usuario se muestran según sus propias "
-"reglas."
+"their settings, data, state or caches among your files there. Your user "
+"folders are shown by their own rules."
+msgstr "SAM no muestra ningún archivo ni carpeta en el primer nivel de tu carpeta personal: la carpeta que indica {var}, {place}, es tu carpeta personal o la contiene, así que otros programas guardan ahí sus ajustes, datos, estado o cachés entre tus archivos. Tus carpetas de usuario se muestran según sus propias reglas."
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-core/src/places.rs:3392
+#: crates/sam-core/src/places.rs:3406
 msgid "{place} (a link to {target}, where programs outside the sandbox listen)"
 msgstr ""
 "{place} (un enlace a {target}, donde escuchan programas fuera del entorno "
 "aislado)"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-core/src/places.rs:3396
+#: crates/sam-core/src/places.rs:3410
 msgid "{place} (a link to {target}, which leads nowhere now)"
 msgstr "{place} (un enlace a {target}, que ahora no lleva a ninguna parte)"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-core/src/places.rs:3400
+#: crates/sam-core/src/places.rs:3414
 msgid "{place} (a link to {target})"
 msgstr "{place} (un enlace a {target})"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-core/src/places.rs:3401
+#: crates/sam-core/src/places.rs:3415
 msgid ""
 "{places} (behind {link}, a link to {target}, where programs outside the "
 "sandbox listen)"
@@ -1455,12 +1444,12 @@ msgstr ""
 "fuera del entorno aislado)"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-core/src/places.rs:3406
+#: crates/sam-core/src/places.rs:3420
 msgid "{places} (behind {link}, a link to {target})"
 msgstr "{places} (detrás de {link}, un enlace a {target})"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-core/src/places.rs:3411
+#: crates/sam-core/src/places.rs:3425
 msgid ""
 "SAM does not bind {items} for this app on its own: each is a link, or lies "
 "behind a link, in your home, and SAM does not follow such a link for your "
@@ -1470,11 +1459,11 @@ msgstr ""
 "enlace, o está detrás de un enlace, en tu carpeta personal, y SAM no sigue "
 "ese tipo de enlace para tus fuentes y archivos de tema."
 
-#: crates/sam-core/src/places.rs:3416
+#: crates/sam-core/src/places.rs:3430
 msgid "The app still sees what its other folders show there."
 msgstr "La aplicación sigue viendo lo que sus otras carpetas muestran allí."
 
-#: crates/sam-core/src/places.rs:3421
+#: crates/sam-core/src/places.rs:3435
 msgid ""
 "If you made the link yourself, keeping the real files at that place lets SAM "
 "show them."
@@ -1483,14 +1472,14 @@ msgstr ""
 "mostrará."
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-core/src/places.rs:3428
+#: crates/sam-core/src/places.rs:3442
 msgid "SAM keeps {targets} read-only where the app's other folders show them."
 msgstr ""
 "SAM mantiene {targets} en solo lectura donde las otras carpetas de la "
 "aplicación los muestran."
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-core/src/places.rs:3443
+#: crates/sam-core/src/places.rs:3457
 msgid ""
 "SAM does not bind {path} for this app on its own because it holds {place}, "
 "which is or leads to your keys or passwords, a place SAM protects or SAM's "
@@ -1502,7 +1491,7 @@ msgstr ""
 "carpetas muestran allí."
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-core/src/places.rs:3447
+#: crates/sam-core/src/places.rs:3461
 msgid ""
 "SAM does not bind {path} for this app on its own because it lies in {place}, "
 "a place SAM protects (your keys or passwords, files the desktop runs, or "
@@ -1514,7 +1503,7 @@ msgstr ""
 "viendo lo que sus otras carpetas muestran allí."
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-core/src/places.rs:3491
+#: crates/sam-core/src/places.rs:3505
 msgid ""
 "SAM leaves out the writable folder {path} for this app because the way there "
 "leads through the link {link}, which lies in a folder the app can change, to "
@@ -1533,7 +1522,7 @@ msgstr ""
 "esta."
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-core/src/places.rs:3495
+#: crates/sam-core/src/places.rs:3509
 msgid ""
 "SAM leaves out the writable user folder {path} for this app because the way "
 "there leads through the link {link}, which lies in a folder the app can "
@@ -1553,7 +1542,7 @@ msgstr ""
 "esta carpeta de usuario al lugar al que lleva en ~/.config/user-dirs.dirs."
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-core/src/places.rs:3499
+#: crates/sam-core/src/places.rs:3513
 msgid ""
 "SAM leaves out the extra folder {path} for this app because the way there "
 "leads through the link {link}, which lies in a folder the app can change, to "
@@ -1571,7 +1560,7 @@ msgstr ""
 "lugar de esta."
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-core/src/places.rs:3503
+#: crates/sam-core/src/places.rs:3517
 msgid ""
 "SAM leaves out the user folder {path} for this app because the way there "
 "leads through the link {link}, which lies in a folder the app can change, to "
@@ -1588,7 +1577,7 @@ msgstr ""
 "dirs.dirs."
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-core/src/places.rs:3512
+#: crates/sam-core/src/places.rs:3526
 msgid ""
 "SAM leaves out the writable folder {path} for this app because it leads "
 "through a link to {place}, where programs outside the sandbox listen: "
@@ -1602,7 +1591,7 @@ msgstr ""
 "carpetas muestran allí."
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-core/src/places.rs:3516
+#: crates/sam-core/src/places.rs:3530
 msgid ""
 "SAM leaves out the writable user folder {path} for this app because it leads "
 "through a link to {place}, where programs outside the sandbox listen: "
@@ -1616,7 +1605,7 @@ msgstr ""
 "que sus otras carpetas muestran allí."
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-core/src/places.rs:3520
+#: crates/sam-core/src/places.rs:3534
 msgid ""
 "SAM leaves out the extra folder {path} for this app because it leads through "
 "a link to {place}, where programs outside the sandbox listen: through them "
@@ -1630,7 +1619,7 @@ msgstr ""
 "carpetas muestran allí."
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-core/src/places.rs:3524
+#: crates/sam-core/src/places.rs:3538
 msgid ""
 "SAM leaves out the user folder {path} for this app because it leads through "
 "a link to {place}, where programs outside the sandbox listen: through them "
@@ -1725,7 +1714,7 @@ msgstr "Landlock desactivado"
 msgid "Nested namespaces (more of the kernel within reach)"
 msgstr "Espacios de nombres anidados (más del núcleo a su alcance)"
 
-#: crates/sam-core/src/risk.rs:641
+#: crates/sam-core/src/risk.rs:642
 msgid "Can send what it reads: your home, keys or passwords, with the network"
 msgstr ""
 "Puede enviar lo que lee: tu carpeta personal, claves o contraseñas, junto "
@@ -1937,34 +1926,34 @@ msgstr ""
 msgid ""
 "The app can read every file you see in your home folder, including secrets "
 "kept in project folders."
-msgstr "La app puede leer cada archivo que ves en tu carpeta personal, incluidos los secretos guardados en carpetas de proyectos."
+msgstr ""
+"La app puede leer cada archivo que ves en tu carpeta personal, incluidos los "
+"secretos guardados en carpetas de proyectos."
 
 #: crates/sam-core/src/warnings.rs:399
 msgid ""
 "The app can change and delete every file you see in your home folder, and "
 "leave files there that other programs open or run later, for example in "
 "project folders."
-msgstr "La app puede modificar y borrar cada archivo que ves en tu carpeta personal, y dejar ahí archivos que otros programas abren o ejecutan más tarde, por ejemplo en carpetas de proyectos."
+msgstr ""
+"La app puede modificar y borrar cada archivo que ves en tu carpeta personal, "
+"y dejar ahí archivos que otros programas abren o ejecutan más tarde, por "
+"ejemplo en carpetas de proyectos."
 
 #: crates/sam-core/src/warnings.rs:407
 msgid ""
 "The app can read every file you see in your home folder, including secrets "
-"kept in project folders. Your hidden settings and passwords stay out."
-msgstr ""
-"La app puede leer cada archivo que ves en tu carpeta personal, incluidos los "
-"secretos guardados en carpetas de proyectos. Tus ajustes ocultos y tus "
-"contraseñas quedan fuera."
+"kept in project folders. The hidden files and folders at the top of your "
+"home stay out."
+msgstr "La app puede leer cada archivo que ves en tu carpeta personal, incluidos los secretos guardados en carpetas de proyectos. Los archivos y las carpetas ocultos del primer nivel de tu carpeta personal quedan fuera."
 
 #: crates/sam-core/src/warnings.rs:415
 msgid ""
 "The app can change and delete every file you see in your home folder, and "
 "leave files there that other programs open or run later, for example in "
-"project folders. Your hidden settings and passwords stay out."
-msgstr ""
-"La app puede modificar y borrar cada archivo que ves en tu carpeta personal, "
-"y dejar ahí archivos que otros programas abren o ejecutan más tarde, por "
-"ejemplo en carpetas de proyectos. Tus ajustes ocultos y tus contraseñas "
-"quedan fuera."
+"project folders. The hidden files and folders at the top of your home stay "
+"out."
+msgstr "La app puede modificar y borrar cada archivo que ves en tu carpeta personal, y dejar ahí archivos que otros programas abren o ejecutan más tarde, por ejemplo en carpetas de proyectos. Los archivos y las carpetas ocultos del primer nivel de tu carpeta personal quedan fuera."
 
 #: crates/sam-core/src/warnings.rs:442
 msgid "Connections to other programs exposed"
@@ -2002,14 +1991,10 @@ msgstr "Ajustes de inicio legibles"
 #. Keep the {placeholders}; their order may change.
 #: crates/sam-core/src/warnings.rs:471
 msgid ""
-"'{path}' holds settings that make programs on your computer run things. The "
-"app can read them but not change them, including any secret you keep there, "
-"such as a token in a shell startup file."
-msgstr ""
-"«{path}» contiene ajustes que hacen que los programas de tu ordenador "
-"ejecuten cosas. La app puede leerlos, pero no modificarlos, incluido "
-"cualquier secreto que guardes ahí, como un token en un archivo de inicio de "
-"la shell."
+"'{path}' holds files that make your computer run programs. The app can read "
+"them, including any secret you keep there, such as a token in a shell "
+"startup file, but cannot change them."
+msgstr "«{path}» contiene archivos que hacen que tu ordenador ejecute programas. La app puede leerlos, incluido cualquier secreto que guardes ahí, como un token en un archivo de inicio de la shell, pero no modificarlos."
 
 #: crates/sam-core/src/warnings.rs:480
 msgid "Network may not be needed"
@@ -2182,7 +2167,7 @@ msgstr ""
 msgid "User namespaces unavailable"
 msgstr "Espacios de nombres de usuario no disponibles"
 
-#: crates/sam-core/src/warnings.rs:661 crates/sam-sandbox/src/lib.rs:4193
+#: crates/sam-core/src/warnings.rs:661 crates/sam-sandbox/src/lib.rs:4194
 msgid "Wayland socket not available"
 msgstr "Socket de Wayland no disponible"
 
@@ -2194,7 +2179,7 @@ msgstr ""
 "El socket de Wayland no está disponible. Activa X11 o inicia sesión en una "
 "sesión de Wayland."
 
-#: crates/sam-core/src/warnings.rs:668 crates/sam-sandbox/src/lib.rs:4213
+#: crates/sam-core/src/warnings.rs:668 crates/sam-sandbox/src/lib.rs:4214
 msgid "X11 display not available"
 msgstr "Pantalla X11 no disponible"
 
@@ -5451,7 +5436,7 @@ msgstr ""
 
 #: crates/sam-gtk/src/perms.rs:671
 msgid "Hidden from the app, unless Your files shows it."
-msgstr "Oculto para la aplicación, salvo que Tus archivos lo muestre."
+msgstr "Oculto para la aplicación, salvo que «Tus archivos» lo muestre."
 
 #: crates/sam-gtk/src/perms.rs:676
 msgid "The app can open files here but not change or delete them."
@@ -5527,12 +5512,17 @@ msgid "The app sees only what the other settings show."
 msgstr "La app solo ve lo que muestran los demás ajustes."
 
 #: crates/sam-gtk/src/perms.rs:772
-msgid "The app can open all your files but not change them."
-msgstr "La app puede abrir todos tus archivos, pero no modificarlos."
+msgid ""
+"The app can open the folders and files you see in your home folder, except "
+"those that hold passwords, keys or other programs' settings, but not change "
+"them."
+msgstr "La app puede abrir las carpetas y los archivos que ves en tu carpeta personal, salvo los que contienen contraseñas, claves o ajustes de otros programas, pero no modificarlos."
 
 #: crates/sam-gtk/src/perms.rs:777
-msgid "The app can change and delete all your files."
-msgstr "La app puede modificar y borrar todos tus archivos."
+msgid ""
+"The app can change and delete the folders and files you see in your home "
+"folder, except those that hold passwords, keys or other programs' settings."
+msgstr "La app puede modificar y borrar las carpetas y los archivos que ves en tu carpeta personal, salvo los que contienen contraseñas, claves o ajustes de otros programas."
 
 #: crates/sam-gtk/src/perms.rs:794 crates/sam-gtk/src/perms.rs:801
 msgid "Folder path, e.g. ~/Projects"
@@ -6547,7 +6537,7 @@ msgstr "Iniciar de todos modos"
 
 #. Keep the {placeholders}; their order may change.
 #: crates/sam-jail-cli/src/bin/sam-jail-run.rs:287
-#: crates/sam-sandbox/src/lib.rs:3120 crates/sam-sandbox/src/lib.rs:3180
+#: crates/sam-sandbox/src/lib.rs:3121 crates/sam-sandbox/src/lib.rs:3181
 msgid ""
 "SAM cannot pass on {path}: its name is not valid text. Rename it, then start "
 "the app again."
@@ -7807,7 +7797,7 @@ msgstr ""
 "sonido con «Sonido sin el intermediario de SAM», que le permite cargar "
 "código en el servidor de sonido fuera del entorno aislado"
 
-#: crates/sam-runner/src/doctor.rs:454 crates/sam-sandbox/src/lib.rs:4266
+#: crates/sam-runner/src/doctor.rs:454 crates/sam-sandbox/src/lib.rs:4267
 msgid "No sound server found. Audio may not work."
 msgstr ""
 "No se encontró ningún servidor de sonido. Puede que el audio no funcione."
@@ -8700,8 +8690,10 @@ msgid "your home folder"
 msgstr "tu carpeta personal"
 
 #: crates/sam-runner/src/launch.rs:2923
-msgid "the folders and files you see in your home folder"
-msgstr "las carpetas y los archivos que ves en tu carpeta personal"
+msgid ""
+"the folders and files you see in your home folder (except those that hold "
+"passwords, keys or other programs' settings)"
+msgstr "las carpetas y los archivos que ves en tu carpeta personal (salvo los que contienen contraseñas, claves o ajustes de otros programas)"
 
 #: crates/sam-runner/src/launch.rs:2956
 msgid "only its private home"
@@ -10886,12 +10878,12 @@ msgstr ""
 "el error o quítale a la app el acceso de escritura a {folder}."
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-sandbox/src/lib.rs:2367
+#: crates/sam-sandbox/src/lib.rs:2368
 msgid "{key} folder does not exist on the host; not bound"
 msgstr "La carpeta {key} no existe en el sistema; no se vinculó"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-sandbox/src/lib.rs:2371
+#: crates/sam-sandbox/src/lib.rs:2372
 msgid ""
 "{key} folder is set to {path}, which shows more than a user folder (the "
 "home, a folder above it, a system or SAM folder, or a protected place); not "
@@ -10901,12 +10893,12 @@ msgstr ""
 "(la carpeta personal, una carpeta por encima, una carpeta del sistema o de "
 "SAM, o un lugar protegido); no se enlaza"
 
-#: crates/sam-sandbox/src/lib.rs:3026
+#: crates/sam-sandbox/src/lib.rs:3027
 msgid "Bubblewrap is not installed. Install the 'bubblewrap' package."
 msgstr "Bubblewrap no está instalado. Instala el paquete «bubblewrap»."
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-sandbox/src/lib.rs:3091
+#: crates/sam-sandbox/src/lib.rs:3092
 msgid ""
 "the extra Bubblewrap arguments end with {option}, which needs more values; "
 "SAM does not start the app until the setting is complete"
@@ -10915,7 +10907,7 @@ msgstr ""
 "más valores; SAM no inicia la aplicación hasta que el ajuste esté completo"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-sandbox/src/lib.rs:3095
+#: crates/sam-sandbox/src/lib.rs:3096
 msgid ""
 "the extra Bubblewrap arguments hold {word} where an option belongs, which "
 "Bubblewrap would run instead of the app; SAM does not start the app until "
@@ -10926,7 +10918,7 @@ msgstr ""
 "aplicación hasta que el ajuste esté corregido"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-sandbox/src/lib.rs:3099
+#: crates/sam-sandbox/src/lib.rs:3100
 msgid ""
 "the extra Bubblewrap arguments hold {option}, an option SAM does not know; "
 "SAM does not start the app until the setting is changed"
@@ -10935,7 +10927,7 @@ msgstr ""
 "SAM no conoce; SAM no inicia la aplicación hasta que el ajuste cambie"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-sandbox/src/lib.rs:3128
+#: crates/sam-sandbox/src/lib.rs:3129
 msgid ""
 "SAM cannot pass on {path}: its name holds \"..\". Set the folder without \".."
 "\", then start the app again."
@@ -10944,7 +10936,7 @@ msgstr ""
 "\"..\" y vuelve a iniciar la app."
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-sandbox/src/lib.rs:3140
+#: crates/sam-sandbox/src/lib.rs:3141
 msgid ""
 "the home folder is not set (HOME is \"{home}\"); SAM does not start apps "
 "without one"
@@ -10952,17 +10944,17 @@ msgstr ""
 "la carpeta personal no está definida (HOME es «{home}»); SAM no inicia "
 "aplicaciones sin ella"
 
-#: crates/sam-sandbox/src/lib.rs:3151
+#: crates/sam-sandbox/src/lib.rs:3152
 msgid "bubblewrap (bwrap) is not installed"
 msgstr "bubblewrap (bwrap) no está instalado"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-sandbox/src/lib.rs:3247
+#: crates/sam-sandbox/src/lib.rs:3248
 msgid "SAM did not bind {path}: it did not exist when SAM prepared the start."
 msgstr "SAM no vinculó {path}: no existía cuando SAM preparó el inicio."
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-sandbox/src/lib.rs:3279 crates/sam-sandbox/src/lib.rs:3326
+#: crates/sam-sandbox/src/lib.rs:3280 crates/sam-sandbox/src/lib.rs:3327
 msgid ""
 "SAM did not start the app: {path} is not the place SAM chose for this start; "
 "something changed it while the start was prepared. Try again."
@@ -10971,7 +10963,7 @@ msgstr ""
 "inicio; algo lo cambió mientras se preparaba el inicio. Inténtalo de nuevo."
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-sandbox/src/lib.rs:3293
+#: crates/sam-sandbox/src/lib.rs:3294
 msgid ""
 "SAM did not start the app: {path} is not there any more, though SAM chose to "
 "hide a place in it for this start; something changed it while the start was "
@@ -10982,7 +10974,7 @@ msgstr ""
 "inicio. Inténtalo de nuevo."
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-sandbox/src/lib.rs:3307
+#: crates/sam-sandbox/src/lib.rs:3308
 msgid ""
 "SAM did not start the app: this kernel cannot open {path} without following "
 "links, which the check of the places SAM binds needs (Linux 5.8 or newer is "
@@ -10993,7 +10985,7 @@ msgstr ""
 "necesita Linux 5.8 o posterior)."
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-sandbox/src/lib.rs:3315
+#: crates/sam-sandbox/src/lib.rs:3316
 msgid ""
 "SAM did not start the app: {path} is not there, and the app's sandbox cannot "
 "be built without it."
@@ -11002,7 +10994,7 @@ msgstr ""
 "construir el entorno aislado de la app."
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-sandbox/src/lib.rs:3321
+#: crates/sam-sandbox/src/lib.rs:3322
 msgid ""
 "SAM did not start the app: {path} is not the place SAM chose for this start; "
 "a link lies on its way there now, so something changed it while the start "
@@ -11013,14 +11005,14 @@ msgstr ""
 "mientras se preparaba el inicio. Inténtalo de nuevo."
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-sandbox/src/lib.rs:3331
+#: crates/sam-sandbox/src/lib.rs:3332
 msgid ""
 "SAM did not start the app: it could not open {path} to check it ({error})."
 msgstr ""
 "SAM no ha iniciado la app: no pudo abrir {path} para comprobarlo ({error})."
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-sandbox/src/lib.rs:3981
+#: crates/sam-sandbox/src/lib.rs:3982
 msgid ""
 "{path} lies inside {folder}, which the app can already change, so SAM does "
 "not bind it a second time."
@@ -11029,17 +11021,17 @@ msgstr ""
 "lo vincula una segunda vez."
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-sandbox/src/lib.rs:4026
+#: crates/sam-sandbox/src/lib.rs:4027
 msgid "granted access to the opened folder {path}"
 msgstr "acceso concedido a la carpeta abierta {path}"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-sandbox/src/lib.rs:4031
+#: crates/sam-sandbox/src/lib.rs:4032
 msgid "granted access to the opened file {path}"
 msgstr "acceso concedido al archivo abierto {path}"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-sandbox/src/lib.rs:4039
+#: crates/sam-sandbox/src/lib.rs:4040
 msgid ""
 "did not share {path}, named when starting the app: files you open with this "
 "app are set to No access"
@@ -11047,7 +11039,7 @@ msgstr ""
 "no se ha compartido {path}, indicado al iniciar la aplicación: los archivos "
 "que abres con esta aplicación están en Sin acceso"
 
-#: crates/sam-sandbox/src/lib.rs:4264
+#: crates/sam-sandbox/src/lib.rs:4265
 msgid ""
 "SAM's sound relay is not running, so the app has no sound (the sound "
 "server's own connection would let it load code outside the sandbox). The "
@@ -11058,7 +11050,7 @@ msgstr ""
 "código fuera del entorno aislado). El mensaje de inicio dice por qué."
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-sandbox/src/lib.rs:4327
+#: crates/sam-sandbox/src/lib.rs:4328
 msgid ""
 "Not shown as game controllers, as they also report themselves as a keyboard "
 "or mouse: {nodes}"
@@ -11067,7 +11059,7 @@ msgstr ""
 "{nodes}"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-sandbox/src/lib.rs:4333
+#: crates/sam-sandbox/src/lib.rs:4334
 msgid ""
 "Not shown as game controllers, as udev has no record of what they are: "
 "{nodes}"
@@ -11075,7 +11067,7 @@ msgstr ""
 "No se muestran como mandos porque udev no tiene registro de lo que son: "
 "{nodes}"
 
-#: crates/sam-sandbox/src/lib.rs:4339
+#: crates/sam-sandbox/src/lib.rs:4340
 msgid ""
 "No game controller is plugged in; controllers connected later are not seen "
 "until the app restarts"
@@ -11083,26 +11075,26 @@ msgstr ""
 "No hay ningún mando conectado; los mandos que se conecten después no se "
 "verán hasta reiniciar la aplicación"
 
-#: crates/sam-sandbox/src/lib.rs:4352
+#: crates/sam-sandbox/src/lib.rs:4353
 msgid "Bluetooth needs the system D-Bus; not granted"
 msgstr "Bluetooth necesita el D-Bus del sistema; no concedido"
 
-#: crates/sam-sandbox/src/lib.rs:4365
+#: crates/sam-sandbox/src/lib.rs:4366
 msgid "Input method needs the session D-Bus; not granted"
 msgstr "El método de entrada necesita el D-Bus de sesión; no concedido"
 
-#: crates/sam-sandbox/src/lib.rs:4388 crates/sam-sandbox/src/lib.rs:4411
+#: crates/sam-sandbox/src/lib.rs:4389 crates/sam-sandbox/src/lib.rs:4412
 msgid "session D-Bus socket not found"
 msgstr "no se encontró el socket del D-Bus de sesión"
 
-#: crates/sam-sandbox/src/lib.rs:4413
+#: crates/sam-sandbox/src/lib.rs:4414
 msgid "filtered D-Bus requested but no proxy is running; session bus disabled"
 msgstr ""
 "se pidió D-Bus filtrado pero no hay ningún proxy en marcha; bus de sesión "
 "desactivado"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-sandbox/src/lib.rs:4472
+#: crates/sam-sandbox/src/lib.rs:4473
 msgid ""
 "{path} is reached through a link in a folder the app can change; it is not "
 "passed into the sandbox. List the socket by its real place."
@@ -11112,7 +11104,7 @@ msgstr ""
 "ubicación real."
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-sandbox/src/lib.rs:4486
+#: crates/sam-sandbox/src/lib.rs:4487
 msgid ""
 "{path} lies below a folder the app can change, so the app could swap it for "
 "another socket during the start; this setting does not pass it in. Where the "
@@ -11124,12 +11116,12 @@ msgstr ""
 "socket allí."
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-sandbox/src/lib.rs:4493
+#: crates/sam-sandbox/src/lib.rs:4494
 msgid "{path} is not a socket; it is not passed into the sandbox"
 msgstr "{path} no es un socket; no se pasa al entorno aislado"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-sandbox/src/lib.rs:4509
+#: crates/sam-sandbox/src/lib.rs:4510
 msgid ""
 "{path} leads elsewhere: {why}. It is not passed into the sandbox; list that "
 "socket by its real place if the app needs it."
@@ -11138,7 +11130,7 @@ msgstr ""
 "socket por su ubicación real si la aplicación lo necesita."
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-sandbox/src/lib.rs:4864
+#: crates/sam-sandbox/src/lib.rs:4865
 msgid ""
 "SAM did not replace the app's own copy of {library} with the system's copy, "
 "because the app reaches its copy through a link that leads to no file."
@@ -11148,7 +11140,7 @@ msgstr ""
 "enlace que no lleva a ningún archivo."
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-sandbox/src/lib.rs:4868
+#: crates/sam-sandbox/src/lib.rs:4869
 msgid ""
 "SAM did not replace the app's own copy of {library} with the system's copy, "
 "because the app reaches its copy through a link that leads out of the app."
@@ -11158,7 +11150,7 @@ msgstr ""
 "enlace que lleva fuera de la aplicación."
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-sandbox/src/plan.rs:1108
+#: crates/sam-sandbox/src/plan.rs:1111
 msgid ""
 "SAM does not show {entry}: its name is not valid text, and the sandbox "
 "builder takes only text."
@@ -11167,13 +11159,13 @@ msgstr ""
 "construye el entorno aislado solo acepta texto."
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-sandbox/src/plan.rs:1133
+#: crates/sam-sandbox/src/plan.rs:1136
 msgid "SAM does not show {entry}: it is not a folder, a file or a link."
 msgstr ""
 "SAM no muestra {entry}: no es una carpeta, ni un archivo, ni un enlace."
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-sandbox/src/plan.rs:1166
+#: crates/sam-sandbox/src/plan.rs:1169
 msgid ""
 "The app's own {entry} in its home folder is covered by yours while it runs; "
 "what it holds is kept."
@@ -11182,17 +11174,17 @@ msgstr ""
 "tuyo mientras se ejecuta; su contenido se conserva."
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-sandbox/src/plan.rs:1204
+#: crates/sam-sandbox/src/plan.rs:1207
 msgid "{entry} is not shown: the app keeps a link of its own by that name."
 msgstr "{entry} no se muestra: la app tiene un enlace propio con ese nombre."
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-sandbox/src/plan.rs:1208
+#: crates/sam-sandbox/src/plan.rs:1211
 msgid "{entry} is not shown: the app keeps its own folder by that name."
 msgstr "{entry} no se muestra: la app tiene una carpeta propia con ese nombre."
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-sandbox/src/plan.rs:1212
+#: crates/sam-sandbox/src/plan.rs:1215
 msgid ""
 "{entry} is not shown in this start: another start of the app runs, and SAM "
 "changes nothing in the app's own home folder while it does."
@@ -11201,12 +11193,12 @@ msgstr ""
 "mientras tanto SAM no cambia nada en la carpeta personal propia de la app."
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-sandbox/src/plan.rs:1216
+#: crates/sam-sandbox/src/plan.rs:1219
 msgid "{entry} is not shown: the app keeps its own file by that name."
 msgstr "{entry} no se muestra: la app tiene un archivo propio con ese nombre."
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-sandbox/src/plan.rs:1287
+#: crates/sam-sandbox/src/plan.rs:1290
 msgid ""
 "{entry} leads to {place}, which SAM does not show this app. Grant that place "
 "as an extra folder if the app needs it."
@@ -11215,7 +11207,7 @@ msgstr ""
 "como carpeta adicional si la app lo necesita."
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-sandbox/src/plan.rs:1309
+#: crates/sam-sandbox/src/plan.rs:1312
 msgid ""
 "SAM does not show where {entry} leads, {place}: it would show more than your "
 "files, or passwords, keys, start files or SAM's own folders."
@@ -11342,6 +11334,95 @@ msgstr ""
 #: crates/sam-storage/src/lib.rs:975
 msgid "unknown flat preset key '{other}'"
 msgstr "clave «{other}» desconocida en la plantilla plana"
+
+#~ msgid ""
+#~ "Every folder and file you see in your home folder. Your hidden settings "
+#~ "and passwords stay out."
+#~ msgstr ""
+#~ "Cada carpeta y cada archivo que ves en tu carpeta personal. Tus ajustes "
+#~ "ocultos y tus contraseñas quedan fuera."
+
+#~ msgid ""
+#~ "SAM does not show {entry}: the way to {place}, which {var} names as the "
+#~ "folder where programs keep their settings, data or caches, leads through "
+#~ "a link there, which the app could change."
+#~ msgstr ""
+#~ "SAM no muestra {entry}: el camino a {place}, que {var} indica como la "
+#~ "carpeta donde los programas guardan sus ajustes, datos o cachés, pasa por "
+#~ "un enlace que hay ahí y que la app podría cambiar."
+
+#~ msgid ""
+#~ "SAM does not show {entry}: {var} names it as the folder where programs "
+#~ "keep their settings, data or caches, and what other programs load from "
+#~ "there can make them run code."
+#~ msgstr ""
+#~ "SAM no muestra {entry}: {var} la indica como la carpeta donde los "
+#~ "programas guardan sus ajustes, datos o cachés, y lo que otros programas "
+#~ "cargan de ahí puede hacer que ejecuten código."
+
+#~ msgid ""
+#~ "SAM does not show {entry}: it holds {place}, which {var} names as the "
+#~ "folder where programs keep their settings, data or caches."
+#~ msgstr ""
+#~ "SAM no muestra {entry}: contiene {place}, que {var} indica como la "
+#~ "carpeta donde los programas guardan sus ajustes, datos o cachés."
+
+#~ msgid ""
+#~ "SAM does not show {entry}: it lies in {place}, which {var} names as the "
+#~ "folder where programs keep their settings, data or caches."
+#~ msgstr ""
+#~ "SAM no muestra {entry}: está dentro de {place}, que {var} indica como la "
+#~ "carpeta donde los programas guardan sus ajustes, datos o cachés."
+
+#~ msgid ""
+#~ "SAM shows no file or folder at the top of your home folder: the folder "
+#~ "{var} names, {place}, is your home folder or holds it, so other programs "
+#~ "keep their settings, data or caches among your files there. Your user "
+#~ "folders are shown by their own rules."
+#~ msgstr ""
+#~ "SAM no muestra ningún archivo ni carpeta en el primer nivel de tu carpeta "
+#~ "personal: la carpeta que indica {var}, {place}, es tu carpeta personal o "
+#~ "la contiene, así que otros programas guardan ahí sus ajustes, datos o "
+#~ "cachés entre tus archivos. Tus carpetas de usuario se muestran según sus "
+#~ "propias reglas."
+
+#~ msgid ""
+#~ "The app can read every file you see in your home folder, including "
+#~ "secrets kept in project folders. Your hidden settings and passwords stay "
+#~ "out."
+#~ msgstr ""
+#~ "La app puede leer cada archivo que ves en tu carpeta personal, incluidos "
+#~ "los secretos guardados en carpetas de proyectos. Tus ajustes ocultos y "
+#~ "tus contraseñas quedan fuera."
+
+#~ msgid ""
+#~ "The app can change and delete every file you see in your home folder, and "
+#~ "leave files there that other programs open or run later, for example in "
+#~ "project folders. Your hidden settings and passwords stay out."
+#~ msgstr ""
+#~ "La app puede modificar y borrar cada archivo que ves en tu carpeta "
+#~ "personal, y dejar ahí archivos que otros programas abren o ejecutan más "
+#~ "tarde, por ejemplo en carpetas de proyectos. Tus ajustes ocultos y tus "
+#~ "contraseñas quedan fuera."
+
+#~ msgid ""
+#~ "'{path}' holds settings that make programs on your computer run things. "
+#~ "The app can read them but not change them, including any secret you keep "
+#~ "there, such as a token in a shell startup file."
+#~ msgstr ""
+#~ "«{path}» contiene ajustes que hacen que los programas de tu ordenador "
+#~ "ejecuten cosas. La app puede leerlos, pero no modificarlos, incluido "
+#~ "cualquier secreto que guardes ahí, como un token en un archivo de inicio "
+#~ "de la shell."
+
+#~ msgid "The app can open all your files but not change them."
+#~ msgstr "La app puede abrir todos tus archivos, pero no modificarlos."
+
+#~ msgid "The app can change and delete all your files."
+#~ msgstr "La app puede modificar y borrar todos tus archivos."
+
+#~ msgid "the folders and files you see in your home folder"
+#~ msgstr "las carpetas y los archivos que ves en tu carpeta personal"
 
 #~ msgid ""
 #~ "Every folder and file you see in your home folder. Your hidden settings, "

@@ -2283,7 +2283,8 @@ enum NotShown {
     /// could have planted, or to where programs outside the sandbox listen
     /// ([`sam_core::places::user_folder_left_out`]).
     LeftOut(PathBuf, sam_core::places::LeftOut),
-    /// Only "your files" grants it, and its rule leaves it out (R1): it is,
+    /// Only "your files" grants it, and the rule for passwords, keys and
+    /// SAM's folders leaves it out: it is,
     /// holds or lies in a place where passwords, keys, other programs'
     /// settings or SAM's own folders are kept
     /// ([`sam_core::places::files_user_folder_rule`]).

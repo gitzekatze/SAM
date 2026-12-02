@@ -1852,7 +1852,8 @@ pub enum UserFolderRefused {
     /// programs outside the sandbox listen
     /// ([`crate::risk::shows_host_sockets`]).
     Sockets,
-    /// Only "your files" grants it, and that rule leaves it out (R1): it
+    /// Only "your files" grants it, and the rule for passwords, keys and
+    /// SAM's folders leaves it out: it
     /// is, holds or lies in a place where passwords, keys, other programs'
     /// settings or SAM's own folders are kept ([`files_user_folder_rule`]).
     Files(TopEntry),
@@ -2229,7 +2230,8 @@ pub enum TopEntry {
     /// on its way: every hidden name there is a setting, kept here
     /// (`~/dotfiles` where `~/.vim` is a link into it). The hidden name.
     Setting { place: PathBuf, how: Touch },
-    /// Left out as a whole (rule R1): it is, holds or lies in a password
+    /// Left out as a whole (the rule for passwords, keys and SAM's
+    /// folders): it is, holds or lies in a password
     /// file or folder ([`sensitive_places`]), a key folder (`~/.ssh`,
     /// `~/.gnupg`), a folder where programs keep their settings, data,
     /// state or caches, or one of SAM's own folders ([`Guard`]), or holds a
@@ -2242,7 +2244,8 @@ pub enum TopEntry {
     },
 }
 
-/// What kind of place rule R1 keeps an entry out for ([`TopEntry::LeftOut`]).
+/// What kind of place the rule for passwords, keys and SAM's folders keeps
+/// an entry out for ([`TopEntry::LeftOut`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Guard {
     /// A password file or folder, or a key folder: by its usual name
@@ -2306,7 +2309,7 @@ pub enum Touch {
 /// is the home or a folder above it (`/home` a link to `/var/home`) does
 /// not count: every entry lies there.
 ///
-/// Rules R1 to R3 decide each entry as a whole at the start, with no
+/// These rules decide each entry as a whole at the start, with no
 /// run-time window: an entry left out is never mounted, and one shown
 /// read-only is a read-only mount of its own, inside which a file replaced
 /// stays read-only. A read-only entry also keeps the start from showing a
@@ -2319,11 +2322,13 @@ pub enum Touch {
 pub struct TopRules {
     home: PathBuf,
     real_home: PathBuf,
-    /// R1: each password file or folder, key folder, folder where programs
+    /// The rule for passwords, keys and SAM's folders: each password file
+    /// or folder, key folder, folder where programs
     /// keep their settings, data, state or caches, and folder of SAM's, as
     /// named, every place it really is, and its kind.
     secrets: Vec<(PathBuf, Forms, Guard)>,
-    /// R2 and R3: each start place and folder above one, as named and every
+    /// The rule for start places: each start place and folder above one,
+    /// as named and every
     /// place it really is.
     starts: Vec<(PathBuf, Forms)>,
     /// A folder where programs keep their settings, data, state or caches
@@ -2582,10 +2587,12 @@ impl TopRules {
     /// Whether a place by every name it has (`forms`) is, holds or lies in
     /// a password file or folder, a key folder (also where `GNUPGHOME` or
     /// `PASSWORD_STORE_DIR` puts it, and under an `XDG_CONFIG_HOME` outside
-    /// the home) or one of SAM's own folders: rule R1 without the folders
-    /// for settings, data, state and caches, which hold every start place
-    /// under `~/.config`. Decision A asks this of a read-only grant of a
-    /// start place ([`crate::risk::reads_only_a_start_place`]).
+    /// the home) or one of SAM's own folders: the rule for passwords, keys
+    /// and SAM's folders without the folders for settings, data, state and
+    /// caches, which hold every start place under `~/.config`. A read-only
+    /// grant of a start place is asked this, since reading a start file
+    /// cannot make anything run but reading a secret can
+    /// ([`crate::risk::reads_only_a_start_place`]).
     pub fn touches_secrets(&self, forms: &[PathBuf]) -> bool {
         self.secrets
             .iter()
@@ -2757,7 +2764,7 @@ pub fn top_entry_note(entry: &Path, rule: &TopEntry) -> Option<String> {
             by: Guard::Settings(v),
             how: Touch::Way,
         } => trf(
-            "SAM does not show {entry}: the way to {place}, which {var} names as the folder where programs keep their settings, data or caches, leads through a link there, which the app could change.",
+            "SAM does not show {entry}: the way to {place}, which {var} names as the folder where programs keep their settings, data, state or caches, leads through a link there, which the app could change.",
             &[("entry", &e), ("place", &at(place)), ("var", v)],
         ),
         TopEntry::LeftOut {
@@ -2795,7 +2802,7 @@ pub fn top_entry_note(entry: &Path, rule: &TopEntry) -> Option<String> {
             how: Touch::Is,
             ..
         } => trf(
-            "SAM does not show {entry}: {var} names it as the folder where programs keep their settings, data or caches, and what other programs load from there can make them run code.",
+            "SAM does not show {entry}: {var} names it as the folder where programs keep their settings, data, state or caches, and what other programs load from there can make them run code.",
             &[("entry", &e), ("var", v)],
         ),
         TopEntry::LeftOut {
@@ -2803,7 +2810,7 @@ pub fn top_entry_note(entry: &Path, rule: &TopEntry) -> Option<String> {
             by: Guard::Settings(v),
             how: Touch::Holds,
         } => trf(
-            "SAM does not show {entry}: it holds {place}, which {var} names as the folder where programs keep their settings, data or caches.",
+            "SAM does not show {entry}: it holds {place}, which {var} names as the folder where programs keep their settings, data, state or caches.",
             &[("entry", &e), ("place", &at(place)), ("var", v)],
         ),
         TopEntry::LeftOut {
@@ -2811,7 +2818,7 @@ pub fn top_entry_note(entry: &Path, rule: &TopEntry) -> Option<String> {
             by: Guard::Settings(v),
             how: Touch::LiesIn,
         } => trf(
-            "SAM does not show {entry}: it lies in {place}, which {var} names as the folder where programs keep their settings, data or caches.",
+            "SAM does not show {entry}: it lies in {place}, which {var} names as the folder where programs keep their settings, data, state or caches.",
             &[("entry", &e), ("place", &at(place)), ("var", v)],
         ),
         TopEntry::LeftOut {
@@ -2918,7 +2925,7 @@ fn user_dirs_file(place: &Path) -> bool {
 /// data, state or caches ([`TopRules::top_left_out`]).
 pub fn top_left_out_note(var: &str, place: &Path) -> String {
     crate::i18n::trf(
-        "SAM shows no file or folder at the top of your home folder: the folder {var} names, {place}, is your home folder or holds it, so other programs keep their settings, data or caches among your files there. Your user folders are shown by their own rules.",
+        "SAM shows no file or folder at the top of your home folder: the folder {var} names, {place}, is your home folder or holds it, so other programs keep their settings, data, state or caches among your files there. Your user folders are shown by their own rules.",
         &[("var", &var), ("place", &crate::util::tildify(place))],
     )
 }
@@ -6603,11 +6610,12 @@ mod tests {
 
     /// "Your files" judges each entry at the top of the home by where
     /// things really are, links followed, also a link whose target is not
-    /// there yet, and never by its name alone: rule R1 leaves out an entry
-    /// that is, holds or lies in a password file or folder, a key folder or
-    /// one of SAM's folders (`~/snap`, `~/Sync` where `~/.gnupg` leads, the
-    /// folder `XDG_CONFIG_HOME` names, `~/Apps` holding SAM's unpacked
-    /// apps); rules R2 and R3 show one read-only that is, holds or lies in
+    /// there yet, and never by its name alone: the rule for passwords, keys
+    /// and SAM's folders leaves out an entry that is, holds or lies in a
+    /// password file or folder, a key folder or one of SAM's folders
+    /// (`~/snap`, `~/Sync` where `~/.gnupg` leads, the folder
+    /// `XDG_CONFIG_HOME` names, `~/Apps` holding SAM's unpacked apps); the
+    /// rule for start places shows one read-only that is, holds or lies in
     /// a start place or a folder above one (`~/bin`, `~/dotfiles` where
     /// `~/.bashrc` leads, `~/conf` where `~/.config/fish` leads before it
     /// exists there); every other entry is shown.
@@ -6775,7 +6783,8 @@ mod tests {
 
     /// The folders the variables name where programs keep their settings,
     /// data, state and caches, and the key and password folders their
-    /// variables move, are left out by rule R1, each note naming its
+    /// variables move, are left out by the rule for passwords, keys and
+    /// SAM's folders, each note naming its
     /// variable; one of the four settings folders that is the home itself
     /// leaves out every entry at the top, with one note, and the user
     /// folders are judged by their own places.
@@ -6954,8 +6963,9 @@ mod tests {
     }
 
     /// A user folder only "your files" grants is judged as an entry,
-    /// wherever it is: left out where it holds a key folder (R1, with the
-    /// note of that rule), read-only where it holds a start file (R3), as
+    /// wherever it is: left out where it holds a key folder (the rule for
+    /// passwords, keys and SAM's folders, with its note), read-only where
+    /// it holds a start file (the rule for start places), as
     /// the whole home shows it where that home shows it, and one set on its
     /// own keeps its own access.
     #[test]
@@ -7151,7 +7161,8 @@ mod tests {
             linked_place_left_out(&p, &host, &inside, false, &none()),
             None
         );
-        // Into an entry rule R1 leaves out, it is not.
+        // Into an entry the rule for passwords, keys and SAM's folders
+        // leaves out, it is not.
         std::fs::create_dir_all(home.join("Shown/sam")).unwrap();
         let this = ThisStart {
             sams: vec![home.join("Shown/sam")],

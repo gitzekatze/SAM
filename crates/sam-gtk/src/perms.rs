@@ -772,12 +772,12 @@ impl Editor {
                 opt(
                     json!("ro"),
                     "Read-only",
-                    "The app can open all your files but not change them.",
+                    "The app can open the folders and files you see in your home folder, except those that hold passwords, keys or other programs' settings, but not change them.",
                 ),
                 opt(
                     json!("rw"),
                     "Read & write",
-                    "The app can change and delete all your files.",
+                    "The app can change and delete the folders and files you see in your home folder, except those that hold passwords, keys or other programs' settings.",
                 ),
             ],
             Always,

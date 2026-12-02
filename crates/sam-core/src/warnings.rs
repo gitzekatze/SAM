@@ -407,7 +407,7 @@ pub fn evaluate(p: &PermissionSet, ctx: &WarningContext) -> Vec<Warning> {
             Warning::warn(
                 "your-files",
                 "Your files",
-                "The app can read every file you see in your home folder, including secrets kept in project folders. Your hidden settings and passwords stay out.",
+                "The app can read every file you see in your home folder, including secrets kept in project folders. The hidden files and folders at the top of your home stay out.",
             )
             .with_key("filesystem.files"),
         ),
@@ -415,7 +415,7 @@ pub fn evaluate(p: &PermissionSet, ctx: &WarningContext) -> Vec<Warning> {
             Warning::warn(
                 "your-files",
                 "Your files",
-                "The app can change and delete every file you see in your home folder, and leave files there that other programs open or run later, for example in project folders. Your hidden settings and passwords stay out.",
+                "The app can change and delete every file you see in your home folder, and leave files there that other programs open or run later, for example in project folders. The hidden files and folders at the top of your home stay out.",
             )
             .with_key("filesystem.files"),
         ),
@@ -449,8 +449,8 @@ pub fn evaluate(p: &PermissionSet, ctx: &WarningContext) -> Vec<Warning> {
         } else if is_dangerous_grant(path) {
             // The one rule that rates the grant ([`crate::risk::grant_risk_in`]):
             // a read-only grant that only reads a start place is Think
-            // twice there (owner decision A of 2026-12-02), and its warning
-            // says what it still allows.
+            // twice there (reading a start file cannot make anything run),
+            // and its warning says what it still allows.
             let write = key == "filesystem.custom_write";
             if crate::risk::grant_risk_in(path, write, &crate::util::home_dir())
                 == crate::risk::RiskLevel::Dangerous
@@ -468,7 +468,7 @@ pub fn evaluate(p: &PermissionSet, ctx: &WarningContext) -> Vec<Warning> {
                     Warning::warn(
                         "start-place-read",
                         "Startup settings readable",
-                        crate::i18n::trf("'{path}' holds settings that make programs on your computer run things. The app can read them but not change them, including any secret you keep there, such as a token in a shell startup file.", &[("path", &path)]),
+                        crate::i18n::trf("'{path}' holds files that make your computer run programs. The app can read them, including any secret you keep there, such as a token in a shell startup file, but cannot change them.", &[("path", &path)]),
                     )
                     .with_key(key),
                 );
@@ -1801,9 +1801,11 @@ mod tests {
     }
 
     /// "Your files" is warned about at the Think-twice level the risk words
-    /// give it, with what each access still allows; a read-only grant that
-    /// only reads a start place says so at that level too (owner decision A
-    /// of 2026-12-02), while writing one stays a danger.
+    /// give it, with what each access still allows, and without saying that
+    /// hidden settings stay out where the whole home shows them; a read-only
+    /// grant that only reads a start place says so at that level too
+    /// (reading a start file cannot make anything run), while writing one
+    /// stays a danger.
     #[test]
     fn your_files_and_reading_a_start_place_are_warned_at_think_twice() {
         let quiet = WarningContext::default();
@@ -1819,7 +1821,7 @@ mod tests {
             assert_eq!(mine.key.as_deref(), Some("filesystem.files"));
             assert!(mine.message.contains(says), "{}", mine.message);
             assert!(
-                mine.message.contains("passwords stay out"),
+                mine.message.contains("top of your home stay out"),
                 "{}",
                 mine.message
             );

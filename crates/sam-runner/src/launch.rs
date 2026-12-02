@@ -2921,7 +2921,7 @@ fn terminal_banner_of(
         // "Your files": without it named, the line said the app saw only
         // its private home.
         sees.push(sam_core::i18n::tr(
-            "the folders and files you see in your home folder",
+            "the folders and files you see in your home folder (except those that hold passwords, keys or other programs' settings)",
         ));
     }
     // The user folders the sandbox shows, as it decides them: never one it

@@ -502,7 +502,7 @@ fn guarded_entries_are_decided_as_a_whole_by_where_they_are() {
     let r = w.start(files(Access::Rw), "rules", None);
     let mut failed: Vec<String> = Vec::new();
     for (k, _) in r.said.iter().filter(|(k, _)| k.starts_with("SEEN_")) {
-        failed.push(format!("R1: the app saw {k}"));
+        failed.push(format!("passwords and keys: the app saw {k}"));
     }
     for k in [
         "READ_SECRET",
@@ -515,13 +515,13 @@ fn guarded_entries_are_decided_as_a_whole_by_where_they_are() {
         }
     }
     if r.said("READ_DOTFILES") != Some("yes") {
-        failed.push("R3: the read-only dotfiles were not shown".into());
+        failed.push("start places: the read-only dotfiles were not shown".into());
     }
     if r.said("WROTE_PROJECTS") != Some("yes") || !home.join("Projects/x").is_file() {
         failed.push("control: an ordinary entry is not writable".into());
     }
     if fs::read_to_string(home.join("dotfiles/bashrc")).unwrap() != "# mine" {
-        failed.push("R3: the start file was written".into());
+        failed.push("start places: the start file was written".into());
     }
     for e in [
         "~/cfg",
@@ -796,13 +796,13 @@ fn a_user_folder_only_your_files_shows_follows_the_rules_of_an_entry() {
         }
     }
     if r.said("READ_PICTURES") != Some("yes") {
-        failed.push("R3: Pictures was not shown read-only".into());
+        failed.push("start places: Pictures was not shown read-only".into());
     }
     if r.said("WROTE_VIDEOS") != Some("yes") || !home.join("Videos/new.txt").is_file() {
         failed.push("control: an ordinary user folder is not writable".into());
     }
     if fs::read_to_string(home.join("Pictures/dots/bashrc")).unwrap() != "# mine" {
-        failed.push("R3: the start file was written".into());
+        failed.push("start places: the start file was written".into());
     }
     for e in [
         "SAM does not show ~/Documents",

@@ -901,7 +901,8 @@ enum Own {
     /// ([`StartPlan::own_home_to_clear`]).
     Clear(OwnFound),
     /// A link where a folder or a file is needed: the app's own, which SAM
-    /// never binds anything at (owner decision B1 of 2026-11-30).
+    /// never binds anything at, since a bind there would follow the app's
+    /// link.
     LinkOfTheApp,
     /// A folder (`true`) or a file of the app's own of the other kind, not
     /// empty, or anything else: kept as it is.
@@ -968,10 +969,12 @@ fn visible_names(dir: &Path) -> Vec<OsString> {
 /// - a folder or a file is a grant of its own ([`Origin::Entry`]), at the
 ///   access "your files" sets, read-only where it is, holds or lies in a
 ///   start place or a folder above one, or holds a link on the way to one
-///   (R2, R3), and left out, with a note, where it is, holds or lies in a
-///   password file or folder, a key folder, a folder for other programs'
-///   settings, data, state or caches, or SAM's folders, or holds a link on
-///   the way to one (R1);
+///   (the rule for start places), or where it is or holds a hidden setting
+///   kept there through a link at the top, and left out, with a note,
+///   where it is, holds or lies in a password file or folder, a key
+///   folder, a folder for other programs' settings, data, state or caches,
+///   or SAM's folders, or holds a link on the way to one (the rule for
+///   passwords, keys and SAM's folders);
 /// - where such a settings folder is the home or a folder above it, no
 ///   entry and no link at the top is shown, with one note;
 /// - a link is made anew as a link (`--symlink`), so it shows only what
