@@ -7959,12 +7959,17 @@ msgstr ""
 msgid "{entry} is not shown: the app keeps its own file by that name."
 msgstr ""
 
-#: crates/sam-sandbox/src/plan.rs:1290
+#: crates/sam-sandbox/src/plan.rs:1231
+#. Keep the {placeholders}; their order may change.
+msgid "SAM replaced the link {name} in the app's own home; it pointed to {target}."
+msgstr ""
+
+#: crates/sam-sandbox/src/plan.rs:1313
 #. Keep the {placeholders}; their order may change.
 msgid "{entry} leads to {place}, which SAM does not show this app. Grant that place as an extra folder if the app needs it."
 msgstr ""
 
-#: crates/sam-sandbox/src/plan.rs:1312
+#: crates/sam-sandbox/src/plan.rs:1335
 #. Keep the {placeholders}; their order may change.
 msgid "SAM does not show where {entry} leads, {place}: it would show more than your files, or passwords, keys, start files or SAM's own folders."
 msgstr ""

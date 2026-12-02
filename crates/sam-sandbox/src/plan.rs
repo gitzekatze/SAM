@@ -1223,6 +1223,26 @@ fn not_shown_for_own(entry: &str, own: &Own) -> String {
     }
 }
 
+/// What the start says about a link SAM replaces in the app's own home:
+/// its name and where it pointed, each safe to show, since the app may
+/// have made that link ([`sam_core::util::display_safe`]). Only a start
+/// that changes that home says it ([`Mode::Hold`]).
+fn replaced_link_note(name: &std::ffi::OsStr, pointed: &Path) -> String {
+    sam_core::i18n::trf(
+        "SAM replaced the link {name} in the app's own home; it pointed to {target}.",
+        &[
+            (
+                "name",
+                &sam_core::util::display_safe(&name.to_string_lossy(), 80),
+            ),
+            (
+                "target",
+                &sam_core::util::display_safe(&pointed.to_string_lossy(), 200),
+            ),
+        ],
+    )
+}
+
 /// A link at the top of the home (`at`) under "your files"
 /// ([`top_of_the_home`]): made anew as a link in a home of the app's own,
 /// with what the app's own home `own` holds at its name read first; where
@@ -1263,6 +1283,9 @@ fn top_link(
                 Own::Nothing => {}
                 Own::Link(t) if t == target => {}
                 Own::Link(t) if may_change => {
+                    if mode == Mode::Hold {
+                        top.notes.push(replaced_link_note(name, &t));
+                    }
                     top.clear.push((name.to_os_string(), OwnFound::Link(t)))
                 }
                 Own::Clear(found) if may_change => top.clear.push((name.to_os_string(), found)),
@@ -1357,9 +1380,10 @@ fn read_only_grants(ctx: &LaunchContext, this: &ThisStart) -> Vec<PathBuf> {
 /// in the home): what the app's own home holds at its name is read first,
 /// by the rule for the links of "your files" ([`top_link`]). A link of
 /// SAM's from an earlier start with another target, or an empty leftover,
-/// is cleared by the launcher when no other start of the app runs; while
-/// another runs, it stays, and the start stops at it as before
-/// (`refuse_planted_links` in the launcher).
+/// is cleared by the launcher when no other start of the app runs, never
+/// followed, and a start note names such a link and where it pointed
+/// ([`replaced_link_note`]); while another runs, it stays, and the start
+/// stops at it as before (`refuse_planted_links` in the launcher).
 fn links_of_user_folders(ctx: &LaunchContext, mode: Mode, folders: &[Grant], top: &mut Top) {
     let home = &ctx.host.home;
     let may_change = mode == Mode::Look || ctx.only_start;
@@ -1382,7 +1406,12 @@ fn links_of_user_folders(ctx: &LaunchContext, mode: Mode, folders: &[Grant], top
         }
         let target = g.source.clone();
         match own_at(&ctx.private_home, name, Want::Link) {
-            Own::Link(t) if t != target => top.clear.push((name.to_os_string(), OwnFound::Link(t))),
+            Own::Link(t) if t != target => {
+                if mode == Mode::Hold {
+                    top.notes.push(replaced_link_note(name, &t));
+                }
+                top.clear.push((name.to_os_string(), OwnFound::Link(t)))
+            }
             Own::Clear(found) => top.clear.push((name.to_os_string(), found)),
             _ => {}
         }
@@ -1951,6 +1980,75 @@ mod tests {
         let look = StartPlan::decide(&c, Mode::Look);
         assert!(entry(&look, "Projects"));
         assert!(look.own_home_to_clear().is_empty());
+    }
+
+    /// A link of SAM's in the app's own home with another target is replaced
+    /// by a start that runs alone, never followed, and a start note names it
+    /// and where it pointed, safe to show (a line break the app put in the
+    /// target does not reach the launch log): for a user folder kept as a
+    /// link, for every app, and for a link at the top with "your files".
+    /// Beside another start nothing is replaced and no such note is made (the
+    /// user folder's link then stops the start in the launcher, as before);
+    /// a preview replaces nothing and says nothing was replaced.
+    #[test]
+    fn a_link_of_sams_with_another_target_is_replaced_with_a_note() {
+        use std::os::unix::fs::symlink;
+        let (_t, root) = scratch();
+        let mut c = your_files_start(&root, Access::None);
+        let home = c.host.home.clone();
+        let own = c.private_home.clone();
+        c.host.xdg_dirs.insert("music".into(), home.join("Music"));
+        c.permissions.filesystem.music = Access::Rw;
+        let forged = "/old/place\n# note: forged";
+        symlink(forged, own.join("Music")).unwrap();
+        let replaced = |plan: &StartPlan| -> Vec<String> {
+            plan.top
+                .notes
+                .iter()
+                .filter(|n| n.starts_with("SAM replaced the link"))
+                .cloned()
+                .collect()
+        };
+        let plan = StartPlan::decide(&c, Mode::Hold);
+        assert_eq!(
+            plan.own_home_to_clear(),
+            &[(OsString::from("Music"), OwnFound::Link(forged.into()))]
+        );
+        assert_eq!(
+            replaced(&plan),
+            vec![
+                "SAM replaced the link Music in the app's own home; it pointed to /old/place# note: forged."
+                    .to_string()
+            ]
+        );
+        // Beside another start: nothing replaced, no such note.
+        c.only_start = false;
+        let beside = StartPlan::decide(&c, Mode::Hold);
+        assert!(beside.own_home_to_clear().is_empty());
+        assert!(replaced(&beside).is_empty());
+        // A preview: nothing to clear, nothing said replaced.
+        c.only_start = true;
+        let look = StartPlan::decide(&c, Mode::Look);
+        assert!(look.own_home_to_clear().is_empty());
+        assert!(replaced(&look).is_empty());
+        // "Your files": the link at the top `~/Docs`, SAM's with the target
+        // `Old` in the app's own home, is replaced and named the same way.
+        fs::remove_file(own.join("Music")).unwrap();
+        c.permissions.filesystem.music = Access::None;
+        c.permissions.filesystem.files = Access::Rw;
+        symlink("Old", own.join("Docs")).unwrap();
+        let plan = StartPlan::decide(&c, Mode::Hold);
+        assert!(plan
+            .own_home_to_clear()
+            .contains(&(OsString::from("Docs"), OwnFound::Link("Old".into()))));
+        assert_eq!(
+            replaced(&plan),
+            vec![
+                "SAM replaced the link Docs in the app's own home; it pointed to Old.".to_string()
+            ]
+        );
+        c.only_start = false;
+        assert!(replaced(&StartPlan::decide(&c, Mode::Hold)).is_empty());
     }
 
     /// The entries of "your files" are in the plan's views at their access

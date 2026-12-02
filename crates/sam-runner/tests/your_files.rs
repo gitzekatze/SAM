@@ -984,3 +984,60 @@ fn a_start_beside_one_that_holds_the_lock_keeps_its_leftovers() {
     }
     assert!(failed.is_empty(), "{}\n{}", failed.join("\n"), r.log);
 }
+
+const LINKED: &str = r#"#!/bin/sh
+H="$HOME"
+grep -q DOCS "$H/Documents/d.txt" 2>/dev/null && echo DOCS_READ=yes
+[ -e "$H/Documents/o.txt" ] && echo OLD_SEEN=yes
+echo END=1
+"#;
+
+/// A user folder kept as a link (`~/Documents` a link to a folder outside
+/// the home), for an app without "your files": where the app's own home
+/// holds SAM's link from an earlier start with another target, the start
+/// that runs alone removes it without following it and makes SAM's own,
+/// names it and where it pointed in a start note in the launch log, and the
+/// app runs and reads Documents through the new link; what the old link
+/// pointed to is untouched and not shown.
+#[test]
+fn a_link_of_sams_with_another_target_is_replaced_and_named_at_the_start() {
+    let _turn = TURN.lock().unwrap_or_else(|e| e.into_inner());
+    let Some(mut w) = world(LINKED, "sam", |root, home| {
+        fs::create_dir_all(root.join("data/Docs")).unwrap();
+        fs::write(root.join("data/Docs/d.txt"), "DOCS").unwrap();
+        fs::create_dir_all(root.join("data/Old")).unwrap();
+        fs::write(root.join("data/Old/o.txt"), "OLD").unwrap();
+        symlink(root.join("data/Docs"), home.join("Documents")).unwrap();
+    }) else {
+        return;
+    };
+    let own = w.own();
+    fs::create_dir_all(&own).unwrap();
+    let old = w.root.join("data/Old");
+    symlink(&old, own.join("Documents")).unwrap();
+    let mut p = PermissionSet::strict_gui();
+    p.filesystem.documents = Access::Rw;
+    let docs = w.home.join("Documents");
+    let r = w.start(p, "alone", Some(&docs));
+    let mut failed: Vec<String> = Vec::new();
+    if r.said("END") != Some("1") {
+        failed.push("the app did not run".into());
+    }
+    if r.said("DOCS_READ") != Some("yes") || r.said("OLD_SEEN").is_some() {
+        failed.push("Documents was not read through SAM's own link".into());
+    }
+    let note = format!(
+        "SAM replaced the link Documents in the app's own home; it pointed to {}.",
+        old.display()
+    );
+    if !r.log.contains(&note) {
+        failed.push("the launch log does not name the replaced link".into());
+    }
+    if fs::read_link(own.join("Documents")).ok() != Some(w.root.join("data/Docs")) {
+        failed.push("SAM's own link was not made in the app's own home".into());
+    }
+    if fs::read_to_string(old.join("o.txt")).ok().as_deref() != Some("OLD") {
+        failed.push("what the old link pointed to was touched".into());
+    }
+    assert!(failed.is_empty(), "{}\n{}", failed.join("\n"), r.log);
+}

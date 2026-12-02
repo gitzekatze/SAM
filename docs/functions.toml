@@ -438,6 +438,8 @@ tests = [
   "a_start_beside_one_that_holds_the_lock_keeps_its_leftovers",
   "only_a_start_alone_changes_the_own_home",
   "a_stopped_try_changes_nothing_in_the_apps_own_home",
+  "a_link_of_sams_with_another_target_is_replaced_with_a_note",
+  "a_link_of_sams_with_another_target_is_replaced_and_named_at_the_start",
 ]
 
 [[function]]
