@@ -79,6 +79,10 @@ pub struct Prepared {
     pub sandbox: SandboxInfo,
     pub command: SandboxCommand,
     pub context: LaunchContext,
+    /// What this start shows the app of the computer's files, decided once
+    /// before the start's preparation; it holds no place any more once the
+    /// command is built.
+    pub plan: sam_sandbox::plan::StartPlan,
     pub warnings: Vec<Warning>,
     pub landlock: bool,
     pub seccomp: bool,
@@ -587,6 +591,25 @@ fn after_build() {
     });
 }
 
+// A test's step in [`prepare`] right after the start's plan holds its
+// places, before the preparation of the home: where a second program
+// would swap a granted folder after SAM's decision.
+#[cfg(test)]
+thread_local! {
+    static AFTER_PLAN: std::cell::RefCell<Option<Box<dyn Fn()>>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+/// Runs a test's step set in `AFTER_PLAN`; outside the tests, nothing.
+fn after_plan() {
+    #[cfg(test)]
+    AFTER_PLAN.with(|step| {
+        if let Some(step) = step.borrow().as_ref() {
+            step();
+        }
+    });
+}
+
 pub fn prepare(
     app: &AppEntry,
     opts: &LaunchOptions,
@@ -757,6 +780,36 @@ pub fn prepare(
         })?;
     }
 
+    // What this start shows the app of the computer's files, decided once
+    // (`sam_sandbox::plan`): the count of the places SAM's helper checks,
+    // the preparation of the home, the home watch and the command read
+    // this one plan. A preview (`sam-jail command`, the app page) only
+    // looks: it makes, moves, settles and registers nothing in the home.
+    let mode = if opts.preview {
+        sam_sandbox::plan::Mode::Look
+    } else {
+        sam_sandbox::plan::Mode::Hold
+    };
+    let mut plan = sam_sandbox::plan::StartPlan::decide(&ctx, mode);
+    // The places SAM's helper checks, counted before the plan holds any:
+    // room for that many open files first, or a plain refusal.
+    let too_many = |count: usize, limit: libc::rlim_t| {
+        anyhow::anyhow!(
+            "{}",
+            sam_core::i18n::trf(
+                "SAM did not start {app}: it would hold {count} files and folders open to check them, more than this computer lets one program open ({limit}). Open fewer files with the app at once.",
+                &[
+                    ("app", &sam_core::util::display_safe(app.display_name(), 80)),
+                    ("count", &count.to_string()),
+                    ("limit", &limit.to_string()),
+                ]
+            )
+        )
+    };
+    let places_before = sam_sandbox::places_to_check(&ctx, &plan);
+    let mut file_limit =
+        FileLimit::for_handles(places_before).map_err(|limit| too_many(places_before, limit))?;
+
     let mut proxy = None;
     let mut sound = None;
     let mut helpers = crate::keeper::Helpers::default();
@@ -787,7 +840,7 @@ pub fn prepare(
     // helper checks inside the finished sandbox before the app runs: nearly
     // every start (the AppImage file, the home, the app's own home, the
     // fonts), so the helper comes for nearly every start (owner decision C1).
-    let places_expected = sam_sandbox::binds_checked_places(&ctx);
+    let places_expected = places_before > 0;
     let wanted = helper_wanted(
         want_landlock,
         want_seccomp,
@@ -850,7 +903,9 @@ pub fn prepare(
         // over what the running ones saw at their start and keeps its own
         // record on disk (`home_shared`, review 2026-11-23 F1 and F2). This
         // wait for the records of the running apps has no time limit yet.
-        let shared = if sam_sandbox::writes_start_places(&ctx) {
+        // A preview neither waits nor keeps a record, and settles nothing a
+        // launch whose launcher is gone left behind: nothing of it runs.
+        let shared = if mode == sam_sandbox::plan::Mode::Hold && plan.writes_start_places() {
             // What is moved aside comes from the person's home: for them
             // only (review F4).
             let _ =
@@ -859,33 +914,42 @@ pub fn prepare(
         } else {
             None
         };
-        let others = shared
+        // What the last look for a launch whose launcher is gone moved aside
+        // or put back, before this start's own look below.
+        let (others, mut settled) = shared
             .as_ref()
-            .map(crate::home_shared::Shared::running)
+            .map(crate::home_shared::Shared::running_and_settled)
             .unwrap_or_default();
+        // A start whose sandbox SAM's helper checks holds each place it
+        // binds from here on, as its decision judged it, so the helper
+        // checks the very place SAM opened here: after any wait for the
+        // records of the running apps above, which has no time limit, so
+        // that no granted place is held through it, and before the home is
+        // prepared and the command built. Without the helper (a start
+        // begun anyway) nothing checks that record: SAM looks at each place
+        // when it binds it, as before, which stops at a link on its way. A
+        // preview holds nothing.
+        if helper_found.is_some() {
+            plan.hold();
+        }
+        after_plan();
         // Not where a running launch saw nothing: its watch would move it
         // aside at once (review B2 R52). A name of SAM's programs it cannot
         // guard ends every caller here, the start, the sandbox check and
         // the preview, before the bus filter, the sound relay and the
         // sandbox are set up (owner decision of 2026-11-30: a link there
-        // stops the start).
-        sam_sandbox::prepare_home_protection_alongside(&ctx, &others)?;
+        // stops the start); a preview makes nothing there.
+        sam_sandbox::prepare_home_protection_alongside(&ctx, &plan, &others)?;
         // After the folders above are made, so they do not count as new.
-        home_watch = sam_sandbox::HomeWatch::before_alongside(&ctx, &others);
-        // `writes_start_places` reads links on disk, so asked again here it
-        // can answer otherwise than when the shared records were opened
-        // above: a link changed meanwhile. A watch without a record would
-        // take no last look in its turn, and no watch would leave the app
-        // unwatched, so such a start does not go on.
-        if home_watch.is_some() && shared.is_none() {
-            bail!(
-                "{}",
-                sam_core::i18n::trf(
-                    "SAM did not start {app}: a link in its home changed while SAM prepared the start. Start it again.",
-                    &[("app", &sam_core::util::display_safe(app.display_name(), 80))]
-                )
-            );
-        }
+        // The plan answers once whether the start can write a start place,
+        // so a start with a watch always has its shared record. A preview
+        // takes no watch.
+        home_watch = match mode {
+            sam_sandbox::plan::Mode::Hold => {
+                sam_sandbox::HomeWatch::before_alongside(&ctx, &plan, &others)
+            }
+            sam_sandbox::plan::Mode::Look => None,
+        };
         if let (Some(s), Some(w)) = (&shared, &home_watch) {
             let name = format!(
                 "{}-{}",
@@ -899,10 +963,35 @@ pub fn prepare(
             // What a running app planted in a place this launch takes over
             // as empty, or in place of a link, goes before this one starts
             // (in this launch's turn).
-            moved_at_start = record.first_look();
+            let (moved, changed) = record.first_look();
+            moved_at_start = moved;
+            settled.extend(changed);
             home_record = Some(record);
         }
         drop(shared);
+        // SAM decided what the start shows before these looks put back a
+        // link an app had changed or moved aside what one had planted, so
+        // the decision may have followed the changed way to a place never
+        // granted, or read a planted file (where the user folders are) or
+        // a link in a planted folder. Whatever lies behind it, the start
+        // ends as a place that changed, and the next start decides on the
+        // home as it is now (owner decision B of 2026-12-02): once per
+        // change, in any home SAM keeps a record of, so an app that keeps
+        // changing a watched place stops each start again.
+        if let Some(place) = settled.into_iter().next() {
+            let message = sam_core::i18n::trf(
+                "SAM did not start the app: after it had chosen what this start shows, it undid what an app had changed at {changed}: it put back a link or moved aside what the app had left there. Try again.",
+                &[("changed", &sam_core::util::tildify(&place))],
+            );
+            return Err(with_moved(
+                anyhow::Error::new(sam_core::error::ChangedPlace {
+                    place,
+                    message,
+                    ..Default::default()
+                }),
+                &moved_at_start,
+            ));
+        }
         if perms.dbus.session.mode == DbusMode::Filtered
             && host.tools.xdg_dbus_proxy.is_some()
             && host.sockets.dbus_session.is_some()
@@ -1056,35 +1145,26 @@ pub fn prepare(
         }
     }
     // SAM holds one open handle per checked place while the sandbox is
-    // built: room for them first, or a plain refusal. Counted now, after
+    // built: room for them, or a plain refusal. Counted again now, after
     // the home was prepared: the start places made there are locked, and
     // so checked, too.
-    let places_to_check = sam_sandbox::places_to_check(&ctx);
-    let file_limit = FileLimit::for_handles(places_to_check).map_err(|limit| {
-        anyhow::anyhow!(
-            "{}",
-            sam_core::i18n::trf(
-                "SAM did not start {app}: it would hold {count} files and folders open to check them, more than this computer lets one program open ({limit}). Open fewer files with the app at once.",
-                &[
-                    ("app", &sam_core::util::display_safe(app.display_name(), 80)),
-                    ("count", &places_to_check.to_string()),
-                    ("limit", &limit.to_string()),
-                ]
-            )
-        )
-    })?;
+    let places_to_check = sam_sandbox::places_to_check(&ctx, &plan);
+    file_limit
+        .room_for(places_to_check)
+        .map_err(|limit| too_many(places_to_check, limit))?;
     // A place SAM finds changed here ends the start with what its first
     // look moved aside before, which the try keeps (owner decision A).
-    let mut command = sam_sandbox::Bubblewrap
-        .build(&ctx)
-        .map_err(|e| with_moved(e, &moved_at_start))?;
-    // The launcher's own handle of the AppImage file goes now: the
-    // command's copy of it is held no longer than the other places SAM
-    // checks, so a drive that holds the AppImage can be unmounted while
-    // the app runs.
+    let built = sam_sandbox::Bubblewrap.build_from(&ctx, &plan);
+    // The launcher's own handles go now, the plan's and the one of the
+    // AppImage file: the command's copy of each place it binds is held no
+    // longer than the other places SAM checks, so a drive that holds one
+    // can be unmounted while the app runs.
+    plan.release();
     if let Some(img) = ctx.appimage.as_mut() {
         img.release();
     }
+    file_limit.settle();
+    let mut command = built.map_err(|e| with_moved(e, &moved_at_start))?;
     after_build();
     refuse_unexpected_unchecked_places(&command, &ctx, places_expected, opts)
         .map_err(|e| with_moved(e, &moved_at_start))?;
@@ -1188,6 +1268,7 @@ pub fn prepare(
         sandbox,
         command,
         context: ctx,
+        plan,
         warnings,
         landlock,
         seccomp,
@@ -1507,6 +1588,7 @@ fn planted_link_error(
     app: &str,
 ) -> anyhow::Error {
     use sam_core::place_check::TreeStop;
+    let named_app = app;
     let app = sam_core::util::display_safe(app, 80);
     let own_link = match &stop {
         TreeStop::Link(p) if !layer => Some(p.clone()),
@@ -1528,10 +1610,10 @@ fn planted_link_error(
             (p, message)
         }
         TreeStop::Link(p) => {
-            let message = sam_core::i18n::trf(
-                "SAM did not start {app}: {place}, inside a folder of this app, is a link, and SAM never lets the sandbox builder follow a link there. Look at it in your file manager: if you made it, put the folder itself in its place; if you did not, the app made it.",
-                &[("app", &app), ("place", &sam_core::util::tildify(&p))],
-            );
+            // The same words as SAM's stop at a link the app left on the
+            // way to a cover's folder in that home (sam-sandbox's
+            // `settle_covers`).
+            let message = sam_core::sandbox::link_in_own_home(named_app, &p);
             (p, message)
         }
         TreeStop::Unsearchable(p) => {
@@ -1758,6 +1840,59 @@ impl FileLimit {
             raised_to: need,
             handles,
         })
+    }
+
+    /// Room for `handles` open files now, besides those open already (the
+    /// handles a start's plan holds among them): raised further where they
+    /// do not fit, keeping the limit SAM had before it raised it first, so
+    /// the programs SAM starts get that one ([`FileLimit::give_back_to`]).
+    pub(crate) fn room_for(&mut self, handles: usize) -> Result<(), libc::rlim_t> {
+        let mut next = FileLimit::for_handles(handles)?;
+        if next.original.is_some() {
+            self.raised_to = next.raised_to;
+            self.original = self.original.or(next.original);
+        }
+        self.handles = handles;
+        // Given back by this one, never by the step it was raised with.
+        next.original = None;
+        Ok(())
+    }
+
+    /// Once the command is built and the start's plan gave its handles
+    /// back: SAM's soft limit goes down to the room a start keeps for what
+    /// it holds now (the command's handles among them, and the files kept
+    /// free besides), as it was before the plan held its places, and never
+    /// below the limit SAM had. What else opens files while the app runs
+    /// (Room service) then gets the room it had before.
+    pub(crate) fn settle(&mut self) {
+        let Some(original) = self.original else {
+            return;
+        };
+        let open = fs::read_dir("/proc/self/fd").map_or(FILES_KEPT_FREE, |d| d.count());
+        let need = libc::rlim_t::try_from(open + FILES_KEPT_FREE).unwrap_or(libc::rlim_t::MAX);
+        if need >= self.raised_to {
+            return;
+        }
+        let (lowered, back) = if need <= original.rlim_cur {
+            (original, true)
+        } else {
+            (
+                libc::rlimit {
+                    rlim_cur: need,
+                    rlim_max: original.rlim_max,
+                },
+                false,
+            )
+        };
+        // SAFETY: setrlimit reads the struct given. A lower soft limit
+        // closes nothing.
+        if unsafe { libc::setrlimit(libc::RLIMIT_NOFILE, &lowered) } != 0 {
+            return;
+        }
+        self.raised_to = lowered.rlim_cur;
+        if back {
+            self.original = None;
+        }
     }
 
     /// The program `cmd` starts with the limit SAM had before it raised it.
@@ -4375,9 +4510,11 @@ mod tests {
         assert_eq!(planted, Err(Some(home.join(".local"))));
     }
 
-    /// The sandbox check and the preview (`sam-jail command`) prepare the
-    /// start as a start does, so a link the app planted in its private
-    /// home stops them too, naming the place; without it they go on.
+    /// The sandbox check and the preview (`sam-jail command`) look at the
+    /// places Bubblewrap makes as a start does (the preview makes nothing
+    /// in the home outside SAM's own folders), so a link the app planted in
+    /// its private home stops
+    /// them too, naming the place; without it they go on.
     #[test]
     fn the_sandbox_check_and_the_preview_stop_too() {
         let tmp = tempfile::tempdir().unwrap();
@@ -4457,9 +4594,11 @@ mod tests {
 
     /// The number of files SAM makes room for before it builds the
     /// sandbox is the number of places the build holds, counted after SAM
-    /// prepared the home: on a fresh home with the whole home writable, the
-    /// start places the preparation makes are locked, and so held, too;
-    /// counted before the preparation, they were missing from it.
+    /// prepared the home: on a fresh home with the whole home writable, a
+    /// start makes the missing start places, which are locked, and so held,
+    /// too; counted before the preparation, they were missing from it. A
+    /// preview (`sam-jail command`, the app page) makes none of them, and
+    /// counts the places of the command it shows.
     #[test]
     fn the_place_count_is_taken_after_the_home_is_prepared() {
         let tmp = tempfile::tempdir().unwrap();
@@ -4479,19 +4618,406 @@ mod tests {
             preview: true,
             ..Default::default()
         };
-        let prepared = prepare(&app, &preview, &Config::default(), &paths, &host).unwrap();
+        let looked = prepare(&app, &preview, &Config::default(), &paths, &host).unwrap();
+        assert!(
+            !host.home.join(".config").exists(),
+            "a preview makes no start place"
+        );
+        let shown = looked.file_limit.as_ref().unwrap().handles;
+        assert_eq!(
+            shown,
+            sam_sandbox::places_to_check(&looked.context, &looked.plan)
+        );
+        drop(looked);
+        // A start, also where SAM's helper is not built beside the test.
+        let start = LaunchOptions {
+            start_anyway: true,
+            ..Default::default()
+        };
+        let prepared = prepare(&app, &start, &Config::default(), &paths, &host).unwrap();
         assert!(
             host.home.join(".config/autostart").is_dir(),
             "the preparation made the start places"
         );
         let counted = prepared.file_limit.as_ref().unwrap().handles;
-        let after = sam_sandbox::places_to_check(&prepared.context);
+        let after = sam_sandbox::places_to_check(&prepared.context, &prepared.plan);
         assert_eq!(counted, after, "counted after the preparation");
+        assert!(
+            counted > shown,
+            "{counted} after the preparation, {shown} before: the places it made are held too"
+        );
         assert!(
             counted >= prepared.command.checked_places.len() && counted > 3,
             "{counted}: {:?}",
             prepared.command.checked_places
         );
+    }
+
+    /// A start binds each granted folder as its one plan decided it, from
+    /// the plan's own handle of it: a folder a second program swaps for
+    /// another one of the same name after SAM decided (here right after the
+    /// plan holds its places, before the home is prepared) is recorded as
+    /// the folder SAM judged, so SAM's helper finds another folder there and
+    /// ends the start. Decided again, or its path walked again, when the
+    /// command is built, the record took the new folder, and the swap
+    /// passed. Once the command is built, the plan holds nothing.
+    #[test]
+    fn a_folder_swapped_after_the_starts_decision_is_recorded_as_decided() {
+        use std::os::unix::fs::MetadataExt;
+        // The plan holds its places where SAM's helper checks them.
+        if crate::find_helper().is_none() {
+            crate::contracts::skip("SAM's helper is not built beside this test")
+                .unwrap_or_else(|e| panic!("{e}"));
+            return;
+        }
+        let tmp = tempfile::tempdir().unwrap();
+        let root = fs::canonicalize(tmp.path()).unwrap();
+        // The granted folder beside the test program, never below /tmp.
+        let exe = std::env::current_exe().unwrap();
+        let near = tempfile::Builder::new()
+            .prefix("plan-")
+            .tempdir_in(exe.parent().unwrap())
+            .unwrap();
+        let near = fs::canonicalize(near.path()).unwrap();
+        assert!(!near.starts_with("/tmp"), "{}", near.display());
+        let proj = near.join("proj");
+        fs::create_dir_all(&proj).unwrap();
+        let paths = Paths::rooted(&root.join("sam"));
+        let mut perms = sam_core::permissions::PermissionSet::strict_gui();
+        perms.audio.enabled = false;
+        perms.advanced.room_service = false;
+        perms.filesystem.custom_write = vec![proj.display().to_string()];
+        let app = app_at(&root, perms);
+        let mut host = sam_core::sandbox::sample_context().host.without_desktop();
+        host.home = root.join("home");
+        host.xdg_dirs.clear();
+        fs::create_dir_all(&host.home).unwrap();
+        let id = |p: &Path| fs::metadata(p).map(|m| (m.dev(), m.ino())).unwrap();
+        let judged = id(&proj);
+        let (p, away) = (proj.clone(), near.join("proj.away"));
+        AFTER_PLAN.with(|step| {
+            *step.borrow_mut() = Some(Box::new(move || {
+                fs::rename(&p, &away).unwrap();
+                fs::create_dir(&p).unwrap();
+            }))
+        });
+        let prepared = prepare(
+            &app,
+            &LaunchOptions::default(),
+            &Config::default(),
+            &paths,
+            &host,
+        );
+        AFTER_PLAN.with(|step| *step.borrow_mut() = None);
+        let prepared = prepared.unwrap();
+        assert!(near.join("proj.away").is_dir(), "the swap took place");
+        assert_ne!(id(&proj), judged);
+        let record = prepared
+            .command
+            .checked_places
+            .iter()
+            .find(|c| c.at == proj)
+            .unwrap();
+        assert_eq!(
+            record.expect,
+            sam_core::place_check::Expect::MountOf {
+                dev: judged.0,
+                ino: judged.1
+            },
+            "the record names the folder SAM decided on"
+        );
+        assert_eq!(prepared.plan.holds(), 0, "given back once built");
+    }
+
+    /// The descriptors of this process that lead to `target`.
+    fn open_at(target: &Path) -> usize {
+        fs::read_dir("/proc/self/fd")
+            .map(|d| {
+                d.flatten()
+                    .filter(|e| fs::read_link(e.path()).is_ok_and(|t| t == target))
+                    .count()
+            })
+            .unwrap_or(0)
+    }
+
+    /// A start that waits for the records of the running apps (which has
+    /// no time limit: another launcher stopped in its look holds them)
+    /// holds none of the places it grants while it waits, so a removable
+    /// drive holding one stays free; it holds them right after the wait,
+    /// before it prepares the home and builds the command, and records the
+    /// folder it decided on.
+    #[test]
+    fn a_start_holds_no_granted_place_while_it_waits_for_the_running_apps() {
+        // The plan holds its places where SAM's helper checks them.
+        if crate::find_helper().is_none() {
+            crate::contracts::skip("SAM's helper is not built beside this test")
+                .unwrap_or_else(|e| panic!("{e}"));
+            return;
+        }
+        let tmp = tempfile::tempdir().unwrap();
+        let root = fs::canonicalize(tmp.path()).unwrap();
+        let exe = std::env::current_exe().unwrap();
+        let near = tempfile::Builder::new()
+            .prefix("plan-wait-")
+            .tempdir_in(exe.parent().unwrap())
+            .unwrap();
+        let near = fs::canonicalize(near.path()).unwrap();
+        assert!(!near.starts_with("/tmp"), "{}", near.display());
+        let proj = near.join("proj");
+        fs::create_dir_all(&proj).unwrap();
+        let paths = Paths::rooted(&root.join("sam"));
+        let mut host = sam_core::sandbox::sample_context().host.without_desktop();
+        host.home = root.join("home");
+        host.xdg_dirs.clear();
+        fs::create_dir_all(&host.home).unwrap();
+        let mut perms = sam_core::permissions::PermissionSet::strict_gui();
+        perms.audio.enabled = false;
+        perms.advanced.room_service = false;
+        // A writable `~/.config` makes the start take its turn with the
+        // records of the running apps.
+        perms.filesystem.custom_write = vec![
+            host.home.join(".config").display().to_string(),
+            proj.display().to_string(),
+        ];
+        let app = app_at(&root, perms);
+        // A running start's look holds the records.
+        let records = paths.data_dir.join("home-watch");
+        fs::create_dir_all(&records).unwrap();
+        let lock_file = records.join(".lock");
+        let lock = fs::File::create(&lock_file).unwrap();
+        // SAFETY: `lock` is open; flock only takes its descriptor.
+        assert_eq!(unsafe { libc::flock(lock.as_raw_fd(), libc::LOCK_EX) }, 0);
+        use std::os::fd::AsRawFd;
+        let recorded = std::thread::scope(|s| {
+            let start = s.spawn(|| {
+                prepare(
+                    &app,
+                    &LaunchOptions::default(),
+                    &Config::default(),
+                    &paths,
+                    &host,
+                )
+                .map(|p| {
+                    p.command
+                        .checked_places
+                        .iter()
+                        .find(|c| c.at == proj)
+                        .map(|c| c.expect)
+                })
+            });
+            // The start waits once it opened the records' lock too.
+            let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
+            while open_at(&lock_file) < 2 {
+                if std::time::Instant::now() >= deadline || start.is_finished() {
+                    // Given back first, so that a start still on its way
+                    // to the records ends and the scope's join returns.
+                    // SAFETY: `lock` is open; flock only takes its descriptor.
+                    unsafe { libc::flock(lock.as_raw_fd(), libc::LOCK_UN) };
+                    panic!("the start never waited for the records");
+                }
+                std::thread::sleep(std::time::Duration::from_millis(10));
+            }
+            std::thread::sleep(std::time::Duration::from_millis(200));
+            let held_while_waiting = open_at(&proj);
+            let waiting = !start.is_finished();
+            // SAFETY: `lock` is open; flock only takes its descriptor.
+            unsafe { libc::flock(lock.as_raw_fd(), libc::LOCK_UN) };
+            let recorded = start.join().unwrap();
+            assert!(waiting, "the start waited for the records");
+            assert_eq!(
+                held_while_waiting, 0,
+                "no granted place held while it waits"
+            );
+            recorded
+        })
+        .unwrap();
+        assert!(
+            matches!(
+                recorded,
+                Some(sam_core::place_check::Expect::MountOf { .. })
+            ),
+            "{recorded:?}"
+        );
+    }
+
+    /// `p` as SAM's records of the home write a path.
+    fn hex(p: impl AsRef<Path>) -> String {
+        use std::os::unix::ffi::OsStrExt;
+        p.as_ref()
+            .as_os_str()
+            .as_bytes()
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect()
+    }
+
+    /// For a start whose look at the start acts: SAM's folders at
+    /// `root/sam`, the computer with the home `root/home`, and an app that
+    /// may write `~/.local` there (so that its start takes its turn with
+    /// the records of the running apps) and each of `writable`.
+    fn looked_at_start(root: &Path, writable: &[PathBuf]) -> (Paths, HostInfo, AppEntry) {
+        let paths = Paths::rooted(&root.join("sam"));
+        let mut host = sam_core::sandbox::sample_context().host.without_desktop();
+        host.home = root.join("home");
+        host.xdg_dirs.clear();
+        fs::create_dir_all(&host.home).unwrap();
+        let mut perms = sam_core::permissions::PermissionSet::strict_gui();
+        perms.audio.enabled = false;
+        perms.advanced.room_service = false;
+        perms.filesystem.custom_write = std::iter::once(host.home.join(".local"))
+            .chain(writable.iter().cloned())
+            .map(|w| w.display().to_string())
+            .collect();
+        (paths, host, app_at(root, perms))
+    }
+
+    /// Keeps the record `name` of a launch of this boot that watches the
+    /// home `home` as `line` says.
+    fn launch_record(paths: &Paths, name: &str, home: &Path, line: &str) -> PathBuf {
+        let records = paths.data_dir.join("home-watch");
+        fs::create_dir_all(&records).unwrap();
+        let boot = fs::read_to_string("/proc/sys/kernel/random/boot_id").unwrap();
+        let record = records.join(name);
+        fs::write(
+            &record,
+            format!(
+                "sam-home-watch 1\nboot {}\nsince 1\naside {}\nhome {}\n{line}\n",
+                boot.trim(),
+                hex(home.with_file_name("aside")),
+                hex(home)
+            ),
+        )
+        .unwrap();
+        record
+    }
+
+    /// When SAM's look at the start puts back a watched link after SAM
+    /// chose what the start shows, the start stops once as a place that
+    /// changed, whatever lies behind the link, before anything of the app
+    /// runs, and the next start chooses on the home as it is now. Here a
+    /// launch whose launcher is gone recorded `~/.config` as a link to
+    /// `real`; another app made it a link to `other`. The start grants
+    /// `~/cfg/app` writable, `~/cfg` a link to `.config`, so no grant
+    /// names `~/.config`, and it chose the other app's `other/app`.
+    #[test]
+    fn a_start_stops_once_when_sams_look_puts_back_a_link_after_its_choice() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = fs::canonicalize(tmp.path()).unwrap();
+        let home = root.join("home");
+        for d in ["real/app", "other/app"] {
+            fs::create_dir_all(home.join(d)).unwrap();
+        }
+        std::os::unix::fs::symlink("other", home.join(".config")).unwrap();
+        std::os::unix::fs::symlink(".config", home.join("cfg")).unwrap();
+        let (paths, host, app) = looked_at_start(&root, &[home.join("cfg/app")]);
+        let line = format!("link {} {}", hex(".config"), hex("real"));
+        launch_record(&paths, "l1-0-gone", &home, &line);
+        // Also where SAM's helper is not built beside the test.
+        let start = LaunchOptions {
+            start_anyway: true,
+            ..Default::default()
+        };
+        let e = prepare(&app, &start, &Config::default(), &paths, &host)
+            .map(drop)
+            .unwrap_err();
+        assert_eq!(
+            fs::read_link(home.join(".config")).unwrap(),
+            Path::new("real"),
+            "SAM's look put the link back"
+        );
+        let stop = sam_core::error::changed_place_of(&e)
+            .unwrap_or_else(|| panic!("not a place that changed: {e:#}"));
+        assert_eq!(stop.place, home.join(".config"));
+        assert!(stop.message.contains("Try again"), "{}", stop.message);
+        // Once: the next start chooses the person's folder.
+        let next = prepare(&app, &start, &Config::default(), &paths, &host).unwrap();
+        let args = &next.command.args;
+        let real = home.join("real/app").display().to_string();
+        let other = home.join("other").display().to_string();
+        assert!(args.contains(&real), "{args:?}");
+        assert!(!args.iter().any(|a| a.starts_with(&other)), "{args:?}");
+    }
+
+    /// When SAM's look at the start only puts back a watched link an app
+    /// removed, moving nothing aside, the start stops once as a place that
+    /// changed, before anything of the app runs, and the next start goes
+    /// on: SAM chose what the start shows while that link was missing.
+    #[test]
+    fn a_start_stops_once_when_sams_look_only_puts_back_a_removed_link() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = fs::canonicalize(tmp.path()).unwrap();
+        let home = root.join("home");
+        fs::create_dir_all(home.join("real")).unwrap();
+        let (paths, host, app) = looked_at_start(&root, &[]);
+        let line = format!("link {} {}", hex(".config"), hex("real"));
+        launch_record(&paths, "l1-0-gone", &home, &line);
+        let start = LaunchOptions {
+            start_anyway: true,
+            ..Default::default()
+        };
+        let e = prepare(&app, &start, &Config::default(), &paths, &host)
+            .map(drop)
+            .unwrap_err();
+        assert_eq!(
+            fs::read_link(home.join(".config")).unwrap(),
+            Path::new("real"),
+            "SAM's look put the link back"
+        );
+        assert!(!root.join("aside").exists(), "nothing was moved aside");
+        let stop = sam_core::error::changed_place_of(&e)
+            .unwrap_or_else(|| panic!("not a place that changed: {e:#}"));
+        assert_eq!(stop.place, home.join(".config"));
+        assert!(stop.message.contains("Try again"), "{}", stop.message);
+        assert!(stop.moved_aside.is_empty(), "{:?}", stop.moved_aside);
+        // Once: the next start goes on.
+        drop(prepare(&app, &start, &Config::default(), &paths, &host).unwrap());
+    }
+
+    /// When SAM's look at the start only moves aside a file an app planted
+    /// where a running launch watches an empty place, with no link put
+    /// back, the start stops once too, naming what it moved aside, and the
+    /// next start goes on. A planted file can be what SAM chose by: SAM
+    /// reads where the user folders are from `~/.config/user-dirs.dirs`
+    /// before it chooses, and a planted folder can hold links it followed.
+    #[test]
+    fn a_start_stops_once_when_sams_look_moves_a_planted_file_aside() {
+        use std::os::fd::AsRawFd;
+        let tmp = tempfile::tempdir().unwrap();
+        let root = fs::canonicalize(tmp.path()).unwrap();
+        let home = root.join("home");
+        let (paths, host, app) = looked_at_start(&root, &[]);
+        let line = format!("absent {}", hex(".bash_profile"));
+        let running = launch_record(&paths, "l1-0-running", &home, &line);
+        // Its launcher runs: it holds its record.
+        let held = fs::File::open(&running).unwrap();
+        // SAFETY: `held` is open; flock only takes its descriptor.
+        assert_eq!(unsafe { libc::flock(held.as_raw_fd(), libc::LOCK_EX) }, 0);
+        fs::write(home.join(".bash_profile"), "planted").unwrap();
+        let start = LaunchOptions {
+            start_anyway: true,
+            ..Default::default()
+        };
+        let e = prepare(&app, &start, &Config::default(), &paths, &host)
+            .map(drop)
+            .unwrap_err();
+        assert!(
+            !home.join(".bash_profile").exists(),
+            "SAM's look moved it aside"
+        );
+        let stop = sam_core::error::changed_place_of(&e)
+            .unwrap_or_else(|| panic!("not a place that changed: {e:#}"));
+        assert_eq!(stop.place, home.join(".bash_profile"));
+        assert!(stop.message.contains("Try again"), "{}", stop.message);
+        assert_eq!(stop.moved_aside.len(), 1, "{:?}", stop.moved_aside);
+        assert!(
+            stop.moved_aside[0].contains(".bash_profile"),
+            "{:?}",
+            stop.moved_aside
+        );
+        // Once: the next start goes on.
+        drop(prepare(&app, &start, &Config::default(), &paths, &host).unwrap());
+        assert!(running.exists(), "the running launch keeps its record");
+        drop(held);
     }
 
     /// An app like [`app_at`] whose AppImage file is `img`, unpacked by SAM
@@ -4870,6 +5396,81 @@ mod tests {
             "{why:?} {:?}",
             prepared.warnings
         );
+    }
+
+    /// The app's running copy keeps a link at the folder holding a cover in
+    /// the home SAM keeps for it (`~/dotfiles` there, where a credential
+    /// file of the computer's home kept as a link into it is hidden) while
+    /// SAM builds the start, and puts a real folder in its place right
+    /// after, before SAM's look at the places Bubblewrap makes in that
+    /// home. The start ends at the build, naming that link in the home SAM
+    /// keeps for the app as the app's own, with the words of that look, and
+    /// the try is kept as such a stop: nothing of the app runs, and nothing
+    /// is made through the link.
+    #[test]
+    fn a_link_the_app_keeps_at_a_covers_folder_in_its_own_home_ends_the_start() {
+        let probed = HostInfo::probe();
+        if probed.tools.bwrap.is_none() {
+            crate::contracts::skip("bubblewrap is not installed").unwrap_or_else(|e| panic!("{e}"));
+            return;
+        }
+        let tmp = tempfile::tempdir().unwrap();
+        let root = fs::canonicalize(tmp.path()).unwrap();
+        let paths = Paths::rooted(&root.join("sam"));
+        let mut host = probed.without_desktop();
+        host.home = root.join("home");
+        host.xdg_dirs.clear();
+        let home = host.home.clone();
+        fs::create_dir_all(home.join(".config/git")).unwrap();
+        fs::create_dir_all(home.join("dotfiles")).unwrap();
+        fs::write(home.join("dotfiles/git-credentials"), "SECRET\n").unwrap();
+        std::os::unix::fs::symlink(
+            "../../dotfiles/git-credentials",
+            home.join(".config/git/credentials"),
+        )
+        .unwrap();
+        let mut perms = sam_core::permissions::PermissionSet::strict_gui();
+        perms.audio.enabled = false;
+        perms.advanced.room_service = false;
+        perms.advanced.persistent_home = true;
+        perms.filesystem.custom_read = vec![home.join(".config/git").display().to_string()];
+        let app = app_at(&root, perms);
+        let own = paths.app_home(&app.id);
+        fs::create_dir_all(own.join("elsewhere")).unwrap();
+        let link = own.join("dotfiles");
+        std::os::unix::fs::symlink("elsewhere", &link).unwrap();
+        let l = link.clone();
+        AFTER_BUILD.with(|step| {
+            *step.borrow_mut() = Some(Box::new(move || {
+                fs::remove_file(&l).unwrap();
+                fs::create_dir(&l).unwrap();
+            }))
+        });
+        let r = prepare(
+            &app,
+            &LaunchOptions::default(),
+            &Config::default(),
+            &paths,
+            &host,
+        );
+        AFTER_BUILD.with(|step| *step.borrow_mut() = None);
+        let Err(e) = r else {
+            panic!("the start goes on past the app's own link at a cover's folder");
+        };
+        let c = sam_core::error::changed_place_of(&e)
+            .unwrap_or_else(|| panic!("not kept as a stopped try: {e:#}"));
+        assert_eq!(c.own_link.as_deref(), Some(link.as_path()));
+        assert_eq!(c.place, link);
+        assert_eq!(
+            c.message,
+            sam_core::sandbox::link_in_own_home(app.display_name(), &link)
+        );
+        assert!(
+            fs::symlink_metadata(&link).is_ok_and(|m| m.file_type().is_symlink()),
+            "SAM stopped while it built the start, before the link was gone"
+        );
+        assert_eq!(fs::read_dir(own.join("elsewhere")).unwrap().count(), 0);
+        assert_kept_as_a_stopped_try(e, &link);
     }
 
     /// Only an ordinary start decides the repair steps on trial: not a

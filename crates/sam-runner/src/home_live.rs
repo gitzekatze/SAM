@@ -188,6 +188,12 @@ mod tests {
         c
     }
 
+    /// The home watch a start of `ctx` takes, from its plan.
+    fn watch_before(ctx: &sam_core::LaunchContext) -> Option<HomeWatch> {
+        let plan = sam_sandbox::plan::StartPlan::decide(ctx, sam_sandbox::plan::Mode::Hold);
+        HomeWatch::before_alongside(ctx, &plan, &[])
+    }
+
     /// A startup file created while the app runs is moved aside at once,
     /// not only when the app ends; a removed link is put back at once.
     #[test]
@@ -200,7 +206,7 @@ mod tests {
         let mut p = sam_core::permissions::PermissionSet::default();
         p.filesystem.home = true;
         p.filesystem.home_access = sam_core::permissions::Access::Rw;
-        let watch = HomeWatch::before(&ctx_for(&p, &home)).unwrap();
+        let watch = watch_before(&ctx_for(&p, &home)).unwrap();
         let turns = Turns::waiting(t.path(), Duration::from_secs(1));
         let (live, warning) = LiveWatch::start(&watch, t.path().join("aside"), turns);
         assert_eq!(warning, None, "every folder is watched");
@@ -254,7 +260,7 @@ mod tests {
         let mut p = sam_core::permissions::PermissionSet::strict_gui();
         p.filesystem.home = true;
         p.filesystem.home_access = sam_core::permissions::Access::Rw;
-        let watch = HomeWatch::before(&ctx_for(&p, &home)).unwrap();
+        let watch = watch_before(&ctx_for(&p, &home)).unwrap();
         // Another launch is in the middle of its look.
         let records = t.path().join("records");
         fs::create_dir_all(&records).unwrap();
@@ -296,7 +302,7 @@ mod tests {
         let mut p = sam_core::permissions::PermissionSet::strict_gui();
         p.filesystem.home = true;
         p.filesystem.home_access = sam_core::permissions::Access::Rw;
-        let watch = sam_sandbox::HomeWatch::before(&ctx_for(&p, &home)).unwrap();
+        let watch = watch_before(&ctx_for(&p, &home)).unwrap();
         std::fs::set_permissions(home.join(".config"), std::fs::Permissions::from_mode(0o000))
             .unwrap();
         let turns = Turns::waiting(t.path(), Duration::from_secs(1));

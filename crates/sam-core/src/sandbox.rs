@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::host::HostInfo;
 use crate::permissions::PermissionSet;
-use crate::place_check::Expect;
+use crate::place_check::{Cover, Expect};
 use crate::util::shell_join;
 
 /// Whether Bubblewrap is installed and usable on this host.
@@ -500,6 +500,21 @@ pub fn places_in_trees(args: &[String], tops: &[PathBuf]) -> Result<Vec<TreePlac
     Ok(out)
 }
 
+/// Why a start stops at a link in the home SAM keeps for `app` between
+/// starts, at `link`, on the way to a place Bubblewrap makes or SAM checks
+/// there: the app's own link, which every start meets until it is gone.
+/// One text for SAM's look at the places Bubblewrap makes there and for the
+/// folder holding a cover there, which never suggests removing anything.
+pub fn link_in_own_home(app: &str, link: &std::path::Path) -> String {
+    crate::i18n::trf(
+        "SAM did not start {app}: {place}, inside a folder of this app, is a link, and SAM never lets the sandbox builder follow a link there. Look at it in your file manager: if you made it, put the folder itself in its place; if you did not, the app made it.",
+        &[
+            ("app", &crate::util::display_safe(app, 80)),
+            ("place", &crate::util::tildify(link)),
+        ],
+    )
+}
+
 /// Why a start stops whose Bubblewrap arguments SAM cannot read as
 /// Bubblewrap reads them, for `app`: one text for every such case, which
 /// sends the person to the app's raw Bubblewrap arguments.
@@ -554,10 +569,14 @@ pub struct SandboxCommand {
     /// app's own home kept between starts, the user folders, the fonts and
     /// theme files, the extra folders, the files and folders opened with
     /// the app, the pins and locks, SAM's own binds and the extra
-    /// sockets), each with what SAM found there: SAM's helper checks every
-    /// one inside the finished sandbox before the app runs, and the start
-    /// ends when one is not what SAM chose. In the order Bubblewrap mounts
-    /// them, one per place the app reaches it at.
+    /// sockets), each with what SAM found there, and the covers SAM puts
+    /// over places to hide them (the empty folders over SAM's own folders
+    /// and the key folders, `/dev/null` over the other credential stores
+    /// and the theme files' private parts), each with the folder that holds
+    /// it: SAM's helper checks every one inside the finished sandbox before
+    /// the app runs, and the start ends when one is not what SAM chose. In
+    /// the order Bubblewrap mounts them, one per place the app reaches it
+    /// at.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub checked_places: Vec<CheckedPlace>,
     /// The launcher's open handles of the places in `checked_places`.
@@ -568,7 +587,8 @@ pub struct SandboxCommand {
 /// A host place this start binds, and what SAM's helper must find at it
 /// inside the finished sandbox (`sam_core::place_check::check`): the root
 /// of the mount that shows the very file or folder SAM opened, reached
-/// without any link.
+/// without any link; or a place SAM covers, and the cover SAM put there in
+/// the folder SAM judged.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CheckedPlace {
     /// Where the app reaches it: the host place itself for a bind onto
@@ -594,7 +614,23 @@ pub struct CheckedPlace {
 #[derive(Serialize, Deserialize)]
 #[serde(remote = "Expect")]
 enum ExpectDef {
-    MountOf { dev: u64, ino: u64 },
+    MountOf {
+        dev: u64,
+        ino: u64,
+    },
+    CoveredIn {
+        parent: Option<(u64, u64)>,
+        #[serde(with = "CoverDef")]
+        cover: Cover,
+    },
+}
+
+/// [`Cover`] as it is written in the files SAM hands its helper.
+#[derive(Serialize, Deserialize)]
+#[serde(remote = "Cover")]
+enum CoverDef {
+    Tmpfs,
+    DevNull,
 }
 
 /// The launcher's open handles (`O_PATH`, closed on exec) of the places a
@@ -623,6 +659,11 @@ impl HeldPlaces {
     pub fn numbers(&self) -> Vec<std::os::fd::RawFd> {
         use std::os::fd::AsRawFd;
         self.0.iter().map(AsRawFd::as_raw_fd).collect()
+    }
+    /// The handle at `i`, in the order they were given, while it is held.
+    pub fn get(&self, i: usize) -> Option<std::os::fd::BorrowedFd<'_>> {
+        use std::os::fd::AsFd;
+        self.0.get(i).map(AsFd::as_fd)
     }
 }
 
@@ -1105,5 +1146,31 @@ mod checked_place_tests {
         assert_eq!(bare.expect, Expect::MountOf { dev: 1, ino: 2 });
         assert!(!bare.folder && bare.filesystem == 0);
         assert!(format!("{:?}", c.held).contains("1 handles"));
+        // A cover travels with the folder that holds it, or without one
+        // where Bubblewrap makes that folder, and its kind.
+        for expect in [
+            Expect::CoveredIn {
+                parent: Some((41, 9)),
+                cover: Cover::Tmpfs,
+            },
+            Expect::CoveredIn {
+                parent: None,
+                cover: Cover::DevNull,
+            },
+        ] {
+            let cover = CheckedPlace {
+                at: "/home/u/.netrc".into(),
+                expect,
+                filesystem: 0,
+                folder: false,
+            };
+            let c = SandboxCommand {
+                checked_places: vec![cover.clone()],
+                ..Default::default()
+            };
+            let back: SandboxCommand =
+                serde_json::from_str(&serde_json::to_string(&c).unwrap()).unwrap();
+            assert_eq!(back.checked_places, vec![cover]);
+        }
     }
 }

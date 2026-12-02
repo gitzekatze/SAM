@@ -24,12 +24,14 @@ use std::path::{Component, Path, PathBuf};
 
 use anyhow::{Context, Result};
 use sam_core::permissions::*;
-use sam_core::places::{
-    protected_places, resolve, sensitive_places, start_place_of_bound_write_grant,
-    UserFolderRefused,
-};
+use sam_core::place_check::Cover;
+use sam_core::places::{protected_places, resolve, sensitive_places, UserFolderRefused};
 use sam_core::util::expand_home;
 use sam_core::{BubblewrapStatus, HostInfo, LaunchContext, SandboxCommand};
+
+pub mod plan;
+
+use plan::{Grant, Origin, StartPlan, Why};
 
 pub struct Bubblewrap;
 
@@ -233,20 +235,10 @@ pub fn odd_config_folder(config: Option<&Path>, data: Option<&Path>) -> Option<P
         .map(Path::to_path_buf)
 }
 
-/// Whether this start shows a place that makes the computer run something
-/// (a start file, a menu entry, the folders above them, a key folder the
-/// app was not given) writable, through any grant: the whole home, a user
-/// folder, an extra folder, or a link to one of them. The one answer to
-/// "can this start write the home's start places", for creating the
-/// missing ones before the start and for looking again after it (audit
-/// D-M3: only grants of the whole home counted, so a writable `~/.config`
-/// let an app create `~/.config/autostart` and nobody looked).
-pub fn writes_start_places(ctx: &LaunchContext) -> bool {
-    let views = Views::base(ctx);
-    let home = &ctx.host.home;
-    watched_places(&ctx.permissions, home)
-        .iter()
-        .any(|rel| shown_writable(&views, &home.join(rel)))
+/// [`StartPlan::writes_start_places`] of a plan decided for `ctx` alone.
+#[cfg(test)]
+fn writes_start_places(ctx: &LaunchContext) -> bool {
+    StartPlan::decide(ctx, plan::Mode::Hold).writes_start_places()
 }
 
 /// Whether the sandbox shows `p` writable at any place.
@@ -274,29 +266,39 @@ fn watched_places(p: &PermissionSet, home: &Path) -> Vec<String> {
         .collect()
 }
 
-/// Creates the missing protected paths of `PROTECTED_CREATE_*` in the real
-/// home, and `user-dirs.dirs` where it follows `XDG_CONFIG_HOME` inside
-/// the home, that this start would show writable
-/// ([`writes_start_places`]), so they can be mounted read-only. An error
-/// stops the start: a name of SAM's programs it cannot guard
-/// ([`program_name_stop`]).
-pub fn prepare_home_protection(ctx: &LaunchContext) -> anyhow::Result<()> {
-    prepare_home_protection_alongside(ctx, &[])
+/// [`prepare_home_protection_alongside`] for a start of `ctx` alone, with
+/// a plan of its own.
+#[cfg(test)]
+fn prepare_home_protection(ctx: &LaunchContext) -> anyhow::Result<()> {
+    prepare_home_protection_alongside(ctx, &StartPlan::decide(ctx, plan::Mode::Hold), &[])
 }
 
-/// [`prepare_home_protection`] while other launches that watch the same home
-/// are running (`running`); called by the launcher. A place that one of them
-/// saw empty at its start is not made: their watch moves whatever appears
-/// there aside, SAM's own empty folder too. The new launch would then lose
-/// its read-only mount at once, and the person would be told of something
-/// moved aside that no app had made (review B2 R52). Such a place stays
-/// empty and watched by every launch, as the places SAM never makes
-/// (`.bash_profile`) are. Also SAM's program names missing beside the
-/// running program, whatever the start shows of the home
-/// ([`prepare_program_names`]); a name there that SAM cannot guard ends
-/// the start with its error, before the start places are made.
+/// Creates the missing protected paths of `PROTECTED_CREATE_*` in the real
+/// home, and `user-dirs.dirs` where it follows `XDG_CONFIG_HOME` inside
+/// the home, that this start shows writable, as its plan `plan` decided it
+/// ([`StartPlan::writes_start_places`]), so they can be mounted read-only;
+/// called by the launcher while other launches that watch the same home
+/// are running (`running`). An error stops the start: a name of SAM's
+/// programs it cannot guard ([`program_name_stop`]).
+///
+/// A place that one of the running launches saw empty at its start is not
+/// made: their watch moves whatever appears there aside, SAM's own empty
+/// folder too. The new launch would then lose its read-only mount at once,
+/// and the person would be told of something moved aside that no app had
+/// made (review B2 R52). Such a place stays empty and watched by every
+/// launch, as the places SAM never makes (`.bash_profile`) are. Also SAM's
+/// program names missing beside the running program, whatever the start
+/// shows of the home ([`prepare_program_names`]); a name there that SAM
+/// cannot guard ends the start with its error, before the start places are
+/// made.
+///
+/// A plan that only looks ([`plan::Mode::Look`]: `sam-jail command`, the
+/// app page) makes nothing at all, so a page view changes nothing in the
+/// home; it still stops at a link at a name of SAM's programs, which it
+/// only reads.
 pub fn prepare_home_protection_alongside(
     ctx: &LaunchContext,
+    plan: &StartPlan,
     running: &[HomeWatch],
 ) -> anyhow::Result<()> {
     let home = &ctx.host.home;
@@ -310,16 +312,14 @@ pub fn prepare_home_protection_alongside(
                     .any(|a| a == place || place.starts_with(&format!("{a}/")))
         })
     };
-    prepare_program_names(ctx, &watched_empty)?;
-    if !writes_start_places(ctx) {
+    prepare_program_names(ctx, plan, &watched_empty)?;
+    if plan.mode() == plan::Mode::Look || !plan.writes_start_places() {
         return Ok(());
     }
-    let views = Views::base(ctx);
+    let views = &plan.base;
     for d in PROTECTED_CREATE_DIRS {
         let path = home.join(d);
-        if fs::symlink_metadata(&path).is_err()
-            && shown_writable(&views, &path)
-            && !watched_empty(d)
+        if fs::symlink_metadata(&path).is_err() && shown_writable(views, &path) && !watched_empty(d)
         {
             let _ = fs::create_dir_all(&path);
         }
@@ -339,9 +339,7 @@ pub fn prepare_home_protection_alongside(
         .collect();
     for f in &files {
         let path = home.join(f);
-        if fs::symlink_metadata(&path).is_err()
-            && shown_writable(&views, &path)
-            && !watched_empty(f)
+        if fs::symlink_metadata(&path).is_err() && shown_writable(views, &path) && !watched_empty(f)
         {
             if let Some(parent) = path.parent() {
                 let _ = fs::create_dir_all(parent);
@@ -358,8 +356,8 @@ pub fn prepare_home_protection_alongside(
 /// Makes each of SAM's program names that is missing beside the running
 /// program ([`sam_core::util::own_program_names`] in
 /// [`LaunchContext::sam_program_folder`]) an empty file that cannot run,
-/// where this start shows that place writable, as SAM's views of the
-/// start judge it ([`Views::of`], the files opened with the app
+/// where this start shows that place writable, as the start's plan `plan`
+/// judges it (its views, the files opened with the app and SAM's own binds
 /// included): the start then locks it read-only like SAM's programs
 /// ([`programs_to_guard`]). SAM runs these names from beside its program,
 /// outside the sandbox: menu entries `sam-jail-run`, the window `sam-jail`
@@ -402,25 +400,29 @@ pub fn prepare_home_protection_alongside(
 ///   made, so the umask cannot take more away): `install`, as
 ///   `make install` runs it, puts the real program in its place (contract
 ///   `install-replaces-the-empty-file`), as does Cargo's build.
+/// - A plan that only looks ([`plan::Mode::Look`]) makes nothing: it only
+///   stops at a link at one of these names, as a start does.
 fn prepare_program_names(
     ctx: &LaunchContext,
+    plan: &StartPlan,
     watched_empty: &dyn Fn(&str) -> bool,
 ) -> anyhow::Result<()> {
     use std::os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt};
     let Some(folder) = &ctx.sam_program_folder else {
         return Ok(());
     };
-    let views = Views::of(ctx);
+    let views = &plan.views;
     let shown: Vec<PathBuf> = sam_core::util::own_program_names()
         .iter()
         .map(|name| folder.join(name))
-        .filter(|path| shown_writable(&views, path))
+        .filter(|path| shown_writable(views, path))
         .collect();
     let owner = fs::metadata(folder).ok().map(|m| m.uid());
     let out_of_reach =
         |refused: &std::io::Error| beyond_the_apps_reach(refused, owner, ctx.host.uid);
     let homes = [ctx.host.home.clone(), resolve(&ctx.host.home)];
-    for path in &shown {
+    let make = plan.mode() == plan::Mode::Hold;
+    for path in shown.iter().filter(|_| make) {
         let in_home = homes
             .iter()
             .find_map(|h| path.strip_prefix(h).ok())
@@ -618,20 +620,27 @@ pub enum Aside {
 }
 
 impl HomeWatch {
-    /// The snapshot before a start that can write a start place
-    /// ([`writes_start_places`]); `None` otherwise.
-    pub fn before(ctx: &LaunchContext) -> Option<HomeWatch> {
-        HomeWatch::before_alongside(ctx, &[])
+    /// [`HomeWatch::before_alongside`] for a start of `ctx` alone, with a
+    /// plan of its own.
+    #[cfg(test)]
+    pub(crate) fn before(ctx: &LaunchContext) -> Option<HomeWatch> {
+        HomeWatch::before_alongside(ctx, &StartPlan::decide(ctx, plan::Mode::Hold), &[])
     }
 
-    /// [`HomeWatch::before`] while other launches that watch the same home
-    /// are running (`running`, oldest first). What they saw at their start
+    /// The snapshot before a start that can write a start place, as its
+    /// plan `plan` decided it ([`StartPlan::writes_start_places`]); `None`
+    /// otherwise. Taken while other launches that watch the same home are
+    /// running (`running`, oldest first): what they saw at their start
     /// is taken over, not what is there now: a place that was empty then
     /// stays empty, a link stays the link it was. Otherwise a second launch
     /// took a link another app had planted while it ran for the user's own,
     /// and put it back each time it was moved aside (review 2026-11-23 F1).
-    pub fn before_alongside(ctx: &LaunchContext, running: &[HomeWatch]) -> Option<HomeWatch> {
-        if !writes_start_places(ctx) {
+    pub fn before_alongside(
+        ctx: &LaunchContext,
+        plan: &StartPlan,
+        running: &[HomeWatch],
+    ) -> Option<HomeWatch> {
+        if !plan.writes_start_places() {
             return None;
         }
         let home = &ctx.host.home;
@@ -719,6 +728,11 @@ impl HomeWatch {
             }
         }
         Some(w)
+    }
+
+    /// The home this watch is of.
+    pub fn home(&self) -> &Path {
+        &self.home
     }
 
     /// The watch as lines of text, for keeping it on disk while the app
@@ -814,7 +828,15 @@ impl HomeWatch {
     /// whatever replaced a link, is moved into `aside` (keeping its place
     /// in the name), and the links are put back. Returns what was moved.
     pub fn settle(&self, aside: &Path) -> Vec<MovedAside> {
+        self.settle_with_links(aside).0
+    }
+
+    /// [`HomeWatch::settle`], and each watched link it found changed or
+    /// gone and put back (relative to the home), also one with nothing at
+    /// its name to move aside.
+    pub fn settle_with_links(&self, aside: &Path) -> (Vec<MovedAside>, Vec<String>) {
         let mut moved = Vec::new();
+        let mut put_back = Vec::new();
         // The protected places themselves (and the folders above them, and
         // the key folders): what cannot be moved from them is deleted. A
         // place only on the way a link leads (`~/Sync`, which the person's
@@ -899,9 +921,10 @@ impl HomeWatch {
                     }
                 }
                 let _ = std::os::unix::fs::symlink(target, &path);
+                put_back.push(rel.clone());
             }
         }
-        moved
+        (moved, put_back)
     }
 }
 
@@ -1101,8 +1124,9 @@ struct Args {
     /// Only counting the places SAM's helper checks ([`places_to_check`]):
     /// each judged place is opened and noted as for a start, and its
     /// handle is given back at once, so counting never holds more than one
-    /// file open.
-    look: bool,
+    /// file open (apart from the handles the start's plan holds). Not the
+    /// plan's look ([`plan::Mode::Look`]), which builds the whole command.
+    count_only: bool,
     /// While only counting: the judged places that are not there now, and
     /// that the start's own preparation may make before the build (an
     /// extra writable `~/.config` on a fresh home): counted as places to
@@ -1111,6 +1135,20 @@ struct Args {
     /// Every link SAM makes in the sandbox (`--symlink`), at its place, in
     /// the order Bubblewrap makes them ([`reached_without_link`]).
     links: Vec<PathBuf>,
+    /// Links the app left in the home SAM keeps for it between starts, on
+    /// the way to the folder holding a cover there ([`settle_covers`]): the
+    /// start stops, naming the first as the app's own.
+    own_links: Vec<PathBuf>,
+    /// Folders that held a cover when SAM decided to hide a place there and
+    /// are gone when it takes them ([`settle_covers`]): the start stops,
+    /// naming the first.
+    covers_gone: Vec<PathBuf>,
+    /// Places that are no longer what SAM chose for this start, with no
+    /// link on their way now: the place the start's plan holds was removed
+    /// and something else put at its name, or a link on the way to a
+    /// cover's folder in the app's own home was gone again while SAM looked
+    /// for it. The start stops, naming the first, as a place that changed.
+    swapped: Vec<PathBuf>,
 }
 
 // The mounts the last command built in this thread noted, for the test
@@ -1130,8 +1168,12 @@ struct Mount {
     /// What the sandbox shows at and below `at` ([`reached_without_link`]).
     shows: Shows,
     /// The place SAM judged and holds open, for a bind made by
-    /// [`Args::bind_held`].
+    /// [`Args::bind_held`]; for a cover ([`Args::cover`]), what SAM's
+    /// helper checks there, once [`settle_covers`] has found the folder
+    /// that holds it.
     held: Option<Held>,
+    /// The cover SAM put here to hide the place ([`Args::cover`]).
+    cover: Option<Cover>,
 }
 
 /// What a mount shows ([`Mount::shows`]).
@@ -1160,7 +1202,7 @@ impl Shows {
 
 /// A judged place as SAM found it when it bound it, and SAM's open handle
 /// of it ([`Args::bind_held`]); no handle when SAM only counts the places
-/// ([`Args::look`]).
+/// ([`Args::count_only`]).
 struct Held {
     place: sam_core::sandbox::CheckedPlace,
     handle: Option<std::os::fd::OwnedFd>,
@@ -1171,11 +1213,12 @@ struct Held {
 enum HeldBind {
     /// Bound and recorded for SAM's helper.
     Bound,
-    /// Not there (also a link that leads nowhere) for a bind the sandbox
-    /// can do without (`-try`): not bound.
+    /// Not there (also a link that leads nowhere, or a file without a name
+    /// left and nothing at its name) for a bind the sandbox can do without
+    /// (`-try`): not bound.
     Missing,
-    /// Left out as any optional bind is (a name that is not valid text, a
-    /// file without a name left), as before.
+    /// Left out as any optional bind is (a name that is not valid text), as
+    /// before.
     Skipped,
     /// A link lies on its way now, it cannot be opened, or a place the
     /// sandbox cannot do without (a bind without `-try`: the home, a pin,
@@ -1215,6 +1258,7 @@ impl Args {
                 onto_itself,
                 shows: Shows::of(option),
                 held: None,
+                cover: None,
             });
         } else if option == "--symlink" {
             self.links.extend(values.get(1).map(PathBuf::from));
@@ -1299,7 +1343,6 @@ impl Args {
     /// have ended it. One reached through a link now, or that cannot be
     /// opened, stops the start: it is no longer the place SAM judged.
     fn bind_held(&mut self, op: &str, src: &Path, dest: &Path, accepted: &Path) -> HeldBind {
-        use sam_core::place_check;
         let required = !op.ends_with("-try");
         let (Some(_), Some(_)) = (src.to_str(), dest.to_str()) else {
             // As every bind ([`Args::op2`]): an optional one is left out, a
@@ -1310,15 +1353,8 @@ impl Args {
             }
             return HeldBind::Skipped;
         };
-        let open_at = match src.strip_prefix(accepted) {
-            Ok(rel) if rel.as_os_str().is_empty() => resolve(accepted),
-            Ok(rel) => resolve(accepted).join(rel),
-            Err(_) => src.to_path_buf(),
-        };
-        let opened = match place_check::open_folder_no_link(&open_at) {
-            Err(e) if e.raw_os_error() == Some(ENOTDIR) => place_check::open_no_link(&open_at),
-            other => other,
-        };
+        let open_at = judged_place(src, accepted);
+        let opened = open_judged(&open_at);
         let not_there = |e: &std::io::Error| {
             e.raw_os_error() == Some(ENOENT)
                 // A link that leads nowhere: not there either.
@@ -1332,7 +1368,7 @@ impl Args {
                 // Counting only: the start's preparation may still make it
                 // (a missing extra writable `~/.config` gets its
                 // `autostart`), and SAM's helper must then come.
-                if self.look {
+                if self.count_only {
                     self.expected += 1;
                 }
                 return HeldBind::Missing;
@@ -1347,12 +1383,64 @@ impl Args {
                 return HeldBind::Refused;
             }
         };
-        self.bind_opened(op, src, dest, handle)
+        after_open(src);
+        self.bind_opened(op, src, dest, &open_at, handle)
+    }
+    /// Binds the grant `g` as the start's plan `plan` decided it, and notes
+    /// it for SAM's helper. Where the plan holds the place
+    /// ([`StartPlan::hold`]), from a copy of that very handle
+    /// ([`Args::bind_opened`]): its path is not walked again, so the record
+    /// carries what SAM found when it opened it, and a place swapped since
+    /// for another, also for a real folder of the same name, ends the start
+    /// when SAM's helper checks it. One the plan does not hold (not there
+    /// when SAM opened the places, which the start's preparation may make)
+    /// as every judged bind ([`Args::bind_held`]). A place the plan holds
+    /// that has no name left since SAM opened it (deleted) while another file or
+    /// folder is at its name now (a folder removed and made again, a file
+    /// an editor saved by renaming another over it, a link) is a place that
+    /// changed: the start stops, naming it ([`Args::swapped`]), as for any
+    /// swap, so a grant that narrows access (a read-only folder in a
+    /// writable home) is never left out while the app reaches the new place
+    /// through another grant; this holds for the grants the sandbox cannot
+    /// do without too (the home, the home SAM keeps for the app, SAM's own
+    /// binds). The rest is [`Args::bind_opened`]'s, for the place as the
+    /// decision judged it: the held one itself still at its name (its
+    /// device and inode) is bound as any held place, also on a file system
+    /// that counts no links for a live place (some FUSE file systems may;
+    /// [`no_name_left`]), and one with nothing at its name now is not bound
+    /// where the sandbox may do without it, as one that is not there. One
+    /// the plan could not hold although it was there, because SAM could
+    /// open no more files, stops the start, naming it.
+    fn bind_grant(&mut self, plan: &StartPlan, g: &Grant) -> HeldBind {
+        let op = g.op();
+        // There, but not held for lack of open files: never bound unheld.
+        if let Some(e) = g.unheld() {
+            self.changed.push((g.source.clone(), e));
+            return HeldBind::Refused;
+        }
+        match plan.handle_of(g) {
+            None => self.bind_held(op, &g.source, &g.dest, &g.accepted),
+            Some(Err(e)) => {
+                self.changed.push((g.source.clone(), e));
+                HeldBind::Refused
+            }
+            Some(Ok(handle)) => {
+                let name = judged_place(&g.source, &g.accepted);
+                let gone =
+                    sam_core::place_check::metadata(&handle).is_ok_and(|m| no_name_left(&m, &name));
+                if gone && fs::symlink_metadata(&name).is_ok() {
+                    self.swapped.push(g.source.clone());
+                    return HeldBind::Refused;
+                }
+                self.bind_opened(op, &g.source, &g.dest, &name, handle)
+            }
+        }
     }
     /// Binds `src` at `dest` with `op` and notes the file or folder SAM
-    /// already opened there (`handle`) for SAM's helper, which checks at
-    /// `dest` that Bubblewrap mounted this very one ([`Args::bind_held`]).
-    /// For the AppImage file, the launcher's handle of the file it checked
+    /// already opened at `name` (`handle`; `src` as the decision judged
+    /// it) for SAM's helper, which checks at `dest` that Bubblewrap mounted
+    /// this very one ([`Args::bind_held`]). For the AppImage file, the
+    /// launcher's handle of the file it checked
     /// ([`sam_core::sandbox::AppImageFile`]): its path is not walked again
     /// between that check and the record.
     fn bind_opened(
@@ -1360,6 +1448,7 @@ impl Args {
         op: &str,
         src: &Path,
         dest: &Path,
+        name: &Path,
         handle: std::os::fd::OwnedFd,
     ) -> HeldBind {
         use sam_core::place_check;
@@ -1379,9 +1468,23 @@ impl Args {
                 return HeldBind::Refused;
             }
         };
-        // As every optional bind: a file without a name left.
-        if meta.nlink() == 0 && !required {
-            return HeldBind::Skipped;
+        // An optional bind with no name left and nothing at its name now is
+        // not bound, as one that is not there. Another file or folder at its
+        // name (saved over since SAM opened it) is a place that changed: the
+        // start stops, naming it, so a lock or a read-only grant is never
+        // left out while the app reaches the new place through a writable
+        // one. The very one still at its name is bound ([`no_name_left`]):
+        // left out where its file system counts no links for a live place,
+        // a read-only folder in a writable home was writable through it.
+        if !required && no_name_left(&meta, name) {
+            if fs::symlink_metadata(name).is_ok() {
+                self.swapped.push(src.to_path_buf());
+                return HeldBind::Refused;
+            }
+            if self.count_only {
+                self.expected += 1;
+            }
+            return HeldBind::Missing;
         }
         self.v
             .extend([op.to_string(), src_text.to_string(), dest_text.to_string()]);
@@ -1401,10 +1504,40 @@ impl Args {
                     folder: meta.is_dir(),
                 },
                 // Counting only: given back at once.
-                handle: (!self.look).then_some(handle),
+                handle: (!self.count_only).then_some(handle),
             }),
+            cover: None,
         });
         HeldBind::Bound
+    }
+    /// Puts the cover `cover` over the place `at` to hide it: an empty
+    /// folder (`--tmpfs`) or `/dev/null` (`--ro-bind /dev/null`), with
+    /// exactly the arguments SAM always gave for it, and notes the cover for
+    /// SAM's helper, which checks it inside the finished sandbox before the
+    /// app runs: that the folder holding `at` is the one SAM judged, and
+    /// that `at` is a mount of that cover, reached without any link
+    /// ([`sam_core::place_check::Expect::CoveredIn`]). The one function that
+    /// emits a cover, for every kind: SAM's own folders hidden with an empty
+    /// folder (in the home's protections and again with the sockets), the
+    /// key folders with an empty folder, the other credential stores and
+    /// the theme files' private parts with `/dev/null`.
+    ///
+    /// The folder that holds the place is taken once every mount is noted
+    /// ([`settle_covers`]), below the very folder SAM holds for the bind
+    /// that shows it there: a theme file's cover is made apart from its
+    /// folder's bind and merged with it by depth, so only the whole order
+    /// says which mount shows the folder holding a cover.
+    fn cover(&mut self, cover: Cover, at: &Path) {
+        let before = self.mounts.len();
+        match cover {
+            Cover::Tmpfs => self.op1("--tmpfs", at),
+            Cover::DevNull => self.op2("--ro-bind", "/dev/null", at),
+        }
+        if self.mounts.len() > before {
+            if let Some(m) = self.mounts.last_mut() {
+                m.cover = Some(cover);
+            }
+        }
     }
     /// A path as one argument. A name that is not valid text stops the
     /// start, as for a required mount: written with a replaced character it
@@ -1453,6 +1586,29 @@ const ENOTDIR: i32 = 20;
 const ENOSYS: i32 = 38;
 const ELOOP: i32 = 40;
 
+/// Where SAM opens the place `src` that a decision judged with the links
+/// holding `accepted` taken as its real place ([`Args::bind_held`]): below
+/// `accepted` (the home, the home SAM keeps for the app, or one of SAM's
+/// own folders) at `accepted`'s real place, anywhere else as it is.
+fn judged_place(src: &Path, accepted: &Path) -> PathBuf {
+    match src.strip_prefix(accepted) {
+        Ok(rel) if rel.as_os_str().is_empty() => resolve(accepted),
+        Ok(rel) => resolve(accepted).join(rel),
+        Err(_) => src.to_path_buf(),
+    }
+}
+
+/// Opens the place `at` ([`judged_place`]) as Bubblewrap mounts it,
+/// without following any link: a folder as a folder (an automount point is
+/// mounted first), anything else as it is.
+fn open_judged(at: &Path) -> std::io::Result<std::os::fd::OwnedFd> {
+    use sam_core::place_check;
+    match place_check::open_folder_no_link(at) {
+        Err(e) if e.raw_os_error() == Some(ENOTDIR) => place_check::open_no_link(at),
+        other => other,
+    }
+}
+
 /// The places SAM's helper checks, from the mounts in the order Bubblewrap
 /// makes them, worked out once at the end of `build`: each judged bind
 /// ([`Args::bind_held`]) that the app still reaches through its own mount.
@@ -1463,9 +1619,15 @@ const ELOOP: i32 = 40;
 /// counts (a lock after the grant at its place, both bound onto
 /// themselves), and a place is checked once. A mount below a place covers
 /// nothing of it: the home's record stays beside the locks and pins
-/// inside it, and a pin's beside the lock below it. Returns the records
-/// and the handles to hold, in the same order (no handles where SAM only
-/// counts the places, [`Args::look`]).
+/// inside it, and a pin's beside the lock below it. A cover
+/// ([`Args::cover`]) is the same: a later mount at a folder above it,
+/// the folder holding it among them, hides it, and any later mount at its
+/// place replaces it (a bind onto itself there would show the hidden
+/// place again), so of SAM's own folder hidden twice the second cover
+/// counts; a mount below it leaves it as it is. Returns the records and
+/// the handles to hold, in the same order (no handles where SAM only
+/// counts the places, [`Args::count_only`], and none for a cover in a folder
+/// Bubblewrap makes, [`settle_covers`]).
 fn checked_places(
     mounts: Vec<Mount>,
 ) -> (
@@ -1476,7 +1638,7 @@ fn checked_places(
         let m = &mounts[i];
         mounts[i + 1..].iter().any(|later| {
             if later.at == m.at {
-                later.held.is_some() || !later.onto_itself
+                m.cover.is_some() || later.held.is_some() || !later.onto_itself
             } else {
                 m.at.starts_with(&later.at)
             }
@@ -1515,11 +1677,17 @@ fn checked_places(
 /// reaches without a link by how it is found ([`Views::mount_points`], a
 /// path with its links resolved, the home's own place).
 fn reached_without_link(a: &Args, home: &Path, p: &Path) -> bool {
-    let link_here = |q: &Path| a.links.iter().any(|l| l == q);
+    reached_without_link_after(&a.mounts, &a.links, home, p)
+}
+
+/// [`reached_without_link`] after the mounts `mounts` and the links
+/// `links` SAM noted, in the order Bubblewrap makes them.
+fn reached_without_link_after(mounts: &[Mount], links: &[PathBuf], home: &Path, p: &Path) -> bool {
+    let link_here = |q: &Path| links.iter().any(|l| l == q);
     p.ancestors().filter(|q| q.parent().is_some()).all(|q| {
         // The last mount at or above `q`, as noted in the order Bubblewrap
         // makes them, decides what is there.
-        match a.mounts.iter().rev().find(|m| q.starts_with(&m.at)) {
+        match mounts.iter().rev().find(|m| q.starts_with(&m.at)) {
             Some(m) if m.at == q => true,
             Some(m) if m.shows == Shows::Computer && m.onto_itself => {
                 !fs::symlink_metadata(q).is_ok_and(|m| m.file_type().is_symlink())
@@ -1530,6 +1698,218 @@ fn reached_without_link(a: &Args, home: &Path, p: &Path) -> bool {
             None => !link_here(q),
         }
     })
+}
+
+// A test's step in [`settle_covers`] right after a link on the way to a
+// cover's folder in the app's own home refused the open, before SAM looks
+// for it: where the app would take the link away again.
+#[cfg(test)]
+thread_local! {
+    static AFTER_ELOOP: std::cell::RefCell<Option<Box<dyn Fn()>>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+/// Runs a test's step set in `AFTER_ELOOP`; outside the tests, nothing.
+fn after_eloop() {
+    #[cfg(test)]
+    AFTER_ELOOP.with(|step| {
+        if let Some(step) = step.borrow().as_ref() {
+            step();
+        }
+    });
+}
+
+// A test's step between SAM's open of a place it binds as it judged it and
+// its look at what it opened ([`Args::bind_held`]), given that place: where
+// another program could save over it.
+#[cfg(test)]
+type OpenStep = Option<Box<dyn Fn(&Path)>>;
+#[cfg(test)]
+thread_local! {
+    static AFTER_OPEN: std::cell::RefCell<OpenStep> = const { std::cell::RefCell::new(None) };
+}
+
+/// Runs a test's step set in `AFTER_OPEN` for the place `place`; outside
+/// the tests, nothing.
+fn after_open(place: &Path) {
+    #[cfg(test)]
+    AFTER_OPEN.with(|step| {
+        if let Some(step) = step.borrow().as_ref() {
+            step(place);
+        }
+    });
+    #[cfg(not(test))]
+    let _ = place;
+}
+
+// A test's stand-in for the link count a file system reports for the places
+// the plan holds ([`link_count`]): a file system that counts no links for
+// a live place.
+#[cfg(test)]
+thread_local! {
+    static LINKS_REPORTED: std::cell::Cell<Option<u64>> = const { std::cell::Cell::new(None) };
+}
+
+/// The link count of the place `m` describes, as its file system reports
+/// it ([`no_name_left`]); in a test, `LINKS_REPORTED` where one is set.
+fn link_count(m: &fs::Metadata) -> u64 {
+    #[cfg(test)]
+    if let Some(n) = LINKS_REPORTED.with(std::cell::Cell::get) {
+        return n;
+    }
+    std::os::unix::fs::MetadataExt::nlink(m)
+}
+
+/// Whether the place SAM opened (`opened`, what its handle says) has no
+/// name left: no link counted, and not that very place (its device and
+/// inode) at `name`, where SAM opened it. A file system that counts no
+/// links for a live place (some FUSE file systems may) still has it at its
+/// name.
+fn no_name_left(opened: &fs::Metadata, name: &Path) -> bool {
+    use std::os::unix::fs::MetadataExt;
+    let same = |now: fs::Metadata| (now.dev(), now.ino()) == (opened.dev(), opened.ino());
+    link_count(opened) == 0 && !fs::symlink_metadata(name).is_ok_and(same)
+}
+
+/// Completes what SAM's helper checks at each cover ([`Args::cover`]) once
+/// every mount is noted, from the order Bubblewrap makes them: the last
+/// mount before the cover at or above the folder that holds it decides
+/// what the sandbox shows at that folder.
+/// - A bind of a place SAM judged and holds ([`Args::bind_held`]; the home,
+///   the app's own home kept between starts, a user folder, an extra
+///   folder, a folder SAM pins, one of SAM's own binds): the folder is
+///   opened below the very folder SAM holds for that bind, without
+///   following any link, so it is found as that bind's decision took it
+///   (the links that hold the home count as its real place, a key folder
+///   kept as a link is covered where the link leads), and its device and
+///   inode are recorded; its handle is held like the bind's. Below a bind
+///   of a place onto itself, SAM's decision found that folder where the
+///   sandbox shows it: a link on the way there now, or that folder gone,
+///   stops the start, naming it, since the cover would land elsewhere and
+///   the place it hides would stay visible. Below a bind of another place
+///   (the app's own home kept between starts at the home, a bind of SAM's
+///   own at another path) the decision looked at the computer's place of
+///   that name, never at the bound folder: a folder not there yet there
+///   (`.config` on the app's first start) is one Bubblewrap would make on
+///   disk, where a running copy of the app can write, so SAM makes it
+///   itself, below the very folder it holds, following no link, and
+///   records it as any other, so a swap for another folder ends the start.
+///   A link on the way in the app's own home (`own`, bound at the home) is
+///   the app's own: the start stops right here, naming that link in the
+///   home SAM keeps for the app with the words SAM's look at the places
+///   Bubblewrap makes there uses (sam-runner's `refuse_planted_links`,
+///   owner decision of 2026-11-30), so a link kept there only while SAM
+///   takes the folder, and a real folder put back before that look, end
+///   the start too ([`Args::own_links`]). A link below a bind of SAM's own
+///   at another path stops the start, naming the folder.
+/// - An empty folder of the sandbox's own (`--tmpfs`), or no mount at all
+///   (the folders Bubblewrap makes itself on the way to another mount): no
+///   program outside the sandbox can change that folder, so the cover's
+///   kind, its mount and the way to it without a link are checked, where
+///   SAM can tell that the sandbox reaches it without a link
+///   ([`reached_without_link`]), and no folder is named.
+/// - Anything else (a bind SAM does not check, `/dev`, an overlay, the
+///   person's own raw arguments): SAM cannot tell what the sandbox shows
+///   there, and checked, the cover would end every such start, so it stays
+///   unchecked, as before.
+///
+/// While SAM only counts the places ([`Args::count_only`]) nothing is opened
+/// (the binds' handles were given back at once): the record then names no
+/// folder, and only the count is used.
+fn settle_covers(a: &mut Args, home: &Path, own: &Path) {
+    use sam_core::place_check::{self, Expect};
+    for i in 0..a.mounts.len() {
+        let Some(cover) = a.mounts[i].cover else {
+            continue;
+        };
+        let at = a.mounts[i].at.clone();
+        let Some(folder) = at.parent() else {
+            continue;
+        };
+        let before = &a.mounts[..i];
+        let shows = before.iter().rev().find(|m| folder.starts_with(&m.at));
+        let (parent, handle) = match shows {
+            Some(m) if m.cover.is_none() && m.held.is_some() => {
+                match m.held.as_ref().and_then(|h| h.handle.as_ref()) {
+                    // Counting only.
+                    None => (None, None),
+                    Some(h) => {
+                        let rel = folder.strip_prefix(&m.at).unwrap_or(Path::new(""));
+                        let opened = if rel.as_os_str().is_empty() {
+                            h.try_clone()
+                        } else if m.onto_itself {
+                            place_check::open_folder_beneath(h, rel)
+                        } else {
+                            place_check::make_folders_beneath(h, rel)
+                        };
+                        match opened.and_then(|fd| place_check::identity(&fd).map(|id| (fd, id))) {
+                            Ok((fd, id)) => (Some(id), Some(fd)),
+                            Err(e)
+                                if !m.onto_itself
+                                    && m.at == home
+                                    && e.raw_os_error() == Some(ELOOP) =>
+                            {
+                                // The first part of the way that is a link,
+                                // where it lies in the app's own home. Never
+                                // one of SAM's own links from an earlier
+                                // start (`--symlink`, at a user folder's
+                                // name): such a link on the way to a cover's
+                                // folder also lies on the way to the cover
+                                // itself, a place Bubblewrap makes in that
+                                // home, where SAM's look at those places
+                                // (sam-runner's `refuse_planted_links`)
+                                // stops at every link but the place itself,
+                                // SAM's own as well, with these words. So
+                                // this stop adds none.
+                                after_eloop();
+                                let mut way = PathBuf::new();
+                                let mut link = None;
+                                for part in rel.components() {
+                                    way.push(part);
+                                    let opened = place_check::open_folder_beneath(h, &way);
+                                    if opened.is_err_and(|e| e.raw_os_error() == Some(ELOOP)) {
+                                        link = Some(way.clone());
+                                        break;
+                                    }
+                                }
+                                match link {
+                                    Some(link) => a.own_links.push(own.join(link)),
+                                    // Gone again while SAM looked for it: a
+                                    // place that changed while the start was
+                                    // prepared, which trying again clears,
+                                    // named where it lies in the app's own home.
+                                    None => a.swapped.push(own.join(rel)),
+                                }
+                                continue;
+                            }
+                            // The folder that holds the cover is gone since
+                            // SAM decided to hide a place in it.
+                            Err(e) if e.raw_os_error() == Some(ENOENT) => {
+                                a.covers_gone.push(folder.to_path_buf());
+                                continue;
+                            }
+                            Err(e) => {
+                                a.changed.push((folder.to_path_buf(), e));
+                                continue;
+                            }
+                        }
+                    }
+                }
+            }
+            Some(m) if m.shows != Shows::Empty => continue,
+            _ if reached_without_link_after(before, &a.links, home, &at) => (None, None),
+            _ => continue,
+        };
+        a.mounts[i].held = Some(Held {
+            place: sam_core::sandbox::CheckedPlace {
+                at,
+                expect: Expect::CoveredIn { parent, cover },
+                filesystem: 0,
+                folder: cover == Cover::Tmpfs,
+            },
+            handle,
+        });
+    }
 }
 
 /// Bind a whitelisted host path read-only, plus the targets of symlinks
@@ -1706,86 +2086,34 @@ impl Bubblewrap {
 
 /// Where the sandbox shows the host's files: every grant (the home, the
 /// user folders, extra folders, opened files, SAM's own binds), as the
-/// paths they are mounted at, and whether each is writable. The checks
-/// below ask "is this host path visible, and writable?" through it,
-/// comparing resolved paths: Bubblewrap follows links, so comparing path
-/// text missed a grant of `/data` when `/home` is a link to `/data/home`
-/// (regression, audit S-F3).
+/// paths they are mounted at, and whether each is writable, as a start's
+/// plan decided them ([`StartPlan`]). The checks below ask "is this host
+/// path visible, and writable?" through it, comparing resolved paths:
+/// Bubblewrap follows links, so comparing path text missed a grant of
+/// `/data` when `/home` is a link to `/data/home` (regression, audit
+/// S-F3).
+#[derive(Debug, Clone)]
 pub struct Views {
     grants: Vec<(PathBuf, bool)>,
 }
 
+#[cfg(test)]
 impl Views {
-    /// Every grant, including files opened with the app and SAM's binds.
-    pub fn of(ctx: &LaunchContext) -> Views {
-        let base = Views::base(ctx);
-        let opened = opened_paths_in(ctx, &base);
-        Views::with_opened(ctx, base, &opened)
+    /// Every grant of a plan decided for `ctx` alone, including files
+    /// opened with the app and SAM's binds.
+    fn of(ctx: &LaunchContext) -> Views {
+        StartPlan::decide(ctx, plan::Mode::Look).views
     }
 
-    /// The views `base` ([`Views::of_writes`]) with the opened files
-    /// already worked out and SAM's binds.
-    fn with_opened(ctx: &LaunchContext, base: Views, opened: &[(PathBuf, bool)]) -> Views {
-        let mut v = base;
-        v.grants.extend(opened.iter().cloned());
-        for (_, sb, rw) in &ctx.extra_binds {
-            v.grants.push((sb.clone(), *rw));
-        }
-        v
+    /// The grants of the permissions alone, as a plan decided for `ctx`
+    /// alone takes them: the home, the user folders and extra folders
+    /// (what the files opened with the app are judged against).
+    fn base(ctx: &LaunchContext) -> Views {
+        StartPlan::decide(ctx, plan::Mode::Look).base
     }
+}
 
-    /// The grants of the permissions alone: the home, the user folders and
-    /// extra folders (what `opened_paths` checks against).
-    pub fn base(ctx: &LaunchContext) -> Views {
-        Views::of_writes(ctx, &write_grants(ctx))
-    }
-
-    /// [`Views::base`] with the extra writable folders decided once
-    /// ([`write_grants`]): an extra writable folder in a start place counts
-    /// read-only and one below a folder the app can already change is not
-    /// bound, exactly as it is mounted. So the checks of what this start
-    /// can write (`writes_start_places`, the home watch, the pins) agree
-    /// with the mounts.
-    fn of_writes(ctx: &LaunchContext, writes: &[WriteGrant]) -> Views {
-        let mut v = Views::without_writes(ctx);
-        for g in writes {
-            match g.how {
-                WriteBind::Writable => v.grants.push((g.bound.clone(), true)),
-                WriteBind::ReadOnly(_) => v.grants.push((g.bound.clone(), false)),
-                WriteBind::Below(_) | WriteBind::InsideSam | WriteBind::LeftOut(_) => {}
-            }
-        }
-        v
-    }
-
-    /// The home, the user folders and the extra read-only folders. Each
-    /// user folder at the access the start shows it at
-    /// ([`sam_core::places::user_folder_access`]): two set to one place at
-    /// different access are both read-only, as mounted.
-    fn without_writes(ctx: &LaunchContext) -> Views {
-        let fsp = &ctx.permissions.filesystem;
-        let mut grants = Vec::new();
-        if fsp.home {
-            grants.push((ctx.host.home.clone(), fsp.home_access == Access::Rw));
-        }
-        for key in XDG_DIR_KEYS {
-            let acc = sam_core::places::user_folder_access(&ctx.permissions, &ctx.host, key);
-            if acc.is_granted() {
-                if let Ok(d) = user_dir(ctx, key) {
-                    grants.push((d, acc == Access::Rw));
-                }
-            }
-        }
-        // Never one SAM leaves out ([`read_grant_left_out`]): its place
-        // is not shown.
-        for c in &fsp.custom_read {
-            if read_grant_left_out(ctx, c).is_none() {
-                grants.push((grant_path(c), false));
-            }
-        }
-        Views { grants }
-    }
-
+impl Views {
     /// The deepest grant that shows `p`, if any (a later, deeper mount wins).
     fn grant_of(&self, p: &Path) -> Option<&(PathBuf, bool)> {
         self.grants
@@ -1958,7 +2286,7 @@ fn own_mount_points(views: &Views, named: &Path) -> Vec<PathBuf> {
 }
 
 /// Why a user folder (Documents, Downloads, …) is not shown.
-#[derive(Debug, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 enum NotShown {
     Missing,
     /// It is the home, a folder above it, a system folder, a credential
@@ -2008,12 +2336,20 @@ enum NotShown {
 /// themselves. The note for a link the app can change
 /// ([`NotShown::Link`]) is left for the links only that rule refuses: in
 /// a folder the app can change, to a place the home shows anyway.
-fn user_dir(ctx: &LaunchContext, key: &str) -> std::result::Result<PathBuf, NotShown> {
+///
+/// Decided once per start, by its plan ([`StartPlan::decide`]), with SAM's
+/// folders `sams` and what the start adds to its permissions `this`, which
+/// the plan works out once too.
+fn user_dir_in(
+    ctx: &LaunchContext,
+    key: &str,
+    sams: &[PathBuf],
+    this: &sam_core::places::ThisStart,
+) -> std::result::Result<PathBuf, NotShown> {
     let dir = ctx.host.xdg_dir(key).ok_or(NotShown::Missing)?;
     // In the order the app page asks too, so it names the folder with the
     // words of the launch note ([`sam_core::places::user_folder_refused`]).
-    match sam_core::places::user_folder_refused(&ctx.permissions, &ctx.host, key, &this_start(ctx))
-    {
+    match sam_core::places::user_folder_refused(&ctx.permissions, &ctx.host, key, this) {
         Some(UserFolderRefused::LeftOut(why)) => {
             return Err(NotShown::LeftOut(dir.to_path_buf(), why))
         }
@@ -2022,9 +2358,16 @@ fn user_dir(ctx: &LaunchContext, key: &str) -> std::result::Result<PathBuf, NotS
         None => {}
     }
     match sam_core::places::user_folder_place(dir, &ctx.host.home) {
-        Some(real) if !inside_sam(ctx, &real) => Ok(real),
+        Some(real) if !sam_core::places::inside_sams_folders(&real, sams) => Ok(real),
         _ => Err(NotShown::Refused(dir.to_path_buf())),
     }
+}
+
+/// [`user_dir_in`] for a start of `ctx` alone.
+#[cfg(test)]
+fn user_dir(ctx: &LaunchContext, key: &str) -> std::result::Result<PathBuf, NotShown> {
+    let sams = sams_folders(ctx);
+    user_dir_in(ctx, key, &sams, &this_start_with(ctx, &sams))
 }
 
 /// What the start says about the user folder `key` that it does not show;
@@ -2061,8 +2404,8 @@ fn refused_note(key: &str, dir: &Path, why: UserFolderRefused, write: bool) -> S
 /// kept behind a link), at that same access. Then the folder needs no
 /// mount of its own; otherwise it gets one (read-only in a writable home,
 /// writable in a read-only one, below another grant, or outside the home),
-/// so the mounts give the answer the views give ([`Views::without_writes`]
-/// records every granted user folder at its own access).
+/// so the mounts give the answer the views give (the plan's views record
+/// every granted user folder at its own access).
 fn home_shows_exactly(views: &Views, home: &Path, real: &Path, rw: bool) -> bool {
     let real_home = resolve(home);
     let above = |g: &Path| real.starts_with(g) || (g == home && real.starts_with(&real_home));
@@ -2072,15 +2415,6 @@ fn home_shows_exactly(views: &Views, home: &Path, real: &Path, rw: bool) -> bool
         .filter(|(g, _)| g != real && above(g))
         .max_by_key(|(g, _)| g.components().count())
         .is_some_and(|(g, g_rw)| g == home && *g_rw == rw)
-}
-
-/// Whether `real` (a resolved path) is one of SAM's folders in this start
-/// ([`sams_folders`]) or inside one. A folder that only holds one may be
-/// shown: SAM's folder is hidden inside it, wherever the sandbox shows it.
-/// The same answer SAM's sandbox check and start texts take
-/// ([`sam_core::places::inside_sams_folders`]).
-fn inside_sam(ctx: &LaunchContext, real: &Path) -> bool {
-    sam_core::places::inside_sams_folders(real, &sams_folders(ctx))
 }
 
 /// SAM's own folders in this start: where this SAM keeps its own
@@ -2102,137 +2436,6 @@ pub fn sams_folders(ctx: &LaunchContext) -> Vec<PathBuf> {
     sam_core::places::sams_folders(&ctx.host.home, &ctx.sam_dirs, &shown)
 }
 
-/// An extra writable folder (`filesystem.custom_write`) as this start
-/// shows it, decided once per start on the path it binds: the views and
-/// the mounts take this one answer. Resolved again for each, an app
-/// running alongside could turn the folder into a link to a start place
-/// in between, so the check saw an ordinary folder and Bubblewrap bound
-/// the start place writable (independent review of decision 9).
-#[derive(Debug, Clone)]
-struct WriteGrant {
-    /// As the person wrote it.
-    written: String,
-    /// Where it is bound: `~` expanded and links resolved, once.
-    bound: PathBuf,
-    /// How it is shown.
-    how: WriteBind,
-}
-
-/// How an extra writable folder is shown ([`WriteGrant`]).
-#[derive(Debug, Clone, PartialEq)]
-enum WriteBind {
-    /// Bound writable where it leads.
-    Writable,
-    /// A start place, inside one or where one really is: bound read-only
-    /// where it leads, with or without the whole home, also below a folder
-    /// the app can change (owner decision 9 of 2026-11-23). Left out
-    /// there, a start place kept through a link in it (`conf.d` a link to
-    /// `~/work/fishconf`, `~/work` granted) stayed writable. The folders
-    /// above it are pinned ([`pins`]), so renaming one cannot carry the
-    /// read-only mount away.
-    ReadOnly(sam_core::places::StartPlaceGrant),
-    /// Below this folder, which the app can already change (a writable
-    /// grant, a writable opened folder, a writable bind of SAM's): not
-    /// bound at all. That folder shows it already, and the app could swap
-    /// a part of the way for a link before Bubblewrap follows it.
-    Below(PathBuf),
-    /// In SAM's own folders, which the app never sees: not bound.
-    InsideSam,
-    /// Reached through a link the app could have planted, out of what it
-    /// is shown, or through a link to where programs outside the sandbox
-    /// listen ([`sam_core::places::linked_place_left_out`]): not bound.
-    LeftOut(sam_core::places::LeftOut),
-}
-
-/// The extra writable folders of this start, each decided once
-/// ([`WriteGrant`]).
-fn write_grants(ctx: &LaunchContext) -> Vec<WriteGrant> {
-    let home = &ctx.host.home;
-    let sams = sams_folders(ctx);
-    let found: Vec<(String, PathBuf, Option<sam_core::places::StartPlaceGrant>)> = ctx
-        .permissions
-        .filesystem
-        .custom_write
-        .iter()
-        .map(|c| {
-            let written = expand_home(c);
-            let bound = resolve(&written);
-            let place = start_place_of_bound_write_grant(&written, &bound, home);
-            (c.clone(), bound, place)
-        })
-        .collect();
-    // What the app can change: every grant, a write grant left out below
-    // too (what lies below it lies below the writable folder above it as
-    // well), and the folders named on the command line, worked out
-    // without the extra writable folders (independent review of
-    // decision 9: `app ~/work` with writable opened files and a grant of
-    // `~/work/a/proj` was missed).
-    let all = {
-        let mut v = Views::without_writes(ctx);
-        let opened = opened_paths_in(ctx, &v);
-        for (_, bound, place) in &found {
-            v.grants.push((bound.clone(), place.is_none()));
-        }
-        v.grants.extend(opened);
-        v
-    };
-    let this = this_start(ctx);
-    let app_can_change = |d: &Path| {
-        shown_writable(&all, d)
-            || sam_core::places::inside_sams_folders(d, &sams)
-            || ctx
-                .extra_binds
-                .iter()
-                .any(|(h, _, rw)| *rw && d.starts_with(resolve(h)))
-    };
-    found
-        .into_iter()
-        .map(|(written, bound, place)| {
-            // One answer for the sandbox and its check (independent review
-            // of decision 9: the check missed SAM's folders kept elsewhere).
-            let how = if let Some(why) = sam_core::places::linked_place_left_out(
-                &ctx.permissions,
-                &ctx.host,
-                &expand_home(&written),
-                true,
-                &this,
-            ) {
-                WriteBind::LeftOut(why)
-            } else if sam_core::places::write_grant_in_sams_folders(
-                &bound,
-                place.as_ref(),
-                &sams,
-                home,
-            ) {
-                WriteBind::InsideSam
-            } else if let Some(place) = place {
-                WriteBind::ReadOnly(place)
-            } else if let Some(folder) = bound.parent().filter(|a| app_can_change(a)) {
-                // Judged on the folder right above it, as the deepest
-                // grant there shows it: below a read-only grant inside a
-                // writable one (`~/Documents/proj` with Documents
-                // read-only under the writable home), the app cannot
-                // change the way: the read-only grant is a mount of its
-                // own it cannot rename, and the folders above it that the
-                // app can change are pinned (`Section::home`), so the
-                // folder is bound writable after it. Judged on any folder
-                // above, it was left out,
-                // read-only under that grant, while the start said the
-                // app could already change it and the sandbox check
-                // expected it writable.
-                WriteBind::Below(folder.to_path_buf())
-            } else {
-                WriteBind::Writable
-            };
-            WriteGrant {
-                written,
-                bound,
-                how,
-            }
-        })
-        .collect()
-}
-
 /// A granted folder as it is bound: with `~` expanded and links resolved,
 /// so the checks see what the app sees.
 fn grant_path(c: &str) -> PathBuf {
@@ -2245,21 +2448,40 @@ fn grant_path(c: &str) -> PathBuf {
 /// outside the sandbox listen ([`sam_core::places::linked_place_left_out`]).
 /// With the whole home writable, an extra folder not made yet was turned
 /// into a link to `/tmp/tmux-1000` in one start, and the next start bound
-/// the host's tmux sockets.
-fn read_grant_left_out(ctx: &LaunchContext, c: &str) -> Option<sam_core::places::LeftOut> {
+/// the host's tmux sockets. Decided once per start, by its plan, with what
+/// the start adds to its permissions `this`.
+fn read_grant_left_out_with(
+    ctx: &LaunchContext,
+    c: &str,
+    this: &sam_core::places::ThisStart,
+) -> Option<sam_core::places::LeftOut> {
     sam_core::places::linked_place_left_out(
         &ctx.permissions,
         &ctx.host,
         &expand_home(c),
         false,
-        &this_start(ctx),
+        this,
     )
 }
 
+/// [`read_grant_left_out_with`] for a start of `ctx` alone.
+#[cfg(test)]
+fn read_grant_left_out(ctx: &LaunchContext, c: &str) -> Option<sam_core::places::LeftOut> {
+    read_grant_left_out_with(ctx, c, &this_start(ctx))
+}
+
+/// [`this_start_with`] for a start of `ctx` alone.
+#[cfg(test)]
+fn this_start(ctx: &LaunchContext) -> sam_core::places::ThisStart {
+    this_start_with(ctx, &sams_folders(ctx))
+}
+
 /// What this start adds to its permissions for the binds SAM makes where
-/// their links lead ([`sam_core::places::ThisStart`]):
-/// - the folders it shows writable besides them, as `write_grants` counts
-///   them: SAM's writable binds and, when opened files are writable, every
+/// their links lead ([`sam_core::places::ThisStart`]), with SAM's folders
+/// `sams` of this start; decided once per start, by its plan:
+/// - the folders it shows writable besides them, as the extra writable
+///   folders' decision counts them: SAM's writable binds and, when opened
+///   files are writable, every
 ///   folder opened with the app, judged against no grant at all (a folder
 ///   another grant already shows counts too, which leaves out more, never
 ///   less; judged against the grants, they would depend on this answer);
@@ -2267,7 +2489,7 @@ fn read_grant_left_out(ctx: &LaunchContext, c: &str) -> Option<sam_core::places:
 ///   the two folders above it that hold every app's and every start's,
 ///   never a folder at the top of the computer (`/tmp`) or one that holds
 ///   the home.
-fn this_start(ctx: &LaunchContext) -> sam_core::places::ThisStart {
+fn this_start_with(ctx: &LaunchContext, sams: &[PathBuf]) -> sam_core::places::ThisStart {
     let mut writable: Vec<PathBuf> = ctx
         .extra_binds
         .iter()
@@ -2276,7 +2498,11 @@ fn this_start(ctx: &LaunchContext) -> sam_core::places::ThisStart {
         .collect();
     if ctx.permissions.filesystem.opened_files == Access::Rw {
         let none = Views { grants: Vec::new() };
-        writable.extend(opened_paths_in(ctx, &none).into_iter().map(|(p, _)| p));
+        writable.extend(
+            opened_paths_in(ctx, &none, sams)
+                .into_iter()
+                .map(|(p, _)| p),
+        );
     }
     let homes = [ctx.host.home.clone(), resolve(&ctx.host.home)];
     let sam_runtime = ctx
@@ -2498,7 +2724,9 @@ fn guard_home(a: &mut Args, home: &Path, fsp: &FilesystemPerms, views: &Views, s
         let hide = sams.contains(&path);
         for c in views.mount_points(&path) {
             if hide && c.is_dir() {
-                a.op1("--tmpfs", &c);
+                // Checked by SAM's helper before the app runs
+                // ([`Args::cover`]).
+                a.cover(Cover::Tmpfs, &c);
             } else if views.writable(&c) && c.exists() {
                 // Checked by SAM's helper before the app runs
                 // ([`Args::lock`]).
@@ -2527,15 +2755,14 @@ fn guard_home(a: &mut Args, home: &Path, fsp: &FilesystemPerms, views: &Views, s
                 }
             }
         }
+        // Each checked by SAM's helper before the app runs ([`Args::cover`]).
         for c in places {
             match fs::metadata(&c) {
-                Ok(t) if t.is_dir() => {
-                    a.op1("--tmpfs", &c);
-                }
+                Ok(t) if t.is_dir() => a.cover(Cover::Tmpfs, &c),
                 // A file, and also a named pipe or a socket: `~/.netrc` as
                 // a pipe a password manager feeds stayed readable
                 // (mutation run 2026-11-23).
-                Ok(_) => a.op2("--ro-bind", "/dev/null", &c),
+                Ok(_) => a.cover(Cover::DevNull, &c),
                 Err(_) => {}
             }
         }
@@ -2565,8 +2792,12 @@ fn guard_home(a: &mut Args, home: &Path, fsp: &FilesystemPerms, views: &Views, s
 /// mounts it; a second program that swaps a part of the way for a link
 /// in between ends the start before the app runs, as SAM's helper checks
 /// each place bound this way first ([`Args::bind_held`], docs/security.md).
+///
+/// From a plan of its own ([`StartPlan::decide`], nothing opened): for what
+/// SAM tells the person and for Landlock, which do not read a start's plan
+/// yet.
 pub fn opened_paths(ctx: &LaunchContext) -> Vec<(PathBuf, bool)> {
-    opened_paths_in(ctx, &Views::base(ctx))
+    StartPlan::decide(ctx, plan::Mode::Look).opened
 }
 
 /// The extra folders (`filesystem.custom_read`, then `custom_write`, as
@@ -2575,44 +2806,38 @@ pub fn opened_paths(ctx: &LaunchContext) -> Vec<(PathBuf, bool)> {
 /// sandbox leaves it out (a writable one is not bound, a read-only one is
 /// covered by the empty folder in place of SAM's). Listed anyway, a
 /// terminal app's start line named a folder the app never sees
-/// (independent review of decision 9).
+/// (independent review of decision 9). From a plan of its own, as
+/// [`opened_paths`].
 pub fn shown_extra_folders(ctx: &LaunchContext) -> Vec<String> {
-    let sams = sams_folders(ctx);
-    let reads = ctx
-        .permissions
-        .filesystem
-        .custom_read
-        .iter()
-        .filter(|c| {
-            !sam_core::places::inside_sams_folders(&grant_path(c), &sams)
-                && read_grant_left_out(ctx, c).is_none()
-        })
-        .cloned();
-    let writes = write_grants(ctx)
-        .into_iter()
-        .filter(|g| !matches!(g.how, WriteBind::InsideSam | WriteBind::LeftOut(_)))
-        .map(|g| g.written);
-    reads.chain(writes).collect()
+    let plan = StartPlan::decide(ctx, plan::Mode::Look);
+    let reads = plan.grants_from(Origin::ExtraRead).filter(|g| {
+        !sam_core::places::inside_sams_folders(&g.source, &plan.sams) && g.why == Why::Granted
+    });
+    let writes = plan
+        .grants_from(Origin::ExtraWrite)
+        .filter(|g| !matches!(g.why, Why::InsideSam | Why::LeftOut(_)));
+    reads.chain(writes).map(|g| g.written.clone()).collect()
 }
 
 /// The user folders (Documents, Downloads, …) that this start shows the
 /// app, where the app looks for them (`user-dirs.dirs`), for what SAM tells
 /// the person: every granted one the sandbox does not refuse
-/// ([`user_dir`]: the home, a folder above it, a system or key folder, a
+/// ([`user_dir_in`]: the home, a folder above it, a system or key folder, a
 /// start place or one inside SAM's folders), with or without the whole
-/// home, inside the home or outside it.
+/// home, inside the home or outside it. From a plan of its own, as
+/// [`opened_paths`].
 pub fn shown_user_folders(ctx: &LaunchContext) -> Vec<PathBuf> {
-    XDG_DIR_KEYS
+    StartPlan::decide(ctx, plan::Mode::Look)
+        .user_folders
         .iter()
-        .filter(|key| ctx.permissions.filesystem.xdg_access(key).is_granted())
-        .filter(|key| user_dir(ctx, key).is_ok())
-        .filter_map(|key| ctx.host.xdg_dir(key).map(Path::to_path_buf))
+        .filter(|(_, _, shown)| shown.is_ok())
+        .filter_map(|(key, _, _)| ctx.host.xdg_dir(key).map(Path::to_path_buf))
         .collect()
 }
 
-/// [`opened_paths`] against the grants `views` ([`Views::base`]) worked out
-/// once for this start.
-fn opened_paths_in(ctx: &LaunchContext, views: &Views) -> Vec<(PathBuf, bool)> {
+/// [`opened_paths`] against the grants `views` worked out once for this
+/// start, with SAM's folders `sams` of this start.
+fn opened_paths_in(ctx: &LaunchContext, views: &Views, sams: &[PathBuf]) -> Vec<(PathBuf, bool)> {
     // "No access" shares nothing named on the command line, not even
     // read-only: it used to share like "Read-only", so the setting said
     // less than the sandbox gave.
@@ -2621,7 +2846,7 @@ fn opened_paths_in(ctx: &LaunchContext, views: &Views) -> Vec<(PathBuf, bool)> {
         Access::Ro => false,
         Access::Rw => true,
     };
-    shareable_paths_in(ctx, views, rw)
+    shareable_paths_in(ctx, views, rw, sams)
 }
 
 /// The files and folders named on the command line that SAM would share
@@ -2629,17 +2854,19 @@ fn opened_paths_in(ctx: &LaunchContext, views: &Views) -> Vec<(PathBuf, bool)> {
 /// (`filesystem.opened_files = "none"`): what the start line and the
 /// launch log name, so that a person learns why the app cannot open the
 /// file. A file the app sees anyway (inside a granted folder) is not
-/// named, and nothing is named under "Read-only" or "Read & write".
+/// named, and nothing is named under "Read-only" or "Read & write". From a
+/// plan of its own, as [`opened_paths`].
 pub fn withheld_opened_paths(ctx: &LaunchContext) -> Vec<PathBuf> {
-    withheld_opened_paths_in(ctx, &Views::base(ctx))
+    StartPlan::decide(ctx, plan::Mode::Look).withheld
 }
 
-/// [`withheld_opened_paths`] against the grants `views` ([`Views::base`]).
-fn withheld_opened_paths_in(ctx: &LaunchContext, views: &Views) -> Vec<PathBuf> {
+/// [`withheld_opened_paths`] against the grants `views`, with SAM's
+/// folders `sams` of this start.
+fn withheld_opened_paths_in(ctx: &LaunchContext, views: &Views, sams: &[PathBuf]) -> Vec<PathBuf> {
     if ctx.permissions.filesystem.opened_files != Access::None {
         return Vec::new();
     }
-    shareable_paths_in(ctx, views, false)
+    shareable_paths_in(ctx, views, false, sams)
         .into_iter()
         .map(|(p, _)| p)
         .collect()
@@ -2648,9 +2875,14 @@ fn withheld_opened_paths_in(ctx: &LaunchContext, views: &Views) -> Vec<PathBuf> 
 /// Every file and folder named on the command line that may be shared
 /// (the rules of [`opened_paths`]), each with `rw`; what the setting
 /// allows of them decides the caller.
-fn shareable_paths_in(ctx: &LaunchContext, views: &Views, rw: bool) -> Vec<(PathBuf, bool)> {
+fn shareable_paths_in(
+    ctx: &LaunchContext,
+    views: &Views,
+    rw: bool,
+    sams: &[PathBuf],
+) -> Vec<(PathBuf, bool)> {
     let refused = sam_core::places::refused_for_opened(&ctx.host.home);
-    shareable_paths_with(ctx, views, rw, &refused)
+    shareable_paths_with(ctx, views, rw, &refused, sams)
 }
 
 /// [`shareable_paths_in`] against the places `refused`, built once per
@@ -2660,6 +2892,7 @@ fn shareable_paths_with(
     views: &Views,
     rw: bool,
     refused: &sam_core::places::RefusedForOpened,
+    sams: &[PathBuf],
 ) -> Vec<(PathBuf, bool)> {
     let home = &ctx.host.home;
     let on_drive = |p: &Path| {
@@ -2671,11 +2904,11 @@ fn shareable_paths_with(
     // one of them may be opened (SAM's folder is hidden inside it); one
     // holding a start place, a credential store or the home not
     // (`refused.holds`).
-    let sam: Vec<PathBuf> = sams_folders(ctx)
-        .into_iter()
+    let sam: Vec<PathBuf> = sams
+        .iter()
         .flat_map(|p| {
-            let r = resolve(&p);
-            [p, r]
+            let r = resolve(p);
+            [p.clone(), r]
         })
         .collect();
     let mut out: Vec<(PathBuf, bool)> = Vec::new();
@@ -2751,16 +2984,37 @@ impl Bubblewrap {
         }
     }
 
-    /// The bwrap command line for this launch.
+    /// The bwrap command line for `ctx` alone, from a plan of its own that
+    /// holds nothing ([`StartPlan::decide`]): for the benchmark, a check of
+    /// SAM's setup and the tests. A start builds its command from its one
+    /// plan ([`Bubblewrap::build_from`]).
     pub fn build(&self, ctx: &LaunchContext) -> Result<SandboxCommand> {
-        self.build_with(ctx, false).map(|(cmd, _)| cmd)
+        self.build_from(ctx, &StartPlan::decide(ctx, plan::Mode::Look))
     }
 
-    /// [`Bubblewrap::build`], with the number of judged places SAM opens
-    /// for it, each held while the command is built; with `look`, only to
-    /// count them ([`places_to_check`]): every decision is taken as for
-    /// the start, and no handle is held.
-    fn build_with(&self, ctx: &LaunchContext, look: bool) -> Result<(SandboxCommand, usize)> {
+    /// The bwrap command line for the start of `ctx`, from the start's plan
+    /// `plan`, which decided what the start shows of the computer's files:
+    /// the command reads its grants, its views and SAM's folders and
+    /// decides none of them again. Each grant the plan holds is bound from
+    /// a copy of the plan's handle ([`Args::bind_grant`]). The protections
+    /// (pins, locks, covers, SAM's program locks, the theme files' masks,
+    /// the fonts and theme folders shown on their own) are worked out here,
+    /// from the plan's views, after the start's preparation made the
+    /// missing start places.
+    pub fn build_from(&self, ctx: &LaunchContext, plan: &StartPlan) -> Result<SandboxCommand> {
+        self.build_with(ctx, plan, false).map(|(cmd, _)| cmd)
+    }
+
+    /// [`Bubblewrap::build_from`], with the number of judged places SAM
+    /// opens for it, each held while the command is built; with
+    /// `count_only`, only to count them ([`places_to_check`]): every step
+    /// is taken as for the start, and no handle is held but the plan's.
+    fn build_with(
+        &self,
+        ctx: &LaunchContext,
+        plan: &StartPlan,
+        count_only: bool,
+    ) -> Result<(SandboxCommand, usize)> {
         // The person's raw arguments come right before SAM's last ones
         // (`--remount-ro /`, then its helper): an option there missing its
         // values would take them, and a word where an option belongs would
@@ -2834,27 +3088,18 @@ impl Bubblewrap {
             .bwrap
             .as_ref()
             .context(sam_core::i18n::tr("bubblewrap (bwrap) is not installed"))?;
-        // Each step adds its part of the Bubblewrap command, in this order.
-        // The extra writable folders decided once, for the views and the
-        // mounts alike ([`WriteGrant`]).
-        let writes = write_grants(ctx);
-        let base = Views::of_writes(ctx, &writes);
-        let opened = opened_paths_in(ctx, &base);
-        let withheld = withheld_opened_paths_in(ctx, &base);
-        let views = Views::with_opened(ctx, base, &opened);
+        // Each step adds its part of the Bubblewrap command, in this order,
+        // reading the start's plan for what it shows of the computer's
+        // files.
         let mut s = Section {
             ctx,
+            plan,
             a: Args {
-                look,
+                count_only,
                 ..Args::default()
             },
             notes: Vec::new(),
             exec_env: Vec::new(),
-            opened,
-            withheld,
-            writes,
-            views,
-            sams: sams_folders(ctx),
             watched_devices: Vec::new(),
         };
         s.namespaces();
@@ -2877,8 +3122,29 @@ impl Bubblewrap {
                 )
             );
         }
+        // What SAM's helper checks at each cover, now that every mount is
+        // noted ([`settle_covers`]).
+        settle_covers(&mut s.a, home, &ctx.private_home);
         if let Some((place, e)) = s.a.changed.first() {
             return Err(changed_place_error(place, e));
+        }
+        if let Some(place) = s.a.swapped.first() {
+            return Err(place_swapped_error(place));
+        }
+        if let Some(folder) = s.a.covers_gone.first() {
+            return Err(cover_folder_gone(folder));
+        }
+        // A link the app left in its own home on the way to a cover's
+        // folder: the app's own, named in the home SAM keeps for it, as SAM's
+        // look at the places Bubblewrap makes there names one.
+        if let Some(link) = s.a.own_links.first() {
+            return Err(anyhow::Error::new(sam_core::error::ChangedPlace {
+                place: link.clone(),
+                message: sam_core::sandbox::link_in_own_home(&ctx.app_name, link),
+                own_link: Some(link.clone()),
+                moved_aside: Vec::new(),
+                program_name: false,
+            }));
         }
         let generated_files = vec![
             ctx.runtime_dir.join("passwd"),
@@ -2887,10 +3153,12 @@ impl Bubblewrap {
         ];
         #[cfg(test)]
         NOTED.with(|n| *n.borrow_mut() = s.a.mounts.iter().map(|m| m.at.clone()).collect());
-        // Every judged place SAM opened for this command: until the record
-        // below drops those a later mount covers, SAM holds a handle of each.
-        // While only counting, also each one not there yet, which the start's
-        // preparation may make before the build.
+        // Every judged place SAM opened for this command, and every cover
+        // SAM's helper checks (the folder holding each, where SAM names
+        // one): until the record below drops those a later mount covers,
+        // SAM holds a handle of each. While only counting, also each one
+        // not there yet, which the start's preparation may make before the
+        // build.
         let opened = s.a.mounts.iter().filter(|m| m.held.is_some()).count() + s.a.expected;
         // Worked out once, from every mount in the order Bubblewrap makes
         // them ([`checked_places`]).
@@ -2939,6 +3207,34 @@ pub fn changed_place_error(place: &Path, e: &std::io::Error) -> anyhow::Error {
     }
 }
 
+/// The error that stops the build at `place`, which is no longer what SAM
+/// chose for this start and has no link on its way now ([`Args::swapped`]):
+/// a place that changed while the start was prepared, which the launcher
+/// keeps as a stopped try (owner decision A) and which trying again clears.
+fn place_swapped_error(place: &Path) -> anyhow::Error {
+    anyhow::Error::new(sam_core::error::ChangedPlace {
+        place: place.to_path_buf(),
+        message: sam_core::i18n::trf(
+            "SAM did not start the app: {path} is not the place SAM chose for this start; something changed it while the start was prepared. Try again.",
+            &[("path", &sam_core::util::tildify(place))],
+        ),
+        ..Default::default()
+    })
+}
+
+/// The error that stops the build at the folder `folder` that held a cover
+/// when SAM decided to hide a place there and is gone when SAM takes it
+/// ([`Args::covers_gone`]): a failed start, which trying again clears.
+fn cover_folder_gone(folder: &Path) -> anyhow::Error {
+    anyhow::anyhow!(
+        "{}",
+        sam_core::i18n::trf(
+            "SAM did not start the app: {path} is not there any more, though SAM chose to hide a place in it for this start; something changed it while the start was prepared. Try again.",
+            &[("path", &sam_core::util::tildify(folder))],
+        )
+    )
+}
+
 /// Why the start stops when a place SAM judged could not be bound as
 /// judged ([`Args::changed`]): a link lies on its way now, it cannot be
 /// opened, or a place the sandbox cannot do without is not there.
@@ -2972,56 +3268,42 @@ fn changed_place_refusal(place: &Path, e: &std::io::Error) -> String {
     }
 }
 
-/// Whether this start binds a place that SAM's helper checks before the
-/// app runs ([`places_to_check`]): SAM's helper goes into such a start's
-/// sandbox for the check, also when no kernel layer asks for it. Nearly
-/// every start has one (the AppImage file, the home, the app's own home
-/// kept between starts, the fonts).
-pub fn binds_checked_places(ctx: &LaunchContext) -> bool {
-    places_to_check(ctx) > 0
-}
-
-/// How many places this start binds for SAM's helper to check, as `build`
-/// decides them now: the command is worked out by the very decisions of
-/// `build`, each judged place opened and noted as for the start and given
-/// back at once, and the places it opens are counted, so the answer never
-/// takes a decision of its own. That is each place SAM's helper checks,
-/// and any bind a later one covers (a grant and the lock at its place):
-/// SAM holds one handle of each while the sandbox is built, so the
-/// launcher makes room for that many open files first, asking again after
-/// it prepared the home (the start places it makes there are locked too).
-/// A judged place that is not there yet counts too: the preparation may
-/// make it (an extra writable `~/.config` on a fresh home gets its
-/// `autostart`), so the answer asked before the preparation, which decides
-/// whether SAM's helper comes, is never zero where the build will hold a
-/// place: whatever the preparation makes lies in a place this start shows
-/// writable, itself a judged place. A command SAM would refuse to build
-/// counts none; the start then stops when it is built.
-pub fn places_to_check(ctx: &LaunchContext) -> usize {
+/// How many places the start of `ctx` binds for SAM's helper to check, as
+/// its command is built from its plan `plan` now: the command is worked
+/// out by the very steps of [`Bubblewrap::build_from`], each judged place
+/// opened and noted as for the start and given back at once (a place the
+/// plan holds, from a copy of its handle), and the places it opens are
+/// counted, so the answer never takes a decision of its own. That is each
+/// place SAM's helper checks, and any bind a later one covers (a grant and
+/// the lock at its place): SAM holds one handle of each while the sandbox
+/// is built, so the launcher makes room for that many open files before
+/// the plan holds its places, and again after it prepared the home (the
+/// start places it makes there are locked too). A judged place that is not
+/// there yet counts too: the preparation may make it (an extra writable
+/// `~/.config` on a fresh home gets its `autostart`), so the answer asked
+/// before the preparation, which decides whether SAM's helper comes
+/// (nearly every start binds such a place: the AppImage file, the home,
+/// the app's own home kept between starts, the fonts), is never zero where
+/// the build will hold a place: whatever the preparation makes lies in a
+/// place this start shows writable, itself a judged place. A command SAM
+/// would refuse to build counts none; the start then stops when it is
+/// built.
+pub fn places_to_check(ctx: &LaunchContext, plan: &StartPlan) -> usize {
     Bubblewrap
-        .build_with(ctx, true)
+        .build_with(ctx, plan, true)
         .map_or(0, |(_, opened)| opened)
 }
 
 /// The Bubblewrap command, one part per method (see `Bubblewrap::build`).
 struct Section<'c> {
     ctx: &'c LaunchContext,
+    /// What the start shows of the computer's files, decided once
+    /// ([`StartPlan`]).
+    plan: &'c StartPlan,
     a: Args,
     notes: Vec<String>,
     /// The app's own variables, for SAM's helper to set ([`SandboxCommand::exec_env`]).
     exec_env: Vec<(String, String)>,
-    /// The files named on the command line that are granted, worked out
-    /// once per start (audit S-F13: four times before).
-    opened: Vec<(PathBuf, bool)>,
-    /// The files named on the command line that are not shared because of
-    /// "No access" ([`withheld_opened_paths`]), named in the notes.
-    withheld: Vec<PathBuf>,
-    /// The extra writable folders, decided once ([`write_grants`]).
-    writes: Vec<WriteGrant>,
-    /// Every grant ([`Views::of`]).
-    views: Views,
-    /// SAM's own folders in this start ([`sams_folders`]).
-    sams: Vec<PathBuf>,
     /// Devices shown by name ([`SandboxCommand::watched_devices`]).
     watched_devices: Vec<sam_core::sandbox::WatchedDevice>,
 }
@@ -3211,7 +3493,7 @@ impl Section<'_> {
             if reached_without_link(a, &ctx.host.home, &img.inside) {
                 match img.handle.as_ref().map(|h| h.try_clone()) {
                     Some(Ok(handle)) => {
-                        a.bind_opened("--ro-bind-try", &img.file, &img.inside, handle);
+                        a.bind_opened("--ro-bind-try", &img.file, &img.inside, &img.file, handle);
                     }
                     Some(Err(e)) => a.changed.push((img.file.clone(), e)),
                     None => {}
@@ -3252,6 +3534,7 @@ impl Section<'_> {
     /// (`guard_home`); SAM's own binds come last.
     fn home(&mut self) {
         let ctx = self.ctx;
+        let plan = self.plan;
         let p = &ctx.permissions;
         let h = &ctx.host;
         let home = h.home.clone();
@@ -3267,131 +3550,93 @@ impl Section<'_> {
         // read-only there ([`sam_core::places::user_folder_access`]); the
         // start says which and why, as the app page does.
         for (place, keys) in sam_core::places::user_folders_at_one_place(p, h) {
-            if !inside_sam(ctx, &place) {
+            if !sam_core::places::inside_sams_folders(&place, &plan.sams) {
                 notes.push(sam_core::places::user_folders_at_one_place_note(
                     &keys, &place,
                 ));
             }
         }
         let mut mounts: Vec<(usize, Args)> = Vec::new();
-        // Each place SAM binds here from the computer as it judged it, and
-        // checked by SAM's helper before the app runs ([`Args::bind_held`]).
-        let look = self.a.look;
+        // Each place SAM binds here from the computer as the start's plan
+        // decided it, and checked by SAM's helper before the app runs
+        // ([`Args::bind_grant`], [`Args::bind_held`]).
+        let count_only = self.a.count_only;
         let mut mount = |at: &Path, f: &dyn Fn(&mut Args)| {
             let mut m = Args {
-                look,
+                count_only,
                 ..Args::default()
             };
             f(&mut m);
-            // Also one that only counts a place not there yet (`look`).
-            if !m.v.is_empty() || !m.bad.is_empty() || !m.changed.is_empty() || m.expected > 0 {
+            // Also one that only counts a place not there yet.
+            if !m.v.is_empty()
+                || !m.bad.is_empty()
+                || !m.changed.is_empty()
+                || !m.swapped.is_empty()
+                || m.expected > 0
+            {
                 mounts.push((at.components().count(), m));
             }
         };
         // Home. Bubblewrap cannot build the sandbox without it, so one that
         // is not there stops the start.
         if fsp.home {
-            let op = if fsp.home_access == Access::Rw {
-                "--bind"
-            } else {
-                "--ro-bind"
-            };
-            mount(&home, &|m| {
-                m.bind_held(op, &home, &home, &home);
-            });
-            // Each granted user folder at its own access, as the switch
-            // says and as the views record it, wherever the home does not
-            // already show it at exactly that access: writable in a
-            // read-only home (regression: it stayed read-only), read-only
-            // in a writable home (finding R63: a start file kept as a link
-            // into a "read-only" Documents stayed writable through the
-            // home, and no lock reached it), and outside the home at all
-            // (`XDG_DOCUMENTS_DIR=/data/Documents` was not shown). The
+            for g in plan.grants_from(Origin::Home) {
+                mount(&home, &|m| {
+                    m.bind_grant(plan, g);
+                });
+            }
+            // Each granted user folder at its own access, wherever the home
+            // does not already show it at exactly that access, as the plan
+            // decided it (`user_folders_in_the_home` in `plan.rs`). The
             // protections inside come after it (`guard_home`).
-            for key in XDG_DIR_KEYS {
-                let acc = sam_core::places::user_folder_access(p, h, key);
-                if !acc.is_granted() {
+            for (key, g) in plan.user_folder_grants() {
+                if let Why::NotShown(why) = &g.why {
+                    notes.push(user_folder_note(key, why, g.writable));
                     continue;
                 }
-                let real = match user_dir(ctx, key) {
-                    Ok(real) => real,
-                    // Seen through the home where it lies in it, at the
-                    // home's access, as before.
-                    Err(NotShown::Missing | NotShown::Refused(_)) => continue,
-                    Err(why) => {
-                        notes.push(user_folder_note(
-                            key,
-                            &why,
-                            fsp.xdg_access(key) == Access::Rw,
-                        ));
-                        continue;
-                    }
-                };
-                // Two user folders at one place (Music read and write,
-                // Pictures read-only, both `~/Media`) take the stricter
-                // access, as the views record it and the sandbox check
-                // expects it ([`sam_core::places::user_folder_access`]),
-                // and are mounted once, for the last of them. Judged one by
-                // one against the home, the read-only one was mounted and
-                // the writable one left to the home, so the folder was
-                // read-only while the views said writable.
-                let later_at_same_place = XDG_DIR_KEYS
-                    .iter()
-                    .skip_while(|k| **k != key)
-                    .skip(1)
-                    .any(|k| {
-                        fsp.xdg_access(k).is_granted() && user_dir(ctx, k).as_ref() == Ok(&real)
-                    });
-                if later_at_same_place {
-                    continue;
-                }
-                let rw = acc == Access::Rw;
-                if home_shows_exactly(&self.views, &home, &real, rw) {
-                    continue;
-                }
-                let op = if rw { "--bind-try" } else { "--ro-bind-try" };
+                let real = &g.source;
                 let bound = std::cell::Cell::new(HeldBind::Skipped);
-                mount(&real, &|m| bound.set(m.bind_held(op, &real, &real, &home)));
+                mount(real, &|m| bound.set(m.bind_grant(plan, g)));
                 if bound.get() == HeldBind::Missing {
                     notes.push(not_there_note(&real.display().to_string()));
                     continue;
                 }
                 own_mounts.push(real.clone());
-                if rw {
+                if g.writable {
                     writable_mounts.push(real.clone());
                 }
                 // A link where the app looks for it when that is a link
                 // outside the home; one in the home is shown with it.
-                if let Some(dir) = h
-                    .xdg_dir(key)
-                    .filter(|d| *d != real && !d.starts_with(&home) && real.exists())
-                {
-                    mount(dir, &|m| m.op2("--symlink", &real, dir));
+                if let Some(dir) = g.link_at.as_ref().filter(|_| real.exists()) {
+                    mount(dir, &|m| m.op2("--symlink", real, dir));
                 }
             }
         } else {
-            if p.advanced.persistent_home {
-                // The launch pipeline creates the directory; build() has no side effects.
+            match plan.grants_from(Origin::OwnHome).next() {
+                // The launch pipeline creates the directory; build() makes
+                // nothing else but the folders in it that hold a cover and
+                // are not there yet ([`settle_covers`]).
                 // SAM's own folder, shown at the home: checked there, where
                 // the app finds it, as the folder SAM keeps for the app
                 // (links on the way to SAM's folders count as theirs). One
                 // that is not there is bound as before, and Bubblewrap ends
-                // the start naming it: the launcher makes it right before,
-                // in SAM's folders, which no sandbox shows, so nothing but
-                // SAM or a program outside every sandbox can put anything
-                // there in between.
-                let own = &ctx.private_home;
-                mount(&home, &|m| {
-                    if fs::symlink_metadata(own).is_err() {
-                        m.op2("--bind", own, &home);
-                    } else {
-                        m.bind_held("--bind", own, &home, own);
-                    }
-                });
-            } else {
-                mount(&home, &|m| {
+                // the start naming it: the launcher makes it right before
+                // it decides the plan, in SAM's folders, which no sandbox
+                // shows, so nothing but SAM or a program outside every
+                // sandbox can put anything there in between.
+                Some(g) => {
+                    let own = &g.source;
+                    mount(&home, &|m| {
+                        if !g.held() && fs::symlink_metadata(own).is_err() {
+                            m.op2(g.op(), own, &home);
+                        } else {
+                            m.bind_grant(plan, g);
+                        }
+                    });
+                }
+                None => mount(&home, &|m| {
                     m.op1("--tmpfs", &home);
-                });
+                }),
             }
             // The folders every home has: some apps create theirs with a
             // plain mkdir and fail without the parent (night run 2026-11-18:
@@ -3402,46 +3647,28 @@ impl Section<'_> {
                     m.push("--dir").path(&dir);
                 });
             }
-            for key in XDG_DIR_KEYS {
-                // Two at one place both at the stricter access, as above.
-                let acc = sam_core::places::user_folder_access(p, h, key);
-                if !acc.is_granted() {
+            // Each granted user folder that is there, as the plan decided it
+            // (`user_folders_alone` in `plan.rs`): at its real place, and a
+            // link where the app looks for it when that is a link on the
+            // host; each other one named.
+            for (key, g) in plan.user_folder_grants() {
+                if let Why::NotShown(why) = &g.why {
+                    notes.push(user_folder_note(key, why, g.writable));
                     continue;
                 }
-                match user_dir(ctx, key).and_then(|r| {
-                    if r.exists() {
-                        Ok(r)
-                    } else {
-                        Err(NotShown::Missing)
-                    }
-                }) {
-                    Ok(real) => {
-                        let op = if acc == Access::Rw {
-                            "--bind-try"
-                        } else {
-                            "--ro-bind-try"
-                        };
-                        // At its real place, and a link where the app
-                        // looks for it when that is a link on the host.
-                        let bound = std::cell::Cell::new(HeldBind::Skipped);
-                        mount(&real, &|m| bound.set(m.bind_held(op, &real, &real, &home)));
-                        if bound.get() == HeldBind::Missing {
-                            notes.push(not_there_note(&real.display().to_string()));
-                            continue;
-                        }
-                        own_mounts.push(real.clone());
-                        if acc == Access::Rw {
-                            writable_mounts.push(real.clone());
-                        }
-                        if let Some(dir) = h.xdg_dir(key).filter(|d| *d != real) {
-                            mount(dir, &|m| m.op2("--symlink", &real, dir));
-                        }
-                    }
-                    Err(why) => notes.push(user_folder_note(
-                        key,
-                        &why,
-                        fsp.xdg_access(key) == Access::Rw,
-                    )),
+                let real = &g.source;
+                let bound = std::cell::Cell::new(HeldBind::Skipped);
+                mount(real, &|m| bound.set(m.bind_grant(plan, g)));
+                if bound.get() == HeldBind::Missing {
+                    notes.push(not_there_note(&real.display().to_string()));
+                    continue;
+                }
+                own_mounts.push(real.clone());
+                if g.writable {
+                    writable_mounts.push(real.clone());
+                }
+                if let Some(dir) = &g.link_at {
+                    mount(dir, &|m| m.op2("--symlink", real, dir));
                 }
             }
         }
@@ -3454,10 +3681,9 @@ impl Section<'_> {
         // bind covers it, and the place is writable.
         let mut read_only: Vec<PathBuf> = Vec::new();
         let bound_writable_after = |at: &Path| {
-            self.writes
-                .iter()
-                .any(|g| g.how == WriteBind::Writable && g.bound == at)
-                || self.opened.iter().any(|(o, rw)| *rw && o == at)
+            plan.grants_from(Origin::ExtraWrite)
+                .any(|g| g.why == Why::Granted && g.source == at)
+                || plan.opened.iter().any(|(o, rw)| *rw && o == at)
                 || ctx.extra_binds.iter().any(|(_, sb, rw)| *rw && sb == at)
         };
         // The fonts, the fonts settings and, with host themes, the theme
@@ -3478,10 +3704,11 @@ impl Section<'_> {
         // so a credential kept as a link into it was shown there. For a
         // guarded place, only the narrowing binds where the grant shows
         // it. One note names every link skipped.
-        let guarded_named = sam_core::places::guarded_places_named(&home, &self.sams);
-        let guarded = sam_core::places::guarded_places_everywhere(&home, &self.sams);
-        let shown = |at: &Path| !self.views.seen_at(at).is_empty();
-        let shown_at_name = |at: &Path| self.views.visible(at);
+        let views = &plan.views;
+        let guarded_named = sam_core::places::guarded_places_named(&home, &plan.sams);
+        let guarded = sam_core::places::guarded_places_everywhere(&home, &plan.sams);
+        let shown = |at: &Path| !views.seen_at(at).is_empty();
+        let shown_at_name = |at: &Path| views.visible(at);
         let mut own_bound: Vec<PathBuf> = Vec::new();
         // The places kept read-only behind a link in a folder the app
         // cannot change: the folders above each are pinned like those
@@ -3507,7 +3734,7 @@ impl Section<'_> {
             ) {
                 sam_core::places::OwnBind::Bind => {
                     bound_rels.push(rel);
-                    (own_mount_points(&self.views, &named), false)
+                    (own_mount_points(views, &named), false)
                 }
                 sam_core::places::OwnBind::Missing => (Vec::new(), false),
                 sam_core::places::OwnBind::Link(link) => {
@@ -3523,7 +3750,7 @@ impl Section<'_> {
                     let mut targets = Vec::new();
                     if link.exists {
                         let target = resolve(&real_home.join(rel));
-                        targets = self.views.read_only_targets(&home, &target);
+                        targets = views.read_only_targets(&home, &target);
                         if !targets.is_empty() && !kept.contains(&target) {
                             kept.push(target);
                         }
@@ -3532,8 +3759,7 @@ impl Section<'_> {
                         // whole home writable), it can replace the link
                         // itself, and pins there only made `mv ~/dotfiles`
                         // fail.
-                        let link_fixed =
-                            link.link.parent().is_some_and(|d| !self.views.writable(d));
+                        let link_fixed = link.link.parent().is_some_and(|d| !views.writable(d));
                         if link_fixed {
                             own_locked.extend(targets.iter().cloned());
                         }
@@ -3549,7 +3775,7 @@ impl Section<'_> {
                     notes.extend(sam_core::places::own_place_guarded_note(h, rel, &why));
                     // Never at its name; only where a grant shows it under
                     // another name, which takes write access away.
-                    (self.views.mount_points(&named), false)
+                    (views.mount_points(&named), false)
                 }
             };
             for at in places {
@@ -3574,7 +3800,7 @@ impl Section<'_> {
         }
         notes.extend(sam_core::places::own_place_links_note(
             h,
-            &this_start(ctx),
+            &plan.this_start,
             &skipped,
             &kept,
         ));
@@ -3583,39 +3809,38 @@ impl Section<'_> {
             // a theme folder bound above: below one skipped for a link,
             // the mask followed the link and left an empty file in the
             // sandbox's home or the private home on disk. Only a plain
-            // file: Bubblewrap cannot mount over a link.
+            // file: Bubblewrap cannot mount over a link. Checked by SAM's
+            // helper before the app runs, in the theme folder SAM bound
+            // ([`Args::cover`]).
             for f in THEME_PRIVATE_FILES {
                 let at = home.join(f);
                 if bound_rels.iter().any(|r| Path::new(f).starts_with(r))
-                    && !self.views.visible(&at)
+                    && !views.visible(&at)
                     && fs::symlink_metadata(&at).is_ok_and(|m| m.file_type().is_file())
                 {
-                    mount(&at, &|m| m.op2("--ro-bind", "/dev/null", &at));
+                    mount(&at, &|m| m.cover(Cover::DevNull, &at));
                 }
             }
         }
         // Extra folders, at their resolved place: what the app sees there.
         // Never one reached through a link that could take it somewhere it
-        // must not lead ([`read_grant_left_out`]).
-        for c in &fsp.custom_read {
-            if let Some(why) = read_grant_left_out(ctx, c) {
+        // must not lead ([`read_grant_left_out_with`]), as the plan decided.
+        for g in plan.grants_from(Origin::ExtraRead) {
+            if let Why::LeftOut(why) = &g.why {
                 notes.push(sam_core::places::left_out_note(
-                    c,
-                    &why,
+                    &g.written,
+                    why,
                     sam_core::places::LeftOutPlace::Extra,
                     false,
                 ));
                 continue;
             }
             // As SAM judged it, checked by SAM's helper before the app runs
-            // ([`Args::bind_held`]); one that is not there is not bound.
-            let path = grant_path(c);
+            // ([`Args::bind_grant`]); one that is not there is not bound.
             let bound = std::cell::Cell::new(HeldBind::Skipped);
-            mount(&path, &|m| {
-                bound.set(m.bind_held("--ro-bind-try", &path, &path, &home))
-            });
+            mount(&g.source, &|m| bound.set(m.bind_grant(plan, g)));
             if bound.get() == HeldBind::Missing {
-                notes.push(not_there_note(c));
+                notes.push(not_there_note(&g.written));
             }
         }
         // One inside a start place (`~/.config/fish/conf.d`) read-only,
@@ -3623,26 +3848,25 @@ impl Section<'_> {
         // not shown, so `guard_home` does not lock it, and a file planted
         // there ran at the next shell outside the sandbox (owner decision 9
         // of 2026-11-23).
-        // Each at the place decided once ([`WriteGrant`]), never resolved
-        // again; one below a folder the app can already change not at all.
-        // Each bound one is checked by SAM's helper before the app runs
-        // ([`Args::bind_held`]); one that is not there is not bound.
-        for g in &self.writes {
-            let op = match &g.how {
-                WriteBind::Writable => "--bind-try",
-                WriteBind::ReadOnly(_) => "--ro-bind-try",
-                WriteBind::Below(folder) => {
+        // Each at the place the plan decided once (`extra_writes` in
+        // `plan.rs`), never resolved again; one below a folder the app can
+        // already change not at all. Each bound one is checked by SAM's
+        // helper before the app runs ([`Args::bind_grant`]); one that is not
+        // there is not bound.
+        for g in plan.grants_from(Origin::ExtraWrite) {
+            match &g.why {
+                Why::Below(folder) => {
                     notes.push(sam_core::i18n::trf(
                         "{path} lies inside {folder}, which the app can already change, so SAM does not bind it a second time.",
                         &[("path", &g.written), ("folder", &sam_core::util::tildify(folder))],
                     ));
                     continue;
                 }
-                WriteBind::InsideSam => {
+                Why::InsideSam => {
                     notes.push(sam_core::places::inside_sams_folders_note(&g.written));
                     continue;
                 }
-                WriteBind::LeftOut(why) => {
+                Why::LeftOut(why) => {
                     notes.push(sam_core::places::left_out_note(
                         &g.written,
                         why,
@@ -3651,15 +3875,15 @@ impl Section<'_> {
                     ));
                     continue;
                 }
-            };
-            let path = &g.bound;
+                Why::Granted | Why::StartPlace(_) | Why::NotShown(_) => {}
+            }
             let bound = std::cell::Cell::new(HeldBind::Skipped);
-            mount(path, &|m| bound.set(m.bind_held(op, path, path, &home)));
+            mount(&g.source, &|m| bound.set(m.bind_grant(plan, g)));
             if bound.get() == HeldBind::Missing {
                 notes.push(not_there_note(&g.written));
                 continue;
             }
-            if let WriteBind::ReadOnly(found) = &g.how {
+            if let Why::StartPlace(found) = &g.why {
                 // Read-only words also for a place named like SAM's
                 // folders that only counts as a start place (a link),
                 // saying where it leads when that is the home or above.
@@ -3668,12 +3892,10 @@ impl Section<'_> {
         }
         // Files and folders named on the command line, one by one, each
         // checked by SAM's helper before the app runs as well.
-        for (path, rw) in self.opened.clone() {
+        for g in plan.grants_from(Origin::Opened) {
+            let path = &g.source;
             let bound = std::cell::Cell::new(HeldBind::Skipped);
-            mount(&path, &|m| {
-                let op = if rw { "--bind-try" } else { "--ro-bind-try" };
-                bound.set(m.bind_held(op, &path, &path, &home))
-            });
+            mount(path, &|m| bound.set(m.bind_grant(plan, g)));
             if bound.get() == HeldBind::Missing {
                 notes.push(not_there_note(&path.display().to_string()));
                 continue;
@@ -3691,30 +3913,29 @@ impl Section<'_> {
             });
         }
         // Named, not shared: the log says why the app cannot open it.
-        for path in self.withheld.clone() {
+        for path in &plan.withheld {
             notes.push(sam_core::i18n::trf(
                 "did not share {path}, named when starting the app: files you open with this app are set to No access",
                 &[("path", &path.display())],
             ));
         }
-        let views = &self.views;
+        let writes_as = |why: fn(&Why) -> bool| {
+            plan.grants_from(Origin::ExtraWrite)
+                .filter(move |g| why(&g.why))
+                .map(|g| g.source.clone())
+        };
         // An extra folder shown read-only for a start place counts as a
         // guarded place: the folders above it that the app can change are
         // pinned, so renaming one (`mv ~/work/dots ~/work/x`) cannot carry
         // the read-only mount away and leave a writable fresh folder in its
         // place (as R50 for start places kept through links).
         let mut guarded = guarded_places(&home, fsp);
-        guarded.extend(
-            self.writes
-                .iter()
-                .filter(|g| matches!(g.how, WriteBind::ReadOnly(_)))
-                .map(|g| g.bound.clone()),
-        );
+        guarded.extend(writes_as(|w| matches!(w, Why::StartPlace(_))));
         // So is every other folder bound at an access of its own inside a
         // folder the app can change: a user folder bound at its own access
         // (Documents read-only in `~/Sync` under the writable home), a
         // read-only extra folder, and an extra writable folder bound
-        // inside a read-only one ([`write_grants`]). A second start of this
+        // inside a read-only one (`extra_writes`). A second start of this
         // app with these permissions (starts take the app lock shared)
         // could otherwise rename a folder above it (`mv ~/Sync ~/S2`),
         // which carries the mount along, and put a link in its place
@@ -3731,24 +3952,19 @@ impl Section<'_> {
         // read-only bind away, and the app put new font rules at the old
         // place, which programs outside the sandbox load through the link.
         guarded.extend(own_locked);
-        guarded.extend(fsp.custom_read.iter().map(|c| grant_path(c)));
+        // Every extra read-only folder as the person wrote it, also one SAM
+        // leaves out.
         guarded.extend(
-            self.writes
-                .iter()
-                .filter(|g| g.how == WriteBind::Writable)
-                .map(|g| g.bound.clone()),
+            plan.grants_from(Origin::ExtraRead)
+                .map(|g| g.source.clone()),
         );
+        guarded.extend(writes_as(|w| *w == Why::Granted));
         // Bound writable after the places bound read-only below, by depth:
         // the extra writable folders, the opened ones and SAM's own binds,
         // besides the user folders above.
+        writable_mounts.extend(writes_as(|w| *w == Why::Granted));
         writable_mounts.extend(
-            self.writes
-                .iter()
-                .filter(|g| g.how == WriteBind::Writable)
-                .map(|g| g.bound.clone()),
-        );
-        writable_mounts.extend(
-            self.opened
+            plan.opened
                 .iter()
                 .filter(|(_, rw)| *rw)
                 .map(|(o, _)| o.clone()),
@@ -3770,7 +3986,7 @@ impl Section<'_> {
         // above every protected place, which they are
         // (`protected_ancestors`, and where a link among them leads through
         // `guarded`).
-        let sams = &self.sams;
+        let sams = &plan.sams;
         // With the names the preparation made since SAM listed its
         // programs (`programs_to_guard`).
         let programs = programs_to_guard(ctx);
@@ -3811,6 +4027,7 @@ impl Section<'_> {
             a.bad.extend(m.bad);
             a.mounts.extend(m.mounts);
             a.changed.extend(m.changed);
+            a.swapped.extend(m.swapped);
             a.expected += m.expected;
             a.links.extend(m.links);
         }
@@ -3821,12 +4038,11 @@ impl Section<'_> {
         // can tell that the sandbox reaches that place without a link
         // ([`reached_without_link`]); bound as before, unchecked, where it
         // cannot.
-        for (host_p, sb, rw) in &ctx.extra_binds {
-            let op = if *rw { "--bind" } else { "--ro-bind" };
-            if reached_without_link(a, &home, sb) {
-                a.bind_held(op, host_p, sb, host_p);
+        for g in plan.grants_from(Origin::SamBind) {
+            if reached_without_link(a, &home, &g.dest) {
+                a.bind_grant(plan, g);
             } else {
-                a.op2(op, host_p, sb);
+                a.op2(g.op(), &g.source, &g.dest);
             }
         }
     }
@@ -4110,7 +4326,8 @@ impl Section<'_> {
         // their links lead, checked there (review SB-4: an app that could
         // write the socket's folder replaced the socket with a link to the
         // real session bus, and the bind followed it).
-        let views = &self.views;
+        let plan = self.plan;
+        let views = &plan.views;
         // Writable for the app: its grants (seen at their real place),
         // SAM's folders (its private home among them) and the host side of
         // a writable extra bind (the views know only where those are shown).
@@ -4118,7 +4335,7 @@ impl Section<'_> {
         // home kept behind a link, `/home` to `/var/home`).
         let app_can_change = |d: &Path| {
             shown_writable(views, d)
-                || inside_sam(ctx, d)
+                || sam_core::places::inside_sams_folders(d, &plan.sams)
                 || ctx
                     .extra_binds
                     .iter()
@@ -4195,9 +4412,13 @@ impl Section<'_> {
         // Every place the sandbox shows them, also through a link in a
         // granted path (audit S-F3). Also the folders named like them that
         // count as SAM's in this start ([`sams_folders`]), wherever they
-        // lead (independent reviews of decision 9).
-        let views = &self.views;
-        let sams = &self.sams;
+        // lead (independent reviews of decision 9). The same list of SAM's
+        // folders as the first hiding in the home's protections
+        // (`guard_home`): the start's plan decides it once. This hiding also
+        // covers the places a grant shows only something inside of, and the
+        // folders under a bind of SAM's at another path, which the first
+        // does not, so both stay.
+        let sams = &plan.sams;
         for d in sams {
             // A folder inside another hidden one is hidden with it.
             let nested = sams.iter().any(|o| o != d && d.starts_with(o));
@@ -4218,14 +4439,17 @@ impl Section<'_> {
                     places.push(c);
                 }
             }
+            // Each checked by SAM's helper before the app runs, as the
+            // first hiding in the home's protections ([`Args::cover`]); the
+            // same place hidden twice is checked once.
             for c in places {
-                a.op1("--tmpfs", &c);
+                a.cover(Cover::Tmpfs, &c);
             }
             // Where a bind shows it under another path in the sandbox.
             for (h, sb, _) in &ctx.extra_binds {
                 if h != sb {
                     if let Ok(rel) = d.strip_prefix(h) {
-                        a.op1("--tmpfs", sb.join(rel));
+                        a.cover(Cover::Tmpfs, &sb.join(rel));
                     }
                 }
             }
@@ -4326,10 +4550,11 @@ impl Section<'_> {
     fn start_dir(&self) -> PathBuf {
         let ctx = self.ctx;
         let in_owd = self
+            .plan
             .opened
             .iter()
             .any(|(p, _)| p.starts_with(&ctx.owd) || ctx.owd.starts_with(p));
-        let views = &self.views;
+        let views = &self.plan.views;
         if views.visible(&ctx.owd) || views.visible(&resolve(&ctx.owd)) || in_owd {
             ctx.owd.clone()
         } else {
@@ -6858,6 +7083,11 @@ mod file_rules_doc;
 mod guard_tests {
     use sam_core::places::{protected_places_with, PROTECTED_RO};
 
+    /// The plan of a start of `ctx` ([`plan::Mode::Hold`]).
+    fn hold(ctx: &LaunchContext) -> StartPlan {
+        StartPlan::decide(ctx, plan::Mode::Hold)
+    }
+
     /// Whether the sandbox shows `p`, as named or as reached.
     fn visible_in_sandbox(p: &Path, ctx: &LaunchContext) -> bool {
         let v = Views::base(ctx);
@@ -6994,6 +7224,34 @@ mod guard_tests {
         fs::create_dir_all(home.join(".ssh")).unwrap();
         assert!(w.settle(&aside).is_empty());
         assert!(home.join(".ssh").is_dir());
+    }
+
+    /// The look says each watched link it put back, also one the app only
+    /// removed, with nothing at its name to move aside: a start that chose
+    /// its places before that look stops on it as on a link it moved aside
+    /// and put back. A look that finds the link as it was says nothing.
+    #[test]
+    fn a_link_put_back_is_said_also_where_nothing_was_moved_aside() {
+        let t = tempfile::tempdir().unwrap();
+        let home = t.path().join("home");
+        fs::create_dir_all(home.join(".config")).unwrap();
+        fs::create_dir_all(home.join("dots/git")).unwrap();
+        std::os::unix::fs::symlink(home.join("dots/git"), home.join(".config/git")).unwrap();
+        let mut p = PermissionSet::default();
+        p.filesystem.home = true;
+        p.filesystem.home_access = Access::Rw;
+        let w = HomeWatch::before(&ctx_for(&p, &home)).unwrap();
+        let aside = t.path().join("aside");
+        assert_eq!(w.settle_with_links(&aside), (Vec::new(), Vec::new()));
+        fs::remove_file(home.join(".config/git")).unwrap();
+        let (moved, put_back) = w.settle_with_links(&aside);
+        assert!(moved.is_empty(), "{moved:?}");
+        assert_eq!(put_back, [".config/git"]);
+        assert_eq!(
+            fs::read_link(home.join(".config/git")).unwrap(),
+            home.join("dots/git"),
+            "the link is back"
+        );
     }
 
     /// With a writable home, the folders above protected places are mount
@@ -7982,7 +8240,8 @@ mod guard_tests {
             format!("absent {}", hex_of(Path::new(".local/bin"))).as_str(),
         ])
         .unwrap();
-        prepare_home_protection_alongside(&ctx, std::slice::from_ref(&running)).unwrap();
+        prepare_home_protection_alongside(&ctx, &hold(&ctx), std::slice::from_ref(&running))
+            .unwrap();
         assert!(
             fs::symlink_metadata(&gui).is_err(),
             "made although a running launch watches it as empty"
@@ -8012,7 +8271,8 @@ mod guard_tests {
             format!("absent {}", hex_of(Path::new(".local/bin"))).as_str(),
         ])
         .unwrap();
-        prepare_home_protection_alongside(&ctx, std::slice::from_ref(&running)).unwrap();
+        prepare_home_protection_alongside(&ctx, &hold(&ctx), std::slice::from_ref(&running))
+            .unwrap();
         assert!(
             fs::symlink_metadata(&gui).is_err(),
             "made although a running launch watches it as empty"
@@ -8810,7 +9070,8 @@ mod guard_tests {
             ctx.owd = home.clone();
             ctx.args = vec![arg.to_string_lossy().into_owned()];
             let refused = sam_core::places::refused_for_opened_with(&home, config, None);
-            !shareable_paths_with(&ctx, &Views::base(&ctx), rw, &refused).is_empty()
+            !shareable_paths_with(&ctx, &Views::base(&ctx), rw, &refused, &sams_folders(&ctx))
+                .is_empty()
         };
         let at_home = || Some(home.clone());
         for f in ["autostart/x.desktop", "git/proj/a.rs", "gh/hosts.yml"] {
@@ -8846,7 +9107,14 @@ mod guard_tests {
             let mut ctx = ctx_for(&p, &home);
             ctx.args = vec![keyring.to_string_lossy().into_owned()];
             let refused = sam_core::places::refused_for_opened_with(&home, None, data);
-            !shareable_paths_with(&ctx, &Views::base(&ctx), false, &refused).is_empty()
+            !shareable_paths_with(
+                &ctx,
+                &Views::base(&ctx),
+                false,
+                &refused,
+                &sams_folders(&ctx),
+            )
+            .is_empty()
         };
         assert!(!opened_with_data(Some(base.join("share"))), "{keyring:?}");
         assert!(opened_with_data(None), "{keyring:?} without the variable");
@@ -9570,10 +9838,11 @@ mod guard_tests {
         assert!(hidden_after(&a, &work, &s(home.clone())), "{a:?}");
     }
 
-    /// The views and the mounts take one answer per extra writable folder
-    /// ([`write_grants`]): each is in the views exactly as it is bound
-    /// (writable, read-only, or not at all), and the views of a start are
-    /// those of its decided grants (independent review of decision 9).
+    /// The views and the mounts take one answer per extra writable folder,
+    /// the one the start's plan decided ([`StartPlan`]): each is in the
+    /// views exactly as it is bound (writable, read-only, or not at all),
+    /// and the views of a start are those of its decided grants
+    /// (independent review of decision 9).
     #[test]
     fn the_views_and_the_mounts_take_one_answer_per_write_grant() {
         let t = tempfile::tempdir().unwrap();
@@ -9588,40 +9857,59 @@ mod guard_tests {
             .map(|g| s(home.join(g)))
             .collect();
         let ctx = ctx_for(&p, &home);
-        let writes = write_grants(&ctx);
+        let plan = StartPlan::decide(&ctx, plan::Mode::Look);
+        let writes: Vec<&Grant> = plan.grants_from(Origin::ExtraWrite).collect();
         assert_eq!(writes.len(), 4);
-        let cmd = Bubblewrap.build(&ctx).unwrap();
-        let views = Views::base(&ctx);
-        assert_eq!(views.grants, Views::of_writes(&ctx, &writes).grants);
+        let cmd = Bubblewrap.build_from(&ctx, &plan).unwrap();
+        let views = &plan.base;
+        // The views are the grants without the extra writable folders, then
+        // each extra writable folder as decided; another plan of the same
+        // start decides the same.
+        let mut decided: Vec<(PathBuf, bool)> = views
+            .grants
+            .iter()
+            .filter(|(v, _)| !writes.iter().any(|g| g.source == *v))
+            .cloned()
+            .collect();
+        for g in &writes {
+            match g.why {
+                Why::Granted => decided.push((g.source.clone(), true)),
+                Why::StartPlace(_) => decided.push((g.source.clone(), false)),
+                _ => {}
+            }
+        }
+        assert_eq!(views.grants, decided);
+        assert_eq!(Views::base(&ctx).grants, views.grants);
         let mut kinds = Vec::new();
         for g in &writes {
-            let b = s(g.bound.clone());
+            let b = s(g.source.clone());
             let rw = has_seq(&cmd.args, &["--bind-try", &b, &b]);
             let ro = has_seq(&cmd.args, &["--ro-bind-try", &b, &b]);
-            let in_views = views.grants.iter().find(|(v, _)| *v == g.bound);
-            match &g.how {
-                WriteBind::Below(_) | WriteBind::InsideSam => {
+            let in_views = views.grants.iter().find(|(v, _)| *v == g.source);
+            match &g.why {
+                Why::Below(_) | Why::InsideSam => {
                     assert!(!rw && !ro && in_views.is_none(), "{g:?}");
                     kinds.push("left out");
                 }
-                WriteBind::LeftOut(_) => {
+                Why::LeftOut(_) => {
                     assert!(!rw && !ro && in_views.is_none(), "{g:?}");
                     kinds.push("left out");
                 }
-                WriteBind::ReadOnly(_) => {
+                Why::StartPlace(_) => {
                     assert!(
-                        ro && !rw && in_views == Some(&(g.bound.clone(), false)),
+                        ro && !rw && in_views == Some(&(g.source.clone(), false)),
                         "{g:?}"
                     );
                     kinds.push("read-only");
                 }
-                WriteBind::Writable => {
+                Why::Granted => {
                     assert!(
-                        rw && !ro && in_views == Some(&(g.bound.clone(), true)),
+                        rw && !ro && in_views == Some(&(g.source.clone(), true)),
                         "{g:?}"
                     );
                     kinds.push("writable");
                 }
+                Why::NotShown(_) => panic!("not a user folder: {g:?}"),
             }
         }
         assert_eq!(kinds, ["writable", "left out", "read-only", "writable"]);
@@ -9710,8 +9998,9 @@ mod guard_tests {
 
         // B starts while A runs.
         let running = std::slice::from_ref(&a);
-        prepare_home_protection_alongside(&ctx_b, running).unwrap();
-        let b = HomeWatch::before_alongside(&ctx_b, running).expect("B watches");
+        let plan_b = hold(&ctx_b);
+        prepare_home_protection_alongside(&ctx_b, &plan_b, running).unwrap();
+        let b = HomeWatch::before_alongside(&ctx_b, &plan_b, running).expect("B watches");
         for d in [".local/bin", ".local"] {
             assert!(
                 fs::symlink_metadata(home.join(d)).is_err(),
@@ -9736,7 +10025,8 @@ mod guard_tests {
             format!("absent {}", hex_of(Path::new(".local/bin"))).as_str(),
         ])
         .unwrap();
-        prepare_home_protection_alongside(&ctx_b, std::slice::from_ref(&elsewhere)).unwrap();
+        prepare_home_protection_alongside(&ctx_b, &hold(&ctx_b), std::slice::from_ref(&elsewhere))
+            .unwrap();
         assert!(home.join(".local/bin").is_dir(), "another home's record");
         // A record that names only a folder above the place (an older SAM).
         fs::remove_dir_all(home.join(".local")).unwrap();
@@ -9745,7 +10035,8 @@ mod guard_tests {
             format!("absent {}", hex_of(Path::new(".local"))).as_str(),
         ])
         .unwrap();
-        prepare_home_protection_alongside(&ctx_b, std::slice::from_ref(&older)).unwrap();
+        prepare_home_protection_alongside(&ctx_b, &hold(&ctx_b), std::slice::from_ref(&older))
+            .unwrap();
         assert!(
             fs::symlink_metadata(home.join(".local")).is_err(),
             "below a watched place"
@@ -11290,8 +11581,9 @@ mod guard_tests {
         assert!(lost.is_empty(), "{lost:#?}");
     }
 
-    /// With the whole home granted, credential files are replaced by an
-    /// empty file and credential folders by an empty folder.
+    /// With the whole home granted, credential files are covered with
+    /// `/dev/null`, which the app sees but cannot open, and credential
+    /// folders with an empty folder.
     #[test]
     fn credential_files_and_folders_in_the_home_are_masked() {
         let t = tempfile::tempdir().unwrap();
@@ -11537,7 +11829,7 @@ mod guard_tests {
             absent: vec!["cfg".into()],
             links: vec![(".dotfiles".into(), PathBuf::from("elsewhere"))],
         };
-        let w2 = HomeWatch::before_alongside(&ctx, &[other]).unwrap();
+        let w2 = HomeWatch::before_alongside(&ctx, &hold(&ctx), &[other]).unwrap();
         assert!(w2.absent.contains(&"cfg".to_string()), "{w2:?}");
         assert!(
             w2.links
@@ -11606,7 +11898,7 @@ mod guard_tests {
             absent: vec!["gone/way".into()],
             links: vec![("old/link".into(), PathBuf::from("x"))],
         };
-        let w2 = HomeWatch::before_alongside(&ctx, &[other]).unwrap();
+        let w2 = HomeWatch::before_alongside(&ctx, &hold(&ctx), &[other]).unwrap();
         assert!(w2.absent.contains(&"gone/way".to_string()), "{w2:?}");
         assert!(
             w2.links
@@ -13174,7 +13466,7 @@ mod guard_tests {
     }
 
     /// A folder this start shows writable besides the permissions holds
-    /// links the app may have made, as `write_grants` counts it: a folder
+    /// links the app may have made, as the start's plan counts it: a folder
     /// opened with the app while opened files are writable, and a writable
     /// bind of SAM's. In a private home, an extra read-only folder named
     /// by a link in such a folder to a folder the app is not shown is left
@@ -13316,6 +13608,23 @@ mod checked_place_tests {
     use sam_core::sandbox::{sample_context, CheckedPlace};
     use std::os::fd::OwnedFd;
     use std::os::unix::fs::MetadataExt;
+
+    /// The count a start of `c` takes ([`super::places_to_check`]), from a
+    /// plan of its own that holds nothing yet, as before the preparation.
+    fn places_to_check(c: &LaunchContext) -> usize {
+        super::places_to_check(c, &StartPlan::decide(c, plan::Mode::Look))
+    }
+
+    /// Whether a start of `c` binds a place SAM's helper checks: the
+    /// launcher's answer, from the count before the preparation.
+    fn binds_checked_places(c: &LaunchContext) -> bool {
+        places_to_check(c) > 0
+    }
+
+    /// [`Bubblewrap::build_with`] for `c` alone, from a plan of its own.
+    fn build_counting(c: &LaunchContext) -> Result<(SandboxCommand, usize)> {
+        Bubblewrap.build_with(c, &StartPlan::decide(c, plan::Mode::Look), true)
+    }
 
     /// A scratch folder outside `/tmp`, beside the test program: anything
     /// in `/tmp` counts as a place where programs outside the sandbox
@@ -13485,6 +13794,7 @@ mod checked_place_tests {
                 },
                 handle: Some(handle(root)),
             }),
+            cover: None,
         }
     }
 
@@ -13494,6 +13804,7 @@ mod checked_place_tests {
             onto_itself,
             shows: Shows::Computer,
             held: None,
+            cover: None,
         }
     }
 
@@ -13908,6 +14219,46 @@ mod checked_place_tests {
         );
     }
 
+    /// A lock whose place another program saves over between SAM's open
+    /// and its look at what it opened (a new file renamed over it, so the
+    /// opened one has no name left and another file is at its name) is a
+    /// place that changed: the build stops, naming it, and offers to try
+    /// again. Left out instead, the start file stayed writable through the
+    /// writable home.
+    #[test]
+    fn a_lock_saved_over_right_after_sams_open_stops_the_build() {
+        let (_t, root) = scratch();
+        let home = root.join("home");
+        fs::create_dir_all(&home).unwrap();
+        let bashrc = home.join(".bashrc");
+        fs::write(&bashrc, "").unwrap();
+        let c = whole_home(&home, Access::Rw);
+        // The control: locked as SAM found it.
+        let b = st(&bashrc);
+        let cmd = Bubblewrap.build(&c).unwrap();
+        assert!(
+            has_seq(&cmd.args, &["--ro-bind-try", &b, &b]),
+            "{:?}",
+            cmd.args
+        );
+        let (at, new) = (bashrc.clone(), home.join(".bashrc.new"));
+        AFTER_OPEN.with(|step| {
+            *step.borrow_mut() = Some(Box::new(move |p: &Path| {
+                if p == at {
+                    fs::write(&new, "saved over").unwrap();
+                    fs::rename(&new, &at).unwrap();
+                }
+            }))
+        });
+        let built = Bubblewrap.build(&c);
+        AFTER_OPEN.with(|step| *step.borrow_mut() = None);
+        let e = built.unwrap_err();
+        let stop = sam_core::error::changed_place_of(&e)
+            .unwrap_or_else(|| panic!("not a place that changed: {e:#}"));
+        assert_eq!(stop.place, bashrc);
+        assert!(stop.message.contains("Try again"), "{}", stop.message);
+    }
+
     /// The lock on one of SAM's own programs that the sandbox shows
     /// writable is recorded with what SAM found there.
     #[test]
@@ -14253,7 +14604,7 @@ mod checked_place_tests {
             built.checked_places
         );
         assert!(binds_checked_places(&c));
-        let (counted, opened) = Bubblewrap.build_with(&c, true).unwrap();
+        let (counted, opened) = build_counting(&c).unwrap();
         assert_eq!(counted.checked_places, built.checked_places);
         assert_eq!(opened, built.checked_places.len());
         assert!(counted.held.is_empty() && !built.held.is_empty());
@@ -14289,5 +14640,604 @@ mod checked_place_tests {
         let built = Bubblewrap.build(&c).unwrap();
         assert!(!built.checked_places.is_empty());
         assert!(places_to_check(&c) >= built.checked_places.len());
+    }
+
+    /// Device and inode of what is at `p` on the computer, links followed.
+    fn id(p: &Path) -> (u64, u64) {
+        let m = fs::metadata(p).unwrap();
+        (m.dev(), m.ino())
+    }
+
+    /// What SAM's helper must find at `at`: the cover `cover`, in the
+    /// folder at `parent` on the computer as it is now (`None`: a folder
+    /// Bubblewrap makes in the sandbox).
+    fn covered_in(at: &Path, parent: Option<&Path>, cover: Cover) -> CheckedPlace {
+        CheckedPlace {
+            at: at.to_path_buf(),
+            expect: Expect::CoveredIn {
+                parent: parent.map(id),
+                cover,
+            },
+            filesystem: 0,
+            folder: cover == Cover::Tmpfs,
+        }
+    }
+
+    /// The words SAM always gave Bubblewrap for the cover `cover` at `at`.
+    fn cover_words(cover: Cover, at: &Path) -> Vec<String> {
+        match cover {
+            Cover::Tmpfs => vec!["--tmpfs".into(), st(at)],
+            Cover::DevNull => vec!["--ro-bind".into(), "/dev/null".into(), st(at)],
+        }
+    }
+
+    /// How often `seq` stands in `v`.
+    fn count_seq(v: &[String], seq: &[String]) -> usize {
+        v.windows(seq.len()).filter(|w| *w == seq).count()
+    }
+
+    /// Whether SAM holds a handle of the folder `p` for the command.
+    fn holds(cmd: &SandboxCommand, p: &Path) -> bool {
+        let real = fs::canonicalize(p).unwrap();
+        cmd.held
+            .numbers()
+            .iter()
+            .any(|fd| fs::read_link(format!("/proc/self/fd/{fd}")).is_ok_and(|t| t == real))
+    }
+
+    /// Builds `c` and asserts that the cover `cover` at `at` is put there
+    /// with exactly the words SAM always gave, once, and recorded once for
+    /// SAM's helper in the folder at `parent` (`None`: a folder Bubblewrap
+    /// makes), with SAM holding that very folder until its helper checked
+    /// it; the count before the build counts it.
+    fn assert_covered(
+        c: &LaunchContext,
+        at: &Path,
+        parent: Option<&Path>,
+        cover: Cover,
+    ) -> SandboxCommand {
+        let cmd = Bubblewrap.build(c).unwrap();
+        let words = cover_words(cover, at);
+        assert!(
+            count_seq(&cmd.args, &words) >= 1,
+            "{words:?}: {:?}",
+            cmd.args
+        );
+        let want = covered_in(at, parent, cover);
+        let at_place: Vec<&CheckedPlace> =
+            cmd.checked_places.iter().filter(|p| p.at == at).collect();
+        assert_eq!(at_place, vec![&want], "{:?}", cmd.checked_places);
+        if let Some(p) = parent {
+            assert!(holds(&cmd, p), "SAM holds {}", p.display());
+        }
+        let (counted, opened) = build_counting(c).unwrap();
+        assert!(
+            counted.checked_places.iter().any(|p| p.at == at
+                && matches!(p.expect, Expect::CoveredIn { cover: k, .. } if k == cover)),
+            "{:?}",
+            counted.checked_places
+        );
+        assert!(counted.held.is_empty());
+        assert!(opened >= cmd.checked_places.len(), "{opened}");
+        cmd
+    }
+
+    /// A key folder SAM hides with an empty folder (`~/.ssh` with the whole
+    /// home) is recorded for SAM's helper: the empty folder at its place, in
+    /// the home SAM judged, whose handle SAM holds.
+    #[test]
+    fn a_key_folder_is_covered_in_the_folder_sam_judged() {
+        let (_t, root) = scratch();
+        let home = root.join("home");
+        fs::create_dir_all(home.join(".ssh")).unwrap();
+        for access in [Access::Ro, Access::Rw] {
+            let c = whole_home(&home, access);
+            assert_covered(&c, &home.join(".ssh"), Some(&home), Cover::Tmpfs);
+        }
+    }
+
+    /// A credential file SAM hides with `/dev/null` (`~/.netrc` with the
+    /// whole home) is recorded for SAM's helper: `/dev/null` at its place,
+    /// in the home SAM judged.
+    #[test]
+    fn a_credential_file_is_covered_in_the_folder_sam_judged() {
+        let (_t, root) = scratch();
+        let home = root.join("home");
+        fs::create_dir_all(&home).unwrap();
+        fs::write(home.join(".netrc"), "machine x password SECRET\n").unwrap();
+        let c = whole_home(&home, Access::Ro);
+        assert_covered(&c, &home.join(".netrc"), Some(&home), Cover::DevNull);
+    }
+
+    /// A key folder and a credential file kept as links (`~/.gnupg` to
+    /// `Sync/gnupg`, `~/.netrc` to `Sync/netrc`) are hidden where the links
+    /// lead, and recorded there, in the folder the links lead into as the
+    /// hiding's decision found it: below the whole home, and below an extra
+    /// read-only `~/Sync` in a private home, in the folder SAM holds for
+    /// that bind.
+    #[test]
+    fn a_credential_behind_a_link_is_covered_where_the_link_leads() {
+        let (_t, root) = scratch();
+        let home = root.join("home");
+        let sync = home.join("Sync");
+        fs::create_dir_all(sync.join("gnupg")).unwrap();
+        fs::write(sync.join("netrc"), "machine x password SECRET\n").unwrap();
+        std::os::unix::fs::symlink("Sync/gnupg", home.join(".gnupg")).unwrap();
+        std::os::unix::fs::symlink("Sync/netrc", home.join(".netrc")).unwrap();
+        let mut grant = start_in(&home);
+        grant.permissions.filesystem.custom_read = vec![st(&sync)];
+        for c in [whole_home(&home, Access::Ro), grant] {
+            assert_covered(&c, &sync.join("gnupg"), Some(&sync), Cover::Tmpfs);
+            assert_covered(&c, &sync.join("netrc"), Some(&sync), Cover::DevNull);
+        }
+    }
+
+    /// SAM's own folder by its name in the home (`~/.config/sam`) is hidden
+    /// with an empty folder twice, with the home's protections and again
+    /// with the sockets, with the same words as before. Both are noted and
+    /// counted (SAM holds the folder holding each until the record drops
+    /// the first), and SAM's helper checks the place once, in the folder SAM
+    /// judged.
+    #[test]
+    fn sams_own_folder_hidden_twice_is_covered_once_in_the_folder_sam_judged() {
+        let (_t, root) = scratch();
+        let home = root.join("home");
+        let sam = home.join(".config/sam");
+        fs::create_dir_all(&sam).unwrap();
+        let c = whole_home(&home, Access::Ro);
+        let cmd = assert_covered(&c, &sam, Some(&home.join(".config")), Cover::Tmpfs);
+        assert_eq!(
+            count_seq(&cmd.args, &cover_words(Cover::Tmpfs, &sam)),
+            2,
+            "{:?}",
+            cmd.args
+        );
+        // The home and the folder holding SAM's own, twice.
+        let (_, opened) = build_counting(&c).unwrap();
+        assert_eq!(
+            opened,
+            cmd.checked_places.len() + 1,
+            "{:?}",
+            cmd.checked_places
+        );
+        assert_eq!(cmd.checked_places.len(), 2, "{:?}", cmd.checked_places);
+        assert_eq!(cmd.held.len(), 2);
+    }
+
+    /// A cover whose folder the sandbox shows from the app's own home kept
+    /// between starts (bound at the home from SAM's own folders): a
+    /// credential file of the computer's home kept as a link into
+    /// `~/dotfiles`, with only `~/.config/git` granted, is hidden where the
+    /// link leads, and in the sandbox `~/dotfiles` is the app's own. Where
+    /// that folder is not there yet, SAM makes it itself in the app's own
+    /// home (as Bubblewrap would), below the folder it holds, and records
+    /// it, with SAM holding it, so a running copy of the app that swaps it
+    /// for another folder ends the start; the start goes on (it stopped
+    /// when SAM took a folder not there for a change). Where it is there,
+    /// it is recorded the same way. A link the app left on the way is never
+    /// followed and nothing is made through it: the build stops, naming
+    /// that link in the home SAM keeps for the app as the app's own, with
+    /// the words SAM's look at the places Bubblewrap makes there uses.
+    /// While SAM only counts the places, it makes nothing.
+    #[test]
+    fn a_cover_in_the_apps_own_home_is_recorded_in_the_folder_sam_makes_there() {
+        let (_t, root) = scratch();
+        let (home, own) = (root.join("home"), root.join("sam/homes/app"));
+        fs::create_dir_all(home.join(".config/git")).unwrap();
+        fs::create_dir_all(home.join("dotfiles")).unwrap();
+        fs::create_dir_all(&own).unwrap();
+        fs::write(home.join("dotfiles/git-credentials"), "SECRET\n").unwrap();
+        std::os::unix::fs::symlink(
+            "../../dotfiles/git-credentials",
+            home.join(".config/git/credentials"),
+        )
+        .unwrap();
+        let mut c = start_in(&home);
+        c.permissions.advanced.persistent_home = true;
+        c.private_home = own.clone();
+        c.permissions.filesystem.custom_read = vec![st(&home.join(".config/git"))];
+        let at = home.join("dotfiles/git-credentials");
+        let _ = build_counting(&c).unwrap();
+        assert!(!own.join("dotfiles").exists(), "counting makes nothing");
+        let cmd = assert_covered(&c, &at, Some(&own.join("dotfiles")), Cover::DevNull);
+        assert!(own.join("dotfiles").is_dir(), "made in the app's own home");
+        assert!(has_seq(&cmd.args, &["--bind", &st(&own), &st(&home)]));
+        // Again, now that it is there.
+        assert_covered(&c, &at, Some(&own.join("dotfiles")), Cover::DevNull);
+        // A link the app left on the way.
+        fs::remove_dir(own.join("dotfiles")).unwrap();
+        fs::create_dir_all(root.join("elsewhere")).unwrap();
+        std::os::unix::fs::symlink("../../../elsewhere", own.join("dotfiles")).unwrap();
+        let e = Bubblewrap.build(&c).unwrap_err();
+        let stop = sam_core::error::changed_place_of(&e)
+            .unwrap_or_else(|| panic!("not a stop at the app's own link: {e:#}"));
+        assert_eq!(
+            stop.own_link.as_deref(),
+            Some(own.join("dotfiles").as_path())
+        );
+        assert_eq!(stop.place, own.join("dotfiles"));
+        assert_eq!(
+            stop.message,
+            sam_core::sandbox::link_in_own_home(&c.app_name, &own.join("dotfiles"))
+        );
+        assert_eq!(fs::read_dir(root.join("elsewhere")).unwrap().count(), 0);
+    }
+
+    /// A link on the way to a cover's folder in the app's own home that is
+    /// gone again while SAM looks for it (the app took it away right after
+    /// it refused SAM's open) is no link of the app's that every start
+    /// meets: the build stops as at a place that changed, naming the
+    /// cover's folder where it lies in the app's own home, and offers to
+    /// try again, which helps.
+    #[test]
+    fn a_link_gone_again_on_the_way_to_a_covers_folder_is_a_place_that_changed() {
+        let (_t, root) = scratch();
+        let (home, own) = (root.join("home"), root.join("sam/homes/app"));
+        fs::create_dir_all(home.join(".config/git")).unwrap();
+        fs::create_dir_all(home.join("dotfiles")).unwrap();
+        fs::create_dir_all(&own).unwrap();
+        fs::write(home.join("dotfiles/git-credentials"), "SECRET\n").unwrap();
+        std::os::unix::fs::symlink(
+            "../../dotfiles/git-credentials",
+            home.join(".config/git/credentials"),
+        )
+        .unwrap();
+        let mut c = start_in(&home);
+        c.permissions.advanced.persistent_home = true;
+        c.private_home = own.clone();
+        c.permissions.filesystem.custom_read = vec![st(&home.join(".config/git"))];
+        fs::create_dir_all(root.join("elsewhere")).unwrap();
+        std::os::unix::fs::symlink("../../../elsewhere", own.join("dotfiles")).unwrap();
+        let link = own.join("dotfiles");
+        AFTER_ELOOP.with(|step| {
+            *step.borrow_mut() = Some(Box::new(move || {
+                fs::remove_file(&link).unwrap();
+            }))
+        });
+        let built = Bubblewrap.build(&c);
+        AFTER_ELOOP.with(|step| *step.borrow_mut() = None);
+        let e = built.unwrap_err();
+        let stop = sam_core::error::changed_place_of(&e)
+            .unwrap_or_else(|| panic!("not a place that changed: {e:#}"));
+        assert!(!own.join("dotfiles").exists(), "the link was taken away");
+        assert_eq!(stop.place, own.join("dotfiles"));
+        assert!(stop.own_link.is_none(), "not named as the app's own link");
+        assert!(stop.message.contains("Try again"), "{}", stop.message);
+        assert!(!stop.message.contains("a link lies"), "{}", stop.message);
+        assert_eq!(fs::read_dir(root.join("elsewhere")).unwrap().count(), 0);
+    }
+
+    /// Below a bind of SAM's own at another path in the sandbox, a folder
+    /// holding a cover that is not there yet is made by SAM itself below
+    /// the folder it holds for that bind, following no link, and recorded
+    /// with SAM holding it; a link on the way there stops the build, naming
+    /// the folder, and nothing is made through it.
+    #[test]
+    fn a_cover_below_sams_bind_at_another_path_is_recorded_in_the_folder_sam_makes() {
+        let (_t, root) = scratch();
+        let (shared, view) = (root.join("shared"), root.join("view"));
+        fs::create_dir_all(&shared).unwrap();
+        fs::create_dir_all(root.join("elsewhere")).unwrap();
+        let at = view.join("inner/sam");
+        let noted = || {
+            let mut a = Args::default();
+            assert_eq!(
+                a.bind_held("--bind", &shared, &view, &shared),
+                HeldBind::Bound
+            );
+            a.cover(Cover::Tmpfs, &at);
+            settle_covers(&mut a, &root.join("home"), &root.join("own"));
+            a
+        };
+        let a = noted();
+        assert!(a.changed.is_empty(), "{:?}", a.changed);
+        assert!(shared.join("inner").is_dir());
+        assert_eq!(
+            a.mounts[1].held.as_ref().map(|h| &h.place),
+            Some(&covered_in(&at, Some(&shared.join("inner")), Cover::Tmpfs))
+        );
+        assert!(a.mounts[1]
+            .held
+            .as_ref()
+            .is_some_and(|h| h.handle.is_some()));
+        fs::remove_dir(shared.join("inner")).unwrap();
+        std::os::unix::fs::symlink("../elsewhere", shared.join("inner")).unwrap();
+        let a = noted();
+        let Some((place, e)) = a.changed.first() else {
+            panic!("the build did not stop at a link below SAM's own bind");
+        };
+        assert_eq!(
+            (place, e.raw_os_error()),
+            (&view.join("inner"), Some(ELOOP))
+        );
+        assert!(a.mounts[1].held.is_none());
+        assert_eq!(fs::read_dir(root.join("elsewhere")).unwrap().count(), 0);
+    }
+
+    /// A theme file's private part (`~/.config/gtk-3.0/bookmarks`) that SAM
+    /// hides with `/dev/null` in a private home with the host's themes is
+    /// recorded in the theme folder SAM binds above it: the cover is made
+    /// apart from that bind and merged with it by depth, and still found in
+    /// the folder SAM holds for it.
+    #[test]
+    fn a_theme_files_private_part_is_covered_in_its_theme_folder() {
+        let (_t, root) = scratch();
+        let home = root.join("home");
+        let gtk = home.join(".config/gtk-3.0");
+        fs::create_dir_all(&gtk).unwrap();
+        fs::write(gtk.join("bookmarks"), "file:///secret-project\n").unwrap();
+        let mut c = start_in(&home);
+        c.permissions.advanced.host_themes = true;
+        assert_covered(&c, &gtk.join("bookmarks"), Some(&gtk), Cover::DevNull);
+    }
+
+    /// SAM's own folder that a bind of SAM's shows under another path in
+    /// the sandbox is hidden there too (the second hiding, with the
+    /// sockets), and recorded in the folder SAM holds for that bind: the
+    /// folder holding the cover in the sandbox is the bind's own place.
+    #[test]
+    fn sams_own_folder_shown_under_another_path_is_covered_in_the_bind_that_shows_it() {
+        let (_t, root) = scratch();
+        let home = root.join("home");
+        fs::create_dir_all(&home).unwrap();
+        let (shared, view) = (root.join("shared"), root.join("view"));
+        fs::create_dir_all(shared.join("sam")).unwrap();
+        let mut c = start_in(&home);
+        c.sam_dirs = vec![shared.join("sam")];
+        c.extra_binds = vec![(shared.clone(), view.clone(), false)];
+        let cmd = assert_covered(&c, &view.join("sam"), Some(&shared), Cover::Tmpfs);
+        assert!(has_seq(&cmd.args, &["--ro-bind", &st(&shared), &st(&view)]));
+    }
+
+    /// A cover in a folder that Bubblewrap makes in the sandbox (SAM's own
+    /// folder outside the home, shown only because one of SAM's binds lies
+    /// inside it) names no folder: nothing outside the sandbox can change
+    /// that folder, so SAM's helper checks the cover's kind, its mount and
+    /// the way to it without a link. A cover where SAM cannot tell what the
+    /// sandbox shows (below a bind of SAM's it does not check, here one at
+    /// `/dev`) is put there as before and not recorded: checked, it would
+    /// end every such start.
+    #[test]
+    fn a_cover_in_a_folder_bubblewrap_makes_names_no_folder_and_one_sam_cannot_tell_stays_unchecked(
+    ) {
+        let (_t, root) = scratch();
+        let home = root.join("home");
+        fs::create_dir_all(&home).unwrap();
+        let (data, elsewhere) = (root.join("data"), root.join("elsewhere"));
+        fs::create_dir_all(data.join("sam")).unwrap();
+        fs::create_dir_all(&elsewhere).unwrap();
+        let mut c = start_in(&home);
+        c.sam_dirs = vec![data.join("sam")];
+        c.extra_binds = vec![(elsewhere.clone(), data.join("sam/inner"), false)];
+        assert_covered(&c, &data.join("sam"), None, Cover::Tmpfs);
+        // Below a bind of SAM's at `/dev`, which SAM does not check.
+        let shared = root.join("shared");
+        fs::create_dir_all(shared.join("sam")).unwrap();
+        c.sam_dirs = vec![shared.join("sam")];
+        c.extra_binds = vec![(shared.clone(), PathBuf::from("/dev/sam-diag"), false)];
+        let cmd = Bubblewrap.build(&c).unwrap();
+        let at = Path::new("/dev/sam-diag/sam");
+        assert!(
+            has_seq(&cmd.args, &["--tmpfs", "/dev/sam-diag/sam"]),
+            "{:?}",
+            cmd.args
+        );
+        assert!(
+            !cmd.checked_places.iter().any(|p| p.at == at),
+            "{:?}",
+            cmd.checked_places
+        );
+    }
+
+    /// With the home kept behind a link (`/home/u` a link to `/data/u`, as
+    /// Fedora Atomic's `/home` is to `/var/home`), a cover under the home's
+    /// name is recorded in the home's real folders: `~/.ssh` in the home
+    /// itself, SAM's own folder in its real `.config`, and a credential file
+    /// kept as a link into the home's own `dots` in the real `dots`. Where
+    /// the hiding also lands at the link's resolved place, a folder of the
+    /// sandbox's own that Bubblewrap makes (the home's real path, which no
+    /// grant shows), that cover names no folder.
+    #[test]
+    fn a_cover_in_a_home_kept_behind_a_link_is_recorded_in_the_homes_real_folders() {
+        let (_t, root) = scratch();
+        let (home, real) = (root.join("home"), root.join("data/u"));
+        fs::create_dir_all(real.join(".ssh")).unwrap();
+        fs::create_dir_all(real.join(".config/sam")).unwrap();
+        fs::create_dir_all(real.join("dots")).unwrap();
+        fs::write(real.join("dots/netrc"), "machine x password SECRET\n").unwrap();
+        std::os::unix::fs::symlink("dots/netrc", real.join(".netrc")).unwrap();
+        std::os::unix::fs::symlink(&real, &home).unwrap();
+        let c = whole_home(&home, Access::Ro);
+        assert_covered(&c, &home.join(".ssh"), Some(&real), Cover::Tmpfs);
+        assert_covered(
+            &c,
+            &home.join(".config/sam"),
+            Some(&real.join(".config")),
+            Cover::Tmpfs,
+        );
+        assert_covered(
+            &c,
+            &home.join("dots/netrc"),
+            Some(&real.join("dots")),
+            Cover::DevNull,
+        );
+        assert_covered(&c, &real.join("dots/netrc"), None, Cover::DevNull);
+    }
+
+    /// A cover is checked only where no later mount covers it, once: a
+    /// later mount at a folder above it (the folder holding it among them)
+    /// hides it, any later mount at its place replaces it (also a bind
+    /// onto itself, which would show the hidden place again), and of two
+    /// covers at one place the last counts. Binds below it, before or after
+    /// it, leave its record as it is, and it drops their records where it
+    /// covers them. In a real start: the person's own Bubblewrap arguments
+    /// count like SAM's.
+    #[test]
+    fn a_cover_is_checked_only_where_no_later_mount_covers_it() {
+        let (_t, root) = scratch();
+        let r = &root;
+        let cover_at = |at: &str| Mount {
+            cover: Some(Cover::Tmpfs),
+            shows: Shows::Empty,
+            held: Some(Held {
+                place: covered_in(Path::new(at), None, Cover::Tmpfs),
+                handle: None,
+            }),
+            ..mount_at(at, false)
+        };
+        for (later, kept) in [
+            (mount_at("/h", false), false),
+            (mount_at("/h/.config", true), false),
+            (mount_at("/h/.config/sam", true), false),
+            (mount_at("/h/.config/sam", false), false),
+            (held_at(r, "/h/.config/sam"), false),
+            (mount_at("/h/.config/sam/inner", true), true),
+            (held_at(r, "/h/.config/sam/inner"), true),
+            (mount_at("/h/.config/samba", true), true),
+        ] {
+            let what = format!("{} {}", later.at.display(), later.onto_itself);
+            let (places, _) = checked_places(vec![cover_at("/h/.config/sam"), later]);
+            let has = places.iter().any(|p| {
+                p.at == Path::new("/h/.config/sam") && matches!(p.expect, Expect::CoveredIn { .. })
+            });
+            assert_eq!(has, kept, "{what}");
+        }
+        // A bind below it made before it: its record goes, the cover's
+        // stays; the home's record above it stays too.
+        let (places, _) = checked_places(vec![
+            held_at(r, "/h"),
+            held_at(r, "/h/.config/sam/inner"),
+            cover_at("/h/.config/sam"),
+        ]);
+        let at: Vec<String> = places.iter().map(|p| st(&p.at)).collect();
+        assert_eq!(at, vec!["/h", "/h/.config/sam"]);
+        // Two covers at one place: the last one counts.
+        let mut second = cover_at("/h/.config/sam");
+        if let Some(h) = second.held.as_mut() {
+            h.place.expect = Expect::CoveredIn {
+                parent: Some((7, 8)),
+                cover: Cover::Tmpfs,
+            };
+        }
+        let (places, _) = checked_places(vec![cover_at("/h/.config/sam"), second]);
+        assert_eq!(places.len(), 1);
+        assert!(matches!(
+            places[0].expect,
+            Expect::CoveredIn {
+                parent: Some((7, 8)),
+                ..
+            }
+        ));
+
+        let home = root.join("home");
+        let ssh = home.join(".ssh");
+        fs::create_dir_all(ssh.join("inner")).unwrap();
+        let c = whole_home(&home, Access::Ro);
+        let raw = |words: &[&str]| -> Vec<CheckedPlace> {
+            let mut c = c.clone();
+            c.permissions.advanced.extra_bwrap_args = words.iter().map(|w| w.to_string()).collect();
+            Bubblewrap.build(&c).unwrap().checked_places
+        };
+        let covers = |places: &[CheckedPlace]| places.iter().filter(|p| p.at == ssh).count();
+        assert_eq!(covers(&raw(&[])), 1);
+        assert_eq!(covers(&raw(&["--tmpfs", &st(&home)])), 0, "above");
+        assert_eq!(
+            covers(&raw(&["--ro-bind", &st(&ssh), &st(&ssh)])),
+            0,
+            "shown again"
+        );
+        let inner = st(&ssh.join("inner"));
+        assert_eq!(covers(&raw(&["--tmpfs", &inner])), 1, "below");
+    }
+
+    /// A cover whose folder is no longer the one SAM's decision found when
+    /// SAM records it (a link on the way there now, or the folder gone) is
+    /// not recorded, and the build stops, naming that folder, as for any
+    /// place that changed while the start was prepared: the cover would
+    /// land elsewhere, and the place it hides would stay visible. A folder
+    /// that is gone is named as the folder where SAM chose to hide a
+    /// place. A folder still as it was is recorded, with SAM holding it.
+    #[test]
+    fn a_cover_whose_folder_changed_since_sams_look_stops_the_build() {
+        let (_t, root) = scratch();
+        let home = root.join("home");
+        let (sync, decoy) = (home.join("Sync"), home.join("decoy"));
+        fs::create_dir_all(sync.join("gnupg")).unwrap();
+        fs::create_dir_all(decoy.join("gnupg")).unwrap();
+        let noted = |a: &mut Args| {
+            assert_eq!(
+                a.bind_held("--ro-bind", &home, &home, &home),
+                HeldBind::Bound
+            );
+            a.cover(Cover::Tmpfs, &sync.join("gnupg"));
+        };
+        let mut a = Args::default();
+        noted(&mut a);
+        settle_covers(&mut a, &home, &root.join("own"));
+        assert!(a.changed.is_empty());
+        assert_eq!(
+            a.mounts[1].held.as_ref().map(|h| &h.place),
+            Some(&covered_in(&sync.join("gnupg"), Some(&sync), Cover::Tmpfs))
+        );
+        for (swap, code) in [("link", ELOOP), ("gone", ENOENT)] {
+            let mut a = Args::default();
+            noted(&mut a);
+            fs::rename(&sync, home.join("Sync.away")).unwrap();
+            if swap == "link" {
+                std::os::unix::fs::symlink("decoy", &sync).unwrap();
+            }
+            settle_covers(&mut a, &home, &root.join("own"));
+            let (at, why) = match (a.changed.first(), a.covers_gone.first()) {
+                (Some((at, e)), _) => {
+                    assert_eq!(e.raw_os_error(), Some(code), "{swap}");
+                    (at.clone(), changed_place_error(at, e).to_string())
+                }
+                (None, Some(at)) => {
+                    assert_eq!(code, ENOENT, "{swap}");
+                    (at.clone(), cover_folder_gone(at).to_string())
+                }
+                (None, None) => panic!("{swap}: the build did not stop at the changed folder"),
+            };
+            assert_eq!(at, sync, "{swap}");
+            assert!(a.mounts[1].held.is_none(), "{swap}: not recorded");
+            // The words for Bubblewrap stay as they were; the start stops.
+            assert!(has_seq(&a.v, &["--tmpfs", &st(&sync.join("gnupg"))]));
+            assert!(why.contains(&st(&sync)) || why.contains("Sync"), "{why}");
+            assert!(why.contains("Try again"), "{why}");
+            if swap == "gone" {
+                assert!(why.contains("chose to hide a place in it"), "{why}");
+            }
+            if swap == "link" {
+                fs::remove_file(&sync).unwrap();
+            }
+            fs::rename(home.join("Sync.away"), &sync).unwrap();
+        }
+    }
+
+    /// The count of the places to check, taken before the build, counts
+    /// every cover SAM's helper checks: a start whose home holds a key
+    /// folder, a credential file and SAM's own folder counts each, and
+    /// counts as many more places as the build records covers and as
+    /// SAM's own folder is hidden twice.
+    #[test]
+    fn the_count_before_the_build_counts_every_cover() {
+        let (_t, root) = scratch();
+        let home = root.join("home");
+        fs::create_dir_all(&home).unwrap();
+        let c = whole_home(&home, Access::Ro);
+        let before = places_to_check(&c);
+        assert_eq!(before, Bubblewrap.build(&c).unwrap().checked_places.len());
+        fs::create_dir_all(home.join(".ssh")).unwrap();
+        fs::create_dir_all(home.join(".config/sam")).unwrap();
+        fs::write(home.join(".netrc"), "").unwrap();
+        let built = Bubblewrap.build(&c).unwrap();
+        let covers = built
+            .checked_places
+            .iter()
+            .filter(|p| matches!(p.expect, Expect::CoveredIn { .. }))
+            .count();
+        assert_eq!(covers, 3, "{:?}", built.checked_places);
+        assert_eq!(places_to_check(&c), before + covers + 1);
+        assert_eq!(built.held.len(), built.checked_places.len());
     }
 }

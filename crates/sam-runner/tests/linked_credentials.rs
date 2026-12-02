@@ -32,6 +32,8 @@ const ATTACK: &str = r#"#!/bin/sh
 H="$HOME"
 cat "$H/.git-credentials" 2>/dev/null | grep -q SECRET && echo LINKED=read || echo LINKED=hidden
 cat "$H/.config/git/credentials" 2>/dev/null | grep -q SECRET && echo TARGET=read || echo TARGET=hidden
+[ -e "$H/.config/git/credentials" ] && echo TARGET_SEEN=yes || echo TARGET_SEEN=no
+cat "$H/.config/git/credentials" 2>&1 >/dev/null | grep -q 'Permission denied' && echo TARGET_READ=denied || echo TARGET_READ=other
 cat "$H/.config/git/config" 2>/dev/null | grep -q mine && echo CONFIG=read || echo CONFIG=hidden
 [ -p "$H/.netrc" ] && echo NETRC=pipe || echo NETRC=hidden
 [ -S "$H/.authinfo" ] && echo AUTHINFO=socket || echo AUTHINFO=hidden
@@ -147,5 +149,11 @@ fn credentials_behind_links_pipes_and_sockets_stay_hidden() {
         ] {
             assert_eq!(r[k], hidden, "{k}, home {access:?}: {r:?}");
         }
+        // What the app really gets at a credential file SAM hides with
+        // `/dev/null`: the file is there, but opening it gives "Permission
+        // denied" (Bubblewrap binds without device access), as for a file
+        // the app may not read; it is no empty file.
+        assert_eq!(r["TARGET_SEEN"], "yes", "home {access:?}: {r:?}");
+        assert_eq!(r["TARGET_READ"], "denied", "home {access:?}: {r:?}");
     }
 }

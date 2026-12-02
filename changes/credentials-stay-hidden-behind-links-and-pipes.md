@@ -7,8 +7,9 @@
   mount.
 - A credential place that is a named pipe (`~/.netrc` fed by a password
   manager, so the secret never lies on disk) or a socket was left showing,
-  and the app could read the secret from it. It is now replaced by an
-  empty file, like a plain file.
+  and the app could read the secret from it. It is now covered with
+  `/dev/null`, like a plain file: the app sees a file of that name, but
+  opening it gives "Permission denied".
 - Tests now notice more of what the mutation run of 2026-11-23 found
   unchecked in the sandbox: what is shown with the network, sound, D-Bus,
   devices and host themes; the display variables and the X11 cookie; the

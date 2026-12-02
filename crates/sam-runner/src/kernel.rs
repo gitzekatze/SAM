@@ -78,7 +78,11 @@ impl PlaceWhy {
                 PlaceWhy::KernelCannotTell
             }
             Mismatch::NotReached(_) => PlaceWhy::Unreadable,
-            Mismatch::Other { .. } => PlaceWhy::Other,
+            // Another folder holds a covered place, or something else than
+            // the cover is mounted there: not what SAM chose.
+            Mismatch::Other { .. } | Mismatch::OtherParent { .. } | Mismatch::NotTheCover => {
+                PlaceWhy::Other
+            }
             Mismatch::NotAMount => PlaceWhy::Moved,
             Mismatch::MountUnknown => PlaceWhy::KernelCannotTell,
         }
@@ -172,7 +176,16 @@ impl PlaceRefusal {
                 &[("place", &named)],
             );
         }
-        let mut text = if place.is_some_and(|p| !p.folder) {
+        let covered = place
+            .is_some_and(|p| matches!(p.expect, sam_core::place_check::Expect::CoveredIn { .. }));
+        let mut text = if covered {
+            // A place SAM hides: the cover would land elsewhere, or is not
+            // the one SAM put there.
+            sam_core::i18n::trf(
+                "SAM stopped the start before the app ran: {place} is not hidden the way SAM chose for this start; something changed it or the folder that holds it while the start was prepared.",
+                &[("place", &named)],
+            )
+        } else if place.is_some_and(|p| !p.folder) {
             sam_core::i18n::trf(
                 "SAM stopped the start before the app ran: {place} is not the file SAM chose for this start; something changed it while the start was prepared.",
                 &[("place", &named)],
@@ -337,10 +350,12 @@ pub fn sandbox_exec(spec_path: &Path, argv: &[String]) -> Result<()> {
         .and_then(|v| v.parse::<i32>().ok());
     let mut report: Vec<String> = Vec::new();
     // Step 0, before every layer and before the app: each place SAM bound
-    // for this start is exactly the one SAM chose. A second program that
+    // for this start is exactly the one SAM chose, and each cover SAM put
+    // over a place lies in the folder SAM judged. A second program that
     // swapped one of them (the home, a grant, an opened file, a pin, a
-    // lock, a socket) for a link, or for another file or folder, between
-    // SAM's look and Bubblewrap's mount ends the start
+    // lock, a socket, the folder holding a cover) for a link, or for
+    // another file or folder, between SAM's look and Bubblewrap's mount
+    // ends the start
     // here; it is reported to SAM on its private channel, and nothing of
     // the app runs. A move made later, while the app runs, is not caught.
     match check_places(&spec.places) {
@@ -2006,5 +2021,92 @@ mod place_check_tests {
         let (ran, line, said, _) = helper_with(&[]);
         assert!(ran, "{said}");
         assert!(!line.contains("places"), "{line:?}");
+    }
+
+    /// A cover SAM put over a place is checked by SAM's helper with the
+    /// other places, before the app runs: one that is not where SAM put it
+    /// (another folder holds the place, a link lies on the way, or what is
+    /// mounted there is not the cover) ends the start before the app runs,
+    /// reported as any other place; SAM then says that the place is not
+    /// hidden the way it chose, that something changed it or the folder
+    /// holding it, and offers only to try again.
+    #[test]
+    fn a_cover_that_is_not_where_sam_put_it_ends_the_start() {
+        use sam_core::place_check::{Cover, Mismatch};
+        let root = Path::new("/");
+        let m = std::fs::metadata(root).unwrap();
+        let tmp = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(tmp.path().join("keys/gnupg")).unwrap();
+        std::os::unix::fs::symlink("keys", tmp.path().join("lnk")).unwrap();
+        let cover = |at: &Path, parent: Option<(u64, u64)>, cover| CheckedPlace {
+            at: at.to_path_buf(),
+            expect: Expect::CoveredIn { parent, cover },
+            filesystem: 0,
+            folder: cover == Cover::Tmpfs,
+        };
+        let good = place(root, m.dev(), m.ino(), 0, true);
+        let keys = std::fs::metadata(tmp.path().join("keys")).unwrap();
+        for (p, why) in [
+            // `/proc` is a mount in `/`, but no empty folder.
+            (
+                cover(Path::new("/proc"), Some((m.dev(), m.ino())), Cover::Tmpfs),
+                PlaceWhy::Other,
+            ),
+            // Another folder holds it.
+            (
+                cover(
+                    Path::new("/proc"),
+                    Some((m.dev(), m.ino() + 1)),
+                    Cover::Tmpfs,
+                ),
+                PlaceWhy::Other,
+            ),
+            (
+                cover(
+                    &tmp.path().join("lnk/gnupg"),
+                    Some((keys.dev(), keys.ino())),
+                    Cover::Tmpfs,
+                ),
+                PlaceWhy::Link,
+            ),
+            // In the very folder, but no mount.
+            (
+                cover(
+                    &tmp.path().join("keys/gnupg"),
+                    Some((keys.dev(), keys.ino())),
+                    Cover::Tmpfs,
+                ),
+                PlaceWhy::Moved,
+            ),
+        ] {
+            let places = [good.clone(), p];
+            let (refused, found) = check_places(&places).unwrap_err();
+            assert_eq!((refused.index, refused.why), (1, why), "{found}");
+            let text = refused.message(&places, None);
+            for words in [
+                "is not hidden the way SAM chose for this start",
+                "something changed it or the folder that holds it",
+                "before the app ran",
+                "Try again.",
+            ] {
+                assert!(text.contains(words), "{words}: {text}");
+            }
+            assert!(!text.contains("anyway"), "{text}");
+        }
+        assert_eq!(
+            PlaceWhy::of(&Mismatch::OtherParent { dev: 1, ino: 2 }),
+            PlaceWhy::Other
+        );
+        assert_eq!(PlaceWhy::of(&Mismatch::NotTheCover), PlaceWhy::Other);
+        // SAM's helper itself: the app never runs past such a cover.
+        let wrong = cover(Path::new("/proc"), Some((m.dev(), m.ino())), Cover::Tmpfs);
+        let (ran, line, said, code) = helper_with(&[good, wrong]);
+        assert!(
+            !ran,
+            "the app ran past a cover SAM did not put there: {said}"
+        );
+        assert_ne!(code, Some(0), "{said}");
+        let refused = PlaceRefusal::from_report(&line).unwrap_or_else(|| panic!("{line:?} {said}"));
+        assert_eq!((refused.index, refused.why), (1, PlaceWhy::Other));
     }
 }

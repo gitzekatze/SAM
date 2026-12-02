@@ -357,7 +357,7 @@ impl Entry {
     }
 
     /// Whether it is a mount (covers what lies at and below its place).
-    fn is_mount(&self) -> bool {
+    pub(crate) fn is_mount(&self) -> bool {
         !matches!(self, Entry::Link { .. } | Entry::Dir { .. })
     }
 }
@@ -386,8 +386,9 @@ pub const NOT_FOR_ROOMS: &[&str] = &["/run/sam/rooms"];
 /// lay anything over the folder that holds it (its program may read it).
 pub const RESERVED: &str = "/.sam-room";
 
-/// The empty file SAM lays read-only over a file the app must not read
-/// (a credential store, a theme file with private settings).
+/// The device SAM lays read-only over a file the app must not read (a
+/// credential store, a theme file with private settings): the app sees a
+/// file there but cannot open it.
 const HIDING_FILE: &str = "/dev/null";
 
 impl FloorPlan {
@@ -1252,21 +1253,21 @@ pub(crate) fn covered_later(steps: &[Step], i: usize) -> bool {
 /// such a place is not a mount point of its own (pinned). A renamed folder
 /// takes the app's hiding along in the app, but a room shows the folder
 /// from the computer, where nothing hides it. A protection is a hiding
-/// mount (an empty folder, or an empty file: SAM hides a credential file
-/// reached through a link, `~/.netrc` into `~/dotfiles`, with `/dev/null`
-/// over it, when what it hides lies in that folder), or a read-only (or
-/// device) place showing part of that same writable folder with fewer
-/// rights; a place brought in from elsewhere (the computer's theme
-/// settings in an app's own home, and the private file SAM hides inside
-/// them) protects nothing there: moved, a room sees only the app's own
-/// files below it.
+/// mount (an empty folder, or `/dev/null`, which the app sees but cannot
+/// open: SAM hides a credential file reached through a link, `~/.netrc`
+/// into `~/dotfiles`, with it, when what it hides lies in that folder), or
+/// a read-only (or device) place showing part of that same writable
+/// folder with fewer rights; a place brought in from elsewhere (the
+/// computer's theme settings in an app's own home, and the private file
+/// SAM hides inside them) protects nothing there: moved, a room sees only
+/// the app's own files below it.
 fn protections_movable(plan: &FloorPlan, w: usize) -> bool {
     let top = plan.entries[w].at();
     let Some(top_src) = plan.entries[w].source() else {
         return false;
     };
     let later = &plan.entries[w + 1..];
-    // Whether the mount an empty file `j` lies on shows `w`'s folder:
+    // Whether the mount a `/dev/null` cover `j` lies on shows `w`'s folder:
     // the last mount before it at or above its place.
     let hides_in_w = |j: usize| {
         let at = plan.entries[j].at();
@@ -2699,10 +2700,11 @@ mod tests {
     }
 
     /// SAM hides a credential file reached through a link (`~/.netrc`
-    /// into `~/dotfiles`) with an empty file over it: that counts as a
-    /// hiding as an empty folder does. With the folder above it not
-    /// pinned, the app could rename it (`~/dotfiles` to `~/y`) and a room
-    /// asking for `~/y` showed the real file (review B2 S2b).
+    /// into `~/dotfiles`) with `/dev/null` over it, which the app sees but
+    /// cannot open: that counts as a hiding as an empty folder does. With
+    /// the folder above it not pinned, the app could rename it
+    /// (`~/dotfiles` to `~/y`) and a room asking for `~/y` showed the real
+    /// file (review B2 S2b).
     #[test]
     fn a_hidden_file_below_a_writable_folder_needs_its_folders_pinned() {
         let plan = |pinned: bool| {

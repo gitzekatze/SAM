@@ -440,6 +440,30 @@ gaps = "A kernel older than 5.8 is not tested: there the refusal is checked on i
 playbook = "Without openat2 SAM cannot open a place without following links, and the start stops naming the place; without the mount-root attribute SAM's helper stops the start and says that Linux 5.8 is needed. A filesystem whose bind mounts show another device or inode than the place would stop every start that binds a place on it: the message names both filesystems; check how that filesystem numbers its inodes and add a test on it."
 
 [[contract]]
+id = "bwrap-tmpfs-type"
+component = "bubblewrap"
+assumes = "Bubblewrap's `--tmpfs` mounts an empty folder of the filesystem type tmpfs, which statfs reports as TMPFS_MAGIC (0x01021994). SAM's helper takes an empty folder SAM put over a place to hide it (a key folder, SAM's own folder) as that cover only where it is a folder on a tmpfs and the root of a mount."
+covers = []
+functions = [10, 11]
+probe = "none"
+tests = ["a_start_with_each_kind_of_cover_in_the_home_passes_the_place_check", "a_key_folder_mask_moved_by_swapping_its_parent_is_refused", "the_numbers_a_cover_is_judged_by_are_the_kernels"]
+on_break = "refuse"
+coverage = "full"
+playbook = "A Bubblewrap or a kernel whose empty folders report another type (a kernel built without tmpfs makes them on ramfs) stops every start that hides a key folder or SAM's own folder, and SAM names the place. Check the type `stat -f -c %t` reports inside `bwrap --tmpfs /x`, and decide whether that type may count as an empty folder."
+
+[[contract]]
+id = "kernel-null-device"
+component = "kernel"
+assumes = "/dev/null is the character device with major number 1 and minor number 3, as the kernel's list of devices fixes it, and Bubblewrap's `--ro-bind /dev/null` shows that device at the place it covers. SAM's helper takes a cover of a credential file or a theme file's private part as `/dev/null` only where it is that device and the root of a mount, and Room service opens it as that device for the rooms."
+covers = []
+functions = [11, 41]
+probe = "none"
+tests = ["the_numbers_a_cover_is_judged_by_are_the_kernels", "a_start_with_each_kind_of_cover_in_the_home_passes_the_place_check", "a_credential_file_mask_moved_by_swapping_its_parent_is_refused", "a_cover_of_the_app_is_the_last_mount_at_its_place_in_every_room"]
+on_break = "refuse"
+coverage = "full"
+playbook = "A system whose /dev/null has other numbers stops every start that hides a credential file, and SAM names the place; Room service builds no room there. Such a system is broken; check `stat -c %t:%T /dev/null`."
+
+[[contract]]
 id = "kernel-procfs"
 component = "kernel"
 assumes = "/proc shows process status, network tables, kernel facts and each process's namespaces at these paths; the sandbox check reads them from inside, and the controller watch compares namespaces with SAM's own."

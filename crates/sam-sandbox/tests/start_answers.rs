@@ -11,6 +11,7 @@ mod scenarios;
 
 use std::path::{Path, PathBuf};
 
+use sam_sandbox::plan::{Mode, StartPlan};
 use sam_sandbox::{Bubblewrap, HomeWatch};
 use scenarios::{Norm, Record, Scenario};
 
@@ -53,17 +54,21 @@ fn every_start_answer_stays_as_recorded() {
 }
 
 /// The answers of the start `s`, asked in the order sam-runner's
-/// `prepare` asks them: whether the start can write a start place, then
-/// the home protection made before the start, the home watch taken after
-/// it ("so they do not count as new"), and the command built last.
+/// `prepare` asks them: the start's one plan decided first and holding its
+/// places, then whether the start can write a start place, the home
+/// protection made before the start, the home watch taken after it ("so
+/// they do not count as new"), and the command built last, all from that
+/// plan.
 fn answers(s: &Scenario, norm: &Norm) -> String {
     s.enter();
     let ctx = &s.ctx;
     let mut r = Record::start(s.name);
     let running = s.running();
     let before = scenarios::files(&s.root);
-    r.line("writes start places", sam_sandbox::writes_start_places(ctx));
-    if let Err(e) = sam_sandbox::prepare_home_protection_alongside(ctx, &running) {
+    let mut plan = StartPlan::decide(ctx, Mode::Hold);
+    plan.hold();
+    r.line("writes start places", plan.writes_start_places());
+    if let Err(e) = sam_sandbox::prepare_home_protection_alongside(ctx, &plan, &running) {
         r.line("the home protection stops the start", format!("{e:#}"));
     }
     let prepared = scenarios::files(&s.root);
@@ -71,14 +76,16 @@ fn answers(s: &Scenario, norm: &Norm) -> String {
         "made by the home protection",
         scenarios::made(&before, &prepared, norm),
     );
-    match HomeWatch::before_alongside(ctx, &running) {
+    match HomeWatch::before_alongside(ctx, &plan, &running) {
         Some(w) => r.list(
             "home watch",
             w.to_lines().iter().map(|l| norm.text(&decoded(l))),
         ),
         None => r.line("home watch", "none"),
     }
-    match Bubblewrap.build(ctx) {
+    let built = Bubblewrap.build_from(ctx, &plan);
+    plan.release();
+    match built {
         Ok(cmd) => {
             r.line("command", "built");
             r.list(
@@ -123,7 +130,9 @@ fn answers(s: &Scenario, norm: &Norm) -> String {
         "SAM's folders",
         sam_sandbox::sams_folders(ctx).iter().map(|p| norm.path(p)),
     );
-    // Building the command and the lists has no effect on disk.
+    // Building the command and the lists has no effect on disk, but for the
+    // folders SAM makes in the app's own home kept between starts, where a
+    // cover lies in a folder not there yet (`settle_covers`).
     r.list(
         "made after the home protection",
         scenarios::made(&prepared, &scenarios::files(&s.root), norm),
