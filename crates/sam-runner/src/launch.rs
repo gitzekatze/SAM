@@ -79,6 +79,10 @@ pub struct Prepared {
     pub sandbox: SandboxInfo,
     pub command: SandboxCommand,
     pub context: LaunchContext,
+    /// What this start shows the app of the computer's files, decided once
+    /// before the start's preparation; it holds no place any more once the
+    /// command is built.
+    pub plan: sam_sandbox::plan::StartPlan,
     pub warnings: Vec<Warning>,
     pub landlock: bool,
     pub seccomp: bool,
@@ -587,6 +591,25 @@ fn after_build() {
     });
 }
 
+// A test's step in [`prepare`] right after the start's plan holds its
+// places, before the preparation of the home: where a second program
+// would swap a granted folder after SAM's decision.
+#[cfg(test)]
+thread_local! {
+    static AFTER_PLAN: std::cell::RefCell<Option<Box<dyn Fn()>>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+/// Runs a test's step set in `AFTER_PLAN`; outside the tests, nothing.
+fn after_plan() {
+    #[cfg(test)]
+    AFTER_PLAN.with(|step| {
+        if let Some(step) = step.borrow().as_ref() {
+            step();
+        }
+    });
+}
+
 pub fn prepare(
     app: &AppEntry,
     opts: &LaunchOptions,
@@ -757,6 +780,36 @@ pub fn prepare(
         })?;
     }
 
+    // What this start shows the app of the computer's files, decided once
+    // (`sam_sandbox::plan`): the count of the places SAM's helper checks,
+    // the preparation of the home, the home watch and the command read
+    // this one plan. A preview (`sam-jail command`, the app page) only
+    // looks: it makes, moves, settles and registers nothing in the home.
+    let mode = if opts.preview {
+        sam_sandbox::plan::Mode::Look
+    } else {
+        sam_sandbox::plan::Mode::Hold
+    };
+    let mut plan = sam_sandbox::plan::StartPlan::decide(&ctx, mode);
+    // The places SAM's helper checks, counted before the plan holds any:
+    // room for that many open files first, or a plain refusal.
+    let too_many = |count: usize, limit: libc::rlim_t| {
+        anyhow::anyhow!(
+            "{}",
+            sam_core::i18n::trf(
+                "SAM did not start {app}: it would hold {count} files and folders open to check them, more than this computer lets one program open ({limit}). Open fewer files with the app at once.",
+                &[
+                    ("app", &sam_core::util::display_safe(app.display_name(), 80)),
+                    ("count", &count.to_string()),
+                    ("limit", &limit.to_string()),
+                ]
+            )
+        )
+    };
+    let places_before = sam_sandbox::places_to_check(&ctx, &plan);
+    let mut file_limit =
+        FileLimit::for_handles(places_before).map_err(|limit| too_many(places_before, limit))?;
+
     let mut proxy = None;
     let mut sound = None;
     let mut helpers = crate::keeper::Helpers::default();
@@ -787,7 +840,7 @@ pub fn prepare(
     // helper checks inside the finished sandbox before the app runs: nearly
     // every start (the AppImage file, the home, the app's own home, the
     // fonts), so the helper comes for nearly every start (owner decision C1).
-    let places_expected = sam_sandbox::binds_checked_places(&ctx);
+    let places_expected = places_before > 0;
     let wanted = helper_wanted(
         want_landlock,
         want_seccomp,
@@ -800,6 +853,16 @@ pub fn prepare(
     } else {
         None
     };
+    // A start whose sandbox SAM's helper checks holds each place it binds
+    // from here on, as its decision judged it, and binds it from that
+    // handle, so the helper checks the very place SAM decided on. Without
+    // the helper (a start begun anyway) nothing checks that record: SAM
+    // looks at each place when it binds it, as before, which stops at a
+    // link on its way. A preview holds nothing.
+    if helper_found.is_some() {
+        plan.hold();
+    }
+    after_plan();
     // The Wayland security context first too, so that a start that cannot
     // have it stops before anything else is set up for it.
     if perms.display.wayland && !perms.display.wayland_privileged {
@@ -850,7 +913,9 @@ pub fn prepare(
         // over what the running ones saw at their start and keeps its own
         // record on disk (`home_shared`, review 2026-11-23 F1 and F2). This
         // wait for the records of the running apps has no time limit yet.
-        let shared = if sam_sandbox::writes_start_places(&ctx) {
+        // A preview neither waits nor keeps a record, and settles nothing a
+        // launch whose launcher is gone left behind: nothing of it runs.
+        let shared = if mode == sam_sandbox::plan::Mode::Hold && plan.writes_start_places() {
             // What is moved aside comes from the person's home: for them
             // only (review F4).
             let _ =
@@ -868,24 +933,18 @@ pub fn prepare(
         // guard ends every caller here, the start, the sandbox check and
         // the preview, before the bus filter, the sound relay and the
         // sandbox are set up (owner decision of 2026-11-30: a link there
-        // stops the start).
-        sam_sandbox::prepare_home_protection_alongside(&ctx, &others)?;
+        // stops the start); a preview makes nothing there.
+        sam_sandbox::prepare_home_protection_alongside(&ctx, &plan, &others)?;
         // After the folders above are made, so they do not count as new.
-        home_watch = sam_sandbox::HomeWatch::before_alongside(&ctx, &others);
-        // `writes_start_places` reads links on disk, so asked again here it
-        // can answer otherwise than when the shared records were opened
-        // above: a link changed meanwhile. A watch without a record would
-        // take no last look in its turn, and no watch would leave the app
-        // unwatched, so such a start does not go on.
-        if home_watch.is_some() && shared.is_none() {
-            bail!(
-                "{}",
-                sam_core::i18n::trf(
-                    "SAM did not start {app}: a link in its home changed while SAM prepared the start. Start it again.",
-                    &[("app", &sam_core::util::display_safe(app.display_name(), 80))]
-                )
-            );
-        }
+        // The plan answers once whether the start can write a start place,
+        // so a start with a watch always has its shared record. A preview
+        // takes no watch.
+        home_watch = match mode {
+            sam_sandbox::plan::Mode::Hold => {
+                sam_sandbox::HomeWatch::before_alongside(&ctx, &plan, &others)
+            }
+            sam_sandbox::plan::Mode::Look => None,
+        };
         if let (Some(s), Some(w)) = (&shared, &home_watch) {
             let name = format!(
                 "{}-{}",
@@ -1056,35 +1115,25 @@ pub fn prepare(
         }
     }
     // SAM holds one open handle per checked place while the sandbox is
-    // built: room for them first, or a plain refusal. Counted now, after
+    // built: room for them, or a plain refusal. Counted again now, after
     // the home was prepared: the start places made there are locked, and
     // so checked, too.
-    let places_to_check = sam_sandbox::places_to_check(&ctx);
-    let file_limit = FileLimit::for_handles(places_to_check).map_err(|limit| {
-        anyhow::anyhow!(
-            "{}",
-            sam_core::i18n::trf(
-                "SAM did not start {app}: it would hold {count} files and folders open to check them, more than this computer lets one program open ({limit}). Open fewer files with the app at once.",
-                &[
-                    ("app", &sam_core::util::display_safe(app.display_name(), 80)),
-                    ("count", &places_to_check.to_string()),
-                    ("limit", &limit.to_string()),
-                ]
-            )
-        )
-    })?;
+    let places_to_check = sam_sandbox::places_to_check(&ctx, &plan);
+    file_limit
+        .room_for(places_to_check)
+        .map_err(|limit| too_many(places_to_check, limit))?;
     // A place SAM finds changed here ends the start with what its first
     // look moved aside before, which the try keeps (owner decision A).
-    let mut command = sam_sandbox::Bubblewrap
-        .build(&ctx)
-        .map_err(|e| with_moved(e, &moved_at_start))?;
-    // The launcher's own handle of the AppImage file goes now: the
-    // command's copy of it is held no longer than the other places SAM
-    // checks, so a drive that holds the AppImage can be unmounted while
-    // the app runs.
+    let built = sam_sandbox::Bubblewrap.build_from(&ctx, &plan);
+    // The launcher's own handles go now, the plan's and the one of the
+    // AppImage file: the command's copy of each place it binds is held no
+    // longer than the other places SAM checks, so a drive that holds one
+    // can be unmounted while the app runs.
+    plan.release();
     if let Some(img) = ctx.appimage.as_mut() {
         img.release();
     }
+    let mut command = built.map_err(|e| with_moved(e, &moved_at_start))?;
     after_build();
     refuse_unexpected_unchecked_places(&command, &ctx, places_expected, opts)
         .map_err(|e| with_moved(e, &moved_at_start))?;
@@ -1188,6 +1237,7 @@ pub fn prepare(
         sandbox,
         command,
         context: ctx,
+        plan,
         warnings,
         landlock,
         seccomp,
@@ -1759,6 +1809,22 @@ impl FileLimit {
             raised_to: need,
             handles,
         })
+    }
+
+    /// Room for `handles` open files now, besides those open already (the
+    /// handles a start's plan holds among them): raised further where they
+    /// do not fit, keeping the limit SAM had before it raised it first, so
+    /// the programs SAM starts get that one ([`FileLimit::give_back_to`]).
+    pub(crate) fn room_for(&mut self, handles: usize) -> Result<(), libc::rlim_t> {
+        let mut next = FileLimit::for_handles(handles)?;
+        if next.original.is_some() {
+            self.raised_to = next.raised_to;
+            self.original = self.original.or(next.original);
+        }
+        self.handles = handles;
+        // Given back by this one, never by the step it was raised with.
+        next.original = None;
+        Ok(())
     }
 
     /// The program `cmd` starts with the limit SAM had before it raised it.
@@ -4458,9 +4524,11 @@ mod tests {
 
     /// The number of files SAM makes room for before it builds the
     /// sandbox is the number of places the build holds, counted after SAM
-    /// prepared the home: on a fresh home with the whole home writable, the
-    /// start places the preparation makes are locked, and so held, too;
-    /// counted before the preparation, they were missing from it.
+    /// prepared the home: on a fresh home with the whole home writable, a
+    /// start makes the missing start places, which are locked, and so held,
+    /// too; counted before the preparation, they were missing from it. A
+    /// preview (`sam-jail command`, the app page) makes none of them, and
+    /// counts the places of the command it shows.
     #[test]
     fn the_place_count_is_taken_after_the_home_is_prepared() {
         let tmp = tempfile::tempdir().unwrap();
@@ -4480,19 +4548,115 @@ mod tests {
             preview: true,
             ..Default::default()
         };
-        let prepared = prepare(&app, &preview, &Config::default(), &paths, &host).unwrap();
+        let looked = prepare(&app, &preview, &Config::default(), &paths, &host).unwrap();
+        assert!(
+            !host.home.join(".config").exists(),
+            "a preview makes no start place"
+        );
+        let shown = looked.file_limit.as_ref().unwrap().handles;
+        assert_eq!(
+            shown,
+            sam_sandbox::places_to_check(&looked.context, &looked.plan)
+        );
+        drop(looked);
+        // A start, also where SAM's helper is not built beside the test.
+        let start = LaunchOptions {
+            start_anyway: true,
+            ..Default::default()
+        };
+        let prepared = prepare(&app, &start, &Config::default(), &paths, &host).unwrap();
         assert!(
             host.home.join(".config/autostart").is_dir(),
             "the preparation made the start places"
         );
         let counted = prepared.file_limit.as_ref().unwrap().handles;
-        let after = sam_sandbox::places_to_check(&prepared.context);
+        let after = sam_sandbox::places_to_check(&prepared.context, &prepared.plan);
         assert_eq!(counted, after, "counted after the preparation");
+        assert!(
+            counted > shown,
+            "{counted} after the preparation, {shown} before: the places it made are held too"
+        );
         assert!(
             counted >= prepared.command.checked_places.len() && counted > 3,
             "{counted}: {:?}",
             prepared.command.checked_places
         );
+    }
+
+    /// A start binds each granted folder as its one plan decided it, from
+    /// the plan's own handle of it: a folder a second program swaps for
+    /// another one of the same name after SAM decided (here right after the
+    /// plan holds its places, before the home is prepared) is recorded as
+    /// the folder SAM judged, so SAM's helper finds another folder there and
+    /// ends the start. Decided again, or its path walked again, when the
+    /// command is built, the record took the new folder, and the swap
+    /// passed. Once the command is built, the plan holds nothing.
+    #[test]
+    fn a_folder_swapped_after_the_starts_decision_is_recorded_as_decided() {
+        use std::os::unix::fs::MetadataExt;
+        // The plan holds its places where SAM's helper checks them.
+        if crate::find_helper().is_none() {
+            crate::contracts::skip("SAM's helper is not built beside this test")
+                .unwrap_or_else(|e| panic!("{e}"));
+            return;
+        }
+        let tmp = tempfile::tempdir().unwrap();
+        let root = fs::canonicalize(tmp.path()).unwrap();
+        // The granted folder beside the test program, never below /tmp.
+        let exe = std::env::current_exe().unwrap();
+        let near = tempfile::Builder::new()
+            .prefix("plan-")
+            .tempdir_in(exe.parent().unwrap())
+            .unwrap();
+        let near = fs::canonicalize(near.path()).unwrap();
+        assert!(!near.starts_with("/tmp"), "{}", near.display());
+        let proj = near.join("proj");
+        fs::create_dir_all(&proj).unwrap();
+        let paths = Paths::rooted(&root.join("sam"));
+        let mut perms = sam_core::permissions::PermissionSet::strict_gui();
+        perms.audio.enabled = false;
+        perms.advanced.room_service = false;
+        perms.filesystem.custom_write = vec![proj.display().to_string()];
+        let app = app_at(&root, perms);
+        let mut host = sam_core::sandbox::sample_context().host.without_desktop();
+        host.home = root.join("home");
+        host.xdg_dirs.clear();
+        fs::create_dir_all(&host.home).unwrap();
+        let id = |p: &Path| fs::metadata(p).map(|m| (m.dev(), m.ino())).unwrap();
+        let judged = id(&proj);
+        let (p, away) = (proj.clone(), near.join("proj.away"));
+        AFTER_PLAN.with(|step| {
+            *step.borrow_mut() = Some(Box::new(move || {
+                fs::rename(&p, &away).unwrap();
+                fs::create_dir(&p).unwrap();
+            }))
+        });
+        let prepared = prepare(
+            &app,
+            &LaunchOptions::default(),
+            &Config::default(),
+            &paths,
+            &host,
+        );
+        AFTER_PLAN.with(|step| *step.borrow_mut() = None);
+        let prepared = prepared.unwrap();
+        assert!(near.join("proj.away").is_dir(), "the swap took place");
+        assert_ne!(id(&proj), judged);
+        let record = prepared
+            .command
+            .checked_places
+            .iter()
+            .find(|c| c.at == proj)
+            .unwrap();
+        assert_eq!(
+            record.expect,
+            sam_core::place_check::Expect::MountOf {
+                dev: judged.0,
+                ino: judged.1
+            },
+            "the record names the folder SAM decided on"
+        );
+        assert_eq!(prepared.plan.holds(), 0, "given back once built");
     }
 
     /// An app like [`app_at`] whose AppImage file is `img`, unpacked by SAM

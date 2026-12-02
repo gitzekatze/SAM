@@ -27,6 +27,7 @@ use std::path::{Path, PathBuf};
 use sam_core::permissions::Access;
 use sam_core::sandbox::sample_context;
 use sam_core::{LaunchContext, Paths};
+use sam_sandbox::plan::{Mode, StartPlan};
 use sam_sandbox::HomeWatch;
 
 /// The variables that SAM's per-start code reads from its own
@@ -212,7 +213,8 @@ impl Scenario {
         let Some(meanwhile) = self.meanwhile else {
             return Vec::new();
         };
-        let first = HomeWatch::before(&self.ctx);
+        let first =
+            HomeWatch::before_alongside(&self.ctx, &StartPlan::decide(&self.ctx, Mode::Hold), &[]);
         meanwhile(&self.home);
         first.into_iter().collect()
     }

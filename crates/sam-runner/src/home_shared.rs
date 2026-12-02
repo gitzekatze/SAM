@@ -398,9 +398,15 @@ mod tests {
     /// own record.
     fn start(paths: &Paths, home: &Path, name: &str, aside: &Path) -> (HomeWatch, Registration) {
         let shared = Shared::open(paths).unwrap();
-        let w = HomeWatch::before_alongside(&ctx_for(&full_rw(), home), &shared.running()).unwrap();
+        let ctx = ctx_for(&full_rw(), home);
+        let w = HomeWatch::before_alongside(&ctx, &plan_of(&ctx), &shared.running()).unwrap();
         let r = shared.register(name, &w, aside).unwrap();
         (w, r)
+    }
+
+    /// The plan of a start of `ctx`.
+    fn plan_of(ctx: &sam_core::LaunchContext) -> sam_sandbox::plan::StartPlan {
+        sam_sandbox::plan::StartPlan::decide(ctx, sam_sandbox::plan::Mode::Hold)
     }
 
     /// The lock of the turns in `dir`, held by the test until dropped, as
@@ -414,7 +420,8 @@ mod tests {
 
     /// A start of a launch that may write the whole home, on `home`.
     fn watch_of(home: &Path) -> HomeWatch {
-        HomeWatch::before(&ctx_for(&full_rw(), home)).unwrap()
+        let ctx = ctx_for(&full_rw(), home);
+        HomeWatch::before_alongside(&ctx, &plan_of(&ctx), &[]).unwrap()
     }
 
     /// Launches normally take turns to look at a home: a look waits while
