@@ -2111,6 +2111,14 @@ fn preset_confirm_text(c: &Value) -> String {
             )
         ));
     }
+    // "Your files" turned on or raised (the check's one rule): said as in
+    // every question before it (owner decision D1 of 2026-12-03).
+    if util::bool_of(c, "shows_places_outside_home") {
+        text.push_str(&format!(
+            "{}\n\n",
+            sam_core::permissions::your_files_outside_home_note()
+        ));
+    }
     text.push_str(&crate::i18n::trf(
         "The risk changes from {before} to {after}.",
         &[
@@ -2367,6 +2375,28 @@ mod tests {
             "{text}"
         );
         assert!(!text.to_lowercase().contains("medium"), "{text}");
+    }
+
+    /// The question before a preset that turns "your files" on or raises it
+    /// (the check's `shows_places_outside_home`) says, as every question
+    /// before "your files" does, that it also shows places outside the
+    /// home; one that does not, does not.
+    #[test]
+    fn the_preset_question_names_places_outside_the_home_for_your_files() {
+        let note = sam_core::permissions::your_files_outside_home_note();
+        let check = |on: bool| {
+            serde_json::json!({
+                "removes_needed": [],
+                "adds_dangerous": ["Your files (read & write)"],
+                "shows_places_outside_home": on,
+                "risk_before": "low",
+                "risk_after": "high",
+            })
+        };
+        let text = super::preset_confirm_text(&check(true));
+        assert!(text.contains(&note), "{text}");
+        let text = super::preset_confirm_text(&check(false));
+        assert!(!text.contains(&note), "{text}");
     }
 
     /// A named pipe dropped on the window is no AppImage, and checking it

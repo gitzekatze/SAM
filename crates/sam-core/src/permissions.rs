@@ -220,7 +220,7 @@ pub fn turns_on_your_files(before: &FilesystemPerms, after: &FilesystemPerms) ->
 /// by their kind, never as a list of today's places (owner decision D1 of
 /// 2026-12-03).
 pub fn your_files_outside_home_note() -> String {
-    crate::i18n::tr("“Your files” also shows your folders kept outside your home folder and the places that links at the top of your home folder lead to, at every start.")
+    crate::i18n::tr("“Your files” also shows your user folders (Documents, Downloads and the others) kept outside your home folder, and the places outside your home folder that links at the top of your home folder lead to, at every start.")
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]

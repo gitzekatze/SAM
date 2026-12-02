@@ -10,12 +10,16 @@ SAM offers *Your files* in its place where it can:
   *Your Files* turns *Your files* on at the access the whole home would
   have had (a higher one *Your files* already has stays) and leaves the
   whole home off. *Cancel* is the default answer and changes nothing.
-- *Your files* also shows your folders kept outside your home folder and
-  the places that links at the top of your home folder lead to, at every
-  start, which the whole home alone does not show. Every question before
-  *Your files* is turned on or its access raised says so: in the window,
-  in the repair step's offer and in the command line's refusal without
-  `--yes`.
+- *Your files* also shows your user folders kept outside your home folder
+  and the places outside your home folder that links at the top of your
+  home folder lead to, at every start, which the whole home alone does not
+  show. Every question before *Your files* is turned on or its access
+  raised says so: in the window (also before a preset and in *Confirm
+  Settings* after a change made outside SAM), in the repair step's offer,
+  and on the command line (the refusal without `--yes`, also of `preset
+  apply`).
+- A user folder set to *No access* is shown at *Your files*' access while
+  *Your files* is on; its row now says so.
 - The page of an app that has the whole home shows a note with *Use Your
   Files*. SAM never makes this change by itself. Where the change adds
   *Your files* (rated Think twice), the click asks first, as any change

@@ -1572,17 +1572,24 @@ then write a new folder at the old name through the whole home.
 user folders, with *No access*, *Read-only* and *Read & write*; *Whole
 home, with hidden settings* follows right below it, with its access and
 its three key switches.
-- *Your files* also shows your folders kept outside your home folder and
-  the places that links at the top of your home folder lead to, at every
-  start; the whole home alone shows neither. Every question before *Your
-  files* is turned on or its access raised says so in one sentence (in
-  the window, in the repair step's offer and in the command line's
-  refusal without `--yes`): it names the kind of place, not each place,
-  and a link added later at the top is shown at later starts.
+- *Your files* also shows your user folders kept outside your home folder
+  and the places outside your home folder that links at the top of your
+  home folder lead to, at every start; the whole home alone shows
+  neither. Every question before *Your files* is turned on or its access
+  raised says so in one sentence: in the window (the Files group, the
+  whole home's question, the app page's change, a preset, *Confirm
+  Settings* after a change made outside SAM), in the repair step's offer,
+  and on the command line (the refusal without `--yes` of `set`,
+  `profile set` and `profile change`, `add`, a group change, and `preset
+  apply`). It names the kind of place, not each place, and a link added
+  later at the top is shown at later starts.
+- A user folder set to *No access* is not set on its own: while *Your
+  files* is on, it is shown at *Your files*' access (its row says so).
 - Turning the whole home on asks first, as before, and the same question
   offers *Your Files* in its place. It says what each answer gives:
   *Your files* with its access in words (that of the whole home's access
-  row, read & write unless you changed it) and the places outside the
+  row, read & write unless you changed it, or the higher one *Your files*
+  has) and the places outside the
   home, and what the whole home adds. Choosing *Your Files* turns *Your
   files* on at the access the whole home would have had (it keeps a
   higher one *Your files* already has) and leaves the whole home off.
@@ -1688,10 +1695,10 @@ home read-only, SAM usually rebuilds the top of the home, and the
 password files it hides there and in the small folders it rebuilds are
 not there at all; where it keeps the home as one mount (a grant of the
 home or a folder above it, something mounted at the top, a mount table it
-cannot read) and in a folder it does not rebuild (`~/.config`,
-`~/.local/share`, one with more than 200 entries), they are covered, with
-the same limit as with the whole home writable (see *The whole home
-read-only is rebuilt*).
+cannot read) and in a folder it does not rebuild (such as `~/.config`,
+`~/.local/share` or one with more than 200 entries; *The whole home
+read-only is rebuilt* lists them all), they are covered, with the same
+limit as with the whole home writable.
 
 Granting the whole home, or a folder that contains it (such as `/home`),
 still keeps these protections:

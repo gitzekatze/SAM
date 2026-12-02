@@ -728,6 +728,17 @@ fn confirm_outside_text(perms: Option<&Value>, file: bool) -> (String, bool) {
         body.push_str(&crate::i18n::tr("These settings let the app use:"));
         body.push('\n');
         body.push_str(&lines.join("\n"));
+        // "Your files" on, judged by the one rule against the same settings
+        // without it (SAM cannot tell what changed): said as in every
+        // question before it (owner decision D1 of 2026-12-03).
+        let without = sam_core::permissions::FilesystemPerms {
+            files: sam_core::permissions::Access::None,
+            ..p.filesystem.clone()
+        };
+        if sam_core::permissions::turns_on_your_files(&without, &p.filesystem) {
+            body.push_str("\n\n");
+            body.push_str(&sam_core::permissions::your_files_outside_home_note());
+        }
         (body, true)
     }
 }
@@ -1706,6 +1717,15 @@ mod tests {
         assert!(risky);
         assert!(body.contains("X11"), "{body}");
         assert!(body.contains("Dangerous"), "{body}");
+        // "Your files" on: the question names the places outside the home,
+        // as every question before "your files" does; without it, not.
+        let note = sam_core::permissions::your_files_outside_home_note();
+        assert!(!body.contains(&note), "{body}");
+        let mut files = p.clone();
+        files.set_key("filesystem.files", "ro").unwrap();
+        let (with_files, _) =
+            super::confirm_outside_text(Some(&serde_json::to_value(&files).unwrap()), false);
+        assert!(with_files.contains(&note), "{with_files}");
         let (file, _) = super::confirm_outside_text(Some(&serde_json::to_value(&p).unwrap()), true);
         assert!(file.contains("AppImage file was replaced"), "{file}");
         // Settings it cannot read are never called harmless.

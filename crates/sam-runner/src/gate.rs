@@ -19,7 +19,7 @@
 use anyhow::Result;
 use sam_core::error::CodedError;
 use sam_core::i18n::{tr, trf};
-use sam_core::permissions::PermissionSet;
+use sam_core::permissions::{turns_on_your_files, PermissionSet};
 use sam_core::risk::{new_risks, waits_for_yes, RiskItem, RiskLevel};
 use sam_core::{AppEntry, Config, FixAction, Paths, Suggestion};
 
@@ -72,7 +72,10 @@ pub fn confirm(change: &Change<'_>, confirmed: bool) -> Result<()> {
         return Ok(());
     }
     match *change {
-        Change::Settings { before, after } => settings(&new_risks(before, after)),
+        Change::Settings { before, after } => settings(
+            &new_risks(before, after),
+            turns_on_your_files(&before.filesystem, &after.filesystem),
+        ),
         Change::Group(pairs) => {
             let mut added: Vec<RiskItem> = Vec::new();
             for (before, after) in pairs {
@@ -82,7 +85,10 @@ pub fn confirm(change: &Change<'_>, confirmed: bool) -> Result<()> {
                     }
                 }
             }
-            settings(&added)
+            let places = pairs
+                .iter()
+                .any(|(b, a)| turns_on_your_files(&b.filesystem, &a.filesystem));
+            settings(&added, places)
         }
         Change::Compat { on } => compat(on),
         Change::Config { old, new } => config(&old.protections_turned_off(new)),
@@ -191,8 +197,10 @@ pub fn refuse_tmp_grants(
 /// A change that adds something rated Think twice or Dangerous (`added`,
 /// from [`new_risks`]) is made only with `--yes`, as the window asks
 /// before it (audit D-M9, G-F2, G-F11: `set` applied raw Bubblewrap
-/// arguments silently).
-fn settings(added: &[RiskItem]) -> Result<()> {
+/// arguments silently). `places`: the change turns "your files" on or
+/// raises it ([`turns_on_your_files`]), so the refusal names the places
+/// outside the home it shows.
+fn settings(added: &[RiskItem], places: bool) -> Result<()> {
     if added.is_empty() {
         return Ok(());
     }
@@ -207,7 +215,7 @@ fn settings(added: &[RiskItem]) -> Result<()> {
     // "Your files" turned on or raised: the refusal says, as every question
     // before it does, that it also shows places outside the home (owner
     // decision D1 of 2026-12-03).
-    if added.iter().any(|i| i.key == "filesystem.files") {
+    if places {
         text.push(' ');
         text.push_str(&sam_core::permissions::your_files_outside_home_note());
     }
@@ -495,6 +503,22 @@ mod tests {
         assert!(format!("{err:#}").contains(&note), "{err:#}");
         let err = confirm(&settings, false).unwrap_err();
         assert!(!format!("{err:#}").contains(&note), "{err:#}");
+        // Several apps at once say it too; lowering "your files" (which
+        // still asks, as its title changes) does not.
+        let group = [(before.clone(), files.clone())];
+        let err = confirm(&Change::Group(&group), false).unwrap_err();
+        assert!(format!("{err:#}").contains(&note), "{err:#}");
+        let mut rw = before.clone();
+        rw.filesystem.files = sam_core::permissions::Access::Rw;
+        if let Err(err) = confirm(
+            &Change::Settings {
+                before: &rw,
+                after: &files,
+            },
+            false,
+        ) {
+            assert!(!format!("{err:#}").contains(&note), "lowered: {err:#}");
+        }
         let harmless = Change::Settings {
             before: &before,
             after: &gpu,

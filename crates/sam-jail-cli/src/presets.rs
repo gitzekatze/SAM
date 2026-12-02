@@ -46,6 +46,15 @@ pub(crate) fn preset_cmd(app: &Sam, out: &Out, cmd: PresetCmd) -> Result<()> {
                         paint("warning:", "31")
                     );
                 }
+                // "Your files" turned on or raised: said as in every
+                // question before it (owner decision D1 of 2026-12-03).
+                if c.shows_places_outside_home {
+                    outln!(
+                        "  {} {}",
+                        paint("warning:", "31"),
+                        sam_core::permissions::your_files_outside_home_note()
+                    );
+                }
                 if r.applied {
                     outln!(
                         "{}",

@@ -769,7 +769,7 @@ impl Editor {
                 opt(
                     json!("none"),
                     "No access",
-                    "The app gets none of these through this setting. Turned on, it shows the folders and files you see in your home folder, except those that hold passwords, keys or other programs' settings, and your folders kept outside it; it shows no hidden file or folder at the top of your home.",
+                    "Off: the app gets none of the following through this setting. Turned on, it shows the folders and files you see in your home folder, except those that hold passwords, keys or other programs' settings, your user folders kept outside it, and the places outside it that links at its top lead to; it shows no hidden file or folder at the top of your home.",
                 ),
                 opt(
                     json!("ro"),
@@ -1037,6 +1037,10 @@ impl Editor {
                         .map(|o| o.description.clone())
                         .filter(|d| !d.is_empty())
                         .unwrap_or_else(|| self.info(key).description);
+                    // A user folder at No access is not set on its own: with
+                    // "your files" on, it is shown at its access.
+                    let d = shown_through_your_files(key, &v, &self.value("filesystem.files"))
+                        .unwrap_or(d);
                     row.set_subtitle(&self.describe(key, &d));
                     set_usable(row.upcast_ref(), editable && self.available(*avail));
                     self.set_risk_badge(badge, key);
@@ -1411,6 +1415,25 @@ impl Editor {
     }
 }
 
+/// The line of a user folder's row (`key`, set to `value`) while "your
+/// files" has the access `files`: one at No access is not set on its own,
+/// so "your files" shows it at its own access, also read and write and
+/// also where the folder is kept outside the home
+/// ([`sam_core::permissions::FilesystemPerms::user_folder`]). `None` for
+/// any other setting, a folder set on its own, or "your files" off.
+fn shown_through_your_files(key: &str, value: &Value, files: &Value) -> Option<String> {
+    let folder = key
+        .strip_prefix("filesystem.")
+        .is_some_and(|k| sam_core::permissions::XDG_DIR_KEYS.contains(&k));
+    let on = matches!(files.as_str(), Some("ro" | "rw"));
+    (folder && on && *value == json!("none")).then(|| {
+        crate::i18n::trf(
+            "Not set on its own: “Your files” shows it at its access ({access}).",
+            &[("access", &Editor::value_label(files))],
+        )
+    })
+}
+
 /// Whether the change from `before` to `after` turns the whole home on.
 fn turns_on_whole_home(before: &Value, after: &Value) -> bool {
     value_of(Some(before), "filesystem.home") != json!(true)
@@ -1669,6 +1692,13 @@ mod tests {
                         "Your files (read-only)"
                     };
                     assert!(body.contains(words), "{case}: {body}");
+                } else {
+                    // "Your files" at that access already: the answer only
+                    // leaves the whole home off, and the question says so.
+                    assert!(
+                        body.contains("Your Files changes nothing"),
+                        "{case}: {body}"
+                    );
                 }
                 let mut rest = got.clone();
                 rest.filesystem.files = files;
@@ -1728,6 +1758,33 @@ mod tests {
         crate::util::set(&mut x11, "display.x11", serde_json::json!(true));
         let text = super::question(&before, &x11).expect("asked");
         assert!(!text.contains(&note), "X11: {text}");
+    }
+
+    /// A user folder at No access is not set on its own: while "your files"
+    /// is on, its row says that "your files" shows it, at which access; a
+    /// folder set on its own, "your files" off, or another setting says
+    /// nothing of it.
+    #[test]
+    fn a_user_folder_at_no_access_says_that_your_files_shows_it() {
+        use serde_json::json;
+        let line =
+            super::shown_through_your_files("filesystem.documents", &json!("none"), &json!("rw"))
+                .expect("named");
+        assert!(line.contains("read & write"), "{line}");
+        let ro = super::shown_through_your_files("filesystem.music", &json!("none"), &json!("ro"))
+            .expect("named");
+        assert!(ro.contains("read-only"), "{ro}");
+        for (key, value, files) in [
+            ("filesystem.documents", json!("ro"), json!("rw")),
+            ("filesystem.documents", json!("none"), json!("none")),
+            ("filesystem.opened_files", json!("none"), json!("rw")),
+        ] {
+            assert_eq!(
+                super::shown_through_your_files(key, &value, &files),
+                None,
+                "{key} {value} {files}"
+            );
+        }
     }
 
     /// The app page's change from the whole home to "your files" asks
