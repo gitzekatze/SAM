@@ -17,13 +17,17 @@
   again when it bound the folder and took the new one. A granted folder
   moved away after SAM opened it now ends the start too, and so does one
   removed and made again at its name. SAM names the place and offers only
-  to try again. The same folder still at its name is not taken for a
-  swap, also on a file system that counts no links for a live folder.
+  to try again. The same folder still at its name is bound and checked
+  as any other, read-only where you granted it read-only, also on a file
+  system that counts no links for a live folder; before, such a file
+  system left it out, so a read-only folder inside a writable home was
+  writable there.
 - When SAM's look at the start puts back a link an app had changed, or
   moves aside what an app planted, after SAM decided what the start shows,
-  the start ends once as a place that changed, whatever lies behind it,
-  since SAM may have decided through what that look undid; trying again
-  works, and the next start decides on the home as it is then.
+  the start ends as a place that changed, whatever lies behind it, since
+  SAM may have decided through what that look undid. It ends once for each
+  such change: trying again works, and the next start decides on the home
+  as it is then.
 - A granted folder that is not there when SAM opens the places (an extra
   writable `~/.config` on a fresh home, which SAM makes) is looked at when
   SAM binds it, as before. One deleted after SAM decided, with nothing at
@@ -36,7 +40,9 @@
   for your home as it is now; a start may first make the missing start
   places and lock them too. Both still stop at a link at a name of SAM's
   programs and at a link the app planted where the sandbox makes a place.
-- The arguments SAM gives Bubblewrap are the same as before.
+- The arguments SAM gives Bubblewrap are the same as before, except on a
+  file system that counts no links for a live folder, where SAM now binds
+  the folders it left out there before.
 - When the folder holding a place SAM hides is gone by the time SAM takes
   it, the start's message now says that SAM chose to hide a place in that
   folder and that something changed it while the start was prepared.
@@ -46,6 +52,12 @@
   folder, moved away, or removed and made again between SAM's decision and
   the moment SAM opens it (a time that includes any wait for the records
   of the apps already running), which is taken as it is then, as before;
+  an app that keeps changing a watched place (one with the whole home
+  writable that plants again and again where a new launch looks), which
+  makes each start of that home stop once more, keeping apps from starting
+  but never making a start less safe; a leftover of a launch whose launcher
+  is gone in another home SAM keeps a record of, which SAM's look at the
+  start settles too, so it stops this start once;
   Landlock's rules and a terminal app's start
   line, which still work out the files opened with the app and the extra
   folders from the settings on their own, as before; the pins, locks and

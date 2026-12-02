@@ -531,7 +531,8 @@ opened with the app and the extra folders from the settings on their own,
 as before. Where SAM's helper checks the start, SAM opens each place the
 plan grants that is there then (the home, the app's own home kept between
 starts when it is there, the user folders, the extra folders, the files
-and folders you open with the app, SAM's own binds), as its decision took
+and folders you open with the app, SAM's own binds where SAM can tell
+that the sandbox reaches them without a link), as its decision took
 it, right after any wait for the records of the running apps and before
 it prepares the home. That wait has no time limit, so no place the plan
 grants is held through it; the launcher's handle of the AppImage file is
@@ -542,13 +543,16 @@ checks that the mount shows the place SAM opened. One swapped after SAM
 opened it, also for another real folder of the same name, or moved away,
 ends the start when the helper checks it, and one removed and made again
 at its name ends the start before the sandbox is built. The same one
-still at its name is no swap, also on a file system that counts no links
-for a live place
+still at its name is bound and checked as any other, read-only where it
+is granted read-only, also on a file system that counts no links for a
+live place, and so is a place SAM opens when it binds it; before, such a
+file system left it out, so a read-only folder in a writable home was
+writable there
 (`build_takes_the_plans_ids_and_never_decides_again`,
 `a_folder_swapped_after_the_starts_decision_is_recorded_as_decided`,
 `one_decision_serves_every_step_of_a_start`,
 `a_grant_removed_and_made_again_after_the_decision_stops_the_start`,
-`a_held_place_still_at_its_name_is_no_swap_where_no_links_are_counted`,
+`a_place_still_at_its_name_is_bound_where_no_links_are_counted`,
 `a_start_holds_no_granted_place_while_it_waits_for_the_running_apps`).
 A granted place that is not there when SAM opens the places (an extra
 writable `~/.config` that the preparation makes on a fresh home) is
@@ -557,11 +561,13 @@ nothing at its name, is not bound, with the note of a place that is not
 there (`a_grant_gone_since_the_decision_is_not_bound_and_named`). When
 SAM's look at the start puts back a link an app had changed, or moves
 aside what an app planted, after SAM decided what the start shows, the
-start ends once as a place that changed, whatever lies behind it: SAM
-may have decided through that link, through a link in a planted folder,
-or by a planted file such as `~/.config/user-dirs.dirs`, which says where
-the user folders are. The next start decides on the home as it is then
+start ends as a place that changed, whatever lies behind it: SAM may
+have decided through that link, through a link in a planted folder, or
+by a planted file such as `~/.config/user-dirs.dirs`, which says where
+the user folders are. It ends once for each such change, which the look
+undoes, and the next start decides on the home as it is then
 (`a_start_stops_once_when_sams_look_puts_back_a_link_after_its_choice`,
+`a_start_stops_once_when_sams_look_only_puts_back_a_removed_link`,
 `a_start_stops_once_when_sams_look_moves_a_planted_file_aside`,
 `a_link_put_back_is_said_also_where_nothing_was_moved_aside`).
 A start begun without SAM's helper holds nothing: SAM looks at each place
@@ -779,6 +785,12 @@ does not hold stops every start that hides something.
   running apps (which has no time limit), is taken as it is then, as
   before: SAM binds the folder it finds there, and leaves out one that is
   gone, with a note.
+- An app that keeps changing a watched place (one with the whole home
+  writable that plants again and again where a new launch looks) makes
+  each start of that home stop once more; this keeps apps from starting
+  but never makes a start less safe. SAM's look at the start also settles
+  what a launch whose launcher is gone left in any home SAM keeps a record
+  of, so such a leftover in another home stops this start once too.
 - The check is made once, at the start: a program outside the sandbox that
   renames a place's mount point while the app runs is not caught. Another
   app's sandbox that SAM built with the same start file locked cannot move
