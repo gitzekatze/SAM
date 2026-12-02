@@ -1775,18 +1775,29 @@ mount ends the start
 A start the rebuild cannot serve shows your home as one read-only mount,
 with every cover after every other grant, as before, and says why in its
 notes:
-- a start with a grant whose place is your home itself or a folder above
-  it (an extra folder `~` or `/home`, your home opened with the app):
-  that grant would lie over the rebuilt top and show your real home with
-  the places SAM leaves out uncovered
+- a start with a grant whose place is your home itself, the place a link
+  at your home's name leads to (`/var/home/you`, where `/home` is a link
+  to `/var/home`), or a folder above either (an extra folder `~`,
+  `/var/home` or `/home`, your home opened with the app): such a start
+  keeps the one read-only mount of your home with every cover, so the
+  keys and password files SAM hides stay covered whatever such a grant
+  shows
   (`a_grant_of_the_home_or_above_it_keeps_the_keys_and_password_files_covered`,
-  `a_grant_of_the_home_or_a_folder_above_it_keeps_the_home_as_one_mount_with_its_covers`);
-- a start with an entry at the top where something is mounted (a second
-  drive, a network folder, as the system's mount table names it): SAM
-  would have to open that entry by itself, which the single mount never
-  did, and one whose server no longer answers could hold up the start
-  (`a_mount_at_the_top_of_the_home_is_never_opened_by_itself`). SAM finds
-  such a place in the mount table alone, without looking into it.
+  `a_grant_of_the_home_or_a_folder_above_it_keeps_the_home_as_one_mount_with_its_covers`,
+  `a_grant_of_the_real_place_of_a_home_behind_a_link_keeps_the_home_as_one_mount`);
+- a start with an entry at the top where anything is mounted, a local
+  one too (a second drive at `~/Games`, a `tmpfs` at `~/.cache`) as well
+  as a network folder: SAM would have to open that entry by itself, which
+  the single mount never did, and one whose server no longer answers
+  could hold up the start. SAM finds such a place in the system's mount
+  table alone, read as it is, a name that is not valid text included,
+  without looking into the place; a table it cannot read or understand
+  counts as such a start too, never as one with nothing mounted
+  (`a_mount_at_the_top_of_a_read_only_home_keeps_the_home_as_one_mount`,
+  `a_mount_at_the_top_of_the_home_is_never_opened_by_itself`,
+  `a_mount_table_that_tells_nothing_keeps_the_home_as_one_mount`). If
+  you keep a drive mounted at the top of your home, the rebuilt top never
+  applies to your starts.
 
 The price: the app sees the top of your home and the rebuilt folders as
 they were when it started. A file saved there by putting a new file in
@@ -1799,7 +1810,9 @@ whole (your documents, your projects, `~/.config` apart from the rebuilt
 one more mount and one more file SAM holds open while it prepares the
 start, so a start takes a little longer with many entries at the top
 (measured with Bubblewrap alone, to a shell's first answer: 8 ms with 31
-entries against 3 ms for one mount, 30 ms with 106, 81 ms with 206). SAM
+entries against 3 ms for one mount, 30 ms with 106, 81 ms with 206); SAM
+sets no limit at the top, so a top with thousands of entries can make the
+start take seconds. SAM
 raises its own limit of open files for them, so a top with more entries
 than that limit still starts
 (`a_read_only_home_with_more_entries_than_the_open_file_limit_still_starts`).
@@ -1815,9 +1828,14 @@ start, and one missing at the start is not hidden), in these places:
 place another permission shows on its own (a user folder, an extra
 folder, an entry of *Your files*, a file opened with the app); a small
 folder with more than 200 entries, or one that holds a place where
-something is mounted; the folder a password file kept as a link would
-lie in, where that folder itself is not there; and every place of a
-start shown as one mount, as before (above). A rebuilt folder inside a folder bound
+something is mounted, or one SAM cannot list or whose name is not valid
+text; the folder a password file kept as a link would lie in, where that
+folder itself is not there; and every place of a start shown as one
+mount, as before (above). SAM opens every other grant by itself also
+where something is mounted there, as before: an extra folder or a user
+folder on a network folder, and where *Your files* shows a link at the
+top that leads to one (`~/data` a link to `/mnt/data`), so one whose
+server no longer answers can hold up the start. A rebuilt folder inside a folder bound
 whole (`~/.config/git` in `~/.config`) lies on a name of your own: a
 program outside that replaces it as a whole while the app runs (renames
 it away and makes a new one) leaves SAM's empty folder on the old one,

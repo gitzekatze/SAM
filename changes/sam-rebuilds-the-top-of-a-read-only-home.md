@@ -14,9 +14,10 @@ this way), the app could read the new one until it ended.
   first made there. A file or folder whose name is not valid text is left
   out, and the start says so.
 - A start with an extra folder or another grant of your whole home or a
-  folder above it, or with a drive or network folder mounted at the top
-  of your home, shows your home as one read-only folder with its covers,
-  as before, and says why. SAM never opens such a mounted folder by
+  folder above it, or with anything mounted at the top of your home (a
+  second drive, a network folder, a `tmpfs`), or where SAM cannot read
+  the system's list of mounts, shows your home as one read-only folder
+  with its covers, as before, and says why. SAM never opens such a mounted folder by
   itself, so one that does not answer cannot hold up the start; *Your
   files* leaves it out and says so.
 - The keys and password files SAM hides there are simply not there, so
