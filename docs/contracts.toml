@@ -490,6 +490,19 @@ gaps = "the tests check the decisions on stand-in texts and real handles in one 
 playbook = "The keeper then ends only the sandbox command itself, as before; where a security module stops the signal from the dying command to the sandbox under it (seen on Fedora 45), that sandbox outlives a killed launcher."
 
 [[contract]]
+id = "kernel-mount-table"
+component = "kernel"
+assumes = "/proc/self/mountinfo lists each mount the launcher sees on a line of its own, with the place it is mounted at as the fifth field separated by single spaces, and a space, tab, new line or backslash in that place written as a backslash and three octal digits. SAM reads it to find the entries at the top of the home, and in a small folder it would rebuild, where something is mounted, without opening them."
+covers = ["path:/proc/self/mountinfo"]
+functions = [10, 11]
+probe = "none"
+tests = ["the_mount_table_names_its_mount_points", "a_mount_at_the_top_of_the_home_is_never_opened_by_itself"]
+on_break = "feature"
+coverage = "partial"
+gaps = "the kernel's own table is read for its root and /proc only; the tests cannot mount anything, so a mount at a test home's top comes from a stand-in table"
+playbook = "SAM then finds no mount at the top of the home: with the whole home read-only it opens such an entry by itself, as it opens every other one, and a network folder whose server no longer answers can hold up that start. Check the table with `cat /proc/self/mountinfo`."
+
+[[contract]]
 id = "fs-layout"
 component = "distribution"
 assumes = "Programs and libraries live under /usr (merged /usr, or the classic split with /bin, /lib and /lib64); /bin/sh is a POSIX shell; /tmp and /var/tmp are temporary."

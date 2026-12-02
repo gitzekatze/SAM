@@ -1523,8 +1523,9 @@ fn a_start_with_each_kind_of_cover_in_the_home_passes_the_place_check() {
         }
         // `~/.config/sam`, `~/.config/hub` and `~/.local/share/keyrings`,
         // and with the home writable also `~/.ssh`, `~/Sync/gnupg`,
-        // `~/.netrc` and `~/Sync/git-credentials`, each checked once.
-        let covers = if access == Access::Ro { 3 } else { 7 };
+        // `~/.netrc` and `~/Sync/git-credentials`, each checked once; with
+        // the home read-only, also the rebuilt `~/Sync`'s empty folder.
+        let covers = if access == Access::Ro { 4 } else { 7 };
         match (places_checked(&bare), places_checked(&rec)) {
             (Some(before), Some(after)) if after >= before + covers => {}
             other => failures.push(format!("{access:?}: places checked {other:?}")),
@@ -1602,8 +1603,9 @@ fn a_home_kept_behind_a_link_hides_its_keys_and_passes_the_check_of_the_covers()
             failures.push(format!("{access:?}: {}\n{log}", rec.summary));
         }
         // `~/.ssh`, `~/.netrc` and `~/dots/git-credentials`, at least; with
-        // the home read-only, `~/dots/vimrc`.
-        let more = if access == Access::Ro { 1 } else { 3 };
+        // the home read-only, the rebuilt `~/dots`'s empty folder and
+        // `~/dots/vimrc`.
+        let more = if access == Access::Ro { 2 } else { 3 };
         match (places_checked(&bare), places_checked(&rec)) {
             (Some(before), Some(after)) if after >= before + more => {}
             other => failures.push(format!("{access:?}: places checked {other:?}")),

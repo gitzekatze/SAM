@@ -7,7 +7,10 @@
 //! the app makes itself; the rebuilt folders show their entries as they
 //! were when the app started, while inside every entry bound whole
 //! everything stays live; and the user folders, extra folders, "your
-//! files" and links keep their access.
+//! files" and links keep their access. A start the rebuild cannot serve (a
+//! grant of the home or a folder above it) shows the home as one mount
+//! with its covers, as before; a top with more entries than the open-file
+//! limit still starts; and the sandbox check passes a folder SAM rebuilds.
 //!
 //! Each test sets `HOME` for the process: they take turns.
 #![allow(clippy::unwrap_used, clippy::panic)] // a test: a panic is a failed test
@@ -187,7 +190,8 @@ fn save_by_rename(at: &Path, text: &str) {
 /// in the shown folder `talk`, then replaces the three password files by
 /// renaming new ones over them, makes a new `~/.netrc`, saves `~/.gitconfig`
 /// by renaming a new one over it, makes `~/new.txt` and a new file in
-/// `talk`, and tells the app to look again (`go`).
+/// `~/Documents`, an ordinary entry at the top, and tells the app to look
+/// again (`go`).
 fn change_from_outside(home: &Path) -> std::thread::JoinHandle<bool> {
     let home = home.to_path_buf();
     std::thread::spawn(move || {
@@ -205,16 +209,17 @@ fn change_from_outside(home: &Path) -> std::thread::JoinHandle<bool> {
         fs::write(home.join(".netrc"), "machine x password SECRET-NEW").unwrap();
         save_by_rename(&home.join(".gitconfig"), "[user]\n\tname = NEWNAME\n");
         fs::write(home.join("new.txt"), "new").unwrap();
-        fs::write(talk.join("new-inside.txt"), "new").unwrap();
+        fs::write(home.join("Documents/new-inside.txt"), "new").unwrap();
         fs::write(talk.join("go"), "").unwrap();
         true
     })
 }
 
-/// A home with Git's and Cargo's password files, Git's settings, and the
-/// folder `Talk` the test and the app talk through.
+/// A home with Git's and Cargo's password files, Git's settings, the
+/// ordinary folder `Documents`, and the folder `Talk` the test and the app
+/// talk through.
 fn with_password_files(home: &Path) {
-    for d in ["Talk", ".config/git", ".cargo/registry"] {
+    for d in ["Talk", "Documents", ".config/git", ".cargo/registry"] {
         fs::create_dir_all(home.join(d)).unwrap();
     }
     for f in [
@@ -230,15 +235,37 @@ fn with_password_files(home: &Path) {
 }
 
 /// The app's look at the password files, before and after the program
-/// outside changed them; `$1` names the namespace it looks from.
+/// outside changed them, one key per file (`AFTER_NEW_NETRC`): whether
+/// it reads the new content, the old one, or finds the name at all; `$1`
+/// names the namespace it looks from.
 const LOOK: &str = r#"
 look() {
   for f in .git-credentials .config/git/credentials .cargo/credentials.toml .netrc; do
-    { [ -e "$H/$f" ] || [ -L "$H/$f" ]; } && echo "${1}SEEN=$f"
-    grep -q SECRET "$H/$f" 2>/dev/null && echo "${1}READ=$f"
+    k=$(echo "$f" | tr -c "A-Za-z\n" "_" | tr a-z A-Z)
+    grep -q SECRET-NEW "$H/$f" 2>/dev/null && echo "${1}NEW${k}=read"
+    grep -q SECRET-OLD "$H/$f" 2>/dev/null && echo "${1}OLD${k}=read"
+    { [ -e "$H/$f" ] || [ -L "$H/$f" ]; } && echo "${1}SEEN${k}=yes"
   done
 }
 "#;
+
+/// What the app said it found of the password files: first each new
+/// content it read after the change (what a cover left behind on the old
+/// file let through), then each old content and each name it found.
+fn found_secrets(r: &Run) -> (Vec<String>, Vec<String>) {
+    let mut new: Vec<String> = Vec::new();
+    let mut other: Vec<String> = Vec::new();
+    for (k, v) in &r.said {
+        if k.contains("NEW_") {
+            new.push(format!("{k}={v}"));
+        } else if k.contains("OLD_") || k.contains("SEEN_") {
+            other.push(format!("{k}={v}"));
+        }
+    }
+    new.sort();
+    other.sort();
+    (new, other)
+}
 
 /// In the app's own sandbox.
 fn stays_hidden_app() -> String {
@@ -264,8 +291,8 @@ echo END=1
 /// `~/.cargo/credentials.toml`), and a new `~/.netrc` it makes then, are
 /// not there for the app, nor the ones there at the start: the top of the
 /// home and the small folders that hold them are rebuilt, with the
-/// password files left out. Bound as one mount, the home showed the
-/// replaced files: the covers went with the old ones.
+/// password files left out. Bound as one mount, the home let the app read
+/// the replaced and the new files: the covers went with the old ones.
 #[test]
 fn a_credential_store_replaced_or_made_while_a_read_only_home_app_runs_stays_hidden() {
     let _turn = TURN.lock().unwrap_or_else(|e| e.into_inner());
@@ -283,13 +310,13 @@ fn a_credential_store_replaced_or_made_while_a_read_only_home_app_runs_stays_hid
     assert_eq!(r.said("END"), Some("1"), "{}", r.log);
     assert_eq!(r.said("WAITED"), Some("yes"), "{}", r.log);
     assert_eq!(r.said("VISIBLE"), Some("read"), "control: {}", r.log);
-    let seen: Vec<String> = r
-        .said
-        .iter()
-        .filter(|(k, _)| k.ends_with("SEEN") || k.ends_with("READ"))
-        .map(|(k, v)| format!("{k}={v}"))
-        .collect();
-    assert!(seen.is_empty(), "the app found {seen:?}: {}", r.log);
+    let (new, other) = found_secrets(&r);
+    assert!(
+        new.is_empty(),
+        "the app read password files replaced or made while it ran: {new:?}: {}",
+        r.log
+    );
+    assert!(other.is_empty(), "the app found {other:?}: {}", r.log);
     assert!(r.rec.success, "{}", r.rec.summary);
 }
 
@@ -341,13 +368,13 @@ fn a_namespace_a_read_only_home_app_makes_shows_no_replaced_credential_store() {
         r.log
     );
     assert_eq!(r.said("NS_WAITED"), Some("yes"), "{}", r.log);
-    let seen: Vec<String> = r
-        .said
-        .iter()
-        .filter(|(k, _)| k.ends_with("SEEN") || k.ends_with("READ"))
-        .map(|(k, v)| format!("{k}={v}"))
-        .collect();
-    assert!(seen.is_empty(), "the app found {seen:?}: {}", r.log);
+    let (new, other) = found_secrets(&r);
+    assert!(
+        new.is_empty(),
+        "the app's namespace read password files replaced or made while it ran: {new:?}: {}",
+        r.log
+    );
+    assert!(other.is_empty(), "the app found {other:?}: {}", r.log);
 }
 
 const AS_AT_THE_START: &str = r#"#!/bin/sh
@@ -363,7 +390,7 @@ if command -v git >/dev/null 2>&1; then
   echo "GIT_NAME=$(git config --global user.name 2>/dev/null)"
 fi
 [ -e "$H/new.txt" ] && echo NEW_TOP=seen
-[ -e "$H/Talk/new-inside.txt" ] && echo NEW_INSIDE=seen
+[ -e "$H/Documents/new-inside.txt" ] && echo NEW_INSIDE=seen
 ( : > "$H/made-by-app.txt" ) 2>/dev/null && echo WROTE_TOP=yes
 ( : > "$H/.cargo/made-by-app" ) 2>/dev/null && echo WROTE_CARGO=yes
 echo END=1
@@ -372,8 +399,8 @@ echo END=1
 /// The rebuilt top of a read-only home shows the home as it was when the
 /// app started: `~/.gitconfig` saved by renaming a new file over it during
 /// the run keeps its old `user.name` for the app, and a new `~/new.txt`
-/// is not seen, while a new file inside the folder `~/Talk`, bound whole,
-/// is. The top and the rebuilt `~/.cargo` stay read-only, with Landlock
+/// is not seen, while a new file inside `~/Documents`, an ordinary entry
+/// bound whole, is. The top and the rebuilt `~/.cargo` stay read-only, with Landlock
 /// off too, so that this is the work of SAM's remount of the rebuilt
 /// folders, not of Landlock's rules. This is the price of the rebuilt top;
 /// bound as one mount, the home showed the new file at the top.
@@ -554,4 +581,157 @@ fn the_sandbox_check_passes_a_user_folder_the_read_only_home_rebuilds() {
     assert_eq!(documents.len(), 1, "{shown:#?}");
     assert_eq!(documents[0].ok, Some(true), "{shown:#?}");
     assert!(out.report.failed().is_empty(), "{shown:#?}");
+}
+
+const MADE_BEHIND_A_LINK: &str = r#"#!/bin/sh
+H="$HOME"
+grep -q VIMRC "$H/dots/vimrc" && echo VIMRC=read
+: > "$H/Talk/ready"
+i=0
+while [ ! -e "$H/Talk/go" ] && [ $i -lt 600 ]; do sleep 0.05; i=$((i+1)); done
+[ -e "$H/Talk/go" ] && echo WAITED=yes
+grep -q SECRET-NEW "$H/.git-credentials" 2>/dev/null && echo LINK_READ=yes
+grep -q SECRET-NEW "$H/dots/git-credentials" 2>/dev/null && echo FILE_READ=yes
+echo END=1
+"#;
+
+/// A password file kept as a link whose file is not there when the app
+/// starts (`~/.git-credentials` a link to `dots/git-credentials`, as before
+/// a first `git push`), made by a program outside while the app runs: the
+/// app reads it neither through the link nor where it lies, while the other
+/// file in `~/dots` is read. `~/dots`, where it would lie, is rebuilt; bound
+/// whole, it showed the new file.
+#[test]
+fn a_password_file_made_behind_a_link_while_a_read_only_home_app_runs_stays_hidden() {
+    let _turn = TURN.lock().unwrap_or_else(|e| e.into_inner());
+    let Some(mut w) = world(MADE_BEHIND_A_LINK, |home| {
+        for d in ["Talk", "dots"] {
+            fs::create_dir_all(home.join(d)).unwrap();
+        }
+        fs::write(home.join("dots/vimrc"), "VIMRC").unwrap();
+        std::os::unix::fs::symlink("dots/git-credentials", home.join(".git-credentials")).unwrap();
+    }) else {
+        return;
+    };
+    let home = w.home.clone();
+    let outside = std::thread::spawn(move || {
+        let talk = home.join("Talk");
+        if !wait_for(&talk.join("ready")) {
+            return false;
+        }
+        fs::write(
+            home.join("dots/git-credentials"),
+            "https://user:SECRET-NEW@example.org\n",
+        )
+        .unwrap();
+        fs::write(talk.join("go"), "").unwrap();
+        true
+    });
+    let r = w.start(read_only_home_talking(&w.home), &[]);
+    assert!(
+        outside.join().unwrap(),
+        "the app never got ready: {}",
+        r.log
+    );
+    assert_eq!(r.said("WAITED"), Some("yes"), "{}", r.log);
+    assert_eq!(r.said("VIMRC"), Some("read"), "control: {}", r.log);
+    assert_eq!(r.said("FILE_READ"), None, "{}", r.log);
+    assert_eq!(r.said("LINK_READ"), None, "{}", r.log);
+    assert_eq!(r.said("END"), Some("1"), "{}", r.log);
+}
+
+const READS_KEYS: &str = r#"#!/bin/sh
+H="$HOME"
+grep -q PLAN "$H/Projects/plan.txt" && echo PROJECTS=read
+grep -rqs SECRET "$H/.ssh" && echo SSH=read
+grep -qs SECRET "$H/.netrc" && echo NETRC=read
+echo END=1
+"#;
+
+/// With the whole home read-only, a grant whose place is the home itself
+/// or a folder above it: an extra folder at the home, read-only or read
+/// and write, or the folder that holds the home (as `/home` does). Such a
+/// start shows the home as one read-only mount, as before: the key folder
+/// and the password file stay covered after every grant, and the start
+/// says why. With the top rebuilt, the extra folder lay over it and showed
+/// both.
+#[test]
+fn a_grant_of_the_home_or_above_it_keeps_the_keys_and_password_files_covered() {
+    let _turn = TURN.lock().unwrap_or_else(|e| e.into_inner());
+    let Some(mut w) = world(READS_KEYS, |home| {
+        for d in [".ssh", "Projects"] {
+            fs::create_dir_all(home.join(d)).unwrap();
+        }
+        fs::write(home.join(".ssh/id_test"), "SECRET").unwrap();
+        fs::write(home.join(".netrc"), "machine x password SECRET").unwrap();
+        fs::write(home.join("Projects/plan.txt"), "PLAN").unwrap();
+    }) else {
+        return;
+    };
+    let home = w.home.display().to_string();
+    let above = w.home.parent().unwrap().display().to_string();
+    let mut failed: Vec<String> = Vec::new();
+    for (read, write) in [
+        (vec![home.clone()], vec![]),
+        (vec![], vec![home.clone()]),
+        (vec![above.clone()], vec![]),
+    ] {
+        let mut p = read_only_home();
+        p.filesystem.custom_read = read.clone();
+        p.filesystem.custom_write = write.clone();
+        let r = w.start(p, &[]);
+        let ok = r.said("END") == Some("1")
+            && r.said("PROJECTS") == Some("read")
+            && r.said("SSH").is_none()
+            && r.said("NETRC").is_none()
+            && r.log.contains("as before");
+        if !ok {
+            failed.push(format!("read {read:?}, write {write:?}:\n{}", r.log));
+        }
+    }
+    assert!(failed.is_empty(), "{}", failed.join("\n"));
+}
+
+const SEES_THE_LAST: &str = r#"#!/bin/sh
+[ -d "$HOME/entry-299" ] && echo LAST=seen
+echo END=1
+"#;
+
+/// Puts back the open-file limit a test lowered.
+struct FileLimitBack(libc::rlimit);
+
+impl Drop for FileLimitBack {
+    fn drop(&mut self) {
+        // SAFETY: setrlimit reads the struct given.
+        unsafe { libc::setrlimit(libc::RLIMIT_NOFILE, &self.0) };
+    }
+}
+
+/// A top of the home with more entries (300) than the open-file limit the
+/// launcher starts with (128): SAM holds one handle per entry, raises its
+/// own limit for them, and the start runs; the app sees the last entry.
+#[test]
+fn a_read_only_home_with_more_entries_than_the_open_file_limit_still_starts() {
+    let _turn = TURN.lock().unwrap_or_else(|e| e.into_inner());
+    let Some(mut w) = world(SEES_THE_LAST, |home| {
+        for i in 0..300 {
+            fs::create_dir_all(home.join(format!("entry-{i:03}"))).unwrap();
+        }
+    }) else {
+        return;
+    };
+    // SAFETY: an all-zero rlimit is a valid value of plain integers.
+    let mut lim: libc::rlimit = unsafe { std::mem::zeroed() };
+    // SAFETY: getrlimit writes the struct given.
+    assert_eq!(unsafe { libc::getrlimit(libc::RLIMIT_NOFILE, &mut lim) }, 0);
+    let _back = FileLimitBack(lim);
+    let low = libc::rlimit {
+        rlim_cur: 128,
+        rlim_max: lim.rlim_max,
+    };
+    // SAFETY: setrlimit reads the struct given.
+    assert_eq!(unsafe { libc::setrlimit(libc::RLIMIT_NOFILE, &low) }, 0);
+    let r = w.start(read_only_home(), &[]);
+    assert_eq!(r.said("LAST"), Some("seen"), "{}", r.log);
+    assert_eq!(r.said("END"), Some("1"), "{}", r.log);
 }
