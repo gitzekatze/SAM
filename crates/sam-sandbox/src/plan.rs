@@ -936,16 +936,22 @@ fn visible_names(dir: &Path) -> Vec<OsString> {
 ///   refusals included;
 /// - a folder or a file is a grant of its own ([`Origin::Entry`]), at the
 ///   access "your files" sets, read-only where it is, holds or lies in a
-///   start place or a folder above one (R2, R3), and left out, with a
-///   note, where it is, holds or lies in a password file or folder, a key
-///   folder or SAM's folders (R1);
+///   start place or a folder above one, or holds a link on the way to one
+///   (R2, R3), and left out, with a note, where it is, holds or lies in a
+///   password file or folder, a key folder, a folder for other programs'
+///   settings, data, state or caches, or SAM's folders, or holds a link on
+///   the way to one (R1);
+/// - where such a settings folder is the home or a folder above it, no
+///   entry and no link at the top is shown, with one note;
 /// - a link is made anew as a link (`--symlink`), so it shows only what
 ///   the rule of where it leads shows; where it leads outside the home,
 ///   that place is a grant at its own place ([`Origin::EntryTarget`])
 ///   under the rules of an extra folder reached through a link
-///   ([`sam_core::places::linked_place_left_out`]), and never a system
-///   folder, the home or a folder above it, nor a place that is, holds or
-///   lies in a guarded one;
+///   ([`sam_core::places::linked_place_left_out`]), the places all such
+///   links lead counting as writable for each other, at the strictest
+///   access of a user folder or extra folder set read-only there, and
+///   never a system folder, the home or a folder above it, nor a place
+///   that is, holds or lies in a guarded one;
 /// - anything else (a socket, a named pipe, a device) is left out, with a
 ///   note.
 ///
@@ -958,11 +964,12 @@ fn visible_names(dir: &Path) -> Vec<OsString> {
 /// In the app's own home kept between starts, SAM first reads what lies at
 /// each name, never following a link ([`own_at`]): an empty leftover of
 /// another kind, or a link of SAM's own with another target, is cleared by
-/// the launcher when no other start of the app runs
-/// ([`LaunchContext::only_start`]; a plan that only looks changes nothing
-/// and shows the entry as such a start would); anything else stays where it
-/// is, that entry is not shown, and the start says why. The start never
-/// fails over it.
+/// the launcher when this start holds the lock of that home alone and no
+/// other start of the app runs ([`LaunchContext::only_start`]; a plan that
+/// only looks changes nothing and shows the entry as such a start would);
+/// anything else stays where it is, that entry is not shown, and the start
+/// says why. The start fails over it only where that name changed after
+/// this look and before the launcher cleared it.
 fn top_of_the_home(
     ctx: &LaunchContext,
     mode: Mode,
@@ -1766,7 +1773,8 @@ mod tests {
     /// is shown read-only (a start place), `~/snap` not at all (a password
     /// store), each with a note. A link at the top is made anew as a link;
     /// one leading outside the home has its target bound at its own place,
-    /// and one into a hidden folder leads nowhere, with a note. Each entry
+    /// and one into a hidden folder leads into the app's own home, with a
+    /// note. Each entry
     /// is checked by SAM's helper. Read-only, every entry is read-only.
     #[test]
     fn your_files_binds_each_visible_entry_by_itself_and_never_a_hidden_one() {

@@ -220,7 +220,8 @@ echo END=1
 /// top during the run is not seen. What the app saves directly at the top
 /// lands in its own home, named after the run; renaming or removing an
 /// entry at the top is refused; `~/bin` stays read-only. A link at the top
-/// to a shown entry works, one into a hidden folder leads nowhere, one
+/// to a shown entry works, one into a hidden folder leads into the app's
+/// own home and finds nothing of the person's, one
 /// outside the home shows its target, writable for Landlock too, one to a
 /// system folder has its target left out, with a note, and the
 /// user folder Documents set outside the home is shown writable, Landlock
@@ -545,7 +546,7 @@ echo END=1
 "#;
 
 /// What the app's own home holds at an entry's name decides before the
-/// start, and the start never fails over it: the app's own folder where
+/// start, and the start does not fail over it: the app's own folder where
 /// the person has a file stays (the entry is not shown, the note says
 /// why); an empty file left where a folder is now bound is replaced and
 /// the folder shown. After the run the start's leftovers are removed, but

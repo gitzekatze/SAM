@@ -2181,15 +2181,16 @@ pub enum TopEntry {
     Shown,
     /// Shown read-only as a whole (rules R2 and R3): it is, holds or lies
     /// in a start place or a folder above one ([`start_places_and_folders_above`]),
-    /// as named or where it really is: `~/bin`, or `~/dotfiles` where
-    /// `~/.bashrc` is a link into it. The place, as SAM names it.
+    /// as named or where it really is, or holds a link on the way to one:
+    /// `~/bin`, or `~/dotfiles` where `~/.bashrc` is a link into it. The
+    /// place, as SAM names it.
     ReadOnly { place: PathBuf, how: Touch },
     /// Left out as a whole (rule R1): it is, holds or lies in a password
     /// file or folder ([`sensitive_places`]), a key folder (`~/.ssh`,
     /// `~/.gnupg`), a folder where programs keep their settings, data,
-    /// state or caches, or one of SAM's own folders ([`Guard`]): `~/snap`,
-    /// or `~/Sync` where `~/.gnupg` is a link into it. The place, as SAM
-    /// names it.
+    /// state or caches, or one of SAM's own folders ([`Guard`]), or holds a
+    /// link on the way to one: `~/snap`, or `~/Sync` where `~/.gnupg` is a
+    /// link into it. The place, as SAM names it.
     LeftOut {
         place: PathBuf,
         by: Guard,
