@@ -1,6 +1,6 @@
 //! The reference model against the rules of docs/security.md, "What an
 //! app sees: the file rules": one hand-written row per rule and per
-//! example the docs give. Each row names its rule (F1 to F5, C1 to C4),
+//! example the docs give. Each row names its rule (F1 to F6, C1 to C4),
 //! and a failing row prints the rule and the docs section it points to.
 //! The expectations come from the docs, never from SAM's output.
 #![allow(clippy::unwrap_used, clippy::panic)] // a test: a panic is a failed test
@@ -100,6 +100,7 @@ fn settings() -> FilesystemPerms {
         opened_files: Access::Rw,
         home: false,
         home_access: Access::Rw,
+        files: Access::None,
         documents: Access::None,
         downloads: Access::None,
         music: Access::None,
@@ -2071,4 +2072,354 @@ fn the_model_asks_inside_each_protected_folder() {
     };
     let b = sight(&s, &w, &c.at(".local/share/sam/docs/deep"));
     assert_eq!((b.at_least, b.at_most), (Hidden, Hidden), "{b:?}");
+}
+
+/// F6, "your files": each folder and file at the top of the home whose
+/// name does not start with a dot is shown at the access it sets, and the
+/// hidden ones are not; an entry that holds a credential store's real
+/// place is not shown, one that is or holds a start place is read-only; a
+/// user folder not set on its own is shown at its access, one set on its
+/// own at that. With the whole home too, an entry is shown at the access
+/// "your files" sets, a guarded one as the whole home shows it.
+#[test]
+fn the_model_follows_rule_f6() {
+    let mut t = Table::default();
+    let c = Computer::new();
+    for d in [
+        "Projects/app/.git",
+        "bin",
+        "Sync/gnupg",
+        "dotfiles",
+        "Documents",
+        "Pictures",
+    ] {
+        c.dir(d);
+    }
+    fs::write(c.at("notes.txt"), "notes").unwrap();
+    fs::write(c.at(".bashrc"), "x").unwrap();
+    fs::write(c.at("dotfiles/profile"), "x").unwrap();
+    c.link(".gnupg", &c.at("Sync/gnupg"));
+    c.link(".profile", &c.at("dotfiles/profile"));
+    c.user_dir("DOCUMENTS", &c.at("Documents").to_string_lossy());
+    c.user_dir("PICTURES", &c.at("Pictures").to_string_lossy());
+    let w = c.world();
+    let s = FilesystemPerms {
+        files: Access::Rw,
+        pictures: Access::Ro,
+        ..settings()
+    };
+    let f6 = Rule::F6YourFiles;
+    t.row(
+        "F6 a folder",
+        &s,
+        &w,
+        &c.at("Projects"),
+        FIRM_RW,
+        f6.clone(),
+    );
+    t.row(
+        "F6 inside one",
+        &s,
+        &w,
+        &c.at("Projects/app/.git"),
+        FIRM_RW,
+        f6.clone(),
+    );
+    t.row("F6 a file", &s, &w, &c.at("notes.txt"), FIRM_RW, f6.clone());
+    t.row(
+        "F6 a start place",
+        &s,
+        &w,
+        &c.at("bin"),
+        FIRM_RO,
+        f6.clone(),
+    );
+    t.row(
+        "F6 a start file's real place",
+        &s,
+        &w,
+        &c.at("dotfiles"),
+        FIRM_RO,
+        f6.clone(),
+    );
+    t.row(
+        "F6 a hidden file",
+        &s,
+        &w,
+        &c.at(".bashrc"),
+        FIRM_HIDDEN,
+        Rule::F1PrivateHome,
+    );
+    t.row(
+        "F6 a key folder's real place",
+        &s,
+        &w,
+        &c.at("Sync"),
+        FIRM_HIDDEN,
+        Rule::F1PrivateHome,
+    );
+    t.row(
+        "F6 Documents not set",
+        &s,
+        &w,
+        &c.at("Documents"),
+        FIRM_RW,
+        Rule::F3UserFolderOwnLevel,
+    );
+    t.row(
+        "F6 Pictures set read-only",
+        &s,
+        &w,
+        &c.at("Pictures"),
+        FIRM_RO,
+        Rule::F3UserFolderOwnLevel,
+    );
+    let s = FilesystemPerms {
+        files: Access::Ro,
+        ..home(Access::Rw)
+    };
+    t.row(
+        "F6 with the whole home",
+        &s,
+        &w,
+        &c.at("Projects"),
+        FIRM_RO,
+        f6.clone(),
+    );
+    t.row(
+        "F6 a start place with the whole home",
+        &s,
+        &w,
+        &c.at("bin"),
+        FIRM_RO,
+        Rule::C3StartPlace,
+    );
+    t.check();
+}
+
+/// Rule F6 at its edges: a user folder only "your files" shows follows the
+/// rules of an entry (Music holds the real `~/.config`: not shown; Videos
+/// holds the real `~/.bashrc`: read-only); a link on the way to a start
+/// file counts as the start file (`~/Work` holds `dots`, a link on the way
+/// to `~/.profile`); the folder a settings variable names is kept out
+/// (`~/cache` named by `XDG_CACHE_HOME`, `~/pass` by `PASSWORD_STORE_DIR`);
+/// where a link at the top leads outside the home is open up to "your
+/// files", but never above a read-only user folder there; and a settings
+/// folder that is the home itself leaves out every entry.
+#[test]
+fn the_model_follows_rule_f6_at_its_edges() {
+    let mut t = Table::default();
+    let c = Computer::new();
+    for d in [
+        "Music/config",
+        "Videos/dots",
+        "Work",
+        ".dotfiles",
+        "cache",
+        "pass",
+        "Projects",
+    ] {
+        c.dir(d);
+    }
+    fs::write(c.at("Videos/dots/bashrc"), "x").unwrap();
+    fs::write(c.at(".dotfiles/profile"), "x").unwrap();
+    c.user_dir("MUSIC", &c.at("Music").to_string_lossy());
+    c.user_dir("VIDEOS", &c.at("Videos").to_string_lossy());
+    let pictures = c.root.join("outside/Pictures");
+    fs::create_dir_all(pictures.join("Album")).unwrap();
+    fs::create_dir_all(c.root.join("outside/elsewhere")).unwrap();
+    c.user_dir("PICTURES", &pictures.to_string_lossy());
+    // The user folders file first, then `~/.config` moved into Music.
+    fs::rename(c.at(".config"), c.at("Music/config/real")).unwrap();
+    c.link(".config", &c.at("Music/config/real"));
+    c.link(".bashrc", &c.at("Videos/dots/bashrc"));
+    c.link("Work/dots", &c.at(".dotfiles"));
+    c.link(".profile", &c.at("Work/dots/profile"));
+    c.link("P", &pictures.join("Album"));
+    c.link("E", &c.root.join("outside/elsewhere"));
+    let w = c
+        .world()
+        .with_folder_variables(None, Some(&c.at("cache")), vec![c.at("pass")]);
+    let s = FilesystemPerms {
+        files: Access::Rw,
+        pictures: Access::Ro,
+        ..settings()
+    };
+    t.row(
+        "F6 a user folder holding the settings folder",
+        &s,
+        &w,
+        &c.at("Music"),
+        FIRM_HIDDEN,
+        Rule::F3UserFolderRefused(Refusal::YourFiles),
+    );
+    t.row(
+        "F6 a user folder holding a start file",
+        &s,
+        &w,
+        &c.at("Videos"),
+        FIRM_RO,
+        Rule::F3UserFolderOwnLevel,
+    );
+    t.row(
+        "F6 an entry holding a link on the way to a start file",
+        &s,
+        &w,
+        &c.at("Work"),
+        FIRM_RO,
+        Rule::F6YourFiles,
+    );
+    for (what, rel) in [
+        ("F6 the cache folder its variable names", "cache"),
+        ("F6 the password folder its variable names", "pass"),
+    ] {
+        t.row(what, &s, &w, &c.at(rel), FIRM_HIDDEN, Rule::F1PrivateHome);
+    }
+    t.row(
+        "F6 an ordinary entry",
+        &s,
+        &w,
+        &c.at("Projects"),
+        FIRM_RW,
+        Rule::F6YourFiles,
+    );
+    t.row(
+        "F6 a link at the top into a read-only user folder",
+        &s,
+        &w,
+        &pictures.join("Album"),
+        FIRM_RO,
+        Rule::F3UserFolderOwnLevel,
+    );
+    t.row(
+        "F6 a link at the top to a place outside the home",
+        &s,
+        &w,
+        &c.root.join("outside/elsewhere"),
+        (Hidden, Rw),
+        Rule::NotJudged("F6: the model does not judge where a link at the top of the home leads"),
+    );
+    // The settings folder is the home itself: no entry.
+    let mut c2 = Computer::new();
+    c2.dir("Projects");
+    c2.xdg_config = Some(c2.home.clone());
+    let w2 = c2.world();
+    t.row(
+        "F6 no entry where the settings folder is the home",
+        &s,
+        &w2,
+        &c2.at("Projects"),
+        FIRM_HIDDEN,
+        Rule::F1PrivateHome,
+    );
+    // A store below a settings folder outside the home whose real place
+    // lies in an entry: `XDG_CONFIG_HOME` is `ROOT/outside/cfg`, and its
+    // `gh` a link to `~/Sync/gh`, which holds the token.
+    let mut c3 = Computer::new();
+    c3.dir("Sync/gh");
+    c3.dir("Projects");
+    fs::write(c3.at("Sync/gh/hosts.yml"), "token").unwrap();
+    let cfg = c3.root.join("outside/cfg");
+    fs::create_dir_all(&cfg).unwrap();
+    symlink(c3.at("Sync/gh"), cfg.join("gh")).unwrap();
+    c3.xdg_config = Some(cfg);
+    let w3 = c3.world();
+    t.row(
+        "F6 an entry holding a store of a settings folder outside the home",
+        &s,
+        &w3,
+        &c3.at("Sync"),
+        FIRM_HIDDEN,
+        Rule::F1PrivateHome,
+    );
+    t.row(
+        "F6 an ordinary entry beside it",
+        &s,
+        &w3,
+        &c3.at("Projects"),
+        FIRM_RW,
+        Rule::F6YourFiles,
+    );
+    t.check();
+}
+
+/// Rule F6 for hidden settings kept elsewhere: every name at the top of the
+/// home that starts with a dot and is a link is a setting, so an entry that
+/// holds its real place (`~/dotfiles` where `~/.vim` leads) and a user
+/// folder only "your files" shows that holds one (Documents where
+/// `~/.emacs.d` leads) are read-only, everything inside too; the rule for
+/// passwords and keys comes first (`~/keys2` where `~/.ssh` leads is not
+/// shown); a hidden link to the home itself restricts no entry; and with
+/// the whole home too, such an entry is as the whole home shows it.
+#[test]
+fn the_model_follows_rule_f6_for_hidden_settings_kept_elsewhere() {
+    let mut t = Table::default();
+    let c = Computer::new();
+    for d in ["dotfiles/vim", "Documents/emacs", "keys2/ssh", "Projects"] {
+        c.dir(d);
+    }
+    c.link(".vim", &c.at("dotfiles/vim"));
+    c.link(".emacs.d", &c.at("Documents/emacs"));
+    c.link(".ssh", &c.at("keys2/ssh"));
+    c.link(".home", &c.home);
+    c.user_dir("DOCUMENTS", &c.at("Documents").to_string_lossy());
+    let w = c.world();
+    let s = FilesystemPerms {
+        files: Access::Rw,
+        ..settings()
+    };
+    let f6 = Rule::F6YourFiles;
+    t.row(
+        "F6 an entry holding a hidden setting",
+        &s,
+        &w,
+        &c.at("dotfiles"),
+        FIRM_RO,
+        f6.clone(),
+    );
+    t.row(
+        "F6 inside an entry holding a hidden setting",
+        &s,
+        &w,
+        &c.at("dotfiles/vim"),
+        FIRM_RO,
+        f6.clone(),
+    );
+    t.row(
+        "F6 a user folder holding a hidden setting",
+        &s,
+        &w,
+        &c.at("Documents"),
+        FIRM_RO,
+        Rule::F3UserFolderOwnLevel,
+    );
+    t.row(
+        "F6 an entry holding a key folder kept as a hidden link",
+        &s,
+        &w,
+        &c.at("keys2"),
+        FIRM_HIDDEN,
+        Rule::F1PrivateHome,
+    );
+    t.row(
+        "F6 an ordinary entry beside a hidden link to the home",
+        &s,
+        &w,
+        &c.at("Projects"),
+        FIRM_RW,
+        f6.clone(),
+    );
+    let s = FilesystemPerms {
+        files: Access::Rw,
+        ..home(Access::Rw)
+    };
+    t.row(
+        "F6 an entry holding a hidden setting with the whole home",
+        &s,
+        &w,
+        &c.at("dotfiles"),
+        FIRM_RW,
+        Rule::F2HomeGrant,
+    );
+    t.check();
 }

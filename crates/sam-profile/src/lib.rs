@@ -709,9 +709,11 @@ pub fn check_change(app: &AppEntry, new: &PermissionSet) -> ChangeCheck {
         need.dbus.session.mode != DbusMode::None && new.dbus.session.mode == DbusMode::None,
         "desktop services (D-Bus)",
     );
+    // A folder "your files" still shows is not taken away: the change from
+    // Documents to "your files" removes nothing the app was recommended.
     for key in XDG_DIR_KEYS {
-        if need.filesystem.xdg_access(key).is_granted()
-            && !new.filesystem.xdg_access(key).is_granted()
+        if need.filesystem.user_folder(key).is_granted()
+            && !new.filesystem.user_folder(key).is_granted()
         {
             c.removes_folders.push(format!("{key} folder"));
         }

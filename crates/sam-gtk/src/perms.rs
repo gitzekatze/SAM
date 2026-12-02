@@ -667,7 +667,12 @@ impl Editor {
         use Avail::*;
         let access = || {
             vec![
-                opt(json!("none"), "No access", "Hidden from the app."),
+                // "Your files" shows a user folder set to No access.
+                opt(
+                    json!("none"),
+                    "No access",
+                    "Hidden from the app, unless Your files shows it.",
+                ),
                 opt(
                     json!("ro"),
                     "Read-only",
@@ -753,6 +758,30 @@ impl Editor {
         ] {
             self.choice(&g, k, access(), Always);
         }
+        // Every visible folder and file of the home, after the user folders
+        // it also shows where they are set to No access.
+        self.choice(
+            &g,
+            "filesystem.files",
+            vec![
+                opt(
+                    json!("none"),
+                    "No access",
+                    "The app sees only what the other settings show.",
+                ),
+                opt(
+                    json!("ro"),
+                    "Read-only",
+                    "The app can open the folders and files you see in your home folder, except those that hold passwords, keys or other programs' settings, but not change them.",
+                ),
+                opt(
+                    json!("rw"),
+                    "Read & write",
+                    "The app can change and delete the folders and files you see in your home folder, except those that hold passwords, keys or other programs' settings; it can only read those that hold your start files or settings.",
+                ),
+            ],
+            Always,
+        );
         self.choice(
             &g,
             "filesystem.opened_files",

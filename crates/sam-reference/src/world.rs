@@ -18,6 +18,13 @@ pub struct World {
     pub xdg_config_home: PathBuf,
     /// `XDG_DATA_HOME`, or `~/.local/share` when unset.
     pub xdg_data_home: PathBuf,
+    /// `XDG_STATE_HOME`, or `~/.local/state` when unset.
+    pub xdg_state_home: PathBuf,
+    /// `XDG_CACHE_HOME`, or `~/.cache` when unset.
+    pub xdg_cache_home: PathBuf,
+    /// The key folder `GNUPGHOME` and the password folder
+    /// `PASSWORD_STORE_DIR` name, where they are set.
+    pub key_folders_by_variable: Vec<PathBuf>,
     /// Where this SAM keeps its own folders: settings, data, unpacked apps.
     pub sam_dirs: Vec<PathBuf>,
     /// Each user folder's key and the place `user-dirs.dirs` names for it
@@ -66,6 +73,9 @@ impl World {
             home: home.to_path_buf(),
             xdg_config_home,
             xdg_data_home,
+            xdg_state_home: home.join(".local/state"),
+            xdg_cache_home: home.join(".cache"),
+            key_folders_by_variable: Vec::new(),
             sam_dirs: paths.sam_dirs(""),
             user_dirs,
             switch_folders: Vec::new(),
@@ -74,6 +84,25 @@ impl World {
             runtime_dir: None,
             sams_runtime_dirs: paths.runtime_root.iter().cloned().collect(),
         }
+    }
+
+    /// The same computer with `XDG_STATE_HOME` and `XDG_CACHE_HOME` set to
+    /// `state` and `cache` (`None`: unset, as for [`World::read`]), and
+    /// `GNUPGHOME` and `PASSWORD_STORE_DIR` naming `keys`.
+    pub fn with_folder_variables(
+        mut self,
+        state: Option<&Path>,
+        cache: Option<&Path>,
+        keys: Vec<PathBuf>,
+    ) -> World {
+        if let Some(s) = state.filter(|p| p.is_absolute()) {
+            self.xdg_state_home = s.to_path_buf();
+        }
+        if let Some(c) = cache.filter(|p| p.is_absolute()) {
+            self.xdg_cache_home = c.to_path_buf();
+        }
+        self.key_folders_by_variable = keys.into_iter().filter(|p| p.is_absolute()).collect();
+        self
     }
 
     /// The same computer with SAM's folders at `dirs` (for a configured

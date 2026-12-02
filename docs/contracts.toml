@@ -490,6 +490,19 @@ gaps = "the tests check the decisions on stand-in texts and real handles in one 
 playbook = "The keeper then ends only the sandbox command itself, as before; where a security module stops the signal from the dying command to the sandbox under it (seen on Fedora 45), that sandbox outlives a killed launcher."
 
 [[contract]]
+id = "kernel-mount-table"
+component = "kernel"
+assumes = "/proc/self/mountinfo lists each mount the launcher sees on a line of its own, with the place it is mounted at as the fifth field separated by single spaces, whatever bytes its name holds, and a space, tab, new line or backslash in that place written as a backslash and three octal digits. SAM reads it as bytes to find the entries at the top of the home, and in a small folder it would rebuild, where something is mounted, without opening them."
+covers = ["path:/proc/self/mountinfo"]
+functions = [10, 11]
+probe = "none"
+tests = ["the_mount_table_names_its_mount_points", "a_mount_at_the_top_of_the_home_is_never_opened_by_itself", "a_mount_at_the_top_of_a_read_only_home_keeps_the_home_as_one_mount", "a_mount_table_that_tells_nothing_keeps_the_home_as_one_mount"]
+on_break = "feature"
+coverage = "partial"
+gaps = "a real mount (a tmpfs the test mounts in a namespace of its own) is read from the launcher's own table; a mount point whose name is not valid text, and a table that cannot be read, come from stand-ins"
+playbook = "A table SAM cannot read or understand makes a start with the whole home read-only show the home as one read-only mount, as before, and say so; \"your files\" says that SAM could not tell and shows its entries. A table whose lines SAM reads wrongly can hide a mount: SAM then opens that entry by itself, and a network folder whose server no longer answers can hold up the start. Check the table with `cat /proc/self/mountinfo`."
+
+[[contract]]
 id = "fs-layout"
 component = "distribution"
 assumes = "Programs and libraries live under /usr (merged /usr, or the classic split with /bin, /lib and /lib64); /bin/sh is a POSIX shell; /tmp and /var/tmp are temporary."

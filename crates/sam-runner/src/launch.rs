@@ -130,6 +130,10 @@ pub struct Prepared {
     /// SAM's own limit of open files, raised for the handles of the places
     /// this start checks ([`FileLimit`]).
     pub(crate) file_limit: Option<FileLimit>,
+    /// The lock of the top of the app's own home, held shared until the
+    /// launch ends ([`crate::app_lock::OwnHomeLock`]): a start with the
+    /// app's own home kept between starts.
+    own_home_lock: Option<crate::app_lock::OwnHomeLock>,
     _runtime: RuntimeDir,
 }
 
@@ -732,6 +736,8 @@ pub fn prepare(
             .ok()
             .and_then(|e| e.parent().map(Path::to_path_buf)),
         room_socket: None,
+        // Looked at right before the plan is decided, below.
+        only_start: false,
     };
     // The folders that hold apps' data are for this user only, also when
     // an older SAM made them readable for everyone (review F4).
@@ -790,7 +796,48 @@ pub fn prepare(
     } else {
         sam_sandbox::plan::Mode::Hold
     };
+    // "Your files" changes what the app's own home holds at the top (an
+    // empty leftover of another kind, a link of SAM's with another target)
+    // only where no other start of the app runs or is being prepared, looked
+    // at right before the decision: in a start running beside it such a name
+    // may be a mount point, and removing it takes that start's mount away
+    // (checked in the test container: the running start then found nothing
+    // at the name). Each start with the app's own home kept holds the lock
+    // of its top shared until it ends, and changes it only while it holds
+    // that lock alone, taken without waiting; the look at the start folders
+    // also counts a start of an older SAM, which holds no such lock.
+    let own_home_lock = if mode == sam_sandbox::plan::Mode::Hold
+        && ctx.permissions.advanced.persistent_home
+        && !ctx.permissions.filesystem.home
+    {
+        match crate::app_lock::for_own_home(paths, &app.id, crate::app_lock::OWN_HOME_WAIT)? {
+            Some(l) => Some(l),
+            None => bail!(
+                "{}",
+                sam_core::i18n::trf(
+                    "SAM did not start {app}: another start of it is changing the folder SAM keeps for it. Try again.",
+                    &[("app", &sam_core::util::display_safe(app.display_name(), 80))],
+                )
+            ),
+        }
+    } else {
+        None
+    };
+    let alone = match &own_home_lock {
+        Some(l) => l.alone()?,
+        None => false,
+    };
+    ctx.only_start = mode == sam_sandbox::plan::Mode::Hold
+        && alone
+        && !another_start_of(paths, &app.id, &runtime_dir);
     let mut plan = sam_sandbox::plan::StartPlan::decide(&ctx, mode);
+    // Before the first count, so the count and the plan agree on what is
+    // there; then the lock is shared again, so another start can begin.
+    let cleared = clear_own_home(&ctx, &plan);
+    if let Some(l) = &own_home_lock {
+        l.share()?;
+    }
+    cleared?;
     // The places SAM's helper checks, counted before the plan holds any:
     // room for that many open files first, or a plain refusal.
     let too_many = |count: usize, limit: libc::rlim_t| {
@@ -807,6 +854,12 @@ pub fn prepare(
         )
     };
     let places_before = sam_sandbox::places_to_check(&ctx, &plan);
+    // What Landlock lets the app write besides the home and the extra
+    // writable folders, from this start's own plan: no second plan, no
+    // second look at the top of the home, no second answer for a user
+    // folder.
+    let landlock_user_folders = sam_sandbox::writable_user_folders(&ctx, &plan);
+    let landlock_writable = launch_writable_paths(&ctx, &plan);
     let mut file_limit =
         FileLimit::for_handles(places_before).map_err(|limit| too_many(places_before, limit))?;
 
@@ -1076,11 +1129,17 @@ pub fn prepare(
                                 perms,
                                 host,
                                 &format!("/run/user/{}", host.uid),
-                                &launch_writable_paths(&ctx),
+                                &landlock_user_folders,
+                                &landlock_writable,
                             )
                         }),
                         seccomp: want_seccomp.then(|| seccomp_spec(app)),
-                        probe: opts.probe.clone(),
+                        // The sandbox check, with what this start's plan
+                        // rebuilds expected as the start shows it.
+                        probe: opts
+                            .probe
+                            .clone()
+                            .map(|p| crate::verify::at_the_start(p, &plan)),
                         env: Vec::new(),
                         places: Vec::new(),
                     };
@@ -1203,7 +1262,8 @@ pub fn prepare(
                 perms,
                 host,
                 &format!("/run/user/{}", host.uid),
-                &launch_writable_paths(&ctx),
+                &landlock_user_folders,
+                &landlock_writable,
             ),
             seccomp: kernel::SeccompSpec {
                 strict: perms.advanced.seccomp_strict,
@@ -1292,6 +1352,7 @@ pub fn prepare(
         moved_at_start,
         wayland,
         rooms,
+        own_home_lock,
         _runtime: runtime_guard,
     })
 }
@@ -1330,14 +1391,14 @@ fn write_room_standin(runtime_dir: &Path, bwrap: &Path) -> Result<()> {
     Ok(())
 }
 
-/// Paths mounted writable only for this launch: files and folders named on
-/// the command line and writable extra binds.
-fn launch_writable_paths(ctx: &LaunchContext) -> Vec<PathBuf> {
-    let mut out: Vec<PathBuf> = sam_sandbox::opened_paths(ctx)
-        .into_iter()
-        .filter(|(_, rw)| *rw)
-        .map(|(p, _)| p)
-        .collect();
+/// Paths mounted writable only for this launch, from its plan `plan`:
+/// files and folders named on the command line, what "your files" shows
+/// writable (each entry at the top of the home and each place outside the
+/// home where a link there leads, [`sam_sandbox::writable_this_start`]),
+/// and writable extra binds. The user folders come from the plan on their
+/// own ([`sam_sandbox::writable_user_folders`]).
+fn launch_writable_paths(ctx: &LaunchContext, plan: &sam_sandbox::plan::StartPlan) -> Vec<PathBuf> {
+    let mut out: Vec<PathBuf> = sam_sandbox::writable_this_start(plan);
     out.extend(
         ctx.extra_binds
             .iter()
@@ -1462,6 +1523,229 @@ fn refuse_unexpected_unchecked_places(
         message,
         ..Default::default()
     }))
+}
+
+/// Whether another start of the app `id` runs or is being prepared beside
+/// the start whose folder is `own`: another start folder of the app
+/// (`l<process>-<n>`) whose launch holds its lock, or whose process still
+/// lives (a start being prepared takes its lock only when the app starts).
+/// Only where none does may a start change what the app's own home holds
+/// at the top ([`LaunchContext::only_start`]). A folder SAM cannot read,
+/// and a process number taken again by another program, count as another
+/// start: that changes nothing.
+fn another_start_of(paths: &Paths, id: &str, own: &Path) -> bool {
+    let entries = match fs::read_dir(paths.runtime_dir(id)) {
+        Ok(rd) => rd,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return false,
+        Err(_) => return true,
+    };
+    entries.into_iter().any(|e| {
+        let Ok(e) = e else {
+            return true;
+        };
+        let at = e.path();
+        if at == own {
+            return false;
+        }
+        let Some(pid) = launch_dir_pid(&e.file_name().to_string_lossy()) else {
+            return false;
+        };
+        lock_held(&at.join("running.lock")) || Path::new(&format!("/proc/{pid}")).exists()
+    })
+}
+
+/// The app's own home kept between starts, opened as a handle (`O_PATH`,
+/// a folder): links on the way to it are followed, as for SAM's own data
+/// folder, which holds them; below it, nothing SAM does here follows one.
+fn open_own_home(own: &Path) -> std::io::Result<std::os::fd::OwnedFd> {
+    use std::os::unix::fs::OpenOptionsExt;
+    fs::OpenOptions::new()
+        .read(true)
+        .custom_flags(libc::O_PATH | libc::O_DIRECTORY | libc::O_CLOEXEC)
+        .open(own)
+        .map(std::os::fd::OwnedFd::from)
+}
+
+/// Removes `name` directly beneath the open folder `dir`, never following
+/// a link, only while it is what `want` says: an empty folder, an empty
+/// file, or a link with that target. Without `want` (the leftovers after a
+/// run), only an empty folder or an empty file, anything else is kept.
+/// `Ok(true)`: removed; `Ok(false)`: nothing there, or kept; an error where
+/// `want` is no longer what is there.
+fn remove_beneath_if(
+    dir: &std::os::fd::OwnedFd,
+    name: &std::ffi::OsStr,
+    want: Option<&sam_sandbox::plan::OwnFound>,
+) -> std::io::Result<bool> {
+    use sam_sandbox::plan::OwnFound;
+    use std::os::fd::AsRawFd;
+    use std::os::unix::ffi::OsStrExt;
+    let c = std::ffi::CString::new(name.as_bytes())
+        .map_err(|_| std::io::Error::from(std::io::ErrorKind::InvalidInput))?;
+    // SAFETY: an all-zero `stat` is a valid value for fstatat to fill.
+    let mut st: libc::stat = unsafe { std::mem::zeroed() };
+    // SAFETY: `dir` is an open folder, `c` a NUL-terminated name, `st` ours.
+    if unsafe {
+        libc::fstatat(
+            dir.as_raw_fd(),
+            c.as_ptr(),
+            &mut st,
+            libc::AT_SYMLINK_NOFOLLOW,
+        )
+    } != 0
+    {
+        let e = std::io::Error::last_os_error();
+        return match e.raw_os_error() {
+            Some(libc::ENOENT) => Ok(false),
+            _ => Err(e),
+        };
+    }
+    let kind = st.st_mode & libc::S_IFMT;
+    let (folder, file, link) = (
+        kind == libc::S_IFDIR,
+        kind == libc::S_IFREG,
+        kind == libc::S_IFLNK,
+    );
+    let link_to = |target: &Path| {
+        let mut buf = vec![0u8; 4096];
+        // SAFETY: `buf` holds `buf.len()` bytes; readlinkat writes at most that.
+        let n = unsafe {
+            libc::readlinkat(
+                dir.as_raw_fd(),
+                c.as_ptr(),
+                buf.as_mut_ptr().cast(),
+                buf.len(),
+            )
+        };
+        usize::try_from(n).is_ok_and(|n| &buf[..n] == target.as_os_str().as_bytes())
+    };
+    let flag = match want {
+        Some(OwnFound::EmptyFolder) if folder => libc::AT_REMOVEDIR,
+        Some(OwnFound::EmptyFile) if file && st.st_size == 0 => 0,
+        Some(OwnFound::Link(t)) if link && link_to(t) => 0,
+        Some(_) => return Err(std::io::Error::from_raw_os_error(libc::EEXIST)),
+        None if folder => libc::AT_REMOVEDIR,
+        None if file && st.st_size == 0 => 0,
+        None => return Ok(false),
+    };
+    // SAFETY: as above; unlinkat never follows a link at the name.
+    if unsafe { libc::unlinkat(dir.as_raw_fd(), c.as_ptr(), flag) } != 0 {
+        let e = std::io::Error::last_os_error();
+        return match e.raw_os_error() {
+            Some(libc::ENOENT) => Ok(false),
+            // A folder no longer empty is kept, after a run as before one
+            // (where it then ends the start).
+            Some(libc::ENOTEMPTY | libc::EEXIST) if want.is_none() => Ok(false),
+            _ => Err(e),
+        };
+    }
+    Ok(true)
+}
+
+/// Clears what keeps an entry of "your files", or a link SAM makes at the
+/// top of the home, from being made in the app's own home kept between
+/// starts ([`sam_sandbox::plan::StartPlan::own_home_to_clear`]): each name
+/// below a handle of that home, never following a link, and only while it
+/// is still exactly what SAM found there (an empty leftover of another
+/// kind, or a link of SAM's own with another target). The plan lists one
+/// only where no other start of the app runs, and only for a start; a
+/// preview clears nothing. One that changed since SAM read it ends the
+/// start as a place that changed: trying again reads it anew.
+fn clear_own_home(ctx: &LaunchContext, plan: &sam_sandbox::plan::StartPlan) -> Result<()> {
+    let clear = plan.own_home_to_clear();
+    if clear.is_empty() {
+        return Ok(());
+    }
+    // The home itself where no name is given: never with a trailing `/`.
+    let changed = |name: &std::ffi::OsStr, e: std::io::Error| {
+        let place = match name.is_empty() {
+            true => ctx.private_home.clone(),
+            false => ctx.private_home.join(name),
+        };
+        let message = sam_core::i18n::trf(
+            "SAM did not start the app: {place}, in the folder SAM keeps for the app, changed while SAM prepared the start ({error}). Try again.",
+            &[
+                ("place", &sam_core::util::tildify(&place)),
+                ("error", &e),
+            ],
+        );
+        anyhow::Error::new(sam_core::error::ChangedPlace {
+            place,
+            message,
+            ..Default::default()
+        })
+    };
+    let dir = open_own_home(&ctx.private_home).map_err(|e| changed(std::ffi::OsStr::new(""), e))?;
+    for (name, found) in clear {
+        remove_beneath_if(&dir, name, Some(found)).map_err(|e| changed(name, e))?;
+    }
+    Ok(())
+}
+
+/// After the run, with "your files" and the app's own home kept between
+/// starts, where no other start of the app runs: removes each leftover of
+/// this start ([`sam_sandbox::plan::StartPlan::own_home_leftovers`]) that
+/// is still an empty folder or an empty file, below a handle of that home,
+/// never following a link, so the app does not see an empty one of a
+/// folder or file the person removes later; and names each visible file or
+/// folder at the top of that home that was not there before the start and
+/// is no place of this start's mounts: the app saved it directly in its
+/// home folder, where it stays (in Files This App Saved), each name safe to
+/// show ([`sam_core::util::display_safe`]: the app chose it). Reads names
+/// only. Without the home kept (or with the whole home), the app's home is
+/// thrown away and the start holds no lock of it (`lock` is `None`), and
+/// with another start of the app running or being prepared a name may be
+/// its mount point: SAM does neither then, and says so where it made
+/// leftovers. Only while this start holds the lock of that home's top
+/// alone (`lock`, taken without waiting, [`crate::app_lock::OwnHomeLock`]).
+fn tidy_own_home(
+    ctx: &LaunchContext,
+    plan: &sam_sandbox::plan::StartPlan,
+    paths: &Paths,
+    lock: Option<&crate::app_lock::OwnHomeLock>,
+) -> (Vec<String>, Option<String>) {
+    if !ctx.permissions.filesystem.files.is_granted() {
+        return (Vec::new(), None);
+    }
+    let alone = lock.is_some_and(|l| l.alone().unwrap_or(false))
+        && !another_start_of(paths, &ctx.app_id, &ctx.runtime_dir);
+    if !alone {
+        // Where the look at the start folders vetoes it, the lock taken
+        // alone goes back at once: a start that begins now must not wait
+        // for this launch to end.
+        if let Some(l) = lock {
+            let _ = l.share();
+        }
+        let note = (!plan.own_home_leftovers().is_empty()).then(|| {
+            sam_core::i18n::tr(
+                "SAM left the empty folders and files it made for your files in the app's home folder: another start of the app runs, and SAM changes nothing there while it does.",
+            )
+        });
+        return (Vec::new(), note);
+    }
+    if let Ok(dir) = open_own_home(&ctx.private_home) {
+        for name in plan.own_home_leftovers() {
+            let _ = remove_beneath_if(&dir, name, None);
+        }
+    }
+    // Shared again: the next start of the app need not wait for this
+    // launch to end.
+    if let Some(l) = lock {
+        let _ = l.share();
+    }
+    let before = plan.own_home_before();
+    let made = plan.places_made_at_the_top();
+    let mut now: Vec<std::ffi::OsString> = fs::read_dir(&ctx.private_home)
+        .map(|rd| rd.flatten().map(|e| e.file_name()).collect())
+        .unwrap_or_default();
+    now.sort();
+    let saved = now
+        .into_iter()
+        .filter(|n| !n.to_string_lossy().starts_with('.'))
+        .filter(|n| !before.contains(n) && !made.contains(n))
+        .map(|n| sam_core::util::display_safe(&n.to_string_lossy(), 80))
+        .collect();
+    (saved, None)
 }
 
 /// The trees of folders this start's app can write in which Bubblewrap
@@ -2052,7 +2336,10 @@ fn run_once(
         // SAFETY: only async-signal-safe calls (setsid, ioctl).
         unsafe { cmd.pre_exec(Pty::become_controlling_terminal) };
         if mode == TerminalMode::Relay && app.metadata.terminal && !opts.quiet {
-            errln!("{}", terminal_banner(app, &prepared.context));
+            errln!(
+                "{}",
+                terminal_banner_of(app, &prepared.context, &prepared.plan)
+            );
         }
     } else {
         cmd.stdin(if pty::is_tty(0) {
@@ -2389,6 +2676,19 @@ fn run_once(
     if let Some(r) = prepared.home_record.take() {
         found.extend(r.last_look());
     }
+    // "Your files": this start's leftovers removed and what the app saved
+    // directly at the top of its home named, not for a try the place check
+    // stopped, whose app never ran.
+    let (saved_at_top, leftovers_kept) = if place_refused.is_none() {
+        tidy_own_home(
+            &prepared.context,
+            &prepared.plan,
+            paths,
+            prepared.own_home_lock.as_ref(),
+        )
+    } else {
+        (Vec::new(), None)
+    };
     let moved: Vec<String> = found.iter().map(describe_moved).collect();
     // Best effort: a full disk (which the app may have caused on purpose)
     // must not stop the record below, with what the start was missing and
@@ -2396,6 +2696,12 @@ fn run_once(
     if let Ok(mut l) = log.lock() {
         for m in &moved {
             writeln!(l, "# moved aside (it would act outside the sandbox): {m}").ok();
+        }
+        for name in &saved_at_top {
+            writeln!(l, "# {}", sam_core::places::saved_at_top_note(name)).ok();
+        }
+        if let Some(note) = &leftovers_kept {
+            writeln!(l, "# {note}").ok();
         }
         if mode != TerminalMode::None {
             let what = if mode == TerminalMode::Relay {
@@ -2493,6 +2799,7 @@ fn run_once(
             f
         },
         summary: outcome.summary,
+        saved_at_top,
     };
     if !rec.missing_layers.is_empty() && !opts.quiet {
         errln!(
@@ -2592,27 +2899,61 @@ fn learn_names(
     (learned, refused)
 }
 
-/// The line a terminal program's start shows first: what it can reach.
+/// [`terminal_banner_of`] from a plan of its own, for the tests that ask
+/// for the line alone.
+#[cfg(test)]
 fn terminal_banner(app: &AppEntry, ctx: &LaunchContext) -> String {
+    let plan = sam_sandbox::plan::StartPlan::decide(ctx, sam_sandbox::plan::Mode::Look);
+    terminal_banner_of(app, ctx, &plan)
+}
+
+/// The line a terminal program's start shows first: what it can reach, as
+/// the start's plan `plan` decided it (no second plan, no second look at
+/// the top of the home).
+fn terminal_banner_of(
+    app: &AppEntry,
+    ctx: &LaunchContext,
+    plan: &sam_sandbox::plan::StartPlan,
+) -> String {
     let fs = &ctx.permissions.filesystem;
     let mut sees: Vec<String> = Vec::new();
+    // "Your files" that shows the top of the home: not where a settings
+    // folder is the home itself ([`sam_core::places::TopRules::top_left_out`]).
+    let top = fs.files.is_granted() && plan.shows_the_top();
     if fs.home {
         sees.push(sam_core::i18n::tr("your home folder"));
+    } else if top {
+        // "Your files": without it named, the line said the app saw only
+        // its private home.
+        sees.push(sam_core::i18n::tr(
+            "the folders and files you see in your home folder (except those that hold passwords, keys or other programs' settings)",
+        ));
     }
     // The user folders the sandbox shows, as it decides them: never one it
     // refuses, such as one set inside SAM's own folders (independent
-    // re-review of decision 9). With the whole home, the home names those
-    // inside it; one outside it is shown too and named.
-    for d in sam_sandbox::shown_user_folders(ctx) {
-        if !fs.home || !d.starts_with(&ctx.host.home) {
+    // re-review of decision 9). With the whole home or "your files", the
+    // words above name those inside the home; one outside it is shown too
+    // and named.
+    let named_above = |d: &Path| match d.strip_prefix(&ctx.host.home) {
+        Err(_) => false,
+        Ok(_) if fs.home => true,
+        Ok(rel) => {
+            top && rel
+                .components()
+                .next()
+                .is_some_and(|c| !c.as_os_str().to_string_lossy().starts_with('.'))
+        }
+    };
+    for d in sam_sandbox::shown_user_folders_of(ctx, plan) {
+        if !named_above(&d) {
             sees.push(sam_core::util::tildify(&d));
         }
     }
     // Only what the sandbox shows: never a grant inside SAM's own folders
     // (independent review of decision 9).
-    sees.extend(sam_sandbox::shown_extra_folders(ctx));
+    sees.extend(sam_sandbox::shown_extra_folders_of(plan));
     sees.extend(
-        sam_sandbox::opened_paths(ctx)
+        sam_sandbox::opened_paths_of(plan)
             .iter()
             .map(|(p, _)| sam_core::util::tildify(p)),
     );
@@ -2630,7 +2971,7 @@ fn terminal_banner(app: &AppEntry, ctx: &LaunchContext) -> String {
     );
     // A file named here that the app does not get ("No access"): said
     // plainly, so the app's "file not found" does not look like a fault.
-    let withheld: Vec<String> = sam_sandbox::withheld_opened_paths(ctx)
+    let withheld: Vec<String> = sam_sandbox::withheld_opened_paths_of(plan)
         .iter()
         .map(|p| sam_core::util::tildify(p))
         .collect();
@@ -5812,6 +6153,36 @@ mod tests {
         );
     }
 
+    /// With "your files", every user folder counts as granted; the start
+    /// line names only one the start mounts: a user folder outside the
+    /// home that is there, never one that does not exist. Built beside the
+    /// test program: in a temporary folder of the system (`/var/tmp`,
+    /// `/run/user/…`), SAM would refuse the folder that is there too.
+    #[test]
+    fn a_terminal_apps_start_line_names_no_user_folder_that_is_not_there() {
+        let (_tmp, root) = scratch_beside_tests();
+        let home = root.join("home");
+        for d in ["home", "data/Docs"] {
+            std::fs::create_dir_all(root.join(d)).unwrap();
+        }
+        let mut ctx = sam_core::sandbox::sample_context();
+        ctx.host.home = home.clone();
+        ctx.owd = home.clone();
+        ctx.host.xdg_dirs = [("documents", "data/Docs"), ("music", "data/Missing")]
+            .into_iter()
+            .map(|(k, v)| (k.to_string(), root.join(v)))
+            .collect();
+        ctx.permissions = sam_core::permissions::PermissionSet::strict_gui();
+        ctx.permissions.filesystem.files = sam_core::permissions::Access::Rw;
+        let app = AppEntry {
+            name: "Tool".into(),
+            ..Default::default()
+        };
+        let line = terminal_banner(&app, &ctx);
+        assert!(line.contains("data/Docs"), "{line}");
+        assert!(!line.contains("data/Missing"), "{line}");
+    }
+
     /// A terminal app's start line names the extra folders the sandbox
     /// shows, never one inside SAM's own folders, which the sandbox leaves
     /// out wherever SAM keeps them (SAM's data in `~/Games/sam`): read-only
@@ -6013,6 +6384,121 @@ mod tests {
         assert_eq!(launch_dir_pid("l12-3"), Some(12));
         assert_eq!(launch_dir_pid("12-3"), None);
         assert_eq!(launch_dir_pid("lx-3"), None);
+    }
+
+    /// Another start of an app runs or is being prepared where another
+    /// start folder of the app is held or its process lives; this start's
+    /// own folder, a folder of a process that is gone and a name that is no
+    /// start folder do not count.
+    #[test]
+    fn another_start_is_one_whose_folder_is_held_or_whose_process_lives() {
+        let t = tempfile::tempdir().unwrap();
+        let paths = Paths::rooted(t.path());
+        let base = paths.runtime_dir("appimage-x-1");
+        let own = base.join(format!("l{}-0", std::process::id()));
+        fs::create_dir_all(&own).unwrap();
+        assert!(
+            !another_start_of(&paths, "appimage-x-1", &own),
+            "only its own"
+        );
+        assert!(!another_start_of(&paths, "appimage-y-2", &own), "no folder");
+        // A process number no process has (above the kernel's largest).
+        fs::create_dir_all(base.join("l4194305-0")).unwrap();
+        fs::create_dir_all(base.join("rooms")).unwrap();
+        assert!(!another_start_of(&paths, "appimage-x-1", &own), "gone");
+        fs::create_dir_all(base.join(format!("l{}-7", std::process::id()))).unwrap();
+        assert!(
+            another_start_of(&paths, "appimage-x-1", &own),
+            "this process's other start"
+        );
+    }
+
+    /// Where the look at the start folders vetoes the tidy-up after a run
+    /// (another start of the app runs), the lock of the app's own home that
+    /// the tidy-up took alone goes back at once: a start that begins in
+    /// that moment gets it without waiting.
+    #[test]
+    fn a_tidy_up_another_start_vetoes_gives_the_lock_back_at_once() {
+        // Beside the test program: the plan judges the home it is given.
+        let (t, _) = scratch_beside_tests();
+        let paths = Paths::rooted(t.path());
+        let mut ctx = sam_core::sandbox::sample_context();
+        ctx.app_id = "appimage-x-1".into();
+        let base = paths.runtime_dir(&ctx.app_id);
+        ctx.runtime_dir = base.join(format!("l{}-0", std::process::id()));
+        fs::create_dir_all(&ctx.runtime_dir).unwrap();
+        fs::create_dir_all(base.join(format!("l{}-7", std::process::id()))).unwrap();
+        ctx.host.home = t.path().join("home");
+        ctx.host.xdg_dirs.clear();
+        ctx.private_home = t.path().join("own");
+        ctx.appimage = None;
+        for d in [&ctx.host.home, &ctx.private_home] {
+            fs::create_dir_all(d).unwrap();
+        }
+        ctx.permissions = sam_core::permissions::PermissionSet::strict_gui();
+        ctx.permissions.filesystem.files = sam_core::permissions::Access::Rw;
+        ctx.permissions.advanced.persistent_home = true;
+        let plan = sam_sandbox::plan::StartPlan::decide(&ctx, sam_sandbox::plan::Mode::Hold);
+        let wait = std::time::Duration::ZERO;
+        let lock = crate::app_lock::for_own_home(&paths, &ctx.app_id, wait)
+            .unwrap()
+            .unwrap();
+        let (saved, _) = tidy_own_home(&ctx, &plan, &paths, Some(&lock));
+        assert!(saved.is_empty(), "another start runs: {saved:?}");
+        assert!(
+            crate::app_lock::for_own_home(&paths, &ctx.app_id, wait)
+                .unwrap()
+                .is_some(),
+            "a start that begins now waits for the tidy-up's lock"
+        );
+    }
+
+    /// SAM removes a name below its handle of the app's own home only while
+    /// it is what SAM found there, never following a link: an empty folder
+    /// or empty file, or a link with the target SAM found; anything else
+    /// is an error before a start (the start ends as a place that changed)
+    /// and kept after a run. A link at the name is removed itself, never
+    /// what it leads to.
+    #[test]
+    fn a_name_in_the_apps_own_home_is_removed_only_as_it_was_found() {
+        use sam_sandbox::plan::OwnFound;
+        use std::ffi::OsStr;
+        use std::os::unix::fs::symlink;
+        let t = tempfile::tempdir().unwrap();
+        let own = t.path().join("own");
+        let away = t.path().join("away");
+        fs::create_dir_all(&own).unwrap();
+        fs::create_dir_all(away.join("full")).unwrap();
+        fs::write(away.join("full/kept"), "x").unwrap();
+        let dir = open_own_home(&own).unwrap();
+        let n = OsStr::new;
+        // Before a start, as found.
+        fs::write(own.join("a"), "").unwrap();
+        assert!(remove_beneath_if(&dir, n("a"), Some(&OwnFound::EmptyFile)).unwrap());
+        assert!(!own.join("a").exists());
+        fs::create_dir(own.join("b")).unwrap();
+        assert!(remove_beneath_if(&dir, n("b"), Some(&OwnFound::EmptyFolder)).unwrap());
+        symlink("Old", own.join("c")).unwrap();
+        assert!(remove_beneath_if(&dir, n("c"), Some(&OwnFound::Link("Old".into()))).unwrap());
+        assert!(!remove_beneath_if(&dir, n("gone"), Some(&OwnFound::EmptyFile)).unwrap());
+        // Changed since: an error, and kept.
+        fs::write(own.join("d"), "written").unwrap();
+        assert!(remove_beneath_if(&dir, n("d"), Some(&OwnFound::EmptyFile)).is_err());
+        symlink("New", own.join("e")).unwrap();
+        assert!(remove_beneath_if(&dir, n("e"), Some(&OwnFound::Link("Old".into()))).is_err());
+        symlink(away.join("full"), own.join("f")).unwrap();
+        assert!(remove_beneath_if(&dir, n("f"), Some(&OwnFound::EmptyFolder)).is_err());
+        assert!(
+            own.join("d").is_file() && own.join("e").is_symlink() && own.join("f").is_symlink()
+        );
+        // After a run: only an empty folder or file, never through a link.
+        fs::create_dir(own.join("g")).unwrap();
+        assert!(remove_beneath_if(&dir, n("g"), None).unwrap());
+        fs::create_dir_all(own.join("h/x")).unwrap();
+        assert!(!remove_beneath_if(&dir, n("h"), None).unwrap());
+        assert!(!remove_beneath_if(&dir, n("d"), None).unwrap());
+        assert!(!remove_beneath_if(&dir, n("f"), None).unwrap());
+        assert!(own.join("h/x").is_dir() && away.join("full/kept").is_file());
     }
 }
 

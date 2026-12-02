@@ -43,6 +43,7 @@ where to look.
 | [kernel-null-device](#kernel-null-device) | Linux kernel | Refuses | fully |
 | [kernel-procfs](#kernel-procfs) | Linux kernel | Warns | partly |
 | [kernel-proc-handles](#kernel-proc-handles) | Linux kernel | Loses a feature | partly |
+| [kernel-mount-table](#kernel-mount-table) | Linux kernel | Loses a feature | partly |
 | [fs-layout](#fs-layout) | The distribution's file system layout | Loses a feature | partly |
 | [system-data](#system-data) | The distribution's file system layout | Loses a feature | partly |
 | [etc-identity-and-names](#etc-identity-and-names) | The distribution's file system layout | Loses a feature | partly |
@@ -66,7 +67,7 @@ where to look.
 | [xdg-folders](#xdg-folders) | freedesktop.org conventions (XDG folders, menus) | Loses a feature | partly |
 | [install-replaces-the-empty-file](#install-replaces-the-empty-file) | GNU coreutils (install) | Loses a feature | fully |
 
-20 of 47 contracts are tested fully; for the others the entry says what is not tested, mostly because CI machines have no sound, GPU, Wayland session or desktop services. The quick checks and the early-warning runs cover part of that.
+20 of 48 contracts are tested fully; for the others the entry says what is not tested, mostly because CI machines have no sound, GPU, Wayland session or desktop services. The quick checks and the early-warning runs cover part of that.
 
 ## bwrap-core
 
@@ -371,6 +372,18 @@ Bubblewrap's `--tmpfs` mounts an empty folder of the filesystem type tmpfs, whic
 - **Tests:** `the_keeper_trusts_proc_only_in_its_own_process_namespace`, `a_child_is_ended_only_when_its_handle_names_the_listed_process`, `the_sandbox_commands_children_end_with_a_killed_launcher` (partly: the tests check the decisions on stand-in texts and real handles in one process namespace; a /proc of another namespace is not set up in a test)
 - **Covers:** `path:/proc/self`, `path:/proc/self/fdinfo/`
 - **If it breaks:** The keeper then ends only the sandbox command itself, as before; where a security module stops the signal from the dying command to the sandbox under it (seen on Fedora 45), that sandbox outlives a killed launcher.
+
+## kernel-mount-table
+
+/proc/self/mountinfo lists each mount the launcher sees on a line of its own, with the place it is mounted at as the fifth field separated by single spaces, whatever bytes its name holds, and a space, tab, new line or backslash in that place written as a backslash and three octal digits. SAM reads it as bytes to find the entries at the top of the home, and in a small folder it would rebuild, where something is mounted, without opening them.
+
+- **Component:** Linux kernel ([releases](https://kernelnewbies.org/LinuxVersions))
+- **When it breaks:** one feature is unavailable; the sandbox is unaffected.
+- **SAM functions that rely on it:** [10](functions.md#10), [11](functions.md#11)
+- **Quick check:** none (only the tests below)
+- **Tests:** `the_mount_table_names_its_mount_points`, `a_mount_at_the_top_of_the_home_is_never_opened_by_itself`, `a_mount_at_the_top_of_a_read_only_home_keeps_the_home_as_one_mount`, `a_mount_table_that_tells_nothing_keeps_the_home_as_one_mount` (partly: a real mount (a tmpfs the test mounts in a namespace of its own) is read from the launcher's own table; a mount point whose name is not valid text, and a table that cannot be read, come from stand-ins)
+- **Covers:** `path:/proc/self/mountinfo`
+- **If it breaks:** A table SAM cannot read or understand makes a start with the whole home read-only show the home as one read-only mount, as before, and say so; "your files" says that SAM could not tell and shows its entries. A table whose lines SAM reads wrongly can hide a mount: SAM then opens that entry by itself, and a network folder whose server no longer answers can hold up the start. Check the table with `cat /proc/self/mountinfo`.
 
 ## fs-layout
 

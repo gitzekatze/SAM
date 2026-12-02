@@ -112,6 +112,10 @@ area = "B"
 promise = "SAM explains every permission in plain language and shows how risky it is."
 code = ["sam-core/src/permissions.rs", "sam-core/src/risk.rs", "sam-core/src/warnings.rs", "sam-gtk/src/all_perms.rs", "sam-jail-cli/src/output.rs"]
 tests = ["the_strictest_window_profile_is_low_risk", "full_home_is_dangerous", "network_and_x11_high", "each_dangerous_setting_produces_its_warning", "strict_has_no_danger", "x11_warning_can_be_disabled", "tags_and_the_risk_list_use_the_same_words", "folder_explanations_name_the_path",
+  "your_files_is_think_twice_also_with_the_network",
+  "reading_a_start_place_is_think_twice_writing_it_dangerous",
+  "your_files_and_reading_a_start_place_are_warned_at_think_twice",
+  "your_files_keeps_older_records_as_they_are",
   "risk_has_the_same_three_words_everywhere",
   "the_preset_question_names_the_risk_in_its_words",
   "presets_name_the_risk_in_its_words",
@@ -249,8 +253,21 @@ about = "Inside the sandbox an app sees only what you allowed: files, network, d
 id = 10
 area = "C"
 promise = "The app sees only a private home folder and the folders you grant."
-code = ["sam-sandbox/src/lib.rs", "sam-core/src/host.rs", "sam-core/src/util.rs", "sam-core/src/place_check.rs", "sam-core/src/sandbox.rs", "sam-runner/src/kernel.rs", "sam-runner/src/launch.rs"]
+code = ["sam-sandbox/src/lib.rs", "sam-sandbox/src/plan.rs", "sam-core/src/host.rs", "sam-core/src/util.rs", "sam-core/src/place_check.rs", "sam-core/src/sandbox.rs", "sam-runner/src/kernel.rs", "sam-runner/src/launch.rs"]
 tests = [
+  "your_files_shows_visible_entries_and_never_the_hidden_ones",
+  "the_apps_own_home_decides_before_the_start_and_is_tidied_after_it",
+  "an_entry_of_your_files_swapped_for_a_link_to_a_key_folder_is_never_shown",
+  "your_files_binds_each_visible_entry_by_itself_and_never_a_hidden_one",
+  "the_top_of_the_home_is_listed_once_per_start",
+  "what_the_apps_own_home_holds_at_a_name_decides_before_the_start",
+  "the_entries_are_grants_every_rule_of_the_plan_sees",
+  "with_the_whole_home_an_entry_is_bound_only_where_its_access_differs",
+  "a_home_behind_a_link_shows_each_entry_under_its_name",
+  "with_the_whole_home_the_entries_take_the_access_of_your_files",
+  "your_files_answers_for_one_place_as_for_its_entry",
+  "another_start_is_one_whose_folder_is_held_or_whose_process_lives",
+  "a_name_in_the_apps_own_home_is_removed_only_as_it_was_found",
   "a_link_planted_in_the_private_home_never_makes_bubblewrap_create_anything_outside",
   "a_link_planted_in_the_app_folders_upper_layer_never_makes_bubblewrap_create_anything_outside",
   "a_link_planted_where_the_apps_own_link_leads_never_makes_bubblewrap_create_anything_outside",
@@ -404,10 +421,36 @@ tests = [
   "the_loaders_folders_on_this_computer_are_found",
   "an_app_is_never_told_a_folder_it_cannot_see",
   "a_terminal_apps_start_line_names_only_the_folders_it_sees",
+  "a_terminal_apps_start_line_names_no_user_folder_that_is_not_there",
   "private_folders_and_logs_are_for_the_user_only",
   "private_dirs_stops_below_its_base",
   "every_start_answer_stays_as_recorded",
   "every_consumer_answer_stays_as_recorded",
+  "a_setting_of_your_own_keeps_its_access_under_your_files",
+  "a_link_at_the_top_never_widens_a_read_only_grant",
+  "the_targets_of_links_at_the_top_count_each_other_as_writable",
+  "a_grant_at_an_entrys_place_is_bound_after_the_entry",
+  "a_user_folder_set_to_the_home_is_refused_without_a_note",
+  "a_refused_target_at_the_top_counts_for_no_other_link",
+  "a_link_into_a_place_another_grant_shows_gets_no_not_shown_note",
+  "a_tidy_up_another_start_vetoes_gives_the_lock_back_at_once",
+  "your_files_reads_no_variable_of_the_program_that_asks",
+  "a_start_beside_one_that_holds_the_lock_keeps_its_leftovers",
+  "only_a_start_alone_changes_the_own_home",
+  "a_stopped_try_changes_nothing_in_the_apps_own_home",
+  "a_read_only_home_shows_its_top_as_it_was_at_the_start",
+  "the_rebuilt_top_keeps_user_folders_grants_and_links_as_they_were",
+  "an_entry_of_the_rebuilt_read_only_home_swapped_for_a_link_to_a_key_folder_is_never_shown",
+  "an_entry_of_the_rebuilt_home_removed_and_made_again_stops_the_start",
+  "the_grants_of_a_rebuilt_home_are_bound_after_its_entries",
+  "the_top_of_a_rebuilt_home_with_your_files_is_listed_once",
+  "the_mount_table_names_its_mount_points",
+  "a_mount_at_the_top_of_the_home_is_never_opened_by_itself",
+  "a_mount_table_that_tells_nothing_keeps_the_home_as_one_mount",
+  "a_mount_at_the_top_of_a_read_only_home_keeps_the_home_as_one_mount",
+  "a_read_only_home_with_more_entries_than_the_open_file_limit_still_starts",
+  "a_link_of_sams_with_another_target_is_replaced_with_a_note",
+  "a_link_of_sams_with_another_target_is_replaced_and_named_at_the_start",
 ]
 
 [[function]]
@@ -416,6 +459,20 @@ area = "C"
 promise = "Keys, passwords and the files of your other apps stay hidden, even with full home access."
 code = ["sam-sandbox/src/lib.rs", "sam-core/src/risk.rs", "sam-core/src/paths.rs", "sam-core/src/places.rs"]
 tests = [
+  "guarded_entries_are_decided_as_a_whole_by_where_they_are",
+  "your_files_judges_the_links_on_the_way_to_a_guarded_place",
+  "your_files_leaves_out_the_folders_the_variables_name",
+  "a_user_folder_only_your_files_grants_follows_the_rules_of_an_entry",
+  "a_user_folder_only_your_files_grants_is_judged_as_an_entry",
+  "a_user_folder_only_your_files_shows_follows_the_rules_of_an_entry",
+  "a_hidden_setting_kept_in_a_visible_folder_makes_it_read_only",
+  "a_hidden_setting_kept_in_a_visible_folder_is_shown_read_only",
+  "a_link_on_the_way_to_a_start_file_cannot_be_retargeted",
+  "reading_a_start_place_that_leads_to_a_secret_is_dangerous",
+  "an_entry_that_is_no_folder_or_file_when_held_stops_the_start",
+  "a_namespace_the_app_makes_shows_no_hidden_file_either",
+  "your_files_judges_each_entry_by_where_things_really_are",
+  "a_link_in_an_entry_of_your_files_counts_as_one_the_app_could_plant",
   "an_opened_file_swapped_for_a_link_to_a_key_is_never_shown",
   "a_grant_inside_sams_folder_does_not_show_it", "opened_files_are_judged_by_name_and_by_where_they_lead", "keys_start_places_and_sams_files_are_never_opened", "start_places_and_credential_stores_count_as_sensitive", "grants_of_parts_of_the_home_never_reach_start_places_or_secrets", "sams_own_folders_stay_hidden_inside_an_opened_folder", "key_and_system_folders_count_as_sensitive", "every_breakout_attempt_from_a_real_sandbox_fails", "every_hostile_appimage_fails_to_escape", "credential_files_and_folders_in_the_home_are_masked", "home_protection_is_prepared_only_for_a_writable_home", "sams_own_folders_stay_hidden_inside_a_granted_folder",
   "user_folder_locations_stay_read_only_with_a_writable_home",
@@ -488,6 +545,17 @@ tests = [
   "a_cover_in_a_home_kept_behind_a_link_is_recorded_in_the_homes_real_folders",
   "a_cover_in_the_apps_own_home_is_recorded_in_the_folder_sam_makes_there",
   "a_cover_below_sams_bind_at_another_path_is_recorded_in_the_folder_sam_makes",
+  "a_credential_store_replaced_or_made_while_a_read_only_home_app_runs_stays_hidden",
+  "a_namespace_a_read_only_home_app_makes_shows_no_replaced_credential_store",
+  "a_read_only_home_is_rebuilt_from_its_entries_one_by_one",
+  "the_small_folders_that_directly_hold_a_hidden_place_are_rebuilt",
+  "a_small_folder_the_read_only_home_rebuilds_swapped_for_a_link_is_refused",
+  "a_grant_of_the_home_or_a_folder_above_it_keeps_the_home_as_one_mount_with_its_covers",
+  "a_grant_of_the_real_place_of_a_home_behind_a_link_keeps_the_home_as_one_mount",
+  "a_grant_of_the_home_or_above_it_keeps_the_keys_and_password_files_covered",
+  "the_folder_a_missing_password_file_kept_as_a_link_would_lie_in_is_rebuilt",
+  "a_password_file_made_behind_a_link_while_a_read_only_home_app_runs_stays_hidden",
+  "a_small_folder_too_big_to_rebuild_keeps_its_covers",
 ]
 
 [[function]]
@@ -1024,7 +1092,8 @@ code = ["sam-runner/src/verify.rs", "sam-runner/src/probe.rs", "sam-runner/src/k
 tests = [
   "the_start_ends_before_the_app_runs_when_a_place_is_not_what_sam_judged",
   "the_sandbox_check_and_the_preview_stop_too",
-  "a_check_reports_what_it_finds_not_what_it_hopes", "a_skipped_check_is_neither_passed_nor_failed", "the_check_expects_each_folder_as_its_settings_show_it", "the_check_expects_a_user_folder_at_its_own_access_with_the_whole_home", "the_check_expects_a_refused_user_folder_as_not_shown", "the_check_expects_user_folders_at_one_place_at_one_access", "the_check_expects_no_folder_inside_sams_folders_wherever_they_are_kept", "the_check_never_takes_the_home_for_sams_folder_through_a_link", "the_check_follows_the_sandbox_for_folders_named_like_sams_behind_links", "the_check_expects_an_extra_folder_behind_a_planted_link_as_not_shown", "the_check_expects_a_left_out_extra_folder_as_its_target_is_shown", "the_check_expects_a_user_folder_behind_a_planted_link_as_its_target_is_shown", "the_check_expects_a_user_folder_linked_to_sams_runtime_folder_as_not_shown", "the_check_expects_a_left_out_extra_folder_inside_an_ungranted_user_folder_as_the_grant_around_it_shows_it", "the_check_expects_a_left_out_extra_folder_inside_a_refused_user_folder_as_the_rest_shows_it", "the_check_judges_a_writable_extra_folder_by_what_is_shown_writable", "the_check_expects_each_desktop_service_as_the_filter_shows_it", "the_check_expects_the_rest_where_setting_and_computer_allow_it", "folder_check_tells_real_from_private", "the_sandbox_check_passes_and_catches_mismatches", "a_wanted_layer_that_was_not_applied_is_reported_missing", "a_start_without_the_helper_reports_its_missing_layers", "a_start_without_a_wanted_protection_layer_is_marked", "a_syscall_filter_that_fails_to_load_stops_the_start",
+  "the_sandbox_check_passes_a_user_folder_the_read_only_home_rebuilds",
+  "a_check_reports_what_it_finds_not_what_it_hopes", "a_skipped_check_is_neither_passed_nor_failed", "the_check_expects_each_folder_as_its_settings_show_it", "the_check_expects_a_user_folder_at_its_own_access_with_the_whole_home", "the_check_expects_a_refused_user_folder_as_not_shown", "the_check_expects_a_user_folder_holding_a_hidden_setting_read_only", "the_check_expects_user_folders_at_one_place_at_one_access", "the_check_expects_no_folder_inside_sams_folders_wherever_they_are_kept", "the_check_never_takes_the_home_for_sams_folder_through_a_link", "the_check_follows_the_sandbox_for_folders_named_like_sams_behind_links", "the_check_expects_an_extra_folder_behind_a_planted_link_as_not_shown", "the_check_expects_a_left_out_extra_folder_as_its_target_is_shown", "the_check_expects_a_user_folder_behind_a_planted_link_as_its_target_is_shown", "the_check_expects_a_user_folder_linked_to_sams_runtime_folder_as_not_shown", "the_check_expects_a_left_out_extra_folder_inside_an_ungranted_user_folder_as_the_grant_around_it_shows_it", "the_check_expects_a_left_out_extra_folder_inside_a_refused_user_folder_as_the_rest_shows_it", "the_check_judges_a_writable_extra_folder_by_what_is_shown_writable", "the_check_expects_each_desktop_service_as_the_filter_shows_it", "the_check_expects_the_rest_where_setting_and_computer_allow_it", "folder_check_tells_real_from_private", "the_sandbox_check_passes_and_catches_mismatches", "a_wanted_layer_that_was_not_applied_is_reported_missing", "a_start_without_the_helper_reports_its_missing_layers", "a_start_without_a_wanted_protection_layer_is_marked", "a_syscall_filter_that_fails_to_load_stops_the_start",
   "sam_jail_run_refuses_a_sandbox_whose_settings_do_not_apply",
   "the_wanted_layers_follow_the_apps_switches",
   "the_helper_reports_the_socket_fence_on_its_own",

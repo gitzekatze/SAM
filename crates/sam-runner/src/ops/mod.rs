@@ -291,8 +291,10 @@ fn need_levels(p: &PermissionSet) -> Vec<(String, u8)> {
         ),
         ("X11".to_string(), u8::from(p.display.x11)),
     ];
+    // As the start shows it: a user folder not set on its own has the
+    // access of "your files".
     for key in XDG_DIR_KEYS {
-        v.push((format!("{key} folder"), p.filesystem.xdg_access(key) as u8));
+        v.push((format!("{key} folder"), p.filesystem.user_folder(key) as u8));
     }
     v
 }

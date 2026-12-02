@@ -64,6 +64,9 @@ fn environment() {
             "SAM_RUNTIME_DIR",
             "GNUPGHOME",
             "LANGUAGE",
+            "XDG_STATE_HOME",
+            "XDG_CACHE_HOME",
+            "PASSWORD_STORE_DIR",
         ] {
             std::env::remove_var(v);
         }
@@ -553,13 +556,23 @@ fn compare(check: &dyn CheckUnderTest, sc: &Scenario) -> Report {
     }
 
     // P3: each item probes the place the settings name and expects the
-    // object found there.
+    // object found there. With the whole home shown read-only, the object
+    // at the home is none of the computer's: the docs say SAM rebuilds the
+    // top of the home as an empty folder of the sandbox's own with each
+    // entry bound by itself (docs/security.md, "Full home access: what
+    // stays guarded, and what does not"), so the home's item expects no
+    // object there.
+    let rebuilt_top = sc.p.filesystem.home && sc.p.filesystem.home_access == Perm::Ro;
     for e in &items {
         let Some(named) = named_places(&e.id, sc, &w) else {
             continue;
         };
         if named.contains(&e.path) {
-            let own = World::id(&e.path);
+            let own = if rebuilt_top && e.id == "home" {
+                None
+            } else {
+                World::id(&e.path)
+            };
             if e.host_id != own {
                 r.findings.push(Finding {
                     property: Property::P3,
@@ -1042,6 +1055,69 @@ fn rows() -> Vec<Row> {
         |f| f.custom_write = vec![text(&proj)],
     );
     add(sc, vec![(proj, Want::Firm(Ro, Rule::C2SamsFolder))]);
+    // "Your files" (F6): a user folder not set on its own is shown at its
+    // access, also outside the home; one set on its own keeps its access.
+    let mut c = Computer::standard();
+    let music = c.outside("Music");
+    c.user_folder("music", &music);
+    c.dir("Projects");
+    let (docs, pics) = (c.home.join("Documents"), c.home.join("Pictures"));
+    let sc = Scenario::new("your files read and write, Pictures read-only", c, |f| {
+        f.files = Perm::Rw;
+        f.pictures = Perm::Ro;
+    });
+    add(
+        sc,
+        vec![
+            (docs, Want::Firm(Rw, Rule::F3UserFolderOwnLevel)),
+            (pics, Want::Firm(Ro, Rule::F3UserFolderOwnLevel)),
+            (music, Want::Firm(Rw, Rule::F3UserFolderOwnLevel)),
+        ],
+    );
+    // "Your files" (F6): a user folder only it shows follows the rules of
+    // an entry: Documents holds the real `~/.gnupg` and is not shown,
+    // Pictures holds the real `~/.bashrc` and is read-only.
+    let c = Computer::standard();
+    let gnupg = c.dir("Documents/gnupg");
+    c.link(".gnupg", &gnupg);
+    let dots = c.dir("Pictures/dots");
+    fs::write(dots.join("bashrc"), "x").unwrap();
+    c.link(".bashrc", &dots.join("bashrc"));
+    let (docs, pics) = (c.home.join("Documents"), c.home.join("Pictures"));
+    let sc = Scenario::new(
+        "your files read and write, user folders holding a key folder and a start file",
+        c,
+        |f| f.files = Perm::Rw,
+    );
+    add(
+        sc,
+        vec![
+            (
+                docs,
+                Want::Firm(Hidden, Rule::F3UserFolderRefused(Refusal::YourFiles)),
+            ),
+            (pics, Want::Firm(Ro, Rule::F3UserFolderOwnLevel)),
+        ],
+    );
+    // "Your files" (F6): a hidden name at the top that is a link is a
+    // setting kept elsewhere: Documents, which holds the real `~/.vim`, is
+    // read-only; Pictures beside it stays writable.
+    let c = Computer::standard();
+    let vim = c.dir("Documents/vim");
+    c.link(".vim", &vim);
+    let (docs, pics) = (c.home.join("Documents"), c.home.join("Pictures"));
+    let sc = Scenario::new(
+        "your files read and write, a user folder holding a hidden setting",
+        c,
+        |f| f.files = Perm::Rw,
+    );
+    add(
+        sc,
+        vec![
+            (docs, Want::Firm(Ro, Rule::F3UserFolderOwnLevel)),
+            (pics, Want::Firm(Rw, Rule::F3UserFolderOwnLevel)),
+        ],
+    );
     rows
 }
 

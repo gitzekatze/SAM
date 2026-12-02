@@ -140,17 +140,20 @@ fn answers(s: &Scenario, norm: &Norm) -> String {
             known.entry(id).or_insert_with(|| p.clone());
         }
     }
-    r.list(
-        "sandbox check",
-        crate::verify::plan(perms, &cfg, &s.paths, host)
-            .checks
-            .iter()
-            .flat_map(|c| check(&c.id, &c.title, &c.test, &known, norm)),
-    );
+    // The sandbox check planned before the start, as `verify` plans it,
+    // and run as the start's plan has it ([`crate::verify::at_the_start`]).
+    let checks = crate::verify::plan(perms, &cfg, &s.paths, host);
     // The start, as `prepare` runs it: the home protection made first
     // (the home watch and the other answers before Landlock's places only
     // read), then Landlock's places; the start line comes after it.
     let plan = sam_sandbox::plan::StartPlan::decide(ctx, sam_sandbox::plan::Mode::Hold);
+    r.list(
+        "sandbox check",
+        crate::verify::at_the_start(checks, &plan)
+            .checks
+            .iter()
+            .flat_map(|c| check(&c.id, &c.title, &c.test, &known, norm)),
+    );
     if let Err(e) = sam_sandbox::prepare_home_protection_alongside(ctx, &plan, &running) {
         r.line("the home protection stops the start", format!("{e:#}"));
     }
@@ -158,7 +161,8 @@ fn answers(s: &Scenario, norm: &Norm) -> String {
         perms,
         host,
         &format!("/run/user/{}", host.uid),
-        &super::launch_writable_paths(ctx),
+        &sam_sandbox::writable_user_folders(ctx, &plan),
+        &super::launch_writable_paths(ctx, &plan),
     );
     r.list("landlock reads", landlock.read.iter().map(|p| norm.path(p)));
     r.list(
@@ -169,7 +173,10 @@ fn answers(s: &Scenario, norm: &Norm) -> String {
         name: ctx.app_name.clone(),
         ..Default::default()
     };
-    r.line("start line", norm.text(&super::terminal_banner(&app, ctx)));
+    r.line(
+        "start line",
+        norm.text(&super::terminal_banner_of(&app, ctx, &plan)),
+    );
     r.end()
 }
 

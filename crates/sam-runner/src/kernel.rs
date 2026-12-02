@@ -292,12 +292,16 @@ pub struct LandlockSpec {
 }
 
 /// Writable locations implied by a permission set (sandbox paths).
-/// `extra_write`: paths mounted writable for this launch only, e.g. files
-/// passed with "Open with" (else the app could open but not save them).
+/// `user_folders`: the user folders the start's plan shows writable
+/// ([`sam_sandbox::writable_user_folders`]), the one answer the mounts take
+/// too. `extra_write`: paths mounted writable for this launch only, e.g.
+/// files passed with "Open with" (else the app could open but not save
+/// them).
 pub fn landlock_spec(
     p: &PermissionSet,
     host: &HostInfo,
     runtime_dir_in_sandbox: &str,
+    user_folders: &[PathBuf],
     extra_write: &[PathBuf],
 ) -> LandlockSpec {
     let mut write: Vec<PathBuf> = ["/tmp", "/var/tmp", "/dev", "/proc", runtime_dir_in_sandbox]
@@ -309,15 +313,10 @@ pub fn landlock_spec(
         // Private home (or full home read/write).
         write.push(host.home.clone());
     }
-    // At the access the sandbox shows each at: two set to one place at
-    // different access are both read-only (stricter wins).
-    for key in XDG_DIR_KEYS {
-        if sam_core::places::user_folder_access(p, host, key) == Access::Rw {
-            if let Some(d) = host.xdg_dir(key) {
-                write.push(d.to_path_buf());
-            }
-        }
-    }
+    // At the access the sandbox shows each at, from the start's plan: two
+    // set to one place at different access are both read-only (stricter
+    // wins), and one only "your files" grants follows its rules.
+    write.extend(user_folders.iter().cloned());
     for c in &fs.custom_write {
         write.push(expand_home(c));
     }
@@ -1056,22 +1055,30 @@ mod tests {
 
     /// The Landlock rules allow writing exactly in the folders the
     /// permissions grant, a user folder at the access the sandbox shows it
-    /// at: Documents read and write set to the same place as Pictures
+    /// at, as the start's plan decides it (the one answer the mounts take
+    /// too): Documents read and write set to the same place as Pictures
     /// read-only is not writable (the stricter setting wins).
     #[test]
     fn landlock_allows_writing_exactly_in_granted_folders() {
         let mut ctx = sample_context();
+        let spec = |p: &PermissionSet, ctx: &sam_core::LaunchContext| {
+            let mut c = ctx.clone();
+            c.permissions = p.clone();
+            let plan = sam_sandbox::plan::StartPlan::decide(&c, sam_sandbox::plan::Mode::Look);
+            let folders = sam_sandbox::writable_user_folders(&c, &plan);
+            landlock_spec(p, &c.host, "/run/user/1000", &folders, &[])
+        };
         let mut p = PermissionSet::strict_gui();
         p.filesystem.documents = Access::Rw;
         p.filesystem.music = Access::Ro;
-        let s = landlock_spec(&p, &ctx.host, "/run/user/1000", &[]);
+        let s = spec(&p, &ctx);
         assert!(s.write.contains(&PathBuf::from("/home/tester/Documents")));
         assert!(!s.write.contains(&PathBuf::from("/home/tester/Music")));
         let mut same = p.clone();
         same.filesystem.pictures = Access::Ro;
         let docs = ctx.host.xdg_dir("documents").unwrap().to_path_buf();
         ctx.host.xdg_dirs.insert("pictures".into(), docs.clone());
-        let s = landlock_spec(&same, &ctx.host, "/run/user/1000", &[]);
+        let s = spec(&same, &ctx);
         assert!(!s.write.contains(&docs), "{:?}", s.write);
         assert!(
             s.write.contains(&PathBuf::from("/home/tester")),
@@ -1079,7 +1086,7 @@ mod tests {
         );
         p.filesystem.home = true;
         p.filesystem.home_access = Access::Ro;
-        let s = landlock_spec(&p, &ctx.host, "/run/user/1000", &[]);
+        let s = spec(&p, &ctx);
         assert!(
             !s.write.contains(&PathBuf::from("/home/tester")),
             "read-only full home"

@@ -243,6 +243,19 @@ pub fn assess(p: &PermissionSet) -> RiskAssessment {
             );
         }
     }
+    // "Your files": Think twice at either access, never Dangerous on its
+    // own. Read-only, the app reads every personal file, also secrets kept
+    // in project folders, and a leak cannot be undone, so it asks once;
+    // read and write, it is as an extra writable folder, while the hidden
+    // settings and password files are not there at all.
+    if fs.files.is_granted() {
+        let t = if fs.files == Access::Rw {
+            crate::i18n::n_("Your files (read & write)")
+        } else {
+            crate::i18n::n_("Your files (read-only)")
+        };
+        item(&mut items, "filesystem.files", t, RiskLevel::High);
+    }
     for key in XDG_DIR_KEYS {
         match fs.xdg_access(key) {
             Access::None => {}
@@ -602,7 +615,10 @@ pub fn assess(p: &PermissionSet) -> RiskAssessment {
     }
     // Together worse than apart: what the app can read, it can send with
     // the network (audit U-M10: full home and full network read the same as
-    // the network alone).
+    // the network alone). Not "your files": it shows no hidden entry at the
+    // top of the home, key folder or password file (a setting kept in a
+    // visible folder it reads like any file there), so with the network it stays Think
+    // twice, which the network alone already is.
     let reads_secrets = fs.home
         || fs.ssh
         || fs.gnupg
@@ -870,13 +886,148 @@ fn normalize_display_path(p: &str, home: &std::path::Path) -> String {
 }
 
 fn path_risk(path: &str, write: bool) -> RiskLevel {
-    if is_dangerous_grant(path) {
+    grant_risk_in(path, write, &crate::util::home_dir())
+}
+
+/// How SAM rates an extra folder `path`, writable with `write`, in the
+/// home `home`: the one rule for every place that rates such a grant, the
+/// risk words and the app page's warnings. Dangerous where
+/// [`is_dangerous_grant`] says so by its name, except a read-only grant
+/// that only reads a start place ([`reads_only_a_start_place`]), which is
+/// Think twice (reading a start file cannot make anything run, and the
+/// whole home read-only, which reads every
+/// start file, is Think twice too; a higher word on the narrow grant would
+/// push people to the wide one). Otherwise Think twice when writable and
+/// Some access when read-only.
+pub fn grant_risk_in(path: &str, write: bool, home: &std::path::Path) -> RiskLevel {
+    grant_risk_with(path, write, home, &|| rules_of_this_computer(home))
+}
+
+/// The rules of "your files" for the home `home` as this program's
+/// environment sets the folder variables, which a start reads too when it
+/// probes the computer ([`crate::host::FolderVars::from_env`]): the rating
+/// asks outside a start, in the window or on the command line.
+fn rules_of_this_computer(home: &std::path::Path) -> crate::places::TopRules {
+    crate::places::TopRules::with_vars(
+        home,
+        &sams_own_folders(home),
+        &crate::host::FolderVars::from_env(),
+    )
+}
+
+/// [`grant_risk_in`] with the rules of "your files" for the home that
+/// `rules` gives, asked only for a read-only grant named as dangerous.
+fn grant_risk_with(
+    path: &str,
+    write: bool,
+    home: &std::path::Path,
+    rules: &dyn Fn() -> crate::places::TopRules,
+) -> RiskLevel {
+    let dangerous = is_sensitive_path_in(path, home)
+        || shows_host_sockets_in(path, home)
+        || path.trim().split('/').any(|c| c == "..");
+    if dangerous && (write || !reads_only_a_start_place_with(path, home, &rules())) {
         RiskLevel::Dangerous
-    } else if write {
+    } else if dangerous || write {
         RiskLevel::High
     } else {
         RiskLevel::Medium
     }
+}
+
+/// Whether the extra folder `path`, granted read-only in the home `home`,
+/// only reads a start place, which cannot make anything run: it is or lies
+/// in a start place (`~/.gitconfig`, `~/.config/fish`, `~/bin`; the list
+/// SAM locks, also where `XDG_CONFIG_HOME` and `XDG_DATA_HOME` put it,
+/// [`crate::places::protected_places`]), and neither as written nor where
+/// its links lead now is it, does it hold or does it lie in a password
+/// file or folder, a key folder (`~/.ssh`, `~/.gnupg`) or SAM's own
+/// folders; it is not the home or a folder above it, not a system folder
+/// and not a place where programs outside the sandbox listen, and has no
+/// `..`. `~/.config/git` holds Git's password file and stays Dangerous.
+/// The secrets are the ones "your files" keeps out
+/// ([`crate::places::TopRules::touches_secrets`]): also the stores under an
+/// `XDG_CONFIG_HOME` outside the home (`~/.gitconfig` kept as a link to
+/// `/data/cfg/gh/hosts.yml`), the key and password folders `GNUPGHOME` and
+/// `PASSWORD_STORE_DIR` name, every link on their way, and SAM's own
+/// folders with its unpack folder.
+pub fn reads_only_a_start_place(path: &str, home: &std::path::Path) -> bool {
+    reads_only_a_start_place_with(path, home, &rules_of_this_computer(home))
+}
+
+/// SAM's own folders as this SAM keeps them (its settings, its data and
+/// its unpack folder, [`crate::Paths::sam_dirs`]), the folders its folder
+/// switches name, and the start places named like SAM's folders, for the
+/// rating of a grant, which knows no start.
+fn sams_own_folders(home: &std::path::Path) -> Vec<std::path::PathBuf> {
+    let paths = crate::Paths::from_env();
+    let location = crate::config::Config::load(&paths)
+        .map(|c| c.extraction.location)
+        .unwrap_or_default();
+    let mut out = paths.sam_dirs(&location);
+    out.extend(crate::paths::folders_named_by_switches());
+    out.extend(
+        crate::places::protected_places(home)
+            .iter()
+            .filter(|s| crate::places::is_sams_name(s))
+            .map(|s| home.join(s)),
+    );
+    out
+}
+
+/// [`reads_only_a_start_place`] with the rules of "your files" `rules`.
+fn reads_only_a_start_place_with(
+    path: &str,
+    home: &std::path::Path,
+    rules: &crate::places::TopRules,
+) -> bool {
+    if path.trim().split('/').any(|c| c == "..") || shows_host_sockets_in(path, home) {
+        return false;
+    }
+    let expanded = std::path::PathBuf::from(grant_expanded(path, home));
+    let way = crate::places::follow(&expanded);
+    let forms = [
+        expanded.clone(),
+        way.leads.clone(),
+        crate::places::resolve(&expanded),
+    ];
+    if rules.touches_secrets(&forms) {
+        return false;
+    }
+    let written = normalize_display_path(path, home);
+    let leads = normalize_display_path(&way.leads.to_string_lossy(), home);
+    let starts = crate::places::protected_places(home);
+    let secrets: Vec<String> = crate::places::sensitive_places(home)
+        .into_iter()
+        .chain([".ssh".to_string(), ".gnupg".to_string()])
+        .chain(
+            starts
+                .iter()
+                .filter(|s| crate::places::is_sams_name(s))
+                .cloned(),
+        )
+        .collect();
+    let switched: Vec<String> = crate::paths::folders_named_by_switches()
+        .iter()
+        .map(|d| normalize_display_path(&d.to_string_lossy(), home))
+        .collect();
+    let in_place = |rel: &str, s: &str| rel == s || rel.starts_with(&format!("{s}/"));
+    let touches = |rel: &str, s: &str| in_place(rel, s) || s.starts_with(&format!("{rel}/"));
+    // Neither is, holds nor lies in a password file, key folder or SAM's
+    // folders; in the home but not the home itself, or else outside every
+    // system folder and place where programs listen.
+    let clear = |norm: &str| {
+        let secret = match norm.strip_prefix("~/") {
+            Some(rel) => secrets.iter().any(|s| touches(rel, s)),
+            None => norm == "~" || is_sensitive_path_in(norm, home),
+        };
+        !secret && !shows_host_sockets_in(norm, home) && !switched.iter().any(|s| touches(norm, s))
+    };
+    written
+        .strip_prefix("~/")
+        .is_some_and(|rel| starts.iter().any(|s| in_place(rel, s)))
+        && clear(&written)
+        && clear(&leads)
 }
 
 #[cfg(test)]
@@ -1715,5 +1866,169 @@ mod tests {
         assert!(combo("/run/user/1000/gnupg/S.gpg-agent"), "GnuPG's agent");
         assert!(combo("/tmp/ssh-XXXXabc123/agent.4242"), "an SSH agent");
         assert!(!combo("/run/user/1000/kpxc_server"), "an ordinary socket");
+    }
+
+    /// "Your files" is Think twice, read-only and read and write, also with
+    /// the full network: it shows no hidden entry at the top of the home,
+    /// key folder or password file, so it is no grant that reads your keys
+    /// or passwords (a setting kept in a visible folder it reads like any
+    /// file there). The whole home
+    /// with the network stays Dangerous (the control).
+    #[test]
+    fn your_files_is_think_twice_also_with_the_network() {
+        for (access, word) in [(Access::Ro, "read-only"), (Access::Rw, "read & write")] {
+            let mut p = PermissionSet::strict_gui();
+            p.filesystem.files = access;
+            let a = assess(&p);
+            let item = a
+                .items
+                .iter()
+                .find(|i| i.key == "filesystem.files")
+                .unwrap();
+            assert_eq!(item.level, RiskLevel::High, "{access:?}");
+            assert!(item.title.contains(word), "{}", item.title);
+            assert_eq!(a.level, RiskLevel::High, "{access:?}");
+            p.network.mode = NetworkMode::Full;
+            let a = assess(&p);
+            assert_eq!(a.level, RiskLevel::High, "{access:?} with the network");
+            assert!(!a.items.iter().any(|i| i.key == "combination.read_and_send"));
+        }
+        let mut p = PermissionSet::strict_gui();
+        p.filesystem.home = true;
+        p.filesystem.home_access = Access::Ro;
+        p.network.mode = NetworkMode::Full;
+        assert_eq!(assess(&p).level, RiskLevel::Dangerous);
+    }
+
+    /// Reading a start place is Think twice, where it holds and lies in no
+    /// password file, key folder or SAM's folder, since reading a start file
+    /// cannot make anything run: `~/.gitconfig`, `~/.config/fish`, `~/bin`, also under
+    /// `XDG_CONFIG_HOME`. Writing one stays Dangerous, and so does reading
+    /// `~/.config/git` (it holds Git's password file), `~/.config/sam`,
+    /// `~/.ssh`, `~/.config`, a system folder, `/tmp`, a path with `..`,
+    /// and a start file that is a link to a key folder.
+    #[test]
+    fn reading_a_start_place_is_think_twice_writing_it_dangerous() {
+        let t = beside_the_test();
+        let home = std::fs::canonicalize(t.path()).unwrap().join("home");
+        std::fs::create_dir_all(home.join(".ssh")).unwrap();
+        // The folder variables as the test sets them: none.
+        let plain = || crate::places::TopRules::with(&home, &[], None, None);
+        let grant_risk_in = |path: &str, write: bool, home: &std::path::Path| {
+            grant_risk_with(path, write, home, &plain)
+        };
+        for path in [
+            "~/.gitconfig",
+            "~/.config/fish",
+            "~/.config/fish/conf.d",
+            "~/bin",
+        ] {
+            assert_eq!(
+                grant_risk_in(path, false, &home),
+                RiskLevel::High,
+                "read {path}"
+            );
+            assert_eq!(
+                grant_risk_in(path, true, &home),
+                RiskLevel::Dangerous,
+                "write {path}"
+            );
+        }
+        for path in [
+            "~/.config/git",
+            "~/.config/sam",
+            "~/.ssh",
+            "~/.config",
+            "~/.netrc",
+            "/etc",
+            "/tmp",
+            "~/../x/.gitconfig",
+            "~",
+        ] {
+            assert_eq!(
+                grant_risk_in(path, false, &home),
+                RiskLevel::Dangerous,
+                "read {path}"
+            );
+        }
+        // A start file kept as a link to a key folder is not "only a start
+        // place" where it leads.
+        std::os::unix::fs::symlink(home.join(".ssh"), home.join(".tmux.conf")).unwrap();
+        assert_eq!(
+            grant_risk_in("~/.tmux.conf", false, &home),
+            RiskLevel::Dangerous
+        );
+        // An ordinary folder, as before.
+        assert_eq!(grant_risk_in("~/Projects", false, &home), RiskLevel::Medium);
+        assert_eq!(grant_risk_in("~/Projects", true, &home), RiskLevel::High);
+    }
+
+    /// A folder of the test's own beside the test program, never in the
+    /// computer's temporary folder: `/var/tmp` and `/run` count as system
+    /// folders, so a place there would rate for that, not for what it holds.
+    fn beside_the_test() -> tempfile::TempDir {
+        let exe = std::env::current_exe().unwrap();
+        tempfile::Builder::new()
+            .prefix("risk-")
+            .tempdir_in(exe.parent().unwrap())
+            .unwrap()
+    }
+
+    /// The rule that reading a start place is Think twice holds exactly at
+    /// its boundary: a start file kept as a link
+    /// to a password file below a moved `XDG_CONFIG_HOME`, to a key folder
+    /// `GNUPGHOME` names, or into SAM's unpack folder, and a start place
+    /// leading to a system folder, are not "only a start place": the
+    /// secrets are the ones "your files" keeps out. Each such row has a twin
+    /// without the secret (the same link, no variable; another folder of
+    /// the test's own) that rates Think twice, so it fails for the secret
+    /// and for nothing else. The targets lie in a folder the test makes in
+    /// its own home.
+    #[test]
+    fn reading_a_start_place_that_leads_to_a_secret_is_dangerous() {
+        use crate::host::FolderVars;
+        use crate::places::TopRules;
+        use std::os::unix::fs::symlink;
+        let t = beside_the_test();
+        let home = std::fs::canonicalize(t.path()).unwrap().join("home");
+        let own = home.join("own");
+        let cfg = own.join("cfg");
+        std::fs::create_dir_all(home.join(".config")).unwrap();
+        std::fs::create_dir_all(cfg.join("gh")).unwrap();
+        std::fs::create_dir_all(own.join("plain")).unwrap();
+        std::fs::write(cfg.join("gh/hosts.yml"), "token\n").unwrap();
+        symlink(cfg.join("gh/hosts.yml"), home.join(".gitconfig")).unwrap();
+        let plain = || TopRules::with(&home, &[], None, None);
+        let rate =
+            |path: &str, rules: &dyn Fn() -> TopRules| grant_risk_with(path, false, &home, rules);
+        let moved = || TopRules::with(&home, &[], Some(cfg.clone()), None);
+        assert_eq!(rate("~/.gitconfig", &moved), RiskLevel::Dangerous);
+        assert_eq!(rate("~/.gitconfig", &plain), RiskLevel::High, "twin");
+        // A key folder `GNUPGHOME` names.
+        let keys = own.join("keys");
+        std::fs::create_dir_all(&keys).unwrap();
+        symlink(&keys, home.join(".config/fish")).unwrap();
+        let gnupg = || {
+            TopRules::with_vars(
+                &home,
+                &[],
+                &FolderVars::default().with("GNUPGHOME", keys.clone()),
+            )
+        };
+        assert_eq!(rate("~/.config/fish", &gnupg), RiskLevel::Dangerous);
+        assert_eq!(rate("~/.config/fish", &plain), RiskLevel::High, "twin");
+        // SAM's unpack folder.
+        let unpack = own.join("Apps/sam");
+        std::fs::create_dir_all(&unpack).unwrap();
+        symlink(&unpack, home.join(".config/nvim")).unwrap();
+        let sams = || TopRules::with(&home, std::slice::from_ref(&unpack), None, None);
+        assert_eq!(rate("~/.config/nvim", &sams), RiskLevel::Dangerous);
+        assert_eq!(rate("~/.config/nvim", &plain), RiskLevel::High, "twin");
+        // A start place leading to a system folder, and its twin leading to
+        // a folder of the test's own.
+        symlink("/etc", home.join(".config/tmux")).unwrap();
+        symlink(own.join("plain"), home.join(".config/systemd")).unwrap();
+        assert_eq!(rate("~/.config/tmux", &plain), RiskLevel::Dangerous);
+        assert_eq!(rate("~/.config/systemd", &plain), RiskLevel::High, "twin");
     }
 }
