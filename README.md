@@ -146,7 +146,10 @@ access, amber for think twice, red for dangerous. Risky choices show a
 warning before they apply.
 
 - **Files:** private home, XDG folders (read-only or read/write), your own
-  paths. Files you open with an app are granted one by one.
+  paths, *Your files* (the folders and files you see in your home folder,
+  without your hidden settings and password files) and, for apps that need
+  other programs' settings, *Whole home, with hidden settings*. Files you
+  open with an app are granted one by one.
 - **Network:** none, *This computer only* (no internet, but the app's own web
   page and the local services you list, such as Ollama), or full.
 - **Display and devices:** Wayland, X11, GPU, sound (without access to

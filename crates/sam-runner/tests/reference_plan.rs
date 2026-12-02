@@ -559,8 +559,8 @@ fn compare(check: &dyn CheckUnderTest, sc: &Scenario) -> Report {
     // object found there. With the whole home shown read-only, the object
     // at the home is none of the computer's: the docs say SAM rebuilds the
     // top of the home as an empty folder of the sandbox's own with each
-    // entry bound by itself (docs/security.md, "Full home access: what
-    // stays guarded, and what does not"), so the home's item expects no
+    // entry bound by itself (docs/security.md, "Whole home, with hidden
+    // settings: what stays guarded, and what does not"), so the home's item expects no
     // object there.
     let rebuilt_top = sc.p.filesystem.home && sc.p.filesystem.home_access == Perm::Ro;
     for e in &items {

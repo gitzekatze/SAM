@@ -361,7 +361,7 @@ turning off the syscall filter (`turning_a_protection_off_for_every_app_asks_fir
   protected by their read-only mount, which the app cannot change.
 - With the whole home writable, Landlock allows writing all of it: the
   start files and other protected places inside are then guarded by their
-  read-only mounts and by moving new ones aside (see *Full home access*),
+  read-only mounts and by moving new ones aside (see *Whole home, with hidden settings*),
   not by Landlock.
 - If SAM's helper `sam-jail-run` is missing, so that Landlock, the
   syscall filter the app's settings ask for or the check of the folders
@@ -482,7 +482,7 @@ before.
 SAM binds these places it shows the app from your files at the place it
 judged: the AppImage file itself, the home (with the whole home
 read-only, each entry at its top and in the small folders SAM rebuilds
-there, see [Full home access](#full-home-access-what-stays-guarded-and-what-does-not)),
+there, see [Whole home, with hidden settings](#whole-home-with-hidden-settings-what-stays-guarded-and-what-does-not)),
 the app's own home kept between starts, the user folders, the fonts and
 theme files, the extra
 folders, each file or folder you open with the app, the folders it pins
@@ -819,7 +819,7 @@ does not hold stops every start that hides something.
   app's sandbox that SAM built with the same start file locked cannot move
   that file (`a_second_sandbox_cannot_move_a_start_file_another_app_holds_locked`);
   a program outside every sandbox that saves over a locked start file does
-  remove the lock while the app runs (see [Full home access](#full-home-access-what-stays-guarded-and-what-does-not)).
+  remove the lock while the app runs (see [Whole home, with hidden settings](#whole-home-with-hidden-settings-what-stays-guarded-and-what-does-not)).
 - These are bound by their path as before, unchecked: the empty folders
   SAM makes for the sandbox's own places, in folders the sandbox makes
   itself, out of reach of programs outside it (`/tmp`, `/var/tmp`, the
@@ -1568,6 +1568,33 @@ a writable top: a program outside the sandbox that renames such an entry
 takes the read-only mount with it until the next start, and the app can
 then write a new folder at the old name through the whole home.
 
+**In the window.** *Your files* sits in the *Files* group after the six
+user folders, with *No access*, *Read-only* and *Read & write*; *Whole
+home, with hidden settings* follows right below it, with its access and
+its three key switches.
+- Turning the whole home on asks first, as before, and the same question
+  offers *Your Files* first. Choosing it turns *Your files* on at the
+  access the whole home would have had (it keeps a higher one *Your
+  files* already has) and leaves the whole home off; *Cancel* changes
+  nothing.
+- The page of an app that has the whole home shows a note with *Use Your
+  Files*. SAM never makes this change by itself. The click turns the whole
+  home off and *Your files* on at the whole home's access (read-only stays
+  read-only), keeps the key switches as they are (they count only with the
+  whole home), and asks first by the one rule for asking, since it adds
+  *Your files*; the question also names what the change takes away. The
+  app then keeps its own settings in its own home, not in yours, so it may
+  start with fresh settings.
+- The page names each new visible file or folder the app saved directly
+  at the top of its home at its last start (the first five, then how many
+  more), as text only: it is in *Files This App Saved*.
+- When the app reports that it could not open a file or folder directly in
+  your home folder whose name does not start with a dot, its repair steps offer
+  *Your files, read-only* (*Think twice*; it comes from the app's own
+  words, so SAM always asks first), to an app that has neither *Your
+  files* nor the whole home. It is never read and write and never the whole
+  home; other paths keep the steps they had (an extra folder, or none).
+
 **What it still allows (said plainly).**
 - With read and write, the app can change or delete every file you see in
   your home, and leave files there that programs outside the sandbox open
@@ -1623,7 +1650,26 @@ then write a new folder at the old name through the whole home.
 
 ---
 
-## Full home access: what stays guarded, and what does not
+## Whole home, with hidden settings: what stays guarded, and what does not
+
+`filesystem.home` (*Whole home, with hidden settings* in the window, where
+it was called *Full home access* before) shows the app your whole home,
+also the hidden settings of all your programs. It is meant for apps that
+need other programs' settings, such as development tools and terminals.
+Most apps need only *Your files* (see [Your files](#your-files)), which
+shows none of your hidden settings and password files: the window places
+it right above the whole home and offers it first in the question it asks
+when the whole home is turned on, and the page of an app that has the
+whole home offers the change to it (see *Your files*, *In the window*).
+
+The protections below are a safety net, not a wall. They cover the usual
+password files and the usual places that make your computer run
+something, not every program's settings. With the whole home writable,
+a lock or a hidden store also holds only the file or folder that was
+there when the app started (see below). With the whole home read-only,
+the password files at the top of the home and in the small folders SAM
+rebuilds there are not there at all (see *The whole home read-only is
+rebuilt*).
 
 Granting the whole home, or a folder that contains it (such as `/home`),
 still keeps these protections:
@@ -1653,7 +1699,8 @@ to `~/.config/git/credentials`): these are hidden after every other mount,
 so nothing bound later shows them again
 (`no_later_bind_shows_a_hidden_credential_again`,
 `credentials_behind_links_pipes_and_sockets_stay_hidden`). With the whole
-home writable, a store is hidden as the file or folder that was there when
+home writable, this hiding is a safety net. A store is hidden as the file
+or folder that was there when
 the app started: when a program outside the sandbox puts a new one in its
 place while the app runs (Git's credential store saves `~/.git-credentials`
 by writing a new file and renaming it over the old one), the app can read
@@ -2031,7 +2078,9 @@ what a link inside it leads to: with `~/.config/tmux/plugins` a link into
 locks a start file, not the files it names: the plugins that
 `~/.tmux.conf` runs from `~/.tmux/plugins` can be changed wherever a grant
 shows that folder writable. A second name of a start file, made with a
-hard link, is not locked either. A lock holds the file or folder that was
+hard link, is not locked either. Where a grant shows a start place's
+folder writable (the whole home writable, for example), a lock is a safety
+net: it holds the file or folder that was
 there when the app started. When a program outside the sandbox puts a new
 one in its place while the app runs (an editor that saves by writing a new
 file and renaming it over the old one, `git config --global`, a dotfile
@@ -2654,18 +2703,23 @@ How these stay protected with the home writable:
   under the home's own name. For your fonts and theme files, see
   [Your fonts and theme files follow no link](#your-fonts-and-theme-files-follow-no-link).
 
-**What full home access does not cover.** With read and write access to the
-home, an app can still change other files that programs outside the sandbox
+**What the whole home does not cover.** With read and write access to the
+home, SAM's locks and hiding are a safety net, not a wall. An app can still
+change other files that programs outside the sandbox
 read: settings of programs not in the table above, scripts in project
 folders. SAM protects the places that make a computer run something by
-themselves; it cannot know every program's settings. And a file the app
+themselves; it cannot know every program's settings. A lock or a hidden
+store holds only the file or folder that was there when the app started
+(see *Not covered by these locks* and *Hidden unless you allow them
+explicitly*). And a file the app
 creates in a watched place exists for a moment (usually well under a second;
 while another app's launch is looking at the home, up to about a second
 longer, because a look waits at most about a second for its turn, then
 looks anyway, so two looks can then overlap)
 before SAM moves it aside: a program outside that reads it in exactly that
-moment would see it. So full home access is meant only for apps you trust,
-and SAM warns when you grant it.
+moment would see it. So the whole home writable is meant only for apps
+you trust, and SAM warns when you grant it; most apps need only *Your
+files*.
 
 ---
 
@@ -2689,7 +2743,7 @@ C4 are added after every grant (see *No grant undoes these protections*).
 - **F2, the whole home.** With `filesystem.home`, the app sees your home
   at the access `filesystem.home_access` sets, and a granted folder that
   holds the home (`/home`) keeps the same protections; C1 to C4 still hold
-  (see [Full home access](#full-home-access-what-stays-guarded-and-what-does-not)).
+  (see [Whole home, with hidden settings](#whole-home-with-hidden-settings-what-stays-guarded-and-what-does-not)).
   Read-only, the top of the home and each small folder that directly
   holds a place SAM hides are shown as they were when the app started,
   each entry by itself, and the places SAM hides there are left out (see
@@ -2832,7 +2886,7 @@ C4 are added after every grant (see *No grant undoes these protections*).
   the moment before SAM moves a file aside; settings
   of programs not in the table (see *Not covered by these locks*, *Hidden
   unless you allow them explicitly*, *Extra folders inside a start place
-  stay read-only* and *What full home access does not cover*).
+  stay read-only* and *What the whole home does not cover*).
 - **C4, SAM's own programs are read-only.** SAM's AppImage file and the
   `sam-jail-run`, `sam-jail`, `sam-jail-gui` and `sam-xdg-dbus-proxy`
   next to the running program are read-only wherever anything would show
@@ -3475,7 +3529,9 @@ without `--yes`), and a hint or repair step is never rated below what
 applying it adds. The rule is worked out from the
 settings themselves, so it holds even when the window's list of
 permissions fails to load. Raw Bubblewrap arguments count by what they
-say: other arguments ask again, even when the app already had some.
+say: other arguments ask again, even when the app already had some. The
+app page's change from the whole home to *Your files* asks too, since it
+adds *Your files* (*Think twice*), although it takes the whole home away.
 
 **Settings nobody has confirmed** do not start. SAM's recommendation is
 partly chosen from what the app says about itself (its name and
