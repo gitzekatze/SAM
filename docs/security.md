@@ -532,30 +532,38 @@ as before. Where SAM's helper checks the start, SAM opens each place the
 plan grants that is there then (the home, the app's own home kept between
 starts when it is there, the user folders, the extra folders, the files
 and folders you open with the app, SAM's own binds), as its decision took
-it, after the wait for the records of the running apps (which has no time
-limit, so no place is held through it) and before it prepares the home.
-It keeps that very file or folder open until the command is built and
-records it from that handle, without walking its path again; Bubblewrap
-binds the place by its path, and SAM's helper checks that the mount shows
-the place SAM decided on. One swapped after the decision, also for
-another real folder of the same name, or moved away, ends the start when
-the helper checks it, and one removed and made again at its name ends the
-start before the sandbox is built
+it, right after any wait for the records of the running apps and before
+it prepares the home. That wait has no time limit, so no place the plan
+grants is held through it; the launcher's handle of the AppImage file is
+held through it, as before. SAM keeps that very file or folder open until
+the command is built and records it from that handle, without walking its
+path again; Bubblewrap binds the place by its path, and SAM's helper
+checks that the mount shows the place SAM opened. One swapped after SAM
+opened it, also for another real folder of the same name, or moved away,
+ends the start when the helper checks it, and one removed and made again
+at its name ends the start before the sandbox is built. The same one
+still at its name is no swap, also on a file system that counts no links
+for a live place
 (`build_takes_the_plans_ids_and_never_decides_again`,
 `a_folder_swapped_after_the_starts_decision_is_recorded_as_decided`,
 `one_decision_serves_every_step_of_a_start`,
 `a_grant_removed_and_made_again_after_the_decision_stops_the_start`,
+`a_held_place_still_at_its_name_is_no_swap_where_no_links_are_counted`,
 `a_start_holds_no_granted_place_while_it_waits_for_the_running_apps`).
-A granted place that is not there when SAM decides (an extra writable
-`~/.config` that the preparation makes on a fresh home) is looked at
-when SAM binds it, and one deleted since the decision, with nothing at
-its name, is not bound, with the note of a place that is not there
-(`a_grant_gone_since_the_decision_is_not_bound_and_named`). Where SAM's
-look at the start puts back a link another app had replaced, or moves
-away what it planted, on the way to a place the start grants, the start
-ends as a place that changed, since SAM decided before that look; the
-next start decides on the home as it is then
-(`a_start_ends_when_sams_look_puts_back_a_link_on_the_way_to_a_granted_place`).
+A granted place that is not there when SAM opens the places (an extra
+writable `~/.config` that the preparation makes on a fresh home) is
+looked at when SAM binds it, and one deleted since the decision, with
+nothing at its name, is not bound, with the note of a place that is not
+there (`a_grant_gone_since_the_decision_is_not_bound_and_named`). When
+SAM's look at the start puts back a link an app had changed, or moves
+aside what an app planted, after SAM decided what the start shows, the
+start ends once as a place that changed, whatever lies behind it: SAM
+may have decided through that link, through a link in a planted folder,
+or by a planted file such as `~/.config/user-dirs.dirs`, which says where
+the user folders are. The next start decides on the home as it is then
+(`a_start_stops_once_when_sams_look_puts_back_a_link_after_its_choice`,
+`a_start_stops_once_when_sams_look_moves_a_planted_file_aside`,
+`a_link_put_back_is_said_also_where_nothing_was_moved_aside`).
 A start begun without SAM's helper holds nothing: SAM looks at each place
 when it binds it, as before. The pins, the locks and the covers are
 worked out when the command is built, after the preparation made the
@@ -563,9 +571,11 @@ missing start places.
 A second program that can write a
 folder on the way (another sandbox, or a running copy of the app with
 other settings) and swaps a part of the way for a link, or the place for
-another file or folder, between SAM's decision (for a pin, a lock or a
-cover, its look when it builds the command) and Bubblewrap's mount makes
-the start end before the app runs: a pin swapped for a link can no longer
+another file or folder, between SAM's look at the place (for a place the
+plan grants, when SAM opens it right after any wait for the records of
+the running apps; for a pin, a lock or a cover, when it builds the
+command) and Bubblewrap's mount makes the start end before the app runs:
+a pin swapped for a link can no longer
 make a start place writable at a folder the app may write, a lock can no
 longer be carried away and leave a decoy of the other program's in its
 place, and a read grant or an extra socket swapped for a key folder or
@@ -667,7 +677,8 @@ says so
 `a_start_with_places_to_check_stops_without_the_helper`).
 
 SAM holds its handle of each such place from its look (for a place the
-plan grants, from its decision) until its helper has checked it, and
+plan grants, from right after any wait for the records of the running
+apps) until its helper has checked it, and
 Bubblewrap never gets it
 (`the_start_ends_before_the_app_runs_when_a_place_is_not_what_sam_judged`
 looks while the finished sandbox waits before SAM's helper). While the
@@ -762,6 +773,12 @@ does not hold stops every start that hides something.
   their own, as before, not from the start's plan: a file named on the
   command line that another program swaps between the plan and Landlock's
   own look can give Landlock another answer than the mount.
+- A place the start grants that another program swaps for another real
+  folder, moves away, or removes and makes again between SAM's decision
+  and the moment SAM opens it, right after any wait for the records of the
+  running apps (which has no time limit), is taken as it is then, as
+  before: SAM binds the folder it finds there, and leaves out one that is
+  gone, with a note.
 - The check is made once, at the start: a program outside the sandbox that
   renames a place's mount point while the app runs is not caught. Another
   app's sandbox that SAM built with the same start file locked cannot move
