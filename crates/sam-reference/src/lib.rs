@@ -820,6 +820,13 @@ impl Reading {
         };
         let kept_out_holders = holders(&kept_out_named);
         let start_holders = holders(&start_named);
+        // F6: every name at the top of the home that starts with a dot and
+        // is a link is a setting kept somewhere else; an entry, or a user
+        // folder only "your files" shows, that is or holds its real place,
+        // or a link on the way to it, is read-only.
+        let hidden_named = hidden_top_links(w);
+        let hidden_reals: Vec<PathBuf> = hidden_named.iter().map(|p| real(p)).collect();
+        let hidden_holders = holders(&hidden_named);
         let mut starts_above: Vec<PathBuf> = start_reals.clone();
         for r in &start_reals {
             let mut up = r.parent();
@@ -829,12 +836,17 @@ impl Reading {
             }
         }
         let touches = |e: &Path, x: &Path| under(x, e) || under(e, x);
-        // R1: kept out; R2 and R3: read-only.
+        // The rule for passwords, keys and SAM's folders keeps an entry
+        // out; the rule for start places, and a hidden setting kept there,
+        // make it read-only.
         let f6_kept_out = |e: &Path| {
             kept_out.iter().any(|x| touches(e, x)) || kept_out_holders.iter().any(|h| under(h, e))
         };
         let f6_read_only = |e: &Path| {
-            starts_above.iter().any(|x| touches(e, x)) || start_holders.iter().any(|h| under(h, e))
+            starts_above.iter().any(|x| touches(e, x))
+                || start_holders.iter().any(|h| under(h, e))
+                || hidden_reals.iter().any(|x| under(x, e))
+                || hidden_holders.iter().any(|h| under(h, e))
         };
 
         // F6: "your files", each folder and file at the top of the home
@@ -857,8 +869,10 @@ impl Reading {
         // folder, a folder for other programs' settings, data, state or
         // caches, or one of SAM's folders, or holds a link on the way to one,
         // is not shown; one that is, holds or lies in a start place or a
-        // folder above one, or holds a link on the way to one, is read-only;
-        // with the whole home too, either stays as the whole home shows it.
+        // folder above one, or holds a link on the way to one, is read-only,
+        // and so is one that is or holds a hidden setting kept there through
+        // a link at the top, or a link on the way to one; with the whole
+        // home too, either stays as the whole home shows it.
         if let Some(level) = Level::of(s.files) {
             for (named, er) in &top {
                 if !home_links.is_empty() {
@@ -953,9 +967,11 @@ impl Reading {
                 continue;
             }
             // F6: a user folder only "your files" shows follows the rules of
-            // an entry, wherever it is: not shown (R1) or read-only (R2,
-            // R3); with the whole home, one in the home that they restrict
-            // is seen as the whole home shows it.
+            // an entry, wherever it is: not shown (the rule for passwords,
+            // keys and SAM's folders) or read-only (the rule for start
+            // places, or a hidden setting kept there); with the whole home,
+            // one in the home that they restrict is seen as the whole home
+            // shows it.
             let restricted =
                 own_access(s, key) == Access::None && (f6_kept_out(&ur) || f6_read_only(&ur));
             if restricted && s.home && under(&ur, &home_real) {
@@ -1433,6 +1449,19 @@ fn top_entries(w: &World) -> Vec<(PathBuf, PathBuf)> {
         out.push((named.clone(), real(&named)));
     }
     out
+}
+
+/// The names at the top of the home that start with a dot and are links,
+/// as named (F6: each is a setting kept somewhere else).
+fn hidden_top_links(w: &World) -> Vec<PathBuf> {
+    let Ok(rd) = fs::read_dir(&w.home) else {
+        return Vec::new();
+    };
+    rd.flatten()
+        .filter(|e| e.file_name().to_string_lossy().starts_with('.'))
+        .map(|e| w.home.join(e.file_name()))
+        .filter(|p| fs::symlink_metadata(p).is_ok_and(|m| m.file_type().is_symlink()))
+        .collect()
 }
 
 /// The links at the top of the home whose name does not start with a dot,

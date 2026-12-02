@@ -1089,6 +1089,25 @@ fn rows() -> Vec<Row> {
             (pics, Want::Firm(Ro, Rule::F3UserFolderOwnLevel)),
         ],
     );
+    // "Your files" (F6): a hidden name at the top that is a link is a
+    // setting kept elsewhere: Documents, which holds the real `~/.vim`, is
+    // read-only; Pictures beside it stays writable.
+    let c = Computer::standard();
+    let vim = c.dir("Documents/vim");
+    c.link(".vim", &vim);
+    let (docs, pics) = (c.home.join("Documents"), c.home.join("Pictures"));
+    let sc = Scenario::new(
+        "your files read and write, a user folder holding a hidden setting",
+        c,
+        |f| f.files = Perm::Rw,
+    );
+    add(
+        sc,
+        vec![
+            (docs, Want::Firm(Ro, Rule::F3UserFolderOwnLevel)),
+            (pics, Want::Firm(Rw, Rule::F3UserFolderOwnLevel)),
+        ],
+    );
     rows
 }
 
