@@ -1417,9 +1417,10 @@ network, and asks first.
   hold up the start: the launch log names it; grant it as an extra folder
   if the app needs it. With the whole home, it is seen as the whole home
   shows it (`a_mount_at_the_top_of_the_home_is_never_opened_by_itself`).
-  Where SAM cannot read the system's mount table, it cannot tell such an
-  entry: *Your files* then shows the entries as usual, each opened by
-  itself, and the launch log says that SAM could not tell
+  Where SAM cannot read or understand the system's mount table, it cannot
+  tell which entries are such places: *Your files* then shows the entries
+  as usual, each opened by itself, so one whose server no longer answers
+  can hold up the start, and the launch log says that SAM could not tell
   (`a_mount_table_that_tells_nothing_keeps_the_home_as_one_mount`).
 
 **Rules for guarded entries.** SAM judges each entry at the top, and each
@@ -1616,6 +1617,9 @@ then write a new folder at the old name through the whole home.
 - A user folder that only *Your files* shows is opened by SAM as every
   user folder you grant is, also where something is mounted there, so a
   network folder whose server no longer answers can hold up the start.
+- Where SAM cannot read or understand the system's mount table, *Your
+  files* opens each entry at the top by itself, so a network folder
+  mounted there whose server no longer answers can hold up the start.
 
 ---
 
@@ -1792,7 +1796,8 @@ notes:
 - a start with an entry at the top where anything is mounted, a local
   one too (a second drive at `~/Games`, a `tmpfs` at `~/.cache`) as well
   as a network folder, other than at a place SAM hides there (a key
-  folder or password folder, which it leaves out without opening): SAM
+  folder, a password file or folder, or one of SAM's own folders, which
+  it leaves out without opening it): SAM
   would have to open that entry by itself, which
   the single mount never did, and one whose server no longer answers
   could hold up the start. SAM finds such a place in the system's mount
@@ -1841,7 +1846,10 @@ mount, as before (above). SAM opens every other grant by itself also
 where something is mounted there, as before: an extra folder or a user
 folder on a network folder, and where *Your files* shows a link at the
 top that leads to one (`~/data` a link to `/mnt/data`), so one whose
-server no longer answers can hold up the start. A rebuilt folder inside a folder bound
+server no longer answers can hold up the start. Where SAM cannot read or
+understand the system's mount table, *Your files* opens each entry at the
+top by itself, so a network folder mounted there whose server no longer
+answers can hold up the start. A rebuilt folder inside a folder bound
 whole (`~/.config/git` in `~/.config`) lies on a name of your own: a
 program outside that replaces it as a whole while the app runs (renames
 it away and makes a new one) leaves SAM's empty folder on the old one,

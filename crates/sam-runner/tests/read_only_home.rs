@@ -788,8 +788,10 @@ fn a_mount_at_the_top_of_a_read_only_home_keeps_the_home_as_one_mount() {
     let _turn = TURN.lock().unwrap_or_else(|e| e.into_inner());
     for tool in ["unshare", "setpriv", "mount"] {
         if sam_core::util::which(tool).is_none() {
-            sam_runner::contracts::skip(&format!("{tool} is not installed here"))
-                .unwrap_or_else(|e| panic!("{e}"));
+            sam_runner::contracts::skip(&format!(
+                "{tool} is not installed here, or only where SAM does not run it"
+            ))
+            .unwrap_or_else(|e| panic!("{e}"));
             return;
         }
     }

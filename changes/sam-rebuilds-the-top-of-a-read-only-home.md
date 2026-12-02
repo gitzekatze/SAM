@@ -14,14 +14,17 @@ this way), the app could read the new one until it ended.
   first made there. A file or folder whose name is not valid text is left
   out, and the start says so.
 - A start with an extra folder or another grant of your whole home or a
-  folder above it, or with anything mounted at the top of your home (a
-  second drive, a network folder, a `tmpfs`), or where SAM cannot read
-  the system's list of mounts, shows your home as one read-only folder
-  with its covers, as before, and says why. SAM never opens such a mounted folder by
-  itself, so one that does not answer cannot hold up the start; *Your
-  files* leaves it out and says so. Where SAM cannot read the list of
-  mounts, *Your files* shows its entries as usual, each opened by itself,
-  and says that SAM could not tell.
+  folder above it, or with anything mounted at the top of your home other
+  than at a place SAM hides there (a second drive, a network folder, a
+  `tmpfs`), or where SAM cannot read or understand the system's list of
+  mounts, shows your home as one read-only folder with its covers, as
+  before, and says why. Where SAM can read the system's list of mounts,
+  it never opens such a mounted folder by itself, so one that does not
+  answer cannot hold up the start; *Your files* leaves it out and says
+  so. Where SAM cannot read or understand that list, *Your files* shows
+  its entries as usual, each opened by itself, and says that SAM could
+  not tell; a network folder there whose server no longer answers can
+  then hold up the start.
 - The keys and password files SAM hides there are simply not there, so
   one that another program replaces or makes while the app runs stays
   out, also in a namespace the app makes itself.
