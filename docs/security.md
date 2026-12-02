@@ -1842,7 +1842,9 @@ How these stay protected with the home writable:
   programs outside the sandbox listen (`/tmp/tmux-1000`, `/tmp/ssh-…`,
   `/tmp/.X11-unix`: connecting to a socket needs no write access, so even
   a read-only Downloads there handed them over) is not shown, and the
-  launch log says why. A user folder set to its real place, with no link
+  launch log says why (for one not set on its own, which only *Your
+  files* shows, only where it is refused for listening programs or for a
+  link). A user folder set to its real place, with no link
   on the way, is judged by its name, as an extra folder is: `/tmp` itself
   and the socket folders SAM knows by name are refused, any other folder
   in `/tmp` (`/tmp/downloads`, or a socket folder by another name such as
