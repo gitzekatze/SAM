@@ -466,6 +466,7 @@ tests = [
   "sams_own_folder_hidden_twice_is_covered_once_in_the_folder_sam_judged",
   "sams_own_folder_shown_under_another_path_is_covered_in_the_bind_that_shows_it",
   "a_cover_in_a_home_kept_behind_a_link_is_recorded_in_the_homes_real_folders",
+  "a_cover_in_the_apps_own_home_is_checked_where_bubblewrap_makes_its_folder",
 ]
 
 [[function]]

@@ -1591,10 +1591,18 @@ fn reached_without_link_after(mounts: &[Mount], links: &[PathBuf], home: &Path, 
 ///   following any link, so it is found as that bind's decision took it
 ///   (the links that hold the home count as its real place, a key folder
 ///   kept as a link is covered where the link leads), and its device and
-///   inode are recorded; its handle is held like the bind's. A link on the
-///   way there now, or that folder gone, stops the start, naming it: the
-///   cover would land elsewhere, and the place it hides would stay
-///   visible.
+///   inode are recorded; its handle is held like the bind's. Below a bind
+///   of a place onto itself, SAM's decision found that folder where the
+///   sandbox shows it: a link on the way there now, or that folder gone,
+///   stops the start, naming it, since the cover would land elsewhere and
+///   the place it hides would stay visible. Below a bind of another place
+///   (the app's own home kept between starts at the home, a bind of SAM's
+///   own at another path) the decision looked at the computer's place of
+///   that name, never at the bound folder: a folder not there yet is one
+///   Bubblewrap makes there (`.config` on the app's first start), and a
+///   link there lies in the app's own home, which SAM's look at the places
+///   Bubblewrap makes there names (sam-runner's `refuse_planted_links`).
+///   Such a cover is checked as in a folder Bubblewrap makes (below).
 /// - An empty folder of the sandbox's own (`--tmpfs`), or no mount at all
 ///   (the folders Bubblewrap makes itself on the way to another mount): no
 ///   program outside the sandbox can change that folder, so the cover's
@@ -1635,6 +1643,16 @@ fn settle_covers(a: &mut Args, home: &Path) {
                         };
                         match opened.and_then(|fd| place_check::identity(&fd).map(|id| (fd, id))) {
                             Ok((fd, id)) => (Some(id), Some(fd)),
+                            Err(e)
+                                if !m.onto_itself
+                                    && matches!(e.raw_os_error(), Some(ENOENT | ELOOP)) =>
+                            {
+                                if reached_without_link_after(before, &a.links, home, &at) {
+                                    (None, None)
+                                } else {
+                                    continue;
+                                }
+                            }
                             Err(e) => {
                                 a.changed.push((folder.to_path_buf(), e));
                                 continue;
@@ -14591,6 +14609,40 @@ mod checked_place_tests {
         );
         assert_eq!(cmd.checked_places.len(), 2, "{:?}", cmd.checked_places);
         assert_eq!(cmd.held.len(), 2);
+    }
+
+    /// A cover whose folder the sandbox shows from the app's own home kept
+    /// between starts (bound at the home from SAM's own folders): a
+    /// credential file of the computer's home kept as a link into
+    /// `~/dotfiles`, with only `~/.config/git` granted, is hidden where the
+    /// link leads, and in the sandbox `~/dotfiles` is the app's own. Where
+    /// that folder is not there yet, Bubblewrap makes it in the app's own
+    /// home: the cover is checked by its kind, its mount and the way to it,
+    /// with no folder named, and the start goes on (it stopped when SAM
+    /// took a folder not there for a change). Where it is there, it is
+    /// recorded as the folder of the app's own home that SAM holds.
+    #[test]
+    fn a_cover_in_the_apps_own_home_is_checked_where_bubblewrap_makes_its_folder() {
+        let (_t, root) = scratch();
+        let (home, own) = (root.join("home"), root.join("sam/homes/app"));
+        fs::create_dir_all(home.join(".config/git")).unwrap();
+        fs::create_dir_all(home.join("dotfiles")).unwrap();
+        fs::create_dir_all(&own).unwrap();
+        fs::write(home.join("dotfiles/git-credentials"), "SECRET\n").unwrap();
+        std::os::unix::fs::symlink(
+            "../../dotfiles/git-credentials",
+            home.join(".config/git/credentials"),
+        )
+        .unwrap();
+        let mut c = start_in(&home);
+        c.permissions.advanced.persistent_home = true;
+        c.private_home = own.clone();
+        c.permissions.filesystem.custom_read = vec![st(&home.join(".config/git"))];
+        let at = home.join("dotfiles/git-credentials");
+        assert_covered(&c, &at, None, Cover::DevNull);
+        fs::create_dir_all(own.join("dotfiles")).unwrap();
+        let cmd = assert_covered(&c, &at, Some(&own.join("dotfiles")), Cover::DevNull);
+        assert!(has_seq(&cmd.args, &["--bind", &st(&own), &st(&home)]));
     }
 
     /// A theme file's private part (`~/.config/gtk-3.0/bookmarks`) that SAM

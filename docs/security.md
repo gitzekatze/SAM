@@ -656,7 +656,13 @@ SAM names the place and asks you to try again
 Where the folder holding a hidden place is one Bubblewrap makes in the
 sandbox (on the way to another mount, or inside an empty folder), no
 program outside the sandbox can change it, and SAM's helper checks the
-cover's kind, its mount and the way to it without a link. SAM's own folder,
+cover's kind, its mount and the way to it without a link. So it does where
+that folder lies in the app's own home kept between starts and is not
+there yet (Bubblewrap makes it there): a link the app left on that way
+stops the start, as for every place Bubblewrap makes there (see
+[Bubblewrap never walks a link the app planted](#bubblewrap-never-walks-a-link-the-app-planted);
+`a_cover_in_the_apps_own_home_is_checked_where_bubblewrap_makes_its_folder`).
+SAM's own folder,
 hidden twice, is checked once, and a cover that a later mount covers is not
 checked (`a_cover_is_checked_only_where_no_later_mount_covers_it`,
 `sams_own_folder_hidden_twice_is_covered_once_in_the_folder_sam_judged`,
