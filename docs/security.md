@@ -548,16 +548,19 @@ still at its name is bound and checked as any other, read-only where it
 is granted read-only, also on a file system that counts no links for a
 live place, and so is a place SAM opens when it binds it; before, such a
 file system left it out, so a read-only folder in a writable home was
-writable there. A place SAM opens when it binds it (a lock, a pin, a
-grant the plan does not hold) that another program saves over between
-SAM's open and its look at what it opened, so that the opened one has
-no name left and another file or folder is at its name, ends the start
-before the sandbox is built; before, it was left out, and a lock or a
-read-only grant left the place writable through a writable home
+writable there. A place the sandbox can do without that SAM opens when
+it binds it (a lock, a grant the plan does not hold) and that another
+program saves over between SAM's open and its look at what it opened, so
+that the opened one has no name left and another file or folder is at
+its name, ends the start before the sandbox is built; before, it was
+left out, and a lock or a read-only grant left the place writable
+through a writable home. A pin, which the sandbox cannot do without, is
+bound by its path there, and SAM's helper ends the start at its check
 (`build_takes_the_plans_ids_and_never_decides_again`,
 `a_folder_swapped_after_the_starts_decision_is_recorded_as_decided`,
 `one_decision_serves_every_step_of_a_start`,
 `a_grant_removed_and_made_again_after_the_decision_stops_the_start`,
+`a_required_grant_removed_and_made_again_stops_the_start`,
 `a_place_still_at_its_name_is_bound_where_no_links_are_counted`,
 `a_lock_saved_over_right_after_sams_open_stops_the_build`,
 `a_start_holds_no_granted_place_while_it_waits_for_the_running_apps`).
