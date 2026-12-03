@@ -12,6 +12,17 @@ test (a build error, a crash after the last test): the per-test lines alone
 would look green. The results are written to target/test-results.json
 (scripts/push-summary.py reads them).
 
+    scripts/flaky-check.py --compare FILE FILE
+
+CI runs the suite's two passes on two machines at the same time, each with
+--runs 1, and compares their results files here with the same judge() as
+two runs on one machine: a test that differs between the passes is flaky,
+one missing from a pass counts as a difference. It fails closed: a file
+that is missing or cannot be read, a pass whose own run found a problem,
+and a pass whose job did not end in success (the file `job-status` beside
+the results file, written by the pass's last step) each fail the
+comparison. The comparison is written to target/test-results.json.
+
     scripts/flaky-check.py --self-test   checks the output reading
 """
 import contextlib
@@ -128,6 +139,48 @@ def judge(all_runs, problems):
     return keys, flaky, failed, status
 
 
+RESULTS = {"ok", "FAILED", "ignored"}
+
+
+def read_pass(path):
+    """(results, problems, job status) of one pass's results file, written
+    by --runs 1. Raises OSError or ValueError when it cannot be read."""
+    path = pathlib.Path(path)
+    data = json.loads(path.read_text())
+    if not isinstance(data, dict) or data.get("runs") != 1:
+        raise ValueError("not the results of a single run")
+    results = {}
+    for t in data["tests"]:
+        r = t["results"]
+        if not isinstance(r, list) or len(r) != 1 or r[0] not in RESULTS:
+            raise ValueError(f"an unreadable result for {t.get('path')!r}")
+        results[(str(t["binary"]), str(t["path"]))] = r[0]
+    problems = data["problems"]
+    if not isinstance(problems, list):
+        raise ValueError("an unreadable list of problems")
+    job = (path.parent / "job-status").read_text().strip()
+    return results, [str(p) for p in problems], job
+
+
+def read_passes(files):
+    """(all_runs, problems) for judge() from the passes' results files. A
+    pass that cannot be read counts as a run without results plus a problem,
+    so the comparison fails (fail closed)."""
+    all_runs, problems = [], []
+    for i, f in enumerate(files, 1):
+        try:
+            results, trouble, job = read_pass(f)
+        except (OSError, ValueError, KeyError, TypeError) as e:
+            all_runs.append({})
+            problems.append(f"pass {i}: {f} cannot be read ({type(e).__name__}: {e})")
+            continue
+        all_runs.append(results)
+        problems += [f"pass {i}: {p}" for p in trouble]
+        if job != "success":
+            problems.append(f"pass {i}: its job ended in {job!r}, not success")
+    return all_runs, problems
+
+
 def self_test():
     """Feeds made-up cargo output through read_output() and judge()."""
     head = "     Running tests/a.rs (target/debug/build/sam-core/0123456789abcdef/out/a-0123456789abcdef)\nrunning 2 tests\n"
@@ -205,9 +258,85 @@ def self_test():
         if (len(flaky), len(failed), got) != want:
             bad += 1
             print(f"WRONG {name}: {len(flaky)} flaky, {len(failed)} failed, exit {got}")
-    # The whole script, with a crash in the run instead of cargo.
+    # --compare: the two passes CI runs on two machines, each written by
+    # --runs 1 into its own folder with the job's status beside it. Every
+    # way a pass can be missing, unreadable or failed fails the comparison.
+    def one_pass(folder, tests, problems=(), job="success", runs=1):
+        folder.mkdir()
+        (folder / "test-results.json").write_text(json.dumps({
+            "runs": runs, "problems": list(problems),
+            "tests": [{"binary": "a", "test": t, "path": t, "results": [r]} for t, r in tests.items()]}))
+        if job is not None:
+            (folder / "job-status").write_text(job + "\n")
+        return folder / "test-results.json"
+
+    both_ok = {"t": "ok", "u": "ok"}
+    # (name, pass 1 as (tests, problems, job status, runs) or a string to
+    # write as the file, pass 2 likewise, (flaky, failed, problems), exit)
+    passes = [
+        ("both passes pass", (both_ok,), (both_ok,), (0, 0, 0), 0),
+        ("one test flaky between the passes", (both_ok,), ({"t": "ok", "u": "FAILED"},), (1, 0, 0), 1),
+        ("one test failed in both passes", ({"t": "FAILED", "u": "ok"},), ({"t": "FAILED", "u": "ok"},), (0, 1, 0), 1),
+        ("ignored in one pass", (both_ok,), ({"t": "ok", "u": "ignored"},), (0, 0, 0), 0),
+        ("a test missing in one pass", (both_ok,), ({"t": "ok"},), (1, 0, 0), 1),
+        ("a pass stopped early", (both_ok, ["run 1: tests/a.rs stopped before its test result line"]),
+         (both_ok,), (0, 0, 1), 1),
+        ("a pass whose job failed", (both_ok,), (both_ok, (), "failure"), (0, 0, 1), 1),
+        ("a pass whose job was cancelled", (both_ok, (), "cancelled"), (both_ok,), (0, 0, 1), 1),
+        ("a pass without its job status", (both_ok,), (both_ok, (), None), (2, 0, 1), 1),
+        ("a missing results file", None, (both_ok,), (2, 0, 1), 1),
+        ("an unreadable results file", "{not json", (both_ok,), (2, 0, 1), 1),
+        ("a results file of two runs", (both_ok, (), "success", 2), (both_ok,), (2, 0, 1), 1),
+        ("a result word that is not one", ({"t": "ok", "u": "passed"},), (both_ok,), (2, 0, 1), 1),
+        ("both files missing", None, None, (0, 0, 2), 1),
+    ]
+    for name, first, second, (n_flaky, n_failed, n_problems), want in passes:
+        total += 1
+        tmp = pathlib.Path(tempfile.mkdtemp())
+        files = []
+        for i, spec in enumerate((first, second), 1):
+            folder = tmp / f"pass-{i}"
+            if spec is None:
+                files.append(folder / "test-results.json")
+            elif isinstance(spec, str):
+                folder.mkdir()
+                (folder / "test-results.json").write_text(spec)
+                (folder / "job-status").write_text("success\n")
+                files.append(folder / "test-results.json")
+            else:
+                files.append(one_pass(folder, *spec))
+        try:
+            all_runs, problems = read_passes(files)
+            _, flaky, failed, got = judge(all_runs, problems)
+            found = (len(flaky), len(failed), len(problems), got)
+        except Exception as e:  # noqa: BLE001 - a crash is a wrong answer here
+            found = f"a crash: {type(e).__name__}: {e}"
+        if found != (n_flaky, n_failed, n_problems, want):
+            bad += 1
+            print(f"WRONG --compare, {name}: (flaky, failed, problems, exit) {found}")
+    # The whole --compare, through main(): its exit status and the file it
+    # writes for the change summary (both passes' results side by side).
     total += 1
     global OUT
+    tmp = pathlib.Path(tempfile.mkdtemp())
+    files = [str(one_pass(tmp / "pass-1", both_ok)), str(one_pass(tmp / "pass-2", {"t": "ok", "u": "FAILED"}))]
+    real_out, real_argv = OUT, sys.argv
+    OUT, sys.argv = tmp / "results.json", ["flaky-check.py", "--compare", *files]
+    try:
+        with contextlib.redirect_stdout(io.StringIO()):
+            main()
+        got = 0
+    except SystemExit as e:
+        got = e.code
+    finally:
+        out, (OUT, sys.argv) = OUT, (real_out, real_argv)
+    written = json.loads(out.read_text()) if out.is_file() else {}
+    if got != 1 or written.get("runs") != 2 or written.get("flaky") != ["a u"] or [
+            t["results"] for t in written.get("tests", [])] != [["ok", "ok"], ["ok", "FAILED"]]:
+        bad += 1
+        print(f"WRONG --compare through main(): exit {got}, wrote {written}")
+    # The whole script, with a crash in the run instead of cargo.
+    total += 1
     real_run, real_out, real_argv = globals()["one_run"], OUT, sys.argv
     globals()["one_run"] = lambda extra: read_output(head + "test one ... ok\n", 0)
     OUT, sys.argv = pathlib.Path(tempfile.mkdtemp()) / "results.json", ["flaky-check.py", "--runs", "1"]
@@ -226,18 +355,9 @@ def self_test():
     sys.exit(1 if bad else 0)
 
 
-def main():
-    args = sys.argv[1:]
-    if args[:1] == ["--self-test"]:
-        self_test()
-    extra = args[args.index("--") + 1:] if "--" in args else []
-    runs = int(args[args.index("--runs") + 1]) if "--runs" in args else 2
-    all_runs, problems = [], []
-    for i in range(runs):
-        print(f"\n===== test run {i + 1} of {runs} =====\n", flush=True)
-        results, trouble = one_run(extra)
-        all_runs.append(results)
-        problems += [f"run {i + 1}: {p}" for p in trouble]
+def finish(all_runs, problems):
+    """Judges the runs, writes OUT, prints the verdict and exits with it."""
+    runs = len(all_runs)
     keys, flaky, failed, status = judge(all_runs, problems)
     OUT.parent.mkdir(exist_ok=True)
     OUT.write_text(json.dumps({
@@ -258,6 +378,24 @@ def main():
         print("no test results were found in the output")
     sys.exit(status)
 
+
+def main():
+    args = sys.argv[1:]
+    if args[:1] == ["--self-test"]:
+        self_test()
+    if args[:1] == ["--compare"]:
+        if len(args) != 3:
+            sys.exit("usage: flaky-check.py --compare FILE FILE")
+        finish(*read_passes(args[1:]))
+    extra = args[args.index("--") + 1:] if "--" in args else []
+    runs = int(args[args.index("--runs") + 1]) if "--runs" in args else 2
+    all_runs, problems = [], []
+    for i in range(runs):
+        print(f"\n===== test run {i + 1} of {runs} =====\n", flush=True)
+        results, trouble = one_run(extra)
+        all_runs.append(results)
+        problems += [f"run {i + 1}: {p}" for p in trouble]
+    finish(all_runs, problems)
 
 if __name__ == "__main__":
     main()

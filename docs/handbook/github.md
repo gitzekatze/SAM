@@ -60,7 +60,8 @@ GitHub's computers. See it in the **Actions** tab. Its jobs:
 
 | Job | What it checks |
 |---|---|
-| **test** | on Ubuntu 24.04 and 26.04, each on Intel/AMD and ARM: builds SAM, checks the code format and lints, runs all tests twice (a test that changes its answer is flaky), checks the generated documents and translations, and opens every page of the window |
+| **test-pass** | on Ubuntu 24.04 and 26.04, each on Intel/AMD and ARM, two machines at the same time: each builds SAM and runs all tests once; the first also checks the code format and lints, checks the generated documents and translations, and opens every page of the window |
+| **test** | one check per system and processor: compares the two passes of test-pass (a test that fails, changes its answer between them, is missing from one, or whose program stopped early fails it, and so does a pass that failed or left no results) |
 | **sandbox-fedora** | the real sandbox tests (breakout attempts, hostile AppImages, fuzzing) on Fedora |
 | **every-test-ran** | every test that did not run in one job ("not here") passed in another |
 | **window-flows** | clicks through the window like a person, through the accessibility interface, under KDE's KWin |

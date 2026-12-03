@@ -73,7 +73,7 @@ All of them run in CI and block a merge when they fail:
   A second declaration of a safety list fails the check outright; the
   label cannot pass it.
 - **The test machinery:** the CI workflow, the script that runs the tests
-  there (`scripts/flaky-check.py`), the desktop session's sandbox tests
+  there and compares the two passes (`scripts/flaky-check.py`), the desktop session's sandbox tests
   (`tests/gui/desktop-sandbox.sh`), the rule for when a sandbox test may
   skip (`crates/sam-runner/src/contracts.rs`), the list of tests that may
   say "not here" on a CI machine, with the agreed reason
