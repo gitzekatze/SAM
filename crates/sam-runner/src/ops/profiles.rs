@@ -1677,6 +1677,57 @@ mod record_lock_tests {
         );
     }
 
+    /// Switching off all repair steps by putting back the copy from before
+    /// the first step, with compatibility mode on now and in the copy, does
+    /// not change "your files" directly; but the copy keeps settings from
+    /// before compatibility mode with "your files" read and write where the
+    /// settings kept now have none, so turning compatibility mode off later
+    /// raises it. The preview marks that and the refusal without `--yes`
+    /// says the sentence of every question before "your files" is raised.
+    #[test]
+    fn switching_off_steps_that_raise_your_files_after_compatibility_mode_names_places() {
+        use sam_core::permissions::Access;
+        let t = tempfile::tempdir().unwrap();
+        let sam = Sam::with_paths(Paths::rooted(t.path())).unwrap();
+        const ID: &str = "appimage-your-files-compat-1a2b";
+        strict_app(&sam, ID);
+        let mut e = sam.resolve(ID).unwrap();
+        let strict = e.profile.permissions.clone();
+        let wide = compatibility_profile(&strict);
+        let mut kept_rw = strict.clone();
+        kept_rw.filesystem.files = Access::Rw;
+        e.profile.permissions = wide.clone();
+        e.profile.compatibility_mode = true;
+        e.profile.before_compat = Some(strict.clone());
+        let mut copy = e.profile.clone();
+        copy.before_compat = Some(kept_rw);
+        e.repair_backup = Some(copy);
+        // A step of SAM 0.1.0, listed by name only: all steps go back to the
+        // copy.
+        e.repairs_applied = vec!["network".into()];
+        sam.registry().save_confirmed(&mut e).unwrap();
+        let e = sam.resolve(ID).unwrap();
+        assert_eq!(
+            crate::repair::switch_off_all(&e),
+            Some(crate::repair::SwitchOffAll::Copy)
+        );
+        let preview = crate::repair::switch_off_preview(&e, None).expect("can switch off");
+        assert!(preview.shows_places_outside_home, "{preview:?}");
+        let note = sam_core::permissions::your_files_outside_home_note();
+        let err = sam.switch_off_steps(ID, None, false, None).unwrap_err();
+        assert_eq!(
+            sam_core::error::code_of(&err),
+            Some("change-needs-yes"),
+            "{err:#}"
+        );
+        assert!(format!("{err:#}").contains(&note), "{err:#}");
+        assert_eq!(
+            sam.resolve(ID).unwrap().profile,
+            e.profile,
+            "changed without a yes"
+        );
+    }
+
     /// Two repair steps applied at the same time (the window and
     /// `sam-jail repair` from a terminal) are both applied and both
     /// listed. Before, the switches were saved one by one but the list of

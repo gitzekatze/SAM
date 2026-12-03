@@ -215,6 +215,7 @@ tests = ["set_and_get_keys", "an_empty_list_left_out_of_the_saved_form_takes_com
   "the_preset_question_names_places_outside_the_home_for_your_files",
   "a_user_folder_at_no_access_says_what_still_shows_it",
   "switching_off_the_your_files_step_names_places_outside_the_home",
+  "switching_off_steps_that_raise_your_files_after_compatibility_mode_names_places",
   "switching_off_steps_that_raise_your_files_names_places_outside_the_home",
   "the_change_to_your_files_asks_and_names_what_it_takes_away",
   "only_the_two_grant_buttons_of_the_narrower_question_choose",
