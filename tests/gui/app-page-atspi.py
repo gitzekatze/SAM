@@ -206,10 +206,39 @@ if home:
     time.sleep(1.5)
     f = info()["filesystem"]
     check("…after Cancel nothing changed", f["home"] is False and f.get("files", "none") == "none", f)
-    # Whole Home, then the note's change. Every change here is made in the
-    # window, so the page always shows what is stored (a change made from
-    # outside while the page is open is not drawn until it reads the
-    # settings again).
+    # Your Files in the whole home's question, from neither "your files"
+    # nor the whole home: "your files" at the whole home's access, the
+    # whole home off.
+    check("…before Your Files the app has neither", f["home"] is False and f.get("files", "none") == "none", f)
+    home = wait(lambda: find(app, lambda s: s == "Whole home, with hidden settings", "switch"))
+    narrower = None
+    if home:
+        home.get_action_iface().do_action(0)
+        narrower = wait(lambda: find(app, lambda s: s == "Your Files", "button"))
+    check("…the question opens again with Your Files", narrower is not None)
+    if narrower:
+        narrower.get_action_iface().do_action(0)
+    def narrowed():
+        f = info()["filesystem"]
+        return f["home"] is False and f.get("files") == access
+    check("…and Your Files gives your files at the whole home's access, without the whole home", wait(narrowed) is True, info()["filesystem"])
+    # Back to no "your files", made outside (taking it away asks nothing).
+    # The page draws such a change only when it reads the settings again:
+    # first it must show the Your Files result, then a change of its own
+    # (the game controllers off) makes it save and read them, and it must
+    # show "your files" off before the next step.
+    off_line = lambda: find(app, lambda s: s.startswith("Off: the app gets none of the following"))  # noqa: E731
+    check("…the page shows the Your Files result", wait(lambda: off_line() is None) is True)
+    subprocess.run([os.environ["SAM_TEST_BIN"] + "/sam-jail", "set", os.environ["SAM_TEST_APP"], "filesystem.files", "none"],
+                   capture_output=True, check=True)
+    pads = wait(lambda: find(app, lambda s: s == "Game controllers", "switch"))
+    if pads:
+        pads.get_action_iface().do_action(0)
+    check("…the page reads the settings again and shows no your files", wait(off_line, 20) is not None)
+    f = info()
+    check("…the outside change stayed and the page's own was saved",
+          f["filesystem"].get("files", "none") == "none" and f["devices"]["gamepads"] is False, f["filesystem"])
+    # Whole Home, then the note's change.
     home = wait(lambda: find(app, lambda s: s == "Whole home, with hidden settings", "switch"))
     if home:
         home.get_action_iface().do_action(0)
@@ -236,19 +265,6 @@ if home:
             f = info()["filesystem"]
             return f["home"] is False and f.get("files") == access
         check("…and after Grant the app has your files at the whole home's access, without the whole home", wait(moved) is True, info()["filesystem"])
-    # Your Files in the whole home's question: "your files" at the whole
-    # home's access (or the higher one it has), the whole home off.
-    home = wait(lambda: find(app, lambda s: s == "Whole home, with hidden settings", "switch"))
-    if home:
-        home.get_action_iface().do_action(0)
-        narrower = wait(lambda: find(app, lambda s: s == "Your Files", "button"))
-        if narrower:
-            narrower.get_action_iface().do_action(0)
-    time.sleep(1.5)
-    def narrowed():
-        f = info()["filesystem"]
-        return f["home"] is False and f.get("files") == access
-    check("…and Your Files gives your files at the whole home's access, without the whole home", wait(narrowed) is True, info()["filesystem"])
 # Compatibility mode: the switch asks first, and after "Turn On" the app
 # really has it (regression: the window called the command line without
 # --yes, so turning it on failed after the person had confirmed).

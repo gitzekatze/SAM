@@ -5,7 +5,7 @@
 > the version reports changed over time, and the latest commits. For people
 > who use SAM, the front page is [README.md](README.md).
 >
-> Generated on 2026-12-03 at 01:46 by `scripts/dashboard.py`. The website
+> Generated on 2026-12-03 at 01:54 by `scripts/dashboard.py`. The website
 > builds this page again with every change to SAM; this file in the repository
 > is renewed with every version report (`make report`).
 
@@ -21,8 +21,8 @@
 | **Real AppImages** | 229 of 240 start in their sandbox (2026-11-20) |
 | **Mutation testing** | 86.6 % of 1,364 deliberate mistakes caught (of those that could be built) |
 | **Version** | 0.1.0 (the number changes only when a version is published) |
-| **Latest commit** | `a03df35e` SAM's development page shows the "your files" window train's final state |
-| **Commits so far** | 1728 |
+| **Latest commit** | `1fe7f8ec` SAM's settings editor saves nothing from a question answered after the settings changed |
+| **Commits so far** | 1729 |
 | **Version reports** | 10; the newest is [0.1.0-0fe5e52](docs/reports/0.1.0-0fe5e52.md) |
 
 > **How to read the badge:** it shows the last CI run on GitHub (unit,
@@ -1894,17 +1894,17 @@
 | unit | Every color SAM's window uses has a style rule: the badge tones in the code, the three risk levels of tags and badges, and the outline. | [`every_color_in_use_has_a_style_rule`](crates/sam-gtk/src/main.rs#L465) |
 | unit | Turning Landlock or the syscall filter off for every app asks first; turning them on, and every other preference, does not (audit G-F11). | [`turning_a_protection_off_for_every_app_asks_first`](crates/sam-gtk/src/pages.rs#L1218) |
 | unit | The window asks before exactly the switches sam-core's rule names (the ones `config set` refuses without `--yes`), and confirms the change for the command line exactly when it asked: without the `--yes` the command line refuses it, with one it never asked about the window would turn a protection off unasked. | [`the_window_confirms_turning_a_protection_off_exactly_when_it_asked`](crates/sam-gtk/src/pages.rs#L1245) |
-| unit | Adding /tmp or a known socket folder in it (tmux, SSH, the X server …), read-only or writable, offers the folder of the app's own in its place, or says where to find one without an app; any other folder, also one in /tmp, and other lists are added as before. | [`the_editor_offers_a_folder_of_its_own_instead_of_tmp`](crates/sam-gtk/src/perms.rs#L1686) |
-| unit | The editor (the app's page and the Permission Manager for one app) shows every permission in the catalogue, the one list of permissions (audit G-F14: the lists drifted; a setting was missing here). | [`the_editor_shows_every_permission`](crates/sam-gtk/src/perms.rs#L1713) |
-| unit | Files opened with the app offer every value the setting can hold: a stored "No access" showed as "Read-only", the first choice, since it had none of its own. | [`files_opened_with_the_app_offer_every_setting`](crates/sam-gtk/src/perms.rs#L1727) |
-| unit | The "No access" choice says what the sandbox keeps: a file inside a folder another permission shows stays visible through that permission, so the text may not promise that the app never sees an opened file (it did, while Documents set to Read-only still showed ~/Documents/report.pdf). | [`the_no_access_choice_names_the_folders_the_app_sees_anyway`](crates/sam-gtk/src/perms.rs#L1745) |
-| unit | Turning the whole home on asks one question that offers "your files" in its place, at the whole home's access inside the home (or its own where that is more), with the whole home off and every other setting as it was; the question names what each answer gives, "your files" with its access in words. | [`your_files_offered_for_the_whole_home_keeps_its_access_inside_the_home`](crates/sam-gtk/src/perms.rs#L1764) |
-| unit | A question answered after the page read the settings anew (a change made elsewhere, such as "your files" turned off on the command line, while the question was open) saves nothing: the change it would save holds the older values and would write them back. | [`a_question_answered_after_the_settings_changed_saves_nothing`](crates/sam-gtk/src/perms.rs#L1816) |
-| unit | The whole-home question saves exactly what its answer says: "Your Files" the settings with "your files" in place of the whole home, "Whole Home" the settings asked for, Cancel or closing it nothing. | [`the_whole_home_questions_answers_save_what_they_say`](crates/sam-gtk/src/perms.rs#L1851) |
-| unit | Every question before "your files" is turned on or raised says, in one sentence from one source, that it also shows places outside the home: the whole-home question, the app page's change and the Files group's own question when "your files" is set by hand. | [`every_question_before_your_files_names_places_outside_the_home`](crates/sam-gtk/src/perms.rs#L1873) |
-| unit | A user folder at No access is not set on its own, and its row never says "hidden" where something else shows it, nor a lower access than the app gets: with "your files" it names "your files" and its access (at most, by its rules); with the whole home too, it also names the whole home's access, where the rules of "your files" restrict the folder or leave it out; with the whole home alone, the whole home and its access. | [`a_user_folder_at_no_access_says_what_still_shows_it`](crates/sam-gtk/src/perms.rs#L1906) |
-| unit | The app page's change from the whole home to "your files" asks first, by the one rule as any change on the page (it adds "your files", Think twice, at the whole home's access), and its question names what the change takes away: the whole home and the key switches that counted only with it. | [`the_change_to_your_files_asks_and_names_what_it_takes_away`](crates/sam-gtk/src/perms.rs#L1987) |
-| unit | A switch whose key the saved form leaves out while it is at its default shows that default: Room service shows on for an app that has it on (every app, unless turned off), off once turned off. | [`a_left_out_setting_shows_its_default`](crates/sam-gtk/src/perms.rs#L2028) |
+| unit | Adding /tmp or a known socket folder in it (tmux, SSH, the X server …), read-only or writable, offers the folder of the app's own in its place, or says where to find one without an app; any other folder, also one in /tmp, and other lists are added as before. | [`the_editor_offers_a_folder_of_its_own_instead_of_tmp`](crates/sam-gtk/src/perms.rs#L1689) |
+| unit | The editor (the app's page and the Permission Manager for one app) shows every permission in the catalogue, the one list of permissions (audit G-F14: the lists drifted; a setting was missing here). | [`the_editor_shows_every_permission`](crates/sam-gtk/src/perms.rs#L1716) |
+| unit | Files opened with the app offer every value the setting can hold: a stored "No access" showed as "Read-only", the first choice, since it had none of its own. | [`files_opened_with_the_app_offer_every_setting`](crates/sam-gtk/src/perms.rs#L1730) |
+| unit | The "No access" choice says what the sandbox keeps: a file inside a folder another permission shows stays visible through that permission, so the text may not promise that the app never sees an opened file (it did, while Documents set to Read-only still showed ~/Documents/report.pdf). | [`the_no_access_choice_names_the_folders_the_app_sees_anyway`](crates/sam-gtk/src/perms.rs#L1748) |
+| unit | Turning the whole home on asks one question that offers "your files" in its place, at the whole home's access inside the home (or its own where that is more), with the whole home off and every other setting as it was; the question names what each answer gives, "your files" with its access in words. | [`your_files_offered_for_the_whole_home_keeps_its_access_inside_the_home`](crates/sam-gtk/src/perms.rs#L1767) |
+| unit | A question answered after the page read the settings anew (a change made elsewhere, such as "your files" turned off on the command line, while the question was open) saves nothing: the change it would save holds the older values and would write them back. | [`a_question_answered_after_the_settings_changed_saves_nothing`](crates/sam-gtk/src/perms.rs#L1819) |
+| unit | The whole-home question saves exactly what its answer says: "Your Files" the settings with "your files" in place of the whole home, "Whole Home" the settings asked for, Cancel or closing it nothing. | [`the_whole_home_questions_answers_save_what_they_say`](crates/sam-gtk/src/perms.rs#L1854) |
+| unit | Every question before "your files" is turned on or raised says, in one sentence from one source, that it also shows places outside the home: the whole-home question, the app page's change and the Files group's own question when "your files" is set by hand. | [`every_question_before_your_files_names_places_outside_the_home`](crates/sam-gtk/src/perms.rs#L1876) |
+| unit | A user folder at No access is not set on its own, and its row never says "hidden" where something else shows it, nor a lower access than the app gets: with "your files" it names "your files" and its access (at most, by its rules); with the whole home too, it also names the whole home's access, where the rules of "your files" restrict the folder or leave it out; with the whole home alone, the whole home and its access. | [`a_user_folder_at_no_access_says_what_still_shows_it`](crates/sam-gtk/src/perms.rs#L1909) |
+| unit | The app page's change from the whole home to "your files" asks first, by the one rule as any change on the page (it adds "your files", Think twice, at the whole home's access), and its question names what the change takes away: the whole home and the key switches that counted only with it. | [`the_change_to_your_files_asks_and_names_what_it_takes_away`](crates/sam-gtk/src/perms.rs#L1990) |
+| unit | A switch whose key the saved form leaves out while it is at its default shows that default: Room service shows on for an app that has it on (every app, unless turned off), off once turned off. | [`a_left_out_setting_shows_its_default`](crates/sam-gtk/src/perms.rs#L2031) |
 | unit | The window names each risk level with its own words, the same the command line uses: a Medium app reads "Some access", no longer "Harmless" like a Low one, in badges, the app page and the hover text (owner decision 17 of 2026-11-23). | [`the_window_names_each_risk_level_in_its_own_words`](crates/sam-gtk/src/util.rs#L434) |
 | unit | The question that offers a narrower grant changes something only for its two grant buttons: Cancel, closing it (Escape) or any other answer is no choice, so nothing is saved; Enter and Escape both answer Cancel, so no key alone grants anything. | [`only_the_two_grant_buttons_of_the_narrower_question_choose`](crates/sam-gtk/src/window.rs#L2220) |
 | unit | The window's answer to a start's end comes from SAM's record, never from the exit code alone: an app that ends with 76 or 75 itself gets the plain "stopped with an error" with "Fix It", not SAM's endings. | [`the_window_answers_a_start_from_sams_record_not_from_the_exit_code`](crates/sam-gtk/src/window.rs#L2245) |
@@ -1944,6 +1944,7 @@
 
 | Commit | Date | Change |
 |---|---|---|
+| [`1fe7f8ec`](https://github.com/gitzekatze/SAM/commit/1fe7f8ec) | 2026-12-03 | SAM's settings editor saves nothing from a question answered after the settings changed |
 | [`a03df35e`](https://github.com/gitzekatze/SAM/commit/a03df35e) | 2026-12-03 | SAM's development page shows the "your files" window train's final state |
 | [`90a768be`](https://github.com/gitzekatze/SAM/commit/90a768be) | 2026-12-03 | SAM's user-folder row names the whole home's access where it is higher than "your files" |
 | [`57df2426`](https://github.com/gitzekatze/SAM/commit/57df2426) | 2026-12-03 | SAM tests that switching off steps names the places outside the home through compatibility mode |
@@ -1973,6 +1974,5 @@
 | [`bd41c153`](https://github.com/gitzekatze/SAM/commit/bd41c153) | 2026-12-02 | SAM's pages say that a read-only whole home keeps its password files hidden, also when they change while the app runs |
 | [`fd04b01c`](https://github.com/gitzekatze/SAM/commit/fd04b01c) | 2026-12-02 | SAM rebuilds the top of a read-only whole home, so a password file replaced or made while the app runs stays hidden |
 | [`03376b48`](https://github.com/gitzekatze/SAM/commit/03376b48) | 2026-12-02 | SAM's reference model shows a folder that holds a hidden setting read-only under "your files" |
-| [`dc38f293`](https://github.com/gitzekatze/SAM/commit/dc38f293) | 2026-12-02 | SAM's pages say that SAM replaces a link with another target in an app's own home and names it |
 
 The full history is at [https://github.com/gitzekatze/SAM/commits/main](https://github.com/gitzekatze/SAM/commits/main).

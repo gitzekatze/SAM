@@ -1347,12 +1347,7 @@ impl Editor {
                         &crate::i18n::tr("Your Files"),
                     )
                     .await;
-                    let now = me.perms.borrow().clone();
-                    match after_question(&before, now.as_ref(), answer(choice, p, instead)) {
-                        Answered::Save(chosen) => me.emit(chosen),
-                        Answered::Stale => me.stale_question(),
-                        Answered::Nothing => {}
-                    }
+                    me.finish_question(&before, answer(choice, p, instead));
                 });
                 return;
             }
@@ -1418,14 +1413,22 @@ impl Editor {
                 glib::spawn_future_local(async move {
                     let yes =
                         crate::window::confirm(&me.window, &heading, &body, &accept, true).await;
-                    let now = me.perms.borrow().clone();
-                    match after_question(&asked_on, now.as_ref(), yes.then_some(p)) {
-                        Answered::Save(p) => me.emit(p),
-                        Answered::Stale => me.stale_question(),
-                        Answered::Nothing => {}
-                    }
+                    me.finish_question(&asked_on, yes.then_some(p));
                 });
             }
+        }
+    }
+
+    /// The one end of every question in the editor: saves `chosen` (the
+    /// answer's settings, `None` for Cancel) only while the editor still
+    /// holds the settings the question was asked on (`asked_on`,
+    /// [`after_question`]), and otherwise says that they changed meanwhile.
+    fn finish_question(self: &Rc<Self>, asked_on: &Value, chosen: Option<Value>) {
+        let now = self.perms.borrow().clone();
+        match after_question(asked_on, now.as_ref(), chosen) {
+            Answered::Save(p) => self.emit(p),
+            Answered::Stale => self.stale_question(),
+            Answered::Nothing => {}
         }
     }
 
