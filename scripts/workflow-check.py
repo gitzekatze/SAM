@@ -77,7 +77,12 @@ Workflow safety:
    with no other condition and no `continue-on-error`. In `test-pass`,
    the step that writes `job-status` and the upload of the pass artifact
    run `always()` likewise, also for a change to documents alone, whose
-   file checks there must still fail `test`.
+   file checks there must still fail `test`, and they are the job's last
+   two steps, in that order: a step after them could fail without
+   reaching `test`. Only `CODE` (computed from the job `changes` as
+   `needs.changes.outputs.code != 'false'`) decides that the comparison
+   reads the passes' status alone (`--status-only`), on the one line
+   `[ "$CODE" = true ] || only=(--status-only)`.
 
 What the documents say about CI (checked here, because this runs for
 changes to documents alone too):
@@ -555,6 +560,20 @@ def pass_gate_problems(ci):
         if not always_only(st):
             errs.append(f"ci.yml: in the job test-pass, {st[0].strip()} runs if {_step_if(st)!r}: only always(), "
                         "without continue-on-error (rule 18)")
+    if len(status) == 1 and len(upload) == 1 and steps(passes)[-2:] != [status[0], upload[0]]:
+        errs.append("ci.yml: the job test-pass must end with the step writing job-status and then the upload of "
+                    "its pass; a step after them could fail without reaching test (rule 18)")
+    switch = '[ "$CODE" = true ] || only=(--status-only)'
+    code = "CODE: ${{ needs.changes.outputs.code != 'false' }}"
+    for st in compares:
+        said = [l.strip() for l in st if not l.strip().startswith("#")]
+        chosen = [l for l in said if "status-only" in l]
+        if chosen != [switch] or "only=()" not in said or not any(
+                "--compare \"${only[@]}\" --attempt" in l for l in said):
+            errs.append(f"ci.yml: in the job test, --status-only must be chosen by CODE alone, on the line {switch} "
+                        f"(rule 18); found {chosen}")
+    if [l.strip() for l in test if l.strip().startswith("CODE:")] != [code]:
+        errs.append(f"ci.yml: the job test must set {code} (rule 18)")
     return errs
 
 
@@ -1001,6 +1020,25 @@ def self_test():
         ("no pass artifact for documents alone",
          in_part(test_pass, "        if: always()\n        with:\n          name: pass-",
                  "        if: always() && env.CODE == 'true'\n        with:\n          name: pass-"), 1),
+    ]
+    start = test_pass.index("      # The last steps, also for")
+    end = test_pass.index("          if-no-files-found: error\n", start) + len("          if-no-files-found: error\n")
+    status_and_upload = test_pass[start:end]
+    gate_cases += [
+        ("a step after the pass upload",
+         in_part(test_pass, status_and_upload,
+                 status_and_upload + "\n      - name: A late check\n        if: env.ONCE == 'true'\n        run: exit 1\n"), 1),
+        ("the status step and upload moved above the checks",
+         ci.replace(test_pass, test_pass.replace(status_and_upload, "").replace(
+             "      - name: Format (rustfmt.toml)\n", status_and_upload + "\n      - name: Format (rustfmt.toml)\n")), 1),
+        ("only the status read for every change",
+         in_part(test_job, '[ "$CODE" = true ] || only=(--status-only)', "only=(--status-only)"), 1),
+        ("the status alone chosen by another switch",
+         in_part(test_job, '[ "$CODE" = true ] || only=(--status-only)', '[ "$FULL" = true ] || only=(--status-only)'), 1),
+        ("the switch's array not passed on",
+         in_part(test_job, '--compare "${only[@]}" --attempt', "--compare --status-only --attempt"), 1),
+        ("CODE computed otherwise in test",
+         in_part(test_job, "CODE: ${{ needs.changes.outputs.code != 'false' }}", "CODE: ${{ needs.changes.outputs.code == 'true' }}"), 1),
     ]
     for what, text, want in gate_cases:
         got = pass_gate_problems(text)

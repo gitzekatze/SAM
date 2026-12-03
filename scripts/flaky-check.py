@@ -402,6 +402,26 @@ def self_test():
             t["results"] for t in written.get("tests", [])] != [["ok", "ok"], ["ok", "FAILED"]]:
         bad += 1
         print(f"WRONG --compare through main(): exit {got}, wrote {written}")
+    # --compare --status-only through main(): its exit status is what
+    # fails the check `test` for a change to documents alone whose file
+    # check failed in a pass.
+    for name, job, want in [("both passes succeeded", "success", 0), ("a pass failed", "failure", 1)]:
+        total += 1
+        tmp = pathlib.Path(tempfile.mkdtemp())
+        files = [str(one_pass(tmp / "pass-1", None)), str(one_pass(tmp / "pass-2", None, job=job))]
+        real_argv = sys.argv
+        sys.argv = ["flaky-check.py", "--compare", "--status-only", "--attempt", "1", *files]
+        try:
+            with contextlib.redirect_stdout(io.StringIO()):
+                main()
+            got = 0
+        except SystemExit as e:
+            got = e.code
+        finally:
+            sys.argv = real_argv
+        if got != want:
+            bad += 1
+            print(f"WRONG --compare --status-only through main(), {name}: exit {got}, expected {want}")
     # The whole script, with a crash in the run instead of cargo.
     total += 1
     real_run, real_out, real_argv = globals()["one_run"], OUT, sys.argv
