@@ -2,9 +2,11 @@
 # The app page through the accessibility interface (AT-SPI), in an
 # invisible KWin session: one sandboxed test app; checks the Test button and
 # its state, the advice group, "Files This App Saved", Confirm Settings for
-# a record changed outside SAM, a failed save, turning on compatibility
-# mode through its dialog, and the remove dialog; then a finding of a failed
-# start, which says it also starts the app.
+# a record changed outside SAM, a failed save, the whole home's question
+# (Cancel, Your Files, Whole Home) and the note that offers "your files",
+# turning on compatibility mode through its dialog, and the remove dialog;
+# then a finding of a failed start, which says it also starts the app. The
+# first window stays open 90 seconds, room for all of these checks.
 # Prints one line per check and "RESULT pass" or "RESULT fail".
 #
 #   tests/gui/app-page-atspi.sh OUTDIR
@@ -26,7 +28,7 @@ python3 -I -c 'import json,sys; p=sys.argv[1]; d=json.load(open(p)); d["profile"
 "${ATSPI_LAUNCHER:-/usr/lib/at-spi-bus-launcher}" --launch-immediately >/dev/null 2>&1 & launcher=$!
 sleep 1
 "${ATSPI_REGISTRY:-/usr/lib/at-spi2-registryd}" >/dev/null 2>&1 & registry=$!
-"$bin/sam-jail-gui" --screenshot "$out/app-page.png" --size 1180x800 --delay 45000 --page app --app "$id" > "$out/gui.log" 2>&1 & gui=$!
+"$bin/sam-jail-gui" --screenshot "$out/app-page.png" --size 1180x800 --delay 90000 --page app --app "$id" > "$out/gui.log" 2>&1 & gui=$!
 rc=0; SAM_TEST_BIN="$bin" SAM_TEST_APP="$id" python3 -I "$here/tests/gui/app-page-atspi.py" || rc=$?
 wait $gui || true
 chmod 755 "$SAM_DATA_DIR/apps"

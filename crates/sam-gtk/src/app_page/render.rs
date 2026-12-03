@@ -335,6 +335,51 @@ impl AppPage {
             row.add_prefix(&status_icon("dialog-warning-symbolic", "error"));
             self.add_dynamic(&self.notices, &row);
         }
+        // An app with the whole home: a note with a one-click change to
+        // "your files". SAM never makes it by itself; the click asks first
+        // by the one rule, as any change on the page, and saves it the same
+        // way (owner decision A of 2026-12-01).
+        if super::shows_whole_home_note(sandboxed, self.perms().as_ref()) {
+            let row = adw::ActionRow::builder()
+                .title(esc(&tr("Whole home, with hidden settings")))
+                .subtitle(esc(&tr("This app sees your whole home, including hidden settings. If it only works with your files, give it “Your files” instead. It then keeps its own settings in its own folder, not in yours, so it may start with fresh settings. SAM changes nothing until you click Use Your Files, and asks first where that adds “Your files”.")))
+                .build();
+            row.add_prefix(&status_icon("dialog-information-symbolic", "accent"));
+            let switch = gtk::Button::builder()
+                .label(tr("Use Your Files"))
+                .valign(gtk::Align::Center)
+                .build();
+            let w = Rc::downgrade(self);
+            switch.connect_clicked(move |_| {
+                if let Some(me) = w.upgrade() {
+                    me.editor.use_your_files();
+                }
+            });
+            row.add_suffix(&switch);
+            self.add_dynamic(&self.notices, &row);
+        }
+        // What the app saved directly at the top of its home folder at the
+        // last start with "your files": it lands in its own home, not in
+        // yours. Names as text only.
+        if let Some(text) = entry.as_ref().and_then(super::saved_at_top_text) {
+            let row = adw::ActionRow::builder()
+                .title(esc(&tr("The app saved files in its own home folder")))
+                .subtitle(text)
+                .build();
+            row.add_prefix(&status_icon("dialog-information-symbolic", "accent"));
+            let open = gtk::Button::builder()
+                .label(tr("Files This App Saved"))
+                .valign(gtk::Align::Center)
+                .build();
+            let w = Rc::downgrade(self);
+            open.connect_clicked(move |_| {
+                if let Some(me) = w.upgrade() {
+                    me.open_private_folder();
+                }
+            });
+            row.add_suffix(&open);
+            self.add_dynamic(&self.notices, &row);
+        }
         // A try the place check stopped, kept apart from the last start
         // that ran: its place and what SAM moved aside during it, with no
         // repair step (only a new start helps).

@@ -2716,6 +2716,31 @@ pub fn saved_at_top_note(name: &str) -> String {
     )
 }
 
+/// The most names of files and folders saved at the top of the app's home
+/// that a start's record and its launch log keep; the rest are counted.
+/// The app chooses how many it makes, and the record the app page reads
+/// stays small.
+pub const SAVED_AT_TOP_KEPT: usize = 100;
+
+/// The names `names` of what the app saved at the top, cut to the first
+/// [`SAVED_AT_TOP_KEPT`], and how many more there were.
+pub fn kept_saved_at_top(mut names: Vec<String>) -> (Vec<String>, usize) {
+    let more = names.len().saturating_sub(SAVED_AT_TOP_KEPT);
+    names.truncate(SAVED_AT_TOP_KEPT);
+    (names, more)
+}
+
+/// What SAM says about the `n` files or folders the app saved at the top
+/// beyond those it names (the launch log and the app page).
+pub fn saved_at_top_more_note(n: usize) -> String {
+    crate::i18n::trn(
+        "It saved {n} more file or folder there.",
+        "It saved {n} more files or folders there.",
+        n as u64,
+        &[],
+    )
+}
+
 /// What a start says about the entry `entry` at the top of the home that
 /// "your files" leaves out or shows read-only by its rule `rule`
 /// ([`TopEntry`]); nothing for one it shows.
@@ -3547,6 +3572,24 @@ pub fn left_out_note(shown: &str, why: &LeftOut, kind: LeftOutPlace, write: bool
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A start keeps at most a fixed number of the names the app saved at
+    /// the top of its home, in their order, and counts the rest, which the
+    /// launch log and the app page name as a number: an app that makes
+    /// tens of thousands cannot grow the record the page reads.
+    #[test]
+    fn the_names_saved_at_the_top_are_kept_to_a_fixed_number() {
+        let many: Vec<String> = (0..SAVED_AT_TOP_KEPT + 37)
+            .map(|i| format!("f{i:05}"))
+            .collect();
+        let (kept, more) = kept_saved_at_top(many.clone());
+        assert_eq!(kept.len(), SAVED_AT_TOP_KEPT);
+        assert_eq!(kept[..], many[..SAVED_AT_TOP_KEPT]);
+        assert_eq!(more, 37);
+        assert!(saved_at_top_more_note(more).contains("37"));
+        let few: Vec<String> = vec!["a".into(), "b".into()];
+        assert_eq!(kept_saved_at_top(few.clone()), (few, 0));
+    }
 
     /// The slug a heading gets as a link target on the page: lower case,
     /// letters, digits, `-`, `_` and spaces kept, spaces made `-`.

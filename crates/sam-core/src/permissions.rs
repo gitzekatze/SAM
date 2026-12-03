@@ -182,6 +182,45 @@ impl FilesystemPerms {
     pub fn hidden_files_given(&self) -> bool {
         self.home && self.hidden_files
     }
+
+    /// These settings with "your files" in place of the whole home, as the
+    /// window offers it when the whole home is turned on and on the page of
+    /// an app that has it; `None` without the whole home. The whole home is
+    /// turned off and "your files" gets the access the whole home had
+    /// (`home_access`), or keeps its own where that is more: inside the home
+    /// it never gives a higher access than the settings gave before
+    /// (read-only stays read-only). "Your files" also shows the user folders
+    /// kept outside the home and the places outside it that links at the
+    /// top lead to, which the whole home alone did not show; the question
+    /// before the change says so ([`your_files_outside_home_note`]).
+    /// Everything else stays as it was, the key and credential switches too
+    /// (they count only with the whole home, [`Self::ssh_given`]).
+    pub fn your_files_instead_of_home(&self) -> Option<FilesystemPerms> {
+        if !self.home {
+            return None;
+        }
+        Some(FilesystemPerms {
+            home: false,
+            files: self.files.max(self.home_access),
+            ..self.clone()
+        })
+    }
+}
+
+/// Whether the change from `before` to `after` turns "your files" on or
+/// raises its access: a change that shows the places outside the home
+/// "your files" reaches, or shows them writable.
+pub fn turns_on_your_files(before: &FilesystemPerms, after: &FilesystemPerms) -> bool {
+    after.files > before.files
+}
+
+/// The one sentence every question before "your files" is turned on says
+/// (the window's questions, the repair step's offer, the command line's
+/// refusal without `--yes`): it also shows places outside the home, named
+/// by their kind, never as a list of today's places (owner decision D1 of
+/// 2026-12-03).
+pub fn your_files_outside_home_note() -> String {
+    crate::i18n::tr("“Your files” also shows your user folders (Documents, Downloads and the others) kept outside your home folder, and the places outside your home folder that links at the top of your home folder lead to, at every start.")
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -1256,10 +1295,13 @@ macro_rules! perm {
 
 pub fn permission_catalog() -> Vec<PermissionInfo> {
     vec![
-        perm!("filesystem.home", "Filesystem", "Full home access",
-            "Allows the app to read and write all files in your home folder. SAM keeps keys hidden and the usual startup places read-only, but cannot protect every file that other programs read. Only for apps you trust.", Dangerous),
+        // The whole home, named after what it adds to "your files"; its
+        // texts call SAM's locks and hiding a safety net (owner decision A
+        // of 2026-12-01).
+        perm!("filesystem.home", "Filesystem", "Whole home, with hidden settings",
+            "Also shows the hidden settings of all your programs. SAM hides the usual password files, unless you turn them on below, and keeps the usual startup files read-only, as a safety net, not a wall. For apps that need other programs' settings, such as development tools and terminals.", Dangerous),
         perm!("filesystem.home_access", "Filesystem", "Home access level",
-            "Whether full home access is read-only or read/write.", High, advanced),
+            "Whether the whole home is read-only or read/write.", High, advanced),
         perm!("filesystem.documents", "Filesystem", "Documents",
             "Lets the app open and save files in your Documents folder.", Medium),
         perm!("filesystem.downloads", "Filesystem", "Downloads",
@@ -1275,11 +1317,11 @@ pub fn permission_catalog() -> Vec<PermissionInfo> {
         perm!("filesystem.files", "Filesystem", "Your files",
             "The folders and files you see in your home folder, except those that hold passwords, keys or other programs' settings. This setting itself shows no hidden file or folder at the top of your home. A setting you keep in a visible folder and link to from the top of your home is shown there read-only, unless another grant shows that folder writable; one linked from inside a hidden folder is shown at the access you chose.", High),
         perm!("filesystem.ssh", "Filesystem", "SSH keys",
-            "With full home access, also exposes ~/.ssh. Your SSH private keys could be stolen.", Dangerous, advanced),
+            "With the whole home, also exposes ~/.ssh. Your SSH private keys could be stolen.", Dangerous, advanced),
         perm!("filesystem.gnupg", "Filesystem", "GnuPG keys",
-            "With full home access, also exposes ~/.gnupg. Your PGP private keys could be stolen.", Dangerous, advanced),
+            "With the whole home, also exposes ~/.gnupg. Your PGP private keys could be stolen.", Dangerous, advanced),
         perm!("filesystem.hidden_files", "Filesystem", "Sensitive dotfiles",
-            "With full home access, also exposes keyrings, password stores and cloud credentials.", Dangerous, advanced),
+            "With the whole home, also exposes keyrings, password stores and cloud credentials.", Dangerous, advanced),
         perm!("filesystem.opened_files", "Filesystem", "Files you open with the app",
             "Files you open with this app (for example with 'Open with' in the file manager). Read & write lets it save them; read-only lets it only view them; no access shares none of them with the app.", Low),
         perm!("filesystem.custom_read", "Filesystem", "Extra read-only folders",
@@ -1861,6 +1903,48 @@ mod tests {
         let s = toml::to_string(&p).unwrap();
         let back: PermissionSet = toml::from_str(&s).unwrap();
         assert_eq!(p, back);
+    }
+
+    /// "Your files" in place of the whole home keeps the whole home's access
+    /// inside the home: the whole home read-only becomes "your files"
+    /// read-only, read and write becomes read and write, a "your files"
+    /// already set is never lowered, the whole home is turned off, and
+    /// every other setting (the key switches too) stays as it was.
+    #[test]
+    fn your_files_instead_of_the_whole_home_keeps_its_access_inside_the_home() {
+        for home_access in [Access::Ro, Access::Rw] {
+            for files in [Access::None, Access::Ro, Access::Rw] {
+                let mut f = PermissionSet::strict_gui().filesystem;
+                f.home = true;
+                f.home_access = home_access;
+                f.files = files;
+                f.ssh = true;
+                f.documents = Access::Ro;
+                f.custom_write = vec!["~/Projects".into()];
+                let out = f
+                    .your_files_instead_of_home()
+                    .unwrap_or_else(|| panic!("no change for {home_access:?} {files:?}"));
+                let case = format!("home {home_access:?}, files {files:?}");
+                assert!(!out.home, "{case}: the whole home stays on");
+                assert_eq!(out.files, files.max(home_access), "{case}");
+                assert!(out.files.is_granted(), "{case}: your files not on");
+                assert!(
+                    super::turns_on_your_files(&f, &out) == (home_access > files),
+                    "{case}: whether it turns your files on or raises it"
+                );
+                let mut rest = out.clone();
+                rest.home = true;
+                rest.files = files;
+                assert_eq!(rest, f, "{case}: another setting changed");
+            }
+        }
+        let mut off = PermissionSet::strict_gui().filesystem;
+        off.files = Access::Ro;
+        assert_eq!(off.your_files_instead_of_home(), None);
+        let mut rw = off.clone();
+        rw.files = Access::Rw;
+        assert!(super::turns_on_your_files(&off, &rw), "ro to rw raises it");
+        assert!(!super::turns_on_your_files(&rw, &off), "rw to ro lowers it");
     }
 }
 

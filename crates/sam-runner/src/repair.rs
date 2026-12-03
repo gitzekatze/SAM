@@ -268,6 +268,24 @@ fn analyze_with(
     signal: Option<i32>,
     chromium_blocked: bool,
 ) -> Vec<Suggestion> {
+    analyze_in(
+        output,
+        p,
+        signal,
+        chromium_blocked,
+        &sam_core::util::home_dir(),
+    )
+}
+
+/// [`analyze_with`] for the person's home folder `home`, where the paths
+/// the app names are judged.
+pub(crate) fn analyze_in(
+    output: &str,
+    p: &PermissionSet,
+    signal: Option<i32>,
+    chromium_blocked: bool,
+    home: &std::path::Path,
+) -> Vec<Suggestion> {
     let low = output.to_lowercase();
     let has = |needles: &[&str]| needles.iter().any(|n| low.contains(&n.to_lowercase()));
     let mut out: Vec<Suggestion> = Vec::new();
@@ -398,23 +416,55 @@ fn analyze_with(
             RiskLevel::Low,
         ));
     }
+    // A grant judged where it leads, in this home: a sensitive place, one
+    // where programs outside listen, or a path with `..`.
+    let dangerous = |x: &str| {
+        sam_core::risk::is_dangerous_grant(x) || sam_core::risk::is_sensitive_path_in(x, home)
+    };
     for line in output.lines() {
-        if let Some(path) = denied_home_path(line) {
+        if let Some(path) = denied_home_path(line, home) {
             let dir = std::path::Path::new(&path)
                 .parent()
                 .map(|d| d.display().to_string())
                 .unwrap_or(path.clone());
             let (shown_path, shown_dir) = (display_safe(&path, 200), display_safe(&dir, 200));
-            let home = sam_core::util::home_dir();
-            let too_broad = std::path::Path::new(&dir) == home
-                || !std::path::Path::new(&dir).starts_with(&home);
+            let too_broad =
+                std::path::Path::new(&dir) == home || !std::path::Path::new(&dir).starts_with(home);
+            // A file or folder directly in the home, with a visible name: in
+            // place of the whole home, which SAM never offers, "your files"
+            // read-only, at Think twice and always asked first (it comes from
+            // the app's own words). Never read and write, never with "your
+            // files" or the whole home already given, never for a hidden name,
+            // a path with `..` or a sensitive one (owner decision A of
+            // 2026-12-01).
+            let visible_at_top = std::path::Path::new(&dir) == home
+                && std::path::Path::new(&path)
+                    .file_name()
+                    .and_then(|n| n.to_str())
+                    .is_some_and(|n| !n.starts_with('.'))
+                && !dangerous(&path);
+            if visible_at_top && !p.filesystem.home && !p.filesystem.files.is_granted() {
+                // It also shows places outside the home: the offer says so
+                // in the one sentence every such question says (owner
+                // decision D1 of 2026-12-03).
+                push(s(
+                    "your-files",
+                    "Your files, read-only",
+                    format!(
+                        "{} {}",
+                        sam_core::i18n::trf(
+                            "The app reported that it could not open {shown_path}, directly in your home folder. SAM does not offer your whole home for it, but can show the app your files read-only: the folders and files you see in your home folder, except those that hold passwords, keys or other programs' settings.",
+                            &[("shown_path", &shown_path)],
+                        ),
+                        sam_core::permissions::your_files_outside_home_note()
+                    ),
+                    set("filesystem.files", "ro"),
+                    RiskLevel::High,
+                ));
             // Judged as a folder grant, where it leads: the path comes from
             // the app's own output, and `~/x/../../../tmp` would otherwise
             // be offered as an ordinary folder in the home (review 2026-11-23).
-            if sam_core::risk::is_dangerous_grant(&dir)
-                || sam_core::risk::is_dangerous_grant(&path)
-                || too_broad
-            {
+            } else if dangerous(&dir) || dangerous(&path) || too_broad {
                 push(s("grant-folder-refused", "The app asked for a protected location", sam_core::i18n::trf("The app reported that it could not open {shown_path}. SAM does not offer access to {shown_dir}: it holds keys, passwords or your whole home.", &[("shown_path", &shown_path), ("shown_dir", &shown_dir)]), FixAction::None, RiskLevel::Dangerous));
             } else {
                 push(s(
@@ -638,15 +688,16 @@ fn after<'a>(text: &'a str, marker: &str) -> Option<&'a str> {
     text.find(marker).map(|i| &text[i + marker.len()..])
 }
 
-/// `EACCES ... '/home/u/x'` or `/home/u/x: Permission denied`.
-fn denied_home_path(line: &str) -> Option<String> {
+/// `EACCES ... '/home/u/x'` or `/home/u/x: Permission denied`, for the
+/// person's home folder `home`.
+fn denied_home_path(line: &str, home: &std::path::Path) -> Option<String> {
     let l = line.to_lowercase();
     if !(l.contains("permission denied") || l.contains("eacces")) {
         return None;
     }
     // The user's real home folder (e.g. /var/home/… on Fedora Silverblue),
     // which is where the sandbox shows the app its private home.
-    let home = format!("{}/", sam_core::util::home_dir().display());
+    let home = format!("{}/", home.display());
     let start = line.find(&home).or_else(|| line.find("/home/"))?;
     let rest = &line[start..];
     let end = rest
@@ -1240,6 +1291,10 @@ pub fn switch_off_fingerprint(
 #[derive(Debug, Clone, serde::Serialize)]
 pub struct SwitchOffPreview {
     pub adds: Vec<String>,
+    /// Whether switching off turns "your files" on or raises it
+    /// ([`raises_your_files`]): the question then says that it also shows
+    /// places outside the home.
+    pub shows_places_outside_home: bool,
     pub fingerprint: String,
 }
 
@@ -1251,8 +1306,31 @@ pub fn switch_off_preview(e: &AppEntry, step: Option<&str>) -> Option<SwitchOffP
     switch_off(&mut after, step).ok()?;
     Some(SwitchOffPreview {
         adds: turned_on(&e.profile, &after.profile, &e.recommended),
+        shows_places_outside_home: raises_your_files(&e.profile, &after.profile, &e.recommended),
         fingerprint: switch_off_fingerprint(&e.profile, &after.profile, &e.recommended).ok()?,
     })
+}
+
+/// Whether going from the settings `now` to `after` turns "your files" on
+/// or raises its access, by the one rule
+/// ([`sam_core::permissions::turns_on_your_files`]): directly, or once
+/// compatibility mode, on in `after`, is turned off and puts back the
+/// settings it keeps (as [`turned_on`] counts them). A step that lowered
+/// "your files" (the `your-files` offer applied over read and write)
+/// raises it again when switched off; so may the copy from before the
+/// first step and the settings kept from before compatibility mode.
+pub fn raises_your_files(
+    now: &sam_core::model::SandboxProfile,
+    after: &sam_core::model::SandboxProfile,
+    recommended: &sam_core::permissions::PermissionSet,
+) -> bool {
+    use sam_core::permissions::turns_on_your_files;
+    turns_on_your_files(&now.permissions.filesystem, &after.permissions.filesystem)
+        || (after.compatibility_mode
+            && turns_on_your_files(
+                &settings_without_compat(now, recommended).filesystem,
+                &settings_without_compat(after, recommended).filesystem,
+            ))
 }
 
 /// The arguments the applied repair steps of the app added, which a reset
@@ -1814,6 +1892,145 @@ mod tests {
         assert_eq!(step.len(), 1, "{step:?}");
         assert_eq!(step[0].id, "dbus-name");
         assert_eq!(step[0].risk, RiskLevel::High);
+    }
+
+    /// The home the "your files" offer is judged in by its tests: a fixed
+    /// one, so the runner's own home (which may hold a space, a quote or a
+    /// colon, where the reading of the app's line ends) never decides them.
+    const TEST_HOME: &str = "/home/sam-test-home";
+
+    /// What the app's line "permission denied" for `path` gets, judged in
+    /// [`TEST_HOME`] for the settings `p`.
+    fn denied_in_test_home(path: &str, p: &PermissionSet) -> Vec<Suggestion> {
+        analyze_in(
+            &format!("EACCES: permission denied, open '{path}'"),
+            p,
+            None,
+            false,
+            std::path::Path::new(TEST_HOME),
+        )
+    }
+
+    /// A file directly in the home that the app could not open gets "your
+    /// files" read-only offered in place of the whole home, which SAM never
+    /// offers: Think twice, from the app's own words (so it always waits for
+    /// a yes), saying that it also shows places outside the home, and
+    /// applied it turns on "your files" read-only and nothing else: not the
+    /// whole home, not read and write, no extra folder.
+    #[test]
+    fn a_file_at_the_top_of_the_home_gets_your_files_read_only_and_nothing_else() {
+        let p = PermissionSet::strict_gui();
+        let found = denied_in_test_home(&format!("{TEST_HOME}/notes.txt"), &p);
+        assert_eq!(found.len(), 1, "{found:?}");
+        let st = &found[0];
+        assert_eq!(st.id, "your-files");
+        assert_eq!(st.action, set("filesystem.files", "ro"));
+        assert_eq!(st.risk, RiskLevel::High);
+        assert!(st.from_app_output, "not marked as the app's own words");
+        assert!(
+            st.explanation
+                .contains(&sam_core::permissions::your_files_outside_home_note()),
+            "{}",
+            st.explanation
+        );
+        let mut e = AppEntry::default();
+        e.profile.permissions = p.clone();
+        apply_step(&mut e, st, &mut Default::default()).unwrap();
+        let mut want = p.clone();
+        want.filesystem.files = Access::Ro;
+        assert_eq!(
+            e.profile.permissions, want,
+            "more than your files read-only"
+        );
+    }
+
+    /// "Your files" is offered only for a visible name directly in the home
+    /// and only to an app that has neither "your files" nor the whole home:
+    /// a hidden name at the top, a visible name that is a start place or
+    /// another sensitive place (`~/bin`), a path inside a hidden folder, a
+    /// path outside the home or one with `..` keep today's answer, and an
+    /// app that already has either setting gets no such offer.
+    #[test]
+    fn your_files_is_offered_only_for_a_visible_name_at_the_top() {
+        let p = PermissionSet::strict_gui();
+        let ids = |path: &str, p: &PermissionSet| -> Vec<String> {
+            denied_in_test_home(path, p)
+                .into_iter()
+                .map(|s| s.id)
+                .collect()
+        };
+        for (path, today) in [
+            (format!("{TEST_HOME}/.netrc"), "grant-folder-refused"),
+            (format!("{TEST_HOME}/.hidden-notes"), "grant-folder-refused"),
+            (format!("{TEST_HOME}/bin"), "grant-folder-refused"),
+            (
+                format!("{TEST_HOME}/x/../notes.txt"),
+                "grant-folder-refused",
+            ),
+            (
+                format!("{TEST_HOME}/.config/app/settings.ini"),
+                "grant-folder-refused",
+            ),
+            (format!("{TEST_HOME}/Projects/.env"), "grant-folder"),
+            (
+                "/home/someone-else/notes.txt".to_string(),
+                "grant-folder-refused",
+            ),
+        ] {
+            assert_eq!(ids(&path, &p), vec![today.to_string()], "{path}");
+        }
+        let top = format!("{TEST_HOME}/notes.txt");
+        assert_eq!(ids(&top, &p), vec!["your-files".to_string()]);
+        for (what, change) in [
+            ("your files read-only", ("filesystem.files", "ro")),
+            ("your files read and write", ("filesystem.files", "rw")),
+            ("the whole home", ("filesystem.home", "true")),
+        ] {
+            let mut q = p.clone();
+            q.set_key(change.0, change.1).unwrap();
+            let got = ids(&top, &q);
+            assert!(!got.contains(&"your-files".to_string()), "{what}: {got:?}");
+        }
+    }
+
+    /// The offer of "your files" changes nothing without the person's yes:
+    /// the command line's `repair --apply` without `--yes` and the window's
+    /// question answered with Cancel reach SAM's gate unconfirmed, which
+    /// refuses it, and `hints --apply` does not know it (it is no first-run
+    /// hint).
+    #[test]
+    fn the_your_files_offer_waits_for_a_yes() {
+        let mut e = AppEntry::default();
+        e.profile.permissions = PermissionSet::strict_gui();
+        let offer = denied_in_test_home(&format!("{TEST_HOME}/notes.txt"), &e.profile.permissions)
+            .into_iter()
+            .find(|s| s.id == "your-files")
+            .expect("offered");
+        e.last_launch = Some(sam_core::model::LaunchRecord {
+            findings: vec![offer.clone()],
+            ..Default::default()
+        });
+        let tmp = tempfile::tempdir().unwrap();
+        let (cfg, paths) = (Config::default(), Paths::rooted(tmp.path()));
+        let listed = ladder(&e, &cfg, &paths)
+            .into_iter()
+            .find(|s| s.id == "your-files")
+            .expect("in the ladder");
+        assert_eq!(listed.risk, RiskLevel::High);
+        let apply = crate::gate::Change::Apply {
+            e: &e,
+            cfg: &cfg,
+            paths: &paths,
+            sug: &offer,
+        };
+        let err = crate::gate::confirm(&apply, false).unwrap_err();
+        assert_eq!(sam_core::error::code_of(&err), Some("repair-needs-yes"));
+        let mut quiet = offer.clone();
+        quiet.from_app_output = false;
+        let err = confirm_step(&e, &cfg, &paths, &quiet, false).unwrap_err();
+        assert_eq!(sam_core::error::code_of(&err), Some("step-needs-yes"));
+        assert!(crate::gate::confirm(&apply, true).is_ok());
+        assert!(!first_run_hints(&e).iter().any(|h| h.id == "your-files"));
     }
 
     /// The repair ladder leaves out steps already applied and steps that would change nothing.

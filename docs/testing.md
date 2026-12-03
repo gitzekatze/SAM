@@ -397,9 +397,9 @@ Electron app, Qt app, GTK app):
       changes made there are used by *Create sandbox*.
 - [ ] Drag an AppImage into the window: it is added to the list and selected.
 - [ ] Every setting is visible at all times; settings that do not apply
-      (e.g. ~/.ssh without full home) are greyed out, never hidden.
+      (e.g. ~/.ssh without the whole home) are greyed out, never hidden.
 - [ ] Preferences → Style (Follow system, Light, Dark) applies instantly.
-- [ ] Turning on full home, the system bus or raw devices asks for confirmation.
+- [ ] Turning on the whole home, the system bus or raw devices asks for confirmation; the whole home's question offers *Your Files* first.
 - [ ] With a game controller and a webcam plugged in: an app gets the controller only with **Game controllers** (or **All input devices**), the webcam only with **Webcam**, and the graphics card only with **GPU acceleration** (CI machines have no devices, so only "off" is proven there).
 - [ ] Applying a preset without network access to a browser warns that it removes network access.
 - [ ] **Test** runs the settings check and a short start; the header shows *Tested* with the date, *Test out of date* after a change.

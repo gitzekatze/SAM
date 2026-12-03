@@ -1692,6 +1692,36 @@ fn a_preset_changed_since_its_fingerprint_is_not_applied() {
     assert_eq!(e.json(&["get", &id, "devices.webcam"], None), true);
 }
 
+/// A preset that turns "your files" on is not applied without `--yes`, and
+/// its question says, as every question before "your files" does, that it
+/// also shows places outside the home: in the reply's `check` and in the
+/// text the command prints. A preset that adds only the webcam says no
+/// such thing.
+#[test]
+fn a_preset_that_turns_on_your_files_names_places_outside_the_home() {
+    let e = Env::new();
+    let id = e.add(&e.fixture("apps", "Kept", "Utility;"), true);
+    let mut p = e.json(&["preset", "template"], None);
+    p["name"] = "With your files".into();
+    p["permissions"]["filesystem"]["files"] = "rw".into();
+    e.json(&["preset", "put"], Some(&p.to_string()));
+    let o = e.run(&["--json", "preset", "apply", "With your files", &id], None);
+    let v: Value = serde_json::from_slice(&o.stdout).unwrap();
+    assert_eq!(v["data"]["applied"], false, "{v}");
+    assert_eq!(v["data"]["check"]["shows_places_outside_home"], true, "{v}");
+    let o = e.run(&["preset", "apply", "With your files", &id], None);
+    let text = String::from_utf8_lossy(&o.stdout);
+    assert!(text.contains("outside your home folder"), "{text}");
+    assert_eq!(e.json(&["get", &id, "filesystem.files"], None), "none");
+    let mut cam = e.json(&["preset", "template"], None);
+    cam["name"] = "Camera only".into();
+    cam["permissions"]["devices"]["webcam"] = true.into();
+    e.json(&["preset", "put"], Some(&cam.to_string()));
+    let o = e.run(&["preset", "apply", "Camera only", &id], None);
+    let text = String::from_utf8_lossy(&o.stdout);
+    assert!(!text.contains("outside your home folder"), "{text}");
+}
+
 /// `list` refuses a filter word it does not know (exit status 2, naming
 /// the words that work) instead of matching nothing, so a misspelt badge
 /// never reads as "no app has it". When apps are registered but none

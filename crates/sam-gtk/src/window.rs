@@ -2004,6 +2004,58 @@ pub async fn confirm(
     d.choose_future(Some(win)).await == "ok"
 }
 
+/// The answer to [`choose_narrower`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Choice {
+    /// The wider grant the person asked for.
+    Wider,
+    /// The narrower grant offered in its place.
+    Narrower,
+}
+
+/// The default response (Enter) and the close response (Escape) of
+/// [`choose_narrower`]: both Cancel, as in every question before a grant,
+/// so no key alone grants anything.
+fn narrower_question_defaults() -> (&'static str, &'static str) {
+    ("cancel", "cancel")
+}
+
+/// Asks before a grant (`heading`, `body`) and offers a narrower one in its
+/// place: Cancel, the wider grant (`wider`) and the narrower one
+/// (`narrower`), which is suggested; Cancel is the default
+/// ([`narrower_question_defaults`]). `None` when the person cancelled or
+/// closed the question: then nothing changes.
+pub async fn choose_narrower(
+    win: &adw::ApplicationWindow,
+    heading: &str,
+    body: &str,
+    wider: &str,
+    narrower: &str,
+) -> Option<Choice> {
+    let d = adw::AlertDialog::new(Some(heading), Some(body));
+    d.add_responses(&[
+        ("cancel", crate::i18n::tr("Cancel").as_str()),
+        ("wider", wider),
+        ("narrower", narrower),
+    ]);
+    d.set_response_appearance("wider", adw::ResponseAppearance::Destructive);
+    d.set_response_appearance("narrower", adw::ResponseAppearance::Suggested);
+    let (default, close) = narrower_question_defaults();
+    d.set_default_response(Some(default));
+    d.set_close_response(close);
+    choice_of(d.choose_future(Some(win)).await.as_str())
+}
+
+/// The choice a response of [`choose_narrower`] stands for; any other
+/// response (Cancel, the dialog closed) is none.
+fn choice_of(response: &str) -> Option<Choice> {
+    match response {
+        "wider" => Some(Choice::Wider),
+        "narrower" => Some(Choice::Narrower),
+        _ => None,
+    }
+}
+
 /// The arguments of `config set KEY VALUE`, with `--yes` exactly when the
 /// window asked first (turning a protection off for every app): the
 /// command line refuses that change without it, and must refuse any change
@@ -2057,6 +2109,14 @@ fn preset_confirm_text(c: &Value) -> String {
                 "It adds high-risk permissions: {permissions}.",
                 &[("permissions", &adds.join(", "))]
             )
+        ));
+    }
+    // "Your files" turned on or raised (the check's one rule): said as in
+    // every question before it (owner decision D1 of 2026-12-03).
+    if util::bool_of(c, "shows_places_outside_home") {
+        text.push_str(&format!(
+            "{}\n\n",
+            sam_core::permissions::your_files_outside_home_note()
         ));
     }
     text.push_str(&crate::i18n::trf(
@@ -2152,6 +2212,23 @@ fn start_end(code: i32, pid: Option<u32>, began: i64, entry: Option<&Value>) -> 
 #[cfg(test)]
 mod tests {
     use super::StartEnd;
+
+    /// The question that offers a narrower grant changes something only for
+    /// its two grant buttons: Cancel, closing it (Escape) or any other
+    /// answer is no choice, so nothing is saved; Enter and Escape both
+    /// answer Cancel, so no key alone grants anything.
+    #[test]
+    fn only_the_two_grant_buttons_of_the_narrower_question_choose() {
+        use super::{choice_of, Choice};
+        assert_eq!(choice_of("narrower"), Some(Choice::Narrower));
+        assert_eq!(choice_of("wider"), Some(Choice::Wider));
+        for none in ["cancel", "close", ""] {
+            assert_eq!(choice_of(none), None, "{none:?}");
+        }
+        let (default, close) = super::narrower_question_defaults();
+        assert_eq!(choice_of(default), None, "Enter grants {default:?}");
+        assert_eq!(choice_of(close), None, "Escape grants {close:?}");
+    }
 
     /// The window's answer to a start's end comes from SAM's record, never
     /// from the exit code alone: an app that ends with 76 or 75 itself
@@ -2298,6 +2375,28 @@ mod tests {
             "{text}"
         );
         assert!(!text.to_lowercase().contains("medium"), "{text}");
+    }
+
+    /// The question before a preset that turns "your files" on or raises it
+    /// (the check's `shows_places_outside_home`) says, as every question
+    /// before "your files" does, that it also shows places outside the
+    /// home; one that does not, does not.
+    #[test]
+    fn the_preset_question_names_places_outside_the_home_for_your_files() {
+        let note = sam_core::permissions::your_files_outside_home_note();
+        let check = |on: bool| {
+            serde_json::json!({
+                "removes_needed": [],
+                "adds_dangerous": ["Your files (read & write)"],
+                "shows_places_outside_home": on,
+                "risk_before": "low",
+                "risk_after": "high",
+            })
+        };
+        let text = super::preset_confirm_text(&check(true));
+        assert!(text.contains(&note), "{text}");
+        let text = super::preset_confirm_text(&check(false));
+        assert!(!text.contains(&note), "{text}");
     }
 
     /// A named pipe dropped on the window is no AppImage, and checking it

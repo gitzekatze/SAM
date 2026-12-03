@@ -84,7 +84,7 @@ repository.
   the reason for each), and <!-- fact:apps_refused -->1<!-- /fact --> built for another processor
   is turned away with a clear message
   ([report of <!-- fact:apps_date -->2026-11-20<!-- /fact -->](docs/reports/real-apps-2026-11-20.md)).
-- **<!-- fact:tests -->1,692<!-- /fact --> automated tests guard <!-- fact:functions -->44<!-- /fact --> functions.**
+- **<!-- fact:tests -->1,716<!-- /fact --> automated tests guard <!-- fact:functions -->44<!-- /fact --> functions.**
   [Functions and their proofs](docs/functions.md) shows which tests prove
   which function. A fixed bug gets a test that fails without the fix.
 - **Every security promise is attacked by a test, most from inside a real sandbox.**
@@ -146,7 +146,11 @@ access, amber for think twice, red for dangerous. Risky choices show a
 warning before they apply.
 
 - **Files:** private home, XDG folders (read-only or read/write), your own
-  paths. Files you open with an app are granted one by one.
+  paths, *Your files* (the folders and files you see in your home folder,
+  except those that hold passwords, keys or other programs' settings, and
+  no hidden file or folder at the top of your home) and, for apps that need
+  other programs' settings, *Whole home, with hidden settings*. Files you
+  open with an app are granted one by one.
 - **Network:** none, *This computer only* (no internet, but the app's own web
   page and the local services you list, such as Ollama), or full.
 - **Display and devices:** Wayland, X11, GPU, sound (without access to

@@ -658,6 +658,12 @@ pub struct ChangeCheck {
     pub removes_folders: Vec<String>,
     /// High-risk permissions the new settings add compared to the current profile.
     pub adds_dangerous: Vec<String>,
+    /// Whether the new settings turn "your files" on or raise its access
+    /// ([`sam_core::permissions::turns_on_your_files`]): then the question
+    /// before them also says that "your files" shows places outside the
+    /// home ([`sam_core::permissions::your_files_outside_home_note`]), as
+    /// every question before it does.
+    pub shows_places_outside_home: bool,
     pub risk_before: RiskLevel,
     pub risk_after: RiskLevel,
 }
@@ -678,6 +684,10 @@ pub fn check_change(app: &AppEntry, new: &PermissionSet) -> ChangeCheck {
     let mut c = ChangeCheck {
         risk_before: assess(cur).level,
         risk_after: assess(new).level,
+        shows_places_outside_home: sam_core::permissions::turns_on_your_files(
+            &cur.filesystem,
+            &new.filesystem,
+        ),
         ..Default::default()
     };
     let mut removed = |cond: bool, what: &str| {
@@ -1199,6 +1209,89 @@ mod tests {
         let mut new = need;
         new.audio.enabled = false;
         assert_eq!(check_change(&app, &new).removes_needed, vec!["sound"]);
+    }
+
+    /// The change from the whole home to "your files" that the app page
+    /// offers takes away nothing the app was recommended (a recommended
+    /// user folder stays shown through "your files") and adds exactly "your
+    /// files", rated Think twice, at the access the whole home had: so the
+    /// change check asks once before it, at either access, as the window
+    /// does by the same rule.
+    #[test]
+    fn your_files_instead_of_the_whole_home_asks_once_and_removes_nothing() {
+        for (access, title) in [
+            (Access::Ro, "Your files (read-only)"),
+            (Access::Rw, "Your files (read & write)"),
+        ] {
+            let mut need = PermissionSet::strict_gui();
+            need.filesystem.documents = Access::Rw;
+            let mut cur = need.clone();
+            cur.filesystem.documents = Access::None;
+            cur.filesystem.home = true;
+            cur.filesystem.home_access = access;
+            let app = AppEntry {
+                recommended: need,
+                profile: sam_core::SandboxProfile {
+                    permissions: cur.clone(),
+                    ..Default::default()
+                },
+                ..Default::default()
+            };
+            let mut new = cur.clone();
+            new.filesystem = cur
+                .filesystem
+                .your_files_instead_of_home()
+                .expect("the app has the whole home");
+            let c = check_change(&app, &new);
+            assert!(
+                c.removes_needed.is_empty(),
+                "{access:?}: {:?}",
+                c.removes_needed
+            );
+            assert!(
+                c.removes_folders.is_empty(),
+                "{access:?}: {:?}",
+                c.removes_folders
+            );
+            assert_eq!(c.adds_dangerous, vec![title.to_string()], "{access:?}");
+            assert!(c.needs_confirmation(), "{access:?}");
+            assert!(c.shows_places_outside_home, "{access:?}");
+        }
+    }
+
+    /// The change check of a preset or a group change marks one that turns
+    /// "your files" on or raises its access, by the one rule the gate and
+    /// the window use, so its question can say that "your files" shows
+    /// places outside the home; lowering it or leaving it alone does not.
+    #[test]
+    fn the_change_check_marks_a_change_that_turns_on_your_files() {
+        let cur = PermissionSet::strict_gui();
+        let app = AppEntry {
+            recommended: cur.clone(),
+            profile: sam_core::SandboxProfile {
+                permissions: cur.clone(),
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        for (to, marked) in [
+            (Access::Ro, true),
+            (Access::Rw, true),
+            (Access::None, false),
+        ] {
+            let mut new = cur.clone();
+            new.filesystem.files = to;
+            assert_eq!(
+                check_change(&app, &new).shows_places_outside_home,
+                marked,
+                "{to:?}"
+            );
+        }
+        let mut rw = app.clone();
+        rw.profile.permissions.filesystem.files = Access::Rw;
+        let mut ro = cur.clone();
+        ro.filesystem.files = Access::Ro;
+        assert!(!check_change(&rw, &ro).shows_places_outside_home, "lowered");
     }
 
     /// A new preset starts without home, network or system bus access.

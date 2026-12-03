@@ -397,7 +397,9 @@ pub fn diagnose(
     if entry.profile.permissions.filesystem.home {
         bail!(
             "{}",
-            sam_core::i18n::tr("diagnostic runs are refused while full home access is granted")
+            sam_core::i18n::tr(
+                "diagnostic runs are refused while the app has “Whole home, with hidden settings”"
+            )
         );
     }
     let diag_dir = sam.paths.runtime_dir(&entry.id).join("diag");

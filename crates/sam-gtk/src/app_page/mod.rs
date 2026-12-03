@@ -728,6 +728,17 @@ fn confirm_outside_text(perms: Option<&Value>, file: bool) -> (String, bool) {
         body.push_str(&crate::i18n::tr("These settings let the app use:"));
         body.push('\n');
         body.push_str(&lines.join("\n"));
+        // "Your files" on, judged by the one rule against the same settings
+        // without it (SAM cannot tell what changed): said as in every
+        // question before it (owner decision D1 of 2026-12-03).
+        let without = sam_core::permissions::FilesystemPerms {
+            files: sam_core::permissions::Access::None,
+            ..p.filesystem.clone()
+        };
+        if sam_core::permissions::turns_on_your_files(&without, &p.filesystem) {
+            body.push_str("\n\n");
+            body.push_str(&sam_core::permissions::your_files_outside_home_note());
+        }
         (body, true)
     }
 }
@@ -866,6 +877,59 @@ fn stopped_try_line(entry: &Value) -> Option<(String, String)> {
         ));
     }
     Some((tr("The last try was stopped before the app ran"), text))
+}
+
+/// The most names of files saved at the top of the app's home that the
+/// page lists; it says how many more there are.
+const SAVED_AT_TOP_SHOWN: usize = 5;
+
+/// The page's lines for what the app saved directly at the top of its home
+/// folder at its last start with "your files" (`last_launch.saved_at_top`):
+/// one sentence per name, at most [`SAVED_AT_TOP_SHOWN`], then how many
+/// more, those the record only counts (`last_launch.saved_at_top_more`)
+/// included. Ready for a label's markup: each name is shown as text only
+/// (line breaks and other invisible characters taken out, `<`, `>` and `&`
+/// never read as markup). None when it saved nothing there.
+fn saved_at_top_text(entry: &Value) -> Option<String> {
+    let names: Vec<String> = util::get(entry, "last_launch.saved_at_top")?
+        .as_array()?
+        .iter()
+        .filter_map(Value::as_str)
+        .map(|n| sam_core::util::display_safe(n, 80))
+        .filter(|n| !n.is_empty())
+        .collect();
+    if names.is_empty() {
+        return None;
+    }
+    let mut lines: Vec<String> = names
+        .iter()
+        .take(SAVED_AT_TOP_SHOWN)
+        .map(|n| esc(&sam_core::places::saved_at_top_note(n)))
+        .collect();
+    let counted = util::get(entry, "last_launch.saved_at_top_more")
+        .and_then(Value::as_u64)
+        .and_then(|n| usize::try_from(n).ok())
+        .unwrap_or(0);
+    let more = names
+        .len()
+        .saturating_sub(SAVED_AT_TOP_SHOWN)
+        .saturating_add(counted);
+    if more > 0 {
+        lines.push(esc(&sam_core::places::saved_at_top_more_note(more)));
+    }
+    Some(lines.join("\n"))
+}
+
+/// Whether the page shows its note with the one-click change to "your
+/// files": for an app with a sandbox whose settings `perms` give it the
+/// whole home, read-only or read and write. A page without a sandbox asks
+/// when the whole home is turned on instead.
+fn shows_whole_home_note(sandboxed: bool, perms: Option<&Value>) -> bool {
+    sandboxed
+        && perms
+            .and_then(|p| util::get(p, "filesystem.home"))
+            .and_then(Value::as_bool)
+            == Some(true)
 }
 
 /// The protection layers the app's last start lacked although its
@@ -1119,6 +1183,70 @@ fn passed_check_texts(total: u64, when: Option<&str>, noted: bool) -> (String, S
 mod tests {
     use serde_json::json;
 
+    /// The page names what the app saved directly at the top of its home
+    /// at its last start, one sentence per name, and shows each name as
+    /// text only: a name holding `<`, `&` or a line break is never read as
+    /// markup and never starts a line of its own. Many names are cut to a
+    /// few, with how many more; nothing saved, no line.
+    #[test]
+    fn files_saved_at_the_top_are_named_as_text_only() {
+        let entry = json!({"last_launch": {"saved_at_top": ["<b>a</b>&b\nc.txt"]}});
+        let text = super::saved_at_top_text(&entry).expect("a line for the saved file");
+        assert!(text.contains("Files This App Saved"), "{text}");
+        assert!(!text.contains('<') && !text.contains('\n'), "{text}");
+        assert!(text.contains("&amp;"), "{text}");
+        assert!(
+            gtk::pango::parse_markup(&text, '\0').is_ok(),
+            "not valid markup: {text}"
+        );
+        let many: Vec<String> = (0..8).map(|i| format!("f{i}.txt")).collect();
+        let text = super::saved_at_top_text(&json!({"last_launch": {"saved_at_top": many}}))
+            .expect("lines for the saved files");
+        assert_eq!(
+            text.lines().count(),
+            super::SAVED_AT_TOP_SHOWN + 1,
+            "{text}"
+        );
+        assert!(
+            text.contains("f4.txt") && !text.contains("f5.txt"),
+            "{text}"
+        );
+        assert!(
+            text.lines()
+                .last()
+                .is_some_and(|l| l.contains('3') && !l.contains(".txt")),
+            "the count of the others: {text}"
+        );
+        // Names the record only counts are in the count too.
+        let counted = json!({"last_launch": {"saved_at_top": ["a.txt"], "saved_at_top_more": 40}});
+        let text = super::saved_at_top_text(&counted).expect("lines for the saved files");
+        assert!(
+            text.lines()
+                .last()
+                .is_some_and(|l| l.contains("40") && !l.contains(".txt")),
+            "the count the record keeps: {text}"
+        );
+        for none in [json!({}), json!({"last_launch": {"saved_at_top": []}})] {
+            assert_eq!(super::saved_at_top_text(&none), None, "{none}");
+        }
+    }
+
+    /// The note with the change to "your files" is shown for an app with a
+    /// sandbox and the whole home, read-only or read and write, and for no
+    /// other: never for an app without the whole home, never on a page
+    /// without a sandbox (which asks when the whole home is turned on).
+    #[test]
+    fn the_your_files_note_is_shown_only_with_the_whole_home() {
+        for access in ["ro", "rw"] {
+            let p = json!({"filesystem": {"home": true, "home_access": access}});
+            assert!(super::shows_whole_home_note(true, Some(&p)), "{access}");
+            assert!(!super::shows_whole_home_note(false, Some(&p)), "{access}");
+        }
+        let off = json!({"filesystem": {"home": false, "files": "rw"}});
+        assert!(!super::shows_whole_home_note(true, Some(&off)));
+        assert!(!super::shows_whole_home_note(true, None));
+    }
+
     /// A passed check with a note SAM adds never says, in its title,
     /// subtitle or badge tooltip, that every setting applies in full; one
     /// without a note does, both for a stored test and for a check of an
@@ -1254,6 +1382,30 @@ mod tests {
         assert!(super::switch_off_all_row(&json!({})).is_none());
     }
 
+    /// The question before repair steps are switched off says, where the
+    /// preview marks that it turns "your files" on or raises it (the command
+    /// line's `shows_places_outside_home`), that "your files" also shows
+    /// places outside the home, as every question before it does; where it
+    /// does not, it says no such thing.
+    #[test]
+    fn switching_off_steps_that_raise_your_files_names_places_outside_the_home() {
+        use super::data::{switch_off_preview, switch_off_question_body};
+        let note = sam_core::permissions::your_files_outside_home_note();
+        let info = json!({"switch_off": {"steps": {
+            "your-files": {"adds": ["Your files (read & write) (Think twice)"], "shows_places_outside_home": true, "fingerprint": "f00d"},
+            "x11": {"adds": ["X11 (Think twice)"], "fingerprint": "beef"},
+        }}});
+        let (adds, _, places) = switch_off_preview(&info, Some("your-files"));
+        assert!(places, "not marked");
+        let body = switch_off_question_body("Why.", &adds, places);
+        assert!(body.contains(&note), "{body}");
+        assert!(body.contains("Your files (read & write)"), "{body}");
+        let (adds, _, places) = switch_off_preview(&info, Some("x11"));
+        assert!(!places);
+        let body = switch_off_question_body("Why.", &adds, places);
+        assert!(!body.contains(&note), "{body}");
+    }
+
     /// Before it switches off repair steps, all of them or one step's
     /// switch, the page asks exactly when SAM's command line says that
     /// turns something on (`switch_off` of `sam-jail info`), as the reset
@@ -1272,24 +1424,24 @@ mod tests {
             "steps": {"compat": {"adds": ["Write ~/Before (Think twice)"], "fingerprint": "beef"},
                       "gpu": {"adds": [], "fingerprint": "cafe"}},
         }});
-        let (adds, shown) = switch_off_preview(&info, None);
+        let (adds, shown, _) = switch_off_preview(&info, None);
         assert_eq!(
             (adds.len(), shown.as_str()),
             (2, "f00d"),
             "all steps: {adds:?}"
         );
-        let (adds, shown) = switch_off_preview(&info, Some("compat"));
+        let (adds, shown, _) = switch_off_preview(&info, Some("compat"));
         assert_eq!(
             (adds, shown.as_str()),
             (vec!["Write ~/Before (Think twice)".to_string()], "beef"),
             "the compatibility mode step"
         );
-        let (adds, shown) = switch_off_preview(&info, Some("gpu"));
+        let (adds, shown, _) = switch_off_preview(&info, Some("gpu"));
         assert!(
             adds.is_empty() && shown == "cafe",
             "a step that turns nothing on"
         );
-        let (adds, shown) = switch_off_preview(&json!({}), None);
+        let (adds, shown, _) = switch_off_preview(&json!({}), None);
         assert!(adds.is_empty() && shown.is_empty(), "no preview");
         assert_eq!(
             switch_off_args("app-1", None, true, "f00d"),
@@ -1570,7 +1722,7 @@ mod tests {
     }
 
     /// "Confirm Settings" names what the changed settings let the app do
-    /// before it may start again: full home and X11 written into the record
+    /// before it may start again: the whole home and X11 written into the record
     /// from outside appear in the question (audit G-F12/13: one click
     /// confirmed them unseen).
     #[test]
@@ -1589,6 +1741,15 @@ mod tests {
         assert!(risky);
         assert!(body.contains("X11"), "{body}");
         assert!(body.contains("Dangerous"), "{body}");
+        // "Your files" on: the question names the places outside the home,
+        // as every question before "your files" does; without it, not.
+        let note = sam_core::permissions::your_files_outside_home_note();
+        assert!(!body.contains(&note), "{body}");
+        let mut files = p.clone();
+        files.set_key("filesystem.files", "ro").unwrap();
+        let (with_files, _) =
+            super::confirm_outside_text(Some(&serde_json::to_value(&files).unwrap()), false);
+        assert!(with_files.contains(&note), "{with_files}");
         let (file, _) = super::confirm_outside_text(Some(&serde_json::to_value(&p).unwrap()), true);
         assert!(file.contains("AppImage file was replaced"), "{file}");
         // Settings it cannot read are never called harmless.

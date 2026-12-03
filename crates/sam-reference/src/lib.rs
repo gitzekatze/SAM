@@ -138,7 +138,9 @@ impl Rule {
     pub fn section(&self) -> &'static str {
         match self {
             Rule::F1PrivateHome => "Files; Your fonts and theme files follow no link",
-            Rule::F2HomeGrant => "Full home access: what stays guarded, and what does not",
+            Rule::F2HomeGrant => {
+                "Whole home, with hidden settings: what stays guarded, and what does not"
+            }
             Rule::F3UserFolderOwnLevel | Rule::F3UserFolderRefused(_) => {
                 "User folders are only what they are"
             }

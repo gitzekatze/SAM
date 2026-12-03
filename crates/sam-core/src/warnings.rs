@@ -54,6 +54,16 @@ impl Warning {
     }
 }
 
+/// The warning's severity for a risk rating: Dangerous is a danger, Think
+/// twice a warning, anything lower a note.
+fn severity_of(level: crate::risk::RiskLevel) -> Severity {
+    match level {
+        crate::risk::RiskLevel::Dangerous => Severity::Danger,
+        crate::risk::RiskLevel::High => Severity::Warning,
+        _ => Severity::Info,
+    }
+}
+
 /// Inputs that refine warnings beyond the permission set itself.
 #[derive(Debug, Clone, Default)]
 pub struct WarningContext<'a> {
@@ -362,14 +372,25 @@ pub fn evaluate(p: &PermissionSet, ctx: &WarningContext) -> Vec<Warning> {
         ));
     }
     if p.filesystem.home && ctx.warn_full_home {
-        w.push(
+        // Read-only, it can change nothing through the home; read and
+        // write, SAM's locks and hiding are a safety net (owner decision A
+        // of 2026-12-01). Its level is the whole home's rating, never a rule
+        // of its own.
+        let mut home = if p.filesystem.home_access == Access::Rw {
             Warning::danger(
                 "full-home",
-                "Full home access",
-                "The app can read and write every file in your home folder, including other apps' settings and files that programs outside the sandbox read, so it could make them run its code later. SAM protects the usual places (shell startup, autostart, menu entries), not every one. Only for apps you trust.",
+                "Whole home, with hidden settings",
+                "The app can read and change every file in your home folder, including the hidden settings of all your programs and files that other programs open or run later. SAM hides the usual password files, unless you allowed them, and keeps the usual startup files read-only, as a safety net, not a wall: it does not know every program's settings, and a file another program replaces while the app runs is not covered until the app's next start. Only for apps you trust.",
             )
-            .with_key("filesystem.home"),
-        );
+        } else {
+            Warning::warn(
+                "full-home",
+                "Whole home, with hidden settings",
+                "The app can read every file in your home folder, including the hidden settings of all your programs; the whole home itself lets it change none of them. SAM hides the usual password files, unless you allowed them.",
+            )
+        };
+        home.severity = severity_of(crate::risk::whole_home_level(p.filesystem.home_access));
+        w.push(home.with_key("filesystem.home"));
     }
     // Its own warning: switching off the full-home warning silenced this
     // one too (audit U-M10).
@@ -696,7 +717,7 @@ mod tests {
         w.iter().map(|w| w.code.as_str()).collect()
     }
 
-    /// Dangerous settings (X11, full home, system bus, network an app does not need) each produce a warning.
+    /// Dangerous settings (X11, the whole home, system bus, network an app does not need) each produce a warning.
     #[test]
     fn each_dangerous_setting_produces_its_warning() {
         let mut p = PermissionSet::strict_gui();
@@ -715,6 +736,51 @@ mod tests {
             "system-dbus",
         ] {
             assert!(c.contains(&code), "missing {code} in {c:?}");
+        }
+    }
+
+    /// The whole home's warning has the level its rating gives it: a danger
+    /// with read and write (Dangerous), a warning read-only (Think twice),
+    /// so a read-only home is never shown as worse, nor a writable one as
+    /// milder, than the risk words say. Read-only, it says the app changes
+    /// nothing through the home; read and write, it calls SAM's locks and
+    /// hiding a safety net.
+    #[test]
+    fn the_whole_homes_warning_has_the_level_of_its_rating() {
+        for (access, severity) in [
+            (Access::Ro, Severity::Warning),
+            (Access::Rw, Severity::Danger),
+        ] {
+            let mut p = PermissionSet::strict_gui();
+            p.filesystem.home = true;
+            p.filesystem.home_access = access;
+            let w = evaluate(&p, &WarningContext::all_enabled());
+            let home = w
+                .iter()
+                .find(|w| w.code == "full-home")
+                .unwrap_or_else(|| panic!("no whole-home warning for {access:?}"));
+            assert_eq!(home.severity, severity, "{access:?}");
+            let rating = crate::risk::assess(&p)
+                .items
+                .into_iter()
+                .find(|i| i.key == "filesystem.home")
+                .expect("the whole home is rated")
+                .level;
+            assert_eq!(home.severity, severity_of(rating), "{access:?}");
+            if access == Access::Ro {
+                assert!(
+                    home.message.contains("change none of them"),
+                    "{}",
+                    home.message
+                );
+                assert!(
+                    !home.message.contains("read and change"),
+                    "{}",
+                    home.message
+                );
+            } else {
+                assert!(home.message.contains("safety net"), "{}", home.message);
+            }
         }
     }
 

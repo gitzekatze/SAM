@@ -115,6 +115,7 @@ tests = ["the_strictest_window_profile_is_low_risk", "full_home_is_dangerous", "
   "your_files_is_think_twice_also_with_the_network",
   "reading_a_start_place_is_think_twice_writing_it_dangerous",
   "your_files_and_reading_a_start_place_are_warned_at_think_twice",
+  "the_whole_homes_warning_has_the_level_of_its_rating",
   "your_files_keeps_older_records_as_they_are",
   "risk_has_the_same_three_words_everywhere",
   "the_preset_question_names_the_risk_in_its_words",
@@ -204,8 +205,24 @@ tests = ["set_and_get_keys", "an_empty_list_left_out_of_the_saved_form_takes_com
   "add_with_settings_riskier_than_the_recommendation_needs_yes",
   "add_with_a_preset_riskier_than_the_recommendation_needs_yes",
   "add_applies_the_preset_it_checked_even_when_it_changes_meanwhile",
+  "your_files_instead_of_the_whole_home_keeps_its_access_inside_the_home",
+  "your_files_instead_of_the_whole_home_asks_once_and_removes_nothing",
+  "your_files_offered_for_the_whole_home_keeps_its_access_inside_the_home",
+  "the_whole_home_questions_answers_save_what_they_say",
+  "a_question_answered_after_the_settings_changed_saves_nothing",
+  "every_question_before_your_files_names_places_outside_the_home",
+  "the_change_check_marks_a_change_that_turns_on_your_files",
+  "a_preset_that_turns_on_your_files_names_places_outside_the_home",
+  "the_preset_question_names_places_outside_the_home_for_your_files",
+  "a_user_folder_at_no_access_says_what_still_shows_it",
+  "switching_off_the_your_files_step_names_places_outside_the_home",
+  "switching_off_steps_that_raise_your_files_after_compatibility_mode_names_places",
+  "switching_off_steps_that_raise_your_files_names_places_outside_the_home",
+  "the_change_to_your_files_asks_and_names_what_it_takes_away",
+  "only_the_two_grant_buttons_of_the_narrower_question_choose",
+  "the_your_files_note_is_shown_only_with_the_whole_home",
 ]
-checks = ["tests/gui/permissions-atspi.sh"]
+checks = ["tests/gui/permissions-atspi.sh", "tests/gui/app-page-atspi.sh"]
 
 [[function]]
 id = 9
@@ -218,6 +235,10 @@ tests = ["app_output_cannot_buy_dangerous_grants",
   "a_folder_or_password_store_from_the_apps_words_is_judged_where_it_leads",
   "the_apps_own_words_never_give_it_a_terminal_to_talk_to",
   "a_step_the_apps_output_raised_stays_its_request_under_a_hints_name",
+  "a_file_at_the_top_of_the_home_gets_your_files_read_only_and_nothing_else",
+  "your_files_is_offered_only_for_a_visible_name_at_the_top",
+  "the_your_files_offer_waits_for_a_yes",
+  "the_your_files_offer_changes_nothing_without_a_yes",
 ]
 
 [[function]]
@@ -256,6 +277,9 @@ promise = "The app sees only a private home folder and the folders you grant."
 code = ["sam-sandbox/src/lib.rs", "sam-sandbox/src/plan.rs", "sam-core/src/host.rs", "sam-core/src/util.rs", "sam-core/src/place_check.rs", "sam-core/src/sandbox.rs", "sam-runner/src/kernel.rs", "sam-runner/src/launch.rs"]
 tests = [
   "your_files_shows_visible_entries_and_never_the_hidden_ones",
+  "files_saved_at_the_top_are_named_as_text_only",
+  "the_names_saved_at_the_top_are_kept_to_a_fixed_number",
+  "a_start_keeps_at_most_a_hundred_names_saved_at_the_top",
   "the_apps_own_home_decides_before_the_start_and_is_tidied_after_it",
   "an_entry_of_your_files_swapped_for_a_link_to_a_key_folder_is_never_shown",
   "your_files_binds_each_visible_entry_by_itself_and_never_a_hidden_one",
@@ -456,7 +480,7 @@ tests = [
 [[function]]
 id = 11
 area = "C"
-promise = "Keys, passwords and the files of your other apps stay hidden, even with full home access."
+promise = "Keys, passwords and the files of your other apps stay hidden, even with the whole home."
 code = ["sam-sandbox/src/lib.rs", "sam-core/src/risk.rs", "sam-core/src/paths.rs", "sam-core/src/places.rs"]
 tests = [
   "guarded_entries_are_decided_as_a_whole_by_where_they_are",

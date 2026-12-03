@@ -538,6 +538,41 @@ fn guarded_entries_are_decided_as_a_whole_by_where_they_are() {
     assert!(failed.is_empty(), "{}\n{}", failed.join("\n"), r.log);
 }
 
+const MANY: &str = r#"#!/bin/sh
+i=0
+while [ "$i" -lt 105 ]; do
+  echo x > "$HOME/many-$i.txt"
+  i=$((i + 1))
+done
+echo END=1
+"#;
+
+/// An app that saves many files directly at the top of its home leaves a
+/// start record with at most 100 of their names and the count of the rest,
+/// and its launch log says how many more there were: the record the app
+/// page reads stays small, whatever the app makes.
+#[test]
+fn a_start_keeps_at_most_a_hundred_names_saved_at_the_top() {
+    let _turn = TURN.lock().unwrap_or_else(|e| e.into_inner());
+    let Some(mut w) = world(MANY, "sam", |_, _| {}) else {
+        return;
+    };
+    let r = w.start(files(Access::Rw), "many", None);
+    assert_eq!(r.said("END"), Some("1"), "{}", r.log);
+    assert_eq!(
+        r.rec.saved_at_top.len(),
+        sam_core::places::SAVED_AT_TOP_KEPT,
+        "{:?}",
+        r.rec.saved_at_top
+    );
+    assert_eq!(r.rec.saved_at_top_more, 5, "{}", r.log);
+    assert!(
+        r.log.contains(&sam_core::places::saved_at_top_more_note(5)),
+        "{}",
+        r.log
+    );
+}
+
 const OWN: &str = r#"#!/bin/sh
 H="$HOME"
 [ -f "$H/notes.txt/kept" ] && echo OWN_FOLDER_KEPT=yes

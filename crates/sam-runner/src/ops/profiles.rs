@@ -766,7 +766,7 @@ impl Sam {
             let added =
                 crate::repair::turned_on(&e.profile, &after.profile, &e.recommended).join(", ");
             if !added.is_empty() && !confirmed {
-                let text = match step {
+                let mut text = match step {
                     Some(s) => sam_core::i18n::trf(
                         "Switching off the repair step '{step}' of {app} turns on {items}. Look at it, then repeat it with --yes, or switch it off in SAM's window, which asks.",
                         &[("step", &s), ("app", &app), ("items", &added)],
@@ -776,6 +776,13 @@ impl Sam {
                         &[("app", &app), ("items", &added)],
                     ),
                 };
+                // "Your files" turned on or raised by putting settings back:
+                // said as in every question before it (owner decision D1 of
+                // 2026-12-03).
+                if crate::repair::raises_your_files(&e.profile, &after.profile, &e.recommended) {
+                    text.push(' ');
+                    text.push_str(&sam_core::permissions::your_files_outside_home_note());
+                }
                 return Err(sam_core::error::CodedError::new("change-needs-yes", text).into());
             }
             *e = after;
@@ -1565,6 +1572,160 @@ mod record_lock_tests {
 
         let back = sam.undo_repairs(ID, false).unwrap();
         assert_eq!(back.profile.permissions, settings, "Undo repairs");
+    }
+
+    /// The offer of "your files" read-only for a file directly in the home
+    /// changes nothing without the person's yes (`repair --apply` without
+    /// `--yes`, or the window's question answered with Cancel, which never
+    /// sends it), and with the yes turns on only "your files" read-only.
+    #[test]
+    fn the_your_files_offer_changes_nothing_without_a_yes() {
+        let t = tempfile::tempdir().unwrap();
+        let sam = Sam::with_paths(Paths::rooted(t.path())).unwrap();
+        const ID: &str = "appimage-your-files-1a2b";
+        strict_app(&sam, ID);
+        let before = sam.resolve(ID).unwrap().profile.permissions;
+        // A fixed home: the runner's own may hold characters where the
+        // reading of the app's line ends.
+        let home = std::path::Path::new("/home/sam-test-home");
+        let offer = crate::repair::analyze_in(
+            "EACCES: permission denied, open '/home/sam-test-home/notes.txt'",
+            &before,
+            None,
+            false,
+            home,
+        )
+        .into_iter()
+        .find(|s| s.id == "your-files")
+        .expect("offered");
+        let err = sam.apply_suggestion(ID, &offer, true, false).unwrap_err();
+        assert_eq!(
+            sam_core::error::code_of(&err),
+            Some("repair-needs-yes"),
+            "{err:#}"
+        );
+        assert_eq!(
+            sam.resolve(ID).unwrap().profile.permissions,
+            before,
+            "changed without a yes"
+        );
+        let after = sam.apply_suggestion(ID, &offer, true, true).unwrap();
+        let mut want = before.clone();
+        want.filesystem.files = sam_core::permissions::Access::Ro;
+        assert_eq!(after.profile.permissions, want);
+    }
+
+    /// Switching off the `your-files` step after it lowered "your files"
+    /// (it was set read and write by hand before the step was applied)
+    /// raises it again: the window's preview marks it and the command
+    /// line's refusal without `--yes` says, as every question before "your
+    /// files" is raised does, that it also shows places outside the home;
+    /// nothing changes before the yes.
+    #[test]
+    fn switching_off_the_your_files_step_names_places_outside_the_home() {
+        use sam_core::permissions::Access;
+        let t = tempfile::tempdir().unwrap();
+        let sam = Sam::with_paths(Paths::rooted(t.path())).unwrap();
+        const ID: &str = "appimage-your-files-off-1a2b";
+        strict_app(&sam, ID);
+        let strict = sam.resolve(ID).unwrap().profile.permissions;
+        let offer = crate::repair::analyze_in(
+            "EACCES: permission denied, open '/home/sam-test-home/notes.txt'",
+            &strict,
+            None,
+            false,
+            std::path::Path::new("/home/sam-test-home"),
+        )
+        .into_iter()
+        .find(|s| s.id == "your-files")
+        .expect("offered");
+        let mut rw = strict.clone();
+        rw.filesystem.files = Access::Rw;
+        sam.set_permissions(ID, rw).unwrap();
+        let lowered = sam.apply_suggestion(ID, &offer, true, true).unwrap();
+        assert_eq!(lowered.profile.permissions.filesystem.files, Access::Ro);
+        let preview = crate::repair::switch_off_preview(&lowered, Some("your-files"))
+            .expect("the step can be switched off");
+        assert!(preview.shows_places_outside_home, "{preview:?}");
+        let note = sam_core::permissions::your_files_outside_home_note();
+        for step in [Some("your-files"), None] {
+            let err = sam.switch_off_steps(ID, step, false, None).unwrap_err();
+            assert_eq!(
+                sam_core::error::code_of(&err),
+                Some("change-needs-yes"),
+                "{err:#}"
+            );
+            assert!(format!("{err:#}").contains(&note), "{step:?}: {err:#}");
+            assert_eq!(
+                sam.resolve(ID)
+                    .unwrap()
+                    .profile
+                    .permissions
+                    .filesystem
+                    .files,
+                Access::Ro,
+                "changed without a yes"
+            );
+        }
+        let (back, _) = sam
+            .switch_off_steps(ID, Some("your-files"), true, None)
+            .unwrap();
+        assert_eq!(back.profile.permissions.filesystem.files, Access::Rw);
+        assert!(
+            !crate::repair::raises_your_files(&back.profile, &lowered.profile, &back.recommended),
+            "lowering is no raise"
+        );
+    }
+
+    /// Switching off all repair steps by putting back the copy from before
+    /// the first step, with compatibility mode on now and in the copy, does
+    /// not change "your files" directly; but the copy keeps settings from
+    /// before compatibility mode with "your files" read and write where the
+    /// settings kept now have none, so turning compatibility mode off later
+    /// raises it. The preview marks that and the refusal without `--yes`
+    /// says the sentence of every question before "your files" is raised.
+    #[test]
+    fn switching_off_steps_that_raise_your_files_after_compatibility_mode_names_places() {
+        use sam_core::permissions::Access;
+        let t = tempfile::tempdir().unwrap();
+        let sam = Sam::with_paths(Paths::rooted(t.path())).unwrap();
+        const ID: &str = "appimage-your-files-compat-1a2b";
+        strict_app(&sam, ID);
+        let mut e = sam.resolve(ID).unwrap();
+        let strict = e.profile.permissions.clone();
+        let wide = compatibility_profile(&strict);
+        let mut kept_rw = strict.clone();
+        kept_rw.filesystem.files = Access::Rw;
+        e.profile.permissions = wide.clone();
+        e.profile.compatibility_mode = true;
+        e.profile.before_compat = Some(strict.clone());
+        let mut copy = e.profile.clone();
+        copy.before_compat = Some(kept_rw);
+        e.repair_backup = Some(copy);
+        // A step of SAM 0.1.0, listed by name only: all steps go back to the
+        // copy.
+        e.repairs_applied = vec!["network".into()];
+        sam.registry().save_confirmed(&mut e).unwrap();
+        let e = sam.resolve(ID).unwrap();
+        assert_eq!(
+            crate::repair::switch_off_all(&e),
+            Some(crate::repair::SwitchOffAll::Copy)
+        );
+        let preview = crate::repair::switch_off_preview(&e, None).expect("can switch off");
+        assert!(preview.shows_places_outside_home, "{preview:?}");
+        let note = sam_core::permissions::your_files_outside_home_note();
+        let err = sam.switch_off_steps(ID, None, false, None).unwrap_err();
+        assert_eq!(
+            sam_core::error::code_of(&err),
+            Some("change-needs-yes"),
+            "{err:#}"
+        );
+        assert!(format!("{err:#}").contains(&note), "{err:#}");
+        assert_eq!(
+            sam.resolve(ID).unwrap().profile,
+            e.profile,
+            "changed without a yes"
+        );
     }
 
     /// Two repair steps applied at the same time (the window and
