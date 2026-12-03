@@ -68,6 +68,17 @@ Workflow safety:
    only provenance signed by release.yml.
    Not pinned: the scripts the pinned workflows run from the checkout.
 
+18. The required check `test` of ci.yml fails closed (owner, 2026-12-03):
+   the two passes of the suite run in the job `test-pass` and `test`
+   compares them, so a skipped `test` would count as passed. `test` needs
+   `test-pass` and runs `if: ${{ !cancelled() }}` (or `always()`) and
+   nothing else; its downloads of the passes (`pass-...`) and its step
+   that runs `flaky-check.py --compare` with `--attempt` run `always()`,
+   with no other condition and no `continue-on-error`. In `test-pass`,
+   the step that writes `job-status` and the upload of the pass artifact
+   run `always()` likewise, also for a change to documents alone, whose
+   file checks there must still fail `test`.
+
 What the documents say about CI (checked here, because this runs for
 changes to documents alone too):
 15. Every test program docs/testing.md says runs on Fedora is in the Fedora
@@ -498,6 +509,55 @@ def skip_log_problems(name, lines):
     return errs
 
 
+def _step_if(st):
+    """A step's `if:` value, or None."""
+    return next((m.group(2).strip() for l in st if (m := re.match(r"\s*(-\s+)?if:\s*(.*?)\s*$", l))), None)
+
+
+def pass_gate_problems(ci):
+    """Rule 18 for ci.yml's text."""
+    errs, lines = [], ci.splitlines()
+    the_jobs = jobs(lines)
+    if "test" not in the_jobs or "test-pass" not in the_jobs:
+        return ["ci.yml: the jobs test and test-pass must both exist (rule 18)"]
+
+    def own(jl, key):
+        k = next((indent(l) for l in jl if l.strip() and not l.lstrip().startswith("#")), 0)
+        return next((m.group(1).strip() for l in jl if indent(l) == k and (m := re.match(rf"\s*{key}:\s*(.*?)\s*$", l))), None)
+
+    def always_only(st):
+        return _step_if(st) == "always()" and not any(re.match(r"\s*continue-on-error:", l) for l in st)
+
+    _, test = the_jobs["test"]
+    if "test-pass" not in re.findall(r"[\w-]+", own(test, "needs") or ""):
+        errs.append("ci.yml: the job test does not need test-pass (rule 18)")
+    if own(test, "if") not in ("${{ !cancelled() }}", "${{ always() }}"):
+        errs.append(f"ci.yml: the job test runs if {own(test, 'if')!r}, not ${{{{ !cancelled() }}}}: "
+                    "it could be skipped, which counts as passed (rule 18)")
+    downloads = [st for st in steps(test) if (step_uses(st) or "").startswith("actions/download-artifact@")
+                 and step_with(st).get("name", "").startswith("pass-")]
+    compares = [st for st in steps(test) if any("flaky-check.py --compare" in l and "--attempt" in l for l in st)]
+    if len(downloads) != 2 or len(compares) != 1:
+        errs.append(f"ci.yml: the job test downloads {len(downloads)} passes (2 wanted) and compares them in "
+                    f"{len(compares)} steps with --attempt (1 wanted) (rule 18)")
+    for st in downloads + compares:
+        if not always_only(st):
+            errs.append(f"ci.yml: in the job test, {st[0].strip()} runs if {_step_if(st)!r}: only always(), "
+                        "without continue-on-error (rule 18)")
+    _, passes = the_jobs["test-pass"]
+    status = [st for st in steps(passes) if any("job-status" in l for l in st) and step_uses(st) is None]
+    upload = [st for st in steps(passes) if (step_uses(st) or "").startswith("actions/upload-artifact@")
+              and step_with(st).get("name", "").startswith("pass-")]
+    if len(status) != 1 or len(upload) != 1:
+        errs.append(f"ci.yml: the job test-pass has {len(status)} steps writing job-status and {len(upload)} "
+                    "uploads of its pass (1 each wanted) (rule 18)")
+    for st in status + upload:
+        if not always_only(st):
+            errs.append(f"ci.yml: in the job test-pass, {st[0].strip()} runs if {_step_if(st)!r}: only always(), "
+                        "without continue-on-error (rule 18)")
+    return errs
+
+
 def top_level(lines):
     """The top-level `permissions:` block (indent 0) as permissions() reads it."""
     for n, line in enumerate(lines):
@@ -913,6 +973,40 @@ def self_test():
         if len(got) != want:
             wrong.append(f"rule 12, {what}: {len(got)} problems, expected {want}: {got}")
 
+    # Rule 18 on the real ci.yml, and on copies with one line of the
+    # fail-closed wiring changed.
+    ci = (ROOT / ".github" / "workflows" / "ci.yml").read_text()
+    test_job = ci[ci.index("\n  test:\n"):]
+    test_pass = ci[ci.index("\n  test-pass:\n"):ci.index("\n  test:\n")]
+
+    def in_part(part, a, b):
+        assert part.count(a) >= 1, a
+        new = part.replace(a, b, 1)
+        return ci.replace(part, new)
+    gate_cases = [
+        ("the real ci.yml", ci, 0),
+        ("test may be skipped", in_part(test_job, "    if: ${{ !cancelled() }}\n", ""), 1),
+        ("test skipped for documents alone",
+         in_part(test_job, "    if: ${{ !cancelled() }}\n", "    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}\n"), 1),
+        ("test does not need test-pass", in_part(test_job, "    needs: [changes, test-pass]\n", "    needs: [changes]\n"), 1),
+        ("the comparison only for code", in_part(test_job, "        if: always()\n        run: |\n          only=()",
+                                                  "        if: always() && env.CODE == 'true'\n        run: |\n          only=()"), 1),
+        ("the comparison without --attempt", in_part(test_job, ' --attempt "$GITHUB_RUN_ATTEMPT"', ""), 1),
+        ("a pass downloaded only after success",
+         in_part(test_job, "        if: always()\n        with:\n          name: pass-", "        with:\n          name: pass-"), 1),
+        ("a pass download that may fail", in_part(test_job, "        if: always()\n        with:\n          name: pass-",
+                                                  "        if: always()\n        continue-on-error: true\n        with:\n          name: pass-"), 1),
+        ("no status for documents alone", in_part(test_pass, "        if: always()\n        env:\n          STATUS:",
+                                                  "        if: always() && env.CODE == 'true'\n        env:\n          STATUS:"), 1),
+        ("no pass artifact for documents alone",
+         in_part(test_pass, "        if: always()\n        with:\n          name: pass-",
+                 "        if: always() && env.CODE == 'true'\n        with:\n          name: pass-"), 1),
+    ]
+    for what, text, want in gate_cases:
+        got = pass_gate_problems(text)
+        if len(got) != want:
+            wrong.append(f"rule 18, {what}: {len(got)} problems, expected {want}: {got}")
+
     # Rule 17 on the real workflow files (read from the folder here, so
     # that the self-test runs without the repository's git), pinned as they
     # stand: a byte changed in each pinned file, a missing one, and any
@@ -1091,7 +1185,7 @@ def self_test():
         if len(got) != want:
             wrong.append(f"mutation commands, {what}: {len(got)} problems, expected {want}: {got}")
     total = (len(cases) + 2 + len(writer_cases) + len(file_cases) + 4 + len(lint_cases) + len(doc_cases)
-             + len(sb_cases) + len(cover_cases) + len(mut_cases))
+             + len(sb_cases) + len(cover_cases) + len(mut_cases) + len(gate_cases))
     for w in wrong:
         print("  wrong:", w)
     print(f"workflow-check self-test: {total - len(wrong)} of {total} right")
@@ -1146,6 +1240,7 @@ def main():
     def exists(p):
         return {str(x.relative_to(ROOT)) for x in ROOT.glob(p) if x.is_file()}
     errs += lint_problems(ci, shell, [f for f in files if f.endswith(".py")], exists)
+    errs += pass_gate_problems(ci)
     sources = {f: (ROOT / f).read_text() for f in files if f.startswith("crates/") and f.endswith(".rs")}
     errs += code_doc_problems(ci, sources, set(files))
     flows_dir = ROOT / ".github" / "workflows"

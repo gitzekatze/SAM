@@ -9,7 +9,10 @@
   same check names as before, and judges them by the same rule: a test
   that fails, differs between the passes, is missing from one, or whose
   program stopped early fails the run. A pass that failed, was cancelled
-  or left no results fails it too.
+  or left no results fails it too. For a change to documents alone, the
+  same checks fail when a file check of the first pass failed.
+- To run CI again, re-run all jobs: re-running only the failed jobs would
+  repeat one pass alone, so the test checks fail and ask for all jobs.
 - The checks that need to run only once (formatting, Clippy, the window
   smoke test, the generated documents and translations) run with the first
   pass only.

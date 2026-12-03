@@ -205,8 +205,9 @@ jobs:
         runner: ${{ fromJSON(github.event.repository.private && '["ubuntu-24.04", "ubuntu-26.04"]' || '["ubuntu-24.04", "ubuntu-24.04-arm", "ubuntu-26.04", "ubuntu-26.04-arm"]') }}
         pass: [1, 2]
     runs-on: ${{ matrix.runner }}
-    # One pass of the suite took 12 to 21 minutes (2026-12-01 to 12-03).
-    timeout-minutes: 35
+    # One pass of the suite took 12 to 21 minutes (2026-12-01 to 12-03);
+    # pass 1 also runs the checks below.
+    timeout-minutes: 40
     # Not skipped as a whole: pass 1 runs the file checks below also for a
     # change to documents alone. The code steps are skipped one by one
     # instead (env.CODE).
@@ -255,17 +256,26 @@ jobs:
           rustup default stable
           rustc --version
 
+      # Per runner: Ubuntu 24.04 and 26.04 build against different system
+      # libraries, and Cargo would reuse the other's results. Only pass 1
+      # saves the cache, since it alone also runs Clippy: had pass 2 saved
+      # first, the next run's Clippy would start without its results.
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
-        if: env.CODE == 'true'
+        if: env.CODE == 'true' && env.ONCE == 'true'
         with:
           path: |
             ~/.cargo/registry
             ~/.cargo/git
             target
-          # Per runner: Ubuntu 24.04 and 26.04 build against different
-          # system libraries, and Cargo would reuse the other's results.
-          # Both passes build the same, so they share the key (the first
-          # to finish saves it).
+          key: cargo-${{ runner.os }}-${{ matrix.runner }}-${{ hashFiles('Cargo.lock') }}
+          restore-keys: cargo-${{ runner.os }}-${{ matrix.runner }}-
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        if: env.CODE == 'true' && env.ONCE != 'true'
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
           key: cargo-${{ runner.os }}-${{ matrix.runner }}-${{ hashFiles('Cargo.lock') }}
           restore-keys: cargo-${{ runner.os }}-${{ matrix.runner }}-
 
@@ -463,22 +473,26 @@ jobs:
             diff -I '^\.TH' "$f" "data/man/$(basename "$f")" || { echo "data/man is out of date: run 'make man' and commit"; exit 1; }
           done
 
-      # The last steps: this pass's results file, skip log, test output and
-      # the job's own status so far, for the job `test`. A pass whose job
-      # failed anywhere (a test, Clippy, a file check), was cancelled, or
-      # whose artifact is missing fails `test` (scripts/flaky-check.py
-      # --compare reads job-status).
+      # The last steps, also for a change to documents alone (whose file
+      # checks above must still fail the required check `test`): this
+      # pass's results file, skip log and test output, the job's own status
+      # so far and the attempt of the run, for the job `test`. A pass whose
+      # job failed anywhere (a test, Clippy, a file check), was cancelled,
+      # comes from another attempt, or whose artifact is missing fails
+      # `test` (scripts/flaky-check.py --compare). scripts/workflow-check.py
+      # (rule 18) keeps these two steps free of conditions but always().
       - name: This pass's results
-        if: always() && env.CODE == 'true'
+        if: always()
         env:
           STATUS: ${{ job.status }}
         run: |
           mkdir -p "$RUNNER_TEMP/pass"
           if [ -f target/test-results.json ]; then cp target/test-results.json "$RUNNER_TEMP/pass/"; fi
           printf '%s\n' "$STATUS" > "$RUNNER_TEMP/pass/job-status"
+          printf '%s\n' "$GITHUB_RUN_ATTEMPT" > "$RUNNER_TEMP/pass/run-attempt"
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        if: always() && env.CODE == 'true'
+        if: always()
         with:
           name: pass-${{ matrix.runner }}-${{ matrix.pass }}
           path: ${{ runner.temp }}/pass
@@ -490,13 +504,15 @@ jobs:
   # job name test-<runner>, as before the passes were split.
   test:
     needs: [changes, test-pass]
-    # Never skipped while code changed: GitHub counts a skipped required
-    # check as passed. It runs when a pass failed too, and then fails: a
-    # pass's artifact that is missing, cannot be read, or says its job did
-    # not succeed fails the comparison (fail closed). A matrix job skipped
-    # as a whole would also report one check named "test" instead of the
-    # required ones, so for documents alone its steps are skipped one by
-    # one (env.CODE) and the checks pass, as before.
+    # Never skipped: GitHub counts a skipped required check as passed. It
+    # runs when a pass failed too, and then fails: a pass's artifact that
+    # is missing, cannot be read, comes from another attempt, or says its
+    # job did not succeed fails the comparison (fail closed). For a change
+    # to documents alone it reads only the passes' status, so a failed file
+    # check fails it as before; its test steps are skipped (env.CODE). A
+    # matrix job skipped as a whole would also report one check named
+    # "test" instead of the required ones. scripts/workflow-check.py (rule
+    # 18) holds this wiring.
     if: ${{ !cancelled() }}
     strategy:
       fail-fast: false
@@ -520,23 +536,29 @@ jobs:
       # A pass whose artifact is missing fails its download; the steps
       # after it still run (always()), so the summary says what is known.
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
-        if: env.CODE == 'true'
+        if: always()
         with:
           name: pass-${{ matrix.runner }}-1
           path: ${{ runner.temp }}/pass-1
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
-        if: always() && env.CODE == 'true'
+        if: always()
         with:
           name: pass-${{ matrix.runner }}-2
           path: ${{ runner.temp }}/pass-2
 
       # A test that failed, differs between the passes (flaky), is missing
       # from one, or whose program stopped early fails the job, as does a
-      # pass that is missing, unreadable or failed. The comparison goes to
-      # target/test-results.json for the summary.
+      # pass that is missing, unreadable, failed, or from another attempt of
+      # the run ("Re-run failed jobs" would compare a new pass with an old
+      # one; re-run all jobs instead). The comparison goes to
+      # target/test-results.json for the summary. For documents alone the
+      # passes ran no tests: only their status is read.
       - name: Tests, the two passes compared
-        if: always() && env.CODE == 'true'
-        run: python3 -I scripts/flaky-check.py --compare "$RUNNER_TEMP/pass-1/test-results.json" "$RUNNER_TEMP/pass-2/test-results.json"
+        if: always()
+        run: |
+          only=()
+          [ "$CODE" = true ] || only=(--status-only)
+          python3 -I scripts/flaky-check.py --compare "${only[@]}" --attempt "$GITHUB_RUN_ATTEMPT" "$RUNNER_TEMP/pass-1/test-results.json" "$RUNNER_TEMP/pass-2/test-results.json"
 
       # Both passes' skip logs and test output in one file each, as one job
       # running both passes wrote them before. A pass's file that is missing
