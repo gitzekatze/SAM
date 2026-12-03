@@ -1588,9 +1588,11 @@ its three key switches.
   own switch (the settings from before it come back), and a failed start
   that takes back the repair steps on trial.
 - A user folder set to *No access* is not set on its own: while *Your
-  files* is on, it is shown at most at *Your files*' access, by its rules;
-  with only the whole home, the whole home shows it where it lies in your
-  home folder. Its row says so.
+  files* is on, it is shown at most at *Your files*' access, by the rules
+  of *Your files*; with the whole home too, one in the home that these
+  rules restrict or leave out is seen as the whole home shows it, at the
+  whole home's access; with only the whole home, the whole home shows it
+  where it lies in your home folder. Its row says so.
 - Turning the whole home on asks first, as before, and the same question
   offers *Your Files* in its place. It says what each answer gives:
   *Your files* with its access in words (that of the whole home's access

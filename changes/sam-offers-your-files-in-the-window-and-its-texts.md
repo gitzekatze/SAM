@@ -20,9 +20,11 @@ SAM offers *Your files* in its place where it can:
   refusal without `--yes`, also of `preset apply` and `repair --undo` and
   `--undo-step`).
 - A user folder set to *No access* is not set on its own: while *Your
-  files* is on, it is shown at most at *Your files*' access, and with only
-  the whole home, the whole home shows it where it lies in your home
-  folder. Its row now says so instead of "hidden".
+  files* is on, it is shown at most at *Your files*' access, by its rules;
+  with the whole home too, one in your home folder that these rules
+  restrict or leave out is shown at the whole home's access; with only the
+  whole home, the whole home shows it where it lies in your home folder.
+  Its row now says so instead of "hidden".
 - The page of an app that has the whole home shows a note with *Use Your
   Files*. SAM never makes this change by itself. Where the change adds
   *Your files* (rated Think twice), the click asks first, as any change

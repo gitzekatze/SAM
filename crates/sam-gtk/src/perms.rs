@@ -1425,10 +1425,12 @@ impl Editor {
 /// else may still show it: one at No access is not set on its own, so "your
 /// files" (`files`) shows it at most at its access, by its rules, also read
 /// and write and also where the folder is kept outside the home
-/// ([`sam_core::permissions::FilesystemPerms::user_folder`]); without "your
-/// files", the whole home (`home`, at `home_access`) shows it where it lies
-/// in the home. `None` for any other setting, a folder set on its own, or
-/// with neither on.
+/// ([`sam_core::permissions::FilesystemPerms::user_folder`]); the whole
+/// home (`home`, at `home_access`) shows it where it lies in the home. With
+/// both on, where the rules of "your files" restrict the folder or leave it
+/// out, the whole home shows it at its own access, which may be higher
+/// ([`sam_core::places::user_folder_access`]): the line names both. `None`
+/// for any other setting, a folder set on its own, or with neither on.
 fn user_folder_line(
     key: &str,
     value: &Value,
@@ -1442,18 +1444,26 @@ fn user_folder_line(
     if !folder || *value != json!("none") {
         return None;
     }
-    if matches!(files.as_str(), Some("ro" | "rw")) {
-        return Some(crate::i18n::trf(
-            "Not set on its own: shown at most at the access of “Your files” ({access}), by its rules.",
+    let files_on = matches!(files.as_str(), Some("ro" | "rw"));
+    let home_on = *home == json!(true);
+    match (files_on, home_on) {
+        (true, true) => Some(crate::i18n::trf(
+            "Not set on its own: shown at most at the access of “Your files” ({access}), by the rules of “Your files”; where those rules restrict it or leave it out and it lies in your home folder, the whole home shows it at the whole home's access ({home}).",
+            &[
+                ("access", &Editor::value_label(files)),
+                ("home", &Editor::value_label(home_access)),
+            ],
+        )),
+        (true, false) => Some(crate::i18n::trf(
+            "Not set on its own: shown at most at the access of “Your files” ({access}), by the rules of “Your files”.",
             &[("access", &Editor::value_label(files))],
-        ));
-    }
-    (*home == json!(true)).then(|| {
-        crate::i18n::trf(
-            "Not set on its own: where it lies in your home folder, the whole home shows it, at most at its access ({access}).",
+        )),
+        (false, true) => Some(crate::i18n::trf(
+            "Not set on its own: where it lies in your home folder, the whole home shows it at the whole home's access ({access}).",
             &[("access", &Editor::value_label(home_access))],
-        )
-    })
+        )),
+        (false, false) => None,
+    }
 }
 
 /// Whether the change from `before` to `after` turns the whole home on.
@@ -1783,11 +1793,13 @@ mod tests {
     }
 
     /// A user folder at No access is not set on its own, and its row never
-    /// says "hidden" where something else shows it: while "your files" is
-    /// on, it names "your files" and its access (at most, by its rules);
-    /// with the whole home and without "your files", it names the whole
-    /// home and its access. A folder set on its own, neither on, or another
-    /// setting says nothing of it.
+    /// says "hidden" where something else shows it, nor a lower access than
+    /// the app gets: with "your files" it names "your files" and its access
+    /// (at most, by its rules); with the whole home too, it also names the
+    /// whole home's access, where the rules of "your files" restrict the
+    /// folder or leave it out; with the whole home alone, the whole home and
+    /// its access. A folder set on its own, neither on, or another setting
+    /// says nothing of it.
     #[test]
     fn a_user_folder_at_no_access_says_what_still_shows_it() {
         use serde_json::{json, Value};
@@ -1819,6 +1831,24 @@ mod tests {
             ro.contains("Your files") && ro.contains("read-only"),
             "{ro}"
         );
+        // Both on, the whole home read and write and "your files"
+        // read-only: where the rules of "your files" restrict the folder or
+        // leave it out (Documents holding the real ~/.gnupg), the whole home
+        // shows it at its higher access, and the line says so.
+        assert!(
+            ro.contains("whole home") && ro.contains("read & write"),
+            "names only the lower access: {ro}"
+        );
+        assert!(ro.contains("leave it out"), "{ro}");
+        let alone = line(
+            "filesystem.music",
+            json!("none"),
+            json!("ro"),
+            &off,
+            json!("rw"),
+        )
+        .expect("named");
+        assert!(!alone.contains("whole home"), "{alone}");
         let home = line(
             "filesystem.pictures",
             json!("none"),
