@@ -1347,8 +1347,11 @@ impl Editor {
                         &crate::i18n::tr("Your Files"),
                     )
                     .await;
-                    if let Some(chosen) = answer(choice, p, instead) {
-                        me.emit(chosen);
+                    let now = me.perms.borrow().clone();
+                    match after_question(&before, now.as_ref(), answer(choice, p, instead)) {
+                        Answered::Save(chosen) => me.emit(chosen),
+                        Answered::Stale => me.stale_question(),
+                        Answered::Nothing => {}
                     }
                 });
                 return;
@@ -1369,7 +1372,7 @@ impl Editor {
                 ));
             }
         }
-        self.ask_then_emit(ask, p);
+        self.ask_then_emit(ask, before, p);
     }
 
     /// The app page's one-click change from the whole home to "your files"
@@ -1392,24 +1395,47 @@ impl Editor {
                 crate::i18n::tr("Grant"),
             )
         });
-        self.ask_then_emit(ask, p);
+        self.ask_then_emit(ask, before, p);
     }
 
     /// Saves `p` at once when `ask` is `None`, otherwise after the person
-    /// said yes to that question (heading, body, button).
-    fn ask_then_emit(self: &Rc<Self>, ask: Option<(String, String, String)>, p: Value) {
+    /// said yes to that question (heading, body, button), and only while the
+    /// settings are still those the question was asked on (`asked_on`): the
+    /// page draws them anew when it reads them again, and a change made from
+    /// the older ones would write their values back over a change made
+    /// elsewhere meanwhile ([`after_question`]).
+    fn ask_then_emit(
+        self: &Rc<Self>,
+        ask: Option<(String, String, String)>,
+        asked_on: Value,
+        p: Value,
+    ) {
         let me = self.clone();
         match ask {
             None => me.emit(p),
             Some((heading, body, accept)) => {
                 me.refresh();
                 glib::spawn_future_local(async move {
-                    if crate::window::confirm(&me.window, &heading, &body, &accept, true).await {
-                        me.emit(p);
+                    let yes =
+                        crate::window::confirm(&me.window, &heading, &body, &accept, true).await;
+                    let now = me.perms.borrow().clone();
+                    match after_question(&asked_on, now.as_ref(), yes.then_some(p)) {
+                        Answered::Save(p) => me.emit(p),
+                        Answered::Stale => me.stale_question(),
+                        Answered::Nothing => {}
                     }
                 });
             }
         }
+    }
+
+    /// Says that the settings changed while a question about them was open,
+    /// so nothing was saved, and shows them as they are now.
+    fn stale_question(self: &Rc<Self>) {
+        self.refresh();
+        self.notify(&crate::i18n::tr(
+            "The settings changed while the question was open. Nothing was changed: look at them again and make the change once more.",
+        ));
     }
 
     fn emit(self: &Rc<Self>, p: Value) {
@@ -1508,6 +1534,46 @@ fn answer(choice: Option<crate::window::Choice>, asked: Value, instead: Value) -
     match choice? {
         crate::window::Choice::Narrower => Some(instead),
         crate::window::Choice::Wider => Some(asked),
+    }
+}
+
+/// What the window does once a question about the settings `asked_on` is
+/// answered.
+#[derive(Debug, PartialEq)]
+enum Answered {
+    /// Save these settings.
+    Save(Value),
+    /// The settings changed while the question was open: save nothing and
+    /// say so.
+    Stale,
+    /// Cancelled: nothing to save.
+    Nothing,
+}
+
+/// What to do after a question asked on the settings `asked_on`, answered
+/// with `chosen` (the settings to save, `None` for Cancel), while the
+/// editor holds `now`: save only while they are still the settings the
+/// question was asked on. The page draws the settings anew when it reads
+/// them again (after a save, say), and the change to save holds every
+/// value of the older ones; saved from those, it would write a value back
+/// over a change made elsewhere meanwhile (a "your files" turned off on the
+/// command line came back on).
+fn after_question(asked_on: &Value, now: Option<&Value>, chosen: Option<Value>) -> Answered {
+    // The same settings, also where one form leaves out a value at its
+    // default that the other writes.
+    let same = |a: &Value, b: &Value| {
+        let read = |v: &Value| {
+            serde_json::from_value::<sam_core::permissions::PermissionSet>(v.clone()).ok()
+        };
+        match (read(a), read(b)) {
+            (Some(x), Some(y)) => x == y,
+            _ => a == b,
+        }
+    };
+    match chosen {
+        None => Answered::Nothing,
+        Some(_) if !now.is_some_and(|n| same(n, asked_on)) => Answered::Stale,
+        Some(p) => Answered::Save(p),
     }
 }
 
@@ -1740,6 +1806,43 @@ mod tests {
         let off = serde_json::to_value(PermissionSet::strict_gui()).unwrap();
         assert_eq!(super::your_files_instead(&off), None);
         assert!(super::whole_home_question(&off, &off).is_none());
+    }
+
+    /// A question answered after the page read the settings anew (a change
+    /// made elsewhere, such as "your files" turned off on the command line,
+    /// while the question was open) saves nothing: the change it would save
+    /// holds the older values and would write them back. The same settings
+    /// in another form (a default left out) still save; Cancel saves nothing.
+    #[test]
+    fn a_question_answered_after_the_settings_changed_saves_nothing() {
+        use super::Answered;
+        use sam_core::permissions::{Access, PermissionSet};
+        let mut rw = PermissionSet::strict_gui();
+        rw.filesystem.files = Access::Rw;
+        let asked_on = serde_json::to_value(&rw).unwrap();
+        let mut chosen = asked_on.clone();
+        crate::util::set(&mut chosen, "filesystem.home", serde_json::json!(true));
+        let mut elsewhere = rw.clone();
+        elsewhere.filesystem.files = Access::None;
+        let now = serde_json::to_value(&elsewhere).unwrap();
+        assert_eq!(
+            super::after_question(&asked_on, Some(&now), Some(chosen.clone())),
+            Answered::Stale
+        );
+        assert_eq!(
+            super::after_question(&asked_on, None, Some(chosen.clone())),
+            Answered::Stale
+        );
+        let mut same = asked_on.clone();
+        crate::util::set(&mut same, "filesystem.documents", serde_json::json!("none"));
+        assert_eq!(
+            super::after_question(&asked_on, Some(&same), Some(chosen.clone())),
+            Answered::Save(chosen.clone())
+        );
+        assert_eq!(
+            super::after_question(&asked_on, Some(&asked_on), None),
+            Answered::Nothing
+        );
     }
 
     /// The whole-home question saves exactly what its answer says: "Your

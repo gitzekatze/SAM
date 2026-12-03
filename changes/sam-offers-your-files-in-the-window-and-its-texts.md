@@ -53,6 +53,11 @@ SAM offers *Your files* in its place where it can:
   home; read and write, it stays Dangerous and says that a file another
   program replaces while the app runs is not covered until the app's next
   start.
+- A question in the settings editor that is answered after the page read
+  the app's settings anew (they changed elsewhere while it was open) now
+  saves nothing and says so. Before, its change held the older values and
+  could write one back over a change made elsewhere, such as "your files"
+  turned off on the command line.
 - The security documentation's section on the whole home has the new
   name, and the threat model has a new row for these changes and one that
   corrects the row on a signal an app sends to its whole process group:

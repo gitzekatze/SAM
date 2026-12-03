@@ -206,21 +206,10 @@ if home:
     time.sleep(1.5)
     f = info()["filesystem"]
     check("…after Cancel nothing changed", f["home"] is False and f.get("files", "none") == "none", f)
-    # Your Files: "your files" at the whole home's access, the whole home off.
-    home = wait(lambda: find(app, lambda s: s == "Whole home, with hidden settings", "switch"))
-    if home:
-        home.get_action_iface().do_action(0)
-        narrower = wait(lambda: find(app, lambda s: s == "Your Files", "button"))
-        if narrower:
-            narrower.get_action_iface().do_action(0)
-    def narrowed():
-        f = info()["filesystem"]
-        return f["home"] is False and f.get("files") == access
-    check("…and Your Files gives your files at the whole home's access, without the whole home", wait(narrowed) is True, info()["filesystem"])
-    # Back to no "your files" (taking away asks nothing), so the note's
-    # change below adds it again and asks.
-    subprocess.run([os.environ["SAM_TEST_BIN"] + "/sam-jail", "set", os.environ["SAM_TEST_APP"], "filesystem.files", "none"],
-                   capture_output=True, check=True)
+    # Whole Home, then the note's change. Every change here is made in the
+    # window, so the page always shows what is stored (a change made from
+    # outside while the page is open is not drawn until it reads the
+    # settings again).
     home = wait(lambda: find(app, lambda s: s == "Whole home, with hidden settings", "switch"))
     if home:
         home.get_action_iface().do_action(0)
@@ -231,18 +220,35 @@ if home:
     use = wait(lambda: find(app, lambda s: s == "Use Your Files", "button"), 20)
     check("an app with the whole home gets a note with Use Your Files", use is not None)
     time.sleep(1.5)
-    check("…which changes nothing by itself", info()["filesystem"]["home"] is True)
+    f = info()["filesystem"]
+    check("…which changes nothing by itself", f["home"] is True, f)
+    # The note's change adds "your files", so it must ask: stored none.
+    check("…before its click the app has no your files", f.get("files", "none") == "none", f)
     if use:
         use.get_action_iface().do_action(0)
-        grant = wait(lambda: find(app, lambda s: s == "Grant", "button"))
-        check("…its click asks first", grant is not None and find(app, lambda s: s == "Grant “Your files”?") is not None)
+        asked = wait(lambda: find(app, lambda s: s == "Grant “Your files”?"))
+        check("…its click asks first", asked is not None)
         check("…and names what the change takes away", find(app, lambda s: "This removes:" in s and "Whole home, with hidden settings" in s) is not None)
+        grant = find(app, lambda s: s == "Grant", "button") if asked else None
         if grant:
             grant.get_action_iface().do_action(0)
         def moved():
             f = info()["filesystem"]
             return f["home"] is False and f.get("files") == access
         check("…and after Grant the app has your files at the whole home's access, without the whole home", wait(moved) is True, info()["filesystem"])
+    # Your Files in the whole home's question: "your files" at the whole
+    # home's access (or the higher one it has), the whole home off.
+    home = wait(lambda: find(app, lambda s: s == "Whole home, with hidden settings", "switch"))
+    if home:
+        home.get_action_iface().do_action(0)
+        narrower = wait(lambda: find(app, lambda s: s == "Your Files", "button"))
+        if narrower:
+            narrower.get_action_iface().do_action(0)
+    time.sleep(1.5)
+    def narrowed():
+        f = info()["filesystem"]
+        return f["home"] is False and f.get("files") == access
+    check("…and Your Files gives your files at the whole home's access, without the whole home", wait(narrowed) is True, info()["filesystem"])
 # Compatibility mode: the switch asks first, and after "Turn On" the app
 # really has it (regression: the window called the command line without
 # --yes, so turning it on failed after the person had confirmed).

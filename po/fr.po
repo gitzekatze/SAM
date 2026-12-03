@@ -3064,7 +3064,7 @@ msgstr[0] "Autoriser cela pour {n} application ?"
 msgstr[1] "Autoriser cela pour {n} applications ?"
 
 #: crates/sam-gtk/src/all_perms.rs:1242 crates/sam-gtk/src/app_page/data.rs:514
-#: crates/sam-gtk/src/app_page/data.rs:977 crates/sam-gtk/src/perms.rs:1563
+#: crates/sam-gtk/src/app_page/data.rs:977 crates/sam-gtk/src/perms.rs:1629
 msgid "This adds:"
 msgstr "Cela ajoute :"
 
@@ -5948,8 +5948,8 @@ msgstr ""
 "qu’aux applications en qui tu as entièrement confiance."
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-gtk/src/perms.rs:1338 crates/sam-gtk/src/perms.rs:1366
-#: crates/sam-gtk/src/perms.rs:1390
+#: crates/sam-gtk/src/perms.rs:1338 crates/sam-gtk/src/perms.rs:1369
+#: crates/sam-gtk/src/perms.rs:1393
 msgid "Grant “{permission}”?"
 msgstr "Accorder « {permission} » ?"
 
@@ -5961,38 +5961,54 @@ msgstr "Tout le dossier personnel"
 msgid "Your Files"
 msgstr "Tes fichiers"
 
-#: crates/sam-gtk/src/perms.rs:1368 crates/sam-gtk/src/perms.rs:1392
+#: crates/sam-gtk/src/perms.rs:1371 crates/sam-gtk/src/perms.rs:1395
 msgid "Grant"
 msgstr "Accorder"
 
+#: crates/sam-gtk/src/perms.rs:1436
+msgid ""
+"The settings changed while the question was open. Nothing was changed: look "
+"at them again and make the change once more."
+msgstr "Les réglages ont changé pendant que la question était ouverte. Rien n’a été changé : regarde-les à nouveau et refais le changement."
+
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-gtk/src/perms.rs:1450
+#: crates/sam-gtk/src/perms.rs:1476
 msgid ""
 "Not set on its own: shown at most at the access of “Your files” ({access}), "
 "by the rules of “Your files”; where those rules restrict it or leave it out "
 "and it lies in your home folder, the whole home shows it at the whole home's "
 "access ({home})."
-msgstr "Pas réglé à part : montré au plus avec l’accès de « Tes fichiers » ({access}), selon les règles de « Tes fichiers » ; là où ces règles le restreignent ou l’écartent et où il se trouve dans ton dossier personnel, tout le dossier personnel le montre avec l’accès de tout le dossier personnel ({home})."
+msgstr ""
+"Pas réglé à part : montré au plus avec l’accès de « Tes fichiers » "
+"({access}), selon les règles de « Tes fichiers » ; là où ces règles le "
+"restreignent ou l’écartent et où il se trouve dans ton dossier personnel, "
+"tout le dossier personnel le montre avec l’accès de tout le dossier "
+"personnel ({home})."
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-gtk/src/perms.rs:1457
+#: crates/sam-gtk/src/perms.rs:1483
 msgid ""
 "Not set on its own: shown at most at the access of “Your files” ({access}), "
 "by the rules of “Your files”."
-msgstr "Pas réglé à part : montré au plus avec l’accès de « Tes fichiers » ({access}), selon les règles de « Tes fichiers »."
+msgstr ""
+"Pas réglé à part : montré au plus avec l’accès de « Tes fichiers » "
+"({access}), selon les règles de « Tes fichiers »."
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-gtk/src/perms.rs:1461
+#: crates/sam-gtk/src/perms.rs:1487
 msgid ""
 "Not set on its own: where it lies in your home folder, the whole home shows "
 "it at the whole home's access ({access})."
-msgstr "Pas réglé à part : là où il se trouve dans ton dossier personnel, tout le dossier personnel le montre avec l’accès de tout le dossier personnel ({access})."
+msgstr ""
+"Pas réglé à part : là où il se trouve dans ton dossier personnel, tout le "
+"dossier personnel le montre avec l’accès de tout le dossier personnel "
+"({access})."
 
-#: crates/sam-gtk/src/perms.rs:1492
+#: crates/sam-gtk/src/perms.rs:1518
 msgid "Your Files changes nothing: the app has your files already."
 msgstr "« Tes fichiers » ne change rien : l’application a déjà tes fichiers."
 
-#: crates/sam-gtk/src/perms.rs:1496
+#: crates/sam-gtk/src/perms.rs:1522
 msgid ""
 "Most apps need only your files. Give this app your files instead? “Your "
 "files” shows no hidden file or folder at the top of your home."
@@ -6001,15 +6017,15 @@ msgstr ""
 "tes fichiers à cette application ? « Tes fichiers » ne montre aucun fichier "
 "ni dossier caché en haut de ton dossier personnel."
 
-#: crates/sam-gtk/src/perms.rs:1497
+#: crates/sam-gtk/src/perms.rs:1523
 msgid "Your Files:"
 msgstr "Tes fichiers :"
 
-#: crates/sam-gtk/src/perms.rs:1498
+#: crates/sam-gtk/src/perms.rs:1524
 msgid "Whole Home:"
 msgstr "Tout le dossier personnel :"
 
-#: crates/sam-gtk/src/perms.rs:1574
+#: crates/sam-gtk/src/perms.rs:1640
 msgid "This removes:"
 msgstr "Cela retire :"
 

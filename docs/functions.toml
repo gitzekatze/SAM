@@ -209,6 +209,7 @@ tests = ["set_and_get_keys", "an_empty_list_left_out_of_the_saved_form_takes_com
   "your_files_instead_of_the_whole_home_asks_once_and_removes_nothing",
   "your_files_offered_for_the_whole_home_keeps_its_access_inside_the_home",
   "the_whole_home_questions_answers_save_what_they_say",
+  "a_question_answered_after_the_settings_changed_saves_nothing",
   "every_question_before_your_files_names_places_outside_the_home",
   "the_change_check_marks_a_change_that_turns_on_your_files",
   "a_preset_that_turns_on_your_files_names_places_outside_the_home",
