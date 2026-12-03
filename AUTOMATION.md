@@ -73,7 +73,7 @@ All of them run in CI and block a merge when they fail:
   A second declaration of a safety list fails the check outright; the
   label cannot pass it.
 - **The test machinery:** the CI workflow, the script that runs the tests
-  there (`scripts/flaky-check.py`), the desktop session's sandbox tests
+  there and compares the two passes (`scripts/flaky-check.py`), the desktop session's sandbox tests
   (`tests/gui/desktop-sandbox.sh`), the rule for when a sandbox test may
   skip (`crates/sam-runner/src/contracts.rs`), the list of tests that may
   say "not here" on a CI machine, with the agreed reason
@@ -103,8 +103,10 @@ All of them run in CI and block a merge when they fail:
   system's in `PATH`; skip logs never come from the cache; every job that
   may write release contents, build provenance or an identity token takes
   artifacts only by name, and each job of a matrix names its artifacts
-  after its runner; and a look-up of an earlier run names its event, so a
-  fork's run never counts.
+  after its runner; a look-up of an earlier run names its event, so a
+  fork's run never counts; and the required check `test` can never be
+  skipped and reads the status of both test passes, also for a change to
+  documents alone.
   These rules read workflows line by line, not as YAML. Where that is not
   enough, whole files are pinned: every workflow that may write, ask for
   an identity token or write build provenance, and the release build that

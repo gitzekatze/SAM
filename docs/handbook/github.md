@@ -60,7 +60,8 @@ GitHub's computers. See it in the **Actions** tab. Its jobs:
 
 | Job | What it checks |
 |---|---|
-| **test** | on Ubuntu 24.04 and 26.04, each on Intel/AMD and ARM: builds SAM, checks the code format and lints, runs all tests twice (a test that changes its answer is flaky), checks the generated documents and translations, and opens every page of the window |
+| **test-pass** | on Ubuntu 24.04 and 26.04, each on Intel/AMD and ARM, two machines at the same time: each builds SAM and runs all tests once; the first also checks the code format and lints, checks the generated documents and translations, and opens every page of the window |
+| **test** | one check per system and processor: compares the two passes of test-pass (a test that fails, changes its answer between them, is missing from one, or whose program stopped early fails it, and so does a pass that failed, left no results or came from another attempt); for documents alone it checks that both passes, and so the file checks, succeeded |
 | **sandbox-fedora** | the real sandbox tests (breakout attempts, hostile AppImages, fuzzing) on Fedora |
 | **every-test-ran** | every test that did not run in one job ("not here") passed in another |
 | **window-flows** | clicks through the window like a person, through the accessibility interface, under KDE's KWin |
@@ -78,7 +79,10 @@ document SAM ships or a test reads (the license list, a document with a
 diagram, the guide).
 
 A red cross means something failed: open the run, then the red job, and read
-the last lines of the red step. Ask Claude with a link to the run.
+the last lines of the red step. Ask Claude with a link to the run. To try a
+run again, use **Re-run all jobs**: "Re-run failed jobs" would repeat only
+one of the two test passes, so the `test` checks fail on purpose and ask
+for all jobs.
 
 More workflows run on their own: **Release** builds and tests the
 AppImages when you tag a version, **Pages** publishes the website, **Early

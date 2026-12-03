@@ -111,9 +111,13 @@ systemd-logind lists as a session without a seat and of no graphical type
 is not recognised as a desktop.
 
 **How CI judges the tests:** it runs the whole suite twice
-(`scripts/flaky-check.py`). A test whose result differs between the two runs
-is *flaky*: its answer depends on timing or on other tests, not only on the
-code, so it fails the job like a test that fails. After the tests, the run
+(`scripts/flaky-check.py`), as two passes on two machines at the same time
+(the job `test-pass`), and the job `test` compares them
+(`scripts/flaky-check.py --compare`). A test whose result differs between
+the two passes is *flaky*: its answer depends on timing or on other tests,
+not only on the code, so it fails the job like a test that fails. A test
+missing from one pass, a test program that stopped early, and a pass that
+failed or left no results fail it too. After the tests, the run
 page shows which of SAM's functions the change touches and how their tests
 did (`scripts/push-summary.py`, from the function map).
 
