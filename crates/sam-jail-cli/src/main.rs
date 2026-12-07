@@ -180,7 +180,7 @@ fn on_off(state: &str) -> Result<bool> {
     }
 }
 
-/// The SAM function (docs/functions.md) each command carries out, so an
+/// The SAM function (docs/functions.toml) each command carries out, so an
 /// error names the part of SAM it happened in. Steps inside a command that
 /// belong to another function mark their errors themselves (the innermost
 /// mark wins). `scripts/function-map.py --check` makes sure each number
