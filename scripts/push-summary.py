@@ -27,6 +27,31 @@ import tomllib
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 
+
+def tests_line(res):
+    """The run page's line on the tests, from scripts/flaky-check.py's
+    results file (`res`, its JSON; no runs when the file is missing). A
+    change's tests run once, so no two runs were compared: the flaky count
+    is named only for two runs or more. A run whose parts all went missing
+    still leaves a results file, with a run and no tests."""
+    runs, total, failed = res["runs"], len(res["tests"]), len(res["failed"])
+    if runs == 0:
+        return "Tests: no test results were found (target/test-results.json is missing)."
+    if total == 0:
+        return ("Tests: no test results arrived from this run's parts; the step \"Tests, the parts merged and the "
+                "passes compared\" of this job names what went wrong.")
+    if runs == 1:
+        return (f"Tests: {total} ran once; {failed} failed. Whether a test is flaky (gives different results "
+                "from run to run) is checked by the nightly run, which runs every test twice.")
+    return f"Tests: {total} ran {runs} times; {failed} failed, {len(res['flaky'])} gave different results between runs (flaky)."
+
+
+def read_results(path):
+    """scripts/flaky-check.py's results file at `path`, or no runs and no
+    tests when the file is missing."""
+    return json.loads(path.read_text()) if path.exists() else {"tests": [], "flaky": [], "failed": [], "runs": 0}
+
+
 spec = importlib.util.spec_from_file_location("function_map", ROOT / "scripts" / "function-map.py")
 fmap = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(fmap)
@@ -158,8 +183,7 @@ def main():
         return
     m = tomllib.loads(fmap.MAP.read_text())
     files = changed_files(base, head)
-    res_file = ROOT / "target" / "test-results.json"
-    res = json.loads(res_file.read_text()) if res_file.exists() else {"tests": [], "flaky": [], "failed": [], "runs": 0}
+    res = read_results(ROOT / "target" / "test-results.json")
     by_name = {}
     for t in res["tests"]:
         by_name.setdefault(t["test"], []).append(t["results"])
@@ -182,11 +206,7 @@ def main():
     else:
         L += [f"{len(files)} changed files."]
         hit = fmap.touched(m, files)
-    total = len(res["tests"])
-    L += [
-        f"Tests: {total} ran {res['runs']} times; {len(res['failed'])} failed, {len(res['flaky'])} gave different results between runs (flaky).",
-        "",
-    ]
+    L += [tests_line(res), ""]
     if not hit:
         L += ["No function of SAM is touched: the change is outside the code the function map names (documentation, scripts or CI).", ""]
     else:
@@ -313,6 +333,30 @@ def self_test():
     cases += 1
     if p.returncode != 0 or p.stdout.strip() != NO_BASE:
         wrong.append(f"an empty base: exit {p.returncode}, said {p.stdout.strip()!r} {p.stderr.strip()!r}")
+    # The line on the tests: a change's single run names no flaky count,
+    # two runs do, and a missing results file says so.
+    for res, want in [
+        ({"runs": 1, "tests": [{}] * 3, "failed": [], "flaky": []},
+         "Tests: 3 ran once; 0 failed. Whether a test is flaky"),
+        ({"runs": 2, "tests": [{}] * 3, "failed": ["a t"], "flaky": ["a u"]},
+         "Tests: 3 ran 2 times; 1 failed, 1 gave different results between runs (flaky)."),
+        ({"runs": 0, "tests": [], "failed": [], "flaky": []}, "Tests: no test results were found"),
+        ({"runs": 1, "tests": [], "failed": [], "flaky": []}, "Tests: no test results arrived from this run's parts"),
+    ]:
+        cases += 1
+        if not tests_line(res).startswith(want):
+            wrong.append(f"the line on the tests for {res['runs']} runs: {tests_line(res)!r}")
+    # What main() reads: a missing results file is no run, so the page says
+    # that no results were found; a present one is read as it is.
+    with tempfile.TemporaryDirectory() as tmp:
+        missing = pathlib.Path(tmp) / "test-results.json"
+        cases += 1
+        if not tests_line(read_results(missing)).startswith("Tests: no test results were found"):
+            wrong.append(f"a missing results file: {tests_line(read_results(missing))!r}")
+        missing.write_text(json.dumps({"runs": 2, "tests": [{}] * 2, "failed": [], "flaky": []}))
+        cases += 1
+        if not tests_line(read_results(missing)).startswith("Tests: 2 ran 2 times; 0 failed"):
+            wrong.append(f"a results file of two runs: {tests_line(read_results(missing))!r}")
     if wrong:
         sys.exit("push-summary self-test failed:\n  " + "\n  ".join(wrong))
     print(f"push-summary self-test: {cases} of {cases} right")

@@ -96,10 +96,11 @@ Test before publishing: copy both files next to the PKGBUILD (or point
 request that is not a draft and changes more than documents (Ubuntu 24.04
 and 26.04, each on x86-64 and ARM, and the sandbox tests on Fedora):
 build, format check, clippy with warnings as errors (every `unsafe`
-block needs a `// SAFETY:` comment), and the whole test suite **twice**,
-as two passes on two machines at the same time (`scripts/flaky-check.py`,
-compared with `--compare`): a test whose result differs between the two
-passes is flaky and fails the job. The end-to-end sandbox tests run too (Ubuntu's
+block needs a `// SAFETY:` comment), and the whole test suite once, in two
+parts on two machines at the same time (`scripts/flaky-check.py`, merged
+with `--merge`, which fails when a test program ran in no part). It runs
+**twice** every night: a test whose result differs between the two passes
+is flaky and fails the run. The end-to-end sandbox tests run too (Ubuntu's
 AppArmor restriction on user namespaces is lifted on the throwaway runner).
 Then desktop file and metainfo validation; checks that `data/man` matches the
 commands (`make man`), that every test belongs to a function in the function
