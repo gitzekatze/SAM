@@ -8,12 +8,13 @@ the code that carries it and the tests that prove it.
     scripts/function-map.py --touched FILE...
                                        the functions a change to these files touches
 
-The check fails when a function has no test and no stated gap, when a test
-in the code belongs to no function, or when the map names a test, file or
-check that does not exist. The page shows, per function, its tests with
-their latest result (from the newest version report), its code and its
-scripted checks. The website builds the page (scripts/site.py, page
-trust/functions.html); it is not kept in the repository.
+The check fails when a function has no test, no scripted check and no
+stated gap, when a test in the code belongs to no function, or when the map
+names a test, file or check that does not exist. The page shows, per
+function, its tests with their latest result (from the newest version
+report), its code and its scripted checks. The website builds the page
+(scripts/site.py, page trust/functions.html); it is not kept in the
+repository.
 """
 import importlib.util
 import json
@@ -132,7 +133,7 @@ def render(m, tests):
         "> real apps or in the window. A test may prove several functions. The page",
         "> is generated from [functions.toml](functions.toml) by",
         "> `scripts/function-map.py`; CI checks that every test belongs to a function",
-        "> and every function has a test or a stated gap.",
+        "> and every function has a test, a scripted check or a stated gap.",
         ">",
         f"> Test results are from the newest version report ({generated.replace('T', ' ') if generated else 'none yet'}).",
         "",

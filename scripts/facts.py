@@ -71,13 +71,19 @@ def report_date(path):
 
 def report_commit(path, text):
     """The commit a report's run measured, from its own text ("`main` at
-    707cdd3"). A report without one stops the script (fail closed): a
-    measured number is shown only with the commit it was measured on."""
-    m = re.search(r"`main` at\s+`?([0-9a-f]{7,40})\b", text)
-    if not m:
+    707cdd3"). A report that names none, or names two different commits
+    this way, stops the script (fail closed): a measured number is shown
+    only with the commit it was measured on, never with another run's."""
+    found = re.findall(r"`main` at\s+`?([0-9a-f]{7,40})\b", text)
+    if not found:
         sys.exit(f"{shown(path)}: the report names no commit (\"`main` at <commit>\"); "
                  "its numbers cannot be quoted without the commit they were measured on")
-    return m.group(1)
+    longest = max(found, key=len)
+    if any(not longest.startswith(c) for c in found):
+        sys.exit(f"{shown(path)}: the report names more than one commit as \"`main` at <commit>\" "
+                 f"({', '.join(dict.fromkeys(found))}); name the earlier run's commit another way, "
+                 "so that the measured one is clear")
+    return found[0]
 
 
 def apps_facts(path):
@@ -159,7 +165,8 @@ def update(text, facts, where):
 
 def self_test():
     """The report reading on made-up reports: a report that names its
-    commit yields it, one that names none stops with the report's name."""
+    commit yields it, one that names none or two different ones stops with
+    the report's name."""
     import tempfile
     apps = ("# Real AppImages in SAM (2099-01-02)\n\n"
             "**Total:** 10 AppImages; 6 start with SAM's recommendation; 1 start after one repair step; "
@@ -205,6 +212,19 @@ def self_test():
             said = stops(read, write(name, text))
             if said is None or name not in said or "names no commit" not in said:
                 wrong.append(f"{name} without `main` at <commit>: did not stop with its name ({said!r})")
+        # An earlier run's commit named first, in the same form, must not be read as the measured one.
+        two = "Since the run on `main` at 05b5875, this run (`main` at 707cdd3) found more.\n"
+        for read, name, text in [(apps_facts, "real-apps-2099-01-06.md", apps + two),
+                                 (mutants_facts, "mutants-2099-01-07.md", two + mutants)]:
+            cases += 1
+            said = stops(read, write(name, text))
+            if said is None or name not in said or "more than one commit" not in said:
+                wrong.append(f"{name} with two commits as `main` at <commit>: did not stop with its name ({said!r})")
+        # The same commit named twice, once in full, is one commit.
+        cases += 1
+        same = write("real-apps-2099-01-08.md", apps + since + "Built from `main` at 707cdd3abcdef.\n")
+        if apps_facts(same)["apps_commit"][0] != "707cdd3":
+            wrong.append("a report naming one commit twice: not read as that commit")
     if wrong:
         sys.exit("facts self-test failed:\n  " + "\n  ".join(wrong))
     print(f"facts self-test: {cases} of {cases} right")

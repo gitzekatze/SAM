@@ -4,9 +4,10 @@ the front page, every document in docs/ a page, and the dashboard comes from
 scripts/dashboard.py. The test library, the function map and the contract
 map come straight from their generators (scripts/test-library.py,
 scripts/function-map.py, scripts/contract-map.py), built from the commit the
-site is built from, and each says that commit and its date. This script
-writes no content of its own: it only lays documents out, styles them and
-gives them icons, so the website changes whenever the documents do. The
+site is built from, and each says that commit and its date. Apart from
+that line, this script writes no content of its own: it only lays
+documents out, styles them and gives them icons, so the website changes
+whenever the documents do. The
 Pages workflow runs it on every change to main. The three generated pages
 are not kept in the repository, so a committed document links them by the
 website's address: a relative link from one to them would work here but
@@ -80,18 +81,24 @@ def contract_map_page():
 
 # The pages the site builds from their generators, by the source name the
 # documents link them with (so their addresses on the site stay the same).
+# The stamp line says what on each page belongs to the commit it was built
+# from: the function map's results come from the newest version report.
 GENERATED = {
-    "docs/test-library.md": ("scripts/test-library.py", test_library_page),
-    "docs/functions.md": ("scripts/function-map.py", function_map_page),
-    "docs/contracts.md": ("scripts/contract-map.py", contract_map_page),
+    "docs/test-library.md": ("scripts/test-library.py", test_library_page,
+                             "the tests listed, and their count, are that commit's"),
+    "docs/functions.md": ("scripts/function-map.py", function_map_page,
+                          "the functions and tests listed are that commit's; their results come from "
+                          "the newest version report named below"),
+    "docs/contracts.md": ("scripts/contract-map.py", contract_map_page,
+                          "the contracts listed are that commit's"),
 }
 
 
-def built_from():
+def built_from(root=None):
     """The commit the site is built from, and its date: the generated pages
-    and the counts on them belong to it. Without git the build stops, rather
-    than show numbers without their commit."""
-    out = subprocess.run(["git", "-C", str(ROOT), "log", "-1", "--format=%H %cs"],
+    list what that commit holds. Without git the build stops, rather than
+    show a page without its commit."""
+    out = subprocess.run(["git", "-C", str(root or ROOT), "log", "-1", "--format=%H %cs"],
                          check=False, capture_output=True, text=True)
     parts = out.stdout.split()
     if out.returncode != 0 or len(parts) != 2:
@@ -99,11 +106,10 @@ def built_from():
     return parts[0], parts[1]
 
 
-def stamp(text, script, commit, day):
+def stamp(text, script, commit, day, what):
     """A generated page with the line that names its generator, commit and
-    date, right below its title."""
-    line = (f"*Built by `{script}` from commit [`{commit[:7]}`]({REPO}/commit/{commit}) of {day}; "
-            "the counts on this page are that commit's.*")
+    date, and what on the page belongs to that commit, right below its title."""
+    line = f"*Built by `{script}` from commit [`{commit[:7]}`]({REPO}/commit/{commit}) of {day}: {what}.*"
     head, _, rest = text.partition("\n")
     return f"{head}\n\n{line}\n{rest}"
 STYLE_STAMP = hashlib.sha256((ROOT / "docs/site/style.css").read_bytes()).hexdigest()[:10]
@@ -483,7 +489,8 @@ POINT_ICONS = {
     "every switch says what it costs": "toggle", "sam finds out why an app struggles": "lifebuoy",
     "sandboxed apps fit into your desktop": "menu", "sam is built on proven parts": "bricks",
     # README: the evidence
-    "# of # real appimages start in their sandbox": "boxes", "every function sam promises has automated tests that prove it": "grid",
+    "# of # real appimages start in their sandbox": "boxes",
+    "every function sam promises has a test, a scripted check or a stated gap": "grid",
     "every security promise is attacked by a test, most from inside a real sandbox": "zap",
     "the tests themselves are tested": "microscope", "sam's readers of untrusted files are fuzzed": "shuffle",
     "every release is tested and signed": "stamp",
@@ -689,8 +696,8 @@ def documents():
     commit, day = built_from()
     for section, page, source, title in PAGES + REPORT_PAGES:
         if source in GENERATED:
-            script, build = GENERATED[source]
-            text = stamp(build(), script, commit, day)
+            script, build, what = GENERATED[source]
+            text = stamp(build(), script, commit, day, what)
         else:
             text = dashboard_md.build() if source == "DEVELOPMENT.md" else (ROOT / source).read_text()
         if source == "CHANGELOG.md":
@@ -746,30 +753,34 @@ def url_target(source, url):
 
 def check_links(out=None):
     """Every link inside the site leads to a page or file of the site; so
-    does every link to the site's own address (SITE)."""
-    out = out or OUT
+    does every link to the site's own address (SITE). A link to a folder
+    counts only when the folder has an index page, as GitHub Pages serves
+    it, and a link that leads out of the site counts as broken."""
+    out = (out or OUT).resolve()
     broken = []
     for f in out.rglob("*.html"):
         for url in re.findall(r'(?:href|src)="([^"#][^"]*)"', f.read_text()):
             path = re.split(r"[?#]", html.unescape(url))[0]
             if path.startswith(SITE) or path == SITE.rstrip("/"):
-                own = path[len(SITE):]
-                target = (out / own).resolve()
-                if not own or own.endswith("/"):
-                    target = target / "index.html"
+                target = (out / path[len(SITE):]).resolve()
             elif url.startswith(("http:", "https:", "mailto:")):
                 continue
             else:
                 target = (f.parent / path).resolve()
-            if not target.exists():
+            if target.is_dir():
+                target = target / "index.html"
+            if not target.is_file() or not target.is_relative_to(out):
                 broken.append((str(f.relative_to(out)), url))
     return broken
 
 
 def self_test():
     """The link check on a small site built by this script's own steps: a
-    link to the site's own address counts like a link between pages, and a
-    committed document may link a generated page only by that address."""
+    link to the site's own address counts like a link between pages, a link
+    to a folder counts only with its index page, a link out of the site is
+    broken, and a committed document may link a generated page only by the
+    site's address. Then the commit line of the generated pages: the build
+    stops without git, and the line sits right below the title."""
     import tempfile
     global OUT
     use = "docs/use.md"
@@ -793,6 +804,17 @@ def self_test():
         ("a committed document's relative link to a generated page", use, "[tests](test-library.md#sam-core)",
          [], [(use, "test-library.md#sam-core")]),
         ("a generated page's link to another generated page", "docs/contracts.md", "[map](functions.md#1)", [], []),
+        # A folder that exists but has no index page: GitHub Pages answers 404.
+        ("an existing folder without an index page by the site's address", use, f'<a href="{SITE}trust">x</a>',
+         [("use/index.html", f"{SITE}trust")], []),
+        ("an existing folder without an index page between pages", use, '<a href="../trust">x</a>',
+         [("use/index.html", "../trust")], []),
+        ("an existing folder with an index page between pages", use, '<a href="../use">x</a>', [], []),
+        # A file that exists next to the site's folder, but is not part of the site.
+        ("a file outside the site by the site's address", use, f'<a href="{SITE}../outside.html">x</a>',
+         [("use/index.html", f"{SITE}../outside.html")], []),
+        ("a file outside the site between pages", use, '<a href="../../outside.html">x</a>',
+         [("use/index.html", "../../outside.html")], []),
     ]
     wrong = []
     saved = OUT
@@ -801,7 +823,9 @@ def self_test():
             GENERATED_LINKS.clear()
             frame = link.startswith("<a ")
             with tempfile.TemporaryDirectory() as tmp:
-                OUT = pathlib.Path(tmp)
+                OUT = pathlib.Path(tmp) / "site"
+                OUT.mkdir()
+                (pathlib.Path(tmp) / "outside.html").write_text("<p>not part of the site</p>")
                 for page, src, text in [("index.html", "README.md", "# Home\n"),
                                         ("trust/tests.html", "docs/test-library.md", "# Tests\n\n## sam-core\n"),
                                         ("trust/functions.html", "docs/functions.md", "# Functions\n"),
@@ -820,9 +844,25 @@ def self_test():
     finally:
         OUT = saved
         GENERATED_LINKS.clear()
+    commit, day = built_from()
+    if not re.fullmatch(r"[0-9a-f]{40}", commit) or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", day):
+        wrong.append(f"the commit of this repository: read as {commit!r} of {day!r}")
+    with tempfile.TemporaryDirectory() as tmp:
+        try:
+            built_from(pathlib.Path(tmp))
+            wrong.append("a folder without git: the build went on without a commit")
+        except SystemExit as stop:
+            if "cannot read the commit" not in str(stop):
+                wrong.append(f"a folder without git: the build stopped with {stop}")
+    stamped = stamp("# Tests\n\nThe first paragraph.\n", "scripts/x.py", "0123456789" * 4, "2026-12-07", "what")
+    want = ("# Tests\n\n*Built by `scripts/x.py` from commit [`0123456`]"
+            f"({REPO}/commit/{'0123456789' * 4}) of 2026-12-07: what.*\n\nThe first paragraph.\n")
+    if stamped != want:
+        wrong.append(f"the commit line: {stamped!r}, not {want!r}")
+    total = len(cases) + 3
     if wrong:
         sys.exit("site self-test failed:\n  " + "\n  ".join(wrong))
-    print(f"site self-test: {len(cases)} of {len(cases)} right")
+    print(f"site self-test: {total} of {total} right")
 
 
 if __name__ == "__main__":

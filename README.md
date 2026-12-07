@@ -85,12 +85,16 @@ repository.
   the reason for each), and <!-- fact:apps_refused -->1<!-- /fact --> built for another processor
   is turned away with a clear message
   ([report](docs/reports/real-apps-2026-11-20.md)).
-- **Every function SAM promises has automated tests that prove it.**
+- **Every function SAM promises has a test, a scripted check or a stated gap.**
+  CI fails when a function has none of the three, and when a test belongs
+  to no function. A scripted check tries a function on real apps or in the
+  window; a stated gap says why a function has no test yet.
   [Functions and their proofs](https://gitzekatze.github.io/SAM/trust/functions.html) shows which tests prove
   which function, and the [test library](https://gitzekatze.github.io/SAM/trust/tests.html) lists every
-  test with the promise it keeps. The website builds both from the code with
-  every change, so their counts are always current and name their commit. A
-  fixed bug gets a test that fails without the fix.
+  test with the promise it keeps. The website builds both from the code
+  after every change to `main` and names the commit each was built from; if
+  a website build fails, the earlier pages stay up with their older commit.
+  A fixed bug gets a test that fails without the fix.
 - **Every security promise is attacked by a test, most from inside a real sandbox.**
   Breakout tests run on every code change, on Ubuntu 24.04 and 26.04 and on
   Fedora. The
@@ -290,7 +294,7 @@ all.
 | `~/.local/share/applications/` | menu entries `sam-<app>.desktop` |
 | `/run/user/<uid>/sam/` | files for one start (D-Bus proxy socket, passwd), removed afterwards |
 
-SAM also writes in these places:
+Outside these four folders, SAM writes only in the places below.
 
 - **Your home's start places.** Before it starts an app that could write
   where your desktop or shell starts programs (the whole home with write
@@ -299,23 +303,55 @@ SAM also writes in these places:
   folders, so it can show them read-only. If the folder holding SAM's own
   programs is writable for the app, SAM likewise creates empty, read-only
   files for any of their missing names. These stay when SAM is removed.
-  Anything an app still puts into a start place is moved to
-  `~/.local/share/sam/moved-aside/`. Where that is not possible, it is
-  renamed in place with the ending `.sam-moved-aside`. Where that fails too,
-  SAM deletes it if it lies in one of the named start places, and otherwise
-  leaves it and reports it.
-- **Updates.** When you update an app or SAM itself, SAM puts the new
-  AppImage file in the old one's folder and moves the old one into
-  `~/.local/share/sam/`, so an app's update can be undone
-  (`sam-jail update <app> --undo`) and SAM's own can be undone by hand.
+- **What an app leaves there.** While such an app runs and after it ends,
+  SAM watches the start places, the folders above them, the links on the
+  way to them, and `~/.ssh` and `~/.gnupg` when the app was not given them.
+  Anything an app puts there is moved to `~/.local/share/sam/moved-aside/`.
+  Where that is not possible, it is renamed in place with the ending
+  `.sam-moved-aside`. Where that fails too, SAM deletes it if it is one of
+  the start places, a folder above one, `~/.ssh` or `~/.gnupg`, and
+  otherwise leaves it and reports it. A watched link that the app changed
+  or removed is made again, leading where it led before.
+- **Updates.** When you update an app, SAM writes the new AppImage into
+  the old one's folder under a hidden name (`.sam-incoming-...`) and then
+  renames it into place, under the published name where that name is free.
+  The old file leaves that folder; a copy of it is kept in
+  `~/.local/share/sam/`, so the update can be undone
+  (`sam-jail update <app> --undo` puts it back the same way). When SAM
+  updates itself, it moves its old AppImage into `~/.local/share/sam/`,
+  where you can take it back by hand, and puts the new one in its folder.
+- **Other tools' menu entries.** When you ask SAM to hide another tool's
+  menu entry for an AppImage, SAM changes that entry in
+  `~/.local/share/applications/`, or adds an entry of the same name there
+  that hides a system-wide one. It puts them back when the sandbox is
+  removed or when you ask. After any change to menu entries, SAM runs
+  `update-desktop-database` where it is installed, which rewrites
+  `~/.local/share/applications/mimeinfo.cache`; that file stays.
 - **SAM's own icon.** When the SAM window runs without a system-wide
-  installation, it adds its icon below `~/.local/share/icons/` and a hidden
+  installation, it adds its icon below `~/.local/share/icons/hicolor/` (and
+  marks the icon folders as changed, so the desktop shows it) and a hidden
   menu entry for itself, so the taskbar shows the icon. It removes both once
-  SAM is installed system-wide.
-- **What you ask for.** An unpack folder you choose, files you export, and
-  another tool's menu entry for an AppImage, which SAM hides only when you
-  ask and puts back when the sandbox is removed.
-- **Short-lived files** in `/tmp` while SAM reads or unpacks an AppImage.
+  SAM is installed system-wide, and when SAM is removed.
+- **An app's own folder in `/tmp`.** When an app's extra folders name
+  `/tmp/sam-<app>`, SAM creates that folder, for you alone, at each start
+  and sandbox check. It stays.
+- **What you ask for.** An unpack folder you choose (with a marker file
+  `.sam-unpack-folder` when SAM created it or found it empty), a preset you
+  export, man pages you write with `sam-jail man`, and the folder you name
+  for the hidden `sam-jail dev` commands.
+- **Short-lived files.** In `/tmp` (or `$TMPDIR`) while SAM reads, unpacks
+  or checks the signature of an AppImage, and while `sam-jail doctor` checks
+  GnuPG. In `$XDG_RUNTIME_DIR/sam-contract-<number>/` (or in `/tmp`)
+  while `sam-jail doctor --contracts` or `sam-jail report` checks the sound
+  relay. A sandbox check on a file system that cannot make unnamed files
+  creates `.sam-check-<number>` in a folder the app may write to and
+  deletes it at once. SAM removes these when it is done; a crash, or a
+  sound relay that cannot start, can leave one behind.
+
+Programs SAM starts keep their own files as they always do (for example
+GnuPG's background helper, or the list of recently used files of the
+window's file chooser). Developer builds have more commands that write
+where you tell them.
 
 **SAM and Flatpak are separate.** SAM never touches Flatpak's files or
 folders. Only its window looks like Flatseal, so it feels familiar.
@@ -370,7 +406,7 @@ reading; this table is the same set in the repository.
 | [Packaging](docs/packaging.md) | building packages and the AppImage |
 | [JSON interface](docs/json-interface.md) | scripts: the `--json` output of every command |
 | [Development dashboard](DEVELOPMENT.md) | developers: the current state, every test, the version reports and the latest commits |
-| [Functions and their proofs](https://gitzekatze.github.io/SAM/trust/functions.html) | everyone who wants to check a promise: every function of SAM with the tests that prove it |
+| [Functions and their proofs](https://gitzekatze.github.io/SAM/trust/functions.html) | everyone who wants to check a promise: every function of SAM with its tests, scripted checks or stated gap |
 | [Threat model](docs/threat-model.md) | what SAM protects, against whom, how, and where that ends |
 | [Architecture](docs/architecture.md) | developers: how the parts fit together |
 | [Testing](docs/testing.md) | automated tests and the manual checklist |

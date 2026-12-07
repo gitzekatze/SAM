@@ -161,7 +161,7 @@ PINNED_WORKFLOWS = {
     # The release: provenance and the draft.
     "release.yml": "bbeb1d593f3fe8c06d62c4417a1061a2f90ada5a053aae128af9f6198955bf3e",
     # The weekly upkeep; its report may write issues.
-    "upkeep.yml": "8fd805a336710398e323ae40075d168e0a8160a1a42bd0c31db27fcb02150ea0",
+    "upkeep.yml": "594280a11c60b28bdbaea237e5bf59a859e66f4276a67d45ba254c7bd750ce84",
     # The daily watch of the programs SAM ships; it may write issues.
     "upstream-watch.yml": "fd798f622c05517e41c3397488540c8aa037d4583f7096f06a0d10806bdb4a84",
 }

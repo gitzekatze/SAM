@@ -6,8 +6,8 @@ one, so the owner sees in one place how SAM's upkeep stands:
   - what needs the owner, at the top (or "Nothing");
   - mutation testing of last week's code, by SAM function;
   - the long fuzz run;
-  - whether the generated pages and the function and contract maps still
-    match the code;
+  - whether the function and contract maps pass their checks, and whether
+    the documents quote current numbers;
   - pull requests: open ones, and merges and reverts of the week;
   - the outside world: open early-warning and upstream-change issues;
   - the contract coverage; the kill switch.
@@ -19,8 +19,9 @@ everything here is read from files, git and GitHub.
     scripts/weekly-summary.py RESULTS [--dry-run]
 
 RESULTS holds mutants/ and fuzz/ (each `exit` and `report.txt`; no `exit`
-means the part did not finish) and drift.txt (the generated pages that
-differ and the map checks that fail, one per line; empty when none). Needs
+means the part did not finish) and drift.txt (the map checks that fail and
+the documents whose quoted numbers are out of date, one per line; empty
+when none). Needs
 gh with a token that may write issues, except with --dry-run.
 """
 import datetime
@@ -104,8 +105,8 @@ def drift(results, attention):
     files = [l for l in f.read_text().splitlines() if l.strip()]
     if not files:
         return "up to date"
-    attention.append("Generated pages or maps no longer match the code: " + ", ".join(files)
-                     + " (run the generators, or fix what a named check reports; see CONTRIBUTING).")
+    attention.append("A map check fails, or documents quote out-of-date numbers: " + ", ".join(files)
+                     + " (fix what a named check reports, or run scripts/facts.py; see CONTRIBUTING).")
     return "out of date: " + ", ".join(f"`{x}`" for x in files)
 
 
@@ -148,7 +149,7 @@ def body(results, dry):
     sections = [
         ("Mutation testing of last week's code", mutation(results, attention)),
         ("Long fuzz run", fuzz(results, attention)),
-        ("Generated pages", drift(results, attention)),
+        ("Maps and quoted numbers", drift(results, attention)),
         ("Pull requests", pulls(dry)),
         ("The outside world", outside(attention, dry)),
         ("Contracts", contracts()),

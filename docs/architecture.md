@@ -225,8 +225,8 @@ The complete list, with what each test proves, is the
 - Both are in developer builds only, like the other test and release tools;
   release builds have them only with the `dev-tools` feature
   ([Testing](testing.md)).
-- `scripts/function-map.py` checks that every function has its tests and
-  builds the [function map](https://gitzekatze.github.io/SAM/trust/functions.html) for the website; `scripts/i18n.py check` keeps the
+- `scripts/function-map.py` checks that every function has a test, a
+  scripted check or a stated gap, and builds the [function map](https://gitzekatze.github.io/SAM/trust/functions.html) for the website; `scripts/i18n.py check` keeps the
   three translations complete. [Testing](testing.md) explains the rest.
 
 ## Decision notes

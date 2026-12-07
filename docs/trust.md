@@ -12,8 +12,9 @@ results.
 - **[Threat model](threat-model.md):** who SAM protects you from, and just as
   clearly, what it does not.
 - **[Functions and their tests](https://gitzekatze.github.io/SAM/trust/functions.html):** every
-  function SAM promises, each with the tests that prove it, counted on the
-  commit the website was built from.
+  function SAM promises, each with its tests, its scripted checks or the
+  stated reason it has no test yet, listed as of the commit the website
+  was built from.
 - **[Test library](https://gitzekatze.github.io/SAM/trust/tests.html):** every test and the promise
   it keeps, built from the code with every change.
 - **[Real AppImages](reports/real-apps-2026-11-20.md):** how each of the <!-- fact:apps_total -->240<!-- /fact --> test AppImages did in its sandbox

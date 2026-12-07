@@ -94,7 +94,7 @@ def build():
         "|---|---|",
         f"| **Tests** | {'✅' if failed == 0 else '❌'} {ok} pass, {failed} fail in the latest version report |",
         f"| **Tests in the code** | {F['tests'][0]}, of which {F['regression_tests'][0]} guard against bugs that really happened |",
-        f"| **Functions with proof** | {F['functions'][0]}, each with the tests that prove it |",
+        f"| **Functions** | {F['functions'][0]}, each with a test, a scripted check or a stated gap |",
         *([f"| **Real AppImages** | {F['apps_start'][0]} of {F['apps_total'][0]} start in their sandbox (run of {F['apps_date'][0]} on commit {F['apps_commit'][0]}) |"] if "apps_total" in F else []),
         *([f"| **Mutation testing** | {F['mutants_caught_percent'][0]} of {F['mutants_tested'][0]} deliberate mistakes caught (of those that could be built; run of {F['mutants_date'][0]} on commit {F['mutants_commit'][0]}) |"] if "mutants_tested" in F else []),
         f"| **Version** | {version} (the number changes only when a version is published) |",
@@ -115,7 +115,7 @@ def build():
     L += ["## What the tests prove", ""]
     L += note(
         "**What you see:** SAM's promises, grouped into areas. Each function in an area",
-        "has at least one test that proves it; the [function map](https://gitzekatze.github.io/SAM/trust/functions.html) lists",
+        "has a test, a scripted check or a stated gap; the [function map](https://gitzekatze.github.io/SAM/trust/functions.html) lists",
         "them one by one. *Newer than the report* counts tests added since the latest",
         "version report; they run in CI on every change.",
     )

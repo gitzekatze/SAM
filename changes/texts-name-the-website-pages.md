@@ -6,5 +6,7 @@
   repository no longer keeps.
 - The contracts section of a bug report (`sam-jail report`) names the same
   website page in its heading.
-- Code comments name the files the pages are made from,
-  `docs/functions.toml` and `docs/contracts.toml`.
+- Code comments outside the protected test files name the files the pages
+  are made from, `docs/functions.toml` and `docs/contracts.toml`. The
+  comments in the protected test files follow in a separate change, which
+  needs the owner's approval.

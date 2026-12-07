@@ -33,6 +33,10 @@ spec.loader.exec_module(fmap)
 
 
 NO_BASE = "No base commit: no summary of changes."
+# Only what map_changes compares: tests by crate and name, functions and
+# contracts by id and promise.
+NOTHING_LISTED = ("No test added or removed, and no function or contract added, removed or given a new promise. "
+                  "A changed test promise, or a function's changed tests or code, is not compared here.")
 
 
 def git_bytes(root, *args):
@@ -123,7 +127,7 @@ def map_changes(root, base, head):
             L += [f"| {i} | {change} | {' '.join(str(text).split()).replace('|', '/')} |" for i, change, text in rows]
             L.append("")
     if not (added or removed) and bf == hf and bc == hc:
-        L += ["No test, function or contract added, removed or changed.", ""]
+        L += [NOTHING_LISTED, ""]
     return L
 
 
@@ -214,7 +218,10 @@ def main():
 def self_test():
     """The change summary on a made-up repository: a test added, one
     removed and one function's promise changed are listed, and nothing
-    else; an empty base prints its one line and succeeds."""
+    else; a contract added, changed or removed is listed; a commit without
+    the function map counts as one without functions; a change the summary
+    does not compare is not called "no change"; an empty base prints its
+    one line and succeeds."""
     import tempfile
     wrong = []
     cases = 0
@@ -262,6 +269,44 @@ def self_test():
         cases += 1
         if map_changes(root, "0" * 40, "HEAD") is not None:
             wrong.append("a base commit that is not in the history: read as if it were")
+
+        def change(what, wants, base="HEAD~1", head="HEAD", unwanted=()):
+            nonlocal cases
+            text = "\n".join(map_changes(root, base, head) or ["(could not be read)"])
+            for want in wants:
+                cases += 1
+                if want not in text:
+                    wrong.append(f"{what}: no line {want!r} in:\n{text}")
+            for bad in unwanted:
+                cases += 1
+                if bad in text:
+                    wrong.append(f"{what}: the line {bad!r} in:\n{text}")
+
+        # A test's promise and a function's tests change, which the summary
+        # does not compare: it must say so rather than "nothing changed".
+        write("crates/sam-core/src/a.rs", test("kept_test", "Kept, reworded.") + test("added_test", "Added."))
+        write("docs/functions.toml", '[[function]]\nid = 1\npromise = "New promise."\n'
+                                     '[[function]]\nid = 2\npromise = "Same."\ntests = ["kept_test"]\n')
+        git("add", "-A")
+        git("commit", "-q", "-m", "not compared")
+        change("a test's promise and a function's tests changed", [NOTHING_LISTED],
+               unwanted=["No test, function or contract added, removed or changed."])
+        write("docs/contracts.toml", '[[contract]]\nid = "bwrap"\nassumes = "Bubblewrap runs, version 0.8."\n'
+                                     '[[contract]]\nid = "gtk"\nassumes = "GTK 4 runs."\n')
+        git("add", "-A")
+        git("commit", "-q", "-m", "contracts")
+        change("a contract added and one changed",
+               ["| gtk | added | GTK 4 runs. |", "| bwrap | promise changed | Bubblewrap runs, version 0.8. |",
+                "- Contracts: 1 before, 2 after."], unwanted=[NOTHING_LISTED])
+        write("docs/contracts.toml", '[[contract]]\nid = "gtk"\nassumes = "GTK 4 runs."\n')
+        (root / "docs/functions.toml").unlink()
+        git("add", "-A")
+        git("commit", "-q", "-m", "no function map")
+        change("a contract removed, and a head without the function map",
+               ["| bwrap | removed | Bubblewrap runs, version 0.8. |", "- Functions: 2 before, 0 after.",
+                "| 1 | removed | New promise. |"])
+        change("a base without the function map", ["- Functions: 0 before, 2 after.", "| 2 | added | Same. |"],
+               base="HEAD", head="HEAD~1")
     env = {k: v for k, v in os.environ.items() if k != "GITHUB_STEP_SUMMARY"}
     p = subprocess.run([sys.executable, "-I", __file__, "", "HEAD"], check=False, capture_output=True, text=True, env=env)
     cases += 1
