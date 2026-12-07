@@ -953,6 +953,8 @@ def main():
     if part is not None:
         if not given:
             problems.append(f"part {part} was given no test program")
+        print(f"\npart {part}: given {len(given)} of the workspace's {len(programs)} test programs; "
+              f"{len(finished or ())} of them printed their result line in every run")
         more = {"part": part, "programs": given, "finished": sorted(finished or ()), "workspace": sorted(programs)}
     finish(all_runs, problems, more)
 
