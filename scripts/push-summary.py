@@ -19,6 +19,21 @@ import tomllib
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 
+
+def tests_line(res):
+    """The run page's line on the tests, from scripts/flaky-check.py's
+    results file (`res`, its JSON; no runs when the file is missing). A
+    change's tests run once, so no two runs were compared: the flaky count
+    is named only for two runs or more."""
+    runs, total, failed = res["runs"], len(res["tests"]), len(res["failed"])
+    if runs == 0:
+        return "Tests: no test results were found (target/test-results.json is missing)."
+    if runs == 1:
+        return (f"Tests: {total} ran once; {failed} failed. Whether a test is flaky (gives different results "
+                "from run to run) is checked by the nightly run, which runs every test twice.")
+    return f"Tests: {total} ran {runs} times; {failed} failed, {len(res['flaky'])} gave different results between runs (flaky)."
+
+
 spec = importlib.util.spec_from_file_location("function_map", ROOT / "scripts" / "function-map.py")
 fmap = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(fmap)
@@ -60,14 +75,7 @@ def main():
     else:
         L += [f"{len(files)} changed files."]
         hit = fmap.touched(m, files)
-    total = len(res["tests"])
-    L += [
-        # One run (every change): no two runs were compared.
-        f"Tests: {total} ran once; {len(res['failed'])} failed. Whether a test is flaky (gives different results "
-        "from run to run) is checked by the nightly run, which runs every test twice." if res["runs"] == 1 else
-        f"Tests: {total} ran {res['runs']} times; {len(res['failed'])} failed, {len(res['flaky'])} gave different results between runs (flaky).",
-        "",
-    ]
+    L += [tests_line(res), ""]
     if not hit:
         L += ["No function of SAM is touched: the change is outside the code the function map names (documentation, scripts or CI).", ""]
     else:
