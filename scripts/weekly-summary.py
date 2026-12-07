@@ -28,8 +28,10 @@ GitHub anything. Needs gh with a token that may write issues, except with
 
 It changes GitHub (the label, the issue, the comment) only inside GitHub
 Actions, where GitHub sets GITHUB_ACTIONS to `true`: run anywhere else, gh
-would write with the login of whoever runs it, so the run stops at its
-first change instead. --dry-run prints those changes anywhere.
+would write with the login of whoever runs it, so the run stops before it
+reads GitHub. --dry-run prints those changes anywhere. This prevents
+accidents, not deliberate use: anything that sets GITHUB_ACTIONS to `true`
+passes the check.
 """
 import contextlib
 import datetime
@@ -49,7 +51,11 @@ TITLE = "Weekly summary"
 
 def require_actions():
     """Stops the run unless GitHub Actions runs it (GITHUB_ACTIONS is
-    exactly `true`, which GitHub sets in every step of a workflow)."""
+    exactly `true`, which GitHub sets in every step of a workflow). It
+    prevents accidents, not deliberate use: anything that sets
+    GITHUB_ACTIONS to `true` passes it, so it is no permission check.
+    main() calls it once before any GitHub access, and gh() again before
+    each change."""
     if os.environ.get("GITHUB_ACTIONS") != "true":
         sys.exit("weekly-summary: refusing to change anything on GitHub outside GitHub Actions "
                  "(GITHUB_ACTIONS is not `true`). Run it with --dry-run to see what it would change.")
@@ -233,6 +239,36 @@ def run_main(argv, actions="true", issues=(), make=None):
     return out
 
 
+def gh_alone(actions, *args):
+    """gh() itself, called for a change as code that skips main()'s check
+    would, with GITHUB_ACTIONS set to `actions` (None: not set) in this
+    process's own environment. A stand-in replaces the program gh and PATH
+    is empty meanwhile. Returns the message it stopped with ("" when it
+    did not stop) and the programs it started."""
+    calls = []
+    saved = (subprocess.run, os.environ.get("GITHUB_ACTIONS"), os.environ.get("PATH"))
+    subprocess.run = lambda cmd, **kwargs: calls.append(tuple(cmd)) or subprocess.CompletedProcess(cmd, 0, "", "")
+    with tempfile.TemporaryDirectory() as tmp:
+        os.environ["PATH"] = tmp
+        if actions is None:
+            os.environ.pop("GITHUB_ACTIONS", None)
+        else:
+            os.environ["GITHUB_ACTIONS"] = actions
+        stopped = ""
+        try:
+            gh(*args, dry=False)
+        except SystemExit as e:
+            stopped = str(e.code)
+        finally:
+            subprocess.run = saved[0]
+            for name, value in (("GITHUB_ACTIONS", saved[1]), ("PATH", saved[2])):
+                if value is None:
+                    os.environ.pop(name, None)
+                else:
+                    os.environ[name] = value
+    return stopped, calls
+
+
 def self_test():
     def week(results, fuzz_done=True):
         """Made-up results: every part finished and green, except the fuzz
@@ -248,6 +284,8 @@ def self_test():
         return [c[:3] if c[:2] == ("issue", "edit") or c[:2] == ("issue", "comment") else c[:2]
                 for c in out["gh"] if c[1:2] != ("list",)]
 
+    alone_out = gh_alone(None, "label", "create", LABEL)
+    alone_in = gh_alone("true", "label", "create", LABEL)
     quiet = run_main(["RESULTS"], make=week)
     attention = run_main(["RESULTS"], make=lambda r: week(r, fuzz_done=False), issues=[{"number": 169}])
     outside = run_main(["RESULTS"], actions=None, make=lambda r: week(r, fuzz_done=False), issues=[{"number": 169}])
@@ -257,8 +295,13 @@ def self_test():
     help_option = run_main(["--help"])
     unknown_after = run_main(["RESULTS", "--verbose"], make=week)
     nothing = run_main([])
+    two = run_main(["RESULTS", "RESULTS"], make=week)
     cases = [
         # Inside GitHub Actions the run writes as before.
+        # gh() checks each change itself too, for code that skips main().
+        ("gh() itself refuses a change outside Actions",
+         (alone_out[0] != "", "--dry-run" in alone_out[0], alone_out[1]), (True, True, [])),
+        ("gh() itself makes a change inside Actions", (alone_in[0], len(alone_in[1])), ("", 1)),
         ("Actions, a quiet week: the label and a new issue, no comment",
          (quiet["code"], changes(quiet)), (0, [("label", "create"), ("issue", "create")])),
         ("Actions, a week that needs the owner: the issue is updated and a comment added",
@@ -266,6 +309,7 @@ def self_test():
          (0, [("label", "create"), ("issue", "edit", "169"), ("issue", "comment", "169")])),
         # Anywhere else it changes nothing and fails, naming --dry-run.
         ("outside Actions: nothing changes on GitHub", changes(outside), []),
+        ("outside Actions: the run stops before it reads GitHub or git", outside["gh"], []),
         ("outside Actions: the run fails and names --dry-run",
          (outside["code"] != 0, "--dry-run" in outside["message"], "GITHUB_ACTIONS" in outside["message"]),
          (True, True, True)),
@@ -282,6 +326,7 @@ def self_test():
          (unknown_after["code"] != 0, "unknown option --verbose" in unknown_after["message"], unknown_after["gh"]),
          (True, True, [])),
         ("no results folder named stops the run before gh", (nothing["code"] != 0, nothing["gh"]), (True, [])),
+        ("two results folders stop the run before gh", (two["code"] != 0, two["gh"]), (True, [])),
     ]
     wrong = [(name, got, want) for name, got, want in cases if got != want]
     for name, got, want in wrong:
@@ -302,7 +347,9 @@ def main():
         sys.exit(__doc__)
     results = pathlib.Path(args[0])
     if not results.is_dir():
-        sys.exit(f"weekly-summary: the results folder {results} does not exist or is no folder")
+        sys.exit(f"weekly-summary: the results folder {results} does not exist or is not a folder")
+    if not dry:
+        require_actions()
     text, attention = body(results, dry)
     if dry:
         print(text)

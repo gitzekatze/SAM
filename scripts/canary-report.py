@@ -23,8 +23,10 @@ stops the run before it asks GitHub anything. Needs the GitHub command line
 
 It changes GitHub (the label, the issues) only inside GitHub Actions, where
 GitHub sets GITHUB_ACTIONS to `true`: run anywhere else, gh would write
-with the login of whoever runs it, so the run stops at its first change
-instead. --dry-run prints those changes anywhere.
+with the login of whoever runs it, so the run stops before it asks GitHub
+anything. --dry-run prints those changes anywhere. This prevents accidents,
+not deliberate use: anything that sets GITHUB_ACTIONS to `true` passes the
+check.
 """
 import contextlib
 import importlib.util
@@ -83,7 +85,11 @@ def versions(out):
 
 def require_actions():
     """Stops the run unless GitHub Actions runs it (GITHUB_ACTIONS is
-    exactly `true`, which GitHub sets in every step of a workflow)."""
+    exactly `true`, which GitHub sets in every step of a workflow). It
+    prevents accidents, not deliberate use: anything that sets
+    GITHUB_ACTIONS to `true` passes it, so it is no permission check.
+    main() calls it once before any GitHub access, and gh() again before
+    each change."""
     if os.environ.get("GITHUB_ACTIONS") != "true":
         sys.exit("canary-report: refusing to change anything on GitHub outside GitHub Actions "
                  "(GITHUB_ACTIONS is not `true`). Run it with --dry-run to see what it would change.")
@@ -98,10 +104,12 @@ def gh(*args, dry):
     return subprocess.run(["gh", *args], check=True, capture_output=True, text=True).stdout
 
 
-def run_main(argv, actions="true", issues=(), make=None):
+def run_main(argv, actions="true", issues=(), make=None, stand_in_gh=False):
     """main() for the self-test. A stand-in replaces gh, so nothing reaches
     GitHub, and PATH is empty meanwhile, so a program the stand-in missed
-    is not found either. GITHUB_ACTIONS is set to `actions` (None: not set)
+    is not found either. With `stand_in_gh`, the stand-in replaces the
+    script's own gh() too, as a change that does not pass through gh()
+    would (so only main()'s own check stops it). GITHUB_ACTIONS is set to `actions` (None: not set)
     in this process's own environment and put back afterwards.
     `make(folder)` fills a results folder, whose path replaces RESULTS in
     `argv`. Returns the exit code, the message it stopped with, and gh's
@@ -114,13 +122,19 @@ def run_main(argv, actions="true", issues=(), make=None):
         text = json.dumps(list(issues)) if cmd[1:3] == ["issue", "list"] else ""
         return subprocess.CompletedProcess(cmd, 0, text, "")
 
-    saved = (subprocess.run, sys.argv, os.environ.get("GITHUB_ACTIONS"), os.environ.get("PATH"))
+    def fake_gh(*args, dry):
+        return fake_run(["gh", *args]).stdout
+
+    global gh
+    saved = (subprocess.run, sys.argv, os.environ.get("GITHUB_ACTIONS"), os.environ.get("PATH"), gh)
     with tempfile.TemporaryDirectory() as tmp:
         results = pathlib.Path(tmp, "results")
         if make:
             results.mkdir()
             make(results)
         subprocess.run = fake_run
+        if stand_in_gh:
+            gh = fake_gh
         sys.argv = ["canary-report.py", *(str(results) if a == "RESULTS" else a for a in argv)]
         os.environ["PATH"] = tmp
         if actions is None:
@@ -134,13 +148,43 @@ def run_main(argv, actions="true", issues=(), make=None):
             out["code"] = e.code if isinstance(e.code, int) else (0 if e.code is None else 1)
             out["message"] = e.code if isinstance(e.code, str) else ""
         finally:
-            subprocess.run, sys.argv = saved[0], saved[1]
+            subprocess.run, sys.argv, gh = saved[0], saved[1], saved[4]
             for name, value in (("GITHUB_ACTIONS", saved[2]), ("PATH", saved[3])):
                 if value is None:
                     os.environ.pop(name, None)
                 else:
                     os.environ[name] = value
     return out
+
+
+def gh_alone(actions, *args):
+    """gh() itself, called for a change as code that skips main()'s check
+    would, with GITHUB_ACTIONS set to `actions` (None: not set) in this
+    process's own environment. A stand-in replaces the program gh and PATH
+    is empty meanwhile. Returns the message it stopped with ("" when it
+    did not stop) and the programs it started."""
+    calls = []
+    saved = (subprocess.run, os.environ.get("GITHUB_ACTIONS"), os.environ.get("PATH"))
+    subprocess.run = lambda cmd, **kwargs: calls.append(tuple(cmd)) or subprocess.CompletedProcess(cmd, 0, "", "")
+    with tempfile.TemporaryDirectory() as tmp:
+        os.environ["PATH"] = tmp
+        if actions is None:
+            os.environ.pop("GITHUB_ACTIONS", None)
+        else:
+            os.environ["GITHUB_ACTIONS"] = actions
+        stopped = ""
+        try:
+            gh(*args, dry=False)
+        except SystemExit as e:
+            stopped = str(e.code)
+        finally:
+            subprocess.run = saved[0]
+            for name, value in (("GITHUB_ACTIONS", saved[1]), ("PATH", saved[2])):
+                if value is None:
+                    os.environ.pop(name, None)
+                else:
+                    os.environ[name] = value
+    return stopped, calls
 
 
 def self_test():
@@ -156,9 +200,13 @@ def self_test():
 
     # An open issue of the same distribution that is green again.
     green = [{"title": "Early warning: standin: tests sandbox", "number": 4}]
+    alone_out = gh_alone(None, "label", "create", LABEL)
+    alone_in = gh_alone("true", "label", "create", LABEL)
     inside = run_main(["RESULTS"], make=night, issues=green)
     outside = run_main(["RESULTS"], actions=None, make=night, issues=green)
     not_true = run_main(["RESULTS"], actions="1", make=night, issues=green)
+    # A change that would not pass through gh(): only main()'s check stops it.
+    early = run_main(["RESULTS"], actions=None, make=night, issues=green, stand_in_gh=True)
     dry = run_main(["RESULTS", "--dry-run"], actions=None, make=night, issues=green)
     missing = run_main(["RESULTS"])
     help_option = run_main(["--help"])
@@ -166,13 +214,20 @@ def self_test():
     no_previous = run_main(["RESULTS", "--previous"], make=night)
     option_as_previous = run_main(["--previous", "--help", "RESULTS"], make=night)
     nothing = run_main([])
+    two = run_main(["RESULTS", "RESULTS"], make=night)
     cases = [
         # Inside GitHub Actions the run writes as before.
+        # gh() checks each change itself too, for code that skips main().
+        ("gh() itself refuses a change outside Actions",
+         (alone_out[0] != "", "--dry-run" in alone_out[0], alone_out[1]), (True, True, [])),
+        ("gh() itself makes a change inside Actions", (alone_in[0], len(alone_in[1])), ("", 1)),
         ("Actions: the label, a new issue, and the green one closed",
          (inside["code"], changes(inside)),
          (0, [("label", "create"), ("issue", "create"), ("issue", "close", "4")])),
         # Anywhere else it changes nothing and fails, naming --dry-run.
         ("outside Actions: nothing changes on GitHub", changes(outside), []),
+        ("outside Actions: main() stops the run before its first gh call, even one that skips gh()'s check",
+         (early["code"] != 0, "--dry-run" in early["message"], early["gh"]), (True, True, [])),
         ("outside Actions: the run fails and names --dry-run",
          (outside["code"] != 0, "--dry-run" in outside["message"], "GITHUB_ACTIONS" in outside["message"]),
          (True, True, True)),
@@ -190,10 +245,11 @@ def self_test():
          (True, True, [])),
         ("--previous without a folder stops the run before gh",
          (no_previous["code"] != 0, "--previous" in no_previous["message"], no_previous["gh"]), (True, True, [])),
-        ("an option is no folder for --previous and stops the run before gh",
+        ("an option is not a folder for --previous and stops the run before gh",
          (option_as_previous["code"] != 0, "--previous" in option_as_previous["message"], option_as_previous["gh"]),
          (True, True, [])),
         ("no results folder named stops the run before gh", (nothing["code"] != 0, nothing["gh"]), (True, [])),
+        ("two results folders stop the run before gh", (two["code"] != 0, two["gh"]), (True, [])),
     ]
     wrong = [(name, got, want) for name, got, want in cases if got != want]
     for name, got, want in wrong:
@@ -222,7 +278,9 @@ def main():
         sys.exit(__doc__)
     results = pathlib.Path(args[0])
     if not results.is_dir():
-        sys.exit(f"canary-report: the results folder {results} does not exist or is no folder")
+        sys.exit(f"canary-report: the results folder {results} does not exist or is not a folder")
+    if not dry:
+        require_actions()
     gh("label", "create", LABEL, "--color", "D93F0B", "--force",
        "--description", "A contract broke on an upcoming distribution (nightly early warning)", dry=dry)
     listed = gh("issue", "list", "--label", LABEL, "--state", "open", "--limit", "300",
