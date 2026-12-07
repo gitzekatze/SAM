@@ -261,9 +261,35 @@ mod tests {
     fn ended(pid: u32) -> bool {
         match std::fs::read_to_string(format!("/proc/{pid}/stat")) {
             Err(_) => true,
-            Ok(s) => s
-                .rsplit_once(')')
-                .is_some_and(|(_, rest)| rest.trim_start().starts_with('Z')),
+            Ok(s) => stat_ended(&s),
+        }
+    }
+
+    /// Whether a `/proc/PID/stat` text names an ended process: a zombie
+    /// (`Z`), or a dead one (`X`) in the short moment while its parent
+    /// collects it (`x` in Linux 2.6.33 to 3.13). The state follows the
+    /// last `)`, since the program's name may hold one.
+    fn stat_ended(stat: &str) -> bool {
+        stat.rsplit_once(')')
+            .is_some_and(|(_, rest)| rest.trim_start().starts_with(['Z', 'X', 'x']))
+    }
+
+    /// A service counts as ended once it is a zombie or a dead process
+    /// being collected, not while it runs or sleeps, and a program name
+    /// with brackets and spaces does not hide its state.
+    #[test]
+    fn a_dead_or_zombie_service_counts_as_ended() {
+        for (stat, want) in [
+            ("42 (dbus-daemon) Z 1 42 42 0", true),
+            ("42 (dbus-daemon) X 1 42 42 0", true),
+            ("42 (ssh-agent) x 1 42 42 0", true),
+            ("42 (ssh-agent) S 1 42 42 0", false),
+            ("42 (dbus-daemon) R 1 42 42 0", false),
+            ("42 (a) Z (b)) S 1 42 42 0", false),
+            ("42 (a) S (b)) Z 1 42 42 0", true),
+            ("", false),
+        ] {
+            assert_eq!(stat_ended(stat), want, "{stat:?}");
         }
     }
 
@@ -412,11 +438,20 @@ mod tests {
             }
         };
         assert!(at_end, "no service kept the test process's descriptor");
-        while !pids.iter().all(|p| ended(*p)) && Instant::now() < deadline {
+        // Each service is read once per round, and one seen ended stays
+        // ended: reading it again after the wait could land in the moment
+        // its new parent collects it.
+        let mut running = pids.clone();
+        loop {
+            running.retain(|p| !ended(*p));
+            if running.is_empty() || Instant::now() >= deadline {
+                break;
+            }
             std::thread::sleep(Duration::from_millis(100));
         }
-        for p in &pids {
-            assert!(ended(*p), "service {p} ended with the test process");
-        }
+        assert!(
+            running.is_empty(),
+            "services {running:?} still ran a minute after the test process ended"
+        );
     }
 }
