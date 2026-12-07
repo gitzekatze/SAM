@@ -292,8 +292,9 @@ pub(crate) enum Cmd {
     Doctor {
         app: Option<String>,
         /// Check SAM's contracts with the outside world instead
-        /// (docs/contracts.md): which hold on this computer, which are
-        /// broken, with the versions of the components involved.
+        /// (https://gitzekatze.github.io/SAM/maintain/contracts.html): which
+        /// hold on this computer, which are broken, with the versions of the
+        /// components involved.
         #[arg(long, conflicts_with = "app")]
         contracts: bool,
     },

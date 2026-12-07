@@ -30,7 +30,7 @@ fn the_sandbox_check_of_a_32_bit_app_says_its_socket_limit_is_incomplete() {
             .unwrap_or_else(|e| panic!("{e}"));
         return;
     }
-    // The outside world this test relies on (docs/contracts.md).
+    // The outside world this test relies on (docs/contracts.toml).
     let _contracts = sam_runner::contracts::guard(&["bwrap-core", "kernel-seccomp"])
         .unwrap_or_else(|e| panic!("{e}"));
     let tmp = tempfile::tempdir().unwrap();
