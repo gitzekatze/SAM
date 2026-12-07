@@ -94,10 +94,12 @@ Workflow safety:
    `changes` as `needs.changes.outputs.code != 'false'`) decides that the
    merge reads the parts' status alone (`--status-only`), on the one line
    `[ "$CODE" = true ] || only=(--status-only)`. Neither job names
-   `GITHUB_ENV`: a value a step writes to that file reaches the job's later
-   steps, beside or over the lines checked here (GitHub does not document
-   which wins), so `CODE=false` written there would let the merge read
-   the status alone.
+   `GITHUB_ENV` or `GITHUB_PATH`, the files through which a step changes
+   the steps after it: a value written to `GITHUB_ENV` reaches them beside
+   or over the lines checked here (GitHub does not document which wins),
+   so `CODE=false` written there would let the merge read the status
+   alone; a folder written to `GITHUB_PATH` comes first in their PATH, so
+   a `python3` of its own there would judge nothing.
 
 What the documents say about CI (checked here, because this runs for
 changes to documents alone too):
@@ -634,9 +636,11 @@ def pass_gate_problems(ci):
                     "its part; a step after them could fail without reaching test (rule 18)")
     for job, jl in (("test", test), ("test-part", parts)):
         for l in said(jl):
-            if "GITHUB_ENV" in l:
-                errs.append(f"ci.yml: the job {job} names GITHUB_ENV ({l}): a step writing that file could change "
-                            "CODE, PASSES, RUNNER or ONCE for the steps after it (rule 18)")
+            for file, what in (("GITHUB_ENV", "CODE, PASSES, RUNNER or ONCE"),
+                               ("GITHUB_PATH", "the programs, python3 among them,")):
+                if file in l:
+                    errs.append(f"ci.yml: the job {job} names {file} ({l}): a step writing that file could change "
+                                f"{what} for the steps after it (rule 18)")
     return errs
 
 
@@ -1148,6 +1152,12 @@ def self_test():
         ("ONCE rewritten through GITHUB_ENV in test-part",
          in_part(test_part, "      - name: Format (rustfmt.toml)\n",
                  '      - run: echo "ONCE=true" >> "$GITHUB_ENV"\n      - name: Format (rustfmt.toml)\n'), 1),
+        # A folder of its own first in PATH: the merge step's python3 would
+        # be that folder's.
+        ("a folder put first in PATH through GITHUB_PATH before the merge",
+         in_part(test_job, "      - name: Tests, the parts merged and the passes compared\n",
+                 '      - run: echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"\n'
+                 "      - name: Tests, the parts merged and the passes compared\n"), 1),
     ]
     for what, text, want in gate_cases:
         got = pass_gate_problems(text)
