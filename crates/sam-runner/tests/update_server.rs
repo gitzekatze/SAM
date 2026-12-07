@@ -220,7 +220,7 @@ fn updates_download_only_changes_check_them_and_refuse_tampering() {
             .unwrap_or_else(|e| panic!("{e}"));
         return;
     }
-    // The outside world this test relies on (docs/contracts.md).
+    // The outside world this test relies on (docs/contracts.toml).
     let _contracts =
         sam_runner::contracts::guard(&["updates-curl"]).unwrap_or_else(|e| panic!("{e}"));
     let tmp = tempfile::tempdir().unwrap();

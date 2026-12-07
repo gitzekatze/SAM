@@ -160,7 +160,7 @@ fn every_breakout_attempt_from_a_real_sandbox_fails() {
             .unwrap_or_else(|e| panic!("{e}"));
         return;
     }
-    // The outside world this test relies on (docs/contracts.md).
+    // The outside world this test relies on (docs/contracts.toml).
     let _contracts = sam_runner::contracts::guard(&[
         "bwrap-core",
         "bwrap-disable-userns",
