@@ -11,9 +11,19 @@ on:
     # ready_for_review: a draft marked ready runs every job (see `changes`).
     types: [opened, synchronize, reopened, ready_for_review]
   workflow_dispatch:
-  # The nightly double pass on main, to catch flaky tests. A failed run
-  # shows red on the Actions page, and GitHub mails it to the account that
-  # last changed this schedule line. No job gets a write right for it.
+  # The nightly double pass on main, to catch flaky tests. No job gets a
+  # write right for it. A failed run shows red on the Actions page. GitHub
+  # notifies one account of it: the one that last changed this schedule
+  # line, or created or re-enabled the workflow after that; and by mail
+  # only when that account chose e-mail for Actions in its notification
+  # settings (GitHub's documentation: "Notifications for workflow runs",
+  # "Managing GitHub Actions notifications"). GitHub may start a scheduled
+  # run late or drop it under heavy load, and in a public repository it
+  # disables a scheduled workflow after 60 days without activity ("Events
+  # that trigger workflows"). Its documentation does not say whether this
+  # workflow then still runs for changes. "Enable workflow" on the Actions
+  # page, or `gh workflow enable ci.yml`, turns it back on ("Disabling and
+  # enabling a workflow").
   schedule:
     - cron: "7 2 * * *"
 
