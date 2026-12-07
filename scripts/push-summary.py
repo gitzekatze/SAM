@@ -62,6 +62,9 @@ def main():
         hit = fmap.touched(m, files)
     total = len(res["tests"])
     L += [
+        # One run (every change): no two runs were compared.
+        f"Tests: {total} ran once; {len(res['failed'])} failed. Whether a test is flaky (gives different results "
+        "from run to run) is checked by the nightly run, which runs every test twice." if res["runs"] == 1 else
         f"Tests: {total} ran {res['runs']} times; {len(res['failed'])} failed, {len(res['flaky'])} gave different results between runs (flaky).",
         "",
     ]
