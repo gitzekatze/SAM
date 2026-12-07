@@ -599,12 +599,14 @@ def self_test():
         ("-p", SPLIT, "--test", "*"): running("tests/b.rs", "b") + summary + running("tests/c.rs", "c") + summary,
     }
 
-    def through_main(argv, outputs):
-        """(exit status, the results file written) of main() with argv."""
+    def through_main(argv, outputs, workspace=None):
+        """(exit status, the results file written) of main() with argv; an
+        output is Cargo's text, or (text, Cargo's exit status); the
+        workspace is `meta` unless given."""
         global OUT
         real = globals()["cargo_test"], globals()["cargo_metadata"], OUT, sys.argv
-        globals()["cargo_test"] = lambda args: (outputs[tuple(args)], 0)
-        globals()["cargo_metadata"] = lambda: meta
+        globals()["cargo_test"] = lambda args: (o if isinstance(o := outputs[tuple(args)], tuple) else (o, 0))
+        globals()["cargo_metadata"] = lambda: meta if workspace is None else workspace
         OUT, sys.argv = pathlib.Path(tempfile.mkdtemp()) / "results.json", ["flaky-check.py", *argv]
         try:
             with contextlib.redirect_stdout(io.StringIO()):
@@ -642,6 +644,32 @@ def self_test():
     ]:
         total += 1
         got, _ = through_main(argv, outputs)
+        if got in (0, None):
+            bad += 1
+            print(f"WRONG {name}: exit {got}")
+    # Two more ways a part fails, each caught by its own check alone. Part
+    # 1's runs of Cargo are read into one set of results: a crate's
+    # integration test named like sam-runner's library (sam_runner) prints
+    # the same program and test name in another run, and its FAILED must
+    # not be overwritten by the other run's ok (its run's status is
+    # explained by the FAILED line, so it adds no problem). And a part whose
+    # selection holds no test program of the workspace fails, even when the
+    # output holds a test result that belongs to no program.
+    twin = json.loads(json.dumps(meta))
+    next(p for p in twin["packages"] if p["name"] == "sam-core")["targets"].append(
+        {**target("test", "sam_runner", "tests/sam_runner.rs"), "src_path": "/w/crates/sam-core/tests/sam_runner.rs"})
+    whole = ("--workspace", "--exclude", SPLIT)
+    bare = metadata(package("sam-core", target("lib", "sam_core", "src/lib.rs")),
+                    package("sam-runner", target("lib", "sam_runner", "src/lib.rs")))
+    for name, argv, outputs, workspace in [
+        ("a FAILED in one of part 1's runs of Cargo, an ok of the same program and test name in another",
+         ["--runs", "1", "--part", "1"],
+         {**lines, whole: (lines[whole] + running("tests/sam_runner.rs", "sam_runner", "sam-core")
+                           + "test x ... FAILED\n\ntest result: FAILED. 0 passed; 1 failed\n", 101)}, twin),
+        ("a part given no test program", ["--runs", "1", "--part", "2"], {("-p", SPLIT, "--test", "*"): summary}, bare),
+    ]:
+        total += 1
+        got, _ = through_main(argv, outputs, workspace)
         if got in (0, None):
             bad += 1
             print(f"WRONG {name}: exit {got}")
@@ -750,6 +778,13 @@ def self_test():
          (0, 0, 1), 1),
         ("parts that name no program at all", [1], 2, {"part-1-1-r": {**p1, "programs": [], "workspace": []},
                                                       "part-1-2-r": {**p2, "programs": [], "workspace": []}}, (0, 0, 1), 1),
+        # Lists that agree with each other but hold what --part never
+        # writes: only the check of each entry fails them.
+        ("program names that are not text", [1], 2, {"part-1-1-r": {**p1, "programs": [1], "workspace": [1, 2]},
+                                                    "part-1-2-r": {**p2, "programs": [2], "workspace": [1, 2]}},
+         (0, 0, 2), 1),
+        ("an empty program name", [1], 2, {"part-1-1-r": {**p1, "programs": ["p1", ""], "workspace": ["p1", "p2", ""]},
+                                          "part-1-2-r": {**p2, "workspace": ["p1", "p2", ""]}}, (0, 0, 2), 1),
         ("a nightly run, both passes good", [1, 2], 2, night, (0, 0, 0), 0),
         ("a nightly run, a test flaky between the passes after merging", [1, 2], 2,
          {**night, "part-2-2-r": {**p2, "tests": {"u": "FAILED"}}}, (1, 0, 0), 1),
@@ -829,26 +864,36 @@ def self_test():
         bad += 1
         print(f"WRONG --merge through main(): exit {got}, wrote {written}")
     good = str(lay_out(pr))
+    # Pass 2's parts, good in themselves: only the refusal of the pass list
+    # [2] stops a merge of them.
+    good_2 = str(lay_out({"part-2-1-r": p1, "part-2-2-r": p2}))
+    # want: the exit status, or "usage" for arguments refused before any
+    # part is read (sys.exit with the usage line): a refusal the merge
+    # would also have failed on must still come from the argument check.
     for name, argv, want in [
         ("a change's pass, good", ["--passes", "[1]", "--parts", "2", "--attempt", "1", "--runner", "r", good], 0),
         ("documents alone, both parts succeeded", ["--status-only", "--passes", "[1]", "--parts", "2", "--attempt", "1",
                                                    "--runner", "r", str(lay_out(status_parts))], 0),
         ("documents alone, a part failed", ["--status-only", "--passes", "[1]", "--parts", "2", "--attempt", "1",
                                             "--runner", "r", str(lay_out({**status_parts, "part-1-2-r": {"job": "failure"}}))], 1),
-        ("a pass list CI does not write", ["--passes", "[2]", "--parts", "2", "--attempt", "1", "--runner", "r", good], 1),
-        ("a pass list in another spelling", ["--passes", "[1.0]", "--parts", "2", "--attempt", "1", "--runner", "r", good], 1),
-        ("another number of parts", ["--passes", "[1]", "--parts", "1", "--attempt", "1", "--runner", "r", good], 1),
-        ("no runner", ["--passes", "[1]", "--parts", "2", "--attempt", "1", good], 1),
-        ("a runner that is a path", ["--passes", "[1]", "--parts", "2", "--attempt", "1", "--runner", "../r", good], 1),
+        ("a pass list CI does not write", ["--passes", "[2]", "--parts", "2", "--attempt", "1", "--runner", "r", good_2],
+         "usage"),
+        ("a pass list in another spelling", ["--passes", "[1.0]", "--parts", "2", "--attempt", "1", "--runner", "r", good],
+         "usage"),
+        ("another number of parts", ["--passes", "[1]", "--parts", "1", "--attempt", "1", "--runner", "r", good], "usage"),
+        ("no runner", ["--passes", "[1]", "--parts", "2", "--attempt", "1", good], "usage"),
+        ("a runner that is a path", ["--passes", "[1]", "--parts", "2", "--attempt", "1", "--runner", "../r", good],
+         "usage"),
         ("a pass list given twice", ["--passes", "[1]", "--passes", "[1]", "--parts", "2", "--attempt", "1",
-                                     "--runner", "r", good], 1),
-        ("no folder", ["--passes", "[1]", "--parts", "2", "--attempt", "1", "--runner", "r"], 1),
+                                     "--runner", "r", good], "usage"),
+        ("no folder", ["--passes", "[1]", "--parts", "2", "--attempt", "1", "--runner", "r"], "usage"),
     ]:
         total += 1
         got, _ = through_merge(argv)
-        if (got not in (0, None)) != bool(want):
+        refused = isinstance(got, str) and got.startswith("usage:")
+        if (not refused) if want == "usage" else got != want:
             bad += 1
-            print(f"WRONG --merge through main(), {name}: exit {got}, expected {'a failure' if want else 0}")
+            print(f"WRONG --merge through main(), {name}: exit {got!r}, expected {want!r}")
     # The whole script, with a crash in the run instead of cargo.
     total += 1
     real_run, real_out, real_argv = globals()["one_run"], OUT, sys.argv
