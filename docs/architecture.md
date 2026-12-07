@@ -6,7 +6,7 @@ consists of (containers), and the parts inside them (components). The code
 itself is the fourth level. The sections after the overview explain the
 interfaces in detail, and the [decision notes](#decision-notes) at the
 end explain why SAM works as it does where the code cannot. Every part
-named here has its tests listed in [the test library](test-library.md), and [SAM's functions](functions.md#components-and-their-functions)
+named here has its tests listed in [the test library](https://gitzekatze.github.io/SAM/trust/tests.html), and [SAM's functions](https://gitzekatze.github.io/SAM/trust/functions.html#components-and-their-functions)
 shows which functions each component carries.
 
 ## Level 1: Context
@@ -210,7 +210,7 @@ per app; presets and the config are stored as TOML.
 ## Tests
 
 The complete list, with what each test proves, is the
-[test library](test-library.md) (`scripts/test-library.py`).
+[test library](https://gitzekatze.github.io/SAM/trust/tests.html) (`scripts/test-library.py`).
 
 - `cargo test --workspace`: unit tests in every crate.
 - `crates/sam-runner/tests/sandbox.rs`: the end-to-end test. It builds a
@@ -225,8 +225,8 @@ The complete list, with what each test proves, is the
 - Both are in developer builds only, like the other test and release tools;
   release builds have them only with the `dev-tools` feature
   ([Testing](testing.md)).
-- `scripts/function-map.py` checks that every function has its tests and
-  writes [functions.md](functions.md); `scripts/i18n.py check` keeps the
+- `scripts/function-map.py` checks that every function has a test, a
+  scripted check or a stated gap, and builds the [function map](https://gitzekatze.github.io/SAM/trust/functions.html) for the website; `scripts/i18n.py check` keeps the
   three translations complete. [Testing](testing.md) explains the rest.
 
 ## Decision notes

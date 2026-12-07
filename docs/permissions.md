@@ -11,7 +11,7 @@ It then adds only what the app shows it needs: what kind of app it is (from
 its desktop file, name and toolkit) and what it contains (graphics, sound or
 network libraries, X11 without Wayland, its own browser sandbox). The app's
 page says why each permission was recommended; the tests behind this are
-listed under function 6 in [functions.md](functions.md).
+listed under function 6 in the [function map](https://gitzekatze.github.io/SAM/trust/functions.html#6).
 
 ## Permission keys
 

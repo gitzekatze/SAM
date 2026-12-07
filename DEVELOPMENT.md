@@ -5,7 +5,8 @@
 > the version reports changed over time, and the latest commits. For people
 > who use SAM, the front page is [README.md](README.md).
 >
-> Generated on 2026-12-03 at 01:54 by `scripts/dashboard.py`. The website
+> Generated on 2026-12-07 at 19:34 from commit `1948a789`
+> by `scripts/dashboard.py`. The website
 > builds this page again with every change to SAM; this file in the repository
 > is renewed with every version report (`make report`).
 
@@ -15,14 +16,14 @@
 
 | | |
 |---|---|
-| **Tests** | ✅ 491 pass, 0 fail in the latest version report |
+| **Tests** | ✅ 491 pass, 0 fail in the latest version report (of 2026-11-21 on commit 0fe5e52) |
 | **Tests in the code** | 1,716, of which 60 guard against bugs that really happened |
-| **Functions with proof** | 44, each with the tests that prove it |
-| **Real AppImages** | 229 of 240 start in their sandbox (2026-11-20) |
-| **Mutation testing** | 86.6 % of 1,364 deliberate mistakes caught (of those that could be built) |
+| **Functions** | 44, each with a test, a scripted check or a stated gap |
+| **Real AppImages** | 229 of 240 start in their sandbox (run of 2026-11-20 on commit 707cdd3) |
+| **Mutation testing** | 86.6 % of 1,364 deliberate mistakes caught (of those that could be built; run of 2026-11-20 on commit 707cdd3) |
 | **Version** | 0.1.0 (the number changes only when a version is published) |
-| **Latest commit** | `1fe7f8ec` SAM's settings editor saves nothing from a question answered after the settings changed |
-| **Commits so far** | 1729 |
+| **Latest commit** | `1948a789` SAM's texts and checks state and enforce exactly what the code does |
+| **Commits so far** | 1746 |
 | **Version reports** | 10; the newest is [0.1.0-0fe5e52](docs/reports/0.1.0-0fe5e52.md) |
 
 > **How to read the badge:** it shows the last CI run on GitHub (unit,
@@ -32,9 +33,10 @@
 ## What the tests prove
 
 > **What you see:** SAM's promises, grouped into areas. Each function in an area
-> has at least one test that proves it; the [function map](docs/functions.md) lists
-> them one by one. *Newer than the report* counts tests added since the latest
-> version report; they run in CI on every change.
+> has a test, a scripted check or a stated gap; the [function map](https://gitzekatze.github.io/SAM/trust/functions.html) lists
+> them one by one. The results are those of the latest version report
+> (of 2026-11-21 on commit 0fe5e52); *newer than the report* counts tests added since then, which
+> run in CI on every change.
 
 | Area | What it covers | Functions | Tests | Result |
 |---|---|---|---|---|
@@ -53,14 +55,14 @@
 > **What you see:** the larger checks behind SAM's promises, each with its full
 > report. [How SAM is tested](docs/testing.md) explains every kind of test.
 
-- **Real AppImages:** 229 of 240 start in their sandbox; 3 of them after repair steps SAM offers, 10 do not start (the report gives the reason for each), and 1 built for another processor is turned away ([report](docs/reports/real-apps-2026-11-20.md)).
-- **Mutation testing:** 1,364 deliberate mistakes in SAM's code; the tests caught 86.6 % of those that could be built ([report](docs/reports/mutants-2026-11-20.md)).
+- **Real AppImages:** 229 of 240 start in their sandbox; 3 of them after repair steps SAM offers, 10 do not start (the report gives the reason for each), and 1 built for another processor is turned away (run of 2026-11-20 on commit 707cdd3; [report](docs/reports/real-apps-2026-11-20.md)).
+- **Mutation testing:** 1,364 deliberate mistakes in SAM's code; the tests caught 86.6 % of those that could be built (run of 2026-11-20 on commit 707cdd3; [report](docs/reports/mutants-2026-11-20.md)).
 - **Breakout and hostile-AppImage tests:** run inside a real sandbox on every code change, on Ubuntu 24.04 and 26.04 and on Fedora ([threat model](docs/threat-model.md)).
 
 ## Health of each part
 
 > **What you see:** for each part of SAM, its tests in the latest version
-> report, and how much of its code those tests run (line coverage, the bar).
+> report (of 2026-11-21 on commit 0fe5e52), and how much of its code those tests run (line coverage, the bar).
 > Low coverage hints where a regression test may be missing; it is not a
 > grade. The window (sam-gtk) is mostly checked by the scripted window tests
 > further down, which line coverage does not count.
@@ -79,8 +81,8 @@
 
 ## Speed
 
-> **What you see:** how long SAM's steps take, measured by `sam-jail dev bench`
-> on a test AppImage with 2,000 files and on 120 sandboxed apps. Each step runs
+> **What you see:** how long SAM's steps take in the latest version report (of 2026-11-21 on commit 0fe5e52),
+> measured by `sam-jail dev bench` on a test AppImage with 2,000 files and on 120 sandboxed apps. Each step runs
 > several times after a warm-up run; the fastest run is shown, because it is the
 > one least disturbed by other programs. The last column compares with the
 > previous report: 🔺 means more than 25 % slower, 🔻 more than 25 % faster.
@@ -104,7 +106,7 @@
 > to end, often inside a real sandbox. A **regression test** ⟲ guards against a bug
 > that really happened, and fails without its fix. Every test keeps one promise,
 > stated in a complete sentence. The same list with links to the code is the
-> [test library](docs/test-library.md).
+> [test library](https://gitzekatze.github.io/SAM/trust/tests.html).
 
 | Part | Unit | Integration | Regression ⟲ | Total | |
 |---|---|---|---|---|---|
@@ -1605,7 +1607,7 @@
 | unit | The window next to this program counts only as a program that can run: the empty, read-only file a start makes at the window's name where it is missing and an app may write the folder, so that the app cannot put a program of its own there, counts as missing, as does a link at that name, and the notice never shows a button that runs nothing or a program an app pointed a link at, outside the sandbox. | [`the_empty_file_at_a_missing_window_name_is_no_window`](crates/sam-jail-cli/src/bin/sam-jail-run.rs#L804) |
 | unit | Review K-4: a start from the menu is told at once when it lacks a protection layer, and the notification names each missing layer, the check of the granted folders and opened files among them. | [`a_menu_start_is_told_when_a_protection_layer_is_missing`](crates/sam-jail-cli/src/bin/sam-jail-run.rs#L827) |
 | unit | `sam-jail verify` names a note with its own word and never counts it as not applicable; without a note the line has no note count. | [`the_verify_summary_names_notes_apart_from_not_applicable`](crates/sam-jail-cli/src/main.rs#L1851) |
-| unit | Each command's errors name the SAM function it carries out (docs/functions.md), and the commands outside SAM's functions name none (mutation run: every answer could be dropped or be any number). | [`each_command_names_its_sam_function`](crates/sam-jail-cli/src/main.rs#L1873) |
+| unit | Each command's errors name the SAM function it carries out (docs/functions.toml), and the commands outside SAM's functions name none (mutation run: every answer could be dropped or be any number). | [`each_command_names_its_sam_function`](crates/sam-jail-cli/src/main.rs#L1873) |
 | unit | The progress lines: the first report of each step and the last one always pass, more reports of the same step only every 100 ms (the window's bar moves, and the per-file reports do not flood it). | [`progress_lines_pass_new_steps_and_the_end_and_thin_out_the_rest`](crates/sam-jail-cli/src/main.rs#L1904) |
 | unit | `selftest` passes a start that ended well or kept running until the time was up, and fails one that ended badly or was killed early, with a second's grace for a kill from outside SAM (mutation run: every comparison here could be turned around unnoticed). | [`selftest_passes_starts_that_ended_well_or_kept_running`](crates/sam-jail-cli/src/main.rs#L1950) |
 | unit | `sam-jail info` says, for the switch of a step applied for two folders, that it added both: switching it off takes back both. | [`info_names_every_folder_a_step_applied_twice_added`](crates/sam-jail-cli/src/main.rs#L2015) |
@@ -1944,6 +1946,23 @@
 
 | Commit | Date | Change |
 |---|---|---|
+| [`1948a789`](https://github.com/gitzekatze/SAM/commit/1948a789) | 2026-12-07 | SAM's texts and checks state and enforce exactly what the code does |
+| [`271b4c45`](https://github.com/gitzekatze/SAM/commit/271b4c45) | 2026-12-07 | Merge remote-tracking branch 'origin/sam-updates-serde-json-for-two-advisories' into merge-train-tooling-and-pages |
+| [`c6d37046`](https://github.com/gitzekatze/SAM/commit/c6d37046) | 2026-12-07 | SAM builds with serde_json 1.0.157, which fixes two advisories |
+| [`a20be1a6`](https://github.com/gitzekatze/SAM/commit/a20be1a6) | 2026-12-07 | Merge remote-tracking branch 'origin/sam-texts-name-the-website-pages' into merge-train-tooling-and-pages |
+| [`de1cefec`](https://github.com/gitzekatze/SAM/commit/de1cefec) | 2026-12-07 | Merge remote-tracking branch 'origin/sam-stops-storing-the-generated-pages' into merge-train-tooling-and-pages |
+| [`e66e0480`](https://github.com/gitzekatze/SAM/commit/e66e0480) | 2026-12-07 | SAM stops storing the test library, function map and contract map |
+| [`3ffc3b2e`](https://github.com/gitzekatze/SAM/commit/3ffc3b2e) | 2026-12-07 | SAM's website builds the test library, function map and contract map |
+| [`960bf520`](https://github.com/gitzekatze/SAM/commit/960bf520) | 2026-12-07 | SAM's README states the real-app run's date and commit as a sentence |
+| [`fa460e44`](https://github.com/gitzekatze/SAM/commit/fa460e44) | 2026-12-07 | SAM's doctor man page and a test comment name the new places |
+| [`c51c7fca`](https://github.com/gitzekatze/SAM/commit/c51c7fca) | 2026-12-07 | SAM's README names every place SAM writes and dates measured numbers |
+| [`e1637e5b`](https://github.com/gitzekatze/SAM/commit/e1637e5b) | 2026-12-07 | SAM's texts name the website's contracts page and the source files |
+| [`4302a073`](https://github.com/gitzekatze/SAM/commit/4302a073) | 2026-12-03 | Merge pull request #194 from gitzekatze/sam-ci-runs-the-two-test-passes-side-by-side |
+| [`5185f1c9`](https://github.com/gitzekatze/SAM/commit/5185f1c9) | 2026-12-03 | SAM's workflow check holds where the test passes write their status and what reads it alone |
+| [`dc95db14`](https://github.com/gitzekatze/SAM/commit/dc95db14) | 2026-12-03 | SAM's test check fails for a failed file check of a documents-only change and for a partial re-run |
+| [`27749380`](https://github.com/gitzekatze/SAM/commit/27749380) | 2026-12-03 | SAM's CI runs the two test passes side by side and compares them in the test job |
+| [`18b66b2c`](https://github.com/gitzekatze/SAM/commit/18b66b2c) | 2026-12-03 | Merge pull request #193 from gitzekatze/sam-offers-your-files-in-the-window-and-its-texts |
+| [`7488bb74`](https://github.com/gitzekatze/SAM/commit/7488bb74) | 2026-12-03 | SAM's window test chooses Your Files from neither setting and checks the page reads an outside change |
 | [`1fe7f8ec`](https://github.com/gitzekatze/SAM/commit/1fe7f8ec) | 2026-12-03 | SAM's settings editor saves nothing from a question answered after the settings changed |
 | [`a03df35e`](https://github.com/gitzekatze/SAM/commit/a03df35e) | 2026-12-03 | SAM's development page shows the "your files" window train's final state |
 | [`90a768be`](https://github.com/gitzekatze/SAM/commit/90a768be) | 2026-12-03 | SAM's user-folder row names the whole home's access where it is higher than "your files" |
@@ -1957,22 +1976,5 @@
 | [`22fcb79d`](https://github.com/gitzekatze/SAM/commit/22fcb79d) | 2026-12-02 | Merge pull request #192 from gitzekatze/merge-train-lane-a-4 |
 | [`42f04a7d`](https://github.com/gitzekatze/SAM/commit/42f04a7d) | 2026-12-02 | SAM's namespace tests say "not here" where Ubuntu's AppArmor refuses the app a namespace |
 | [`3acf1535`](https://github.com/gitzekatze/SAM/commit/3acf1535) | 2026-12-02 | SAM's read-only home test names its helper plainly, not as secrets |
-| [`4a3a8738`](https://github.com/gitzekatze/SAM/commit/4a3a8738) | 2026-12-02 | SAM's development page shows the "your files" train's final state |
-| [`3a124dd4`](https://github.com/gitzekatze/SAM/commit/3a124dd4) | 2026-12-02 | SAM's texts say what an unreadable mount table costs and where hidden places stay out |
-| [`70a5280d`](https://github.com/gitzekatze/SAM/commit/70a5280d) | 2026-12-02 | SAM's texts name the unreadable mount table for Your files, and its mount test has a deadline |
-| [`6cccb88b`](https://github.com/gitzekatze/SAM/commit/6cccb88b) | 2026-12-02 | SAM's test of the mount table proves that a short line makes it tell nothing |
-| [`eead0506`](https://github.com/gitzekatze/SAM/commit/eead0506) | 2026-12-02 | SAM's texts say what a start with a grant above the home or a mount at the top keeps |
-| [`ea8bfb9e`](https://github.com/gitzekatze/SAM/commit/ea8bfb9e) | 2026-12-02 | SAM never lets an unreadable mount table switch off the rebuilt home's guard |
-| [`5b1e8c4d`](https://github.com/gitzekatze/SAM/commit/5b1e8c4d) | 2026-12-02 | SAM's texts name every place where a read-only home keeps its covers |
-| [`7e04990d`](https://github.com/gitzekatze/SAM/commit/7e04990d) | 2026-12-02 | SAM keeps the read-only home as one mount where the rebuild cannot serve a start |
-| [`29ca4ef6`](https://github.com/gitzekatze/SAM/commit/29ca4ef6) | 2026-12-02 | SAM's sandbox check expects a folder the read-only home rebuilds as the start shows it |
-| [`f336bd87`](https://github.com/gitzekatze/SAM/commit/f336bd87) | 2026-12-02 | SAM merges the final head of "your files" into the rebuilt read-only home |
-| [`ff336203`](https://github.com/gitzekatze/SAM/commit/ff336203) | 2026-12-02 | SAM's test of the rebuilt top shows the read-only top with Landlock off |
-| [`93a19c68`](https://github.com/gitzekatze/SAM/commit/93a19c68) | 2026-12-02 | SAM's texts for "your files" name every exception to a setting shown read-only |
-| [`76092855`](https://github.com/gitzekatze/SAM/commit/76092855) | 2026-12-02 | SAM's test of hidden credentials expects the read-only home to leave Git's second password file out |
-| [`1d4843af`](https://github.com/gitzekatze/SAM/commit/1d4843af) | 2026-12-02 | SAM's tests of "your files" no longer depend on the system's temporary folder |
-| [`bd41c153`](https://github.com/gitzekatze/SAM/commit/bd41c153) | 2026-12-02 | SAM's pages say that a read-only whole home keeps its password files hidden, also when they change while the app runs |
-| [`fd04b01c`](https://github.com/gitzekatze/SAM/commit/fd04b01c) | 2026-12-02 | SAM rebuilds the top of a read-only whole home, so a password file replaced or made while the app runs stays hidden |
-| [`03376b48`](https://github.com/gitzekatze/SAM/commit/03376b48) | 2026-12-02 | SAM's reference model shows a folder that holds a hidden setting read-only under "your files" |
 
 The full history is at [https://github.com/gitzekatze/SAM/commits/main](https://github.com/gitzekatze/SAM/commits/main).

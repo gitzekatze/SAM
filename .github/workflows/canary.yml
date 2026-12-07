@@ -1,7 +1,8 @@
 # Early warning: SAM's contracts with the outside world, checked every night
 # on the distributions that come next. Changes reach them weeks or months
 # before most users get them, so a contract that breaks here is a warning in
-# time (docs/contracts.md). Never required for merging: it watches the
+# time (https://gitzekatze.github.io/SAM/maintain/contracts.html). Never
+# required for merging: it watches the
 # future, not a change. Results become issues labelled "early-warning",
 # updated instead of duplicated and closed when green again.
 name: Early warning

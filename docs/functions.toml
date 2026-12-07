@@ -1,6 +1,6 @@
 # SAM's functions, each with the code that carries it and the tests that
-# prove it. scripts/function-map.py checks this file (CI) and writes
-# docs/functions.md from it:
+# prove it. scripts/function-map.py checks this file (CI), and the website
+# builds the function map from it:
 #   - every function names at least one test, or says why it has none (gap);
 #   - every test in the code belongs to at least one function;
 #   - every named test, file and check exists.

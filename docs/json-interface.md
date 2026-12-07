@@ -55,7 +55,7 @@ a `code`, which stays the same in every language:
 | `change-needs-yes` | a change that adds anything rated *Think twice* or *Dangerous* was asked for without `--yes`; nothing changes. Among others `set`, `profile set`, `profile change`, `profile reset`, `add` with settings handed in, `group set` and `group restore`, and `repair --undo` or `--undo-step` when switching repair steps off turns on such a setting, compatibility mode or an argument such as `--no-sandbox` |
 
 Every error also names the **SAM function** it happened in, as `function`:
-the number in [SAM's functions](functions.md), so a script or a bug report
+the number in [SAM's functions](https://gitzekatze.github.io/SAM/trust/functions.html), so a script or a bug report
 knows which promise, which code and which tests to look at. It is the most
 precise one known: recognizing a file is function 2, unpacking it function 3,
 starting function 19. On the terminal it ends the message, for example
@@ -164,7 +164,7 @@ dotted form shown there (`network.mode`, `audio.pipewire`, …).
 | `diagnose APP` | the diagnostic run (`strace`) result |
 | `logs APP [--list/--file/--kind]` | file list, or `{file, kind, text}` |
 | `doctor [APP]` | `{checks: [{id, label, status, detail, hint}], …}` |
-| `doctor --contracts` | `{contracts: [{id, component, state, detail, on_break, assumes, playbook}], components: [{id, name, version}]}`; `state` is `holds`, `broken`, `absent` or `not-here` ([contracts](contracts.md)) |
+| `doctor --contracts` | `{contracts: [{id, component, state, detail, on_break, assumes, playbook}], components: [{id, name, version}]}`; `state` is `holds`, `broken`, `absent` or `not-here` ([contracts](https://gitzekatze.github.io/SAM/maintain/contracts.html)) |
 | `report APP` | `{report}`: redacted text for a bug report |
 | `preset list/show/template/apply/save/delete/duplicate/import/export/put` | the user's preset objects; `put` reads one on stdin; `import` never replaces a preset of the same name: the object it returns carries the name it got (`NAME (imported)`); a preset that holds `/tmp` or a known socket folder in it (tmux, SSH, the X server …, see [security](security.md)) is neither saved nor imported (code `tmp-grant-refused`), nor one that holds an extra folder written relative (code `relative-grant-refused`) |
 | `preset apply NAME APP [--yes] [--expect FINGERPRINT]` | `{preset, check, applied, fingerprint}`; `check.shows_places_outside_home` is true when the preset turns *Your files* on or raises its access (its question then says that *Your files* also shows places outside the home); `fingerprint` names the preset's permissions as checked, and `--expect` applies only that preset: one changed since is refused and nothing is applied; `tmp-grant-refused` and `relative-grant-refused` as for `set`, also with `--yes` |

@@ -4,7 +4,8 @@
 #   - A long fuzz run of the parsers of untrusted data, with a random seed
 #     drawn when the run starts (named in its report, so a failure can be
 #     repeated), so every week tries inputs nobody knew in advance.
-#   - Whether the generated pages still match the code.
+#   - Whether the function and contract maps pass their checks, and whether
+#     the documents quote current numbers.
 # Everything goes into one issue, "Weekly summary" (scripts/weekly-summary.py,
 # the automation plan's section 8), updated every week instead of a new one;
 # a comment notifies the owner only when something needs them. No AI is
@@ -191,11 +192,20 @@ jobs:
         with:
           pattern: upkeep-*
           path: artifacts
-      - name: Generated pages against the code
+      # The function and contract maps against the code, and the numbers in
+      # the documents. The step runs under bash -e: a failing check is
+      # written into the list instead of ending the step, so the list is
+      # always written. The test library, the function map and the
+      # contracts page are built by the website, not kept in the repository.
+      - name: Maps and quoted numbers against the code
         run: |
           mkdir -p results
-          for g in test-library function-map contract-map facts; do python3 -I "scripts/$g.py" > /dev/null; done
-          git status --porcelain -- docs README.md | awk '{print $2}' > results/drift.txt
+          : > results/drift.txt
+          for c in function-map contract-map; do
+            python3 -I "scripts/$c.py" --check > /dev/null || echo "scripts/$c.py --check" >> results/drift.txt
+          done
+          python3 -I scripts/facts.py > /dev/null || echo "scripts/facts.py" >> results/drift.txt
+          git status --porcelain -- docs README.md | awk '{print $2}' >> results/drift.txt
           cat results/drift.txt
       - name: The weekly summary
         env:

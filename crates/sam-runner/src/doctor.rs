@@ -1017,7 +1017,7 @@ pub fn bug_report(app: &Sam, e: Option<&AppEntry>, host: &HostInfo) -> String {
     // Contracts with the outside world that do not hold here, and the
     // versions of the components: they name the part that changed.
     let contracts = crate::contracts::check_all(host);
-    s += "\n### Contracts (docs/contracts.md)\n\n";
+    s += "\n### Contracts (https://gitzekatze.github.io/SAM/maintain/contracts.html)\n\n";
     let off: Vec<_> = contracts
         .contracts
         .iter()

@@ -91,12 +91,14 @@ BASE ?= origin/main
 mutants-diff:
 	scripts/mutants.sh -o target/mutants-diff --diff $(BASE)
 
-# The catalog of all tests (docs/test-library.md).
-# The generated pages about the tests: the test library and the function
-# map (docs/functions.md). Run after adding, moving or renaming tests.
+# After adding, moving or renaming tests: every test belongs to a function
+# (docs/functions.toml) and every outside assumption to a contract
+# (docs/contracts.toml), as CI checks. The test library, the function map
+# and the contracts page are built by the website (make site), not kept in
+# the repository.
 test-library:
-	python3 scripts/test-library.py
-	python3 scripts/function-map.py
+	python3 scripts/function-map.py --check
+	python3 scripts/contract-map.py --check
 
 # The version report (docs/reports/): tests, line coverage and timings per
 # part, the dependencies between the parts, and the differences to the
