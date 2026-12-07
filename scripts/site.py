@@ -1,17 +1,25 @@
 #!/usr/bin/env python3
 """Builds SAM's website from the repository's documents: README.md becomes
 the front page, every document in docs/ a page, and the dashboard comes from
-scripts/dashboard.py. This script writes no content of its own: it only lays
-documents out, styles them and gives them icons, so the website changes
-whenever the documents do. The Pages workflow runs it on every change to main.
+scripts/dashboard.py. The test library, the function map and the contract
+map come straight from their generators (scripts/test-library.py,
+scripts/function-map.py, scripts/contract-map.py), built from the commit the
+site is built from, and each says that commit and its date. This script
+writes no content of its own: it only lays documents out, styles them and
+gives them icons, so the website changes whenever the documents do. The
+Pages workflow runs it on every change to main.
 
     python3 scripts/site.py [OUTDIR]        (default: target/site)
+    python3 scripts/site.py --self-test     checks the link check on a small made-up site
 
 The website has three sections: Use SAM, Trust SAM and Maintain SAM (the
 maintainer handbook).
 
-Needs the `markdown` package (python3-markdown, or pip install markdown). Links between documents
-become links between pages; links to code go to GitHub. The site loads
+Needs the `markdown` package (python3-markdown, or pip install markdown) and
+git (for the commit the generated pages name). Links between documents
+become links between pages; links to code go to GitHub. A link to the
+site's own address (https://gitzekatze.github.io/SAM/...) is checked like a
+link between pages, so a mistyped one fails the build. The site loads
 nothing from other servers (privacy): no web fonts, no trackers, and the
 diagram library, when present in OUTDIR/assets, is served by the site itself.
 """
@@ -21,7 +29,9 @@ import os
 import pathlib
 import re
 import shutil
+import subprocess
 import sys
+import tomllib
 
 import importlib.util
 
@@ -30,6 +40,8 @@ import markdown
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 OUT = pathlib.Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / "target" / "site"
 REPO = "https://github.com/gitzekatze/SAM"
+# The site's own address: a link to it is checked like a link between pages.
+SITE = "https://gitzekatze.github.io/SAM/"
 # A stamp of the stylesheet's content in its link: browsers keep a stylesheet
 # for a while, and a new stamp makes them load a changed one at once.
 # The dashboard's text comes from scripts/dashboard.py, built fresh for the site.
@@ -39,6 +51,58 @@ _spec.loader.exec_module(dashboard_md)
 _spec = importlib.util.spec_from_file_location("changes", pathlib.Path(__file__).resolve().parent / "changes.py")
 changes = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(changes)
+
+
+def generator(name):
+    """One of the scripts that generate a page, loaded as a module."""
+    spec = importlib.util.spec_from_file_location(name.replace("-", "_"), ROOT / "scripts" / f"{name}.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_library_page():
+    return generator("test-library").build()
+
+
+def function_map_page():
+    fm = generator("function-map")
+    return fm.render(tomllib.loads(fm.MAP.read_text()), fm.all_tests())
+
+
+def contract_map_page():
+    cm = generator("contract-map")
+    return cm.page(cm.load())
+
+
+# The pages the site builds from their generators, by the source name the
+# documents link them with (so their addresses on the site stay the same).
+GENERATED = {
+    "docs/test-library.md": ("scripts/test-library.py", test_library_page),
+    "docs/functions.md": ("scripts/function-map.py", function_map_page),
+    "docs/contracts.md": ("scripts/contract-map.py", contract_map_page),
+}
+
+
+def built_from():
+    """The commit the site is built from, and its date: the generated pages
+    and the counts on them belong to it. Without git the build stops, rather
+    than show numbers without their commit."""
+    out = subprocess.run(["git", "-C", str(ROOT), "log", "-1", "--format=%H %cs"],
+                         check=False, capture_output=True, text=True)
+    parts = out.stdout.split()
+    if out.returncode != 0 or len(parts) != 2:
+        sys.exit(f"site: cannot read the commit the site is built from (git: {out.stderr.strip() or 'no answer'})")
+    return parts[0], parts[1]
+
+
+def stamp(text, script, commit, day):
+    """A generated page with the line that names its generator, commit and
+    date, right below its title."""
+    line = (f"*Built by `{script}` from commit [`{commit[:7]}`]({REPO}/commit/{commit}) of {day}; "
+            "the counts on this page are that commit's.*")
+    head, _, rest = text.partition("\n")
+    return f"{head}\n\n{line}\n{rest}"
 STYLE_STAMP = hashlib.sha256((ROOT / "docs/site/style.css").read_bytes()).hexdigest()[:10]
 
 # Section, page path on the site, source document, title in navigation.
@@ -605,8 +669,13 @@ def home():
 
 
 def documents():
+    commit, day = built_from()
     for section, page, source, title in PAGES + REPORT_PAGES:
-        text = dashboard_md.build() if source == "DEVELOPMENT.md" else (ROOT / source).read_text()
+        if source in GENERATED:
+            script, build = GENERATED[source]
+            text = stamp(build(), script, commit, day)
+        else:
+            text = dashboard_md.build() if source == "DEVELOPMENT.md" else (ROOT / source).read_text()
         if source == "CHANGELOG.md":
             # The notes of changes not yet released (changes/) under Unreleased.
             text = changes.merged(ROOT)
@@ -650,18 +719,71 @@ def main():
     sys.exit(1 if broken or ICON_CLASH or MISSING_ICONS else 0)
 
 
-def check_links():
-    """Every link inside the site leads to a page or file of the site."""
+def check_links(out=None):
+    """Every link inside the site leads to a page or file of the site; so
+    does every link to the site's own address (SITE)."""
+    out = out or OUT
     broken = []
-    for f in OUT.rglob("*.html"):
+    for f in out.rglob("*.html"):
         for url in re.findall(r'(?:href|src)="([^"#][^"]*)"', f.read_text()):
-            if url.startswith(("http:", "https:", "mailto:")):
+            path = re.split(r"[?#]", html.unescape(url))[0]
+            if path.startswith(SITE) or path == SITE.rstrip("/"):
+                own = path[len(SITE):]
+                target = (out / own).resolve()
+                if not own or own.endswith("/"):
+                    target = target / "index.html"
+            elif url.startswith(("http:", "https:", "mailto:")):
                 continue
-            target = (f.parent / re.split(r"[?#]", html.unescape(url))[0]).resolve()
+            else:
+                target = (f.parent / path).resolve()
             if not target.exists():
-                broken.append((str(f.relative_to(OUT)), url))
+                broken.append((str(f.relative_to(out)), url))
     return broken
 
 
+def self_test():
+    """The link check on a small site built by this script's own steps:
+    a link to the site's own address counts like a link between pages."""
+    import tempfile
+    global OUT
+    cases = [
+        ("a link between pages", "[guide](guide.md)", []),
+        ("a link to an existing page by the site's address", f"[tests]({SITE}trust/tests.html)", []),
+        ("the site's address with a part of a page", f"[tests]({SITE}trust/tests.html#sam-core)", []),
+        ("the site's front page", f"[home]({SITE})", []),
+        ("the site's front page without the last slash", f"[home]({SITE.rstrip('/')})", []),
+        ("a missing page by the site's address", f"[missing]({SITE}trust/missing.html)",
+         [("use/index.html", f"{SITE}trust/missing.html")]),
+        ("a missing folder by the site's address", f"[missing]({SITE}nothing/)", [("use/index.html", f"{SITE}nothing/")]),
+        ("another site", "[elsewhere](https://example.org/trust/missing.html)", []),
+        ("a missing page between pages", "[missing](nothing.md)", [("use/index.html", "nothing.md")]),
+    ]
+    wrong = []
+    saved = OUT
+    try:
+        for what, link, want in cases:
+            with tempfile.TemporaryDirectory() as tmp:
+                OUT = pathlib.Path(tmp)
+                for page, source, text in [("index.html", "README.md", "# Home\n"),
+                                           ("trust/tests.html", "docs/test-library.md", "# Tests\n\n## sam-core\n"),
+                                           ("use/guide.html", "docs/guide.md", "# Guide\n"),
+                                           ("use/index.html", "docs/use.md", f"# Use\n\nSee {link}.\n")]:
+                    body, _ = render(text)
+                    # The pages without the site's frame, whose links to the
+                    # stylesheet and the section pages would be missing here.
+                    write(page, rewrite_links(body, source, page))
+                got = check_links(OUT)
+                if got != want:
+                    wrong.append(f"{what}: the link check found {got}, not {want}")
+    finally:
+        OUT = saved
+    if wrong:
+        sys.exit("site self-test failed:\n  " + "\n  ".join(wrong))
+    print(f"site self-test: {len(cases)} of {len(cases)} right")
+
+
 if __name__ == "__main__":
-    main()
+    if sys.argv[1:] == ["--self-test"]:
+        self_test()
+    else:
+        main()
