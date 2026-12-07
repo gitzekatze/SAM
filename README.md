@@ -78,15 +78,19 @@ trust. It shows its work, and every number below comes from a report in this
 repository.
 
 - **<!-- fact:apps_start -->229<!-- /fact --> of <!-- fact:apps_total -->240<!-- /fact --> real AppImages start in their sandbox.**
+  Measured in the run of <!-- fact:apps_date -->2026-11-20<!-- /fact --> on commit <!-- fact:apps_commit -->707cdd3<!-- /fact -->.
   The test sets cover Electron, Qt, GTK, Flutter, Tauri, Java, Wine, games
   and command-line tools. <!-- fact:apps_repaired -->3<!-- /fact --> of them
   need repair steps that SAM offers by itself, <!-- fact:apps_fail -->10<!-- /fact --> do not start (the report gives
   the reason for each), and <!-- fact:apps_refused -->1<!-- /fact --> built for another processor
   is turned away with a clear message
-  ([report of <!-- fact:apps_date -->2026-11-20<!-- /fact -->](docs/reports/real-apps-2026-11-20.md)).
-- **<!-- fact:tests -->1,716<!-- /fact --> automated tests guard <!-- fact:functions -->44<!-- /fact --> functions.**
-  [Functions and their proofs](docs/functions.md) shows which tests prove
-  which function. A fixed bug gets a test that fails without the fix.
+  ([report](docs/reports/real-apps-2026-11-20.md)).
+- **Every function SAM promises has automated tests that prove it.**
+  [Functions and their proofs](https://gitzekatze.github.io/SAM/trust/functions.html) shows which tests prove
+  which function, and the [test library](https://gitzekatze.github.io/SAM/trust/tests.html) lists every
+  test with the promise it keeps. The website builds both from the code with
+  every change, so their counts are always current and name their commit. A
+  fixed bug gets a test that fails without the fix.
 - **Every security promise is attacked by a test, most from inside a real sandbox.**
   Breakout tests run on every code change, on Ubuntu 24.04 and 26.04 and on
   Fedora. The
@@ -95,7 +99,8 @@ repository.
   against.
 - **The tests themselves are tested.** Mutation testing changed every line
   of code touched since the security audit <!-- fact:mutants_tested -->1,364<!-- /fact --> times on purpose, and the tests caught <!-- fact:mutants_caught_percent -->86.6 %<!-- /fact --> of
-  the changes that could be built. The report sorts what they missed, and
+  the changes that could be built (run of <!-- fact:mutants_date -->2026-11-20<!-- /fact --> on commit <!-- fact:mutants_commit -->707cdd3<!-- /fact -->).
+  The report sorts what they missed, and
   each gap that matters gets a test
   ([report](docs/reports/mutants-2026-11-20.md)).
 - **SAM's readers of untrusted files are fuzzed.** Hundreds of thousands of
@@ -285,9 +290,32 @@ all.
 | `~/.local/share/applications/` | menu entries `sam-<app>.desktop` |
 | `/run/user/<uid>/sam/` | files for one start (D-Bus proxy socket, passwd), removed afterwards |
 
-SAM writes nowhere else. The one exception is another tool's menu entry for
-an AppImage: SAM hides it only when you ask and puts it back when the sandbox
-is removed.
+SAM also writes in these places:
+
+- **Your home's start places.** Before it starts an app that could write
+  where your desktop or shell starts programs (the whole home with write
+  access, or a writable folder such as `~/.config`), SAM creates the missing
+  ones, such as `~/.bashrc` or `~/.config/autostart`, as empty files and
+  folders, so it can show them read-only. If the folder holding SAM's own
+  programs is writable for the app, SAM likewise creates empty, read-only
+  files for any of their missing names. These stay when SAM is removed.
+  Anything an app still puts into a start place is moved to
+  `~/.local/share/sam/moved-aside/`. Where that is not possible, it is
+  renamed in place with the ending `.sam-moved-aside`. Where that fails too,
+  SAM deletes it if it lies in one of the named start places, and otherwise
+  leaves it and reports it.
+- **Updates.** When you update an app or SAM itself, SAM puts the new
+  AppImage file in the old one's folder and moves the old one into
+  `~/.local/share/sam/`, so an app's update can be undone
+  (`sam-jail update <app> --undo`) and SAM's own can be undone by hand.
+- **SAM's own icon.** When the SAM window runs without a system-wide
+  installation, it adds its icon below `~/.local/share/icons/` and a hidden
+  menu entry for itself, so the taskbar shows the icon. It removes both once
+  SAM is installed system-wide.
+- **What you ask for.** An unpack folder you choose, files you export, and
+  another tool's menu entry for an AppImage, which SAM hides only when you
+  ask and puts back when the sandbox is removed.
+- **Short-lived files** in `/tmp` while SAM reads or unpacks an AppImage.
 
 **SAM and Flatpak are separate.** SAM never touches Flatpak's files or
 folders. Only its window looks like Flatseal, so it feels familiar.
@@ -342,13 +370,13 @@ reading; this table is the same set in the repository.
 | [Packaging](docs/packaging.md) | building packages and the AppImage |
 | [JSON interface](docs/json-interface.md) | scripts: the `--json` output of every command |
 | [Development dashboard](DEVELOPMENT.md) | developers: the current state, every test, the version reports and the latest commits |
-| [Functions and their proofs](docs/functions.md) | everyone who wants to check a promise: every function of SAM with the tests that prove it |
+| [Functions and their proofs](https://gitzekatze.github.io/SAM/trust/functions.html) | everyone who wants to check a promise: every function of SAM with the tests that prove it |
 | [Threat model](docs/threat-model.md) | what SAM protects, against whom, how, and where that ends |
 | [Architecture](docs/architecture.md) | developers: how the parts fit together |
 | [Testing](docs/testing.md) | automated tests and the manual checklist |
 | [Real AppImages](docs/reports/real-apps-2026-11-20.md) | everyone: how each of the test AppImages did in its sandbox |
 | [AUTOMATION.md](AUTOMATION.md) | what automation may do in this repository, its checks and the kill switch |
-| [Contracts](docs/contracts.md) | every assumption SAM makes about the outside world, what happens when one breaks, and how each is checked |
+| [Contracts](https://gitzekatze.github.io/SAM/maintain/contracts.html) | every assumption SAM makes about the outside world, what happens when one breaks, and how each is checked |
 | [Maintainer handbook](docs/handbook/index.md) | whoever looks after SAM: GitHub, everyday work, tools, care |
 | [Releasing](docs/releasing.md) | the checklist for a new version |
 | [Translating](docs/translating.md) | adding a language |

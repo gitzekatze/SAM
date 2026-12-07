@@ -6,7 +6,8 @@ one, so the owner sees in one place how SAM's upkeep stands:
   - what needs the owner, at the top (or "Nothing");
   - mutation testing of last week's code, by SAM function;
   - the long fuzz run;
-  - whether the generated pages still match the code;
+  - whether the generated pages and the function and contract maps still
+    match the code;
   - pull requests: open ones, and merges and reverts of the week;
   - the outside world: open early-warning and upstream-change issues;
   - the contract coverage; the kill switch.
@@ -19,8 +20,8 @@ everything here is read from files, git and GitHub.
 
 RESULTS holds mutants/ and fuzz/ (each `exit` and `report.txt`; no `exit`
 means the part did not finish) and drift.txt (the generated pages that
-differ, one per line; empty when none). Needs gh with a token that may
-write issues, except with --dry-run.
+differ and the map checks that fail, one per line; empty when none). Needs
+gh with a token that may write issues, except with --dry-run.
 """
 import datetime
 import json
@@ -103,7 +104,8 @@ def drift(results, attention):
     files = [l for l in f.read_text().splitlines() if l.strip()]
     if not files:
         return "up to date"
-    attention.append("Generated pages no longer match the code: " + ", ".join(files) + " (run the generators, see CONTRIBUTING).")
+    attention.append("Generated pages or maps no longer match the code: " + ", ".join(files)
+                     + " (run the generators, or fix what a named check reports; see CONTRIBUTING).")
     return "out of date: " + ", ".join(f"`{x}`" for x in files)
 
 
@@ -137,7 +139,7 @@ def outside(attention, dry):
 def contracts():
     cs = tomllib.loads((ROOT / "docs/contracts.toml").read_text()).get("contract", [])
     full = sum(1 for c in cs if c.get("coverage") == "full")
-    return f"{len(cs)} contracts: {full} fully tested, {len(cs) - full} partly (docs/contracts.md)"
+    return f"{len(cs)} contracts: {full} fully tested, {len(cs) - full} partly (https://gitzekatze.github.io/SAM/maintain/contracts.html)"
 
 
 def body(results, dry):

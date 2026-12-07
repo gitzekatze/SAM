@@ -1,17 +1,28 @@
 #!/usr/bin/env python3
 """Builds SAM's website from the repository's documents: README.md becomes
 the front page, every document in docs/ a page, and the dashboard comes from
-scripts/dashboard.py. This script writes no content of its own: it only lays
-documents out, styles them and gives them icons, so the website changes
-whenever the documents do. The Pages workflow runs it on every change to main.
+scripts/dashboard.py. The test library, the function map and the contract
+map come straight from their generators (scripts/test-library.py,
+scripts/function-map.py, scripts/contract-map.py), built from the commit the
+site is built from, and each says that commit and its date. This script
+writes no content of its own: it only lays documents out, styles them and
+gives them icons, so the website changes whenever the documents do. The
+Pages workflow runs it on every change to main. The three generated pages
+are not kept in the repository, so a committed document links them by the
+website's address: a relative link from one to them would work here but
+lead nowhere on GitHub, and fails the build.
 
     python3 scripts/site.py [OUTDIR]        (default: target/site)
+    python3 scripts/site.py --self-test     checks the link check on a small made-up site
 
 The website has three sections: Use SAM, Trust SAM and Maintain SAM (the
 maintainer handbook).
 
-Needs the `markdown` package (python3-markdown, or pip install markdown). Links between documents
-become links between pages; links to code go to GitHub. The site loads
+Needs the `markdown` package (python3-markdown, or pip install markdown) and
+git (for the commit the generated pages name). Links between documents
+become links between pages; links to code go to GitHub. A link to the
+site's own address (https://gitzekatze.github.io/SAM/...) is checked like a
+link between pages, so a mistyped one fails the build. The site loads
 nothing from other servers (privacy): no web fonts, no trackers, and the
 diagram library, when present in OUTDIR/assets, is served by the site itself.
 """
@@ -21,7 +32,9 @@ import os
 import pathlib
 import re
 import shutil
+import subprocess
 import sys
+import tomllib
 
 import importlib.util
 
@@ -30,6 +43,8 @@ import markdown
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 OUT = pathlib.Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / "target" / "site"
 REPO = "https://github.com/gitzekatze/SAM"
+# The site's own address: a link to it is checked like a link between pages.
+SITE = "https://gitzekatze.github.io/SAM/"
 # A stamp of the stylesheet's content in its link: browsers keep a stylesheet
 # for a while, and a new stamp makes them load a changed one at once.
 # The dashboard's text comes from scripts/dashboard.py, built fresh for the site.
@@ -39,6 +54,58 @@ _spec.loader.exec_module(dashboard_md)
 _spec = importlib.util.spec_from_file_location("changes", pathlib.Path(__file__).resolve().parent / "changes.py")
 changes = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(changes)
+
+
+def generator(name):
+    """One of the scripts that generate a page, loaded as a module."""
+    spec = importlib.util.spec_from_file_location(name.replace("-", "_"), ROOT / "scripts" / f"{name}.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_library_page():
+    return generator("test-library").build()
+
+
+def function_map_page():
+    fm = generator("function-map")
+    return fm.render(tomllib.loads(fm.MAP.read_text()), fm.all_tests())
+
+
+def contract_map_page():
+    cm = generator("contract-map")
+    return cm.page(cm.load())
+
+
+# The pages the site builds from their generators, by the source name the
+# documents link them with (so their addresses on the site stay the same).
+GENERATED = {
+    "docs/test-library.md": ("scripts/test-library.py", test_library_page),
+    "docs/functions.md": ("scripts/function-map.py", function_map_page),
+    "docs/contracts.md": ("scripts/contract-map.py", contract_map_page),
+}
+
+
+def built_from():
+    """The commit the site is built from, and its date: the generated pages
+    and the counts on them belong to it. Without git the build stops, rather
+    than show numbers without their commit."""
+    out = subprocess.run(["git", "-C", str(ROOT), "log", "-1", "--format=%H %cs"],
+                         check=False, capture_output=True, text=True)
+    parts = out.stdout.split()
+    if out.returncode != 0 or len(parts) != 2:
+        sys.exit(f"site: cannot read the commit the site is built from (git: {out.stderr.strip() or 'no answer'})")
+    return parts[0], parts[1]
+
+
+def stamp(text, script, commit, day):
+    """A generated page with the line that names its generator, commit and
+    date, right below its title."""
+    line = (f"*Built by `{script}` from commit [`{commit[:7]}`]({REPO}/commit/{commit}) of {day}; "
+            "the counts on this page are that commit's.*")
+    head, _, rest = text.partition("\n")
+    return f"{head}\n\n{line}\n{rest}"
 STYLE_STAMP = hashlib.sha256((ROOT / "docs/site/style.css").read_bytes()).hexdigest()[:10]
 
 # Section, page path on the site, source document, title in navigation.
@@ -177,16 +244,28 @@ def rel(from_page, to_page):
     return os.path.relpath(to_page, os.path.dirname(from_page) or ".")
 
 
+# Relative links from a committed document to a generated page: (source, link).
+GENERATED_LINKS = []
+
+
 def rewrite_links(body, source, page):
     """Links in a document point to site pages or to GitHub."""
     src_dir = os.path.dirname(source)
 
     def fix(m):
         attr, url = m.group(1), html.unescape(m.group(2))
+        path, _, anchor = url.partition("#")
+        if path.startswith(SITE) or path == SITE.rstrip("/"):
+            # A link by the site's address leads to the page on this site,
+            # so it carries the page's icon and is checked like the others.
+            own = path[len(SITE):]
+            own = own + "index.html" if not own or own.endswith("/") else own
+            return f'{attr}="{html.escape(rel(page, own) + (f"#{anchor}" if anchor else ""))}"'
         if re.match(r"^(https?:|mailto:|#)", url):
             return m.group(0)
-        path, _, anchor = url.partition("#")
         target = os.path.normpath(os.path.join(src_dir, path)) if path else source
+        if target in GENERATED and source not in GENERATED:
+            GENERATED_LINKS.append((source, url))
         if target in SOURCE_TO_PAGE:
             new = rel(page, SOURCE_TO_PAGE[target]) + (f"#{anchor}" if anchor else "")
         elif (ROOT / target).exists():
@@ -251,7 +330,9 @@ def shell(page, title, body, section=None, toc=None, source=None):
         # or row that leads here, so the reader sees where they arrived.
         if page in PAGE_ICONS:
             body = re.sub(r"<h1([^>]*)>", lambda m: f'<h1 class="titled"{m.group(1)}>{page_icon(page, "title")}', body, count=1)
-    edit = (f'<p class="edit">This page is made from <a href="{REPO}/blob/main/{source}">{source}</a>.</p>'
+    made = GENERATED[source][0] if source in GENERATED else source
+    edit = (f'<p class="edit">This page is made {"by" if source in GENERATED else "from"} '
+            f'<a href="{REPO}/blob/main/{made}">{made}</a>.</p>'
             if source else "")
     content = (f'<div class="wrap"><div class="page{" with-toc" if side else ""}"><article class="doc">{crumbs}{body}{pager}{edit}</article>{side}</div></div>'
                if section else body)
@@ -402,7 +483,7 @@ POINT_ICONS = {
     "every switch says what it costs": "toggle", "sam finds out why an app struggles": "lifebuoy",
     "sandboxed apps fit into your desktop": "menu", "sam is built on proven parts": "bricks",
     # README: the evidence
-    "# of # real appimages start in their sandbox": "boxes", "# automated tests guard # functions": "grid",
+    "# of # real appimages start in their sandbox": "boxes", "every function sam promises has automated tests that prove it": "grid",
     "every security promise is attacked by a test, most from inside a real sandbox": "zap",
     "the tests themselves are tested": "microscope", "sam's readers of untrusted files are fuzzed": "shuffle",
     "every release is tested and signed": "stamp",
@@ -605,8 +686,13 @@ def home():
 
 
 def documents():
+    commit, day = built_from()
     for section, page, source, title in PAGES + REPORT_PAGES:
-        text = dashboard_md.build() if source == "DEVELOPMENT.md" else (ROOT / source).read_text()
+        if source in GENERATED:
+            script, build = GENERATED[source]
+            text = stamp(build(), script, commit, day)
+        else:
+            text = dashboard_md.build() if source == "DEVELOPMENT.md" else (ROOT / source).read_text()
         if source == "CHANGELOG.md":
             # The notes of changes not yet released (changes/) under Unreleased.
             text = changes.merged(ROOT)
@@ -647,21 +733,100 @@ def main():
         print(f"  '{key}' on {page} has no icon, while the other points of its list have one; add it to POINT_ICONS")
     for name, first, second in ICON_CLASH:
         print(f"  icon '{name}' stands for both '{first}' and '{second}'; give one of them its own icon")
-    sys.exit(1 if broken or ICON_CLASH or MISSING_ICONS else 0)
+    for source, url in GENERATED_LINKS:
+        print(f"  {source}: {url} is a link to a generated page, which is not in the repository; "
+              f"use the link to the website page ({SITE}{SOURCE_TO_PAGE[url_target(source, url)]})")
+    sys.exit(1 if broken or ICON_CLASH or MISSING_ICONS or GENERATED_LINKS else 0)
 
 
-def check_links():
-    """Every link inside the site leads to a page or file of the site."""
+def url_target(source, url):
+    """The document a relative link in `source` names."""
+    return os.path.normpath(os.path.join(os.path.dirname(source), url.partition("#")[0]))
+
+
+def check_links(out=None):
+    """Every link inside the site leads to a page or file of the site; so
+    does every link to the site's own address (SITE)."""
+    out = out or OUT
     broken = []
-    for f in OUT.rglob("*.html"):
+    for f in out.rglob("*.html"):
         for url in re.findall(r'(?:href|src)="([^"#][^"]*)"', f.read_text()):
-            if url.startswith(("http:", "https:", "mailto:")):
+            path = re.split(r"[?#]", html.unescape(url))[0]
+            if path.startswith(SITE) or path == SITE.rstrip("/"):
+                own = path[len(SITE):]
+                target = (out / own).resolve()
+                if not own or own.endswith("/"):
+                    target = target / "index.html"
+            elif url.startswith(("http:", "https:", "mailto:")):
                 continue
-            target = (f.parent / re.split(r"[?#]", html.unescape(url))[0]).resolve()
+            else:
+                target = (f.parent / path).resolve()
             if not target.exists():
-                broken.append((str(f.relative_to(OUT)), url))
+                broken.append((str(f.relative_to(out)), url))
     return broken
 
 
+def self_test():
+    """The link check on a small site built by this script's own steps: a
+    link to the site's own address counts like a link between pages, and a
+    committed document may link a generated page only by that address."""
+    import tempfile
+    global OUT
+    use = "docs/use.md"
+    cases = [
+        # What, the linking document, the link, the broken links, the links to generated pages.
+        ("a link between pages", use, "[guide](guide.md)", [], []),
+        ("a link to an existing page by the site's address", use, f"[tests]({SITE}trust/tests.html)", [], []),
+        ("the site's address with a part of a page", use, f"[tests]({SITE}trust/tests.html#sam-core)", [], []),
+        ("the site's front page", use, f"[home]({SITE})", [], []),
+        ("the site's front page without the last slash", use, f"[home]({SITE.rstrip('/')})", [], []),
+        ("a missing page by the site's address", use, f"[missing]({SITE}trust/missing.html)",
+         [("use/index.html", "../trust/missing.html")], []),
+        ("a missing folder by the site's address", use, f"[missing]({SITE}nothing/)",
+         [("use/index.html", "../nothing/index.html")], []),
+        # Links the documents' rewriting does not see (the site's frame).
+        ("a missing page by the site's address in the frame", use, f'<a href="{SITE}trust/missing.html">x</a>',
+         [("use/index.html", f"{SITE}trust/missing.html")], []),
+        ("an existing page by the site's address in the frame", use, f'<a href="{SITE}trust/tests.html">x</a>', [], []),
+        ("another site", use, "[elsewhere](https://example.org/trust/missing.html)", [], []),
+        ("a missing page between pages", use, "[missing](nothing.md)", [("use/index.html", "nothing.md")], []),
+        ("a committed document's relative link to a generated page", use, "[tests](test-library.md#sam-core)",
+         [], [(use, "test-library.md#sam-core")]),
+        ("a generated page's link to another generated page", "docs/contracts.md", "[map](functions.md#1)", [], []),
+    ]
+    wrong = []
+    saved = OUT
+    try:
+        for what, source, link, want, want_generated in cases:
+            GENERATED_LINKS.clear()
+            frame = link.startswith("<a ")
+            with tempfile.TemporaryDirectory() as tmp:
+                OUT = pathlib.Path(tmp)
+                for page, src, text in [("index.html", "README.md", "# Home\n"),
+                                        ("trust/tests.html", "docs/test-library.md", "# Tests\n\n## sam-core\n"),
+                                        ("trust/functions.html", "docs/functions.md", "# Functions\n"),
+                                        ("use/guide.html", "docs/guide.md", "# Guide\n"),
+                                        ("use/index.html", source, "# Use\n" if frame else f"# Use\n\nSee {link}.\n")]:
+                    body, _ = render(text)
+                    # The pages without the site's frame, whose links to the
+                    # stylesheet and the section pages would be missing here.
+                    body = rewrite_links(body, src, page)
+                    write(page, body + (link if frame and page == "use/index.html" else ""))
+                got = check_links(OUT)
+                if got != want:
+                    wrong.append(f"{what}: the link check found {got}, not {want}")
+                if GENERATED_LINKS != want_generated:
+                    wrong.append(f"{what}: refused as links to generated pages {GENERATED_LINKS}, not {want_generated}")
+    finally:
+        OUT = saved
+        GENERATED_LINKS.clear()
+    if wrong:
+        sys.exit("site self-test failed:\n  " + "\n  ".join(wrong))
+    print(f"site self-test: {len(cases)} of {len(cases)} right")
+
+
 if __name__ == "__main__":
-    main()
+    if sys.argv[1:] == ["--self-test"]:
+        self_test()
+    else:
+        main()

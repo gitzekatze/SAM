@@ -2,8 +2,9 @@
 
 Most tests run with `cargo test --workspace`; this folder holds the ones that
 need more than that. [docs/testing.md](../docs/testing.md) explains every
-kind of test and the manual checks, and [docs/test-library.md](../docs/test-library.md)
-lists every test with the promise it keeps.
+kind of test and the manual checks, and the website's
+[test library](https://gitzekatze.github.io/SAM/trust/tests.html) lists every
+test with the promise it keeps.
 
 | Folder | What it tests | How to run it |
 |---|---|---|
