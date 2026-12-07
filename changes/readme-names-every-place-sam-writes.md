@@ -12,14 +12,14 @@
   when it runs without a system-wide installation; an app's own folder in
   `/tmp`; what you ask it for; short-lived files, including the folder for
   the sound-relay check; what the window's libraries and the programs SAM
-  starts keep for themselves; and what the commands of developer builds
-  write. The user guide's list of what stays after SAM is removed now also
-  names the renamed items, the `/tmp` folders and the menu cache.
+  starts keep for themselves; and what developer builds write. The user
+  guide's list of what stays after SAM is removed now also names the
+  renamed items, the `/tmp` folders and the menu cache.
 - The real-app and mutation-testing numbers in the README, on the trust
   page and on the development dashboard now name the day and the commit
-  they were measured on, taken from the report itself: the commit it names
-  as "`main` at <commit>". A report that names no commit this way, or two
-  different ones, stops the number check. The reports page says that a
-  report names an earlier run's commit another way. The dashboard also names the commit it was generated from.
+  they were measured on, taken from the newest report of each kind: the
+  commit it names as "`main` at `<commit>`". When that report names no
+  commit this way, or two different ones, the number check stops. The
+  dashboard also names the commit it was generated from.
 - The release checklist and the testing page now ask for the full test set
   of 240 real AppImages before each release, not 120.

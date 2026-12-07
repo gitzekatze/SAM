@@ -298,7 +298,7 @@ all.
 
 Outside these four folders, SAM writes only in the places below. The last
 two are what the libraries of SAM's window and the programs SAM starts keep
-for themselves, and what the extra commands of developer builds write.
+for themselves, and what developer builds write.
 
 - **Your home's start places.** Before it starts an app that could write
   where your desktop or shell starts programs (the whole home with write
@@ -352,7 +352,6 @@ for themselves, and what the extra commands of developer builds write.
   creates `.sam-check-<number>` in a folder the app may write to and
   deletes it at once. SAM removes these when it is done; a crash, or a
   sound relay that cannot start, can leave one behind.
-
 - **What the window's libraries and SAM's helper programs keep.** SAM's
   window is built with GTK. When you pick a file in it, the file dialog may
   add that file to your list of recently used files
@@ -361,14 +360,11 @@ for themselves, and what the extra commands of developer builds write.
   graphics driver. Programs SAM starts, such as GnuPG and its background
   helper, keep their own files as they always do. SAM does not remove
   these.
-- **Developer builds.** Builds with the developer tools have more hidden
-  commands. They write to files you name, or next to them (for example a
-  `.zsync` file next to an AppImage). `sam-jail dev bench` uses a folder
-  `sam-bench-<number>` in `/tmp` (or `$TMPDIR`) and removes it afterwards;
-  `sam-jail dev sign-appimage` signs with your own GnuPG folder
-  (`~/.gnupg`, or `$GNUPGHOME`); and the variable `SAM_DBUS_LOG` names a
-  file where SAM logs the apps' D-Bus calls. Release builds have none of
-  these.
+- **Developer builds.** Debug builds, and builds with the `dev-tools`
+  feature, have more hidden commands and options for SAM's developers,
+  which also write in other places. Debug builds also read variables that
+  move SAM's folders or name a log file. The programs SAM ships have none
+  of these.
 
 **SAM and Flatpak are separate.** SAM never touches Flatpak's files or
 folders. Only its window looks like Flatseal, so it feels familiar.
