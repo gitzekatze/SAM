@@ -1158,6 +1158,11 @@ def self_test():
          in_part(test_job, "      - name: Tests, the parts merged and the passes compared\n",
                  '      - run: echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"\n'
                  "      - name: Tests, the parts merged and the passes compared\n"), 1),
+        # The same in test-part: the part's python3 would be that folder's.
+        ("a folder put first in PATH through GITHUB_PATH before a part's tests",
+         in_part(test_part, "      - name: Tests (one part of the suite)\n",
+                 '      - run: echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"\n'
+                 "      - name: Tests (one part of the suite)\n"), 1),
     ]
     for what, text, want in gate_cases:
         got = pass_gate_problems(text)
