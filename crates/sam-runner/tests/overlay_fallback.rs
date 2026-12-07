@@ -41,7 +41,7 @@ fn an_app_starts_read_only_when_its_writable_app_folder_cannot_work() {
             .unwrap_or_else(|e| panic!("{e}"));
         return;
     }
-    // The outside world this test relies on (docs/contracts.md).
+    // The outside world this test relies on (docs/contracts.toml).
     let _contracts =
         sam_runner::contracts::guard(&["bwrap-core"]).unwrap_or_else(|e| panic!("{e}"));
     let tmp = tempfile::tempdir().unwrap();
