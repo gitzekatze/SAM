@@ -78,15 +78,25 @@ trust. It shows its work, and every number below comes from a report in this
 repository.
 
 - **<!-- fact:apps_start -->229<!-- /fact --> of <!-- fact:apps_total -->240<!-- /fact --> real AppImages start in their sandbox.**
+  Measured in the run of <!-- fact:apps_date -->2026-11-20<!-- /fact --> on commit <!-- fact:apps_commit -->707cdd3<!-- /fact -->.
   The test sets cover Electron, Qt, GTK, Flutter, Tauri, Java, Wine, games
   and command-line tools. <!-- fact:apps_repaired -->3<!-- /fact --> of them
   need repair steps that SAM offers by itself, <!-- fact:apps_fail -->10<!-- /fact --> do not start (the report gives
   the reason for each), and <!-- fact:apps_refused -->1<!-- /fact --> built for another processor
   is turned away with a clear message
-  ([report of <!-- fact:apps_date -->2026-11-20<!-- /fact -->](docs/reports/real-apps-2026-11-20.md)).
-- **<!-- fact:tests -->1,716<!-- /fact --> automated tests guard <!-- fact:functions -->44<!-- /fact --> functions.**
-  [Functions and their proofs](docs/functions.md) shows which tests prove
-  which function. A fixed bug gets a test that fails without the fix.
+  ([report](docs/reports/real-apps-2026-11-20.md)).
+- **Every function SAM promises has a test, a scripted check or a stated gap.**
+  CI fails when a function has none of the three, and when a test belongs
+  to no function. A scripted check is a script outside the Rust tests that
+  the map names for a function, for example one that tries it on real apps
+  or in the window; CI checks that the script exists. A stated gap says why
+  a function has no test yet.
+  [Functions and their proofs](https://gitzekatze.github.io/SAM/trust/functions.html) shows which tests prove
+  which function, and the [test library](https://gitzekatze.github.io/SAM/trust/tests.html) lists every
+  test with the promise it keeps. The website builds both from the code
+  after every change to `main` and names the commit each was built from; if
+  a website build fails, the earlier pages stay up with their older commit.
+  A fixed bug gets a test that fails without the fix.
 - **Every security promise is attacked by a test, most from inside a real sandbox.**
   Breakout tests run on every code change, on Ubuntu 24.04 and 26.04 and on
   Fedora. The
@@ -95,7 +105,8 @@ repository.
   against.
 - **The tests themselves are tested.** Mutation testing changed every line
   of code touched since the security audit <!-- fact:mutants_tested -->1,364<!-- /fact --> times on purpose, and the tests caught <!-- fact:mutants_caught_percent -->86.6 %<!-- /fact --> of
-  the changes that could be built. The report sorts what they missed, and
+  the changes that could be built (run of <!-- fact:mutants_date -->2026-11-20<!-- /fact --> on commit <!-- fact:mutants_commit -->707cdd3<!-- /fact -->).
+  The report sorts what they missed, and
   each gap that matters gets a test
   ([report](docs/reports/mutants-2026-11-20.md)).
 - **SAM's readers of untrusted files are fuzzed.** Hundreds of thousands of
@@ -285,16 +296,82 @@ all.
 | `~/.local/share/applications/` | menu entries `sam-<app>.desktop` |
 | `/run/user/<uid>/sam/` | files for one start (D-Bus proxy socket, passwd), removed afterwards |
 
-SAM writes nowhere else. The one exception is another tool's menu entry for
-an AppImage: SAM hides it only when you ask and puts it back when the sandbox
-is removed.
+Outside these four folders, SAM writes only in the places below. The last
+two are what the libraries of SAM's window and the programs SAM starts keep
+for themselves, and what developer builds write.
+
+- **Your home's start places.** Before it starts an app that could write
+  where your desktop or shell starts programs (the whole home with write
+  access, or a writable folder such as `~/.config`), SAM creates the missing
+  ones, such as `~/.bashrc` or `~/.config/autostart`, as empty files and
+  folders, so it can show them read-only. If the folder holding SAM's own
+  programs is writable for the app, SAM likewise creates empty, read-only
+  files for any of their missing names. These stay when SAM is removed.
+- **What an app leaves there.** While such an app runs and after it ends,
+  SAM watches the start places, the folders above them, the links on the
+  way to them, and `~/.ssh` and `~/.gnupg` when the app was not given them.
+  Anything an app puts there is moved to `~/.local/share/sam/moved-aside/`.
+  Where that is not possible, it is renamed in place with the ending
+  `.sam-moved-aside`. Where that fails too, SAM deletes it if it is one of
+  the start places, a folder above one, `~/.ssh` or `~/.gnupg`, and
+  otherwise leaves it and reports it. A watched link that the app changed
+  or removed is made again, leading where it led before.
+- **Updates.** When you update an app, SAM writes the new AppImage into
+  the old one's folder under a hidden name (`.sam-incoming-...`) and then
+  renames it into place, under the published name where that name is free.
+  The old file leaves that folder; a copy of it is kept in
+  `~/.local/share/sam/`, so the update can be undone
+  (`sam-jail update <app> --undo` puts it back the same way). When SAM
+  updates itself, it moves its old AppImage into `~/.local/share/sam/`,
+  where you can take it back by hand, and puts the new one in its folder.
+- **Other tools' menu entries.** When you ask SAM to hide another tool's
+  menu entry for an AppImage, SAM changes that entry in
+  `~/.local/share/applications/`, or adds an entry of the same name there
+  that hides a system-wide one. It puts them back when the sandbox is
+  removed or when you ask. After it changes an app's menu entries or
+  another tool's, SAM runs `update-desktop-database` where it is
+  installed, which rewrites
+  `~/.local/share/applications/mimeinfo.cache`; that file stays.
+- **SAM's own icon.** When the SAM window runs without a system-wide
+  installation, it adds its icon below `~/.local/share/icons/hicolor/` (and
+  marks the icon folders as changed, so the desktop shows it) and a hidden
+  menu entry for itself, so the taskbar shows the icon. It removes both once
+  SAM is installed system-wide, and when SAM is removed.
+- **An app's own folder in `/tmp`.** When an app's extra folders name
+  `/tmp/sam-<app>`, SAM creates that folder, for you alone, at each start
+  and sandbox check. It stays.
+- **What you ask for.** An unpack folder you choose (with a marker file
+  `.sam-unpack-folder` when SAM created it or found it empty), a preset you
+  export, man pages you write with `sam-jail man`, and the folder you name
+  for the hidden `sam-jail dev` commands.
+- **Short-lived files.** In `/tmp` (or `$TMPDIR`) while SAM reads, unpacks
+  or checks the signature of an AppImage, and while `sam-jail doctor` checks
+  GnuPG. In `$XDG_RUNTIME_DIR/sam-contract-<number>/` (or in `/tmp`)
+  while `sam-jail doctor --contracts` or `sam-jail report` checks the sound
+  relay. A sandbox check on a file system that cannot make unnamed files
+  creates `.sam-check-<number>` in a folder the app may write to and
+  deletes it at once. SAM removes these when it is done; a crash, or a
+  sound relay that cannot start, can leave one behind.
+- **What the window's libraries and SAM's helper programs keep.** SAM's
+  window is built with GTK. When you pick a file in it, the file dialog may
+  add that file to your list of recently used files
+  (`~/.local/share/recently-used.xbel`), and the libraries the window draws
+  with may keep caches below `~/.cache`, for example of fonts or of the
+  graphics driver. Programs SAM starts, such as GnuPG and its background
+  helper, keep their own files as they always do. SAM does not remove
+  these.
+- **Developer builds.** Debug builds, and builds with the `dev-tools`
+  feature, have more hidden commands and options for SAM's developers,
+  which also write in other places. Debug builds also read variables that
+  move SAM's folders or name a log file. The programs SAM ships have none
+  of these.
 
 **SAM and Flatpak are separate.** SAM never touches Flatpak's files or
 folders. Only its window looks like Flatseal, so it feels familiar.
 
 `XDG_CONFIG_HOME` and `XDG_DATA_HOME` move these folders in every build. For
 testing, `SAM_CONFIG_DIR`, `SAM_DATA_DIR`, `SAM_APPLICATIONS_DIR` and
-`SAM_RUNTIME_DIR` move them elsewhere too, but only in developer builds; an
+`SAM_RUNTIME_DIR` move them elsewhere too, but only in debug builds; an
 installed SAM ignores them. It still hides the folders that `SAM_CONFIG_DIR`
 and `SAM_DATA_DIR` name from every app while they are set in the
 environment SAM starts the app with (the desktop session's for a menu
@@ -342,13 +419,13 @@ reading; this table is the same set in the repository.
 | [Packaging](docs/packaging.md) | building packages and the AppImage |
 | [JSON interface](docs/json-interface.md) | scripts: the `--json` output of every command |
 | [Development dashboard](DEVELOPMENT.md) | developers: the current state, every test, the version reports and the latest commits |
-| [Functions and their proofs](docs/functions.md) | everyone who wants to check a promise: every function of SAM with the tests that prove it |
+| [Functions and their proofs](https://gitzekatze.github.io/SAM/trust/functions.html) | everyone who wants to check a promise: every function of SAM with its tests, scripted checks or stated gap |
 | [Threat model](docs/threat-model.md) | what SAM protects, against whom, how, and where that ends |
 | [Architecture](docs/architecture.md) | developers: how the parts fit together |
 | [Testing](docs/testing.md) | automated tests and the manual checklist |
 | [Real AppImages](docs/reports/real-apps-2026-11-20.md) | everyone: how each of the test AppImages did in its sandbox |
 | [AUTOMATION.md](AUTOMATION.md) | what automation may do in this repository, its checks and the kill switch |
-| [Contracts](docs/contracts.md) | every assumption SAM makes about the outside world, what happens when one breaks, and how each is checked |
+| [Contracts](https://gitzekatze.github.io/SAM/maintain/contracts.html) | every assumption SAM makes about the outside world, what happens when one breaks, and how each is checked |
 | [Maintainer handbook](docs/handbook/index.md) | whoever looks after SAM: GitHub, everyday work, tools, care |
 | [Releasing](docs/releasing.md) | the checklist for a new version |
 | [Translating](docs/translating.md) | adding a language |

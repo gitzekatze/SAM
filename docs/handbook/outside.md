@@ -8,7 +8,8 @@ breaks, a light names the exact part, and the part's entry says what to do.
 ## The map behind it
 
 Every assumption SAM makes about the outside world is a **contract** in
-[`docs/contracts.toml`](../contracts.md): what SAM assumes, what SAM does
+`docs/contracts.toml` (shown on the website as the
+[contracts page](https://gitzekatze.github.io/SAM/maintain/contracts.html)): what SAM assumes, what SAM does
 when it breaks, which of SAM's functions rely on it, how it is checked and a
 playbook. CI fails when the code uses an outside program, option, path,
 variable, D-Bus name, syscall or Wayland protocol that no contract covers,
@@ -39,7 +40,8 @@ the safe side:
 
 ## What to do
 
-1. **Read the contract.** The light names it; [docs/contracts.md](../contracts.md)
+1. **Read the contract.** The light names it; the
+   [contracts page](https://gitzekatze.github.io/SAM/maintain/contracts.html)
    has its entry with the playbook.
 2. **Confirm it.** On your computer: `sam-jail doctor --contracts`. For an
    early warning: open the run (Actions → Early warning) and read

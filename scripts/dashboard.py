@@ -72,6 +72,9 @@ def build():
     latest = reps[-1] if reps else None
     previous = reps[-2] if len(reps) > 1 else None
     ok, failed = test_counts(latest[1]) if latest else (0, 0)
+    # The day and commit of the newest version report, for every number taken from it.
+    made = (f"of {latest[1].get('generated', '')[:10] or 'an unknown day'} on commit "
+            f"{latest[1].get('commit') or 'unknown'}") if latest else ""
     F = facts.compute()
 
     L = ["# SAM development dashboard", ""]
@@ -81,7 +84,8 @@ def build():
         "the version reports changed over time, and the latest commits. For people",
         "who use SAM, the front page is [README.md](README.md).",
         "",
-        f"Generated on {datetime.datetime.now().strftime('%Y-%m-%d at %H:%M')} by `scripts/dashboard.py`. The website",
+        f"Generated on {datetime.datetime.now().strftime('%Y-%m-%d at %H:%M')} from commit `{git('rev-parse', '--short', 'HEAD')}`",
+        "by `scripts/dashboard.py`. The website",
         "builds this page again with every change to SAM; this file in the repository",
         "is renewed with every version report (`make report`).",
     )
@@ -91,11 +95,11 @@ def build():
     L += [
         "| | |",
         "|---|---|",
-        f"| **Tests** | {'✅' if failed == 0 else '❌'} {ok} pass, {failed} fail in the latest version report |",
+        f"| **Tests** | {'✅' if failed == 0 else '❌'} {ok} pass, {failed} fail in the latest version report ({made}) |",
         f"| **Tests in the code** | {F['tests'][0]}, of which {F['regression_tests'][0]} guard against bugs that really happened |",
-        f"| **Functions with proof** | {F['functions'][0]}, each with the tests that prove it |",
-        *([f"| **Real AppImages** | {F['apps_start'][0]} of {F['apps_total'][0]} start in their sandbox ({F['apps_date'][0]}) |"] if "apps_total" in F else []),
-        *([f"| **Mutation testing** | {F['mutants_caught_percent'][0]} of {F['mutants_tested'][0]} deliberate mistakes caught (of those that could be built) |"] if "mutants_tested" in F else []),
+        f"| **Functions** | {F['functions'][0]}, each with a test, a scripted check or a stated gap |",
+        *([f"| **Real AppImages** | {F['apps_start'][0]} of {F['apps_total'][0]} start in their sandbox (run of {F['apps_date'][0]} on commit {F['apps_commit'][0]}) |"] if "apps_total" in F else []),
+        *([f"| **Mutation testing** | {F['mutants_caught_percent'][0]} of {F['mutants_tested'][0]} deliberate mistakes caught (of those that could be built; run of {F['mutants_date'][0]} on commit {F['mutants_commit'][0]}) |"] if "mutants_tested" in F else []),
         f"| **Version** | {version} (the number changes only when a version is published) |",
         f"| **Latest commit** | `{git('log', '-1', '--format=%h')}` {git('log', '-1', '--format=%s').replace('|', '/')} |",
         f"| **Commits so far** | {git('rev-list', '--count', 'HEAD')} |",
@@ -114,9 +118,10 @@ def build():
     L += ["## What the tests prove", ""]
     L += note(
         "**What you see:** SAM's promises, grouped into areas. Each function in an area",
-        "has at least one test that proves it; the [function map](docs/functions.md) lists",
-        "them one by one. *Newer than the report* counts tests added since the latest",
-        "version report; they run in CI on every change.",
+        "has a test, a scripted check or a stated gap; the [function map](https://gitzekatze.github.io/SAM/trust/functions.html) lists",
+        "them one by one. The results are those of the latest version report",
+        f"({made}); *newer than the report* counts tests added since then, which",
+        "run in CI on every change.",
     )
     L += ["| Area | What it covers | Functions | Tests | Result |", "|---|---|---|---|---|"]
     for area in fm["area"]:
@@ -138,11 +143,11 @@ def build():
         L += [f"- **Real AppImages:** {F['apps_start'][0]} of {F['apps_total'][0]} start in their sandbox; "
               f"{F['apps_repaired'][0]} of them after repair steps SAM offers, {F['apps_fail'][0]} do not start (the report gives the reason for each), "
               f"and {F['apps_refused'][0]} built for another processor is turned away "
-              f"([report]({F['apps_total'][1]}))."]
+              f"(run of {F['apps_date'][0]} on commit {F['apps_commit'][0]}; [report]({F['apps_total'][1]}))."]
     if "mutants_tested" in F:
         L += [f"- **Mutation testing:** {F['mutants_tested'][0]} deliberate mistakes in SAM's code; "
               f"the tests caught {F['mutants_caught_percent'][0]} of those that could be built "
-              f"([report]({F['mutants_tested'][1]}))."]
+              f"(run of {F['mutants_date'][0]} on commit {F['mutants_commit'][0]}; [report]({F['mutants_tested'][1]}))."]
     L += ["- **Breakout and hostile-AppImage tests:** run inside a real sandbox on every code change, "
           "on Ubuntu 24.04 and 26.04 and on Fedora ([threat model](docs/threat-model.md)).", ""]
 
@@ -152,7 +157,7 @@ def build():
         L += ["## Health of each part", ""]
         L += note(
             "**What you see:** for each part of SAM, its tests in the latest version",
-            "report, and how much of its code those tests run (line coverage, the bar).",
+            f"report ({made}), and how much of its code those tests run (line coverage, the bar).",
             "Low coverage hints where a regression test may be missing; it is not a",
             "grade. The window (sam-gtk) is mostly checked by the scripted window tests",
             "further down, which line coverage does not count.",
@@ -176,8 +181,8 @@ def build():
         if r.get("bench"):
             L += ["## Speed", ""]
             L += note(
-                "**What you see:** how long SAM's steps take, measured by `sam-jail dev bench`",
-                "on a test AppImage with 2,000 files and on 120 sandboxed apps. Each step runs",
+                f"**What you see:** how long SAM's steps take in the latest version report ({made}),",
+                "measured by `sam-jail dev bench` on a test AppImage with 2,000 files and on 120 sandboxed apps. Each step runs",
                 "several times after a warm-up run; the fastest run is shown, because it is the",
                 "one least disturbed by other programs. The last column compares with the",
                 "previous report: 🔺 means more than 25 % slower, 🔻 more than 25 % faster.",
@@ -203,7 +208,7 @@ def build():
         "to end, often inside a real sandbox. A **regression test** ⟲ guards against a bug",
         "that really happened, and fails without its fix. Every test keeps one promise,",
         "stated in a complete sentence. The same list with links to the code is the",
-        "[test library](docs/test-library.md).",
+        "[test library](https://gitzekatze.github.io/SAM/trust/tests.html).",
     )
     groups = {}
     for part, what in lib.PARTS.items():

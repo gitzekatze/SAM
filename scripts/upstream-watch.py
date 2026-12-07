@@ -35,14 +35,22 @@ The contracts, every week (Mondays):
                                             stand-ins, no network
 
 A dry run still reads (Repology, GitHub's releases) and prints what it
-would change instead of changing it. Repology gets only the generic user
-agent it asks automated clients to set. GitHub is read through `gh api`
-with the token in GH_TOKEN (the workflow's own; GitHub runs the workflow,
-so it learns nothing new). Needs gh for the reads and the issues.
+would change instead of changing it. A run that would change something
+(labels, issues) does so only inside GitHub Actions, where GitHub sets
+GITHUB_ACTIONS to `true`: run anywhere else, gh would write with the login
+of whoever runs it, so the run stops before it reads or changes anything.
+This prevents accidents, not deliberate use: anything that sets
+GITHUB_ACTIONS to `true` passes the check. An option the script does not
+know stops the run before it reads or changes anything, too.
+Repology gets only the generic user agent it asks automated clients to
+set. GitHub is read through `gh api` with the token in GH_TOKEN (the
+workflow's own; GitHub runs the workflow, so it learns nothing new). Needs
+gh for the reads and the issues.
 """
 import contextlib
 import io
 import json
+import os
 import pathlib
 import re
 import subprocess
@@ -106,11 +114,25 @@ def gh_read(path):
     return json.loads(r.stdout)
 
 
+def require_actions():
+    """Stops the run unless GitHub Actions runs it (GITHUB_ACTIONS is
+    exactly `true`, which GitHub sets in every step of a workflow). It
+    prevents accidents, not deliberate use: anything that sets
+    GITHUB_ACTIONS to `true` passes it, so it is no permission check.
+    main() calls it once before any GitHub access, and gh() again before
+    each change."""
+    if os.environ.get("GITHUB_ACTIONS") != "true":
+        sys.exit("upstream-watch: refusing to change anything on GitHub outside GitHub Actions "
+                 "(GITHUB_ACTIONS is not `true`). Run it with --dry-run to see what it would change.")
+
+
 def gh(*args, dry):
-    """gh for what changes something (labels, issues); a dry run prints it."""
+    """gh for what changes something (labels, issues), only inside GitHub
+    Actions; a dry run prints it."""
     if dry:
         print("  gh", " ".join(a if len(a) < 70 else a[:67] + "..." for a in args))
         return "[]" if "list" in args else ""
+    require_actions()
     return subprocess.run(["gh", *args], check=True, capture_output=True, text=True).stdout
 
 
@@ -368,20 +390,25 @@ def check_contracts(issues, dry):
                 + f"**Release notes:** {comp.get('upstream')}\n\n"
                 + "**Next step:** run the early-warning workflow (Actions → Early warning → Run workflow) "
                   "once the version reaches Fedora Rawhide or Arch, and read the contracts' playbooks "
-                  "(docs/contracts.md).\n\n_Opened by the weekly upstream watch (.github/workflows/upstream-watch.yml)._\n")
+                  "(https://gitzekatze.github.io/SAM/maintain/contracts.html).\n\n_Opened by the weekly upstream watch (.github/workflows/upstream-watch.yml)._\n")
         gh("issue", "create", "--title", title, "--label", LABEL, "--body", body, dry=dry)
 
 
-def run_main(argv, releases, issues=(), labels=(), unreachable=0, pin="0.1.9"):
+def run_main(argv, releases, issues=(), labels=(), unreachable=0, pin="0.1.9", actions="true", real_gh=False):
     """main() for the self-test, with stand-ins for everything outside: the
     GitHub reader, Repology, gh, time.sleep and the pin file. Returns what
-    happened: the exit code, gh's calls, the GitHub reads, the Repology
-    reads, the sleeps and how often the contract part ran. The first
-    `unreachable` reads of the shipped program's releases fail."""
+    happened: the exit code and the message it stopped with, gh's calls,
+    the GitHub reads, the Repology reads, the sleeps and how often the
+    contract part ran. The first `unreachable` reads of the shipped
+    program's releases fail. GITHUB_ACTIONS is set to `actions` (None: not
+    set) in this process's own environment and put back afterwards. With
+    `real_gh`, the script's own gh() runs and only the program it starts is
+    a stand-in (PATH is empty meanwhile, so nothing else is found)."""
     global get, gh, gh_read, check_contracts, SHIPPED
-    saved = (get, gh, gh_read, check_contracts, SHIPPED, time.sleep, sys.argv)
+    saved = (get, gh, gh_read, check_contracts, SHIPPED, time.sleep, sys.argv, subprocess.run)
+    saved_env = {name: os.environ.get(name) for name in ("GITHUB_ACTIONS", "PATH")}
     real_contracts = check_contracts
-    out = {"code": 0, "gh": [], "reads": [], "repology": [], "sleeps": [], "contracts": 0}
+    out = {"code": 0, "message": "", "gh": [], "reads": [], "repology": [], "sleeps": [], "contracts": 0}
 
     def fake_read(path):
         out["reads"].append(path)
@@ -399,6 +426,10 @@ def run_main(argv, releases, issues=(), labels=(), unreachable=0, pin="0.1.9"):
             return json.dumps([{"name": n} for n in labels])
         return ""
 
+    def fake_run(cmd, **kwargs):
+        """The program gh, for the script's own gh() (`real_gh`)."""
+        return subprocess.CompletedProcess(cmd, 0, fake_gh(*cmd[1:], dry=False) if cmd[0] == "gh" else "", "")
+
     def fake_contracts(known, dry):
         out["contracts"] += 1
         return real_contracts(known, dry)
@@ -407,7 +438,16 @@ def run_main(argv, releases, issues=(), labels=(), unreachable=0, pin="0.1.9"):
         pin_file = pathlib.Path(tmp, "build.sh")
         pin_file.write_text(f"#!/bin/sh\nset -eu\nVERSION={pin}\n")
         get = lambda url: out["repology"].append(url) or []  # noqa: E731
-        gh, gh_read, check_contracts = fake_gh, fake_read, fake_contracts
+        gh_read, check_contracts = fake_read, fake_contracts
+        if real_gh:
+            subprocess.run = fake_run
+            os.environ["PATH"] = tmp
+        else:
+            gh = fake_gh
+        if actions is None:
+            os.environ.pop("GITHUB_ACTIONS", None)
+        else:
+            os.environ["GITHUB_ACTIONS"] = actions
         SHIPPED = [dict(saved[4][0], pin_file=str(pin_file))]
         time.sleep = out["sleeps"].append
         sys.argv = ["upstream-watch.py", *argv]
@@ -416,9 +456,45 @@ def run_main(argv, releases, issues=(), labels=(), unreachable=0, pin="0.1.9"):
                 main()
         except SystemExit as e:
             out["code"] = e.code if isinstance(e.code, int) else (0 if e.code is None else 1)
+            out["message"] = e.code if isinstance(e.code, str) else ""
         finally:
-            get, gh, gh_read, check_contracts, SHIPPED, time.sleep, sys.argv = saved
+            get, gh, gh_read, check_contracts, SHIPPED, time.sleep, sys.argv, subprocess.run = saved
+            for name, value in saved_env.items():
+                if value is None:
+                    os.environ.pop(name, None)
+                else:
+                    os.environ[name] = value
     return out
+
+
+def gh_alone(actions, *args):
+    """gh() itself, called for a change as code that skips main()'s check
+    would, with GITHUB_ACTIONS set to `actions` (None: not set) in this
+    process's own environment. A stand-in replaces the program gh and PATH
+    is empty meanwhile. Returns the message it stopped with ("" when it
+    did not stop) and the programs it started."""
+    calls = []
+    saved = (subprocess.run, os.environ.get("GITHUB_ACTIONS"), os.environ.get("PATH"))
+    subprocess.run = lambda cmd, **kwargs: calls.append(tuple(cmd)) or subprocess.CompletedProcess(cmd, 0, "", "")
+    with tempfile.TemporaryDirectory() as tmp:
+        os.environ["PATH"] = tmp
+        if actions is None:
+            os.environ.pop("GITHUB_ACTIONS", None)
+        else:
+            os.environ["GITHUB_ACTIONS"] = actions
+        stopped = ""
+        try:
+            gh(*args, dry=False)
+        except SystemExit as e:
+            stopped = str(e.code)
+        finally:
+            subprocess.run = saved[0]
+            for name, value in (("GITHUB_ACTIONS", saved[1]), ("PATH", saved[2])):
+                if value is None:
+                    os.environ.pop(name, None)
+                else:
+                    os.environ[name] = value
+    return stopped, calls
 
 
 def self_test():
@@ -457,6 +533,8 @@ def self_test():
     new = [rel("0.1.10")]
     sec = [rel("0.1.10", "Fixes a filter bypass")]
     # main() and check_shipped() with stand-ins for the network and gh.
+    alone_out = gh_alone(None, "label", "create", LABEL)
+    alone_in = gh_alone("true", "label", "create", LABEL)
     down = run_main(["--shipped-only"], new, unreachable=99)
     once = run_main(["--shipped-only"], new, unreachable=1)
     open_same = run_main(["--shipped-only"], new, issues=[issue("OPEN")])
@@ -473,6 +551,16 @@ def self_test():
     other_case = run_main(["--shipped-only"], sec, issues=[issue("OPEN", "Security")])
     closed_security = run_main(["--shipped-only"], sec, issues=[issue("CLOSED")])
     dry = run_main(["--shipped-only", "--dry-run"], new)
+    # The script's own gh(), with a stand-in for the program gh only.
+    actions = run_main(["--shipped-only"], new, real_gh=True)
+    outside = run_main(["--shipped-only"], new, actions=None, real_gh=True)
+    not_true = run_main(["--shipped-only"], new, actions="1", real_gh=True)
+    dry_outside = run_main(["--shipped-only", "--dry-run"], new, actions=None, real_gh=True)
+    # A change that would not pass through gh(): only main()'s check stops it.
+    early = run_main(["--shipped-only"], new, actions=None)
+    help_option = run_main(["--help"], new)
+    dry_help = run_main(["--dry-run", "--help"], new, actions=None)
+    typo = run_main(["--shiped-only"], new)
     weekly = run_main([], new)
     weekly_down = run_main([], new, unreachable=99)
     backport = run_main(["--shipped-only"], [rel("0.1.12"), rel("0.2.1"), rel("0.2.0")], pin="0.2.0")
@@ -570,6 +658,35 @@ def self_test():
          (1, [("issue", "edit", "7", "--add-label", SECURITY_LABEL)])),
         # The daily and the weekly run.
         ("a dry run still reads the releases", (dry["code"], shipped_reads(dry)), (0, 1)),
+        # Changes on GitHub happen only inside GitHub Actions.
+        # gh() checks each change itself too, for code that skips main().
+        ("gh() itself refuses a change outside Actions",
+         (alone_out[0] != "", "--dry-run" in alone_out[0], alone_out[1]), (True, True, [])),
+        ("gh() itself makes a change inside Actions", (alone_in[0], len(alone_in[1])), ("", 1)),
+        ("Actions: the label, the list and the new issue, as before",
+         (actions["code"], [c[:2] for c in actions["gh"]], created(actions)),
+         (0, [("label", "create"), ("issue", "list"), ("issue", "create")],
+          ("Shipped program: xdg-dbus-proxy 0.1.10", [LABEL]))),
+        ("outside Actions: nothing reaches gh", outside["gh"], []),
+        ("outside Actions: the run fails and names --dry-run",
+         (outside["code"] != 0, "--dry-run" in outside["message"], "GITHUB_ACTIONS" in outside["message"]),
+         (True, True, True)),
+        ("GITHUB_ACTIONS other than `true`: nothing reaches gh, the run fails",
+         (not_true["code"] != 0, not_true["gh"]), (True, [])),
+        ("outside Actions: main() stops the run before any read, even a change that skips gh()'s check",
+         (early["code"] != 0, "--dry-run" in early["message"], early["gh"], early["reads"]), (True, True, [], [])),
+        # An option the script does not know stops it before any read or change.
+        ("--help is an unknown option and stops the run before any read",
+         (help_option["code"] != 0, "unknown option --help" in help_option["message"],
+          help_option["gh"], help_option["reads"], help_option["repology"]), (True, True, [], [], [])),
+        ("--help with --dry-run stops the run before any read",
+         (dry_help["code"] != 0, "unknown option --help" in dry_help["message"],
+          dry_help["gh"], dry_help["reads"], dry_help["repology"]), (True, True, [], [], [])),
+        ("a mistyped option stops the run inside Actions, before any read",
+         (typo["code"] != 0, "unknown option --shiped-only" in typo["message"],
+          typo["gh"], typo["reads"], typo["repology"]), (True, True, [], [], [])),
+        ("a dry run outside Actions reaches no gh and succeeds",
+         (dry_outside["code"], dry_outside["gh"], shipped_reads(dry_outside)), (0, [], 1)),
         ("--shipped-only: no Repology, no contract part",
          ((down["repology"], down["contracts"]), (open_same["repology"], open_same["contracts"])),
          (([], 0), ([], 0))),
@@ -596,11 +713,19 @@ def self_test():
     sys.exit(1 if wrong else 0)
 
 
+OPTIONS = ("--dry-run", "--shipped-only", "--self-test")
+
+
 def main():
     if "--self-test" in sys.argv:
         self_test()
+    unknown = [a for a in sys.argv[1:] if a not in OPTIONS]
+    if unknown:
+        sys.exit(f"upstream-watch: unknown option {unknown[0]} (it knows {', '.join(OPTIONS)})\n{__doc__}")
     dry = "--dry-run" in sys.argv
     shipped_only = "--shipped-only" in sys.argv
+    if not dry:
+        require_actions()
     gh("label", "create", LABEL, "--color", "FBCA04", "--force",
        "--description", "A project SAM builds on changed something SAM relies on", dry=dry)
     issues = known_issues(gh("issue", "list", "--label", LABEL, "--state", "all", "--limit", "500",
