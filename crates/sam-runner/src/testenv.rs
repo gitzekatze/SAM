@@ -257,18 +257,49 @@ mod tests {
         "testenv::tests::private_services_end_with_the_test_process_that_started_them";
     const CHILD: &str = "SAM_TEST_SERVICES_HOLDER";
 
-    /// Gone, or only a zombie waiting for its parent to collect it.
+    /// Gone, a zombie, or a dead process being collected, from its
+    /// `/proc/PID/stat` (see `read_ended`).
     fn ended(pid: u32) -> bool {
-        match std::fs::read_to_string(format!("/proc/{pid}/stat")) {
-            Err(_) => true,
+        read_ended(pid, std::fs::read_to_string(format!("/proc/{pid}/stat")))
+    }
+
+    /// The reading of a service's `/proc/PID/stat`: only a missing entry
+    /// (ENOENT, ESRCH) counts as gone. Any other error fails the test, so
+    /// a passing read error (too many open files, no memory) never counts
+    /// as an ended service.
+    fn read_ended(pid: u32, read: std::io::Result<String>) -> bool {
+        match read {
             Ok(s) => stat_ended(&s),
+            Err(e)
+                if e.kind() == std::io::ErrorKind::NotFound
+                    || e.raw_os_error() == Some(libc::ESRCH) =>
+            {
+                true
+            }
+            Err(e) => panic!("the state of service {pid} could not be read: {e}"),
+        }
+    }
+
+    /// Only a missing `/proc` entry counts as a service gone: another error
+    /// reading it fails the test instead of passing it.
+    #[test]
+    fn only_a_missing_proc_entry_counts_as_a_service_gone() {
+        use std::io::Error;
+        assert!(read_ended(42, Err(Error::from_raw_os_error(libc::ENOENT))));
+        assert!(read_ended(42, Err(Error::from_raw_os_error(libc::ESRCH))));
+        assert!(!read_ended(42, Ok("42 (ssh-agent) S 1 42 42 0".into())));
+        for errno in [libc::EMFILE, libc::ENOMEM, libc::EACCES] {
+            let read =
+                std::panic::catch_unwind(|| read_ended(42, Err(Error::from_raw_os_error(errno))));
+            assert!(read.is_err(), "error {errno} counted as an ended service");
         }
     }
 
     /// Whether a `/proc/PID/stat` text names an ended process: a zombie
     /// (`Z`), or a dead one (`X`) in the short moment while its parent
-    /// collects it (`x` in Linux 2.6.33 to 3.13). The state follows the
-    /// last `)`, since the program's name may hold one.
+    /// collects it (and `x`, which proc(5) lists for Linux 2.6.33 to 3.13).
+    /// The state follows the last `)`, since the program's name may hold
+    /// one.
     fn stat_ended(stat: &str) -> bool {
         stat.rsplit_once(')')
             .is_some_and(|(_, rest)| rest.trim_start().starts_with(['Z', 'X', 'x']))

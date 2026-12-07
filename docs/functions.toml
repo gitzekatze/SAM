@@ -1643,6 +1643,7 @@ tests = ["times_are_shown_without_a_date_library", "the_permission_model_depends
   "man_writes_a_page_per_visible_command_and_none_for_hidden_ones",
   "private_services_end_with_the_test_process_that_started_them",
   "a_dead_or_zombie_service_counts_as_ended",
+  "only_a_missing_proc_entry_counts_as_a_service_gone",
   "the_leak_tests_descriptor_reaches_the_child_under_its_own_number",
   "a_test_that_fails_partway_leaves_no_gpg_agent_running",
   "every_man_page_named_is_written",
