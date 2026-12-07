@@ -88,22 +88,29 @@ and ask for all jobs.
 **The nightly run:** a test that passes or fails by chance (a flaky test)
 is found at night, not on the change that adds it. A failed nightly run
 is a red **CI** run on `main` with the event "schedule" in the **Actions**
-tab; until the test is fixed, it can also fail unrelated pull requests by
-chance. GitHub tells only one account about it: the one that last changed
-the `schedule` line in `.github/workflows/ci.yml`, or created or re-enabled
-the workflow after that. It sends a mail only when that account chose
-**Email** for Actions (Settings, Notifications, System, Actions); with
-"Only notify for failed workflows" it mails only the failures. This is how
-GitHub's documentation describes it ("Notifications for workflow runs",
-"Managing GitHub Actions notifications"); look at the **Actions** tab in
-any case. GitHub may also start a scheduled run late, or drop it when its
-computers are busy, and in a public repository it disables a scheduled
-workflow after 60 days without activity in the repository ("Events that
-trigger workflows"). Its documentation does not say whether CI then still
-runs for pushes and pull requests. To turn it back on: **Actions**, **CI**
-in the list on the left, **Enable workflow** (or `gh workflow enable
-ci.yml`; "Disabling and enabling a workflow"). Do it from your own
-account, so that the notifications come to you.
+tab; until a flaky test is fixed, it can also fail unrelated pull requests
+by chance.
+
+GitHub's documentation ("Notifications for workflow runs", "Managing
+GitHub Actions notifications") says who hears of a scheduled run:
+notifications go to the account that created the workflow, or the one
+that last changed its `schedule` line (in `.github/workflows/ci.yml`), or
+the one that last re-enabled it, whichever came last. That account gets
+them by mail if it watches the repository and chose **Email** for Actions
+in its notification settings (Settings, Notifications, System, Actions);
+with "Only notify for failed workflows" it hears only of failed runs.
+Look at the **Actions** tab in any case.
+
+GitHub may start a scheduled run late, or drop it when its computers are
+busy, and in a public repository it disables a scheduled workflow after
+60 days without activity in the repository ("Events that trigger
+workflows"). A disabled workflow is not triggered by anything ("Disabling
+and enabling a workflow"), so CI then likely runs for no push and no pull
+request either: pull requests wait for their checks and cannot be
+merged. To turn it back on: **Actions**, **CI** in the list on the left,
+**Enable workflow** (or `gh workflow enable ci.yml`). Do it from your own
+account, so that the notifications come to you. Then push to a waiting
+pull request, or close and reopen it, to start its checks.
 
 More workflows run on their own: **Release** builds and tests the
 AppImages when you tag a version, **Pages** publishes the website, **Early

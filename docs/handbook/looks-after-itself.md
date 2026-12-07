@@ -38,7 +38,7 @@ flowchart LR
 | What | When | What it tells you |
 |---|---|---|
 | **The tests** (logic, sandbox, attacks, window under KDE and GNOME) | every change | a red check names the part: `CHECK FAIL breakout/landlock`, or `CONTRACT BROKEN: …` when the outside world changed |
-| **The nightly double pass** (CI on `main`) | every night | every test runs twice, and a test whose result changes between the runs (a flaky test) fails the run: a red **CI** run on `main` with the event "schedule" on the **Actions** tab. The Weekly summary does not list it, and GitHub mails it only under the conditions in [How GitHub works for SAM](github.md#ci-the-tests-github-runs-for-you) |
+| **The nightly double pass** (CI on `main`) | every night | every test runs twice; a test that fails, or whose result changes between the runs (a flaky test), fails the run: a red **CI** run on `main` with the event "schedule" on the **Actions** tab. The Weekly summary does not list it; GitHub mails it under the conditions in [How GitHub works for SAM](github.md#ci-the-tests-github-runs-for-you) |
 | **The maps** (functions, contracts, test library) | every change | nothing goes into the code without a promise, a test and a contract |
 | **The contract verifier** | every pull request | whether a change weakens a promise ("Needs your approval") |
 | **The early warning** | every night | a contract broken on a distribution users will get in weeks or months: one issue, closed by itself when it is fixed |
@@ -53,7 +53,7 @@ flowchart LR
 |---|---|---|
 | A pull request is green | merge it | every change to SAM passes you |
 | **Needs your approval** is red | read its list; if it is right, set `owner-approved` | it weakens a promise, changes a protected test or adds a dependency: that is a decision, not a check |
-| A nightly **CI** run on `main` is red | open it, read the last lines of the red step, and ask Claude with the run's link | until the test is fixed it can fail unrelated pull requests by chance, and nothing else reports it |
+| A nightly **CI** run on `main` is red | open it, read the last lines of the red step, and ask Claude with the run's link | until the test is fixed it can fail unrelated pull requests by chance, and the Weekly summary does not list it |
 | An `early-warning` or `upstream-change` issue opens | follow the contract's playbook ([When something outside SAM changes](outside.md)), or ask Claude with the issue's link | the issue holds everything needed |
 | A security report arrives (Security tab) | answer within a week, fix first | it is about users' safety |
 | A release is due | `scripts/new-version.sh X.Y.Z`, then publish the draft | only you hold the release key |
@@ -67,11 +67,14 @@ flowchart LR
 2. **Pull requests:** merge the green ones; for a red "Needs your approval",
    read its summary and decide.
 3. **GitHub → Actions → CI**, the runs with the event "schedule": the
-   nightly runs of the week are green. A red one means a test gave
-   different results in two runs on `main` (a flaky test), or the run
-   broke: open it, read the red step's last lines and ask Claude with the
-   run's link. No nightly run for several days, or CI marked as disabled?
-   Turn it back on with **Enable workflow** there (see
+   nightly runs of the week are green. A red one means a test on `main`
+   failed in both runs, or gave different results in the two (a flaky
+   test), or the run itself broke: open it, read the red step's last lines
+   and ask Claude with the run's link. No nightly run for several days, CI
+   marked as disabled, or pull requests whose checks wait and never start?
+   GitHub likely disabled CI after 60 days without activity: turn it back
+   on with **Enable workflow** there, then push to each waiting pull
+   request, or close and reopen it (see
    [How GitHub works for SAM](github.md#ci-the-tests-github-runs-for-you)).
 4. **Security tab:** any report? Then that comes first.
 5. Nothing there? SAM is fine. That is the normal week.

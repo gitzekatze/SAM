@@ -12,18 +12,21 @@ on:
     types: [opened, synchronize, reopened, ready_for_review]
   workflow_dispatch:
   # The nightly double pass on main, to catch flaky tests. No job gets a
-  # write right for it. A failed run shows red on the Actions page. GitHub
-  # notifies one account of it: the one that last changed this schedule
-  # line, or created or re-enabled the workflow after that; and by mail
-  # only when that account chose e-mail for Actions in its notification
-  # settings (GitHub's documentation: "Notifications for workflow runs",
-  # "Managing GitHub Actions notifications"). GitHub may start a scheduled
-  # run late or drop it under heavy load, and in a public repository it
-  # disables a scheduled workflow after 60 days without activity ("Events
-  # that trigger workflows"). Its documentation does not say whether this
-  # workflow then still runs for changes. "Enable workflow" on the Actions
-  # page, or `gh workflow enable ci.yml`, turns it back on ("Disabling and
-  # enabling a workflow").
+  # write right for it. A failed run shows red on the Actions page.
+  # GitHub's documentation ("Notifications for workflow runs", "Managing
+  # GitHub Actions notifications"): notifications of a scheduled workflow
+  # go to the account that created the workflow, or the one that last
+  # changed its schedule line, or the one that last re-enabled it,
+  # whichever came last; that account gets them by mail if it watches the
+  # repository and chose Email for Actions in its notification settings.
+  # GitHub may start a scheduled run late or drop it under heavy load, and
+  # in a public repository it disables a scheduled workflow after 60 days
+  # without activity ("Events that trigger workflows"). A disabled workflow
+  # is not triggered by anything ("Disabling and enabling a workflow"), so
+  # this workflow then likely runs for no push or pull request either, and
+  # pull requests wait for their required checks. "Enable workflow" on the
+  # Actions page, or `gh workflow enable ci.yml`, turns it back on; then a
+  # push, or closing and reopening a pull request, starts its checks.
   schedule:
     - cron: "7 2 * * *"
 
@@ -177,12 +180,16 @@ jobs:
           python3 -I scripts/site.py "$RUNNER_TEMP/site"
       # Here, not with the other self-tests in test-part: site.py needs
       # python3-markdown, which the step above installs, and these run once
-      # per run, for a change to documents alone too.
-      - name: The website's, the numbers' and the change summary's checks work
+      # per run, for a change to documents alone too. The weekly summary's
+      # and the early warning's self-tests replace gh with a stand-in, and
+      # this job has no token for gh, so they write nothing to GitHub.
+      - name: The website's, the numbers', the summaries' and the early warning's checks work
         run: |
           python3 -I scripts/site.py --self-test
           python3 -I scripts/facts.py --self-test
           python3 -I scripts/push-summary.py --self-test
+          python3 -I scripts/weekly-summary.py --self-test
+          python3 -I scripts/canary-report.py --self-test
 
   # Dependencies: security advisories, licences, banned crates, sources
   # (deny.toml).
