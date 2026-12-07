@@ -10,12 +10,12 @@ it exists. Run them in your clone of the repository.
 | `make test` | runs every test | before every commit |
 | `cargo fmt --all` | puts the code into SAM's format | before every commit |
 | `cargo clippy --workspace --all-targets -- -D warnings` | finds likely mistakes and unclear code | before every commit |
-| `make test-library` | rewrites the test library and the function map | after adding, moving or renaming tests |
+| `make test-library` | checks that every test belongs to a function and that the contract map covers the code | after adding, moving or renaming tests |
 | `python3 scripts/i18n.py check` | translations complete, placeholders kept, informal address | after changing texts people read |
 | `python3 scripts/i18n.py extract` | collects the texts to translate | after adding texts |
 | `make mo` | compiles the translations | to try them in the window |
 | `sam-jail doctor --contracts` | checks every contract with the outside world on this computer, with the versions | after a system update, or when something stopped working |
-| `python3 scripts/contract-map.py` | checks the contract map against the code and writes docs/contracts.md | after the code starts using something outside SAM (CI says so) |
+| `python3 scripts/contract-map.py` | checks the contract map against the code and writes its page to `target/generated/` for a look | after the code starts using something outside SAM (CI says so) |
 | `python3 scripts/risk-class.py` | the risk class of your branch's changes (low to critical) | before a pull request; CI shows it too |
 | `python3 scripts/contract-verifier.py` | what in your branch weakens a promise or a protected test and would need `owner-approved` | before a pull request; CI runs it as "Needs your approval" |
 | `python3 scripts/workflow-check.py` | the GitHub workflows have no known injection hole | after changing `.github/workflows/` |
@@ -49,14 +49,18 @@ The release key itself is described in [Keeping SAM healthy](care.md#the-release
 
 ## Generated pages
 
-These are written by scripts; never edit them by hand.
+These are written by scripts; never edit them by hand. The first three are
+not kept in the repository: the website builds them from the code with
+every change to `main`, and CI's website build checks that they build.
+Each generator also writes its page to `target/generated/` for a look on
+your computer.
 
 | Page | Made by |
 |---|---|
-| `docs/functions.md` | `scripts/function-map.py` (from `docs/functions.toml`) |
-| `docs/contracts.md` | `scripts/contract-map.py` (from `docs/contracts.toml`) |
+| [Function map](https://gitzekatze.github.io/SAM/trust/functions.html) (website only) | `scripts/function-map.py` (from `docs/functions.toml`) |
+| [Contracts](https://gitzekatze.github.io/SAM/maintain/contracts.html) (website only) | `scripts/contract-map.py` (from `docs/contracts.toml`) |
+| [Test library](https://gitzekatze.github.io/SAM/trust/tests.html) (website only) | `scripts/test-library.py` |
 | (the automation's lists) | `keeper.toml`, read by the risk class, the contract verifier, the contract map and the early warning |
-| `docs/test-library.md` | `scripts/test-library.py` |
 | `DEVELOPMENT.md` (dashboard) | `scripts/dashboard.py` |
 | `docs/reports/` | `scripts/version-report.py` (`make report`) |
 | `THIRD-PARTY-LICENSES.md` | `scripts/third-party-licenses.py` |

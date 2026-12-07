@@ -115,7 +115,7 @@ def build():
     L += ["## What the tests prove", ""]
     L += note(
         "**What you see:** SAM's promises, grouped into areas. Each function in an area",
-        "has at least one test that proves it; the [function map](docs/functions.md) lists",
+        "has at least one test that proves it; the [function map](https://gitzekatze.github.io/SAM/trust/functions.html) lists",
         "them one by one. *Newer than the report* counts tests added since the latest",
         "version report; they run in CI on every change.",
     )
@@ -204,7 +204,7 @@ def build():
         "to end, often inside a real sandbox. A **regression test** ⟲ guards against a bug",
         "that really happened, and fails without its fix. Every test keeps one promise,",
         "stated in a complete sentence. The same list with links to the code is the",
-        "[test library](docs/test-library.md).",
+        "[test library](https://gitzekatze.github.io/SAM/trust/tests.html).",
     )
     groups = {}
     for part, what in lib.PARTS.items():

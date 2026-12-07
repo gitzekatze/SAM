@@ -368,7 +368,7 @@ def check_contracts(issues, dry):
                 + f"**Release notes:** {comp.get('upstream')}\n\n"
                 + "**Next step:** run the early-warning workflow (Actions → Early warning → Run workflow) "
                   "once the version reaches Fedora Rawhide or Arch, and read the contracts' playbooks "
-                  "(docs/contracts.md).\n\n_Opened by the weekly upstream watch (.github/workflows/upstream-watch.yml)._\n")
+                  "(https://gitzekatze.github.io/SAM/maintain/contracts.html).\n\n_Opened by the weekly upstream watch (.github/workflows/upstream-watch.yml)._\n")
         gh("issue", "create", "--title", title, "--label", LABEL, "--body", body, dry=dry)
 
 

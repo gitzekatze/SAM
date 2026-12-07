@@ -85,9 +85,12 @@ repository.
   the reason for each), and <!-- fact:apps_refused -->1<!-- /fact --> built for another processor
   is turned away with a clear message
   ([report](docs/reports/real-apps-2026-11-20.md)).
-- **<!-- fact:tests -->1,716<!-- /fact --> automated tests guard <!-- fact:functions -->44<!-- /fact --> functions.**
-  [Functions and their proofs](docs/functions.md) shows which tests prove
-  which function. A fixed bug gets a test that fails without the fix.
+- **Every function SAM promises has automated tests that prove it.**
+  [Functions and their proofs](https://gitzekatze.github.io/SAM/trust/functions.html) shows which tests prove
+  which function, and the [test library](https://gitzekatze.github.io/SAM/trust/tests.html) lists every
+  test with the promise it keeps. The website builds both from the code with
+  every change, so their counts are always current and name their commit. A
+  fixed bug gets a test that fails without the fix.
 - **Every security promise is attacked by a test, most from inside a real sandbox.**
   Breakout tests run on every code change, on Ubuntu 24.04 and 26.04 and on
   Fedora. The
@@ -367,13 +370,13 @@ reading; this table is the same set in the repository.
 | [Packaging](docs/packaging.md) | building packages and the AppImage |
 | [JSON interface](docs/json-interface.md) | scripts: the `--json` output of every command |
 | [Development dashboard](DEVELOPMENT.md) | developers: the current state, every test, the version reports and the latest commits |
-| [Functions and their proofs](docs/functions.md) | everyone who wants to check a promise: every function of SAM with the tests that prove it |
+| [Functions and their proofs](https://gitzekatze.github.io/SAM/trust/functions.html) | everyone who wants to check a promise: every function of SAM with the tests that prove it |
 | [Threat model](docs/threat-model.md) | what SAM protects, against whom, how, and where that ends |
 | [Architecture](docs/architecture.md) | developers: how the parts fit together |
 | [Testing](docs/testing.md) | automated tests and the manual checklist |
 | [Real AppImages](docs/reports/real-apps-2026-11-20.md) | everyone: how each of the test AppImages did in its sandbox |
 | [AUTOMATION.md](AUTOMATION.md) | what automation may do in this repository, its checks and the kill switch |
-| [Contracts](docs/contracts.md) | every assumption SAM makes about the outside world, what happens when one breaks, and how each is checked |
+| [Contracts](https://gitzekatze.github.io/SAM/maintain/contracts.html) | every assumption SAM makes about the outside world, what happens when one breaks, and how each is checked |
 | [Maintainer handbook](docs/handbook/index.md) | whoever looks after SAM: GitHub, everyday work, tools, care |
 | [Releasing](docs/releasing.md) | the checklist for a new version |
 | [Translating](docs/translating.md) | adding a language |

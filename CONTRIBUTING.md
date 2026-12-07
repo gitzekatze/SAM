@@ -92,9 +92,13 @@ real runtime folder can stop the desktop portals that Flatpak apps rely on.
 - Code that starts using something outside SAM (a program, an option, a
   path, a variable, a D-Bus name, a syscall) needs a contract in
   `docs/contracts.toml`; `python3 scripts/contract-map.py` says which.
-- After adding, moving or renaming tests, run `make test-library` and commit
-  `docs/test-library.md` and `docs/functions.md`; CI fails when they are out
-  of date.
+- After adding, moving or renaming tests, run `make test-library`: it checks
+  that every test belongs to a function in `docs/functions.toml`, as CI does.
+  The test library and the function map are not kept in the repository: the
+  website builds them from the code
+  ([test library](https://gitzekatze.github.io/SAM/trust/tests.html),
+  [function map](https://gitzekatze.github.io/SAM/trust/functions.html)), and
+  CI's website build checks that they still build.
 
 ## The version report
 

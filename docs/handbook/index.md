@@ -54,7 +54,7 @@ Inside the repository:
 8. [Keeping SAM healthy](care.md): what to look at weekly, monthly, yearly.
 9. Deeper references: [testing](../testing.md), [translating](../translating.md),
    [architecture](../architecture.md), [the JSON interface](../json-interface.md),
-   [packaging](../packaging.md), [contracts](../contracts.md), [AUTOMATION.md](../../AUTOMATION.md).
+   [packaging](../packaging.md), [contracts](https://gitzekatze.github.io/SAM/maintain/contracts.html), [AUTOMATION.md](../../AUTOMATION.md).
 
 ## What to do next
 

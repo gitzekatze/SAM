@@ -17,7 +17,7 @@ checks a person still does by hand.
 | Real AppImages | the full test set of 240 real AppImages through SAM's whole flow (`tests/real-apps/`) | see below; in a container of its own or an account without a desktop session | before every release |
 | Mutation testing | deliberate mistakes in the code that the tests must notice | `make mutants-diff`; `scripts/mutants.sh FILE…` for whole parts (never plain `cargo mutants`: its settings miss the sandbox tests); each test program in its own memory compartment where systemd allows it (`tests/mutants/memory-compartments.sh` checks that) | per change for security code; whole parts before every release |
 | Install tests | the finished AppImage on fresh distributions, as a new user meets it: a test app added on the command line is refused until its settings are confirmed, then starts in its sandbox and passes the sandbox check; and mounted through FUSE on the runner itself, where it must use its own translations (`tests/shipped/on-host.sh`) | `scripts/test-shipped.sh APPIMAGE`, only on GitHub-hosted runners (it refuses to run anywhere else) | every release build |
-| Contract checks | SAM's assumptions about the outside world hold here (`sam-jail doctor --contracts`), and the code uses nothing no contract covers (`scripts/contract-map.py`) | see [contracts](contracts.md) | every change |
+| Contract checks | SAM's assumptions about the outside world hold here (`sam-jail doctor --contracts`), and the code uses nothing no contract covers (`scripts/contract-map.py`) | see [contracts](https://gitzekatze.github.io/SAM/maintain/contracts.html) | every change |
 | Early warning | the contracts and sandbox tests on tomorrow's distributions (`tests/canary/`) | Actions → Early warning | every night |
 | Weekly upkeep | mutation testing of last week's code, and a long fuzz run with a random seed drawn at the start and named in the report (`.github/workflows/upkeep.yml`) | Actions → Weekly upkeep | every week, in the issue **Weekly summary** |
 | Manual checks | what needs a real desktop or a person (this page, below) | by hand | before a release |
@@ -29,8 +29,8 @@ code jobs (a document the code reads counts as code). A push to a branch
 without a pull request runs nothing.
 
 The complete list of automated tests, each with the promise it keeps, is the
-[test library](test-library.md). Which of SAM's functions each test proves is
-the [function map](functions.md). How each part of SAM does from version to
+[test library](https://gitzekatze.github.io/SAM/trust/tests.html). Which of SAM's functions each test proves is
+the [function map](https://gitzekatze.github.io/SAM/trust/functions.html). How each part of SAM does from version to
 version (tests, line coverage, timings, dependencies) is in the
 [version reports](reports/), made with `make report`.
 
@@ -479,7 +479,7 @@ process's environment and must not run in parallel.)
 Sandbox tests check the contracts they rely on first
 (`sam_runner::contracts::guard`): a broken one that SAM cannot work without
 stops the test with its name and playbook, so a failure says whether the
-outside world or SAM changed ([contracts](contracts.md)). A broken contract
+outside world or SAM changed ([contracts](https://gitzekatze.github.io/SAM/maintain/contracts.html)). A broken contract
 SAM falls back from is only noted, and the test checks the fallback.
 
 CI runs all click-through tests on every code change, under KDE's KWin (job *window-flows*) and under GNOME's Mutter (job *window-flows-gnome*); `SAM_SESSION=mutter` runs them under Mutter locally.
