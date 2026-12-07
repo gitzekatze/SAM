@@ -14,6 +14,7 @@
   every link starting with `https:` was skipped, so a mistyped link to a
   page of the website went unnoticed.
 - A link to a folder now counts only when the folder has an index page,
-  as GitHub Pages serves it, and a link that leads out of the website's
+  as GitHub Pages serves it; a link that ends in a slash must lead to such
+  an index page, not to a file; and a link that leads out of the website's
   folder counts as broken. Before, any existing folder or file on the
   build machine passed.

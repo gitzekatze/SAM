@@ -19,8 +19,9 @@
   the change adds or removes, with their crate and promise, and the
   functions and contracts it adds, removes or gives a new promise, so
   reviewers still see what changed without the pages in the change. A
-  changed test promise, or a function's changed tests or code, is not
-  listed there, and the summary says so. When the commit to compare with
+  changed test promise, a function's changed tests or code, and a
+  contract's other fields are not compared; when nothing else is listed,
+  the summary says so. When the commit to compare with
   cannot be read, the summary says that instead.
 - The weekly upkeep lists a failing function or contract map check in its
   summary and still lists the documents whose numbers are out of date;

@@ -36,7 +36,8 @@ NO_BASE = "No base commit: no summary of changes."
 # Only what map_changes compares: tests by crate and name, functions and
 # contracts by id and promise.
 NOTHING_LISTED = ("No test added or removed, and no function or contract added, removed or given a new promise. "
-                  "A changed test promise, or a function's changed tests or code, is not compared here.")
+                  "Nothing else is compared here: not a test's promise, nor a function's tests, code, checks, "
+                  "gap or area, nor a contract's other fields.")
 
 
 def git_bytes(root, *args):

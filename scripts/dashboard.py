@@ -72,6 +72,9 @@ def build():
     latest = reps[-1] if reps else None
     previous = reps[-2] if len(reps) > 1 else None
     ok, failed = test_counts(latest[1]) if latest else (0, 0)
+    # The day and commit of the newest version report, for every number taken from it.
+    made = (f"of {latest[1].get('generated', '')[:10] or 'an unknown day'} on commit "
+            f"{latest[1].get('commit') or 'unknown'}") if latest else ""
     F = facts.compute()
 
     L = ["# SAM development dashboard", ""]
@@ -92,7 +95,7 @@ def build():
     L += [
         "| | |",
         "|---|---|",
-        f"| **Tests** | {'✅' if failed == 0 else '❌'} {ok} pass, {failed} fail in the latest version report |",
+        f"| **Tests** | {'✅' if failed == 0 else '❌'} {ok} pass, {failed} fail in the latest version report ({made}) |",
         f"| **Tests in the code** | {F['tests'][0]}, of which {F['regression_tests'][0]} guard against bugs that really happened |",
         f"| **Functions** | {F['functions'][0]}, each with a test, a scripted check or a stated gap |",
         *([f"| **Real AppImages** | {F['apps_start'][0]} of {F['apps_total'][0]} start in their sandbox (run of {F['apps_date'][0]} on commit {F['apps_commit'][0]}) |"] if "apps_total" in F else []),
@@ -116,8 +119,9 @@ def build():
     L += note(
         "**What you see:** SAM's promises, grouped into areas. Each function in an area",
         "has a test, a scripted check or a stated gap; the [function map](https://gitzekatze.github.io/SAM/trust/functions.html) lists",
-        "them one by one. *Newer than the report* counts tests added since the latest",
-        "version report; they run in CI on every change.",
+        "them one by one. The results are those of the latest version report",
+        f"({made}); *newer than the report* counts tests added since then, which",
+        "run in CI on every change.",
     )
     L += ["| Area | What it covers | Functions | Tests | Result |", "|---|---|---|---|---|"]
     for area in fm["area"]:
@@ -153,7 +157,7 @@ def build():
         L += ["## Health of each part", ""]
         L += note(
             "**What you see:** for each part of SAM, its tests in the latest version",
-            "report, and how much of its code those tests run (line coverage, the bar).",
+            f"report ({made}), and how much of its code those tests run (line coverage, the bar).",
             "Low coverage hints where a regression test may be missing; it is not a",
             "grade. The window (sam-gtk) is mostly checked by the scripted window tests",
             "further down, which line coverage does not count.",
@@ -177,8 +181,8 @@ def build():
         if r.get("bench"):
             L += ["## Speed", ""]
             L += note(
-                "**What you see:** how long SAM's steps take, measured by `sam-jail dev bench`",
-                "on a test AppImage with 2,000 files and on 120 sandboxed apps. Each step runs",
+                f"**What you see:** how long SAM's steps take in the latest version report ({made}),",
+                "measured by `sam-jail dev bench` on a test AppImage with 2,000 files and on 120 sandboxed apps. Each step runs",
                 "several times after a warm-up run; the fastest run is shown, because it is the",
                 "one least disturbed by other programs. The last column compares with the",
                 "previous report: 🔺 means more than 25 % slower, 🔻 more than 25 % faster.",

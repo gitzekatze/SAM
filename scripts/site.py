@@ -755,7 +755,9 @@ def check_links(out=None):
     """Every link inside the site leads to a page or file of the site; so
     does every link to the site's own address (SITE). A link to a folder
     counts only when the folder has an index page, as GitHub Pages serves
-    it, and a link that leads out of the site counts as broken."""
+    it; a link ending in "/" always means a folder, even when a file of
+    that name exists (resolving the path would drop the slash); and a link
+    that leads out of the site counts as broken."""
     out = (out or OUT).resolve()
     broken = []
     for f in out.rglob("*.html"):
@@ -767,7 +769,7 @@ def check_links(out=None):
                 continue
             else:
                 target = (f.parent / path).resolve()
-            if target.is_dir():
+            if path.endswith("/") or target.is_dir():
                 target = target / "index.html"
             if not target.is_file() or not target.is_relative_to(out):
                 broken.append((str(f.relative_to(out)), url))
@@ -810,6 +812,11 @@ def self_test():
         ("an existing folder without an index page between pages", use, '<a href="../trust">x</a>',
          [("use/index.html", "../trust")], []),
         ("an existing folder with an index page between pages", use, '<a href="../use">x</a>', [], []),
+        # A page followed by a slash: GitHub Pages looks for a folder of that name and answers 404.
+        ("a page followed by a slash by the site's address", use, f'<a href="{SITE}trust/tests.html/">x</a>',
+         [("use/index.html", f"{SITE}trust/tests.html/")], []),
+        ("a page followed by a slash between pages", use, '<a href="guide.html/">x</a>',
+         [("use/index.html", "guide.html/")], []),
         # A file that exists next to the site's folder, but is not part of the site.
         ("a file outside the site by the site's address", use, f'<a href="{SITE}../outside.html">x</a>',
          [("use/index.html", f"{SITE}../outside.html")], []),

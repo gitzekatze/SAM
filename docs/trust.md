@@ -16,7 +16,8 @@ results.
   stated reason it has no test yet, listed as of the commit the website
   was built from.
 - **[Test library](https://gitzekatze.github.io/SAM/trust/tests.html):** every test and the promise
-  it keeps, built from the code with every change.
+  it keeps, built from the code after every change to `main`; if a website
+  build fails, the earlier page stays up with its older commit.
 - **[Real AppImages](reports/real-apps-2026-11-20.md):** how each of the <!-- fact:apps_total -->240<!-- /fact --> test AppImages did in its sandbox
   (run of <!-- fact:apps_date -->2026-11-20<!-- /fact --> on commit <!-- fact:apps_commit -->707cdd3<!-- /fact -->).
 - **[Mutation testing](reports/mutants-2026-11-20.md):** <!-- fact:mutants_tested -->1,364<!-- /fact -->

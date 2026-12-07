@@ -87,8 +87,10 @@ repository.
   ([report](docs/reports/real-apps-2026-11-20.md)).
 - **Every function SAM promises has a test, a scripted check or a stated gap.**
   CI fails when a function has none of the three, and when a test belongs
-  to no function. A scripted check tries a function on real apps or in the
-  window; a stated gap says why a function has no test yet.
+  to no function. A scripted check is a script outside the Rust tests that
+  the map names for a function, for example one that tries it on real apps
+  or in the window; CI checks that the script exists. A stated gap says why
+  a function has no test yet.
   [Functions and their proofs](https://gitzekatze.github.io/SAM/trust/functions.html) shows which tests prove
   which function, and the [test library](https://gitzekatze.github.io/SAM/trust/tests.html) lists every
   test with the promise it keeps. The website builds both from the code
@@ -294,7 +296,9 @@ all.
 | `~/.local/share/applications/` | menu entries `sam-<app>.desktop` |
 | `/run/user/<uid>/sam/` | files for one start (D-Bus proxy socket, passwd), removed afterwards |
 
-Outside these four folders, SAM writes only in the places below.
+Outside these four folders, SAM writes only in the places below. The last
+two are what the libraries of SAM's window and the programs SAM starts keep
+for themselves, and what the extra commands of developer builds write.
 
 - **Your home's start places.** Before it starts an app that could write
   where your desktop or shell starts programs (the whole home with write
@@ -324,8 +328,9 @@ Outside these four folders, SAM writes only in the places below.
   menu entry for an AppImage, SAM changes that entry in
   `~/.local/share/applications/`, or adds an entry of the same name there
   that hides a system-wide one. It puts them back when the sandbox is
-  removed or when you ask. After any change to menu entries, SAM runs
-  `update-desktop-database` where it is installed, which rewrites
+  removed or when you ask. After it changes an app's menu entries or
+  another tool's, SAM runs `update-desktop-database` where it is
+  installed, which rewrites
   `~/.local/share/applications/mimeinfo.cache`; that file stays.
 - **SAM's own icon.** When the SAM window runs without a system-wide
   installation, it adds its icon below `~/.local/share/icons/hicolor/` (and
@@ -348,10 +353,22 @@ Outside these four folders, SAM writes only in the places below.
   deletes it at once. SAM removes these when it is done; a crash, or a
   sound relay that cannot start, can leave one behind.
 
-Programs SAM starts keep their own files as they always do (for example
-GnuPG's background helper, or the list of recently used files of the
-window's file chooser). Developer builds have more commands that write
-where you tell them.
+- **What the window's libraries and SAM's helper programs keep.** SAM's
+  window is built with GTK. When you pick a file in it, the file dialog may
+  add that file to your list of recently used files
+  (`~/.local/share/recently-used.xbel`), and the libraries the window draws
+  with may keep caches below `~/.cache`, for example of fonts or of the
+  graphics driver. Programs SAM starts, such as GnuPG and its background
+  helper, keep their own files as they always do. SAM does not remove
+  these.
+- **Developer builds.** Builds with the developer tools have more hidden
+  commands. They write to files you name, or next to them (for example a
+  `.zsync` file next to an AppImage). `sam-jail dev bench` uses a folder
+  `sam-bench-<number>` in `/tmp` (or `$TMPDIR`) and removes it afterwards;
+  `sam-jail dev sign-appimage` signs with your own GnuPG folder
+  (`~/.gnupg`, or `$GNUPGHOME`); and the variable `SAM_DBUS_LOG` names a
+  file where SAM logs the apps' D-Bus calls. Release builds have none of
+  these.
 
 **SAM and Flatpak are separate.** SAM never touches Flatpak's files or
 folders. Only its window looks like Flatseal, so it feels familiar.

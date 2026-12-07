@@ -5,7 +5,7 @@
 > the version reports changed over time, and the latest commits. For people
 > who use SAM, the front page is [README.md](README.md).
 >
-> Generated on 2026-12-07 at 19:17 from commit `271b4c45`
+> Generated on 2026-12-07 at 19:34 from commit `1948a789`
 > by `scripts/dashboard.py`. The website
 > builds this page again with every change to SAM; this file in the repository
 > is renewed with every version report (`make report`).
@@ -16,14 +16,14 @@
 
 | | |
 |---|---|
-| **Tests** | ✅ 491 pass, 0 fail in the latest version report |
+| **Tests** | ✅ 491 pass, 0 fail in the latest version report (of 2026-11-21 on commit 0fe5e52) |
 | **Tests in the code** | 1,716, of which 60 guard against bugs that really happened |
 | **Functions** | 44, each with a test, a scripted check or a stated gap |
 | **Real AppImages** | 229 of 240 start in their sandbox (run of 2026-11-20 on commit 707cdd3) |
 | **Mutation testing** | 86.6 % of 1,364 deliberate mistakes caught (of those that could be built; run of 2026-11-20 on commit 707cdd3) |
 | **Version** | 0.1.0 (the number changes only when a version is published) |
-| **Latest commit** | `271b4c45` Merge remote-tracking branch 'origin/sam-updates-serde-json-for-two-advisories' into merge-train-tooling-and-pages |
-| **Commits so far** | 1745 |
+| **Latest commit** | `1948a789` SAM's texts and checks state and enforce exactly what the code does |
+| **Commits so far** | 1746 |
 | **Version reports** | 10; the newest is [0.1.0-0fe5e52](docs/reports/0.1.0-0fe5e52.md) |
 
 > **How to read the badge:** it shows the last CI run on GitHub (unit,
@@ -34,8 +34,9 @@
 
 > **What you see:** SAM's promises, grouped into areas. Each function in an area
 > has a test, a scripted check or a stated gap; the [function map](https://gitzekatze.github.io/SAM/trust/functions.html) lists
-> them one by one. *Newer than the report* counts tests added since the latest
-> version report; they run in CI on every change.
+> them one by one. The results are those of the latest version report
+> (of 2026-11-21 on commit 0fe5e52); *newer than the report* counts tests added since then, which
+> run in CI on every change.
 
 | Area | What it covers | Functions | Tests | Result |
 |---|---|---|---|---|
@@ -61,7 +62,7 @@
 ## Health of each part
 
 > **What you see:** for each part of SAM, its tests in the latest version
-> report, and how much of its code those tests run (line coverage, the bar).
+> report (of 2026-11-21 on commit 0fe5e52), and how much of its code those tests run (line coverage, the bar).
 > Low coverage hints where a regression test may be missing; it is not a
 > grade. The window (sam-gtk) is mostly checked by the scripted window tests
 > further down, which line coverage does not count.
@@ -80,8 +81,8 @@
 
 ## Speed
 
-> **What you see:** how long SAM's steps take, measured by `sam-jail dev bench`
-> on a test AppImage with 2,000 files and on 120 sandboxed apps. Each step runs
+> **What you see:** how long SAM's steps take in the latest version report (of 2026-11-21 on commit 0fe5e52),
+> measured by `sam-jail dev bench` on a test AppImage with 2,000 files and on 120 sandboxed apps. Each step runs
 > several times after a warm-up run; the fastest run is shown, because it is the
 > one least disturbed by other programs. The last column compares with the
 > previous report: 🔺 means more than 25 % slower, 🔻 more than 25 % faster.
@@ -1945,6 +1946,7 @@
 
 | Commit | Date | Change |
 |---|---|---|
+| [`1948a789`](https://github.com/gitzekatze/SAM/commit/1948a789) | 2026-12-07 | SAM's texts and checks state and enforce exactly what the code does |
 | [`271b4c45`](https://github.com/gitzekatze/SAM/commit/271b4c45) | 2026-12-07 | Merge remote-tracking branch 'origin/sam-updates-serde-json-for-two-advisories' into merge-train-tooling-and-pages |
 | [`c6d37046`](https://github.com/gitzekatze/SAM/commit/c6d37046) | 2026-12-07 | SAM builds with serde_json 1.0.157, which fixes two advisories |
 | [`a20be1a6`](https://github.com/gitzekatze/SAM/commit/a20be1a6) | 2026-12-07 | Merge remote-tracking branch 'origin/sam-texts-name-the-website-pages' into merge-train-tooling-and-pages |
@@ -1974,6 +1976,5 @@
 | [`22fcb79d`](https://github.com/gitzekatze/SAM/commit/22fcb79d) | 2026-12-02 | Merge pull request #192 from gitzekatze/merge-train-lane-a-4 |
 | [`42f04a7d`](https://github.com/gitzekatze/SAM/commit/42f04a7d) | 2026-12-02 | SAM's namespace tests say "not here" where Ubuntu's AppArmor refuses the app a namespace |
 | [`3acf1535`](https://github.com/gitzekatze/SAM/commit/3acf1535) | 2026-12-02 | SAM's read-only home test names its helper plainly, not as secrets |
-| [`4a3a8738`](https://github.com/gitzekatze/SAM/commit/4a3a8738) | 2026-12-02 | SAM's development page shows the "your files" train's final state |
 
 The full history is at [https://github.com/gitzekatze/SAM/commits/main](https://github.com/gitzekatze/SAM/commits/main).
