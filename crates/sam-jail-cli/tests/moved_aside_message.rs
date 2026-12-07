@@ -28,7 +28,7 @@ fn a_start_file_left_in_the_home_is_moved_aside_and_named() {
         sam_runner::contracts::skip("bubblewrap cannot run here").unwrap_or_else(|e| panic!("{e}"));
         return;
     }
-    // The outside world this test relies on (docs/contracts.md).
+    // The outside world this test relies on (docs/contracts.toml).
     let _contracts =
         sam_runner::contracts::guard(&["bwrap-core"]).unwrap_or_else(|e| panic!("{e}"));
     let tmp = tempfile::tempdir().unwrap();

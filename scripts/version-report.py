@@ -322,9 +322,9 @@ def main():
     (outdir / f"{name}.md").write_text(md)
     print(md)
     print(f"wrote {outdir / name}.md and .json", file=sys.stderr)
-    # The development dashboard shows the latest report.
+    # The development dashboard shows the latest report. The website's
+    # function map reads the newest report itself when it is built.
     if outdir == ROOT / "docs" / "reports":
-        sh(["python3", "-I", str(ROOT / "scripts" / "function-map.py")])
         sh(["python3", "-I", str(ROOT / "scripts" / "dashboard.py")])
     return 1 if any(t.get("result") == "FAILED" for t in tests) else 0
 

@@ -1,8 +1,8 @@
 # SAM's contracts with the world outside it. Every assumption SAM makes about
 # programs, the kernel, the file system, sockets, variables, desktop services
 # and file formats is written down here once, with what SAM does when it
-# breaks and how it is checked. scripts/contract-map.py checks this file (CI)
-# and writes docs/contracts.md from it:
+# breaks and how it is checked. scripts/contract-map.py checks this file (CI),
+# and the website builds the contracts page from it:
 #   - every outside program, option, host path, variable, D-Bus name, syscall
 #     and Wayland protocol the code uses is covered by a contract (`covers`,
 #     patterns as "kind:value", * as wildcard) or listed under [[own]];

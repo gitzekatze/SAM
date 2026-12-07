@@ -2,7 +2,7 @@
 
 This page says what SAM protects, against whom, how, and where that
 protection ends. Each protection names the test that proves it; the
-[test library](test-library.md) lists every test, and
+[test library](https://gitzekatze.github.io/SAM/trust/tests.html) lists every test, and
 [architecture.md](architecture.md) shows where the trust boundary runs.
 
 ## What SAM protects

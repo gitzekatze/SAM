@@ -22,6 +22,9 @@ import sys
 LIMIT = 800
 
 GENERATED = {
+    # No longer in the repository (the website builds them). They stay
+    # here so that the change deleting them, and any branch made before it,
+    # is not counted as too large to review.
     "docs/test-library.md",
     "docs/functions.md",
     "docs/contracts.md",

@@ -36,7 +36,7 @@ not what it should do. Mutation testing showed exactly these gaps in SAM.
 make test                         # all tests
 cargo fmt --all                   # the code format
 cargo clippy --workspace --all-targets -- -D warnings
-make test-library                 # after adding or renaming tests
+make test-library                 # after adding or renaming tests: is every test in the function map?
 python3 scripts/contract-map.py    # after the code starts using something outside SAM
 python3 scripts/i18n.py check     # after changing texts people read
 make mutants-diff                 # for security-relevant code: do the tests catch mistakes?

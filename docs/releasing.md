@@ -25,7 +25,7 @@ the steps; the list says what it does and what stays a person's job.
    scripts/mutants.sh -o "$HOME/sam-mutants" $(git ls-files 'crates/sam-sandbox/src/*.rs' 'crates/sam-runner/src/*.rs' 'crates/sam-intake/src/*.rs' 'crates/sam-detect/src/*.rs')
    ```
 
-3. **Real apps:** the 120-AppImage test set runs without a new failure
+3. **Real apps:** the full 240-AppImage test set runs without a new failure
    (`tests/real-apps/run.sh`, in a container of its own or an account
    without a desktop session, see [testing](testing.md)).
 4. **Upgrades work:** `tests/upgrade/run.sh vLAST target/upgrade-test` builds
@@ -42,7 +42,8 @@ the steps; the list says what it does and what stays a person's job.
     distribution SAM supports, and `sam-jail doctor --contracts` shows no
     broken contract on this computer.
 6. **The version report** for the finished state: `make report`. It also
-   updates the dashboard and the function map's results.
+   updates the dashboard; the website's function map takes its results
+   from the newest report.
 7. **The changelog** has every user-visible change under *Unreleased*, in
    whole sentences.
 8. **The Rust version for release builds** is still the one you want:

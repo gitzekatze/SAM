@@ -2,16 +2,19 @@
 """SAM's function map: docs/functions.toml links each of SAM's functions to
 the code that carries it and the tests that prove it.
 
-    scripts/function-map.py            check the map and write docs/functions.md
-    scripts/function-map.py --check    check only; fail if the map or the page is off
+    scripts/function-map.py            check the map and write its page to
+                                       target/generated/functions.md for a local look
+    scripts/function-map.py --check    check only; fail if the map is incomplete
     scripts/function-map.py --touched FILE...
                                        the functions a change to these files touches
 
-The check fails when a function has no test and no stated gap, when a test
-in the code belongs to no function, or when the map names a test, file or
-check that does not exist. The page shows, per function, its tests with
-their latest result (from the newest version report), its code and its
-scripted checks.
+The check fails when a function has no test, no scripted check and no
+stated gap, when a test in the code belongs to no function, or when the map
+names a test, file or check that does not exist. The page shows, per
+function, its tests with their latest result (from the newest version
+report), its code and its scripted checks. The website builds the page
+(scripts/site.py, page trust/functions.html); it is not kept in the
+repository.
 """
 import importlib.util
 import json
@@ -22,7 +25,7 @@ import tomllib
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 MAP = ROOT / "docs" / "functions.toml"
-PAGE = ROOT / "docs" / "functions.md"
+PAGE = ROOT / "target" / "generated" / "functions.md"
 
 spec = importlib.util.spec_from_file_location("test_library", ROOT / "scripts" / "test-library.py")
 lib = importlib.util.module_from_spec(spec)
@@ -126,11 +129,12 @@ def render(m, tests):
         "# SAM's functions and their proofs",
         "",
         "> **What this page is:** every function SAM promises, with the tests that",
-        "> prove it, the code that carries it, and the scripted checks that try it on",
-        "> real apps or in the window. A test may prove several functions. The page",
+        "> prove it, the code that carries it, and the scripted checks named for it",
+        "> (scripts outside the Rust tests, for example on real apps or in the",
+        "> window). A test may prove several functions. The page",
         "> is generated from [functions.toml](functions.toml) by",
         "> `scripts/function-map.py`; CI checks that every test belongs to a function",
-        "> and every function has a test or a stated gap.",
+        "> and every function has a test, a scripted check or a stated gap.",
         ">",
         f"> Test results are from the newest version report ({generated.replace('T', ' ') if generated else 'none yet'}).",
         "",
@@ -218,13 +222,11 @@ def main():
     if found:
         print("The function map is out of date:\n  " + "\n  ".join(found))
         sys.exit(1)
-    page = render(m, tests)
     if "--check" in sys.argv:
-        if not PAGE.exists() or PAGE.read_text() != page:
-            print("docs/functions.md is out of date: run scripts/function-map.py")
-            sys.exit(1)
+        print(f"function map complete: {len(m['function'])} functions, {len(tests)} tests, all assigned")
         return
-    PAGE.write_text(page)
+    PAGE.parent.mkdir(parents=True, exist_ok=True)
+    PAGE.write_text(render(m, tests))
     print(f"wrote {PAGE.relative_to(ROOT)}: {len(m['function'])} functions, {len(tests)} tests, all assigned")
 
 

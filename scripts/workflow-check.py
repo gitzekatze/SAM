@@ -170,7 +170,7 @@ PINNED_WORKFLOWS = {
     # The approval check; its job forget-approval may write pull-requests.
     "approval.yml": "c26d0dd869058755b0a7950e6074fc79486b80804b8e6b0758c3c4e293007bf7",
     # The nightly canary; its report may write issues.
-    "canary.yml": "191f9a9bd3da1eb36e8ccd234a3f4e36b4e118a8f2829979a30f31463fd1071a",
+    "canary.yml": "1e8e158ef423ffe02ed28f2cf3af8ef88d2be118b91e34e4b18f7dbec93cf8d3",
     # The website; its deploy may write pages and ask for an identity token.
     "pages.yml": "0885682ce9be2a2dccf24055248fb9418c2e3d13f02dfccdab33f165d960d610",
     # The release build that release.yml calls; it may write nothing.
@@ -178,7 +178,7 @@ PINNED_WORKFLOWS = {
     # The release: provenance and the draft.
     "release.yml": "bbeb1d593f3fe8c06d62c4417a1061a2f90ada5a053aae128af9f6198955bf3e",
     # The weekly upkeep; its report may write issues.
-    "upkeep.yml": "0513f130b01f01c0d3aed5e24ea84b634af9a556657c7a7a0aed85962fdb7b73",
+    "upkeep.yml": "594280a11c60b28bdbaea237e5bf59a859e66f4276a67d45ba254c7bd750ce84",
     # The daily watch of the programs SAM ships; it may write issues.
     "upstream-watch.yml": "fd798f622c05517e41c3397488540c8aa037d4583f7096f06a0d10806bdb4a84",
 }
