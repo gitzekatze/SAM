@@ -122,7 +122,7 @@ are not listed.
 | serde_json | 1.0.157 | MIT OR Apache-2.0 |
 | serde_spanned | 1.1.3 | MIT OR Apache-2.0 |
 | sha1 | 0.11.0 | MIT OR Apache-2.0 |
-| sha2 | 0.11.2 | MIT OR Apache-2.0 |
+| sha2 | 0.11.3 | MIT OR Apache-2.0 |
 | slab | 0.4.12 | MIT |
 | smallvec | 1.16.5 | MIT OR Apache-2.0 |
 | solana-nohash-hasher | 0.2.1 | Apache-2.0 OR MIT |
@@ -3324,7 +3324,7 @@ The text is printed once below, as shared text 8.
 
 The text is printed once below, as shared text 20.
 
-## sha2 0.11.2
+## sha2 0.11.3
 
 License: MIT OR Apache-2.0
 Source: https://github.com/RustCrypto/hashes
