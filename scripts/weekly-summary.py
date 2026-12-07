@@ -16,18 +16,30 @@ notifies them; a quiet week only updates the issue. No AI is involved:
 everything here is read from files, git and GitHub.
 
     scripts/weekly-summary.py RESULTS [--dry-run]
+    scripts/weekly-summary.py --self-test   the run on made-up results, with
+                                            a stand-in for gh and git
 
 RESULTS holds mutants/ and fuzz/ (each `exit` and `report.txt`; no `exit`
 means the part did not finish) and drift.txt (the generated pages that
-differ, one per line; empty when none). Needs gh with a token that may
-write issues, except with --dry-run.
+differ, one per line; empty when none). A RESULTS folder that does not
+exist, or an option the script does not know, stops the run before it asks
+GitHub anything. Needs gh with a token that may write issues, except with
+--dry-run.
+
+It changes GitHub (the label, the issue, the comment) only inside GitHub
+Actions, where GitHub sets GITHUB_ACTIONS to `true`: run anywhere else, gh
+would write with the login of whoever runs it, so the run stops at its
+first change instead. --dry-run prints those changes anywhere.
 """
+import contextlib
 import datetime
+import io
 import json
 import os
 import pathlib
 import subprocess
 import sys
+import tempfile
 import tomllib
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -35,11 +47,22 @@ LABEL = "weekly-summary"
 TITLE = "Weekly summary"
 
 
+def require_actions():
+    """Stops the run unless GitHub Actions runs it (GITHUB_ACTIONS is
+    exactly `true`, which GitHub sets in every step of a workflow)."""
+    if os.environ.get("GITHUB_ACTIONS") != "true":
+        sys.exit("weekly-summary: refusing to change anything on GitHub outside GitHub Actions "
+                 "(GITHUB_ACTIONS is not `true`). Run it with --dry-run to see what it would change.")
+
+
 def gh(*args, dry, read=False):
-    """Runs gh; with --dry-run, reading still happens when gh works here."""
+    """Runs gh; with --dry-run, reading still happens when gh works here.
+    A change (read=False) runs only inside GitHub Actions."""
     if dry and not read:
         print("  gh", " ".join(a if len(a) < 60 else a[:57] + "..." for a in args))
         return ""
+    if not read:
+        require_actions()
     r = subprocess.run(["gh", *args], check=False, capture_output=True, text=True)
     if r.returncode != 0:
         if dry:
@@ -161,12 +184,126 @@ def body(results, dry):
     return text, attention
 
 
+def run_main(argv, actions="true", issues=(), make=None):
+    """main() for the self-test. A stand-in replaces every program it
+    starts (gh and git), so nothing reaches GitHub, and PATH is empty
+    meanwhile, so a program the stand-in missed is not found either.
+    GITHUB_ACTIONS is set to `actions` (None: not set) in this process's
+    own environment and put back afterwards. `make(folder)` fills a
+    results folder, whose path replaces RESULTS in `argv`. Returns the exit
+    code, the message it stopped with, and gh's calls."""
+    out = {"code": 0, "message": "", "gh": []}
+
+    def fake_run(cmd, **kwargs):
+        if cmd[0] == "gh":
+            out["gh"].append(tuple(cmd[1:]))
+        text = ""
+        if cmd[0] == "gh" and cmd[2:3] == ["list"]:
+            text = json.dumps(list(issues)) if cmd[1:5] == ["issue", "list", "--label", LABEL] else "[]"
+        elif cmd[0] == "gh" and cmd[1:3] == ["issue", "create"]:
+            text = "https://github.com/example/example/issues/5\n"
+        return subprocess.CompletedProcess(cmd, 0, text, "")
+
+    saved = (subprocess.run, sys.argv, os.environ.get("GITHUB_ACTIONS"), os.environ.get("PATH"))
+    with tempfile.TemporaryDirectory() as tmp:
+        results = pathlib.Path(tmp, "results")
+        if make:
+            results.mkdir()
+            make(results)
+        subprocess.run = fake_run
+        sys.argv = ["weekly-summary.py", *(str(results) if a == "RESULTS" else a for a in argv)]
+        os.environ["PATH"] = tmp
+        if actions is None:
+            os.environ.pop("GITHUB_ACTIONS", None)
+        else:
+            os.environ["GITHUB_ACTIONS"] = actions
+        try:
+            with contextlib.redirect_stdout(io.StringIO()):
+                main()
+        except SystemExit as e:
+            out["code"] = e.code if isinstance(e.code, int) else (0 if e.code is None else 1)
+            out["message"] = e.code if isinstance(e.code, str) else ""
+        finally:
+            subprocess.run, sys.argv = saved[0], saved[1]
+            for name, value in (("GITHUB_ACTIONS", saved[2]), ("PATH", saved[3])):
+                if value is None:
+                    os.environ.pop(name, None)
+                else:
+                    os.environ[name] = value
+    return out
+
+
+def self_test():
+    def week(results, fuzz_done=True):
+        """Made-up results: every part finished and green, except the fuzz
+        run when `fuzz_done` is false (which needs the owner)."""
+        for name in ("mutants", "fuzz") if fuzz_done else ("mutants",):
+            (results / name).mkdir()
+            (results / name / "exit").write_text("0\n")
+            (results / name / "report.txt").write_text("Result: 0 missed (12 caught)\n")
+        (results / "drift.txt").write_text("")
+
+    def changes(out):
+        """gh's calls that change something (all but the lists)."""
+        return [c[:3] if c[:2] == ("issue", "edit") or c[:2] == ("issue", "comment") else c[:2]
+                for c in out["gh"] if c[1:2] != ("list",)]
+
+    quiet = run_main(["RESULTS"], make=week)
+    attention = run_main(["RESULTS"], make=lambda r: week(r, fuzz_done=False), issues=[{"number": 169}])
+    outside = run_main(["RESULTS"], actions=None, make=lambda r: week(r, fuzz_done=False), issues=[{"number": 169}])
+    not_true = run_main(["RESULTS"], actions="1", make=week)
+    dry = run_main(["RESULTS", "--dry-run"], actions=None, make=week)
+    missing = run_main(["RESULTS"])
+    help_option = run_main(["--help"])
+    unknown_after = run_main(["RESULTS", "--verbose"], make=week)
+    nothing = run_main([])
+    cases = [
+        # Inside GitHub Actions the run writes as before.
+        ("Actions, a quiet week: the label and a new issue, no comment",
+         (quiet["code"], changes(quiet)), (0, [("label", "create"), ("issue", "create")])),
+        ("Actions, a week that needs the owner: the issue is updated and a comment added",
+         (attention["code"], changes(attention)),
+         (0, [("label", "create"), ("issue", "edit", "169"), ("issue", "comment", "169")])),
+        # Anywhere else it changes nothing and fails, naming --dry-run.
+        ("outside Actions: nothing changes on GitHub", changes(outside), []),
+        ("outside Actions: the run fails and names --dry-run",
+         (outside["code"] != 0, "--dry-run" in outside["message"], "GITHUB_ACTIONS" in outside["message"]),
+         (True, True, True)),
+        ("GITHUB_ACTIONS other than `true`: nothing changes, the run fails",
+         (not_true["code"] != 0, changes(not_true)), (True, [])),
+        ("a dry run outside Actions changes nothing and succeeds", (dry["code"], changes(dry)), (0, [])),
+        # A missing folder or an unknown option stops the run before gh.
+        ("a missing results folder stops the run before gh",
+         (missing["code"] != 0, "does not exist" in missing["message"], missing["gh"]), (True, True, [])),
+        ("--help is an unknown option and stops the run before gh",
+         (help_option["code"] != 0, "unknown option --help" in help_option["message"], help_option["gh"]),
+         (True, True, [])),
+        ("an unknown option after the folder stops the run before gh",
+         (unknown_after["code"] != 0, "unknown option --verbose" in unknown_after["message"], unknown_after["gh"]),
+         (True, True, [])),
+        ("no results folder named stops the run before gh", (nothing["code"] != 0, nothing["gh"]), (True, [])),
+    ]
+    wrong = [(name, got, want) for name, got, want in cases if got != want]
+    for name, got, want in wrong:
+        print(f"FAIL {name}: {got!r} != {want!r}")
+    print(f"weekly-summary self-test: {len(cases) - len(wrong)} of {len(cases)} right")
+    sys.exit(1 if wrong else 0)
+
+
 def main():
+    if sys.argv[1:] == ["--self-test"]:
+        self_test()
     args = [a for a in sys.argv[1:] if a != "--dry-run"]
     dry = "--dry-run" in sys.argv
-    if not args:
+    unknown = [a for a in args if a.startswith("-")]
+    if unknown:
+        sys.exit(f"weekly-summary: unknown option {unknown[0]} (it knows --dry-run and --self-test)\n{__doc__}")
+    if len(args) != 1:
         sys.exit(__doc__)
-    text, attention = body(pathlib.Path(args[0]), dry)
+    results = pathlib.Path(args[0])
+    if not results.is_dir():
+        sys.exit(f"weekly-summary: the results folder {results} does not exist or is no folder")
+    text, attention = body(results, dry)
     if dry:
         print(text)
     gh("label", "create", LABEL, "--color", "0E8A16", "--force",
