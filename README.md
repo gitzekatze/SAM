@@ -371,7 +371,7 @@ folders. Only its window looks like Flatseal, so it feels familiar.
 
 `XDG_CONFIG_HOME` and `XDG_DATA_HOME` move these folders in every build. For
 testing, `SAM_CONFIG_DIR`, `SAM_DATA_DIR`, `SAM_APPLICATIONS_DIR` and
-`SAM_RUNTIME_DIR` move them elsewhere too, but only in developer builds; an
+`SAM_RUNTIME_DIR` move them elsewhere too, but only in debug builds; an
 installed SAM ignores them. It still hides the folders that `SAM_CONFIG_DIR`
 and `SAM_DATA_DIR` name from every app while they are set in the
 environment SAM starts the app with (the desktop session's for a menu
