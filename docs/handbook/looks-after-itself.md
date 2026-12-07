@@ -53,7 +53,7 @@ flowchart LR
 |---|---|---|
 | A pull request is green | merge it | every change to SAM passes you |
 | **Needs your approval** is red | read its list; if it is right, set `owner-approved` | it weakens a promise, changes a protected test or adds a dependency: that is a decision, not a check |
-| A nightly **CI** run on `main` is red | open it, read the last lines of the red step, and ask Claude with the run's link | until the test is fixed it can fail unrelated pull requests by chance, and the Weekly summary does not list it |
+| A nightly **CI** run on `main` is red | open it, read the last lines of the red step, and ask Claude with the run's link | until it is fixed it can fail unrelated pull requests (a flaky test by chance, a new security advisory every time), and the Weekly summary does not list it |
 | An `early-warning` or `upstream-change` issue opens | follow the contract's playbook ([When something outside SAM changes](outside.md)), or ask Claude with the issue's link | the issue holds everything needed |
 | A security report arrives (Security tab) | answer within a week, fix first | it is about users' safety |
 | A release is due | `scripts/new-version.sh X.Y.Z`, then publish the draft | only you hold the release key |
@@ -69,7 +69,9 @@ flowchart LR
 3. **GitHub → Actions → CI**, the runs with the event "schedule": the
    nightly runs of the week are green. A red one means a test on `main`
    failed in both runs, or gave different results in the two (a flaky
-   test), or the run itself broke: open it, read the red step's last lines
+   test), or another check failed (for example `deny`, after a new
+   security advisory for one of SAM's dependencies), or the run itself
+   broke: open it, read the red step's last lines
    and ask Claude with the run's link. No nightly run for several days, CI
    marked as disabled, or pull requests whose checks wait and never start?
    GitHub likely disabled CI after 60 days without activity: turn it back

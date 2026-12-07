@@ -55,14 +55,15 @@ brings it is merged.
 ## CI: the tests GitHub runs for you
 
 **CI** (continuous integration) runs on every push to `main` and every pull request, on
-GitHub's computers, and every night on `main`, when it runs the tests twice
-to find flaky ones (see "The nightly run" below). See it in the **Actions**
+GitHub's computers, and every night on `main` and when started by hand,
+when it runs the tests twice to find flaky ones (see "The nightly run"
+below). See it in the **Actions**
 tab. Its jobs:
 
 | Job | What it checks |
 |---|---|
-| **test-part** | on Ubuntu 24.04 and 26.04, each on Intel/AMD and ARM, two machines at the same time: each builds SAM and runs one part of the tests (part 1: every crate but sam-runner, with sam-runner's library and doc tests; part 2: sam-runner's integration tests); at night each part runs twice, as two passes; part 1 also checks the code format and lints, checks the maps and translations, and opens every page of the window |
-| **test** | one check per system and processor: merges the parts of test-part (a test that fails or whose program stopped early fails it, and so does a part that failed, left no results, came from another attempt or another machine, and a test program that ran in no part); at night it also compares the two passes (a test that changes its answer between them or is missing from one fails it); for documents alone it checks that every part, and so the file checks, succeeded |
+| **test-part** | on Ubuntu 24.04 and 26.04, each on Intel/AMD and ARM, two machines at the same time: each builds SAM and runs one part of the tests (part 1: every crate but sam-runner, with sam-runner's library and doc tests; part 2: sam-runner's integration tests); at night and when started by hand each part runs twice, as two passes; part 1 also checks the code format and lints, checks the maps and translations, and opens every page of the window |
+| **test** | one check per system and processor: merges the parts of test-part (a test that fails or whose program stopped early fails it, and so does a part that failed, left no results, came from another attempt or another machine, and a test program that ran in no part); at night and when started by hand it also compares the two passes (a test that changes its answer between them or is missing from one fails it); for documents alone it checks that every part, and so the file checks, succeeded |
 | **sandbox-fedora** | the real sandbox tests (breakout attempts, hostile AppImages, fuzzing) on Fedora |
 | **every-test-ran** | every test that did not run in one job ("not here") passed in another |
 | **window-flows** | clicks through the window like a person, through the accessibility interface, under KDE's KWin |
@@ -86,7 +87,8 @@ the parts of the tests that failed, so the `test` checks fail on purpose
 and ask for all jobs.
 
 **The nightly run:** a test that passes or fails by chance (a flaky test)
-is found at night, not on the change that adds it. A failed nightly run
+is found at night, not on the change that adds it; a CI run started by
+hand runs the tests twice as well. A failed nightly run
 is a red **CI** run on `main` with the event "schedule" in the **Actions**
 tab; until a flaky test is fixed, it can also fail unrelated pull requests
 by chance.
