@@ -7,7 +7,7 @@ checks a person still does by hand.
 
 | Kind | What it does | Run it | When it runs |
 |---|---|---|---|
-| Logic tests | every rule with known inputs and the exact expected result | `make test` | every code change on GitHub, twice, on Ubuntu 24.04 and 26.04 (x86-64 and ARM) |
+| Logic tests | every rule with known inputs and the exact expected result | `make test` | every code change on GitHub, and twice every night, on Ubuntu 24.04 and 26.04 (x86-64 and ARM) |
 | Real sandbox tests | start real Bubblewrap sandboxes and check from inside what an app can see, reach and change (`matrix`, `sandbox`, `verify`) | `make test` | every code change, on Ubuntu 24.04 and 26.04 (x86-64 and ARM) and Fedora |
 | Attack tests | breakout attempts, hostile AppImages and fuzzing (`breakout`, `evil`, `adversarial`, `fuzz`, `fuzz_targets`, `terminal_fuzz`) | `make test` | every code change, on Ubuntu 24.04 and 26.04 (x86-64 and ARM) and Fedora |
 | Update tests | real updates from a local HTTPS server (`update_server`) | `make test` | every code change |
@@ -110,16 +110,23 @@ it finds, so someone who sets out to get past it can. A remote desktop that
 systemd-logind lists as a session without a seat and of no graphical type
 is not recognised as a desktop.
 
-**How CI judges the tests:** it runs the whole suite twice
-(`scripts/flaky-check.py`), as two passes on two machines at the same time
-(the job `test-pass`), and the job `test` compares them
-(`scripts/flaky-check.py --compare`). A test whose result differs between
-the two passes is *flaky*: its answer depends on timing or on other tests,
-not only on the code, so it fails the job like a test that fails. A test
-missing from one pass, a test program that stopped early, and a pass that
-failed or left no results fail it too. After the tests, the run
-page shows which of SAM's functions the change touches and how their tests
-did (`scripts/push-summary.py`, from the function map).
+**How CI judges the tests:** for each change it runs the whole suite once
+(`scripts/flaky-check.py`), split into two parts on two machines at the
+same time (the job `test-part`): every crate but `sam-runner`, with
+`sam-runner`'s library and doc tests, and `sam-runner`'s integration
+tests. The job `test` merges the parts (`scripts/flaky-check.py --merge`):
+a test that fails, a test program that stopped early, and a part that
+failed or left no results fail it, and so does a split that lost a test
+program: each part lists the test programs it was given, and every test
+program of the workspace (from Cargo's metadata) must be on exactly one
+list and have printed its result. Every night, and when CI is started by
+hand, the suite runs twice (two passes, each in its two parts), and `test`
+compares the passes too. A test whose result differs between the two
+passes is *flaky*: its answer depends on timing or on other tests, not
+only on the code, so it fails the run like a test that fails; so does a
+test missing from one pass. After the tests, the run page shows which of
+SAM's functions the change touches and how their tests did
+(`scripts/push-summary.py`, from the function map).
 
 **Real AppImages beyond the first start:** `WORK=… tests/real-apps/run.sh
 APP…` also records, for every app, the D-Bus calls of the first start that

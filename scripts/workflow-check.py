@@ -68,20 +68,31 @@ Workflow safety:
    only provenance signed by release.yml.
    Not pinned: the scripts the pinned workflows run from the checkout.
 
-18. The required check `test` of ci.yml fails closed (owner, 2026-12-03):
-   the two passes of the suite run in the job `test-pass` and `test`
-   compares them, so a skipped `test` would count as passed. `test` needs
-   `test-pass` and runs `if: ${{ !cancelled() }}` (or `always()`) and
-   nothing else; its downloads of the passes (`pass-...`) and its step
-   that runs `flaky-check.py --compare` with `--attempt` run `always()`,
-   with no other condition and no `continue-on-error`. In `test-pass`,
-   the step that writes `job-status` and the upload of the pass artifact
-   run `always()` likewise, also for a change to documents alone, whose
-   file checks there must still fail `test`, and they are the job's last
-   two steps, in that order: a step after them could fail without
-   reaching `test`. Only `CODE` (computed from the job `changes` as
-   `needs.changes.outputs.code != 'false'`) decides that the comparison
-   reads the passes' status alone (`--status-only`), on the one line
+18. The required check `test` of ci.yml fails closed (owner, 2026-12-03
+   and 2026-12-07): the suite runs in two parts in the job `test-part`,
+   once per change and twice (passes 1 and 2) at night and when started
+   by hand, and `test` merges the parts and compares the passes, so a
+   skipped `test` would count as passed. `test` needs `test-part` and runs
+   `if: ${{ !cancelled() }}` (or `always()`) and nothing else. It has
+   exactly one download of the parts, whose `with:` is exactly `pattern:
+   part-[12]-[12]-${{ matrix.runner }}` (the runner's name last, nothing
+   after it: a `*` there also matched the ARM runner's parts) and `path:
+   ${{ runner.temp }}/parts`, and exactly one merge step, whose command is
+   MERGE_RUN: `flaky-check.py --merge` with the pass list from `PASSES`,
+   the two parts, `--attempt`, the runner and that folder. Both run
+   `always()`, with no other condition and no `continue-on-error`. `test`
+   sets `PASSES` on one line from `github.event_name` alone, with
+   PASS_LIST, the expression of test-part's `pass:` list (`fromJSON` of
+   the same text), and `RUNNER` from the matrix; test-part's parts are
+   `[1, 2]`. In `test-part`, `ONCE` is exactly pass 1 and part 1, and a
+   step that saves the cache runs only under it; the step that writes
+   `job-status` and the upload of the part's artifact, named PART_ARTIFACT
+   (the runner last), run `always()` likewise, also for a change to
+   documents alone, whose file checks there must still fail `test`, and
+   they are the job's last two steps, in that order: a step after them
+   could fail without reaching `test`. Only `CODE` (computed from the job
+   `changes` as `needs.changes.outputs.code != 'false'`) decides that the
+   merge reads the parts' status alone (`--status-only`), on the one line
    `[ "$CODE" = true ] || only=(--status-only)`.
 
 What the documents say about CI (checked here, because this runs for
@@ -519,12 +530,24 @@ def _step_if(st):
     return next((m.group(2).strip() for l in st if (m := re.match(r"\s*(-\s+)?if:\s*(.*?)\s*$", l))), None)
 
 
+# Rule 18: the passes of a run, from the event alone (test-part's `pass:`
+# list is fromJSON of it, test's PASSES is it); the pattern by which `test`
+# takes one runner's parts; the name each part's artifact gets; and the
+# merge step's command, the only one that may judge the parts.
+PASS_LIST = "(github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '[1, 2]' || '[1]'"
+PARTS_PATTERN = "part-[12]-[12]-${{ matrix.runner }}"
+PART_ARTIFACT = "part-${{ matrix.pass }}-${{ matrix.part }}-${{ matrix.runner }}"
+MERGE_RUN = ["only=()", '[ "$CODE" = true ] || only=(--status-only)',
+             'python3 -I scripts/flaky-check.py --merge "${only[@]}" --passes "$PASSES" --parts 2 '
+             '--attempt "$GITHUB_RUN_ATTEMPT" --runner "$RUNNER" "$RUNNER_TEMP/parts"']
+
+
 def pass_gate_problems(ci):
     """Rule 18 for ci.yml's text."""
     errs, lines = [], ci.splitlines()
     the_jobs = jobs(lines)
-    if "test" not in the_jobs or "test-pass" not in the_jobs:
-        return ["ci.yml: the jobs test and test-pass must both exist (rule 18)"]
+    if "test" not in the_jobs or "test-part" not in the_jobs:
+        return ["ci.yml: the jobs test and test-part must both exist (rule 18)"]
 
     def own(jl, key):
         k = next((indent(l) for l in jl if l.strip() and not l.lstrip().startswith("#")), 0)
@@ -533,47 +556,78 @@ def pass_gate_problems(ci):
     def always_only(st):
         return _step_if(st) == "always()" and not any(re.match(r"\s*continue-on-error:", l) for l in st)
 
+    def said(lines):
+        return [l.strip() for l in lines if l.strip() and not l.strip().startswith("#")]
+
+    def keyed(jl, key):
+        """Every line of the job that sets `key`, as it is written."""
+        return [l for l in said(jl) if re.match(rf"{key}:(\s|$)", l)]
+
     _, test = the_jobs["test"]
-    if "test-pass" not in re.findall(r"[\w-]+", own(test, "needs") or ""):
-        errs.append("ci.yml: the job test does not need test-pass (rule 18)")
+    _, parts = the_jobs["test-part"]
+    if "test-part" not in re.findall(r"[\w-]+", own(test, "needs") or ""):
+        errs.append("ci.yml: the job test does not need test-part (rule 18)")
     if own(test, "if") not in ("${{ !cancelled() }}", "${{ always() }}"):
         errs.append(f"ci.yml: the job test runs if {own(test, 'if')!r}, not ${{{{ !cancelled() }}}}: "
                     "it could be skipped, which counts as passed (rule 18)")
+    for job, jl, key, want, why in [
+        ("test", test, "CODE", "${{ needs.changes.outputs.code != 'false' }}", "it alone chooses --status-only"),
+        ("test", test, "PASSES", f"${{{{ {PASS_LIST} }}}}", "the passes come from the event alone"),
+        ("test", test, "RUNNER", "${{ matrix.runner }}", "the merge expects this runner's parts"),
+        ("test-part", parts, "pass", f"${{{{ fromJSON({PASS_LIST}) }}}}", "the passes come from the event alone, "
+         "as test's PASSES"),
+        ("test-part", parts, "part", "[1, 2]", "the merge and the pattern expect two parts"),
+        ("test-part", parts, "ONCE", "${{ matrix.pass == 1 && matrix.part == 1 }}", "one job per runner runs the "
+         "once-steps and saves the cache"),
+    ]:
+        if keyed(jl, key) != [f"{key}: {want}"]:
+            errs.append(f"ci.yml: the job {job} must set {key}: {want} on one line ({why}); found {keyed(jl, key)} "
+                        "(rule 18)")
     downloads = [st for st in steps(test) if (step_uses(st) or "").startswith("actions/download-artifact@")
-                 and step_with(st).get("name", "").startswith("pass-")]
-    compares = [st for st in steps(test) if any("flaky-check.py --compare" in l and "--attempt" in l for l in st)]
-    if len(downloads) != 2 or len(compares) != 1:
-        errs.append(f"ci.yml: the job test downloads {len(downloads)} passes (2 wanted) and compares them in "
-                    f"{len(compares)} steps with --attempt (1 wanted) (rule 18)")
-    for st in downloads + compares:
+                 and ("pattern" in step_with(st) or unquote(step_with(st).get("name", "")).startswith("part-"))]
+    merges = [st for st in steps(test) if any("flaky-check.py" in l for l in said(st))]
+    if len(downloads) != 1 or len(merges) != 1:
+        errs.append(f"ci.yml: the job test downloads parts in {len(downloads)} steps and runs flaky-check.py in "
+                    f"{len(merges)} (1 each wanted) (rule 18)")
+    for st in downloads:
+        w = {k: unquote(v) for k, v in step_with(st).items()}
+        if w != {"pattern": PARTS_PATTERN, "path": "${{ runner.temp }}/parts"}:
+            errs.append(f"ci.yml: in the job test, the download of the parts must take exactly pattern: "
+                        f"{PARTS_PATTERN} into path: ${{{{ runner.temp }}}}/parts, each part into its own folder; "
+                        f"found {w} (rule 18)")
+    for st in merges:
+        body = said(st)
+        body = body[body.index("run: |") + 1:] if "run: |" in body else body
+        if body != MERGE_RUN:
+            errs.append(f"ci.yml: in the job test, the merge step must run exactly {MERGE_RUN}: --status-only chosen "
+                        f"by CODE alone, the passes from PASSES, --attempt; found {body} (rule 18)")
+    for st in downloads + merges:
         if not always_only(st):
             errs.append(f"ci.yml: in the job test, {st[0].strip()} runs if {_step_if(st)!r}: only always(), "
                         "without continue-on-error (rule 18)")
-    _, passes = the_jobs["test-pass"]
-    status = [st for st in steps(passes) if any("job-status" in l for l in st) and step_uses(st) is None]
-    upload = [st for st in steps(passes) if (step_uses(st) or "").startswith("actions/upload-artifact@")
-              and step_with(st).get("name", "").startswith("pass-")]
+    for st in steps(parts):
+        if (step_uses(st) or "").split("@")[0] in ("actions/cache", "actions/cache/save"):
+            cond = _step_if(st) or ""
+            if "||" in cond or "env.ONCE == 'true'" not in [c.strip() for c in cond.split("&&")]:
+                errs.append(f"ci.yml: in the job test-part, the cache is saved if {cond!r}: only under "
+                            "env.ONCE == 'true' (rule 18)")
+    status = [st for st in steps(parts) if any("job-status" in l for l in st) and step_uses(st) is None]
+    upload = [st for st in steps(parts) if (step_uses(st) or "").startswith("actions/upload-artifact@")
+              and unquote(step_with(st).get("name", "")).startswith("part-")]
     if len(status) != 1 or len(upload) != 1:
-        errs.append(f"ci.yml: the job test-pass has {len(status)} steps writing job-status and {len(upload)} "
-                    "uploads of its pass (1 each wanted) (rule 18)")
+        errs.append(f"ci.yml: the job test-part has {len(status)} steps writing job-status and {len(upload)} "
+                    "uploads of its part (1 each wanted) (rule 18)")
+    for st in upload:
+        if unquote(step_with(st).get("name", "")) != PART_ARTIFACT:
+            errs.append(f"ci.yml: in the job test-part, the part's artifact must be named {PART_ARTIFACT}, the "
+                        "runner last (rule 18)")
     for st in status + upload:
         if not always_only(st):
-            errs.append(f"ci.yml: in the job test-pass, {st[0].strip()} runs if {_step_if(st)!r}: only always(), "
+            errs.append(f"ci.yml: in the job test-part, {st[0].strip()} runs if {_step_if(st)!r}: only always(), "
                         "without continue-on-error (rule 18)")
-    if len(status) == 1 and len(upload) == 1 and steps(passes)[-2:] != [status[0], upload[0]]:
-        errs.append("ci.yml: the job test-pass must end with the step writing job-status and then the upload of "
-                    "its pass; a step after them could fail without reaching test (rule 18)")
-    switch = '[ "$CODE" = true ] || only=(--status-only)'
-    code = "CODE: ${{ needs.changes.outputs.code != 'false' }}"
-    for st in compares:
-        said = [l.strip() for l in st if not l.strip().startswith("#")]
-        chosen = [l for l in said if "status-only" in l]
-        if chosen != [switch] or "only=()" not in said or not any(
-                "--compare \"${only[@]}\" --attempt" in l for l in said):
-            errs.append(f"ci.yml: in the job test, --status-only must be chosen by CODE alone, on the line {switch} "
-                        f"(rule 18); found {chosen}")
-    if [l.strip() for l in test if l.strip().startswith("CODE:")] != [code]:
-        errs.append(f"ci.yml: the job test must set {code} (rule 18)")
+    if len(status) == 1 and len(upload) == 1 and steps(parts)[-2:] != [status[0], upload[0]]:
+        errs.append("ci.yml: the job test-part must end with the step writing job-status and then the upload of "
+                    "its part; a step after them could fail without reaching test (rule 18)")
     return errs
 
 
@@ -996,47 +1050,80 @@ def self_test():
     # fail-closed wiring changed.
     ci = (ROOT / ".github" / "workflows" / "ci.yml").read_text()
     test_job = ci[ci.index("\n  test:\n"):]
-    test_pass = ci[ci.index("\n  test-pass:\n"):ci.index("\n  test:\n")]
+    test_part = ci[ci.index("\n  test-part:\n"):ci.index("\n  test:\n")]
 
     def in_part(part, a, b):
         assert part.count(a) >= 1, a
         new = part.replace(a, b, 1)
         return ci.replace(part, new)
+    download = "        if: always()\n        with:\n          pattern: part-"
+    merge = '--merge "${only[@]}" --passes "$PASSES" --parts 2 --attempt "$GITHUB_RUN_ATTEMPT"'
     gate_cases = [
         ("the real ci.yml", ci, 0),
         ("test may be skipped", in_part(test_job, "    if: ${{ !cancelled() }}\n", ""), 1),
         ("test skipped for documents alone",
          in_part(test_job, "    if: ${{ !cancelled() }}\n", "    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}\n"), 1),
-        ("test does not need test-pass", in_part(test_job, "    needs: [changes, test-pass]\n", "    needs: [changes]\n"), 1),
-        ("the comparison only for code", in_part(test_job, "        if: always()\n        run: |\n          only=()",
-                                                  "        if: always() && env.CODE == 'true'\n        run: |\n          only=()"), 1),
-        ("the comparison without --attempt", in_part(test_job, ' --attempt "$GITHUB_RUN_ATTEMPT"', ""), 1),
-        ("a pass downloaded only after success",
-         in_part(test_job, "        if: always()\n        with:\n          name: pass-", "        with:\n          name: pass-"), 1),
-        ("a pass download that may fail", in_part(test_job, "        if: always()\n        with:\n          name: pass-",
-                                                  "        if: always()\n        continue-on-error: true\n        with:\n          name: pass-"), 1),
-        ("no status for documents alone", in_part(test_pass, "        if: always()\n        env:\n          STATUS:",
+        ("test does not need test-part", in_part(test_job, "    needs: [changes, test-part]\n", "    needs: [changes]\n"), 1),
+        ("the merge only for code", in_part(test_job, "        if: always()\n        run: |\n          only=()",
+                                             "        if: always() && env.CODE == 'true'\n        run: |\n          only=()"), 1),
+        ("the merge without --attempt", in_part(test_job, ' --attempt "$GITHUB_RUN_ATTEMPT"', ""), 1),
+        ("the parts downloaded only after success", in_part(test_job, download, download.replace("        if: always()\n", "")), 1),
+        ("a download of the parts that may fail",
+         in_part(test_job, download, download.replace("always()\n", "always()\n        continue-on-error: true\n")), 1),
+        # The pattern that matched the ARM runner's names too: every x86-64
+        # test job would have found the ARM runner's parts beside its own.
+        ("the parts' pattern open after the runner's name",
+         in_part(test_job, "pattern: part-[12]-[12]-${{ matrix.runner }}\n", "pattern: part-[12]-[12]-${{ matrix.runner }}*\n"), 1),
+        ("the parts of every runner", in_part(test_job, "pattern: part-[12]-[12]-${{ matrix.runner }}\n", "pattern: part-*\n"), 1),
+        ("the parts unpacked into one folder",
+         in_part(test_job, "          path: ${{ runner.temp }}/parts\n", "          path: ${{ runner.temp }}/parts\n          merge-multiple: true\n"), 1),
+        ("a second download of a part, by name",
+         in_part(test_job, download, "        if: always()\n        with:\n          name: part-1-1-${{ matrix.runner }}\n"
+                 "          path: ${{ runner.temp }}/parts\n      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8\n"
+                 + download), 2),
+        ("a second merge step", in_part(test_job, "      - name: The parts' logs, joined\n",
+                                        "      - name: Again\n        run: python3 -I scripts/flaky-check.py --merge --passes '[1]' x\n"
+                                        "      - name: The parts' logs, joined\n"), 3),
+        ("the passes always one", in_part(test_job, "PASSES: ${{ (github", "PASSES: ${{ false && (github"), 1),
+        ("the passes set again in the merge step",
+         in_part(test_job, "        if: always()\n        run: |\n          only=()",
+                 "        if: always()\n        env:\n          PASSES: '[1]'\n        run: |\n          only=()"), 1),
+        ("the merge's own pass count", in_part(test_job, '--passes "$PASSES"', "--passes '[1]'"), 1),
+        ("the pass list of test-part from something else than the event",
+         in_part(test_part, "pass: ${{ fromJSON((github.event_name", "pass: ${{ fromJSON((github.event.repository.private"), 1),
+        ("a third part", in_part(test_part, "        part: [1, 2]\n", "        part: [1, 2, 3]\n"), 1),
+        ("the merge for another runner", in_part(test_job, "RUNNER: ${{ matrix.runner }}", "RUNNER: ubuntu-24.04"), 1),
+        ("ONCE in every part of pass 1", in_part(test_part, "ONCE: ${{ matrix.pass == 1 && matrix.part == 1 }}",
+                                                 "ONCE: ${{ matrix.pass == 1 }}"), 1),
+        ("the cache saved by every job", in_part(test_part, "        if: env.CODE == 'true' && env.ONCE == 'true'\n        with:\n          path: |",
+                                                 "        if: env.CODE == 'true'\n        with:\n          path: |"), 1),
+        ("the cache saved under an or", in_part(test_part, "        if: env.CODE == 'true' && env.ONCE == 'true'\n        with:\n          path: |",
+                                                "        if: env.CODE == 'true' && env.ONCE == 'true' || always()\n        with:\n          path: |"), 1),
+        ("a part's artifact named with the runner first",
+         in_part(test_part, "name: part-${{ matrix.pass }}-${{ matrix.part }}-${{ matrix.runner }}",
+                 "name: part-${{ matrix.runner }}-${{ matrix.pass }}-${{ matrix.part }}"), 1),
+        ("no status for documents alone", in_part(test_part, "        if: always()\n        env:\n          STATUS:",
                                                   "        if: always() && env.CODE == 'true'\n        env:\n          STATUS:"), 1),
-        ("no pass artifact for documents alone",
-         in_part(test_pass, "        if: always()\n        with:\n          name: pass-",
-                 "        if: always() && env.CODE == 'true'\n        with:\n          name: pass-"), 1),
+        ("no part artifact for documents alone",
+         in_part(test_part, "        if: always()\n        with:\n          name: part-",
+                 "        if: always() && env.CODE == 'true'\n        with:\n          name: part-"), 1),
     ]
-    start = test_pass.index("      # The last steps, also for")
-    end = test_pass.index("          if-no-files-found: error\n", start) + len("          if-no-files-found: error\n")
-    status_and_upload = test_pass[start:end]
+    start = test_part.index("      # The last steps, also for")
+    end = test_part.index("          if-no-files-found: error\n", start) + len("          if-no-files-found: error\n")
+    status_and_upload = test_part[start:end]
     gate_cases += [
-        ("a step after the pass upload",
-         in_part(test_pass, status_and_upload,
+        ("a step after the part upload",
+         in_part(test_part, status_and_upload,
                  status_and_upload + "\n      - name: A late check\n        if: env.ONCE == 'true'\n        run: exit 1\n"), 1),
         ("the status step and upload moved above the checks",
-         ci.replace(test_pass, test_pass.replace(status_and_upload, "").replace(
+         ci.replace(test_part, test_part.replace(status_and_upload, "").replace(
              "      - name: Format (rustfmt.toml)\n", status_and_upload + "\n      - name: Format (rustfmt.toml)\n")), 1),
         ("only the status read for every change",
          in_part(test_job, '[ "$CODE" = true ] || only=(--status-only)', "only=(--status-only)"), 1),
         ("the status alone chosen by another switch",
          in_part(test_job, '[ "$CODE" = true ] || only=(--status-only)', '[ "$FULL" = true ] || only=(--status-only)'), 1),
         ("the switch's array not passed on",
-         in_part(test_job, '--compare "${only[@]}" --attempt', "--compare --status-only --attempt"), 1),
+         in_part(test_job, merge, merge.replace('"${only[@]}"', "--status-only")), 1),
         ("CODE computed otherwise in test",
          in_part(test_job, "CODE: ${{ needs.changes.outputs.code != 'false' }}", "CODE: ${{ needs.changes.outputs.code == 'true' }}"), 1),
     ]

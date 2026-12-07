@@ -81,10 +81,12 @@ real runtime folder can stop the desktop portals that Flatpak apps rely on.
 - Every test belongs to one of SAM's functions: add its name under the
   function it proves in `docs/functions.toml`. A test may prove several
   functions; a new function needs a test, a scripted check, or a stated gap.
-- A test must give the same result every time. CI runs the suite twice, on
-  two machines at the same time, and fails on a test whose result differs
-  (flaky), for example because two tests change the same environment
-  variable at once.
+- A test must give the same result every time. CI runs the suite once for
+  each change, and twice every night, and the nightly run fails on a test
+  whose result differs between the two (flaky), for example because two
+  tests change the same environment variable at once. So a flaky test is
+  found at night, after it reached `main`; until it is fixed, it can also
+  fail other changes by chance.
 - The tests that prove SAM's security promises are **protected**
   (`keeper.toml`): they may gain lines, never lose or change them. A change
   that weakens a promise, changes a protected test or adds a dependency

@@ -1,5 +1,7 @@
 # Build, lint and test every push to main and every pull request (a draft,
 # and a change to documents alone, run only the quick checks; see `changes`).
+# Every night, and when started by hand, the whole test suite runs twice
+# (see `test-part`).
 name: CI
 
 on:
@@ -9,14 +11,21 @@ on:
     # ready_for_review: a draft marked ready runs every job (see `changes`).
     types: [opened, synchronize, reopened, ready_for_review]
   workflow_dispatch:
+  # The nightly double pass on main, to catch flaky tests. A failed run
+  # shows red on the Actions page, and GitHub mails it to the account that
+  # last changed this schedule line. No job gets a write right for it.
+  schedule:
+    - cron: "7 2 * * *"
 
 permissions:
   contents: read
   # To read the record of the last green run (what changed outside SAM).
   actions: read
 
+# With the event in the name: the nightly run and a push to main, both on
+# main, never cancel each other.
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
 # Every step's shell is bash with -eo pipefail (scripts/workflow-check.py):
@@ -28,12 +37,13 @@ defaults:
 jobs:
   # Does the change touch anything but documents and the website? Text
   # cannot break SAM's code, so for a change that only touches documents
-  # the build, test, window and sandbox steps are skipped; the website, the
-  # test library and the function map are still checked. GitHub counts a
-  # skipped job as passed, so such a pull request can be merged in about a
-  # minute. Some documents are part of the code: docs/guide.md and
-  # docs/contracts.toml are built into SAM, and tests read others
-  # (scripts/workflow-check.py checks that every one is listed here).
+  # the build, test, window and sandbox steps are skipped; the website (with
+  # the generated pages) and the function and contract maps are still
+  # checked. GitHub counts a skipped job as passed, so such a pull request
+  # can be merged in about a minute. Some documents are part of the code:
+  # docs/guide.md and docs/contracts.toml are built into SAM, and tests
+  # read others (scripts/workflow-check.py checks that every one is listed
+  # here).
   # A draft pull request runs only these quick checks too (owner,
   # 2026-11-25): small pull requests of a batch are opened as drafts and
   # tested whole once, through the batch's pull request, which is not a
@@ -155,6 +165,14 @@ jobs:
           # Mirror choice, tries and time limits: see the script.
           scripts/ci-packages.sh python3-markdown
           python3 -I scripts/site.py "$RUNNER_TEMP/site"
+      # Here, not with the other self-tests in test-part: site.py needs
+      # python3-markdown, which the step above installs, and these run once
+      # per run, for a change to documents alone too.
+      - name: The website's, the numbers' and the change summary's checks work
+        run: |
+          python3 -I scripts/site.py --self-test
+          python3 -I scripts/facts.py --self-test
+          python3 -I scripts/push-summary.py --self-test
 
   # Dependencies: security advisories, licences, banned crates, sources
   # (deny.toml).
@@ -182,15 +200,20 @@ jobs:
         run: |
           "$RUNNER_TEMP/cargo-deny/cargo-deny" --locked check
 
-  # The whole suite runs twice on each system and processor, to catch flaky
-  # tests (a test whose answer depends on timing, not only on the code).
-  # The two passes run at the same time, each on a machine of its own
-  # (test-pass), and the job `test` compares them (owner, 2026-12-03: one
-  # job running both passes one after the other came close to its time
-  # limit on Ubuntu 26.04). The verdict is as strict as before: a test that
-  # fails, differs between the passes, is missing from one, or whose program
-  # stopped early fails `test`.
-  test-pass:
+  # The whole suite runs once per change on each system and processor, in
+  # two parts at the same time, each on a machine of its own (test-part):
+  # part 1 is every crate but sam-runner, with sam-runner's library and doc
+  # tests, and part 2 is sam-runner's integration tests, the slower half
+  # (scripts/flaky-check.py --part). The job `test` merges the parts and
+  # judges them: a test that fails, or whose program stopped early, fails
+  # it, and so does a split that lost a test program. Every night, and when
+  # the run is started by hand, the suite runs twice (passes 1 and 2, each
+  # in its two parts), to catch flaky tests (a test whose answer depends on
+  # timing, not only on the code): `test` then also fails on a test that
+  # differs between the passes or is missing from one (plan 2.6, owner
+  # 2026-12-07). A flaky test is caught at night, not on the change that
+  # adds it.
+  test-part:
     needs: changes
     if: ${{ !cancelled() }}
     # x86_64, and aarch64 (GitHub's free arm64 runners are for public
@@ -203,19 +226,25 @@ jobs:
       fail-fast: false
       matrix:
         runner: ${{ fromJSON(github.event.repository.private && '["ubuntu-24.04", "ubuntu-26.04"]' || '["ubuntu-24.04", "ubuntu-24.04-arm", "ubuntu-26.04", "ubuntu-26.04-arm"]') }}
-        pass: [1, 2]
+        part: [1, 2]
+        # One pass for a change, two at night and when started by hand,
+        # from the event alone. The job `test` expects the same passes
+        # (PASSES, the same expression; scripts/workflow-check.py rule 18).
+        pass: ${{ fromJSON((github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '[1, 2]' || '[1]') }}
     runs-on: ${{ matrix.runner }}
-    # One pass of the suite took 12 to 21 minutes (2026-12-01 to 12-03);
-    # pass 1 also runs the checks below.
+    # One pass of the whole suite took 12 to 21 minutes (2026-12-01 to
+    # 12-03), its sam-runner integration tests 7 to 14 of them; part 1 also
+    # runs the checks below once per system and processor.
     timeout-minutes: 40
-    # Not skipped as a whole: pass 1 runs the file checks below also for a
-    # change to documents alone. The code steps are skipped one by one
-    # instead (env.CODE).
+    # Not skipped as a whole: pass 1 of part 1 runs the file checks below
+    # also for a change to documents alone. The code steps are skipped one
+    # by one instead (env.CODE).
     env:
       CODE: ${{ needs.changes.outputs.code != 'false' }}
-      # Pass 1 also runs what is needed once per system and processor (the
-      # outside-world record, fmt, Clippy, the window and the file checks).
-      ONCE: ${{ matrix.pass == 1 }}
+      # One job per system and processor, pass 1 of part 1, also runs what
+      # is needed once (the outside-world record, fmt, Clippy, the window
+      # and the file checks) and alone saves the cache, at night too.
+      ONCE: ${{ matrix.pass == 1 && matrix.part == 1 }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -257,9 +286,10 @@ jobs:
           rustc --version
 
       # Per runner: Ubuntu 24.04 and 26.04 build against different system
-      # libraries, and Cargo would reuse the other's results. Only pass 1
-      # saves the cache, since it alone also runs Clippy: had pass 2 saved
-      # first, the next run's Clippy would start without its results.
+      # libraries, and Cargo would reuse the other's results. Only the ONCE
+      # job saves the cache, since it alone also runs Clippy: had another
+      # job saved first, the next run's Clippy would start without its
+      # results. The other jobs only restore it.
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         if: env.CODE == 'true' && env.ONCE == 'true'
         with:
@@ -298,7 +328,7 @@ jobs:
         run: scripts/build-dbus-proxy.sh target/debug
 
       # The outside world of this run: every contract's state and every
-      # component's version (docs/contracts.md). Kept for the next runs, so
+      # component's version (docs/contracts.toml). Kept for the next runs, so
       # a failure can say what changed since the last green one.
       - name: Record the outside world
         if: env.CODE == 'true' && env.ONCE == 'true'
@@ -336,14 +366,20 @@ jobs:
             exit 1
           fi
 
-      # The whole suite once; the job `test` compares this pass with the
-      # other one (scripts/flaky-check.py --compare).
-      # SAM_TEST_GPG: also sign and check a test AppImage with GnuPG.
-      - name: Tests (one of two passes)
+      # This job's part of the suite, once; the job `test` merges it with
+      # the other part, and at night compares the passes
+      # (scripts/flaky-check.py --merge). The part's results file names the
+      # test programs it was given and the ones that printed their result
+      # line, which `test` checks against every test program of the
+      # workspace. SAM_TEST_GPG: also sign and check a test AppImage with
+      # GnuPG.
+      - name: Tests (one part of the suite)
         if: env.CODE == 'true'
-        # One pass took 12 to 21 minutes; a hung test stops here, not at
-        # the job's limit.
+        # A whole pass took 12 to 21 minutes; a hung test stops here, not
+        # at the job's limit.
         timeout-minutes: 28
+        env:
+          PART: ${{ matrix.part }}
         # SAM_REQUIRE_SANDBOX: a sandbox test that cannot run here fails
         # instead of skipping, so a green run always tested the sandbox.
         # SAM_SKIP_LOG: every test that says "not here" is written down,
@@ -360,15 +396,15 @@ jobs:
         # programs come after the system's in PATH, so no file in the
         # checkout can take the place of python3, cargo or another tool.
         run: |
-          mkdir -p "$RUNNER_TEMP/pass"
+          mkdir -p "$RUNNER_TEMP/part"
           rm -f target/test-results.json
-          : > "$RUNNER_TEMP/pass/test-skips.log"
-          SAM_REQUIRE_SANDBOX=1 SAM_ISOLATED=1 SAM_TEST_GPG=1 SAM_SKIP_LOG="$RUNNER_TEMP/pass/test-skips.log" PATH="$PATH:$PWD/target/debug" python3 -I scripts/flaky-check.py --runs 1 2>&1 | tee "$RUNNER_TEMP/pass/tests.log"
+          : > "$RUNNER_TEMP/part/test-skips.log"
+          SAM_REQUIRE_SANDBOX=1 SAM_ISOLATED=1 SAM_TEST_GPG=1 SAM_SKIP_LOG="$RUNNER_TEMP/part/test-skips.log" PATH="$PATH:$PWD/target/debug" python3 -I scripts/flaky-check.py --runs 1 --part "$PART" 2>&1 | tee "$RUNNER_TEMP/part/tests.log"
 
       # When something failed: the kernel's AppArmor denials of this run, so
       # a sandbox AppArmor stopped names the exact rule and program (Ubuntu
       # ships AppArmor profiles for Bubblewrap). It only reads the kernel's
-      # log, into files below $RUNNER_TEMP. Each pass reads its own
+      # log, into files below $RUNNER_TEMP. Each job reads its own
       # machine's log.
       - name: AppArmor denials
         if: failure() && env.CODE == 'true'
@@ -409,19 +445,17 @@ jobs:
         if: env.ONCE == 'true'
         run: for f in scripts/*.sh tests/*.sh tests/*/*.sh; do sh -n "$f" || exit 1; done
 
-      - name: Test library is up to date
-        if: env.ONCE == 'true'
-        run: python3 -I scripts/test-library.py --check
-
+      # The generated pages (test library, function map, contract map) are
+      # built by the website, whose build in the job `lint` is their check.
       - name: Numbers in the documents are up to date
         if: env.ONCE == 'true'
         run: python3 -I scripts/facts.py --check
 
-      - name: Function map is complete and up to date
+      - name: The function map is complete
         if: env.ONCE == 'true'
         run: python3 -I scripts/function-map.py --check
 
-      - name: Contract map covers every outside assumption
+      - name: The contract map covers every outside assumption
         if: env.ONCE == 'true'
         run: python3 -I scripts/contract-map.py --check
 
@@ -475,50 +509,57 @@ jobs:
 
       # The last steps, also for a change to documents alone (whose file
       # checks above must still fail the required check `test`): this
-      # pass's results file, skip log and test output, the job's own status
-      # so far and the attempt of the run, for the job `test`. A pass whose
-      # job failed anywhere (a test, Clippy, a file check), was cancelled,
-      # comes from another attempt, or whose artifact is missing fails
-      # `test` (scripts/flaky-check.py --compare). scripts/workflow-check.py
-      # (rule 18) keeps these two steps free of conditions but always().
-      - name: This pass's results
+      # part's results file, skip log and test output, the job's own status
+      # so far, the attempt of the run and the part's own name, for the job
+      # `test`. A part whose job failed anywhere (a test, Clippy, a file
+      # check), was cancelled, comes from another attempt, names another
+      # pass, part or runner, or whose artifact is missing fails `test`
+      # (scripts/flaky-check.py --merge). The artifact's name ends with the
+      # runner, so `test` can take this runner's parts by a pattern that
+      # matches no other runner's. scripts/workflow-check.py (rule 18) keeps
+      # these two steps free of conditions but always().
+      - name: This part's results
         if: always()
         env:
           STATUS: ${{ job.status }}
+          PART_ID: part-${{ matrix.pass }}-${{ matrix.part }}-${{ matrix.runner }}
         run: |
-          mkdir -p "$RUNNER_TEMP/pass"
-          if [ -f target/test-results.json ]; then cp target/test-results.json "$RUNNER_TEMP/pass/"; fi
-          printf '%s\n' "$STATUS" > "$RUNNER_TEMP/pass/job-status"
-          printf '%s\n' "$GITHUB_RUN_ATTEMPT" > "$RUNNER_TEMP/pass/run-attempt"
+          mkdir -p "$RUNNER_TEMP/part"
+          if [ -f target/test-results.json ]; then cp target/test-results.json "$RUNNER_TEMP/part/"; fi
+          printf '%s\n' "$STATUS" > "$RUNNER_TEMP/part/job-status"
+          printf '%s\n' "$GITHUB_RUN_ATTEMPT" > "$RUNNER_TEMP/part/run-attempt"
+          printf '%s\n' "$PART_ID" > "$RUNNER_TEMP/part/part-id"
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: always()
         with:
-          name: pass-${{ matrix.runner }}-${{ matrix.pass }}
-          path: ${{ runner.temp }}/pass
+          name: part-${{ matrix.pass }}-${{ matrix.part }}-${{ matrix.runner }}
+          path: ${{ runner.temp }}/part
           if-no-files-found: error
 
   # One check per system and processor, with the names the branch rules
-  # require (`test (ubuntu-24.04)` and the others). It compares the two
-  # passes of test-pass and keeps the record for every-test-ran under the
-  # job name test-<runner>, as before the passes were split.
+  # require (`test (ubuntu-24.04)` and the others). It merges the parts of
+  # test-part, at night compares the two passes, and keeps the record for
+  # every-test-ran under the job name test-<runner>, as before the suite
+  # was split.
   test:
-    needs: [changes, test-pass]
+    needs: [changes, test-part]
     # Never skipped: GitHub counts a skipped required check as passed. It
-    # runs when a pass failed too, and then fails: a pass's artifact that
-    # is missing, cannot be read, comes from another attempt, or says its
-    # job did not succeed fails the comparison (fail closed). For a change
-    # to documents alone it reads only the passes' status, so a failed file
-    # check fails it as before; its test steps are skipped (env.CODE). A
-    # matrix job skipped as a whole would also report one check named
-    # "test" instead of the required ones. scripts/workflow-check.py (rule
-    # 18) holds this wiring.
+    # runs when a part failed too, and then fails: a part that is missing,
+    # cannot be read, comes from another attempt or another pass, part or
+    # runner, or says its job did not succeed fails the merge, and so does
+    # a folder that is not one of this run's parts (fail closed). For a
+    # change to documents alone it reads only the parts' status, so a
+    # failed file check fails it as before; its test steps are skipped
+    # (env.CODE). A matrix job skipped as a whole would also report one
+    # check named "test" instead of the required ones.
+    # scripts/workflow-check.py (rule 18) holds this wiring.
     if: ${{ !cancelled() }}
     strategy:
       fail-fast: false
       matrix:
         runner: ${{ fromJSON(github.event.repository.private && '["ubuntu-24.04", "ubuntu-26.04"]' || '["ubuntu-24.04", "ubuntu-24.04-arm", "ubuntu-26.04", "ubuntu-26.04-arm"]') }}
-    # It only reads files the passes wrote, so any machine will do.
+    # It only reads files the parts wrote, so any machine will do.
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     env:
@@ -526,6 +567,12 @@ jobs:
       # This job's name in tests/expected-not-here.toml and in its
       # artifacts: the runner's label, one per system and processor.
       JOB: test-${{ matrix.runner }}
+      RUNNER: ${{ matrix.runner }}
+      # The passes of this run, from the event alone, with the expression
+      # of test-part's pass list: [1] for a change, [1, 2] at night and
+      # when started by hand. Never taken from the folders downloaded, so a
+      # nightly run that lost pass 2 fails instead of judging one pass.
+      PASSES: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '[1, 2]' || '[1]' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -533,45 +580,55 @@ jobs:
           # The whole history: the summary compares with the commit before the push.
           fetch-depth: 0
 
-      # A pass whose artifact is missing fails its download; the steps
-      # after it still run (always()), so the summary says what is known.
+      # Every part of every pass of this runner, each into a folder of its
+      # own named after its artifact (part-PASS-PART-RUNNER). The pattern
+      # ends with the runner's name and nothing after it: a `*` there would
+      # also take the ARM runner's parts (ubuntu-24.04 begins
+      # ubuntu-24.04-arm). A part that is missing is found by the merge;
+      # the steps after this one still run (always()).
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         if: always()
         with:
-          name: pass-${{ matrix.runner }}-1
-          path: ${{ runner.temp }}/pass-1
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
-        if: always()
-        with:
-          name: pass-${{ matrix.runner }}-2
-          path: ${{ runner.temp }}/pass-2
+          pattern: part-[12]-[12]-${{ matrix.runner }}
+          path: ${{ runner.temp }}/parts
 
-      # A test that failed, differs between the passes (flaky), is missing
-      # from one, or whose program stopped early fails the job, as does a
-      # pass that is missing, unreadable, failed, or from another attempt of
-      # the run ("Re-run failed jobs" would compare a new pass with an old
-      # one; re-run all jobs instead). The comparison goes to
-      # target/test-results.json for the summary. For documents alone the
-      # passes ran no tests: only their status is read.
-      - name: Tests, the two passes compared
+      # A test that failed or whose program stopped early fails the job, as
+      # does a part that is missing, unreadable, failed, from another
+      # attempt of the run ("Re-run failed jobs" would merge a new part with
+      # old ones; re-run all jobs instead) or from another pass, part or
+      # runner, a folder that is not expected, and a split that left a test
+      # program in no part or in both. With two passes, a test that differs
+      # between them (flaky) or is missing from one fails it too. The
+      # result goes to target/test-results.json for the summary. For
+      # documents alone the parts ran no tests: only their status is read.
+      - name: Tests, the parts merged and the passes compared
         if: always()
         run: |
           only=()
           [ "$CODE" = true ] || only=(--status-only)
-          python3 -I scripts/flaky-check.py --compare "${only[@]}" --attempt "$GITHUB_RUN_ATTEMPT" "$RUNNER_TEMP/pass-1/test-results.json" "$RUNNER_TEMP/pass-2/test-results.json"
+          python3 -I scripts/flaky-check.py --merge "${only[@]}" --passes "$PASSES" --parts 2 --attempt "$GITHUB_RUN_ATTEMPT" --runner "$RUNNER" "$RUNNER_TEMP/parts"
 
-      # Both passes' skip logs and test output in one file each, as one job
-      # running both passes wrote them before. A pass's file that is missing
-      # leaves the joined one missing too, which the record counts as a
-      # failure (fail closed).
-      - name: The two passes' logs, joined
+      # Every part's skip log and test output, of every pass, in one file
+      # each, as one job running the whole suite wrote them before. An
+      # expected part's file that is missing leaves the joined one missing
+      # too, which the record counts as a failure (fail closed).
+      - name: The parts' logs, joined
         if: always() && env.CODE == 'true'
         run: |
+          read -ra passes <<<"${PASSES//[^0-9 ]/}"
           for f in test-skips.log tests.log; do
-            if [ -f "$RUNNER_TEMP/pass-1/$f" ] && [ -f "$RUNNER_TEMP/pass-2/$f" ]; then
-              cat "$RUNNER_TEMP/pass-1/$f" "$RUNNER_TEMP/pass-2/$f" > "$RUNNER_TEMP/$f"
+            : > "$RUNNER_TEMP/$f.parts"
+            whole=true
+            for p in "${passes[@]}"; do
+              for q in 1 2; do
+                d="$RUNNER_TEMP/parts/part-$p-$q-$RUNNER"
+                if [ -f "$d/$f" ]; then cat "$d/$f" >> "$RUNNER_TEMP/$f.parts"; else whole=false; fi
+              done
+            done
+            if [ "$whole" = true ] && [ "${#passes[@]}" -gt 0 ]; then
+              mv "$RUNNER_TEMP/$f.parts" "$RUNNER_TEMP/$f"
             else
-              echo "A pass has no $f; the record of this job stays incomplete."
+              echo "A part has no $f; the record of this job stays incomplete."
             fi
           done
 
@@ -603,7 +660,7 @@ jobs:
 
       # When something failed: what changed outside SAM since the last green
       # run on main (versions, contract states), in the run's summary. This
-      # run's record comes from pass 1.
+      # run's record comes from the ONCE job (pass 1, part 1).
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         if: failure() && env.CODE == 'true'
         continue-on-error: true
