@@ -77,8 +77,8 @@ SAM protects you from programs you download, so it does not ask for blind
 trust. It shows its work, and every number below comes from a report in this
 repository.
 
-- **<!-- fact:apps_start -->229<!-- /fact --> of <!-- fact:apps_total -->240<!-- /fact --> real AppImages start in their sandbox**
-  (run of <!-- fact:apps_date -->2026-11-20<!-- /fact --> on commit <!-- fact:apps_commit -->707cdd3<!-- /fact -->).
+- **<!-- fact:apps_start -->229<!-- /fact --> of <!-- fact:apps_total -->240<!-- /fact --> real AppImages start in their sandbox.**
+  Measured in the run of <!-- fact:apps_date -->2026-11-20<!-- /fact --> on commit <!-- fact:apps_commit -->707cdd3<!-- /fact -->.
   The test sets cover Electron, Qt, GTK, Flutter, Tauri, Java, Wine, games
   and command-line tools. <!-- fact:apps_repaired -->3<!-- /fact --> of them
   need repair steps that SAM offers by itself, <!-- fact:apps_fail -->10<!-- /fact --> do not start (the report gives
