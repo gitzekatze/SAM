@@ -324,6 +324,18 @@ def self_test():
     cases += 1
     if p.returncode != 0 or p.stdout.strip() != NO_BASE:
         wrong.append(f"an empty base: exit {p.returncode}, said {p.stdout.strip()!r} {p.stderr.strip()!r}")
+    # The line on the tests: a change's single run names no flaky count,
+    # two runs do, and a missing results file says so.
+    for res, want in [
+        ({"runs": 1, "tests": [{}] * 3, "failed": [], "flaky": []},
+         "Tests: 3 ran once; 0 failed. Whether a test is flaky"),
+        ({"runs": 2, "tests": [{}] * 3, "failed": ["a t"], "flaky": ["a u"]},
+         "Tests: 3 ran 2 times; 1 failed, 1 gave different results between runs (flaky)."),
+        ({"runs": 0, "tests": [], "failed": [], "flaky": []}, "Tests: no test results were found"),
+    ]:
+        cases += 1
+        if not tests_line(res).startswith(want):
+            wrong.append(f"the line on the tests for {res['runs']} runs: {tests_line(res)!r}")
     if wrong:
         sys.exit("push-summary self-test failed:\n  " + "\n  ".join(wrong))
     print(f"push-summary self-test: {cases} of {cases} right")
