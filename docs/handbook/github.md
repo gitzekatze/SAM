@@ -48,20 +48,22 @@ the Fedora sandbox tests, the window tests under KDE and under GNOME, the
 dependency check, the linters and the website build (`lint`),
 `every-test-ran`, and "Needs your approval"
 (AUTOMATION.md); the rules apply to you as admin too, and nobody can
-rewrite or delete `main`. The Ubuntu 26.04 checks and `every-test-ran` are
-new: the owner adds them to the required checks in GitHub's settings
-(Settings, Branches, the rule for `main`) once the change that brings them
-is merged.
+rewrite or delete `main`. A new required check is added in GitHub's
+settings (Settings, Branches, the rule for `main`) once the change that
+brings it is merged.
 
 ## CI: the tests GitHub runs for you
 
 **CI** (continuous integration) runs on every push to `main` and every pull request, on
-GitHub's computers. See it in the **Actions** tab. Its jobs:
+GitHub's computers, and every night on `main` and when started by hand,
+when it runs the tests twice to find flaky ones (see "The nightly run"
+below). See it in the **Actions**
+tab. Its jobs:
 
 | Job | What it checks |
 |---|---|
-| **test-pass** | on Ubuntu 24.04 and 26.04, each on Intel/AMD and ARM, two machines at the same time: each builds SAM and runs all tests once; the first also checks the code format and lints, checks the generated documents and translations, and opens every page of the window |
-| **test** | one check per system and processor: compares the two passes of test-pass (a test that fails, changes its answer between them, is missing from one, or whose program stopped early fails it, and so does a pass that failed, left no results or came from another attempt); for documents alone it checks that both passes, and so the file checks, succeeded |
+| **test-part** | on Ubuntu 24.04 and 26.04, each on Intel/AMD and ARM, two machines at the same time: each builds SAM and runs one part of the tests (part 1: every crate but sam-runner, with sam-runner's library and doc tests; part 2: sam-runner's integration tests); at night and when started by hand each part runs twice, as two passes; part 1 also checks the code format and lints, checks the maps and translations, and opens every page of the window |
+| **test** | one check per system and processor: merges the parts of test-part (a test that fails or whose program stopped early fails it, and so does a part that failed, left no results, came from another attempt or another machine, and a test program that ran in no part); at night and when started by hand it also compares the two passes (a test that changes its answer between them or is missing from one fails it); for documents alone it checks that every part, and so the file checks, succeeded |
 | **sandbox-fedora** | the real sandbox tests (breakout attempts, hostile AppImages, fuzzing) on Fedora |
 | **every-test-ran** | every test that did not run in one job ("not here") passed in another |
 | **window-flows** | clicks through the window like a person, through the accessibility interface, under KDE's KWin |
@@ -81,8 +83,36 @@ diagram, the guide).
 A red cross means something failed: open the run, then the red job, and read
 the last lines of the red step. Ask Claude with a link to the run. To try a
 run again, use **Re-run all jobs**: "Re-run failed jobs" would repeat only
-one of the two test passes, so the `test` checks fail on purpose and ask
-for all jobs.
+the parts of the tests that failed, so the `test` checks fail on purpose
+and ask for all jobs.
+
+**The nightly run:** a test that passes or fails by chance (a flaky test)
+is found at night, not on the change that adds it; a CI run started by
+hand runs the tests twice as well. A failed nightly run
+is a red **CI** run on `main` with the event "schedule" in the **Actions**
+tab; until a flaky test is fixed, it can also fail unrelated pull requests
+by chance.
+
+GitHub's documentation ("Notifications for workflow runs", "Managing
+GitHub Actions notifications") says who hears of a scheduled run:
+notifications go to the account that created the workflow, or the one
+that last changed its `schedule` line (in `.github/workflows/ci.yml`), or
+the one that last re-enabled it, whichever came last. That account gets
+them by mail if it watches the repository and chose **Email** for Actions
+in its notification settings (Settings, Notifications, System, Actions);
+with "Only notify for failed workflows" it hears only of failed runs.
+Look at the **Actions** tab in any case.
+
+GitHub may start a scheduled run late, or drop it when its computers are
+busy, and in a public repository it disables a scheduled workflow after
+60 days without activity in the repository ("Events that trigger
+workflows"). A disabled workflow is not triggered by anything ("Disabling
+and enabling a workflow"), so CI then likely runs for no push and no pull
+request either: pull requests wait for their checks and cannot be
+merged. To turn it back on: **Actions**, **CI** in the list on the left,
+**Enable workflow** (or `gh workflow enable ci.yml`). Do it from your own
+account, so that the notifications come to you. Then push to a waiting
+pull request, or close and reopen it, to start its checks.
 
 More workflows run on their own: **Release** builds and tests the
 AppImages when you tag a version, **Pages** publishes the website, **Early

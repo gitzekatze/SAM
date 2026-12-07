@@ -174,7 +174,7 @@ fn each_permission_grants_exactly_its_access_in_a_real_sandbox() {
             .unwrap_or_else(|e| panic!("{e}"));
         return;
     }
-    // The outside world this test relies on (docs/contracts.md).
+    // The outside world this test relies on (docs/contracts.toml).
     let _contracts = sam_runner::contracts::guard(&[
         "bwrap-core",
         "pasta-splice-only",

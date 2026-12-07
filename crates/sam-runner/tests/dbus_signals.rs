@@ -442,7 +442,7 @@ fn an_app_hears_only_the_signals_its_rules_allow_and_overhears_nothing() {
         .unwrap_or_else(|e| panic!("{e}"));
         return;
     }
-    // The outside world this test relies on (docs/contracts.md).
+    // The outside world this test relies on (docs/contracts.toml).
     let _contracts = sam_runner::contracts::guard(&["bwrap-core", "dbus-proxy-filter"])
         .unwrap_or_else(|e| panic!("{e}"));
     let services = sam_runner::testenv::PrivateServices::start(root);

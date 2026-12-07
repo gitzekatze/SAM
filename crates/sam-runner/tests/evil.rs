@@ -229,7 +229,7 @@ fn every_hostile_appimage_fails_to_escape() {
         sam_runner::contracts::skip("bubblewrap, sam-jail-run, python3 with GObject (gi), gdbus or dbus-daemon not available").unwrap_or_else(|e| panic!("{e}"));
         return;
     }
-    // The outside world this test relies on (docs/contracts.md).
+    // The outside world this test relies on (docs/contracts.toml).
     let _contracts =
         sam_runner::contracts::guard(&["bwrap-core", "dbus-proxy-filter", "kernel-seccomp"])
             .unwrap_or_else(|e| panic!("{e}"));
