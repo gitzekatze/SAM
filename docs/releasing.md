@@ -25,7 +25,7 @@ the steps; the list says what it does and what stays a person's job.
    scripts/mutants.sh -o "$HOME/sam-mutants" $(git ls-files 'crates/sam-sandbox/src/*.rs' 'crates/sam-runner/src/*.rs' 'crates/sam-intake/src/*.rs' 'crates/sam-detect/src/*.rs')
    ```
 
-3. **Real apps:** the 120-AppImage test set runs without a new failure
+3. **Real apps:** the full 240-AppImage test set runs without a new failure
    (`tests/real-apps/run.sh`, in a container of its own or an account
    without a desktop session, see [testing](testing.md)).
 4. **Upgrades work:** `tests/upgrade/run.sh vLAST target/upgrade-test` builds

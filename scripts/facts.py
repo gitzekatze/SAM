@@ -5,6 +5,7 @@ documents that quote them.
     python3 scripts/facts.py            write the numbers into the documents
     python3 scripts/facts.py --check    fail if a document quotes an old number
     python3 scripts/facts.py --list     print every number and where it comes from
+    python3 scripts/facts.py --self-test   checks the report reading with made-up reports
 
 A document quotes a number as  <!-- fact:NAME -->VALUE<!-- /fact -->.
 GitHub shows only VALUE, and the website renders the same text, so README,
@@ -17,6 +18,12 @@ Sources:
   languages                 po/LINGUAS, plus English
   apps_*                    the newest docs/reports/real-apps-*.md (its "Total" line)
   mutants_*                 the newest docs/reports/mutants-*.md (its result table)
+
+A measured number is quoted with the day and the commit it was measured on
+(apps_date and apps_commit, mutants_date and mutants_commit): the date from
+the report's file name, the commit from its own text ("`main` at <commit>").
+A report that names no commit stops this script with the report's name, so a
+new report cannot slip in undated.
 """
 import importlib.util
 import pathlib
@@ -49,6 +56,73 @@ def fmt(n):
     return f"{n:,}"
 
 
+def shown(path):
+    """The report's name as the documents and messages show it."""
+    try:
+        return str(path.relative_to(ROOT))
+    except ValueError:
+        return str(path)
+
+
+def report_date(path):
+    """The day a report was made, from its file name."""
+    return re.search(r"(\d{4}-\d\d-\d\d)", path.name).group(1)
+
+
+def report_commit(path, text):
+    """The commit a report's run measured, from its own text ("`main` at
+    707cdd3"). A report without one stops the script (fail closed): a
+    measured number is shown only with the commit it was measured on."""
+    m = re.search(r"`main` at\s+`?([0-9a-f]{7,40})\b", text)
+    if not m:
+        sys.exit(f"{shown(path)}: the report names no commit (\"`main` at <commit>\"); "
+                 "its numbers cannot be quoted without the commit they were measured on")
+    return m.group(1)
+
+
+def apps_facts(path):
+    """The facts of a real-app report."""
+    text = path.read_text()
+    line = re.search(r"^\*\*Total:\*\*(.*)$", text, re.M).group(1)
+    get = lambda label: number(re.search(rf"(\d[\d,]*) {label}", line).group(1))
+    total, ok, repaired, failed, refused = (get("AppImages"), get("start with SAM's recommendation"),
+                                            get("start after one repair step"), get("do not start"),
+                                            get("turned away"))
+    src = shown(path)
+    return {
+        "apps_total": (fmt(total), src),
+        "apps_start": (fmt(ok + repaired), src),
+        "apps_start_unchanged": (fmt(ok), src),
+        "apps_repaired": (fmt(repaired), src),
+        "apps_fail": (fmt(failed), src),
+        "apps_refused": (fmt(refused), src),
+        "apps_date": (report_date(path), src),
+        "apps_commit": (report_commit(path, text), src),
+    }
+
+
+def mutants_facts(path):
+    """The facts of a mutation-testing report."""
+    text = path.read_text()
+    row = lambda label: number(re.search(rf"^\| {label}[^|]*\| ([\d,]+) \|", text, re.M).group(1))
+    # "Mutants in the four crates" (full runs) or "Mutants in the code
+    # changed since …" (a run on changed code): the first row.
+    total, missed = row("Mutants in the"), row("Missed")
+    src = shown(path)
+    f = {
+        "mutants_tested": (fmt(total), src),
+        "mutants_missed": (fmt(missed), src),
+        "mutants_missed_percent": (f"{100 * missed / total:.1f} %", src),
+    }
+    stated = re.search(r"\*\*([\d.]+ %) of the buildable changes were caught", text)
+    if stated:
+        f["mutants_caught_percent"] = (stated.group(1), src)
+    f["mutants_report"] = (path.name.removesuffix(".md"), src)
+    f["mutants_date"] = (report_date(path), src)
+    f["mutants_commit"] = (report_commit(path, text), src)
+    return f
+
+
 def compute():
     """Every fact as (value, source)."""
     f = {}
@@ -66,35 +140,10 @@ def compute():
 
     apps = newest("real-apps-*.md")
     if apps:
-        line = re.search(r"^\*\*Total:\*\*(.*)$", apps.read_text(), re.M).group(1)
-        get = lambda label: number(re.search(rf"(\d[\d,]*) {label}", line).group(1))
-        total, ok, repaired, failed, refused = (get("AppImages"), get("start with SAM's recommendation"),
-                                                get("start after one repair step"), get("do not start"),
-                                                get("turned away"))
-        src = str(apps.relative_to(ROOT))
-        f["apps_total"] = (fmt(total), src)
-        f["apps_start"] = (fmt(ok + repaired), src)
-        f["apps_start_unchanged"] = (fmt(ok), src)
-        f["apps_repaired"] = (fmt(repaired), src)
-        f["apps_fail"] = (fmt(failed), src)
-        f["apps_refused"] = (fmt(refused), src)
-        f["apps_date"] = (re.search(r"(\d{4}-\d\d-\d\d)", apps.name).group(1), src)
-
+        f.update(apps_facts(apps))
     mut = newest("mutants-*.md")
     if mut:
-        text = mut.read_text()
-        row = lambda label: number(re.search(rf"^\| {label}[^|]*\| ([\d,]+) \|", text, re.M).group(1))
-        # "Mutants in the four crates" (full runs) or "Mutants in the code
-        # changed since …" (a run on changed code): the first row.
-        total, missed = row("Mutants in the"), row("Missed")
-        src = str(mut.relative_to(ROOT))
-        f["mutants_tested"] = (fmt(total), src)
-        f["mutants_missed"] = (fmt(missed), src)
-        f["mutants_missed_percent"] = (f"{100 * missed / total:.1f} %", src)
-        stated = re.search(r"\*\*([\d.]+ %) of the buildable changes were caught", text)
-        if stated:
-            f["mutants_caught_percent"] = (stated.group(1), src)
-        f["mutants_report"] = (mut.name.removesuffix(".md"), src)
+        f.update(mutants_facts(mut))
     return f
 
 
@@ -108,7 +157,63 @@ def update(text, facts, where):
     return FACT.sub(put, text)
 
 
+def self_test():
+    """The report reading on made-up reports: a report that names its
+    commit yields it, one that names none stops with the report's name."""
+    import tempfile
+    apps = ("# Real AppImages in SAM (2099-01-02)\n\n"
+            "**Total:** 10 AppImages; 6 start with SAM's recommendation; 1 start after one repair step; "
+            "2 do not start; 1 turned away (built for another processor).\n\n")
+    mutants = ("# Mutation testing (2099-01-03)\n\n"
+               "| What | Count |\n|---|---|\n| Mutants in the four crates | 1,000 |\n| Missed | 100 |\n\n"
+               "**90.0 % of the buildable changes were caught**\n")
+    since = "The same AppImages (`main` at 707cdd3; the earlier one on 05b5875).\n"
+    wrong = []
+    cases = 0
+    with tempfile.TemporaryDirectory() as tmp:
+        folder = pathlib.Path(tmp)
+
+        def write(name, text):
+            path = folder / name
+            path.write_text(text)
+            return path
+
+        def stops(read, path):
+            try:
+                read(path)
+            except SystemExit as e:
+                return str(e.code)
+            return None
+
+        with_commit = write("real-apps-2099-01-02.md", apps + since)
+        got = apps_facts(with_commit)
+        for name, want in [("apps_commit", "707cdd3"), ("apps_date", "2099-01-02"), ("apps_start", "7"),
+                           ("apps_total", "10")]:
+            cases += 1
+            if got[name][0] != want:
+                wrong.append(f"real-app report with a commit: {name} is {got[name][0]!r}, not {want!r}")
+        m = write("mutants-2099-01-03.md", "On `main` at\n1234abcd, the run.\n\n" + mutants)
+        got = mutants_facts(m)
+        for name, want in [("mutants_commit", "1234abcd"), ("mutants_date", "2099-01-03"),
+                           ("mutants_tested", "1,000"), ("mutants_caught_percent", "90.0 %")]:
+            cases += 1
+            if got[name][0] != want:
+                wrong.append(f"mutation report with a commit: {name} is {got[name][0]!r}, not {want!r}")
+        for read, name, text in [(apps_facts, "real-apps-2099-01-04.md", apps + "Made on 05b5875.\n"),
+                                 (mutants_facts, "mutants-2099-01-05.md", mutants + "On main at 1234abcd.\n")]:
+            cases += 1
+            said = stops(read, write(name, text))
+            if said is None or name not in said or "names no commit" not in said:
+                wrong.append(f"{name} without `main` at <commit>: did not stop with its name ({said!r})")
+    if wrong:
+        sys.exit("facts self-test failed:\n  " + "\n  ".join(wrong))
+    print(f"facts self-test: {cases} of {cases} right")
+
+
 def main():
+    if "--self-test" in sys.argv:
+        self_test()
+        return 0
     facts = compute()
     if "--list" in sys.argv:
         for name, (value, src) in sorted(facts.items()):

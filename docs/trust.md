@@ -15,10 +15,12 @@ results.
   functions SAM promises, each with the tests that prove it.
 - **[Test library](test-library.md):** every one of the <!-- fact:tests -->1,716<!-- /fact -->
   tests and the promise it keeps.
-- **[Real AppImages](reports/real-apps-2026-11-20.md):** how each of the <!-- fact:apps_total -->240<!-- /fact --> test AppImages did in its sandbox.
+- **[Real AppImages](reports/real-apps-2026-11-20.md):** how each of the <!-- fact:apps_total -->240<!-- /fact --> test AppImages did in its sandbox
+  (run of <!-- fact:apps_date -->2026-11-20<!-- /fact --> on commit <!-- fact:apps_commit -->707cdd3<!-- /fact -->).
 - **[Mutation testing](reports/mutants-2026-11-20.md):** <!-- fact:mutants_tested -->1,364<!-- /fact -->
   deliberate mistakes put into the code changed since the security audit, to
-  see whether the tests notice them.
+  see whether the tests notice them
+  (run of <!-- fact:mutants_date -->2026-11-20<!-- /fact --> on commit <!-- fact:mutants_commit -->707cdd3<!-- /fact -->).
 - **[Fuzz testing](reports/fuzz-2026-11-20.md):** the long run before the
   release: damaged AppImages, programs and menu files, hundreds of thousands
   of times, without a crash.
