@@ -1868,7 +1868,7 @@ mod main_tests {
     }
 
     /// Each command's errors name the SAM function it carries out
-    /// (docs/functions.md), and the commands outside SAM's functions name
+    /// (docs/functions.toml), and the commands outside SAM's functions name
     /// none (mutation run: every answer could be dropped or be any number).
     #[test]
     fn each_command_names_its_sam_function() {
