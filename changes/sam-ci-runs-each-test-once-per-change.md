@@ -32,7 +32,9 @@
 - A flaky test is now found the night after it reached main, not on the
   change that adds it. The summary of a change's run says that its tests
   ran once and that the nightly run looks for flaky tests; without a
-  results file it says that no test results were found.
+  results file it says that no test results were found, and when no
+  part's results arrived it says so and points to the step that names
+  what went wrong.
 - The test library is no longer checked by its own step: the website build
   checks that the generated pages build. CI now also runs the self-tests
   of the website, the numbers, the change summary, the weekly summary and
