@@ -119,7 +119,7 @@ are not listed.
 | serde | 1.0.229 | MIT OR Apache-2.0 |
 | serde_core | 1.0.229 | MIT OR Apache-2.0 |
 | serde_derive | 1.0.229 | MIT OR Apache-2.0 |
-| serde_json | 1.0.154 | MIT OR Apache-2.0 |
+| serde_json | 1.0.157 | MIT OR Apache-2.0 |
 | serde_spanned | 1.1.3 | MIT OR Apache-2.0 |
 | sha1 | 0.11.0 | MIT OR Apache-2.0 |
 | sha2 | 0.11.2 | MIT OR Apache-2.0 |
@@ -3285,7 +3285,7 @@ The text is printed once below, as shared text 3.
 
 The text is printed once below, as shared text 4.
 
-## serde_json 1.0.154
+## serde_json 1.0.157
 
 License: MIT OR Apache-2.0
 Source: https://github.com/serde-rs/json
