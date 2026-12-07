@@ -93,7 +93,11 @@ Workflow safety:
    could fail without reaching `test`. Only `CODE` (computed from the job
    `changes` as `needs.changes.outputs.code != 'false'`) decides that the
    merge reads the parts' status alone (`--status-only`), on the one line
-   `[ "$CODE" = true ] || only=(--status-only)`.
+   `[ "$CODE" = true ] || only=(--status-only)`. Neither job names
+   `GITHUB_ENV`: a value a step writes to that file reaches the job's later
+   steps, beside or over the lines checked here (GitHub does not document
+   which wins), so `CODE=false` written there would let the merge read
+   the status alone.
 
 What the documents say about CI (checked here, because this runs for
 changes to documents alone too):
@@ -628,6 +632,11 @@ def pass_gate_problems(ci):
     if len(status) == 1 and len(upload) == 1 and steps(parts)[-2:] != [status[0], upload[0]]:
         errs.append("ci.yml: the job test-part must end with the step writing job-status and then the upload of "
                     "its part; a step after them could fail without reaching test (rule 18)")
+    for job, jl in (("test", test), ("test-part", parts)):
+        for l in said(jl):
+            if "GITHUB_ENV" in l:
+                errs.append(f"ci.yml: the job {job} names GITHUB_ENV ({l}): a step writing that file could change "
+                            "CODE, PASSES, RUNNER or ONCE for the steps after it (rule 18)")
     return errs
 
 
@@ -1126,6 +1135,19 @@ def self_test():
          in_part(test_job, merge, merge.replace('"${only[@]}"', "--status-only")), 1),
         ("CODE computed otherwise in test",
          in_part(test_job, "CODE: ${{ needs.changes.outputs.code != 'false' }}", "CODE: ${{ needs.changes.outputs.code == 'true' }}"), 1),
+        # The lines above hold, but a step rewrites a value for the steps
+        # after it through the environment file.
+        ("CODE rewritten through GITHUB_ENV before the merge",
+         in_part(test_job, "      - name: Tests, the parts merged and the passes compared\n",
+                 '      - run: echo "CODE=false" >> "$GITHUB_ENV"\n'
+                 "      - name: Tests, the parts merged and the passes compared\n"), 1),
+        ("the passes rewritten through GITHUB_ENV before the merge",
+         in_part(test_job, "      - name: Tests, the parts merged and the passes compared\n",
+                 "      - run: |\n          echo 'PASSES=[1]' >> $GITHUB_ENV\n"
+                 "      - name: Tests, the parts merged and the passes compared\n"), 1),
+        ("ONCE rewritten through GITHUB_ENV in test-part",
+         in_part(test_part, "      - name: Format (rustfmt.toml)\n",
+                 '      - run: echo "ONCE=true" >> "$GITHUB_ENV"\n      - name: Format (rustfmt.toml)\n'), 1),
     ]
     for what, text, want in gate_cases:
         got = pass_gate_problems(text)
