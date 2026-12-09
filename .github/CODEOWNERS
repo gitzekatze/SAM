@@ -34,12 +34,14 @@
 .cargo/ @gitzekatze
 
 # The scripts the owner runs on the owner's own computer with the release
-# key, what they start (the Makefile, the AppImage build, the Arch package
-# description, and the signing tool's own code, which runs while GnuPG
-# holds the key's passphrase), and the test that holds them to their rules.
-# The rest of the code the release builds stays outside, because owning
-# single files cannot cover it: the other crates, the signing tool's
-# command dispatch, Cargo.lock with its dependencies, and build.rs.
+# key, what they start (the Makefile and the language list it pastes into
+# a shell command, the AppImage build, the Arch package description, and
+# the signing tool's own code, which runs while GnuPG holds the key's
+# passphrase), and the test that holds them to their rules. The rest of
+# the code the release builds stays outside, because owning all of it
+# would ask for the owner's review on most changes: the other crates, the
+# signing tool's start-up and command dispatch, Cargo.toml, Cargo.lock
+# with its dependencies, and build.rs.
 /scripts/release.sh @gitzekatze
 /scripts/new-version.sh @gitzekatze
 /scripts/sign-release.sh @gitzekatze
@@ -49,6 +51,7 @@
 /scripts/changes.py @gitzekatze
 /scripts/check-release-build.sh @gitzekatze
 /Makefile @gitzekatze
+/po/LINGUAS @gitzekatze
 /scripts/make-appimage.sh @gitzekatze
 /packaging/arch/PKGBUILD @gitzekatze
 /crates/sam-detect/src/signature.rs @gitzekatze
