@@ -143,3 +143,5 @@ reset the last one (0.1.4 → 0.2.0).
 
 SAM is GPL-3.0-or-later. By contributing you agree that your contribution
 is licensed the same way.
+
+<!-- A test of GitHub's review rule (2026-12-09); this pull request is closed without merging. -->
