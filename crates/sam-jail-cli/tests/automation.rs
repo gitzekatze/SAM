@@ -993,6 +993,9 @@ fn release_build_paths_check_the_programs_they_build() {
     let mut running: Vec<String> = files
         .iter()
         .filter(|f| **f != root().join(CHECK))
+        // CODEOWNERS runs nothing: its line for the check script is the
+        // path GitHub asks the owner to review, not a call.
+        .filter(|f| **f != root().join(".github/CODEOWNERS"))
         .filter(|f| {
             text(&fs::read(f).unwrap())
                 .lines()
