@@ -1,0 +1,51 @@
+# The rule files of SAM's repository (AUTOMATION.md). GitHub merges a
+# change to any of them into main only after the owner approved its
+# latest version. Every line names the owner; none leaves a file without
+# one, so a later line can never take a file out of the owner's review.
+
+# GitHub's settings in the repository: workflows, Dependabot, this file.
+/.github/ @gitzekatze
+
+# The promise check, its settings and the list of protected tests.
+/keeper.toml @gitzekatze
+/scripts/contract-verifier.py @gitzekatze
+/scripts/risk-class.py @gitzekatze
+
+# The workflow rules.
+/scripts/workflow-check.py @gitzekatze
+
+# The test machinery.
+/scripts/ci-packages.sh @gitzekatze
+/scripts/build-dbus-proxy.sh @gitzekatze
+/scripts/flaky-check.py @gitzekatze
+/scripts/skips.py @gitzekatze
+/crates/sam-intake/src/testkit.rs @gitzekatze
+/crates/sam-runner/src/testenv.rs @gitzekatze
+/crates/sam-runner/src/contracts.rs @gitzekatze
+/tests/expected-not-here.toml @gitzekatze
+/tests/gui/desktop-sandbox.sh @gitzekatze
+/crates/sam-reference/ @gitzekatze
+/crates/sam-runner/tests/reference_plan.rs @gitzekatze
+
+# The dependency check's settings, and Cargo's own settings anywhere.
+/deny.toml @gitzekatze
+.cargo/ @gitzekatze
+
+# The scripts the owner runs on this computer with the release key,
+# what they run, and the test that holds them to their rules.
+/scripts/release.sh @gitzekatze
+/scripts/new-version.sh @gitzekatze
+/scripts/sign-release.sh @gitzekatze
+/scripts/release-guard.sh @gitzekatze
+/scripts/release-wait.sh @gitzekatze
+/scripts/make-release.sh @gitzekatze
+/scripts/changes.py @gitzekatze
+/scripts/check-release-build.sh @gitzekatze
+/crates/sam-jail-cli/tests/automation.rs @gitzekatze
+
+# The keys users and installed SAMs trust.
+/sam-release-key.asc @gitzekatze
+/crates/sam-runner/src/release_key.rs @gitzekatze
+
+# The rulebook.
+/AUTOMATION.md @gitzekatze
