@@ -1,7 +1,9 @@
-# The rule files of SAM's repository (AUTOMATION.md). GitHub merges a
-# change to any of them into main only after the owner approved its
-# latest version. Every line names the owner; none leaves a file without
-# one, so a later line can never take a file out of the owner's review.
+# The rule files of SAM's repository. While the branch ruleset "main: the
+# owner reviews the rule files" is active, GitHub merges a change to any of
+# them into main only after the owner approved its latest version (the
+# owner's own pull requests use the owner's bypass). Every line names the
+# owner; none leaves a file without one, so a later line can never take a
+# file out of the owner's review.
 
 # GitHub's settings in the repository: workflows, Dependabot, this file.
 /.github/ @gitzekatze
@@ -31,8 +33,13 @@
 /deny.toml @gitzekatze
 .cargo/ @gitzekatze
 
-# The scripts the owner runs on this computer with the release key,
-# what they run, and the test that holds them to their rules.
+# The scripts the owner runs on the owner's own computer with the release
+# key, what they start (the Makefile, the AppImage build, the Arch package
+# description, and the signing tool's own code, which runs while GnuPG
+# holds the key's passphrase), and the test that holds them to their rules.
+# The rest of the code the release builds stays outside, because owning
+# single files cannot cover it: the other crates, the signing tool's
+# command dispatch, Cargo.lock with its dependencies, and build.rs.
 /scripts/release.sh @gitzekatze
 /scripts/new-version.sh @gitzekatze
 /scripts/sign-release.sh @gitzekatze
@@ -41,9 +48,15 @@
 /scripts/make-release.sh @gitzekatze
 /scripts/changes.py @gitzekatze
 /scripts/check-release-build.sh @gitzekatze
+/Makefile @gitzekatze
+/scripts/make-appimage.sh @gitzekatze
+/packaging/arch/PKGBUILD @gitzekatze
+/crates/sam-detect/src/signature.rs @gitzekatze
+/crates/sam-runner/src/zsync.rs @gitzekatze
+/crates/sam-jail-cli/src/dev_tools.rs @gitzekatze
 /crates/sam-jail-cli/tests/automation.rs @gitzekatze
 
-# The keys users and installed SAMs trust.
+# The release key, as users import it and as installed SAMs accept it.
 /sam-release-key.asc @gitzekatze
 /crates/sam-runner/src/release_key.rs @gitzekatze
 
