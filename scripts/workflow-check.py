@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# A test of GitHub's review rule (2026-12-09); this pull request is closed without merging.
 """The rules every GitHub workflow of SAM keeps (AUTOMATION.md). It runs in
 the required test job, so a change that breaks one cannot be merged; the
 lint job (zizmor, actionlint, shellcheck, ruff, and the website build) is
