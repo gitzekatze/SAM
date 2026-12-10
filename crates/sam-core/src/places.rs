@@ -3978,9 +3978,10 @@ pub fn folder_suggestions(text: &str, unpack: &str) -> Vec<String> {
 /// [`FOLDER_SUGGESTIONS_MAX`], the nearest first (the folders in a place
 /// before the folders in those; within one level by place, in the order
 /// of `places`, then by name), each written as the field takes it, from
-/// `~` where it lies in the home `home`. A folder reached twice (a drive
-/// folder that is a link to another) is listed once, by its first name;
-/// the home itself is not listed.
+/// `~` where it lies in the home `home`. A plain folder reached twice (a
+/// drive folder that is a link to another) is listed once, by its first
+/// name; a link is listed beside the folder it leads to; the home itself
+/// is not listed.
 ///
 /// Left out, and never looked into: hidden folders (a name starting with
 /// `.`), SAM's own folders `sams` and what lies in them, as named and
@@ -4025,8 +4026,9 @@ pub fn folder_suggestions_in(
     for depth in 0..FOLDER_SUGGESTIONS_DEPTH {
         let deeper = depth + 1 < FOLDER_SUGGESTIONS_DEPTH;
         let mut next = Vec::new();
-        // The index of the place, the folder as shown, and where it is.
-        let mut here: Vec<(usize, String, PathBuf)> = Vec::new();
+        // The index of the place, the folder as shown, and where a plain
+        // folder is.
+        let mut here: Vec<(usize, String, Option<PathBuf>)> = Vec::new();
         for (i, at, real) in &level {
             let Ok(entries) = std::fs::read_dir(at) else {
                 continue;
@@ -4063,7 +4065,11 @@ pub fn folder_suggestions_in(
                 };
                 if let Some(leads) = leads.filter(|r| *r != real_home) {
                     if folder_name_matches(name, text) {
-                        here.push((*i, shown(&path), leads));
+                        // Only a plain folder counts as reached twice: a
+                        // link is listed beside the folder it leads to and
+                        // never takes its place.
+                        let plain = kind.is_dir().then_some(leads);
+                        here.push((*i, shown(&path), plain));
                     }
                 }
             }
@@ -4073,8 +4079,8 @@ pub fn folder_suggestions_in(
                 .then_with(|| a.1.to_lowercase().cmp(&b.1.to_lowercase()))
                 .then_with(|| a.1.cmp(&b.1))
         });
-        for (_, s, leads) in here {
-            if seen.insert(leads) && !found.contains(&s) {
+        for (_, s, plain) in here {
+            if plain.is_none_or(|r| seen.insert(r)) && !found.contains(&s) {
                 found.push(s);
             }
         }
@@ -8075,9 +8081,8 @@ mod tests {
         for s in ["~/music-store", "~/realsam/music"] {
             assert!(all.contains(&s.to_string()), "{s}: {all:?}");
         }
-        // The link to `~/music-store` leads where a folder already listed
-        // is: listed once.
-        assert!(!all.contains(&"~/music-to-sam".to_string()), "{all:?}");
+        // A link is listed beside the folder it leads to.
+        assert!(all.contains(&"~/music-to-sam".to_string()), "{all:?}");
         // A home reached through a link (as on Silverblue): SAM's folder
         // named where it really is stays left out.
         let linked_home = home.parent().unwrap().join("linked-home");
@@ -8149,7 +8154,7 @@ mod tests {
         dirs(&disk, &["users"]);
         symlink(&home, disk.join("users/u")).unwrap();
         std::fs::create_dir_all(disk.join("users/u-old")).unwrap();
-        let found = suggest("u", &home, &[disk.clone()], &[]);
+        let found = suggest("u", &home, std::slice::from_ref(&disk), &[]);
         let want = disk.join("users/u-old").display().to_string();
         assert!(found.contains(&want), "{found:?}");
         assert!(
@@ -8161,10 +8166,19 @@ mod tests {
         let found = suggest(
             "ann",
             &real_home_dir.join("ann"),
-            &[real_home_dir.clone()],
+            std::slice::from_ref(&real_home_dir),
             &[],
         );
         assert!(found.is_empty(), "{found:?}");
+        // A link whose name sorts first never hides the folder it leads to,
+        // in the same level or the next.
+        dirs(&home, &["Music", "Downloads/old-music"]);
+        symlink(home.join("Music"), home.join("a-music")).unwrap();
+        symlink(home.join("Downloads/old-music"), home.join("b-music")).unwrap();
+        assert_eq!(
+            suggest("music", &home, std::slice::from_ref(&home), &[]),
+            vec!["~/a-music", "~/b-music", "~/Music", "~/Downloads/old-music"]
+        );
         // A drive folder that is a link to another: each drive once.
         dirs(&drives, &["USB-music"]);
         let media = root.join("media-u");
