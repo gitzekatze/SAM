@@ -56,7 +56,9 @@ impl std::error::Error for CodedError {}
 /// home moved aside before (`moved_aside`, "place → where it is now"). A
 /// start that shows the folder holding SAM's programs writable ends the
 /// same way where SAM cannot guard one of their names there
-/// (`program_name`).
+/// (`program_name`), and so does a start that finds an extra folder
+/// leading somewhere else than where it led when the person granted it
+/// (`moved_folders`, decision 7 of 2026-11-23).
 #[derive(Debug, Clone, Default)]
 pub struct ChangedPlace {
     pub place: std::path::PathBuf,
@@ -72,6 +74,11 @@ pub struct ChangedPlace {
     /// or takes back the app's write access to that folder
     /// ([`crate::model::StoppedTry::program_name`]).
     pub program_name: bool,
+    /// The extra folders the start found leading somewhere else than where
+    /// they led when the person granted them, each with both places
+    /// ([`crate::model::StoppedTry::moved_folders`]); `place` is the first
+    /// of them as written, `~` expanded.
+    pub moved_folders: Vec<crate::model::MovedFolder>,
 }
 
 impl fmt::Display for ChangedPlace {

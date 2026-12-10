@@ -515,6 +515,7 @@ pub fn program_name_stop(at: &Path, error: Option<&std::io::Error>) -> anyhow::E
         own_link: None,
         moved_aside: Vec::new(),
         program_name: true,
+        moved_folders: Vec::new(),
     })
 }
 
@@ -2430,12 +2431,6 @@ pub fn sams_folders(ctx: &LaunchContext) -> Vec<PathBuf> {
     sam_core::places::sams_folders(&ctx.host.home, &ctx.sam_dirs, &shown)
 }
 
-/// A granted folder as it is bound: with `~` expanded and links resolved,
-/// so the checks see what the app sees.
-fn grant_path(c: &str) -> PathBuf {
-    resolve(&expand_home(c))
-}
-
 /// Why this start leaves out the extra read-only folder `c` (as the
 /// person wrote it), if it does: reached through a link the app could have
 /// planted, out of what it is shown, or through a link to where programs
@@ -2968,7 +2963,7 @@ pub fn shown_extra_folders_of(plan: &StartPlan) -> Vec<String> {
     });
     let writes = plan
         .grants_from(Origin::ExtraWrite)
-        .filter(|g| !matches!(g.why, Why::InsideSam | Why::LeftOut(_)));
+        .filter(|g| !matches!(g.why, Why::InsideSam | Why::LeftOut(_) | Why::Moved(_)));
     reads.chain(writes).map(|g| g.written.clone()).collect()
 }
 
@@ -3315,6 +3310,7 @@ impl Bubblewrap {
                 own_link: Some(link.clone()),
                 moved_aside: Vec::new(),
                 program_name: false,
+                moved_folders: Vec::new(),
             }));
         }
         let generated_files = vec![
@@ -4097,6 +4093,12 @@ impl Section<'_> {
                 ));
                 continue;
             }
+            // One that leads elsewhere than where the person granted it is
+            // never bound (decision 7 of 2026-11-23): its start stops
+            // before the command is built.
+            if let Why::Moved(_) = &g.why {
+                continue;
+            }
             // As SAM judged it, checked by SAM's helper before the app runs
             // ([`Args::bind_grant`]); one that is not there is not bound.
             let bound = std::cell::Cell::new(HeldBind::Skipped);
@@ -4137,6 +4139,9 @@ impl Section<'_> {
                     ));
                     continue;
                 }
+                // Never bound (decision 7 of 2026-11-23): its start stops
+                // before the command is built.
+                Why::Moved(_) => continue,
                 Why::Granted | Why::StartPlace(_) | Why::NotShown(_) => {}
             }
             let bound = std::cell::Cell::new(HeldBind::Skipped);
@@ -10169,7 +10174,7 @@ mod guard_tests {
                     assert!(!rw && !ro && in_views.is_none(), "{g:?}");
                     kinds.push("left out");
                 }
-                Why::LeftOut(_) => {
+                Why::LeftOut(_) | Why::Moved(_) => {
                     assert!(!rw && !ro && in_views.is_none(), "{g:?}");
                     kinds.push("left out");
                 }

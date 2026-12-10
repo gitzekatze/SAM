@@ -738,6 +738,10 @@ pub fn prepare(
         room_socket: None,
         // Looked at right before the plan is decided, below.
         only_start: false,
+        // Where each extra folder led when the person granted it: the plan
+        // compares the place it binds with it (decision 7 of 2026-11-23),
+        // for a start, the sandbox check and a preview alike.
+        folder_places: app.folder_places.clone(),
     };
     // The folders that hold apps' data are for this user only, also when
     // an older SAM made them readable for everyone (review F4).
@@ -831,6 +835,23 @@ pub fn prepare(
         && alone
         && !another_start_of(paths, &app.id, &runtime_dir);
     let mut plan = sam_sandbox::plan::StartPlan::decide(&ctx, mode);
+    // An extra folder that leads somewhere else than where it led when the
+    // person granted it stops the start right here, before anything happens
+    // to the home, as a place that changed: the try is kept with both
+    // places, which the app's page shows, and the person confirms the new
+    // place or puts the link back (decision 7 of 2026-11-23). The plan
+    // binds none of them; starting again does not help.
+    let moved = plan.moved_folders();
+    if let Some(first) = moved.first() {
+        let place = sam_core::util::expand_home(&first.folder);
+        let message = sam_core::places::moved_folders_message(app.display_name(), &app.id, &moved);
+        return Err(anyhow::Error::new(sam_core::error::ChangedPlace {
+            place,
+            message,
+            moved_folders: moved,
+            ..Default::default()
+        }));
+    }
     // Before the first count, so the count and the plan agree on what is
     // there; then the lock is shared again, so another start can begin.
     let cleared = clear_own_home(&ctx, &plan);
@@ -1826,6 +1847,7 @@ fn planted_link_stop(
             own_link: None,
             moved_aside: Vec::new(),
             program_name: false,
+            moved_folders: Vec::new(),
         })
     })?;
     let mut opened: Vec<Option<sam_core::place_check::WritableTree>> =
@@ -1925,6 +1947,7 @@ fn planted_link_error(
         own_link,
         moved_aside: Vec::new(),
         program_name: false,
+        moved_folders: Vec::new(),
     })
 }
 
@@ -1978,6 +2001,7 @@ fn end_unprepared_start(
             own_link: c.own_link.clone(),
             program_name: c.program_name,
             moved_aside: c.moved_aside.clone(),
+            moved_folders: c.moved_folders.clone(),
             summary: c.message.clone(),
             log_file: Some(log_path.to_path_buf()),
         };
@@ -2654,6 +2678,7 @@ fn run_once(
             own_link,
             program_name: false,
             moved_aside: Vec::new(),
+            moved_folders: Vec::new(),
             log_file: Some(log_path.clone()),
         }
     });

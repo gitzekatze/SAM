@@ -283,9 +283,313 @@ pub fn resolve(p: &Path) -> PathBuf {
     if let Ok(r) = std::fs::canonicalize(p) {
         return r;
     }
+    resolve_missing(p)
+}
+
+/// [`resolve`] for a `p` that `canonicalize` did not find: its folder
+/// resolved, its name appended.
+fn resolve_missing(p: &Path) -> PathBuf {
     match (p.parent(), p.file_name()) {
         (Some(parent), Some(name)) if parent != p => resolve(parent).join(name),
         _ => p.to_path_buf(),
+    }
+}
+
+/// Where a path really is, found by one call ([`real_place`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RealPlace {
+    /// The place a start binds for it: [`resolve`]'s answer, links
+    /// resolved as far as the path exists.
+    pub resolved: PathBuf,
+    /// `canonicalize` found the place in this same call, so `resolved` is
+    /// the real place itself; otherwise `resolved` is the path's own place
+    /// (a link whose target is missing, a folder not made yet).
+    pub found: bool,
+    /// Where the way leads: `resolved` where the place was found, and
+    /// otherwise where Linux would end up, every link followed also to a
+    /// target that does not exist yet ([`follow`]): an extra folder granted
+    /// while its drive is unplugged still remembers `/data/music`.
+    pub leads: PathBuf,
+}
+
+/// Where the path `p` really is, in one call: the place a start binds and
+/// whether `canonicalize` found it, from the same look, so no second look
+/// can see another place (decision 7 of 2026-11-23; independent review of
+/// spec A0, M1 and M5). [`resolve`] alone cannot tell a found place from a
+/// path whose target is missing. The way's end (`leads`) is read only for a
+/// path not found, and only remembering a folder at grant time uses it;
+/// a start compares `resolved` alone, and only where it was found.
+pub fn real_place(p: &Path) -> RealPlace {
+    match std::fs::canonicalize(p) {
+        Ok(r) => RealPlace {
+            resolved: r.clone(),
+            found: true,
+            leads: r,
+        },
+        Err(_) => RealPlace {
+            resolved: resolve_missing(p),
+            found: false,
+            leads: follow(p).leads,
+        },
+    }
+}
+
+/// The extra folder `text` as SAM stores it when it enters the settings
+/// (decision 7 of 2026-11-23): without `.` parts and doubled or trailing
+/// `/`, each `..` taken back the way Linux reads it (the path up to the
+/// last `..` followed, [`follow`], the rest appended: after a link, `..`
+/// goes back from where the link leads), and written with `~` where it lies
+/// in the home `home` or in the home's real place. A path written relative
+/// (no leading `/`, `~` or `$HOME`) comes back as it is: SAM refuses it as
+/// a new grant (`relative-grant-refused`). So does one whose way leads to a
+/// name that is not text. Cleaning a cleaned text changes nothing.
+pub fn clean_folder_text(text: &str, home: &Path) -> String {
+    let full = if text == "~" || text == "$HOME" {
+        home.to_path_buf()
+    } else if let Some(rest) = text
+        .strip_prefix("~/")
+        .or_else(|| text.strip_prefix("$HOME/"))
+    {
+        home.join(rest)
+    } else if text.starts_with('/') {
+        PathBuf::from(text)
+    } else {
+        return text.to_string();
+    };
+    let parts: Vec<&std::ffi::OsStr> = full
+        .components()
+        .filter_map(|c| match c {
+            Component::Normal(n) => Some(n),
+            Component::ParentDir => Some(std::ffi::OsStr::new("..")),
+            _ => None,
+        })
+        .collect();
+    let place = match parts.iter().rposition(|n| *n == "..") {
+        None => parts.iter().fold(PathBuf::from("/"), |p, n| p.join(n)),
+        Some(last) => {
+            let up_to: PathBuf = parts[..=last]
+                .iter()
+                .fold(PathBuf::from("/"), |p, n| p.join(n));
+            parts[last + 1..]
+                .iter()
+                .fold(follow(&up_to).leads, |p, n| p.join(n))
+        }
+    };
+    let Some(place_text) = place.to_str() else {
+        return text.to_string();
+    };
+    if home != Path::new("/") {
+        for h in [home.to_path_buf(), resolve(home)] {
+            match place.strip_prefix(&h).ok().and_then(Path::to_str) {
+                Some("") => return "~".to_string(),
+                Some(rest) => return format!("~/{rest}"),
+                None => {}
+            }
+        }
+    }
+    place_text.to_string()
+}
+
+/// Cleans each extra folder text of `after` that is new to its list, not
+/// in the same list of `before` ([`clean_folder_text`], home `home`), where
+/// a folder text enters SAM: before the question, the refusals and every
+/// record that names it. A text the list held already keeps its text, also
+/// one an undo or a put-back brings back: SAM never changes settings
+/// silently. A cleaned text the list already holds is dropped.
+pub fn clean_new_folders(before: &PermissionSet, after: &mut PermissionSet, home: &Path) {
+    let lists = [
+        (
+            &before.filesystem.custom_read,
+            &mut after.filesystem.custom_read,
+        ),
+        (
+            &before.filesystem.custom_write,
+            &mut after.filesystem.custom_write,
+        ),
+    ];
+    for (was, list) in lists {
+        let kept: Vec<String> = list.iter().filter(|c| was.contains(c)).cloned().collect();
+        let mut out: Vec<String> = Vec::with_capacity(list.len());
+        for c in list.drain(..) {
+            if was.contains(&c) {
+                out.push(c);
+                continue;
+            }
+            let cleaned = clean_folder_text(&c, home);
+            if !kept.contains(&cleaned) && !out.contains(&cleaned) {
+                out.push(cleaned);
+            }
+        }
+        *list = out;
+    }
+}
+
+/// Remembers, in `places`, where each extra folder of `after` that is new
+/// in this change leads now: a text in neither list of `before` (`None`:
+/// a new app, where every text is new) that has no entry yet (decision 7
+/// of 2026-11-23, "SAM remembers where a granted link pointed when you
+/// confirmed it"). Its real place, links followed ([`real_place`]), also
+/// for a target that is missing now. A folder listed before without an
+/// entry (a record from before decision 7) is never remembered by an
+/// unrelated change: it is compared with where it is written until a
+/// confirmation stores its place. No entry is ever dropped. A text written
+/// relative is refused as a new grant and gets none; neither does a place
+/// whose name is not text, which then counts as moved at every start.
+pub fn remember_new_folders(
+    before: Option<&PermissionSet>,
+    after: &PermissionSet,
+    places: &mut std::collections::BTreeMap<String, String>,
+) {
+    let listed = |c: &String| {
+        before.is_some_and(|b| {
+            b.filesystem.custom_read.contains(c) || b.filesystem.custom_write.contains(c)
+        })
+    };
+    let f = &after.filesystem;
+    for c in f.custom_read.iter().chain(&f.custom_write) {
+        if listed(c) || places.contains_key(c) {
+            continue;
+        }
+        let named = crate::util::expand_home(c);
+        if !named.is_absolute() {
+            continue;
+        }
+        if let Some(leads) = real_place(&named).leads.to_str() {
+            places.insert(c.clone(), leads.to_string());
+        }
+    }
+}
+
+/// Whether the extra folder written `written` (`named`: `~` expanded)
+/// moved, as a start's plan decides it once (decision 7 of 2026-11-23):
+/// `place` is the one look that gave the place the start binds, compared
+/// with where the person granted it (`remembered`) or, where SAM has not
+/// remembered that, with where it is written, in the home's real place
+/// where it lies in the home `home`. Never a second look at the link: a
+/// link changed after that look stops the start when the place is bound,
+/// as the bind opens it without following links. A place that look did
+/// not find is not compared at this start (owner decision B of
+/// 2026-12-09): the start binds nothing there, and the first start that
+/// finds it compares it. `write`: the folder is granted writable.
+pub fn moved_folder(
+    written: &str,
+    named: &Path,
+    write: bool,
+    place: &RealPlace,
+    remembered: Option<&str>,
+    home: &Path,
+) -> Option<crate::model::MovedFolder> {
+    if !place.found {
+        return None;
+    }
+    let now = place.resolved.as_path();
+    let same = match remembered {
+        Some(was) => Path::new(was) == now,
+        None => {
+            let expected = match named.strip_prefix(home) {
+                Ok(rest) => resolve(home).join(rest),
+                Err(_) => named.to_path_buf(),
+            };
+            expected == now
+        }
+    };
+    (!same).then(|| crate::model::MovedFolder {
+        folder: written.to_string(),
+        write,
+        was: remembered.map(str::to_string),
+        now: now.to_str().map(str::to_string),
+    })
+}
+
+/// A place a moved extra folder names ([`crate::model::MovedFolder`]),
+/// as SAM shows it: from the home as `~`, and as text only, since another
+/// program chose a link's target.
+fn shown_place(p: &str) -> String {
+    crate::util::display_safe(&crate::util::tildify(Path::new(p)), 200)
+}
+
+/// What SAM says when it did not start the app `app` (its id `id`)
+/// because extra folders lead somewhere else than where they led when the
+/// person granted them (`moved`, at least one): the first by name, both
+/// places, and what helps; how many more there are (decision 7 of
+/// 2026-11-23).
+pub fn moved_folders_message(app: &str, id: &str, moved: &[crate::model::MovedFolder]) -> String {
+    use crate::i18n::trf;
+    let app = crate::util::display_safe(app, 80);
+    let Some(m) = moved.first() else {
+        return String::new();
+    };
+    let folder = shown_place(&m.folder);
+    let mut text = match (&m.was, &m.now) {
+        (_, None) => trf(
+            "SAM did not start {app}: the extra folder {folder} now leads to a place whose name is not text, so SAM cannot remember it. Rename that place, or put the link back.",
+            &[("app", &app), ("folder", &folder)],
+        ),
+        (Some(was), Some(now)) => trf(
+            "SAM did not start {app}: the extra folder {folder} led to {was} when you granted it and now leads to {now}. If you changed it yourself, open the app in SAM and confirm the new place, or look with sam-jail info {id} and confirm with sam-jail review {id}. If you did not, put the link back.",
+            &[
+                ("app", &app),
+                ("folder", &folder),
+                ("was", &shown_place(was)),
+                ("now", &shown_place(now)),
+                ("id", &id),
+            ],
+        ),
+        (None, Some(now)) => trf(
+            "SAM did not start {app}: SAM has not yet remembered where the extra folder {folder} leads, and it now leads to {now}. If you changed it yourself, open the app in SAM and confirm the new place, or look with sam-jail info {id} and confirm with sam-jail review {id}. If you did not, put the link back.",
+            &[
+                ("app", &app),
+                ("folder", &folder),
+                ("now", &shown_place(now)),
+                ("id", &id),
+            ],
+        ),
+    };
+    if moved.len() > 1 {
+        text.push(' ');
+        text.push_str(&crate::i18n::trn(
+            "{n} more extra folder leads somewhere else too; sam-jail info {id} lists it.",
+            "{n} more extra folders lead somewhere else too; sam-jail info {id} lists them.",
+            (moved.len() - 1) as u64,
+            &[("id", &id)],
+        ));
+    }
+    text
+}
+
+/// The line the app's page and `sam-jail info` show for the moved extra
+/// folder `m`, from the record of the stopped try, never from a new look:
+/// both places and the risk words of the new place, rated by its own path
+/// in the home `home` ([`crate::risk::grant_risk_in`]), as the rating of
+/// the folder as written does not follow links (decision 7 of 2026-11-23).
+pub fn moved_folder_line(m: &crate::model::MovedFolder, home: &Path) -> String {
+    use crate::i18n::trf;
+    let folder = shown_place(&m.folder);
+    let Some(now) = &m.now else {
+        return trf(
+            "{folder} now leads to a place whose name is not text; SAM cannot remember it.",
+            &[("folder", &folder)],
+        );
+    };
+    let risk = crate::risk::grant_risk_in(now, m.write, home).words();
+    match &m.was {
+        Some(was) => trf(
+            "{folder} led to {was} when you granted it and now leads to {now} ({risk}).",
+            &[
+                ("folder", &folder),
+                ("was", &shown_place(was)),
+                ("now", &shown_place(now)),
+                ("risk", &risk),
+            ],
+        ),
+        None => trf(
+            "SAM has not yet remembered where {folder} leads; it now leads to {now} ({risk}).",
+            &[
+                ("folder", &folder),
+                ("now", &shown_place(now)),
+                ("risk", &risk),
+            ],
+        ),
     }
 }
 

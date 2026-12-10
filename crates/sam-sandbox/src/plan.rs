@@ -25,8 +25,9 @@ use std::path::{Path, PathBuf};
 
 use sam_core::permissions::{Access, XDG_DIR_KEYS};
 use sam_core::places::{
-    linked_place_left_out, resolve, start_place_of_bound_write_grant, user_folder_access,
-    write_grant_in_sams_folders, LeftOut, StartPlaceGrant, ThisStart,
+    linked_place_left_out, moved_folder, real_place, resolve, start_place_of_bound_write_grant,
+    user_folder_access, write_grant_in_sams_folders, LeftOut, RealPlace, StartPlaceGrant,
+    ThisStart,
 };
 use sam_core::sandbox::HeldPlaces;
 use sam_core::util::expand_home;
@@ -221,6 +222,12 @@ pub(crate) enum Why {
     /// the sandbox listen ([`sam_core::places::linked_place_left_out`]):
     /// not bound.
     LeftOut(LeftOut),
+    /// An extra folder that leads somewhere else than where it led when
+    /// the person granted it, or, where SAM had not remembered that, than
+    /// where it is written (decision 7 of 2026-11-23): not bound, not held,
+    /// whatever a later answer would have said, and the start stops before
+    /// anything happens to the home ([`StartPlan::moved_folders`]).
+    Moved(sam_core::model::MovedFolder),
     /// A user folder the start does not show, and why: its note says so.
     NotShown(NotShown),
 }
@@ -535,15 +542,32 @@ impl StartPlan {
                     .extend(sam_core::places::top_entry_note(dir, rule));
             }
         }
+        // Each extra read-only folder on the place it binds, from one look
+        // that also says whether it was found ([`real_place`]). Right after
+        // a link the start leaves out (which keeps its note), a folder that
+        // leads elsewhere than where it led when the person granted it is
+        // not bound (decision 7 of 2026-11-23), compared on that very
+        // place: no second look at the link can see another one.
         let reads: Vec<Grant> = fsp
             .custom_read
             .iter()
             .map(|c| {
-                let mut g = Grant::new(Origin::ExtraRead, c, crate::grant_path(c), home);
-                g.named = expand_home(c);
+                let named = expand_home(c);
+                let place = real_place(&named);
+                let mut g = Grant::new(Origin::ExtraRead, c, place.resolved.clone(), home);
                 if let Some(why) = crate::read_grant_left_out_with(ctx, c, &this) {
                     g.why = Why::LeftOut(why);
+                } else if let Some(m) = moved_folder(
+                    c,
+                    &named,
+                    false,
+                    &place,
+                    ctx.folder_places.get(c).map(String::as_str),
+                    home,
+                ) {
+                    g.why = Why::Moved(m);
                 }
+                g.named = named;
                 g
             })
             .collect();
@@ -807,6 +831,21 @@ impl StartPlan {
         self.writes_start_places
     }
 
+    /// The extra folders this start found leading somewhere else than
+    /// where they led when the person granted them (decision 7 of
+    /// 2026-11-23), the read-only ones first, in the order of the
+    /// settings: none of them is bound, and a start stops on them before
+    /// anything happens to the home.
+    pub fn moved_folders(&self) -> Vec<sam_core::model::MovedFolder> {
+        self.grants
+            .iter()
+            .filter_map(|g| match &g.why {
+                Why::Moved(m) => Some(m.clone()),
+                _ => None,
+            })
+            .collect()
+    }
+
     /// Opens each place the start binds that is there now, as its decision
     /// accepted it (below the home, the home SAM keeps for the app or
     /// SAM's own folder of a bind, the links that hold that place count as
@@ -918,15 +957,19 @@ fn extra_writes(
 ) -> Vec<Grant> {
     let p = &ctx.permissions;
     let home = &ctx.host.home;
-    let found: Vec<(String, PathBuf, Option<StartPlaceGrant>)> = p
+    // Each on the place it binds, from one look that also says whether it
+    // was found ([`real_place`]), for the comparison with where it led when
+    // the person granted it (decision 7 of 2026-11-23).
+    let found: Vec<(String, PathBuf, Option<StartPlaceGrant>, RealPlace)> = p
         .filesystem
         .custom_write
         .iter()
         .map(|c| {
             let written = expand_home(c);
-            let bound = resolve(&written);
+            let real = real_place(&written);
+            let bound = real.resolved.clone();
             let place = start_place_of_bound_write_grant(&written, &bound, home);
-            (c.clone(), bound, place)
+            (c.clone(), bound, place, real)
         })
         .collect();
     // What the app can change: every grant, a write grant left out below
@@ -938,7 +981,7 @@ fn extra_writes(
     let all = {
         let mut v = without_writes.clone();
         let opened = crate::opened_paths_in(ctx, &v, sams);
-        for (_, bound, place) in &found {
+        for (_, bound, place, _) in &found {
             v.grants.push((bound.clone(), place.is_none()));
         }
         v.grants.extend(opened);
@@ -954,13 +997,26 @@ fn extra_writes(
     };
     found
         .into_iter()
-        .map(|(written, bound, place)| {
+        .map(|(written, bound, place, real)| {
             // One answer for the sandbox and its check (independent review
             // of decision 9: the check missed SAM's folders kept elsewhere).
-            let why = if let Some(why) =
-                linked_place_left_out(p, &ctx.host, &expand_home(&written), true, this)
-            {
+            // A folder that leads elsewhere than where it led when the
+            // person granted it comes right after a link the start leaves
+            // out and before every other answer: never shown read-only at
+            // a start place it moved to, never bound (decision 7 of
+            // 2026-11-23).
+            let named = expand_home(&written);
+            let why = if let Some(why) = linked_place_left_out(p, &ctx.host, &named, true, this) {
                 Why::LeftOut(why)
+            } else if let Some(m) = moved_folder(
+                &written,
+                &named,
+                true,
+                &real,
+                ctx.folder_places.get(&written).map(String::as_str),
+                home,
+            ) {
+                Why::Moved(m)
             } else if write_grant_in_sams_folders(&bound, place.as_ref(), sams, home) {
                 Why::InsideSam
             } else if let Some(place) = place {

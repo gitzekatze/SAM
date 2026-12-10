@@ -456,9 +456,39 @@ pub struct StoppedTry {
     /// What SAM moved aside during the try ("place → where it is now").
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub moved_aside: Vec<String>,
+    /// The extra folders this try found leading somewhere else than where
+    /// they led when the person granted them, each with both places
+    /// (decision 7 of 2026-11-23). The app's page and `sam-jail info` show
+    /// these lines, never a new look, and the confirmation stores exactly
+    /// the places named here ([`AppEntry::folder_places`]).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub moved_folders: Vec<MovedFolder>,
     /// What SAM told the person.
     pub summary: String,
     pub log_file: Option<PathBuf>,
+}
+
+/// An extra folder that a start found leading somewhere else than where it
+/// led when the person granted it (decision 7 of 2026-11-23): SAM did not
+/// start the app, and asks ([`StoppedTry::moved_folders`]).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(default)]
+pub struct MovedFolder {
+    /// The extra folder as the person wrote it.
+    pub folder: String,
+    /// Granted writable (`filesystem.custom_write`); read-only otherwise.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub write: bool,
+    /// Where it led when it was granted, as SAM remembered it; `None`
+    /// where SAM had not remembered it yet (a record from before decision
+    /// 7): then the start compared it with where it is written.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub was: Option<String>,
+    /// Where it leads now, as the start found it; `None` for a place whose
+    /// name is not text, which SAM cannot remember, so it counts as moved
+    /// at every start.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub now: Option<String>,
 }
 
 /// The name of a protection layer the record lists as missing
@@ -522,6 +552,17 @@ pub struct AppEntry {
     /// `last_launch` stays the last start that ran, with its verdicts.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub stopped_try: Option<StoppedTry>,
+    /// Where each extra folder led when the person granted it, by the
+    /// folder as written (`filesystem.custom_read` and `custom_write`): its
+    /// real place, links followed, as text (decision 7 of 2026-11-23). A
+    /// start compares the place it binds with it and stops where they
+    /// differ; a folder without an entry is compared with where it is
+    /// written. Kept in the record, not in the settings, so presets and
+    /// profile files stay as they are. Entries are never dropped: a folder
+    /// that comes back is compared with the place first confirmed. Not
+    /// written while empty, so older records keep their checksum.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub folder_places: std::collections::BTreeMap<String, String>,
     pub desktop_entry: Option<PathBuf>,
     pub last_error: Option<String>,
     /// Profile before the first repair step, for "Undo repairs".
