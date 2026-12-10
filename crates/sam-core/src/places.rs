@@ -305,33 +305,35 @@ pub struct RealPlace {
     /// the real place itself; otherwise `resolved` is the path's own place
     /// (a link whose target is missing, a folder not made yet).
     pub found: bool,
-    /// Where the way leads: `resolved` where the place was found, and
-    /// otherwise where Linux would end up, every link followed also to a
-    /// target that does not exist yet ([`follow`]): an extra folder granted
-    /// while its drive is unplugged still remembers `/data/music`.
-    pub leads: PathBuf,
 }
 
 /// Where the path `p` really is, in one call: the place a start binds and
 /// whether `canonicalize` found it, from the same look, so no second look
 /// can see another place (decision 7 of 2026-11-23; independent review of
 /// spec A0, M1 and M5). [`resolve`] alone cannot tell a found place from a
-/// path whose target is missing. The way's end (`leads`) is read only for a
-/// path not found, and only remembering a folder at grant time uses it;
-/// a start compares `resolved` alone, and only where it was found.
+/// path whose target is missing. A start compares `resolved` alone, and
+/// only where it was found; where a folder leads when it is granted is
+/// [`leads_to`], read only then.
 pub fn real_place(p: &Path) -> RealPlace {
     match std::fs::canonicalize(p) {
         Ok(r) => RealPlace {
-            resolved: r.clone(),
+            resolved: r,
             found: true,
-            leads: r,
         },
         Err(_) => RealPlace {
             resolved: resolve_missing(p),
             found: false,
-            leads: follow(p).leads,
         },
     }
+}
+
+/// Where the path `p` leads now, as SAM remembers an extra folder when it
+/// is granted (decision 7 of 2026-11-23): its real place, or, where that
+/// is not there, where Linux would end up, every link followed also to a
+/// target that does not exist yet ([`follow`]): an extra folder granted
+/// while its drive is unplugged still remembers `/data/music`.
+pub fn leads_to(p: &Path) -> PathBuf {
+    std::fs::canonicalize(p).unwrap_or_else(|_| follow(p).leads)
 }
 
 /// The extra folder `text` as SAM stores it when it enters the settings
@@ -454,7 +456,7 @@ pub fn remember_new_folders(
         if !named.is_absolute() {
             continue;
         }
-        if let Some(leads) = real_place(&named).leads.to_str() {
+        if let Some(leads) = leads_to(&named).to_str() {
             places.insert(c.clone(), leads.to_string());
         }
     }
@@ -3969,7 +3971,8 @@ mod tests {
     /// One call says where a folder is and whether it was found: through
     /// a link to a folder that is there, its real place; through a link
     /// whose target is missing, the link's own place, which a start binds
-    /// nothing at, and where the way leads, which only remembering reads.
+    /// nothing at; where the way leads, which only remembering reads, is a
+    /// call of its own.
     #[test]
     fn the_real_place_says_whether_it_was_found() {
         use std::os::unix::fs::symlink;
@@ -3981,11 +3984,11 @@ mod tests {
         let found = real_place(&root.join("Music"));
         assert!(found.found);
         assert_eq!(found.resolved, root.join("data/music"));
-        assert_eq!(found.leads, root.join("data/music"));
+        assert_eq!(leads_to(&root.join("Music")), root.join("data/music"));
         let missing = real_place(&root.join("Films"));
         assert!(!missing.found);
         assert_eq!(missing.resolved, root.join("Films"));
-        assert_eq!(missing.leads, root.join("drive/films"));
+        assert_eq!(leads_to(&root.join("Films")), root.join("drive/films"));
         assert_eq!(resolve(&root.join("Films")), missing.resolved);
     }
 

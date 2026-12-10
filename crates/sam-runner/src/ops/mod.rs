@@ -812,9 +812,6 @@ pub fn remove_tree(path: &Path) -> Result<()> {
     fs::remove_dir_all(path).with_context(|| format!("removing {}", path.display()))
 }
 
-/// Three-way merge of permission sets: every setting the user changed from
-/// `base` (what they were shown) is kept; every other setting comes from
-/// `newer` (a recommendation that knows more).
 /// `after` with each extra folder new to its list, not in the same list
 /// of `before`, cleaned as SAM stores a folder that enters its settings
 /// ([`sam_core::places::clean_new_folders`], decision 7 of 2026-11-23):
@@ -828,6 +825,9 @@ pub fn cleaned_folders(before: &PermissionSet, mut after: PermissionSet) -> Perm
     after
 }
 
+/// Three-way merge of permission sets: every setting the user changed from
+/// `base` (what they were shown) is kept; every other setting comes from
+/// `newer` (a recommendation that knows more).
 pub fn merge_adjustments(
     base: &PermissionSet,
     user: &PermissionSet,
