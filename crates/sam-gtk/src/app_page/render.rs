@@ -391,6 +391,59 @@ impl AppPage {
             row.add_prefix(&status_icon("dialog-warning-symbolic", "warning"));
             self.add_dynamic(&self.notices, &row);
         }
+        // Extra folders the last try found leading somewhere else than
+        // where they led when the person granted them: both places, from
+        // SAM's record of that try, and the confirmation of the new ones,
+        // also for an app already reviewed (decision 7 of 2026-11-23).
+        // Settings changed outside SAM are confirmed with their own
+        // question, which names these lines too.
+        let moved = entry
+            .as_ref()
+            .map(super::moved_folder_lines)
+            .unwrap_or_default();
+        if !moved.is_empty() {
+            let row = adw::ActionRow::builder()
+                .title(tr("Extra folders lead somewhere else now"))
+                .subtitle(esc(&moved_folders_text(&moved)))
+                .build();
+            row.add_prefix(&status_icon("dialog-warning-symbolic", "error"));
+            let outside = entry
+                .as_ref()
+                .is_some_and(|e| util::str_of(e, "badge") == "changed-outside");
+            if !outside {
+                let btn = gtk::Button::builder()
+                    .label(tr("Confirm New Places"))
+                    .valign(gtk::Align::Center)
+                    .name("confirm-places-button")
+                    .build();
+                let w = Rc::downgrade(self);
+                btn.connect_clicked(move |_| {
+                    let Some(me) = w.upgrade() else { return };
+                    let Some(app) = me.app() else { return };
+                    let lines = me
+                        .entry()
+                        .map(|e| super::moved_folder_lines(&e))
+                        .unwrap_or_default();
+                    glib::spawn_future_local(async move {
+                        if window::confirm(
+                            &app.window,
+                            &crate::i18n::tr("Confirm the New Places?"),
+                            &confirm_places_text(&lines),
+                            &crate::i18n::tr("Confirm"),
+                            true,
+                        )
+                        .await
+                        {
+                            // Refused when the app changed since the page
+                            // showed it (`--seen`).
+                            me.simple(me.review_args(), &crate::i18n::tr("New places confirmed"));
+                        }
+                    });
+                });
+                row.add_suffix(&btn);
+            }
+            self.add_dynamic(&self.notices, &row);
+        }
         // Bus names the app asked for at the last start: allowed because
         // nobody on this computer uses them, or not allowed and why
         // (option D of 2026-11-18).
@@ -568,6 +621,16 @@ impl AppPage {
                         if let Some(note) = pending_note(&pending) {
                             body.push_str("\n\n");
                             body.push_str(&note);
+                        }
+                        // The same confirmation stores the new places of
+                        // moved extra folders: named here too, from the
+                        // record of the stopped try.
+                        let moved = util::get(&now, "entry")
+                            .map(super::moved_folder_lines)
+                            .unwrap_or_default();
+                        if !moved.is_empty() {
+                            body.push_str("\n\n");
+                            body.push_str(&confirm_places_text(&moved));
                         }
                         if window::confirm(
                             &app.window,

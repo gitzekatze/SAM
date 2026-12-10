@@ -82,7 +82,7 @@ the real figure. Other stderr lines are messages, not progress.
 
 ```sh
 sam-jail --json version
-{"ok": true, "data": {"version": "0.1.0", "interface": 3}}
+{"ok": true, "data": {"version": "0.1.0", "interface": 4}}
 ```
 
 - `interface` is the level of this interface (`sam_core::JSON_INTERFACE`).

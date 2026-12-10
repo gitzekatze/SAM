@@ -467,6 +467,9 @@ pub fn diagnose(
             }
         }
         if applied > 0 {
+            // Each extra folder new to its list cleaned as every folder that
+            // enters SAM's settings (decision 7 of 2026-11-23).
+            let perms = crate::ops::cleaned_folders(&entry.profile.permissions, perms);
             *entry = sam.change_permissions(&entry.id, perms)?;
         }
     }

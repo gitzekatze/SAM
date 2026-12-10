@@ -697,8 +697,12 @@ fn real_main(cli: Cli) -> Result<()> {
                 }
             }
             let switch_off = json!({"all": sam_runner::repair::switch_off_preview(&e, None), "steps": step_previews});
+            // The lines of extra folders a stopped try found leading
+            // elsewhere, from the record, never from a new look: what a
+            // confirmation then stores (decision 7 of 2026-11-23).
+            let moved_lines = moved_folder_lines(&e);
             out.emit(
-                &json!({"app": summary, "entry": e, "warnings": warnings, "selection": selection, "hints": hints, "repair_steps": steps, "repair_effects": effects, "compat_changes": compat_changes, "switch_off": switch_off, "private_home": app.paths.app_home(&e.id), "running": app.running(&e.id).len(),
+                &json!({"app": summary, "entry": e, "warnings": warnings, "selection": selection, "hints": hints, "repair_steps": steps, "repair_effects": effects, "compat_changes": compat_changes, "switch_off": switch_off, "private_home": app.paths.app_home(&e.id), "running": app.running(&e.id).len(), "moved_folders": moved_lines,
                     "check_current": e.last_check.as_ref().is_some_and(|c| c.key == sam_runner::verify::check_key(&e, &app.config, &app.paths, &host)),
                     "review_fingerprint": sam_storage::review_fingerprint(&e)?,
                     "recommended_fingerprint": sam_storage::fingerprint(&e.recommended)?}),
@@ -1218,8 +1222,10 @@ fn real_main(cli: Cli) -> Result<()> {
         } => {
             let found = app.resolve(&q)?;
             let cur = found.profile.permissions.clone();
-            let mut new = cur.clone();
-            new.set_key(&key, &value)?;
+            // An extra folder new to its list cleaned once (decision 7 of
+            // 2026-11-23): the refusals, the question and the record take
+            // this one set.
+            let new = app.planned_set(&cur, &key, &value)?;
             // Names the app's own folder in /tmp; no yes lifts it.
             gate::refuse_tmp_grants(Some(&found), &cur, &new)?;
             gate::confirm(
@@ -1229,6 +1235,14 @@ fn real_main(cli: Cli) -> Result<()> {
                 },
                 yes,
             )?;
+            // The list as asked about, cleaned: cleaning it again changes
+            // nothing.
+            let value = match key.as_str() {
+                "filesystem.custom_read" | "filesystem.custom_write" => {
+                    serde_json::to_string(&new.get_key(&key)?)?
+                }
+                _ => value,
+            };
             let e = app.set_permission(&q, &key, &value)?;
             let v = e.profile.permissions.get_key(&key)?;
             let eval = app.evaluate(&e.profile.permissions, Some(&e), &app.host());
@@ -1276,6 +1290,9 @@ fn real_main(cli: Cli) -> Result<()> {
                     .context(tr("expected a PermissionSet as JSON on stdin"))?;
                 let found = app.resolve(&q)?;
                 let cur = found.profile.permissions.clone();
+                // Each extra folder new to its list cleaned once, before
+                // the refusals and the question (decision 7 of 2026-11-23).
+                let perms = sam_runner::ops::cleaned_folders(&cur, perms);
                 gate::refuse_tmp_grants(Some(&found), &cur, &perms)?;
                 gate::confirm(
                     &gate::Change::Settings {
@@ -1300,7 +1317,9 @@ fn real_main(cli: Cli) -> Result<()> {
                     serde_json::from_str(&read_stdin()?).context(tr(
                         "expected {\"from\": …, \"to\": …} with two PermissionSets as JSON on stdin",
                     ))?;
-                let (cur, merged) = app.plan_change(&q, &change)?;
+                // Each extra folder new to its list cleaned once, before
+                // the refusals and the question (decision 7 of 2026-11-23).
+                let (cur, merged) = app.plan_edit(&q, &change)?;
                 gate::refuse_tmp_grants(Some(&cur), &cur.profile.permissions, &merged)?;
                 gate::confirm(
                     &gate::Change::Settings {
@@ -1444,7 +1463,7 @@ fn real_main(cli: Cli) -> Result<()> {
             });
         }
         Cmd::Review { app: q, seen } => {
-            let e = app.mark_reviewed_as_shown(&q, seen.as_deref())?;
+            let (e, confirmed) = app.confirm_as_shown(&q, seen.as_deref())?;
             out.emit(&AppSummary::from_entry(&e), || {
                 outln!(
                     "{}",
@@ -1452,7 +1471,25 @@ fn real_main(cli: Cli) -> Result<()> {
                         "{app} marked as reviewed [{state}]",
                         &[("app", &e.display_name()), ("state", &badge_str(e.badge()))]
                     )
-                )
+                );
+                // The new places of moved extra folders it confirmed, as
+                // the stopped try recorded them (decision 7 of 2026-11-23).
+                for m in &confirmed {
+                    let shown = |p: &str| {
+                        sam_core::util::display_safe(&tildify(std::path::Path::new(p)), 200)
+                    };
+                    outln!(
+                        "{}",
+                        trf(
+                            "From now on, the extra folder {folder} leads to {place} for {app}.",
+                            &[
+                                ("folder", &shown(&m.folder)),
+                                ("place", &shown(m.now.as_deref().unwrap_or_default())),
+                                ("app", &e.display_name())
+                            ]
+                        )
+                    );
+                }
             });
         }
         Cmd::Reextract {

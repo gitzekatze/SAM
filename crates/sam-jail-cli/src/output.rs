@@ -156,6 +156,20 @@ pub(crate) fn print_info(
     }
 }
 
+/// The lines of the extra folders the app's last stopped try found
+/// leading somewhere else than where they led when the person granted
+/// them, from the record of that try, never from a new look: what
+/// `sam-jail review` then confirms (decision 7 of 2026-11-23). Each names
+/// both places and the risk words of the new place.
+pub(crate) fn moved_folder_lines(e: &AppEntry) -> Vec<String> {
+    let home = sam_core::util::home_dir();
+    e.stopped_try
+        .iter()
+        .flat_map(|t| &t.moved_folders)
+        .map(|m| sam_core::places::moved_folder_line(m, &home))
+        .collect()
+}
+
 /// The lines of `info`: the app, its state and risk, every permission, the
 /// dependency report, why the profile is what it is, and the warnings.
 pub(crate) fn info_lines(
@@ -233,6 +247,26 @@ pub(crate) fn info_lines(
             .map(|l| format!("{} — {}", format_ts(l.started_at), l.summary))
             .unwrap_or_else(|| "never".into())
     ));
+    let moved = moved_folder_lines(e);
+    if !moved.is_empty() {
+        out.push(format!(
+            "\n{}",
+            paint(
+                &sam_core::i18n::tr("Extra folders that lead somewhere else now"),
+                "1"
+            )
+        ));
+        for line in moved {
+            out.push(format!("  - {line}"));
+        }
+        out.push(format!(
+            "  {}",
+            sam_core::i18n::trf(
+                "If you changed them yourself, confirm the new places with sam-jail review {id}. If you did not, put the links back.",
+                &[("id", &e.id)]
+            )
+        ));
+    }
 
     out.push(format!("\n{}", paint("Permissions", "1")));
     let mut category = "";

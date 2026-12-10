@@ -182,7 +182,12 @@ impl Sam {
     /// (merged field by field, a switch and the list that names its step
     /// could come from two different saves). With [`Grants::Refused`], a
     /// change that gives the app a new grant of `/tmp` is refused and
-    /// nothing is saved, judged on the record as it is under the lock.
+    /// nothing is saved, judged on the record as it is under the lock; and
+    /// SAM remembers where each extra folder new in the change leads now
+    /// ([`sam_core::places::remember_new_folders`], decision 7 of
+    /// 2026-11-23: "when you confirmed it"). A put-back remembers nothing:
+    /// it brings back a folder the person granted before, which keeps the
+    /// place remembered then.
     fn change_profile(
         &self,
         id: &str,
@@ -195,6 +200,11 @@ impl Sam {
             change(now)?;
             if grants == Grants::Refused {
                 crate::gate::refuse_tmp_grants(Some(&*now), &before, &now.profile.permissions)?;
+                sam_core::places::remember_new_folders(
+                    Some(&before),
+                    &now.profile.permissions,
+                    &mut now.folder_places,
+                );
             }
             now.profile.user_modified = now.profile.permissions != now.recommended;
             // The note of an update's needs keeps what is not granted yet: a
@@ -213,20 +223,40 @@ impl Sam {
         saved.with_context(|| sam_core::i18n::trf("no registered app '{id}'", &[("id", &id)]))
     }
 
-    /// Changes one setting. Leaves the app unconfirmed when it was.
+    /// The settings `perms` with the setting `key` set to `value`, as the
+    /// `set` command sets it: an extra folder new to its list cleaned
+    /// ([`cleaned_folders`]). The command asks its question about exactly this set
+    /// and stores it.
+    pub fn planned_set(
+        &self,
+        perms: &PermissionSet,
+        key: &str,
+        value: &str,
+    ) -> Result<PermissionSet> {
+        let mut after = perms.clone();
+        after.set_key(key, value)?;
+        Ok(cleaned_folders(perms, after))
+    }
+
+    /// Changes one setting. Leaves the app unconfirmed when it was. An
+    /// extra folder new to its list is stored cleaned ([`cleaned_folders`]).
     pub fn set_permission(&self, query: &str, key: &str, value: &str) -> Result<AppEntry> {
         let mut e = self.resolve(query)?;
         let read = e.clone();
-        e.profile.permissions.set_key(key, value)?;
+        e.profile.permissions = self.planned_set(&read.profile.permissions, key, value)?;
         e.profile.preset = None;
         self.save_profile(&read, &mut e, SetChange::Switches, Grants::Refused)?;
         Ok(e)
     }
 
     /// Replaces the whole set with one the person chose (`profile set`):
-    /// none of SAM's choices is left unconfirmed, so this confirms them.
+    /// none of SAM's choices is left unconfirmed, so this confirms them. An
+    /// extra folder new to its list is stored cleaned ([`cleaned_folders`]); the
+    /// command cleans the set before its question, and cleaning a cleaned
+    /// set changes nothing.
     pub fn set_permissions(&self, query: &str, perms: PermissionSet) -> Result<AppEntry> {
-        self.store_permissions(query, perms, true)
+        let now = self.resolve(query)?.profile.permissions;
+        self.store_permissions(query, cleaned_folders(&now, perms), true)
     }
 
     /// Stores settings worked out from a change of some of them (the
@@ -254,6 +284,21 @@ impl Sam {
         };
         self.save_profile(&read, &mut e, kind, Grants::Refused)?;
         Ok(e)
+    }
+
+    /// [`Sam::plan_change`] for an edit the person made (`profile change`
+    /// from the window's settings): an extra folder new to its list cleaned
+    /// ([`cleaned_folders`]), before the command's question. A group undo puts back
+    /// what was there before with [`Sam::plan_change`] itself and keeps
+    /// each text as it was.
+    pub fn plan_edit(
+        &self,
+        query: &str,
+        change: &PermissionChange,
+    ) -> Result<(AppEntry, PermissionSet)> {
+        let (e, merged) = self.plan_change(query, change)?;
+        let merged = cleaned_folders(&e.profile.permissions, merged);
+        Ok((e, merged))
     }
 
     /// The app's settings with `change` applied to what it has now: only
@@ -795,6 +840,19 @@ impl Sam {
         self.mark_reviewed_as_shown(query, None)
     }
 
+    /// [`Sam::mark_reviewed_as_shown`] that also returns the extra folders
+    /// whose new place it confirmed, as the stopped try recorded them
+    /// (decision 7 of 2026-11-23), for `sam-jail review` to name.
+    pub fn confirm_as_shown(
+        &self,
+        query: &str,
+        seen: Option<&str>,
+    ) -> Result<(AppEntry, Vec<sam_core::model::MovedFolder>)> {
+        let mut confirmed = Vec::new();
+        let e = self.confirm_with(query, seen, &mut confirmed)?;
+        Ok((e, confirmed))
+    }
+
     /// [`Sam::mark_reviewed`] from a page that showed the app with the
     /// review fingerprint `seen` (`sam_storage::review_fingerprint`). When
     /// the app changed since (a mark, a notice, a setting or the AppImage),
@@ -802,7 +860,26 @@ impl Sam {
     /// `review-out-of-date`): no button may confirm what its page never
     /// showed (review L4). Without `seen` (a person at the terminal), what
     /// is there now is confirmed.
+    ///
+    /// A try stopped because extra folders lead somewhere else now
+    /// (decision 7 of 2026-11-23) is confirmed too: each folder's place as
+    /// that try recorded it, the very lines the page and `sam-jail info`
+    /// showed, becomes its remembered place, never a new look; then that
+    /// try is cleared. A try stopped for another reason keeps its line. A
+    /// place whose name is not text cannot be remembered and stops the
+    /// next start again.
     pub fn mark_reviewed_as_shown(&self, query: &str, seen: Option<&str>) -> Result<AppEntry> {
+        self.confirm_with(query, seen, &mut Vec::new())
+    }
+
+    /// [`Sam::mark_reviewed_as_shown`], with the extra folders whose new
+    /// place it confirmed added to `confirmed`.
+    fn confirm_with(
+        &self,
+        query: &str,
+        seen: Option<&str>,
+        confirmed: &mut Vec<sam_core::model::MovedFolder>,
+    ) -> Result<AppEntry> {
         let id = self.resolve(query)?.id;
         before_save();
         // Checked against `seen` and confirmed on the record as it is under
@@ -827,6 +904,19 @@ impl Sam {
             // The one place that confirms changes made outside SAM.
             e.changed_outside = false;
             e.content_changed_outside = false;
+            // And the new places of moved extra folders, as recorded.
+            if let Some(t) = e.stopped_try.take() {
+                if t.moved_folders.is_empty() {
+                    e.stopped_try = Some(t);
+                } else {
+                    for m in t.moved_folders {
+                        if let Some(now) = &m.now {
+                            e.folder_places.insert(m.folder.clone(), now.clone());
+                            confirmed.push(m);
+                        }
+                    }
+                }
+            }
             Ok(())
         })?;
         saved.with_context(|| sam_core::i18n::trf("no registered app '{id}'", &[("id", &id)]))
@@ -848,7 +938,14 @@ impl Sam {
         let read = e.clone();
         let preset = find_preset(&self.paths, preset_name)?
             .with_context(|| format!("unknown preset '{preset_name}'"))?;
-        let fingerprint = sam_storage::fingerprint(&preset.permissions)?;
+        // An extra folder of the preset that is new to the app's list is
+        // applied cleaned (decision 7 of 2026-11-23), judged, asked about
+        // and applied as cleaned once here. The fingerprint is of that set:
+        // where cleaning would give another text when the yes comes (a
+        // link on the way to a `..` changed meanwhile), the yes is refused
+        // like a preset changed since the question.
+        let wanted = cleaned_folders(&e.profile.permissions, preset.permissions.clone());
+        let fingerprint = sam_storage::fingerprint(&wanted)?;
         if expect.is_some_and(|x| x != fingerprint) {
             bail!(
                 "{}",
@@ -859,14 +956,15 @@ impl Sam {
             );
         }
         // Refused before any question: no yes lifts it.
-        crate::gate::refuse_tmp_grants(Some(&e), &e.profile.permissions, &preset.permissions)
-            .with_context(|| {
+        crate::gate::refuse_tmp_grants(Some(&e), &e.profile.permissions, &wanted).with_context(
+            || {
                 sam_core::i18n::trf(
                     "applying the preset “{preset}”",
                     &[("preset", &preset.name)],
                 )
-            })?;
-        let check = check_change(&e, &preset.permissions);
+            },
+        )?;
+        let check = check_change(&e, &wanted);
         if check.needs_confirmation() && !confirm {
             return Ok(PresetApply {
                 preset: preset.name,
@@ -875,7 +973,7 @@ impl Sam {
                 fingerprint,
             });
         }
-        e.profile.permissions = preset.permissions.clone();
+        e.profile.permissions = wanted;
         e.profile.preset = Some(preset.name.clone());
         // The whole set is the preset the person picked.
         e.reviewed = true;
@@ -944,6 +1042,23 @@ impl Sam {
         ids: &[String],
         dry_run: bool,
     ) -> Result<GroupChange> {
+        self.group_change_asked(key, value, ids, dry_run, |_| Ok(()))
+    }
+
+    /// [`Sam::group_change`] that asks `confirm` about the change of every
+    /// app whose value changes, as one change for SAM's one gate
+    /// ([`crate::gate`]), before anything is saved (not for a dry run). The
+    /// question and the save take the same settings, worked out once: an
+    /// extra folder new to an app's list is cleaned there (decision 7 of
+    /// 2026-11-23), and a second look could clean it into another text.
+    pub fn group_change_asked(
+        &self,
+        key: &str,
+        value: &str,
+        ids: &[String],
+        dry_run: bool,
+        confirm: impl FnOnce(&crate::gate::Change<'_>) -> Result<()>,
+    ) -> Result<GroupChange> {
         let mut out = GroupChange {
             key: key.into(),
             value: value.into(),
@@ -955,12 +1070,19 @@ impl Sam {
         let mut entries = Vec::new();
         for id in ids {
             let e = self.resolve(id)?;
-            let mut new = e.profile.permissions.clone();
-            new.set_key(key, value)?;
+            let new = self.planned_set(&e.profile.permissions, key, value)?;
             // All apps or none: refused before the first one is saved, and
             // shown by a dry run as well.
             crate::gate::refuse_tmp_grants(Some(&e), &e.profile.permissions, &new)?;
             entries.push((e, new));
+        }
+        if !dry_run {
+            let pairs: Vec<(PermissionSet, PermissionSet)> = entries
+                .iter()
+                .filter(|(e, new)| *new != e.profile.permissions)
+                .map(|(e, new)| (e.profile.permissions.clone(), new.clone()))
+                .collect();
+            confirm(&crate::gate::Change::Group(&pairs))?;
         }
         for (mut e, new) in entries {
             let changed = new != e.profile.permissions;

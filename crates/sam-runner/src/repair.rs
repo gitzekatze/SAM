@@ -467,6 +467,14 @@ pub(crate) fn analyze_in(
             } else if dangerous(&dir) || dangerous(&path) || too_broad {
                 push(s("grant-folder-refused", "The app asked for a protected location", sam_core::i18n::trf("The app reported that it could not open {shown_path}. SAM does not offer access to {shown_dir}: it holds keys, passwords or your whole home.", &[("shown_path", &shown_path), ("shown_dir", &shown_dir)]), FixAction::None, RiskLevel::Dangerous));
             } else {
+                // Cleaned as every extra folder that enters SAM's settings,
+                // after the checks above on the path as the app wrote it,
+                // and here, where the step is made: the question names it,
+                // and the settings and the step's undo then hold one text,
+                // so switching the step off takes it back (decision 7 of
+                // 2026-11-23).
+                let dir = sam_core::places::clean_folder_text(&dir, home);
+                let shown_dir = display_safe(&dir, 200);
                 push(s(
                     "grant-folder",
                     "Access to a folder was denied",

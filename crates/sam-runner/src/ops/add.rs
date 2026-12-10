@@ -131,6 +131,26 @@ impl Sam {
             ),
             None => None,
         };
+        // Each extra folder of the settings handed in (a preset, the
+        // settings adjusted before adding) cleaned once, before the
+        // refusals, the question and the record, which all take this copy
+        // (decision 7 of 2026-11-23).
+        let none = PermissionSet::default();
+        let preset = preset.map(|mut p| {
+            p.permissions = cleaned_folders(&none, p.permissions);
+            p
+        });
+        let cleaned_opts;
+        let opts = match &opts.permissions {
+            Some(p) => {
+                cleaned_opts = AddOptions {
+                    permissions: Some(cleaned_folders(&none, p.clone())),
+                    ..opts.clone()
+                };
+                &cleaned_opts
+            }
+            None => opts,
+        };
         self.refuse_tmp_grants_at_add(path, preset.as_ref(), opts)?;
         let source = fs::canonicalize(path).with_context(|| {
             sam_core::i18n::trf("{file} does not exist", &[("file", &path.display())])
@@ -359,6 +379,14 @@ impl Sam {
             entry.profile.user_modified = entry.profile.permissions != entry.recommended;
         }
         entry.reviewed = opts.accept;
+        // Where each extra folder the person gave the new app leads now,
+        // remembered as for a change the person makes (decision 7 of
+        // 2026-11-23); SAM's own recommendation names none.
+        sam_core::places::remember_new_folders(
+            None,
+            &entry.profile.permissions,
+            &mut entry.folder_places,
+        );
         pr.step(ADD_STEPS, 4, 0.0, "");
         if entry.extraction.is_some()
             && opts

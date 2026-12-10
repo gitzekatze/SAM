@@ -757,6 +757,32 @@ fn pending_note(pending: &[String]) -> Option<String> {
     })
 }
 
+/// The text of the page's row for moved extra folders: one line per folder
+/// ([`moved_folder_lines`]), then what helps. Plain text.
+fn moved_folders_text(lines: &[String]) -> String {
+    let mut text: Vec<String> = lines.iter().map(|l| format!("• {l}")).collect();
+    text.push(crate::i18n::tr(
+        "SAM does not start the app until you confirm the new places or put the links back. Confirm only a change you made yourself.",
+    ));
+    text.join("\n")
+}
+
+/// The question before the new places of moved extra folders are
+/// confirmed, or before settings changed outside SAM are confirmed while
+/// such folders wait (that confirmation stores them too): what the app
+/// will reach from now on, each place as SAM's record of the stopped try
+/// names it (review L4: no button confirms a line its page never showed).
+fn confirm_places_text(lines: &[String]) -> String {
+    let mut text = vec![crate::i18n::tr(
+        "From now on, the app reaches these extra folders at their new places:",
+    )];
+    text.extend(lines.iter().map(|l| format!("• {l}")));
+    text.push(crate::i18n::tr(
+        "If another program changed them, do not confirm: put the links back instead.",
+    ));
+    text.join("\n")
+}
+
 /// The app's last start that ran failed, so the page offers the repair
 /// steps. A try the place check stopped is kept apart (`stopped_try`) and
 /// never counts: the app never ran, and only a new start helps (owner
@@ -850,6 +876,11 @@ fn switch_off_all_row(entry: &Value) -> Option<(String, String)> {
 /// and what SAM moved aside during it. None without such a try.
 fn stopped_try_line(entry: &Value) -> Option<(String, String)> {
     let t = entry.get("stopped_try").filter(|t| !t.is_null())?;
+    // A stop for moved extra folders has a row of its own, with their
+    // lines and the confirmation ([`moved_folder_lines`]).
+    if !moved_folder_lines(entry).is_empty() {
+        return None;
+    }
     let mut text = format!(
         "{} — {}",
         util::format_time(
@@ -877,6 +908,25 @@ fn stopped_try_line(entry: &Value) -> Option<(String, String)> {
         ));
     }
     Some((tr("The last try was stopped before the app ran"), text))
+}
+
+/// The lines of the extra folders the app's last stopped try found leading
+/// somewhere else than where they led when the person granted them
+/// (`stopped_try.moved_folders`): from SAM's record of that try, never from
+/// a new look, so a confirmation covers exactly what the page showed
+/// (decision 7 of 2026-11-23). Each names both places and the risk words
+/// of the new place, as `sam-jail info` does. Plain text. Empty when the
+/// last stopped try holds none.
+fn moved_folder_lines(entry: &Value) -> Vec<String> {
+    let moved: Vec<sam_core::model::MovedFolder> = util::get(entry, "stopped_try.moved_folders")
+        .cloned()
+        .and_then(|v| serde_json::from_value(v).ok())
+        .unwrap_or_default();
+    let home = sam_core::util::home_dir();
+    moved
+        .iter()
+        .map(|m| sam_core::places::moved_folder_line(m, &home))
+        .collect()
 }
 
 /// The most names of files saved at the top of the app's home that the
