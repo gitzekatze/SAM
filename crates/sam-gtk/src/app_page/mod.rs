@@ -773,8 +773,10 @@ fn moved_folders_text(lines: &[String]) -> String {
 /// will reach from now on, each place as SAM's record of the stopped try
 /// names it (review L4: no button confirms a line its page never showed).
 /// For an app whose settings are not reviewed yet (`unreviewed`) it says
-/// that the same confirmation confirms them too.
-fn confirm_places_text(lines: &[String], unreviewed: bool) -> String {
+/// that the same confirmation confirms them too, and with an update note
+/// waiting (`pending`, the needs the page's record names), that it accepts
+/// the note, which the page hides while moved folders wait.
+fn confirm_places_text(lines: &[String], unreviewed: bool, pending: &[String]) -> String {
     let mut text = vec![crate::i18n::tr(
         "From now on, the app reaches these extra folders at their new places:",
     )];
@@ -787,6 +789,7 @@ fn confirm_places_text(lines: &[String], unreviewed: bool) -> String {
             "This also confirms the settings SAM chose for the app.",
         ));
     }
+    text.extend(pending_note(pending));
     text.join("\n")
 }
 
@@ -1926,13 +1929,21 @@ mod tests {
         assert!(lines[1].contains("not yet remembered"), "{lines:?}");
         assert!(lines[1].contains("Some access"), "{lines:?}");
         assert_eq!(super::stopped_try_line(&entry), None);
-        let asked = super::confirm_places_text(&lines, false);
+        let asked = super::confirm_places_text(&lines, false, &[]);
         for l in &lines {
             assert!(asked.contains(l.as_str()), "{asked}");
         }
         assert!(!asked.contains("settings SAM chose"), "{asked}");
-        let first = super::confirm_places_text(&lines, true);
+        assert!(!asked.contains("updated AppImage"), "{asked}");
+        let first = super::confirm_places_text(&lines, true, &[]);
         assert!(first.contains("settings SAM chose"), "{first}");
+        // An update note waits: the question names it, as the page hides
+        // its row while moved folders wait.
+        let updated = super::confirm_places_text(&lines, false, &["Network".into()]);
+        assert!(
+            updated.contains("updated AppImage") && updated.contains("Network"),
+            "{updated}"
+        );
         assert!(super::moved_folders_text(&lines).contains("~/Notes"));
         assert!(super::moved_places_to_confirm(&entry));
         // Another stop: no such lines, its own row.

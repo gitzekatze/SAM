@@ -429,11 +429,18 @@ impl AppPage {
                     let unreviewed = shown
                         .as_ref()
                         .is_some_and(|e| !util::bool_of(e, "reviewed"));
+                    // The update note the same confirmation accepts, from
+                    // the record the page showed (its row is hidden while
+                    // moved folders wait).
+                    let pending = shown
+                        .as_ref()
+                        .map(|e| util::list_of(e, "pending_changes"))
+                        .unwrap_or_default();
                     glib::spawn_future_local(async move {
                         if window::confirm(
                             &app.window,
                             &crate::i18n::tr("Confirm the New Places?"),
-                            &confirm_places_text(&lines, unreviewed),
+                            &confirm_places_text(&lines, unreviewed, &pending),
                             &crate::i18n::tr("Confirm"),
                             true,
                         )
@@ -635,7 +642,8 @@ impl AppPage {
                             .unwrap_or_default();
                         if !moved.is_empty() {
                             body.push_str("\n\n");
-                            body.push_str(&confirm_places_text(&moved, false));
+                            // The update note is named above already.
+                            body.push_str(&confirm_places_text(&moved, false, &[]));
                         }
                         if window::confirm(
                             &app.window,
