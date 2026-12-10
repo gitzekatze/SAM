@@ -1004,7 +1004,11 @@ mod tests {
     #[test]
     fn devices_and_sockets_are_found_however_the_path_is_written() {
         let host = sample_context().host;
-        let run = format!("/run/user/{}", host.uid);
+        // The sample host's runtime folder, written out: the messages below
+        // name each path, and a path built from the user id would put that
+        // id in a test's output.
+        assert!(host.uid == 1000, "the sample host is user 1000");
+        let run = "/run/user/1000";
         let cases = [
             ("/dev//dri/renderD128".to_string(), Some("devices.gpu")),
             ("/dev/./nvidia0".to_string(), Some("devices.gpu")),
