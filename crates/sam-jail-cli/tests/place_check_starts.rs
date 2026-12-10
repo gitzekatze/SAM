@@ -480,17 +480,19 @@ fn a_stopped_try_keeps_the_verdicts_of_the_last_start_that_ran() {
 /// app never runs; from the menu (as SAM's window starts it) the start
 /// ends with the exit code of a place that changed and a notification
 /// naming both places, and with `--json` with its code; the try is kept
-/// with both places, which `info` lists; with the link put back the start works again and the try is gone; a
-/// confirmation with `review --seen` stores the places the try recorded,
-/// and the next start shows the new place. Re-pointed while the start is
-/// being built, after SAM's one look, the link is never followed: the new
-/// place is never bound.
+/// with both places, which `info` lists; with the link put back the start
+/// works again and the try is gone; a confirmation with `review --seen`
+/// stores the places the try recorded, and the next start shows the new
+/// places, the writable folder now leading to a start place
+/// (`~/.config/autostart`) read-only. Re-pointed while the start is being
+/// built, after SAM's one look, the link is never followed: the new place
+/// is never bound.
 #[test]
 fn an_extra_folder_pointed_elsewhere_since_it_was_granted_stops_the_start() {
-    // The app lists what it sees of each place: a file named after the
-    // place lies in it.
+    // The app lists what it sees of each place (a file named after the
+    // place lies in it) and tries to leave a file in the start place.
     let Some((s, _guard)) = Setup::new(
-        "#!/bin/sh\nfor d in music docs notes other; do ls \"$HOME/../places/$d\" 2>/dev/null; done\necho RAN=yes\n",
+        "#!/bin/sh\nfor d in music docs notes other; do ls \"$HOME/../places/$d\" 2>/dev/null; done\nls \"$HOME/.config/autostart\" 2>/dev/null\n( : > \"$HOME/.config/autostart/planted\" ) 2>/dev/null\necho RAN=yes\n",
     ) else {
         return;
     };
@@ -500,7 +502,9 @@ fn an_extra_folder_pointed_elsewhere_since_it_was_granted_stops_the_start() {
         fs::write(places.join(d).join(format!("in-{d}")), "").unwrap();
     }
     fs::create_dir_all(s.home.join("work")).unwrap();
-    fs::create_dir_all(s.home.join(".config")).unwrap();
+    let autostart = s.home.join(".config/autostart");
+    fs::create_dir_all(&autostart).unwrap();
+    fs::write(autostart.join("in-autostart"), "").unwrap();
     let repoint = |at: &Path, to: &Path| {
         let _ = fs::remove_file(at);
         std::os::unix::fs::symlink(to, at).unwrap();
@@ -617,7 +621,7 @@ fn an_extra_folder_pointed_elsewhere_since_it_was_granted_stops_the_start() {
     repoint(&s.home.join("Notes"), &places.join("other"));
     fs::remove_dir(s.home.join("work")).unwrap();
     repoint(&s.home.join("work"), &places.join("docs"));
-    repoint(&s.home.join("Music"), &s.home.join(".config"));
+    repoint(&s.home.join("Music"), &autostart);
     let stopped = s.sam(&["run", &s.id]);
     let said = text(&stopped);
     assert!(
@@ -655,12 +659,21 @@ fn an_extra_folder_pointed_elsewhere_since_it_was_granted_stops_the_start() {
         place("docs"),
         "{shown}"
     );
+    assert_eq!(
+        shown["entry"]["folder_places"]["~/Music"],
+        fs::canonicalize(&autostart).unwrap().to_str().unwrap(),
+        "{shown}"
+    );
     let ok = s.sam(&["run", &s.id]);
     assert!(
         ok.status.success() && saw(&ok, "docs") && saw(&ok, "other") && !saw(&ok, "music"),
         "{}",
         text(&ok)
     );
+    // The start place is shown, read-only: the app cannot leave a file
+    // there.
+    assert!(saw(&ok, "autostart"), "{}", text(&ok));
+    assert!(!autostart.join("planted").exists(), "{}", text(&ok));
 
     // Re-pointed while Bubblewrap starts, after SAM's one look: the new
     // place is never bound.

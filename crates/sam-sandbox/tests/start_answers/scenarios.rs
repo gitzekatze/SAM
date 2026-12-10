@@ -579,7 +579,7 @@ fn extra_folders_as_granted(s: &mut Scenario) {
         dir(&s.out(d));
     }
     dir(&s.at("work"));
-    dir(&s.at(".config"));
+    dir(&s.at(".config/autostart"));
     link(s.out("elsewhere/music"), &s.at("Music"));
     link(s.out("elsewhere/notes"), &s.at("Notes"));
     link(s.out("drive/films"), &s.at("Films"));
@@ -588,7 +588,7 @@ fn extra_folders_as_granted(s: &mut Scenario) {
 }
 
 /// [`extra_folders_as_granted`], and since the grant another program
-/// pointed `~/Music` to `~/.config` (a start place), `~/Notes` to another
+/// pointed `~/Music` to `~/.config/autostart` (a start place), `~/Notes` to another
 /// folder outside the home, made `~/work` a link to it and pointed
 /// `~/Films` to another missing place: the first three are moved, none is
 /// bound; the missing one is not compared (owner decision B of
@@ -600,7 +600,7 @@ fn extra_folders_moved_since_granted(s: &mut Scenario) {
             std::fs::remove_file(at).unwrap();
             link(to, at);
         };
-        repoint(&s.at("Music"), &s.at(".config"));
+        repoint(&s.at("Music"), &s.at(".config/autostart"));
         repoint(&s.at("Notes"), &s.out("elsewhere/docs"));
         repoint(&s.at("Films"), &s.out("drive/other"));
         std::fs::remove_dir(s.at("work")).unwrap();

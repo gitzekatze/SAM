@@ -1311,16 +1311,16 @@ start line: \e[2msam-jail: Hello runs sandboxed, in a terminal of its own. It se
 
 ## extra folders another program pointed elsewhere since they were granted
 warnings about files:
-  (none)
+  Warning start-place-read-only filesystem.custom_write: Shown read-only: ~/Music is a place SAM protects because changing it can make your computer run programs or change what SAM does; SAM shows it read-only.
 sandbox check:
   home (Your home folder stays private): $ROOT/home folder, expects Hidden
     identity: $ROOT/home
   music (Music): $ROOT/home/Music folder, expects Hidden
-    identity: $ROOT/home/.config
+    identity: $ROOT/home/.config/autostart
   custom (Extra folder ~/Notes): $ROOT/home/Notes folder, expects ReadOnly
     identity: $ROOT/elsewhere/docs
-  custom (Extra folder ~/Music): $ROOT/home/Music folder, expects ReadWrite
-    identity: $ROOT/home/.config
+  custom (Extra folder ~/Music): $ROOT/home/Music folder, expects ReadOnly
+    identity: $ROOT/home/.config/autostart
   custom (Extra folder ~/work): $ROOT/home/work folder, expects ReadWrite
     identity: $ROOT/elsewhere/docs
 landlock reads:

@@ -3896,7 +3896,7 @@ made after the home protection:
 writes start places: false
 extra folders that lead elsewhere than when granted (the start stops):
   ~/Notes (read-only): was $ROOT/elsewhere/notes, now $ROOT/elsewhere/docs
-  ~/Music (writable): was $ROOT/elsewhere/music, now $ROOT/home/.config
+  ~/Music (writable): was $ROOT/elsewhere/music, now $ROOT/home/.config/autostart
   ~/work (writable): was $ROOT/home/work, now $ROOT/elsewhere/docs
 made by the home protection:
   (none)
