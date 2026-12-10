@@ -163,12 +163,23 @@ pub fn classify(path: &str, err: &str, host: &HostInfo) -> Option<Finding> {
     {
         return None;
     }
+    // An extra folder is suggested as SAM stores it (`clean_folder_text`,
+    // decision 7 of 2026-11-23): the app's word may hold `//` or end in
+    // `/`, and only the stored text lets a later look see it granted
+    // ([`mark_already_granted`]).
     let mk = |risk, suggestion: String, fix: Option<(&str, String)>| Finding {
         path: path.to_string(),
         error: err.to_string(),
         risk,
         suggestion,
-        fix: fix.map(|(k, v)| (k.to_string(), v)),
+        fix: fix.map(|(k, v)| {
+            let v = if k.starts_with("filesystem.custom_") {
+                sam_core::places::clean_folder_text(&v, &sam_core::util::home_dir())
+            } else {
+                v
+            };
+            (k.to_string(), v)
+        }),
         applied: false,
         already_granted: false,
         trace_line: String::new(),
@@ -446,30 +457,9 @@ pub fn diagnose(
 
     let mut applied = 0;
     if apply_low_risk && sam.config.dependencies.automatic_low_risk_fixes {
-        let mut perms: PermissionSet = entry.profile.permissions.clone();
-        for f in findings
-            .iter_mut()
-            .filter(|f| f.risk == RiskLevel::Low && !f.already_granted)
-        {
-            if let Some((k, v)) = &f.fix {
-                let ok = if k == "filesystem.custom_read" {
-                    if !perms.filesystem.custom_read.contains(v) {
-                        perms.filesystem.custom_read.push(v.clone());
-                    }
-                    true
-                } else {
-                    perms.set_key(k, v).is_ok()
-                };
-                if ok {
-                    f.applied = true;
-                    applied += 1;
-                }
-            }
-        }
+        let perms;
+        (perms, applied) = with_low_risk_fixes(&entry.profile.permissions, &mut findings);
         if applied > 0 {
-            // Each extra folder new to its list cleaned as every folder that
-            // enters SAM's settings (decision 7 of 2026-11-23).
-            let perms = crate::ops::cleaned_folders(&entry.profile.permissions, perms);
             *entry = sam.change_permissions(&entry.id, perms)?;
         }
     }
@@ -481,6 +471,35 @@ pub fn diagnose(
         trace_file,
         launch_summary: rec.summary,
     })
+}
+
+/// The settings `perms` with the fix of each low-risk finding of
+/// `findings` that the app does not have yet, each marked applied, and how
+/// many were applied. Each extra folder new to its list is cleaned as every
+/// folder that enters SAM's settings (decision 7 of 2026-11-23).
+fn with_low_risk_fixes(perms: &PermissionSet, findings: &mut [Finding]) -> (PermissionSet, usize) {
+    let mut after = perms.clone();
+    let mut applied = 0;
+    for f in findings
+        .iter_mut()
+        .filter(|f| f.risk == RiskLevel::Low && !f.already_granted)
+    {
+        if let Some((k, v)) = &f.fix {
+            let ok = if k == "filesystem.custom_read" {
+                if !after.filesystem.custom_read.contains(v) {
+                    after.filesystem.custom_read.push(v.clone());
+                }
+                true
+            } else {
+                after.set_key(k, v).is_ok()
+            };
+            if ok {
+                f.applied = true;
+                applied += 1;
+            }
+        }
+    }
+    (crate::ops::cleaned_folders(perms, after), applied)
 }
 
 /// The network's configuration files, which the sandbox hides on purpose
@@ -643,6 +662,62 @@ mod tests {
         let mut f = vec![classify("/dev/nvidia-modeset", "EACCES", &host).unwrap()];
         mark_already_granted(&mut f, &perms);
         assert!(!f[0].already_granted);
+    }
+
+    /// A folder the app's trace names with `//` is suggested as SAM stores
+    /// it (decision 7 of 2026-11-23), so once granted, the next diagnose
+    /// sees it granted instead of suggesting it again.
+    #[test]
+    fn a_suggested_folder_is_the_text_sam_stores() {
+        let host = sample_context().host;
+        if !Path::new("/etc/os-release").exists() {
+            return;
+        }
+        let f = classify("/etc//os-release", "ENOENT", &host).unwrap();
+        assert_eq!(
+            f.fix,
+            Some((
+                "filesystem.custom_read".to_string(),
+                "/etc/os-release".to_string()
+            ))
+        );
+        let mut perms = PermissionSet::default();
+        perms.filesystem.custom_read = vec!["/etc/os-release".into()];
+        let mut f = vec![f];
+        mark_already_granted(&mut f, &perms);
+        assert!(f[0].already_granted);
+    }
+
+    /// The low-risk fixes a diagnose applies store each extra folder new to
+    /// its list cleaned (decision 7 of 2026-11-23); a text the list held
+    /// already keeps its text, and a finding of another risk is not
+    /// applied.
+    #[test]
+    fn the_fixes_a_diagnose_applies_store_folders_cleaned() {
+        let mut perms = PermissionSet::default();
+        perms.filesystem.custom_read = vec!["/usr/share//old/".into()];
+        let finding = |path: &str, risk| Finding {
+            path: path.into(),
+            error: "ENOENT".into(),
+            risk,
+            suggestion: String::new(),
+            fix: Some(("filesystem.custom_read".into(), path.into())),
+            applied: false,
+            already_granted: false,
+            trace_line: String::new(),
+        };
+        let mut found = vec![
+            finding("/usr/share//fonts/./x/", RiskLevel::Low),
+            finding("/usr/share/old//", RiskLevel::Low),
+            finding("/usr/share//icons", RiskLevel::Medium),
+        ];
+        let (after, applied) = super::with_low_risk_fixes(&perms, &mut found);
+        assert_eq!(applied, 2);
+        assert!(found[0].applied && found[1].applied && !found[2].applied);
+        assert_eq!(
+            after.filesystem.custom_read,
+            ["/usr/share//old/", "/usr/share/fonts/x", "/usr/share/old"]
+        );
     }
 
     /// A missing cache, settings or data folder in the app's private home is

@@ -3897,10 +3897,11 @@ mod tests {
     }
 
     /// The comparison comes right after a link the start leaves out, which
-    /// keeps its answer and its note (a link into `/tmp`), and before every
-    /// other answer: a writable folder whose link now leads to a start
-    /// place (`~/.config/autostart`) is moved, never shown read-only there;
-    /// confirmed there, it is a start place again.
+    /// keeps its answer and its note (a link into `/tmp`, writable or
+    /// read-only), and before every other answer: a writable folder whose
+    /// link now leads to a start place (`~/.config/autostart`) is moved,
+    /// never shown read-only there; confirmed there, it is a start place
+    /// again.
     #[test]
     fn a_moved_folder_comes_after_a_left_out_link_and_before_a_start_place() {
         let (_t, root) = scratch();
@@ -3924,6 +3925,14 @@ mod tests {
         repoint(&link, tmp.path());
         let plan = StartPlan::decide(&c, Mode::Hold);
         let g = plan.grants_from(Origin::ExtraWrite).next().unwrap();
+        assert!(matches!(g.why, Why::LeftOut(_)), "{g:?}");
+        assert!(plan.moved_folders().is_empty());
+        // The same for a read-only folder.
+        let (_t, root) = scratch();
+        let (c, link, _) = music_granted(&root, false);
+        repoint(&link, tmp.path());
+        let plan = StartPlan::decide(&c, Mode::Hold);
+        let g = plan.grants_from(Origin::ExtraRead).next().unwrap();
         assert!(matches!(g.why, Why::LeftOut(_)), "{g:?}");
         assert!(plan.moved_folders().is_empty());
     }
