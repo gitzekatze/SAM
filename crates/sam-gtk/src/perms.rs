@@ -175,6 +175,219 @@ pub(crate) fn tmp_offer(
     Some((text, own.map(str::to_string)))
 }
 
+/// The suggestion searches of one extra-folder field (plan decision 7,
+/// owner 2026-12-09), kept apart from GTK: at most one search runs at a
+/// time, away from the window's main thread, and only the results for the
+/// field's latest text are shown. A slow or hung drive so never blocks the
+/// window nor piles up searches, and an answer for older text is dropped.
+#[derive(Default)]
+pub(crate) struct Searches {
+    /// The text the running search looks for.
+    running: Option<String>,
+    /// The field's latest text, when it gets suggestions
+    /// ([`sam_core::places::suggests_folders_for`]).
+    latest: Option<String>,
+}
+
+impl Searches {
+    /// The field now holds `text`: the search to start now, if any. While
+    /// one runs, the next waits for it and looks for the latest text.
+    pub(crate) fn typed(&mut self, text: &str) -> Option<String> {
+        self.latest = sam_core::places::suggests_folders_for(text).then(|| text.to_string());
+        if self.running.is_some() {
+            return None;
+        }
+        self.running = self.latest.clone();
+        self.running.clone()
+    }
+
+    /// The search for `text` ended: whether its results are shown (only
+    /// while `text` is still the field's latest text), and the search to
+    /// start next, for the latest text.
+    pub(crate) fn finished(&mut self, text: &str) -> (bool, Option<String>) {
+        let shown = self.latest.as_deref() == Some(text);
+        self.running = if shown { None } else { self.latest.clone() };
+        (shown, self.running.clone())
+    }
+}
+
+/// Puts a list under the extra-folder field `entry`, which `field` holds
+/// alone, that suggests the folders whose name contains a typed name
+/// (plan decision 7, owner 2026-12-09:
+/// [`sam_core::places::folder_suggestions`]). Picking one puts its full
+/// path in the field; nothing is added until the person presses Add or
+/// Enter, so a picked folder passes every check a typed one passes, and a
+/// name added without picking stays refused. GTK's own suggestion helper
+/// (`EntryCompletion`) is deprecated, hence a small popover.
+fn suggest_folders(field: &gtk::Box, entry: &gtk::Entry) {
+    let list = gtk::ListBox::builder()
+        .selection_mode(gtk::SelectionMode::Single)
+        .activate_on_single_click(true)
+        .focusable(false)
+        .build();
+    list.update_property(&[gtk::accessible::Property::Label(&tr(
+        "Folders whose name holds the text",
+    ))]);
+    let scroll = gtk::ScrolledWindow::builder()
+        .hscrollbar_policy(gtk::PolicyType::Never)
+        .propagate_natural_height(true)
+        .max_content_height(320)
+        .child(&list)
+        .build();
+    // Never takes the focus: the person keeps typing in the field.
+    let pop = gtk::Popover::builder()
+        .autohide(false)
+        .has_arrow(false)
+        .can_focus(false)
+        .position(gtk::PositionType::Bottom)
+        .halign(gtk::Align::Start)
+        .child(&scroll)
+        .build();
+    pop.set_parent(field);
+    {
+        let pop = pop.clone();
+        field.connect_destroy(move |_| pop.unparent());
+    }
+    let shown: Rc<RefCell<Vec<String>>> = Rc::default();
+    let pick = {
+        let (entry, pop, shown) = (entry.clone(), pop.clone(), shown.clone());
+        move |i: i32| {
+            let Some(path) = usize::try_from(i)
+                .ok()
+                .and_then(|i| shown.borrow().get(i).cloned())
+            else {
+                return;
+            };
+            pop.popdown();
+            entry.set_text(&path);
+            entry.set_position(-1);
+        }
+    };
+    {
+        let pick = pick.clone();
+        list.connect_row_activated(move |_, row| pick(row.index()));
+    }
+    let show = {
+        let (field, pop, list, scroll, shown) = (
+            field.clone(),
+            pop.clone(),
+            list.clone(),
+            scroll.clone(),
+            shown.clone(),
+        );
+        move |found: Vec<String>| {
+            if pop.parent().is_none() {
+                return;
+            }
+            list.remove_all();
+            for path in &found {
+                let label = gtk::Label::builder()
+                    .label(path)
+                    .xalign(0.0)
+                    .ellipsize(gtk::pango::EllipsizeMode::Middle)
+                    .margin_top(4)
+                    .margin_bottom(4)
+                    .margin_start(6)
+                    .margin_end(6)
+                    .build();
+                let row = gtk::ListBoxRow::builder()
+                    .child(&label)
+                    .focusable(false)
+                    .build();
+                list.append(&row);
+            }
+            *shown.borrow_mut() = found;
+            if shown.borrow().is_empty() {
+                pop.popdown();
+            } else {
+                scroll.set_size_request(field.width(), -1);
+                pop.popup();
+            }
+        }
+    };
+    let state: Rc<RefCell<Searches>> = Rc::default();
+    let show = Rc::new(show);
+    {
+        let pop = pop.clone();
+        entry.connect_changed(move |e| {
+            let text = e.text().to_string();
+            if !sam_core::places::suggests_folders_for(&text) {
+                pop.popdown();
+            }
+            let Some(first) = state.borrow_mut().typed(&text) else {
+                return;
+            };
+            let (state, show) = (state.clone(), show.clone());
+            glib::spawn_future_local(async move {
+                let mut text = first;
+                loop {
+                    let t = text.clone();
+                    let found =
+                        gtk::gio::spawn_blocking(move || sam_core::places::folder_suggestions(&t))
+                            .await
+                            .unwrap_or_default();
+                    let (current, next) = state.borrow_mut().finished(&text);
+                    if current {
+                        show(found);
+                    }
+                    match next {
+                        Some(n) => text = n,
+                        None => break,
+                    }
+                }
+            });
+        });
+    }
+    // Up and Down choose a folder, Enter picks the chosen one (a second
+    // Enter adds it), Escape closes the list.
+    let keys = gtk::EventControllerKey::new();
+    keys.set_propagation_phase(gtk::PropagationPhase::Capture);
+    {
+        let (pop, list) = (pop.clone(), list.clone());
+        keys.connect_key_pressed(move |_, key, _, _| {
+            use gtk::gdk::Key;
+            if !pop.is_visible() {
+                return glib::Propagation::Proceed;
+            }
+            let chosen = list.selected_row().map(|r| r.index());
+            let last = i32::try_from(shown.borrow().len()).unwrap_or(i32::MAX) - 1;
+            let select = |i: i32| {
+                if let Some(row) = list.row_at_index(i) {
+                    list.select_row(Some(&row));
+                }
+            };
+            match key {
+                Key::Down | Key::KP_Down => {
+                    select(chosen.map_or(0, |i| (i + 1).min(last)));
+                    glib::Propagation::Stop
+                }
+                Key::Up | Key::KP_Up => {
+                    select(chosen.map_or(last, |i| (i - 1).max(0)));
+                    glib::Propagation::Stop
+                }
+                Key::Return | Key::KP_Enter | Key::ISO_Enter if chosen.is_some() => {
+                    pick(chosen.unwrap_or_default());
+                    glib::Propagation::Stop
+                }
+                Key::Escape => {
+                    pop.popdown();
+                    glib::Propagation::Stop
+                }
+                _ => glib::Propagation::Proceed,
+            }
+        });
+    }
+    entry.add_controller(keys);
+    // The list goes when the field loses the focus or leaves the screen.
+    let focus = gtk::EventControllerFocus::new();
+    {
+        let pop = pop.clone();
+        focus.connect_leave(move |_| pop.popdown());
+    }
+    entry.add_controller(focus);
+    entry.connect_unmap(move |_| pop.popdown());
+}
+
 impl Editor {
     pub fn new(catalog: Catalog, window: &adw::ApplicationWindow) -> Rc<Editor> {
         let overview = adw::PreferencesGroup::builder()
@@ -499,7 +712,17 @@ impl Editor {
             .hexpand(true)
             .name(format!("perm-entry:{key}"))
             .build();
-        add_box.append(&entry);
+        if folders {
+            // The box holds only the field, so the list of suggested
+            // folders sits right under it.
+            let field = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+            field.set_hexpand(true);
+            field.append(&entry);
+            suggest_folders(&field, &entry);
+            add_box.append(&field);
+        } else {
+            add_box.append(&entry);
+        }
         if folders {
             let pick = gtk::Button::builder()
                 .icon_name("folder-open-symbolic")
@@ -2044,5 +2267,58 @@ mod tests {
             super::value_of(Some(&off), "advanced.room_service"),
             json!(false)
         );
+    }
+
+    /// The folder suggestions of a field (plan decision 7, owner
+    /// 2026-12-09): one search at a time; a search started for older text
+    /// is dropped and the latest text is searched next; a path or an empty
+    /// field starts none and drops a late answer.
+    #[test]
+    fn folder_searches_run_one_at_a_time_and_drop_older_text() {
+        let mut s = super::Searches::default();
+        assert_eq!(s.typed("mu"), Some("mu".to_string()));
+        assert_eq!(s.typed("mus"), None);
+        assert_eq!(s.typed("musi"), None);
+        assert_eq!(s.finished("mu"), (false, Some("musi".to_string())));
+        assert_eq!(s.finished("musi"), (true, None));
+        assert_eq!(s.typed("music"), Some("music".to_string()));
+        assert_eq!(s.typed("~/Music"), None);
+        assert_eq!(s.finished("music"), (false, None));
+        for text in ["/x", "", "  ", "~"] {
+            assert_eq!(s.typed(text), None, "{text}");
+        }
+        assert_eq!(s.typed("doc"), Some("doc".to_string()));
+        assert_eq!(s.finished("doc"), (true, None));
+    }
+
+    /// A picked folder goes into the field as its path and passes the
+    /// checks a typed one passes: a link to /tmp, listed by its own name,
+    /// is refused as when typed, and SAM offers the app's own folder; a
+    /// plain folder is added as before. The name alone stays a relative
+    /// path, refused at the change.
+    #[test]
+    fn a_picked_folder_passes_the_checks_a_typed_one_passes() {
+        let t = tempfile::tempdir().unwrap();
+        let home = std::fs::canonicalize(t.path()).unwrap().join("home");
+        std::fs::create_dir_all(home.join("music")).unwrap();
+        std::os::unix::fs::symlink("/tmp", home.join("scratch")).unwrap();
+        let places = [home.clone()];
+        let picked = sam_core::places::folder_suggestions_in("SCRATCH", &home, &places, &[]);
+        assert_eq!(picked, vec!["~/scratch".to_string()]);
+        let own = "/tmp/sam-app-x";
+        for key in ["filesystem.custom_read", "filesystem.custom_write"] {
+            let (text, field) = super::tmp_offer(key, &picked[0], Some(own), &home)
+                .unwrap_or_else(|| panic!("{key}: a picked link to /tmp is not refused"));
+            assert_eq!(field.as_deref(), Some(own), "{key}");
+            assert!(text.contains("~/scratch"), "{text}");
+        }
+        let plain = sam_core::places::folder_suggestions_in("music", &home, &places, &[]);
+        assert_eq!(plain, vec!["~/music".to_string()]);
+        assert_eq!(
+            super::tmp_offer("filesystem.custom_read", &plain[0], Some(own), &home),
+            None
+        );
+        assert!(!sam_core::places::is_relative_grant(&plain[0]));
+        assert!(sam_core::places::is_relative_grant("music"));
     }
 }

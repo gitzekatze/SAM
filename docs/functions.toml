@@ -244,7 +244,7 @@ tests = ["app_output_cannot_buy_dangerous_grants",
 [[function]]
 id = 43
 area = "B"
-promise = "SAM never gives an app new access to /tmp or a known socket folder in it (tmux, SSH, the X server …) or a new extra folder written relative, offers a folder of the app's own instead, and keeps an older grant until you replace it."
+promise = "SAM never gives an app new access to /tmp or a known socket folder in it (tmux, SSH, the X server …) or a new extra folder written relative, offers a folder of the app's own instead, and keeps an older grant until you replace it. For a folder name typed in the window, it suggests matching folders, and a picked one passes the same checks."
 code = ["sam-core/src/places.rs", "sam-runner/src/gate.rs", "sam-runner/src/ops/profiles.rs", "sam-runner/src/ops/add.rs", "sam-runner/src/repair.rs", "sam-runner/src/doctor.rs", "sam-storage/src/lib.rs", "sam-gtk/src/perms.rs", "sam-jail-cli/src/main.rs"]
 tests = [
   "a_new_grant_of_tmp_is_refused_however_it_is_written",
@@ -263,6 +263,12 @@ tests = [
   "a_preset_holding_tmp_is_not_saved",
   "set_refuses_tmp_even_with_yes_and_names_a_folder_of_its_own",
   "the_editor_offers_a_folder_of_its_own_instead_of_tmp",
+  "folder_suggestions_match_a_name_ignoring_case_nearest_first",
+  "folder_suggestions_leave_out_hidden_folders_sams_folders_and_below_links",
+  "folder_suggestions_stop_at_twenty_and_two_levels",
+  "folder_suggestions_only_for_a_name",
+  "folder_searches_run_one_at_a_time_and_drop_older_text",
+  "a_picked_folder_passes_the_checks_a_typed_one_passes",
 ]
 
 [[area]]

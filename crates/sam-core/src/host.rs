@@ -632,7 +632,7 @@ impl HostInfo {
 /// The user's name: `$USER` when it is set and not empty, else the home
 /// folder's name, else "user". It becomes the sandbox's `USER`, `LOGNAME`
 /// and the name in its passwd and group files.
-fn user_name(env_user: Option<String>, home: &Path) -> String {
+pub(crate) fn user_name(env_user: Option<String>, home: &Path) -> String {
     env_user
         .filter(|u| !u.is_empty())
         .or_else(|| home.file_name().map(|n| n.to_string_lossy().into_owned()))
