@@ -671,6 +671,8 @@ mod tests {
     fn a_suggested_folder_is_the_text_sam_stores() {
         let host = sample_context().host;
         if !Path::new("/etc/os-release").exists() {
+            crate::contracts::skip("this computer has no /etc/os-release to suggest")
+                .unwrap_or_else(|e| panic!("{e}"));
             return;
         }
         let f = classify("/etc//os-release", "ENOENT", &host).unwrap();

@@ -430,7 +430,7 @@ pub fn clean_new_folders(before: &PermissionSet, after: &mut PermissionSet, home
 /// in this change leads now: a text in neither list of `before` (`None`:
 /// a new app, where every text is new) that has no entry yet (decision 7
 /// of 2026-11-23, "SAM remembers where a granted link pointed when you
-/// confirmed it"). Its real place, links followed ([`real_place`]), also
+/// confirmed it"). Its real place, links followed ([`leads_to`]), also
 /// for a target that is missing now. A folder listed before without an
 /// entry (a record from before decision 7) is never remembered by an
 /// unrelated change: it is compared with where it is written until a
