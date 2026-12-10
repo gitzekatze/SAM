@@ -1235,14 +1235,12 @@ fn real_main(cli: Cli) -> Result<()> {
                 },
                 yes,
             )?;
-            // The list as asked about, cleaned: cleaning it again changes
-            // nothing.
-            let value = match key.as_str() {
-                "filesystem.custom_read" | "filesystem.custom_write" => {
-                    serde_json::to_string(&new.get_key(&key)?)?
-                }
-                _ => value,
-            };
+            // The value as asked about, for every key (also the whole
+            // `filesystem`, which holds the lists): its folder texts are
+            // cleaned already, so cleaning them again changes nothing, and
+            // no link is followed a second time between the question and
+            // the record.
+            let value = serde_json::to_string(&new.get_key(&key)?)?;
             let e = app.set_permission(&q, &key, &value)?;
             let v = e.profile.permissions.get_key(&key)?;
             let eval = app.evaluate(&e.profile.permissions, Some(&e), &app.host());
