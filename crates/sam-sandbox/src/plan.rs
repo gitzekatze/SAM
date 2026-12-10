@@ -3899,16 +3899,26 @@ mod tests {
     /// The comparison comes right after a link the start leaves out, which
     /// keeps its answer and its note (a link into `/tmp`), and before every
     /// other answer: a writable folder whose link now leads to a start
-    /// place (`~/.config`) is moved, never shown read-only there.
+    /// place (`~/.config/autostart`) is moved, never shown read-only there;
+    /// confirmed there, it is a start place again.
     #[test]
     fn a_moved_folder_comes_after_a_left_out_link_and_before_a_start_place() {
         let (_t, root) = scratch();
-        let (c, link, _) = music_granted(&root, true);
+        let (c, link, written) = music_granted(&root, true);
         let home = c.host.home.clone();
-        repoint(&link, &home.join(".config"));
+        let autostart = home.join(".config/autostart");
+        fs::create_dir_all(&autostart).unwrap();
+        repoint(&link, &autostart);
         let plan = StartPlan::decide(&c, Mode::Hold);
         let g = plan.grants_from(Origin::ExtraWrite).next().unwrap();
         assert!(matches!(g.why, Why::Moved(_)), "{g:?}");
+        let mut confirmed = c.clone();
+        confirmed
+            .folder_places
+            .insert(written, autostart.to_string_lossy().into_owned());
+        let plan = StartPlan::decide(&confirmed, Mode::Hold);
+        let g = plan.grants_from(Origin::ExtraWrite).next().unwrap();
+        assert!(matches!(g.why, Why::StartPlace(_)), "{g:?}");
         // Into /tmp, where programs outside the sandbox listen: left out.
         let tmp = tempfile::tempdir().unwrap();
         repoint(&link, tmp.path());
