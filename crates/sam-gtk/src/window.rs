@@ -2394,6 +2394,43 @@ mod tests {
         assert_eq!(end(1, &at_name(4_242)), StartEnd::AppError(1));
     }
 
+    /// A try SAM stopped because extra folders lead somewhere else than
+    /// where they led when they were granted (decision 7 of 2026-11-23) is
+    /// answered as such, with the stop's own text: starting again does not
+    /// help, so the toast's button opens the app's page. A stop without
+    /// moved folders stays a place that changed; only this launcher's try
+    /// since the click counts.
+    #[test]
+    fn the_window_answers_a_stop_at_moved_folders_as_such() {
+        use serde_json::json;
+        let (began, pid) = (1_000, Some(4_242));
+        let moved = |launcher: u32, folders: serde_json::Value| {
+            json!({"stopped_try": {
+                "started_at": 1_001,
+                "launcher": launcher,
+                "place": "/home/u/Music",
+                "moved_folders": folders,
+                "summary": "SAM did not start Probe: the extra folder ~/Music led to /data/music",
+            }})
+        };
+        let one = json!([{"folder": "~/Music", "write": true, "now": "/data/docs"}]);
+        let end = |code, e: &serde_json::Value| super::start_end(code, pid, began, Some(e));
+        assert_eq!(
+            end(76, &moved(4_242, one.clone())),
+            StartEnd::FolderMoved {
+                said: Some(
+                    "SAM did not start Probe: the extra folder ~/Music led to /data/music".into()
+                ),
+            }
+        );
+        assert!(matches!(
+            end(76, &moved(4_242, json!([]))),
+            StartEnd::PlaceChanged { .. }
+        ));
+        assert_eq!(end(76, &moved(17, one.clone())), StartEnd::AppError(76));
+        assert_eq!(end(1, &moved(4_242, one)), StartEnd::AppError(1));
+    }
+
     /// The question before a preset names the risk before and after in
     /// the words the badges use ("Harmless", "Some access"), never the
     /// JSON's level names (owner decision 17 of 2026-11-23).

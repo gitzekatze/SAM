@@ -3818,4 +3818,178 @@ mod tests {
         assert!(!said("Fonts"), "{:?}", plan.top.notes);
         assert!(said("Notes"), "{:?}", plan.top.notes);
     }
+
+    /// A stand-in for decision 7 of 2026-11-23: a home with `Music`, a
+    /// link to `data/music`, granted as an extra folder (writable or
+    /// read-only) where it led to `data/music` when it was granted; the
+    /// folder `data/docs` another program may point it to.
+    fn music_granted(root: &Path, write: bool) -> (LaunchContext, PathBuf, String) {
+        use std::os::unix::fs::symlink;
+        let home = root.join("home");
+        for d in ["data/music", "data/docs", "home/.config"] {
+            fs::create_dir_all(root.join(d)).unwrap();
+        }
+        symlink(root.join("data/music"), home.join("Music")).unwrap();
+        let mut c = start_in(&home);
+        let written = home.join("Music").to_string_lossy().into_owned();
+        if write {
+            c.permissions.filesystem.custom_write = vec![written.clone()];
+        } else {
+            c.permissions.filesystem.custom_read = vec![written.clone()];
+        }
+        c.folder_places.insert(
+            written.clone(),
+            root.join("data/music").to_string_lossy().into_owned(),
+        );
+        (c, home.join("Music"), written)
+    }
+
+    /// Points the link `link` to `to`.
+    fn repoint(link: &Path, to: &Path) {
+        fs::remove_file(link).unwrap();
+        std::os::unix::fs::symlink(to, link).unwrap();
+    }
+
+    /// An extra folder whose link leads elsewhere than where it led when
+    /// the person granted it is a moved folder, read-only or writable: not
+    /// bound, not held, named with both places, and the start's plan says
+    /// so; where it still leads to the remembered place it is bound as
+    /// granted. Nothing binds the new place.
+    #[test]
+    fn a_moved_extra_folder_is_neither_bound_nor_held() {
+        for write in [true, false] {
+            let (_t, root) = scratch();
+            let (c, link, written) = music_granted(&root, write);
+            let origin = if write {
+                Origin::ExtraWrite
+            } else {
+                Origin::ExtraRead
+            };
+            let mut plan = StartPlan::decide(&c, Mode::Hold);
+            let g = plan.grants_from(origin).next().unwrap();
+            assert_eq!(g.why, Why::Granted, "{g:?}");
+            assert!(plan.moved_folders().is_empty());
+            plan.hold();
+            assert_eq!(plan.holds(), 1);
+            repoint(&link, &root.join("data/docs"));
+            let mut plan = StartPlan::decide(&c, Mode::Hold);
+            let g = plan.grants_from(origin).next().unwrap();
+            let moved = sam_core::model::MovedFolder {
+                folder: written.clone(),
+                write,
+                was: Some(root.join("data/music").to_string_lossy().into_owned()),
+                now: Some(root.join("data/docs").to_string_lossy().into_owned()),
+            };
+            assert_eq!(g.why, Why::Moved(moved.clone()), "{g:?}");
+            assert!(!g.bound());
+            assert_eq!(plan.moved_folders(), [moved]);
+            plan.hold();
+            assert_eq!(plan.holds(), 0, "a moved folder is not held");
+            let cmd = Bubblewrap.build_from(&c, &plan).unwrap();
+            let docs = root.join("data/docs").to_string_lossy().into_owned();
+            assert!(
+                !cmd.args.iter().any(|a| a.starts_with(&docs)),
+                "{:?}",
+                cmd.args
+            );
+            assert!(!crate::shown_extra_folders_of(&plan).contains(&written));
+        }
+    }
+
+    /// The comparison comes right after a link the start leaves out, which
+    /// keeps its answer and its note (a link into `/tmp`), and before every
+    /// other answer: a writable folder whose link now leads to a start
+    /// place (`~/.config`) is moved, never shown read-only there.
+    #[test]
+    fn a_moved_folder_comes_after_a_left_out_link_and_before_a_start_place() {
+        let (_t, root) = scratch();
+        let (c, link, _) = music_granted(&root, true);
+        let home = c.host.home.clone();
+        repoint(&link, &home.join(".config"));
+        let plan = StartPlan::decide(&c, Mode::Hold);
+        let g = plan.grants_from(Origin::ExtraWrite).next().unwrap();
+        assert!(matches!(g.why, Why::Moved(_)), "{g:?}");
+        // Into /tmp, where programs outside the sandbox listen: left out.
+        let tmp = tempfile::tempdir().unwrap();
+        repoint(&link, tmp.path());
+        let plan = StartPlan::decide(&c, Mode::Hold);
+        let g = plan.grants_from(Origin::ExtraWrite).next().unwrap();
+        assert!(matches!(g.why, Why::LeftOut(_)), "{g:?}");
+        assert!(plan.moved_folders().is_empty());
+    }
+
+    /// A place the plan's one look did not find is not compared at that
+    /// start (owner decision B of 2026-12-09), and nothing is bound there.
+    /// Made there after the look (the new place renamed away around the
+    /// plan's look and back), the link on the way stops the start: the new
+    /// place is never bound. The first start that finds it compares it.
+    #[test]
+    fn a_place_not_found_is_not_compared_and_never_bound_later() {
+        let (_t, root) = scratch();
+        let (c, link, _) = music_granted(&root, true);
+        fs::rename(root.join("data/docs"), root.join("data/away")).unwrap();
+        repoint(&link, &root.join("data/docs"));
+        let mut plan = StartPlan::decide(&c, Mode::Hold);
+        assert!(plan.moved_folders().is_empty());
+        plan.hold();
+        fs::rename(root.join("data/away"), root.join("data/docs")).unwrap();
+        let docs = root.join("data/docs").to_string_lossy().into_owned();
+        match Bubblewrap.build_from(&c, &plan) {
+            Ok(cmd) => assert!(
+                !cmd.args.iter().any(|a| a.starts_with(&docs)),
+                "{:?}",
+                cmd.args
+            ),
+            Err(e) => assert!(sam_core::error::changed_place_of(&e).is_some(), "{e:#}"),
+        }
+        let plan = StartPlan::decide(&c, Mode::Hold);
+        assert_eq!(plan.moved_folders().len(), 1);
+    }
+
+    /// The link re-pointed after the plan's look: the plan binds the place
+    /// it found, which is where the person granted it, and never the new
+    /// one.
+    #[test]
+    fn a_link_repointed_after_the_plan_is_never_followed_to_the_new_place() {
+        let (_t, root) = scratch();
+        let (c, link, _) = music_granted(&root, true);
+        let mut plan = StartPlan::decide(&c, Mode::Hold);
+        plan.hold();
+        repoint(&link, &root.join("data/docs"));
+        let cmd = Bubblewrap.build_from(&c, &plan).unwrap();
+        let docs = root.join("data/docs").to_string_lossy().into_owned();
+        assert!(
+            !cmd.args.iter().any(|a| a.starts_with(&docs)),
+            "{:?}",
+            cmd.args
+        );
+        let music = root.join("data/music").to_string_lossy().into_owned();
+        assert!(cmd.args.contains(&music), "{:?}", cmd.args);
+    }
+
+    /// With nothing remembered (a record from before decision 7), an own
+    /// link is compared with where it is written: a plain folder, written
+    /// with `/` at the end or `/./`, and a home behind a link raise no
+    /// alarm; a folder that is now a link does.
+    #[test]
+    fn with_nothing_remembered_a_folder_is_compared_with_where_it_is_written() {
+        use std::os::unix::fs::symlink;
+        let (_t, root) = scratch();
+        fs::create_dir_all(root.join("var/home/u/work")).unwrap();
+        fs::create_dir_all(root.join("data/other")).unwrap();
+        symlink(root.join("var/home"), root.join("home")).unwrap();
+        let home = root.join("home/u");
+        let mut c = start_in(&home);
+        let at = |rest: &str| format!("{}/{rest}", home.display());
+        c.permissions.filesystem.custom_write = vec![at("work/"), at("./work")];
+        c.permissions.filesystem.custom_read = vec![at("work")];
+        let plan = StartPlan::decide(&c, Mode::Hold);
+        assert!(plan.moved_folders().is_empty(), "{:?}", plan.grants);
+        // The plain folder replaced by a link to another place.
+        let real = root.join("var/home/u/work");
+        fs::remove_dir(&real).unwrap();
+        symlink(root.join("data/other"), &real).unwrap();
+        let plan = StartPlan::decide(&c, Mode::Hold);
+        assert_eq!(plan.moved_folders().len(), 3, "{:?}", plan.grants);
+    }
 }

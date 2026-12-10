@@ -68,6 +68,22 @@ fn answers(s: &Scenario, norm: &Norm) -> String {
     let mut plan = StartPlan::decide(ctx, Mode::Hold);
     plan.hold();
     r.line("writes start places", plan.writes_start_places());
+    // Only in a start with one: every other start's record stays as it was.
+    let moved = plan.moved_folders();
+    if !moved.is_empty() {
+        r.list(
+            "extra folders that lead elsewhere than when granted (the start stops)",
+            moved.iter().map(|m| {
+                norm.text(&format!(
+                    "{} ({}): was {}, now {}",
+                    m.folder,
+                    if m.write { "writable" } else { "read-only" },
+                    m.was.as_deref().unwrap_or("not remembered"),
+                    m.now.as_deref().unwrap_or("not text"),
+                ))
+            }),
+        );
+    }
     if let Err(e) = sam_sandbox::prepare_home_protection_alongside(ctx, &plan, &running) {
         r.line("the home protection stops the start", format!("{e:#}"));
     }

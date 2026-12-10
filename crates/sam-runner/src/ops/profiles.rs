@@ -3655,3 +3655,341 @@ mod old_record_tests {
         );
     }
 }
+
+/// Decision 7 of 2026-11-23: where SAM remembers where an extra folder
+/// leads, where it cleans a folder's text, and what a confirmation stores.
+#[cfg(test)]
+mod folder_place_tests {
+    use super::*;
+    use std::os::unix::fs::symlink;
+
+    const ID: &str = "appimage-places-1a2b";
+
+    /// A scratch folder beside the test program, outside `/tmp`, where SAM
+    /// refuses every grant.
+    fn scratch() -> (tempfile::TempDir, PathBuf) {
+        let exe = std::env::current_exe().unwrap();
+        let t = tempfile::Builder::new()
+            .prefix("places-")
+            .tempdir_in(exe.parent().unwrap())
+            .unwrap();
+        let root = fs::canonicalize(t.path()).unwrap();
+        assert!(!root.starts_with("/tmp"), "{}", root.display());
+        (t, root)
+    }
+
+    /// SAM with its folders in `t`, and a confirmed record with SAM's strict
+    /// settings and these extra writable folders, saved as an older record
+    /// would be (nothing remembered, no check on the way).
+    fn sam_with(t: &Path, write: &[String], recommended: PermissionSet) -> Sam {
+        let sam = Sam::with_paths(Paths::rooted(t)).unwrap();
+        let mut e = AppEntry {
+            id: ID.into(),
+            name: "Places".into(),
+            recommended,
+            ..Default::default()
+        };
+        e.profile.permissions = PermissionSet::strict_gui();
+        e.profile.permissions.filesystem.custom_write = write.to_vec();
+        sam.registry().save_confirmed(&mut e).unwrap();
+        sam
+    }
+
+    fn text(p: &Path) -> String {
+        p.to_string_lossy().into_owned()
+    }
+
+    /// The folder `p` as SAM stores a new one: from `~` where it lies in
+    /// the home (the test program may lie in the home).
+    fn stored(p: &str) -> String {
+        sam_core::places::clean_folder_text(p, &sam_core::util::home_dir())
+    }
+
+    fn places(sam: &Sam) -> BTreeMap<String, String> {
+        sam.resolve(ID).unwrap().folder_places
+    }
+
+    fn writes(sam: &Sam) -> Vec<String> {
+        sam.resolve(ID)
+            .unwrap()
+            .profile
+            .permissions
+            .filesystem
+            .custom_write
+    }
+
+    /// A change the person makes remembers where each extra folder new in
+    /// it leads (a missing target where its way ends); a later change
+    /// remembers nothing new for a folder already listed, a folder of an
+    /// older record listed without a place is never remembered by an
+    /// unrelated change, and no entry is dropped.
+    #[test]
+    fn a_change_the_person_makes_remembers_where_new_folders_lead() {
+        let (_t, root) = scratch();
+        let t = tempfile::tempdir().unwrap();
+        for d in ["data/music", "data/docs", "data/old", "x"] {
+            fs::create_dir_all(root.join(d)).unwrap();
+        }
+        symlink(root.join("data/music"), root.join("Music")).unwrap();
+        symlink(root.join("data/old"), root.join("Old")).unwrap();
+        symlink(root.join("drive/films"), root.join("Films")).unwrap();
+        let sam = sam_with(
+            t.path(),
+            &[text(&root.join("Old"))],
+            PermissionSet::strict_gui(),
+        );
+        let (music, old) = (text(&root.join("Music")), text(&root.join("Old")));
+        sam.set_permission(ID, "filesystem.custom_write", &format!("{old},{music}"))
+            .unwrap();
+        let music_key = stored(&music);
+        assert_eq!(
+            places(&sam).get(&music_key),
+            Some(&text(&root.join("data/music")))
+        );
+        assert!(!places(&sam).contains_key(&old), "{:?}", places(&sam));
+        // Pointed elsewhere, then another setting changed: kept as granted.
+        fs::remove_file(root.join("Music")).unwrap();
+        symlink(root.join("data/docs"), root.join("Music")).unwrap();
+        sam.set_permission(ID, "filesystem.custom_read", &text(&root.join("x")))
+            .unwrap();
+        assert_eq!(
+            places(&sam).get(&music_key),
+            Some(&text(&root.join("data/music")))
+        );
+        assert_eq!(
+            places(&sam).get(&stored(&text(&root.join("x")))),
+            Some(&text(&root.join("x")))
+        );
+        // A whole set with a folder whose drive is not there.
+        let mut p = sam.resolve(ID).unwrap().profile.permissions;
+        p.filesystem.custom_write.push(text(&root.join("Films")));
+        sam.set_permissions(ID, p).unwrap();
+        assert_eq!(
+            places(&sam).get(&stored(&text(&root.join("Films")))),
+            Some(&text(&root.join("drive/films")))
+        );
+        // Taken out: the entry stays, and a folder brought back is compared
+        // with the place first confirmed.
+        sam.set_permission(ID, "filesystem.custom_write", "")
+            .unwrap();
+        assert!(writes(&sam).is_empty());
+        sam.set_permission(ID, "filesystem.custom_write", &music)
+            .unwrap();
+        assert_eq!(
+            places(&sam).get(&music_key),
+            Some(&text(&root.join("data/music")))
+        );
+        assert!(!places(&sam).contains_key(&old));
+    }
+
+    /// A put-back remembers nothing: a reset to SAM's recommendation that
+    /// names a folder, and compatibility mode turned off, which brings
+    /// back a folder of an older record taken out while it was on.
+    #[test]
+    fn a_put_back_remembers_nothing() {
+        let (_t, root) = scratch();
+        let t = tempfile::tempdir().unwrap();
+        for d in ["rec", "old"] {
+            fs::create_dir_all(root.join(d)).unwrap();
+        }
+        let mut recommended = PermissionSet::strict_gui();
+        recommended.filesystem.custom_write = vec![text(&root.join("rec"))];
+        let old = text(&root.join("old"));
+        let sam = sam_with(t.path(), std::slice::from_ref(&old), recommended);
+        sam.set_compat(ID, true).unwrap();
+        sam.set_permission(ID, "filesystem.custom_write", "")
+            .unwrap();
+        sam.set_compat(ID, false).unwrap();
+        assert_eq!(writes(&sam), [old]);
+        assert!(places(&sam).is_empty(), "{:?}", places(&sam));
+        sam.reset_profile(ID, true, None).unwrap();
+        assert_eq!(writes(&sam), [text(&root.join("rec"))]);
+        assert!(places(&sam).is_empty(), "{:?}", places(&sam));
+    }
+
+    /// Each way a folder text enters SAM's settings stores it cleaned:
+    /// `set`, a whole set, a change of some, a preset, a group change, the
+    /// diagnose fixes' set and the value of the step that grants a folder
+    /// the app could not open (`//` in it: switched off, it leaves no
+    /// grant). A text the list held already keeps its text, also when a
+    /// group's undo brings it back.
+    #[test]
+    fn every_way_a_folder_enters_stores_it_cleaned() {
+        let (_t, root) = scratch();
+        let t = tempfile::tempdir().unwrap();
+        for d in ["a/b", "c", "data/music", "data/other", "e", "f", "old"] {
+            fs::create_dir_all(root.join(d)).unwrap();
+        }
+        symlink(root.join("data/music"), root.join("Music")).unwrap();
+        let r = text(&root);
+        let unclean_old = format!("{r}/old//");
+        let sam = sam_with(
+            t.path(),
+            std::slice::from_ref(&unclean_old),
+            PermissionSet::strict_gui(),
+        );
+        let has = |want: &str| writes(&sam).iter().any(|w| w == want);
+        sam.set_permission(
+            ID,
+            "filesystem.custom_write",
+            &format!("{unclean_old},{r}/a/./b/,{r}/Music/../other"),
+        )
+        .unwrap();
+        assert_eq!(
+            writes(&sam),
+            [
+                unclean_old.clone(),
+                stored(&format!("{r}/a/b")),
+                stored(&format!("{r}/data/other"))
+            ]
+        );
+        let mut p = sam.resolve(ID).unwrap().profile.permissions;
+        p.filesystem.custom_write.push(format!("{r}//c"));
+        sam.set_permissions(ID, p).unwrap();
+        assert!(has(&stored(&format!("{r}/c"))), "{:?}", writes(&sam));
+        let p = sam.resolve(ID).unwrap().profile.permissions;
+        let mut to = p.clone();
+        to.filesystem.custom_write.push(format!("{r}/e/"));
+        let change = PermissionChange {
+            from: p.clone(),
+            to,
+        };
+        let (_, merged) = sam.plan_edit(ID, &change).unwrap();
+        assert!(
+            merged
+                .filesystem
+                .custom_write
+                .contains(&stored(&format!("{r}/e"))),
+            "{:?}",
+            merged.filesystem.custom_write
+        );
+        // A preset, asked about and applied as cleaned.
+        let mut preset_perms = PermissionSet::strict_gui();
+        preset_perms.filesystem.custom_write = vec![unclean_old.clone(), format!("{r}/f//")];
+        let preset = Preset {
+            name: "Folders".into(),
+            permissions: preset_perms.clone(),
+            ..Default::default()
+        };
+        fs::create_dir_all(sam.paths.presets_dir()).unwrap();
+        fs::write(
+            sam.paths.presets_dir().join("folders.toml"),
+            sam_storage::preset_to_toml(&preset).unwrap(),
+        )
+        .unwrap();
+        let raw = sam_storage::fingerprint(&preset_perms).unwrap();
+        assert!(sam.apply_preset(ID, "Folders", true, Some(&raw)).is_err());
+        let asked = sam.apply_preset(ID, "Folders", false, None).unwrap();
+        sam.apply_preset(ID, "Folders", true, Some(&asked.fingerprint))
+            .unwrap();
+        let f = stored(&format!("{r}/f"));
+        assert_eq!(writes(&sam), [unclean_old.clone(), f.clone()]);
+        // A group change, then its undo: the text from before comes back.
+        let g = sam
+            .group_change(
+                "filesystem.custom_write",
+                &format!("{r}/./e"),
+                &[ID.into()],
+                false,
+            )
+            .unwrap();
+        assert_eq!(writes(&sam), [stored(&format!("{r}/e"))]);
+        sam.group_restore(g.undo, |_| Ok(())).unwrap();
+        assert_eq!(writes(&sam), [unclean_old.clone(), f.clone()]);
+        // The step that grants a folder the app could not open.
+        let home = sam_core::util::home_dir().display().to_string();
+        let p = sam.resolve(ID).unwrap().profile.permissions;
+        let found = crate::repair::analyze(
+            &format!("EACCES: permission denied, open '{home}//Projects//x.txt'"),
+            &p,
+            None,
+        );
+        let step = found.iter().find(|s| s.id == "grant-folder").unwrap();
+        assert!(
+            matches!(&step.action, FixAction::Add { value, .. } if value == "~/Projects"),
+            "{step:?}"
+        );
+        sam.apply_suggestion(ID, step, true, true).unwrap();
+        assert!(has("~/Projects"), "{:?}", writes(&sam));
+        sam.switch_off_steps(ID, Some("grant-folder"), true, None)
+            .unwrap();
+        assert_eq!(writes(&sam), [unclean_old.clone(), f]);
+    }
+
+    /// The confirmation stores, for each moved folder, the place the
+    /// stopped try recorded, never a new look, and clears only a stop that
+    /// holds moved folders; a page that showed another state is refused
+    /// (`review-out-of-date`) and stores nothing; a place whose name is not
+    /// text is not stored.
+    #[test]
+    fn the_confirmation_stores_the_places_the_stop_recorded() {
+        let t = tempfile::tempdir().unwrap();
+        let sam = sam_with(
+            t.path(),
+            &["/w".into(), "/odd".into()],
+            PermissionSet::strict_gui(),
+        );
+        let stopped = |moved: Vec<sam_core::model::MovedFolder>| {
+            sam.registry()
+                .update(ID, |e| {
+                    e.stopped_try = Some(sam_core::StoppedTry {
+                        started_at: 5,
+                        place: PathBuf::from("/w"),
+                        moved_folders: moved.clone(),
+                        ..Default::default()
+                    });
+                })
+                .unwrap();
+        };
+        let moved = vec![
+            sam_core::model::MovedFolder {
+                folder: "/w".into(),
+                write: true,
+                was: Some("/data/w".into()),
+                now: Some("/recorded/place".into()),
+            },
+            sam_core::model::MovedFolder {
+                folder: "/odd".into(),
+                write: true,
+                was: None,
+                now: None,
+            },
+        ];
+        stopped(moved.clone());
+        let shown = sam_storage::review_fingerprint(&sam.resolve(ID).unwrap()).unwrap();
+        // Another stop recorded since the page was drawn: refused.
+        let mut other = moved.clone();
+        other[0].now = Some("/somewhere/else".into());
+        stopped(other);
+        let err = sam.confirm_as_shown(ID, Some(&shown)).unwrap_err();
+        assert_eq!(
+            sam_core::error::code_of(&err),
+            Some("review-out-of-date"),
+            "{err:#}"
+        );
+        assert!(places(&sam).is_empty());
+        stopped(moved);
+        let shown = sam_storage::review_fingerprint(&sam.resolve(ID).unwrap()).unwrap();
+        let (e, confirmed) = sam.confirm_as_shown(ID, Some(&shown)).unwrap();
+        assert_eq!(confirmed.len(), 1, "{confirmed:?}");
+        assert_eq!(
+            e.folder_places.get("/w").map(String::as_str),
+            Some("/recorded/place")
+        );
+        assert!(!e.folder_places.contains_key("/odd"));
+        assert!(e.stopped_try.is_none());
+        // A stop of another kind keeps its line.
+        sam.registry()
+            .update(ID, |e| {
+                e.stopped_try = Some(sam_core::StoppedTry {
+                    started_at: 6,
+                    place: PathBuf::from("/x"),
+                    program_name: true,
+                    ..Default::default()
+                });
+            })
+            .unwrap();
+        let e = sam.mark_reviewed(ID).unwrap();
+        assert!(e.stopped_try.is_some_and(|t| t.program_name));
+    }
+}

@@ -274,7 +274,7 @@ about = "Inside the sandbox an app sees only what you allowed: files, network, d
 id = 10
 area = "C"
 promise = "The app sees only a private home folder and the folders you grant."
-code = ["sam-sandbox/src/lib.rs", "sam-sandbox/src/plan.rs", "sam-core/src/host.rs", "sam-core/src/util.rs", "sam-core/src/place_check.rs", "sam-core/src/sandbox.rs", "sam-runner/src/kernel.rs", "sam-runner/src/launch.rs"]
+code = ["sam-sandbox/src/lib.rs", "sam-sandbox/src/plan.rs", "sam-core/src/host.rs", "sam-core/src/util.rs", "sam-core/src/place_check.rs", "sam-core/src/sandbox.rs", "sam-runner/src/kernel.rs", "sam-runner/src/launch.rs", "sam-core/src/places.rs", "sam-runner/src/ops/profiles.rs"]
 tests = [
   "your_files_shows_visible_entries_and_never_the_hidden_ones",
   "files_saved_at_the_top_are_named_as_text_only",
@@ -360,6 +360,20 @@ tests = [
   "a_start_stops_once_when_sams_look_puts_back_a_link_after_its_choice",
   "a_start_stops_once_when_sams_look_only_puts_back_a_removed_link",
   "a_start_stops_once_when_sams_look_moves_a_planted_file_aside",
+  "an_extra_folder_pointed_elsewhere_since_it_was_granted_stops_the_start",
+  "a_moved_extra_folder_is_neither_bound_nor_held",
+  "a_moved_folder_comes_after_a_left_out_link_and_before_a_start_place",
+  "a_place_not_found_is_not_compared_and_never_bound_later",
+  "a_link_repointed_after_the_plan_is_never_followed_to_the_new_place",
+  "with_nothing_remembered_a_folder_is_compared_with_where_it_is_written",
+  "the_real_place_says_whether_it_was_found",
+  "a_moved_folder_is_found_on_the_place_the_start_binds",
+  "an_extra_folder_text_is_cleaned_as_linux_reads_it",
+  "only_folder_texts_new_to_their_list_are_cleaned",
+  "only_folders_new_in_a_change_are_remembered",
+  "a_change_the_person_makes_remembers_where_new_folders_lead",
+  "a_put_back_remembers_nothing",
+  "every_way_a_folder_enters_stores_it_cleaned",
   "a_link_put_back_is_said_also_where_nothing_was_moved_aside",
   "a_link_gone_again_on_the_way_to_a_covers_folder_is_a_place_that_changed",
   "a_place_the_preparation_makes_brings_sams_helper",
@@ -1196,6 +1210,10 @@ promise = "After a failed start, SAM says what went wrong and offers a fix with 
 code = ["sam-runner/src/repair.rs", "sam-runner/src/gate.rs", "sam-runner/src/launch.rs", "sam-core/src/model.rs", "sam-gtk/src/app_page/render.rs", "sam-gtk/src/app_page/mod.rs", "sam-gtk/src/window.rs", "sam-gtk/src/backend.rs"]
 tests = [
   "a_place_that_changed_during_the_start_offers_only_to_try_again",
+  "the_window_answers_a_stop_at_moved_folders_as_such",
+  "moved_extra_folders_are_listed_from_the_stopped_try",
+  "a_moved_folder_is_named_with_both_places",
+  "the_confirmation_stores_the_places_the_stop_recorded",
   "a_stopped_try_is_shown_apart_from_the_last_start_that_ran",
   "a_stopped_try_leaves_the_last_start_and_its_verdicts",
   "a_stopped_try_keeps_the_verdicts_of_the_last_start_that_ran",

@@ -1846,6 +1846,48 @@ mod tests {
         assert_eq!(super::stopped_try_line(&json!({"stopped_try": null})), None);
     }
 
+    /// A try stopped because extra folders lead somewhere else now gets
+    /// the page's own row (decision 7 of 2026-11-23): its lines come from
+    /// the record of that try, one per folder, each with both places and
+    /// the new place's risk words, a target's text shown as text only; the
+    /// general row of a stopped try is not shown beside it. The question
+    /// before the confirmation names every line.
+    #[test]
+    fn moved_extra_folders_are_listed_from_the_stopped_try() {
+        let entry = json!({"stopped_try": {
+            "started_at": 20,
+            "place": "/home/u/Music",
+            "summary": "SAM did not start Probe",
+            "moved_folders": [
+                {"folder": "~/Music", "write": true, "was": "/data/music", "now": "/data/<b>odd</b>\nname"},
+                {"folder": "~/Notes", "now": "/data/notes"},
+            ],
+        }});
+        let lines = super::moved_folder_lines(&entry);
+        assert_eq!(lines.len(), 2, "{lines:?}");
+        assert!(
+            lines[0].contains("~/Music") && lines[0].contains("/data/music"),
+            "{lines:?}"
+        );
+        assert!(lines[0].contains("Think twice"), "{lines:?}");
+        assert!(
+            !lines[0].contains('<') && !lines[0].contains('\n'),
+            "{lines:?}"
+        );
+        assert!(lines[1].contains("not yet remembered"), "{lines:?}");
+        assert!(lines[1].contains("Some access"), "{lines:?}");
+        assert_eq!(super::stopped_try_line(&entry), None);
+        let asked = super::confirm_places_text(&lines);
+        for l in &lines {
+            assert!(asked.contains(l.as_str()), "{asked}");
+        }
+        assert!(super::moved_folders_text(&lines).contains("~/Notes"));
+        // Another stop: no such lines, its own row.
+        let other = json!({"stopped_try": {"started_at": 20, "summary": "x"}});
+        assert!(super::moved_folder_lines(&other).is_empty());
+        assert!(super::stopped_try_line(&other).is_some());
+    }
+
     /// The header's "Sandboxed" is green only while the last start had
     /// every protection layer; with one missing it is amber and names the
     /// layer (audit G-F15: it stayed green).

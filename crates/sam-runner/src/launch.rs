@@ -835,23 +835,6 @@ pub fn prepare(
         && alone
         && !another_start_of(paths, &app.id, &runtime_dir);
     let mut plan = sam_sandbox::plan::StartPlan::decide(&ctx, mode);
-    // An extra folder that leads somewhere else than where it led when the
-    // person granted it stops the start right here, before anything happens
-    // to the home, as a place that changed: the try is kept with both
-    // places, which the app's page shows, and the person confirms the new
-    // place or puts the link back (decision 7 of 2026-11-23). The plan
-    // binds none of them; starting again does not help.
-    let moved = plan.moved_folders();
-    if let Some(first) = moved.first() {
-        let place = sam_core::util::expand_home(&first.folder);
-        let message = sam_core::places::moved_folders_message(app.display_name(), &app.id, &moved);
-        return Err(anyhow::Error::new(sam_core::error::ChangedPlace {
-            place,
-            message,
-            moved_folders: moved,
-            ..Default::default()
-        }));
-    }
     // Before the first count, so the count and the plan agree on what is
     // there; then the lock is shared again, so another start can begin.
     let cleared = clear_own_home(&ctx, &plan);
@@ -1061,6 +1044,31 @@ pub fn prepare(
                 anyhow::Error::new(sam_core::error::ChangedPlace {
                     place,
                     message,
+                    ..Default::default()
+                }),
+                &moved_at_start,
+            ));
+        }
+        // An extra folder that leads somewhere else than where it led when
+        // the person granted it stops the start here, before anything of
+        // the app runs, as a place that changed: the try is kept with both
+        // places, which the app's page shows, and the person confirms the
+        // new place or puts the link back (decision 7 of 2026-11-23). The
+        // plan binds and holds none of them; starting again does not help.
+        // Only after SAM's own look at the home: a link an app changed in a
+        // watched place on the way to such a folder (`~/.config`) is put
+        // back first and stops the start once, as above, and the next start
+        // compares the folder on the home as it is then.
+        let moved = plan.moved_folders();
+        if let Some(first) = moved.first() {
+            let place = sam_core::util::expand_home(&first.folder);
+            let message =
+                sam_core::places::moved_folders_message(app.display_name(), &app.id, &moved);
+            return Err(with_moved(
+                anyhow::Error::new(sam_core::error::ChangedPlace {
+                    place,
+                    message,
+                    moved_folders: moved,
                     ..Default::default()
                 }),
                 &moved_at_start,
@@ -5287,7 +5295,13 @@ mod tests {
         }
         std::os::unix::fs::symlink("other", home.join(".config")).unwrap();
         std::os::unix::fs::symlink(".config", home.join("cfg")).unwrap();
-        let (paths, host, app) = looked_at_start(&root, &[home.join("cfg/app")]);
+        let (paths, host, mut app) = looked_at_start(&root, &[home.join("cfg/app")]);
+        // Granted while `~/.config` led to `real` (decision 7 of
+        // 2026-11-23).
+        app.folder_places.insert(
+            home.join("cfg/app").display().to_string(),
+            home.join("real/app").display().to_string(),
+        );
         let line = format!("link {} {}", hex(".config"), hex("real"));
         launch_record(&paths, "l1-0-gone", &home, &line);
         // Also where SAM's helper is not built beside the test.

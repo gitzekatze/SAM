@@ -8565,11 +8565,16 @@ mod guard_tests {
     }
 
     /// A start of `p` with `home` as the home and no user folders.
+    /// A start with the permissions `p` and the home `home`, its extra
+    /// folders granted as they lead now: SAM remembered each where it led
+    /// when the person granted it (decision 7 of 2026-11-23), so these
+    /// tests judge the rules that follow that comparison.
     fn ctx_for(p: &PermissionSet, home: impl AsRef<Path>) -> LaunchContext {
         let mut c = sample_context();
         c.host.home = home.as_ref().to_path_buf();
         c.host.xdg_dirs.clear();
         c.permissions = p.clone();
+        sam_core::places::remember_new_folders(None, p, &mut c.folder_places);
         c
     }
 

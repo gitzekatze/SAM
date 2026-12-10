@@ -1281,3 +1281,59 @@ landlock writes:
   /run/user/1000
 start line: \e[2msam-jail: Hello runs sandboxed, in a terminal of its own. It sees your home folder and its private home (files it saves anywhere else stay there). It cannot type into this shell or use the clipboard through the terminal.\e[0m
 
+## extra folders through links that lead where they led when granted
+warnings about files:
+  (none)
+sandbox check:
+  home (Your home folder stays private): $ROOT/home folder, expects Hidden
+    identity: $ROOT/home
+  music (Music): $ROOT/home/Music folder, expects Hidden
+    identity: $ROOT/elsewhere/music
+  custom (Extra folder ~/Notes): $ROOT/home/Notes folder, expects ReadOnly
+    identity: $ROOT/elsewhere/notes
+  custom (Extra folder ~/Music): $ROOT/home/Music folder, expects ReadWrite
+    identity: $ROOT/elsewhere/music
+  custom (Extra folder ~/work): $ROOT/home/work folder, expects ReadWrite
+    identity: $ROOT/home/work
+landlock reads:
+  /
+landlock writes:
+  /tmp
+  /var/tmp
+  /dev
+  /proc
+  /run/user/1000
+  $ROOT/home
+  $ROOT/home/Music
+  $ROOT/home/work
+  $ROOT/home/Films
+start line: \e[2msam-jail: Hello runs sandboxed, in a terminal of its own. It sees ~/Notes, ~/Music, ~/work, ~/Films and its private home (files it saves anywhere else stay there). It cannot type into this shell or use the clipboard through the terminal.\e[0m
+
+## extra folders another program pointed elsewhere since they were granted
+warnings about files:
+  (none)
+sandbox check:
+  home (Your home folder stays private): $ROOT/home folder, expects Hidden
+    identity: $ROOT/home
+  music (Music): $ROOT/home/Music folder, expects Hidden
+    identity: $ROOT/home/.config
+  custom (Extra folder ~/Notes): $ROOT/home/Notes folder, expects ReadOnly
+    identity: $ROOT/elsewhere/docs
+  custom (Extra folder ~/Music): $ROOT/home/Music folder, expects ReadWrite
+    identity: $ROOT/home/.config
+  custom (Extra folder ~/work): $ROOT/home/work folder, expects ReadWrite
+    identity: $ROOT/elsewhere/docs
+landlock reads:
+  /
+landlock writes:
+  /tmp
+  /var/tmp
+  /dev
+  /proc
+  /run/user/1000
+  $ROOT/home
+  $ROOT/home/Music
+  $ROOT/home/work
+  $ROOT/home/Films
+start line: \e[2msam-jail: Hello runs sandboxed, in a terminal of its own. It sees ~/Films and its private home (files it saves anywhere else stay there). It cannot type into this shell or use the clipboard through the terminal.\e[0m
+
