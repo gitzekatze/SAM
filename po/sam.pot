@@ -1058,11 +1058,11 @@ msgstr ""
 msgid "Your files (read-only)"
 msgstr ""
 
-#: crates/sam-core/src/risk.rs:303 crates/sam-gtk/src/all_perms.rs:39 crates/sam-gtk/src/perms.rs:705 crates/sam-profile/src/tags.rs:121 crates/sam-runner/src/repair.rs:728
+#: crates/sam-core/src/risk.rs:303 crates/sam-gtk/src/all_perms.rs:39 crates/sam-gtk/src/perms.rs:926 crates/sam-profile/src/tags.rs:121 crates/sam-runner/src/repair.rs:728
 msgid "Full network"
 msgstr ""
 
-#: crates/sam-core/src/risk.rs:304 crates/sam-gtk/src/all_perms.rs:38 crates/sam-gtk/src/perms.rs:698 crates/sam-profile/src/tags.rs:122 crates/sam-runner/src/doctor.rs:23 crates/sam-runner/src/doctor.rs:29
+#: crates/sam-core/src/risk.rs:304 crates/sam-gtk/src/all_perms.rs:38 crates/sam-gtk/src/perms.rs:919 crates/sam-profile/src/tags.rs:122 crates/sam-runner/src/doctor.rs:23 crates/sam-runner/src/doctor.rs:29
 msgid "This computer only"
 msgstr ""
 
@@ -1078,7 +1078,7 @@ msgstr ""
 msgid "System bus: full access"
 msgstr ""
 
-#: crates/sam-core/src/risk.rs:552 crates/sam-gtk/src/perms.rs:946 crates/sam-runner/src/repair.rs:730
+#: crates/sam-core/src/risk.rs:552 crates/sam-gtk/src/perms.rs:1167 crates/sam-runner/src/repair.rs:730
 msgid "All of /usr"
 msgstr ""
 
@@ -1704,7 +1704,7 @@ msgstr ""
 msgid "the runtime has no .upd_info section"
 msgstr ""
 
-#: crates/sam-gtk/src/all_perms.rs:33 crates/sam-gtk/src/perms.rs:992
+#: crates/sam-gtk/src/all_perms.rs:33 crates/sam-gtk/src/perms.rs:1213
 msgid "Off"
 msgstr ""
 
@@ -1712,31 +1712,31 @@ msgstr ""
 msgid "On"
 msgstr ""
 
-#: crates/sam-gtk/src/all_perms.rs:37 crates/sam-gtk/src/perms.rs:697 crates/sam-runner/src/verify.rs:527
+#: crates/sam-gtk/src/all_perms.rs:37 crates/sam-gtk/src/perms.rs:918 crates/sam-runner/src/verify.rs:527
 msgid "No network"
 msgstr ""
 
-#: crates/sam-gtk/src/all_perms.rs:42 crates/sam-gtk/src/all_perms.rs:47 crates/sam-gtk/src/perms.rs:82 crates/sam-gtk/src/perms.rs:671 crates/sam-gtk/src/perms.rs:769 crates/sam-gtk/src/perms.rs:849
+#: crates/sam-gtk/src/all_perms.rs:42 crates/sam-gtk/src/all_perms.rs:47 crates/sam-gtk/src/perms.rs:82 crates/sam-gtk/src/perms.rs:892 crates/sam-gtk/src/perms.rs:990 crates/sam-gtk/src/perms.rs:1070
 msgid "No access"
 msgstr ""
 
-#: crates/sam-gtk/src/all_perms.rs:43 crates/sam-gtk/src/perms.rs:87 crates/sam-gtk/src/perms.rs:676 crates/sam-gtk/src/perms.rs:774 crates/sam-gtk/src/perms.rs:794
+#: crates/sam-gtk/src/all_perms.rs:43 crates/sam-gtk/src/perms.rs:87 crates/sam-gtk/src/perms.rs:897 crates/sam-gtk/src/perms.rs:995 crates/sam-gtk/src/perms.rs:1015
 msgid "Read-only"
 msgstr ""
 
-#: crates/sam-gtk/src/all_perms.rs:44 crates/sam-gtk/src/perms.rs:92 crates/sam-gtk/src/perms.rs:681 crates/sam-gtk/src/perms.rs:779 crates/sam-gtk/src/perms.rs:799
+#: crates/sam-gtk/src/all_perms.rs:44 crates/sam-gtk/src/perms.rs:92 crates/sam-gtk/src/perms.rs:902 crates/sam-gtk/src/perms.rs:1000 crates/sam-gtk/src/perms.rs:1020
 msgid "Read & write"
 msgstr ""
 
-#: crates/sam-gtk/src/all_perms.rs:48 crates/sam-gtk/src/perms.rs:850
+#: crates/sam-gtk/src/all_perms.rs:48 crates/sam-gtk/src/perms.rs:1071
 msgid "Filtered"
 msgstr ""
 
-#: crates/sam-gtk/src/all_perms.rs:49 crates/sam-gtk/src/perms.rs:851 crates/sam-gtk/src/perms.rs:899
+#: crates/sam-gtk/src/all_perms.rs:49 crates/sam-gtk/src/perms.rs:1072 crates/sam-gtk/src/perms.rs:1120
 msgid "Full access"
 msgstr ""
 
-#: crates/sam-gtk/src/all_perms.rs:55 crates/sam-gtk/src/perms.rs:690 crates/sam-runner/src/verify.rs:486 crates/sam-runner/src/verify.rs:495 crates/sam-runner/src/verify.rs:499 crates/sam-runner/src/verify.rs:513
+#: crates/sam-gtk/src/all_perms.rs:55 crates/sam-gtk/src/perms.rs:911 crates/sam-runner/src/verify.rs:486 crates/sam-runner/src/verify.rs:495 crates/sam-runner/src/verify.rs:499 crates/sam-runner/src/verify.rs:513
 msgid "Network"
 msgstr ""
 
@@ -1950,7 +1950,7 @@ msgid_plural "Allow This for {n} Apps?"
 msgstr[0] ""
 msgstr[1] ""
 
-#: crates/sam-gtk/src/all_perms.rs:1242 crates/sam-gtk/src/app_page/data.rs:514 crates/sam-gtk/src/app_page/data.rs:977 crates/sam-gtk/src/perms.rs:1632
+#: crates/sam-gtk/src/all_perms.rs:1242 crates/sam-gtk/src/app_page/data.rs:514 crates/sam-gtk/src/app_page/data.rs:977 crates/sam-gtk/src/perms.rs:1853
 msgid "This adds:"
 msgstr ""
 
@@ -2420,7 +2420,7 @@ msgstr ""
 msgid "The other menu entries are hidden; the app now starts only in its sandbox"
 msgstr ""
 
-#: crates/sam-gtk/src/app_page/mod.rs:621 crates/sam-gtk/src/perms.rs:534
+#: crates/sam-gtk/src/app_page/mod.rs:621 crates/sam-gtk/src/perms.rs:755
 msgid "Add"
 msgstr ""
 
@@ -3537,7 +3537,7 @@ msgstr ""
 msgid "New sandboxes are unpacked here; existing ones move when you unpack them again. Pick a folder no sandboxed app may write to."
 msgstr ""
 
-#: crates/sam-gtk/src/pages.rs:384 crates/sam-gtk/src/perms.rs:506 crates/sam-gtk/src/perms.rs:515
+#: crates/sam-gtk/src/pages.rs:384 crates/sam-gtk/src/perms.rs:727 crates/sam-gtk/src/perms.rs:736
 msgid "Choose a folder"
 msgstr ""
 
@@ -3814,391 +3814,395 @@ msgstr ""
 msgid "SAM does not give an app {path}: programs outside the sandbox listen there. Give each app a folder of its own in /tmp on its page instead."
 msgstr ""
 
-#: crates/sam-gtk/src/perms.rs:181
+#: crates/sam-gtk/src/perms.rs:228
+msgid "Suggested folders"
+msgstr ""
+
+#: crates/sam-gtk/src/perms.rs:392
 msgid "Overview"
 msgstr ""
 
-#: crates/sam-gtk/src/perms.rs:182
+#: crates/sam-gtk/src/perms.rs:393
 msgid "How much this app can reach with the settings below."
 msgstr ""
 
-#: crates/sam-gtk/src/perms.rs:185
+#: crates/sam-gtk/src/perms.rs:396
 msgid "Risk of these settings"
 msgstr ""
 
-#: crates/sam-gtk/src/perms.rs:306
+#: crates/sam-gtk/src/perms.rs:517
 msgid "on"
 msgstr ""
 
-#: crates/sam-gtk/src/perms.rs:307
+#: crates/sam-gtk/src/perms.rs:518
 msgid "off"
 msgstr ""
 
-#: crates/sam-gtk/src/perms.rs:309 crates/sam-runner/src/doctor.rs:534 crates/sam-runner/src/doctor.rs:1129 crates/sam-runner/src/probe.rs:448
+#: crates/sam-gtk/src/perms.rs:520 crates/sam-runner/src/doctor.rs:534 crates/sam-runner/src/doctor.rs:1129 crates/sam-runner/src/probe.rs:448
 msgid "none"
 msgstr ""
 
-#: crates/sam-gtk/src/perms.rs:310
+#: crates/sam-gtk/src/perms.rs:521
 msgid "read-only"
 msgstr ""
 
-#: crates/sam-gtk/src/perms.rs:311
+#: crates/sam-gtk/src/perms.rs:522
 msgid "read & write"
 msgstr ""
 
-#: crates/sam-gtk/src/perms.rs:312
+#: crates/sam-gtk/src/perms.rs:523
 msgid "full"
 msgstr ""
 
-#: crates/sam-gtk/src/perms.rs:313
+#: crates/sam-gtk/src/perms.rs:524
 msgid "this computer only"
 msgstr ""
 
-#: crates/sam-gtk/src/perms.rs:314
+#: crates/sam-gtk/src/perms.rs:525
 msgid "filtered"
 msgstr ""
 
-#: crates/sam-gtk/src/perms.rs:315
+#: crates/sam-gtk/src/perms.rs:526
 msgid "minimal"
 msgstr ""
 
-#: crates/sam-gtk/src/perms.rs:318
+#: crates/sam-gtk/src/perms.rs:529
 msgid "default"
 msgstr ""
 
-#: crates/sam-gtk/src/perms.rs:332
+#: crates/sam-gtk/src/perms.rs:543
 #. Keep the {placeholders}; their order may change.
 msgid "SAM recommends: {value}"
 msgstr ""
 
-#: crates/sam-gtk/src/perms.rs:599
+#: crates/sam-gtk/src/perms.rs:820
 msgid "Give the full path of the socket, for example /run/user/1000/app.sock"
 msgstr ""
 
-#: crates/sam-gtk/src/perms.rs:607
+#: crates/sam-gtk/src/perms.rs:828
 #. Keep the {placeholders}; their order may change.
 msgid "{path} is not a socket. Use the Files settings to share folders or files."
 msgstr ""
 
-#: crates/sam-gtk/src/perms.rs:623
+#: crates/sam-gtk/src/perms.rs:844
 msgid "Write it as NAME=value"
 msgstr ""
 
-#: crates/sam-gtk/src/perms.rs:633
+#: crates/sam-gtk/src/perms.rs:854
 msgid "A variable name has only letters, digits and _, and does not start with a digit"
 msgstr ""
 
-#: crates/sam-gtk/src/perms.rs:671
+#: crates/sam-gtk/src/perms.rs:892
 msgid "Hidden from the app, unless Your files shows it."
 msgstr ""
 
-#: crates/sam-gtk/src/perms.rs:676
+#: crates/sam-gtk/src/perms.rs:897
 msgid "The app can open files here but not change or delete them."
 msgstr ""
 
-#: crates/sam-gtk/src/perms.rs:681
+#: crates/sam-gtk/src/perms.rs:902
 msgid "The app can open, change and delete files here."
 msgstr ""
 
-#: crates/sam-gtk/src/perms.rs:691
+#: crates/sam-gtk/src/perms.rs:912
 msgid "Internet and connections to services on this computer."
 msgstr ""
 
-#: crates/sam-gtk/src/perms.rs:697
+#: crates/sam-gtk/src/perms.rs:918
 msgid "No connection at all, not even to this computer."
 msgstr ""
 
-#: crates/sam-gtk/src/perms.rs:701
+#: crates/sam-gtk/src/perms.rs:922
 msgid "No internet. The app can reach the services on this computer you list below, and its own web page can open in your browser."
 msgstr ""
 
-#: crates/sam-gtk/src/perms.rs:705
+#: crates/sam-gtk/src/perms.rs:926
 msgid "The app uses your internet connection like any other program."
 msgstr ""
 
-#: crates/sam-gtk/src/perms.rs:712
+#: crates/sam-gtk/src/perms.rs:933
 msgid "Port on this computer, for example 11434 for Ollama"
 msgstr ""
 
-#: crates/sam-gtk/src/perms.rs:719
+#: crates/sam-gtk/src/perms.rs:940
 msgid "Port of the app (empty = automatic where possible)"
 msgstr ""
 
-#: crates/sam-gtk/src/perms.rs:725 crates/sam-runner/src/verify.rs:532 crates/sam-runner/src/verify.rs:540 crates/sam-runner/src/verify.rs:553 crates/sam-runner/src/verify.rs:1072
+#: crates/sam-gtk/src/perms.rs:946 crates/sam-runner/src/verify.rs:532 crates/sam-runner/src/verify.rs:540 crates/sam-runner/src/verify.rs:553 crates/sam-runner/src/verify.rs:1072
 msgid "Display"
 msgstr ""
 
-#: crates/sam-gtk/src/perms.rs:726
+#: crates/sam-gtk/src/perms.rs:947
 msgid "How the app shows its windows."
 msgstr ""
 
-#: crates/sam-gtk/src/perms.rs:733 crates/sam-runner/src/verify.rs:563 crates/sam-runner/src/verify.rs:577 crates/sam-runner/src/verify.rs:589 crates/sam-runner/src/verify.rs:599 crates/sam-runner/src/verify.rs:613
+#: crates/sam-gtk/src/perms.rs:954 crates/sam-runner/src/verify.rs:563 crates/sam-runner/src/verify.rs:577 crates/sam-runner/src/verify.rs:589 crates/sam-runner/src/verify.rs:599 crates/sam-runner/src/verify.rs:613
 msgid "Sound and devices"
 msgstr ""
 
-#: crates/sam-gtk/src/perms.rs:734
+#: crates/sam-gtk/src/perms.rs:955
 msgid "Audio and hardware the app may use."
 msgstr ""
 
-#: crates/sam-gtk/src/perms.rs:748 crates/sam-runner/src/verify.rs:172 crates/sam-runner/src/verify.rs:187 crates/sam-runner/src/verify.rs:382 crates/sam-runner/src/verify.rs:401 crates/sam-runner/src/verify.rs:428
+#: crates/sam-gtk/src/perms.rs:969 crates/sam-runner/src/verify.rs:172 crates/sam-runner/src/verify.rs:187 crates/sam-runner/src/verify.rs:382 crates/sam-runner/src/verify.rs:401 crates/sam-runner/src/verify.rs:428
 msgid "Files"
 msgstr ""
 
-#: crates/sam-gtk/src/perms.rs:749
+#: crates/sam-gtk/src/perms.rs:970
 msgid "Folders the app can see. Everything else in your home stays hidden."
 msgstr ""
 
-#: crates/sam-gtk/src/perms.rs:769
+#: crates/sam-gtk/src/perms.rs:990
 msgid "Off: the app gets none of the following through this setting. Turned on, it shows the folders and files you see in your home folder (except those that hold passwords, keys or other programs' settings), your user folders kept outside it, and the places outside it that links at its top lead to; it shows no hidden file or folder at the top of your home."
 msgstr ""
 
-#: crates/sam-gtk/src/perms.rs:774
+#: crates/sam-gtk/src/perms.rs:995
 msgid "The app can open the folders and files you see in your home folder, except those that hold passwords, keys or other programs' settings, but not change them."
 msgstr ""
 
-#: crates/sam-gtk/src/perms.rs:779
+#: crates/sam-gtk/src/perms.rs:1000
 msgid "The app can change and delete the folders and files you see in your home folder, except those that hold passwords, keys or other programs' settings; it can only read those that hold your start files or settings."
 msgstr ""
 
-#: crates/sam-gtk/src/perms.rs:794
+#: crates/sam-gtk/src/perms.rs:1015
 msgid "The app can read your whole home but not change it."
 msgstr ""
 
-#: crates/sam-gtk/src/perms.rs:799
+#: crates/sam-gtk/src/perms.rs:1020
 msgid "The app can change and delete anything in your home."
 msgstr ""
 
-#: crates/sam-gtk/src/perms.rs:819 crates/sam-gtk/src/perms.rs:826
+#: crates/sam-gtk/src/perms.rs:1040 crates/sam-gtk/src/perms.rs:1047
 msgid "Folder path, e.g. ~/Projects"
 msgstr ""
 
-#: crates/sam-gtk/src/perms.rs:832
+#: crates/sam-gtk/src/perms.rs:1053
 msgid "Desktop integration"
 msgstr ""
 
-#: crates/sam-gtk/src/perms.rs:833
+#: crates/sam-gtk/src/perms.rs:1054
 msgid "Desktop services the app may use. Needs the filtered session bus."
 msgstr ""
 
-#: crates/sam-gtk/src/perms.rs:842 crates/sam-runner/src/verify.rs:691 crates/sam-runner/src/verify.rs:734 crates/sam-runner/src/verify.rs:754 crates/sam-runner/src/verify.rs:766
+#: crates/sam-gtk/src/perms.rs:1063 crates/sam-runner/src/verify.rs:691 crates/sam-runner/src/verify.rs:734 crates/sam-runner/src/verify.rs:754 crates/sam-runner/src/verify.rs:766
 msgid "D-Bus"
 msgstr ""
 
-#: crates/sam-gtk/src/perms.rs:843
+#: crates/sam-gtk/src/perms.rs:1064
 msgid "How the app talks to other programs on your desktop."
 msgstr ""
 
-#: crates/sam-gtk/src/perms.rs:849
+#: crates/sam-gtk/src/perms.rs:1070
 msgid "No desktop services: no file dialogs, notifications or tray icon."
 msgstr ""
 
-#: crates/sam-gtk/src/perms.rs:850
+#: crates/sam-gtk/src/perms.rs:1071
 msgid "File dialogs, notifications, the tray and the services you allow below. Everything else is blocked."
 msgstr ""
 
-#: crates/sam-gtk/src/perms.rs:851
+#: crates/sam-gtk/src/perms.rs:1072
 msgid "Every desktop service, including ones that can act outside the sandbox."
 msgstr ""
 
-#: crates/sam-gtk/src/perms.rs:858
+#: crates/sam-gtk/src/perms.rs:1079
 msgid "Bus name, e.g. org.example.Service"
 msgstr ""
 
-#: crates/sam-gtk/src/perms.rs:865
+#: crates/sam-gtk/src/perms.rs:1086
 msgid "Bus name, e.g. org.example.App"
 msgstr ""
 
-#: crates/sam-gtk/src/perms.rs:872
+#: crates/sam-gtk/src/perms.rs:1093
 msgid "Rule, e.g. org.example.Service=org.example.Iface.Method"
 msgstr ""
 
-#: crates/sam-gtk/src/perms.rs:879
+#: crates/sam-gtk/src/perms.rs:1100
 msgid "Rule, e.g. org.example.Service=org.example.Iface.Signal"
 msgstr ""
 
-#: crates/sam-gtk/src/perms.rs:886
+#: crates/sam-gtk/src/perms.rs:1107
 msgid "Bus name, e.g. org.freedesktop.secrets"
 msgstr ""
 
-#: crates/sam-gtk/src/perms.rs:894
+#: crates/sam-gtk/src/perms.rs:1115
 msgid "The system bus controls hardware, networking and power."
 msgstr ""
 
-#: crates/sam-gtk/src/perms.rs:899
+#: crates/sam-gtk/src/perms.rs:1120
 msgid "The app can talk to every system service."
 msgstr ""
 
-#: crates/sam-gtk/src/perms.rs:909 crates/sam-runner/src/verify.rs:779 crates/sam-runner/src/verify.rs:789 crates/sam-runner/src/verify.rs:802 crates/sam-runner/src/verify.rs:812 crates/sam-runner/src/verify.rs:832
+#: crates/sam-gtk/src/perms.rs:1130 crates/sam-runner/src/verify.rs:779 crates/sam-runner/src/verify.rs:789 crates/sam-runner/src/verify.rs:802 crates/sam-runner/src/verify.rs:812 crates/sam-runner/src/verify.rs:832
 msgid "Sockets and environment"
 msgstr ""
 
-#: crates/sam-gtk/src/perms.rs:910
+#: crates/sam-gtk/src/perms.rs:1131
 msgid "Other services and settings passed into the sandbox."
 msgstr ""
 
-#: crates/sam-gtk/src/perms.rs:917
+#: crates/sam-gtk/src/perms.rs:1138
 msgid "Socket path, e.g. /run/user/1000/app.sock"
 msgstr ""
 
-#: crates/sam-gtk/src/perms.rs:924
+#: crates/sam-gtk/src/perms.rs:1145
 msgid "Variable name, e.g. LANG"
 msgstr ""
 
-#: crates/sam-gtk/src/perms.rs:931
+#: crates/sam-gtk/src/perms.rs:1152
 msgid "NAME=value, e.g. QT_SCALE_FACTOR=1.5"
 msgstr ""
 
-#: crates/sam-gtk/src/perms.rs:938
+#: crates/sam-gtk/src/perms.rs:1159
 msgid "Advanced"
 msgstr ""
 
-#: crates/sam-gtk/src/perms.rs:939
+#: crates/sam-gtk/src/perms.rs:1160
 msgid "Change these only if an app does not work."
 msgstr ""
 
-#: crates/sam-gtk/src/perms.rs:945
+#: crates/sam-gtk/src/perms.rs:1166
 msgid "Minimal"
 msgstr ""
 
-#: crates/sam-gtk/src/perms.rs:945
+#: crates/sam-gtk/src/perms.rs:1166
 msgid "System libraries plus a short list of shared data (fonts, icons, themes)."
 msgstr ""
 
-#: crates/sam-gtk/src/perms.rs:946
+#: crates/sam-gtk/src/perms.rs:1167
 msgid "Everything installed on the system, read-only. For apps that look for programs or data elsewhere."
 msgstr ""
 
-#: crates/sam-gtk/src/perms.rs:958
+#: crates/sam-gtk/src/perms.rs:1179
 msgid "Raw bwrap argument, e.g. --setenv FOO 1"
 msgstr ""
 
-#: crates/sam-gtk/src/perms.rs:965
+#: crates/sam-gtk/src/perms.rs:1186
 msgid "Library file name, e.g. libstdc++.so.6"
 msgstr ""
 
-#: crates/sam-gtk/src/perms.rs:974
+#: crates/sam-gtk/src/perms.rs:1195
 msgid "Extra Protection Layers"
 msgstr ""
 
-#: crates/sam-gtk/src/perms.rs:975
+#: crates/sam-gtk/src/perms.rs:1196
 msgid "Protection on top of the sandbox: a filter that blocks dangerous system calls, and Landlock, which lets the kernel itself stop writes outside the granted folders. They cost nothing while an app works. Turn one off only when an app's log shows it fails because of it, and only for that app; SAM's repair steps say so when that is the case."
 msgstr ""
 
-#: crates/sam-gtk/src/perms.rs:984
+#: crates/sam-gtk/src/perms.rs:1205
 msgid "Follow global setting"
 msgstr ""
 
-#: crates/sam-gtk/src/perms.rs:985
+#: crates/sam-gtk/src/perms.rs:1206
 msgid "Uses the setting in SAM's preferences."
 msgstr ""
 
-#: crates/sam-gtk/src/perms.rs:987
+#: crates/sam-gtk/src/perms.rs:1208
 msgid "Enforce"
 msgstr ""
 
-#: crates/sam-gtk/src/perms.rs:987
+#: crates/sam-gtk/src/perms.rs:1208
 msgid "Kernel-enforced write restrictions for this app."
 msgstr ""
 
-#: crates/sam-gtk/src/perms.rs:992
+#: crates/sam-gtk/src/perms.rs:1213
 msgid "No Landlock restrictions for this app."
 msgstr ""
 
-#: crates/sam-gtk/src/perms.rs:1192
+#: crates/sam-gtk/src/perms.rs:1413
 msgid "Only harmless basics: fonts, its own window and folders you share read-only."
 msgstr ""
 
-#: crates/sam-gtk/src/perms.rs:1195
+#: crates/sam-gtk/src/perms.rs:1416
 #. Keep the {placeholders}; their order may change.
 msgid "Set by the riskiest permission: {permission}."
 msgstr ""
 
-#: crates/sam-gtk/src/perms.rs:1199
+#: crates/sam-gtk/src/perms.rs:1420
 #. Keep the {placeholders}; their order may change.
 msgid "Set by the riskiest permissions: {permissions}."
 msgstr ""
 
-#: crates/sam-gtk/src/perms.rs:1213
+#: crates/sam-gtk/src/perms.rs:1434
 msgid "What raises the risk"
 msgstr ""
 
-#: crates/sam-gtk/src/perms.rs:1214
+#: crates/sam-gtk/src/perms.rs:1435
 #. Keep the {placeholders}; their order may change.
 msgid "{n} permission beyond the basics. The level is set by the riskiest one, not by how many there are."
 msgid_plural "{n} permissions beyond the basics. The level is set by the riskiest one, not by how many there are."
 msgstr[0] ""
 msgstr[1] ""
 
-#: crates/sam-gtk/src/perms.rs:1280 crates/sam-gtk/src/perms.rs:1317
+#: crates/sam-gtk/src/perms.rs:1501 crates/sam-gtk/src/perms.rs:1538
 #. Keep the {placeholders}; their order may change.
 msgid "Allow “{permissions}”?"
 msgstr ""
 
-#: crates/sam-gtk/src/perms.rs:1281
+#: crates/sam-gtk/src/perms.rs:1502
 msgid "This service can act outside the sandbox: start programs, run scripts in the desktop shell or change any setting. An app with access to it can escape the sandbox."
 msgstr ""
 
-#: crates/sam-gtk/src/perms.rs:1282 crates/sam-gtk/src/perms.rs:1323
+#: crates/sam-gtk/src/perms.rs:1503 crates/sam-gtk/src/perms.rs:1544
 msgid "Allow Anyway"
 msgstr ""
 
-#: crates/sam-gtk/src/perms.rs:1321
+#: crates/sam-gtk/src/perms.rs:1542
 msgid "An app with this can act outside the sandbox. Only allow it for apps you trust completely."
 msgstr ""
 
-#: crates/sam-gtk/src/perms.rs:1338 crates/sam-gtk/src/perms.rs:1364 crates/sam-gtk/src/perms.rs:1388
+#: crates/sam-gtk/src/perms.rs:1559 crates/sam-gtk/src/perms.rs:1585 crates/sam-gtk/src/perms.rs:1609
 #. Keep the {placeholders}; their order may change.
 msgid "Grant “{permission}”?"
 msgstr ""
 
-#: crates/sam-gtk/src/perms.rs:1346
+#: crates/sam-gtk/src/perms.rs:1567
 msgid "Whole Home"
 msgstr ""
 
-#: crates/sam-gtk/src/perms.rs:1347
+#: crates/sam-gtk/src/perms.rs:1568
 msgid "Your Files"
 msgstr ""
 
-#: crates/sam-gtk/src/perms.rs:1366 crates/sam-gtk/src/perms.rs:1390
+#: crates/sam-gtk/src/perms.rs:1587 crates/sam-gtk/src/perms.rs:1611
 msgid "Grant"
 msgstr ""
 
-#: crates/sam-gtk/src/perms.rs:1439
+#: crates/sam-gtk/src/perms.rs:1660
 msgid "The settings changed while the question was open. Nothing was changed: look at them again and make the change once more."
 msgstr ""
 
-#: crates/sam-gtk/src/perms.rs:1479
+#: crates/sam-gtk/src/perms.rs:1700
 #. Keep the {placeholders}; their order may change.
 msgid "Not set on its own: shown at most at the access of “Your files” ({access}), by the rules of “Your files”; where those rules restrict it or leave it out and it lies in your home folder, the whole home shows it at the whole home's access ({home})."
 msgstr ""
 
-#: crates/sam-gtk/src/perms.rs:1486
+#: crates/sam-gtk/src/perms.rs:1707
 #. Keep the {placeholders}; their order may change.
 msgid "Not set on its own: shown at most at the access of “Your files” ({access}), by the rules of “Your files”."
 msgstr ""
 
-#: crates/sam-gtk/src/perms.rs:1490
+#: crates/sam-gtk/src/perms.rs:1711
 #. Keep the {placeholders}; their order may change.
 msgid "Not set on its own: where it lies in your home folder, the whole home shows it at the whole home's access ({access})."
 msgstr ""
 
-#: crates/sam-gtk/src/perms.rs:1521
+#: crates/sam-gtk/src/perms.rs:1742
 msgid "Your Files changes nothing: the app has your files already."
 msgstr ""
 
-#: crates/sam-gtk/src/perms.rs:1525
+#: crates/sam-gtk/src/perms.rs:1746
 msgid "Most apps need only your files. Give this app your files instead? “Your files” shows no hidden file or folder at the top of your home."
 msgstr ""
 
-#: crates/sam-gtk/src/perms.rs:1526
+#: crates/sam-gtk/src/perms.rs:1747
 msgid "Your Files:"
 msgstr ""
 
-#: crates/sam-gtk/src/perms.rs:1527
+#: crates/sam-gtk/src/perms.rs:1748
 msgid "Whole Home:"
 msgstr ""
 
-#: crates/sam-gtk/src/perms.rs:1643
+#: crates/sam-gtk/src/perms.rs:1864
 msgid "This removes:"
 msgstr ""
 

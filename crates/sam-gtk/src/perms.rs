@@ -225,9 +225,7 @@ fn suggest_folders(field: &gtk::Box, entry: &gtk::Entry) {
         .activate_on_single_click(true)
         .focusable(false)
         .build();
-    list.update_property(&[gtk::accessible::Property::Label(&tr(
-        "Folders whose name holds the text",
-    ))]);
+    list.update_property(&[gtk::accessible::Property::Label(&tr("Suggested folders"))]);
     let scroll = gtk::ScrolledWindow::builder()
         .hscrollbar_policy(gtk::PolicyType::Never)
         .propagate_natural_height(true)

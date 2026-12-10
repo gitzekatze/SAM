@@ -2508,7 +2508,11 @@ How these stay protected with the home writable:
   when a link leads there, and no yes lifts the refusal (code
   `tmp-grant-refused`). A new extra folder written relative (without a
   leading `/` or `~`, such as `../../../../tmp`) names a different place
-  at each start and is refused too (code `relative-grant-refused`). Both
+  at each start and is refused too (code `relative-grant-refused`). In
+  the window, such a name typed in an extra-folder field lists the
+  folders whose name holds it; picking one fills in its full path, and
+  it is checked like a typed one when added
+  (`a_picked_folder_passes_the_checks_a_typed_one_passes`). Both
   hold for every change of an app's settings (a dry run of a change for
   several apps shows the refusal), a preset applied, saved or imported,
   and an app added with adjusted settings or a preset
@@ -3434,7 +3438,12 @@ SAM keeps what it learns about you on your computer.
 - **Your folders:** SAM looks into the folders you add and reads nothing
   there but the AppImages it lists. It also looks at the file names in your
   Downloads folder, to offer adding it when AppImages are waiting there;
-  that stays on your computer.
+  that stays on your computer. When you type a folder's name in an
+  extra-folder field, the window reads the names of the folders in your
+  home and where drives are mounted, two levels deep, leaving out hidden
+  folders and SAM's own, and shows the matching ones to you only; it
+  keeps none of them
+  (`folder_suggestions_leave_out_hidden_folders_sams_folders_and_below_links`).
 - **Bug reports** (Diagnostics → *Copy a redacted bug report*, or
   `sam-jail report`) are made to be shared, so SAM removes what identifies
   you or gives access before you see the text: your home folder and other
