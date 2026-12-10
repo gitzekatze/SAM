@@ -950,7 +950,7 @@ impl Sam {
             bail!(
                 "{}",
                 sam_core::i18n::trf(
-                    "the preset “{preset}” changed after it was checked; nothing was applied. Check it again.",
+                    "the preset “{preset}”, or what it changes for this app, changed after it was checked; nothing was applied. Check it again.",
                     &[("preset", &preset.name)]
                 )
             );

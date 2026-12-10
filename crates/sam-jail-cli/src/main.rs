@@ -1479,7 +1479,7 @@ fn real_main(cli: Cli) -> Result<()> {
                     outln!(
                         "{}",
                         trf(
-                            "From now on, the extra folder {folder} leads to {place} for {app}.",
+                            "From now on, SAM shows {app} the extra folder {folder} at {place}.",
                             &[
                                 ("folder", &shown(&m.folder)),
                                 ("place", &shown(m.now.as_deref().unwrap_or_default())),

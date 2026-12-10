@@ -410,7 +410,8 @@ impl AppPage {
             let outside = entry
                 .as_ref()
                 .is_some_and(|e| util::str_of(e, "badge") == "changed-outside");
-            if !outside {
+            let can_confirm = entry.as_ref().is_some_and(super::moved_places_to_confirm);
+            if !outside && can_confirm {
                 let btn = gtk::Button::builder()
                     .label(tr("Confirm New Places"))
                     .valign(gtk::Align::Center)
@@ -420,15 +421,19 @@ impl AppPage {
                 btn.connect_clicked(move |_| {
                     let Some(me) = w.upgrade() else { return };
                     let Some(app) = me.app() else { return };
-                    let lines = me
-                        .entry()
-                        .map(|e| super::moved_folder_lines(&e))
+                    let shown = me.entry();
+                    let lines = shown
+                        .as_ref()
+                        .map(super::moved_folder_lines)
                         .unwrap_or_default();
+                    let unreviewed = shown
+                        .as_ref()
+                        .is_some_and(|e| !util::bool_of(e, "reviewed"));
                     glib::spawn_future_local(async move {
                         if window::confirm(
                             &app.window,
                             &crate::i18n::tr("Confirm the New Places?"),
-                            &confirm_places_text(&lines),
+                            &confirm_places_text(&lines, unreviewed),
                             &crate::i18n::tr("Confirm"),
                             true,
                         )
@@ -630,7 +635,7 @@ impl AppPage {
                             .unwrap_or_default();
                         if !moved.is_empty() {
                             body.push_str("\n\n");
-                            body.push_str(&confirm_places_text(&moved));
+                            body.push_str(&confirm_places_text(&moved, false));
                         }
                         if window::confirm(
                             &app.window,
@@ -652,7 +657,8 @@ impl AppPage {
                 self.add_dynamic(&self.notices, &row);
             }
             let pending = util::list_of(e, "pending_changes");
-            if badge == "needs-review" && pending.is_empty() {
+            let click = super::one_click(e, badge);
+            if click.mark_reviewed {
                 let row = adw::ActionRow::builder()
                     .title(tr("Settings not reviewed yet"))
                     .subtitle(tr(
@@ -676,9 +682,10 @@ impl AppPage {
                 self.add_dynamic(&self.notices, &row);
             }
             // "Got It" confirms through `review` too, which also confirms
-            // settings changed outside SAM: it waits until those are
-            // confirmed with their question.
-            if !pending.is_empty() && badge != "changed-outside" {
+            // settings changed outside SAM and the new places of moved
+            // extra folders: it waits until those are confirmed with their
+            // question.
+            if click.got_it {
                 let row = adw::ActionRow::builder()
                     .title(esc(&crate::i18n::trf(
                         "The updated AppImage likely needs: {needs}. Your settings were kept.",

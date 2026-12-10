@@ -772,7 +772,9 @@ fn moved_folders_text(lines: &[String]) -> String {
 /// such folders wait (that confirmation stores them too): what the app
 /// will reach from now on, each place as SAM's record of the stopped try
 /// names it (review L4: no button confirms a line its page never showed).
-fn confirm_places_text(lines: &[String]) -> String {
+/// For an app whose settings are not reviewed yet (`unreviewed`) it says
+/// that the same confirmation confirms them too.
+fn confirm_places_text(lines: &[String], unreviewed: bool) -> String {
     let mut text = vec![crate::i18n::tr(
         "From now on, the app reaches these extra folders at their new places:",
     )];
@@ -780,7 +782,54 @@ fn confirm_places_text(lines: &[String]) -> String {
     text.push(crate::i18n::tr(
         "If another program changed them, do not confirm: put the links back instead.",
     ));
+    if unreviewed {
+        text.push(crate::i18n::tr(
+            "This also confirms the settings SAM chose for the app.",
+        ));
+    }
     text.join("\n")
+}
+
+/// Whether the app's last stopped try holds moved extra folders
+/// (`stopped_try.moved_folders`), read from the record as it is, also when
+/// a line could not be read.
+fn moved_folders_wait(entry: &Value) -> bool {
+    util::get(entry, "stopped_try.moved_folders")
+        .and_then(Value::as_array)
+        .is_some_and(|m| !m.is_empty())
+}
+
+/// Whether a moved extra folder of the last stopped try has a new place
+/// SAM can remember: one whose name is not text cannot be confirmed (the
+/// confirmation would store nothing and the next start would stop again),
+/// so the page offers no confirmation for such lines alone.
+fn moved_places_to_confirm(entry: &Value) -> bool {
+    util::get(entry, "stopped_try.moved_folders")
+        .and_then(Value::as_array)
+        .is_some_and(|m| m.iter().any(|f| f.get("now").is_some_and(Value::is_string)))
+}
+
+/// The one-click confirmations the page offers for the app record `entry`
+/// whose badge is `badge`. *Mark as Reviewed* and *Got It* confirm through
+/// `review`, which also stores the new places of moved extra folders and
+/// confirms settings changed outside SAM; one click is no look at them
+/// (review L4). So neither is offered while moved folders wait: *Confirm
+/// New Places* with its question is the way on (decision 7 of
+/// 2026-11-23). *Got It* also waits for settings changed outside SAM, and
+/// *Mark as Reviewed* for an update note.
+#[derive(Debug, PartialEq, Eq)]
+struct OneClick {
+    mark_reviewed: bool,
+    got_it: bool,
+}
+
+fn one_click(entry: &Value, badge: &str) -> OneClick {
+    let pending = !util::list_of(entry, "pending_changes").is_empty();
+    let moved = moved_folders_wait(entry);
+    OneClick {
+        mark_reviewed: badge == "needs-review" && !pending && !moved,
+        got_it: pending && badge != "changed-outside" && !moved,
+    }
 }
 
 /// The app's last start that ran failed, so the page offers the repair
@@ -1877,15 +1926,107 @@ mod tests {
         assert!(lines[1].contains("not yet remembered"), "{lines:?}");
         assert!(lines[1].contains("Some access"), "{lines:?}");
         assert_eq!(super::stopped_try_line(&entry), None);
-        let asked = super::confirm_places_text(&lines);
+        let asked = super::confirm_places_text(&lines, false);
         for l in &lines {
             assert!(asked.contains(l.as_str()), "{asked}");
         }
+        assert!(!asked.contains("settings SAM chose"), "{asked}");
+        let first = super::confirm_places_text(&lines, true);
+        assert!(first.contains("settings SAM chose"), "{first}");
         assert!(super::moved_folders_text(&lines).contains("~/Notes"));
+        assert!(super::moved_places_to_confirm(&entry));
         // Another stop: no such lines, its own row.
         let other = json!({"stopped_try": {"started_at": 20, "summary": "x"}});
         assert!(super::moved_folder_lines(&other).is_empty());
         assert!(super::stopped_try_line(&other).is_some());
+        assert!(!super::moved_places_to_confirm(&other));
+        // Only places whose name is not text: nothing to confirm.
+        let unnamed = json!({"stopped_try": {"started_at": 20, "moved_folders": [
+            {"folder": "~/Music", "write": true, "was": "/data/music"},
+        ]}});
+        assert!(!super::moved_folder_lines(&unnamed).is_empty());
+        assert!(!super::moved_places_to_confirm(&unnamed));
+    }
+
+    /// *Mark as Reviewed* and *Got It* confirm through `review`, which also
+    /// stores the new places of moved extra folders: while such folders
+    /// wait, neither is offered, so the question of *Confirm New Places* is
+    /// the only way to confirm them (decision 7 of 2026-11-23, review L4).
+    /// Without them both are offered as before: *Got It* for an update
+    /// note unless settings changed outside SAM wait, *Mark as Reviewed*
+    /// for settings not reviewed yet without an update note.
+    #[test]
+    fn one_click_confirmations_wait_for_moved_folders() {
+        use super::OneClick;
+        let moved = json!([{"folder": "~/Music", "write": true, "was": "/a", "now": "/b"}]);
+        let note = json!({"pending_changes": ["Network"], "stopped_try": null});
+        let note_moved =
+            json!({"pending_changes": ["Network"], "stopped_try": {"moved_folders": moved}});
+        let plain = json!({"pending_changes": [], "stopped_try": null});
+        let plain_moved = json!({"pending_changes": [], "stopped_try": {"moved_folders": moved}});
+        let other_stop =
+            json!({"pending_changes": ["Network"], "stopped_try": {"moved_folders": []}});
+        let (yes, no) = (true, false);
+        for (entry, badge, want) in [
+            (
+                &note,
+                "ready",
+                OneClick {
+                    mark_reviewed: no,
+                    got_it: yes,
+                },
+            ),
+            (
+                &note,
+                "changed-outside",
+                OneClick {
+                    mark_reviewed: no,
+                    got_it: no,
+                },
+            ),
+            (
+                &note_moved,
+                "ready",
+                OneClick {
+                    mark_reviewed: no,
+                    got_it: no,
+                },
+            ),
+            (
+                &other_stop,
+                "ready",
+                OneClick {
+                    mark_reviewed: no,
+                    got_it: yes,
+                },
+            ),
+            (
+                &plain,
+                "needs-review",
+                OneClick {
+                    mark_reviewed: yes,
+                    got_it: no,
+                },
+            ),
+            (
+                &plain_moved,
+                "needs-review",
+                OneClick {
+                    mark_reviewed: no,
+                    got_it: no,
+                },
+            ),
+            (
+                &plain,
+                "ready",
+                OneClick {
+                    mark_reviewed: no,
+                    got_it: no,
+                },
+            ),
+        ] {
+            assert_eq!(super::one_click(entry, badge), want, "{badge}: {entry}");
+        }
     }
 
     /// The header's "Sandboxed" is green only while the last start had

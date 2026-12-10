@@ -706,314 +706,314 @@ msgstr ""
 msgid "Arguments passed verbatim to Bubblewrap. Can weaken the sandbox."
 msgstr ""
 
-#: crates/sam-core/src/places.rs:536
+#: crates/sam-core/src/places.rs:538
 #. Keep the {placeholders}; their order may change.
 msgid "SAM did not start {app}: the extra folder {folder} now leads to a place whose name is not text, so SAM cannot remember it. Rename that place, or put the link back."
 msgstr ""
 
-#: crates/sam-core/src/places.rs:540
+#: crates/sam-core/src/places.rs:542
 #. Keep the {placeholders}; their order may change.
 msgid "SAM did not start {app}: the extra folder {folder} led to {was} when you granted it and now leads to {now}. If you changed it yourself, open the app in SAM and confirm the new place, or look with sam-jail info {id} and confirm with sam-jail review {id}. If you did not, put the link back."
 msgstr ""
 
-#: crates/sam-core/src/places.rs:550
+#: crates/sam-core/src/places.rs:552
 #. Keep the {placeholders}; their order may change.
 msgid "SAM did not start {app}: SAM has not yet remembered where the extra folder {folder} leads, and it now leads to {now}. If you changed it yourself, open the app in SAM and confirm the new place, or look with sam-jail info {id} and confirm with sam-jail review {id}. If you did not, put the link back."
 msgstr ""
 
-#: crates/sam-core/src/places.rs:562
+#: crates/sam-core/src/places.rs:564
 #. Keep the {placeholders}; their order may change.
 msgid "{n} more extra folder leads somewhere else too; sam-jail info {id} lists it."
 msgid_plural "{n} more extra folders lead somewhere else too; sam-jail info {id} lists them."
 msgstr[0] ""
 msgstr[1] ""
 
-#: crates/sam-core/src/places.rs:581
+#: crates/sam-core/src/places.rs:583
 #. Keep the {placeholders}; their order may change.
 msgid "{folder} now leads to a place whose name is not text; SAM cannot remember it."
 msgstr ""
 
-#: crates/sam-core/src/places.rs:588
+#: crates/sam-core/src/places.rs:590
 #. Keep the {placeholders}; their order may change.
 msgid "{folder} led to {was} when you granted it and now leads to {now} ({risk})."
 msgstr ""
 
-#: crates/sam-core/src/places.rs:597
+#: crates/sam-core/src/places.rs:599
 #. Keep the {placeholders}; their order may change.
 msgid "SAM has not yet remembered where {folder} leads; it now leads to {now} ({risk})."
 msgstr ""
 
-#: crates/sam-core/src/places.rs:732
+#: crates/sam-core/src/places.rs:734
 #. Keep the {placeholders}; their order may change.
 msgid "SAM shows {path} read-only to this app because {place}, a folder SAM protects, is not a real folder but a shortcut to your home folder or a folder above it. Another app may have made this shortcut. If you did not make it yourself, delete the shortcut {place}; your files stay where they are. In a file manager, Ctrl+H shows hidden folders, whose names begin with a dot."
 msgstr ""
 
-#: crates/sam-core/src/places.rs:737
+#: crates/sam-core/src/places.rs:739
 #. Keep the {placeholders}; their order may change.
 msgid "{path} is inside {place}, which SAM protects because changing it can make your computer run programs or change what SAM does; SAM shows it read-only."
 msgstr ""
 
-#: crates/sam-core/src/places.rs:742
+#: crates/sam-core/src/places.rs:744
 #. Keep the {placeholders}; their order may change.
 msgid "{path} is a place SAM protects because changing it can make your computer run programs or change what SAM does; SAM shows it read-only."
 msgstr ""
 
-#: crates/sam-core/src/places.rs:1294
+#: crates/sam-core/src/places.rs:1296
 #. Keep the {placeholders}; their order may change.
 msgid "The {keys} folders are all set to {path}, some read and write, some read-only. The stricter setting wins: the app sees {path} read-only. To let it write there, set each of these folders to read and write, or give them places of their own."
 msgstr ""
 
-#: crates/sam-core/src/places.rs:1310
+#: crates/sam-core/src/places.rs:1312
 #. Keep the {placeholders}; their order may change.
 msgid "{key} folder is set to {path}, where programs outside the sandbox listen; not bound. The app sees its own empty /tmp there instead, and what it saves there is gone when it quits. Set the folder to one of its own, such as /tmp/{key}, to keep what the app saves."
 msgstr ""
 
-#: crates/sam-core/src/places.rs:1321
+#: crates/sam-core/src/places.rs:1323
 #. Keep the {placeholders}; their order may change.
 msgid "{key} folder is set to {path}, whose way leads through the link {link} in a folder the app can change, so the app may have put it there; not bound"
 msgstr ""
 
-#: crates/sam-core/src/places.rs:1561
+#: crates/sam-core/src/places.rs:1563
 #. Keep the {placeholders}; their order may change.
 msgid "{path} lies inside SAM's own folders, which apps never see; SAM does not show it."
 msgstr ""
 
-#: crates/sam-core/src/places.rs:1605
+#: crates/sam-core/src/places.rs:1607
 #. Keep the {placeholders}; their order may change.
 msgid "SAM shows your home folder read-only to this app because {place}, a folder SAM protects, is not a real folder but a shortcut to your whole home folder. Another app may have made this shortcut. If you did not make it yourself, delete the shortcut {place}; your files stay where they are. In a file manager, Ctrl+H shows hidden folders, whose names begin with a dot."
 msgstr ""
 
-#: crates/sam-core/src/places.rs:3029
+#: crates/sam-core/src/places.rs:3031
 #. Keep the {placeholders}; their order may change.
 msgid "The app saved {name} directly in its home folder; it is in Files This App Saved."
 msgstr ""
 
-#: crates/sam-core/src/places.rs:3052
+#: crates/sam-core/src/places.rs:3054
 #. Keep the {placeholders}; their order may change.
 msgid "It saved {n} more file or folder there."
 msgid_plural "It saved {n} more files or folders there."
 msgstr[0] ""
 msgstr[1] ""
 
-#: crates/sam-core/src/places.rs:3073
+#: crates/sam-core/src/places.rs:3075
 #. Keep the {placeholders}; their order may change.
 msgid "SAM does not show {entry}: it is one of SAM's own folders, which apps never see."
 msgstr ""
 
-#: crates/sam-core/src/places.rs:3081
+#: crates/sam-core/src/places.rs:3083
 #. Keep the {placeholders}; their order may change.
 msgid "SAM does not show {entry}: it holds {place}, one of SAM's own folders, which apps never see."
 msgstr ""
 
-#: crates/sam-core/src/places.rs:3089
+#: crates/sam-core/src/places.rs:3091
 #. Keep the {placeholders}; their order may change.
 msgid "SAM does not show {entry}: it lies in {place}, one of SAM's own folders, which apps never see."
 msgstr ""
 
-#: crates/sam-core/src/places.rs:3099
+#: crates/sam-core/src/places.rs:3101
 #. Keep the {placeholders}; their order may change.
 msgid "SAM does not show {entry}: the way to {place}, one of SAM's own folders, leads through a link there, which the app could change."
 msgstr ""
 
-#: crates/sam-core/src/places.rs:3107
+#: crates/sam-core/src/places.rs:3109
 #. Keep the {placeholders}; their order may change.
 msgid "SAM does not show {entry}: the way to {place}, which {var} names as the folder where programs keep their settings, data, state or caches, leads through a link there, which the app could change."
 msgstr ""
 
-#: crates/sam-core/src/places.rs:3115
+#: crates/sam-core/src/places.rs:3117
 #. Keep the {placeholders}; their order may change.
 msgid "SAM does not show {entry}: the way to {place}, which {var} names as the folder where keys or passwords are kept, leads through a link there, which the app could change."
 msgstr ""
 
-#: crates/sam-core/src/places.rs:3123
+#: crates/sam-core/src/places.rs:3125
 #. Keep the {placeholders}; their order may change.
 msgid "SAM does not show {entry}: the way to {place}, where passwords or keys are kept, leads through a link there, which the app could change."
 msgstr ""
 
-#: crates/sam-core/src/places.rs:3130
+#: crates/sam-core/src/places.rs:3132
 #. Keep the {placeholders}; their order may change.
 msgid "SAM shows {entry} read-only: the way to {place}, from which programs read where your folders are, leads through a link there."
 msgstr ""
 
-#: crates/sam-core/src/places.rs:3137
+#: crates/sam-core/src/places.rs:3139
 #. Keep the {placeholders}; their order may change.
 msgid "SAM shows {entry} read-only: the way to {place}, which can make your computer run programs, leads through a link there."
 msgstr ""
 
-#: crates/sam-core/src/places.rs:3145
+#: crates/sam-core/src/places.rs:3147
 #. Keep the {placeholders}; their order may change.
 msgid "SAM does not show {entry}: {var} names it as the folder where programs keep their settings, data, state or caches, and what other programs load from there can make them run code."
 msgstr ""
 
-#: crates/sam-core/src/places.rs:3153
+#: crates/sam-core/src/places.rs:3155
 #. Keep the {placeholders}; their order may change.
 msgid "SAM does not show {entry}: it holds {place}, which {var} names as the folder where programs keep their settings, data, state or caches."
 msgstr ""
 
-#: crates/sam-core/src/places.rs:3161
+#: crates/sam-core/src/places.rs:3163
 #. Keep the {placeholders}; their order may change.
 msgid "SAM does not show {entry}: it lies in {place}, which {var} names as the folder where programs keep their settings, data, state or caches."
 msgstr ""
 
-#: crates/sam-core/src/places.rs:3169
+#: crates/sam-core/src/places.rs:3171
 #. Keep the {placeholders}; their order may change.
 msgid "SAM does not show {entry}: {var} names it as the folder where keys or passwords are kept."
 msgstr ""
 
-#: crates/sam-core/src/places.rs:3177
+#: crates/sam-core/src/places.rs:3179
 #. Keep the {placeholders}; their order may change.
 msgid "SAM does not show {entry}: it holds {place}, which {var} names as the folder where keys or passwords are kept."
 msgstr ""
 
-#: crates/sam-core/src/places.rs:3185
+#: crates/sam-core/src/places.rs:3187
 #. Keep the {placeholders}; their order may change.
 msgid "SAM does not show {entry}: it lies in {place}, which {var} names as the folder where keys or passwords are kept."
 msgstr ""
 
-#: crates/sam-core/src/places.rs:3189
+#: crates/sam-core/src/places.rs:3191
 #. Keep the {placeholders}; their order may change.
 msgid "SAM does not show {entry}: programs keep passwords or keys there. Grant it as an extra folder if the app needs it."
 msgstr ""
 
-#: crates/sam-core/src/places.rs:3197
+#: crates/sam-core/src/places.rs:3199
 #. Keep the {placeholders}; their order may change.
 msgid "SAM does not show {entry}: it holds {place}, where passwords or keys are kept. Grant it as an extra folder if the app needs it."
 msgstr ""
 
-#: crates/sam-core/src/places.rs:3205
+#: crates/sam-core/src/places.rs:3207
 #. Keep the {placeholders}; their order may change.
 msgid "SAM does not show {entry}: it lies in {place}, where passwords or keys are kept."
 msgstr ""
 
-#: crates/sam-core/src/places.rs:3214
+#: crates/sam-core/src/places.rs:3216
 #. Keep the {placeholders}; their order may change.
 msgid "SAM shows {entry} read-only: programs read from it where your folders are."
 msgstr ""
 
-#: crates/sam-core/src/places.rs:3221
+#: crates/sam-core/src/places.rs:3223
 #. Keep the {placeholders}; their order may change.
 msgid "SAM shows {entry} read-only: it holds {place}, from which programs read where your folders are."
 msgstr ""
 
-#: crates/sam-core/src/places.rs:3225
+#: crates/sam-core/src/places.rs:3227
 #. Keep the {placeholders}; their order may change.
 msgid "SAM shows {entry} read-only: what it holds can make your computer run programs."
 msgstr ""
 
-#: crates/sam-core/src/places.rs:3232
+#: crates/sam-core/src/places.rs:3234
 #. Keep the {placeholders}; their order may change.
 msgid "SAM shows {entry} read-only: it holds {place}, which can make your computer run programs."
 msgstr ""
 
-#: crates/sam-core/src/places.rs:3239
+#: crates/sam-core/src/places.rs:3241
 #. Keep the {placeholders}; their order may change.
 msgid "SAM shows {entry} read-only: it lies in {place}, which can make your computer run programs."
 msgstr ""
 
-#: crates/sam-core/src/places.rs:3246
+#: crates/sam-core/src/places.rs:3248
 #. Keep the {placeholders}; their order may change.
 msgid "SAM shows {entry} read-only: the way to your hidden setting {place} leads through a link there."
 msgstr ""
 
-#: crates/sam-core/src/places.rs:3250
+#: crates/sam-core/src/places.rs:3252
 #. Keep the {placeholders}; their order may change.
 msgid "SAM shows {entry} read-only: your hidden setting {place} is kept there."
 msgstr ""
 
-#: crates/sam-core/src/places.rs:3268
+#: crates/sam-core/src/places.rs:3270
 #. Keep the {placeholders}; their order may change.
 msgid "SAM shows no file or folder at the top of your home folder: the folder {var} names, {place}, is your home folder or holds it, so other programs keep their settings, data, state or caches among your files there. Your user folders are shown by their own rules."
 msgstr ""
 
-#: crates/sam-core/src/places.rs:3747
+#: crates/sam-core/src/places.rs:3749
 #. Keep the {placeholders}; their order may change.
 msgid "{place} (a link to {target}, where programs outside the sandbox listen)"
 msgstr ""
 
-#: crates/sam-core/src/places.rs:3751
+#: crates/sam-core/src/places.rs:3753
 #. Keep the {placeholders}; their order may change.
 msgid "{place} (a link to {target}, which leads nowhere now)"
 msgstr ""
 
-#: crates/sam-core/src/places.rs:3755
+#: crates/sam-core/src/places.rs:3757
 #. Keep the {placeholders}; their order may change.
 msgid "{place} (a link to {target})"
 msgstr ""
 
-#: crates/sam-core/src/places.rs:3756
+#: crates/sam-core/src/places.rs:3758
 #. Keep the {placeholders}; their order may change.
 msgid "{places} (behind {link}, a link to {target}, where programs outside the sandbox listen)"
 msgstr ""
 
-#: crates/sam-core/src/places.rs:3761
+#: crates/sam-core/src/places.rs:3763
 #. Keep the {placeholders}; their order may change.
 msgid "{places} (behind {link}, a link to {target})"
 msgstr ""
 
-#: crates/sam-core/src/places.rs:3766
+#: crates/sam-core/src/places.rs:3768
 #. Keep the {placeholders}; their order may change.
 msgid "SAM does not bind {items} for this app on its own: each is a link, or lies behind a link, in your home, and SAM does not follow such a link for your fonts and theme files."
 msgstr ""
 
-#: crates/sam-core/src/places.rs:3771
+#: crates/sam-core/src/places.rs:3773
 msgid "The app still sees what its other folders show there."
 msgstr ""
 
-#: crates/sam-core/src/places.rs:3776
+#: crates/sam-core/src/places.rs:3778
 msgid "If you made the link yourself, keeping the real files at that place lets SAM show them."
 msgstr ""
 
-#: crates/sam-core/src/places.rs:3783
+#: crates/sam-core/src/places.rs:3785
 #. Keep the {placeholders}; their order may change.
 msgid "SAM keeps {targets} read-only where the app's other folders show them."
 msgstr ""
 
-#: crates/sam-core/src/places.rs:3798
+#: crates/sam-core/src/places.rs:3800
 #. Keep the {placeholders}; their order may change.
 msgid "SAM does not bind {path} for this app on its own because it holds {place}, which is or leads to your keys or passwords, a place SAM protects or SAM's own files. The app still sees what its other folders show there."
 msgstr ""
 
-#: crates/sam-core/src/places.rs:3802
+#: crates/sam-core/src/places.rs:3804
 #. Keep the {placeholders}; their order may change.
 msgid "SAM does not bind {path} for this app on its own because it lies in {place}, a place SAM protects (your keys or passwords, files the desktop runs, or SAM's own files). The app still sees what its other folders show there."
 msgstr ""
 
-#: crates/sam-core/src/places.rs:3846
+#: crates/sam-core/src/places.rs:3848
 #. Keep the {placeholders}; their order may change.
 msgid "SAM leaves out the writable folder {path} for this app because the way there leads through the link {link}, which lies in a folder the app can change, to a place the home, the user folders and the extra read-only folders let the app read at most: the app may have made that link. The app still sees what its other folders show there. If you made the link yourself, list the place it leads to as an extra folder instead of this one."
 msgstr ""
 
-#: crates/sam-core/src/places.rs:3850
+#: crates/sam-core/src/places.rs:3852
 #. Keep the {placeholders}; their order may change.
 msgid "SAM leaves out the writable user folder {path} for this app because the way there leads through the link {link}, which lies in a folder the app can change, to a place the home does not show writable or one inside another user folder or an extra folder set read-only: the app may have made that link. The app still sees what its other folders show there. If you made the link yourself, set this user folder to the place it leads to in ~/.config/user-dirs.dirs."
 msgstr ""
 
-#: crates/sam-core/src/places.rs:3854
+#: crates/sam-core/src/places.rs:3856
 #. Keep the {placeholders}; their order may change.
 msgid "SAM leaves out the extra folder {path} for this app because the way there leads through the link {link}, which lies in a folder the app can change, to a place the home and the user folders do not show: the app may have made that link. The app still sees what its other folders show there. If you made the link yourself, list the place it leads to as an extra folder instead of this one."
 msgstr ""
 
-#: crates/sam-core/src/places.rs:3858
+#: crates/sam-core/src/places.rs:3860
 #. Keep the {placeholders}; their order may change.
 msgid "SAM leaves out the user folder {path} for this app because the way there leads through the link {link}, which lies in a folder the app can change, to a place the home does not show: the app may have made that link. The app still sees what its other folders show there. If you made the link yourself, set this user folder to the place it leads to in ~/.config/user-dirs.dirs."
 msgstr ""
 
-#: crates/sam-core/src/places.rs:3867
+#: crates/sam-core/src/places.rs:3869
 #. Keep the {placeholders}; their order may change.
 msgid "SAM leaves out the writable folder {path} for this app because it leads through a link to {place}, where programs outside the sandbox listen: through them the app could run commands outside the sandbox. The app still sees what its other folders show there."
 msgstr ""
 
-#: crates/sam-core/src/places.rs:3871
+#: crates/sam-core/src/places.rs:3873
 #. Keep the {placeholders}; their order may change.
 msgid "SAM leaves out the writable user folder {path} for this app because it leads through a link to {place}, where programs outside the sandbox listen: through them the app could run commands outside the sandbox. The app still sees what its other folders show there."
 msgstr ""
 
-#: crates/sam-core/src/places.rs:3875
+#: crates/sam-core/src/places.rs:3877
 #. Keep the {placeholders}; their order may change.
 msgid "SAM leaves out the extra folder {path} for this app because it leads through a link to {place}, where programs outside the sandbox listen: through them the app could run commands outside the sandbox. The app still sees what its other folders show there."
 msgstr ""
 
-#: crates/sam-core/src/places.rs:3879
+#: crates/sam-core/src/places.rs:3881
 #. Keep the {placeholders}; their order may change.
 msgid "SAM leaves out the user folder {path} for this app because it leads through a link to {place}, where programs outside the sandbox listen: through them the app could run commands outside the sandbox. The app still sees what its other folders show there."
 msgstr ""
@@ -1768,7 +1768,7 @@ msgstr ""
 msgid "Show only apps whose settings nobody has confirmed yet"
 msgstr ""
 
-#: crates/sam-gtk/src/all_perms.rs:100 crates/sam-gtk/src/app_page/mod.rs:1069 crates/sam-gtk/src/window.rs:1928
+#: crates/sam-gtk/src/all_perms.rs:100 crates/sam-gtk/src/app_page/mod.rs:1118 crates/sam-gtk/src/window.rs:1928
 msgid "May not start"
 msgstr ""
 
@@ -2007,7 +2007,7 @@ msgstr ""
 msgid "Start"
 msgstr ""
 
-#: crates/sam-gtk/src/app_page/data.rs:102 crates/sam-gtk/src/app_page/render.rs:1356 crates/sam-gtk/src/pages.rs:359 crates/sam-runner/src/progress.rs:36
+#: crates/sam-gtk/src/app_page/data.rs:102 crates/sam-gtk/src/app_page/render.rs:1363 crates/sam-gtk/src/pages.rs:359 crates/sam-runner/src/progress.rs:36
 msgid "Unpacking"
 msgstr ""
 
@@ -2081,7 +2081,7 @@ msgstr ""
 msgid "Close and Free Space"
 msgstr ""
 
-#: crates/sam-gtk/src/app_page/data.rs:344 crates/sam-gtk/src/app_page/render.rs:1419
+#: crates/sam-gtk/src/app_page/data.rs:344 crates/sam-gtk/src/app_page/render.rs:1426
 msgid "Free Space"
 msgstr ""
 
@@ -2316,7 +2316,7 @@ msgstr ""
 msgid "Launching"
 msgstr ""
 
-#: crates/sam-gtk/src/app_page/mod.rs:271 crates/sam-gtk/src/app_page/render.rs:855
+#: crates/sam-gtk/src/app_page/mod.rs:271 crates/sam-gtk/src/app_page/render.rs:862
 msgid "How SAM starts this app."
 msgstr ""
 
@@ -2453,145 +2453,149 @@ msgstr ""
 msgid "SAM does not start the app until you confirm the new places or put the links back. Confirm only a change you made yourself."
 msgstr ""
 
-#: crates/sam-gtk/src/app_page/mod.rs:776
+#: crates/sam-gtk/src/app_page/mod.rs:778
 msgid "From now on, the app reaches these extra folders at their new places:"
 msgstr ""
 
-#: crates/sam-gtk/src/app_page/mod.rs:780
+#: crates/sam-gtk/src/app_page/mod.rs:782
 msgid "If another program changed them, do not confirm: put the links back instead."
 msgstr ""
 
-#: crates/sam-gtk/src/app_page/mod.rs:855
+#: crates/sam-gtk/src/app_page/mod.rs:786
+msgid "This also confirms the settings SAM chose for the app."
+msgstr ""
+
+#: crates/sam-gtk/src/app_page/mod.rs:904
 #. Keep the {placeholders}; their order may change.
 msgid "Steps applied by SAM 0.1.0 are switched off together with the others. The copy of the settings from before the first repair step is missing, so SAM puts its recommended settings in place, with compatibility mode and --no-sandbox off. Applied: {applied}"
 msgstr ""
 
-#: crates/sam-gtk/src/app_page/mod.rs:859
+#: crates/sam-gtk/src/app_page/mod.rs:908
 #. Keep the {placeholders}; their order may change.
 msgid "Steps applied by SAM 0.1.0 are switched off together with the others: SAM puts back the settings from before the first repair step, changes made since included. Applied: {applied}"
 msgstr ""
 
-#: crates/sam-gtk/src/app_page/mod.rs:863
+#: crates/sam-gtk/src/app_page/mod.rs:912
 msgid "Puts back the settings from before the first repair step, changes made since included."
 msgstr ""
 
-#: crates/sam-gtk/src/app_page/mod.rs:866
+#: crates/sam-gtk/src/app_page/mod.rs:915
 #. Keep the {placeholders}; their order may change.
 msgid "Switches off every applied step, each taking back only what it changed; switching off compatibility mode puts back the settings from before it. Applied: {applied}"
 msgstr ""
 
-#: crates/sam-gtk/src/app_page/mod.rs:871
+#: crates/sam-gtk/src/app_page/mod.rs:920
 msgid "Switch off all repair steps"
 msgstr ""
 
-#: crates/sam-gtk/src/app_page/mod.rs:905
+#: crates/sam-gtk/src/app_page/mod.rs:954
 #. Keep the {placeholders}; their order may change.
 msgid "SAM moved aside during that try: {items}"
 msgstr ""
 
-#: crates/sam-gtk/src/app_page/mod.rs:910
+#: crates/sam-gtk/src/app_page/mod.rs:959
 msgid "The last try was stopped before the app ran"
 msgstr ""
 
-#: crates/sam-gtk/src/app_page/mod.rs:1007 crates/sam-gtk/src/window.rs:666 crates/sam-gtk/src/window.rs:799 crates/sam-gtk/src/window.rs:1924
+#: crates/sam-gtk/src/app_page/mod.rs:1056 crates/sam-gtk/src/window.rs:666 crates/sam-gtk/src/window.rs:799 crates/sam-gtk/src/window.rs:1924
 msgid "Not sandboxed"
 msgstr ""
 
-#: crates/sam-gtk/src/app_page/mod.rs:1009
+#: crates/sam-gtk/src/app_page/mod.rs:1058
 msgid "No sandbox yet. Nothing has been unpacked or run; below are the settings SAM recommends"
 msgstr ""
 
-#: crates/sam-gtk/src/app_page/mod.rs:1013 crates/sam-gtk/src/app_page/mod.rs:1029 crates/sam-gtk/src/window.rs:665 crates/sam-gtk/src/window.rs:797 crates/sam-gtk/src/window.rs:1934
+#: crates/sam-gtk/src/app_page/mod.rs:1062 crates/sam-gtk/src/app_page/mod.rs:1078 crates/sam-gtk/src/window.rs:665 crates/sam-gtk/src/window.rs:797 crates/sam-gtk/src/window.rs:1934
 msgid "Sandboxed"
 msgstr ""
 
-#: crates/sam-gtk/src/app_page/mod.rs:1015
+#: crates/sam-gtk/src/app_page/mod.rs:1064
 #. Keep the {placeholders}; their order may change.
 msgid "SAM runs this app in its sandbox, but its last start lacked {layers}, which its settings ask for"
 msgstr ""
 
-#: crates/sam-gtk/src/app_page/mod.rs:1031
+#: crates/sam-gtk/src/app_page/mod.rs:1080
 msgid "SAM runs this app in its sandbox, with exactly the access listed below"
 msgstr ""
 
-#: crates/sam-gtk/src/app_page/mod.rs:1058
+#: crates/sam-gtk/src/app_page/mod.rs:1107
 msgid "SAM's analysis found possible problems."
 msgstr ""
 
-#: crates/sam-gtk/src/app_page/mod.rs:1063
+#: crates/sam-gtk/src/app_page/mod.rs:1112
 msgid "Just launch it: if it starts, this label goes away. If not, see Troubleshooting below."
 msgstr ""
 
-#: crates/sam-gtk/src/app_page/mod.rs:1067
+#: crates/sam-gtk/src/app_page/mod.rs:1116
 msgid "Likely won't start"
 msgstr ""
 
-#: crates/sam-gtk/src/app_page/mod.rs:1097
+#: crates/sam-gtk/src/app_page/mod.rs:1146
 msgid "Creating the sandbox"
 msgstr ""
 
-#: crates/sam-gtk/src/app_page/mod.rs:1103
+#: crates/sam-gtk/src/app_page/mod.rs:1152
 msgid "Large apps take a minute or two. You can keep using SAM meanwhile; you will see a message when it is done."
 msgstr ""
 
-#: crates/sam-gtk/src/app_page/mod.rs:1123
+#: crates/sam-gtk/src/app_page/mod.rs:1172
 msgid "Creating the sandbox…"
 msgstr ""
 
-#: crates/sam-gtk/src/app_page/mod.rs:1139
+#: crates/sam-gtk/src/app_page/mod.rs:1188
 #. Keep the {placeholders}; their order may change.
 msgid "Step {n} of {total}: {step}"
 msgstr ""
 
-#: crates/sam-gtk/src/app_page/mod.rs:1202
+#: crates/sam-gtk/src/app_page/mod.rs:1251
 msgid "The setting applies"
 msgid_plural "All {n} settings apply"
 msgstr[0] ""
 msgstr[1] ""
 
-#: crates/sam-gtk/src/app_page/mod.rs:1203
+#: crates/sam-gtk/src/app_page/mod.rs:1252
 #. Keep the {placeholders}; their order may change.
 msgid "Tested {when}."
 msgstr ""
 
-#: crates/sam-gtk/src/app_page/mod.rs:1204
+#: crates/sam-gtk/src/app_page/mod.rs:1253
 msgid "The test confirmed that every setting applies; see Test below"
 msgstr ""
 
-#: crates/sam-gtk/src/app_page/mod.rs:1207
+#: crates/sam-gtk/src/app_page/mod.rs:1256
 msgid "The setting applies, with a note"
 msgid_plural "All {n} settings apply, with a note"
 msgstr[0] ""
 msgstr[1] ""
 
-#: crates/sam-gtk/src/app_page/mod.rs:1213
+#: crates/sam-gtk/src/app_page/mod.rs:1262
 #. Keep the {placeholders}; their order may change.
 msgid "Tested {when}. Every setting applies, except where a note of the test says otherwise."
 msgstr ""
 
-#: crates/sam-gtk/src/app_page/mod.rs:1217
+#: crates/sam-gtk/src/app_page/mod.rs:1266
 msgid "The test confirmed every setting, except where a note says otherwise; see Test below"
 msgstr ""
 
-#: crates/sam-gtk/src/app_page/mod.rs:1220 crates/sam-gtk/src/app_page/mod.rs:1225
+#: crates/sam-gtk/src/app_page/mod.rs:1269 crates/sam-gtk/src/app_page/mod.rs:1274
 msgid "The check passed"
 msgid_plural "All {n} checks passed"
 msgstr[0] ""
 msgstr[1] ""
 
-#: crates/sam-gtk/src/app_page/mod.rs:1221
+#: crates/sam-gtk/src/app_page/mod.rs:1270
 msgid "Every setting below applies. Not stored: the sandbox does not exist yet."
 msgstr ""
 
-#: crates/sam-gtk/src/app_page/mod.rs:1222
+#: crates/sam-gtk/src/app_page/mod.rs:1271
 msgid "The sandbox check confirmed that every setting applies; see Sandbox Check below"
 msgstr ""
 
-#: crates/sam-gtk/src/app_page/mod.rs:1226
+#: crates/sam-gtk/src/app_page/mod.rs:1275
 msgid "Every setting below applies, except where a note below says otherwise. Not stored: the sandbox does not exist yet."
 msgstr ""
 
-#: crates/sam-gtk/src/app_page/mod.rs:1227
+#: crates/sam-gtk/src/app_page/mod.rs:1276
 msgid "The sandbox check confirmed every setting, except where a note says otherwise; see Sandbox Check below"
 msgstr ""
 
@@ -2743,372 +2747,372 @@ msgstr ""
 msgid "Extra folders lead somewhere else now"
 msgstr ""
 
-#: crates/sam-gtk/src/app_page/render.rs:415
+#: crates/sam-gtk/src/app_page/render.rs:416
 msgid "Confirm New Places"
 msgstr ""
 
-#: crates/sam-gtk/src/app_page/render.rs:430
+#: crates/sam-gtk/src/app_page/render.rs:435
 msgid "Confirm the New Places?"
 msgstr ""
 
-#: crates/sam-gtk/src/app_page/render.rs:432 crates/sam-gtk/src/app_page/render.rs:639
+#: crates/sam-gtk/src/app_page/render.rs:437 crates/sam-gtk/src/app_page/render.rs:644
 msgid "Confirm"
 msgstr ""
 
-#: crates/sam-gtk/src/app_page/render.rs:439
+#: crates/sam-gtk/src/app_page/render.rs:444
 msgid "New places confirmed"
 msgstr ""
 
-#: crates/sam-gtk/src/app_page/render.rs:466
+#: crates/sam-gtk/src/app_page/render.rs:471
 msgid "The app got its own bus name"
 msgstr ""
 
-#: crates/sam-gtk/src/app_page/render.rs:467
+#: crates/sam-gtk/src/app_page/render.rs:472
 #. Keep the {placeholders}; their order may change.
 msgid "It asked for {names} at the last start. Nobody else on this computer uses it, so SAM allowed it (Permissions → D-Bus)."
 msgstr ""
 
-#: crates/sam-gtk/src/app_page/render.rs:478
+#: crates/sam-gtk/src/app_page/render.rs:483
 msgid "The app asked for a bus name SAM did not allow"
 msgstr ""
 
-#: crates/sam-gtk/src/app_page/render.rs:490
+#: crates/sam-gtk/src/app_page/render.rs:495
 msgid "Update available"
 msgstr ""
 
-#: crates/sam-gtk/src/app_page/render.rs:496
+#: crates/sam-gtk/src/app_page/render.rs:501
 msgid "Open Download Page"
 msgstr ""
 
-#: crates/sam-gtk/src/app_page/render.rs:513
+#: crates/sam-gtk/src/app_page/render.rs:518
 msgid "Update Now"
 msgstr ""
 
-#: crates/sam-gtk/src/app_page/render.rs:530 crates/sam-runner/src/ops/overview.rs:85
+#: crates/sam-gtk/src/app_page/render.rs:535 crates/sam-runner/src/ops/overview.rs:85
 msgid "The AppImage changed since SAM last recorded unpacking it. Unpack it again so that SAM starts this file and its record describes it."
 msgstr ""
 
-#: crates/sam-gtk/src/app_page/render.rs:531
+#: crates/sam-gtk/src/app_page/render.rs:536
 msgid "The AppImage file is missing. Point SAM at its new location, or remove the sandbox."
 msgstr ""
 
-#: crates/sam-gtk/src/app_page/render.rs:532
+#: crates/sam-gtk/src/app_page/render.rs:537
 msgid "This app cannot start."
 msgstr ""
 
-#: crates/sam-gtk/src/app_page/render.rs:545
+#: crates/sam-gtk/src/app_page/render.rs:550
 msgid "Locate…"
 msgstr ""
 
-#: crates/sam-gtk/src/app_page/render.rs:547 crates/sam-gtk/src/app_page/wiring.rs:99
+#: crates/sam-gtk/src/app_page/render.rs:552 crates/sam-gtk/src/app_page/wiring.rs:99
 msgid "Unpack Again"
 msgstr ""
 
-#: crates/sam-gtk/src/app_page/render.rs:569
+#: crates/sam-gtk/src/app_page/render.rs:574
 msgid "AppImage file changed outside SAM"
 msgstr ""
 
-#: crates/sam-gtk/src/app_page/render.rs:570
+#: crates/sam-gtk/src/app_page/render.rs:575
 msgid "The AppImage file was replaced by something other than a SAM update (another app, a script, or a download over it), and the new file still has the old settings. SAM does not start it until you have looked through the settings below and confirmed them."
 msgstr ""
 
-#: crates/sam-gtk/src/app_page/render.rs:576
+#: crates/sam-gtk/src/app_page/render.rs:581
 msgid "Settings changed outside SAM"
 msgstr ""
 
-#: crates/sam-gtk/src/app_page/render.rs:577
+#: crates/sam-gtk/src/app_page/render.rs:582
 msgid "Something other than SAM (a script, another program or a damaged file) changed this app's settings. SAM does not start the app until you have looked through the settings below and confirmed them."
 msgstr ""
 
-#: crates/sam-gtk/src/app_page/render.rs:584
+#: crates/sam-gtk/src/app_page/render.rs:589
 msgid "Confirm Settings"
 msgstr ""
 
-#: crates/sam-gtk/src/app_page/render.rs:607 crates/sam-runner/src/ops/profiles.rs:894
+#: crates/sam-gtk/src/app_page/render.rs:612 crates/sam-runner/src/ops/profiles.rs:894
 #. Keep the {placeholders}; their order may change.
 msgid "{app} changed since this page showed it. Look at it again, then confirm."
 msgstr ""
 
-#: crates/sam-gtk/src/app_page/render.rs:637
+#: crates/sam-gtk/src/app_page/render.rs:642
 msgid "Confirm These Settings?"
 msgstr ""
 
-#: crates/sam-gtk/src/app_page/render.rs:646
+#: crates/sam-gtk/src/app_page/render.rs:651
 msgid "Settings confirmed; the app starts again"
 msgstr ""
 
-#: crates/sam-gtk/src/app_page/render.rs:657
+#: crates/sam-gtk/src/app_page/render.rs:663
 msgid "Settings not reviewed yet"
 msgstr ""
 
-#: crates/sam-gtk/src/app_page/render.rs:658
+#: crates/sam-gtk/src/app_page/render.rs:664
 msgid "SAM chose these settings for you. Look through them, then confirm."
 msgstr ""
 
-#: crates/sam-gtk/src/app_page/render.rs:664
+#: crates/sam-gtk/src/app_page/render.rs:670
 msgid "Mark as Reviewed"
 msgstr ""
 
-#: crates/sam-gtk/src/app_page/render.rs:672
+#: crates/sam-gtk/src/app_page/render.rs:678
 msgid "Marked as reviewed"
 msgstr ""
 
-#: crates/sam-gtk/src/app_page/render.rs:683
+#: crates/sam-gtk/src/app_page/render.rs:690
 #. Keep the {placeholders}; their order may change.
 msgid "The updated AppImage likely needs: {needs}. Your settings were kept."
 msgstr ""
 
-#: crates/sam-gtk/src/app_page/render.rs:690
+#: crates/sam-gtk/src/app_page/render.rs:697
 msgid "Got It"
 msgstr ""
 
-#: crates/sam-gtk/src/app_page/render.rs:762
+#: crates/sam-gtk/src/app_page/render.rs:769
 msgid "What the repair steps cost together"
 msgstr ""
 
-#: crates/sam-gtk/src/app_page/render.rs:782
+#: crates/sam-gtk/src/app_page/render.rs:789
 msgid "Repair steps that did not help were switched off"
 msgstr ""
 
-#: crates/sam-gtk/src/app_page/render.rs:783
+#: crates/sam-gtk/src/app_page/render.rs:790
 #. Keep the {placeholders}; their order may change.
 msgid "The last start failed with them too, so SAM put back what they changed and does not offer them again: {steps}"
 msgstr ""
 
-#: crates/sam-gtk/src/app_page/render.rs:857
+#: crates/sam-gtk/src/app_page/render.rs:864
 msgid "How SAM starts this app. Available once the sandbox exists."
 msgstr ""
 
-#: crates/sam-gtk/src/app_page/render.rs:901
+#: crates/sam-gtk/src/app_page/render.rs:908
 msgid "Broad access for apps that work no other way. For these settings it changes nothing more."
 msgstr ""
 
-#: crates/sam-gtk/src/app_page/render.rs:902
+#: crates/sam-gtk/src/app_page/render.rs:909
 #. Keep the {placeholders}; their order may change.
 msgid "Turned on: {changes}. Each weakens the sandbox. Turning the mode off restores your previous settings."
 msgstr ""
 
-#: crates/sam-gtk/src/app_page/render.rs:906
+#: crates/sam-gtk/src/app_page/render.rs:913
 #. Keep the {placeholders}; their order may change.
 msgid "For apps that work no other way. Turns on: {changes}. Each weakens the sandbox. Turning it off again restores your settings."
 msgstr ""
 
-#: crates/sam-gtk/src/app_page/render.rs:922
+#: crates/sam-gtk/src/app_page/render.rs:929
 #. Keep the {placeholders}; their order may change.
 msgid "Settings and files the app saved outside the folders you granted stay in its private folder: {folder}"
 msgstr ""
 
-#: crates/sam-gtk/src/app_page/render.rs:941
+#: crates/sam-gtk/src/app_page/render.rs:948
 #. Keep the {placeholders}; their order may change.
 msgid "Starts the app through SAM: {entry}"
 msgstr ""
 
-#: crates/sam-gtk/src/app_page/render.rs:945
+#: crates/sam-gtk/src/app_page/render.rs:952
 msgid "No menu entry: start the app from SAM."
 msgstr ""
 
-#: crates/sam-gtk/src/app_page/render.rs:978
+#: crates/sam-gtk/src/app_page/render.rs:985
 #. Keep the {placeholders}; their order may change.
 msgid "Another menu entry starts it without any sandbox: {entries}. Hide it, so the app always starts in its sandbox; the switch under Menu Entries shows it again."
 msgstr ""
 
-#: crates/sam-gtk/src/app_page/render.rs:986 crates/sam-gtk/src/app_page/render.rs:1017
+#: crates/sam-gtk/src/app_page/render.rs:993 crates/sam-gtk/src/app_page/render.rs:1024
 msgid "No other menu entry starts this AppImage."
 msgstr ""
 
-#: crates/sam-gtk/src/app_page/render.rs:988
+#: crates/sam-gtk/src/app_page/render.rs:995
 #. Keep the {placeholders}; their order may change.
 msgid "These start the AppImage without a sandbox: {entries}"
 msgstr ""
 
-#: crates/sam-gtk/src/app_page/render.rs:990
+#: crates/sam-gtk/src/app_page/render.rs:997
 #. Keep the {placeholders}; their order may change.
 msgid "Hidden by SAM, shown again when you turn this off or remove the sandbox: {entries}"
 msgstr ""
 
-#: crates/sam-gtk/src/app_page/render.rs:996
+#: crates/sam-gtk/src/app_page/render.rs:1003
 msgid "Created together with the sandbox (see Preferences → Menu Entries)."
 msgstr ""
 
-#: crates/sam-gtk/src/app_page/render.rs:1019
+#: crates/sam-gtk/src/app_page/render.rs:1026
 #. Keep the {placeholders}; their order may change.
 msgid "These start the AppImage without a sandbox; SAM hides them when it creates the sandbox: {entries}"
 msgstr ""
 
-#: crates/sam-gtk/src/app_page/render.rs:1059
+#: crates/sam-gtk/src/app_page/render.rs:1066
 #. Keep the {placeholders}; their order may change.
 msgid "Repair step: {step}"
 msgstr ""
 
-#: crates/sam-gtk/src/app_page/render.rs:1106
+#: crates/sam-gtk/src/app_page/render.rs:1113
 msgid "Fix and start"
 msgstr ""
 
-#: crates/sam-gtk/src/app_page/render.rs:1164
+#: crates/sam-gtk/src/app_page/render.rs:1171
 #. Keep the {placeholders}; their order may change.
 msgid "Enforced: {what}"
 msgstr ""
 
-#: crates/sam-gtk/src/app_page/render.rs:1169
+#: crates/sam-gtk/src/app_page/render.rs:1176
 msgid "Not started yet"
 msgstr ""
 
-#: crates/sam-gtk/src/app_page/render.rs:1172
+#: crates/sam-gtk/src/app_page/render.rs:1179
 msgid "Last start"
 msgstr ""
 
-#: crates/sam-gtk/src/app_page/render.rs:1182
+#: crates/sam-gtk/src/app_page/render.rs:1189
 msgid "Go back to the previous version"
 msgstr ""
 
-#: crates/sam-gtk/src/app_page/render.rs:1183
+#: crates/sam-gtk/src/app_page/render.rs:1190
 #. Keep the {placeholders}; their order may change.
 msgid "Puts {prev} back in place of the updated AppImage. The updated file is kept, so you can switch again."
 msgstr ""
 
-#: crates/sam-gtk/src/app_page/render.rs:1192
+#: crates/sam-gtk/src/app_page/render.rs:1199
 msgid "Back to the previous version"
 msgstr ""
 
-#: crates/sam-gtk/src/app_page/render.rs:1202
+#: crates/sam-gtk/src/app_page/render.rs:1209
 msgid "Check the setup"
 msgstr ""
 
-#: crates/sam-gtk/src/app_page/render.rs:1203
+#: crates/sam-gtk/src/app_page/render.rs:1210
 msgid "Is the AppImage still there, unpacked and intact, is the menu entry valid, and how did the last start end."
 msgstr ""
 
-#: crates/sam-gtk/src/app_page/render.rs:1240
+#: crates/sam-gtk/src/app_page/render.rs:1247
 msgid "Inspects the app again and updates SAM's recommendation. Your settings are kept; anything new is listed above."
 msgstr ""
 
-#: crates/sam-gtk/src/app_page/render.rs:1242
+#: crates/sam-gtk/src/app_page/render.rs:1249
 msgid "Detection finished"
 msgstr ""
 
-#: crates/sam-gtk/src/app_page/render.rs:1248
+#: crates/sam-gtk/src/app_page/render.rs:1255
 msgid "Diagnose missing resources"
 msgstr ""
 
-#: crates/sam-gtk/src/app_page/render.rs:1249
+#: crates/sam-gtk/src/app_page/render.rs:1256
 msgid "Runs the app once under strace (if installed) and suggests fixes."
 msgstr ""
 
-#: crates/sam-gtk/src/app_page/render.rs:1252
+#: crates/sam-gtk/src/app_page/render.rs:1259
 msgid "Starting a diagnostic run (closes after 30 s)…"
 msgstr ""
 
-#: crates/sam-gtk/src/app_page/render.rs:1255
+#: crates/sam-gtk/src/app_page/render.rs:1262
 msgid "Diagnostic run finished"
 msgstr ""
 
-#: crates/sam-gtk/src/app_page/render.rs:1263
+#: crates/sam-gtk/src/app_page/render.rs:1270
 msgid "Copy bug report"
 msgstr ""
 
-#: crates/sam-gtk/src/app_page/render.rs:1264
+#: crates/sam-gtk/src/app_page/render.rs:1271
 msgid "A redacted report (home path, user and host names removed)."
 msgstr ""
 
-#: crates/sam-gtk/src/app_page/render.rs:1272
+#: crates/sam-gtk/src/app_page/render.rs:1279
 msgid "Bug report copied"
 msgstr ""
 
-#: crates/sam-gtk/src/app_page/render.rs:1299
+#: crates/sam-gtk/src/app_page/render.rs:1306
 msgid "Setup check: everything is in order"
 msgstr ""
 
-#: crates/sam-gtk/src/app_page/render.rs:1301
+#: crates/sam-gtk/src/app_page/render.rs:1308
 #. Keep the {placeholders}; their order may change.
 msgid "Setup check: {bad} things to look at"
 msgstr ""
 
-#: crates/sam-gtk/src/app_page/render.rs:1327
+#: crates/sam-gtk/src/app_page/render.rs:1334
 msgid "Recognized as"
 msgstr ""
 
-#: crates/sam-gtk/src/app_page/render.rs:1330
+#: crates/sam-gtk/src/app_page/render.rs:1337
 msgid "SAM's recommendation starts from what apps of this kind usually need, then adjusts it to what it found in this app."
 msgstr ""
 
-#: crates/sam-gtk/src/app_page/render.rs:1338
+#: crates/sam-gtk/src/app_page/render.rs:1345
 msgid "AppImage type"
 msgstr ""
 
-#: crates/sam-gtk/src/app_page/render.rs:1347
+#: crates/sam-gtk/src/app_page/render.rs:1354
 #. Keep the {placeholders}; their order may change.
 msgid "{n} file via {method}"
 msgid_plural "{n} files via {method}"
 msgstr[0] ""
 msgstr[1] ""
 
-#: crates/sam-gtk/src/app_page/render.rs:1354
+#: crates/sam-gtk/src/app_page/render.rs:1361
 msgid "Not unpacked"
 msgstr ""
 
-#: crates/sam-gtk/src/app_page/render.rs:1359
+#: crates/sam-gtk/src/app_page/render.rs:1366
 msgid "Not checked"
 msgstr ""
 
-#: crates/sam-gtk/src/app_page/render.rs:1362
+#: crates/sam-gtk/src/app_page/render.rs:1369
 msgid "Signature"
 msgstr ""
 
-#: crates/sam-gtk/src/app_page/render.rs:1369 crates/sam-gtk/src/pages.rs:324
+#: crates/sam-gtk/src/app_page/render.rs:1376 crates/sam-gtk/src/pages.rs:324
 msgid "Updates"
 msgstr ""
 
-#: crates/sam-gtk/src/app_page/render.rs:1371
+#: crates/sam-gtk/src/app_page/render.rs:1378
 msgid "Not checked yet. Checking contacts the update source this AppImage names (GitHub or its own server) and the servers it points to."
 msgstr ""
 
-#: crates/sam-gtk/src/app_page/render.rs:1373
+#: crates/sam-gtk/src/app_page/render.rs:1380
 #. Keep the {placeholders}; their order may change.
 msgid "{detail} (checked {time})"
 msgstr ""
 
-#: crates/sam-gtk/src/app_page/render.rs:1384
+#: crates/sam-gtk/src/app_page/render.rs:1391
 msgid "Check for Updates"
 msgstr ""
 
-#: crates/sam-gtk/src/app_page/render.rs:1386
+#: crates/sam-gtk/src/app_page/render.rs:1393
 msgid "Ask the update source whether a newer version is published"
 msgstr ""
 
-#: crates/sam-gtk/src/app_page/render.rs:1406
+#: crates/sam-gtk/src/app_page/render.rs:1413
 msgid "Update check done"
 msgstr ""
 
-#: crates/sam-gtk/src/app_page/render.rs:1414
+#: crates/sam-gtk/src/app_page/render.rs:1421
 msgid "Disk space"
 msgstr ""
 
-#: crates/sam-gtk/src/app_page/render.rs:1415 crates/sam-gtk/src/pages.rs:1077 crates/sam-gtk/src/pages.rs:1124
+#: crates/sam-gtk/src/app_page/render.rs:1422 crates/sam-gtk/src/pages.rs:1077 crates/sam-gtk/src/pages.rs:1124
 msgid "Checking…"
 msgstr ""
 
-#: crates/sam-gtk/src/app_page/render.rs:1422
+#: crates/sam-gtk/src/app_page/render.rs:1429
 msgid "Delete the unpacked copy. Settings and files stay; the next start unpacks the AppImage again."
 msgstr ""
 
-#: crates/sam-gtk/src/app_page/render.rs:1431
+#: crates/sam-gtk/src/app_page/render.rs:1438
 msgid "Space freed; the next start unpacks the AppImage again"
 msgstr ""
 
-#: crates/sam-gtk/src/app_page/render.rs:1446
+#: crates/sam-gtk/src/app_page/render.rs:1453
 #. Keep the {placeholders}; their order may change.
 msgid "{total} in total: unpacked app {unpacked}, private home {home}, logs {logs}"
 msgstr ""
 
-#: crates/sam-gtk/src/app_page/render.rs:1469
+#: crates/sam-gtk/src/app_page/render.rs:1476
 msgid "SHA-256 of the file you added"
 msgstr ""
 
-#: crates/sam-gtk/src/app_page/render.rs:1479
+#: crates/sam-gtk/src/app_page/render.rs:1486
 msgid "Locate the AppImage"
 msgstr ""
 
-#: crates/sam-gtk/src/app_page/render.rs:1489
+#: crates/sam-gtk/src/app_page/render.rs:1496
 msgid "Location updated"
 msgstr ""
 
@@ -3734,7 +3738,7 @@ msgstr ""
 msgid "Remove unused unpacked copies"
 msgstr ""
 
-#: crates/sam-gtk/src/pages.rs:1064 crates/sam-jail-cli/src/main.rs:1738
+#: crates/sam-gtk/src/pages.rs:1064 crates/sam-jail-cli/src/main.rs:1736
 #. Keep the {placeholders}; their order may change.
 msgid "Removed {n} unused unpacked copy"
 msgid_plural "Removed {n} unused unpacked copies"
@@ -5023,7 +5027,7 @@ msgstr ""
 msgid "No other menu entries start {app}."
 msgstr ""
 
-#: crates/sam-jail-cli/src/main.rs:538 crates/sam-jail-cli/src/main.rs:562 crates/sam-jail-cli/src/main.rs:1290 crates/sam-jail-cli/src/main.rs:1363 crates/sam-jail-cli/src/main.rs:1408
+#: crates/sam-jail-cli/src/main.rs:538 crates/sam-jail-cli/src/main.rs:562 crates/sam-jail-cli/src/main.rs:1288 crates/sam-jail-cli/src/main.rs:1361 crates/sam-jail-cli/src/main.rs:1406
 msgid "expected a PermissionSet as JSON on stdin"
 msgstr ""
 
@@ -5160,128 +5164,128 @@ msgstr ""
 msgid "no logs yet for this app"
 msgstr ""
 
-#: crates/sam-jail-cli/src/main.rs:1308 crates/sam-jail-cli/src/main.rs:1335
+#: crates/sam-jail-cli/src/main.rs:1306 crates/sam-jail-cli/src/main.rs:1333
 #. Keep the {placeholders}; their order may change.
 msgid "Updated permissions for {app}."
 msgstr ""
 
-#: crates/sam-jail-cli/src/main.rs:1317
+#: crates/sam-jail-cli/src/main.rs:1315
 msgid "expected {\"from\": …, \"to\": …} with two PermissionSets as JSON on stdin"
 msgstr ""
 
-#: crates/sam-jail-cli/src/main.rs:1353
+#: crates/sam-jail-cli/src/main.rs:1351
 #. Keep the {placeholders}; their order may change.
 msgid "{app} is back to the recommended settings."
 msgstr ""
 
-#: crates/sam-jail-cli/src/main.rs:1382
+#: crates/sam-jail-cli/src/main.rs:1380
 #. Keep the {placeholders}; their order may change.
 msgid "Compatibility mode turned on for {name}"
 msgstr ""
 
-#: crates/sam-jail-cli/src/main.rs:1390
+#: crates/sam-jail-cli/src/main.rs:1388
 #. Keep the {placeholders}; their order may change.
 msgid "Compatibility mode turned off for {name}"
 msgstr ""
 
-#: crates/sam-jail-cli/src/main.rs:1446
+#: crates/sam-jail-cli/src/main.rs:1444
 msgid "expected a JSON list of strings on stdin"
 msgstr ""
 
-#: crates/sam-jail-cli/src/main.rs:1455
+#: crates/sam-jail-cli/src/main.rs:1453
 #. Keep the {placeholders}; their order may change.
 msgid "No extra arguments for {app}."
 msgstr ""
 
-#: crates/sam-jail-cli/src/main.rs:1470
+#: crates/sam-jail-cli/src/main.rs:1468
 #. Keep the {placeholders}; their order may change.
 msgid "{app} marked as reviewed [{state}]"
 msgstr ""
 
-#: crates/sam-jail-cli/src/main.rs:1483
+#: crates/sam-jail-cli/src/main.rs:1481
 #. Keep the {placeholders}; their order may change.
-msgid "From now on, the extra folder {folder} leads to {place} for {app}."
+msgid "From now on, SAM shows {app} the extra folder {folder} at {place}."
 msgstr ""
 
-#: crates/sam-jail-cli/src/main.rs:1517
+#: crates/sam-jail-cli/src/main.rs:1515
 #. Keep the {placeholders}; their order may change.
 msgid "Dependency detection finished for {app}."
 msgstr ""
 
-#: crates/sam-jail-cli/src/main.rs:1547
+#: crates/sam-jail-cli/src/main.rs:1545
 #. Keep the {placeholders}; their order may change.
 msgid "{app} now points to {file} [{state}]"
 msgstr ""
 
-#: crates/sam-jail-cli/src/main.rs:1582
+#: crates/sam-jail-cli/src/main.rs:1580
 #. Keep the {placeholders}; their order may change.
 msgid "Launcher installed: {path}"
 msgstr ""
 
-#: crates/sam-jail-cli/src/main.rs:1584
+#: crates/sam-jail-cli/src/main.rs:1582
 msgid "Launcher removed"
 msgstr ""
 
-#: crates/sam-jail-cli/src/main.rs:1597
+#: crates/sam-jail-cli/src/main.rs:1595
 #. Keep the {placeholders}; their order may change.
 msgid "Starting {app} in diagnostic mode for up to {seconds} s. Use the app normally, then close it."
 msgstr ""
 
-#: crates/sam-jail-cli/src/main.rs:1607
+#: crates/sam-jail-cli/src/main.rs:1605
 #. Keep the {placeholders}; their order may change.
 msgid "Diagnostic run: {summary}"
 msgstr ""
 
-#: crates/sam-jail-cli/src/main.rs:1613
+#: crates/sam-jail-cli/src/main.rs:1611
 msgid "No missing resources were detected."
 msgstr ""
 
-#: crates/sam-jail-cli/src/main.rs:1645
+#: crates/sam-jail-cli/src/main.rs:1643
 #. Keep the {placeholders}; their order may change.
 msgid "The full trace is in {file}."
 msgstr ""
 
-#: crates/sam-jail-cli/src/main.rs:1695
+#: crates/sam-jail-cli/src/main.rs:1693
 #. Keep the {placeholders}; their order may change.
 msgid "Left behind by {n} app: {size}"
 msgid_plural "Left behind by {n} apps: {size}"
 msgstr[0] ""
 msgstr[1] ""
 
-#: crates/sam-jail-cli/src/main.rs:1702
+#: crates/sam-jail-cli/src/main.rs:1700
 #. Keep the {placeholders}; their order may change.
 msgid "Removed the data of {n} app: {size}"
 msgid_plural "Removed the data of {n} apps: {size}"
 msgstr[0] ""
 msgstr[1] ""
 
-#: crates/sam-jail-cli/src/main.rs:1711
+#: crates/sam-jail-cli/src/main.rs:1709
 msgid "Nothing was deleted. Run again with --yes to delete this data."
 msgstr ""
 
-#: crates/sam-jail-cli/src/main.rs:1731
+#: crates/sam-jail-cli/src/main.rs:1729
 #. Keep the {placeholders}; their order may change.
 msgid "Would remove {n} unused unpacked copy"
 msgid_plural "Would remove {n} unused unpacked copies"
 msgstr[0] ""
 msgstr[1] ""
 
-#: crates/sam-jail-cli/src/main.rs:1844
+#: crates/sam-jail-cli/src/main.rs:1842
 #. Keep the {placeholders}; their order may change.
 msgid "kept running for {seconds}s"
 msgstr ""
 
-#: crates/sam-jail-cli/src/main.rs:1846
+#: crates/sam-jail-cli/src/main.rs:1844
 #. Keep the {placeholders}; their order may change.
 msgid "ran in its sandbox and ended by itself ({summary})"
 msgstr ""
 
-#: crates/sam-jail-cli/src/main.rs:1862
+#: crates/sam-jail-cli/src/main.rs:1860
 #. Keep the {placeholders}; their order may change.
 msgid "{passed} passed, {failed} failed, {skipped} not applicable"
 msgstr ""
 
-#: crates/sam-jail-cli/src/main.rs:1873
+#: crates/sam-jail-cli/src/main.rs:1871
 #. Keep the {placeholders}; their order may change.
 msgid "{counts}, {n} note"
 msgid_plural "{counts}, {n} notes"
@@ -5525,81 +5529,81 @@ msgstr ""
 msgid "xdg-dbus-proxy did not create its socket in time"
 msgstr ""
 
-#: crates/sam-runner/src/diagnose.rs:180
+#: crates/sam-runner/src/diagnose.rs:191
 msgid "The app tried to use the GPU. Enable GPU acceleration."
 msgstr ""
 
-#: crates/sam-runner/src/diagnose.rs:187
+#: crates/sam-runner/src/diagnose.rs:198
 msgid "The app tried to open sound devices directly. Enable audio (or raw ALSA)."
 msgstr ""
 
-#: crates/sam-runner/src/diagnose.rs:196
+#: crates/sam-runner/src/diagnose.rs:207
 msgid "The app tried to open a camera."
 msgstr ""
 
-#: crates/sam-runner/src/diagnose.rs:203
+#: crates/sam-runner/src/diagnose.rs:214
 msgid "The app looked for input devices, probably game controllers. Allow game controllers."
 msgstr ""
 
-#: crates/sam-runner/src/diagnose.rs:210
+#: crates/sam-runner/src/diagnose.rs:221
 msgid "The app tried to connect to X11. Enable X11 / XWayland."
 msgstr ""
 
-#: crates/sam-runner/src/diagnose.rs:217
+#: crates/sam-runner/src/diagnose.rs:228
 msgid "The app tried to connect to Wayland."
 msgstr ""
 
-#: crates/sam-runner/src/diagnose.rs:224
+#: crates/sam-runner/src/diagnose.rs:235
 msgid "The app tried to use the sound server."
 msgstr ""
 
-#: crates/sam-runner/src/diagnose.rs:231
+#: crates/sam-runner/src/diagnose.rs:242
 msgid "The app tried to use the session D-Bus."
 msgstr ""
 
-#: crates/sam-runner/src/diagnose.rs:238
+#: crates/sam-runner/src/diagnose.rs:249
 msgid "The app tried to use the system D-Bus (left denied)."
 msgstr ""
 
-#: crates/sam-runner/src/diagnose.rs:252
+#: crates/sam-runner/src/diagnose.rs:263
 #. Keep the {placeholders}; their order may change.
 msgid "The app tried to read {path}, which holds sensitive system data (left denied)."
 msgstr ""
 
-#: crates/sam-runner/src/diagnose.rs:262
+#: crates/sam-runner/src/diagnose.rs:273
 #. Keep the {placeholders}; their order may change.
 msgid "The app looked for {path}, which the sandbox hides because it describes this computer. Allow it only if the app misses something."
 msgstr ""
 
-#: crates/sam-runner/src/diagnose.rs:290
+#: crates/sam-runner/src/diagnose.rs:301
 #. Keep the {placeholders}; their order may change.
 msgid "Read-only system data {folder} is needed."
 msgstr ""
 
-#: crates/sam-runner/src/diagnose.rs:313
+#: crates/sam-runner/src/diagnose.rs:324
 #. Keep the {placeholders}; their order may change.
 msgid "The app tried to access {path} (sensitive; left denied)."
 msgstr ""
 
-#: crates/sam-runner/src/diagnose.rs:334
+#: crates/sam-runner/src/diagnose.rs:345
 #. Keep the {placeholders}; their order may change.
 msgid "The app tried to access {path}. Grant the folder if this is expected."
 msgstr ""
 
-#: crates/sam-runner/src/diagnose.rs:381
+#: crates/sam-runner/src/diagnose.rs:392
 msgid "diagnostic runs are switched off; turn on Preferences → Allow diagnostic runs to run an app under strace"
 msgstr ""
 
-#: crates/sam-runner/src/diagnose.rs:388
+#: crates/sam-runner/src/diagnose.rs:399
 #. Keep the {placeholders}; their order may change.
 msgid "strace is not installed; it is needed for the diagnose run. {hint}"
 msgstr ""
 
-#: crates/sam-runner/src/diagnose.rs:400
+#: crates/sam-runner/src/diagnose.rs:411
 msgid "diagnostic runs are refused while the app has “Whole home, with hidden settings”"
 msgstr ""
 
-#: crates/sam-runner/src/diagnose.rs:521
+#: crates/sam-runner/src/diagnose.rs:540
 #. Keep the {placeholders}; their order may change.
 msgid "{path} could not be opened ({error}), although the app already has this access. The cause is elsewhere; the trace line shows the call."
 msgstr ""
@@ -6897,7 +6901,7 @@ msgstr ""
 
 #: crates/sam-runner/src/ops/profiles.rs:952
 #. Keep the {placeholders}; their order may change.
-msgid "the preset “{preset}” changed after it was checked; nothing was applied. Check it again."
+msgid "the preset “{preset}”, or what it changes for this app, changed after it was checked; nothing was applied. Check it again."
 msgstr ""
 
 #: crates/sam-runner/src/ops/profiles.rs:961

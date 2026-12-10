@@ -12,6 +12,8 @@
   confirm the new place on the app's page (*Confirm New Places*) or with
   `sam-jail review`; otherwise put the link back and start the app as
   usual. Starting again does not help, so there is no *Start anyway*.
+  While such a folder waits, the page offers no one-click *Mark as
+  Reviewed* or *Got It*, which would confirm its new place unasked.
 - An extra folder added before this change is compared with where it is
   written, so a folder that leads elsewhere asks once. So does each
   extra folder in your home when the home itself is later moved behind a

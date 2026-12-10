@@ -1215,6 +1215,7 @@ tests = [
   "a_place_that_changed_during_the_start_offers_only_to_try_again",
   "the_window_answers_a_stop_at_moved_folders_as_such",
   "moved_extra_folders_are_listed_from_the_stopped_try",
+  "one_click_confirmations_wait_for_moved_folders",
   "a_moved_folder_is_named_with_both_places",
   "the_confirmation_stores_the_places_the_stop_recorded",
   "a_stopped_try_is_shown_apart_from_the_last_start_that_ran",
