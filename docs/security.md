@@ -3441,9 +3441,11 @@ SAM keeps what it learns about you on your computer.
   that stays on your computer. When you type a folder's name in an
   extra-folder field, the window reads the names of the folders in your
   home and where drives are mounted, two levels deep, leaving out hidden
-  folders and SAM's own, and shows the matching ones to you only; it
-  keeps none of them
-  (`folder_suggestions_leave_out_hidden_folders_sams_folders_and_below_links`).
+  folders, SAM's own and the password and key stores that `GNUPGHOME` and
+  `PASSWORD_STORE_DIR` name, and shows the matching ones to you only; it
+  keeps none of them and reads no settings file
+  (`folder_suggestions_leave_out_hidden_folders_sams_folders_and_below_links`,
+  `folder_suggestions_leave_out_stores_the_home_and_second_names`).
 - **Bug reports** (Diagnostics → *Copy a redacted bug report*, or
   `sam-jail report`) are made to be shared, so SAM removes what identifies
   you or gives access before you see the text: your home folder and other

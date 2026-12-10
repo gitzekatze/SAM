@@ -271,6 +271,7 @@ impl App {
         match cfg {
             Ok(v) => {
                 apply_theme(util::str_of(&v, "general.theme"));
+                crate::perms::set_unpack_location(util::str_of(&v, "extraction.location"));
                 self.state.borrow_mut().config = v;
                 self.refresh_locations();
             }

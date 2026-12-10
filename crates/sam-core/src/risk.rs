@@ -967,12 +967,24 @@ pub fn reads_only_a_start_place(path: &str, home: &std::path::Path) -> bool {
 /// its unpack folder, [`crate::Paths::sam_dirs`]), the folders its folder
 /// switches name, and the start places named like SAM's folders, for the
 /// rating of a grant, which knows no start.
-pub(crate) fn sams_own_folders(home: &std::path::Path) -> Vec<std::path::PathBuf> {
+fn sams_own_folders(home: &std::path::Path) -> Vec<std::path::PathBuf> {
     let paths = crate::Paths::from_env();
     let location = crate::config::Config::load(&paths)
         .map(|c| c.extraction.location)
         .unwrap_or_default();
-    let mut out = paths.sam_dirs(&location);
+    sams_own_folders_with(home, &location)
+}
+
+/// [`sams_own_folders`] with the unpack folder `location` as SAM's
+/// settings name it (config `extraction.location`, empty for the
+/// default), for a caller that already knows it: it reads no settings
+/// file.
+pub(crate) fn sams_own_folders_with(
+    home: &std::path::Path,
+    location: &str,
+) -> Vec<std::path::PathBuf> {
+    let paths = crate::Paths::from_env();
+    let mut out = paths.sam_dirs(location);
     out.extend(crate::paths::folders_named_by_switches());
     out.extend(
         crate::places::protected_places(home)
