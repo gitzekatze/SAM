@@ -86,6 +86,47 @@ if sys.argv[1:] == ["single"]:
     sw = wait(lambda: by_name(app, lambda s: s == "Printing", "switch"), 20)
     check("the one-app editor has the printing switch, off", sw is not None
           and not sw.get_state_set().contains(Atspi.StateType.CHECKED))
+    # A folder name typed in an extra-folder field lists matching folders
+    # under it; picking one puts its path in the field and adds nothing;
+    # a text with a leading ~ or / gets no list (plan decision 7).
+    def folder_field():
+        for n in nodes(app):
+            try:
+                if (n.get_name() or "") == "Extra read-only folders" and "EditableText" in n.get_interfaces():
+                    return n
+            except Exception:  # noqa: S112 -- an element that vanished while walking; one not found fails the check
+                continue
+        return None
+    field = wait(folder_field, 20)
+    check("the extra read-only folder field is named and takes text", field is not None)
+    if field:
+        def put(text):
+            field.get_editable_text_iface().set_text_contents(text)
+        def shown(name, role=None):
+            n = by_name(app, lambda s: s == name, role)
+            return n if n is not None and n.get_state_set().contains(Atspi.StateType.SHOWING) else None
+        def no_list():
+            return shown("Suggested folders") is None and shown("~/Music", "button") is None
+        def field_text():
+            return field.get_text_iface().get_text(0, -1)
+        put("mus")
+        check("typing 'mus' opens the list of suggested folders", wait(lambda: shown("Suggested folders"), 15) is not None)
+        check("…which names ~/Music", wait(lambda: shown("~/Music", "button"), 15) is not None)
+        for text in ["~/Mus", "/mus"]:
+            put("mus")
+            wait(lambda: shown("~/Music", "button"), 15)
+            put(text)
+            check(f"'{text}' shows no list", wait(no_list, 10) is True)
+        put("mus")
+        pick = wait(lambda: shown("~/Music", "button"), 15)
+        stored = perms()["Browser"]["permissions"]["filesystem"]
+        if pick:
+            press(pick)
+        check("picking ~/Music puts it in the field", wait(lambda: field_text() == "~/Music", 10) is True, field_text())
+        check("…and closes the list", wait(no_list, 10) is True)
+        time.sleep(1)
+        check("…and adds nothing before Add", perms()["Browser"]["permissions"]["filesystem"] == stored)
+        put("")
     if sw:
         apps = os.path.join(os.environ["SAM_DATA_DIR"], "apps")
         os.chmod(apps, 0o555)

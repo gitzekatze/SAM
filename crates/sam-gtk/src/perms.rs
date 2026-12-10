@@ -269,35 +269,40 @@ fn suggest_folders(field: &gtk::Box, entry: &gtk::Entry) {
         list.connect_row_activated(move |_, row| pick(row.index()));
     }
     let show = {
-        let (field, pop, list, scroll, shown) = (
+        let (field, pop, list, scroll, shown, pick) = (
             field.downgrade(),
             pop.clone(),
             list.clone(),
             scroll.clone(),
             shown.clone(),
+            pick.clone(),
         );
         move |found: Vec<String>| {
-            // An answer that comes after the field is gone, or has lost
-            // the focus, opens no list.
+            // An answer that comes after the field is gone opens no list.
             let Some(field) = field.upgrade() else { return };
-            if pop.parent().is_none()
-                || !field.state_flags().contains(gtk::StateFlags::FOCUS_WITHIN)
-            {
+            if pop.parent().is_none() {
                 return;
             }
             list.remove_all();
-            for path in &found {
+            for (i, path) in (0..).zip(&found) {
                 let label = gtk::Label::builder()
                     .label(path)
                     .xalign(0.0)
                     .ellipsize(gtk::pango::EllipsizeMode::Middle)
-                    .margin_top(4)
-                    .margin_bottom(4)
-                    .margin_start(6)
-                    .margin_end(6)
                     .build();
-                let row = gtk::ListBoxRow::builder()
+                // A button named by its folder: a click, or a screen
+                // reader's press, picks it.
+                let button = gtk::Button::builder()
                     .child(&label)
+                    .focusable(false)
+                    .focus_on_click(false)
+                    .build();
+                button.add_css_class("flat");
+                button.update_property(&[gtk::accessible::Property::Label(path)]);
+                let pick = pick.clone();
+                button.connect_clicked(move |_| pick(i));
+                let row = gtk::ListBoxRow::builder()
+                    .child(&button)
                     .focusable(false)
                     .build();
                 list.append(&row);
@@ -314,7 +319,7 @@ fn suggest_folders(field: &gtk::Box, entry: &gtk::Entry) {
     let state: Rc<RefCell<Searches>> = Rc::default();
     let show = Rc::new(show);
     {
-        let pop = pop.clone();
+        let (pop, state) = (pop.clone(), state.clone());
         entry.connect_changed(move |e| {
             let text = e.text().to_string();
             if !sam_core::places::suggests_folders_for(&text) {
@@ -384,11 +389,15 @@ fn suggest_folders(field: &gtk::Box, entry: &gtk::Entry) {
         });
     }
     entry.add_controller(keys);
-    // The list goes when the field loses the focus or leaves the screen.
+    // The list goes when the field loses the focus or leaves the screen;
+    // an answer still on its way then opens none.
     let focus = gtk::EventControllerFocus::new();
     {
         let pop = pop.clone();
-        focus.connect_leave(move |_| pop.popdown());
+        focus.connect_leave(move |_| {
+            pop.popdown();
+            state.borrow_mut().typed("");
+        });
     }
     entry.add_controller(focus);
     entry.connect_unmap(move |_| pop.popdown());
@@ -724,6 +733,11 @@ impl Editor {
             let field = gtk::Box::new(gtk::Orientation::Horizontal, 0);
             field.set_hexpand(true);
             field.append(&entry);
+            // Named by the setting's title, for screen readers and the
+            // window tests.
+            entry.update_relation(&[gtk::accessible::Relation::LabelledBy(&[title
+                .upcast_ref::<gtk::Accessible>(
+            )])]);
             suggest_folders(&field, &entry);
             add_box.append(&field);
         } else {

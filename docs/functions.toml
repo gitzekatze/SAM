@@ -270,6 +270,7 @@ tests = [
   "folder_searches_run_one_at_a_time_and_drop_older_text",
   "a_picked_folder_passes_the_checks_a_typed_one_passes",
 ]
+checks = ["tests/gui/permissions-atspi.sh"]
 
 [[area]]
 id = "C"
