@@ -83,6 +83,11 @@ pub struct WarningContext<'a> {
     /// user folder that leads there as the sandbox does
     /// ([`crate::places::user_folder_refused`]).
     pub sam_runtime: &'a [std::path::PathBuf],
+    /// Where each extra folder of the app led when the person granted it
+    /// (`AppEntry::folder_places`), so the page says nothing about how a
+    /// start shows a folder that leads elsewhere now: the start stops
+    /// before it shows it (decision 7 of 2026-11-23).
+    pub folder_places: Option<&'a std::collections::BTreeMap<String, String>>,
 }
 
 impl WarningContext<'_> {
@@ -155,6 +160,17 @@ fn read_only_grants(p: &PermissionSet, ctx: &WarningContext) -> Vec<Warning> {
             None if c == "~" => home.clone(),
             None => crate::util::expand_home(c),
         };
+        // A folder that leads elsewhere than where SAM remembered it is
+        // not shown at all: the start stops, and the page lists the folder
+        // with both places (decision 7 of 2026-11-23). Only a remembered
+        // place counts: a folder not saved yet is remembered where it
+        // leads now, as this warning describes it.
+        if let Some(was) = ctx.folder_places.and_then(|m| m.get(c)) {
+            let place = crate::places::real_place(&grant);
+            if crate::places::moved_folder(c, &grant, true, &place, Some(was), &home).is_some() {
+                return None;
+            }
+        }
         let bound = crate::places::resolve(&grant);
         let found = crate::places::start_place_of_bound_write_grant(&grant, &bound, &home);
         // In SAM's own folders also outside any start place
@@ -1421,6 +1437,44 @@ mod tests {
         let hit = find(&w, "start-place-read-only").expect("named");
         assert!(hit.message.contains("SAM's own folders"), "{}", hit.message);
         assert!(!hit.message.contains("read-only"), "{}", hit.message);
+    }
+
+    /// A writable extra folder that leads to a start place now, while SAM
+    /// remembered it elsewhere, is not said to be shown read-only: the
+    /// start stops before it shows it (decision 7 of 2026-11-23). Once the
+    /// new place is confirmed, and for a folder SAM has not remembered
+    /// yet, the page says it again.
+    #[test]
+    fn a_moved_folder_is_not_said_to_be_shown_read_only() {
+        let t = tempfile::tempdir().unwrap();
+        let mut host = working_host();
+        host.home = std::fs::canonicalize(t.path()).unwrap().join("u");
+        for d in [".config/autostart", "data/music"] {
+            std::fs::create_dir_all(host.home.join(d)).unwrap();
+        }
+        std::os::unix::fs::symlink(host.home.join(".config/autostart"), host.home.join("Music"))
+            .unwrap();
+        let mut p = PermissionSet::strict_gui();
+        p.filesystem.custom_write = vec!["~/Music".into()];
+        let said = |places: Option<&std::collections::BTreeMap<String, String>>| {
+            let ctx = WarningContext {
+                host: Some(&host),
+                folder_places: places,
+                ..WarningContext::all_enabled()
+            };
+            codes(&evaluate(&p, &ctx)).contains(&"start-place-read-only")
+        };
+        let place = |d: &str| host.home.join(d).to_string_lossy().into_owned();
+        let mut remembered = std::collections::BTreeMap::new();
+        remembered.insert("~/Music".to_string(), place("data/music"));
+        assert!(!said(Some(&remembered)), "moved");
+        remembered.insert("~/Music".to_string(), place(".config/autostart"));
+        assert!(said(Some(&remembered)), "confirmed there");
+        assert!(
+            said(Some(&std::collections::BTreeMap::new())),
+            "not remembered yet"
+        );
+        assert!(said(None), "no record");
     }
 
     /// The app page decides about an extra writable folder in a place named

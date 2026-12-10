@@ -1472,6 +1472,22 @@ impl App {
         }
     }
 
+    /// A stop's text `text` shown in full ([`App::full_text_toast`]), with
+    /// a "Details" button that opens the app's page, which says why and
+    /// what helps: for a stop that starting again does not lift.
+    fn toast_with_details(self: &Rc<Self>, text: &str, id: &str) {
+        let t = Self::full_text_toast(text);
+        t.set_button_label(Some(&crate::i18n::tr("Details")));
+        let w = Rc::downgrade(self);
+        let id = id.to_string();
+        t.connect_button_clicked(move |_| {
+            if let Some(me) = w.upgrade() {
+                me.open_app(&id);
+            }
+        });
+        self.toasts.add_toast(t);
+    }
+
     /// The window's answer when a start from it has ended ([`start_end`]).
     fn answer_start_end(self: &Rc<Self>, id: &str, end: StartEnd) {
         match end {
@@ -1510,16 +1526,23 @@ impl App {
                     },
                     |said| util::plain(&said),
                 );
-                let t = Self::full_text_toast(&text);
-                t.set_button_label(Some(&crate::i18n::tr("Details")));
-                let w = Rc::downgrade(self);
-                let id = id.to_string();
-                t.connect_button_clicked(move |_| {
-                    if let Some(me) = w.upgrade() {
-                        me.open_app(&id);
-                    }
-                });
-                self.toasts.add_toast(t);
+                self.toast_with_details(&text, id);
+            }
+            // An extra folder leads somewhere else now: starting again does
+            // not help, so the button opens the app's page, which shows
+            // both places and confirms the new one; there is no "Start
+            // anyway" (decision 7 of 2026-11-23; owner, 2026-11-27, on
+            // recommendation A1).
+            StartEnd::FolderMoved { said } => {
+                let text = said.map_or_else(
+                    || {
+                        crate::i18n::tr(
+                            "SAM did not start the app: an extra folder leads somewhere else than when you granted it. Its page shows where.",
+                        )
+                    },
+                    |said| util::plain(&said),
+                );
+                self.toast_with_details(&text, id);
             }
             StartEnd::AppError(code) => {
                 let t = adw::Toast::builder()
@@ -2150,6 +2173,12 @@ enum StartEnd {
     /// not help; the app's page says what does. `said`: the stop's own
     /// text from SAM's record, as for a place that changed.
     ProgramName { place: String, said: Option<String> },
+    /// SAM did not start it: extra folders lead somewhere else than where
+    /// they led when the person granted them (decision 7 of 2026-11-23).
+    /// Starting again does not help; the app's page shows both places and
+    /// confirms the new ones. `said`: the stop's own text from SAM's
+    /// record, as for a place that changed.
+    FolderMoved { said: Option<String> },
     /// The app ended with an error: the window offers "Fix It".
     AppError(i32),
 }
@@ -2202,6 +2231,13 @@ fn start_end(code: i32, pid: Option<u32>, began: i64, entry: Option<&Value>) -> 
                 place: util::str_of(t, "place").to_string(),
                 said: said(t),
             }
+        }
+        (sam_core::error::EXIT_PLACE_CHANGED, Some(t))
+            if t.get("moved_folders")
+                .and_then(Value::as_array)
+                .is_some_and(|m| !m.is_empty()) =>
+        {
+            StartEnd::FolderMoved { said: said(t) }
         }
         (sam_core::error::EXIT_PLACE_CHANGED, Some(t)) => StartEnd::PlaceChanged { said: said(t) },
         (sam_core::error::EXIT_PROTECTION_MISSING, None) if !ran => StartEnd::ProtectionMissing,
@@ -2356,6 +2392,43 @@ mod tests {
         );
         assert_eq!(end(76, &at_name(17)), StartEnd::AppError(76));
         assert_eq!(end(1, &at_name(4_242)), StartEnd::AppError(1));
+    }
+
+    /// A try SAM stopped because extra folders lead somewhere else than
+    /// where they led when they were granted (decision 7 of 2026-11-23) is
+    /// answered as such, with the stop's own text: starting again does not
+    /// help, so the toast's button opens the app's page. A stop without
+    /// moved folders stays a place that changed; only this launcher's try
+    /// since the click counts.
+    #[test]
+    fn the_window_answers_a_stop_at_moved_folders_as_such() {
+        use serde_json::json;
+        let (began, pid) = (1_000, Some(4_242));
+        let moved = |launcher: u32, folders: serde_json::Value| {
+            json!({"stopped_try": {
+                "started_at": 1_001,
+                "launcher": launcher,
+                "place": "/home/u/Music",
+                "moved_folders": folders,
+                "summary": "SAM did not start Probe: the extra folder ~/Music led to /data/music",
+            }})
+        };
+        let one = json!([{"folder": "~/Music", "write": true, "now": "/data/docs"}]);
+        let end = |code, e: &serde_json::Value| super::start_end(code, pid, began, Some(e));
+        assert_eq!(
+            end(76, &moved(4_242, one.clone())),
+            StartEnd::FolderMoved {
+                said: Some(
+                    "SAM did not start Probe: the extra folder ~/Music led to /data/music".into()
+                ),
+            }
+        );
+        assert!(matches!(
+            end(76, &moved(4_242, json!([]))),
+            StartEnd::PlaceChanged { .. }
+        ));
+        assert_eq!(end(76, &moved(17, one.clone())), StartEnd::AppError(76));
+        assert_eq!(end(1, &moved(4_242, one)), StartEnd::AppError(1));
     }
 
     /// The question before a preset names the risk before and after in

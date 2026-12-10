@@ -472,3 +472,232 @@ fn a_stopped_try_keeps_the_verdicts_of_the_last_start_that_ran() {
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
+
+/// An extra folder another program pointed elsewhere since the person
+/// granted it stops the start before the app runs (decision 7 of
+/// 2026-11-23), read-only or writable, also a plain folder replaced by a
+/// link and a writable folder whose link now leads to a start place: the
+/// app never runs; from the menu (as SAM's window starts it) the start
+/// ends with the exit code of a place that changed and a notification
+/// naming both places, and with `--json` with its code; the try is kept
+/// with both places, which `info` lists; with the link put back the start
+/// works again and the try is gone; a confirmation with `review --seen`
+/// stores the places the try recorded, and the next start shows the new
+/// places, the writable folder now leading to a start place
+/// (`~/.config/autostart`) read-only. Re-pointed while the start is being
+/// built, after SAM's one look, the link is never followed: the new place
+/// is never bound.
+#[test]
+fn an_extra_folder_pointed_elsewhere_since_it_was_granted_stops_the_start() {
+    // The app lists what it sees of each place (a file named after the
+    // place lies in it) and tries to leave a file in the start place.
+    let Some((s, _guard)) = Setup::new(
+        "#!/bin/sh\nfor d in music docs notes other; do ls \"$HOME/../places/$d\" 2>/dev/null; done\nls \"$HOME/.config/autostart\" 2>/dev/null\n( : > \"$HOME/.config/autostart/planted\" ) 2>/dev/null\necho RAN=yes\n",
+    ) else {
+        return;
+    };
+    let places = s.root.join("places");
+    for d in ["music", "docs", "notes", "other"] {
+        fs::create_dir_all(places.join(d)).unwrap();
+        fs::write(places.join(d).join(format!("in-{d}")), "").unwrap();
+    }
+    fs::create_dir_all(s.home.join("work")).unwrap();
+    let autostart = s.home.join(".config/autostart");
+    fs::create_dir_all(&autostart).unwrap();
+    fs::write(autostart.join("in-autostart"), "").unwrap();
+    let repoint = |at: &Path, to: &Path| {
+        let _ = fs::remove_file(at);
+        std::os::unix::fs::symlink(to, at).unwrap();
+    };
+    repoint(&s.home.join("Music"), &places.join("music"));
+    repoint(&s.home.join("Notes"), &places.join("notes"));
+    // Written with a trailing `/` and with `/./`: stored cleaned.
+    s.set(&[
+        ("filesystem.custom_write", "~/Music/,~/./work"),
+        ("filesystem.custom_read", "~/Notes"),
+    ]);
+    let info = || json(&s.sam(&["--json", "info", &s.id]))["data"].clone();
+    let shown = info();
+    let entry = &shown["entry"];
+    assert_eq!(
+        entry["profile"]["permissions"]["filesystem"]["custom_write"],
+        serde_json::json!(["~/Music", "~/work"]),
+        "{shown}"
+    );
+    let place = |d: &str| places.join(d).to_str().unwrap().to_string();
+    assert_eq!(entry["folder_places"]["~/Music"], place("music"), "{shown}");
+    assert_eq!(entry["folder_places"]["~/Notes"], place("notes"), "{shown}");
+    // What the app saw: the places it listed.
+    let saw = |o: &Output, d: &str| String::from_utf8_lossy(&o.stdout).contains(&format!("in-{d}"));
+    let ok = s.sam(&["run", &s.id]);
+    assert!(
+        ok.status.success() && saw(&ok, "music") && saw(&ok, "notes") && !saw(&ok, "docs"),
+        "{}",
+        text(&ok)
+    );
+
+    // Stand-ins in a folder SAM is told to trust: a notification that
+    // writes down what it shows, and later a Bubblewrap.
+    let tools = s.root.join("tools");
+    fs::create_dir_all(&tools).unwrap();
+    let notices = s.root.join("notices");
+    let tool = |name: &str, script: String| {
+        let at = tools.join(name);
+        fs::write(&at, script).unwrap();
+        fs::set_permissions(&at, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+    };
+    tool(
+        "notify-send",
+        format!(
+            "#!/bin/sh\nprintf '%s\\n' \"$@\" >> {}\n",
+            notices.display()
+        ),
+    );
+    let with_tools = |name: &str, args: &[&str]| {
+        s.command(name)
+            .args(args)
+            .env("PATH", format!("{}:/usr/bin:/bin", tools.display()))
+            .env("SAM_TRUST_TOOLS_IN", &tools)
+            .output()
+            .unwrap()
+    };
+
+    // Pointed elsewhere by another program: stopped, nothing ran. From the
+    // menu (as SAM's window starts it) with the exit code of a place that
+    // changed and a notification naming both places; on the command line
+    // with both places and, with `--json`, the code of a place that
+    // changed. Nothing offers to start anyway.
+    repoint(&s.home.join("Music"), &places.join("docs"));
+    let menu = with_tools("sam-jail-run", &["--app-id", &s.id]);
+    let said = text(&menu);
+    assert_eq!(
+        menu.status.code(),
+        Some(sam_core::error::EXIT_PLACE_CHANGED),
+        "{said}"
+    );
+    assert!(!said.contains("RAN=yes"), "the app ran: {said}");
+    let note = fs::read_to_string(&notices).unwrap_or_default();
+    assert!(
+        note.contains("~/Music") && note.contains(&place("docs")) && !note.contains("--action"),
+        "{note:?}"
+    );
+    let answer = json(&s.sam(&["--json", "run", &s.id]));
+    assert_eq!(answer["code"], "place-changed", "{answer}");
+    let stopped = s.sam(&["run", &s.id]);
+    let said = text(&stopped);
+    assert!(
+        !stopped.status.success() && !said.contains("RAN=yes"),
+        "the app ran: {said}"
+    );
+    assert!(
+        said.contains("~/Music") && said.contains(&place("docs")) && !said.contains("anyway"),
+        "{said}"
+    );
+    let shown = info();
+    let moved = &shown["entry"]["stopped_try"]["moved_folders"];
+    assert_eq!(moved[0]["folder"], "~/Music", "{shown}");
+    assert_eq!(moved[0]["was"], place("music"), "{shown}");
+    assert_eq!(moved[0]["now"], place("docs"), "{shown}");
+    assert_eq!(
+        shown["moved_folders"].as_array().map(Vec::len),
+        Some(1),
+        "{shown}"
+    );
+    let human = text(&s.sam(&["info", &s.id]));
+    assert!(human.contains("lead somewhere else now"), "{human}");
+
+    // Put back: the start works and the try is gone.
+    repoint(&s.home.join("Music"), &places.join("music"));
+    let ok = s.sam(&["run", &s.id]);
+    assert!(
+        ok.status.success() && saw(&ok, "music") && !saw(&ok, "docs"),
+        "{}",
+        text(&ok)
+    );
+    assert!(info()["entry"]["stopped_try"].is_null());
+
+    // Three at once: the read-only one, a plain folder made a link, and
+    // the writable one now leading to a start place.
+    repoint(&s.home.join("Notes"), &places.join("other"));
+    fs::remove_dir(s.home.join("work")).unwrap();
+    repoint(&s.home.join("work"), &places.join("docs"));
+    repoint(&s.home.join("Music"), &autostart);
+    let stopped = s.sam(&["run", &s.id]);
+    let said = text(&stopped);
+    assert!(
+        !stopped.status.success() && !said.contains("RAN=yes"),
+        "{said}"
+    );
+    assert!(said.contains("2 more extra folders"), "{said}");
+    let shown = info();
+    let mut moved: Vec<String> = shown["entry"]["stopped_try"]["moved_folders"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|m| m["folder"].as_str().unwrap().to_string())
+        .collect();
+    moved.sort();
+    assert_eq!(moved, ["~/Music", "~/Notes", "~/work"], "{shown}");
+    // Confirmed as shown: the places the try recorded.
+    let seen = shown["review_fingerprint"].as_str().unwrap().to_string();
+    let confirmed = s.sam(&["review", &s.id, "--seen", &seen]);
+    let said = text(&confirmed);
+    assert!(confirmed.status.success(), "{said}");
+    assert!(
+        said.contains("From now on") && said.contains(&place("docs")),
+        "{said}"
+    );
+    let shown = info();
+    assert!(shown["entry"]["stopped_try"].is_null(), "{shown}");
+    assert_eq!(
+        shown["entry"]["folder_places"]["~/Notes"],
+        place("other"),
+        "{shown}"
+    );
+    assert_eq!(
+        shown["entry"]["folder_places"]["~/work"],
+        place("docs"),
+        "{shown}"
+    );
+    assert_eq!(
+        shown["entry"]["folder_places"]["~/Music"],
+        fs::canonicalize(&autostart).unwrap().to_str().unwrap(),
+        "{shown}"
+    );
+    let ok = s.sam(&["run", &s.id]);
+    assert!(
+        ok.status.success() && saw(&ok, "docs") && saw(&ok, "other") && !saw(&ok, "music"),
+        "{}",
+        text(&ok)
+    );
+    // The start place is shown, read-only: the app cannot leave a file
+    // there.
+    assert!(saw(&ok, "autostart"), "{}", text(&ok));
+    assert!(!autostart.join("planted").exists(), "{}", text(&ok));
+
+    // Re-pointed while Bubblewrap starts, after SAM's one look: the new
+    // place is never bound.
+    let real = ["/usr/bin/bwrap", "/bin/bwrap"]
+        .into_iter()
+        .find(|p| Path::new(p).exists())
+        .unwrap();
+    tool(
+        "bwrap",
+        format!(
+            "#!/bin/sh\nif [ \"$1\" = --json-status-fd ]; then rm {w} && ln -s {d} {w}; fi\nexec {real} \"$@\"\n",
+            w = s.home.join("work").display(),
+            d = places.join("notes").display()
+        ),
+    );
+    let swapped = with_tools("sam-jail", &["run", &s.id]);
+    assert!(
+        fs::read_link(s.home.join("work")).unwrap() == places.join("notes"),
+        "the swap ran: {}",
+        text(&swapped)
+    );
+    assert!(
+        !saw(&swapped, "notes"),
+        "the new place was bound: {}",
+        text(&swapped)
+    );
+}

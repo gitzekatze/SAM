@@ -3852,3 +3852,81 @@ SAM's folders:
 made after the home protection:
   (none)
 
+## extra folders through links that lead where they led when granted
+writes start places: false
+made by the home protection:
+  (none)
+home watch: none
+command: built
+mounts and settings:
+  --bind $ROOT/home/.local/share/sam/homes/appimage-hello-1234 $ROOT/home
+  --dir $ROOT/home/.config
+  --dir $ROOT/home/.cache
+  --ro-bind-try $ROOT/elsewhere/notes $ROOT/elsewhere/notes
+  --bind-try $ROOT/elsewhere/music $ROOT/elsewhere/music
+  --bind-try $ROOT/home/work $ROOT/home/work
+  --dir $ROOT/home/.local/share
+  --dir $ROOT/home/.local/state
+  --setenv HOME $ROOT/home
+  --setenv OWD $ROOT/home
+  --chdir $ROOT/home
+  --remount-ro /
+notes:
+  SAM did not bind ~/Films: it did not exist when SAM prepared the start.
+  session D-Bus socket not found
+opened paths:
+  (none)
+withheld opened paths:
+  (none)
+shown extra folders:
+  ~/Notes
+  ~/Music
+  ~/work
+  ~/Films
+shown user folders:
+  (none)
+SAM's folders:
+  $ROOT/home/.config/sam
+  $ROOT/home/.local/share/sam
+  $ROOT/home/.local/share/sam/extracted
+made after the home protection:
+  (none)
+
+## extra folders another program pointed elsewhere since they were granted
+writes start places: false
+extra folders that lead elsewhere than when granted (the start stops):
+  ~/Notes (read-only): was $ROOT/elsewhere/notes, now $ROOT/elsewhere/docs
+  ~/Music (writable): was $ROOT/elsewhere/music, now $ROOT/home/.config/autostart
+  ~/work (writable): was $ROOT/home/work, now $ROOT/elsewhere/docs
+made by the home protection:
+  (none)
+home watch: none
+command: built
+mounts and settings:
+  --bind $ROOT/home/.local/share/sam/homes/appimage-hello-1234 $ROOT/home
+  --dir $ROOT/home/.config
+  --dir $ROOT/home/.cache
+  --dir $ROOT/home/.local/share
+  --dir $ROOT/home/.local/state
+  --setenv HOME $ROOT/home
+  --setenv OWD $ROOT/home
+  --chdir $ROOT/home
+  --remount-ro /
+notes:
+  SAM did not bind ~/Films: it did not exist when SAM prepared the start.
+  session D-Bus socket not found
+opened paths:
+  (none)
+withheld opened paths:
+  (none)
+shown extra folders:
+  ~/Films
+shown user folders:
+  (none)
+SAM's folders:
+  $ROOT/home/.config/sam
+  $ROOT/home/.local/share/sam
+  $ROOT/home/.local/share/sam/extracted
+made after the home protection:
+  (none)
+

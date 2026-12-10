@@ -644,6 +644,7 @@ pub fn prepare(
         terminal_program: app.metadata.terminal,
         sam_dirs: &own_dirs,
         sam_runtime: &sam_runtime,
+        folder_places: Some(&app.folder_places),
     };
     warnings.extend(evaluate(perms, &ctx_w));
     // A terminal of its own for a user's start from a terminal, and for a
@@ -738,6 +739,10 @@ pub fn prepare(
         room_socket: None,
         // Looked at right before the plan is decided, below.
         only_start: false,
+        // Where each extra folder led when the person granted it: the plan
+        // compares the place it binds with it (decision 7 of 2026-11-23),
+        // for a start, the sandbox check and a preview alike.
+        folder_places: app.folder_places.clone(),
     };
     // The folders that hold apps' data are for this user only, also when
     // an older SAM made them readable for everyone (review F4).
@@ -1040,6 +1045,31 @@ pub fn prepare(
                 anyhow::Error::new(sam_core::error::ChangedPlace {
                     place,
                     message,
+                    ..Default::default()
+                }),
+                &moved_at_start,
+            ));
+        }
+        // An extra folder that leads somewhere else than where it led when
+        // the person granted it stops the start here, before anything of
+        // the app runs, as a place that changed: the try is kept with both
+        // places, which the app's page shows, and the person confirms the
+        // new place or puts the link back (decision 7 of 2026-11-23). The
+        // plan binds and holds none of them; starting again does not help.
+        // Only after SAM's own look at the home: a link an app changed in a
+        // watched place on the way to such a folder (`~/.config`) is put
+        // back first and stops the start once, as above, and the next start
+        // compares the folder on the home as it is then.
+        let moved = plan.moved_folders();
+        if let Some(first) = moved.first() {
+            let place = sam_core::util::expand_home(&first.folder);
+            let message =
+                sam_core::places::moved_folders_message(app.display_name(), &app.id, &moved);
+            return Err(with_moved(
+                anyhow::Error::new(sam_core::error::ChangedPlace {
+                    place,
+                    message,
+                    moved_folders: moved,
                     ..Default::default()
                 }),
                 &moved_at_start,
@@ -1826,6 +1856,7 @@ fn planted_link_stop(
             own_link: None,
             moved_aside: Vec::new(),
             program_name: false,
+            moved_folders: Vec::new(),
         })
     })?;
     let mut opened: Vec<Option<sam_core::place_check::WritableTree>> =
@@ -1925,6 +1956,7 @@ fn planted_link_error(
         own_link,
         moved_aside: Vec::new(),
         program_name: false,
+        moved_folders: Vec::new(),
     })
 }
 
@@ -1978,6 +2010,7 @@ fn end_unprepared_start(
             own_link: c.own_link.clone(),
             program_name: c.program_name,
             moved_aside: c.moved_aside.clone(),
+            moved_folders: c.moved_folders.clone(),
             summary: c.message.clone(),
             log_file: Some(log_path.to_path_buf()),
         };
@@ -2654,6 +2687,7 @@ fn run_once(
             own_link,
             program_name: false,
             moved_aside: Vec::new(),
+            moved_folders: Vec::new(),
             log_file: Some(log_path.clone()),
         }
     });
@@ -5262,7 +5296,13 @@ mod tests {
         }
         std::os::unix::fs::symlink("other", home.join(".config")).unwrap();
         std::os::unix::fs::symlink(".config", home.join("cfg")).unwrap();
-        let (paths, host, app) = looked_at_start(&root, &[home.join("cfg/app")]);
+        let (paths, host, mut app) = looked_at_start(&root, &[home.join("cfg/app")]);
+        // Granted while `~/.config` led to `real` (decision 7 of
+        // 2026-11-23).
+        app.folder_places.insert(
+            home.join("cfg/app").display().to_string(),
+            home.join("real/app").display().to_string(),
+        );
         let line = format!("link {} {}", hex(".config"), hex("real"));
         launch_record(&paths, "l1-0-gone", &home, &line);
         // Also where SAM's helper is not built beside the test.

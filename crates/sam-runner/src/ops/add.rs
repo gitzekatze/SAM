@@ -131,6 +131,26 @@ impl Sam {
             ),
             None => None,
         };
+        // Each extra folder of the settings handed in (a preset, the
+        // settings adjusted before adding) cleaned once, before the
+        // refusals, the question and the record, which all take this copy
+        // (decision 7 of 2026-11-23).
+        let none = PermissionSet::default();
+        let preset = preset.map(|mut p| {
+            p.permissions = cleaned_folders(&none, p.permissions);
+            p
+        });
+        let cleaned_opts;
+        let opts = match &opts.permissions {
+            Some(p) => {
+                cleaned_opts = AddOptions {
+                    permissions: Some(cleaned_folders(&none, p.clone())),
+                    ..opts.clone()
+                };
+                &cleaned_opts
+            }
+            None => opts,
+        };
         self.refuse_tmp_grants_at_add(path, preset.as_ref(), opts)?;
         let source = fs::canonicalize(path).with_context(|| {
             sam_core::i18n::trf("{file} does not exist", &[("file", &path.display())])
@@ -359,6 +379,14 @@ impl Sam {
             entry.profile.user_modified = entry.profile.permissions != entry.recommended;
         }
         entry.reviewed = opts.accept;
+        // Where each extra folder the person gave the new app leads now,
+        // remembered as for a change the person makes (decision 7 of
+        // 2026-11-23); SAM's own recommendation names none.
+        sam_core::places::remember_new_folders(
+            None,
+            &entry.profile.permissions,
+            &mut entry.folder_places,
+        );
         pr.step(ADD_STEPS, 4, 0.0, "");
         if entry.extraction.is_some()
             && opts
@@ -773,5 +801,94 @@ mod tests {
             stored.profile.permissions, preset.permissions,
             "the checked preset is applied, not the replacement"
         );
+    }
+
+    /// An app added with the settings the person adjusted, and one added
+    /// with a preset, store each extra folder cleaned (decision 7 of
+    /// 2026-11-23: `..` taken back after a link from where the link leads,
+    /// no trailing `/`) and remember where each leads, as a change the
+    /// person makes does.
+    #[test]
+    fn an_app_added_with_settings_stores_its_folders_cleaned_and_remembered() {
+        if crate::doctor::bwrap_functional(&HostInfo::probe()).is_err() {
+            crate::contracts::skip(
+                "bubblewrap is not functional here (SAM unpacks inside a sandbox)",
+            )
+            .unwrap_or_else(|e| panic!("{e}"));
+            return;
+        }
+        use sam_intake::testkit::{build, FixtureSpec};
+        // Beside the test program, outside `/tmp`, where SAM refuses every
+        // grant.
+        let exe = std::env::current_exe().unwrap();
+        let t = tempfile::Builder::new()
+            .prefix("added-")
+            .tempdir_in(exe.parent().unwrap())
+            .unwrap();
+        let root = fs::canonicalize(t.path()).unwrap();
+        for d in ["data/music", "data/other"] {
+            fs::create_dir_all(root.join(d)).unwrap();
+        }
+        std::os::unix::fs::symlink(root.join("data/music"), root.join("Music")).unwrap();
+        let img = root.join("Tool.AppImage");
+        build(&img, &FixtureSpec::hello("Tool")).unwrap();
+        let paths = Paths::rooted(&root.join("sam"));
+        let sam = Sam::with_paths(paths.clone()).unwrap();
+        let r = root.display();
+        let mut perms = PermissionSet::strict_gui();
+        perms.filesystem.custom_write = vec![format!("{r}/Music/"), format!("{r}/Music/../other")];
+        let home = sam_core::util::home_dir();
+        let stored = |p: &str| sam_core::places::clean_folder_text(p, &home);
+        let (music, other) = (
+            stored(&format!("{r}/Music")),
+            stored(&format!("{r}/data/other")),
+        );
+        let real = |d: &str| root.join(d).to_string_lossy().into_owned();
+        let check = |id: &str| {
+            let e = sam.resolve(id).unwrap();
+            assert_eq!(
+                e.profile.permissions.filesystem.custom_write,
+                [music.clone(), other.clone()]
+            );
+            assert_eq!(e.folder_places.get(&music), Some(&real("data/music")));
+            assert_eq!(e.folder_places.get(&other), Some(&real("data/other")));
+        };
+        let added = sam
+            .add(
+                &img,
+                &AddOptions {
+                    launcher: Some(false),
+                    accept: true,
+                    yes: true,
+                    permissions: Some(perms.clone()),
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+        check(&added.entry.id);
+        let img = root.join("Other.AppImage");
+        build(&img, &FixtureSpec::hello("Other")).unwrap();
+        let mut preset = sam_profile::preset_template();
+        preset.name = "Folders".into();
+        preset.permissions = perms;
+        fs::create_dir_all(paths.presets_dir()).unwrap();
+        fs::write(
+            paths.presets_dir().join("folders.toml"),
+            sam_storage::preset_to_toml(&preset).unwrap(),
+        )
+        .unwrap();
+        let added = sam
+            .add(
+                &img,
+                &AddOptions {
+                    launcher: Some(false),
+                    accept: true,
+                    yes: true,
+                    preset: Some("Folders".into()),
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+        check(&added.entry.id);
     }
 }

@@ -2209,6 +2209,49 @@ How these stay protected with the home writable:
   whenever anything would show them*), it is shown read-only. The sandbox
   check, the app page and a terminal app's start line take the same answer
   as the sandbox.
+- **Extra folders remember where they lead.** When you grant an extra
+  folder, read-only or writable, SAM remembers where it really leads,
+  links followed (a `~/Music` that is a link to `/data/music` remembers
+  `/data/music`; one whose drive is not there remembers where its link
+  points). Every start compares the place it binds with that remembered
+  place, on the one look of its plan, before every other answer except a
+  link the start leaves out: a folder that leads elsewhere now (another
+  program pointed the link elsewhere, or made a plain folder a link) is
+  not bound and nothing is made in it, and the start stops before the
+  app runs, with the code `place-changed` and both places named. It
+  stops right after SAM's own look at the home, which first puts back a
+  link an app changed in a watched place (such as `~/.config`) on the
+  way to the folder: such a start stops once as a place that changed,
+  and the next one compares the folder on the home as it is then. The
+  app's page and `sam-jail info` list each such folder with both places
+  and the new place's risk words, from SAM's record of the stopped
+  start, never from a new look; the confirmation (the page's *Confirm
+  New Places*, or `sam-jail review`) stores exactly those places. Put
+  the link back instead, and the next start works as before; starting
+  again never helps, so there is no *Start anyway*. A folder SAM has not
+  remembered yet (granted before this rule) is compared with where it is
+  written, in the home's real place, and asks once where it leads
+  elsewhere. A home moved behind a link after the grant (as when a
+  system moves `/home` to `/var/home`) changes where each extra folder
+  in it really leads: each such app asks once. A place the start's look
+  does not find is not compared at that start and not bound; the first
+  start that finds it compares it. Changed after that look, the link is
+  not followed: the plan binds the place it looked at, and a link found
+  on the way at the bind stops the start (see [The places SAM binds are
+  checked before the app
+  starts](#the-places-sam-binds-are-checked-before-the-app-starts)). A
+  folder's text is cleaned where it enters SAM's settings (no `/.`,
+  doubled or trailing `/`; each `..` taken back as Linux reads it, after
+  a link from where the link leads; written from `~` in the home), so
+  the settings, a repair step's undo and a group's undo hold one text.
+  Not covered: user folders, the links at the top that *Your files*
+  follows and files opened with the app are not remembered; a link
+  changed while the app runs does not move a mount already made; a
+  folder that already led somewhere unwanted when you granted it is
+  remembered as it was. A link that a tool points elsewhere at every
+  update (SDKMAN's `current`, Nix profiles such as `~/.nix-profile`,
+  `/etc/alternatives`, NixOS's `/run/current-system`) asks again after
+  each such update: grant the folder it leads to instead.
 - **User folders are only what they are.** `user-dirs.dirs` says where
   Documents, Downloads and the others are. A folder set there to the home,
   a folder above it, a system folder, a key folder, a start place, a

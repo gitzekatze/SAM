@@ -812,6 +812,19 @@ pub fn remove_tree(path: &Path) -> Result<()> {
     fs::remove_dir_all(path).with_context(|| format!("removing {}", path.display()))
 }
 
+/// `after` with each extra folder new to its list, not in the same list
+/// of `before`, cleaned as SAM stores a folder that enters its settings
+/// ([`sam_core::places::clean_new_folders`], decision 7 of 2026-11-23):
+/// without `/.`, doubled or trailing `/`, `..` taken back as Linux reads
+/// it, written from `~` in the home. Every way a folder text enters calls
+/// it before its question, its refusals and every record that names the
+/// text, so the settings, a repair step's undo and a group's undo hold one
+/// text. A text the list held already keeps its text.
+pub fn cleaned_folders(before: &PermissionSet, mut after: PermissionSet) -> PermissionSet {
+    sam_core::places::clean_new_folders(before, &mut after, &sam_core::util::home_dir());
+    after
+}
+
 /// Three-way merge of permission sets: every setting the user changed from
 /// `base` (what they were shown) is kept; every other setting comes from
 /// `newer` (a recommendation that knows more).

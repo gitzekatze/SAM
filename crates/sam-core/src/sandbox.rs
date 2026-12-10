@@ -112,6 +112,13 @@ pub struct LaunchContext {
     /// mount point, and removing it there takes the mount away. `false`
     /// changes nothing.
     pub only_start: bool,
+    /// Where each extra folder led when the person granted it, by the
+    /// folder as written, from the app's record
+    /// ([`crate::model::AppEntry::folder_places`]): the start's plan
+    /// compares the place it binds with it (decision 7 of 2026-11-23).
+    /// Every context of an app's start fills it; one left empty compares
+    /// each folder with where it is written.
+    pub folder_places: std::collections::BTreeMap<String, String>,
 }
 
 impl LaunchContext {
@@ -815,6 +822,7 @@ pub fn sample_context() -> LaunchContext {
         sam_program_folder: None,
         room_socket: None,
         only_start: false,
+        folder_places: Default::default(),
     }
 }
 

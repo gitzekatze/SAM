@@ -391,6 +391,71 @@ impl AppPage {
             row.add_prefix(&status_icon("dialog-warning-symbolic", "warning"));
             self.add_dynamic(&self.notices, &row);
         }
+        // Extra folders the last try found leading somewhere else than
+        // where they led when the person granted them: both places, from
+        // SAM's record of that try, and the confirmation of the new ones,
+        // also for an app already reviewed (decision 7 of 2026-11-23).
+        // Settings changed outside SAM are confirmed with their own
+        // question, which names these lines too.
+        let moved = entry
+            .as_ref()
+            .map(super::moved_folder_lines)
+            .unwrap_or_default();
+        if !moved.is_empty() {
+            let row = adw::ActionRow::builder()
+                .title(tr("Extra folders lead somewhere else now"))
+                .subtitle(esc(&moved_folders_text(&moved)))
+                .build();
+            row.add_prefix(&status_icon("dialog-warning-symbolic", "error"));
+            let outside = entry
+                .as_ref()
+                .is_some_and(|e| util::str_of(e, "badge") == "changed-outside");
+            let can_confirm = entry.as_ref().is_some_and(super::moved_places_to_confirm);
+            if !outside && can_confirm {
+                let btn = gtk::Button::builder()
+                    .label(tr("Confirm New Places"))
+                    .valign(gtk::Align::Center)
+                    .name("confirm-places-button")
+                    .build();
+                let w = Rc::downgrade(self);
+                btn.connect_clicked(move |_| {
+                    let Some(me) = w.upgrade() else { return };
+                    let Some(app) = me.app() else { return };
+                    let shown = me.entry();
+                    let lines = shown
+                        .as_ref()
+                        .map(super::moved_folder_lines)
+                        .unwrap_or_default();
+                    let unreviewed = shown
+                        .as_ref()
+                        .is_some_and(|e| !util::bool_of(e, "reviewed"));
+                    // The update note the same confirmation accepts, from
+                    // the record the page showed (its row is hidden while
+                    // moved folders wait).
+                    let pending = shown
+                        .as_ref()
+                        .map(|e| util::list_of(e, "pending_changes"))
+                        .unwrap_or_default();
+                    glib::spawn_future_local(async move {
+                        if window::confirm(
+                            &app.window,
+                            &crate::i18n::tr("Confirm the New Places?"),
+                            &confirm_places_text(&lines, unreviewed, &pending),
+                            &crate::i18n::tr("Confirm"),
+                            true,
+                        )
+                        .await
+                        {
+                            // Refused when the app changed since the page
+                            // showed it (`--seen`).
+                            me.simple(me.review_args(), &crate::i18n::tr("New places confirmed"));
+                        }
+                    });
+                });
+                row.add_suffix(&btn);
+            }
+            self.add_dynamic(&self.notices, &row);
+        }
         // Bus names the app asked for at the last start: allowed because
         // nobody on this computer uses them, or not allowed and why
         // (option D of 2026-11-18).
@@ -569,6 +634,17 @@ impl AppPage {
                             body.push_str("\n\n");
                             body.push_str(&note);
                         }
+                        // The same confirmation stores the new places of
+                        // moved extra folders: named here too, from the
+                        // record of the stopped try.
+                        let moved = util::get(&now, "entry")
+                            .map(super::moved_folder_lines)
+                            .unwrap_or_default();
+                        if !moved.is_empty() {
+                            body.push_str("\n\n");
+                            // The update note is named above already.
+                            body.push_str(&confirm_places_text(&moved, false, &[]));
+                        }
                         if window::confirm(
                             &app.window,
                             &crate::i18n::tr("Confirm These Settings?"),
@@ -589,7 +665,8 @@ impl AppPage {
                 self.add_dynamic(&self.notices, &row);
             }
             let pending = util::list_of(e, "pending_changes");
-            if badge == "needs-review" && pending.is_empty() {
+            let click = super::one_click(e, badge);
+            if click.mark_reviewed {
                 let row = adw::ActionRow::builder()
                     .title(tr("Settings not reviewed yet"))
                     .subtitle(tr(
@@ -613,9 +690,10 @@ impl AppPage {
                 self.add_dynamic(&self.notices, &row);
             }
             // "Got It" confirms through `review` too, which also confirms
-            // settings changed outside SAM: it waits until those are
-            // confirmed with their question.
-            if !pending.is_empty() && badge != "changed-outside" {
+            // settings changed outside SAM and the new places of moved
+            // extra folders: it waits until those are confirmed with their
+            // question.
+            if click.got_it {
                 let row = adw::ActionRow::builder()
                     .title(esc(&crate::i18n::trf(
                         "The updated AppImage likely needs: {needs}. Your settings were kept.",

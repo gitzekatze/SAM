@@ -232,20 +232,13 @@ pub(crate) fn group_cmd(app: &Sam, out: &Out, cmd: GroupCmd) -> Result<()> {
             dry_run,
             yes,
         } => {
-            if !dry_run {
-                // What the change adds to any of the apps, asked before
-                // anything is changed.
-                let preview = app.group_change(&key, &value, &apps, true)?;
-                let mut pairs = Vec::new();
-                for a in preview.apps.iter().filter(|a| a.changed) {
-                    let before = app.resolve(&a.id)?.profile.permissions;
-                    let mut after = before.clone();
-                    after.set_key(&key, &value)?;
-                    pairs.push((before, after));
-                }
-                gate::confirm(&gate::Change::Group(&pairs), yes)?;
-            }
-            let r = app.group_change(&key, &value, &apps, dry_run)?;
+            // What the change adds to any of the apps, asked before
+            // anything is changed, about the very settings then saved: an
+            // extra folder new to an app's list is cleaned once (decision
+            // 7 of 2026-11-23).
+            let r = app.group_change_asked(&key, &value, &apps, dry_run, |change| {
+                gate::confirm(change, yes)
+            })?;
             out.emit(&r, || {
                 for a in &r.apps {
                     for s in &a.check.removes_needed {

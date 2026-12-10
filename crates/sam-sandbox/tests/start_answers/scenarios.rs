@@ -68,6 +68,10 @@ pub struct Scenario {
     /// Another start of an app watches the same home already: what its
     /// app does there before this start begins.
     pub meanwhile: Option<fn(&Path)>,
+    /// What another program changed in the home after the person granted
+    /// the extra folders, and SAM remembered where they led (decision 7 of
+    /// 2026-11-23).
+    pub since_granted: Option<fn(&Scenario)>,
 }
 
 impl Scenario {
@@ -112,6 +116,7 @@ impl Scenario {
             keep: Vec::new(),
             terminal: false,
             meanwhile: None,
+            since_granted: None,
         };
         let home = s.home.clone();
         s.keep_sam_at(home.join(".config/sam"), home.join(".local/share/sam"));
@@ -216,6 +221,27 @@ impl Scenario {
         std::env::set_current_dir(&self.ctx.owd).unwrap();
     }
 
+    /// SAM remembers where each extra folder of this start led when the
+    /// person granted it, as it does for a grant (decision 7 of
+    /// 2026-11-23), with `~` naming this start's home; then another
+    /// program changes what [`Scenario::since_granted`] says.
+    fn remember_granted_folders(&mut self) {
+        let home = std::env::var_os("HOME");
+        std::env::set_var("HOME", &self.home);
+        sam_core::places::remember_new_folders(
+            None,
+            &self.ctx.permissions,
+            &mut self.ctx.folder_places,
+        );
+        match home {
+            Some(h) => std::env::set_var("HOME", h),
+            None => std::env::remove_var("HOME"),
+        }
+        if let Some(change) = self.since_granted {
+            change(self);
+        }
+    }
+
     /// The watches of the starts already running in this home: for a start
     /// beside another one, the other's look at its start (taken before any
     /// place was made for it, as an older SAM's start did), then what its
@@ -251,6 +277,7 @@ pub fn all(base: &Path) -> Vec<Scenario> {
                 }
             }
             s.ctx.host.folder_vars = vars;
+            s.remember_granted_folders();
             s
         })
         .collect()
@@ -532,7 +559,54 @@ const STARTS: &[(&str, Setup)] = &[
         "a moved settings and data folder in the home, the whole home read-only",
         moved_settings_folder_read_only,
     ),
+    (
+        "extra folders through links that lead where they led when granted",
+        extra_folders_as_granted,
+    ),
+    (
+        "extra folders another program pointed elsewhere since they were granted",
+        extra_folders_moved_since_granted,
+    ),
 ];
+
+/// Extra folders through links, a private home: `~/Music` writable and
+/// `~/Notes` read-only, links to folders outside the home; `~/Films`, a
+/// link to a folder on a drive not there; `~/work`, a plain folder.
+/// SAM remembered where each led when the person granted it.
+fn extra_folders_as_granted(s: &mut Scenario) {
+    s.standard_home();
+    for d in ["elsewhere/music", "elsewhere/notes", "elsewhere/docs"] {
+        dir(&s.out(d));
+    }
+    dir(&s.at("work"));
+    dir(&s.at(".config/autostart"));
+    link(s.out("elsewhere/music"), &s.at("Music"));
+    link(s.out("elsewhere/notes"), &s.at("Notes"));
+    link(s.out("drive/films"), &s.at("Films"));
+    s.fs().custom_write = vec![tilde("Music"), tilde("work"), tilde("Films")];
+    s.fs().custom_read = vec![tilde("Notes")];
+}
+
+/// [`extra_folders_as_granted`], and since the grant another program
+/// pointed `~/Music` to `~/.config/autostart` (a start place), `~/Notes` to another
+/// folder outside the home, made `~/work` a link to it and pointed
+/// `~/Films` to another missing place: the first three are moved, none is
+/// bound; the missing one is not compared (owner decision B of
+/// 2026-12-09) and not bound.
+fn extra_folders_moved_since_granted(s: &mut Scenario) {
+    extra_folders_as_granted(s);
+    s.since_granted = Some(|s| {
+        let repoint = |at: &Path, to: &Path| {
+            std::fs::remove_file(at).unwrap();
+            link(to, at);
+        };
+        repoint(&s.at("Music"), &s.at(".config/autostart"));
+        repoint(&s.at("Notes"), &s.out("elsewhere/docs"));
+        repoint(&s.at("Films"), &s.out("drive/other"));
+        std::fs::remove_dir(s.at("work")).unwrap();
+        link(s.out("elsewhere/docs"), &s.at("work"));
+    });
+}
 
 /// [`moved_settings_folder`] with the whole home read-only, and Git's
 /// password file in the moved settings folder's `git`.
