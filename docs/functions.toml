@@ -244,7 +244,7 @@ tests = ["app_output_cannot_buy_dangerous_grants",
 [[function]]
 id = 43
 area = "B"
-promise = "SAM never gives an app new access to /tmp or a known socket folder in it (tmux, SSH, the X server …) or a new extra folder written relative, offers a folder of the app's own instead, and keeps an older grant until you replace it. For a folder name typed in the window, it suggests matching folders, and a picked one passes the same checks."
+promise = "SAM never gives an app new access to /tmp or a known socket folder in it (tmux, SSH, the X server …) or a new extra folder written relative, offers a folder of the app's own instead, and keeps an older grant until you replace it."
 code = ["sam-core/src/places.rs", "sam-runner/src/gate.rs", "sam-runner/src/ops/profiles.rs", "sam-runner/src/ops/add.rs", "sam-runner/src/repair.rs", "sam-runner/src/doctor.rs", "sam-storage/src/lib.rs", "sam-gtk/src/perms.rs", "sam-jail-cli/src/main.rs"]
 tests = [
   "a_new_grant_of_tmp_is_refused_however_it_is_written",
