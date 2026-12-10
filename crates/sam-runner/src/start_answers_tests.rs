@@ -109,6 +109,7 @@ fn answers(s: &Scenario, norm: &Norm) -> String {
         terminal_program: s.terminal,
         sam_dirs: &ctx.sam_dirs,
         sam_runtime: &sam_runtime,
+        folder_places: Some(&ctx.folder_places),
     };
     r.list(
         "warnings about files",

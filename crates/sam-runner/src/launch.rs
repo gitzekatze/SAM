@@ -644,6 +644,7 @@ pub fn prepare(
         terminal_program: app.metadata.terminal,
         sam_dirs: &own_dirs,
         sam_runtime: &sam_runtime,
+        folder_places: Some(&app.folder_places),
     };
     warnings.extend(evaluate(perms, &ctx_w));
     // A terminal of its own for a user's start from a terminal, and for a

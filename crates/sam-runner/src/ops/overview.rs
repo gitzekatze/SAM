@@ -37,6 +37,7 @@ impl Sam {
             terminal_program,
             sam_dirs: &own_dirs,
             sam_runtime: &sam_runtime,
+            folder_places: app.map(|a| &a.folder_places),
         };
         let mut warnings = evaluate(perms, &ctx);
         // A 32-bit start program's filter has the socketcall gap; no setting

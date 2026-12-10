@@ -1311,7 +1311,7 @@ start line: \e[2msam-jail: Hello runs sandboxed, in a terminal of its own. It se
 
 ## extra folders another program pointed elsewhere since they were granted
 warnings about files:
-  Warning start-place-read-only filesystem.custom_write: Shown read-only: ~/Music is a place SAM protects because changing it can make your computer run programs or change what SAM does; SAM shows it read-only.
+  (none)
 sandbox check:
   home (Your home folder stays private): $ROOT/home folder, expects Hidden
     identity: $ROOT/home
