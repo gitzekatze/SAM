@@ -8021,6 +8021,24 @@ mod tests {
         for s in ["~/music-store", "~/music-to-sam", "~/realsam/music"] {
             assert!(all.contains(&s.to_string()), "{s}: {all:?}");
         }
+        // A home reached through a link (as on Silverblue): SAM's folder
+        // named where it really is stays left out.
+        let linked_home = home.parent().unwrap().join("linked-home");
+        symlink(&home, &linked_home).unwrap();
+        let sams = [home.join("music-store")];
+        let found = folder_suggestions_in("music", &linked_home, &[linked_home.clone()], &sams);
+        assert!(found.contains(&"~/music-link".to_string()), "{found:?}");
+        for s in ["~/music-store", "~/music-store/music", "~/music-to-sam"] {
+            assert!(!found.contains(&s.to_string()), "{s}: {found:?}");
+        }
+        // A name the field could not hold as it is: not text, or with a
+        // control character.
+        use std::os::unix::ffi::OsStrExt;
+        let odd = home.join("odd");
+        std::fs::create_dir_all(odd.join(std::ffi::OsStr::from_bytes(b"music\xff"))).unwrap();
+        std::fs::create_dir_all(odd.join("music\u{7}bell")).unwrap();
+        let found = folder_suggestions_in("music", &home, &places, &sams);
+        assert!(!found.iter().any(|s| s.starts_with("~/odd/")), "{found:?}");
     }
 
     /// At most twenty, the nearest first, and two levels deep.
