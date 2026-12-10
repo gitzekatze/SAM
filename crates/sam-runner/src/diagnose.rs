@@ -10,7 +10,7 @@
 
 use std::collections::BTreeMap;
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 
 use anyhow::{bail, Result};
 use sam_core::risk::{is_sensitive_path, RiskLevel};
@@ -57,6 +57,29 @@ const ETC_SENSITIVE: &[&str] = &[
     "/etc/pam.d",
     "/etc/security",
 ];
+
+/// The path `path` as Linux reads it: without doubled `/`, without `.`
+/// parts and without a trailing `/`. Every place in a trace is judged in
+/// this form, with the same text checks as before: `/etc//shadow` and
+/// `/etc/./shadow` are `/etc/shadow`, and `/etc/` or `/etc/.` is `/etc`
+/// itself, not a file in it. A `..` stays in (the callers refuse it or
+/// only drop lines for it).
+fn as_linux_reads(path: &str) -> String {
+    Path::new(path)
+        .components()
+        .collect::<PathBuf>()
+        .to_string_lossy()
+        .into_owned()
+}
+
+/// Whether the path `clean` (as Linux reads it, [`as_linux_reads`]) is one
+/// of the system files and folders of [`ETC_SENSITIVE`]. Compared by text,
+/// so `/etc/shadow-`, `/etc/gshadow-` and `/etc/sudoers.d` stay denied
+/// with the names they start with; a near name such as `/etc/sshfoo` is
+/// left denied too, the safe side.
+fn is_sensitive_system_file(clean: &str) -> bool {
+    ETC_SENSITIVE.iter().any(|s| clean.starts_with(s))
+}
 
 /// System calls that change a file rather than read or reach it.
 const CHANGE_CALLS: &[&str] = &[
@@ -122,24 +145,29 @@ pub fn parse_trace(text: &str) -> BTreeMap<String, (String, String)> {
             continue;
         }
         let Some(q1) = line.find('"') else { continue };
+        let Some(q2) = line[q1 + 1..].find('"') else {
+            continue;
+        };
+        let path = &line[q1 + 1..q1 + 1 + q2];
+        // Judged as Linux reads the path, so `//` or `/./` in the app's
+        // word does not change the answer.
+        let clean = as_linux_reads(path);
         // Asking to write under /usr or /etc (access with W_OK, or an open
         // for writing) fails for every ordinary user; apps often just check.
         let writes = line.contains("W_OK")
             || line.contains("O_WRONLY")
             || line.contains("O_RDWR")
             || line.contains("O_CREAT");
-        let system = line[q1 + 1..].starts_with("/usr/") || line[q1 + 1..].starts_with("/etc/");
+        let system = clean.starts_with("/usr/") || clean.starts_with("/etc/");
         if writes && system {
             continue;
         }
-        let Some(q2) = line[q1 + 1..].find('"') else {
-            continue;
-        };
-        let path = &line[q1 + 1..q1 + 1 + q2];
+        // The sandbox's own places: /proc, the app's image, and SAM's
+        // folders in /run (`/run/sam`, `/run/sam-diag`).
         if !path.starts_with('/')
-            || path.starts_with("/proc/")
-            || path.starts_with("/opt/app")
-            || path.starts_with("/run/sam")
+            || clean.starts_with("/proc/")
+            || clean.starts_with("/opt/app")
+            || clean.starts_with("/run/sam")
         {
             continue;
         }
@@ -152,17 +180,14 @@ pub fn parse_trace(text: &str) -> BTreeMap<String, (String, String)> {
 pub fn classify(path: &str, err: &str, host: &HostInfo) -> Option<Finding> {
     let p = Path::new(path);
     // The trace lies in a folder the app can write, so a path in it is the
-    // app's word: one with "." or ".." could point anywhere and is ignored.
-    if !p.is_absolute()
-        || p.components().any(|c| {
-            matches!(
-                c,
-                std::path::Component::CurDir | std::path::Component::ParentDir
-            )
-        })
-    {
+    // app's word: one with ".." could point anywhere and is ignored. A "."
+    // after the root is no part of the path as Linux reads it, and every
+    // place below is judged in that form ([`as_linux_reads`]), so
+    // `/etc/./shadow` is judged as `/etc/shadow`.
+    if !p.is_absolute() || p.components().any(|c| c == Component::ParentDir) {
         return None;
     }
+    let clean = as_linux_reads(path);
     // An extra folder is suggested as SAM stores it (`clean_folder_text`,
     // decision 7 of 2026-11-23): the app's word may hold `//` or end in
     // `/`, and only the stored text lets a later look see it granted
@@ -185,14 +210,14 @@ pub fn classify(path: &str, err: &str, host: &HostInfo) -> Option<Finding> {
         trace_line: String::new(),
     };
     let run = format!("/run/user/{}", host.uid);
-    if path.starts_with("/dev/dri") || path.starts_with("/dev/nvidia") {
+    if clean.starts_with("/dev/dri") || clean.starts_with("/dev/nvidia") {
         return Some(mk(
             RiskLevel::Medium,
             sam_core::i18n::tr("The app tried to use the GPU. Enable GPU acceleration."),
             Some(("devices.gpu", "true".into())),
         ));
     }
-    if path.starts_with("/dev/snd") {
+    if clean.starts_with("/dev/snd") {
         return Some(mk(
             RiskLevel::High,
             sam_core::i18n::tr(
@@ -201,49 +226,49 @@ pub fn classify(path: &str, err: &str, host: &HostInfo) -> Option<Finding> {
             Some(("audio.enabled", "true".into())),
         ));
     }
-    if path.starts_with("/dev/video") {
+    if clean.starts_with("/dev/video") {
         return Some(mk(
             RiskLevel::High,
             sam_core::i18n::tr("The app tried to open a camera."),
             Some(("devices.webcam", "true".into())),
         ));
     }
-    if path.starts_with("/dev/input") {
+    if clean.starts_with("/dev/input") {
         return Some(mk(
             RiskLevel::Medium,
             sam_core::i18n::tr("The app looked for input devices, probably game controllers. Allow game controllers."),
             Some(("devices.gamepads", "true".into())),
         ));
     }
-    if path.starts_with("/tmp/.X11-unix") {
+    if clean.starts_with("/tmp/.X11-unix") {
         return Some(mk(
             RiskLevel::High,
             sam_core::i18n::tr("The app tried to connect to X11. Enable X11 / XWayland."),
             Some(("display.x11", "true".into())),
         ));
     }
-    if path.starts_with(&format!("{run}/wayland")) {
+    if clean.starts_with(&format!("{run}/wayland")) {
         return Some(mk(
             RiskLevel::Low,
             sam_core::i18n::tr("The app tried to connect to Wayland."),
             Some(("display.wayland", "true".into())),
         ));
     }
-    if path.starts_with(&format!("{run}/pulse")) || path.starts_with(&format!("{run}/pipewire")) {
+    if clean.starts_with(&format!("{run}/pulse")) || clean.starts_with(&format!("{run}/pipewire")) {
         return Some(mk(
             RiskLevel::Medium,
             sam_core::i18n::tr("The app tried to use the sound server."),
             Some(("audio.enabled", "true".into())),
         ));
     }
-    if path == format!("{run}/bus") {
+    if clean == format!("{run}/bus") {
         return Some(mk(
             RiskLevel::High,
             sam_core::i18n::tr("The app tried to use the session D-Bus."),
             Some(("dbus.session.mode", "filtered".into())),
         ));
     }
-    if path.starts_with("/run/dbus/system_bus_socket") {
+    if clean.starts_with("/run/dbus/system_bus_socket") {
         return Some(mk(
             RiskLevel::Dangerous,
             sam_core::i18n::tr("The app tried to use the system D-Bus (left denied)."),
@@ -255,9 +280,11 @@ pub fn classify(path: &str, err: &str, host: &HostInfo) -> Option<Finding> {
     if !p.exists() {
         return None;
     }
-    if path.starts_with("/usr/share/") || path.starts_with("/usr/lib/") || path.starts_with("/etc/")
+    if clean.starts_with("/usr/share/")
+        || clean.starts_with("/usr/lib/")
+        || clean.starts_with("/etc/")
     {
-        if ETC_SENSITIVE.iter().any(|s| path.starts_with(s)) {
+        if is_sensitive_system_file(&clean) {
             return Some(mk(
                 RiskLevel::Dangerous,
                 sam_core::i18n::trf("The app tried to read {path}, which holds sensitive system data (left denied).", &[("path", &path)]),
@@ -267,7 +294,7 @@ pub fn classify(path: &str, err: &str, host: &HostInfo) -> Option<Finding> {
         // Files in /etc describe this computer (its disks, its system, its
         // package sources). Apps ran without them, so they are suggested
         // and never added by themselves.
-        if path.starts_with("/etc/") {
+        if clean.starts_with("/etc/") {
             return Some(mk(
                 RiskLevel::Medium,
                 sam_core::i18n::trf(
@@ -504,7 +531,9 @@ fn with_low_risk_fixes(perms: &PermissionSet, findings: &mut [Finding]) -> (Perm
 
 /// The network's configuration files, which the sandbox hides on purpose
 /// when the app has no full network access.
+/// Judged as Linux reads the path, so `/etc//hosts` is `/etc/hosts`.
 pub fn is_network_file(path: &str) -> bool {
+    let clean = as_linux_reads(path);
     [
         "/etc/resolv.conf",
         "/etc/hosts",
@@ -514,7 +543,7 @@ pub fn is_network_file(path: &str) -> bool {
         "/etc/protocols",
         "/etc/nsswitch.conf",
     ]
-    .contains(&path)
+    .contains(&clean.as_str())
 }
 
 /// Marks findings whose fix the app already has: the access failed for
@@ -815,5 +844,210 @@ mod tests {
                 "{p}"
             );
         }
+    }
+
+    /// Regression (review of PR 203): diagnose judged the app's word as
+    /// written, so `/etc//shadow` and `/etc/./shadow` were not on the list
+    /// of sensitive system files and got an "allow it" suggestion. The list
+    /// is checked on the path as Linux reads it, still by the start of its
+    /// text, so the backup password files (`/etc/shadow-`, `/etc/gshadow-`)
+    /// and sudo's rule folder (`/etc/sudoers.d`) stay denied as well.
+    #[test]
+    fn sensitive_system_files_are_judged_as_linux_reads_the_path() {
+        for p in [
+            "/etc/shadow",
+            "/etc//shadow",
+            "/etc/./shadow",
+            "//etc/shadow",
+            "/etc/shadow/",
+            "/etc/ssh/sshd_config",
+            "/etc/shadow-",
+            "/etc//gshadow-",
+            "/etc/./sudoers.d",
+            "/etc/sudoers.d/README",
+            "/etc/sshfoo",
+        ] {
+            assert!(
+                is_sensitive_system_file(&as_linux_reads(p)),
+                "{p} is sensitive"
+            );
+        }
+        for p in ["/etc/fstab", "/etc/hosts", "/etc/sh", "/etc"] {
+            assert!(!is_sensitive_system_file(&as_linux_reads(p)), "{p} is not");
+        }
+    }
+
+    /// A sensitive system file stays denied however the app's trace writes
+    /// it: with `//`, with `/./`, or with a `..` that leads back to it, which
+    /// is refused as before (review of PR 203). Its plain form stays denied.
+    #[test]
+    fn denied_system_files_stay_denied_however_the_path_is_written() {
+        let host = sample_context().host;
+        if !Path::new("/etc/shadow").exists() {
+            crate::contracts::skip("this computer has no /etc/shadow")
+                .unwrap_or_else(|e| panic!("{e}"));
+            return;
+        }
+        let denied = |f: &Option<Finding>| {
+            f.as_ref()
+                .is_none_or(|f| f.risk == RiskLevel::Dangerous && f.fix.is_none())
+        };
+        for p in ["/etc/shadow", "/etc//shadow", "/etc/./shadow"] {
+            let f = classify(p, "EACCES", &host);
+            assert!(f.is_some() && denied(&f), "{p} is left denied: {f:?}");
+        }
+        // The backup password files and sudo's rule folder, where this
+        // computer has them (the test above covers their names on every
+        // computer).
+        for name in ["shadow-", "gshadow-", "sudoers.d"] {
+            if !Path::new("/etc").join(name).exists() {
+                continue;
+            }
+            for p in [format!("/etc/{name}"), format!("/etc//{name}")] {
+                let f = classify(&p, "EACCES", &host);
+                assert!(f.is_some() && denied(&f), "{p} is left denied: {f:?}");
+            }
+        }
+        // A `..` after a folder that is really there, so the path exists
+        // and only the refusal of `..` keeps it from a suggestion.
+        let mut ups = vec!["/etc/x/../shadow".to_string()];
+        let mut dirs: Vec<PathBuf> = fs::read_dir("/etc")
+            .unwrap()
+            .filter_map(|e| e.ok().map(|e| e.path()))
+            .filter(|d| {
+                fs::symlink_metadata(d).is_ok_and(|m| m.is_dir())
+                    && !is_sensitive_system_file(&d.to_string_lossy())
+            })
+            .collect();
+        dirs.sort();
+        ups.extend(dirs.first().map(|d| format!("{}/../shadow", d.display())));
+        assert_eq!(ups.len(), 2, "a folder in /etc to go back from");
+        for p in &ups {
+            let f = classify(p, "EACCES", &host);
+            assert!(denied(&f), "{p} is never suggested: {f:?}");
+        }
+    }
+
+    /// `/etc/`, `/etc/.` and `/etc//` are /etc itself, not a file in it, and
+    /// are never suggested: the text check read them as a file of /etc and
+    /// offered the whole folder.
+    #[test]
+    fn a_system_folder_itself_is_never_suggested() {
+        let host = sample_context().host;
+        for p in ["/etc/", "/etc/.", "/etc//", "/usr/share/", "/usr/share/."] {
+            let f = classify(p, "ENOENT", &host);
+            assert!(f.is_none(), "{p} is not suggested: {f:?}");
+        }
+    }
+
+    /// A harmless folder of shared system data keeps its low-risk
+    /// suggestion, and an ordinary file of /etc its suggestion to ask, also
+    /// when the trace writes it with `//` or `/./` (the text check found
+    /// those in no folder and said nothing).
+    #[test]
+    fn a_harmless_system_folder_keeps_its_suggestion_however_written() {
+        let host = sample_context().host;
+        if !Path::new("/etc/os-release").exists() {
+            crate::contracts::skip("this computer has no /etc/os-release to suggest")
+                .unwrap_or_else(|e| panic!("{e}"));
+            return;
+        }
+        for (top, data) in [("usr", "share"), ("usr", "lib")] {
+            let parent = format!("/{top}/{data}");
+            let mut dirs: Vec<PathBuf> = fs::read_dir(&parent)
+                .map(|r| r.filter_map(|e| e.ok().map(|e| e.path())).collect())
+                .unwrap_or_default();
+            dirs.sort();
+            let Some(name) = dirs
+                .iter()
+                .find(|d| fs::canonicalize(d).is_ok_and(|c| c == **d && c.is_dir()))
+                .and_then(|d| d.file_name())
+                .map(|n| n.to_string_lossy().into_owned())
+            else {
+                crate::contracts::skip(&format!("this computer has no folder in {parent}"))
+                    .unwrap_or_else(|e| panic!("{e}"));
+                return;
+            };
+            let want = format!("{parent}/{name}");
+            for p in [
+                want.clone(),
+                format!("/{top}/{data}//{name}"),
+                format!("/{top}//{data}/./{name}"),
+            ] {
+                let f = classify(&p, "ENOENT", &host).unwrap_or_else(|| panic!("{p} is suggested"));
+                assert_eq!(f.risk, RiskLevel::Low, "{p}");
+                assert_eq!(
+                    f.fix,
+                    Some(("filesystem.custom_read".to_string(), want.clone())),
+                    "{p}"
+                );
+            }
+        }
+        for p in ["/etc/os-release", "//etc/os-release", "/etc/./os-release"] {
+            let f = classify(p, "ENOENT", &host).unwrap_or_else(|| panic!("{p} is suggested"));
+            assert_eq!(f.risk, RiskLevel::Medium, "{p}");
+            assert_eq!(
+                f.fix,
+                Some((
+                    "filesystem.custom_read".to_string(),
+                    "/etc/os-release".to_string()
+                )),
+                "{p}"
+            );
+        }
+    }
+
+    /// Devices and sockets are judged as Linux reads the path too: `//` or
+    /// `/./` in the trace gives the same suggestion as the plain path, and a
+    /// device named by its stem and a number (`nvidia0`, `video0`,
+    /// `wayland-0`) still counts.
+    #[test]
+    fn devices_and_sockets_are_found_however_the_path_is_written() {
+        let host = sample_context().host;
+        let run = format!("/run/user/{}", host.uid);
+        let cases = [
+            ("/dev//dri/renderD128".to_string(), Some("devices.gpu")),
+            ("/dev/./nvidia0".to_string(), Some("devices.gpu")),
+            ("/dev/nvidia-modeset".to_string(), Some("devices.gpu")),
+            ("/dev//snd/pcmC0D0p".to_string(), Some("audio.enabled")),
+            ("/dev/./video0".to_string(), Some("devices.webcam")),
+            ("/dev//input/event3".to_string(), Some("devices.gamepads")),
+            ("/tmp//.X11-unix/X0".to_string(), Some("display.x11")),
+            (format!("{run}//wayland-0"), Some("display.wayland")),
+            (format!("{run}/./pulse/native"), Some("audio.enabled")),
+            (format!("{run}//pipewire-0"), Some("audio.enabled")),
+            (format!("{run}/./bus"), Some("dbus.session.mode")),
+            ("/run//dbus/system_bus_socket".to_string(), None),
+        ];
+        for (p, key) in cases {
+            let f = classify(&p, "ENOENT", &host).unwrap_or_else(|| panic!("{p} is found"));
+            assert_eq!(f.fix.map(|(k, _)| k).as_deref(), key, "{p}");
+        }
+    }
+
+    /// The network's files stay hidden without full network access however
+    /// the trace writes them, and only those files.
+    #[test]
+    fn network_files_are_judged_as_linux_reads_the_path() {
+        for p in ["/etc/resolv.conf", "/etc//resolv.conf", "/etc/./hosts"] {
+            assert!(is_network_file(p), "{p}");
+        }
+        for p in ["/etc/hostsfoo", "/etc/fstab"] {
+            assert!(!is_network_file(p), "{p}");
+        }
+    }
+
+    /// A write check on a system file and SAM's own places are left out of
+    /// the trace however it writes them.
+    #[test]
+    fn the_trace_leaves_out_the_same_places_however_written() {
+        let t = "1 openat(AT_FDCWD, \"//etc/foo.conf\", O_WRONLY|O_CREAT, 0644) = -1 EROFS (Read-only file system)\n1 access(\"//usr/lib/x\", W_OK) = -1 EACCES (Permission denied)\n1 openat(AT_FDCWD, \"//proc/self/x\", O_RDONLY) = -1 ENOENT (No such file or directory)\n1 openat(AT_FDCWD, \"/run//sam/x\", O_RDONLY) = -1 ENOENT (No such file or directory)\n1 openat(AT_FDCWD, \"/run/sam-diag/x\", O_RDONLY) = -1 ENOENT (No such file or directory)\n1 openat(AT_FDCWD, \"/opt//app/x\", O_RDONLY) = -1 ENOENT (No such file or directory)\n1 openat(AT_FDCWD, \"//etc/foo.conf\", O_RDONLY) = -1 EACCES (Permission denied)\n";
+        let m = parse_trace(t);
+        assert_eq!(
+            m.keys().collect::<Vec<_>>(),
+            ["//etc/foo.conf"],
+            "only the failed read counts"
+        );
+        assert!(m["//etc/foo.conf"].1.contains("O_RDONLY"));
     }
 }
