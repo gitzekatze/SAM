@@ -8026,7 +8026,12 @@ mod tests {
         let linked_home = home.parent().unwrap().join("linked-home");
         symlink(&home, &linked_home).unwrap();
         let sams = [home.join("music-store")];
-        let found = folder_suggestions_in("music", &linked_home, &[linked_home.clone()], &sams);
+        let found = folder_suggestions_in(
+            "music",
+            &linked_home,
+            std::slice::from_ref(&linked_home),
+            &sams,
+        );
         assert!(found.contains(&"~/music-link".to_string()), "{found:?}");
         for s in ["~/music-store", "~/music-store/music", "~/music-to-sam"] {
             assert!(!found.contains(&s.to_string()), "{s}: {found:?}");

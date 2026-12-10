@@ -247,9 +247,12 @@ fn suggest_folders(field: &gtk::Box, entry: &gtk::Entry) {
         field.connect_destroy(move |_| pop.unparent());
     }
     let shown: Rc<RefCell<Vec<String>>> = Rc::default();
+    // The list's own handlers hold the field weakly, so the field and its
+    // list are freed together with the page.
     let pick = {
-        let (entry, pop, shown) = (entry.clone(), pop.clone(), shown.clone());
+        let (entry, pop, shown) = (entry.downgrade(), pop.clone(), shown.clone());
         move |i: i32| {
+            let Some(entry) = entry.upgrade() else { return };
             let Some(path) = usize::try_from(i)
                 .ok()
                 .and_then(|i| shown.borrow().get(i).cloned())
@@ -267,14 +270,19 @@ fn suggest_folders(field: &gtk::Box, entry: &gtk::Entry) {
     }
     let show = {
         let (field, pop, list, scroll, shown) = (
-            field.clone(),
+            field.downgrade(),
             pop.clone(),
             list.clone(),
             scroll.clone(),
             shown.clone(),
         );
         move |found: Vec<String>| {
-            if pop.parent().is_none() {
+            // An answer that comes after the field is gone, or has lost
+            // the focus, opens no list.
+            let Some(field) = field.upgrade() else { return };
+            if pop.parent().is_none()
+                || !field.state_flags().contains(gtk::StateFlags::FOCUS_WITHIN)
+            {
                 return;
             }
             list.remove_all();
