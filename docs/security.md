@@ -2231,11 +2231,14 @@ How these stay protected with the home writable:
   again never helps, so there is no *Start anyway*. A folder SAM has not
   remembered yet (granted before this rule) is compared with where it is
   written, in the home's real place, and asks once where it leads
-  elsewhere. A place the start's look does not find is not compared at
-  that start and not bound; the first start that finds it compares it.
-  Changed after that look, the link is not followed: the plan binds the
-  place it looked at, and a link found on the way at the bind stops the
-  start (see [The places SAM binds are checked before the app
+  elsewhere. A home moved behind a link after the grant (as when a
+  system moves `/home` to `/var/home`) changes where each extra folder
+  in it really leads: each such app asks once. A place the start's look
+  does not find is not compared at that start and not bound; the first
+  start that finds it compares it. Changed after that look, the link is
+  not followed: the plan binds the place it looked at, and a link found
+  on the way at the bind stops the start (see [The places SAM binds are
+  checked before the app
   starts](#the-places-sam-binds-are-checked-before-the-app-starts)). A
   folder's text is cleaned where it enters SAM's settings (no `/.`,
   doubled or trailing `/`; each `..` taken back as Linux reads it, after

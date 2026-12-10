@@ -13,7 +13,9 @@
   `sam-jail review`; otherwise put the link back and start the app as
   usual. Starting again does not help, so there is no *Start anyway*.
 - An extra folder added before this change is compared with where it is
-  written, so a folder that leads elsewhere asks once.
+  written, so a folder that leads elsewhere asks once. So does each
+  extra folder in your home when the home itself is later moved behind a
+  link (for example from `/home` to `/var/home`).
 - A folder whose place is not there at a start (a drive not plugged in)
   is not shown and not compared; the first start that finds it compares
   it.

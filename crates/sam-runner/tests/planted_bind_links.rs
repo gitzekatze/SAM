@@ -263,6 +263,40 @@ impl Rig {
         self.run_app(e)
     }
 
+    /// Starts the app with `p` and expects SAM to stop the start before
+    /// the app runs because extra folders lead elsewhere than when they
+    /// were granted (decision 7 of 2026-11-23); the folders the stopped try
+    /// in the app's record names.
+    fn start_stopped(&self, p: &PermissionSet) -> Vec<sam_core::model::MovedFolder> {
+        let mut e = self.app.set_permissions(&self.id, p.clone()).unwrap();
+        let options = LaunchOptions {
+            quiet: true,
+            owd: Some(self.home.clone()),
+            ..Default::default()
+        };
+        match run(
+            &mut e,
+            &options,
+            &self.app.config,
+            &self.app.paths,
+            &self.host,
+        ) {
+            Ok(rec) => panic!("the start went on: {}", rec.summary),
+            Err(err) => assert_eq!(
+                sam_core::error::code_of(&err),
+                Some("place-changed"),
+                "{err:#}"
+            ),
+        }
+        // As the app's record keeps the stopped try.
+        self.app
+            .resolve(&self.id)
+            .unwrap()
+            .stopped_try
+            .map(|t| t.moved_folders)
+            .unwrap_or_default()
+    }
+
     /// Starts the app as its record `e` says; what the probe said, and the
     /// start's notes.
     fn run_app(&self, mut e: sam_core::AppEntry) -> (HashMap<String, String>, String) {
@@ -758,7 +792,10 @@ fn outside_tmp() -> tempfile::TempDir {
 /// and the start says why (before, `~/x` counted `~/.local/share` as a
 /// folder the app cannot change, and SAM bound the folder as the fonts).
 /// The fonts follow no link at all; the extra folder is the one that
-/// needs this rule.
+/// needs this rule. Since decision 7 of 2026-11-23 the link planted at
+/// `~/x` first stops the next start before the app runs, as a folder that
+/// leads elsewhere than when it was granted; the rules above are checked
+/// after `~/x` is confirmed there, as if the person had made the link.
 #[test]
 fn a_read_only_grant_never_hides_a_link_the_app_planted() {
     let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
@@ -793,6 +830,11 @@ fn a_read_only_grant_never_hides_a_link_the_app_planted() {
         .unwrap()
         .file_type()
         .is_symlink());
+    let moved = rig.start_stopped(&p);
+    let share_now = fs::canonicalize(&share).unwrap();
+    assert_eq!(moved.len(), 1, "{moved:?}");
+    assert_eq!(moved[0].now.as_deref(), share_now.to_str(), "{moved:?}");
+    rig.app.confirm_as_shown(&rig.id, None).unwrap();
     let (r, text) = rig.start(
         &p,
         &[(
@@ -1205,7 +1247,9 @@ fn a_home_kept_behind_a_link_keeps_its_fonts_in_a_real_sandbox() {
 /// can, so a refused write would have been seen. In a private home the
 /// hidden-files switch does not count, so SAM hides `~/.config/vivaldi`
 /// where its link leads: whatever the app writes there never reaches the
-/// fonts settings.
+/// fonts settings. Moving the home behind a link changes where the extra
+/// folder really leads: the next start stops once (decision 7 of
+/// 2026-11-23) until the new place is confirmed.
 #[test]
 fn a_protected_link_never_knocks_out_the_read_only_font_settings_in_a_real_sandbox() {
     let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
@@ -1254,6 +1298,11 @@ fn a_protected_link_never_knocks_out_the_read_only_font_settings_in_a_real_sandb
     let real = rig.home.parent().unwrap().join("tester-real");
     fs::rename(&rig.home, &real).unwrap();
     symlink(&real, &rig.home).unwrap();
+    let moved = rig.start_stopped(&p);
+    let config_now = fs::canonicalize(real.join(".config")).unwrap();
+    assert_eq!(moved.len(), 1, "{moved:?}");
+    assert_eq!(moved[0].now.as_deref(), config_now.to_str(), "{moved:?}");
+    rig.app.confirm_as_shown(&rig.id, None).unwrap();
     for (name, perms) in [("read-only home", &p), ("private home", &private)] {
         for planted in [false, true] {
             if planted {
