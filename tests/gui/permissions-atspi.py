@@ -108,11 +108,16 @@ if sys.argv[1:] == ["single"]:
         def no_list():
             return shown("Suggested folders") is None and shown("~/Music", "button") is None
         def field_text():
-            # Read up to the field's length: GTK 4.14 answers a read to
-            # the end (-1) of an entry with an empty text. Called through
+            # Read up to the field's length: GTK 4.14 returns an empty
+            # string for a read of an entry to the end (-1). Called through
             # Atspi.Text: on the accessible object itself, get_text is the
-            # old method that returns the interface.
-            return Atspi.Text.get_text(field, 0, Atspi.Text.get_character_count(field))
+            # deprecated method Atspi.Accessible.get_text, which returns
+            # the interface. A field that cannot be read fails the check
+            # with the reason, and the checks after it still run.
+            try:
+                return Atspi.Text.get_text(field, 0, Atspi.Text.get_character_count(field))
+            except Exception as e:
+                return f"<unreadable: {e}>"
         put("mus")
         check("typing 'mus' opens the list of suggested folders", wait(lambda: shown("Suggested folders"), 15) is not None)
         check("…which names ~/Music", wait(lambda: shown("~/Music", "button"), 15) is not None)
