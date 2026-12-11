@@ -7718,22 +7718,22 @@ msgstr "xdg-dbus-proxy terminó antes de tiempo ({status})"
 msgid "xdg-dbus-proxy did not create its socket in time"
 msgstr "xdg-dbus-proxy no creó su socket a tiempo"
 
-#: crates/sam-runner/src/diagnose.rs:191
+#: crates/sam-runner/src/diagnose.rs:216
 msgid "The app tried to use the GPU. Enable GPU acceleration."
 msgstr "La aplicación intentó usar la GPU. Activa la aceleración por GPU."
 
-#: crates/sam-runner/src/diagnose.rs:198
+#: crates/sam-runner/src/diagnose.rs:223
 msgid ""
 "The app tried to open sound devices directly. Enable audio (or raw ALSA)."
 msgstr ""
 "La aplicación intentó abrir directamente los dispositivos de sonido. Activa "
 "el sonido (o los dispositivos ALSA directos)."
 
-#: crates/sam-runner/src/diagnose.rs:207
+#: crates/sam-runner/src/diagnose.rs:232
 msgid "The app tried to open a camera."
 msgstr "La aplicación intentó abrir una cámara."
 
-#: crates/sam-runner/src/diagnose.rs:214
+#: crates/sam-runner/src/diagnose.rs:239
 msgid ""
 "The app looked for input devices, probably game controllers. Allow game "
 "controllers."
@@ -7741,28 +7741,28 @@ msgstr ""
 "La aplicación buscó dispositivos de entrada, probablemente mandos de juego. "
 "Permite los mandos de juego."
 
-#: crates/sam-runner/src/diagnose.rs:221
+#: crates/sam-runner/src/diagnose.rs:246
 msgid "The app tried to connect to X11. Enable X11 / XWayland."
 msgstr "La aplicación intentó conectarse a X11. Activa X11 / XWayland."
 
-#: crates/sam-runner/src/diagnose.rs:228
+#: crates/sam-runner/src/diagnose.rs:253
 msgid "The app tried to connect to Wayland."
 msgstr "La aplicación intentó conectarse a Wayland."
 
-#: crates/sam-runner/src/diagnose.rs:235
+#: crates/sam-runner/src/diagnose.rs:260
 msgid "The app tried to use the sound server."
 msgstr "La aplicación intentó usar el servidor de sonido."
 
-#: crates/sam-runner/src/diagnose.rs:242
+#: crates/sam-runner/src/diagnose.rs:267
 msgid "The app tried to use the session D-Bus."
 msgstr "La aplicación intentó usar el D-Bus de sesión."
 
-#: crates/sam-runner/src/diagnose.rs:249
+#: crates/sam-runner/src/diagnose.rs:274
 msgid "The app tried to use the system D-Bus (left denied)."
 msgstr "La aplicación intentó usar el D-Bus del sistema (sigue bloqueado)."
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-runner/src/diagnose.rs:263
+#: crates/sam-runner/src/diagnose.rs:290
 msgid ""
 "The app tried to read {path}, which holds sensitive system data (left "
 "denied)."
@@ -7771,7 +7771,7 @@ msgstr ""
 "(sigue bloqueado)."
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-runner/src/diagnose.rs:273
+#: crates/sam-runner/src/diagnose.rs:300
 msgid ""
 "The app looked for {path}, which the sandbox hides because it describes this "
 "computer. Allow it only if the app misses something."
@@ -7780,22 +7780,22 @@ msgstr ""
 "este equipo. Permítalo solo si a la aplicación le falta algo."
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-runner/src/diagnose.rs:301
+#: crates/sam-runner/src/diagnose.rs:328
 msgid "Read-only system data {folder} is needed."
 msgstr "Se necesitan los datos del sistema de solo lectura {folder}."
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-runner/src/diagnose.rs:324
+#: crates/sam-runner/src/diagnose.rs:351
 msgid "The app tried to access {path} (sensitive; left denied)."
 msgstr "La aplicación intentó acceder a {path} (sensible; sigue bloqueado)."
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-runner/src/diagnose.rs:345
+#: crates/sam-runner/src/diagnose.rs:372
 msgid "The app tried to access {path}. Grant the folder if this is expected."
 msgstr ""
 "La aplicación intentó acceder a {path}. Permite la carpeta si es lo esperado."
 
-#: crates/sam-runner/src/diagnose.rs:392
+#: crates/sam-runner/src/diagnose.rs:419
 msgid ""
 "diagnostic runs are switched off; turn on Preferences → Allow diagnostic "
 "runs to run an app under strace"
@@ -7804,12 +7804,12 @@ msgstr ""
 "Permitir ejecuciones de diagnóstico para ejecutar una aplicación con strace"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-runner/src/diagnose.rs:399
+#: crates/sam-runner/src/diagnose.rs:426
 msgid "strace is not installed; it is needed for the diagnose run. {hint}"
 msgstr ""
 "strace no está instalado; hace falta para el análisis de diagnóstico. {hint}"
 
-#: crates/sam-runner/src/diagnose.rs:411
+#: crates/sam-runner/src/diagnose.rs:438
 msgid ""
 "diagnostic runs are refused while the app has “Whole home, with hidden "
 "settings”"
@@ -7818,7 +7818,7 @@ msgstr ""
 "«Toda la carpeta personal, con los ajustes ocultos»"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-runner/src/diagnose.rs:540
+#: crates/sam-runner/src/diagnose.rs:569
 msgid ""
 "{path} could not be opened ({error}), although the app already has this "
 "access. The cause is elsewhere; the trace line shows the call."
