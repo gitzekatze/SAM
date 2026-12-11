@@ -65,7 +65,7 @@ def by_name(app, pred, role=None):
 
 def press(n):
     act = n.get_action_iface()
-    act.do_action(0)
+    return act.do_action(0)
 
 def wait(pred, timeout=8):
     end = time.time() + timeout
@@ -111,9 +111,22 @@ if sys.argv[1:] == ["single"]:
             # Called through Atspi.Text: on the accessible object itself,
             # get_text is the old method that returns the interface.
             return Atspi.Text.get_text(field, 0, -1)
+        def read(f):
+            try:
+                return repr(f())
+            except Exception as e:
+                return f"error {type(e).__name__}"
+        def diag(when):
+            # Diagnostic: the field's text read three ways, its length,
+            # its text to the end (-1) and its text up to its length.
+            count = read(lambda: Atspi.Text.get_character_count(field))
+            to_end = read(lambda: Atspi.Text.get_text(field, 0, -1))
+            by_count = read(lambda: Atspi.Text.get_text(field, 0, Atspi.Text.get_character_count(field)))
+            print(f"diag {when}: characters {count}, text to -1 {to_end}, text up to the length {by_count}")
         put("mus")
         check("typing 'mus' opens the list of suggested folders", wait(lambda: shown("Suggested folders"), 15) is not None)
         check("…which names ~/Music", wait(lambda: shown("~/Music", "button"), 15) is not None)
+        diag("after typing 'mus'")
         for text in ["~/Mus", "/mus"]:
             put("mus")
             wait(lambda: shown("~/Music", "button"), 15)
@@ -122,9 +135,12 @@ if sys.argv[1:] == ["single"]:
         put("mus")
         pick = wait(lambda: shown("~/Music", "button"), 15)
         stored = perms()["Browser"]["permissions"]["filesystem"]
+        diag("before the pick")
         if pick:
-            press(pick)
+            print("diag the button's action:", read(lambda: Atspi.Action.get_action_name(pick, 0)),
+                  "its press returned", read(lambda: press(pick)))
         check("picking ~/Music puts it in the field", wait(lambda: field_text() == "~/Music", 10) is True, field_text())
+        diag("after the pick")
         check("…and closes the list", wait(no_list, 10) is True)
         time.sleep(1)
         check("…and adds nothing before Add", perms()["Browser"]["permissions"]["filesystem"] == stored)
