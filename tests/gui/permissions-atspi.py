@@ -108,7 +108,9 @@ if sys.argv[1:] == ["single"]:
         def no_list():
             return shown("Suggested folders") is None and shown("~/Music", "button") is None
         def field_text():
-            return field.get_text_iface().get_text(0, -1)
+            # Called through Atspi.Text: on the accessible object itself,
+            # get_text is the old method that returns the interface.
+            return Atspi.Text.get_text(field, 0, -1)
         put("mus")
         check("typing 'mus' opens the list of suggested folders", wait(lambda: shown("Suggested folders"), 15) is not None)
         check("…which names ~/Music", wait(lambda: shown("~/Music", "button"), 15) is not None)
