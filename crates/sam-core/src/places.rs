@@ -2918,6 +2918,18 @@ impl TopRules {
             .any(|(_, g, _)| touch(forms, g).is_some())
     }
 
+    /// Whether a place by every name it has (`forms`) is or lies in one of
+    /// the places of [`TopRules::touches_secrets`]: a password file or
+    /// folder, a key folder or one of SAM's own folders. A folder that
+    /// only holds one does not count. The window suggests no such folder
+    /// for a typed name (plan decision 7, [`folder_suggestions_in`]).
+    pub fn in_secrets(&self, forms: &[PathBuf]) -> bool {
+        self.secrets
+            .iter()
+            .filter(|(_, _, by)| !matches!(by, Guard::Settings(_)))
+            .any(|(_, g, _)| matches!(touch(forms, g), Some(Touch::Is | Touch::LiesIn)))
+    }
+
     /// The rule for a place by every name it has (`forms`: as named, where
     /// it really is): the rule for passwords, keys and SAM's folders first,
     /// then the rule for start places, then the hidden settings kept
@@ -3885,6 +3897,200 @@ pub fn left_out_note(shown: &str, why: &LeftOut, kind: LeftOutPlace, write: bool
             }
         }
     }
+}
+
+/// The most folders the window suggests under an extra-folder field
+/// (plan decision 7, owner 2026-12-09).
+pub const FOLDER_SUGGESTIONS_MAX: usize = 20;
+
+/// How deep SAM looks below each place for folder suggestions: the
+/// folders in the place, and the folders in those.
+const FOLDER_SUGGESTIONS_DEPTH: usize = 2;
+
+/// Whether the window suggests folders for the text `text` typed in an
+/// extra-folder field (plan decision 7, owner 2026-12-09): only for a
+/// name, a text without a leading `/` or `~` once its spaces are trimmed,
+/// as the field adds it. A text with a leading `/` or `~` is a path the
+/// person writes out; an empty field shows no list. A name added without
+/// picking a folder stays refused, as the start reads it relative
+/// ([`is_relative_grant`]).
+pub fn suggests_folders_for(text: &str) -> bool {
+    let t = text.trim();
+    !(t.is_empty() || t.starts_with('/') || t.starts_with('~'))
+}
+
+/// Where the window looks for folder suggestions: the home `home`, and
+/// where drives are mounted for the user `user` (`/run/media/<user>`,
+/// `/media/<user>`, `/mnt`). A user name that is not one folder's name
+/// names no drive folder. A home of `/` (no home known) is left out: SAM
+/// would look through the whole system.
+pub fn folder_suggestion_places(home: &Path, user: &str) -> Vec<PathBuf> {
+    let mut out = Vec::new();
+    if home != Path::new("/") {
+        out.push(home.to_path_buf());
+    }
+    let one_name = !(user.is_empty() || user == "." || user == ".." || user.contains('/'));
+    if one_name {
+        out.push(Path::new("/run/media").join(user));
+        out.push(Path::new("/media").join(user));
+    }
+    out.push(PathBuf::from("/mnt"));
+    out
+}
+
+/// Whether a folder named `name` matches the text `text` typed in an
+/// extra-folder field: the text gets suggestions
+/// ([`suggests_folders_for`]) and the name contains it, its spaces
+/// trimmed, ignoring case. The search and the window's list, which keeps
+/// only the folders that still match while the field changes, ask this.
+pub fn folder_name_matches(name: &str, text: &str) -> bool {
+    suggests_folders_for(text) && name.to_lowercase().contains(&text.trim().to_lowercase())
+}
+
+/// The folders the window suggests for `text` on this computer
+/// ([`folder_suggestions_in`] in [`folder_suggestion_places`]), leaving
+/// out SAM's own folders as this SAM keeps them, with its unpack folder
+/// `unpack` as the window read it from SAM's settings (empty for the
+/// default), and the password and key stores the variables name. It
+/// reads folder names and where links lead, and no settings file; it
+/// keeps nothing: the window shows them to the person only. It can wait
+/// on a slow drive, so the window calls it away from its main thread.
+pub fn folder_suggestions(text: &str, unpack: &str) -> Vec<String> {
+    if !suggests_folders_for(text) {
+        return Vec::new();
+    }
+    let home = crate::util::home_dir();
+    let user = crate::host::user_name(std::env::var("USER").ok(), &home);
+    let sams = crate::risk::sams_own_folders_with(&home, unpack);
+    let rules = TopRules::with_vars(&home, &sams, &crate::host::FolderVars::from_env());
+    folder_suggestions_in(
+        text,
+        &home,
+        &folder_suggestion_places(&home, &user),
+        &sams,
+        &rules,
+    )
+}
+
+/// The folders whose name contains `text`, ignoring case
+/// ([`folder_name_matches`]), in the places `places`, each two levels
+/// deep (plan decision 7, owner 2026-12-09): at most
+/// [`FOLDER_SUGGESTIONS_MAX`], the nearest first (the folders in a place
+/// before the folders in those; within one level by place, in the order
+/// of `places`, then by name), each written as the field takes it, from
+/// `~` where it lies in the home `home`. A plain folder reached twice (a
+/// drive folder that is a link to another) is listed once, by its first
+/// name; a link is listed beside the folder it leads to; the home itself
+/// is not listed.
+///
+/// Left out, and never looked into: hidden folders (a name starting with
+/// `.`), SAM's own folders `sams` and what lies in them, as named and
+/// where they really are, and the password and key stores of `rules`
+/// ([`TopRules::in_secrets`]). A link is listed by its own name when it
+/// leads to a folder that is none of these, and never entered, so nothing
+/// below a link is listed. A name the field could not hold as it is, or
+/// that could pass for another, is left out: one that is not text, holds
+/// a control or hidden character ([`crate::util::is_hidden`]: a
+/// zero-width space, a direction mark), or starts or ends with a space,
+/// which the field trims when the folder is added. Nothing here decides
+/// what an app gets: a picked folder passes every check a typed one
+/// passes.
+pub fn folder_suggestions_in(
+    text: &str,
+    home: &Path,
+    places: &[PathBuf],
+    sams: &[PathBuf],
+    rules: &TopRules,
+) -> Vec<String> {
+    if !suggests_folders_for(text) {
+        return Vec::new();
+    }
+    let sams: Vec<PathBuf> = sams.iter().flat_map(|s| [s.clone(), resolve(s)]).collect();
+    let real_home = resolve(home);
+    let left_out = |forms: &[PathBuf]| {
+        forms.iter().any(|p| sams.iter().any(|s| p.starts_with(s))) || rules.in_secrets(forms)
+    };
+    let shown = |p: &Path| match p.strip_prefix(home) {
+        Ok(rest) if home != Path::new("/") => format!("~/{}", rest.display()),
+        _ => p.display().to_string(),
+    };
+    let mut found: Vec<String> = Vec::new();
+    let mut seen: std::collections::HashSet<PathBuf> = std::collections::HashSet::new();
+    // Each folder to look into: the index of its place, the folder as
+    // written under the place, and where it really is.
+    let mut level: Vec<(usize, PathBuf, PathBuf)> = places
+        .iter()
+        .enumerate()
+        .map(|(i, p)| (i, p.clone(), resolve(p)))
+        .collect();
+    for depth in 0..FOLDER_SUGGESTIONS_DEPTH {
+        let deeper = depth + 1 < FOLDER_SUGGESTIONS_DEPTH;
+        let mut next = Vec::new();
+        // The index of the place, the folder as shown, and where a plain
+        // folder is.
+        let mut here: Vec<(usize, String, Option<PathBuf>)> = Vec::new();
+        for (i, at, real) in &level {
+            let Ok(entries) = std::fs::read_dir(at) else {
+                continue;
+            };
+            for entry in entries.flatten() {
+                let Ok(kind) = entry.file_type() else {
+                    continue;
+                };
+                let name = entry.file_name();
+                let Some(name) = name.to_str() else {
+                    continue;
+                };
+                if name.starts_with('.')
+                    || name.trim() != name
+                    || name.chars().any(crate::util::is_hidden)
+                {
+                    continue;
+                }
+                let path = at.join(name);
+                let real_path = real.join(name);
+                if left_out(&[path.clone(), real_path.clone()]) {
+                    continue;
+                }
+                let leads = if kind.is_dir() {
+                    if deeper {
+                        next.push((*i, path.clone(), real_path.clone()));
+                    }
+                    Some(real_path)
+                } else if kind.is_symlink() && std::fs::metadata(&path).is_ok_and(|m| m.is_dir()) {
+                    // A link: listed by its own name, never entered.
+                    Some(resolve(&path)).filter(|r| !left_out(std::slice::from_ref(r)))
+                } else {
+                    None
+                };
+                if let Some(leads) = leads.filter(|r| *r != real_home) {
+                    if folder_name_matches(name, text) {
+                        // Only a plain folder counts as reached twice: a
+                        // link is listed beside the folder it leads to and
+                        // never takes its place.
+                        let plain = kind.is_dir().then_some(leads);
+                        here.push((*i, shown(&path), plain));
+                    }
+                }
+            }
+        }
+        here.sort_by(|a, b| {
+            a.0.cmp(&b.0)
+                .then_with(|| a.1.to_lowercase().cmp(&b.1.to_lowercase()))
+                .then_with(|| a.1.cmp(&b.1))
+        });
+        for (_, s, plain) in here {
+            if plain.is_none_or(|r| seen.insert(r)) && !found.contains(&s) {
+                found.push(s);
+            }
+        }
+        if found.len() >= FOLDER_SUGGESTIONS_MAX {
+            break;
+        }
+        level = next;
+    }
+    found.truncate(FOLDER_SUGGESTIONS_MAX);
+    found
 }
 
 #[cfg(test)]
@@ -7774,6 +7980,275 @@ mod tests {
         assert_eq!(
             user_folder_link_the_app_can_change(&p, &host, &inside),
             None
+        );
+    }
+
+    /// [`folder_suggestions_in`] with the stores and SAM's folders of a
+    /// home without folder variables.
+    fn suggest(text: &str, home: &Path, places: &[PathBuf], sams: &[PathBuf]) -> Vec<String> {
+        let rules =
+            TopRules::with_vars(home, sams, &crate::host::FolderVars::from_lookup(&|_| None));
+        folder_suggestions_in(text, home, places, sams, &rules)
+    }
+
+    /// A stand-in home `home` with a drive folder `drives` beside it, for
+    /// the folder suggestions (plan decision 7, owner 2026-12-09).
+    fn suggestion_tree() -> (tempfile::TempDir, PathBuf, PathBuf) {
+        let t = tempfile::tempdir().unwrap();
+        let root = std::fs::canonicalize(t.path()).unwrap();
+        let home = root.join("home/u");
+        let drives = root.join("run/media/u");
+        std::fs::create_dir_all(&home).unwrap();
+        std::fs::create_dir_all(&drives).unwrap();
+        (t, home, drives)
+    }
+
+    fn dirs(at: &Path, names: &[&str]) {
+        for n in names {
+            std::fs::create_dir_all(at.join(n)).unwrap();
+        }
+    }
+
+    /// A folder matches when its name contains the typed text, ignoring
+    /// case; the folders in a place come before the folders in those, the
+    /// home before a drive, each written as the field takes it (from `~`
+    /// in the home). A file is no folder.
+    #[test]
+    fn folder_suggestions_match_a_name_ignoring_case_nearest_first() {
+        let (_t, home, drives) = suggestion_tree();
+        dirs(
+            &home,
+            &["Music", "MUSIC-videos", "Downloads/old-music", "Pictures"],
+        );
+        dirs(&drives, &["USB/Music", "musicdrive"]);
+        std::fs::write(home.join("music.txt"), "").unwrap();
+        let places = [home.clone(), drives.clone()];
+        let found = |text: &str| suggest(text, &home, &places, &[]);
+        let want = vec![
+            "~/Music".to_string(),
+            "~/MUSIC-videos".to_string(),
+            drives.join("musicdrive").display().to_string(),
+            "~/Downloads/old-music".to_string(),
+            drives.join("USB/Music").display().to_string(),
+        ];
+        assert_eq!(found("music"), want);
+        assert_eq!(found("MUSIC"), want);
+        assert_eq!(found("  uSiC "), want);
+        assert_eq!(found("pict"), vec!["~/Pictures".to_string()]);
+        assert!(found("nothing-like-it").is_empty());
+    }
+
+    /// Hidden folders, SAM's own folders (as named and where they really
+    /// are) and what lies in them are left out; a link to a folder is
+    /// listed by its own name and never entered; a link to a file, to
+    /// nowhere or into SAM's folders is not listed.
+    #[test]
+    fn folder_suggestions_leave_out_hidden_folders_sams_folders_and_below_links() {
+        use std::os::unix::fs::symlink;
+        let (_t, home, drives) = suggestion_tree();
+        let elsewhere = home.parent().unwrap().join("elsewhere");
+        dirs(&elsewhere, &["folder", "stuff/music-below"]);
+        std::fs::write(elsewhere.join("music.txt"), "").unwrap();
+        dirs(
+            &home,
+            &[
+                ".music",
+                ".config/music",
+                "music-store/music",
+                "realsam/music",
+                "Games/music-in-games",
+            ],
+        );
+        symlink(elsewhere.join("folder"), home.join("music-link")).unwrap();
+        symlink(elsewhere.join("stuff"), home.join("linked")).unwrap();
+        symlink(elsewhere.join("music.txt"), home.join("music-file")).unwrap();
+        symlink(elsewhere.join("gone"), home.join("music-gone")).unwrap();
+        symlink(home.join("music-store"), home.join("music-to-sam")).unwrap();
+        symlink(home.join("realsam"), home.join("samlink")).unwrap();
+        // SAM's folders: one as it is, one named through a link.
+        let sams = [home.join("music-store"), home.join("samlink")];
+        let places = [home.clone(), drives];
+        let found = suggest("music", &home, &places, &sams);
+        assert_eq!(
+            found,
+            vec![
+                "~/music-link".to_string(),
+                "~/Games/music-in-games".to_string()
+            ]
+        );
+        // The same tree without SAM's folders lists them.
+        let all = suggest("music", &home, &places, &[]);
+        for s in ["~/music-store", "~/realsam/music"] {
+            assert!(all.contains(&s.to_string()), "{s}: {all:?}");
+        }
+        // A link is listed beside the folder it leads to.
+        assert!(all.contains(&"~/music-to-sam".to_string()), "{all:?}");
+        // A home reached through a link (as on Silverblue): SAM's folder
+        // named where it really is stays left out.
+        let linked_home = home.parent().unwrap().join("linked-home");
+        symlink(&home, &linked_home).unwrap();
+        let sams = [home.join("music-store")];
+        let found = suggest(
+            "music",
+            &linked_home,
+            std::slice::from_ref(&linked_home),
+            &sams,
+        );
+        assert!(found.contains(&"~/music-link".to_string()), "{found:?}");
+        for s in ["~/music-store", "~/music-store/music", "~/music-to-sam"] {
+            assert!(!found.contains(&s.to_string()), "{s}: {found:?}");
+        }
+        // A name the field could not hold as it is: not text, or with a
+        // control character.
+        use std::os::unix::ffi::OsStrExt;
+        let odd = home.join("odd");
+        std::fs::create_dir_all(odd.join(std::ffi::OsStr::from_bytes(b"music\xff"))).unwrap();
+        std::fs::create_dir_all(odd.join("music\u{7}bell")).unwrap();
+        // One that could pass for another: a hidden character, or a space
+        // the field trims when the folder is added.
+        for name in [
+            "music\u{200B}",
+            "mu\u{202E}sic",
+            "music ",
+            " music",
+            "music\u{3000}",
+        ] {
+            std::fs::create_dir_all(odd.join(name)).unwrap();
+        }
+        std::fs::create_dir_all(odd.join("my music")).unwrap();
+        let found = suggest("music", &home, &places, &sams);
+        let in_odd: Vec<&String> = found.iter().filter(|s| s.starts_with("~/odd/")).collect();
+        assert_eq!(in_odd, vec!["~/odd/my music"], "{found:?}");
+    }
+
+    /// The password and key stores the variables name are left out and
+    /// never looked into, also where they are not hidden; the home itself
+    /// is not listed; a folder reached by two names (a drive folder that is
+    /// a link to another) is listed once, by its first name.
+    #[test]
+    fn folder_suggestions_leave_out_stores_the_home_and_second_names() {
+        use std::os::unix::fs::symlink;
+        let (_t, home, drives) = suggestion_tree();
+        dirs(&home, &["pass/bank-site", "keys/bank-key", "bank-letters"]);
+        let vars = crate::host::FolderVars::from_lookup(&|v| match v {
+            "PASSWORD_STORE_DIR" => Some(home.join("pass").into_os_string()),
+            "GNUPGHOME" => Some(home.join("keys").into_os_string()),
+            _ => None,
+        });
+        let rules = TopRules::with_vars(&home, &[], &vars);
+        let places = [home.clone(), drives.clone()];
+        assert_eq!(
+            folder_suggestions_in("bank", &home, &places, &[], &rules),
+            vec!["~/bank-letters".to_string()]
+        );
+        assert_eq!(
+            folder_suggestions_in("pass", &home, &places, &[], &rules),
+            Vec::<String>::new()
+        );
+        // Without the variables they are plain folders.
+        let found = suggest("bank", &home, &places, &[]);
+        assert!(found.contains(&"~/pass/bank-site".to_string()), "{found:?}");
+        // The home two levels below a place, and its name typed.
+        let root = home.parent().unwrap().parent().unwrap();
+        let disk = root.join("mnt-disk");
+        dirs(&disk, &["users"]);
+        symlink(&home, disk.join("users/u")).unwrap();
+        std::fs::create_dir_all(disk.join("users/u-old")).unwrap();
+        let found = suggest("u", &home, std::slice::from_ref(&disk), &[]);
+        let want = disk.join("users/u-old").display().to_string();
+        assert!(found.contains(&want), "{found:?}");
+        assert!(
+            !found.iter().any(|s| s == "~/" || s.ends_with("users/u")),
+            "{found:?}"
+        );
+        let real_home_dir = root.join("mnt-home");
+        std::fs::create_dir_all(real_home_dir.join("ann/Music")).unwrap();
+        let found = suggest(
+            "ann",
+            &real_home_dir.join("ann"),
+            std::slice::from_ref(&real_home_dir),
+            &[],
+        );
+        assert!(found.is_empty(), "{found:?}");
+        // A link whose name sorts first never hides the folder it leads to,
+        // in the same level or the next.
+        dirs(&home, &["Music", "Downloads/old-music"]);
+        symlink(home.join("Music"), home.join("a-music")).unwrap();
+        symlink(home.join("Downloads/old-music"), home.join("b-music")).unwrap();
+        assert_eq!(
+            suggest("music", &home, std::slice::from_ref(&home), &[]),
+            vec!["~/a-music", "~/b-music", "~/Music", "~/Downloads/old-music"]
+        );
+        // A drive folder that is a link to another: each drive once.
+        dirs(&drives, &["USB-music"]);
+        let media = root.join("media-u");
+        symlink(&drives, &media).unwrap();
+        let found = suggest("usb", &home, &[home.clone(), drives.clone(), media], &[]);
+        assert_eq!(found, vec![drives.join("USB-music").display().to_string()]);
+    }
+
+    /// At most twenty, the nearest first, and two levels deep.
+    #[test]
+    fn folder_suggestions_stop_at_twenty_and_two_levels() {
+        let (_t, home, drives) = suggestion_tree();
+        let names: Vec<String> = (0..25).map(|n| format!("song-{n:02}")).collect();
+        let names: Vec<&str> = names.iter().map(String::as_str).collect();
+        dirs(&home, &names);
+        dirs(&home, &["a/song-x", "a/b/song-deep", "a/b/c/deep-too"]);
+        let places = [home.clone(), drives];
+        let found = suggest("song", &home, &places, &[]);
+        assert_eq!(found.len(), FOLDER_SUGGESTIONS_MAX);
+        let want: Vec<String> = (0..20).map(|n| format!("~/song-{n:02}")).collect();
+        assert_eq!(found, want);
+        assert_eq!(
+            suggest("song-x", &home, &places, &[]),
+            vec!["~/a/song-x".to_string()]
+        );
+        assert!(suggest("deep", &home, &places, &[]).is_empty());
+    }
+
+    /// The window suggests folders only for a name: a text with a leading
+    /// `/` or `~` gets none, nor does an empty field. Where SAM looks: the
+    /// home and the drive folders of the user, never through a user name
+    /// that is not one folder's name, nor a home of `/`.
+    #[test]
+    fn folder_suggestions_only_for_a_name() {
+        for text in ["music", " music", "Mu", "a~b", "music/rock"] {
+            assert!(suggests_folders_for(text), "{text}");
+        }
+        for text in ["", "   ", "/music", " /music", "~", "~/music", "~music"] {
+            assert!(!suggests_folders_for(text), "{text}");
+        }
+        let (_t, home, drives) = suggestion_tree();
+        dirs(&home, &["~music", "music"]);
+        let places = [home.clone(), drives];
+        assert!(suggest("~music", &home, &places, &[]).is_empty());
+        assert!(suggest("/music", &home, &places, &[]).is_empty());
+        assert!(suggest("", &home, &places, &[]).is_empty());
+        assert_eq!(
+            suggest("music", &home, &places, &[]),
+            vec!["~/music".to_string(), "~/~music".to_string()]
+        );
+        let p = |s: &str| PathBuf::from(s);
+        assert_eq!(
+            folder_suggestion_places(Path::new("/home/ann"), "ann"),
+            vec![
+                p("/home/ann"),
+                p("/run/media/ann"),
+                p("/media/ann"),
+                p("/mnt")
+            ]
+        );
+        for user in ["", ".", "..", "../etc", "a/b"] {
+            assert_eq!(
+                folder_suggestion_places(Path::new("/home/ann"), user),
+                vec![p("/home/ann"), p("/mnt")],
+                "{user}"
+            );
+        }
+        assert_eq!(
+            folder_suggestion_places(Path::new("/"), "ann"),
+            vec![p("/run/media/ann"), p("/media/ann"), p("/mnt")]
         );
     }
 }

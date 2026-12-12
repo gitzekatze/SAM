@@ -972,7 +972,19 @@ fn sams_own_folders(home: &std::path::Path) -> Vec<std::path::PathBuf> {
     let location = crate::config::Config::load(&paths)
         .map(|c| c.extraction.location)
         .unwrap_or_default();
-    let mut out = paths.sam_dirs(&location);
+    sams_own_folders_with(home, &location)
+}
+
+/// [`sams_own_folders`] with the unpack folder `location` as SAM's
+/// settings name it (config `extraction.location`, empty for the
+/// default), for a caller that already knows it: it reads no settings
+/// file.
+pub(crate) fn sams_own_folders_with(
+    home: &std::path::Path,
+    location: &str,
+) -> Vec<std::path::PathBuf> {
+    let paths = crate::Paths::from_env();
+    let mut out = paths.sam_dirs(location);
     out.extend(crate::paths::folders_named_by_switches());
     out.extend(
         crate::places::protected_places(home)

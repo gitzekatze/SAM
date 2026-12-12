@@ -263,7 +263,16 @@ tests = [
   "a_preset_holding_tmp_is_not_saved",
   "set_refuses_tmp_even_with_yes_and_names_a_folder_of_its_own",
   "the_editor_offers_a_folder_of_its_own_instead_of_tmp",
+  "folder_suggestions_match_a_name_ignoring_case_nearest_first",
+  "folder_suggestions_leave_out_hidden_folders_sams_folders_and_below_links",
+  "folder_suggestions_stop_at_twenty_and_two_levels",
+  "folder_suggestions_only_for_a_name",
+  "folder_searches_run_one_at_a_time_and_drop_older_text",
+  "a_picked_folder_passes_the_checks_a_typed_one_passes",
+  "folder_suggestions_leave_out_stores_the_home_and_second_names",
+  "a_list_for_older_text_keeps_only_what_still_matches",
 ]
+checks = ["tests/gui/permissions-atspi.sh"]
 
 [[area]]
 id = "C"
