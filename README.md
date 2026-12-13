@@ -390,8 +390,14 @@ or delete such a folder before you remove the variable.
 
 SAM's files carry a format number:
 
-- A newer SAM migrates older files and keeps the original once
-  (`….format0.bak`).
+- A newer SAM still reads settings and presets of an older format. It keeps
+  the settings file's original once (`config.toml.format<N>.bak`).
+- A newer SAM leaves app records of an older format untouched and does not
+  read them; `sam-jail list` names each. Add the app again to use it. To
+  remove the old app, delete its record
+  (`~/.local/share/sam/apps/<id>.json`) and its menu entry
+  (`~/.local/share/applications/sam-<id>.desktop`); SAM's cleanup then
+  offers its other files.
 - An older SAM never changes files written by a newer one.
 - Files SAM cannot read are moved aside as `….damaged-<time>` instead of
   being deleted. `sam-jail doctor` lists them.

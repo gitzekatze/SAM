@@ -275,9 +275,13 @@ tested automatically by `sam_jail_run_refuses_a_sandbox_whose_settings_do_not_ap
 
 `cargo test -p sam-jail-cli --test robustness` runs the real `sam-jail` on
 old, newer, damaged and deliberately mangled files (truncated at many
-lengths, single bytes changed): old ones are migrated with a backup, newer
-ones are never changed, damaged ones are moved aside and reported, and
-nothing panics. `cargo test -p sam-runner --test uninstall` and
+lengths, single bytes changed): old settings and presets are still read,
+with a backup of the settings file; old app records and newer files are
+never changed; damaged ones are moved aside and reported; and nothing
+panics. `cargo test -p sam-jail-cli --test older_records` checks that app
+records an older SAM saved are never read, changed or started, also from
+their old menu entries, and that the same AppImage added again becomes a
+new app. `cargo test -p sam-runner --test uninstall` and
 `cargo test -p sam-jail-cli --test uninstall_and_report` check what `sam-jail uninstall --yes` removes
 and keeps, with and without `--keep-data`, for SAM's default unpack folder,
 one SAM made, a linked one and an earlier one; that hidden menu entries come

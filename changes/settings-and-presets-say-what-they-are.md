@@ -15,8 +15,6 @@
   settings SAM chose for an app added without `--accept`: it still starts
   only after `sam-jail review APP` or *Mark as Reviewed*. Applying a preset
   or setting the whole profile still confirms them.
-- An app record whose format number was lowered while it kept SAM's
-  checksum counts as changed outside SAM, like one without a checksum.
 - The risk word of a preset is worked out from its permissions. A preset
   file placed in the presets folder by hand could show "Harmless" for full
   home and network.
