@@ -2907,8 +2907,8 @@ pub fn opened_paths(ctx: &LaunchContext) -> Vec<(PathBuf, bool)> {
 }
 
 /// What the start of `plan` shows writable besides the home, the user
-/// folders ([`writable_user_folders`]) and the extra writable folders, for
-/// Landlock, from the start's own plan (the launcher's, never a second
+/// folders ([`writable_user_folders`]) and the extra writable folders
+/// ([`writable_extra_folders`]), for Landlock, from the start's own plan (the launcher's, never a second
 /// one): the files and folders opened with the app writable
 /// ([`opened_paths`]), and what "your files" shows writable: each entry at
 /// the top of the home (in a read-only whole home the only way to write
@@ -2941,6 +2941,28 @@ pub fn writable_user_folders(ctx: &LaunchContext, plan: &StartPlan) -> Vec<PathB
         .iter()
         .filter(|(_, acc, shown)| *acc == Access::Rw && shown.is_ok())
         .filter_map(|(key, _, _)| ctx.host.xdg_dir(key).map(Path::to_path_buf))
+        .collect()
+}
+
+/// Each extra writable folder (`filesystem.custom_write`) that the start
+/// of `plan` shows writable, at the place the sandbox shows it (where its
+/// links lead, as the plan found it once), for Landlock: the plan's one
+/// answer, never worked out a second time from the settings. None that the
+/// start leaves out (reached through a link the app could have planted or
+/// to where programs outside the sandbox listen, leading elsewhere than
+/// where it led when the person granted it, inside SAM's own folders, or
+/// below a folder the app can already change, which has a rule of its own
+/// where the sandbox shows it writable), and none that it shows read-only
+/// (a start place). Read from the settings, Landlock let the app write in
+/// each of them at the path as written, which it follows inside the
+/// sandbox, also where the sandbox showed nothing writable, and gave one
+/// reached through a link its rule only at the link: where the sandbox
+/// does not show that link, the app could not write in the folder the
+/// sandbox showed writable.
+pub fn writable_extra_folders(plan: &StartPlan) -> Vec<PathBuf> {
+    plan.grants_from(Origin::ExtraWrite)
+        .filter(|g| g.writable && g.bound())
+        .map(|g| g.dest.clone())
         .collect()
 }
 

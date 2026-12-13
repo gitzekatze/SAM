@@ -294,14 +294,19 @@ pub struct LandlockSpec {
 /// Writable locations implied by a permission set (sandbox paths).
 /// `user_folders`: the user folders the start's plan shows writable
 /// ([`sam_sandbox::writable_user_folders`]), the one answer the mounts take
-/// too. `extra_write`: paths mounted writable for this launch only, e.g.
-/// files passed with "Open with" (else the app could open but not save
-/// them).
+/// too. `extra_folders`: the extra writable folders the start's plan shows
+/// writable, at the place the sandbox shows them
+/// ([`sam_sandbox::writable_extra_folders`]): never one the plan leaves out
+/// or shows read-only, so Landlock never lets the app write where the
+/// sandbox shows nothing writable. `extra_write`: paths mounted writable
+/// for this launch only, e.g. files passed with "Open with" (else the app
+/// could open but not save them).
 pub fn landlock_spec(
     p: &PermissionSet,
     host: &HostInfo,
     runtime_dir_in_sandbox: &str,
     user_folders: &[PathBuf],
+    extra_folders: &[PathBuf],
     extra_write: &[PathBuf],
 ) -> LandlockSpec {
     let mut write: Vec<PathBuf> = ["/tmp", "/var/tmp", "/dev", "/proc", runtime_dir_in_sandbox]
@@ -317,9 +322,13 @@ pub fn landlock_spec(
     // set to one place at different access are both read-only (stricter
     // wins), and one only "your files" grants follows its rules.
     write.extend(user_folders.iter().cloned());
-    for c in &fs.custom_write {
-        write.push(expand_home(c));
-    }
+    // Each extra writable folder as the start's plan shows it, where the
+    // sandbox shows it. Taken from the settings at the path as written,
+    // which Landlock follows inside the sandbox, one the start leaves out
+    // or shows read-only got a write rule anyway: where it leads through a
+    // link the app could have planted, inside SAM's own folders, in a
+    // start place.
+    write.extend(extra_folders.iter().cloned());
     for s in &p.sockets.custom {
         let sp = expand_home(s);
         if sam_sandbox::is_socket(&sp) {
@@ -1066,7 +1075,8 @@ mod tests {
             c.permissions = p.clone();
             let plan = sam_sandbox::plan::StartPlan::decide(&c, sam_sandbox::plan::Mode::Look);
             let folders = sam_sandbox::writable_user_folders(&c, &plan);
-            landlock_spec(p, &c.host, "/run/user/1000", &folders, &[])
+            let extra = sam_sandbox::writable_extra_folders(&plan);
+            landlock_spec(p, &c.host, "/run/user/1000", &folders, &extra, &[])
         };
         let mut p = PermissionSet::strict_gui();
         p.filesystem.documents = Access::Rw;
@@ -1091,6 +1101,240 @@ mod tests {
             !s.write.contains(&PathBuf::from("/home/tester")),
             "read-only full home"
         );
+    }
+
+    /// A scratch folder beside the test program, outside `/tmp`, where an
+    /// extra folder reached through a link counts as one where programs
+    /// outside the sandbox listen.
+    fn scratch() -> (tempfile::TempDir, PathBuf) {
+        let exe = std::env::current_exe().unwrap();
+        let t = tempfile::Builder::new()
+            .prefix("landlock-")
+            .tempdir_in(exe.parent().unwrap())
+            .unwrap();
+        let real = std::fs::canonicalize(t.path()).unwrap();
+        assert!(!real.starts_with("/tmp"), "{}", real.display());
+        (t, real)
+    }
+
+    /// Landlock's rules for the start of `c`, from its plan `plan`, as the
+    /// launcher makes them (`prepare`): the user folders and the extra
+    /// writable folders the plan shows writable, and what the start shows
+    /// writable besides (`launch_writable_paths`: the starts here have no
+    /// bind of SAM's own and no writable app folder).
+    fn landlock_of(
+        c: &sam_core::LaunchContext,
+        plan: &sam_sandbox::plan::StartPlan,
+    ) -> LandlockSpec {
+        assert!(c.extra_binds.is_empty() && !c.permissions.advanced.writable_appdir);
+        landlock_spec(
+            &c.permissions,
+            &c.host,
+            "/run/user/1000",
+            &sam_sandbox::writable_user_folders(c, plan),
+            &sam_sandbox::writable_extra_folders(plan),
+            &sam_sandbox::writable_this_start(plan),
+        )
+    }
+
+    /// Landlock never lets the app write where the sandbox shows nothing
+    /// writable. An extra folder granted read and write gets a write rule
+    /// only where the start's plan shows it writable, at the place the
+    /// sandbox shows it: none for one the start leaves out, as written or
+    /// where it leads (a link the app could have planted in a folder it can
+    /// change, leading to a folder shown read-only; a folder that leads
+    /// somewhere else than where it led when the person granted it; one
+    /// inside SAM's own folders; one below a folder the start leaves out),
+    /// none for one it shows read-only (a start place), and none for an
+    /// entry at the top of the home that "your files" shows read-only or
+    /// leaves out. Regression: read from the settings, each got a rule at
+    /// its path, which Landlock follows inside the sandbox, so a wrong
+    /// mount there was not stopped by it, and the planted link gave the
+    /// folder shown read-only a write rule. The controls: a folder below a
+    /// writable one stays writable through it, a "your files" entry shown
+    /// writable keeps its rule, and a granted folder reached through a link
+    /// gets its rule where the sandbox shows it. Landlock follows the real
+    /// place of what the app writes, so the places are compared where they
+    /// really are; the home's own rule is left aside (a read-only mount
+    /// inside the home wins over it).
+    #[test]
+    fn landlock_never_allows_writing_where_the_sandbox_shows_nothing() {
+        use std::os::unix::fs::symlink;
+        let (_t, root) = scratch();
+        let (home, files_home, data) = (root.join("home"), root.join("files"), root.join("data"));
+        for d in [
+            home.join(".config/autostart"),
+            files_home.join("Projects"),
+            files_home.join("bin"),
+            files_home.join("snap"),
+            root.join("own"),
+            root.join("sam/apps/x"),
+            data.join("work/proj"),
+            data.join("ro/sub/deep"),
+            data.join("now"),
+            data.join("linked"),
+        ] {
+            std::fs::create_dir_all(d).unwrap();
+        }
+        // A link the app could have made in the writable `work` in an
+        // earlier start, to a folder shown read-only (`ro`).
+        symlink(data.join("ro/sub"), data.join("work/planted")).unwrap();
+        // `~/proj` led to `then` when the person granted it, now to `now`.
+        symlink(data.join("now"), home.join("proj")).unwrap();
+        // `~/linked` leads where it led when the person granted it.
+        symlink(data.join("linked"), home.join("linked")).unwrap();
+        let text = |p: &Path| p.display().to_string();
+        // A start with `home` as the home, the extra writable folder `work`
+        // and the ones in `write`, and the extra read-only folder `ro`.
+        let start = |home: &Path, write: &[PathBuf]| {
+            let mut c = sample_context();
+            c.host.home = home.to_path_buf();
+            c.host.xdg_dirs.clear();
+            c.owd = home.to_path_buf();
+            c.private_home = root.join("own");
+            c.appimage = None;
+            c.sam_dirs = vec![root.join("sam")];
+            c.permissions = PermissionSet::strict_gui();
+            let fs = &mut c.permissions.filesystem;
+            fs.custom_read = vec![text(&data.join("ro"))];
+            fs.custom_write = std::iter::once(data.join("work"))
+                .chain(write.iter().cloned())
+                .map(|p| text(&p))
+                .collect();
+            c
+        };
+        let real = |p: &Path| std::fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf());
+        // Each start: what it is, its context, the places where the sandbox
+        // shows nothing writable, and those it shows writable.
+        let mut cases: Vec<(&str, sam_core::LaunchContext, Vec<PathBuf>, Vec<PathBuf>)> =
+            Vec::new();
+        let planted = data.join("work/planted");
+        cases.push((
+            "a link the app could have planted, to a folder shown read-only",
+            start(&home, std::slice::from_ref(&planted)),
+            vec![planted.clone()],
+            vec![data.join("work")],
+        ));
+        let mut moved = start(&home, &[home.join("proj")]);
+        moved
+            .folder_places
+            .insert(text(&home.join("proj")), text(&data.join("then")));
+        cases.push((
+            "a folder that leads elsewhere than when it was granted",
+            moved,
+            vec![home.join("proj")],
+            vec![data.join("work")],
+        ));
+        cases.push((
+            "a folder inside SAM's own folders",
+            start(&home, &[root.join("sam/apps/x")]),
+            vec![root.join("sam/apps/x")],
+            vec![data.join("work")],
+        ));
+        cases.push((
+            "a start place, shown read-only",
+            start(&home, &[home.join(".config/autostart")]),
+            vec![home.join(".config/autostart")],
+            vec![data.join("work")],
+        ));
+        cases.push((
+            "a folder below one the start leaves out, and one below a writable folder",
+            start(
+                &home,
+                &[
+                    planted.clone(),
+                    data.join("ro/sub/deep"),
+                    data.join("work/proj"),
+                ],
+            ),
+            vec![data.join("ro/sub/deep")],
+            vec![data.join("work"), data.join("work/proj")],
+        ));
+        let mut files = start(&files_home, &[files_home.join("bin")]);
+        files.permissions.filesystem.files = Access::Rw;
+        cases.push((
+            "\"your files\": an entry it shows read-only, also granted writable, and one it leaves out",
+            files,
+            vec![files_home.join("bin"), files_home.join("snap")],
+            vec![data.join("work"), files_home.join("Projects")],
+        ));
+        let mut linked = start(&home, &[home.join("linked")]);
+        linked
+            .folder_places
+            .insert(text(&home.join("linked")), text(&data.join("linked")));
+        cases.push((
+            "a granted folder reached through a link",
+            linked,
+            Vec::new(),
+            vec![data.join("work"), data.join("linked")],
+        ));
+        let mut failed: Vec<String> = Vec::new();
+        for (what, c, nothing, writable) in &cases {
+            let plan = sam_sandbox::plan::StartPlan::decide(c, sam_sandbox::plan::Mode::Look);
+            let spec = landlock_of(c, &plan);
+            let args = sam_sandbox::Bubblewrap
+                .build_from(c, &plan)
+                .unwrap_or_else(|e| panic!("{what}: {e:#}"))
+                .args;
+            // The rules besides the sandbox's own places and the home's.
+            let own: Vec<PathBuf> = ["/tmp", "/var/tmp", "/dev", "/proc", "/run/user/1000"]
+                .iter()
+                .map(PathBuf::from)
+                .chain([c.host.home.clone()])
+                .collect();
+            let rules: Vec<&PathBuf> = spec.write.iter().filter(|w| !own.contains(w)).collect();
+            let lets_write = |p: &Path| rules.iter().any(|w| real(p).starts_with(real(w)));
+            // Whether the command binds `p` writable, as named or where it leads.
+            let bound_writable = |p: &Path| {
+                args.windows(3).any(|a| {
+                    matches!(a[0].as_str(), "--bind" | "--bind-try")
+                        && (Path::new(&a[2]) == p || Path::new(&a[2]) == real(p))
+                })
+            };
+            for p in nothing {
+                assert!(
+                    !bound_writable(p),
+                    "{what}: the sandbox shows {} writable: {args:?}",
+                    p.display()
+                );
+                if lets_write(p) {
+                    failed.push(format!(
+                        "{what}: Landlock lets the app write at {} (really {}), where the sandbox shows nothing writable: {:?}",
+                        p.display(),
+                        real(p).display(),
+                        spec.write
+                    ));
+                }
+            }
+            for p in writable {
+                if !lets_write(p) {
+                    failed.push(format!(
+                        "{what}: Landlock does not let the app write at {}, which the sandbox shows writable: {:?}",
+                        p.display(),
+                        spec.write
+                    ));
+                }
+            }
+            if *what == "a link the app could have planted, to a folder shown read-only" {
+                assert!(bound_writable(&data.join("work")), "{args:?}");
+            }
+            if *what == "a folder that leads elsewhere than when it was granted" {
+                assert!(!plan.moved_folders().is_empty(), "{what}");
+            }
+            // Where the sandbox shows the folder reached through a link:
+            // at its real place, not at the link.
+            if *what == "a granted folder reached through a link" {
+                assert!(bound_writable(&data.join("linked")), "{args:?}");
+                if !spec.write.contains(&data.join("linked")) {
+                    failed.push(format!(
+                        "{what}: Landlock's rule is not where the sandbox shows the folder ({}): {:?}",
+                        data.join("linked").display(),
+                        spec.write
+                    ));
+                }
+            }
+        }
+        assert!(failed.is_empty(), "{}", failed.join("\n"));
     }
 
     /// What each of `calls` answers in a child process: 0 for success,
