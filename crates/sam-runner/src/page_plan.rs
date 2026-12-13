@@ -72,7 +72,7 @@ pub(crate) fn look_context(
 }
 
 /// What the start plan of [`look_context`] tells the app page about the
-/// files it does not show ([`sam_sandbox::page_answers_of`]).
+/// files it does not show ([`sam_sandbox::page_answers::page_answers_of`]).
 pub(crate) fn page_answers(
     app: Option<&AppEntry>,
     perms: &PermissionSet,
@@ -82,7 +82,7 @@ pub(crate) fn page_answers(
 ) -> PlanAnswers {
     let ctx = look_context(app, perms, cfg, paths, host);
     let plan = sam_sandbox::plan::StartPlan::decide(&ctx, sam_sandbox::plan::Mode::Look);
-    sam_sandbox::page_answers_of(&ctx, &plan)
+    sam_sandbox::page_answers::page_answers_of(&ctx, &plan)
 }
 
 #[cfg(test)]
@@ -90,11 +90,34 @@ mod tests {
     use super::*;
     use sam_core::permissions::Access;
 
+    /// Every path below `root`, each with whether it is a folder, sorted.
+    fn tree(root: &Path) -> Vec<(PathBuf, bool)> {
+        let mut out = Vec::new();
+        let mut todo = vec![root.to_path_buf()];
+        while let Some(dir) = todo.pop() {
+            for e in std::fs::read_dir(&dir).unwrap() {
+                let at = e.unwrap().path();
+                let folder = std::fs::symlink_metadata(&at).unwrap().is_dir();
+                if folder {
+                    todo.push(at.clone());
+                }
+                out.push((at, folder));
+            }
+        }
+        out.sort();
+        out
+    }
+
     /// The app page's plan is a start's plan of the app's own record: its
     /// own home where SAM keeps it, SAM's folders where this SAM keeps
     /// them, and each extra folder compared with where it led when it was
-    /// granted; settings of no app name no app's own home. It never makes
-    /// anything: the app's own home and its start folder stay missing.
+    /// granted; settings of no app name no app's own home. Deciding it
+    /// changes nothing on disk, also with "your files" and a home kept
+    /// between starts, where a start lists the top of the home and would
+    /// make the app's own home: the app's own home and its start folder
+    /// stay missing, and the folders below the test's root are the same
+    /// before and after. That the plan is decided as a preview is not
+    /// seen here: deciding a plan writes nothing in either mode.
     #[test]
     fn the_app_pages_plan_is_the_apps_own_start_made_of_nothing() {
         let t = tempfile::tempdir().unwrap();
@@ -114,6 +137,10 @@ mod tests {
             .insert("~/work".into(), "/data/work".into());
         let mut perms = PermissionSet::strict_gui();
         perms.filesystem.documents = Access::Ro;
+        perms.filesystem.files = Access::Rw;
+        perms.advanced.persistent_home = true;
+        std::fs::create_dir_all(host.home.join("Projects")).unwrap();
+        std::fs::write(host.home.join("notes.txt"), "notes").unwrap();
         let ctx = look_context(Some(&app), &perms, &cfg, &paths, &host);
         assert_eq!(ctx.private_home, paths.app_home("appimage-tool-1"));
         assert_eq!(ctx.sam_dirs, paths.sam_dirs(&cfg.extraction.location));
@@ -125,7 +152,10 @@ mod tests {
             .private_home
             .starts_with(paths.app_home("appimage-tool-1")));
         assert!(none.folder_places.is_empty());
+        let before = tree(t.path());
         page_answers(Some(&app), &perms, &cfg, &paths, &host);
+        page_answers(None, &perms, &cfg, &paths, &host);
+        assert_eq!(tree(t.path()), before, "nothing is made or changed");
         assert!(!ctx.private_home.exists(), "the app's own home is not made");
         assert!(!ctx.runtime_dir.exists(), "no start folder is made");
     }

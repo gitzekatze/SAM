@@ -5,9 +5,11 @@
   has no private home. The line now names your whole home folder and
   whether the app can change it or only read it, as the start shows it:
   also read-only where SAM locks a writable home because a protected
-  place such as `~/.config/sam` is a link to the home. A user folder the
-  app can change inside a read-only home is named on its own. Without the
-  whole home, the line is unchanged.
+  place such as `~/.config/sam` is a link to the home. Where "your files"
+  or a user folder in the home is shown at another access than the home
+  (read and write in a read-only home, or read-only in a writable one),
+  the line names it with its own access. Without the whole home, the line
+  is unchanged.
 - The app page, `sam-jail info` and `sam-jail set` now name every
   granted user folder that a start does not show, with the words of the
   launch note, also one set to a system folder (`XDG_DOCUMENTS_DIR=/etc`),
@@ -18,7 +20,11 @@
   folders as not shown, as the security page promises and as it already
   did for a writable one: the sandbox binds such a folder and then covers
   SAM's folder with an empty one, so the app sees nothing there.
-- The page takes both answers from the start's own plan, decided for the
+- The app page no longer says that the app sees a place read-only where
+  user folders set to it at different access lie inside SAM's own
+  folders: the start does not show that place, and the page names those
+  folders as not shown instead.
+- The page takes these answers from the start's own plan, decided for the
   settings it shows as a preview decides it, which makes and holds
   nothing. It knows no file named on the command line and no folder SAM
   binds only for a diagnostic run, so the launch log can still name a

@@ -65,7 +65,7 @@ landlock writes:
   /run/user/1000
   $ROOT/home/Documents
   $ROOT/home/work
-start line: \e[2msam-jail: Hello runs sandboxed, in a terminal of its own. It sees your whole home folder (read-only), ~/Documents, ~/work. It cannot type into this shell or use the clipboard through the terminal.\e[0m
+start line: \e[2msam-jail: Hello runs sandboxed, in a terminal of its own. It sees your whole home folder (read-only), ~/Documents (read and write), ~/work. It cannot type into this shell or use the clipboard through the terminal.\e[0m
 
 ## the whole home writable
 warnings about files:
@@ -130,7 +130,7 @@ landlock writes:
   /proc
   /run/user/1000
   $ROOT/home
-start line: \e[2msam-jail: Hello runs sandboxed, in a terminal of its own. It sees your whole home folder (read and write). It cannot type into this shell or use the clipboard through the terminal.\e[0m
+start line: \e[2msam-jail: Hello runs sandboxed, in a terminal of its own. It sees your whole home folder (read and write), ~/Documents (read-only). It cannot type into this shell or use the clipboard through the terminal.\e[0m
 
 ## a home kept behind a link, a private home, with fonts
 warnings about files:
@@ -431,7 +431,7 @@ landlock writes:
   /run/user/1000
   $ROOT/home
   $ROOT/home/Documents/proj
-start line: \e[2msam-jail: Hello runs sandboxed, in a terminal of its own. It sees your whole home folder (read and write), ~/Documents/proj. It cannot type into this shell or use the clipboard through the terminal.\e[0m
+start line: \e[2msam-jail: Hello runs sandboxed, in a terminal of its own. It sees your whole home folder (read and write), ~/Documents (read-only), ~/Sync/Downloads (read-only), ~/Documents/proj. It cannot type into this shell or use the clipboard through the terminal.\e[0m
 
 ## a bind of SAM's own (a diagnostic run)
 warnings about files:
@@ -583,7 +583,7 @@ landlock writes:
   /proc
   /run/user/1000
   $ROOT/home
-start line: \e[2msam-jail: Hello runs sandboxed, in a terminal of its own. It sees ~/Media, ~/Media and its private home (files it saves anywhere else stay there). It cannot type into this shell or use the clipboard through the terminal.\e[0m
+start line: \e[2msam-jail: Hello runs sandboxed, in a terminal of its own. It sees ~/Media and its private home (files it saves anywhere else stay there). It cannot type into this shell or use the clipboard through the terminal.\e[0m
 
 ## two user folders set to one place, the whole home writable
 warnings about files:
@@ -605,7 +605,7 @@ landlock writes:
   /proc
   /run/user/1000
   $ROOT/home
-start line: \e[2msam-jail: Hello runs sandboxed, in a terminal of its own. It sees your whole home folder (read and write). It cannot type into this shell or use the clipboard through the terminal.\e[0m
+start line: \e[2msam-jail: Hello runs sandboxed, in a terminal of its own. It sees your whole home folder (read and write), ~/Media (read-only). It cannot type into this shell or use the clipboard through the terminal.\e[0m
 
 ## key folders and stores behind links, without the whole home, all key switches on
 warnings about files:
@@ -771,7 +771,7 @@ start line: \e[2msam-jail: Hello runs sandboxed, in a terminal of its own. It se
 
 ## a terminal app
 warnings about files:
-  Warning terminal-program -: Terminal program: It runs in a terminal window and sees everything you type there while it runs. SAM gives it a terminal of its own: it cannot type commands into your shell, read or change the clipboard through the terminal, or send desktop notifications. Besides the folders allowed below, it sees its private home (or, where the whole home folder is allowed, that instead) and the files and folders you name when you start it (for example: hx notes.txt). Not covered: output that misleads you (a fake prompt, a link whose text hides where it goes) and security bugs in your terminal program.
+  Warning terminal-program -: Terminal program: It runs in a terminal window and sees everything you type there while it runs. SAM gives it a terminal of its own: it cannot type commands into your shell, read or change the clipboard through the terminal, or send desktop notifications. Besides the folders allowed below, it sees its private home, or your whole home folder where that is allowed, and the files and folders you name when you start it (for example: hx notes.txt). Not covered: output that misleads you (a fake prompt, a link whose text hides where it goes) and security bugs in your terminal program.
   Warning start-place-read-only filesystem.custom_write: Not shown: ~/.local/share/sam/saves lies inside SAM's own folders, which apps never see; SAM does not show it.
   Warning extra-folder-not-shown filesystem.custom_read: Not shown: ~/.local/share/sam/shared lies inside SAM's own folders, which apps never see; SAM does not show it.
   Danger sensitive-path filesystem.custom_write: Sensitive path exposed: '~/.local/share/sam/saves' contains system or credential data. Exposing it weakens the sandbox significantly.
@@ -956,7 +956,7 @@ landlock writes:
   /run/user/1000
   $ROOT/home
   $ROOT/home/x
-start line: \e[2msam-jail: Hello runs sandboxed, in a terminal of its own. It sees your whole home folder (read and write). It cannot type into this shell or use the clipboard through the terminal.\e[0m
+start line: \e[2msam-jail: Hello runs sandboxed, in a terminal of its own. It sees your whole home folder (read and write), ~/Documents (read-only). It cannot type into this shell or use the clipboard through the terminal.\e[0m
 
 ## a font folder that holds a credential store kept as a link, a private home
 warnings about files:
@@ -1079,7 +1079,6 @@ warnings about files:
   Warning user-folder-not-shown filesystem.documents: Not shown: documents folder is set to $ROOT/home/Games/sam/docs, which shows more than a user folder (the home, a folder above it, a system or SAM folder, or a protected place); not bound
   Warning user-folder-not-shown filesystem.music: Not shown: music folder is set to $ROOT/home/Games/sam/media, which shows more than a user folder (the home, a folder above it, a system or SAM folder, or a protected place); not bound
   Warning user-folder-not-shown filesystem.pictures: Not shown: pictures folder is set to $ROOT/home/Games/sam/media, which shows more than a user folder (the home, a folder above it, a system or SAM folder, or a protected place); not bound
-  Warning user-folders-one-place filesystem.music: Shown read-only: The music, pictures folders are all set to ~/Games/sam/media, some read and write, some read-only. The stricter setting wins: the app sees ~/Games/sam/media read-only. To let it write there, set each of these folders to read and write, or give them places of their own.
 sandbox check:
   home (Your home folder stays private): $ROOT/home folder, expects Hidden
     identity: $ROOT/home
@@ -1257,7 +1256,7 @@ landlock writes:
   $ROOT/home/Desktop
   $ROOT/home/Projects
   $ROOT/home/notes.txt
-start line: \e[2msam-jail: Hello runs sandboxed, in a terminal of its own. It sees your whole home folder (read-only), ~/Documents. It cannot type into this shell or use the clipboard through the terminal.\e[0m
+start line: \e[2msam-jail: Hello runs sandboxed, in a terminal of its own. It sees your whole home folder (read-only), the folders and files you see in your home folder (read and write), ~/Documents (read and write). It cannot type into this shell or use the clipboard through the terminal.\e[0m
 
 ## the whole home read-only, with password files in small folders and kept as a link
 warnings about files:

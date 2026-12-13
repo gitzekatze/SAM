@@ -29,6 +29,7 @@ use sam_core::places::{protected_places, resolve, sensitive_places, UserFolderRe
 use sam_core::util::expand_home;
 use sam_core::{BubblewrapStatus, HostInfo, LaunchContext, SandboxCommand};
 
+pub mod page_answers;
 pub mod plan;
 
 use plan::{Grant, Origin, StartPlan, Why};
@@ -2960,86 +2961,11 @@ pub fn shown_extra_folders(ctx: &LaunchContext) -> Vec<String> {
 pub fn shown_extra_folders_of(plan: &StartPlan) -> Vec<String> {
     let reads = plan
         .grants_from(Origin::ExtraRead)
-        .filter(|g| g.why == Why::Granted && !read_covered_as_sams(plan, g));
+        .filter(|g| g.why == Why::Granted && !page_answers::read_covered_as_sams(plan, g));
     let writes = plan
         .grants_from(Origin::ExtraWrite)
         .filter(|g| !matches!(g.why, Why::InsideSam | Why::LeftOut(_) | Why::Moved(_)));
     reads.chain(writes).map(|g| g.written.clone()).collect()
-}
-
-/// The extra read-only folders (`filesystem.custom_read`, as the person
-/// wrote them) that the start of `plan` binds and then covers with the
-/// empty folder in place of SAM's, because they lie in SAM's own folders
-/// of this start, so the app sees nothing there. The app page names each
-/// as not shown, and a terminal app's start line leaves each out
-/// ([`shown_extra_folders_of`]), from this one answer. A folder inside one
-/// that SAM only keeps read-only, because hiding it would cover too much,
-/// is not among them: it is shown read-only.
-pub fn extra_reads_in_sams_folders_of(plan: &StartPlan) -> Vec<String> {
-    plan.grants_from(Origin::ExtraRead)
-        .filter(|g| g.why == Why::Granted && read_covered_as_sams(plan, g))
-        .map(|g| g.written.clone())
-        .collect()
-}
-
-/// Whether the start of `plan` covers the extra read-only folder `g` it
-/// binds as lying in SAM's own folders.
-fn read_covered_as_sams(plan: &StartPlan, g: &Grant) -> bool {
-    sam_core::places::inside_sams_folders(&g.source, &plan.sams)
-}
-
-/// How the start of `plan` shows the whole home, if it shows it:
-/// `Some(true)` read and write, `Some(false)` read-only, also where read
-/// and write is granted and a protected place the start does not hide
-/// really is the home, which the sandbox then locks read-only where the
-/// app reaches it ([`sam_core::places::protected_place_at_home`]).
-/// `None`: the app gets no whole home, only the home SAM keeps for it. For
-/// what SAM tells the person (a terminal app's start line).
-pub fn whole_home_of(ctx: &LaunchContext, plan: &StartPlan) -> Option<bool> {
-    let fsp = &ctx.permissions.filesystem;
-    fsp.home.then(|| {
-        fsp.home_access == Access::Rw
-            && sam_core::places::protected_place_at_home(&ctx.host.home, &plan.sams).is_none()
-    })
-}
-
-/// Each granted user folder the start of `plan` does not show and names
-/// in its launch note, by its key, with the note's words, in the order of
-/// the keys: the app page takes this answer
-/// ([`sam_core::warnings::PlanAnswers`]). A folder that is not there is
-/// left out: whether it is there is the state of the computer at the
-/// start, which the launch note names, not an answer to the settings.
-pub fn user_folders_not_shown_of(ctx: &LaunchContext, plan: &StartPlan) -> Vec<(String, String)> {
-    plan.user_folder_grants()
-        .filter(|(_, g)| !matches!(g.why, Why::NotShown(NotShown::Missing)))
-        .filter_map(|(key, g)| user_folder_told(ctx, key, g).map(|n| (key.to_string(), n)))
-        .collect()
-}
-
-/// What the start says about the user folder `key` the plan decided as
-/// `g`, if it does not show it and names it: never one only "your files"
-/// shows that is not there or is set to the home itself
-/// (`XDG_DESKTOP_DIR=$HOME`): it was not set, so that is no news.
-fn user_folder_told(ctx: &LaunchContext, key: &str, g: &Grant) -> Option<String> {
-    let Why::NotShown(why) = &g.why else {
-        return None;
-    };
-    let unset = !ctx.permissions.filesystem.xdg_access(key).is_granted();
-    if unset && matches!(why, NotShown::Missing | NotShown::Refused(_)) {
-        return None;
-    }
-    Some(user_folder_note(key, why, g.writable))
-}
-
-/// What the start of `plan` tells the app page about the files it shows
-/// ([`sam_core::warnings::PlanAnswers`]): the user folders it does not
-/// show ([`user_folders_not_shown_of`]) and the extra read-only folders it
-/// covers as SAM's ([`extra_reads_in_sams_folders_of`]).
-pub fn page_answers_of(ctx: &LaunchContext, plan: &StartPlan) -> sam_core::warnings::PlanAnswers {
-    sam_core::warnings::PlanAnswers {
-        user_folders_not_shown: user_folders_not_shown_of(ctx, plan),
-        extra_reads_in_sams_folders: extra_reads_in_sams_folders_of(plan),
-    }
 }
 
 /// The user folders (Documents, Downloads, …) that this start shows the
@@ -3800,12 +3726,10 @@ impl Section<'_> {
         // User folders set to one place at different access are all shown
         // read-only there ([`sam_core::places::user_folder_access`]); the
         // start says which and why, as the app page does.
-        for (place, keys) in sam_core::places::user_folders_at_one_place(p, h) {
-            if !sam_core::places::inside_sams_folders(&place, &plan.sams) {
-                notes.push(sam_core::places::user_folders_at_one_place_note(
-                    &keys, &place,
-                ));
-            }
+        for (place, keys) in page_answers::user_folders_at_one_place_of(ctx, plan) {
+            notes.push(sam_core::places::user_folders_at_one_place_note(
+                &keys, &place,
+            ));
         }
         let mut mounts: Vec<(usize, Args)> = Vec::new();
         // Each place SAM binds here from the computer as the start's plan
@@ -3984,8 +3908,8 @@ impl Section<'_> {
             for (key, g) in plan.user_folder_grants() {
                 if let Why::NotShown(_) = &g.why {
                     // The words the app page takes as well
-                    // ([`user_folders_not_shown_of`]).
-                    notes.extend(user_folder_told(ctx, key, g));
+                    // ([`page_answers::user_folders_not_shown_of`]).
+                    notes.extend(page_answers::user_folder_told(ctx, key, g));
                     continue;
                 }
                 let real = &g.source;

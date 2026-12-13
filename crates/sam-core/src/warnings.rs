@@ -97,7 +97,7 @@ pub struct WarningContext<'a> {
 }
 
 /// What a start's own plan decides about the files it does not show, for
-/// the app page and `sam-jail info` (sam-sandbox's `page_answers_of`).
+/// the app page and `sam-jail info` (sam-sandbox's `page_answers::page_answers_of`).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct PlanAnswers {
     /// Each granted user folder the start does not show and names in its
@@ -107,6 +107,11 @@ pub struct PlanAnswers {
     /// SAM's own folders, which the settings alone did not name. One that
     /// is not there is left out.
     pub user_folders_not_shown: Vec<(String, String)>,
+    /// Each place that user folders set to it at different access share,
+    /// with their keys, which the start shows read-only there and names in
+    /// its launch note: never one the start does not show, such as a place
+    /// in SAM's own folders.
+    pub user_folders_at_one_place: Vec<(std::path::PathBuf, Vec<String>)>,
     /// Each extra read-only folder, as the person wrote it, that the start
     /// binds and then covers with the empty folder in place of SAM's,
     /// because it lies in SAM's own folders.
@@ -126,7 +131,7 @@ impl WarningContext<'_> {
 /// What a terminal program can and cannot do in SAM's sandbox.
 pub const TERMINAL_PROGRAM: &str = "It runs in a terminal window and sees everything you type there while it runs. \
 SAM gives it a terminal of its own: it cannot type commands into your shell, read or change the clipboard through the terminal, or send desktop notifications. \
-Besides the folders allowed below, it sees its private home (or, where the whole home folder is allowed, that instead) and the files and folders you name when you start it (for example: hx notes.txt). \
+Besides the folders allowed below, it sees its private home, or your whole home folder where that is allowed, and the files and folders you name when you start it (for example: hx notes.txt). \
 Not covered: output that misleads you (a fake prompt, a link whose text hides where it goes) and security bugs in your terminal program.";
 
 /// Extra writable folders that SAM shows read-only because they are a
@@ -343,12 +348,24 @@ fn own_place_links(p: &PermissionSet, ctx: &WarningContext) -> Option<Warning> {
 /// ([`crate::places::user_folder_access`], owner decision of 2026-11-27).
 /// The window and `sam-jail info` name the folders and the rule before
 /// the start, with the words of the launch note, at the first of them set
-/// to read and write, the one that does not get what its switch says.
+/// to read and write, the one that does not get what its switch says. The
+/// app page takes the places from its plan
+/// ([`PlanAnswers::user_folders_at_one_place`]), so it never names a place
+/// the start does not show; the settings answer only where no plan is
+/// given.
 fn user_folders_at_one_place(p: &PermissionSet, ctx: &WarningContext) -> Vec<Warning> {
-    let Some(host) = ctx.host else {
-        return Vec::new();
+    // The start's own answer where the page has it: never a place the
+    // start does not show, as its launch note does not name one.
+    let places: Vec<(std::path::PathBuf, Vec<&str>)> = match (ctx.plan, ctx.host) {
+        (Some(plan), _) => plan
+            .user_folders_at_one_place
+            .iter()
+            .map(|(place, keys)| (place.clone(), keys.iter().map(String::as_str).collect()))
+            .collect(),
+        (None, Some(host)) => crate::places::user_folders_at_one_place(p, host),
+        (None, None) => return Vec::new(),
     };
-    crate::places::user_folders_at_one_place(p, host)
+    places
         .into_iter()
         .map(|(place, keys)| {
             let note = crate::places::user_folders_at_one_place_note(&keys, &place);

@@ -108,7 +108,7 @@ fn answers(s: &Scenario, norm: &Norm) -> String {
     let mut look = ctx.clone();
     look.args.clear();
     look.extra_binds.clear();
-    let answers = sam_sandbox::page_answers_of(
+    let answers = sam_sandbox::page_answers::page_answers_of(
         &look,
         &sam_sandbox::plan::StartPlan::decide(&look, sam_sandbox::plan::Mode::Look),
     );
