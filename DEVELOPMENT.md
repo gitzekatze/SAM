@@ -5,7 +5,7 @@
 > the version reports changed over time, and the latest commits. For people
 > who use SAM, the front page is [README.md](README.md).
 >
-> Generated on 2026-12-13 at 21:33 from commit `2d1ad98d`
+> Generated on 2026-12-13 at 21:51 from commit `c41484e9`
 > by `scripts/dashboard.py`. The website
 > builds this page again with every change to SAM; this file in the repository
 > is renewed with every version report (`make report`).
@@ -22,8 +22,8 @@
 | **Real AppImages** | 229 of 240 start in their sandbox (run of 2026-11-20 on commit 707cdd3) |
 | **Mutation testing** | 86.6 % of 1,364 deliberate mistakes caught (of those that could be built; run of 2026-11-20 on commit 707cdd3) |
 | **Version** | 0.1.0 (the number changes only when a version is published) |
-| **Latest commit** | `2d1ad98d` Merge the latest state of the branch that drops the repair code of SAM 0.1.0 |
-| **Commits so far** | 1883 |
+| **Latest commit** | `c41484e9` SAM's development dashboard lists the new cleanup test of app records saved by an older SAM |
+| **Commits so far** | 1884 |
 | **Version reports** | 10; the newest is [0.1.0-0fe5e52](docs/reports/0.1.0-0fe5e52.md) |
 
 > **How to read the badge:** it shows the last CI run on GitHub (unit,
@@ -1072,14 +1072,14 @@
 | unit | When the start after the first apply worked (the step is kept) and the step applied again for another folder fails its trial, only the second apply is taken back: the first folder stays and the step stays listed, so its switch and the list agree. | [`a_step_applied_again_that_fails_its_trial_keeps_the_first_apply_listed`](crates/sam-runner/src/ops/profiles.rs#L2606) |
 | unit | Compatibility mode keeps the settings from before it, and turning it off puts them back. | [`turning_compatibility_mode_off_after_an_undo_brings_no_folder_back`](crates/sam-runner/src/ops/profiles.rs#L2637) |
 | unit | A step that sets one switch (here X11) and is taken back while compatibility mode is on, by switching the step off or by "Undo repairs", is taken back in the settings kept for compatibility mode too: turning compatibility mode off afterwards leaves the switch as it was before the step. | [`turning_compatibility_mode_off_after_an_undo_brings_no_setting_back`](crates/sam-runner/src/ops/profiles.rs#L2691) |
-| unit | Compatibility mode applied as a repair step keeps the settings from before it, and switching that step off, alone or with "Undo repairs", puts them all back while the mode is still on, as turning compatibility mode off does: a folder taken out while it was on is writable again. | [`switching_off_compatibility_mode_as_a_step_puts_back_the_settings_from_before_it`](crates/sam-runner/src/ops/profiles.rs#L2741) |
-| unit | Switching off repair steps with the fingerprint a page showed ([`crate::repair::switch_off_preview`]) switches them off as shown; once the settings changed since, the same fingerprint is refused with `review-out-of-date` and nothing changes, also with a yes, so a yes given on a page never covers what it did not show. | [`a_yes_to_switch_off_steps_covers_only_what_the_page_showed`](crates/sam-runner/src/ops/profiles.rs#L2783) |
-| unit | Applying a step for a folder it already granted changes nothing and adds no second record: the step has one record, and switching it off takes the folder back once. | [`applying_the_same_folder_twice_adds_no_second_record`](crates/sam-runner/src/ops/profiles.rs#L2825) |
-| unit | "Switch off all repair steps" is offered (`can_undo_repairs`, which the command line's `can_undo` and its hint use) while a step is listed with its record; not for a record with no step, nor for a step listed with no record of its own (switching off would clear the list and take nothing back), nor for a record whose step is not listed, nor for a listed step whose record belongs to another step (switching off would take back a step the page never showed). | [`switching_off_all_steps_is_offered_while_a_step_is_listed`](crates/sam-runner/src/ops/profiles.rs#L2847) |
-| unit | A change the person makes remembers where each extra folder new in it leads (a missing target where its way ends); a later change remembers nothing new for a folder already listed, a folder of an older record listed without a place is never remembered by an unrelated change, and no entry is dropped. | [`a_change_the_person_makes_remembers_where_new_folders_lead`](crates/sam-runner/src/ops/profiles.rs#L2986) |
-| unit | A put-back remembers nothing: a reset to SAM's recommendation that names a folder, and compatibility mode turned off, which brings back a folder of an older record taken out while it was on. | [`a_put_back_remembers_nothing`](crates/sam-runner/src/ops/profiles.rs#L3048) |
-| unit | Each way a folder text enters SAM's settings stores it cleaned: `set`, a whole set, a change of some, a preset, a group change, the diagnose fixes' set and the value of the step that grants a folder the app could not open (`//` in it: switched off, it leaves no grant). | [`every_way_a_folder_enters_stores_it_cleaned`](crates/sam-runner/src/ops/profiles.rs#L3076) |
-| unit | The confirmation stores, for each moved folder, the place the stopped try recorded, never a new look, and clears only a stop that holds moved folders; a page that showed another state is refused (`review-out-of-date`) and stores nothing; a place whose name is not text is not stored. | [`the_confirmation_stores_the_places_the_stop_recorded`](crates/sam-runner/src/ops/profiles.rs#L3184) |
+| unit | Compatibility mode applied as a repair step keeps the settings from before it, and switching that step off, alone or with "Undo repairs", puts them all back while the mode is still on, as turning compatibility mode off does: a folder taken out while it was on is writable again. | [`switching_off_compatibility_mode_as_a_step_puts_back_the_settings_from_before_it`](crates/sam-runner/src/ops/profiles.rs#L2742) |
+| unit | Switching off repair steps with the fingerprint a page showed ([`crate::repair::switch_off_preview`]) switches them off as shown; once the settings changed since, the same fingerprint is refused with `review-out-of-date` and nothing changes, also with a yes, so a yes given on a page never covers what it did not show. | [`a_yes_to_switch_off_steps_covers_only_what_the_page_showed`](crates/sam-runner/src/ops/profiles.rs#L2824) |
+| unit | Applying a step for a folder it already granted changes nothing and adds no second record: the step has one record, and switching it off takes the folder back once. | [`applying_the_same_folder_twice_adds_no_second_record`](crates/sam-runner/src/ops/profiles.rs#L2866) |
+| unit | "Switch off all repair steps" is offered (`can_undo_repairs`, which the command line's `can_undo` and its hint use) while a step is listed with its record; not for a record with no step, nor for a step listed with no record of its own (switching off would clear the list and take nothing back), nor for a record whose step is not listed, nor for a listed step whose record belongs to another step (switching off would take back a step the page never showed). | [`switching_off_all_steps_is_offered_while_a_step_is_listed`](crates/sam-runner/src/ops/profiles.rs#L2888) |
+| unit | A change the person makes remembers where each extra folder new in it leads (a missing target where its way ends); a later change remembers nothing new for a folder already listed, a folder of an older record listed without a place is never remembered by an unrelated change, and no entry is dropped. | [`a_change_the_person_makes_remembers_where_new_folders_lead`](crates/sam-runner/src/ops/profiles.rs#L3027) |
+| unit | A put-back remembers nothing: a reset to SAM's recommendation that names a folder, and compatibility mode turned off, which brings back a folder of an older record taken out while it was on. | [`a_put_back_remembers_nothing`](crates/sam-runner/src/ops/profiles.rs#L3089) |
+| unit | Each way a folder text enters SAM's settings stores it cleaned: `set`, a whole set, a change of some, a preset, a group change, the diagnose fixes' set and the value of the step that grants a folder the app could not open (`//` in it: switched off, it leaves no grant). | [`every_way_a_folder_enters_stores_it_cleaned`](crates/sam-runner/src/ops/profiles.rs#L3117) |
+| unit | The confirmation stores, for each moved folder, the place the stopped try recorded, never a new look, and clears only a stop that holds moved folders; a page that showed another state is refused (`review-out-of-date`) and stores nothing; a place whose name is not text is not stored. | [`the_confirmation_stores_the_places_the_stop_recorded`](crates/sam-runner/src/ops/profiles.rs#L3225) |
 | unit | A name the app asks for is refused when it belongs to an installed app (audit D-M6: a terminal's name runs host commands), to a desktop protocol, to an on-demand service (also through a wildcard, L-F13), or to another app in SAM; its own name passes; a media player's name passes with the media switch (L-Q1). | [`a_name_is_allowed_only_when_nobody_else_has_it`](crates/sam-runner/src/own_names.rs#L190) |
 | unit | Menu entry ids come from file names, subfolders joined with `-`; only `.desktop` files count. | [`menu_ids_are_the_file_names`](crates/sam-runner/src/own_names.rs#L232) |
 | unit | The app page's plan is a start's plan of the app's own record: its own home where SAM keeps it, SAM's folders where this SAM keeps them, and each extra folder compared with where it led when it was granted; settings of no app name no app's own home. | [`the_app_pages_plan_is_the_apps_own_start_made_of_nothing`](crates/sam-runner/src/page_plan.rs#L121) |
@@ -2006,6 +2006,7 @@
 
 | Commit | Date | Change |
 |---|---|---|
+| [`c41484e9`](https://github.com/gitzekatze/SAM/commit/c41484e9) | 2026-12-13 | SAM's development dashboard lists the new cleanup test of app records saved by an older SAM |
 | [`2d1ad98d`](https://github.com/gitzekatze/SAM/commit/2d1ad98d) | 2026-12-13 | Merge the latest state of the branch that drops the repair code of SAM 0.1.0 |
 | [`6f8a7997`](https://github.com/gitzekatze/SAM/commit/6f8a7997) | 2026-12-13 | SAM's documents state exactly which records start after a confirmation and name the settings backup |
 | [`3acd1239`](https://github.com/gitzekatze/SAM/commit/3acd1239) | 2026-12-13 | SAM offers an older app's data once its record is gone and names unreadable records exactly |
@@ -2035,6 +2036,5 @@
 | [`a825e379`](https://github.com/gitzekatze/SAM/commit/a825e379) | 2026-12-13 | Merge pull request #214 from gitzekatze/sam-window-says-what-the-sandbox-check-proves |
 | [`9c3f8cd2`](https://github.com/gitzekatze/SAM/commit/9c3f8cd2) | 2026-12-13 | SAM's check for an empty bsdtar result opens a locked top folder, and its note says what changed |
 | [`2d2a4e6a`](https://github.com/gitzekatze/SAM/commit/2d2a4e6a) | 2026-12-13 | SAM keeps running when bsdtar stops before the end of a type 1 image |
-| [`745ba41b`](https://github.com/gitzekatze/SAM/commit/745ba41b) | 2026-12-13 | SAM's documents and comments no longer say the sandbox check confirms everything |
 
 The full history is at [https://github.com/gitzekatze/SAM/commits/main](https://github.com/gitzekatze/SAM/commits/main).

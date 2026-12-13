@@ -687,7 +687,7 @@ msgstr ""
 msgid "Read-only access to GTK/Qt/KDE theme configuration so apps match your desktop."
 msgstr ""
 
-#: crates/sam-core/src/permissions.rs:1413 crates/sam-core/src/risk.rs:430 crates/sam-runner/src/doctor.rs:485 crates/sam-runner/src/doctor.rs:487 crates/sam-runner/src/doctor.rs:494 crates/sam-runner/src/repair.rs:1354
+#: crates/sam-core/src/permissions.rs:1413 crates/sam-core/src/risk.rs:430 crates/sam-runner/src/doctor.rs:485 crates/sam-runner/src/doctor.rs:487 crates/sam-runner/src/doctor.rs:494 crates/sam-runner/src/repair.rs:1358
 msgid "Writable app folder"
 msgstr ""
 
@@ -2813,7 +2813,7 @@ msgstr ""
 msgid "Confirm Settings"
 msgstr ""
 
-#: crates/sam-gtk/src/app_page/render.rs:619 crates/sam-runner/src/ops/profiles.rs:870
+#: crates/sam-gtk/src/app_page/render.rs:619 crates/sam-runner/src/ops/profiles.rs:871
 #. Keep the {placeholders}; their order may change.
 msgid "{app} changed since this page showed it. Look at it again, then confirm."
 msgstr ""
@@ -6918,27 +6918,27 @@ msgstr ""
 msgid "sandbox check failed: {list}"
 msgstr ""
 
-#: crates/sam-runner/src/ops/profiles.rs:780
+#: crates/sam-runner/src/ops/profiles.rs:781
 #. Keep the {placeholders}; their order may change.
 msgid "The repair steps of {app}, its settings, or what turning compatibility mode off would restore (the settings it keeps, or SAM's recommended settings) changed since they were shown. Nothing was changed: look at them again, then switch the steps off."
 msgstr ""
 
-#: crates/sam-runner/src/ops/profiles.rs:792
+#: crates/sam-runner/src/ops/profiles.rs:793
 #. Keep the {placeholders}; their order may change.
 msgid "Switching off the repair step '{step}' of {app} turns on {items}. Look at it, then repeat it with --yes, or switch it off in SAM's window, which asks."
 msgstr ""
 
-#: crates/sam-runner/src/ops/profiles.rs:796
+#: crates/sam-runner/src/ops/profiles.rs:797
 #. Keep the {placeholders}; their order may change.
 msgid "Switching off the repair steps of {app} turns on {items}. Look at it, then repeat it with --yes, or switch them off in SAM's window, which asks."
 msgstr ""
 
-#: crates/sam-runner/src/ops/profiles.rs:928
+#: crates/sam-runner/src/ops/profiles.rs:929
 #. Keep the {placeholders}; their order may change.
 msgid "the preset “{preset}”, or what it changes for this app, changed after it was checked; nothing was applied. Check it again."
 msgstr ""
 
-#: crates/sam-runner/src/ops/profiles.rs:937
+#: crates/sam-runner/src/ops/profiles.rs:938
 #. Keep the {placeholders}; their order may change.
 msgid "applying the preset “{preset}”"
 msgstr ""
@@ -7476,57 +7476,57 @@ msgstr ""
 msgid "no repair steps to undo for {app}"
 msgstr ""
 
-#: crates/sam-runner/src/repair.rs:1167
+#: crates/sam-runner/src/repair.rs:1169
 #. Keep the {placeholders}; their order may change.
 msgid "{setting}, once compatibility mode is turned off"
 msgstr ""
 
-#: crates/sam-runner/src/repair.rs:1179
+#: crates/sam-runner/src/repair.rs:1183
 #. Keep the {placeholders}; their order may change.
 msgid "Start option {arg}"
 msgstr ""
 
-#: crates/sam-runner/src/repair.rs:1319
+#: crates/sam-runner/src/repair.rs:1323
 msgid "Show all of /usr"
 msgstr ""
 
-#: crates/sam-runner/src/repair.rs:1319
+#: crates/sam-runner/src/repair.rs:1323
 msgid "Most crashes at start are a system file hidden by SAM's minimal view."
 msgstr ""
 
-#: crates/sam-runner/src/repair.rs:1326
+#: crates/sam-runner/src/repair.rs:1330
 msgid "Turn on X11"
 msgstr ""
 
-#: crates/sam-runner/src/repair.rs:1326
+#: crates/sam-runner/src/repair.rs:1330
 msgid "For apps without Wayland support, or whose window does not appear."
 msgstr ""
 
-#: crates/sam-runner/src/repair.rs:1333
+#: crates/sam-runner/src/repair.rs:1337
 msgid "Turn on GPU acceleration"
 msgstr ""
 
-#: crates/sam-runner/src/repair.rs:1333
+#: crates/sam-runner/src/repair.rs:1337
 msgid "Some apps refuse to start without hardware graphics."
 msgstr ""
 
-#: crates/sam-runner/src/repair.rs:1340
+#: crates/sam-runner/src/repair.rs:1344
 msgid "Allow nested namespaces"
 msgstr ""
 
-#: crates/sam-runner/src/repair.rs:1340
+#: crates/sam-runner/src/repair.rs:1344
 msgid "Needed by apps that start their own sandbox (Chromium, Electron, WebKit)."
 msgstr ""
 
-#: crates/sam-runner/src/repair.rs:1347
+#: crates/sam-runner/src/repair.rs:1351
 msgid "Turn off the baseline syscall filter"
 msgstr ""
 
-#: crates/sam-runner/src/repair.rs:1347
+#: crates/sam-runner/src/repair.rs:1351
 msgid "Rarely needed: some apps use kernel interfaces the filter blocks."
 msgstr ""
 
-#: crates/sam-runner/src/repair.rs:1354
+#: crates/sam-runner/src/repair.rs:1358
 msgid "For apps that save next to themselves."
 msgstr ""
 

@@ -1085,7 +1085,7 @@ msgstr ""
 
 #: crates/sam-core/src/permissions.rs:1413 crates/sam-core/src/risk.rs:430
 #: crates/sam-runner/src/doctor.rs:485 crates/sam-runner/src/doctor.rs:487
-#: crates/sam-runner/src/doctor.rs:494 crates/sam-runner/src/repair.rs:1354
+#: crates/sam-runner/src/doctor.rs:494 crates/sam-runner/src/repair.rs:1358
 msgid "Writable app folder"
 msgstr "Beschreibbarer App-Ordner"
 
@@ -4320,7 +4320,7 @@ msgstr "Einstellungen bestätigen"
 
 #. Keep the {placeholders}; their order may change.
 #: crates/sam-gtk/src/app_page/render.rs:619
-#: crates/sam-runner/src/ops/profiles.rs:870
+#: crates/sam-runner/src/ops/profiles.rs:871
 msgid ""
 "{app} changed since this page showed it. Look at it again, then confirm."
 msgstr ""
@@ -9948,7 +9948,7 @@ msgid "sandbox check failed: {list}"
 msgstr "Sandbox-Prüfung fehlgeschlagen: {list}"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-runner/src/ops/profiles.rs:780
+#: crates/sam-runner/src/ops/profiles.rs:781
 msgid ""
 "The repair steps of {app}, its settings, or what turning compatibility mode "
 "off would restore (the settings it keeps, or SAM's recommended settings) "
@@ -9962,7 +9962,7 @@ msgstr ""
 "dir erneut an und schalte die Schritte dann aus."
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-runner/src/ops/profiles.rs:792
+#: crates/sam-runner/src/ops/profiles.rs:793
 msgid ""
 "Switching off the repair step '{step}' of {app} turns on {items}. Look at "
 "it, then repeat it with --yes, or switch it off in SAM's window, which asks."
@@ -9972,7 +9972,7 @@ msgstr ""
 "SAMs Fenster aus, das nachfragt."
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-runner/src/ops/profiles.rs:796
+#: crates/sam-runner/src/ops/profiles.rs:797
 msgid ""
 "Switching off the repair steps of {app} turns on {items}. Look at it, then "
 "repeat it with --yes, or switch them off in SAM's window, which asks."
@@ -9982,7 +9982,7 @@ msgstr ""
 "aus, das nachfragt."
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-runner/src/ops/profiles.rs:928
+#: crates/sam-runner/src/ops/profiles.rs:929
 msgid ""
 "the preset “{preset}”, or what it changes for this app, changed after it was "
 "checked; nothing was applied. Check it again."
@@ -9991,7 +9991,7 @@ msgstr ""
 "der Prüfung geändert; nichts wurde angewendet. Prüfe sie noch einmal."
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-runner/src/ops/profiles.rs:937
+#: crates/sam-runner/src/ops/profiles.rs:938
 msgid "applying the preset “{preset}”"
 msgstr "die Vorlage „{preset}“ wird angewendet"
 
@@ -10720,63 +10720,63 @@ msgid "no repair steps to undo for {app}"
 msgstr "keine Reparaturschritte zum Rückgängigmachen für {app}"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-runner/src/repair.rs:1167
+#: crates/sam-runner/src/repair.rs:1169
 msgid "{setting}, once compatibility mode is turned off"
 msgstr "{setting}, sobald der Kompatibilitätsmodus ausgeschaltet wird"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-runner/src/repair.rs:1179
+#: crates/sam-runner/src/repair.rs:1183
 msgid "Start option {arg}"
 msgstr "Startoption {arg}"
 
-#: crates/sam-runner/src/repair.rs:1319
+#: crates/sam-runner/src/repair.rs:1323
 msgid "Show all of /usr"
 msgstr "Ganz /usr zeigen"
 
-#: crates/sam-runner/src/repair.rs:1319
+#: crates/sam-runner/src/repair.rs:1323
 msgid "Most crashes at start are a system file hidden by SAM's minimal view."
 msgstr ""
 "Die meisten Abstürze beim Start sind eine Systemdatei, die SAMs minimale "
 "Ansicht verbirgt."
 
-#: crates/sam-runner/src/repair.rs:1326
+#: crates/sam-runner/src/repair.rs:1330
 msgid "Turn on X11"
 msgstr "X11 einschalten"
 
-#: crates/sam-runner/src/repair.rs:1326
+#: crates/sam-runner/src/repair.rs:1330
 msgid "For apps without Wayland support, or whose window does not appear."
 msgstr ""
 "Für Apps ohne Wayland-Unterstützung oder deren Fenster nicht erscheint."
 
-#: crates/sam-runner/src/repair.rs:1333
+#: crates/sam-runner/src/repair.rs:1337
 msgid "Turn on GPU acceleration"
 msgstr "GPU-Beschleunigung einschalten"
 
-#: crates/sam-runner/src/repair.rs:1333
+#: crates/sam-runner/src/repair.rs:1337
 msgid "Some apps refuse to start without hardware graphics."
 msgstr "Manche Apps starten ohne Hardwaregrafik nicht."
 
-#: crates/sam-runner/src/repair.rs:1340
+#: crates/sam-runner/src/repair.rs:1344
 msgid "Allow nested namespaces"
 msgstr "Verschachtelte Namensräume erlauben"
 
-#: crates/sam-runner/src/repair.rs:1340
+#: crates/sam-runner/src/repair.rs:1344
 msgid ""
 "Needed by apps that start their own sandbox (Chromium, Electron, WebKit)."
 msgstr ""
 "Nötig für Apps, die ihre eigene Sandbox starten (Chromium, Electron, WebKit)."
 
-#: crates/sam-runner/src/repair.rs:1347
+#: crates/sam-runner/src/repair.rs:1351
 msgid "Turn off the baseline syscall filter"
 msgstr "Grundlegenden Systemaufruf-Filter ausschalten"
 
-#: crates/sam-runner/src/repair.rs:1347
+#: crates/sam-runner/src/repair.rs:1351
 msgid "Rarely needed: some apps use kernel interfaces the filter blocks."
 msgstr ""
 "Selten nötig: Manche Apps nutzen Kernel-Schnittstellen, die der Filter "
 "sperrt."
 
-#: crates/sam-runner/src/repair.rs:1354
+#: crates/sam-runner/src/repair.rs:1358
 msgid "For apps that save next to themselves."
 msgstr "Für Apps, die neben sich speichern."
 

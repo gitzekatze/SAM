@@ -1,4 +1,4 @@
-### Each apply of a repair step is recorded and taken back when the step is switched off
+### Each apply of a repair step that changes something is recorded and taken back when the step is switched off
 
 - When a start fails twice for two different folders or desktop
   services and the same repair step is applied for each, SAM records
