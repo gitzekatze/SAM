@@ -161,7 +161,9 @@ fn add(root: &Path, name: &str, apprun: &str) -> String {
 
 /// A start SAM refuses before any sandbox is built (an app it does not
 /// know, a file name that is not text) is told in a notice, naming what
-/// went wrong; the start still ends with an error.
+/// went wrong; the start still ends with an error. An app SAM does not know
+/// has nothing to repair in SAM's window, so that notice does not send the
+/// person there.
 #[test]
 fn a_refused_menu_start_is_told_in_a_notice() {
     let tmp = tempfile::tempdir().unwrap();
@@ -175,7 +177,9 @@ fn a_refused_menu_start_is_told_in_a_notice() {
     assert_eq!(run.status.code(), Some(1));
     let seen = read(&root.join("notices"));
     assert!(
-        seen.contains("SAM could not start the app") && seen.contains("no-such-app"),
+        seen.contains("SAM could not start the app")
+            && seen.contains("no-such-app")
+            && !seen.contains("Open SAM to repair it."),
         "the notice names the app: {seen:?}\n{}",
         String::from_utf8_lossy(&run.stderr)
     );

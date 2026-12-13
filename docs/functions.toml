@@ -1674,6 +1674,11 @@ tests = [
   "one_unreadable_setting_does_not_cost_the_others",
   "data_of_an_unreadable_record_is_not_offered_for_deletion",
   "data_of_an_older_record_is_offered_only_once_its_record_is_deleted",
+  "cleanup_offers_an_old_apps_earlier_version_icons_and_record_copy_and_removes_them",
+  "cleanup_offers_nothing_of_an_app_while_any_record_of_it_exists",
+  "cleanup_never_offers_sams_own_update_backup",
+  "cleanup_leaves_names_that_are_no_app_id_alone",
+  "cleanup_never_follows_or_deletes_a_link_among_an_old_apps_files",
 ]
 checks = ["tests/upgrade/run.sh"]
 

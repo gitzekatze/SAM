@@ -12,6 +12,30 @@ fn before_closing_save() {
     tests::before_closing_save();
 }
 
+/// SAM's own update backup in `<data>/update-backups/`: the version of
+/// SAM that an update of SAM replaced ([`Sam::self_update`]). Never an
+/// app's, so cleanup never offers it.
+const SAMS_OWN_UPDATE_BACKUP: &str = "sam";
+
+/// How the name of a file or folder gives the ID of the app it belongs to
+/// (None: it belongs to none).
+type IdOfName = fn(&str) -> Option<&str>;
+
+/// The app ID a folder in `<data>/update-backups/` is named by: its name,
+/// except SAM's own update backup.
+fn update_backup_id(name: &str) -> Option<&str> {
+    (name != SAMS_OWN_UPDATE_BACKUP).then_some(name)
+}
+
+/// The app ID in the name of an icon SAM cached for an app,
+/// `sam-<id>.png`, `.svg` or `.xpm` (the names `remove` deletes).
+fn icon_id(name: &str) -> Option<&str> {
+    let rest = name.strip_prefix("sam-")?;
+    [".png", ".svg", ".xpm"]
+        .iter()
+        .find_map(|ext| rest.strip_suffix(ext))
+}
+
 impl Sam {
     // ------------------------------------------------------------ maintain
 
@@ -810,6 +834,17 @@ impl Sam {
         Ok(true)
     }
 
+    /// What apps without a record of any kind left behind, one entry per
+    /// app with all its paths and their total size: its private home,
+    /// writable app folder layer and logs, the earlier version an update
+    /// kept (`update-backups/<id>/`), its cached icons (`icons/sam-<id>.png`,
+    /// `.svg`, `.xpm`) and the copy of its record that an earlier SAM kept
+    /// before migrating it (`apps/<id>.json.format<N>.bak`). That is what
+    /// `remove --keep-data` keeps, and what an app leaves whose record was
+    /// deleted, as the reason for a record of an older format says. Only
+    /// names that are app IDs; never SAM's own update backup
+    /// (`update-backups/sam/`); and of the last three kinds never a link,
+    /// which is neither followed for its size nor removed.
     pub fn leftover_data(&self) -> Result<Vec<LeftoverData>> {
         let mut ids: std::collections::HashSet<String> =
             self.registry().list()?.into_iter().map(|a| a.id).collect();
@@ -818,6 +853,15 @@ impl Sam {
         // moved aside) still own their data (audit U-L4).
         ids.extend(self.registry().record_ids());
         let mut by_id: std::collections::BTreeMap<String, LeftoverData> = Default::default();
+        let mut offer = |id: &str, path: PathBuf| {
+            let d = by_id.entry(id.to_string()).or_insert_with(|| LeftoverData {
+                id: id.to_string(),
+                paths: vec![],
+                size: 0,
+            });
+            d.size += tree_size(&path);
+            d.paths.push(path);
+        };
         for root in [
             self.paths.homes_dir(),
             self.paths.data_dir.join("overlays"),
@@ -831,24 +875,55 @@ impl Sam {
                 if ids.contains(&id) || !e.path().is_dir() {
                     continue;
                 }
-                let d = by_id.entry(id.clone()).or_insert_with(|| LeftoverData {
-                    id,
-                    paths: vec![],
-                    size: 0,
-                });
-                d.size += tree_size(&e.path());
-                d.paths.push(e.path());
+                offer(&id, e.path());
+            }
+        }
+        // Named by the app's ID: each folder, how its names give the ID,
+        // and whether such an entry is a folder (or a file).
+        let named: [(PathBuf, IdOfName, bool); 3] = [
+            (
+                self.paths.data_dir.join("update-backups"),
+                update_backup_id,
+                true,
+            ),
+            (self.paths.icons_dir(), icon_id, false),
+            (self.paths.apps_dir(), sam_storage::record_copy_id, false),
+        ];
+        for (root, id_of, folder) in named {
+            let Ok(rd) = fs::read_dir(&root) else {
+                continue;
+            };
+            for e in rd.flatten() {
+                let name = e.file_name().to_string_lossy().into_owned();
+                let Some(id) = id_of(&name).filter(|id| sam_storage::valid_id(id)) else {
+                    continue;
+                };
+                // The entry's own type: a link is neither a folder nor a
+                // file here (`file_type` does not follow it).
+                let real = e
+                    .file_type()
+                    .is_ok_and(|t| if folder { t.is_dir() } else { t.is_file() });
+                if ids.contains(id) || !real {
+                    continue;
+                }
+                offer(id, e.path());
             }
         }
         Ok(by_id.into_values().collect())
     }
 
-    /// Deletes the data `leftover_data` lists.
+    /// Deletes what `leftover_data` lists: a folder with everything in
+    /// it, a file on its own. Never through a link: a link goes itself,
+    /// never what it leads to.
     pub fn remove_leftover_data(&self) -> Result<Vec<LeftoverData>> {
         let list = self.leftover_data()?;
         for d in &list {
             for p in &d.paths {
-                remove_tree(p)?;
+                if fs::symlink_metadata(p).is_ok_and(|m| m.is_dir()) {
+                    remove_tree(p)?;
+                } else {
+                    fs::remove_file(p).with_context(|| format!("removing {}", p.display()))?;
+                }
             }
         }
         Ok(list)
@@ -1978,7 +2053,11 @@ impl Sam {
             }
             use std::os::unix::fs::PermissionsExt;
             fs::set_permissions(&tmp, fs::Permissions::from_mode(0o755))?;
-            let backup_dir = self.paths.data_dir.join("update-backups").join("sam");
+            let backup_dir = self
+                .paths
+                .data_dir
+                .join("update-backups")
+                .join(SAMS_OWN_UPDATE_BACKUP);
             if backup_dir.exists() {
                 remove_tree(&backup_dir)?;
             }
@@ -2703,6 +2782,335 @@ mod tests {
         assert_eq!(listed(&sam), [id], "not offered once its record is deleted");
         sam.remove_leftover_data().unwrap();
         assert!(!home.exists(), "not removed once its record is deleted");
+    }
+
+    /// What [`old_app_files`] made: the paths cleanup offers, sorted, and
+    /// the bytes in them.
+    struct Made {
+        paths: Vec<PathBuf>,
+        bytes: u64,
+    }
+
+    /// For the app `id`, the three kinds of files cleanup offers beside its
+    /// private home, logs and writable app folder, named as SAM names them:
+    /// the earlier version an update kept (in a folder of its own in
+    /// `update-backups/<id>/`), the cached icons `sam-<id>.png`, `.svg` and
+    /// `.xpm`, and the copy of its record an earlier SAM kept before
+    /// migrating it (`<id>.json.format0.bak`).
+    fn old_app_files(sam: &Sam, id: &str) -> Made {
+        let backup = sam.paths.data_dir.join("update-backups").join(id);
+        let icons = sam.paths.icons_dir();
+        let files = [
+            (
+                backup.join("kept-1/Tool-1.0-x86_64.AppImage"),
+                "the earlier version",
+            ),
+            (icons.join(format!("sam-{id}.png")), "a png icon"),
+            (icons.join(format!("sam-{id}.svg")), "an svg icon"),
+            (icons.join(format!("sam-{id}.xpm")), "an xpm icon"),
+            (
+                sam.paths.apps_dir().join(format!("{id}.json.format0.bak")),
+                "the copy of a record",
+            ),
+        ];
+        let mut bytes = 0;
+        for (file, text) in &files {
+            fs::create_dir_all(file.parent().unwrap()).unwrap();
+            fs::write(file, text).unwrap();
+            bytes += text.len() as u64;
+        }
+        let mut paths: Vec<PathBuf> = files.into_iter().skip(1).map(|(f, _)| f).collect();
+        paths.push(backup);
+        paths.sort();
+        Made { paths, bytes }
+    }
+
+    /// What cleanup offers: each app's ID with its paths, sorted.
+    fn offered(sam: &Sam) -> Vec<(String, Vec<PathBuf>)> {
+        sam.leftover_data()
+            .unwrap()
+            .into_iter()
+            .map(|d| {
+                let mut paths = d.paths;
+                paths.sort();
+                (d.id, paths)
+            })
+            .collect()
+    }
+
+    /// An app whose record was deleted, as the reason for a record of an
+    /// older format says, leaves more than its private home and logs: the
+    /// earlier version an update kept, its cached icons and the copy of its
+    /// record an earlier SAM kept. Cleanup lists all of them as one entry,
+    /// with their total size, and removes them on request; the same files
+    /// of an app that has a record stay. Before, these three were never
+    /// offered and stayed behind (review of the format floor, MF4; the
+    /// owner's decision B).
+    #[test]
+    fn cleanup_offers_an_old_apps_earlier_version_icons_and_record_copy_and_removes_them() {
+        let t = tempfile::tempdir().unwrap();
+        let sam = Sam::with_paths(Paths::rooted(t.path())).unwrap();
+        let old = "appimage-old-1234";
+        let home = sam.paths.app_home(old);
+        let logs = sam.paths.app_logs_dir(old);
+        for (dir, file) in [(&home, "notes.txt"), (&logs, "start.log")] {
+            fs::create_dir_all(dir).unwrap();
+            fs::write(dir.join(file), "12345").unwrap();
+        }
+        let made = old_app_files(&sam, old);
+        let mut expected = made.paths.clone();
+        expected.extend([home, logs]);
+        expected.sort();
+        let mut current = AppEntry {
+            id: "appimage-current-5678".into(),
+            ..Default::default()
+        };
+        sam.registry().save(&mut current).unwrap();
+        let kept = old_app_files(&sam, &current.id);
+
+        assert_eq!(offered(&sam), [(old.to_string(), expected.clone())]);
+        let size = sam.leftover_data().unwrap()[0].size;
+        assert_eq!(size, made.bytes + 10, "the size of every file counts");
+        let removed = sam.remove_leftover_data().unwrap();
+        assert_eq!(removed.len(), 1, "{removed:?}");
+        for p in &expected {
+            assert!(
+                fs::symlink_metadata(p).is_err(),
+                "not removed: {}",
+                p.display()
+            );
+        }
+        for p in &kept.paths {
+            assert!(
+                p.exists(),
+                "removed although its app has a record: {}",
+                p.display()
+            );
+        }
+    }
+
+    /// Nothing of an app that has a record of any kind is offered, as for
+    /// its private home: its earlier version, icons and record copy stay
+    /// while its record can be read, is of an older or a newer format, or
+    /// was moved aside as damaged (`<id>.json.damaged-…`). Once the last of
+    /// these is deleted, they are offered.
+    #[test]
+    fn cleanup_offers_nothing_of_an_app_while_any_record_of_it_exists() {
+        let t = tempfile::tempdir().unwrap();
+        let sam = Sam::with_paths(Paths::rooted(t.path())).unwrap();
+        let id = "appimage-kept-1234";
+        let made = old_app_files(&sam, id);
+        let mut entry = AppEntry {
+            id: id.into(),
+            ..Default::default()
+        };
+        sam.registry().save(&mut entry).unwrap();
+        let record = sam.paths.app_file(id);
+        let readable = fs::read(&record).unwrap();
+        for (case, bytes) in [
+            ("readable", readable),
+            (
+                "of an older format",
+                format!(r#"{{"id": "{id}", "format": 1}}"#).into_bytes(),
+            ),
+            (
+                "of a newer format",
+                format!(r#"{{"id": "{id}", "format": 999999}}"#).into_bytes(),
+            ),
+            // The first look moves it aside as `<id>.json.damaged-…`.
+            ("damaged", b"{ damaged".to_vec()),
+        ] {
+            fs::write(&record, &bytes).unwrap();
+            assert!(offered(&sam).is_empty(), "{case}: offered");
+            assert!(
+                sam.remove_leftover_data().unwrap().is_empty(),
+                "{case}: removed"
+            );
+            for p in &made.paths {
+                assert!(p.exists(), "{case}: {} was removed", p.display());
+            }
+        }
+        assert!(!record.exists(), "the damaged record was not moved aside");
+        let moved: Vec<PathBuf> = fs::read_dir(sam.paths.apps_dir())
+            .unwrap()
+            .flatten()
+            .map(|e| e.path())
+            .filter(|p| {
+                p.file_name()
+                    .unwrap()
+                    .to_string_lossy()
+                    .starts_with(&format!("{id}.json.damaged-"))
+            })
+            .collect();
+        assert_eq!(moved.len(), 1, "{moved:?}");
+        fs::remove_file(&moved[0]).unwrap();
+        assert_eq!(
+            offered(&sam),
+            [(id.to_string(), made.paths)],
+            "not offered once no record of it is left"
+        );
+    }
+
+    /// SAM's own update backup, `update-backups/sam/` (the version of SAM
+    /// that an update of SAM replaced), is never offered as an app's
+    /// leftover, also while no record is named `sam`; an old app's earlier
+    /// version beside it is.
+    #[test]
+    fn cleanup_never_offers_sams_own_update_backup() {
+        let t = tempfile::tempdir().unwrap();
+        let sam = Sam::with_paths(Paths::rooted(t.path())).unwrap();
+        let own = sam
+            .paths
+            .data_dir
+            .join("update-backups/sam/SAM-0.1.0-x86_64.AppImage");
+        fs::create_dir_all(own.parent().unwrap()).unwrap();
+        fs::write(&own, "the SAM an update replaced").unwrap();
+        let old = "appimage-old-1234";
+        let made = old_app_files(&sam, old);
+        assert_eq!(offered(&sam), [(old.to_string(), made.paths)]);
+        sam.remove_leftover_data().unwrap();
+        assert_eq!(
+            fs::read_to_string(&own).unwrap(),
+            "the SAM an update replaced",
+            "SAM's own update backup changed"
+        );
+        assert!(!sam.paths.data_dir.join("update-backups").join(old).exists());
+    }
+
+    /// Only names that are app IDs are offered ([`sam_storage::valid_id`]):
+    /// in the update backups, the icons and the apps folder, a name whose ID
+    /// part is none (empty, with a space, starting with `-` or `.`, longer
+    /// than an ID may be), an icon of another kind and a copy whose format
+    /// part is no number are left alone, while an old app's files beside
+    /// them are offered.
+    #[test]
+    fn cleanup_leaves_names_that_are_no_app_id_alone() {
+        let t = tempfile::tempdir().unwrap();
+        let sam = Sam::with_paths(Paths::rooted(t.path())).unwrap();
+        let old = "appimage-old-1234";
+        let made = old_app_files(&sam, old);
+        let long = "a".repeat(129);
+        let (long_icon, long_copy) = (
+            format!("sam-{long}.png"),
+            format!("{long}.json.format0.bak"),
+        );
+        let mut others = Vec::new();
+        let backups = sam.paths.data_dir.join("update-backups");
+        for name in [".hidden", "-dash", "with space", long.as_str()] {
+            let d = backups.join(name);
+            fs::create_dir_all(&d).unwrap();
+            fs::write(d.join("file"), "kept").unwrap();
+            others.push(d);
+        }
+        let icons = sam.paths.icons_dir();
+        for name in [
+            "sam-.png",
+            "sam-with space.png",
+            "sam--dash.svg",
+            "sam-.hidden.xpm",
+            "sam-appimage-other-1.jpg",
+            "sam-appimage-other-1.png.part",
+            "appimage-other-1.png",
+            long_icon.as_str(),
+        ] {
+            fs::write(icons.join(name), "kept").unwrap();
+            others.push(icons.join(name));
+        }
+        let apps = sam.paths.apps_dir();
+        for name in [
+            ".json.format0.bak",
+            "with space.json.format0.bak",
+            "-dash.json.format1.bak",
+            ".hidden.json.format0.bak",
+            "appimage-other-2.json.format.bak",
+            "appimage-other-3.json.formatx.bak",
+            "appimage-other-4.json.format1.bak.part",
+            long_copy.as_str(),
+        ] {
+            fs::write(apps.join(name), "kept").unwrap();
+            others.push(apps.join(name));
+        }
+        assert_eq!(offered(&sam), [(old.to_string(), made.paths)]);
+        sam.remove_leftover_data().unwrap();
+        for p in &others {
+            assert!(p.exists(), "removed: {}", p.display());
+        }
+    }
+
+    /// A link among an old app's files is never followed: an earlier
+    /// version, an icon or a record copy that is a link is not offered, so
+    /// neither its size nor its removal reaches where it leads, and the link
+    /// stays. The same app's private home, and an old app's files that are
+    /// no links, are offered.
+    #[test]
+    fn cleanup_never_follows_or_deletes_a_link_among_an_old_apps_files() {
+        use std::os::unix::fs::symlink;
+        let t = tempfile::tempdir().unwrap();
+        let sam = Sam::with_paths(Paths::rooted(t.path())).unwrap();
+        let outside = t.path().join("outside");
+        fs::create_dir_all(&outside).unwrap();
+        let precious = outside.join("precious.txt");
+        fs::write(&precious, "the person's own file").unwrap();
+        let linked = "appimage-linked-1234";
+        let home = sam.paths.app_home(linked);
+        fs::create_dir_all(&home).unwrap();
+        fs::write(home.join("notes.txt"), "12345").unwrap();
+        let links = [
+            (
+                sam.paths.data_dir.join("update-backups").join(linked),
+                outside.clone(),
+            ),
+            (
+                sam.paths.icons_dir().join(format!("sam-{linked}.png")),
+                precious.clone(),
+            ),
+            (
+                sam.paths
+                    .apps_dir()
+                    .join(format!("{linked}.json.format0.bak")),
+                precious.clone(),
+            ),
+        ];
+        for (link, to) in &links {
+            fs::create_dir_all(link.parent().unwrap()).unwrap();
+            symlink(to, link).unwrap();
+        }
+        let old = "appimage-old-1234";
+        let made = old_app_files(&sam, old);
+        assert_eq!(
+            offered(&sam),
+            [
+                (linked.to_string(), vec![home.clone()]),
+                (old.to_string(), made.paths)
+            ]
+        );
+        let size = sam
+            .leftover_data()
+            .unwrap()
+            .into_iter()
+            .find(|d| d.id == linked)
+            .unwrap()
+            .size;
+        assert_eq!(size, 5, "the size counts what a link leads to");
+        sam.remove_leftover_data().unwrap();
+        assert_eq!(
+            fs::read_to_string(&precious).unwrap(),
+            "the person's own file"
+        );
+        assert_eq!(
+            fs::read_dir(&outside).unwrap().count(),
+            1,
+            "the folder a link leads to changed"
+        );
+        for (link, to) in &links {
+            assert_eq!(
+                fs::read_link(link).ok().as_ref(),
+                Some(to),
+                "the link {} changed",
+                link.display()
+            );
+        }
+        assert!(!home.exists(), "the private home was not removed");
     }
 
     /// A download that waited for an answer about an update for more

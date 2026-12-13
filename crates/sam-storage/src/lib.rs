@@ -245,12 +245,8 @@ impl Registry {
             .flatten()
             .filter_map(|e| {
                 let name = e.file_name().to_string_lossy().into_owned();
-                let (id, rest) = name.split_once(".json")?;
-                let record_copy = rest
-                    .strip_prefix(".format")
-                    .and_then(|r| r.strip_suffix(".bak"))
-                    .is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()));
-                (valid_id(id) && !record_copy).then(|| id.to_string())
+                let (id, _) = name.split_once(".json")?;
+                (valid_id(id) && record_copy_id(&name).is_none()).then(|| id.to_string())
             })
             .collect()
     }
@@ -688,6 +684,17 @@ pub fn fingerprint(p: &PermissionSet) -> Result<String> {
     use sha2::{Digest, Sha256};
     let digest = Sha256::digest(serde_json::to_vec(p)?);
     Ok(digest.iter().map(|b| format!("{b:02x}")).collect())
+}
+
+/// The app ID in the name of a copy of an app record that an earlier SAM
+/// kept before migrating the record, `<id>.json.format<N>.bak` (N one or
+/// more digits), or None for any other name. Such a copy is no record
+/// ([`Registry::record_ids`]); SAM's cleanup offers it with the other files
+/// of an app that has no record.
+pub fn record_copy_id(name: &str) -> Option<&str> {
+    let (id, rest) = name.split_once(".json")?;
+    let n = rest.strip_prefix(".format")?.strip_suffix(".bak")?;
+    (valid_id(id) && !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit())).then_some(id)
 }
 
 /// App ids are used as file names; keep them to a safe alphabet.
