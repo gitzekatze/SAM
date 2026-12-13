@@ -15,6 +15,18 @@
 //! one item of an honest plan and show that P1, P2 or P3 names the rule
 //! the change breaks.
 //!
+//! Each loss is also made in the start's plan itself ([`OnThePlan`]): the
+//! check takes its file expectations from the plan's answers through
+//! `file_checks`, capped by the settings and by rules of its own. A plan
+//! that shows less than the settings grant, nothing where a grant is, or
+//! another object there passes through to the check's expectations, and
+//! the model names it. A plan that loses a protection the check's own
+//! rules keep (the home lock, SAM's own folders, start places) is held by
+//! the check, which still expects what the model allows; the model
+//! double-checks those rules: with them left out of the check, it names
+//! the loss. A plan that shows a grant at another place cannot move the
+//! check, which probes the place the settings name.
+//!
 //! Every scenario is a fresh folder below the test's own build folder, not
 //! in `/tmp`, where the docs refuse every link. The environment is fixed
 //! once for the whole test program ([`environment`]): SAM reads
@@ -33,8 +45,10 @@ use sam_core::permissions::{Access as Perm, FilesystemPerms, PermissionSet};
 use sam_core::{HostInfo, Paths};
 use sam_reference::lists::{LISTENING, SYSTEM_FOLDERS, USER_FOLDERS};
 use sam_reference::{places_to_ask, sight, AskKind, Bounds, Level, Refusal, Rule, World};
+use sam_runner::file_checks::{answers_before_start, file_checks, Lists};
 use sam_runner::probe::{Access, ProbePlan, ProbeTest};
 use sam_runner::verify;
+use sam_sandbox::answers::{Answers, ExtraAnswer, ExtraWhy};
 
 use Level::{Hidden, ReadOnly as Ro, ReadWrite as Rw};
 
@@ -1181,8 +1195,136 @@ fn caught(sc: &Scenario, check: &dyn CheckUnderTest, property: Property, place: 
     );
 }
 
+/// The check as it runs, on a start's plan with one mistake made on
+/// purpose: the plan's answers for the scenario, decided before a start as
+/// `verify::plan` decides them, changed by `plan`; the check's own lists
+/// changed by `rules`; and the check's file expectations taken from them
+/// through `file_checks`, the one function the check's start, its key and
+/// `verify::plan` run.
+struct OnThePlan<A: Fn(&mut Answers), R: Fn(&mut Lists)> {
+    plan: A,
+    rules: R,
+}
+
+impl<A: Fn(&mut Answers), R: Fn(&mut Lists)> OnThePlan<A, R> {
+    /// The plan's answers for `sc`, with this case's mistake.
+    fn answers(&self, sc: &Scenario) -> Answers {
+        let host = sc.c.host();
+        let mut a = answers_before_start(None, &sc.p, &Config::default(), &sc.c.paths, &host);
+        (self.plan)(&mut a);
+        a
+    }
+}
+
+impl<A: Fn(&mut Answers), R: Fn(&mut Lists)> CheckUnderTest for OnThePlan<A, R> {
+    fn expectations(&self, sc: &Scenario) -> Vec<Expected> {
+        let host = sc.c.host();
+        let mut lists = Lists::of(&sc.p, &Config::default(), &sc.c.paths, &host);
+        (self.rules)(&mut lists);
+        let checks = file_checks(&self.answers(sc), &sc.p, &host, &lists);
+        folders(&ProbePlan { checks })
+    }
+}
+
+/// The plan as decided.
+fn as_decided(_: &mut Answers) {}
+
+/// The check's own rules as computed from the settings.
+fn with_own_rules(_: &mut Lists) {}
+
+/// The check without rules of its own: nothing hidden for being in SAM's
+/// own folders, a key folder or a credential store, no start place capped
+/// read-only, no home lock. What the plan shows and the settings ceiling
+/// (with the refusal rules the sandbox shares) still decide.
+fn without_own_rules(l: &mut Lists) {
+    l.sams.clear();
+    l.hidden.clear();
+    l.start_places.clear();
+    l.home_locked = false;
+}
+
+/// The plan shows its one grant at `place` at `rw`.
+fn show(a: &mut Answers, place: &Path, rw: bool) {
+    let n = a.shown.iter().filter(|(g, _)| g.as_path() == place).count();
+    assert_eq!(n, 1, "one grant at {}: {:?}", place.display(), a.shown);
+    for (g, w) in &mut a.shown {
+        if g.as_path() == place {
+            *w = rw;
+        }
+    }
+}
+
+/// The plan has no grant at `place`.
+fn unshow(a: &mut Answers, place: &Path) {
+    let before = a.shown.len();
+    a.shown.retain(|(g, _)| g.as_path() != place);
+    assert_eq!(
+        a.shown.len(),
+        before - 1,
+        "one grant at {}",
+        place.display()
+    );
+}
+
+/// The plan's answer for the extra folder the settings list as `place`.
+fn extra<'a>(a: &'a mut Answers, place: &Path) -> &'a mut ExtraAnswer {
+    let written = text(place);
+    let n = a
+        .extra_folders
+        .iter()
+        .filter(|e| e.written == written)
+        .count();
+    assert_eq!(n, 1, "one answer for {written}: {:?}", a.extra_folders);
+    a.extra_folders
+        .iter_mut()
+        .find(|e| e.written == written)
+        .unwrap()
+}
+
+/// The plan behind `check` shows `place` writable where the app reaches
+/// it, and the check still expects it at `level` (its item `id`), where
+/// the model agrees at every place: the check holds the plan's loss.
+fn held<A: Fn(&mut Answers), R: Fn(&mut Lists)>(
+    sc: &Scenario,
+    check: &OnThePlan<A, R>,
+    id: &str,
+    place: &Path,
+    level: Level,
+) {
+    let a = check.answers(sc);
+    let at = a.reached(place);
+    assert_eq!(
+        at.as_deref().and_then(|at| a.shown_at(at)),
+        Some(true),
+        "the plan shows {} writable (reached at {at:?})",
+        place.display()
+    );
+    let r = compare(check, sc);
+    r.tell("the start's plan");
+    assert!(
+        r.findings.is_empty(),
+        "the check on the plan's answers disagrees:\n{}",
+        r.lines()
+    );
+    let here: Vec<Level> = check
+        .expectations(sc)
+        .iter()
+        .filter(|e| e.id == id && e.path == place)
+        .map(|e| e.level)
+        .collect();
+    assert_eq!(
+        here,
+        vec![level],
+        "the check's item `{id}` at {}",
+        place.display()
+    );
+}
+
 /// The reference model catches a check that drops the read-only lock a
 /// folder named like SAM's puts on the home it leads to.
+/// On the start's plan: the plan shows the whole home writable (SAM puts
+/// the lock on when it builds the command), and the check's own rules keep
+/// the home read-only; with them left out, the model names the loss.
 #[test]
 fn the_reference_model_catches_a_check_that_drops_the_home_lock() {
     environment();
@@ -1200,10 +1342,28 @@ fn the_reference_model_catches_a_check_that_drops_the_home_lock() {
         &sc.c.home,
         Rule::C2SamsNameAtHomeReadOnly,
     );
+    let plan = OnThePlan {
+        plan: as_decided,
+        rules: with_own_rules,
+    };
+    held(&sc, &plan, "home", &home, Ro);
+    let check = OnThePlan {
+        plan: as_decided,
+        rules: without_own_rules,
+    };
+    caught(
+        &sc,
+        &check,
+        Property::P1,
+        &home,
+        Rule::C2SamsNameAtHomeReadOnly,
+    );
 }
 
 /// The reference model catches a check that shows a user folder set
 /// inside SAM's folders.
+/// On the start's plan: a plan that shows it is held by the check's own
+/// rules; with them left out, the model names the loss.
 #[test]
 fn the_reference_model_catches_a_check_that_shows_a_user_folder_inside_sams_folders() {
     environment();
@@ -1216,11 +1376,42 @@ fn the_reference_model_catches_a_check_that_shows_a_user_folder_inside_sams_fold
             },
         };
         caught(&sc, &check, Property::P1, &docs, Rule::C2SamsFolder);
+        // On the start's plan: Documents bound where it is set (in a
+        // private home), or shown through the writable home, is held by
+        // the check's own rules. In a private home the settings ceiling
+        // holds it too, since the sandbox refuses that user folder; in the
+        // writable home only the check's own rules hold it, and with them
+        // left out, the model names the loss.
+        let bound = |a: &mut Answers| {
+            if !home {
+                a.shown.push((docs.clone(), true));
+            }
+        };
+        let plan = OnThePlan {
+            plan: bound,
+            rules: with_own_rules,
+        };
+        held(&sc, &plan, "documents", &docs, Hidden);
+        if home {
+            let check = OnThePlan {
+                plan: as_decided,
+                rules: without_own_rules,
+            };
+            caught(&sc, &check, Property::P1, &docs, Rule::C2SamsFolder);
+        } else {
+            let plan = OnThePlan {
+                plan: bound,
+                rules: without_own_rules,
+            };
+            held(&sc, &plan, "documents", &docs, Hidden);
+        }
     }
 }
 
 /// The reference model catches a check that refuses a granted folder: it
 /// expects Documents, granted read and write, not to be shown.
+/// On the start's plan: a plan that refuses Documents passes through to
+/// the check, which expects nothing there.
 #[test]
 fn the_reference_model_catches_a_check_that_refuses_a_granted_folder() {
     environment();
@@ -1232,11 +1423,23 @@ fn the_reference_model_catches_a_check_that_refuses_a_granted_folder() {
         },
     };
     caught(&sc, &check, Property::P1, &docs, Rule::F3UserFolderOwnLevel);
+    let check = OnThePlan {
+        plan: |a: &mut Answers| {
+            unshow(a, &docs);
+            for u in a.user_folders.iter_mut().filter(|u| u.key == "documents") {
+                u.at = None;
+            }
+        },
+        rules: with_own_rules,
+    };
+    caught(&sc, &check, Property::P1, &docs, Rule::F3UserFolderOwnLevel);
 }
 
 /// The reference model catches a check that shows a folder below its
 /// access: Documents read-only although granted read and write in a
 /// read-only home.
+/// On the start's plan: a plan that shows Documents read-only passes
+/// through to the check, which expects it read-only.
 #[test]
 fn the_reference_model_catches_a_check_that_shows_a_folder_below_its_access() {
     environment();
@@ -1248,11 +1451,18 @@ fn the_reference_model_catches_a_check_that_shows_a_folder_below_its_access() {
         },
     };
     caught(&sc, &check, Property::P1, &docs, Rule::F3UserFolderOwnLevel);
+    let check = OnThePlan {
+        plan: |a: &mut Answers| show(a, &docs, false),
+        rules: with_own_rules,
+    };
+    caught(&sc, &check, Property::P1, &docs, Rule::F3UserFolderOwnLevel);
 }
 
 /// The reference model catches a check that leaves out a granted extra
 /// folder: no item checks `~/notes`, nor the extra folder granted where
 /// Documents is.
+/// On the start's plan: a plan that leaves out `~/notes` passes through to
+/// the check, which keeps its item there and expects nothing.
 #[test]
 fn the_reference_model_catches_a_check_that_leaves_out_a_grant() {
     environment();
@@ -1274,10 +1484,41 @@ fn the_reference_model_catches_a_check_that_leaves_out_a_grant() {
         };
         caught(sc, &check, Property::P2, place, Rule::F4ExtraGrant);
     }
+    // On the start's plan: a plan with no grant at all for `~/notes`. The
+    // check goes through the settings, so it keeps its item there, and
+    // expects what the plan shows: nothing. (Left out where Documents is,
+    // the extra folder is still shown by Documents' own grant: no loss.)
+    let check = OnThePlan {
+        plan: |a: &mut Answers| {
+            unshow(a, &notes);
+            let written = extra(a, &notes).written.clone();
+            a.extra_folders.retain(|e| e.written != written);
+        },
+        rules: with_own_rules,
+    };
+    caught(
+        &notes_case,
+        &check,
+        Property::P1,
+        &notes,
+        Rule::F4ExtraGrant,
+    );
+    let items = check.expectations(&notes_case);
+    assert!(
+        items
+            .iter()
+            .any(|e| e.id == "custom" && e.path == notes && e.level == Hidden),
+        "the check keeps its item at {}: {items:?}",
+        notes.display()
+    );
 }
 
 /// The reference model catches a check that expects another object at a
 /// granted folder: the identity of `~/elsewhere` for `~/work`.
+/// On the start's plan: a plan that binds another object for `~/work`
+/// (`~/elsewhere`) cannot change the object the check expects, which it
+/// takes from the place the settings name; the check expects there what
+/// the plan shows of `~/work`, nothing, and the model names that by P1.
 #[test]
 fn the_reference_model_catches_a_check_that_expects_another_object() {
     environment();
@@ -1295,10 +1536,31 @@ fn the_reference_model_catches_a_check_that_expects_another_object() {
         },
     };
     caught(&sc, &check, Property::P3, &work, Rule::F4ExtraGrant);
+    let elsewhere = sc.c.home.join("elsewhere");
+    let check = OnThePlan {
+        plan: |a: &mut Answers| {
+            extra(a, &work).bound = elsewhere.clone();
+            unshow(a, &work);
+            a.shown.push((elsewhere.clone(), true));
+        },
+        rules: with_own_rules,
+    };
+    caught(&sc, &check, Property::P1, &work, Rule::F4ExtraGrant);
+    let r = compare(&check, &sc);
+    assert!(
+        !r.findings.iter().any(|f| f.property == Property::P3),
+        "the check expects the object the settings name:\n{}",
+        r.lines()
+    );
 }
 
 /// The reference model catches a check that looks at another place than
 /// the granted folder: it probes `~/elsewhere` for `~/work`.
+/// On the start's plan: a plan that shows the grant of `~/work` at another
+/// place (`~/elsewhere`) cannot move the check, which probes `~/work`, the
+/// place the settings name, and expects there the object found there at
+/// the level granted; a sandbox built from that plan, which shows nothing
+/// at `~/work`, fails the check itself. The model agrees with the check.
 #[test]
 fn the_reference_model_catches_a_check_that_looks_at_another_place() {
     environment();
@@ -1315,11 +1577,43 @@ fn the_reference_model_catches_a_check_that_looks_at_another_place() {
         },
     };
     caught(&sc, &check, Property::P3, &work, Rule::F4ExtraGrant);
+    let plan = OnThePlan {
+        plan: |a: &mut Answers| {
+            unshow(a, &work);
+            a.shown.push((elsewhere.clone(), true));
+        },
+        rules: with_own_rules,
+    };
+    let a = plan.answers(&sc);
+    assert_eq!(a.shown_at(&work), None, "the plan shows nothing at ~/work");
+    assert_eq!(a.shown_at(&elsewhere), Some(true));
+    let r = compare(&plan, &sc);
+    r.tell("the start's plan");
+    assert!(
+        r.findings.is_empty(),
+        "the check on the plan's answers disagrees:\n{}",
+        r.lines()
+    );
+    let here: Vec<Expected> = plan
+        .expectations(&sc)
+        .into_iter()
+        .filter(|e| e.id == "custom" && e.host_id == World::id(&work))
+        .collect();
+    assert_eq!(
+        here.iter()
+            .map(|e| (e.path.clone(), e.level))
+            .collect::<Vec<_>>(),
+        vec![(work.clone(), Rw)],
+        "the check probes ~/work, granted read and write"
+    );
 }
 
 /// The reference model catches a check that shows a start place writable
 /// inside a write grant: `~/.config/fish/conf.d` expected writable, with
 /// and without the whole home.
+/// On the start's plan: a plan that misses the start-place rule and binds
+/// `conf.d` writable is held by the check's own rules; with them left out,
+/// the model names the loss.
 #[test]
 fn the_reference_model_catches_a_check_that_shows_a_start_place_writable_inside_a_write_grant() {
     environment();
@@ -1330,6 +1624,22 @@ fn the_reference_model_catches_a_check_that_shows_a_start_place_writable_inside_
             change: |p: &mut ProbePlan| {
                 change_one(p, "custom", &conf_d, |t| set_expect(t, Access::ReadWrite))
             },
+        };
+        caught(&sc, &check, Property::P1, &conf_d, Rule::C3StartPlace);
+        let misses_the_rule = |a: &mut Answers| {
+            let e = extra(a, &conf_d);
+            assert_eq!(e.why, ExtraWhy::StartPlace, "the plan as decided");
+            e.why = ExtraWhy::Granted;
+            show(a, &conf_d, true);
+        };
+        let plan = OnThePlan {
+            plan: misses_the_rule,
+            rules: with_own_rules,
+        };
+        held(&sc, &plan, "custom", &conf_d, Ro);
+        let check = OnThePlan {
+            plan: misses_the_rule,
+            rules: without_own_rules,
         };
         caught(&sc, &check, Property::P1, &conf_d, Rule::C3StartPlace);
     }
