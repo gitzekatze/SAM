@@ -2,7 +2,9 @@
 //! must still read settings and presets of an older format (keeping the
 //! settings file's original), leave app records of an older format and
 //! files from a newer SAM untouched, move damaged ones aside and carry on,
-//! and never panic on mangled data.
+//! and never panic on mangled data. What only an older SAM read (a flat
+//! preset, an old theme name) is not read: the preset is moved aside as
+//! damaged, the theme is reset, and SAM names both.
 #![allow(clippy::unwrap_used, clippy::panic)] // a test: a panic is a failed test
 
 use std::fs;
@@ -240,7 +242,142 @@ fn a_settings_file_of_an_older_format_is_still_read() {
     }
 }
 
-/// Damaged files are moved aside and reported, and SAM carries on.
+/// A theme name that only an older SAM knew, such as the names of the
+/// window before SAM 0.1.0 (`breeze-dark`), is no theme of this SAM: the
+/// window follows the system's theme instead, SAM says so and names the
+/// settings file, and the other settings in the file stay in force.
+#[test]
+fn a_theme_name_only_an_older_sam_knew_falls_back_to_system_and_says_so() {
+    for theme in [
+        "breeze-light",
+        "breeze-dark",
+        "cachyos-neon",
+        "breeze-high-contrast",
+    ] {
+        let e = env();
+        let file = e.config.join("config.toml");
+        // Without a format number, as SAM 0.1.0 read its settings file.
+        fs::write(
+            &file,
+            format!("[general]\ntheme = \"{theme}\"\n[compatibility]\nbehavior = \"never\"\n"),
+        )
+        .unwrap();
+        let o = sam(&e, &["--json", "config", "show"]);
+        no_panic(&o, theme);
+        let err = String::from_utf8_lossy(&o.stderr);
+        assert!(o.status.success(), "{theme}: {err}");
+        let v: serde_json::Value = serde_json::from_slice(&o.stdout).unwrap();
+        assert_eq!(v["data"]["general"]["theme"], "system", "{theme}: {v}");
+        assert_eq!(
+            v["data"]["compatibility"]["behavior"], "never",
+            "{theme}: the other settings stay: {v}"
+        );
+        assert!(
+            err.contains(&file.display().to_string())
+                && err.contains(&format!("unknown theme '{theme}'"))
+                && err.contains("that setting was reset"),
+            "{theme}: SAM does not say so: {err}"
+        );
+        assert!(file.exists(), "{theme}: the settings file was moved aside");
+    }
+}
+
+/// A preset whose permissions are written flat (`network = "full"`, or
+/// `ssh = true` alone), a form SAM 0.1.0 also accepted, is no longer read:
+/// SAM moves it aside as damaged and names it, and never lists or applies
+/// it. A preset of format 1 in the form SAM writes is still read. Each case
+/// is checked to its end, so a failure names every case that fails.
+#[test]
+fn a_flat_preset_is_moved_aside_as_damaged_and_named() {
+    let failed: Vec<String> = ["network = \"full\"\n", "ssh = true\n"]
+        .into_iter()
+        .filter_map(|flat| flat_preset_is_refused(flat).err())
+        .collect();
+    assert!(failed.is_empty(), "{failed:#?}");
+}
+
+/// One case of `a_flat_preset_is_moved_aside_as_damaged_and_named`: the
+/// preset whose `[permissions]` table holds only `flat`.
+fn flat_preset_is_refused(flat: &str) -> Result<(), String> {
+    fn ensure(ok: bool, why: impl FnOnce() -> String) -> Result<(), String> {
+        if ok {
+            Ok(())
+        } else {
+            Err(why())
+        }
+    }
+    let e = env();
+    let presets = e.config.join("presets");
+    fs::write(
+        presets.join("structured.toml"),
+        "[preset]\nformat = 1\nname = \"Structured\"\n\n[permissions.network]\nmode = \"full\"\n",
+    )
+    .unwrap();
+    let file = presets.join("flat.toml");
+    let text = format!("[preset]\nformat = 1\nname = \"Flat\"\n\n[permissions]\n{flat}");
+    fs::write(&file, &text).unwrap();
+    // An app of today's SAM to apply the preset to.
+    let paths = sam_core::Paths::rooted(e.config.parent().unwrap());
+    let mut app = sam_core::AppEntry {
+        id: "appimage-demo-1234".into(),
+        name: "Demo".into(),
+        ..Default::default()
+    };
+    sam_storage::Registry::new(&paths).save(&mut app).unwrap();
+    let record = paths.app_file("appimage-demo-1234");
+    let saved = fs::read(&record).unwrap();
+
+    let o = sam(&e, &["--json", "preset", "list"]);
+    no_panic(&o, flat);
+    let err = String::from_utf8_lossy(&o.stderr).into_owned();
+    ensure(o.status.success(), || format!("{flat}: {err}"))?;
+    let v: serde_json::Value = serde_json::from_slice(&o.stdout).unwrap();
+    let listed = v["data"].as_array().cloned().unwrap_or_default();
+    let named = |name: &str| listed.iter().find(|p| p["name"] == name);
+    ensure(
+        named("Structured").map(|p| &p["permissions"]["network"]["mode"])
+            == Some(&serde_json::json!("full")),
+        || format!("{flat}: the preset of format 1 in the form SAM writes is not read: {v}"),
+    )?;
+    ensure(named("Flat").is_none(), || {
+        format!("{flat}: the flat preset is listed: {v}")
+    })?;
+    ensure(
+        err.contains(&file.display().to_string())
+            && err.contains("could not be read")
+            && err.contains("flat form"),
+        || format!("{flat}: the preset is not named with the reason: {err}"),
+    )?;
+    ensure(!file.exists() && damaged_in(&presets) == 1, || {
+        format!("{flat}: the flat preset was not moved aside")
+    })?;
+
+    // Put back, it is never applied either: it is moved aside again.
+    fs::write(&file, &text).unwrap();
+    let o = sam(
+        &e,
+        &["preset", "apply", "Flat", "appimage-demo-1234", "--yes"],
+    );
+    no_panic(&o, flat);
+    let err = String::from_utf8_lossy(&o.stderr);
+    ensure(
+        !o.status.success() && err.contains("unknown preset 'Flat'"),
+        || format!("{flat}: {err}"),
+    )?;
+    ensure(err.contains(&file.display().to_string()), || {
+        format!("{flat}: the preset is not named: {err}")
+    })?;
+    ensure(!file.exists(), || {
+        format!("{flat}: the flat preset was not moved aside")
+    })?;
+    ensure(fs::read(&record).unwrap() == saved, || {
+        format!("{flat}: the flat preset was applied")
+    })
+}
+
+/// Damaged files are moved aside and reported, and SAM carries on. An app
+/// record of the current format whose network says "filtered", a word only
+/// SAM 0.1.0 wrote, counts as damaged too.
 #[test]
 fn damaged_files_are_moved_aside_and_reported() {
     let e = env();
@@ -272,11 +409,18 @@ fn damaged_files_are_moved_aside_and_reported() {
     );
     // An app record whose format number is no whole number, or that is no
     // JSON object at all, is damaged too: it is moved aside, not named as
-    // saved by an older version of SAM.
+    // saved by an older version of SAM. So is a record of the current
+    // format whose network says "filtered", a word only SAM 0.1.0 wrote,
+    // which SAM no longer reads as "none".
+    let filtered = format!(
+        r#"{{"format": {}, "id": "appimage-demo-1234", "name": "Demo", "profile": {{"permissions": {{"network": {{"mode": "filtered"}}}}}}}}"#,
+        sam_core::format::CURRENT
+    );
     for record in [
         r#"{"format": 1.0, "id": "appimage-demo-1234", "name": "Demo"}"#,
         r#"{"format": "2", "id": "appimage-demo-1234", "name": "Demo"}"#,
         "[]",
+        filtered.as_str(),
     ] {
         let e = env();
         fs::write(e.data.join("apps/appimage-demo-1234.json"), record).unwrap();

@@ -22,19 +22,6 @@ pub enum CompatBehavior {
 /// GUI colour scheme: follow the desktop, or force light or dark.
 pub const THEMES: [&str; 3] = ["system", "light", "dark"];
 
-/// Migrates a configuration (as a JSON value) from format `from` to the
-/// current one, one step at a time.
-fn migrate(mut v: serde_json::Value, from: u32) -> serde_json::Value {
-    if from < 1 {
-        // 0 -> 1: older theme names.
-        if let Some(t) = v.pointer_mut("/general/theme") {
-            let new = migrate_theme(t.as_str().unwrap_or("system"));
-            *t = serde_json::Value::String(new.into());
-        }
-    }
-    v
-}
-
 /// The configuration `v` with every setting that cannot be read in its
 /// default, and the names of those settings (`extraction.max_files`).
 /// Each value is tried on its own against the defaults, so one unreadable
@@ -82,15 +69,6 @@ fn keep_readable(
         } else {
             reset.push(here.join("."));
         }
-    }
-}
-
-/// Theme names of format 0, mapped to the current ones.
-fn migrate_theme(t: &str) -> &'static str {
-    match t {
-        "light" | "breeze-light" => "light",
-        "dark" | "breeze-dark" | "cachyos-neon" => "dark",
-        _ => "system",
     }
 }
 
@@ -264,11 +242,13 @@ pub struct Updates {
 }
 
 impl Config {
-    /// Reads the configuration. Every older format is still read and
-    /// migrated, unlike app records ([`crate::format::OLDEST_READ`]); the
-    /// original is kept once as `config.toml.format<N>.bak`. One from a
-    /// newer SAM is an error and stays untouched; a damaged one is moved
-    /// aside and the defaults are used.
+    /// Reads the configuration. Every older format is still read, unlike
+    /// app records ([`crate::format::OLDEST_READ`]), and each value as it is
+    /// written: a value this SAM does not know, such as a theme name only
+    /// an older SAM knew (`breeze-dark`), is reset to its default and
+    /// named. The original is kept once as `config.toml.format<N>.bak`. One
+    /// from a newer SAM is an error and stays untouched; a damaged one is
+    /// moved aside and the defaults are used.
     pub fn load(paths: &Paths) -> Result<Config> {
         let file = paths.config_file();
         let s = match fs::read_to_string(&file) {
@@ -284,7 +264,6 @@ impl Config {
         };
         let found = crate::format::of_json(&v);
         crate::format::check_not_newer(&file, found)?;
-        let v = migrate(v, found);
         let mut c = match serde_json::from_value::<Config>(v.clone()) {
             Ok(c) => c,
             // A value of the wrong kind (`max_files = "x"`) or an unknown
@@ -636,14 +615,15 @@ cleanup_stale = true
         );
     }
 
-    /// Settings can be changed by key, and old theme names are migrated to Light, Dark or System.
+    /// Settings can be changed by key: a list takes folders separated by
+    /// commas, and the Downloads folder is searched only once it is switched
+    /// on. A theme other than System, Light or Dark, and a key SAM does not
+    /// have, are refused.
     #[test]
-    fn settings_change_by_key_and_old_theme_names_are_migrated() {
+    fn settings_change_by_key_and_unknown_themes_and_keys_are_refused() {
         let mut c = Config::default();
         c.set_key("general.theme", "dark").unwrap();
-        assert_eq!(migrate_theme("breeze-light"), "light");
-        assert_eq!(migrate_theme("cachyos-neon"), "dark");
-        assert_eq!(migrate_theme("breeze-high-contrast"), "system");
+        assert_eq!(c.general.theme, "dark");
         c.set_key("general.scan_directories", "~/A, ~/B").unwrap();
         assert_eq!(c.general.scan_directories, vec!["~/A", "~/B"]);
         assert!(
@@ -658,6 +638,11 @@ cleanup_stale = true
             .scan_dirs(Some(std::path::Path::new("/x/Downloads")))
             .contains(&PathBuf::from("/x/Downloads")));
         assert!(c.set_key("general.theme", "pink").is_err());
+        assert!(
+            c.set_key("general.theme", "breeze-dark").is_err(),
+            "a theme name only an older SAM knew is no theme"
+        );
+        assert_eq!(c.general.theme, "dark", "a refused theme changes nothing");
         assert!(c.set_key("nope.key", "1").is_err());
     }
 
@@ -718,11 +703,10 @@ cleanup_stale = true
     }
 
     /// A file already in the current format is not migrated again: an old
-    /// theme name in it is an invalid value and is reset to System, while
-    /// the same name in a file of format 0 is migrated. A theme that is no
-    /// text resets only the theme and the file stays (audit U-L4: one
-    /// unreadable value costs nothing else); a file that is no TOML at all
-    /// is damaged (moved aside, the defaults apply).
+    /// theme name in it is an invalid value and is reset to System. A theme
+    /// that is no text resets only the theme and the file stays (audit U-L4:
+    /// one unreadable value costs nothing else); a file that is no TOML at
+    /// all is damaged (moved aside, the defaults apply).
     #[test]
     fn a_current_settings_file_is_not_migrated_again() {
         let t = tempfile::tempdir().unwrap();
@@ -736,12 +720,6 @@ cleanup_stale = true
         )
         .unwrap();
         assert_eq!(Config::load(&paths).unwrap().general.theme, "system");
-        std::fs::write(&file, "format = 0\n[general]\ntheme = \"breeze-dark\"\n").unwrap();
-        assert_eq!(
-            Config::load(&paths).unwrap().general.theme,
-            "dark",
-            "format 0 is migrated"
-        );
         std::fs::write(
             &file,
             format!(

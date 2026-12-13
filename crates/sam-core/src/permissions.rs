@@ -37,7 +37,7 @@ impl Access {
 
 impl<'de> Deserialize<'de> for Access {
     /// Accepts `"none" | "ro" | "rw"` as well as booleans (`false` = none,
-    /// `true` = rw) so the older flat preset format also loads.
+    /// `true` = rw), the older form of these settings.
     fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
         #[derive(Deserialize)]
         #[serde(untagged)]
@@ -227,10 +227,7 @@ pub fn your_files_outside_home_note() -> String {
 #[serde(rename_all = "lowercase")]
 pub enum NetworkMode {
     Full,
-    /// "filtered" was an experimental mode that was never enforced and
-    /// always meant no network; old profiles with it load as `None`.
     #[default]
-    #[serde(alias = "filtered")]
     None,
     /// Loopback only: no internet, but local servers on both sides stay
     /// reachable (forwarded by `pasta`). For local AI/web-UI apps.
@@ -795,8 +792,9 @@ pub struct DbusPerms {
     pub system: DbusSystemPerms,
 }
 
-/// System bus access: `none` or `full`. A "filtered" value from older
-/// profiles (never supported) loads as `none`.
+/// System bus access: `none` or `full`. A "filtered" value, whatever it
+/// comes from (the system bus has no filter), loads as `none`, so it never
+/// reaches the sandbox check as a mode it would fail on.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct DbusSystemPerms {
@@ -933,9 +931,7 @@ pub struct AdvancedPerms {
     /// separate per-app layer (Bubblewrap overlay); the extracted copy stays
     /// untouched. For portable apps that save next to themselves.
     pub writable_appdir: bool,
-    /// Extra raw Bubblewrap arguments (power users only). Profiles from
-    /// before 0.2 call it `extra_backend_args`.
-    #[serde(alias = "extra_backend_args")]
+    /// Extra raw Bubblewrap arguments (power users only).
     pub extra_bwrap_args: Vec<String>,
     /// Bundled libraries replaced by the system's copy (file names such as
     /// `libsystemd.so.0`), read-only. For AppImages that bundle a library
@@ -1842,15 +1838,13 @@ mod tests {
         );
     }
 
-    /// Settings saved with options SAM no longer has still load, with the removed options mapped to their safe meaning.
+    /// A system bus set to "filtered", which the system bus never had (it
+    /// is all or nothing), is read as no access, also with the name lists
+    /// of a filtered bus beside it; "full" stays full.
     #[test]
-    fn old_profiles_with_removed_options_still_load() {
-        // "filtered" network (never enforced, meant no network) with its
-        // host list, and a "filtered" system bus with name lists.
-        let old = r#"{"network": {"mode": "filtered", "allowed_hosts": ["example.org"]},
-            "dbus": {"system": {"mode": "filtered", "allow": ["org.freedesktop.NetworkManager"], "own": [], "deny": []}}}"#;
-        let p: PermissionSet = serde_json::from_str(old).unwrap();
-        assert_eq!(p.network.mode, NetworkMode::None);
+    fn a_filtered_system_bus_is_read_as_none() {
+        let filtered = r#"{"dbus": {"system": {"mode": "filtered", "allow": ["org.freedesktop.NetworkManager"], "own": [], "deny": []}}}"#;
+        let p: PermissionSet = serde_json::from_str(filtered).unwrap();
         assert_eq!(p.dbus.system.mode, DbusMode::None);
         let full: PermissionSet =
             serde_json::from_str(r#"{"dbus": {"system": {"mode": "full"}}}"#).unwrap();
@@ -1950,14 +1944,6 @@ mod tests {
 
 #[cfg(test)]
 mod rename_tests {
-    /// Raw sandbox arguments saved under their old name still load.
-    #[test]
-    fn old_extra_backend_args_still_load() {
-        let a: super::AdvancedPerms =
-            serde_json::from_str(r#"{"extra_backend_args": ["--setenv", "A", "1"]}"#).unwrap();
-        assert_eq!(a.extra_bwrap_args, vec!["--setenv", "A", "1"]);
-    }
-
     /// Only plain shared-library file names are accepted as system
     /// libraries: no folders, no `..`, nothing that is not a library.
     #[test]

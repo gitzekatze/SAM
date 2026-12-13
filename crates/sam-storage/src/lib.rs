@@ -919,8 +919,9 @@ pub fn read_preset_file(path: &Path) -> Result<Preset> {
     parse_preset_toml(&s).with_context(|| format!("parsing {}", path.display()))
 }
 
-/// Parse a preset, accepting both the structured format and the flat
-/// format (`network = "full"`, `gpu = true`, ...).
+/// Parse a preset in the form SAM writes: `[preset]` and a table for each
+/// group of `[permissions]` (`[permissions.network]`, …). The flat form
+/// SAM 0.1.0 also accepted is refused ([`permissions_from_toml`]).
 pub fn parse_preset_toml(s: &str) -> Result<Preset> {
     let file: PresetFile = toml::from_str(s)?;
     if file.preset.format > sam_core::format::CURRENT {
@@ -948,42 +949,27 @@ pub fn parse_preset_toml(s: &str) -> Result<Preset> {
     })
 }
 
+/// The permissions of a preset, from its `[permissions]` table. Every group
+/// of a permission set is a table, so a table whose values are all plain
+/// (`network = "full"`, `ssh = true` alone) is the flat form SAM 0.1.0 also
+/// accepted, which SAM no longer reads. It is refused as a TOML error, so a
+/// preset in the presets folder is moved aside as damaged and named
+/// ([`PresetStore::list`]). Read as a permission set instead, such a table
+/// would load as the default set without a word, because unknown keys are
+/// ignored.
 fn permissions_from_toml(v: toml::Value) -> Result<PermissionSet> {
+    use serde::de::Error as _;
     let table = match v {
         toml::Value::Table(t) => t,
         _ => return Ok(PermissionSet::default()),
     };
-    let is_flat = table.values().all(|v| !v.is_table());
-    if !is_flat || table.is_empty() {
-        return Ok(toml::Value::Table(table).try_into()?);
+    if !table.is_empty() && table.values().all(|v| !v.is_table()) {
+        return Err(toml::de::Error::custom(sam_core::i18n::tr(
+            "the permissions are in the flat form, such as `network = \"full\"`, which this version of SAM no longer reads; write each group as a table of its own, such as `[permissions.network]`",
+        ))
+        .into());
     }
-    // Older flat format.
-    let mut p = PermissionSet::default();
-    for (k, v) in table {
-        let raw = match &v {
-            toml::Value::String(s) => s.clone(),
-            other => other.to_string(),
-        };
-        let key = match k.as_str() {
-            "network" => "network.mode".to_string(),
-            "home" | "documents" | "downloads" | "music" | "pictures" | "videos" | "desktop"
-            | "ssh" | "gnupg" | "hidden_files" | "custom_read" | "custom_write" => {
-                format!("filesystem.{k}")
-            }
-            "audio" => "audio.enabled".into(),
-            "alsa" | "alsa_raw" => "audio.alsa_raw".into(),
-            "gpu" | "webcam" | "input" | "usb" | "bluetooth" => format!("devices.{k}"),
-            "x11" | "wayland" => format!("display.{k}"),
-            "dbus_session" => "dbus.session.mode".into(),
-            "dbus_system" => "dbus.system.mode".into(),
-            other => bail!(
-                "{}",
-                sam_core::i18n::trf("unknown flat preset key '{other}'", &[("other", &other)])
-            ),
-        };
-        p.set_key(&key, &raw)?;
-    }
-    Ok(p)
+    Ok(toml::Value::Table(table).try_into()?)
 }
 
 /// Per-app log files under `~/.config/sam/logs/<id>/`.
@@ -2090,35 +2076,6 @@ mod tests {
             1
         );
         assert!(newer.exists(), "a newer SAM's preset stays");
-    }
-
-    /// Presets in the older flat format still load.
-    #[test]
-    fn presets_in_the_older_flat_format_still_load() {
-        let s = r#"
-[preset]
-name = "My Browser"
-description = "Browser profile with no home access except Downloads"
-
-[permissions]
-network = "full"
-home = false
-downloads = "rw"
-documents = false
-audio = true
-gpu = true
-x11 = true
-wayland = true
-dbus_session = "filtered"
-dbus_system = "none"
-"#;
-        let p = parse_preset_toml(s).unwrap();
-        assert_eq!(p.name, "My Browser");
-        assert_eq!(p.permissions.network.mode, sam_core::NetworkMode::Full);
-        assert_eq!(p.permissions.filesystem.downloads, sam_core::Access::Rw);
-        assert!(
-            p.permissions.devices.gpu && p.permissions.audio.enabled && p.permissions.display.x11
-        );
     }
 
     /// The risk word of a preset is worked out from its permissions, never

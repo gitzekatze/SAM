@@ -313,8 +313,7 @@ setting exists for them. The owner has decided neither.
 ### Proposal: dropping raw Bubblewrap arguments and other name lists
 
 **Proposed, not yet decided.** SAM removes the setting *Raw Bubblewrap
-arguments* (`advanced.extra_bwrap_args`, called `extra_backend_args` in
-profiles from before 0.2), together with the code that exists only to
+arguments* (`advanced.extra_bwrap_args`), together with the code that exists only to
 guard it. The independent review before the beta proposed this deletion
 and further removals of name lists; on 2026-11-26 the owner put them on
 the roadmap as decision notes first, without changing code. The open
@@ -336,8 +335,7 @@ mount or option that SAM has no setting for, and an app that needs one
 must wait for a real setting. A saved profile with raw arguments must not
 start silently without them; SAM would name the setting it no longer
 applies. Simplicity: the rating, the second question, the check before
-the start, the warning, the old name and the setting in the window go
-away. Testing: four test files plant a weakened sandbox through raw
+the start, the warning and the setting in the window go away. Testing: four test files plant a weakened sandbox through raw
 arguments to prove that the sandbox check notices it (`exit_codes.rs`,
 `menu_notice.rs` and `start_check.rs` in `crates/sam-jail-cli/tests/`,
 and `verify.rs` in `crates/sam-runner/tests/`); they need another way to
@@ -354,9 +352,8 @@ harmless, such as `--bind`, still undo the sandbox. The owner has decided
 neither.
 
 **Other name lists.** SAM changes no code for a further name list before
-that list has a decision note of its own. Candidates SAM has today: the
-list of dangerous sockets, if the socket rule above is decided, and the
-old name `extra_backend_args`. SAM's table of Bubblewrap options stays in
+that list has a decision note of its own. A candidate SAM has today: the
+list of dangerous sockets, if the socket rule above is decided. SAM's table of Bubblewrap options stays in
 any case, because SAM also uses it to show a command, and a test keeps
 Room service's own table of options to the same numbers. The complexity
 map on the roadmap decides further candidates from evidence.
@@ -370,9 +367,6 @@ map on the roadmap decides further candidates from evidence.
   in the permission catalogue,
   [line 1315](../crates/sam-core/src/permissions.rs#L1315), rated
   *Dangerous*.
-- The old name: the `extra_backend_args` alias,
-  [`permissions.rs`](../crates/sam-core/src/permissions.rs#L847),
-  line 847.
 - The rating: `assess` in
   [`crates/sam-core/src/risk.rs`](../crates/sam-core/src/risk.rs#L540),
   line 540; the second question on any change: `new_risks`,

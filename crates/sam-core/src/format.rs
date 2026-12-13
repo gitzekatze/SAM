@@ -2,8 +2,10 @@
 //! happens with old, newer and damaged ones.
 //!
 //! - Every file carries `format`. A missing one means 0 (before versioning).
-//! - Settings and presets of an older format are still read; the settings
-//!   file's original is kept once as `<file>.format<N>.bak`.
+//! - Settings and presets of an older format are still read, in the shapes
+//!   this SAM writes; the settings file's original is kept once as
+//!   `<file>.format<N>.bak`. A shape only an older SAM read is not: a flat
+//!   preset is damaged, and an old theme name is reset to its default.
 //! - An app record older than [`OLDEST_READ`] is never read or changed:
 //!   reading it is an error that names it and says how to add the app
 //!   again ([`OlderFormat`]). Its rules no longer hold (a repair step listed
@@ -132,9 +134,9 @@ pub fn check_readable(path: &Path, found: u32, oldest: u32, launcher: &Path) -> 
     Ok(())
 }
 
-/// Keeps the original of a file before its first migration (the settings
-/// file; app records of an older format are never read, see
-/// [`check_readable`]).
+/// Keeps the original of a file of an older format before SAM first saves
+/// it in the current one (the settings file; app records of an older format
+/// are never read, see [`check_readable`]).
 pub fn backup_before_migration(path: &Path, found: u32) {
     if found >= CURRENT {
         return;
