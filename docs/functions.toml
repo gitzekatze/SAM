@@ -1193,6 +1193,8 @@ tests = [
   "the_verify_summary_names_notes_apart_from_not_applicable",
   "a_passed_check_with_a_note_is_not_called_complete",
   "a_passed_check_with_a_note_says_so_in_every_text",
+  "no_text_says_the_check_proves_every_setting",
+  "no_help_text_says_the_check_proves_every_setting",
   "start_anyway_at_the_terminal_needs_a_whole_yes",
   "the_check_expects_what_the_reference_model_allows_in_each_documented_case",
   "the_reference_model_catches_a_check_that_drops_the_home_lock",
