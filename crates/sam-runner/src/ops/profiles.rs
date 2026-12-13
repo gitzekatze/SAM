@@ -2735,9 +2735,10 @@ mod repeated_step_tests {
     /// the guide name. A writable folder is rated Think twice, so switching
     /// the step off waits for a yes, as switching repair steps off does for
     /// whatever it turns on that is rated Think twice or Dangerous: without
-    /// it, nothing changes (code `change-needs-yes`). Turning compatibility
-    /// mode off with its own switch does not ask. Before, the folder came
-    /// back with no question.
+    /// it, nothing changes (code `change-needs-yes`). The same holds for the
+    /// whole network switched off while the step was on, which the refusal
+    /// names. Turning compatibility mode off with its own switch does not
+    /// ask. Before, the folder came back with no question.
     #[test]
     fn switching_off_compatibility_mode_as_a_step_puts_back_the_settings_from_before_it() {
         let (_, key, [before, ..]) = STEPS[0];
@@ -2771,6 +2772,46 @@ mod repeated_step_tests {
                 "{what} with a yes: the folder taken out while compatibility mode was on"
             );
             assert!(!back.profile.compatibility_mode, "{what}");
+        }
+        // The whole network, switched off while the step was on, comes back
+        // the same way, rated Think twice: it waits for a yes too, and the
+        // refusal names it.
+        for (what, step) in [
+            ("switching the step off", Some("compat")),
+            ("\"Undo repairs\"", None),
+        ] {
+            let t = tempfile::tempdir().unwrap();
+            let sam = Sam::with_paths(Paths::rooted(t.path())).unwrap();
+            app(&sam, key, before);
+            sam.set_permission(ID, "network.mode", "full").unwrap();
+            sam.apply_suggestion(ID, &crate::repair::compat_step(), true, true)
+                .unwrap();
+            sam.set_permission(ID, "network.mode", "none").unwrap();
+            let err = sam
+                .switch_off_steps(ID, step, false, None)
+                .expect_err("the whole network came back without a yes");
+            assert_eq!(
+                sam_core::error::code_of(&err),
+                Some("change-needs-yes"),
+                "{what}, the network, without a yes: {err:#}"
+            );
+            assert!(
+                format!("{err:#}").contains("Full network"),
+                "{what}: the refusal does not name the network: {err:#}"
+            );
+            let kept = sam.resolve(ID).unwrap();
+            assert!(
+                kept.profile.compatibility_mode
+                    && kept.profile.permissions.network.mode
+                        == sam_core::permissions::NetworkMode::None,
+                "{what}, the network, without a yes: something changed"
+            );
+            let back = sam.switch_off_steps(ID, step, true, None).unwrap();
+            assert_eq!(
+                back.profile.permissions.network.mode,
+                sam_core::permissions::NetworkMode::Full,
+                "{what} with a yes: the network switched off while compatibility mode was on"
+            );
         }
     }
 
