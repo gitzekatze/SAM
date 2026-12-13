@@ -1451,8 +1451,9 @@ mod tests {
     /// its record, as `sam-jail repair --undo` asks, and says what it does:
     /// each step takes back what it changed, and switching off
     /// compatibility mode puts back the settings from before it. With no
-    /// step, with a step listed with no record of its own, or with a record
-    /// whose step is not listed, there is no row.
+    /// step, with a step listed with no record of its own, with a record
+    /// whose step is not listed, or with a listed step whose record belongs
+    /// to another step, there is no row.
     #[test]
     fn the_page_offers_switching_off_all_steps_while_a_step_is_listed() {
         let what = "a step with its record";
@@ -1489,6 +1490,14 @@ mod tests {
             }))
             .is_none(),
             "a record whose step is not listed: a row with nothing to switch off"
+        );
+        assert!(
+            super::switch_off_all_row(&json!({
+                "repairs_applied": ["gpu"],
+                "applied_repairs": [{"step": {"id": "x11"}}],
+            }))
+            .is_none(),
+            "a listed step whose record belongs to another step: a row that would take back a step the page never showed"
         );
     }
 
@@ -1530,7 +1539,7 @@ mod tests {
         use super::data::{switch_off_args, switch_off_preview, switch_off_stale_notice};
         use crate::backend::CliError;
         let info = json!({"switch_off": {
-            "all": {"adds": ["Full network (Think twice)", "Compatibility mode (Dangerous)"], "fingerprint": "f00d"},
+            "all": {"adds": ["Full network (Think twice)", "Write ~/Documents (Think twice)"], "fingerprint": "f00d"},
             "steps": {"compat": {"adds": ["Write ~/Before (Think twice)"], "fingerprint": "beef"},
                       "gpu": {"adds": [], "fingerprint": "cafe"}},
         }});
