@@ -1,6 +1,7 @@
 //! sam-intake: the AppImage intake engine.
 //!
 //! * [`extract`]: static payload extraction with safety limits
+//! * [`type1`]: a type 1 AppImage's ISO 9660 image as `bsdtar` reads it
 //! * [`normalize`]: permission sanitization, symlink and file-type checks
 //! * [`metadata`]: desktop entry and icon discovery
 //! * [`desktop`]: launcher integration
@@ -24,3 +25,4 @@ pub mod normalize;
 pub mod peek;
 #[cfg(any(debug_assertions, feature = "dev-tools"))]
 pub mod testkit;
+pub mod type1;
