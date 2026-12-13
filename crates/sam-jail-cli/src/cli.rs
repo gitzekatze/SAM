@@ -179,8 +179,7 @@ pub(crate) enum Cmd {
         /// on compatibility mode, or one suggested by what the app printed
         /// (the app controls that text); without it such a step is refused.
         /// With --undo or --undo-step: also switch steps off when that turns
-        /// on something rated Think twice or Dangerous, an argument such as
-        /// --no-sandbox, or compatibility mode.
+        /// on something rated Think twice or Dangerous.
         #[arg(long)]
         yes: bool,
         /// With --undo or --undo-step: switch off only when the settings

@@ -739,10 +739,11 @@ impl Sam {
     /// it, as turning that mode off does.
     ///
     /// What this turns on that is rated Think twice or Dangerous compared
-    /// with the settings now ([`crate::repair::turned_on`]: compatibility
-    /// mode, the whole network, a grant switched off since, an argument
-    /// such as `--no-sandbox`, and what turning compatibility mode off
-    /// would then give beyond what it gives now) waits for a yes
+    /// with the settings now ([`crate::repair::turned_on`]: the whole
+    /// network, a grant switched off since, and what turning compatibility
+    /// mode off would then give beyond what it gives now; its checks for
+    /// compatibility mode turned on and a new start argument stay as a
+    /// safety net that switching off cannot reach today) waits for a yes
     /// (`confirmed`), code `change-needs-yes`, as a reset to the
     /// recommendation and applying a step or a hint do: owner decisions 13
     /// of 2026-11-23 and A of 2026-11-25 ask before such a change, and SAM
@@ -2841,7 +2842,8 @@ mod repeated_step_tests {
     /// listed with its record; not for a record with no step, nor for a
     /// step listed with no record of its own (switching off would clear
     /// the list and take nothing back), nor for a record whose step is not
-    /// listed.
+    /// listed, nor for a listed step whose record belongs to another step
+    /// (switching off would take back a step the page never showed).
     #[test]
     fn switching_off_all_steps_is_offered_while_a_step_is_listed() {
         let gpu = Suggestion {
@@ -2855,11 +2857,19 @@ mod repeated_step_tests {
             risk: RiskLevel::Medium,
             from_app_output: false,
         };
+        let other = sam_core::model::AppliedRepair {
+            step: Some(Suggestion {
+                id: "x11".into(),
+                title: "x11".into(),
+                ..gpu.clone()
+            }),
+            ..Default::default()
+        };
         let record = sam_core::model::AppliedRepair {
             step: Some(gpu),
             ..Default::default()
         };
-        let cases: [(&str, AppEntry, bool); 4] = [
+        let cases: [(&str, AppEntry, bool); 5] = [
             (
                 "a step with its record",
                 AppEntry {
@@ -2882,6 +2892,15 @@ mod repeated_step_tests {
                 "a record whose step is not listed",
                 AppEntry {
                     applied_repairs: vec![record],
+                    ..Default::default()
+                },
+                false,
+            ),
+            (
+                "a listed step whose record belongs to another step",
+                AppEntry {
+                    repairs_applied: vec!["gpu".into()],
+                    applied_repairs: vec![other],
                     ..Default::default()
                 },
                 false,

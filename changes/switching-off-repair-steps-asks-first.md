@@ -7,12 +7,11 @@
   back all settings from before it; the page and `sam-jail repair --help`
   say so.
 - Switching off repair steps, all of them or one step, asks first when it
-  turns on something rated *Think twice* or *Dangerous*, such as
-  compatibility mode, the whole network switched off since, a folder taken
-  out while the compatibility mode step was on, or `--no-sandbox`. It also
-  asks when turning compatibility mode off afterwards would turn such a
-  thing on beyond what it turns on now (the settings it keeps). On the
-  command line, add `--yes`.
+  turns on something rated *Think twice* or *Dangerous*, such as the whole
+  network switched off since, or a folder taken out while the compatibility
+  mode step was on. It also asks when turning compatibility mode off
+  afterwards would turn such a thing on beyond what it turns on now (the
+  settings it keeps). On the command line, add `--yes`.
 - The window shows what switching off turns on, and its yes covers only
   what it showed. Turning compatibility mode off with its own switch, and
   a failed start taking back a step on trial, do not ask.
