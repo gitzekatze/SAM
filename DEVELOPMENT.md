@@ -5,7 +5,7 @@
 > the version reports changed over time, and the latest commits. For people
 > who use SAM, the front page is [README.md](README.md).
 >
-> Generated on 2026-12-13 at 21:54 from commit `fd1d7117`
+> Generated on 2026-12-13 at 22:26 from commit `2077c4f2`
 > by `scripts/dashboard.py`. The website
 > builds this page again with every change to SAM; this file in the repository
 > is renewed with every version report (`make report`).
@@ -22,8 +22,8 @@
 | **Real AppImages** | 229 of 240 start in their sandbox (run of 2026-11-20 on commit 707cdd3) |
 | **Mutation testing** | 86.6 % of 1,364 deliberate mistakes caught (of those that could be built; run of 2026-11-20 on commit 707cdd3) |
 | **Version** | 0.1.0 (the number changes only when a version is published) |
-| **Latest commit** | `fd1d7117` SAM's menu launcher starts an app by its exact ID only and its code check sees every documented code |
-| **Commits so far** | 1888 |
+| **Latest commit** | `2077c4f2` SAM reads presets and settings only in the shapes it writes |
+| **Commits so far** | 1890 |
 | **Version reports** | 10; the newest is [0.1.0-0fe5e52](docs/reports/0.1.0-0fe5e52.md) |
 
 > **How to read the badge:** it shows the last CI run on GitHub (unit,
@@ -48,7 +48,7 @@
 | **Keeping things safe over time** | SAM notices settings changed behind its back and changed or moved AppImages, and updates come over HTTPS and are checked. | 3 | 154 | ✅ passing, 102 newer than the report |
 | **Managing** | Removing an app or SAM deletes what the user guide says it deletes, and bug reports hide what the security page lists. | 5 | 81 | ✅ passing, 49 newer than the report |
 | **The window** | The window: overview, Permission Manager, translations, and use with keyboard and screen reader. | 4 | 47 | ✅ passing, 24 newer than the report |
-| **Foundations** | SAM's own files survive versions, its parts stay cleanly separated, and it is built, checked and released as it says. | 4 | 129 | ✅ passing, 97 newer than the report |
+| **Foundations** | SAM's own files survive versions, its parts stay cleanly separated, and it is built, checked and released as it says. | 4 | 129 | ✅ passing, 101 newer than the report |
 
 ## The evidence
 
@@ -110,16 +110,16 @@
 
 | Part | Unit | Integration | Regression ⟲ | Total | |
 |---|---|---|---|---|---|
-| **sam-core** | 280 | 2 | 6 | 282 | `█████░░░░░░░░░░` |
+| **sam-core** | 279 | 2 | 6 | 281 | `█████░░░░░░░░░░` |
 | **sam-detect** | 25 | 4 | 0 | 29 | `█░░░░░░░░░░░░░░` |
 | **sam-intake** | 50 | 10 | 5 | 60 | `█░░░░░░░░░░░░░░` |
 | **sam-profile** | 21 | 0 | 0 | 21 | `░░░░░░░░░░░░░░░` |
 | **sam-sandbox** | 239 | 4 | 0 | 243 | `█████░░░░░░░░░░` |
 | **sam-runner** | 514 | 277 | 45 | 791 | `███████████████` |
-| **sam-storage** | 24 | 0 | 2 | 24 | `░░░░░░░░░░░░░░░` |
-| **sam-jail-cli** | 28 | 231 | 3 | 259 | `█████░░░░░░░░░░` |
+| **sam-storage** | 23 | 0 | 2 | 23 | `░░░░░░░░░░░░░░░` |
+| **sam-jail-cli** | 28 | 233 | 3 | 261 | `█████░░░░░░░░░░` |
 | **sam-gtk** | 67 | 0 | 1 | 67 | `█░░░░░░░░░░░░░░` |
-| **all parts** | **1248** | **528** | **62** | **1776** | |
+| **all parts** | **1246** | **530** | **62** | **1776** | |
 
 ### Scripted checks of the window and of real AppImages
 
@@ -141,22 +141,22 @@
 > Click a part to unfold its tests. The promise is the first sentence of the test's
 > own comment; the name links to the code.
 
-<details><summary><b>sam-core</b> — Permission model, risk, warnings, configuration and file formats (282 tests)</summary>
+<details><summary><b>sam-core</b> — Permission model, risk, warnings, configuration and file formats (281 tests)</summary>
 
 | Kind | Promise | Test |
 |---|---|---|
-| unit | A complete configuration file with every section loads without loss. | [`a_complete_configuration_file_loads_every_setting`](crates/sam-core/src/config.rs#L506) |
-| unit | SAM contacts no update source on its own: the daily check when the window opens is off until the user switches it on. | [`update_checks_stay_off_unless_switched_on`](crates/sam-core/src/config.rs#L546) |
-| unit | The window's language is empty (follow the system) or one of the languages SAM speaks; anything else is refused, and a wrong value in the file is reset to the system's language. | [`the_language_is_the_system_or_one_sam_speaks`](crates/sam-core/src/config.rs#L559) |
-| unit ⟲ | Regression (audit U-L4): one value of the wrong kind (`max_files = "x"`) or an unknown word made the whole file unreadable, and SAM used the defaults for everything, losing stricter choices such as "never offer compatibility mode". | [`one_unreadable_setting_does_not_cost_the_others`](crates/sam-core/src/config.rs#L589) |
-| unit | Settings can be changed by key, and old theme names are migrated to Light, Dark or System. | [`settings_change_by_key_and_old_theme_names_are_migrated`](crates/sam-core/src/config.rs#L640) |
-| unit | `sam-jail config get` reads back what is set; an unknown key is an error. | [`settings_read_back_by_key_and_text_is_taken_literally`](crates/sam-core/src/config.rs#L667) |
-| unit | A settings file that exists but cannot be read (not text, or a folder) is an error that names it, and it stays as it is: the stricter settings in it are never silently replaced by the defaults, which a later save would write over it. | [`a_settings_file_that_cannot_be_read_is_an_error_and_stays`](crates/sam-core/src/config.rs#L698) |
-| unit | A file already in the current format is not migrated again: an old theme name in it is an invalid value and is reset to System, while the same name in a file of format 0 is migrated. | [`a_current_settings_file_is_not_migrated_again`](crates/sam-core/src/config.rs#L726) |
-| unit | The extraction folder is a folder of its own: never the root, never the home folder itself (however it is written), never relative and never with `..`. | [`the_extraction_folder_is_never_the_root_or_the_home_folder`](crates/sam-core/src/config.rs#L772) |
+| unit | A complete configuration file with every section loads without loss. | [`a_complete_configuration_file_loads_every_setting`](crates/sam-core/src/config.rs#L485) |
+| unit | SAM contacts no update source on its own: the daily check when the window opens is off until the user switches it on. | [`update_checks_stay_off_unless_switched_on`](crates/sam-core/src/config.rs#L525) |
+| unit | The window's language is empty (follow the system) or one of the languages SAM speaks; anything else is refused, and a wrong value in the file is reset to the system's language. | [`the_language_is_the_system_or_one_sam_speaks`](crates/sam-core/src/config.rs#L538) |
+| unit ⟲ | Regression (audit U-L4): one value of the wrong kind (`max_files = "x"`) or an unknown word made the whole file unreadable, and SAM used the defaults for everything, losing stricter choices such as "never offer compatibility mode". | [`one_unreadable_setting_does_not_cost_the_others`](crates/sam-core/src/config.rs#L568) |
+| unit | Settings can be changed by key: a list takes folders separated by commas, and the Downloads folder is searched only once it is switched on. | [`settings_change_by_key_and_unknown_themes_and_keys_are_refused`](crates/sam-core/src/config.rs#L622) |
+| unit | `sam-jail config get` reads back what is set; an unknown key is an error. | [`settings_read_back_by_key_and_text_is_taken_literally`](crates/sam-core/src/config.rs#L652) |
+| unit | A settings file that exists but cannot be read (not text, or a folder) is an error that names it, and it stays as it is: the stricter settings in it are never silently replaced by the defaults, which a later save would write over it. | [`a_settings_file_that_cannot_be_read_is_an_error_and_stays`](crates/sam-core/src/config.rs#L683) |
+| unit | A file already in the current format is not migrated again: an old theme name in it is an invalid value and is reset to System. | [`a_current_settings_file_is_not_migrated_again`](crates/sam-core/src/config.rs#L710) |
+| unit | The extraction folder is a folder of its own: never the root, never the home folder itself (however it is written), never relative and never with `..`. | [`the_extraction_folder_is_never_the_root_or_the_home_folder`](crates/sam-core/src/config.rs#L750) |
 | unit | The code of an error survives being wrapped in context, so the window recognizes it whatever language the message is in. | [`an_error_names_its_sam_function_and_keeps_its_message`](crates/sam-core/src/error.rs#L192) |
 | unit | An error code survives added context. | [`an_error_code_survives_added_context`](crates/sam-core/src/error.rs#L216) |
-| unit | SAM refuses to overwrite a file written by a newer SAM and reads files without a format number as format 0. | [`files_from_a_newer_sam_are_never_overwritten`](crates/sam-core/src/format.rs#L181) |
+| unit | SAM refuses to overwrite a file written by a newer SAM and reads files without a format number as format 0. | [`files_from_a_newer_sam_are_never_overwritten`](crates/sam-core/src/format.rs#L183) |
 | unit | The overlay check leaves nothing behind, even the work folder the overlay locks (a leftover folder per check piled up in SAM's data). | [`the_overlay_check_leaves_no_folder_behind`](crates/sam-core/src/host.rs#L239) |
 | unit | Folders left by earlier checks whose process is gone are removed; one of a check still running stays. | [`leftovers_of_earlier_overlay_checks_are_removed`](crates/sam-core/src/host.rs#L257) |
 | unit | The overlay check believes Bubblewrap's answer: a Bubblewrap that fails means no overlay, even though the check's folders could be made (NFS, eCryptfs, another overlay), and one that succeeds means a working overlay. | [`the_overlay_check_believes_bubblewraps_answer`](crates/sam-core/src/host.rs#L287) |
@@ -219,27 +219,26 @@
 | unit ⟲ | Regression: sandboxed windows carried the app's id as their app ID while SAM's menu entry is "sam-<id>.desktop", so the taskbar found no entry and showed a generic icon. | [`the_window_id_matches_the_name_of_sams_menu_entry`](crates/sam-core/src/paths.rs#L475) |
 | unit | SAM's own folders are its settings, data and unpack folders where they are kept, and the folders it keeps them in unless told otherwise (`~/.config/sam`, `~/.local/share/sam`), also while it keeps its own elsewhere (`SAM_DATA_DIR=~/Games/sam`), which the sandbox hides by name; each once (independent re-review of decision 9). | [`sams_folders_hold_its_own_and_the_folders_named_like_them`](crates/sam-core/src/paths.rs#L492) |
 | unit | A folder that `SAM_DATA_DIR` or `SAM_CONFIG_DIR` names stays one of SAM's folders that every sandbox hides, also in a release build, which keeps its settings and data in the standard folders and never uses that folder: an installed SAM that once kept its data in `~/Games/sam` left its app records and the other apps' private homes there, and with `~/Games` granted an app read them (batch review of the change that made release builds ignore these switches). | [`a_folder_a_switch_names_is_hidden_but_never_used_in_a_release_build`](crates/sam-core/src/paths.rs#L534) |
-| unit | The catalogue is the one list of permissions: it names every setting an app's permissions have, and every name in it can be read. | [`the_catalogue_names_every_setting`](crates/sam-core/src/permissions.rs#L1430) |
-| unit | The permissions page of the documentation names every permission. | [`the_documentation_names_every_permission`](crates/sam-core/src/permissions.rs#L1473) |
-| unit | An app may not own a bus name of a desktop service or of a service that starts on demand; its own application names stay allowed. | [`bus_names_follow_the_rules_of_the_bus`](crates/sam-core/src/permissions.rs#L1506) |
-| unit | Media controls let the app talk to the screen saver and power services; they no longer ask for the media-player wildcard, which was always refused (audit L-Q1): the app's own player name is learned instead. | [`media_controls_talk_but_ask_for_no_wildcard_name`](crates/sam-core/src/permissions.rs#L1529) |
-| unit | Own names that are refused. | [`own_names_that_are_refused`](crates/sam-core/src/permissions.rs#L1550) |
-| unit | Folder access is read from both the old form (true/false) and the current form ("ro", "rw"). | [`access_from_bool_and_str`](crates/sam-core/src/permissions.rs#L1565) |
-| unit | Permissions can be read and set by key, and unknown keys or values are refused. | [`set_and_get_keys`](crates/sam-core/src/permissions.rs#L1578) |
-| unit | A list the saved form leaves out while it is empty (function and signal rules) takes comma-separated input like every other list, also while it is still empty. | [`an_empty_list_left_out_of_the_saved_form_takes_comma_separated_input`](crates/sam-core/src/permissions.rs#L1615) |
-| unit | Each user-folder switch grants exactly its own folder, read-only or writable, and no other. | [`every_user_folder_switch_grants_exactly_its_folder`](crates/sam-core/src/permissions.rs#L1641) |
-| unit | "This computer only" forwards exactly the ports the user listed: each once, sorted, without port 0, and never DNS (port 53) from the host. | [`only_the_ports_the_user_listed_are_forwarded`](crates/sam-core/src/permissions.rs#L1663) |
-| unit | Wildcards and versioned names of dangerous desktop services count as dangerous (warned about, rated Dangerous, never owned), and so does any wildcard over the portal's names; ordinary names do not. | [`wildcards_and_versions_of_dangerous_services_are_dangerous`](crates/sam-core/src/permissions.rs#L1688) |
-| unit | The always-blocked names stay blocked whatever else allows them (the setting's promise): an exact entry and a wildcard entry are left out of talking, owning, calls and signals alike, also when a wildcard elsewhere could reach them or an integration asks for them; names nobody blocked stay. | [`always_blocked_names_stay_blocked_everywhere`](crates/sam-core/src/permissions.rs#L1727) |
-| unit | A switched-on integration reaches the enforced bus filter: every one of its names is allowed, next to the user's own entries, and each name only once. | [`switched_on_integrations_reach_the_bus_filter_once`](crates/sam-core/src/permissions.rs#L1801) |
-| unit | A bus name the user blocks stays blocked even when a wildcard in the allowed list would match it. | [`blocked_names_win_over_wildcards`](crates/sam-core/src/permissions.rs#L1828) |
-| unit | Settings saved with options SAM no longer has still load, with the removed options mapped to their safe meaning. | [`old_profiles_with_removed_options_still_load`](crates/sam-core/src/permissions.rs#L1846) |
-| unit | The function and signal rules can be set by name while they are empty, as a comma list like every other list (review F8: the saved form leaves them out while empty, and `sam-jail set` and `group set` refused them), and every setting of the catalogue can be set to the value it reads. | [`every_setting_can_be_set_by_name_also_while_left_out`](crates/sam-core/src/permissions.rs#L1865) |
-| unit | Permissions saved as TOML load back unchanged. | [`permissions_saved_as_toml_load_back_unchanged`](crates/sam-core/src/permissions.rs#L1899) |
-| unit | "Your files" in place of the whole home keeps the whole home's access inside the home: the whole home read-only becomes "your files" read-only, read and write becomes read and write, a "your files" already set is never lowered, the whole home is turned off, and every other setting (the key switches too) stays as it was. | [`your_files_instead_of_the_whole_home_keeps_its_access_inside_the_home`](crates/sam-core/src/permissions.rs#L1913) |
-| unit | Raw sandbox arguments saved under their old name still load. | [`old_extra_backend_args_still_load`](crates/sam-core/src/permissions.rs#L1954) |
-| unit | Only plain shared-library file names are accepted as system libraries: no folders, no `..`, nothing that is not a library. | [`only_plain_library_names_are_accepted`](crates/sam-core/src/permissions.rs#L1963) |
-| unit | "Your files" is left out of the saved settings while it is `none`, so a record from before it keeps its saved form (and its checksum) and loads with `none`; it is a setting all the same, read and set by its key like any other. | [`your_files_keeps_older_records_as_they_are`](crates/sam-core/src/permissions.rs#L1993) |
+| unit | The catalogue is the one list of permissions: it names every setting an app's permissions have, and every name in it can be read. | [`the_catalogue_names_every_setting`](crates/sam-core/src/permissions.rs#L1426) |
+| unit | The permissions page of the documentation names every permission. | [`the_documentation_names_every_permission`](crates/sam-core/src/permissions.rs#L1469) |
+| unit | An app may not own a bus name of a desktop service or of a service that starts on demand; its own application names stay allowed. | [`bus_names_follow_the_rules_of_the_bus`](crates/sam-core/src/permissions.rs#L1502) |
+| unit | Media controls let the app talk to the screen saver and power services; they no longer ask for the media-player wildcard, which was always refused (audit L-Q1): the app's own player name is learned instead. | [`media_controls_talk_but_ask_for_no_wildcard_name`](crates/sam-core/src/permissions.rs#L1525) |
+| unit | Own names that are refused. | [`own_names_that_are_refused`](crates/sam-core/src/permissions.rs#L1546) |
+| unit | Folder access is read from both the old form (true/false) and the current form ("ro", "rw"). | [`access_from_bool_and_str`](crates/sam-core/src/permissions.rs#L1561) |
+| unit | Permissions can be read and set by key, and unknown keys or values are refused. | [`set_and_get_keys`](crates/sam-core/src/permissions.rs#L1574) |
+| unit | A list the saved form leaves out while it is empty (function and signal rules) takes comma-separated input like every other list, also while it is still empty. | [`an_empty_list_left_out_of_the_saved_form_takes_comma_separated_input`](crates/sam-core/src/permissions.rs#L1611) |
+| unit | Each user-folder switch grants exactly its own folder, read-only or writable, and no other. | [`every_user_folder_switch_grants_exactly_its_folder`](crates/sam-core/src/permissions.rs#L1637) |
+| unit | "This computer only" forwards exactly the ports the user listed: each once, sorted, without port 0, and never DNS (port 53) from the host. | [`only_the_ports_the_user_listed_are_forwarded`](crates/sam-core/src/permissions.rs#L1659) |
+| unit | Wildcards and versioned names of dangerous desktop services count as dangerous (warned about, rated Dangerous, never owned), and so does any wildcard over the portal's names; ordinary names do not. | [`wildcards_and_versions_of_dangerous_services_are_dangerous`](crates/sam-core/src/permissions.rs#L1684) |
+| unit | The always-blocked names stay blocked whatever else allows them (the setting's promise): an exact entry and a wildcard entry are left out of talking, owning, calls and signals alike, also when a wildcard elsewhere could reach them or an integration asks for them; names nobody blocked stay. | [`always_blocked_names_stay_blocked_everywhere`](crates/sam-core/src/permissions.rs#L1723) |
+| unit | A switched-on integration reaches the enforced bus filter: every one of its names is allowed, next to the user's own entries, and each name only once. | [`switched_on_integrations_reach_the_bus_filter_once`](crates/sam-core/src/permissions.rs#L1797) |
+| unit | A bus name the user blocks stays blocked even when a wildcard in the allowed list would match it. | [`blocked_names_win_over_wildcards`](crates/sam-core/src/permissions.rs#L1824) |
+| unit | A system bus set to "filtered", which the system bus never had (it is all or nothing), is read as no access, also with the name lists of a filtered bus beside it; "full" stays full. | [`a_filtered_system_bus_is_read_as_none`](crates/sam-core/src/permissions.rs#L1844) |
+| unit | The function and signal rules can be set by name while they are empty, as a comma list like every other list (review F8: the saved form leaves them out while empty, and `sam-jail set` and `group set` refused them), and every setting of the catalogue can be set to the value it reads. | [`every_setting_can_be_set_by_name_also_while_left_out`](crates/sam-core/src/permissions.rs#L1859) |
+| unit | Permissions saved as TOML load back unchanged. | [`permissions_saved_as_toml_load_back_unchanged`](crates/sam-core/src/permissions.rs#L1893) |
+| unit | "Your files" in place of the whole home keeps the whole home's access inside the home: the whole home read-only becomes "your files" read-only, read and write becomes read and write, a "your files" already set is never lowered, the whole home is turned off, and every other setting (the key switches too) stays as it was. | [`your_files_instead_of_the_whole_home_keeps_its_access_inside_the_home`](crates/sam-core/src/permissions.rs#L1907) |
+| unit | Only plain shared-library file names are accepted as system libraries: no folders, no `..`, nothing that is not a library. | [`only_plain_library_names_are_accepted`](crates/sam-core/src/permissions.rs#L1949) |
+| unit | "Your files" is left out of the saved settings while it is `none`, so a record from before it keeps its saved form (and its checksum) and loads with `none`; it is a setting all the same, read and set by its key like any other. | [`your_files_keeps_older_records_as_they_are`](crates/sam-core/src/permissions.rs#L1979) |
 | unit | The kernel's struct, as the C library describes it: the fields read here lie where the kernel writes them, and nothing is written past the end. | [`the_statx_struct_is_the_kernels`](crates/sam-core/src/place_check.rs#L938) |
 | unit | The root of the file system is a mount in every mount namespace: the object SAM chose, as the root of a mount, passes. | [`the_same_object_at_the_root_of_a_mount_passes`](crates/sam-core/src/place_check.rs#L975) |
 | unit | A link at the place, or on its way, is refused, even when it leads to exactly the object SAM chose. | [`a_link_at_the_place_is_refused`](crates/sam-core/src/place_check.rs#L984) |
@@ -1609,38 +1608,37 @@
 
 </details>
 
-<details><summary><b>sam-storage</b> — App records, presets and logs on disk (24 tests)</summary>
+<details><summary><b>sam-storage</b> — App records, presets and logs on disk (23 tests)</summary>
 
 | Kind | Promise | Test |
 |---|---|---|
-| unit | With more launches in one second than logs are kept, the newest log survives the pruning after its launch (regression: on a fast machine a pruned name was reused, sorted as the oldest and deleted at once). | [`the_newest_log_survives_pruning_within_one_second`](crates/sam-storage/src/lib.rs#L1183) |
-| unit | A record SAM saved loads as unchanged; a record changed afterwards by something else is recognized as changed outside SAM, and stays marked through SAM's own saves until it is confirmed; a record whose checksum was removed is marked too. | [`records_changed_outside_sam_are_recognized`](crates/sam-storage/src/lib.rs#L1205) |
-| unit | A copy of a record read before one of its "look at it first" marks was set, saved later, keeps the mark: a refresh or a profile change that overlapped an "unpack again" no longer undoes it. | [`a_save_of_an_older_copy_keeps_the_marks_set_meanwhile`](crates/sam-storage/src/lib.rs#L1313) |
-| unit | A save over a record SAM cannot read drops nothing silently: a newer SAM's record stays unchanged and the save fails, and over a damaged record or one with another id the copy is saved marked as changed outside SAM (review of PR 120). | [`a_save_over_an_unreadable_record_drops_nothing_silently`](crates/sam-storage/src/lib.rs#L1368) |
-| unit | The review fingerprint changes with every notice a review clears or that asks for a look, with the settings and with the AppImage, and stays the same through saves that change none of these (review L4). | [`the_review_fingerprint_covers_what_a_review_confirms`](crates/sam-storage/src/lib.rs#L1415) |
-| unit | `update` changes the record as it is on disk now, so work that took a while does not undo a change made meanwhile (audit U-M8: the update check turned a switch back on). | [`a_late_save_keeps_a_change_made_meanwhile`](crates/sam-storage/src/lib.rs#L1467) |
-| unit | Two SAM processes save the same app at once (here two threads with their own handles, so each takes the record lock as a process does): one sets a "look at it first" mark while the other saves a copy it read before. | [`a_mark_set_during_another_save_survives`](crates/sam-storage/src/lib.rs#L1510) |
-| unit | A save while another SAM process holds the record lock waits, then succeeds once it is released; nothing is written meanwhile. | [`a_save_waits_while_the_record_lock_is_held_and_then_succeeds`](crates/sam-storage/src/lib.rs#L1565) |
-| unit | The storage step of a confirmation (`update_confirmed`) gives its check the record as it is once the record lock is taken: a "look at it first" mark that another SAM process saves while the confirmation waits for the lock is what the check sees, so a check of what the page showed fails and the mark stays. | [`a_confirmation_never_clears_a_mark_saved_while_it_waits`](crates/sam-storage/src/lib.rs#L1605) |
-| unit | When the record lock stays held longer than a save waits, every way of writing a record stops with an error that says so and names the app by its name, and the record stays as it was: no save ever goes ahead without the lock. | [`a_record_lock_held_too_long_stops_the_save_with_an_error`](crates/sam-storage/src/lib.rs#L1659) |
-| unit | A writer that worked on a copy read a while ago saves only what it changed: what others saved meanwhile in other fields stays, an "unpack again"'s new unpacked copy, its marks and notices and a switch changed in the window included (before, the whole copy was written back). | [`a_save_of_changes_keeps_what_others_saved_meanwhile`](crates/sam-storage/src/lib.rs#L1714) |
-| unit | An "unpack again" of new content that read the record with the "look at it first" marks already set, and sets them again, keeps them when the person confirms the older content while it unpacks. | [`a_mark_set_again_for_new_content_survives_a_confirmation_meanwhile`](crates/sam-storage/src/lib.rs#L1772) |
-| unit | A preset that holds /tmp, a known socket folder in it or a folder written relative is neither saved nor imported, and no file is written; one with another folder in /tmp is saved (owner decision 10 of 2026-11-23). | [`a_preset_holding_tmp_is_not_saved`](crates/sam-storage/src/lib.rs#L1822) |
-| unit | A preset is always stored inside the presets folder, whatever its name: names like "../../evil" or "/etc/x" (typed, or from an imported file) cannot place a file elsewhere. | [`preset_names_cannot_place_files_outside_the_presets_folder`](crates/sam-storage/src/lib.rs#L1865) |
-| unit ⟲ | Regression (found in the test audit): a record changed outside SAM with an id like "../../.ssh" would have pointed the folders SAM deletes on removal (private home, logs) outside SAM's own folders. | [`records_with_unsafe_or_mismatched_ids_are_not_loaded`](crates/sam-storage/src/lib.rs#L1894) |
-| unit | The newest log is found even when two logs start within the same second. | [`the_newest_log_is_found_even_within_one_second`](crates/sam-storage/src/lib.rs#L1930) |
-| unit | Apps are found by name or ID, and an ambiguous name is refused. | [`apps_are_found_by_name_or_id_and_ambiguous_names_are_refused`](crates/sam-storage/src/lib.rs#L1953) |
-| unit ⟲ | Regression (audit U-L7): the name an AppImage gives itself came first, so one added later calling itself "firefox" was started for `sam-jail run firefox` instead of "Firefox Web Browser", with its own permissions. | [`a_name_an_app_chose_cannot_take_over_another_apps_query`](crates/sam-storage/src/lib.rs#L1986) |
-| unit | An AppImage chooses its own name: an app named `vlc` does not capture a command meant for "VLC media player", which `vlc` also names; the reference is refused as naming more than one app, and each app is still found by its ID or a reference only it matches (audit G-F7: the exact name won, so `sam-jail set vlc network.mode full` changed the hostile app without a word). | [`an_apps_own_name_never_captures_a_reference_to_another_app`](crates/sam-storage/src/lib.rs#L2035) |
-| unit | A damaged preset is moved aside once; a preset from a newer SAM is only skipped and stays where it is, for when SAM is updated (mutation run P14: moving every unreadable preset aside went unnoticed). | [`only_a_damaged_preset_is_moved_aside`](crates/sam-storage/src/lib.rs#L2072) |
-| unit | Presets in the older flat format still load. | [`presets_in_the_older_flat_format_still_load`](crates/sam-storage/src/lib.rs#L2096) |
-| unit | The risk word of a preset is worked out from its permissions, never taken from the file: a file placed in the presets folder that says "low" for the whole home and network is listed as Dangerous (review F6). | [`a_presets_risk_word_comes_from_its_permissions`](crates/sam-storage/src/lib.rs#L2127) |
-| unit | Importing a preset file never replaces a preset of the same name: it gets a free name instead, and the person's own stays as it was (review F9). | [`an_imported_preset_never_replaces_one_of_the_same_name`](crates/sam-storage/src/lib.rs#L2156) |
-| unit | A saved preset loads back unchanged, found by its name in any letter case. | [`a_saved_preset_loads_back_unchanged`](crates/sam-storage/src/lib.rs#L2197) |
+| unit | With more launches in one second than logs are kept, the newest log survives the pruning after its launch (regression: on a fast machine a pruned name was reused, sorted as the oldest and deleted at once). | [`the_newest_log_survives_pruning_within_one_second`](crates/sam-storage/src/lib.rs#L1169) |
+| unit | A record SAM saved loads as unchanged; a record changed afterwards by something else is recognized as changed outside SAM, and stays marked through SAM's own saves until it is confirmed; a record whose checksum was removed is marked too. | [`records_changed_outside_sam_are_recognized`](crates/sam-storage/src/lib.rs#L1191) |
+| unit | A copy of a record read before one of its "look at it first" marks was set, saved later, keeps the mark: a refresh or a profile change that overlapped an "unpack again" no longer undoes it. | [`a_save_of_an_older_copy_keeps_the_marks_set_meanwhile`](crates/sam-storage/src/lib.rs#L1299) |
+| unit | A save over a record SAM cannot read drops nothing silently: a newer SAM's record stays unchanged and the save fails, and over a damaged record or one with another id the copy is saved marked as changed outside SAM (review of PR 120). | [`a_save_over_an_unreadable_record_drops_nothing_silently`](crates/sam-storage/src/lib.rs#L1354) |
+| unit | The review fingerprint changes with every notice a review clears or that asks for a look, with the settings and with the AppImage, and stays the same through saves that change none of these (review L4). | [`the_review_fingerprint_covers_what_a_review_confirms`](crates/sam-storage/src/lib.rs#L1401) |
+| unit | `update` changes the record as it is on disk now, so work that took a while does not undo a change made meanwhile (audit U-M8: the update check turned a switch back on). | [`a_late_save_keeps_a_change_made_meanwhile`](crates/sam-storage/src/lib.rs#L1453) |
+| unit | Two SAM processes save the same app at once (here two threads with their own handles, so each takes the record lock as a process does): one sets a "look at it first" mark while the other saves a copy it read before. | [`a_mark_set_during_another_save_survives`](crates/sam-storage/src/lib.rs#L1496) |
+| unit | A save while another SAM process holds the record lock waits, then succeeds once it is released; nothing is written meanwhile. | [`a_save_waits_while_the_record_lock_is_held_and_then_succeeds`](crates/sam-storage/src/lib.rs#L1551) |
+| unit | The storage step of a confirmation (`update_confirmed`) gives its check the record as it is once the record lock is taken: a "look at it first" mark that another SAM process saves while the confirmation waits for the lock is what the check sees, so a check of what the page showed fails and the mark stays. | [`a_confirmation_never_clears_a_mark_saved_while_it_waits`](crates/sam-storage/src/lib.rs#L1591) |
+| unit | When the record lock stays held longer than a save waits, every way of writing a record stops with an error that says so and names the app by its name, and the record stays as it was: no save ever goes ahead without the lock. | [`a_record_lock_held_too_long_stops_the_save_with_an_error`](crates/sam-storage/src/lib.rs#L1645) |
+| unit | A writer that worked on a copy read a while ago saves only what it changed: what others saved meanwhile in other fields stays, an "unpack again"'s new unpacked copy, its marks and notices and a switch changed in the window included (before, the whole copy was written back). | [`a_save_of_changes_keeps_what_others_saved_meanwhile`](crates/sam-storage/src/lib.rs#L1700) |
+| unit | An "unpack again" of new content that read the record with the "look at it first" marks already set, and sets them again, keeps them when the person confirms the older content while it unpacks. | [`a_mark_set_again_for_new_content_survives_a_confirmation_meanwhile`](crates/sam-storage/src/lib.rs#L1758) |
+| unit | A preset that holds /tmp, a known socket folder in it or a folder written relative is neither saved nor imported, and no file is written; one with another folder in /tmp is saved (owner decision 10 of 2026-11-23). | [`a_preset_holding_tmp_is_not_saved`](crates/sam-storage/src/lib.rs#L1808) |
+| unit | A preset is always stored inside the presets folder, whatever its name: names like "../../evil" or "/etc/x" (typed, or from an imported file) cannot place a file elsewhere. | [`preset_names_cannot_place_files_outside_the_presets_folder`](crates/sam-storage/src/lib.rs#L1851) |
+| unit ⟲ | Regression (found in the test audit): a record changed outside SAM with an id like "../../.ssh" would have pointed the folders SAM deletes on removal (private home, logs) outside SAM's own folders. | [`records_with_unsafe_or_mismatched_ids_are_not_loaded`](crates/sam-storage/src/lib.rs#L1880) |
+| unit | The newest log is found even when two logs start within the same second. | [`the_newest_log_is_found_even_within_one_second`](crates/sam-storage/src/lib.rs#L1916) |
+| unit | Apps are found by name or ID, and an ambiguous name is refused. | [`apps_are_found_by_name_or_id_and_ambiguous_names_are_refused`](crates/sam-storage/src/lib.rs#L1939) |
+| unit ⟲ | Regression (audit U-L7): the name an AppImage gives itself came first, so one added later calling itself "firefox" was started for `sam-jail run firefox` instead of "Firefox Web Browser", with its own permissions. | [`a_name_an_app_chose_cannot_take_over_another_apps_query`](crates/sam-storage/src/lib.rs#L1972) |
+| unit | An AppImage chooses its own name: an app named `vlc` does not capture a command meant for "VLC media player", which `vlc` also names; the reference is refused as naming more than one app, and each app is still found by its ID or a reference only it matches (audit G-F7: the exact name won, so `sam-jail set vlc network.mode full` changed the hostile app without a word). | [`an_apps_own_name_never_captures_a_reference_to_another_app`](crates/sam-storage/src/lib.rs#L2021) |
+| unit | A damaged preset is moved aside once; a preset from a newer SAM is only skipped and stays where it is, for when SAM is updated (mutation run P14: moving every unreadable preset aside went unnoticed). | [`only_a_damaged_preset_is_moved_aside`](crates/sam-storage/src/lib.rs#L2058) |
+| unit | The risk word of a preset is worked out from its permissions, never taken from the file: a file placed in the presets folder that says "low" for the whole home and network is listed as Dangerous (review F6). | [`a_presets_risk_word_comes_from_its_permissions`](crates/sam-storage/src/lib.rs#L2084) |
+| unit | Importing a preset file never replaces a preset of the same name: it gets a free name instead, and the person's own stays as it was (review F9). | [`an_imported_preset_never_replaces_one_of_the_same_name`](crates/sam-storage/src/lib.rs#L2113) |
+| unit | A saved preset loads back unchanged, found by its name in any letter case. | [`a_saved_preset_loads_back_unchanged`](crates/sam-storage/src/lib.rs#L2154) |
 
 </details>
 
-<details><summary><b>sam-jail-cli</b> — The command line and its JSON interface (259 tests)</summary>
+<details><summary><b>sam-jail-cli</b> — The command line and its JSON interface (261 tests)</summary>
 
 | Kind | Promise | Test |
 |---|---|---|
@@ -1859,14 +1857,16 @@
 | integration | A start whose granted folder another program swaps for a link to the start places while SAM prepares it ends before the app runs, and every way SAM tells it offers only a new start: from the menu (`sam-jail-run`) a plain notification without a button, naming the folder, and an exit code of its own (how SAM's window answers it, from the app's record: `the_window_answers_a_start_from_sams_record_not_from_the_exit_code`); on the command line the message without a hint to repair, and with `--json` its own code. | [`a_place_that_changed_during_the_start_offers_only_to_try_again`](crates/sam-jail-cli/tests/place_check_starts.rs#L249) |
 | integration | A try the place check stops never takes the place of the last start that ran (owner decision A of 2026-11-30). | [`a_stopped_try_keeps_the_verdicts_of_the_last_start_that_ran`](crates/sam-jail-cli/tests/place_check_starts.rs#L372) |
 | integration | An extra folder another program pointed elsewhere since the person granted it stops the start before the app runs (decision 7 of 2026-11-23), read-only or writable, also a plain folder replaced by a link and a writable folder whose link now leads to a start place: the app never runs; from the menu (as SAM's window starts it) the start ends with the exit code of a place that changed and a notification naming both places, and with `--json` with its code; the try is kept with both places, which `info` lists; with the link put back the start works again and the try is gone; a confirmation with `review --seen` stores the places the try recorded, and the next start shows the new places, the writable folder now leading to a start place (`~/.config/autostart`) read-only. | [`an_extra_folder_pointed_elsewhere_since_it_was_granted_stops_the_start`](crates/sam-jail-cli/tests/place_check_starts.rs#L490) |
-| integration | An app record of format 0 is left untouched and not read; a preset and the settings file of an older format are still read, and the settings file is backed up once. | [`an_older_record_stays_untouched_while_older_settings_and_presets_are_read`](crates/sam-jail-cli/tests/robustness.rs#L70) |
-| integration | Files from a newer SAM are never changed by an older one. | [`newer_formats_are_left_untouched`](crates/sam-jail-cli/tests/robustness.rs#L149) |
-| integration | A settings file of an older format is still read: one without a format number and one of the format before the current one. | [`a_settings_file_of_an_older_format_is_still_read`](crates/sam-jail-cli/tests/robustness.rs#L198) |
-| integration | Damaged files are moved aside and reported, and SAM carries on. | [`damaged_files_are_moved_aside_and_reported`](crates/sam-jail-cli/tests/robustness.rs#L244) |
-| integration | Mangled files never make SAM crash. | [`mangled_files_never_crash`](crates/sam-jail-cli/tests/robustness.rs#L316) |
-| integration | `sam-jail version` answers with the JSON interface version even when the configuration cannot be read. | [`version_reports_the_json_interface`](crates/sam-jail-cli/tests/robustness.rs#L358) |
-| integration | Signing a file that has no AppImage signature sections is refused with a clear message, before GnuPG is asked anything, and the file stays as it was. | [`signing_a_file_without_signature_sections_is_refused`](crates/sam-jail-cli/tests/robustness.rs#L376) |
-| integration | `dev sign-appimage` (the release scripts sign with it) signs with the key named by its full fingerprint and says so; when the signature it made does not check out as that fingerprint's, here because the key was named by its shorter id, it refuses instead of reporting success. | [`signing_succeeds_only_with_the_named_fingerprint`](crates/sam-jail-cli/tests/robustness.rs#L404) |
+| integration | An app record of format 0 is left untouched and not read; a preset and the settings file of an older format are still read, and the settings file is backed up once. | [`an_older_record_stays_untouched_while_older_settings_and_presets_are_read`](crates/sam-jail-cli/tests/robustness.rs#L72) |
+| integration | Files from a newer SAM are never changed by an older one. | [`newer_formats_are_left_untouched`](crates/sam-jail-cli/tests/robustness.rs#L151) |
+| integration | A settings file of an older format is still read: one without a format number and one of the format before the current one. | [`a_settings_file_of_an_older_format_is_still_read`](crates/sam-jail-cli/tests/robustness.rs#L200) |
+| integration | A theme name that only an older SAM knew, such as the names of the window before SAM 0.1.0 (`breeze-dark`), is no theme of this SAM: the window follows the system's theme instead, SAM says so and names the settings file, and the other settings in the file stay in force. | [`a_theme_name_only_an_older_sam_knew_falls_back_to_system_and_says_so`](crates/sam-jail-cli/tests/robustness.rs#L249) |
+| integration | A preset whose permissions are written flat (`network = "full"`, or `ssh = true` alone), a form SAM 0.1.0 also accepted, is no longer read: SAM moves it aside as damaged and names it, and never lists or applies it. | [`a_flat_preset_is_moved_aside_as_damaged_and_named`](crates/sam-jail-cli/tests/robustness.rs#L290) |
+| integration | Damaged files are moved aside and reported, and SAM carries on. | [`damaged_files_are_moved_aside_and_reported`](crates/sam-jail-cli/tests/robustness.rs#L381) |
+| integration | Mangled files never make SAM crash. | [`mangled_files_never_crash`](crates/sam-jail-cli/tests/robustness.rs#L460) |
+| integration | `sam-jail version` answers with the JSON interface version even when the configuration cannot be read. | [`version_reports_the_json_interface`](crates/sam-jail-cli/tests/robustness.rs#L502) |
+| integration | Signing a file that has no AppImage signature sections is refused with a clear message, before GnuPG is asked anything, and the file stays as it was. | [`signing_a_file_without_signature_sections_is_refused`](crates/sam-jail-cli/tests/robustness.rs#L520) |
+| integration | `dev sign-appimage` (the release scripts sign with it) signs with the key named by its full fingerprint and says so; when the signature it made does not check out as that fingerprint's, here because the key was named by its shorter id, it refuses instead of reporting success. | [`signing_succeeds_only_with_the_named_fingerprint`](crates/sam-jail-cli/tests/robustness.rs#L548) |
 | integration | A room of an app (built by Room service, outside the app's sandbox) ends when SAM's launcher is killed outright. | [`a_room_dies_with_sams_launcher`](crates/sam-jail-cli/tests/room_teardown.rs#L52) |
 | integration | `sam-jail dev make-fixture`, `bench`, `set-update-info`, `make-zsync` and `sign-appimage` are defined only in dev_tools.rs, and that module, the benchmark and the command that reaches them are behind the switch. | [`the_test_and_release_commands_are_left_out_of_release_builds`](crates/sam-jail-cli/tests/shipped_programs.rs#L79) |
 | integration | `--screenshot`, `--size`, `--delay` and `--focus-walk` are read only in screenshot.rs, and the window uses that module only behind the switch. | [`the_window_screenshot_options_are_left_out_of_release_builds`](crates/sam-jail-cli/tests/shipped_programs.rs#L136) |
@@ -2006,6 +2006,8 @@
 
 | Commit | Date | Change |
 |---|---|---|
+| [`2077c4f2`](https://github.com/gitzekatze/SAM/commit/2077c4f2) | 2026-12-13 | SAM reads presets and settings only in the shapes it writes |
+| [`ca5a688b`](https://github.com/gitzekatze/SAM/commit/ca5a688b) | 2026-12-13 | SAM's development dashboard is generated from the committed state of this change |
 | [`fd1d7117`](https://github.com/gitzekatze/SAM/commit/fd1d7117) | 2026-12-13 | SAM's menu launcher starts an app by its exact ID only and its code check sees every documented code |
 | [`3d983c0e`](https://github.com/gitzekatze/SAM/commit/3d983c0e) | 2026-12-13 | Merge the latest state of the branch that drops the repair code of SAM 0.1.0 |
 | [`cbf980cc`](https://github.com/gitzekatze/SAM/commit/cbf980cc) | 2026-12-13 | SAM's development dashboard and translation files are generated from the committed state of this change |
@@ -2034,7 +2036,5 @@
 | [`de1f6f45`](https://github.com/gitzekatze/SAM/commit/de1f6f45) | 2026-12-13 | Merge main into sam-check-promises-and-reference-test-read-the-plan |
 | [`3e443d79`](https://github.com/gitzekatze/SAM/commit/3e443d79) | 2026-12-13 | Merge pull request #212 from gitzekatze/sam-leaves-only-the-menu-caches-without-its-entries |
 | [`884c86fc`](https://github.com/gitzekatze/SAM/commit/884c86fc) | 2026-12-13 | Merge branch 'main' into sam-leaves-only-the-menu-caches-without-its-entries |
-| [`9bf2b662`](https://github.com/gitzekatze/SAM/commit/9bf2b662) | 2026-12-13 | Merge pull request #210 from gitzekatze/sam-unpacks-type-1-images-with-every-bsdtar |
-| [`582c91b0`](https://github.com/gitzekatze/SAM/commit/582c91b0) | 2026-12-13 | Merge origin/main into sam-leaves-only-the-menu-caches-without-its-entries |
 
 The full history is at [https://github.com/gitzekatze/SAM/commits/main](https://github.com/gitzekatze/SAM/commits/main).
