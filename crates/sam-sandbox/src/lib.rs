@@ -192,10 +192,11 @@ const ETC_AUDIO: &[&str] = &["alsa", "asound.conf", "pulse", "pipewire"];
 /// `p` binds at their own place inside the folders it makes itself (`/etc`,
 /// `/run`, `/dev`, `/sys`, and `/usr` where only part of it is shown), from
 /// the lists the sandbox binds them from: the parts of `/etc` and of a
-/// partly shown `/usr`, the name service's folder, the processor and device
-/// trees and the device folders. Not the places a link among them leads to,
-/// which the sandbox binds as well (`ro_follow`), nor single files (sockets,
-/// device nodes). The sandbox check makes no probe of a folder set there.
+/// partly shown `/usr` with the places links there lead to ([`ro_follow`],
+/// read from this computer), the name service's folder, the processor and
+/// device trees and the device folders. Not single files the sandbox binds
+/// there by other lists (sockets, device nodes). The sandbox check makes no
+/// probe of a folder set there.
 pub fn system_places(p: &PermissionSet) -> Vec<PathBuf> {
     let d = &p.devices;
     let net = p.network.mode == NetworkMode::Full;
@@ -210,7 +211,15 @@ pub fn system_places(p: &PermissionSet) -> Vec<PathBuf> {
     if audio {
         etc.extend(ETC_AUDIO);
     }
-    let mut out: Vec<PathBuf> = etc.iter().map(|e| Path::new("/etc").join(e)).collect();
+    // Each part bound with the places the links in it lead to (`ro_follow`).
+    let followed = |at: PathBuf| {
+        let targets = followed_targets(&at);
+        std::iter::once(at).chain(targets)
+    };
+    let mut out: Vec<PathBuf> = etc
+        .iter()
+        .flat_map(|e| followed(Path::new("/etc").join(e)))
+        .collect();
     if p.advanced.host_runtime == HostRuntime::Minimal {
         for u in [
             "/usr/lib",
@@ -232,7 +241,11 @@ pub fn system_places(p: &PermissionSet) -> Vec<PathBuf> {
         if p.dbus.session.mode != DbusMode::None {
             share.extend(SHARE_DBUS);
         }
-        out.extend(share.iter().map(|s| Path::new("/usr/share").join(s)));
+        out.extend(
+            share
+                .iter()
+                .flat_map(|s| followed(Path::new("/usr/share").join(s))),
+        );
     }
     if net {
         out.push(PathBuf::from("/run/systemd/resolve"));
@@ -1980,8 +1993,23 @@ fn settle_covers(a: &mut Args, home: &Path, own: &Path) {
 /// the target, xkbcommon finds no keymaps and GTK/Electron abort.
 fn ro_follow(a: &mut Args, path: &Path) {
     a.ro(path);
+    for t in followed_targets(path) {
+        if !a
+            .v
+            .windows(2)
+            .any(|w| w[0] == "--ro-bind-try" && Path::new(&w[1]) == t)
+        {
+            a.ro(&t);
+        }
+    }
+}
+
+/// The targets of links [`ro_follow`] binds besides `path`: where `path`
+/// leads if it is a link, or where each link directly in the folder
+/// `path` leads outside it, each one [`may_follow`] lets through.
+fn followed_targets(path: &Path) -> Vec<PathBuf> {
     let Ok(md) = fs::symlink_metadata(path) else {
-        return;
+        return Vec::new();
     };
     let mut targets = Vec::new();
     if md.file_type().is_symlink() {
@@ -1999,17 +2027,8 @@ fn ro_follow(a: &mut Args, path: &Path) {
             }
         }
     }
-    for t in targets {
-        let interesting = fs::metadata(&t).is_ok_and(|m| may_follow(&t, m.file_type()));
-        if interesting
-            && !a
-                .v
-                .windows(2)
-                .any(|w| w[0] == "--ro-bind-try" && Path::new(&w[1]) == t)
-        {
-            a.ro(&t);
-        }
-    }
+    targets.retain(|t| fs::metadata(t).is_ok_and(|m| may_follow(t, m.file_type())));
+    targets
 }
 
 /// Whether the target `t` of a link found in /etc may be shown as well:
@@ -5606,11 +5625,13 @@ mod tests {
     /// The list the sandbox check reads ([`system_places`]) holds every
     /// folder of this computer the sandbox binds at its own place inside a
     /// folder it makes itself (`/etc`, `/run`, `/dev`, `/sys`, and `/usr`
-    /// where only part of it is shown), with nothing granted and with every
-    /// device, sound, the bus and the network granted: a bind added to the
-    /// sandbox and not to the list would fail a correct sandbox's check.
-    /// Not the runtime folder (sockets) nor the places a link the sandbox
-    /// binds there leads to, which the list leaves out.
+    /// where only part of it is shown), the places links there lead to
+    /// among them, with nothing granted and with every device, sound, the
+    /// bus and the network granted: a bind added to the sandbox and not to
+    /// the list would fail a correct sandbox's check. Not the runtime folder
+    /// (sockets). And the other way: the sandbox binds each folder of this
+    /// computer the list holds, under the same settings, so a bind removed
+    /// while the list keeps it would cost the check a probe.
     #[test]
     fn the_checks_list_of_system_places_holds_every_folder_the_sandbox_binds_there() {
         let binds = [
@@ -5652,33 +5673,31 @@ mod tests {
                     .filter(|w| binds.contains(&w[0].as_str()) && w[1] == w[2])
                     .map(|w| &w[2])
                     .collect();
-                // Where a bound link, or a link directly in a bound folder,
-                // leads: bound as well, and left out of the list.
-                let mut targets: Vec<PathBuf> = Vec::new();
-                for q in &at_own {
-                    let q = Path::new(q.as_str());
-                    if q.is_symlink() {
-                        targets.extend(fs::canonicalize(q).ok());
-                    } else if let Ok(rd) = fs::read_dir(q) {
-                        for e in rd.flatten() {
-                            if e.file_type().is_ok_and(|t| t.is_symlink()) {
-                                targets.extend(fs::canonicalize(e.path()).ok());
-                            }
-                        }
-                    }
-                }
-                for dst in at_own {
+                for dst in &at_own {
                     let at = Path::new(dst.as_str());
                     let inside = made.iter().any(|m| at.starts_with(m))
                         && !at.starts_with(&run)
                         && !at.starts_with("/run/sam");
-                    if !inside || !at.is_dir() || targets.iter().any(|t| t == at) {
+                    if !inside || !at.is_dir() {
                         continue;
                     }
                     checked += 1;
                     assert!(
                         list.iter().any(|s| at.starts_with(s)),
                         "the sandbox binds {dst} (minimal {minimal}, all {all}), the check's list does not hold it: {list:?}"
+                    );
+                }
+                // A link or a missing place gets no bind of its own
+                // (`mirror`); every folder there is bound.
+                for at in &list {
+                    if !fs::symlink_metadata(at).is_ok_and(|m| m.is_dir()) {
+                        continue;
+                    }
+                    checked += 1;
+                    assert!(
+                        at_own.iter().any(|d| Path::new(d.as_str()) == at),
+                        "the check's list holds {} (minimal {minimal}, all {all}), the sandbox does not bind it",
+                        at.display()
                     );
                 }
             }
