@@ -3222,15 +3222,15 @@ rules.
    keeps rules of its own computed from the settings: key folders,
    credential stores and SAM's own folders hidden, start places at most
    read-only, and the home at most read-only where a start place or a
-   folder named like SAM's leads to it. Nor does it expect more than you
-   may do there yourself outside the sandbox, judged before the start by
-   the measure of step 2: a place your computer itself refuses you writing
-   (a read-only drive, a folder or file of another user) is expected at
-   most read-only. This only lowers what the check expects, so where the
-   app can write such a place after all, the check still fails.
-   So a read-only extra folder inside
+   folder named like SAM's leads to it. So a read-only extra folder inside
    the writable home is expected read-only, and a user folder SAM refuses
    is expected as the other grants show its place, not at its own access.
+   Nor does it expect more than you may do there yourself outside the
+   sandbox, judged before the start by the measure of step 2: a place your
+   computer itself refuses you writing (a read-only drive, a folder or
+   file of another user) is expected at most read-only. This only lowers
+   what the check expects, so where the app can write such a place after
+   all, the check still fails.
    By a walk of its own through the places your settings and this
    computer name, never through what the sandbox mounts, it also looks
    at:
