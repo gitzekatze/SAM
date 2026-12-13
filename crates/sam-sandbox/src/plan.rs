@@ -331,7 +331,7 @@ impl Grant {
 pub struct StartPlan {
     mode: Mode,
     /// The home, as the app sees it.
-    home: PathBuf,
+    pub(crate) home: PathBuf,
     /// SAM's own folders in this start ([`crate::sams_folders`]), once:
     /// both hidings of SAM's folders read this one list.
     pub(crate) sams: Vec<PathBuf>,

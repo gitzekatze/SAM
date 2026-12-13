@@ -150,7 +150,7 @@ fn answers(s: &Scenario, norm: &Norm) -> String {
     let plan = sam_sandbox::plan::StartPlan::decide(ctx, sam_sandbox::plan::Mode::Hold);
     r.list(
         "sandbox check",
-        crate::verify::at_the_start(checks, &plan)
+        crate::verify::at_the_start(checks, &plan, perms, &cfg, &s.paths, host)
             .checks
             .iter()
             .flat_map(|c| check(&c.id, &c.title, &c.test, &known, norm)),
@@ -236,11 +236,12 @@ fn check(
         .collect()
 }
 
-/// The run of this test in a process of its own. Test code only, as the
-/// whole module; marked here as well, so SAM's checks of its program code
-/// read it as test code.
+/// The run of a test in a process of its own (also the sandbox check's
+/// test of user folders under another config folder). Test code only, as
+/// the whole module; marked here as well, so SAM's checks of its program
+/// code read it as test code.
 #[cfg(test)]
-mod own_process {
+pub(crate) mod own_process {
     use std::io::Read;
     use std::process::{Command, Stdio};
     use std::time::{Duration, Instant};

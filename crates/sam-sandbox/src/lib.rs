@@ -29,6 +29,7 @@ use sam_core::places::{protected_places, resolve, sensitive_places, UserFolderRe
 use sam_core::util::expand_home;
 use sam_core::{BubblewrapStatus, HostInfo, LaunchContext, SandboxCommand};
 
+pub mod answers;
 pub mod plan;
 
 use plan::{Grant, Origin, StartPlan, Why};
@@ -2152,6 +2153,15 @@ impl Views {
     /// point inside, never a link). `None` when the way ends outside what
     /// the sandbox shows, or loops.
     fn reached_at(&self, p: &Path) -> Option<PathBuf> {
+        self.reached_through(p, &[])
+    }
+
+    /// [`Views::reached_at`] with the links the sandbox makes itself
+    /// (`made`: where each lies and its target as the link holds it, such
+    /// as a user folder's link where the app looks for it in a private
+    /// home): such a link is followed wherever it lies, since the sandbox
+    /// puts it there whatever the computer holds at that name.
+    fn reached_through(&self, p: &Path, made: &[(PathBuf, PathBuf)]) -> Option<PathBuf> {
         if !p.is_absolute() {
             return None;
         }
@@ -2176,11 +2186,12 @@ impl Views {
                 continue;
             }
             at.push(&c);
+            let own = made.iter().rev().find(|(l, _)| *l == at).map(|(_, t)| t);
             let inside = self.grant_of(&at).is_some_and(|(g, _)| at != *g);
-            if !inside {
+            if own.is_none() && !inside {
                 continue;
             }
-            if let Ok(target) = fs::read_link(&at) {
+            if let Some(target) = own.cloned().or_else(|| fs::read_link(&at).ok()) {
                 links += 1;
                 if links > 40 {
                     return None;
