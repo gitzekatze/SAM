@@ -265,8 +265,8 @@ cannot run fails instead of skipping.
 through a raw Bubblewrap argument and a start place one makes writable,
 passes a folder of another user that only its owner may write, granted
 writable (expected read-only), and follows the settings (syscall filter off
-is expected off). That folder is the first of `/usr/lib`, `/usr/share`,
-`/usr/libexec` and `/var/lib` that fits (`contracts::of_another_user`),
+is expected off). That folder is the first of `/usr/lib`, `/usr/share` and
+`/usr/libexec` that belongs to another user and lets only its owner write,
 since computers set them up differently: GitHub's Ubuntu runners make
 `/usr/share` writable for everyone. Where none fits, the test names this
 process's user id and each folder's owner and mode.

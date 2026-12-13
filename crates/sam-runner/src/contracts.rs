@@ -9,7 +9,7 @@
 //! the tests named in the map.
 
 use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::{Command, Stdio};
 
 use serde::{Deserialize, Serialize};
@@ -697,47 +697,6 @@ pub fn skip(reason: &str) -> Result<(), String> {
     verdict
 }
 
-/// Folders of the computer that tests grant as a folder of another user
-/// that only its owner may write, in the order [`of_another_user`] tries
-/// them. Computers set these up differently: GitHub's Ubuntu runner images
-/// make `/usr/share` and `/opt` writable for everyone (`chmod -R 777` in
-/// their `configure-system.sh`), so no single folder serves on every host.
-pub const OTHER_USERS_FOLDERS: &[&str] = &["/usr/lib", "/usr/share", "/usr/libexec", "/var/lib"];
-
-/// The first of `candidates` (folders or files, as the caller lists them)
-/// that belongs to another user than this process's and that only its
-/// owner may write: no write bit for its group or for others. For the tests
-/// of what the person may do outside the sandbox. `Err` names the exact
-/// part that is missing: that this process runs as root, or this process's
-/// user id and each candidate's owner and mode, or why it could not be
-/// read (review of PR 213, CI run 49150914140).
-pub fn of_another_user(candidates: &[&str]) -> Result<PathBuf, String> {
-    use std::os::unix::fs::MetadataExt;
-    // SAFETY: geteuid takes nothing and cannot fail.
-    let me = unsafe { libc::geteuid() };
-    if me == 0 {
-        return Err(
-            "this process runs as root (user id 0), which may write every folder and file".into(),
-        );
-    }
-    let mut seen = Vec::new();
-    for at in candidates {
-        match std::fs::metadata(at) {
-            Ok(m) if m.uid() != me && m.mode() & 0o022 == 0 => return Ok(PathBuf::from(at)),
-            Ok(m) => seen.push(format!(
-                "`{at}` has owner {} and mode {:04o}",
-                m.uid(),
-                m.mode() & 0o7777
-            )),
-            Err(e) => seen.push(format!("`{at}` cannot be read ({e})")),
-        }
-    }
-    Err(format!(
-        "this process runs as user {me}, and none of these belongs to another user and lets only its owner write: {}",
-        seen.join("; ")
-    ))
-}
-
 /// For tests that end processes by namespace or by number: they run only
 /// on a computer nobody works at (CI, the test container), which says so
 /// with `SAM_ISOLATED=1`; never on a desktop, where a mistake ends the
@@ -1108,49 +1067,6 @@ mod tests {
             judge_skip(false, "bubblewrap cannot run here").is_ok(),
             "locally a skip is fine"
         );
-    }
-
-    /// Review of PR 213, CI run 49150914140: where no folder of another
-    /// user that only its owner may write is found, the reason names the
-    /// exact part (small-gear rule): this process's user id, and for each
-    /// place its owner and mode, or why it could not be read. A folder of
-    /// this process's own, one its group may write and a missing place
-    /// are each passed over; the first that fits is taken.
-    #[test]
-    fn a_folder_of_another_user_is_picked_by_its_owner_and_mode_and_a_miss_names_each() {
-        use std::os::unix::fs::PermissionsExt;
-        let t = tempfile::tempdir().unwrap();
-        let own = t.path().join("own");
-        std::fs::create_dir(&own).unwrap();
-        std::fs::set_permissions(&own, std::fs::Permissions::from_mode(0o755)).unwrap();
-        let shared = t.path().join("shared");
-        std::fs::create_dir(&shared).unwrap();
-        std::fs::set_permissions(&shared, std::fs::Permissions::from_mode(0o775)).unwrap();
-        let missing = t.path().join("missing");
-        let [own, shared, missing] = [&own, &shared, &missing].map(|p| p.display().to_string());
-        // SAFETY: geteuid takes nothing and cannot fail.
-        let me = unsafe { libc::geteuid() };
-        let why = of_another_user(&[&own, &shared, &missing]).unwrap_err();
-        if me == 0 {
-            assert!(why.contains("runs as root (user id 0)"), "{why}");
-            return;
-        }
-        for part in [
-            format!("runs as user {me}"),
-            format!("`{own}` has owner {me} and mode 0755"),
-            format!("`{shared}` has owner {me} and mode 0775"),
-            format!("`{missing}` cannot be read"),
-        ] {
-            assert!(why.contains(&part), "{part:?} in {why:?}");
-        }
-        // Another user's folder after those is taken: root's `/`.
-        match of_another_user(&["/"]) {
-            Ok(top) => {
-                let at = top.display().to_string();
-                assert_eq!(of_another_user(&[&own, &missing, &at]), Ok(top));
-            }
-            Err(why) => skip(&why).unwrap_or_else(|e| panic!("{e}")),
-        }
     }
 
     #[test]

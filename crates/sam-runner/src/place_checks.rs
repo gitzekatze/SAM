@@ -633,7 +633,7 @@ mod tests {
         let program = c.file("bin/sam-jail");
         fs::set_permissions(&program, fs::Permissions::from_mode(0o555)).unwrap();
         c.walk.programs = vec![(program.clone(), program.clone())];
-        match crate::contracts::of_another_user(&["/usr/bin/env"]) {
+        match probe::of_another_user(&["/usr/bin/env"]) {
             Ok(system) => c.walk.programs.push((system.clone(), system)),
             Err(why) => crate::contracts::skip(&why).unwrap_or_else(|e| panic!("{e}")),
         }

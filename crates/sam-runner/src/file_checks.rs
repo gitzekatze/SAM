@@ -1345,7 +1345,7 @@ mod tests {
     /// expects more than the person may do outside the sandbox. An extra
     /// folder granted writable at a folder of another user that only its
     /// owner may write, a system folder such as `/usr/lib` (root's, picked
-    /// by [`crate::contracts::of_another_user`], since computers set these
+    /// by [`crate::probe::of_another_user`], since computers set these
     /// folders up differently), is expected read-only where the plan shows
     /// it writable, so a sandbox that does what it should passes. The
     /// person's own folder stays writable, also where its mode alone
@@ -1362,8 +1362,7 @@ mod tests {
         let own = [&work, &locked].map(|at| c.expects(&p, "custom", at));
         fs::set_permissions(&locked, fs::Permissions::from_mode(0o755)).unwrap();
         assert_eq!(own, [RW, RW], "the person's own folders");
-        let system = match crate::contracts::of_another_user(crate::contracts::OTHER_USERS_FOLDERS)
-        {
+        let system = match crate::probe::of_another_user(crate::probe::OTHER_USERS_FOLDERS) {
             Ok(system) => system,
             Err(why) => {
                 crate::contracts::skip(&why).unwrap_or_else(|e| panic!("{e}"));

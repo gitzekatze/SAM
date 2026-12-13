@@ -377,13 +377,46 @@ fn the_sandbox_check_passes_and_catches_mismatches() {
     // 9. A place the person may not write outside the sandbox (the owner's
     //    decision on review O1 of PR 213): a folder of another user that
     //    only its owner may write, a system folder such as `/usr/lib`
-    //    (root's, picked by `contracts::of_another_user`, since computers
-    //    set these folders up differently: GitHub's runners make
-    //    `/usr/share` writable for everyone), granted as an extra writable
-    //    folder. The sandbox shows it writable, and the computer refuses
-    //    the app writing there as it refuses the person: the check expects
-    //    it read-only, and nothing fails.
-    match sam_runner::contracts::of_another_user(sam_runner::contracts::OTHER_USERS_FOLDERS) {
+    //    (root's, picked by `of_another_user` below, since computers set
+    //    these folders up differently: GitHub's runners make `/usr/share`
+    //    writable for everyone), granted as an extra writable folder. The
+    //    sandbox shows it writable, and the computer refuses the app
+    //    writing there as it refuses the person: the check expects it
+    //    read-only, and nothing fails.
+    //
+    //    The same list and rule as `probe::OTHER_USERS_FOLDERS` and
+    //    `probe::of_another_user`, which serve the library's own tests and
+    //    which this test cannot reach: the first that belongs to another
+    //    user and lets only its owner write; where none does, the reason
+    //    names this process's user id and each folder's owner and mode.
+    fn of_another_user(candidates: &[&str]) -> Result<std::path::PathBuf, String> {
+        use std::os::unix::fs::MetadataExt;
+        // SAFETY: geteuid takes nothing and cannot fail.
+        let me = unsafe { libc::geteuid() };
+        if me == 0 {
+            return Err(
+                "this process runs as root (user id 0), which may write every folder and file"
+                    .into(),
+            );
+        }
+        let mut seen = Vec::new();
+        for at in candidates {
+            match fs::metadata(at) {
+                Ok(m) if m.uid() != me && m.mode() & 0o022 == 0 => return Ok(at.into()),
+                Ok(m) => seen.push(format!(
+                    "`{at}` has owner {} and mode {:04o}",
+                    m.uid(),
+                    m.mode() & 0o7777
+                )),
+                Err(e) => seen.push(format!("`{at}` cannot be read ({e})")),
+            }
+        }
+        Err(format!(
+            "this process runs as user {me}, and none of these belongs to another user and lets only its owner write: {}",
+            seen.join("; ")
+        ))
+    }
+    match of_another_user(&["/usr/lib", "/usr/share", "/usr/libexec"]) {
         Ok(system) => {
             let at = system.display().to_string();
             let mut p = PermissionSet::strict_gui();
