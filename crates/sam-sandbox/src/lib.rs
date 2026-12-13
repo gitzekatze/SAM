@@ -29,6 +29,7 @@ use sam_core::places::{protected_places, resolve, sensitive_places, UserFolderRe
 use sam_core::util::expand_home;
 use sam_core::{BubblewrapStatus, HostInfo, LaunchContext, SandboxCommand};
 
+pub mod answers;
 pub mod page_answers;
 pub mod plan;
 
@@ -186,6 +187,96 @@ const ETC_NETWORK: &[&str] = &[
 ];
 const ETC_GPU: &[&str] = &["vulkan", "OpenCL", "nvidia"];
 const ETC_AUDIO: &[&str] = &["alsa", "asound.conf", "pulse", "pipewire"];
+
+/// The places of the computer the sandbox of an app with the permissions
+/// `p` binds at their own place inside the folders it makes itself (`/etc`,
+/// `/run`, `/dev`, `/sys`, and `/usr` where only part of it is shown), from
+/// the lists the sandbox binds them from: the parts of `/etc` and of a
+/// partly shown `/usr` with the places links there lead to ([`ro_follow`],
+/// read from this computer), the name service's folder, the processor and
+/// device trees and the device folders. Not single files the sandbox binds
+/// there by other lists (sockets, device nodes). The sandbox check makes no
+/// probe of a folder set there.
+pub fn system_places(p: &PermissionSet) -> Vec<PathBuf> {
+    let d = &p.devices;
+    let net = p.network.mode == NetworkMode::Full;
+    let audio = p.audio.enabled || p.audio.alsa_raw;
+    let mut etc: Vec<&str> = ETC_BASE.to_vec();
+    if net {
+        etc.extend(ETC_NETWORK);
+    }
+    if d.gpu {
+        etc.extend(ETC_GPU);
+    }
+    if audio {
+        etc.extend(ETC_AUDIO);
+    }
+    // Each part bound with the places the links in it lead to (`ro_follow`).
+    let followed = |at: PathBuf| {
+        let targets = followed_targets(&at);
+        std::iter::once(at).chain(targets)
+    };
+    let mut out: Vec<PathBuf> = etc
+        .iter()
+        .flat_map(|e| followed(Path::new("/etc").join(e)))
+        .collect();
+    if p.advanced.host_runtime == HostRuntime::Minimal {
+        for u in [
+            "/usr/lib",
+            "/usr/bin",
+            "/usr/lib64",
+            "/usr/lib32",
+            "/usr/libexec",
+            "/usr/sbin",
+        ] {
+            out.push(PathBuf::from(u));
+        }
+        let mut share: Vec<&str> = SHARE_BASE.to_vec();
+        if d.gpu {
+            share.extend(SHARE_GPU);
+        }
+        if audio {
+            share.extend(SHARE_AUDIO);
+        }
+        if p.dbus.session.mode != DbusMode::None {
+            share.extend(SHARE_DBUS);
+        }
+        out.extend(
+            share
+                .iter()
+                .flat_map(|s| followed(Path::new("/usr/share").join(s))),
+        );
+    }
+    if net {
+        out.push(PathBuf::from("/run/systemd/resolve"));
+    }
+    out.push(PathBuf::from("/sys/devices/system/cpu"));
+    if d.gpu || d.usb || d.input || d.gamepads || d.webcam {
+        for s in [
+            "/sys/dev",
+            "/sys/devices",
+            "/sys/bus",
+            "/sys/class",
+            "/run/udev/data",
+        ] {
+            out.push(PathBuf::from(s));
+        }
+    }
+    if d.gpu {
+        out.push(PathBuf::from("/dev/dri"));
+        out.extend(gpu_module_dirs(Path::new("/sys/module")));
+    }
+    if p.audio.alsa_raw {
+        out.push(PathBuf::from("/dev/snd"));
+    }
+    if d.input {
+        out.push(PathBuf::from("/dev/input"));
+    }
+    if d.usb {
+        out.push(PathBuf::from("/dev/bus/usb"));
+    }
+    out
+}
 
 /// Protected paths created (empty) before a start that shows them writable
 /// when they are missing, so they can be mounted read-only: an app could
@@ -1902,8 +1993,23 @@ fn settle_covers(a: &mut Args, home: &Path, own: &Path) {
 /// the target, xkbcommon finds no keymaps and GTK/Electron abort.
 fn ro_follow(a: &mut Args, path: &Path) {
     a.ro(path);
+    for t in followed_targets(path) {
+        if !a
+            .v
+            .windows(2)
+            .any(|w| w[0] == "--ro-bind-try" && Path::new(&w[1]) == t)
+        {
+            a.ro(&t);
+        }
+    }
+}
+
+/// The targets of links [`ro_follow`] binds besides `path`: where `path`
+/// leads if it is a link, or where each link directly in the folder
+/// `path` leads outside it, each one [`may_follow`] lets through.
+fn followed_targets(path: &Path) -> Vec<PathBuf> {
     let Ok(md) = fs::symlink_metadata(path) else {
-        return;
+        return Vec::new();
     };
     let mut targets = Vec::new();
     if md.file_type().is_symlink() {
@@ -1921,17 +2027,8 @@ fn ro_follow(a: &mut Args, path: &Path) {
             }
         }
     }
-    for t in targets {
-        let interesting = fs::metadata(&t).is_ok_and(|m| may_follow(&t, m.file_type()));
-        if interesting
-            && !a
-                .v
-                .windows(2)
-                .any(|w| w[0] == "--ro-bind-try" && Path::new(&w[1]) == t)
-        {
-            a.ro(&t);
-        }
-    }
+    targets.retain(|t| fs::metadata(t).is_ok_and(|m| may_follow(t, m.file_type())));
+    targets
 }
 
 /// Whether the target `t` of a link found in /etc may be shown as well:
@@ -2153,6 +2250,15 @@ impl Views {
     /// point inside, never a link). `None` when the way ends outside what
     /// the sandbox shows, or loops.
     fn reached_at(&self, p: &Path) -> Option<PathBuf> {
+        self.reached_through(p, &[])
+    }
+
+    /// [`Views::reached_at`] with the links the sandbox makes itself
+    /// (`made`: where each lies and its target as the link holds it, such
+    /// as a user folder's link where the app looks for it in a private
+    /// home): such a link is followed wherever it lies, since the sandbox
+    /// puts it there whatever the computer holds at that name.
+    fn reached_through(&self, p: &Path, made: &[(PathBuf, PathBuf)]) -> Option<PathBuf> {
         if !p.is_absolute() {
             return None;
         }
@@ -2177,11 +2283,12 @@ impl Views {
                 continue;
             }
             at.push(&c);
+            let own = made.iter().rev().find(|(l, _)| *l == at).map(|(_, t)| t);
             let inside = self.grant_of(&at).is_some_and(|(g, _)| at != *g);
-            if !inside {
+            if own.is_none() && !inside {
                 continue;
             }
-            if let Ok(target) = fs::read_link(&at) {
+            if let Some(target) = own.cloned().or_else(|| fs::read_link(&at).ok()) {
                 links += 1;
                 if links > 40 {
                     return None;
@@ -5513,6 +5620,91 @@ mod tests {
 
     fn args_of(ctx: &LaunchContext) -> Vec<String> {
         Bubblewrap.build(ctx).unwrap().args
+    }
+
+    /// The list the sandbox check reads ([`system_places`]) holds every
+    /// folder of this computer the sandbox binds at its own place inside a
+    /// folder it makes itself (`/etc`, `/run`, `/dev`, `/sys`, and `/usr`
+    /// where only part of it is shown), the places links there lead to
+    /// among them, with nothing granted and with every device, sound, the
+    /// bus and the network granted: a bind added to the sandbox and not to
+    /// the list would fail a correct sandbox's check. Not the runtime folder
+    /// (sockets). And the other way: the sandbox binds each folder of this
+    /// computer the list holds, under the same settings, so a bind removed
+    /// while the list keeps it would cost the check a probe.
+    #[test]
+    fn the_checks_list_of_system_places_holds_every_folder_the_sandbox_binds_there() {
+        let binds = [
+            "--ro-bind",
+            "--ro-bind-try",
+            "--bind",
+            "--bind-try",
+            "--dev-bind",
+            "--dev-bind-try",
+        ];
+        let mut checked = 0;
+        for minimal in [false, true] {
+            for all in [false, true] {
+                let mut ctx = sample_context();
+                let p = &mut ctx.permissions;
+                p.advanced.host_runtime = match minimal {
+                    true => HostRuntime::Minimal,
+                    false => HostRuntime::Full,
+                };
+                if all {
+                    p.network.mode = NetworkMode::Full;
+                    p.devices.gpu = true;
+                    p.devices.usb = true;
+                    p.devices.input = true;
+                    p.devices.webcam = true;
+                    p.audio.enabled = true;
+                    p.audio.alsa_raw = true;
+                    p.dbus.session.mode = DbusMode::Filtered;
+                }
+                let list = system_places(&ctx.permissions);
+                let a = args_of(&ctx);
+                let mut made = vec!["/etc", "/run", "/dev", "/sys"];
+                if minimal {
+                    made.push("/usr");
+                }
+                let run = format!("/run/user/{}", ctx.host.uid);
+                let at_own: Vec<&String> = a
+                    .windows(3)
+                    .filter(|w| binds.contains(&w[0].as_str()) && w[1] == w[2])
+                    .map(|w| &w[2])
+                    .collect();
+                for dst in &at_own {
+                    let at = Path::new(dst.as_str());
+                    let inside = made.iter().any(|m| at.starts_with(m))
+                        && !at.starts_with(&run)
+                        && !at.starts_with("/run/sam");
+                    if !inside || !at.is_dir() {
+                        continue;
+                    }
+                    checked += 1;
+                    assert!(
+                        list.iter().any(|s| at.starts_with(s)),
+                        "the sandbox binds {dst} (minimal {minimal}, all {all}), the check's list does not hold it: {list:?}"
+                    );
+                }
+                // A link or a missing place gets no bind of its own
+                // (`mirror`); every folder there is bound.
+                for at in &list {
+                    if !fs::symlink_metadata(at).is_ok_and(|m| m.is_dir()) {
+                        continue;
+                    }
+                    checked += 1;
+                    assert!(
+                        at_own.iter().any(|d| Path::new(d.as_str()) == at),
+                        "the check's list holds {} (minimal {minimal}, all {all}), the sandbox does not bind it",
+                        at.display()
+                    );
+                }
+            }
+        }
+        // On any Linux computer the sandbox binds the processor tree, a
+        // folder there.
+        assert!(checked > 0, "no folder of the computer was compared");
     }
 
     fn has_seq(v: &[String], seq: &[&str]) -> bool {
