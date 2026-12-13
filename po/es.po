@@ -185,7 +185,7 @@ msgstr ""
 "Esta aplicación necesita un acceso que no se puede aislar de forma segura "
 "(pide derechos de administrador)."
 
-#: crates/sam-core/src/model.rs:500
+#: crates/sam-core/src/model.rs:503
 msgid "place check"
 msgstr "comprobación de lugares"
 
@@ -584,7 +584,7 @@ msgstr ""
 "necesitan."
 
 #: crates/sam-core/src/permissions.rs:1339 crates/sam-core/src/risk.rs:322
-#: crates/sam-core/src/warnings.rs:678 crates/sam-runner/src/verify.rs:303
+#: crates/sam-core/src/warnings.rs:678 crates/sam-runner/src/verify.rs:306
 msgid "Webcam"
 msgstr "Cámara web"
 
@@ -612,7 +612,7 @@ msgstr ""
 "también un mando que además se presenta como teclado o ratón."
 
 #: crates/sam-core/src/permissions.rs:1343 crates/sam-core/src/risk.rs:333
-#: crates/sam-runner/src/verify.rs:317
+#: crates/sam-runner/src/verify.rs:320
 msgid "All input devices"
 msgstr "Todos los dispositivos de entrada"
 
@@ -629,7 +629,7 @@ msgstr ""
 "reasignan o configuran dispositivos de entrada."
 
 #: crates/sam-core/src/permissions.rs:1345 crates/sam-core/src/risk.rs:341
-#: crates/sam-runner/src/verify.rs:354
+#: crates/sam-runner/src/verify.rs:357
 msgid "Raw USB"
 msgstr "USB directo"
 
@@ -664,7 +664,7 @@ msgstr ""
 "interruptor."
 
 #: crates/sam-core/src/permissions.rs:1349 crates/sam-core/src/risk.rs:352
-#: crates/sam-runner/src/verify.rs:267
+#: crates/sam-runner/src/verify.rs:270
 msgid "Sound"
 msgstr "Sonido"
 
@@ -693,7 +693,7 @@ msgstr ""
 "aislado. SAM avisa en cada inicio."
 
 #: crates/sam-core/src/permissions.rs:1353 crates/sam-core/src/risk.rs:363
-#: crates/sam-runner/src/verify.rs:277
+#: crates/sam-runner/src/verify.rs:280
 msgid "Direct PipeWire access"
 msgstr "Acceso directo a PipeWire"
 
@@ -709,7 +709,7 @@ msgstr ""
 "admiten otra cosa."
 
 #: crates/sam-core/src/permissions.rs:1355 crates/sam-core/src/risk.rs:379
-#: crates/sam-runner/src/verify.rs:365
+#: crates/sam-runner/src/verify.rs:368
 msgid "Raw ALSA devices"
 msgstr "Dispositivos ALSA directos"
 
@@ -722,7 +722,7 @@ msgstr ""
 "que no admiten PipeWire ni PulseAudio."
 
 #: crates/sam-core/src/permissions.rs:1357 crates/sam-core/src/risk.rs:387
-#: crates/sam-runner/src/verify.rs:236
+#: crates/sam-runner/src/verify.rs:239
 msgid "Wayland"
 msgstr "Wayland"
 
@@ -752,7 +752,7 @@ msgstr ""
 "portapapeles y herramientas de captura de pantalla o control remoto."
 
 #: crates/sam-core/src/permissions.rs:1361 crates/sam-core/src/risk.rs:438
-#: crates/sam-runner/src/verify.rs:244
+#: crates/sam-runner/src/verify.rs:247
 msgid "X11 / XWayland"
 msgstr "X11 / XWayland"
 
@@ -765,7 +765,7 @@ msgstr ""
 "ventanas. Wayland es más seguro, pero algunas aplicaciones necesitan "
 "XWayland."
 
-#: crates/sam-core/src/permissions.rs:1363 crates/sam-runner/src/verify.rs:395
+#: crates/sam-core/src/permissions.rs:1363 crates/sam-runner/src/verify.rs:398
 msgid "Session bus"
 msgstr "Bus de sesión"
 
@@ -788,7 +788,7 @@ msgstr "Nombres de sesión permitidos"
 msgid "Bus names reachable in filtered mode."
 msgstr "Nombres de bus accesibles en el modo filtrado."
 
-#: crates/sam-core/src/permissions.rs:1367 crates/sam-runner/src/verify.rs:470
+#: crates/sam-core/src/permissions.rs:1367 crates/sam-runner/src/verify.rs:473
 msgid "System bus"
 msgstr "Bus del sistema"
 
@@ -863,7 +863,7 @@ msgstr ""
 "por ejemplo para chino, japonés o coreano, y selectores de emoji."
 
 #: crates/sam-core/src/permissions.rs:1379 crates/sam-core/src/risk.rs:533
-#: crates/sam-core/src/warnings.rs:690 crates/sam-runner/src/verify.rs:483
+#: crates/sam-core/src/warnings.rs:690 crates/sam-runner/src/verify.rs:486
 msgid "SSH agent"
 msgstr "Agente SSH"
 
@@ -877,7 +877,7 @@ msgstr ""
 "firmar como si fueras tú."
 
 #: crates/sam-core/src/permissions.rs:1381 crates/sam-core/src/risk.rs:541
-#: crates/sam-runner/src/verify.rs:493
+#: crates/sam-runner/src/verify.rs:496
 msgid "Printing"
 msgstr "Impresión"
 
@@ -2811,7 +2811,7 @@ msgid "On"
 msgstr "Sí"
 
 #: crates/sam-gtk/src/all_perms.rs:37 crates/sam-gtk/src/perms.rs:1014
-#: crates/sam-runner/src/verify.rs:231
+#: crates/sam-runner/src/verify.rs:234
 msgid "No network"
 msgstr "Sin red"
 
@@ -2843,8 +2843,8 @@ msgid "Full access"
 msgstr "Acceso completo"
 
 #: crates/sam-gtk/src/all_perms.rs:55 crates/sam-gtk/src/perms.rs:1007
-#: crates/sam-runner/src/verify.rs:190 crates/sam-runner/src/verify.rs:199
-#: crates/sam-runner/src/verify.rs:203 crates/sam-runner/src/verify.rs:217
+#: crates/sam-runner/src/verify.rs:193 crates/sam-runner/src/verify.rs:202
+#: crates/sam-runner/src/verify.rs:206 crates/sam-runner/src/verify.rs:220
 msgid "Network"
 msgstr "Red"
 
@@ -3984,8 +3984,7 @@ msgid ""
 msgstr ""
 "La comprobación del entorno aislado confirmó que el entorno aislado muestra "
 "tu carpeta personal y tus carpetas como SAM decidió y que los demás ajustes "
-"comprobados se aplican; consulta «Comprobación del entorno aislado» más "
-"abajo"
+"comprobados se aplican; consulta «Comprobación del entorno aislado» más abajo"
 
 #: crates/sam-gtk/src/app_page/mod.rs:1281
 msgid ""
@@ -4880,10 +4879,10 @@ msgstr ""
 "Inicia el entorno aislado que tendría este AppImage con un programa de "
 "prueba y comprueba desde dentro que muestra tu carpeta personal y tus "
 "carpetas como SAM decidió, nunca más de lo que permiten los ajustes de abajo "
-"y las propias reglas de SAM, y que se aplican los ajustes de red, "
-"pantalla, sonido, dispositivos, D-Bus, sockets, entorno y capas de "
-"protección de abajo. El AppImage no se desempaqueta ni se ejecuta. Usa el botón "
-"«Probar» de arriba; también inicia la aplicación unos segundos."
+"y las propias reglas de SAM, y que se aplican los ajustes de red, pantalla, "
+"sonido, dispositivos, D-Bus, sockets, entorno y capas de protección de "
+"abajo. El AppImage no se desempaqueta ni se ejecuta. Usa el botón «Probar» "
+"de arriba; también inicia la aplicación unos segundos."
 
 #: crates/sam-gtk/src/app_page/wiring.rs:444
 msgid "You can test the settings before you create the sandbox."
@@ -5165,7 +5164,7 @@ msgid "Extra layers inside every sandbox."
 msgstr "Capas adicionales dentro de cada entorno aislado."
 
 #: crates/sam-gtk/src/pages.rs:312 crates/sam-runner/src/launch.rs:324
-#: crates/sam-runner/src/verify.rs:556
+#: crates/sam-runner/src/verify.rs:559
 msgid "Landlock write protection"
 msgstr "Protección de escritura Landlock"
 
@@ -5468,8 +5467,8 @@ msgid "Copy a redacted bug report"
 msgstr "Copiar un informe de error depurado"
 
 #: crates/sam-gtk/src/pages.rs:938 crates/sam-gtk/src/window.rs:479
-#: crates/sam-runner/src/verify.rs:141 crates/sam-runner/src/verify.rs:149
-#: crates/sam-runner/src/verify.rs:157 crates/sam-runner/src/verify.rs:165
+#: crates/sam-runner/src/verify.rs:144 crates/sam-runner/src/verify.rs:152
+#: crates/sam-runner/src/verify.rs:160 crates/sam-runner/src/verify.rs:168
 msgid "System"
 msgstr "Sistema"
 
@@ -5743,9 +5742,9 @@ msgstr "Puerto de este equipo, por ejemplo 11434 para Ollama"
 msgid "Port of the app (empty = automatic where possible)"
 msgstr "Puerto de la aplicación (vacío = automático donde sea posible)"
 
-#: crates/sam-gtk/src/perms.rs:1042 crates/sam-runner/src/verify.rs:236
-#: crates/sam-runner/src/verify.rs:244 crates/sam-runner/src/verify.rs:257
-#: crates/sam-runner/src/verify.rs:776
+#: crates/sam-gtk/src/perms.rs:1042 crates/sam-runner/src/verify.rs:239
+#: crates/sam-runner/src/verify.rs:247 crates/sam-runner/src/verify.rs:260
+#: crates/sam-runner/src/verify.rs:779
 msgid "Display"
 msgstr "Pantalla"
 
@@ -5753,9 +5752,9 @@ msgstr "Pantalla"
 msgid "How the app shows its windows."
 msgstr "Cómo muestra la aplicación sus ventanas."
 
-#: crates/sam-gtk/src/perms.rs:1050 crates/sam-runner/src/verify.rs:267
-#: crates/sam-runner/src/verify.rs:281 crates/sam-runner/src/verify.rs:293
-#: crates/sam-runner/src/verify.rs:303 crates/sam-runner/src/verify.rs:317
+#: crates/sam-gtk/src/perms.rs:1050 crates/sam-runner/src/verify.rs:270
+#: crates/sam-runner/src/verify.rs:284 crates/sam-runner/src/verify.rs:296
+#: crates/sam-runner/src/verify.rs:306 crates/sam-runner/src/verify.rs:320
 msgid "Sound and devices"
 msgstr "Sonido y dispositivos"
 
@@ -5764,7 +5763,7 @@ msgid "Audio and hardware the app may use."
 msgstr "Sonido y hardware que puede usar la aplicación."
 
 #: crates/sam-gtk/src/perms.rs:1065 crates/sam-runner/src/file_checks.rs:470
-#: crates/sam-runner/src/verify.rs:105 crates/sam-runner/src/verify.rs:132
+#: crates/sam-runner/src/verify.rs:108 crates/sam-runner/src/verify.rs:135
 msgid "Files"
 msgstr "Archivos"
 
@@ -5834,9 +5833,9 @@ msgstr ""
 "Servicios del escritorio que puede usar la aplicación. Necesita el bus de "
 "sesión filtrado."
 
-#: crates/sam-gtk/src/perms.rs:1159 crates/sam-runner/src/verify.rs:395
-#: crates/sam-runner/src/verify.rs:438 crates/sam-runner/src/verify.rs:458
-#: crates/sam-runner/src/verify.rs:470
+#: crates/sam-gtk/src/perms.rs:1159 crates/sam-runner/src/verify.rs:398
+#: crates/sam-runner/src/verify.rs:441 crates/sam-runner/src/verify.rs:461
+#: crates/sam-runner/src/verify.rs:473
 msgid "D-Bus"
 msgstr "D-Bus"
 
@@ -5892,9 +5891,9 @@ msgstr "El bus del sistema controla el hardware, la red y la energía."
 msgid "The app can talk to every system service."
 msgstr "La aplicación puede hablar con cualquier servicio del sistema."
 
-#: crates/sam-gtk/src/perms.rs:1226 crates/sam-runner/src/verify.rs:483
-#: crates/sam-runner/src/verify.rs:493 crates/sam-runner/src/verify.rs:506
-#: crates/sam-runner/src/verify.rs:516 crates/sam-runner/src/verify.rs:536
+#: crates/sam-gtk/src/perms.rs:1226 crates/sam-runner/src/verify.rs:486
+#: crates/sam-runner/src/verify.rs:496 crates/sam-runner/src/verify.rs:509
+#: crates/sam-runner/src/verify.rs:519 crates/sam-runner/src/verify.rs:539
 msgid "Sockets and environment"
 msgstr "Sockets y entorno"
 
@@ -6675,7 +6674,7 @@ msgid "the runner {runner} is missing or cannot run"
 msgstr "el programa de inicio {runner} falta o no puede ejecutarse"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-intake/src/extract.rs:226
+#: crates/sam-intake/src/extract.rs:227
 msgid ""
 "There is not enough free space to unpack this AppImage: it needs about "
 "{needed}, but the folder {folder} has only {free} free. Free some space, or "
@@ -6688,7 +6687,7 @@ msgstr ""
 "Preferencias → Desempaquetado → Ubicación."
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-intake/src/extract.rs:239
+#: crates/sam-intake/src/extract.rs:240
 msgid ""
 "SAM stopped unpacking this AppImage: {reason}. The limits protect your "
 "computer from AppImages built to fill the disk or keep SAM busy. If you "
@@ -6705,7 +6704,7 @@ msgstr ""
 "y vuelve a crear el entorno aislado."
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-intake/src/extract.rs:250
+#: crates/sam-intake/src/extract.rs:251
 msgid ""
 "The disk became full while unpacking this AppImage into {folder}. SAM "
 "removed the part that was already unpacked. Free some space, or choose "
@@ -6716,12 +6715,12 @@ msgstr ""
 "las aplicaciones desempaquetadas en Preferencias → Desempaquetado → "
 "Ubicación."
 
-#: crates/sam-intake/src/extract.rs:297 crates/sam-intake/src/extract.rs:338
+#: crates/sam-intake/src/extract.rs:298 crates/sam-intake/src/extract.rs:339
 #: crates/sam-intake/src/peek.rs:66
 msgid "the app image inside the AppImage was not found"
 msgstr "no se encontró la imagen de la aplicación dentro del AppImage"
 
-#: crates/sam-intake/src/extract.rs:334
+#: crates/sam-intake/src/extract.rs:335
 msgid ""
 "this AppImage uses a DwarFS image; install the dwarfs tools (dwarfsextract) "
 "to unpack it without running it"
@@ -6729,21 +6728,25 @@ msgstr ""
 "este AppImage usa una imagen DwarFS; instala las herramientas dwarfs "
 "(dwarfsextract) para desempaquetarlo sin ejecutarlo"
 
-#: crates/sam-intake/src/extract.rs:382
+#: crates/sam-intake/src/extract.rs:383
 msgid "the AppImage's SquashFS image is damaged (the reader stopped)"
 msgstr "la imagen SquashFS del AppImage está dañada (el lector se detuvo)"
 
-#: crates/sam-intake/src/extract.rs:456
+#: crates/sam-intake/src/extract.rs:476
+msgid "bsdtar found nothing to unpack in the image"
+msgstr "bsdtar no encontró nada que desempaquetar en la imagen"
+
+#: crates/sam-intake/src/extract.rs:483
 msgid "bsdtar (libarchive) is not installed"
 msgstr "bsdtar (libarchive) no está instalado"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-intake/src/extract.rs:461
+#: crates/sam-intake/src/extract.rs:488
 msgid "{file} is not a recognized AppImage"
 msgstr "{file} no es un AppImage reconocido"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-intake/src/extract.rs:535
+#: crates/sam-intake/src/extract.rs:562
 msgid ""
 "all ways of unpacking failed:\n"
 "  {attempts}"
@@ -6751,81 +6754,91 @@ msgstr ""
 "fallaron todas las formas de desempaquetar:\n"
 "  {attempts}"
 
-#: crates/sam-intake/src/extract.rs:549
+#: crates/sam-intake/src/extract.rs:576
 msgid "the unpacked app is not a plain folder; it was removed"
 msgstr "la aplicación desempaquetada no es una carpeta normal; se eliminó"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-intake/src/extract.rs:673
+#: crates/sam-intake/src/extract.rs:700
 msgid "a link at {path} points outside the app"
 msgstr "un enlace en {path} apunta fuera de la aplicación"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-intake/src/extract.rs:681
+#: crates/sam-intake/src/extract.rs:708
 msgid "{path} is not a folder"
 msgstr "{path} no es una carpeta"
 
-#: crates/sam-intake/src/extract.rs:701
+#: crates/sam-intake/src/extract.rs:728
 msgid "unpacking limit exceeded: the app is too large"
 msgstr "límite de desempaquetado superado: la aplicación es demasiado grande"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-intake/src/extract.rs:727 crates/sam-intake/src/extract.rs:889
+#: crates/sam-intake/src/extract.rs:754 crates/sam-intake/src/extract.rs:916
 #: crates/sam-intake/src/normalize.rs:99
 msgid "unpacking limit exceeded: more than {count} files"
 msgstr "límite de desempaquetado superado: más de {count} archivos"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-intake/src/extract.rs:733 crates/sam-intake/src/extract.rs:829
+#: crates/sam-intake/src/extract.rs:760 crates/sam-intake/src/extract.rs:856
 #: crates/sam-intake/src/normalize.rs:105
 msgid "unpacking limit exceeded: it took longer than {seconds} seconds"
 msgstr "límite de desempaquetado superado: tardó más de {seconds} segundos"
 
-#: crates/sam-intake/src/extract.rs:757
+#: crates/sam-intake/src/extract.rs:784
 msgid "entry without name"
 msgstr "entrada sin nombre"
 
-#: crates/sam-intake/src/extract.rs:872
+#: crates/sam-intake/src/extract.rs:899
 msgid "unpacking limit exceeded: some unpacked files cannot be counted"
 msgstr ""
 "límite de desempaquetado superado: algunos archivos desempaquetados no se "
 "pueden contar"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-intake/src/extract.rs:895 crates/sam-intake/src/extract.rs:1019
+#: crates/sam-intake/src/extract.rs:922 crates/sam-intake/src/extract.rs:1102
 #: crates/sam-intake/src/normalize.rs:138
 msgid "unpacking limit exceeded: more than {size} unpacked"
 msgstr "límite de desempaquetado superado: más de {size} desempaquetados"
 
-#: crates/sam-intake/src/extract.rs:996
+#. Keep the {placeholders}; their order may change.
+#: crates/sam-intake/src/extract.rs:1049
+msgid "opening {path}"
+msgstr "abriendo {path}"
+
+#: crates/sam-intake/src/extract.rs:1062
 msgid "starting the unpacking tool"
 msgstr "iniciando la herramienta de desempaquetado"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-intake/src/extract.rs:1027
+#: crates/sam-intake/src/extract.rs:1081
+msgid "the image reached the tool incomplete: {why}"
+msgstr "la imagen llegó incompleta a la herramienta: {why}"
+
+#. Keep the {placeholders}; their order may change.
+#: crates/sam-intake/src/extract.rs:1110
 msgid "unpacking limit exceeded: it needed more than {size} of memory"
 msgstr "límite de desempaquetado superado: necesitó más de {size} de memoria"
 
-#: crates/sam-intake/src/extract.rs:1089
+#: crates/sam-intake/src/extract.rs:1177
 msgid "Bubblewrap is needed to let the AppImage unpack itself in a sandbox"
 msgstr ""
 "Se necesita Bubblewrap para que el AppImage se desempaquete a sí mismo en un "
 "entorno aislado"
 
-#: crates/sam-intake/src/extract.rs:1109
+#: crates/sam-intake/src/extract.rs:1197
 msgid "copying the AppImage so it can unpack itself"
 msgstr "copiando el AppImage para que pueda desempaquetarse a sí mismo"
 
-#: crates/sam-intake/src/extract.rs:1113
+#: crates/sam-intake/src/extract.rs:1201
 msgid "making the copy executable"
 msgstr "haciendo ejecutable la copia"
 
-#: crates/sam-intake/src/extract.rs:1166
+#: crates/sam-intake/src/extract.rs:1254
 msgid "--appimage-extract produced no squashfs-root"
 msgstr "--appimage-extract no creó ningún squashfs-root"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-intake/src/extract.rs:1170
+#: crates/sam-intake/src/extract.rs:1258
 msgid "moving the unpacked app to {folder}"
 msgstr "moviendo la aplicación desempaquetada a {folder}"
 
@@ -6887,6 +6900,11 @@ msgstr ""
 #: crates/sam-intake/src/testkit.rs:112
 msgid "cannot parse host ELF"
 msgstr "no se puede analizar el programa ELF del sistema"
+
+#. Keep the {placeholders}; their order may change.
+#: crates/sam-intake/src/type1.rs:66
+msgid "the AppImage changed while SAM handed it over: {done} of {size} bytes"
+msgstr "el AppImage cambió mientras SAM lo entregaba: {done} de {size} bytes"
 
 #: crates/sam-jail-cli/src/bin/sam-jail-run.rs:55
 msgid "Show the fix"
@@ -10276,7 +10294,7 @@ msgstr ""
 "línea y las descargas de contenido adicional no funcionarán. Los juegos para "
 "un jugador funcionan bien sin él."
 
-#: crates/sam-runner/src/repair.rs:156 crates/sam-runner/src/verify.rs:199
+#: crates/sam-runner/src/repair.rs:156 crates/sam-runner/src/verify.rs:202
 msgid "No internet"
 msgstr "Sin internet"
 
@@ -11053,139 +11071,139 @@ msgstr ""
 "la fuente de actualizaciones respondió con más de {size}, más de lo que SAM "
 "lee"
 
-#: crates/sam-runner/src/verify.rs:123
+#: crates/sam-runner/src/verify.rs:126
 msgid "Autostart entries cannot be created"
 msgstr "No se pueden crear entradas de inicio automático"
 
-#: crates/sam-runner/src/verify.rs:127
+#: crates/sam-runner/src/verify.rs:130
 msgid "Menu entries cannot be created"
 msgstr "No se pueden crear entradas del menú"
 
-#: crates/sam-runner/src/verify.rs:141
+#: crates/sam-runner/src/verify.rs:144
 msgid "System files are read-only"
 msgstr "Los archivos del sistema son de solo lectura"
 
-#: crates/sam-runner/src/verify.rs:149
+#: crates/sam-runner/src/verify.rs:152
 msgid "System settings are read-only"
 msgstr "Los ajustes del sistema son de solo lectura"
 
-#: crates/sam-runner/src/verify.rs:157
+#: crates/sam-runner/src/verify.rs:160
 msgid "Password hashes are unreadable"
 msgstr "Los hashes de contraseñas no se pueden leer"
 
-#: crates/sam-runner/src/verify.rs:165
+#: crates/sam-runner/src/verify.rs:168
 msgid "Private /tmp"
 msgstr "/tmp privado"
 
-#: crates/sam-runner/src/verify.rs:175
+#: crates/sam-runner/src/verify.rs:178
 msgid "Private shared memory"
 msgstr "Memoria compartida privada"
 
-#: crates/sam-runner/src/verify.rs:190
+#: crates/sam-runner/src/verify.rs:193
 msgid "Internet connection"
 msgstr "Conexión a internet"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-runner/src/verify.rs:206
+#: crates/sam-runner/src/verify.rs:209
 msgid "Local service on port {port} reachable"
 msgstr "Servicio local en el puerto {port} accesible"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-runner/src/verify.rs:220
+#: crates/sam-runner/src/verify.rs:223
 msgid "Other local services hidden (port {other})"
 msgstr "Otros servicios locales ocultos (puerto {other})"
 
-#: crates/sam-runner/src/verify.rs:257
+#: crates/sam-runner/src/verify.rs:260
 msgid "X server outside the sandbox unreachable"
 msgstr "Servidor X fuera del entorno aislado inalcanzable"
 
-#: crates/sam-runner/src/verify.rs:279
+#: crates/sam-runner/src/verify.rs:282
 msgid "Cameras and screen streams through PipeWire stay hidden"
 msgstr ""
 "Las cámaras y las transmisiones de pantalla mediante PipeWire siguen ocultas"
 
-#: crates/sam-runner/src/verify.rs:293
+#: crates/sam-runner/src/verify.rs:296
 msgid "GPU"
 msgstr "GPU"
 
-#: crates/sam-runner/src/verify.rs:342
+#: crates/sam-runner/src/verify.rs:345
 msgid "Keyboards and mice stay hidden"
 msgstr "Los teclados y ratones siguen ocultos"
 
-#: crates/sam-runner/src/verify.rs:423
+#: crates/sam-runner/src/verify.rs:426
 msgid "Desktop portal"
 msgstr "Portal del escritorio"
 
-#: crates/sam-runner/src/verify.rs:427
+#: crates/sam-runner/src/verify.rs:430
 msgid "Service manager (systemd)"
 msgstr "Gestor de servicios (systemd)"
 
-#: crates/sam-runner/src/verify.rs:431
+#: crates/sam-runner/src/verify.rs:434
 msgid "Passwords and keyring"
 msgstr "Contraseñas y depósito de claves"
 
-#: crates/sam-runner/src/verify.rs:433
+#: crates/sam-runner/src/verify.rs:436
 msgid "Window manager (KWin)"
 msgstr "Gestor de ventanas (KWin)"
 
-#: crates/sam-runner/src/verify.rs:458
+#: crates/sam-runner/src/verify.rs:461
 msgid "Unfiltered session bus unreachable"
 msgstr "Bus de sesión sin filtrar inalcanzable"
 
-#: crates/sam-runner/src/verify.rs:556 crates/sam-runner/src/verify.rs:562
-#: crates/sam-runner/src/verify.rs:568 crates/sam-runner/src/verify.rs:574
-#: crates/sam-runner/src/verify.rs:580 crates/sam-runner/src/verify.rs:586
+#: crates/sam-runner/src/verify.rs:559 crates/sam-runner/src/verify.rs:565
+#: crates/sam-runner/src/verify.rs:571 crates/sam-runner/src/verify.rs:577
+#: crates/sam-runner/src/verify.rs:583 crates/sam-runner/src/verify.rs:589
 msgid "Security"
 msgstr "Seguridad"
 
-#: crates/sam-runner/src/verify.rs:562
+#: crates/sam-runner/src/verify.rs:565
 msgid "Syscall filter"
 msgstr "Filtro de llamadas al sistema"
 
-#: crates/sam-runner/src/verify.rs:568
+#: crates/sam-runner/src/verify.rs:571
 msgid "Typing into the terminal is blocked"
 msgstr "Escribir en la terminal está bloqueado"
 
-#: crates/sam-runner/src/verify.rs:574
+#: crates/sam-runner/src/verify.rs:577
 msgid "Cannot gain privileges"
 msgstr "No puede obtener privilegios"
 
-#: crates/sam-runner/src/verify.rs:580
+#: crates/sam-runner/src/verify.rs:583
 msgid "No special capabilities"
 msgstr "Sin capacidades especiales"
 
-#: crates/sam-runner/src/verify.rs:586
+#: crates/sam-runner/src/verify.rs:589
 msgid "Own process list"
 msgstr "Lista de procesos propia"
 
-#: crates/sam-runner/src/verify.rs:596
+#: crates/sam-runner/src/verify.rs:599
 msgid "Nested sandboxes allowed"
 msgstr "Entornos aislados anidados permitidos"
 
-#: crates/sam-runner/src/verify.rs:598
+#: crates/sam-runner/src/verify.rs:601
 msgid "Nested sandboxes blocked"
 msgstr "Entornos aislados anidados bloqueados"
 
-#: crates/sam-runner/src/verify.rs:765
+#: crates/sam-runner/src/verify.rs:768
 msgid "in place"
 msgstr "activo"
 
-#: crates/sam-runner/src/verify.rs:768
+#: crates/sam-runner/src/verify.rs:771
 msgid ""
 "the desktop did not set it up, so the app would get every Wayland function"
 msgstr ""
 "el escritorio no lo estableció, así que la aplicación obtendría todas las "
 "funciones de Wayland"
 
-#: crates/sam-runner/src/verify.rs:777
+#: crates/sam-runner/src/verify.rs:780
 msgid "Privileged Wayland functions hidden"
 msgstr "Funciones privilegiadas de Wayland ocultas"
 
-#: crates/sam-runner/src/verify.rs:793
+#: crates/sam-runner/src/verify.rs:796
 msgid "Socket limit for 32-bit calls"
 msgstr "Límite de sockets para llamadas de 32 bits"
 
-#: crates/sam-runner/src/verify.rs:795
+#: crates/sam-runner/src/verify.rs:798
 msgid ""
 "incomplete: a 32-bit socket made through the old socketcall call can be of a "
 "family the filter would refuse, Bluetooth included when the app has full "
@@ -11196,7 +11214,7 @@ msgstr ""
 "incluido cuando la aplicación tiene acceso completo a la red, y el programa "
 "de prueba no puede probar llamadas de 32 bits"
 
-#: crates/sam-runner/src/verify.rs:884
+#: crates/sam-runner/src/verify.rs:887
 msgid ""
 "SAM's sandbox helper (sam-jail-run) was not found, so the sandbox cannot be "
 "checked"
@@ -11204,24 +11222,24 @@ msgstr ""
 "No se encontró el asistente del entorno aislado de SAM (sam-jail-run), así "
 "que no se puede comprobar el entorno aislado"
 
-#: crates/sam-runner/src/verify.rs:910
+#: crates/sam-runner/src/verify.rs:913
 msgid "no stdout"
 msgstr "sin salida estándar"
 
-#: crates/sam-runner/src/verify.rs:914
+#: crates/sam-runner/src/verify.rs:917
 msgid "no stderr"
 msgstr "sin salida de errores"
 
-#: crates/sam-runner/src/verify.rs:936
+#: crates/sam-runner/src/verify.rs:939
 msgid "the sandbox check did not finish within 30 seconds"
 msgstr "la comprobación del entorno aislado no terminó en 30 segundos"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-runner/src/verify.rs:949
+#: crates/sam-runner/src/verify.rs:952
 msgid "the sandbox did not start: {reason}"
 msgstr "el entorno aislado no se inició: {reason}"
 
-#: crates/sam-runner/src/verify.rs:958
+#: crates/sam-runner/src/verify.rs:961
 msgid "reading the check report"
 msgstr "leyendo el informe de la comprobación"
 
