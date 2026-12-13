@@ -1775,23 +1775,6 @@ impl App {
         d.present(Some(&self.window));
     }
 
-    /// The ID of the app `reference` names: the reference itself when an
-    /// app in the list has that ID, else the ID of the record `info` finds
-    /// for it ([`page_app_id`]).
-    async fn app_id_of(self: &Rc<Self>, reference: &str) -> String {
-        let listed = self
-            .state
-            .borrow()
-            .apps
-            .iter()
-            .any(|a| util::str_of(a, "id") == reference);
-        if listed {
-            return reference.to_string();
-        }
-        let found = self.backend.call(&["info", reference], None).await.ok();
-        page_app_id(reference, found.as_ref())
-    }
-
     pub fn start(self: &Rc<Self>, s: Startup) {
         let me = self.clone();
         glib::spawn_future_local(async move {
@@ -1833,14 +1816,6 @@ impl App {
                     }
                 });
             }
-            // `--app` may name the app as the command line does (by its ID,
-            // a part of it, or its name): the page and its Start take the ID
-            // of the record `info` finds, because SAM's launcher starts an
-            // app by its exact ID only.
-            let page_app = match s.page.as_str() {
-                "app" | "app-repair" if !s.app.is_empty() => me.app_id_of(&s.app).await,
-                _ => String::new(),
-            };
             let st = me.state.borrow();
             let first_app = st.apps.first().map(|a| util::str_of(a, "id").to_string());
             let first_file = st
@@ -1851,7 +1826,7 @@ impl App {
                 .map(|d| util::str_of(d, "path").to_string());
             drop(st);
             match s.page.as_str() {
-                "app" | "app-repair" if !s.app.is_empty() => me.open_app(&page_app),
+                "app" | "app-repair" if !s.app.is_empty() => me.open_app(&s.app),
                 "app" => {
                     if let Some(id) = first_app {
                         me.open_app(&id)
@@ -2271,10 +2246,12 @@ fn start_end(code: i32, pid: Option<u32>, began: i64, entry: Option<&Value>) -> 
     }
 }
 
-/// The ID the page for `--app REFERENCE` works with: the ID of the record
-/// that `info REFERENCE` found (`info`, its reply), or the reference as
-/// given when it found none, so that the page says why.
-fn page_app_id(reference: &str, info: Option<&Value>) -> String {
+/// The ID an app page starts its app by: the ID of the record the page
+/// shows, which `info REFERENCE` found (`info`, its reply), or the
+/// reference as given while it shows none. A page opened with `--app` may
+/// name the app as the command line does (by a part of its ID or its
+/// name), and SAM's launcher starts an app by its exact ID only.
+pub(crate) fn page_app_id(reference: &str, info: Option<&Value>) -> String {
     info.map(|i| util::str_of(i, "entry.id"))
         .filter(|id| !id.is_empty())
         .unwrap_or(reference)
@@ -2286,10 +2263,10 @@ mod tests {
     use super::StartEnd;
 
     /// The page for `--app` with a name or a part of an ID, as the command
-    /// line takes them, works with the ID of the record `info` found, so its
-    /// Start names the app by its exact ID, as SAM's launcher needs it (the
-    /// text as given ended with "no registered app"). Without a record
-    /// found, the page keeps the text as given and says why.
+    /// line takes them, starts its app by the ID of the record `info` found
+    /// and the page shows, as SAM's launcher needs it (the text as given
+    /// ended with "no registered app"). Without a record shown, the text as
+    /// given stays.
     #[test]
     fn the_page_for_an_app_named_by_a_part_of_its_id_starts_it_by_its_id() {
         use super::page_app_id;

@@ -546,6 +546,15 @@ impl AppPage {
             .cloned()
     }
 
+    /// The ID Start passes to SAM's launcher, which starts an app by its
+    /// exact ID only: the ID of the record this page shows
+    /// ([`crate::window::page_app_id`]). The page may have been opened with
+    /// a part of an ID or a name (`--app`), which `info` takes as the
+    /// command line does.
+    fn launch_id(&self) -> String {
+        crate::window::page_app_id(&self.app_id, self.info.borrow().as_ref())
+    }
+
     fn name(&self) -> String {
         if self.sandboxed() {
             self.info
