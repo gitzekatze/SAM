@@ -720,6 +720,27 @@ landlock writes:
   $ROOT/home/work
 start line: \e[2msam-jail: Hello runs sandboxed, in a terminal of its own. It sees your whole home folder (read-only), ~/work. It cannot type into this shell or use the clipboard through the terminal.\e[0m
 
+## ~/.config/sam made a link to the home, the whole home and Documents writable
+warnings about files:
+  Danger full-home filesystem.home: Whole home, with hidden settings: The app can read and change every file in your home folder, including the hidden settings of all your programs and files that other programs open or run later. SAM hides the usual password files, unless you allowed them, and keeps the usual startup files read-only, as a safety net, not a wall: it does not know every program's settings, and a file another program replaces while the app runs is not covered until the app's next start. Only for apps you trust.
+  Warning home-read-only filesystem.home: Shown read-only: SAM shows your home folder read-only to this app because ~/.config/sam, a folder SAM protects, is not a real folder but a shortcut to your whole home folder. Another app may have made this shortcut. If you did not make it yourself, delete the shortcut ~/.config/sam; your files stay where they are. In a file manager, Ctrl+H shows hidden folders, whose names begin with a dot.
+sandbox check:
+  home (Your home folder): $ROOT/home folder, expects ReadOnly
+    identity: $ROOT/home
+  documents (Documents): $ROOT/home/Documents folder, expects ReadOnly
+    identity: $ROOT/home/Documents
+landlock reads:
+  /
+landlock writes:
+  /tmp
+  /var/tmp
+  /dev
+  /proc
+  /run/user/1000
+  $ROOT/home
+  $ROOT/home/Documents
+start line: \e[2msam-jail: Hello runs sandboxed, in a terminal of its own. It sees your whole home folder (read-only). It cannot type into this shell or use the clipboard through the terminal.\e[0m
+
 ## extra folders that do not exist, or written relative
 warnings about files:
   Danger sensitive-path filesystem.custom_read: Sensitive path exposed: 'rel-notes' contains system or credential data. Exposing it weakens the sandbox significantly.

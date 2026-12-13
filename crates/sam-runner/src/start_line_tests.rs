@@ -9,19 +9,7 @@ use sam_core::permissions::Access;
 use sam_core::AppEntry;
 
 use super::terminal_banner;
-
-/// A scratch folder beside the test program, never below `/tmp`, where
-/// SAM leaves out more for programs listening there.
-fn scratch_beside_tests() -> (tempfile::TempDir, PathBuf) {
-    let exe = std::env::current_exe().unwrap();
-    let tmp = tempfile::Builder::new()
-        .prefix("appimage-")
-        .tempdir_in(exe.parent().unwrap())
-        .unwrap();
-    let root = fs::canonicalize(tmp.path()).unwrap();
-    assert!(!root.starts_with("/tmp"), "{}", root.display());
-    (tmp, root)
-}
+use super::tests::scratch_beside_tests;
 
 /// A terminal app's start context with its home at `home` and the strict
 /// settings, and the app itself.
@@ -80,7 +68,9 @@ fn a_terminal_apps_start_line_never_names_a_refused_user_folder() {
 /// granted, and read-only where the sandbox locks a writable home because
 /// a protected place really is the home (`~/.config/sam` a link to it).
 /// A user folder the read-only home shows writable is named on its own,
-/// with its access. Without the whole home, the line is as before.
+/// with its access; one set to read and write in the locked home is
+/// read-only there, as the sandbox check expects it, so it is not named.
+/// Without the whole home, the line is as before.
 #[test]
 fn a_whole_home_start_line_names_the_home_and_its_access_and_no_private_home() {
     let (_tmp, root) = scratch_beside_tests();
@@ -135,6 +125,18 @@ fn a_whole_home_start_line_names_the_home_and_its_access_and_no_private_home() {
         "{line}"
     );
     assert!(!line.contains("private home"), "{line}");
+    // In the locked home, Documents set to read and write is read-only
+    // too, as the sandbox check expects it: at the home's access, so not
+    // named, and never "(read and write)".
+    ctx.host
+        .xdg_dirs
+        .insert("documents".into(), home.join("Documents"));
+    ctx.permissions.filesystem.documents = Access::Rw;
+    let line = terminal_banner(&app, &ctx);
+    assert!(
+        line.contains("It sees your whole home folder (read-only). It cannot"),
+        "a writable Documents in the locked home: {line}"
+    );
 }
 
 /// With the whole home, a terminal app's start line names what the start

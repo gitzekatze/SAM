@@ -40,17 +40,30 @@ pub(crate) fn read_covered_as_sams(plan: &StartPlan, g: &Grant) -> bool {
 /// `None`: the app gets no whole home, only the home SAM keeps for it.
 pub fn whole_home_of(ctx: &LaunchContext, plan: &StartPlan) -> Option<bool> {
     let fsp = &ctx.permissions.filesystem;
-    fsp.home.then(|| {
-        fsp.home_access == Access::Rw
-            && sam_core::places::protected_place_at_home(&ctx.host.home, &plan.sams).is_none()
-    })
+    fsp.home
+        .then(|| fsp.home_access == Access::Rw && !home_locked_of(ctx, plan))
+}
+
+/// Whether the start of `plan` locks a whole home granted read and write
+/// read-only, because a protected place it does not hide really is the
+/// home (`~/.config/sam` a link to it): the same answer the sandbox's lock
+/// and its check take. The lock covers every place the start mounts inside
+/// the home as well, so a user folder there set to read and write is
+/// read-only too.
+pub fn home_locked_of(ctx: &LaunchContext, plan: &StartPlan) -> bool {
+    let fsp = &ctx.permissions.filesystem;
+    fsp.home
+        && fsp.home_access == Access::Rw
+        && sam_core::places::protected_place_at_home(&ctx.host.home, &plan.sams).is_some()
 }
 
 /// With the whole home, the access at which the start of `plan` binds the
 /// folders and files "your files" shows at the top of the home, where it
-/// binds them at all: only where that access differs from the home's
-/// (read and write in a read-only home, read-only in a writable one).
-/// `None`: "your files" shows nothing at an access of its own.
+/// binds them at all: only where that access differs from the home's as
+/// granted (read and write in a read-only home, read-only in a writable
+/// one). `None`: "your files" binds no entry at the top at an access of
+/// its own. The places outside the home that links at the top lead to
+/// (`Origin::EntryTarget`) are not counted here.
 pub fn your_files_access_of(plan: &StartPlan) -> Option<bool> {
     plan.grants_from(Origin::Entry)
         .find(|g| g.bound())

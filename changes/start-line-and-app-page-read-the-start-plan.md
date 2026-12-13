@@ -8,8 +8,11 @@
   place such as `~/.config/sam` is a link to the home. Where "your files"
   or a user folder in the home is shown at another access than the home
   (read and write in a read-only home, or read-only in a writable one),
-  the line names it with its own access. Without the whole home, the line
-  is unchanged.
+  the line names it with its own access; in a home SAM locks read-only,
+  a user folder in it is read-only too, and the line says so. Two user
+  folders set to one place are named once: before, the line named such a
+  place twice ("~/Media, ~/Media"), also without the whole home. Apart
+  from that, without the whole home the line is unchanged.
 - The app page, `sam-jail info` and `sam-jail set` now name every
   granted user folder that a start does not show, with the words of the
   launch note, also one set to a system folder (`XDG_DOCUMENTS_DIR=/etc`),

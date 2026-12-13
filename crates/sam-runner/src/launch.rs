@@ -2974,11 +2974,17 @@ fn terminal_banner_of(
     // The whole home, at the access the start shows it at: then the app
     // has no private home, and the line never says it has one.
     let whole = sam_sandbox::page_answers::whole_home_of(ctx, plan);
+    // A writable whole home the sandbox locks read-only, from the answer
+    // its lock and its check take: the lock covers every place mounted
+    // inside the home as well.
+    let locked = sam_sandbox::page_answers::home_locked_of(ctx, plan);
     // With the whole home, "your files" where the start shows it at an
-    // access of its own: the folders and files at the top at another
-    // access than the home's, or a place outside the home a link at the
-    // top leads to.
-    let files_apart = whole.and_then(|_| sam_sandbox::page_answers::your_files_access_of(plan));
+    // access of its own: the folders and files at the top bound at another
+    // access than the home's.
+    let files_apart = whole
+        .and_then(|_| sam_sandbox::page_answers::your_files_access_of(plan))
+        .map(|rw| rw && !locked)
+        .filter(|rw| Some(*rw) != whole);
     if let Some(writable) = whole {
         sees.push(if writable {
             sam_core::i18n::tr("your whole home folder (read and write)")
@@ -3008,11 +3014,15 @@ fn terminal_banner_of(
     // the whole home, one inside it is named with its access where that is
     // not the home's, or where "your files" is named at an access of its
     // own, so the line never says the app can change a folder it can only
-    // read, or the other way round.
-    let writable = sam_sandbox::writable_user_folders(ctx, plan);
+    // read, or the other way round. In a home the sandbox locks read-only,
+    // one inside it is read-only whatever its own setting, as the sandbox
+    // check expects it.
+    let writable_at = sam_sandbox::writable_user_folders(ctx, plan);
+    let in_home = |d: &Path| d.starts_with(&ctx.host.home);
+    let writable = |d: &Path| writable_at.iter().any(|w| w == d) && !(locked && in_home(d));
     let named_above = |d: &Path| match d.strip_prefix(&ctx.host.home) {
         Err(_) => false,
-        Ok(_) if fs.home => whole == Some(writable.iter().any(|w| w == d)) && files_apart.is_none(),
+        Ok(_) if fs.home => whole == Some(writable(d)) && files_apart.is_none(),
         Ok(rel) => {
             top && rel
                 .components()
@@ -3025,8 +3035,8 @@ fn terminal_banner_of(
             continue;
         }
         let folder = sam_core::util::tildify(&d);
-        let named = if fs.home && d.starts_with(&ctx.host.home) {
-            if writable.iter().any(|w| w == &d) {
+        let named = if fs.home && in_home(&d) {
+            if writable(&d) {
                 sam_core::i18n::trf("{folder} (read and write)", &[("folder", &folder)])
             } else {
                 sam_core::i18n::trf("{folder} (read-only)", &[("folder", &folder)])
@@ -5588,8 +5598,8 @@ mod tests {
     }
 
     /// A scratch folder beside the test program, never below `/tmp`, where
-    /// SAM refuses extra folders.
-    fn scratch_beside_tests() -> (tempfile::TempDir, PathBuf) {
+    /// SAM refuses extra folders; also for the start-line tests.
+    pub(super) fn scratch_beside_tests() -> (tempfile::TempDir, PathBuf) {
         let exe = std::env::current_exe().unwrap();
         let tmp = tempfile::Builder::new()
             .prefix("appimage-")
