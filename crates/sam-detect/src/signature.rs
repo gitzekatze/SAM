@@ -19,7 +19,7 @@
 use std::fs::File;
 use std::io::{self, Read, Write};
 use std::path::Path;
-use std::process::{Command, Stdio};
+use std::process::{Child, Command, Stdio};
 use std::thread::JoinHandle;
 
 use anyhow::{Context, Result};
@@ -525,7 +525,7 @@ fn sign_inner(
     zeroed[sig_range.clone()].fill(0);
     zeroed[key_range.clone()].fill(0);
     let digest = sam_core::util::hex(&Sha256::digest(&zeroed));
-    let mut child = gpg_cmd()
+    let child = gpg_cmd()
         .args(extra)
         .args([
             "--batch",
@@ -540,13 +540,7 @@ fn sign_inner(
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .spawn()?;
-    let fed = feed(child.stdin.take().context("stdin")?, digest.into_bytes());
-    let sig = child.wait_with_output()?.stdout;
-    fed.join()
-        .unwrap_or_else(|_| Err(io::Error::other("the thread that wrote to GnuPG failed")))
-        .context(sam_core::i18n::tr(
-            "GnuPG ended before it read what to sign",
-        ))?;
+    let sig = signature_from(child, digest.into_bytes())?;
     anyhow::ensure!(
         !sig.is_empty() && sig.len() <= sig_range.len(),
         "{}",
@@ -558,15 +552,34 @@ fn sign_inner(
     Ok(())
 }
 
+/// Hands `digest` to a started gpg on its standard input ([`feed`]) and
+/// returns what gpg wrote. A gpg that ended before it read the digest is
+/// named as such; any other failure of the write keeps its own error.
+fn signature_from(mut child: Child, digest: Vec<u8>) -> Result<Vec<u8>> {
+    let fed = feed(child.stdin.take().context("stdin")?, digest);
+    let sig = child.wait_with_output()?.stdout;
+    match fed.join() {
+        Ok(Ok(())) => Ok(sig),
+        Ok(Err(e)) if e.kind() == io::ErrorKind::BrokenPipe => Err(anyhow::Error::new(e).context(
+            sam_core::i18n::tr("GnuPG ended before it read what to sign"),
+        )),
+        Ok(Err(e)) => Err(e.into()),
+        Err(_) => Err(anyhow::anyhow!("the thread that wrote to GnuPG failed")),
+    }
+}
+
 /// Writes `bytes` into `pipe`, a program's standard input, and closes it,
 /// on a thread of its own that blocks SIGPIPE before it writes.
 ///
 /// `sam-jail` keeps that signal at its default action, which ends the
 /// whole program, and the kernel raises it on the writing thread when the
-/// program has already closed its end of the pipe: a GnuPG that stops
-/// before it reads (because it cannot use the key, for example) ended
-/// `sam-jail dev` without a message. Blocked, the signal stays pending on this thread and
-/// goes with it, and the write fails with a broken pipe instead.
+/// program has already closed its end of the pipe. SAM writes right after
+/// gpg starts, so the digest almost always lies in the pipe before gpg
+/// can end; only when the write came later than gpg's end, a rare race
+/// mostly under load, did a gpg that stopped first (because it could not
+/// use the key, for example) end `sam-jail dev` without a message.
+/// Blocked, the signal stays pending on this thread and goes with it, and
+/// the write fails with a broken pipe instead.
 fn feed(mut pipe: impl Write + Send + 'static, bytes: Vec<u8>) -> JoinHandle<io::Result<()>> {
     std::thread::spawn(move || {
         block_sigpipe()?;
@@ -690,11 +703,14 @@ mod tests {
         assert!(CONTRACT_SIG.contains("BEGIN PGP SIGNATURE"));
     }
 
-    /// What SAM signs reaches GnuPG whole, with the end of the input after
-    /// it, and a GnuPG that closed its input before SAM wrote is an
-    /// ordinary error, also with SIGPIPE at its default (as `sam-jail` has
-    /// it), which would otherwise end SAM at that write. Checked in a child
-    /// process: this test runs itself again.
+    /// What SAM signs reaches a started gpg whole, with the end of the
+    /// input after it, and a gpg that ended before SAM wrote is named as
+    /// such, also with SIGPIPE at its default (as `sam-jail` has it),
+    /// which would otherwise end SAM at that write. Stand-ins for gpg: one
+    /// that hands its input back, and one that closes it and exits, which
+    /// the test waits for, without collecting it, before SAM writes, so
+    /// the write meets a pipe without a reader on every run. Checked in a
+    /// child process: this test runs itself again.
     #[test]
     fn a_gnupg_that_closed_its_input_is_an_error_not_the_end_of_sam() {
         const NAME: &str =
@@ -704,16 +720,37 @@ mod tests {
             // sam-jail's main does.
             unsafe { libc::signal(libc::SIGPIPE, libc::SIG_DFL) };
             let digest = "0123456789abcdef".repeat(4).into_bytes();
-            let (mut reader, writer) = std::io::pipe().unwrap();
-            feed(writer, digest.clone()).join().unwrap().unwrap();
-            let mut got = Vec::new();
-            reader.read_to_end(&mut got).unwrap();
-            assert_eq!(got, digest);
+            let stand_in = |script: &str| {
+                Command::new("sh")
+                    .args(["-c", script])
+                    .stdin(Stdio::piped())
+                    .stdout(Stdio::piped())
+                    .spawn()
+                    .unwrap()
+            };
+            let echo = stand_in("cat");
+            assert_eq!(signature_from(echo, digest.clone()).unwrap(), digest);
 
-            let (reader, writer) = std::io::pipe().unwrap();
-            drop(reader);
-            let e = feed(writer, digest).join().unwrap().unwrap_err();
-            assert_eq!(e.kind(), io::ErrorKind::BrokenPipe, "{e}");
+            let gone = stand_in("exec 0<&-; exit 0");
+            // SAFETY: waitid fills the zeroed siginfo_t; WNOWAIT leaves
+            // the exited stand-in for `signature_from` to collect.
+            let r = unsafe {
+                let mut info: libc::siginfo_t = std::mem::zeroed();
+                libc::waitid(
+                    libc::P_PID,
+                    gone.id(),
+                    &mut info,
+                    libc::WEXITED | libc::WNOWAIT,
+                )
+            };
+            assert_eq!(r, 0, "{}", io::Error::last_os_error());
+            let e = signature_from(gone, digest).unwrap_err();
+            assert_eq!(e.to_string(), "GnuPG ended before it read what to sign");
+            assert_eq!(
+                e.downcast_ref::<io::Error>().map(io::Error::kind),
+                Some(io::ErrorKind::BrokenPipe),
+                "{e:#}"
+            );
             return;
         }
         let out = Command::new(std::env::current_exe().unwrap())

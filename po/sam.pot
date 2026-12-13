@@ -1688,11 +1688,11 @@ msgid "GnuPG has no key {key}"
 msgstr ""
 
 #: crates/sam-detect/src/signature.rs:547
-msgid "GnuPG ended before it read what to sign"
+msgid "signature missing or too large"
 msgstr ""
 
-#: crates/sam-detect/src/signature.rs:553
-msgid "signature missing or too large"
+#: crates/sam-detect/src/signature.rs:564
+msgid "GnuPG ended before it read what to sign"
 msgstr ""
 
 #: crates/sam-detect/src/update_info.rs:74

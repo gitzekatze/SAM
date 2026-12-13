@@ -2819,12 +2819,12 @@ msgid "GnuPG has no key {key}"
 msgstr "GnuPG n’a pas de clé {key}"
 
 #: crates/sam-detect/src/signature.rs:547
-msgid "GnuPG ended before it read what to sign"
-msgstr "GnuPG s’est arrêté avant de lire ce qu’il devait signer"
-
-#: crates/sam-detect/src/signature.rs:553
 msgid "signature missing or too large"
 msgstr "signature manquante ou trop volumineuse"
+
+#: crates/sam-detect/src/signature.rs:564
+msgid "GnuPG ended before it read what to sign"
+msgstr "GnuPG s’est arrêté avant de lire ce qu’il devait signer"
 
 #. Keep the {placeholders}; their order may change.
 #: crates/sam-detect/src/update_info.rs:74
