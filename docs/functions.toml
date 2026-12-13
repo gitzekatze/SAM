@@ -1145,6 +1145,7 @@ tests = [
   "a_hidden_entry_no_longer_opens_files",
   "entries_that_still_open_files_are_not_taken_for_hidden",
   "only_absolute_appimage_values_name_sams_own",
+  "the_page_for_an_app_named_by_a_part_of_its_id_starts_it_by_its_id",
 ]
 checks = ["tests/gui/flow-atspi.sh", "tests/gui/taskbar-kwin.sh"]
 
