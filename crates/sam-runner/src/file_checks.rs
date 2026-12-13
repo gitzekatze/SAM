@@ -21,7 +21,7 @@
 //! that shows more than the settings or SAM's rules allow fails the check,
 //! since the sandbox shows what the plan says. Which of two grants wins
 //! at one place is the plan's answer: the reference model double-checks
-//! it in SAM's tests and on SAM's test computers.
+//! it in SAM's tests.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -1516,23 +1516,27 @@ mod tests {
         assert_eq!(by_itself(&deeper, &lists, Path::new("/usr/lib/x/y")), None);
     }
 
-    /// Every file, folder and link below `dir`, each with its kind and a
-    /// link with its target, in order.
+    /// Every file, folder and link below `dir`, each with its kind, a link
+    /// with its target, a folder and a file with its mode and a file with
+    /// its contents, in order.
     fn listing(dir: &Path) -> Vec<String> {
+        use std::os::unix::fs::PermissionsExt;
         let mut out = Vec::new();
         let mut rd: Vec<_> = fs::read_dir(dir).unwrap().flatten().collect();
         rd.sort_by_key(|e| e.file_name());
         for e in rd {
             let at = e.path();
             let kind = e.file_type().unwrap();
+            let mode = || fs::metadata(&at).unwrap().permissions().mode();
             if kind.is_symlink() {
                 let to = fs::read_link(&at).unwrap();
                 out.push(format!("link {} -> {}", at.display(), to.display()));
             } else if kind.is_dir() {
-                out.push(format!("folder {}", at.display()));
+                out.push(format!("folder {} {:o}", at.display(), mode()));
                 out.extend(listing(&at));
             } else {
-                out.push(format!("file {}", at.display()));
+                let text = fs::read(&at).unwrap();
+                out.push(format!("file {} {:o} {text:?}", at.display(), mode()));
             }
         }
         out
@@ -1541,9 +1545,10 @@ mod tests {
     /// The check's plan before a start is decided as a preview decides it,
     /// not as a start: where the app's own home holds a different link at
     /// the name of a link at the top of the home, a preview shows the link
-    /// (the start replaces the app's), a start that may not change the
-    /// app's own home would not, and the key would differ from the one the
-    /// check's start records.
+    /// (the start replaces the app's), while a plan decided as a start that
+    /// may not change the app's own home would not show it. The checks and
+    /// the key the app list and the check before each start compute would
+    /// then describe a sandbox other than the one the app's start builds.
     #[test]
     fn the_checks_plan_before_a_start_shows_a_link_the_apps_own_home_holds_otherwise() {
         let c = Computer::new();
@@ -1584,7 +1589,8 @@ mod tests {
         let paths = Paths::rooted(&c.root.join("sam"));
         let cfg = Config::default();
         let work = c.dir("work");
-        c.dir("Documents/letters");
+        let letters = c.dir("Documents/letters");
+        fs::write(letters.join("a.txt"), "a letter\n").unwrap();
         c.link(&c.h.home.join("notes"), &c.outside("notes"));
         let before = listing(&c.h.home);
         let mut app = AppEntry {
