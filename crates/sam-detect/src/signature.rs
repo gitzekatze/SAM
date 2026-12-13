@@ -582,27 +582,9 @@ fn signature_from(mut child: Child, digest: Vec<u8>) -> Result<Vec<u8>> {
 /// the write fails with a broken pipe instead.
 fn feed(mut pipe: impl Write + Send + 'static, bytes: Vec<u8>) -> JoinHandle<io::Result<()>> {
     std::thread::spawn(move || {
-        block_sigpipe()?;
+        sam_core::util::block_sigpipe()?;
         pipe.write_all(&bytes)
     })
-}
-
-/// Blocks SIGPIPE for the calling thread only; every other thread keeps
-/// its signal mask.
-fn block_sigpipe() -> io::Result<()> {
-    // SAFETY: `set` is a local signal set that sigemptyset initialises
-    // before use; pthread_sigmask changes only the calling thread's mask
-    // and is given no place for the old one.
-    let r = unsafe {
-        let mut set: libc::sigset_t = std::mem::zeroed();
-        libc::sigemptyset(&mut set);
-        libc::sigaddset(&mut set, libc::SIGPIPE);
-        libc::pthread_sigmask(libc::SIG_BLOCK, &set, std::ptr::null_mut())
-    };
-    match r {
-        0 => Ok(()),
-        e => Err(io::Error::from_raw_os_error(e)),
-    }
 }
 
 #[cfg(test)]
