@@ -75,7 +75,7 @@ sandbox check:
     identity: $ROOT/home
   documents (Documents): $ROOT/home/Documents folder, expects ReadWrite
     identity: $ROOT/home/Documents
-  custom (Extra folder ~/.fonts/licensed): $ROOT/home/.fonts/licensed folder, expects ReadWrite
+  custom (Extra folder ~/.fonts/licensed): $ROOT/home/.fonts/licensed folder, expects ReadOnly
     identity: $ROOT/home/.fonts/licensed
   keys (SSH keys): $ROOT/home/.ssh folder, expects Hidden
     identity: $ROOT/home/.ssh
@@ -224,7 +224,7 @@ warnings about files:
 sandbox check:
   home (Your home folder stays private): $ROOT/home folder, expects Hidden
     identity: $ROOT/home
-  custom (Extra folder ~/open/lnk): $ROOT/home/open/lnk folder, expects ReadOnly
+  custom (Extra folder ~/open/lnk): $ROOT/home/open/lnk folder, expects Hidden
     identity: $ROOT/elsewhere/data
   custom (Extra folder ~/proj): $ROOT/home/proj folder, expects ReadWrite
     identity: $ROOT/home/proj
@@ -432,9 +432,9 @@ warnings about files:
 sandbox check:
   home (Your home folder stays private): $ROOT/home folder, expects Hidden
     identity: $ROOT/home
-  custom (Extra folder ~/diag/lnk): $ROOT/home/diag/lnk folder, expects ReadOnly
+  custom (Extra folder ~/diag/lnk): $ROOT/home/diag/lnk folder, expects Hidden
     identity: $ROOT/elsewhere/data
-  custom (Extra folder ~/diag/inner): $ROOT/home/diag/inner folder, expects ReadWrite
+  custom (Extra folder ~/diag/inner): $ROOT/home/diag/inner folder, expects Hidden
     identity: $ROOT/home/diag/inner
 landlock reads:
   /
@@ -514,7 +514,7 @@ sandbox check:
     identity: $ROOT/elsewhere/shared
   custom (Extra folder $ROOT/elsewhere/direct): $ROOT/elsewhere/direct folder, expects ReadOnly
     identity: $ROOT/elsewhere/direct
-  custom (Extra folder ~/inhome): $ROOT/home/inhome folder, expects ReadWrite
+  custom (Extra folder ~/inhome): $ROOT/home/inhome folder, expects ReadOnly
     identity: $ROOT/home/real-in-home
   custom (Extra folder ~/out): $ROOT/home/out folder, expects Hidden
     identity: $ROOT/elsewhere/out
@@ -1332,11 +1332,11 @@ sandbox check:
     identity: $ROOT/home
   music (Music): $ROOT/home/Music folder, expects Hidden
     identity: $ROOT/home/.config/autostart
-  custom (Extra folder ~/Notes): $ROOT/home/Notes folder, expects ReadOnly
+  custom (Extra folder ~/Notes): $ROOT/home/Notes folder, expects Hidden
     identity: $ROOT/elsewhere/docs
-  custom (Extra folder ~/Music): $ROOT/home/Music folder, expects ReadOnly
+  custom (Extra folder ~/Music): $ROOT/home/Music folder, expects Hidden
     identity: $ROOT/home/.config/autostart
-  custom (Extra folder ~/work): $ROOT/home/work folder, expects ReadWrite
+  custom (Extra folder ~/work): $ROOT/home/work folder, expects Hidden
     identity: $ROOT/elsewhere/docs
 landlock reads:
   /

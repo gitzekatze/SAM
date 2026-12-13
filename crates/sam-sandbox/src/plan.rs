@@ -331,7 +331,7 @@ impl Grant {
 pub struct StartPlan {
     mode: Mode,
     /// The home, as the app sees it.
-    home: PathBuf,
+    pub(crate) home: PathBuf,
     /// SAM's own folders in this start ([`crate::sams_folders`]), once:
     /// both hidings of SAM's folders read this one list.
     pub(crate) sams: Vec<PathBuf>,
@@ -1359,9 +1359,7 @@ fn top_of_the_home(
             if fs::symlink_metadata(&at).is_ok_and(|m| m.file_type().is_symlink()) {
                 let leads = sam_core::places::follow(&at).leads;
                 let outside = !(leads.starts_with(home) || leads.starts_with(&real_home));
-                let shown = sam_core::places::user_folder_place(&leads, home).is_some()
-                    && !sam_core::places::inside_sams_folders(&leads, sams)
-                    && rules.place(&[leads.clone(), resolve(&leads)]) == TopEntry::Shown;
+                let shown = !sam_core::places::top_link_refused(&leads, home, &rules, sams);
                 if outside && shown {
                     this_all.writable.push(leads);
                 }
@@ -1576,7 +1574,7 @@ fn top_link(
     grants: &mut Vec<Grant>,
     top: &mut Top,
 ) {
-    use sam_core::places::TopEntry;
+    use sam_core::places::{TopEntry, TopLinkTarget};
     let p = &ctx.permissions;
     let h = &ctx.host;
     let home = &h.home;
@@ -1629,30 +1627,26 @@ fn top_link(
             ));
         }
     }
-    if in_home {
-        return;
-    }
-    if let Some(why) = sam_core::places::linked_place_left_out(p, h, at, rw, this) {
-        top.notes.push(sam_core::places::left_out_note(
-            &entry,
-            &why,
-            sam_core::places::LeftOutPlace::Extra,
-            rw,
-        ));
-        return;
-    }
-    let refused = sam_core::places::user_folder_place(&leads, home).is_none()
-        || sam_core::places::inside_sams_folders(&leads, sams)
-        || rules.place(&[leads.clone(), resolve(&leads)]) != TopEntry::Shown;
-    if refused {
-        top.notes.push(sam_core::i18n::trf(
-            "SAM does not show where {entry} leads, {place}: it would show more than your files, or passwords, keys, start files or SAM's own folders.",
-            &[("entry", &entry), ("place", &tildify(&leads))],
-        ));
-        return;
-    }
-    if leads.to_str().is_none() || !leads.exists() {
-        return;
+    // Where it leads, judged by the one rule the sandbox check reads too.
+    match sam_core::places::top_link_target(p, h, at, &leads, rules, sams, this) {
+        TopLinkTarget::Shown => {}
+        TopLinkTarget::InHome | TopLinkTarget::Missing => return,
+        TopLinkTarget::LeftOut(why) => {
+            top.notes.push(sam_core::places::left_out_note(
+                &entry,
+                &why,
+                sam_core::places::LeftOutPlace::Extra,
+                rw,
+            ));
+            return;
+        }
+        TopLinkTarget::Refused => {
+            top.notes.push(sam_core::i18n::trf(
+                "SAM does not show where {entry} leads, {place}: it would show more than your files, or passwords, keys, start files or SAM's own folders.",
+                &[("entry", &entry), ("place", &tildify(&leads))],
+            ));
+            return;
+        }
     }
     // The strictest access of every grant that shows that place: a user
     // folder or an extra folder set read-only keeps it read-only, also one

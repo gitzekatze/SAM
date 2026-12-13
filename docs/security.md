@@ -2347,7 +2347,8 @@ How these stay protected with the home writable:
   Locking `user-dirs.dirs` does not help here: the file still names the
   same folder, and the app replaced that folder with a link. Such a
   folder is not shown where the link leads, the start names the link,
-  and the sandbox check expects it not shown; SAM cannot tell such a link
+  and the sandbox check expects there only what the start's other grants
+  show; SAM cannot tell such a link
   from one the person made, so a Documents kept as a link out
   of a writable home is not shown either: set `XDG_DOCUMENTS_DIR` to the
   real place instead
@@ -2676,10 +2677,13 @@ How these stay protected with the home writable:
   may still be visible through the home or a user folder, so the sandbox
   check expects an extra or user folder left out this way as the other
   grants show the place the link leads to: not at all where none of them
-  shows it. Where the sandbox shows its own folder at that place (the
-  system and library folders it binds read-only, `/run`, `/proc`, `/dev`,
-  `/sys`, and the fonts and theme files SAM binds in a private home), the
-  check expects nothing there and makes no probe for that folder. An
+  shows it. Where the sandbox binds a folder of the system there (the
+  system and library folders it binds read-only whole, the parts of the
+  system it binds inside the folders it makes itself, and the fonts and
+  theme files SAM binds in a private home), the check makes no probe for
+  that folder; at or inside a folder the sandbox makes itself (`/etc`,
+  `/run`, `/proc`, `/dev`, `/sys`, and `/usr` with `/usr/share` when only
+  part of `/usr` is shown), it expects none of your folders. An
   extra folder named by a link that stays inside what the app is shown
   (`~/notes` a link to `~/Documents/notes`) works as before (the place it
   leads to is bound; the link itself stays as changeable as the folder
@@ -2898,7 +2902,9 @@ C4 are added after every grant (see *No grant undoes these protections*).
   or lies in a start place is shown read-only, and one below a folder the
   app can already change is not bound a second time (see *Extra folders
   inside a start place stay read-only* and *Links never take a bind where
-  it must not lead*).
+  it must not lead*). A read-only extra folder inside a folder the app can
+  change (the whole home, a user folder, an extra writable folder or an
+  entry of *Your files*) stays read-only.
 
   *Not given yet:* a way that a second program swaps between SAM's look
   and the mount on a filesystem whose inode numbers come from the path or
@@ -2961,6 +2967,9 @@ C4 are added after every grant (see *No grant undoes these protections*).
   read-only is rebuilt*).
 
   *Not given yet:* stores in a settings or data folder outside the home;
+  a folder inside a store that you list as an extra folder without the
+  whole home (`~/.mozilla/firefox`), which the app is shown and the sandbox
+  check reports as a failure;
   a key folder or store that its own variable moves (`GNUPGHOME`); a store
   missing when the app starts, and a key folder missing then in a start
   that shows no start place or key folder writable; a change a program
@@ -2995,9 +3004,13 @@ C4 are added after every grant (see *No grant undoes these protections*).
 
   *Not given yet:* `~/.vim`, `~/.config/vim`, `~/.local/share/nvim` and
   `~/.config/hg`; what a link inside a start place leads to
-  (`~/.config/tmux/plugins`); what a start file names to run; a start file
-  or start folder that a program outside the sandbox replaces while the app runs; a second name made
-  with a hard link; start places in a settings or data folder outside the
+  (`~/.config/tmux/plugins`); a user folder set inside the place that a
+  start place, or a link named like SAM's folder, leads to, where no grant
+  shows that place writable: it is shown at its own access, and the
+  sandbox check expects it so (`~/.config/fish` a link to the home and
+  Desktop read and write at `~/conf.d`); what a start file names to run;
+  a start file or start folder that a program outside the sandbox
+  replaces while the app runs; a second name made with a hard link; start places in a settings or data folder outside the
   home, at the top of the home where a variable is set to the home itself,
   or in a start whose environment does not name that folder; the user
   folders file behind a link; a way swapped between SAM's look and the
@@ -3172,7 +3185,9 @@ gives apps a filtered bus by default.
 
 ## The sandbox check
 
-`sam-jail verify`, or **Test** in the window, proves that the settings apply.
+`sam-jail verify`, or **Test** in the window, proves from inside the sandbox
+that it matches what the start decided, within your settings and SAM's own
+rules.
 
 1. It takes the same path as a real start, but SAM's runner starts a test
    program instead of the app, after Landlock and the syscall filter are in
@@ -3182,11 +3197,54 @@ gives apps a filtered bus by default.
    `O_TMPFILE` files), network routes, device nodes, reachable D-Bus names,
    `NoNewPrivs`, capabilities, user namespaces, and the seccomp and Landlock
    state.
-3. SAM compares what it observed with what the settings promise.
+3. SAM compares what it observed with what it expects. For your files and
+   folders, it expects at each place it looks (the home, each user folder,
+   each extra folder) what the start's own plan shows there, the plan the
+   start builds the sandbox from, following links as the app would.
+   It never expects more than your settings allow at that place, and it
+   keeps rules of its own computed from the settings: key folders,
+   credential stores and SAM's own folders hidden, start places at most
+   read-only, and the home at most read-only where a start place or a
+   folder named like SAM's leads to it. So a read-only extra folder inside
+   the writable home is expected read-only, and a user folder SAM refuses
+   is expected as the other grants show its place, not at its own access.
+   Where the sandbox binds a folder of the system (the system and library
+   folders it binds read-only whole, the parts of the system it binds
+   inside the folders it makes itself) or SAM's own fonts and theme files
+   in a private home, the check makes no probe for a folder set there; at
+   or inside a folder the sandbox makes itself (`/etc`, `/run`, `/proc`,
+   `/dev`, `/sys`, and `/usr` with `/usr/share` when only part of `/usr` is
+   shown), it expects none of your folders, so a drive under `/run/media`
+   that the app is not given must stay hidden.
+
+What this does not prove:
+
+- Whether the start picked the right grant where several apply (a
+  read-only folder inside a writable one, the deepest grant winning). A
+  mistake of that kind that stays within what your settings allow and
+  outside the check's own rules is not caught on your computer.
+- Whether the start shows everything your settings grant. A folder the
+  start leaves out is expected as the start shows its place, so the check
+  passes it.
+- Whether the refusal rules are right. The start and the check share them
+  (what counts as a key folder, a start place, a system folder or one of
+  SAM's folders), so a mistake in them is in both.
+
+An independent model of these rules double-checks the start's decisions in
+SAM's test suite, on fixed sample homes; checking real sandboxes against it
+comes with a later step of SAM's plan (step 15).
+
+Where the sandbox really shows more than SAM's rules allow, the check fails.
+A folder inside a credential store that you list as an extra folder without
+the whole home (`~/.mozilla/firefox`) is such a case: the sandbox shows it,
+and C1 says it should not (see *What an app sees: the file rules*).
 
 With `security.check_before_launch`, SAM repeats the check before a start
 whenever SAM, the app's settings, the security settings or the computer have
-changed, and refuses to start on any failure.
+changed, and refuses to start on any failure. To tell whether anything
+changed, it works out the start's plan once more before each start, so each
+start pays that cost twice; it grows with the number of entries at the top
+of your home.
 
 For a 32-bit app the check also notes that its socket limit is incomplete
 (see the syscall filter); this note is neither passed nor failed, so it
