@@ -5,7 +5,7 @@
 > the version reports changed over time, and the latest commits. For people
 > who use SAM, the front page is [README.md](README.md).
 >
-> Generated on 2026-12-13 at 21:51 from commit `c41484e9`
+> Generated on 2026-12-13 at 21:54 from commit `fd1d7117`
 > by `scripts/dashboard.py`. The website
 > builds this page again with every change to SAM; this file in the repository
 > is renewed with every version report (`make report`).
@@ -22,8 +22,8 @@
 | **Real AppImages** | 229 of 240 start in their sandbox (run of 2026-11-20 on commit 707cdd3) |
 | **Mutation testing** | 86.6 % of 1,364 deliberate mistakes caught (of those that could be built; run of 2026-11-20 on commit 707cdd3) |
 | **Version** | 0.1.0 (the number changes only when a version is published) |
-| **Latest commit** | `c41484e9` SAM's development dashboard lists the new cleanup test of app records saved by an older SAM |
-| **Commits so far** | 1884 |
+| **Latest commit** | `fd1d7117` SAM's menu launcher starts an app by its exact ID only and its code check sees every documented code |
+| **Commits so far** | 1888 |
 | **Version reports** | 10; the newest is [0.1.0-0fe5e52](docs/reports/0.1.0-0fe5e52.md) |
 
 > **How to read the badge:** it shows the last CI run on GitHub (unit,
@@ -156,7 +156,7 @@
 | unit | The extraction folder is a folder of its own: never the root, never the home folder itself (however it is written), never relative and never with `..`. | [`the_extraction_folder_is_never_the_root_or_the_home_folder`](crates/sam-core/src/config.rs#L772) |
 | unit | The code of an error survives being wrapped in context, so the window recognizes it whatever language the message is in. | [`an_error_names_its_sam_function_and_keeps_its_message`](crates/sam-core/src/error.rs#L192) |
 | unit | An error code survives added context. | [`an_error_code_survives_added_context`](crates/sam-core/src/error.rs#L216) |
-| unit | SAM refuses to overwrite a file written by a newer SAM and reads files without a format number as format 0. | [`files_from_a_newer_sam_are_never_overwritten`](crates/sam-core/src/format.rs#L180) |
+| unit | SAM refuses to overwrite a file written by a newer SAM and reads files without a format number as format 0. | [`files_from_a_newer_sam_are_never_overwritten`](crates/sam-core/src/format.rs#L181) |
 | unit | The overlay check leaves nothing behind, even the work folder the overlay locks (a leftover folder per check piled up in SAM's data). | [`the_overlay_check_leaves_no_folder_behind`](crates/sam-core/src/host.rs#L239) |
 | unit | Folders left by earlier checks whose process is gone are removed; one of a check still running stays. | [`leftovers_of_earlier_overlay_checks_are_removed`](crates/sam-core/src/host.rs#L257) |
 | unit | The overlay check believes Bubblewrap's answer: a Bubblewrap that fails means no overlay, even though the check's folders could be made (NFS, eCryptfs, another overlay), and one that succeeds means a working overlay. | [`the_overlay_check_believes_bubblewraps_answer`](crates/sam-core/src/host.rs#L287) |
@@ -1644,15 +1644,15 @@
 
 | Kind | Promise | Test |
 |---|---|---|
-| unit | B2 R75: "Start anyway" counts only as the first argument, as the notice starts it; anywhere else it is a file for the app. | [`start_anyway_counts_only_as_the_first_argument`](crates/sam-jail-cli/src/bin/sam-jail-run.rs#L580) |
-| unit | B2 R75: the notice's button starts the same app with the same files once more, each exactly as given (names that look like options, `--`, spaces), with "Start anyway" first; a `notify-send` without buttons still shows the notice, and nothing is started then. | [`the_start_anyway_button_starts_the_same_files_once_more`](crates/sam-jail-cli/src/bin/sam-jail-run.rs#L598) |
-| unit | A file name with bytes that are not text is named in the message, never passed on changed and never a crash (audit S-F15). | [`a_file_name_that_is_not_text_is_refused_by_name`](crates/sam-jail-cli/src/bin/sam-jail-run.rs#L660) |
-| unit | The files from the menu and the arguments typed after the id reach the app as given; only one leading `--` is a separator (the app never sees it as its first argument), a later one is the app's. | [`the_app_gets_its_arguments_without_the_separator`](crates/sam-jail-cli/src/bin/sam-jail-run.rs#L683) |
-| unit | A terminal app's window waits for Enter only after a failed end, and only with someone at the terminal; a clean end closes it at once, and a graphical app never waits. | [`only_a_failed_terminal_app_keeps_its_window_open`](crates/sam-jail-cli/src/bin/sam-jail-run.rs#L712) |
-| unit | The terminal question "Start it anyway, this one time? | [`start_anyway_at_the_terminal_needs_a_whole_yes`](crates/sam-jail-cli/src/bin/sam-jail-run.rs#L736) |
-| unit | "Show the fix" opens SAM's own AppImage when SAM runs from one; with no SAM window anywhere there is no button (a plain notice), never a button that runs nothing. | [`the_fix_button_opens_sam_only_when_sam_is_found`](crates/sam-jail-cli/src/bin/sam-jail-run.rs#L766) |
-| unit | The window next to this program counts only as a program that can run: the empty, read-only file a start makes at the window's name where it is missing and an app may write the folder, so that the app cannot put a program of its own there, counts as missing, as does a link at that name, and the notice never shows a button that runs nothing or a program an app pointed a link at, outside the sandbox. | [`the_empty_file_at_a_missing_window_name_is_no_window`](crates/sam-jail-cli/src/bin/sam-jail-run.rs#L818) |
-| unit | Review K-4: a start from the menu is told at once when it lacks a protection layer, and the notification names each missing layer, the check of the granted folders and opened files among them. | [`a_menu_start_is_told_when_a_protection_layer_is_missing`](crates/sam-jail-cli/src/bin/sam-jail-run.rs#L841) |
+| unit | B2 R75: "Start anyway" counts only as the first argument, as the notice starts it; anywhere else it is a file for the app. | [`start_anyway_counts_only_as_the_first_argument`](crates/sam-jail-cli/src/bin/sam-jail-run.rs#L584) |
+| unit | B2 R75: the notice's button starts the same app with the same files once more, each exactly as given (names that look like options, `--`, spaces), with "Start anyway" first; a `notify-send` without buttons still shows the notice, and nothing is started then. | [`the_start_anyway_button_starts_the_same_files_once_more`](crates/sam-jail-cli/src/bin/sam-jail-run.rs#L602) |
+| unit | A file name with bytes that are not text is named in the message, never passed on changed and never a crash (audit S-F15). | [`a_file_name_that_is_not_text_is_refused_by_name`](crates/sam-jail-cli/src/bin/sam-jail-run.rs#L664) |
+| unit | The files from the menu and the arguments typed after the id reach the app as given; only one leading `--` is a separator (the app never sees it as its first argument), a later one is the app's. | [`the_app_gets_its_arguments_without_the_separator`](crates/sam-jail-cli/src/bin/sam-jail-run.rs#L687) |
+| unit | A terminal app's window waits for Enter only after a failed end, and only with someone at the terminal; a clean end closes it at once, and a graphical app never waits. | [`only_a_failed_terminal_app_keeps_its_window_open`](crates/sam-jail-cli/src/bin/sam-jail-run.rs#L716) |
+| unit | The terminal question "Start it anyway, this one time? | [`start_anyway_at_the_terminal_needs_a_whole_yes`](crates/sam-jail-cli/src/bin/sam-jail-run.rs#L740) |
+| unit | "Show the fix" opens SAM's own AppImage when SAM runs from one; with no SAM window anywhere there is no button (a plain notice), never a button that runs nothing. | [`the_fix_button_opens_sam_only_when_sam_is_found`](crates/sam-jail-cli/src/bin/sam-jail-run.rs#L770) |
+| unit | The window next to this program counts only as a program that can run: the empty, read-only file a start makes at the window's name where it is missing and an app may write the folder, so that the app cannot put a program of its own there, counts as missing, as does a link at that name, and the notice never shows a button that runs nothing or a program an app pointed a link at, outside the sandbox. | [`the_empty_file_at_a_missing_window_name_is_no_window`](crates/sam-jail-cli/src/bin/sam-jail-run.rs#L822) |
+| unit | Review K-4: a start from the menu is told at once when it lacks a protection layer, and the notification names each missing layer, the check of the granted folders and opened files among them. | [`a_menu_start_is_told_when_a_protection_layer_is_missing`](crates/sam-jail-cli/src/bin/sam-jail-run.rs#L845) |
 | unit | `sam-jail verify` names a note with its own word and never counts it as not applicable; without a note the line has no note count. | [`the_verify_summary_names_notes_apart_from_not_applicable`](crates/sam-jail-cli/src/main.rs#L1867) |
 | unit | Each command's errors name the SAM function it carries out (docs/functions.toml), and the commands outside SAM's functions name none (mutation run: every answer could be dropped or be any number). | [`each_command_names_its_sam_function`](crates/sam-jail-cli/src/main.rs#L1889) |
 | unit | The progress lines: the first report of each step and the last one always pass, more reports of the same step only every 100 ms (the window's bar moves, and the per-file reports do not flood it). | [`progress_lines_pass_new_steps_and_the_end_and_thin_out_the_rest`](crates/sam-jail-cli/src/main.rs#L1920) |
@@ -1680,7 +1680,7 @@
 | integration | Every box and arrow label in the documents' diagrams is quoted, so GitHub draws them: unquoted brackets or semicolons inside a label are a parse error there (the component diagram once failed that way). | [`diagram_labels_are_quoted_so_github_draws_them`](crates/sam-jail-cli/tests/architecture.rs#L156) |
 | integration | SHA-1 and MD4 are broken as protection against tampering. | [`the_weak_hashes_stay_in_the_zsync_update_code`](crates/sam-jail-cli/tests/architecture.rs#L207) |
 | integration | Everything SAM prints goes through one place that removes escape codes and hidden characters from it (`sam_core::terminal::for_screen`, audit G-F5): the plain print macros are refused by the code check (clippy.toml), and in SAM's program code only that one file may allow them. | [`every_printed_line_goes_through_the_screen_filter`](crates/sam-jail-cli/tests/architecture.rs#L269) |
-| integration | Every code a refusal carries is named in docs/json-interface.md, which promises that errors a program may need to recognize carry a code: each code SAM's program code hands to `CodedError::new`, written there or kept in a constant. | [`every_error_code_is_named_in_the_json_interface`](crates/sam-jail-cli/tests/architecture.rs#L305) |
+| integration | Every code a refusal carries is named in docs/json-interface.md, which promises that errors a program may need to recognize carry a code: each code SAM's program code hands to `CodedError::new`, written there or kept in a constant. | [`every_error_code_is_named_in_the_json_interface`](crates/sam-jail-cli/tests/architecture.rs#L307) |
 | integration | Release builds use one fixed rust and stop on overflow. | [`release_builds_use_one_fixed_rust_and_stop_on_overflow`](crates/sam-jail-cli/tests/automation.rs#L184) |
 | integration | SAM's developer variables and test hooks (SAM_CLI, SAM_RUN, SAM_LOCALE_DIR, SAM_DBUS_LOG, SAM_TRUST_TOOLS_IN, and the folder variables SAM_CONFIG_DIR, SAM_DATA_DIR, SAM_APPLICATIONS_DIR and SAM_RUNTIME_DIR) work only where debug assertions are on (owner decision 16 of 2026-11-23). | [`release_builds_never_turn_on_debug_assertions`](crates/sam-jail-cli/tests/automation.rs#L394) |
 | integration | The package builds unpack the vendor tarball next to the source, and with it the Cargo configuration `scripts/make-release.sh` writes (`cargo vendor`'s answer): it only points Cargo at the vendored crates, so it passes. | [`cargo_config_only_replaces_sources`](crates/sam-jail-cli/tests/automation.rs#L588) |
@@ -1850,8 +1850,8 @@
 | integration | An empty or relative folder setting is ignored (as the XDG rules say) instead of putting SAM's files into whatever folder SAM was started in (audit G-F20). | [`empty_or_relative_folder_settings_are_ignored`](crates/sam-jail-cli/tests/odd_names.rs#L217) |
 | integration | The overview reads an AppImage's name inside the preview sandbox, not in SAM's own process (audit I-F7): a recording stand-in in front of the real Bubblewrap sees the reader start, and the name still arrives. | [`the_overview_reads_names_inside_a_sandbox`](crates/sam-jail-cli/tests/odd_names.rs#L252) |
 | integration | App records an older SAM saved are never read or changed: one without a format number, one of format 1 with SAM's checksum, one of format 1 that lists a repair step by name only beside the copy of the settings the first release kept, and a record of today's SAM whose format number was lowered by hand. | [`records_saved_by_an_older_sam_are_never_read_or_changed`](crates/sam-jail-cli/tests/older_records.rs#L202) |
-| integration | An app an older SAM saved never starts: `sam-jail run` and its old menu entry (`sam-jail-run --app-id`) stop with the reason, which names the record and the app's menu entry to delete (`sam-jail --json` gives the code `older-format` with it), the menu's notice says it without sending the person to SAM to repair the app, and no call reaches Bubblewrap; also when the ID of a current app begins with the old one, which is never started in its place. | [`starting_an_app_saved_by_an_older_sam_names_the_reason_and_starts_nothing`](crates/sam-jail-cli/tests/older_records.rs#L371) |
-| integration | The same AppImage added again after an older SAM saved its app becomes a new app: it gets an ID of its own (the old one with more of the file's checksum), is listed alone, starts, and has a private home of its own; the old record and what the old app keeps in its private home stay byte for byte as they were. | [`adding_an_app_again_after_the_break_makes_a_new_app`](crates/sam-jail-cli/tests/older_records.rs#L495) |
+| integration | An app an older SAM saved never starts: `sam-jail run` and its old menu entry (`sam-jail-run --app-id`) stop with the reason, which names the record and the app's menu entry to delete (`sam-jail --json` gives the code `older-format` with it), the menu's notice says it without sending the person to SAM to repair the app, and no call reaches Bubblewrap; also when the ID of a current app begins with the old one, which is never started in its place. | [`starting_an_app_saved_by_an_older_sam_names_the_reason_and_starts_nothing`](crates/sam-jail-cli/tests/older_records.rs#L374) |
+| integration | The same AppImage added again after an older SAM saved its app becomes a new app: it gets an ID of its own (the old one with more of the file's checksum), is listed alone, starts, and has a private home of its own; the old record and what the old app keeps in its private home stay byte for byte as they were. | [`adding_an_app_again_after_the_break_makes_a_new_app`](crates/sam-jail-cli/tests/older_records.rs#L541) |
 | integration | A pipe into a terminal program passes through unchanged: the tool reads the piped input, its output arrives byte for byte, and it has no terminal of its own. | [`a_pipe_into_a_terminal_program_passes_through_unchanged`](crates/sam-jail-cli/tests/pipes.rs#L28) |
 | integration | SAM's place check holds none of the places it opened while the app runs (Room service, which keeps handles of its own, is off here): neither the granted folder nor the AppImage file, with SAM's helper or in a start made anyway without it. | [`a_start_without_sams_helper_holds_no_place_open`](crates/sam-jail-cli/tests/place_check_held.rs#L57) |
 | integration | A start with an extra writable folder and every kernel layer off stops without SAM's helper and names the place check as the missing protection; started anyway, its record names the check as missing, and the warning names it in the person's language; with the helper, it runs with the check and nothing is missing. | [`a_start_with_places_to_check_stops_without_the_helper`](crates/sam-jail-cli/tests/place_check_helper.rs#L79) |
@@ -2006,6 +2006,10 @@
 
 | Commit | Date | Change |
 |---|---|---|
+| [`fd1d7117`](https://github.com/gitzekatze/SAM/commit/fd1d7117) | 2026-12-13 | SAM's menu launcher starts an app by its exact ID only and its code check sees every documented code |
+| [`3d983c0e`](https://github.com/gitzekatze/SAM/commit/3d983c0e) | 2026-12-13 | Merge the latest state of the branch that drops the repair code of SAM 0.1.0 |
+| [`cbf980cc`](https://github.com/gitzekatze/SAM/commit/cbf980cc) | 2026-12-13 | SAM's development dashboard and translation files are generated from the committed state of this change |
+| [`e28b5ca4`](https://github.com/gitzekatze/SAM/commit/e28b5ca4) | 2026-12-13 | SAM's test proves that switching off the compatibility mode step asks before it turns the whole network back on |
 | [`c41484e9`](https://github.com/gitzekatze/SAM/commit/c41484e9) | 2026-12-13 | SAM's development dashboard lists the new cleanup test of app records saved by an older SAM |
 | [`2d1ad98d`](https://github.com/gitzekatze/SAM/commit/2d1ad98d) | 2026-12-13 | Merge the latest state of the branch that drops the repair code of SAM 0.1.0 |
 | [`6f8a7997`](https://github.com/gitzekatze/SAM/commit/6f8a7997) | 2026-12-13 | SAM's documents state exactly which records start after a confirmation and name the settings backup |
@@ -2032,9 +2036,5 @@
 | [`884c86fc`](https://github.com/gitzekatze/SAM/commit/884c86fc) | 2026-12-13 | Merge branch 'main' into sam-leaves-only-the-menu-caches-without-its-entries |
 | [`9bf2b662`](https://github.com/gitzekatze/SAM/commit/9bf2b662) | 2026-12-13 | Merge pull request #210 from gitzekatze/sam-unpacks-type-1-images-with-every-bsdtar |
 | [`582c91b0`](https://github.com/gitzekatze/SAM/commit/582c91b0) | 2026-12-13 | Merge origin/main into sam-leaves-only-the-menu-caches-without-its-entries |
-| [`9748b7f9`](https://github.com/gitzekatze/SAM/commit/9748b7f9) | 2026-12-13 | Merge origin/main into sam-unpacks-type-1-images-with-every-bsdtar |
-| [`a825e379`](https://github.com/gitzekatze/SAM/commit/a825e379) | 2026-12-13 | Merge pull request #214 from gitzekatze/sam-window-says-what-the-sandbox-check-proves |
-| [`9c3f8cd2`](https://github.com/gitzekatze/SAM/commit/9c3f8cd2) | 2026-12-13 | SAM's check for an empty bsdtar result opens a locked top folder, and its note says what changed |
-| [`2d2a4e6a`](https://github.com/gitzekatze/SAM/commit/2d2a4e6a) | 2026-12-13 | SAM keeps running when bsdtar stops before the end of a type 1 image |
 
 The full history is at [https://github.com/gitzekatze/SAM/commits/main](https://github.com/gitzekatze/SAM/commits/main).
