@@ -3206,7 +3206,9 @@ rules.
    not let the app write. No file appears in the folder or goes away; a
    program watching the folder for every event sees two: a file opened,
    then closed after writing (`IN_OPEN`, `IN_CLOSE_WRITE`, seen on Linux
-   7.3), for a file that never appears in the folder. A folder or
+   7.3), for a file that never appears in the folder. On a file system
+   without `O_TMPFILE`, a folder the check expects not writable gets a
+   hidden `.sam-check-<number>` file instead, deleted at once. A folder or
    file you own on a writable mount counts as writable even where its mode
    refuses writing, since the app could change the mode, one of SAM's
    programs included. A file is opened for writing, without making,
