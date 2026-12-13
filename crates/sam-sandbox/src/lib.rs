@@ -5626,12 +5626,15 @@ mod tests {
     /// folder of this computer the sandbox binds at its own place inside a
     /// folder it makes itself (`/etc`, `/run`, `/dev`, `/sys`, and `/usr`
     /// where only part of it is shown), the places links there lead to
-    /// among them, with nothing granted and with every device, sound, the
-    /// bus and the network granted: a bind added to the sandbox and not to
-    /// the list would fail a correct sandbox's check. Not the runtime folder
-    /// (sockets). And the other way: the sandbox binds each folder of this
-    /// computer the list holds, under the same settings, so a bind removed
-    /// while the list keeps it would cost the check a probe.
+    /// among them, with nothing granted, with each device, sound, raw
+    /// sound, the bus and the network granted alone, and with all of them:
+    /// a bind added to the sandbox and not to the list would fail a correct
+    /// sandbox's check, and so would a list that names a setting's places
+    /// under the wrong setting (review of PR 208, N-R5: with all of them on
+    /// or off together, a wrong condition for one setting passed). Not the
+    /// runtime folder (sockets). And the other way: the sandbox binds each
+    /// folder of this computer the list holds, under the same settings, so
+    /// a bind removed while the list keeps it would cost the check a probe.
     #[test]
     fn the_checks_list_of_system_places_holds_every_folder_the_sandbox_binds_there() {
         let binds = [
@@ -5642,24 +5645,42 @@ mod tests {
             "--dev-bind",
             "--dev-bind-try",
         ];
+        // Every setting the list reads, each granted alone.
+        type Grant = fn(&mut PermissionSet);
+        let settings: [(&str, Grant); 9] = [
+            ("the network", |p| p.network.mode = NetworkMode::Full),
+            ("the GPU", |p| p.devices.gpu = true),
+            ("raw USB", |p| p.devices.usb = true),
+            ("all input devices", |p| p.devices.input = true),
+            ("game controllers", |p| p.devices.gamepads = true),
+            ("the webcam", |p| p.devices.webcam = true),
+            ("sound", |p| p.audio.enabled = true),
+            ("raw ALSA devices", |p| p.audio.alsa_raw = true),
+            ("the session bus", |p| {
+                p.dbus.session.mode = DbusMode::Filtered;
+            }),
+        ];
+        let mut combinations: Vec<(String, Vec<Grant>)> = vec![("nothing".into(), Vec::new())];
+        combinations.extend(
+            settings
+                .iter()
+                .map(|(name, grant)| (format!("only {name}"), vec![*grant])),
+        );
+        combinations.push((
+            "everything".into(),
+            settings.iter().map(|(_, grant)| *grant).collect(),
+        ));
         let mut checked = 0;
         for minimal in [false, true] {
-            for all in [false, true] {
+            for (granted, grants) in &combinations {
                 let mut ctx = sample_context();
                 let p = &mut ctx.permissions;
                 p.advanced.host_runtime = match minimal {
                     true => HostRuntime::Minimal,
                     false => HostRuntime::Full,
                 };
-                if all {
-                    p.network.mode = NetworkMode::Full;
-                    p.devices.gpu = true;
-                    p.devices.usb = true;
-                    p.devices.input = true;
-                    p.devices.webcam = true;
-                    p.audio.enabled = true;
-                    p.audio.alsa_raw = true;
-                    p.dbus.session.mode = DbusMode::Filtered;
+                for grant in grants {
+                    grant(p);
                 }
                 let list = system_places(&ctx.permissions);
                 let a = args_of(&ctx);
@@ -5684,7 +5705,7 @@ mod tests {
                     checked += 1;
                     assert!(
                         list.iter().any(|s| at.starts_with(s)),
-                        "the sandbox binds {dst} (minimal {minimal}, all {all}), the check's list does not hold it: {list:?}"
+                        "the sandbox binds {dst} (minimal {minimal}, {granted}), the check's list does not hold it: {list:?}"
                     );
                 }
                 // A link or a missing place gets no bind of its own
@@ -5696,7 +5717,7 @@ mod tests {
                     checked += 1;
                     assert!(
                         at_own.iter().any(|d| Path::new(d.as_str()) == at),
-                        "the check's list holds {} (minimal {minimal}, all {all}), the sandbox does not bind it",
+                        "the check's list holds {} (minimal {minimal}, {granted}), the sandbox does not bind it",
                         at.display()
                     );
                 }

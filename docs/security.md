@@ -1690,8 +1690,7 @@ its three key switches.
 - The app page judges a font or theme link that leads into an entry of
   *Your files* without that entry, and judges the user folders without
   the hidden links at the top, so it may name a little less as kept
-  read-only than the start does; the sandbox check does not probe each
-  entry yet.
+  read-only than the start does.
 - A user folder that only *Your files* shows is opened by SAM as every
   user folder you grant is, also where something is mounted there, so a
   network folder whose server no longer answers can hold up the start.
@@ -2950,8 +2949,7 @@ C4 are added after every grant (see *No grant undoes these protections*).
   whose inode numbers come from the path or repeat; a second name (a hard
   link) of a password file inside a visible folder; the app page's view
   of a font or theme link into an entry and of the hidden links at the
-  top; the sandbox check does not probe each entry yet (see
-  [Your files](#your-files)).
+  top (see [Your files](#your-files)).
 - **C1, keys and credential stores are hidden.** `~/.ssh`, `~/.gnupg` and
   the credential stores are hidden unless you allow them, also where a
   link leads and after every other mount; the switches that allow them
@@ -2966,8 +2964,9 @@ C4 are added after every grant (see *No grant undoes these protections*).
   and also in a namespace the app makes itself (see *The whole home
   read-only is rebuilt*).
 
-  *Not given yet:* stores in a settings or data folder outside the home;
-  a folder inside a store that you list as an extra folder without the
+  *Not given yet:* stores in a settings or data folder outside the home,
+  which a grant of that folder shows and the sandbox check reports as a
+  failure; a folder inside a store that you list as an extra folder without the
   whole home (`~/.mozilla/firefox`), which the app is shown and the sandbox
   check reports as a failure;
   a key folder or store that its own variable moves (`GNUPGHOME`); a store
@@ -3012,7 +3011,9 @@ C4 are added after every grant (see *No grant undoes these protections*).
   a start file or start folder that a program outside the sandbox
   replaces while the app runs; a second name made with a hard link; start places in a settings or data folder outside the
   home, at the top of the home where a variable is set to the home itself,
-  or in a start whose environment does not name that folder; the user
+  or in a start whose environment does not name that folder (in the first
+  two, the sandbox check reports a start place a grant shows writable as a
+  failure); the user
   folders file behind a link; a way swapped between SAM's look and the
   mount on a filesystem whose inode numbers come from the path or repeat
   (elsewhere such a swap ends the start before the app runs, see
@@ -3192,11 +3193,14 @@ rules.
 1. It takes the same path as a real start, but SAM's runner starts a test
    program instead of the app, after Landlock and the syscall filter are in
    place.
-2. The test program observes the sandbox from the inside: which folders it
-   sees (by device and inode), where it can write (with invisible
-   `O_TMPFILE` files), network routes, device nodes, reachable D-Bus names,
-   `NoNewPrivs`, capabilities, user namespaces, and the seccomp and Landlock
-   state.
+2. The test program observes the sandbox from the inside: which folders
+   and files it sees (by device and inode), where it can write (with
+   invisible `O_TMPFILE` files in a folder; a file it opens for writing
+   without making, shortening or changing anything, and one a program runs
+   from, which the kernel refuses to open for writing, it judges by
+   whether its mount is read-only), network routes, device nodes,
+   reachable D-Bus names, `NoNewPrivs`, capabilities, user namespaces, and
+   the seccomp and Landlock state.
 3. SAM compares what it observed with what it expects. For your files and
    folders, it expects at each place it looks (the home, each user folder,
    each extra folder) what the start's own plan shows there, the plan the
@@ -3208,6 +3212,23 @@ rules.
    folder named like SAM's leads to it. So a read-only extra folder inside
    the writable home is expected read-only, and a user folder SAM refuses
    is expected as the other grants show its place, not at its own access.
+   By a walk of its own through the places your settings and this
+   computer name, never through what the sandbox mounts, it also looks
+   at:
+   - SAM's programs (C4), wherever the sandbox would show them, and SAM's
+     helper inside the sandbox: none may be writable;
+   - SAM's own folders (C2), at the top and one level inside, as named and
+     where they really are: hidden;
+   - every start place (C3): at most read-only;
+   - every key folder and credential store your settings do not give
+     (C1): hidden;
+   - with *Your files* in a private home, each entry at the top of your
+     home: at the access the start shows it, a hidden one absent.
+
+   It looks at start places, key folders and stores under your home as
+   named and as it really is, under the folders `XDG_CONFIG_HOME` and
+   `XDG_DATA_HOME` name, also outside the home, and where each really
+   leads.
    Where the sandbox binds a folder of the system (the system and library
    folders it binds read-only whole, the parts of the system it binds
    inside the folders it makes itself) or SAM's own fonts and theme files
@@ -3229,6 +3250,12 @@ What this does not prove:
 - Whether the refusal rules are right. The start and the check share them
   (what counts as a key folder, a start place, a system folder or one of
   SAM's folders), so a mistake in them is in both.
+- A start place, store or program that is not there when the check runs:
+  there is nothing to look at, and the check does not ask whether the app
+  could make it.
+- A file whose mode alone refuses writing counts as not writable, also a
+  program of SAM's that you own, whose mode the app could change where
+  its mount is writable.
 
 An independent model of these rules double-checks the start's decisions in
 SAM's test suite, on fixed sample homes; checking real sandboxes against it
@@ -3237,14 +3264,23 @@ comes with a later step of SAM's plan (step 15).
 Where the sandbox really shows more than SAM's rules allow, the check fails.
 A folder inside a credential store that you list as an extra folder without
 the whole home (`~/.mozilla/firefox`) is such a case: the sandbox shows it,
-and C1 says it should not (see *What an app sees: the file rules*).
+and C1 says it should not (see *What an app sees: the file rules*). So are
+a start place or a store in a settings or data folder outside the home
+(`XDG_CONFIG_HOME=/data/cfg`) that a user folder or an extra folder shows,
+and a start place at the top of the home where `XDG_CONFIG_HOME` or
+`XDG_DATA_HOME` is the home itself, with the whole home writable: SAM's
+guard does not cover these places yet (C1, C3). With
+`security.check_before_launch`, such an app does not start until it does
+(step 9 of SAM's plan; the top of the home in a later step).
 
 With `security.check_before_launch`, SAM repeats the check before a start
 whenever SAM, the app's settings, the security settings or the computer have
 changed, and refuses to start on any failure. To tell whether anything
 changed, it works out the start's plan once more before each start, so each
 start pays that cost twice; it grows with the number of entries at the top
-of your home.
+of your home. What the check looks at counts as such a change: a start
+place, store or entry of *Your files* that appears or goes away, but not
+the same file saved anew.
 
 For a 32-bit app the check also notes that its socket limit is incomplete
 (see the syscall filter); this note is neither passed nor failed, so it

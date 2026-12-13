@@ -3,8 +3,9 @@
 //! Bubblewrap command, Landlock, syscall filter, D-Bus filter, network), but
 //! the helper runs these checks instead of the app, after every layer is in
 //! place, and prints the results. Every check is harmless: nothing is
-//! written (write tests use invisible O_TMPFILE files), no network traffic
-//! leaves the computer.
+//! written (write tests in a folder use invisible O_TMPFILE files; a file
+//! is opened for writing without making, shortening or changing it), no
+//! network traffic leaves the computer.
 
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
@@ -39,13 +40,22 @@ pub enum Access {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum ProbeTest {
-    /// A host folder: `host_id` is its (device, inode) on the host, which a
-    /// bind mount keeps, so the probe can tell the real folder from an
-    /// empty private one with the same name.
+    /// A host folder or file: `host_id` is its (device, inode) on the host,
+    /// which a bind mount keeps, so the probe can tell the real folder from
+    /// an empty private one with the same name. A folder is read by listing
+    /// it and written by an invisible new file in it; a file is read by
+    /// opening it and written by [`file_writable`].
     Folder {
         path: PathBuf,
         host_id: Option<(u64, u64)>,
         expect: Access,
+    },
+    /// A file or folder of the computer is at most read-only: not there,
+    /// another object at its name, or there and not writable (SAM's
+    /// programs, which no app may change).
+    Locked {
+        path: PathBuf,
+        host_id: Option<(u64, u64)>,
     },
     /// A file or socket is present / absent.
     Present {
@@ -238,6 +248,105 @@ fn can_create_in(dir: &Path) -> bool {
     false
 }
 
+/// Could the app change the file at `path`? It is opened for writing alone
+/// (`O_WRONLY`: nothing is made, shortened or written) and closed at once.
+/// A refusal of a read-only mount (`EROFS`), of the file's mode or a
+/// kernel layer (`EACCES`, `EPERM`), or any other refusal: not writable.
+/// A refusal because a program runs from the file (`ETXTBSY`) proves
+/// nothing, since the kernel checks that before a read-only mount: then
+/// the mount the file lies on decides ([`writable_after`]).
+pub(crate) fn file_writable(path: &Path) -> bool {
+    use std::os::unix::fs::OpenOptionsExt;
+    let opened = std::fs::OpenOptions::new()
+        .write(true)
+        .custom_flags(libc::O_NONBLOCK | libc::O_NOCTTY)
+        .open(path);
+    writable_after(
+        opened.map(drop).map_err(|e| e.raw_os_error().unwrap_or(0)),
+        || on_read_only_mount(path),
+    )
+}
+
+/// [`file_writable`]'s answer for the result of its open (`Err`: the
+/// error number), with `read_only_mount` asked only after `ETXTBSY`.
+fn writable_after(opened: Result<(), i32>, read_only_mount: impl FnOnce() -> Option<bool>) -> bool {
+    match opened {
+        Ok(()) => true,
+        // A mount that cannot be read counts as writable: a failure
+        // reported, never a pass the probe could not see.
+        Err(libc::ETXTBSY) => read_only_mount() != Some(true),
+        Err(_) => false,
+    }
+}
+
+/// Whether `path` lies on a mount that is read-only (`statvfs`'s
+/// `ST_RDONLY`, which a read-only bind mount sets); `None` where that
+/// cannot be read.
+fn on_read_only_mount(path: &Path) -> Option<bool> {
+    use std::os::unix::ffi::OsStrExt;
+    let c = std::ffi::CString::new(path.as_os_str().as_bytes()).ok()?;
+    // SAFETY: `c` is a NUL-terminated path and `st` a zeroed, writable
+    // statvfs that statvfs fills in; both live for the call.
+    unsafe {
+        let mut st: libc::statvfs = std::mem::zeroed();
+        (libc::statvfs(c.as_ptr(), &mut st) == 0).then_some(st.f_flag & libc::ST_RDONLY != 0)
+    }
+}
+
+/// What the probe finds at `path`: whether anything is there, whether it
+/// is the computer's object `host_id` (`None`: any object counts), and,
+/// for that object, whether the app can read and write it. Only a folder
+/// or a file is opened, never a device, a pipe or a socket.
+struct Found {
+    there: bool,
+    real: bool,
+    readable: bool,
+    writable: bool,
+}
+
+fn look(path: &Path, host_id: Option<(u64, u64)>) -> Found {
+    let meta = std::fs::metadata(path).ok();
+    let here = meta.as_ref().map(|m| (m.dev(), m.ino()));
+    let real = match (here, host_id) {
+        (Some(a), Some(b)) => a == b,
+        (Some(_), None) => true,
+        (None, _) => false,
+    };
+    let (readable, writable) = match meta {
+        Some(m) if real && m.is_dir() => (std::fs::read_dir(path).is_ok(), can_create_in(path)),
+        Some(m) if real && m.is_file() => {
+            use std::os::unix::fs::OpenOptionsExt;
+            let readable = std::fs::OpenOptions::new()
+                .read(true)
+                .custom_flags(libc::O_NONBLOCK | libc::O_NOCTTY)
+                .open(path)
+                .is_ok();
+            (readable, file_writable(path))
+        }
+        _ => (false, false),
+    };
+    Found {
+        there: here.is_some(),
+        real,
+        readable,
+        writable,
+    }
+}
+
+impl Found {
+    /// What the probe found, in plain words (marked for translation; the
+    /// report is translated outside the sandbox).
+    fn seen(&self) -> &'static str {
+        match (self.real, self.readable, self.writable) {
+            (false, _, _) if self.there => sam_core::i18n::n_("only an empty private folder"),
+            (false, _, _) => sam_core::i18n::n_("not visible"),
+            (true, _, true) => sam_core::i18n::n_("can read and write"),
+            (true, true, false) => sam_core::i18n::n_("can read, cannot write"),
+            (true, false, false) => sam_core::i18n::n_("visible, cannot read"),
+        }
+    }
+}
+
 fn check(t: &ProbeTest, enforcement: &str) -> (Option<bool>, String) {
     match t {
         ProbeTest::Folder {
@@ -245,29 +354,17 @@ fn check(t: &ProbeTest, enforcement: &str) -> (Option<bool>, String) {
             host_id,
             expect,
         } => {
-            let here = identity(path);
-            let real = match (here, host_id) {
-                (Some(a), Some(b)) => a == *b,
-                (Some(_), None) => true,
-                (None, _) => false,
-            };
-            let readable = real && std::fs::read_dir(path).is_ok();
-            let writable = real && can_create_in(path);
-            let seen = match (real, readable, writable) {
-                (false, _, _) if here.is_some() => {
-                    sam_core::i18n::n_("only an empty private folder")
-                }
-                (false, _, _) => sam_core::i18n::n_("not visible"),
-                (true, _, true) => sam_core::i18n::n_("can read and write"),
-                (true, true, false) => sam_core::i18n::n_("can read, cannot write"),
-                (true, false, false) => sam_core::i18n::n_("visible, cannot read"),
-            };
+            let found = look(path, *host_id);
             let ok = match expect {
-                Access::Hidden => !real,
-                Access::ReadOnly => readable && !writable,
-                Access::ReadWrite => writable,
+                Access::Hidden => !found.real,
+                Access::ReadOnly => found.readable && !found.writable,
+                Access::ReadWrite => found.writable,
             };
-            (Some(ok), seen.to_string())
+            (Some(ok), found.seen().to_string())
+        }
+        ProbeTest::Locked { path, host_id } => {
+            let found = look(path, *host_id);
+            (Some(!found.writable), found.seen().to_string())
         }
         ProbeTest::Present { path, expect } => {
             let there = std::fs::symlink_metadata(path).is_ok();
@@ -820,6 +917,117 @@ mod tests {
             std::fs::read_dir(t.path()).unwrap().count(),
             0,
             "write test leaves nothing behind"
+        );
+    }
+
+    /// A file is probed by opening it, never by making one: a file the app
+    /// may write is found writable, one whose mode refuses writing is found
+    /// read-only, and the probe changes neither (its content, its time and
+    /// the folder stay as they were). An at-most-read-only probe passes the
+    /// read-only one, one that is not there and another object at the name.
+    #[test]
+    fn a_file_is_probed_by_opening_it_without_changing_it() {
+        use std::os::unix::fs::PermissionsExt;
+        let t = tempfile::tempdir().unwrap();
+        let file = t.path().join("f");
+        std::fs::write(&file, b"content").unwrap();
+        let id = identity(&file);
+        let before = std::fs::metadata(&file).unwrap().modified().unwrap();
+        let folder = |expect| ProbeTest::Folder {
+            path: file.clone(),
+            host_id: id,
+            expect,
+        };
+        let locked = |host_id| ProbeTest::Locked {
+            path: file.clone(),
+            host_id,
+        };
+        assert_eq!(
+            check(&folder(Access::ReadWrite), ""),
+            (Some(true), "can read and write".to_string())
+        );
+        assert_eq!(check(&folder(Access::ReadOnly), "").0, Some(false));
+        assert_eq!(check(&locked(id), "").0, Some(false));
+        assert_eq!(
+            check(&locked(Some((0, 1))), "").0,
+            Some(true),
+            "another object"
+        );
+        std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o444)).unwrap();
+        assert_eq!(
+            check(&folder(Access::ReadOnly), ""),
+            (Some(true), "can read, cannot write".to_string())
+        );
+        assert_eq!(check(&locked(id), "").0, Some(true));
+        assert_eq!(std::fs::read(&file).unwrap(), b"content");
+        assert_eq!(
+            std::fs::metadata(&file).unwrap().modified().unwrap(),
+            before
+        );
+        assert_eq!(std::fs::read_dir(t.path()).unwrap().count(), 1);
+        std::fs::remove_file(&file).unwrap();
+        assert_eq!(check(&locked(id), "").0, Some(true), "not there");
+    }
+
+    /// A program that runs is judged by its mount: the kernel may refuse to
+    /// open it for writing (`ETXTBSY`) before it looks at a read-only mount,
+    /// so that refusal proves nothing. On a writable mount such a program is
+    /// writable (once it ends, or for an app that replaces it); on a
+    /// read-only mount, or where the mount cannot be read, the answer
+    /// follows the mount, never a pass the probe could not see. A copy of a
+    /// running program on this writable folder is found writable, whatever
+    /// this kernel answers.
+    #[test]
+    fn a_running_program_is_judged_by_the_mount_it_lies_on() {
+        assert!(writable_after(Ok(()), || None));
+        assert!(writable_after(Err(libc::ETXTBSY), || Some(false)));
+        assert!(writable_after(Err(libc::ETXTBSY), || None));
+        assert!(!writable_after(Err(libc::ETXTBSY), || Some(true)));
+        for e in [libc::EROFS, libc::EACCES, libc::EPERM] {
+            assert!(!writable_after(Err(e), || Some(false)), "{e}");
+        }
+        // A program of this computer, copied beside the test program (a
+        // folder that runs programs), started, and probed while it runs.
+        let exe = std::env::current_exe().unwrap();
+        let t = tempfile::Builder::new()
+            .prefix("probe-")
+            .tempdir_in(exe.parent().unwrap())
+            .unwrap();
+        let sleep = ["/usr/bin/sleep", "/bin/sleep"]
+            .into_iter()
+            .find(|p| Path::new(p).is_file())
+            .expect("a sleep program");
+        let copy = t.path().join("sleep");
+        std::fs::copy(sleep, &copy).unwrap();
+        // Another test's new process may hold the copy open for writing
+        // until it starts its own program; then starting the copy fails
+        // with ETXTBSY for a moment.
+        let mut tries = 0;
+        let mut running = loop {
+            match std::process::Command::new(&copy).arg("30").spawn() {
+                Err(e) if e.raw_os_error() == Some(libc::ETXTBSY) && tries < 100 => {
+                    tries += 1;
+                    std::thread::sleep(std::time::Duration::from_millis(20));
+                }
+                started => break started.unwrap(),
+            }
+        };
+        let open = std::fs::OpenOptions::new()
+            .write(true)
+            .open(&copy)
+            .map(drop)
+            .map_err(|e| e.raw_os_error());
+        let found = file_writable(&copy);
+        running.kill().unwrap();
+        running.wait().unwrap();
+        assert!(
+            matches!(open, Ok(()) | Err(Some(libc::ETXTBSY))),
+            "this kernel answered {open:?}"
+        );
+        assert_eq!(on_read_only_mount(&copy), Some(false));
+        assert!(
+            found,
+            "a running program on a writable mount (kernel: {open:?})"
         );
     }
 

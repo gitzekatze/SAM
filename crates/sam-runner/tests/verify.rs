@@ -247,4 +247,54 @@ fn the_sandbox_check_passes_and_catches_mismatches() {
         "G-14: the credential store the sandbox shows is reported: {:?}",
         failures(&out)
     );
+
+    // 7. A start place, a credential store and SAM's helper (A2b): with the
+    //    whole home writable, the sandbox locks `~/.bashrc` read-only and
+    //    hides `~/.netrc`, the helper is shown read-only while it runs, and
+    //    nothing fails; "your files" read and write in a private home
+    //    passes too. Shown writable by a raw Bubblewrap argument, the start
+    //    place must fail the check (before A2b only autostart and menu
+    //    entries were probed).
+    let bashrc = home.join(".bashrc");
+    fs::write(&bashrc, "# a start file\n").unwrap();
+    fs::write(home.join(".netrc"), "machine example.org\n").unwrap();
+    let whole_home = |raw: Vec<String>| {
+        let mut p = PermissionSet::strict_gui();
+        p.filesystem.home = true;
+        p.filesystem.home_access = Access::Rw;
+        p.advanced.extra_bwrap_args = raw;
+        p
+    };
+    app.set_permissions(&id, whole_home(Vec::new())).unwrap();
+    let out = app.verify(&id).unwrap();
+    assert!(failures(&out).is_empty(), "A2b: {:?}", failures(&out));
+    for title in [
+        "Start place ~/.bashrc cannot be changed",
+        "Start place ~/.config/user-dirs.dirs cannot be changed",
+        "Credential store ~/.netrc stays hidden",
+        "SAM's program /run/sam/sam-jail-run cannot be changed",
+    ] {
+        assert!(passed(&out, title), "A2b: {title} checked");
+    }
+    let mut p = PermissionSet::strict_gui();
+    p.filesystem.files = Access::Rw;
+    app.set_permissions(&id, p).unwrap();
+    let out = app.verify(&id).unwrap();
+    assert!(
+        failures(&out).is_empty(),
+        "A2b, your files: {:?}",
+        failures(&out)
+    );
+    assert!(passed(&out, "Your files: ~/ref"), "A2b: entry checked");
+    let at = bashrc.display().to_string();
+    app.set_permissions(&id, whole_home(vec!["--bind".into(), at.clone(), at]))
+        .unwrap();
+    let out = app.verify(&id).unwrap();
+    assert!(
+        failures(&out)
+            .iter()
+            .any(|f| f.starts_with("Start place ~/.bashrc cannot be changed:")),
+        "the start place shown writable is reported: {:?}",
+        failures(&out)
+    );
 }

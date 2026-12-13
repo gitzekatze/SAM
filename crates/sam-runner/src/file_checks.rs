@@ -349,7 +349,7 @@ fn rank(a: Access) -> u8 {
     }
 }
 
-fn lowest(a: Access, b: Access) -> Access {
+pub(crate) fn lowest(a: Access, b: Access) -> Access {
     if rank(a) <= rank(b) {
         a
     } else {
@@ -480,7 +480,7 @@ fn item(
 /// Where the app reaches the host path `path` inside the sandbox of the
 /// plan `answers`, and what the plan shows there; `None` where the name is
 /// not there inside the sandbox.
-fn reached(answers: &Answers, path: &Path) -> Option<(PathBuf, Access)> {
+pub(crate) fn reached(answers: &Answers, path: &Path) -> Option<(PathBuf, Access)> {
     let at = answers.reached(path)?;
     let rw = answers.shown_at(&at)?;
     Some((at, shown(rw)))
@@ -494,7 +494,7 @@ fn reached(answers: &Answers, path: &Path) -> Option<(PathBuf, Access)> {
 /// all at the place the probe reaches, links resolved. `user_folder`: a
 /// user folder's probe, for the one carve-out of the rule for start
 /// places.
-fn expect(
+pub(crate) fn expect(
     answers: &Answers,
     p: &PermissionSet,
     host: &HostInfo,

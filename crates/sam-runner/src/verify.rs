@@ -138,6 +138,11 @@ fn checks(
             }
         }
     }
+    // SAM's programs, SAM's folders, every start place and credential
+    // store, and each entry of "your files", found by the check's own walk.
+    let walk = crate::place_checks::Walk::here();
+    let places = crate::place_checks::place_checks(answers, p, host, &lists, &walk, &v);
+    v.extend(places);
     v.push(c(
         "usr",
         "System",
@@ -689,13 +694,24 @@ fn check_key_of(app: &AppEntry, cfg: &Config, host: &HostInfo, planned: &ProbePl
 /// What of a plan goes into the key: each check's id and test, without the
 /// titles (they follow the language, not the computer), without the values
 /// of passed-through variables (a per-start token would make every start
-/// check again, and a secret would go into the record), and with only
+/// check again, and a secret would go into the record), with only
 /// "another port listens" for the hidden local services (which port is the
-/// lowest changes by itself).
+/// lowest changes by itself), without the object of the computer at
+/// the places of [`crate::place_checks`] (a start file or an entry of "your
+/// files" saved anew is another object at the same place, with the same
+/// expectation), and without the checks of SAM's programs and SAM's own
+/// folders, whose places SAM changes itself while what the check expects
+/// there follows from the settings and SAM's build, both in the key
+/// ([`crate::place_checks::SAMS_OWN_IDS`]: with them, every start of SAM's
+/// AppImage had a new key, and so had the first check after a start made
+/// the missing names of SAM's programs).
 fn plan_fingerprint(planned: &ProbePlan) -> Vec<serde_json::Value> {
+    let place = |id: &str| crate::place_checks::PLACE_IDS.contains(&id);
+    let sams_own = |id: &str| crate::place_checks::SAMS_OWN_IDS.contains(&id);
     planned
         .checks
         .iter()
+        .filter(|c| !sams_own(&c.id))
         .map(|c| {
             let test = match &c.test {
                 ProbeTest::Env { name, expect } => {
@@ -703,6 +719,12 @@ fn plan_fingerprint(planned: &ProbePlan) -> Vec<serde_json::Value> {
                 }
                 ProbeTest::LocalPort { expect: false, .. } => {
                     serde_json::json!({"kind": "local_port", "other": true})
+                }
+                ProbeTest::Folder { path, expect, .. } if place(&c.id) => {
+                    serde_json::json!({"kind": "folder", "path": path, "expect": expect})
+                }
+                ProbeTest::Locked { path, .. } => {
+                    serde_json::json!({"kind": "locked", "path": path})
                 }
                 t => serde_json::to_value(t).unwrap_or_default(),
             };
@@ -815,8 +837,10 @@ fn add_outside_results(
 /// The check's plan `planned` as the start whose plan is `start` runs it,
 /// for an app with the permissions `p` on `host`: the checks of the home,
 /// the user folders and the extra folders taken from that start's own
-/// plan ([`crate::file_checks::file_checks`]), so a check expects what the
-/// start it runs in shows. A folder that start rebuilds ([`sam_sandbox::plan::StartPlan::rebuilt_folders`]:
+/// plan ([`crate::file_checks::file_checks`]), and those of SAM's
+/// programs and folders, the start places, the credential stores and the
+/// entries of "your files" ([`crate::place_checks::place_checks`]), so a
+/// check expects what the start it runs in shows. A folder that start rebuilds ([`sam_sandbox::plan::StartPlan::rebuilt_folders`]:
 /// the whole home shown read-only, and each small folder in it that
 /// directly holds a place the start hides, a user folder such as
 /// `~/Documents` among them when a password file kept as a link lies
@@ -837,13 +861,22 @@ pub(crate) fn at_the_start(
     host: &HostInfo,
 ) -> ProbePlan {
     let lists = crate::file_checks::Lists::of(p, cfg, paths, host);
-    let files = crate::file_checks::file_checks(&start.answers(), p, host, &lists);
-    let rest = planned
+    let answers = start.answers();
+    let files = crate::file_checks::file_checks(&answers, p, host, &lists);
+    let rest: Vec<ProbeCheck> = planned
         .checks
         .into_iter()
-        .filter(|c| !crate::file_checks::FILE_IDS.contains(&c.id.as_str()));
+        .filter(|c| {
+            let id = c.id.as_str();
+            !crate::file_checks::FILE_IDS.contains(&id)
+                && !crate::place_checks::PLACE_IDS.contains(&id)
+        })
+        .collect();
+    let taken: Vec<ProbeCheck> = files.iter().chain(&rest).cloned().collect();
+    let walk = crate::place_checks::Walk::here();
+    let places = crate::place_checks::place_checks(&answers, p, host, &lists, &walk, &taken);
     let mut planned = ProbePlan {
-        checks: files.into_iter().chain(rest).collect(),
+        checks: files.into_iter().chain(places).chain(rest).collect(),
     };
     let rebuilt = start.rebuilt_folders();
     for check in &mut planned.checks {
@@ -2434,6 +2467,44 @@ mod tests {
             plan_fingerprint(&port(631, true)),
             plan_fingerprint(&port(8080, true)),
             "a granted port is a setting"
+        );
+    }
+
+    /// Where SAM's programs and SAM's own folders lie, and what SAM keeps
+    /// there, do not enter the key: SAM's AppImage shows its programs at a
+    /// new place on every start, a start makes the missing names of SAM's
+    /// programs, and SAM writes its records into its folders, so each start
+    /// of the AppImage, and the first check after such a start, ran the
+    /// whole check again and showed the app as not checked. A start place
+    /// that appears does enter it.
+    #[test]
+    fn the_key_leaves_out_where_sams_programs_and_folders_lie() {
+        let none = plan_fingerprint(&ProbePlan { checks: Vec::new() });
+        let one = |id: &str, test| {
+            plan_fingerprint(&ProbePlan {
+                checks: vec![c(id, "Files", "X", test)],
+            })
+        };
+        for at in [
+            "/tmp/.mount_SAMa1/usr/bin/sam-jail",
+            "/tmp/.mount_SAMb2/usr/bin/sam-jail",
+        ] {
+            let program = ProbeTest::Locked {
+                path: at.into(),
+                host_id: None,
+            };
+            assert_eq!(one("program", program), none, "{at}");
+        }
+        let folder = |at: &str| ProbeTest::Folder {
+            path: at.into(),
+            host_id: None,
+            expect: Access::Hidden,
+        };
+        assert_eq!(one("sams-folder", folder("/d/sam/homes")), none);
+        assert_ne!(
+            one("start-place", folder("/h/.config/autostart")),
+            none,
+            "a start place that appears"
         );
     }
 
