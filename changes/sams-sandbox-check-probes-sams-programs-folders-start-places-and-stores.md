@@ -29,7 +29,8 @@
   judged by whether its mount is read-only.
 - A file the check expects writable that only Landlock refuses, and a
   folder the same on a file system without invisible files, pass the
-  check: the kernel's yes counts there.
+  check: the kernel's yes counts there. So does a folder or file you own
+  whose mode refuses writing, which counts as writable without a try.
 - Each app is checked again once, because the check looks at more
   places; it is checked again when a start place, store or entry of
   *Your files* appears or goes away, when SAM's AppImage or SAM's folders

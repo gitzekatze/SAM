@@ -3282,6 +3282,9 @@ What this does not prove:
   `O_TMPFILE`: the kernel's yes counts there too, since the other way to
   try puts a file in the folder for a moment, so a folder only Landlock
   refuses passes.
+- A folder or file you own whose mode refuses writing, where the check
+  expects it writable: it counts as writable, since the app could change
+  the mode, and nothing is tried, so one that Landlock refuses too passes.
 
 An independent model of these rules double-checks the start's decisions in
 SAM's test suite, on fixed sample homes; checking real sandboxes against it

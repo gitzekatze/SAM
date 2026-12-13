@@ -147,7 +147,7 @@ protection ends. Each protection names the test that proves it; the
 | An app may change SAM's programs, and the check passes it | The check asks the kernel, and opens one for writing only where that cannot tell. **Not covered:** one you own whose mode alone refuses writing | `the_check_finds_a_program_of_sams_the_app_could_change` |
 | A check passes on an old result after SAM's AppImage or SAM's folders moved, or another file took the AppImage's place | The check's key holds where they lie and which file the AppImage is | `the_key_changes_when_sams_programs_or_folders_move_not_when_the_appimage_starts_again` |
 | A correct sandbox's check opens your files for writing, which programs watching them see | The check asks the kernel first | `the_probe_writes_nothing_where_the_kernel_tells` |
-| Landlock refuses a folder the check expects writable, and the check passes it on the kernel's yes (which skips Landlock) | The check tries an invisible file there. **Not covered:** a file, and a folder on a file system without invisible files | `the_sandbox_check_passes_and_catches_mismatches` |
+| Landlock refuses a folder the check expects writable, and the check passes it on the kernel's yes | The check tries an invisible file there. **Not covered:** a file; a folder without invisible files, or one you own whose mode refuses writing | `the_sandbox_check_passes_and_catches_mismatches` |
 | The start shows an entry of *Your files* above its access, and the check passes it | The check probes each entry. This row supersedes "the sandbox check does not probe each entry yet" in the row on "your files" | `the_check_probes_each_entry_of_your_files_at_its_access` |
 
 ## What SAM cannot protect against
