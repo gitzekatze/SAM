@@ -1211,12 +1211,13 @@ mod badge_tests {
     /// setup, a stopped try leaves that start's badge.
     #[test]
     fn a_stopped_try_is_its_own_field_and_leaves_the_last_starts_badge() {
-        let from_main = r#"{"format": 2, "id": "appimage-x-1", "reviewed": true,
+        let from_main = r#"{"format": CURRENT, "id": "appimage-x-1", "reviewed": true,
             "extraction": {"root": "/r", "appdir": "/r/a", "entry": "AppRun"},
             "last_launch": {"started_at": 5, "finished_at": 9, "success": true,
                 "sandbox_failure": false, "setup_failed": false,
-                "missing_layers": ["Landlock"], "summary": "exited normally", "findings": []}}"#;
-        let read: AppEntry = serde_json::from_str(from_main).unwrap();
+                "missing_layers": ["Landlock"], "summary": "exited normally", "findings": []}}"#
+            .replace("CURRENT", &crate::format::CURRENT.to_string());
+        let read: AppEntry = serde_json::from_str(&from_main).unwrap();
         assert_eq!(read.stopped_try, None);
         let written = serde_json::to_value(&read).unwrap();
         assert!(written.get("stopped_try").is_none(), "{written}");

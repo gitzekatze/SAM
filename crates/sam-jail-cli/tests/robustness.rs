@@ -270,6 +270,27 @@ fn damaged_files_are_moved_aside_and_reported() {
         out.contains("Damaged files") && out.contains(".damaged-"),
         "{out}"
     );
+    // An app record whose format number is no whole number, or that is no
+    // JSON object at all, is damaged too: it is moved aside, not named as
+    // saved by an older version of SAM.
+    for record in [
+        r#"{"format": 1.0, "id": "appimage-demo-1234", "name": "Demo"}"#,
+        r#"{"format": "2", "id": "appimage-demo-1234", "name": "Demo"}"#,
+        "[]",
+    ] {
+        let e = env();
+        fs::write(e.data.join("apps/appimage-demo-1234.json"), record).unwrap();
+        let o = sam(&e, &["--json", "list"]);
+        no_panic(&o, record);
+        let err = String::from_utf8_lossy(&o.stderr);
+        assert!(o.status.success(), "{record}: SAM carries on: {err}");
+        assert_eq!(
+            damaged_in(&e.data.join("apps")),
+            1,
+            "{record}: not moved aside: {err}"
+        );
+        assert!(!err.contains("older version"), "{record}: {err}");
+    }
     // A single invalid value is reset, not the whole file.
     let e = env();
     fs::write(

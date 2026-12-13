@@ -44,9 +44,9 @@ pub struct Registry {
 //   stops with an error that says so. Nothing is ever saved without it.
 // - Within one process it is not re-entrant: a change passed to `update`
 //   must not save a record itself (it would wait for its own lock).
-// - Older SAM versions do not take it. Their records read as before (the
-//   format is unchanged), but a save by an older SAM running at the same
-//   time can still overwrite one of this SAM.
+// - Older SAM versions do not take it. This SAM does not read their records
+//   (format 1 and older), but a save by an older SAM running at the same
+//   time can still overwrite one of this SAM's.
 // Reading needs no lock: a record is replaced in one step (`atomic_write`).
 
 /// How long a save of an app record waits for another SAM process to
@@ -233,7 +233,11 @@ impl Registry {
     /// cannot read: one from a newer SAM or one an older SAM saved in a
     /// format this one no longer reads (both left in place), or a damaged
     /// one (moved aside as `<id>.json.damaged-…`). Their data still belongs to
-    /// an app, so it is no leftover to delete (audit U-L4).
+    /// an app, so it is no leftover to delete (audit U-L4). Every file whose
+    /// name starts with `<id>.json` counts, except a copy of a record that an
+    /// earlier SAM kept before migrating it (`<id>.json.format<N>.bak`): it
+    /// is no record, so once the record itself is deleted, as the reason for
+    /// an older record says, the app's data is offered.
     pub fn record_ids(&self) -> std::collections::HashSet<String> {
         fs::read_dir(self.paths.apps_dir())
             .into_iter()
@@ -241,8 +245,12 @@ impl Registry {
             .flatten()
             .filter_map(|e| {
                 let name = e.file_name().to_string_lossy().into_owned();
-                let id = name.split_once(".json").map(|(id, _)| id.to_string())?;
-                valid_id(&id).then_some(id)
+                let (id, rest) = name.split_once(".json")?;
+                let record_copy = rest
+                    .strip_prefix(".format")
+                    .and_then(|r| r.strip_suffix(".bak"))
+                    .is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()));
+                (valid_id(id) && !record_copy).then(|| id.to_string())
             })
             .collect()
     }
@@ -254,7 +262,9 @@ impl Registry {
     fn load_file(&self, p: &Path) -> Result<AppEntry> {
         let s = fs::read_to_string(p)?;
         let v: serde_json::Value = serde_json::from_str(&s)?;
-        let found = sam_core::format::of_json(&v);
+        // No JSON object, or a format number that is no whole number:
+        // damaged (a JSON error), never named as of an older format.
+        let found = sam_core::format::of_record(&v)?;
         sam_core::format::check_not_newer(p, found)?;
         // The menu entry the message names belongs to the record's file
         // name, the only name known before the record is read.
@@ -1250,8 +1260,9 @@ mod tests {
         // left in place (the format before the current one, `0`, or no
         // number, which reads as 0), hid the change. Such a record is of a
         // format SAM no longer reads: it is not read at all, by any way in,
-        // and stays as it is. (`1.0` is no number a record can have: such a
-        // record is moved aside as damaged.)
+        // and stays as it is. (A format number that is no whole number, such
+        // as `1.0` or `"2"`, makes the record damaged: it is moved aside, see
+        // `damaged_files_are_moved_aside_and_reported`.)
         let saved = fs::read_to_string(&file).unwrap();
         let lowered = [
             Some(serde_json::json!(sam_core::format::CURRENT - 1)),

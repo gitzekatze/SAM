@@ -1157,9 +1157,13 @@ pub fn diagnostics(app: &Rc<App>) -> adw::NavigationPage {
                         row.set_subtitle(&if n == 0 {
                             crate::i18n::tr("Nothing left behind.")
                         } else {
+                            // Says nothing of a new sandbox using them: only
+                            // data kept by SAM's own removal goes back to the
+                            // same AppImage, not that of an app whose record
+                            // was deleted by hand (review of the format floor).
                             crate::i18n::trn(
-                                "Settings and files of {n} app whose sandbox was removed: {size}. A new sandbox for the same AppImage would use them again.",
-                                "Settings and files of {n} apps whose sandbox was removed: {size}. A new sandbox for the same AppImage would use them again.",
+                                "Settings and files of {n} app whose sandbox was removed: {size}.",
+                                "Settings and files of {n} apps whose sandbox was removed: {size}.",
                                 n as u64,
                                 &[("size", &glib::format_size(total))],
                             )

@@ -102,7 +102,9 @@ pub fn changed_place_of(e: &anyhow::Error) -> Option<&ChangedPlace> {
 
 /// The code of the first coded error in an error chain, if any. Code that
 /// must return an `io::Error` (a `Read` implementation) carries its coded
-/// error inside it; that one is found too.
+/// error inside it; that one is found too. A file of a format this SAM does
+/// not read has its code as well: [`crate::format::NewerFormat`] and
+/// [`crate::format::OlderFormat`].
 pub fn code_of(e: &anyhow::Error) -> Option<&'static str> {
     e.chain().find_map(|c| {
         // A function marker hides the error it wraps from the chain.
@@ -116,6 +118,14 @@ pub fn code_of(e: &anyhow::Error) -> Option<&'static str> {
                     .and_then(|inner| inner.downcast_ref::<CodedError>())
             })
             .map(|c| c.code)
+            .or_else(|| {
+                c.downcast_ref::<crate::format::NewerFormat>()
+                    .map(|_| crate::format::NEWER_FORMAT)
+            })
+            .or_else(|| {
+                c.downcast_ref::<crate::format::OlderFormat>()
+                    .map(|_| crate::format::OLDER_FORMAT)
+            })
     })
 }
 

@@ -718,17 +718,23 @@ cleanup_stale = true
     }
 
     /// A file already in the current format is not migrated again: an old
-    /// theme name in it is an invalid value and is reset to System. A theme
-    /// that is no text resets only the theme and the file stays (audit
-    /// U-L4: one unreadable value costs nothing else); a file that is no
-    /// TOML at all is damaged (moved aside, the defaults apply).
+    /// theme name in it is an invalid value and is reset to System, while
+    /// the same name in a file of format 0 is migrated. A theme that is no
+    /// text resets only the theme and the file stays (audit U-L4: one
+    /// unreadable value costs nothing else); a file that is no TOML at all
+    /// is damaged (moved aside, the defaults apply).
     #[test]
     fn a_current_settings_file_is_not_migrated_again() {
         let t = tempfile::tempdir().unwrap();
         let paths = crate::paths::Paths::rooted(t.path());
         let file = paths.config_file();
+        let current = crate::format::CURRENT;
         std::fs::create_dir_all(file.parent().unwrap()).unwrap();
-        std::fs::write(&file, "format = 1\n[general]\ntheme = \"breeze-dark\"\n").unwrap();
+        std::fs::write(
+            &file,
+            format!("format = {current}\n[general]\ntheme = \"breeze-dark\"\n"),
+        )
+        .unwrap();
         assert_eq!(Config::load(&paths).unwrap().general.theme, "system");
         std::fs::write(&file, "format = 0\n[general]\ntheme = \"breeze-dark\"\n").unwrap();
         assert_eq!(
@@ -738,7 +744,9 @@ cleanup_stale = true
         );
         std::fs::write(
             &file,
-            "format = 1\n[general]\ntheme = 5\n[compatibility]\nbehavior = \"never\"\n",
+            format!(
+                "format = {current}\n[general]\ntheme = 5\n[compatibility]\nbehavior = \"never\"\n"
+            ),
         )
         .unwrap();
         let c = Config::load(&paths).unwrap();
@@ -752,7 +760,7 @@ cleanup_stale = true
             file.exists(),
             "one unreadable value does not move the file aside"
         );
-        std::fs::write(&file, "format = 1\n[general\ntheme = ").unwrap();
+        std::fs::write(&file, format!("format = {current}\n[general\ntheme = ")).unwrap();
         assert_eq!(Config::load(&paths).unwrap(), Config::default());
         assert!(!file.exists(), "the damaged file was moved aside");
     }

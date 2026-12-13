@@ -27,12 +27,43 @@ pub const CURRENT: u32 = 2;
 pub const OLDEST_READ: u32 = 2;
 const _: () = assert!(OLDEST_READ <= CURRENT);
 
+/// The code of a [`NewerFormat`] error (`sam-jail --json` reports it).
+pub const NEWER_FORMAT: &str = "newer-format";
+
+/// The code of an [`OlderFormat`] error (`sam-jail --json` reports it).
+pub const OLDER_FORMAT: &str = "older-format";
+
 /// The `format` of a file read as a JSON or TOML value (0 when missing).
 pub fn of_json(v: &serde_json::Value) -> u32 {
     v.get("format")
         .and_then(serde_json::Value::as_u64)
         .map(|n| n.min(u32::MAX as u64) as u32)
         .unwrap_or(0)
+}
+
+/// The `format` of an app record read as a JSON value (0 when missing).
+/// A record that is no JSON object, or whose `format` is there but is no
+/// whole number of 0 or more (`1.0`, `"2"`, `null`), is damaged, as it was
+/// before app records had a lowest format: the error is a JSON error, so
+/// the record is moved aside, never named as saved by an older SAM.
+pub fn of_record(v: &serde_json::Value) -> Result<u32, serde_json::Error> {
+    use serde::de::Error as _;
+    let Some(fields) = v.as_object() else {
+        return Err(serde_json::Error::custom(
+            "an app record must be a JSON object",
+        ));
+    };
+    match fields.get("format") {
+        None => Ok(0),
+        Some(n) => n
+            .as_u64()
+            .map(|n| n.min(u32::MAX as u64) as u32)
+            .ok_or_else(|| {
+                serde_json::Error::custom(format!(
+                    "the format number {n} is not a whole number of 0 or more"
+                ))
+            }),
+    }
 }
 
 /// Error for a file written by a newer SAM.

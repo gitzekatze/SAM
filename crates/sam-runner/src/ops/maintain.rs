@@ -2662,6 +2662,49 @@ mod tests {
         assert!(!sam.paths.app_home("appimage-gone-1234").exists());
     }
 
+    /// The data of an app an older SAM saved, whose record this SAM does
+    /// not read, is neither listed nor removed as left over while the
+    /// record exists. Once the person deletes the record, as the reason
+    /// says, its data is offered, also when the copy of the record that a
+    /// development build kept beside it (`<id>.json.format0.bak`) is still
+    /// there: such a copy is no record (review of the format floor, MF1).
+    #[test]
+    fn data_of_an_older_record_is_offered_only_once_its_record_is_deleted() {
+        let t = tempfile::tempdir().unwrap();
+        let sam = Sam::with_paths(Paths::rooted(t.path())).unwrap();
+        let apps = sam.paths.apps_dir();
+        fs::create_dir_all(&apps).unwrap();
+        let id = "appimage-old-1234";
+        let record = apps.join(format!("{id}.json"));
+        let old = format!(r#"{{"id": "{id}", "name": "Old"}}"#);
+        fs::write(&record, &old).unwrap();
+        fs::write(apps.join(format!("{id}.json.format0.bak")), &old).unwrap();
+        let home = sam.paths.app_home(id);
+        fs::create_dir_all(home.join("Documents")).unwrap();
+        let listed = |sam: &Sam| -> Vec<String> {
+            sam.leftover_data()
+                .unwrap()
+                .into_iter()
+                .map(|d| d.id)
+                .collect()
+        };
+        assert!(listed(&sam).is_empty(), "listed while its record exists");
+        assert!(
+            sam.remove_leftover_data().unwrap().is_empty(),
+            "removed while its record exists"
+        );
+        assert!(
+            home.exists(),
+            "the home was removed while its record exists"
+        );
+        assert_eq!(fs::read_to_string(&record).unwrap(), old, "record changed");
+
+        fs::remove_file(&record).unwrap();
+        assert_eq!(listed(&sam), [id], "not offered once its record is deleted");
+        sam.remove_leftover_data().unwrap();
+        assert!(!home.exists(), "not removed once its record is deleted");
+    }
+
     /// A download that waited for an answer about an update for more
     /// than a week (the question was never answered) is deleted when
     /// updates are checked; a younger one stays for its answer. Before,

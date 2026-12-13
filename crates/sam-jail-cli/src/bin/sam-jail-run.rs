@@ -324,6 +324,20 @@ fn main() {
                 notify(&sam_core::i18n::tr("SAM could not start the app"), &message);
                 std::process::exit(1);
             }
+            // A file of a format this SAM does not read (an app record an
+            // older SAM saved, or a file of a newer SAM): SAM's window does
+            // not show such an app and repairs no such file, so the notice
+            // does not send the person there; the message says how to go on.
+            if matches!(
+                sam_core::error::code_of(&e),
+                Some(sam_core::format::OLDER_FORMAT | sam_core::format::NEWER_FORMAT)
+            ) {
+                notify(
+                    &sam_core::i18n::tr("SAM could not start the app"),
+                    &format!("{message} ({part})"),
+                );
+                std::process::exit(1);
+            }
             // A place SAM binds changed while the start was prepared: the
             // only way on is a new start, which checks again; nothing to
             // repair, nothing to start anyway.

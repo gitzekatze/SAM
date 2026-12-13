@@ -86,7 +86,7 @@ msgid "invalid value for '{key}': {raw}"
 msgstr "valor no válido para «{key}»: {raw}"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-core/src/format.rs:47
+#: crates/sam-core/src/format.rs:78
 msgid ""
 "{file} was written by a newer SAM (format {found}, this SAM knows up to "
 "{known}); update SAM. The file was left unchanged."
@@ -95,17 +95,17 @@ msgstr ""
 "hasta el {known}); actualiza SAM. El archivo no se modificó."
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-core/src/format.rs:80
+#: crates/sam-core/src/format.rs:111
 msgid ""
 "{file} was saved by an older version of SAM, which this version no longer "
 "reads. SAM leaves it untouched. Add the app again to use it. To remove the "
 "old app, delete {file} and {launcher}; SAM's cleanup then offers its other "
 "files."
 msgstr ""
-"{file} lo guardó una versión anterior de SAM, que esta versión ya no lee. SAM "
-"lo deja sin cambios. Vuelve a añadir la app para usarla. Para quitar la app "
-"antigua, borra {file} y {launcher}; después, la limpieza de SAM ofrece sus "
-"demás archivos."
+"{file} lo guardó una versión anterior de SAM, que esta versión ya no lee. "
+"SAM lo deja sin cambios. Vuelve a añadir la app para usarla. Para quitar la "
+"app antigua, borra {file} y {launcher}; después, la limpieza de SAM ofrece "
+"sus demás archivos."
 
 #: crates/sam-core/src/host.rs:79
 msgid ""
@@ -5361,7 +5361,7 @@ msgid "Export…"
 msgstr "Exportar…"
 
 #: crates/sam-gtk/src/pages.rs:630 crates/sam-gtk/src/pages.rs:777
-#: crates/sam-gtk/src/pages.rs:1130 crates/sam-gtk/src/pages.rs:1185
+#: crates/sam-gtk/src/pages.rs:1130 crates/sam-gtk/src/pages.rs:1189
 msgid "Delete"
 msgstr "Borrar"
 
@@ -5523,25 +5523,18 @@ msgid "Nothing left behind."
 msgstr "No queda nada."
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-gtk/src/pages.rs:1160
-msgid ""
-"Settings and files of {n} app whose sandbox was removed: {size}. A new "
-"sandbox for the same AppImage would use them again."
+#: crates/sam-gtk/src/pages.rs:1164
+msgid "Settings and files of {n} app whose sandbox was removed: {size}."
 msgid_plural ""
-"Settings and files of {n} apps whose sandbox was removed: {size}. A new "
-"sandbox for the same AppImage would use them again."
-msgstr[0] ""
-"Ajustes y archivos de {n} aplicación cuyo entorno aislado se quitó: {size}. "
-"Un nuevo entorno aislado para el mismo AppImage volvería a usarlos."
-msgstr[1] ""
-"Ajustes y archivos de {n} aplicaciones cuyo entorno aislado se quitó: "
-"{size}. Un nuevo entorno aislado para el mismo AppImage volvería a usarlos."
+"Settings and files of {n} apps whose sandbox was removed: {size}."
+msgstr[0] "Ajustes y archivos de {n} aplicación cuyo entorno aislado se quitó: {size}."
+msgstr[1] "Ajustes y archivos de {n} aplicaciones cuyo entorno aislado se quitó: {size}."
 
-#: crates/sam-gtk/src/pages.rs:1183
+#: crates/sam-gtk/src/pages.rs:1187
 msgid "Delete Data of Removed Sandboxes?"
 msgstr "¿Eliminar los datos de entornos aislados quitados?"
 
-#: crates/sam-gtk/src/pages.rs:1184
+#: crates/sam-gtk/src/pages.rs:1188
 msgid ""
 "The settings, logins and saved files of apps whose sandbox was removed are "
 "deleted. This cannot be undone."
@@ -5550,11 +5543,11 @@ msgstr ""
 "aplicaciones cuyo entorno aislado se quitó. No se puede deshacer."
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-gtk/src/pages.rs:1195
+#: crates/sam-gtk/src/pages.rs:1199
 msgid "Deleted {size}"
 msgstr "Se eliminaron {size}"
 
-#: crates/sam-gtk/src/pages.rs:1204
+#: crates/sam-gtk/src/pages.rs:1208
 msgid "Command line"
 msgstr "Línea de órdenes"
 
@@ -6913,7 +6906,8 @@ msgstr ""
 
 #: crates/sam-jail-cli/src/bin/sam-jail-run.rs:292
 #: crates/sam-jail-cli/src/bin/sam-jail-run.rs:324
-#: crates/sam-jail-cli/src/bin/sam-jail-run.rs:344
+#: crates/sam-jail-cli/src/bin/sam-jail-run.rs:336
+#: crates/sam-jail-cli/src/bin/sam-jail-run.rs:358
 msgid "SAM could not start the app"
 msgstr "SAM no pudo iniciar la aplicación"
 
@@ -6923,13 +6917,13 @@ msgstr "SAM no pudo iniciar la aplicación"
 msgid "SAM function {id}"
 msgstr "función {id} de SAM"
 
-#: crates/sam-jail-cli/src/bin/sam-jail-run.rs:331
-#: crates/sam-jail-cli/src/bin/sam-jail-run.rs:337
+#: crates/sam-jail-cli/src/bin/sam-jail-run.rs:345
+#: crates/sam-jail-cli/src/bin/sam-jail-run.rs:351
 msgid "SAM did not start the app"
 msgstr "SAM no ha iniciado la aplicación"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-jail-cli/src/bin/sam-jail-run.rs:345
+#: crates/sam-jail-cli/src/bin/sam-jail-run.rs:359
 msgid ""
 "{error}\n"
 "Open SAM to repair it."
@@ -6938,12 +6932,12 @@ msgstr ""
 "Abre SAM para repararlo."
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-jail-cli/src/bin/sam-jail-run.rs:378
+#: crates/sam-jail-cli/src/bin/sam-jail-run.rs:392
 msgid "{app} is running without some of its protection"
 msgstr "{app} se está ejecutando sin parte de su protección"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-jail-cli/src/bin/sam-jail-run.rs:382
+#: crates/sam-jail-cli/src/bin/sam-jail-run.rs:396
 msgid ""
 "This start runs without {layers}, which its settings ask for. It still runs "
 "in its sandbox. SAM's page for the app says why."
@@ -6952,7 +6946,7 @@ msgstr ""
 "ejecutándose en su entorno aislado. La página de la app en SAM dice por qué."
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-jail-cli/src/bin/sam-jail-run.rs:427
+#: crates/sam-jail-cli/src/bin/sam-jail-run.rs:441
 #: crates/sam-runner/src/ops/maintain.rs:312
 #: crates/sam-runner/src/ops/maintain.rs:493
 #: crates/sam-runner/src/ops/maintain.rs:510
@@ -6961,18 +6955,18 @@ msgstr ""
 msgid "no registered app '{id}'"
 msgstr "no hay ninguna aplicación registrada «{id}»"
 
-#: crates/sam-jail-cli/src/bin/sam-jail-run.rs:430
+#: crates/sam-jail-cli/src/bin/sam-jail-run.rs:444
 msgid "unpacking the AppImage again"
 msgstr "desempaquetando de nuevo el AppImage"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-jail-cli/src/bin/sam-jail-run.rs:439
-#: crates/sam-jail-cli/src/bin/sam-jail-run.rs:451
+#: crates/sam-jail-cli/src/bin/sam-jail-run.rs:453
+#: crates/sam-jail-cli/src/bin/sam-jail-run.rs:465
 msgid "{app} was not started"
 msgstr "{app} no se inició"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-jail-cli/src/bin/sam-jail-run.rs:440
+#: crates/sam-jail-cli/src/bin/sam-jail-run.rs:454
 msgid ""
 "{reason}.\n"
 "Open SAM → {app} → Test."
@@ -6980,45 +6974,45 @@ msgstr ""
 "{reason}.\n"
 "Abre SAM → {app} → Probar."
 
-#: crates/sam-jail-cli/src/bin/sam-jail-run.rs:475
+#: crates/sam-jail-cli/src/bin/sam-jail-run.rs:489
 msgid "Start it anyway, this one time? [y/N] "
 msgstr "¿Iniciarla de todos modos, solo esta vez? [s/N] "
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-jail-cli/src/bin/sam-jail-run.rs:503
+#: crates/sam-jail-cli/src/bin/sam-jail-run.rs:517
 msgid "{app} ended: {summary}"
 msgstr "{app} terminó: {summary}"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-jail-cli/src/bin/sam-jail-run.rs:511
+#: crates/sam-jail-cli/src/bin/sam-jail-run.rs:525
 msgid "{app} did not run: {summary}"
 msgstr "{app} no se ejecutó: {summary}"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-jail-cli/src/bin/sam-jail-run.rs:519
+#: crates/sam-jail-cli/src/bin/sam-jail-run.rs:533
 msgid "SAM found a likely fix: {fix}. Open SAM to apply it."
 msgstr "SAM encontró una solución probable: {fix}. Abre SAM para aplicarla."
 
-#: crates/sam-jail-cli/src/bin/sam-jail-run.rs:526
+#: crates/sam-jail-cli/src/bin/sam-jail-run.rs:540
 msgid "Press Enter to close this window."
 msgstr "Pulsa Intro para cerrar esta ventana."
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-jail-cli/src/bin/sam-jail-run.rs:533
+#: crates/sam-jail-cli/src/bin/sam-jail-run.rs:547
 msgid "{app} failed to start"
 msgstr "{app} no pudo iniciarse"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-jail-cli/src/bin/sam-jail-run.rs:543
+#: crates/sam-jail-cli/src/bin/sam-jail-run.rs:557
 msgid "SAM found a likely fix: {fix}."
 msgstr "SAM encontró una solución probable: {fix}."
 
-#: crates/sam-jail-cli/src/bin/sam-jail-run.rs:544
+#: crates/sam-jail-cli/src/bin/sam-jail-run.rs:558
 msgid "SAM's repair steps may help."
 msgstr "Los pasos de reparación de SAM pueden ayudar."
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-jail-cli/src/bin/sam-jail-run.rs:547
+#: crates/sam-jail-cli/src/bin/sam-jail-run.rs:561
 msgid "{app} stopped right after starting"
 msgstr "{app} se detuvo justo después de iniciarse"
 
@@ -11736,7 +11730,7 @@ msgstr ""
 "segundos. Inténtalo de nuevo."
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-storage/src/lib.rs:276
+#: crates/sam-storage/src/lib.rs:286
 msgid ""
 "{file}: the app id {id} is not a safe name or does not match the file name; "
 "the record is ignored"
@@ -11745,39 +11739,39 @@ msgstr ""
 "coincide con el nombre del archivo; se ignora el registro"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-storage/src/lib.rs:365
+#: crates/sam-storage/src/lib.rs:375
 msgid "no registered app matches '{query}' (see `sam-jail list`)"
 msgstr ""
 "ninguna aplicación registrada coincide con «{query}» (vea `sam-jail list`)"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-storage/src/lib.rs:372
+#: crates/sam-storage/src/lib.rs:382
 msgid "'{query}' names more than one app: {apps}. Use the app's ID."
 msgstr ""
 "«{query}» coincide con más de una aplicación: {apps}. Usa el ID de la "
 "aplicación."
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-storage/src/lib.rs:452
+#: crates/sam-storage/src/lib.rs:462
 msgid "invalid app id '{id}'"
 msgstr "identificador de aplicación no válido «{id}»"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-storage/src/lib.rs:753
+#: crates/sam-storage/src/lib.rs:763
 msgid "the preset {file} could not be read ({error}); it was moved to {moved}"
 msgstr "no se pudo leer la plantilla {file} ({error}); se movió a {moved}"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-storage/src/lib.rs:760
+#: crates/sam-storage/src/lib.rs:770
 msgid "skipping the damaged preset {file}: {error}"
 msgstr "se omite la plantilla dañada {file}: {error}"
 
-#: crates/sam-storage/src/lib.rs:778
+#: crates/sam-storage/src/lib.rs:788
 msgid "preset name must not be empty"
 msgstr "el nombre de la plantilla no puede estar vacío"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-storage/src/lib.rs:793
+#: crates/sam-storage/src/lib.rs:803
 msgid ""
 "SAM does not save {path} in the preset “{preset}”: a folder written without "
 "a leading / or ~ names a different place at each start. Nothing was saved. "
@@ -11788,7 +11782,7 @@ msgstr ""
 "Escribe en su lugar la ruta completa de la carpeta."
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-storage/src/lib.rs:808
+#: crates/sam-storage/src/lib.rs:818
 msgid ""
 "SAM does not save {path} in the preset “{preset}”: programs outside the "
 "sandbox listen there, and an app could use them to run commands outside its "
@@ -11802,24 +11796,24 @@ msgstr ""
 "página de la aplicación."
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-storage/src/lib.rs:832
+#: crates/sam-storage/src/lib.rs:842
 msgid ""
 "the preset “{other}” already uses the file for this name; choose another name"
 msgstr ""
 "la plantilla «{other}» ya usa el archivo de este nombre; elige otro nombre"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-storage/src/lib.rs:857
+#: crates/sam-storage/src/lib.rs:867
 msgid "{name} (imported)"
 msgstr "{name} (importado)"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-storage/src/lib.rs:859
+#: crates/sam-storage/src/lib.rs:869
 msgid "{name} (imported {n})"
 msgstr "{name} (importado {n})"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-storage/src/lib.rs:919
+#: crates/sam-storage/src/lib.rs:929
 msgid ""
 "this preset was made by a newer SAM (format {format}); update SAM to use it"
 msgstr ""
@@ -11827,9 +11821,24 @@ msgstr ""
 "para usarla"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-storage/src/lib.rs:971
+#: crates/sam-storage/src/lib.rs:981
 msgid "unknown flat preset key '{other}'"
 msgstr "clave «{other}» desconocida en la plantilla plana"
+
+#~ msgid ""
+#~ "Settings and files of {n} app whose sandbox was removed: {size}. A new "
+#~ "sandbox for the same AppImage would use them again."
+#~ msgid_plural ""
+#~ "Settings and files of {n} apps whose sandbox was removed: {size}. A new "
+#~ "sandbox for the same AppImage would use them again."
+#~ msgstr[0] ""
+#~ "Ajustes y archivos de {n} aplicación cuyo entorno aislado se quitó: "
+#~ "{size}. Un nuevo entorno aislado para el mismo AppImage volvería a "
+#~ "usarlos."
+#~ msgstr[1] ""
+#~ "Ajustes y archivos de {n} aplicaciones cuyo entorno aislado se quitó: "
+#~ "{size}. Un nuevo entorno aislado para el mismo AppImage volvería a "
+#~ "usarlos."
 
 #~ msgid ""
 #~ "Steps applied by SAM 0.1.0 are switched off together with the others. The "

@@ -1672,6 +1672,7 @@ tests = [
   "empty_or_relative_folder_settings_are_ignored",
   "one_unreadable_setting_does_not_cost_the_others",
   "data_of_an_unreadable_record_is_not_offered_for_deletion",
+  "data_of_an_older_record_is_offered_only_once_its_record_is_deleted",
 ]
 checks = ["tests/upgrade/run.sh"]
 

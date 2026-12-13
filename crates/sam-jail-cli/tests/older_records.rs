@@ -18,6 +18,9 @@ use sam_storage::Registry;
 /// The part of the reason that names no file (in English, `LC_ALL=C`).
 const OLDER: &str = "was saved by an older version of SAM, which this version no longer reads";
 
+/// The line the menu's notice adds when opening SAM can repair the app.
+const REPAIR: &str = "Open SAM to repair it.";
+
 fn bwrap_works() -> bool {
     Command::new("bwrap")
         .args([
@@ -311,29 +314,42 @@ fn records_saved_by_an_older_sam_are_never_read_or_changed() {
     );
 
     // The command line: `list` names each record on standard error and
-    // shows only the current app; `info` refuses with the reason.
+    // shows only the current app; `info`, `remove --yes`, `review` and
+    // `stop` refuse with the reason and leave the record as it was.
     let o = sam(root, &["--json", "list"]);
     let err = String::from_utf8_lossy(&o.stderr);
     assert_eq!(listed(root), ["appimage-now-5555"]);
-    for (id, _) in &old {
+    for (id, bytes) in &old {
         let file = paths.app_file(id).display().to_string();
         assert!(
             err.lines().any(|l| l.contains(&file) && l.contains(OLDER)),
             "{id}: list does not name it: {err}"
         );
-        let info = isolated(env!("CARGO_BIN_EXE_sam-jail"), root)
-            .args(["--json", "info", id])
-            .env("PATH", "/usr/bin:/bin")
-            .output()
-            .unwrap();
-        let answer = envelope(&info);
-        assert!(
-            !info.status.success()
-                && answer["error"]
-                    .as_str()
-                    .is_some_and(|e| e.contains(OLDER) && e.contains(&file)),
-            "{id}: info: {answer}"
-        );
+        for args in [
+            &["--json", "info", id][..],
+            &["--json", "remove", id, "--yes"][..],
+            &["--json", "review", id][..],
+            &["--json", "stop", id][..],
+        ] {
+            let o = isolated(env!("CARGO_BIN_EXE_sam-jail"), root)
+                .args(args)
+                .env("PATH", "/usr/bin:/bin")
+                .output()
+                .unwrap();
+            let answer = envelope(&o);
+            assert!(
+                !o.status.success()
+                    && answer["error"]
+                        .as_str()
+                        .is_some_and(|e| e.contains(OLDER) && e.contains(&file)),
+                "{id}: {args:?}: {answer}"
+            );
+            assert_eq!(
+                fs::read(paths.app_file(id)).unwrap(),
+                *bytes,
+                "{id}: {args:?} changed the record"
+            );
+        }
     }
     for (id, bytes) in &old {
         assert_eq!(fs::read(paths.app_file(id)).unwrap(), *bytes, "{id}");
@@ -343,12 +359,15 @@ fn records_saved_by_an_older_sam_are_never_read_or_changed() {
 
 /// An app an older SAM saved never starts: `sam-jail run` and its old menu
 /// entry (`sam-jail-run --app-id`) stop with the reason, which names the
-/// record and the app's menu entry to delete, the menu's notice says it,
-/// and no call reaches Bubblewrap; also when the ID of a current app
-/// begins with the old one, which is never started in its place. For a
-/// record without a format number and one of format 1 with SAM's
-/// checksum. Control: a start of the current app reaches the stand-in
-/// Bubblewrap, so its silence before means something.
+/// record and the app's menu entry to delete (`sam-jail --json` gives the
+/// code `older-format` with it), the menu's notice says it without sending
+/// the person to SAM to repair the app, and no call reaches Bubblewrap;
+/// also when the ID of a current app begins with the
+/// old one, which is never started in its place. For a record without a
+/// format number and one of format 1 with SAM's checksum; a record from a
+/// newer SAM gets a notice without the repair line too. Control: a start
+/// of the current app reaches the stand-in Bubblewrap, so its silence
+/// before means something.
 #[test]
 fn starting_an_app_saved_by_an_older_sam_names_the_reason_and_starts_nothing() {
     let tmp = tempfile::tempdir().unwrap();
@@ -378,7 +397,11 @@ fn starting_an_app_saved_by_an_older_sam_names_the_reason_and_starts_nothing() {
         ("of format 1", as_saved_by_format_1(&record, old)),
     ] {
         fs::write(&old_file, &bytes).unwrap();
-        let cli = with_stand_ins(env!("CARGO_BIN_EXE_sam-jail"), root, &["run", old]);
+        let cli = with_stand_ins(
+            env!("CARGO_BIN_EXE_sam-jail"),
+            root,
+            &["--json", "run", old],
+        );
         let menu = with_stand_ins(env!("CARGO_BIN_EXE_sam-jail-run"), root, &["--app-id", old]);
         for (how, o) in [("sam-jail run", &cli), ("sam-jail-run --app-id", &menu)] {
             let said = format!(
@@ -396,9 +419,16 @@ fn starting_an_app_saved_by_an_older_sam_names_the_reason_and_starts_nothing() {
                 o.status.code()
             );
         }
+        assert_eq!(
+            envelope(&cli)["code"],
+            "older-format",
+            "{case}: the code of the refusal"
+        );
         let seen = read(&root.join("notices"));
         assert!(
-            seen.contains("SAM could not start the app") && seen.contains(OLDER),
+            seen.contains("SAM could not start the app")
+                && seen.contains(OLDER)
+                && !seen.contains(REPAIR),
             "{case}: the menu's notice: {seen:?}"
         );
         let _ = fs::remove_file(root.join("notices"));
@@ -413,6 +443,42 @@ fn starting_an_app_saved_by_an_older_sam_names_the_reason_and_starts_nothing() {
             "{case}: the old record changed"
         );
     }
+    // A record from a newer SAM, which SAM leaves alone as well: the menu's
+    // notice says to update SAM, and it too has nothing to repair.
+    let mut newer: serde_json::Value = serde_json::from_slice(&record).unwrap();
+    newer["id"] = old.into();
+    newer["format"] = (sam_core::format::CURRENT + 1).into();
+    let bytes = serde_json::to_vec_pretty(&newer).unwrap();
+    fs::write(&old_file, &bytes).unwrap();
+    let cli = with_stand_ins(
+        env!("CARGO_BIN_EXE_sam-jail"),
+        root,
+        &["--json", "run", old],
+    );
+    assert_eq!(
+        envelope(&cli)["code"],
+        "newer-format",
+        "of a newer format: the code of the refusal"
+    );
+    let menu = with_stand_ins(env!("CARGO_BIN_EXE_sam-jail-run"), root, &["--app-id", old]);
+    let seen = read(&root.join("notices"));
+    assert!(
+        !menu.status.success()
+            && seen.contains("SAM could not start the app")
+            && seen.contains("newer SAM")
+            && !seen.contains(REPAIR),
+        "of a newer format: the menu's notice: {seen:?}"
+    );
+    let _ = fs::remove_file(root.join("notices"));
+    assert!(
+        !root.join("bwrap-calls").exists(),
+        "of a newer format: a call reached Bubblewrap"
+    );
+    assert_eq!(
+        fs::read(&old_file).unwrap(),
+        bytes,
+        "the newer record changed"
+    );
     // Control: the stand-in is the Bubblewrap SAM runs for a start.
     let _ = with_stand_ins(env!("CARGO_BIN_EXE_sam-jail"), root, &["run", &current]);
     assert!(
