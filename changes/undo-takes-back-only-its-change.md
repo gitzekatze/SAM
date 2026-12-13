@@ -9,8 +9,7 @@
 - Undo in the Permission Manager takes back only that change; later
   changes stay. Switching off repair steps leaves settings you changed
   yourself after the step as you set them, except a change made while
-  compatibility mode was on, which switching that mode off puts back, and
-  for apps repaired with SAM 0.1.0 (see the note on their repair steps).
+  compatibility mode was on, which switching that mode off puts back.
 - An undo that adds something rated *Think twice* or *Dangerous* back asks
   like every other change (`group restore --yes`); before, `group restore`
   could grant anything without asking.

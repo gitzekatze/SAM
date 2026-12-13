@@ -3688,7 +3688,6 @@ fn save_launch(
         app.applied_repairs = f.applied_repairs;
         app.repairs_applied = f.repairs_applied;
         app.tried_repairs = f.tried_repairs;
-        app.repair_backup = f.repair_backup;
         app.last_launch = f.last_launch;
     }
     Ok(undone)

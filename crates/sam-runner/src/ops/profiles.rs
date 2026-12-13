@@ -331,10 +331,7 @@ impl Sam {
     /// Puts SAM's recommended settings back and forgets the repair steps,
     /// on the record as it is under the record lock. It also takes off each
     /// argument that a listed step added
-    /// ([`crate::repair::arguments_added_by_steps`]): `--no-sandbox` of a
-    /// step with its own record, and of the step `chromium-no-sandbox` that
-    /// a record saved by SAM 0.1.0 lists by name only, unless it was set
-    /// before the first step (owner decision C of 2026-11-30).
+    /// ([`crate::repair::arguments_added_by_steps`]), such as `--no-sandbox`.
     ///
     /// The recommendation may come from a newer version of the AppImage
     /// (an update keeps the settings and only stores what it recommends),
@@ -381,7 +378,6 @@ impl Sam {
             e.profile.compatibility_mode = false;
             e.repairs_applied.clear();
             e.applied_repairs.clear();
-            e.repair_backup = None;
             e.profile.preset = None;
             Ok(())
         })
@@ -659,14 +655,6 @@ impl Sam {
                 },
                 confirmed,
             )?;
-            // The copy from before the first step, taken once. Never while
-            // a step of SAM 0.1.0 is listed: the settings now hold its
-            // changes, and a copy of them would keep those on when it is
-            // put back. Without a copy, switching off all steps puts SAM's
-            // recommendation in place (owner decision C of 2026-11-30).
-            if as_repair && e.repair_backup.is_none() && crate::repair::old_steps(e).is_empty() {
-                e.repair_backup = Some(e.profile.clone());
-            }
             // A step that replaces a grant SAM no longer gives is a safety
             // step, judged at once: never on trial, so a failed start
             // neither undoes it nor reports it undone (owner decision 10 of
@@ -693,19 +681,12 @@ impl Sam {
                 if !e.repairs_applied.contains(&sug.id) {
                     e.repairs_applied.push(sug.id.clone());
                     e.applied_repairs.push(undo);
-                } else if changed && crate::repair::has_record(e, &sug.id) {
+                } else if changed {
                     // A step applied again for another folder, service or
                     // argument gets a record of its own, so switching the
                     // step off and "Undo repairs" take that back too:
                     // without it, the second folder stayed writable with no
-                    // step left to switch it off. A step listed with no
-                    // record of its own (saved by SAM 0.1.0) gets none: a
-                    // record would make it a newer step, and switching that
-                    // off would leave the 0.1.0 change on with no step
-                    // listed. It stays listed by name, so "Undo repairs"
-                    // puts back the whole copy from before the first step,
-                    // which covers this apply too, also beside newer steps
-                    // (owner decision C of 2026-11-30).
+                    // step left to switch it off.
                     e.applied_repairs.push(undo);
                 }
             }
@@ -742,14 +723,12 @@ impl Sam {
     /// on something that waits for one. The record as saved.
     pub fn undo_repair_step(&self, query: &str, step_id: &str) -> Result<AppEntry> {
         self.switch_off_steps(query, Some(step_id), false, None)
-            .map(|(e, _)| e)
     }
 
     /// Switches off every repair step ([`Sam::switch_off_steps`]); the
     /// record as saved.
     pub fn undo_repairs(&self, query: &str, confirmed: bool) -> Result<AppEntry> {
         self.switch_off_steps(query, None, confirmed, None)
-            .map(|(e, _)| e)
     }
 
     /// Switches off repair steps of the app, as [`crate::repair::switch_off`]
@@ -757,42 +736,40 @@ impl Sam {
     /// every record of it), or all of them. Each takes back only what it
     /// changed, so a change the person made since stays (audit G-F4), except
     /// that the compatibility mode step puts back all settings from before
-    /// it, as turning that mode off does; steps of SAM 0.1.0 are switched
-    /// off together, by putting back the copy from before the first step or
-    /// SAM's recommendation (owner decision C of 2026-11-30).
+    /// it, as turning that mode off does.
     ///
     /// What this turns on that is rated Think twice or Dangerous compared
     /// with the settings now ([`crate::repair::turned_on`]: compatibility
     /// mode, the whole network, a grant switched off since, an argument
-    /// such as `--no-sandbox`) waits for a yes (`confirmed`), code
-    /// `change-needs-yes`, as a reset to the recommendation and applying a
-    /// step or a hint do: owner decisions 13 of 2026-11-23 and A of
-    /// 2026-11-25 ask before such a change, and SAM extends them here to
-    /// switching steps off, the copy and the recommendation of SAM 0.1.0's
-    /// steps included. With `expect` (the fingerprint a page showed,
-    /// [`crate::repair::switch_off_preview`]), settings changed since are
-    /// refused with the code `review-out-of-date`, so a yes given on a page
-    /// never covers what it did not show. Both are judged here, before
-    /// anything is written. Turning compatibility mode off with its own
-    /// switch is not a repair step: the person does it directly
-    /// ([`Sam::set_compat`]), and a failed start takes back steps on trial
-    /// by itself ([`crate::repair::judge_trials`]); neither asks.
-    /// Returns the record as saved and how the steps were switched off.
+    /// such as `--no-sandbox`, and what turning compatibility mode off
+    /// would then give beyond what it gives now) waits for a yes
+    /// (`confirmed`), code `change-needs-yes`, as a reset to the
+    /// recommendation and applying a step or a hint do: owner decisions 13
+    /// of 2026-11-23 and A of 2026-11-25 ask before such a change, and SAM
+    /// extends them here to switching steps off. With `expect` (the
+    /// fingerprint a page showed, [`crate::repair::switch_off_preview`]),
+    /// settings changed since are refused with the code
+    /// `review-out-of-date`, so a yes given on a page never covers what it
+    /// did not show. Both are judged here, before anything is written.
+    /// Turning compatibility mode off with its own switch is not a repair
+    /// step: the person does it directly ([`Sam::set_compat`]), and a
+    /// failed start takes back steps on trial by itself
+    /// ([`crate::repair::judge_trials`]); neither asks. Returns the record
+    /// as saved.
     pub fn switch_off_steps(
         &self,
         query: &str,
         step: Option<&str>,
         confirmed: bool,
         expect: Option<&str>,
-    ) -> Result<(AppEntry, crate::repair::SwitchOffAll)> {
+    ) -> Result<AppEntry> {
         let id = self.resolve(query)?.id;
-        let mut how = crate::repair::SwitchOffAll::OneByOne;
         // On the record as it is under the record lock, as for applying a
         // step: a step another SAM process applied meanwhile, with its own
         // record, is turned back too, and keeps its entry in the list.
-        let saved = self.change_profile(&id, Grants::PutBack, |e| {
+        self.change_profile(&id, Grants::PutBack, |e| {
             let mut after = e.clone();
-            how = crate::repair::switch_off(&mut after, step)?;
+            crate::repair::switch_off(&mut after, step)?;
             let app = sam_core::util::display_safe(e.display_name(), 80);
             if let Some(shown) = expect {
                 if crate::repair::switch_off_fingerprint(&e.profile, &after.profile, &e.recommended)?
@@ -832,8 +809,7 @@ impl Sam {
             }
             *e = after;
             Ok(())
-        })?;
-        Ok((saved, how))
+        })
     }
 
     pub fn mark_reviewed(&self, query: &str) -> Result<AppEntry> {
@@ -1395,14 +1371,13 @@ mod record_lock_tests {
     }
 
     /// Every writer that replaces the whole set (a whole set the person
-    /// confirmed, a preset, a reset, the compatibility mode, an undo of
-    /// the repair steps of an older record that lists no step of its own and
-    /// goes back to the copy from before the first step) saves exactly the
-    /// set it chose, also when another
-    /// SAM process granted a folder between the writer's read and its
-    /// save. Before, each setting the writer left as it read it kept the
-    /// value on disk, so the saved set held a grant nobody chose while it
-    /// counted as confirmed or carried the preset's name.
+    /// confirmed, a preset, a reset, the compatibility mode, switching off
+    /// the compatibility mode step, which puts back the settings from
+    /// before it) saves exactly the set it chose, also when another SAM
+    /// process granted a folder between the writer's read and its save.
+    /// Before, each setting the writer left as it read it kept the value on
+    /// disk, so the saved set held a grant nobody chose while it counted as
+    /// confirmed or carried the preset's name.
     #[test]
     fn a_whole_set_is_saved_as_chosen_when_a_switch_was_saved_meanwhile() {
         let t = tempfile::tempdir().unwrap();
@@ -1419,10 +1394,15 @@ mod record_lock_tests {
         PresetStore::new(&paths).save(&mut preset).unwrap();
         const ID: &str = "appimage-whole-1a2b";
         type Writer = Box<dyn Fn(&Sam)>;
-        let writers: Vec<(&str, PermissionSet, Writer)> = vec![
+        // The record before the writer: `start`, or the compatibility mode
+        // step applied over `base`.
+        type Prepare = fn(&mut AppEntry, &PermissionSet);
+        let as_is: Prepare = |_, _| {};
+        let writers: Vec<(&str, PermissionSet, Prepare, Writer)> = vec![
             (
                 "a whole set confirmed",
                 base.clone(),
+                as_is,
                 Box::new(|s| {
                     s.set_permissions(ID, PermissionSet::strict_gui()).unwrap();
                 }),
@@ -1430,6 +1410,7 @@ mod record_lock_tests {
             (
                 "a preset",
                 base.clone(),
+                as_is,
                 Box::new(|s| {
                     assert!(s.apply_preset(ID, "Offline", true, None).unwrap().applied);
                 }),
@@ -1437,6 +1418,7 @@ mod record_lock_tests {
             (
                 "a reset",
                 base.clone(),
+                as_is,
                 Box::new(|s| {
                     s.reset_profile(ID, true, None).unwrap();
                 }),
@@ -1444,30 +1426,38 @@ mod record_lock_tests {
             (
                 "the compatibility mode",
                 compatibility_profile(&start),
+                as_is,
                 Box::new(|s| {
                     s.set_compat(ID, true).unwrap();
                 }),
             ),
             (
-                "an undo of the repair steps",
+                "switching off the compatibility mode step",
                 base.clone(),
+                |e, base| {
+                    e.profile.compatibility_mode = true;
+                    e.profile.before_compat = Some(base.clone());
+                    e.profile.permissions = compatibility_profile(base);
+                    e.repairs_applied = vec!["compat".into()];
+                    e.applied_repairs = vec![sam_core::model::AppliedRepair {
+                        step: Some(crate::repair::compat_step()),
+                        ..Default::default()
+                    }];
+                },
                 Box::new(|s| {
                     s.undo_repairs(ID, false).unwrap();
                 }),
             ),
         ];
-        for (what, chosen, write) in writers {
+        for (what, chosen, prepare, write) in writers {
             let mut e = AppEntry {
                 id: ID.into(),
                 name: "Whole".into(),
                 recommended: base.clone(),
-                repair_backup: Some(SandboxProfile {
-                    permissions: base.clone(),
-                    ..Default::default()
-                }),
                 ..Default::default()
             };
             e.profile.permissions = start.clone();
+            prepare(&mut e, &base);
             sam.registry().save_confirmed(&mut e).unwrap();
             grant_meanwhile(&paths, ID);
             write(&sam);
@@ -1789,7 +1779,7 @@ mod record_lock_tests {
                 "changed without a yes"
             );
         }
-        let (back, _) = sam
+        let back = sam
             .switch_off_steps(ID, Some("your-files"), true, None)
             .unwrap();
         assert_eq!(back.profile.permissions.filesystem.files, Access::Rw);
@@ -1799,13 +1789,16 @@ mod record_lock_tests {
         );
     }
 
-    /// Switching off all repair steps by putting back the copy from before
-    /// the first step, with compatibility mode on now and in the copy, does
-    /// not change "your files" directly; but the copy keeps settings from
-    /// before compatibility mode with "your files" read and write where the
-    /// settings kept now have none, so turning compatibility mode off later
-    /// raises it. The preview marks that and the refusal without `--yes`
-    /// says the sentence of every question before "your files" is raised.
+    /// The `your-files` step applied over read and write, then compatibility
+    /// mode as a repair step, then "your files" switched off by the person:
+    /// switching off the `your-files` step alone leaves the settings now as
+    /// they are, but puts read and write back into the settings compatibility
+    /// mode keeps, so turning compatibility mode off later, which asks
+    /// nothing, raises "your files". The preview marks that, the refusal
+    /// without `--yes` (`change-needs-yes`) says the sentence of every
+    /// question before "your files" is raised, and nothing changes before
+    /// the yes. Only the compatibility mode part of the check sees this
+    /// change ([`crate::repair::raises_your_files`]).
     #[test]
     fn switching_off_steps_that_raise_your_files_after_compatibility_mode_names_places() {
         use sam_core::permissions::Access;
@@ -1813,30 +1806,41 @@ mod record_lock_tests {
         let sam = Sam::with_paths(Paths::rooted(t.path())).unwrap();
         const ID: &str = "appimage-your-files-compat-1a2b";
         strict_app(&sam, ID);
-        let mut e = sam.resolve(ID).unwrap();
-        let strict = e.profile.permissions.clone();
-        let wide = compatibility_profile(&strict);
-        let mut kept_rw = strict.clone();
-        kept_rw.filesystem.files = Access::Rw;
-        e.profile.permissions = wide.clone();
-        e.profile.compatibility_mode = true;
-        e.profile.before_compat = Some(strict.clone());
-        let mut copy = e.profile.clone();
-        copy.before_compat = Some(kept_rw);
-        e.repair_backup = Some(copy);
-        // A step of SAM 0.1.0, listed by name only: all steps go back to the
-        // copy.
-        e.repairs_applied = vec!["network".into()];
-        sam.registry().save_confirmed(&mut e).unwrap();
+        let strict = sam.resolve(ID).unwrap().profile.permissions;
+        let offer = crate::repair::analyze_in(
+            "EACCES: permission denied, open '/home/sam-test-home/notes.txt'",
+            &strict,
+            None,
+            false,
+            std::path::Path::new("/home/sam-test-home"),
+        )
+        .into_iter()
+        .find(|s| s.id == "your-files")
+        .expect("offered");
+        let mut rw = strict.clone();
+        rw.filesystem.files = Access::Rw;
+        sam.set_permissions(ID, rw).unwrap();
+        sam.apply_suggestion(ID, &offer, true, true).unwrap();
+        sam.apply_suggestion(ID, &crate::repair::compat_step(), true, true)
+            .unwrap();
+        sam.set_permission(ID, "filesystem.files", "none").unwrap();
         let e = sam.resolve(ID).unwrap();
         assert_eq!(
-            crate::repair::switch_off_all(&e),
-            Some(crate::repair::SwitchOffAll::Copy)
+            (
+                e.profile.compatibility_mode,
+                e.profile.permissions.filesystem.files,
+                e.profile.before_compat.as_ref().map(|k| k.filesystem.files),
+            ),
+            (true, Access::None, Some(Access::Ro)),
+            "the set-up"
         );
-        let preview = crate::repair::switch_off_preview(&e, None).expect("can switch off");
+        let preview = crate::repair::switch_off_preview(&e, Some("your-files"))
+            .expect("the step can be switched off");
         assert!(preview.shows_places_outside_home, "{preview:?}");
         let note = sam_core::permissions::your_files_outside_home_note();
-        let err = sam.switch_off_steps(ID, None, false, None).unwrap_err();
+        let err = sam
+            .switch_off_steps(ID, Some("your-files"), false, None)
+            .unwrap_err();
         assert_eq!(
             sam_core::error::code_of(&err),
             Some("change-needs-yes"),
@@ -2168,10 +2172,9 @@ mod tmp_grant_tests {
     /// An older grant of /tmp stays through every change that puts back
     /// what the record held: compatibility mode on and off (also when the
     /// grant was taken out while it was on, by the switch or as a repair
-    /// step undone), a repair step and its undo, an undo of all steps (also
-    /// of an older record that keeps only its whole profile), and another
-    /// setting changed. A reset takes SAM's recommendation, which names no
-    /// extra folder.
+    /// step undone), a repair step and its undo, an undo of all steps, and
+    /// another setting changed. A reset takes SAM's recommendation, which
+    /// names no extra folder.
     #[test]
     fn turning_compatibility_off_and_undoing_keep_an_older_tmp_grant() {
         let t = tempfile::tempdir().unwrap();
@@ -2230,19 +2233,6 @@ mod tmp_grant_tests {
         sam.switch_off_steps(ID, Some("compat"), true, None)
             .unwrap();
         still("the compatibility step undone");
-        // An older record that keeps only its whole profile from before the
-        // first step: undoing all steps puts it back, with a yes, since
-        // the grant it brings back is rated Dangerous (switching repair
-        // steps off asks before it loosens something rated Think twice or
-        // Dangerous, owner decisions 13 of 2026-11-23 and A of 2026-11-25).
-        let mut e = sam.resolve(ID).unwrap();
-        e.repair_backup = Some(e.profile.clone());
-        e.applied_repairs.clear();
-        e.repairs_applied.clear();
-        e.profile.permissions.filesystem.custom_read.clear();
-        sam.registry().save_confirmed(&mut e).unwrap();
-        sam.undo_repairs(ID, true).unwrap();
-        still("an older record's undo of all steps");
         let back = sam.reset_profile(ID, true, None).unwrap();
         let f = &back.profile.permissions.filesystem;
         assert!(
@@ -2255,9 +2245,8 @@ mod tmp_grant_tests {
 
     /// Once an older grant of /tmp is replaced by the folder of the app's
     /// own, no undo brings it back: not the step's own undo, not an undo of
-    /// all steps (also of an older record), not a failed start (the step is
-    /// never on trial, and nothing is reported undone), and not turning
-    /// compatibility mode off.
+    /// all steps, not a failed start (the step is never on trial, and
+    /// nothing is reported undone), and not turning compatibility mode off.
     #[test]
     fn no_undo_brings_tmp_back() {
         let t = tempfile::tempdir().unwrap();
@@ -2303,25 +2292,6 @@ mod tmp_grant_tests {
         check(
             &sam.set_compat(ID, false).unwrap(),
             "compatibility mode off",
-        );
-        // An older record in compatibility mode that keeps only its whole
-        // profile from before the first step: the hint replaces the grant
-        // there too, so undoing all steps and then turning compatibility
-        // mode off bring nothing back.
-        app(&sam, &[], &["/tmp"]);
-        sam.set_compat(ID, true).unwrap();
-        let mut e = sam.resolve(ID).unwrap();
-        e.repair_backup = Some(e.profile.clone());
-        sam.registry().save_confirmed(&mut e).unwrap();
-        let hint = crate::repair::first_run_hints(&e)
-            .into_iter()
-            .find(|h| h.id == "tmp-own-folder")
-            .unwrap();
-        sam.apply_suggestion(ID, &hint, false, true).unwrap();
-        sam.undo_repairs(ID, false).unwrap();
-        check(
-            &sam.set_compat(ID, false).unwrap(),
-            "an older record's undo, then compatibility mode off",
         );
     }
 
@@ -2793,7 +2763,7 @@ mod repeated_step_tests {
                 kept.profile.compatibility_mode && list(&kept, key).is_empty(),
                 "{what} without a yes: something changed"
             );
-            let (back, _) = sam.switch_off_steps(ID, step, true, None).unwrap();
+            let back = sam.switch_off_steps(ID, step, true, None).unwrap();
             assert_eq!(
                 list(&back, key),
                 [before],
@@ -2842,45 +2812,10 @@ mod repeated_step_tests {
             "a refused switch-off changed something"
         );
         let now = crate::repair::switch_off_preview(&read, Some("compat")).unwrap();
-        let (back, _) = sam
+        let back = sam
             .switch_off_steps(ID, Some("compat"), true, Some(&now.fingerprint))
             .unwrap();
         assert_eq!(list(&back, key), [before], "switched off as shown");
-    }
-
-    /// A record saved by SAM 0.1.0 lists a step by id with no record of
-    /// its own, and while it is listed, "Undo repairs" puts back the copy
-    /// from before the first step.
-    /// Applying the step again there writes no record either, so the undo
-    /// still puts back that copy and no folder outlives it. A record of
-    /// the second apply alone would switch the undo to taking back that
-    /// record only, and the folder the 0.1.0 step added would stay. The
-    /// same beside a newer step with a record of its own:
-    /// `old_record_tests::a_step_of_sam_0_1_0_applied_again_beside_a_newer_step_goes_with_the_copy`.
-    #[test]
-    fn a_step_listed_by_sam_0_1_0_and_applied_again_is_still_undone_from_the_copy() {
-        let (id, key, [before, one, two]) = STEPS[0];
-        let t = tempfile::tempdir().unwrap();
-        let sam = Sam::with_paths(Paths::rooted(t.path())).unwrap();
-        app(&sam, key, before);
-        let mut e = sam.resolve(ID).unwrap();
-        e.repair_backup = Some(e.profile.clone());
-        e.profile
-            .permissions
-            .set_key(key, &serde_json::to_string(&[before, one]).unwrap())
-            .unwrap();
-        e.repairs_applied = vec![id.into()];
-        e.applied_repairs.clear();
-        sam.registry().save_confirmed(&mut e).unwrap();
-
-        sam.apply_suggestion(ID, &add(id, key, two), true, true)
-            .unwrap();
-        let e = sam.resolve(ID).unwrap();
-        assert!(e.applied_repairs.is_empty(), "{:?}", e.applied_repairs);
-        assert_eq!(e.repairs_applied, [id]);
-        let back = sam.undo_repairs(ID, false).unwrap();
-        let now = list(&back, key);
-        assert_eq!(now, [before], "the copy from before the first step");
     }
 
     /// Applying a step for a folder it already granted changes nothing and
@@ -2900,582 +2835,37 @@ mod repeated_step_tests {
         assert_eq!(e.applied_repairs.len(), 1, "{:?}", e.applied_repairs);
         assert_eq!(e.repairs_applied, [id]);
     }
-}
-
-/// Records saved by SAM 0.1.0, which listed an applied repair step only by
-/// its id (`repairs_applied`) next to one copy of the settings from before
-/// the first step (`repair_backup`), with nothing about what each step
-/// changed: their steps are switched off together, by putting that copy
-/// back, also beside newer steps (owner decision C of 2026-11-30). The
-/// records are written as raw JSON in the shape SAM 0.1.0 wrote.
-#[cfg(test)]
-mod old_record_tests {
-    use super::*;
-    use serde_json::json;
-
-    const ID: &str = "appimage-older-1a2b";
-    const NO_SANDBOX: &str = "--no-sandbox";
-
-    /// SAM's strict settings for a window app, as a profile.
-    fn strict() -> SandboxProfile {
-        SandboxProfile {
-            permissions: PermissionSet::strict_gui(),
-            ..Default::default()
-        }
-    }
-
-    /// A profile as SAM 0.1.0 wrote it (`v0.1.0:crates/sam-core/src/model.rs`):
-    /// `before_compat` only when it is set.
-    fn profile_json(p: &SandboxProfile) -> serde_json::Value {
-        let mut v = json!({
-            "permissions": p.permissions,
-            "preset": p.preset,
-            "compatibility_mode": p.compatibility_mode,
-            "args": p.args,
-            "user_modified": p.user_modified,
-        });
-        if let Some(kept) = &p.before_compat {
-            v["before_compat"] = json!(kept);
-        }
-        v
-    }
-
-    /// A new SAM whose apps folder holds the app as SAM 0.1.0 saved it: no
-    /// format, no checksum, no step records; the copy from before the first
-    /// step (`before`) as a profile or null, the steps `ids` listed by name,
-    /// the profile `now` after them, and SAM's strict recommendation.
-    fn sam_with_old(
-        before: Option<&SandboxProfile>,
-        now: &SandboxProfile,
-        ids: &[&str],
-    ) -> (tempfile::TempDir, Sam) {
-        let record = json!({
-            "id": ID,
-            "name": "Older",
-            "source_path": format!("/home/u/Apps/{ID}.AppImage"),
-            "appimage_type": "type2",
-            "added_at": 1_763_100_000,
-            "updated_at": 1_763_100_000,
-            "last_launched": null,
-            "state": "ready",
-            "category": "utility",
-            "recommended": PermissionSet::strict_gui(),
-            "recommendation_notes": [],
-            "profile": profile_json(now),
-            "reviewed": true,
-            "pending_changes": [],
-            "last_launch": null,
-            "desktop_entry": null,
-            "last_error": null,
-            "repair_backup": before.map(profile_json),
-            "repairs_applied": ids,
-            "hidden_entries": [],
-        });
-        let t = tempfile::tempdir().unwrap();
-        let paths = Paths::rooted(t.path());
-        fs::create_dir_all(paths.apps_dir()).unwrap();
-        fs::write(
-            paths.app_file(ID),
-            serde_json::to_string_pretty(&record).unwrap(),
-        )
-        .unwrap();
-        (t, Sam::with_paths(paths).unwrap())
-    }
-
-    /// A repair step of this version that sets one switch.
-    fn set_step(id: &str, key: &str, value: &str) -> Suggestion {
-        Suggestion {
-            id: id.into(),
-            title: id.into(),
-            explanation: String::new(),
-            action: FixAction::Set {
-                key: key.into(),
-                value: value.into(),
-            },
-            risk: RiskLevel::Medium,
-            from_app_output: false,
-        }
-    }
-
-    /// A newer step, with its own record: GPU acceleration.
-    fn gpu() -> Suggestion {
-        set_step("gpu", "devices.gpu", "true")
-    }
-
-    fn no_sandbox(e: &AppEntry) -> bool {
-        e.profile.args.iter().any(|a| a == NO_SANDBOX)
-    }
-
-    /// Nested namespaces and `--no-sandbox`, both added to SAM's strict
-    /// settings by SAM 0.1.0's steps `userns` and `chromium-no-sandbox`.
-    fn userns_and_no_sandbox() -> SandboxProfile {
-        let mut now = strict();
-        now.permissions.advanced.allow_userns = true;
-        now.args = vec![NO_SANDBOX.into()];
-        now
-    }
-
-    const OLD: [&str; 2] = ["userns", "chromium-no-sandbox"];
-
-    /// "Switch off all repair steps" of a record saved by SAM 0.1.0
-    /// (`userns`, `chromium-no-sandbox`) puts back the whole copy from
-    /// before the first step: nested namespaces and `--no-sandbox` go,
-    /// and so does a change made after the first step (X11 turned on
-    /// later), alone and beside a newer step with its own record (GPU),
-    /// which goes too. Nothing stays listed and the copy is dropped.
-    /// Before, beside a newer step only the records were taken back, and
-    /// both old steps' changes stayed on with no step listed.
-    #[test]
-    fn switching_off_all_steps_puts_back_the_copy_while_a_step_of_sam_0_1_0_is_listed() {
-        for newer in [false, true] {
-            let what = if newer {
-                "a record saved by SAM 0.1.0 listing userns and chromium-no-sandbox, then a newer GPU step with its own record"
-            } else {
-                "a record saved by SAM 0.1.0 listing userns and chromium-no-sandbox"
-            };
-            let (_t, sam) = sam_with_old(Some(&strict()), &userns_and_no_sandbox(), &OLD);
-            if newer {
-                sam.apply_suggestion(ID, &gpu(), true, true).unwrap();
-            }
-            sam.set_permission(ID, "display.x11", "true").unwrap();
-            let back = sam
-                .undo_repairs(ID, false)
-                .unwrap_or_else(|err| panic!("{what}, \"Undo repairs\": refused: {err:#}"));
-            let p = &back.profile.permissions;
-            assert!(
-                !no_sandbox(&back),
-                "{what}, \"Undo repairs\": --no-sandbox stayed on"
-            );
-            assert!(
-                !p.advanced.allow_userns,
-                "{what}, \"Undo repairs\": nested namespaces stayed on"
-            );
-            assert!(
-                !p.devices.gpu,
-                "{what}, \"Undo repairs\": GPU acceleration stayed on"
-            );
-            assert!(
-                !p.display.x11,
-                "{what}, \"Undo repairs\": X11 turned on after the first step stayed on, so the copy from before it was not put back"
-            );
-            assert_eq!(
-                back.profile,
-                strict(),
-                "{what}, \"Undo repairs\": the settings from before the first step"
-            );
-            assert!(
-                back.repairs_applied.is_empty()
-                    && back.applied_repairs.is_empty()
-                    && back.repair_backup.is_none(),
-                "{what}, \"Undo repairs\": steps still listed: {:?}, copy kept: {}",
-                back.repairs_applied,
-                back.repair_backup.is_some()
-            );
-        }
-        // A record with only the copy and no step listed: the copy comes
-        // back, as before.
-        let what = "a record with only the copy from before the first step";
-        let (_t, sam) = sam_with_old(Some(&strict()), &userns_and_no_sandbox(), &[]);
-        let back = sam
-            .undo_repairs(ID, false)
-            .unwrap_or_else(|err| panic!("{what}, \"Undo repairs\": refused: {err:#}"));
-        assert_eq!(
-            back.profile,
-            strict(),
-            "{what}, \"Undo repairs\": the copy was not put back"
-        );
-        assert!(
-            back.repair_backup.is_none(),
-            "{what}, \"Undo repairs\": the copy stays"
-        );
-    }
-
-    /// A step applied by this SAM to a record of SAM 0.1.0 whose copy from
-    /// before the first step is missing saves no new copy: the settings now
-    /// hold the old steps' changes (nested namespaces, `--no-sandbox`), and
-    /// a copy of them would keep those on. So "Switch off all repair steps"
-    /// and a reset put SAM's recommendation in place and take
-    /// `--no-sandbox` off. Before, the newer step saved such a copy, and
-    /// both stayed on with no step listed.
-    #[test]
-    fn a_newer_step_on_a_record_of_sam_0_1_0_without_the_copy_saves_no_copy() {
-        type Writer = fn(&Sam) -> Result<AppEntry>;
-        let writers: [(&str, Writer); 2] = [
-            ("\"Undo repairs\"", |s| s.undo_repairs(ID, false)),
-            ("a reset", |s| s.reset_profile(ID, true, None)),
-        ];
-        for (writer, write) in writers {
-            let what = "a record saved by SAM 0.1.0 listing userns and chromium-no-sandbox with no copy from before the first step, then a newer GPU step";
-            let (_t, sam) = sam_with_old(None, &userns_and_no_sandbox(), &OLD);
-            let applied = sam.apply_suggestion(ID, &gpu(), true, true).unwrap();
-            assert!(
-                applied.repair_backup.is_none(),
-                "{what}: the newer step saved a copy that holds the old steps' changes"
-            );
-            let back =
-                write(&sam).unwrap_or_else(|err| panic!("{what}, {writer}: refused: {err:#}"));
-            assert!(
-                !no_sandbox(&back),
-                "{what}, {writer}: --no-sandbox stayed on"
-            );
-            assert_eq!(
-                back.profile.permissions,
-                PermissionSet::strict_gui(),
-                "{what}, {writer}: nested namespaces or GPU acceleration stayed on"
-            );
-            assert!(
-                back.repairs_applied.is_empty() && back.applied_repairs.is_empty(),
-                "{what}, {writer}: steps still listed"
-            );
-        }
-    }
-
-    /// Putting back the copy from before the first step asks for a yes when
-    /// it turns on something rated Think twice or Dangerous compared with
-    /// now, as every way of switching off repair steps does (owner decisions
-    /// 13 of 2026-11-23 and A of 2026-11-25): the whole network that was on before
-    /// the first step and switched off since. Without the yes it is refused
-    /// with `change-needs-yes`, names the network and the way to say yes,
-    /// and nothing changes; with it, the copy comes back. Before, the copy
-    /// came back with no question.
-    #[test]
-    fn putting_back_the_copy_asks_before_it_turns_something_on() {
-        let what = "a record saved by SAM 0.1.0 listing userns, the whole network on before the first step and off since, then a newer GPU step";
-        let mut before = strict();
-        before.permissions.network.mode = sam_core::permissions::NetworkMode::Full;
-        let mut now = strict();
-        now.permissions.advanced.allow_userns = true;
-        let (_t, sam) = sam_with_old(Some(&before), &now, &["userns"]);
-        sam.apply_suggestion(ID, &gpu(), true, true).unwrap();
-        let read = sam.resolve(ID).unwrap();
-        let err = sam
-            .undo_repairs(ID, false)
-            .expect_err("the copy turned the whole network on without a yes");
-        assert_eq!(
-            sam_core::error::code_of(&err),
-            Some("change-needs-yes"),
-            "{what}, \"Undo repairs\" without a yes: {err:#}"
-        );
-        assert!(
-            err.to_string().contains("--yes"),
-            "{what}, \"Undo repairs\" without a yes: the refusal does not say how to say yes: {err}"
-        );
-        let after = sam.resolve(ID).unwrap();
-        assert_eq!(
-            (&after.profile, &after.repairs_applied, &after.repair_backup),
-            (&read.profile, &read.repairs_applied, &read.repair_backup),
-            "{what}, \"Undo repairs\" without a yes: something changed"
-        );
-        let back = sam
-            .undo_repairs(ID, true)
-            .unwrap_or_else(|err| panic!("{what}, \"Undo repairs\" with a yes: refused: {err:#}"));
-        assert_eq!(
-            back.profile.permissions, before.permissions,
-            "{what}, \"Undo repairs\" with a yes: the copy from before the first step"
-        );
-    }
-
-    /// An argument that putting back the copy brings back counts like a
-    /// setting rated Dangerous: `--no-sandbox` set before the first step
-    /// and taken off since (it turns off the app's own sandbox) waits for a
-    /// yes, named in the refusal, and nothing changes without it; with it,
-    /// the copy comes back. Before, the copy brought it back unasked.
-    #[test]
-    fn an_argument_the_copy_brings_back_waits_for_a_yes() {
-        let what = "a record saved by SAM 0.1.0 listing userns, --no-sandbox set before the first step and taken off since";
-        let mut before = strict();
-        before.args = vec![NO_SANDBOX.into()];
-        let mut now = strict();
-        now.permissions.advanced.allow_userns = true;
-        let (_t, sam) = sam_with_old(Some(&before), &now, &["userns"]);
-        let err = sam
-            .undo_repairs(ID, false)
-            .expect_err("--no-sandbox came back without a yes");
-        assert_eq!(
-            sam_core::error::code_of(&err),
-            Some("change-needs-yes"),
-            "{what}, \"Undo repairs\" without a yes: {err:#}"
-        );
-        assert!(
-            err.to_string().contains(NO_SANDBOX),
-            "{what}, \"Undo repairs\" without a yes: --no-sandbox is not named: {err}"
-        );
-        assert!(
-            !no_sandbox(&sam.resolve(ID).unwrap()),
-            "{what}, \"Undo repairs\" without a yes: --no-sandbox is on"
-        );
-        let back = sam.undo_repairs(ID, true).unwrap();
-        assert!(
-            no_sandbox(&back) && !back.profile.permissions.advanced.allow_userns,
-            "{what}, \"Undo repairs\" with a yes: the copy from before the first step"
-        );
-    }
-
-    /// Compatibility mode as it was before the first step comes back with
-    /// the copy, beside a newer step with its own record: (a) listed as a
-    /// step of SAM 0.1.0 that turned it on, it is turned off and the
-    /// settings from before it come back; (b) on before the first step and
-    /// turned off since, it is on again with the settings it keeps, so
-    /// turning it off then gives the settings from before it, without the
-    /// old step; turning it back on this way waits for a yes (code
-    /// `change-needs-yes`, naming it), as switching repair steps off does
-    /// for whatever it turns on that is rated Think twice or Dangerous.
-    /// Before, beside a newer step only the records were taken back:
-    /// compatibility mode stayed on in (a), and the old step stayed on with
-    /// no step listed in (b).
-    #[test]
-    fn switching_off_all_steps_of_sam_0_1_0_puts_compatibility_mode_back_as_it_was() {
-        let what =
-            "(a) a record saved by SAM 0.1.0 listing compat, then a newer seccomp-baseline step";
-        let mut on = strict();
-        on.compatibility_mode = true;
-        on.before_compat = Some(PermissionSet::strict_gui());
-        on.permissions = compatibility_profile(&PermissionSet::strict_gui());
-        let (_t, sam) = sam_with_old(Some(&strict()), &on, &["compat"]);
-        sam.apply_suggestion(
-            ID,
-            &set_step("seccomp-baseline", "advanced.seccomp_baseline", "false"),
-            true,
-            true,
-        )
-        .unwrap();
-        let back = sam.undo_repairs(ID, false).unwrap();
-        assert!(
-            !back.profile.compatibility_mode,
-            "{what}, \"Undo repairs\": compatibility mode stayed on"
-        );
-        assert_eq!(
-            back.profile.permissions,
-            PermissionSet::strict_gui(),
-            "{what}, \"Undo repairs\": the settings from before the first step"
-        );
-
-        let what = "(b) a record saved by SAM 0.1.0 in compatibility mode before its first step (userns), turned off since, then a newer x11 step";
-        let mut now = strict();
-        now.permissions.advanced.allow_userns = true;
-        let (_t, sam) = sam_with_old(Some(&on), &now, &["userns"]);
-        sam.apply_suggestion(ID, &set_step("x11", "display.x11", "true"), true, true)
-            .unwrap();
-        let err = sam
-            .undo_repairs(ID, false)
-            .expect_err("compatibility mode came back on without a yes");
-        assert_eq!(
-            sam_core::error::code_of(&err),
-            Some("change-needs-yes"),
-            "{what}, \"Undo repairs\" without a yes: {err:#}"
-        );
-        assert!(
-            err.to_string().contains("Compatibility mode"),
-            "{what}, \"Undo repairs\" without a yes: compatibility mode is not named: {err}"
-        );
-        assert!(
-            !sam.resolve(ID).unwrap().profile.compatibility_mode,
-            "{what}, \"Undo repairs\" without a yes: compatibility mode is on"
-        );
-        let back = sam.undo_repairs(ID, true).unwrap();
-        assert!(
-            back.profile.compatibility_mode,
-            "{what}, \"Undo repairs\": compatibility mode from before the first step did not come back"
-        );
-        assert_eq!(
-            back.profile.before_compat,
-            Some(PermissionSet::strict_gui()),
-            "{what}, \"Undo repairs\": the settings compatibility mode keeps"
-        );
-        let off = sam.set_compat(ID, false).unwrap();
-        assert_eq!(
-            off.profile.permissions,
-            PermissionSet::strict_gui(),
-            "{what}, \"Undo repairs\", then compatibility mode off: nested namespaces or X11 stayed on"
-        );
-    }
-
-    /// Steps of SAM 0.1.0 whose copy from before the first step is missing
-    /// (an older SAM dropped it while a step stayed listed): "Undo repairs"
-    /// puts SAM's recommendation in place, with compatibility mode and
-    /// `--no-sandbox` off, and nothing stays listed. A recommendation that
-    /// adds something rated Think twice (here the whole network, as an
-    /// update may ask for) waits for a yes (`change-needs-yes`) and nothing
-    /// changes without it, as for a reset. Before, "Undo repairs" refused
-    /// with "no repair steps to undo" and `--no-sandbox` stayed on.
-    #[test]
-    fn without_the_copy_steps_of_sam_0_1_0_are_switched_off_to_the_recommendation() {
-        let what = "a record saved by SAM 0.1.0 listing userns, chromium-no-sandbox and compat, with no copy from before the first step";
-        let mut now = userns_and_no_sandbox();
-        now.before_compat = Some(now.permissions.clone());
-        now.permissions = compatibility_profile(&now.permissions);
-        now.compatibility_mode = true;
-        let ids = ["userns", "chromium-no-sandbox", "compat"];
-        let (_t, sam) = sam_with_old(None, &now, &ids);
-        let back = sam
-            .undo_repairs(ID, false)
-            .unwrap_or_else(|err| panic!("{what}, \"Undo repairs\": refused: {err:#}"));
-        assert_eq!(
-            back.profile.permissions,
-            PermissionSet::strict_gui(),
-            "{what}, \"Undo repairs\": not SAM's recommendation"
-        );
-        assert!(
-            !back.profile.compatibility_mode && back.profile.before_compat.is_none(),
-            "{what}, \"Undo repairs\": compatibility mode stayed on"
-        );
-        assert!(
-            !no_sandbox(&back),
-            "{what}, \"Undo repairs\": --no-sandbox stayed on"
-        );
-        assert!(
-            back.repairs_applied.is_empty() && back.repair_backup.is_none(),
-            "{what}, \"Undo repairs\": steps still listed: {:?}",
-            back.repairs_applied
-        );
-        // `--no-sandbox` with no step listed that added it (SAM 0.1.0's
-        // hint applies it without listing it): with no copy, SAM cannot
-        // tell whether it was set before the first step, and takes it off.
-        let what = "a record saved by SAM 0.1.0 listing userns, with --no-sandbox and no copy from before the first step";
-        let (_t, sam) = sam_with_old(None, &userns_and_no_sandbox(), &["userns"]);
-        let back = sam.undo_repairs(ID, false).unwrap();
-        assert!(
-            !no_sandbox(&back),
-            "{what}, \"Undo repairs\": --no-sandbox stayed on"
-        );
-
-        let what = "a record saved by SAM 0.1.0 listing userns and chromium-no-sandbox, with no copy from before the first step and a recommendation that adds the whole network";
-        let (_t, sam) = sam_with_old(None, &userns_and_no_sandbox(), &OLD);
-        let mut e = sam.resolve(ID).unwrap();
-        e.recommended.network.mode = sam_core::permissions::NetworkMode::Full;
-        sam.registry().save_confirmed(&mut e).unwrap();
-        let before = sam.resolve(ID).unwrap();
-        let err = sam
-            .undo_repairs(ID, false)
-            .expect_err("a recommendation that adds the network was put in place without a yes");
-        assert_eq!(
-            sam_core::error::code_of(&err),
-            Some("change-needs-yes"),
-            "{what}: {err:#}"
-        );
-        assert!(
-            err.to_string().contains("--yes"),
-            "{what}: the refusal does not say how to say yes: {err}"
-        );
-        let after = sam.resolve(ID).unwrap();
-        assert_eq!(
-            (&after.profile, &after.repairs_applied),
-            (&before.profile, &before.repairs_applied),
-            "{what}: something changed"
-        );
-        let back = sam
-            .undo_repairs(ID, true)
-            .unwrap_or_else(|err| panic!("{what}, with a yes: refused: {err:#}"));
-        assert_eq!(
-            (&back.profile.permissions, no_sandbox(&back)),
-            (&e.recommended, false),
-            "{what}, with a yes: not SAM's recommendation without --no-sandbox"
-        );
-    }
-
-    /// A step that a record saved by SAM 0.1.0 lists only by name cannot be
-    /// switched off alone: SAM refuses with a message that names "Switch
-    /// off all repair steps", and nothing changes. A newer step beside it is
-    /// still switched off on its own; the old steps stay listed and the copy
-    /// from before the first step stays, so "Switch off all repair steps"
-    /// is still offered and switches the old steps off. Before, the refusal
-    /// said only that the step was not applied, and switching off the newer
-    /// step dropped the copy, after which "Undo repairs" was no longer
-    /// offered while `--no-sandbox` stayed on.
-    #[test]
-    fn a_step_of_sam_0_1_0_is_switched_off_only_together_with_the_others() {
-        let what = "a record saved by SAM 0.1.0 listing userns and chromium-no-sandbox, then a newer GPU step";
-        let (_t, sam) = sam_with_old(Some(&strict()), &userns_and_no_sandbox(), &OLD);
-        sam.apply_suggestion(ID, &gpu(), true, true).unwrap();
-        let before = sam.resolve(ID).unwrap();
-        for old in OLD {
-            let err = sam
-                .undo_repair_step(ID, old)
-                .expect_err("a step of SAM 0.1.0 was switched off alone");
-            let text = err.to_string();
-            assert!(
-                text.contains("SAM 0.1.0") && text.contains("Switch off all repair steps"),
-                "{what}, switching off {old}: the refusal does not point to switching off all steps: {text}"
-            );
-            let after = sam.resolve(ID).unwrap();
-            assert_eq!(
-                (&after.profile, &after.repairs_applied),
-                (&before.profile, &before.repairs_applied),
-                "{what}, switching off {old}: something changed"
-            );
-        }
-        let back = sam
-            .undo_repair_step(ID, "gpu")
-            .unwrap_or_else(|err| panic!("{what}, switching off gpu: refused: {err:#}"));
-        assert!(
-            !back.profile.permissions.devices.gpu,
-            "{what}, switching off gpu: GPU acceleration stayed on"
-        );
-        assert!(
-            no_sandbox(&back) && back.profile.permissions.advanced.allow_userns,
-            "{what}, switching off gpu: an old step was taken back alone"
-        );
-        assert_eq!(
-            back.repairs_applied, OLD,
-            "{what}, switching off gpu: the old steps are no longer listed"
-        );
-        assert_eq!(
-            back.repair_backup.as_ref(),
-            Some(&strict()),
-            "{what}, switching off gpu: the copy from before the first step was dropped"
-        );
-        assert!(
-            crate::repair::can_undo_repairs(&back),
-            "{what}, switching off gpu: \"Undo repairs\" is no longer offered"
-        );
-        let back = sam.undo_repairs(ID, false).unwrap_or_else(|err| {
-            panic!("{what}, switching off gpu, then \"Undo repairs\": refused: {err:#}")
-        });
-        assert_eq!(
-            back.profile,
-            strict(),
-            "{what}, switching off gpu, then \"Undo repairs\": --no-sandbox or nested namespaces stayed on"
-        );
-    }
 
     /// "Switch off all repair steps" is offered (`can_undo_repairs`, which
     /// the command line's `can_undo` and its hint use) while a step is
-    /// listed, also by name only with no copy from before the first step,
-    /// while a step has a record, and while that copy is kept; not for a
-    /// record with none of these. Before, the command line asked for the
-    /// copy only.
+    /// listed with its record; not for a record with no step.
     #[test]
     fn switching_off_all_steps_is_offered_while_a_step_is_listed() {
-        let cases: [(&str, AppEntry, bool); 4] = [
+        let gpu = Suggestion {
+            id: "gpu".into(),
+            title: "gpu".into(),
+            explanation: String::new(),
+            action: FixAction::Set {
+                key: "devices.gpu".into(),
+                value: "true".into(),
+            },
+            risk: RiskLevel::Medium,
+            from_app_output: false,
+        };
+        let cases: [(&str, AppEntry, bool); 2] = [
             (
-                "a step of SAM 0.1.0 listed by name, with no copy",
-                AppEntry {
-                    repairs_applied: vec!["chromium-no-sandbox".into()],
-                    ..Default::default()
-                },
-                true,
-            ),
-            (
-                "a newer step with its record, with no copy",
+                "a step with its record",
                 AppEntry {
                     repairs_applied: vec!["gpu".into()],
                     applied_repairs: vec![sam_core::model::AppliedRepair {
-                        step: Some(gpu()),
+                        step: Some(gpu),
                         ..Default::default()
                     }],
                     ..Default::default()
                 },
                 true,
             ),
-            (
-                "only the copy from before the first step",
-                AppEntry {
-                    repair_backup: Some(strict()),
-                    ..Default::default()
-                },
-                true,
-            ),
-            ("no step and no copy", AppEntry::default(), false),
+            ("no step", AppEntry::default(), false),
         ];
         for (what, e, offered) in cases {
             assert_eq!(
@@ -3484,175 +2874,6 @@ mod old_record_tests {
                 "{what}: \"Undo repairs\" offered"
             );
         }
-    }
-
-    /// A folder or service step of SAM 0.1.0 (`grant-folder`, `dbus-name`)
-    /// applied again for another folder or service, beside a newer step
-    /// with its own record, gets no record of its own: it stays a step of
-    /// SAM 0.1.0, and "Switch off all repair steps" puts back the copy from
-    /// before the first step, so neither the first nor the second folder or
-    /// service stays. A record would make it a newer step, and switching
-    /// that off would leave the first one on with no step listed. Before,
-    /// beside a newer step only the records were taken back, and both
-    /// stayed.
-    #[test]
-    fn a_step_of_sam_0_1_0_applied_again_beside_a_newer_step_goes_with_the_copy() {
-        let steps = [
-            (
-                "grant-folder",
-                "filesystem.custom_write",
-                ["~/Before", "~/Projects/A", "~/Projects/B"],
-            ),
-            (
-                "dbus-name",
-                "dbus.session.allow",
-                ["org.example.Before", "org.example.One", "org.example.Two"],
-            ),
-        ];
-        for (id, key, [first, one, two]) in steps {
-            let what = format!(
-                "a record saved by SAM 0.1.0 listing {id}, then a newer GPU step, then {id} again"
-            );
-            let list = |e: &AppEntry| -> Vec<String> {
-                serde_json::from_value(e.profile.permissions.get_key(key).unwrap()).unwrap()
-            };
-            let mut before = strict();
-            before
-                .permissions
-                .set_key(key, &serde_json::to_string(&[first]).unwrap())
-                .unwrap();
-            let mut now = before.clone();
-            now.permissions
-                .set_key(key, &serde_json::to_string(&[first, one]).unwrap())
-                .unwrap();
-            let (_t, sam) = sam_with_old(Some(&before), &now, &[id]);
-            sam.apply_suggestion(ID, &gpu(), true, true).unwrap();
-            let again = Suggestion {
-                action: FixAction::Add {
-                    key: key.into(),
-                    value: two.into(),
-                },
-                from_app_output: true,
-                ..set_step(id, key, "")
-            };
-            sam.apply_suggestion(ID, &again, true, true).unwrap();
-            let e = sam.resolve(ID).unwrap();
-            assert!(list(&e).iter().any(|x| x == two), "{what}: not applied");
-            assert!(
-                !crate::repair::has_record(&e, id) && crate::repair::old_steps(&e) == [id],
-                "{what}: the step got a record of its own and is no longer switched off with the copy: {:?}",
-                e.applied_repairs
-            );
-            let back = sam.undo_repairs(ID, false).unwrap();
-            assert_eq!(
-                list(&back),
-                [first],
-                "{what}, \"Undo repairs\": a folder or service stayed"
-            );
-            assert!(
-                !back.profile.permissions.devices.gpu,
-                "{what}, \"Undo repairs\": GPU acceleration stayed on"
-            );
-        }
-    }
-
-    /// A reset of a record saved by SAM 0.1.0 that lists
-    /// `chromium-no-sandbox` takes off `--no-sandbox`, which that step
-    /// added, alone, beside a newer step, and with no copy from before the
-    /// first step; `--no-sandbox` set before the first step (the copy has
-    /// it) stays. Before, a reset took off only the arguments of steps with
-    /// a record of their own, and `--no-sandbox` stayed with no step listed.
-    #[test]
-    fn a_reset_takes_off_no_sandbox_that_a_step_of_sam_0_1_0_added() {
-        let mut had = strict();
-        had.args = vec![NO_SANDBOX.into()];
-        let cases: [(&str, Option<&SandboxProfile>, bool, bool); 4] = [
-            ("alone", Some(&strict()), false, false),
-            ("beside a newer GPU step", Some(&strict()), true, false),
-            (
-                "with no copy from before the first step",
-                None,
-                false,
-                false,
-            ),
-            (
-                "--no-sandbox set before the first step",
-                Some(&had),
-                false,
-                true,
-            ),
-        ];
-        for (case, copy, newer, stays) in cases {
-            let what = format!(
-                "a record saved by SAM 0.1.0 listing userns and chromium-no-sandbox, {case}"
-            );
-            let (_t, sam) = sam_with_old(copy, &userns_and_no_sandbox(), &OLD);
-            if newer {
-                sam.apply_suggestion(ID, &gpu(), true, true).unwrap();
-            }
-            let back = sam
-                .reset_profile(ID, true, None)
-                .unwrap_or_else(|err| panic!("{what}, a reset: refused: {err:#}"));
-            assert_eq!(
-                no_sandbox(&back),
-                stays,
-                "{what}, a reset: --no-sandbox on: {:?}",
-                back.profile.args
-            );
-            assert_eq!(
-                back.profile.permissions,
-                PermissionSet::strict_gui(),
-                "{what}, a reset"
-            );
-            assert!(
-                back.repairs_applied.is_empty() && back.repair_backup.is_none(),
-                "{what}, a reset: steps still listed"
-            );
-        }
-    }
-
-    /// A failed start after a newer step on trial takes back only that
-    /// step, through its record: the steps of SAM 0.1.0 stay on and listed,
-    /// and the copy from before the first step stays, so "Switch off all
-    /// repair steps" still switches them off. Before, the copy was dropped
-    /// with the newer step's record, and "Undo repairs" refused while
-    /// `--no-sandbox` stayed on.
-    #[test]
-    fn a_failed_trial_of_a_newer_step_keeps_the_steps_of_sam_0_1_0_and_the_copy() {
-        let what = "a record saved by SAM 0.1.0 listing userns and chromium-no-sandbox, then a newer GPU step on trial, then a failed start";
-        let (_t, sam) = sam_with_old(Some(&strict()), &userns_and_no_sandbox(), &OLD);
-        sam.apply_suggestion(ID, &gpu(), true, true).unwrap();
-        let mut undone = Vec::new();
-        sam.registry()
-            .update(ID, |e| undone = crate::repair::judge_trials(e, false))
-            .unwrap();
-        assert_eq!(undone, ["gpu"], "{what}: the steps named as undone");
-        let judged = sam.resolve(ID).unwrap();
-        assert!(
-            !judged.profile.permissions.devices.gpu,
-            "{what}: the newer step stayed on"
-        );
-        assert!(
-            no_sandbox(&judged) && judged.profile.permissions.advanced.allow_userns,
-            "{what}: an old step was taken back as if it were on trial"
-        );
-        assert_eq!(
-            judged.repairs_applied, OLD,
-            "{what}: the old steps are no longer listed"
-        );
-        assert_eq!(
-            judged.repair_backup.as_ref(),
-            Some(&strict()),
-            "{what}: the copy from before the first step was dropped"
-        );
-        let back = sam
-            .undo_repairs(ID, false)
-            .unwrap_or_else(|err| panic!("{what}, then \"Undo repairs\": refused: {err:#}"));
-        assert_eq!(
-            back.profile,
-            strict(),
-            "{what}, then \"Undo repairs\": --no-sandbox or nested namespaces stayed on"
-        );
     }
 }
 

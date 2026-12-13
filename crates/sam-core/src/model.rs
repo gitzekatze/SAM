@@ -568,8 +568,6 @@ pub struct AppEntry {
     pub folder_places: std::collections::BTreeMap<String, String>,
     pub desktop_entry: Option<PathBuf>,
     pub last_error: Option<String>,
-    /// Profile before the first repair step, for "Undo repairs".
-    pub repair_backup: Option<SandboxProfile>,
     /// Repair step ids already applied (the ladder skips them), each once.
     pub repairs_applied: Vec<String>,
     /// Checksum SAM writes with every save of this record (see
@@ -1207,8 +1205,8 @@ mod badge_tests {
     }
 
     /// A try the place check stopped is a field of its own (owner decision
-    /// A of 2026-11-30): a record as SAM 0.1.0 and main write it, without
-    /// the field, loads with none and is written back as it was; beside a
+    /// A of 2026-11-30): a record written before the field came, without
+    /// it, loads with none and is written back as it was; beside a
     /// last start that lacked a protection layer, or failed in the sandbox
     /// setup, a stopped try leaves that start's badge.
     #[test]

@@ -894,18 +894,11 @@ pub fn apply_step(
             if replace_in(&mut e.profile.permissions, key, from, to)? {
                 undo.added = Some(to.clone());
             }
-            // The settings kept from before compatibility mode and before
-            // the first repair step are replaced too: turning compatibility
-            // mode off or an undo of older records never brings the grant
+            // The settings kept from before compatibility mode are replaced
+            // too: turning compatibility mode off never brings the grant
             // back.
             if let Some(p) = e.profile.before_compat.as_mut() {
                 replace_in(p, key, from, to)?;
-            }
-            if let Some(b) = e.repair_backup.as_mut() {
-                replace_in(&mut b.permissions, key, from, to)?;
-                if let Some(p) = b.before_compat.as_mut() {
-                    replace_in(p, key, from, to)?;
-                }
             }
         }
         FixAction::Compat => {
@@ -1044,103 +1037,36 @@ pub fn revert_step(e: &mut AppEntry, r: &sam_core::model::AppliedRepair) -> anyh
     if !has_record(e, &step.id) {
         e.repairs_applied.retain(|id| *id != step.id);
     }
-    // The copy from before the first step stays while any step is listed:
-    // a step SAM 0.1.0 listed only by name is switched off by putting that
-    // copy back (owner decision C of 2026-11-30). Before, switching off
-    // the last newer step, or its failed trial, dropped the copy while
-    // such a step was still listed, and "Switch off all repair steps" was
-    // no longer offered.
-    if e.applied_repairs.is_empty() && e.repairs_applied.is_empty() {
-        e.repair_backup = None;
-    }
     Ok(())
 }
 
 /// Whether the app's record holds a record of its own of the applied
-/// repair step `id` (SAM 0.1.0 listed steps by id only, with none).
+/// repair step `id`.
 pub fn has_record(e: &AppEntry, id: &str) -> bool {
     e.applied_repairs
         .iter()
         .any(|r| r.step.as_ref().is_some_and(|s| s.id == id))
 }
 
-/// The repair steps the app's record lists only by name, as SAM 0.1.0
-/// saved them: ids in `repairs_applied` with no record of their own.
-/// SAM 0.1.0 kept one copy of the settings from before the first step
-/// (`repair_backup`) and nothing about what each step changed, so no code
-/// can tell afterwards which change came from which step. Such steps are
-/// switched off together, by putting that copy back, never one by one
-/// (owner decision C of 2026-11-30).
-pub fn old_steps(e: &AppEntry) -> Vec<&str> {
-    e.repairs_applied
-        .iter()
-        .filter(|id| !has_record(e, id))
-        .map(String::as_str)
-        .collect()
-}
-
 /// Whether "Switch off all repair steps" (`sam-jail repair --undo`) has
-/// something to switch off: while a step is listed or has a record, or the
-/// copy from before the first step is kept. The one rule for
-/// [`crate::Sam::undo_repairs`] and the command line's `can_undo` and its
-/// hint; the app's page asks the same of the record it shows. Before, the
-/// command line asked for the copy only, which an older SAM dropped while
-/// a step of SAM 0.1.0 was still listed.
+/// something to switch off: while a step is listed with its record. The
+/// one rule for [`crate::Sam::undo_repairs`] and the command line's
+/// `can_undo` and its hint; the app's page asks the same of the record it
+/// shows.
 pub fn can_undo_repairs(e: &AppEntry) -> bool {
-    !e.repairs_applied.is_empty() || !e.applied_repairs.is_empty() || e.repair_backup.is_some()
-}
-
-/// How "Switch off all repair steps" switches off the steps of an app
-/// ([`switch_off_all`]; owner decision C of 2026-11-30).
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum SwitchOffAll {
-    /// Only steps with a record of their own: each is taken back, newest
-    /// first, taking back only what it changed; the compatibility mode
-    /// step puts back all settings from before it, as turning that mode
-    /// off does.
-    OneByOne,
-    /// A step of SAM 0.1.0 is listed, or only the copy from before the
-    /// first step is kept: that whole copy comes back.
-    Copy,
-    /// A step of SAM 0.1.0 is listed and that copy is missing: SAM's
-    /// recommendation takes its place, with compatibility mode and
-    /// `--no-sandbox` off.
-    Recommendation,
-}
-
-/// How "Switch off all repair steps" switches off the steps of `e`, or
-/// none when there is nothing to switch off ([`can_undo_repairs`]).
-pub fn switch_off_all(e: &AppEntry) -> Option<SwitchOffAll> {
-    if !can_undo_repairs(e) {
-        None
-    } else if old_steps(e).is_empty() && !e.applied_repairs.is_empty() {
-        Some(SwitchOffAll::OneByOne)
-    } else if e.repair_backup.is_some() {
-        Some(SwitchOffAll::Copy)
-    } else {
-        Some(SwitchOffAll::Recommendation)
-    }
+    e.repairs_applied.iter().any(|id| has_record(e, id))
 }
 
 /// Switches off repair steps of `e` in place: the step `step` (every
-/// record of it, newest first), or, without one, all of them as
-/// [`switch_off_all`] says. The one place where steps are switched off on
-/// request, so [`crate::Sam::switch_off_steps`] and the page's preview
+/// record of it, newest first), or, without one, every step, newest
+/// first, each taking back only what it changed (the compatibility mode
+/// step puts back all settings from before it, as turning that mode off
+/// does). The one place where steps are switched off on request, so
+/// [`crate::Sam::switch_off_steps`] and the page's preview
 /// ([`switch_off_preview`]) judge the same result. Refused: nothing to
-/// switch off, a step that is not applied, and a step that a record saved
-/// by SAM 0.1.0 lists only by name, which is switched off only with all
-/// steps (owner decision C of 2026-11-30).
-pub fn switch_off(e: &mut AppEntry, step: Option<&str>) -> anyhow::Result<SwitchOffAll> {
+/// switch off ([`can_undo_repairs`]), and a step that is not applied.
+pub fn switch_off(e: &mut AppEntry, step: Option<&str>) -> anyhow::Result<()> {
     if let Some(step_id) = step {
-        if old_steps(e).contains(&step_id) {
-            anyhow::bail!(
-                "{}",
-                sam_core::i18n::trf(
-                    "SAM 0.1.0 applied the repair step '{step_id}' without saving what it changed, so the steps of SAM 0.1.0 can only be switched off together: use “Switch off all repair steps” on the app's page, or sam-jail repair {app} --undo.",
-                    &[("step_id", &step_id), ("app", &e.id)],
-                )
-            );
-        }
         if !has_record(e, step_id) {
             anyhow::bail!(
                 "{}",
@@ -1158,9 +1084,9 @@ pub fn switch_off(e: &mut AppEntry, step: Option<&str>) -> anyhow::Result<Switch
             let r = e.applied_repairs.remove(i);
             revert_step(e, &r)?;
         }
-        return Ok(SwitchOffAll::OneByOne);
+        return Ok(());
     }
-    let Some(way) = switch_off_all(e) else {
+    if !can_undo_repairs(e) {
         anyhow::bail!(
             "{}",
             sam_core::i18n::trf(
@@ -1168,42 +1094,19 @@ pub fn switch_off(e: &mut AppEntry, step: Option<&str>) -> anyhow::Result<Switch
                 &[("app", &e.display_name())]
             )
         )
-    };
-    if way == SwitchOffAll::OneByOne {
-        for r in e.applied_repairs.clone().iter().rev() {
-            revert_step(e, r)?;
-        }
-    } else {
-        e.profile = match e.repair_backup.clone() {
-            Some(copy) => copy,
-            None => {
-                // As narrow as SAM can tell: without the copy, SAM cannot
-                // tell whether `--no-sandbox` was set before the first step.
-                let off = arguments_added_by_steps(e);
-                sam_core::model::SandboxProfile {
-                    permissions: e.recommended.clone(),
-                    args: e
-                        .profile
-                        .args
-                        .iter()
-                        .filter(|a| *a != NO_SANDBOX && !off.contains(a))
-                        .cloned()
-                        .collect(),
-                    ..Default::default()
-                }
-            }
-        };
     }
-    e.repair_backup = None;
+    for r in e.applied_repairs.clone().iter().rev() {
+        revert_step(e, r)?;
+    }
     e.repairs_applied.clear();
     e.applied_repairs.clear();
     e.tried_repairs.clear();
-    Ok(way)
+    Ok(())
 }
 
 /// The settings that turning compatibility mode off gives the profile `p`:
 /// the settings it keeps from before it, or, when it keeps none (an odd
-/// record, one SAM 0.1.0 saved, say), the app's recommended settings
+/// record, one changed outside SAM, say), the app's recommended settings
 /// `recommended`, as `Sam::set_compat` puts them in place; with
 /// compatibility mode off, the settings themselves.
 fn settings_without_compat<'a>(
@@ -1245,12 +1148,14 @@ pub fn turned_on(
     // settings it keeps from before it (`before_compat`) in place, or the
     // recommendation when it keeps none, without a yes. So what that gives
     // beyond what turning it off gives now counts too
-    // ([`settings_without_compat`]). Before, putting back a copy from
-    // before the first repair step, with compatibility mode on now and in
-    // the copy, brought wider kept settings back unnamed, and the person's
-    // own switch turned them on later (review 3 of the repair-steps change,
-    // J), and a copy that keeps none brought the recommendation back
-    // unnamed the same way (re-check 2, N3).
+    // ([`settings_without_compat`]): switching off a step that lowered a
+    // setting while compatibility mode was on (the `your-files` offer over
+    // read and write) widens the settings it keeps, with the settings now
+    // unchanged when the person changed that setting since. Before, such
+    // wider kept settings came back unnamed, and the person's own switch
+    // turned them on later (review 3 of the repair-steps change, J), and
+    // the recommendation came back unnamed the same way where none are kept
+    // (re-check 2, N3).
     if after.compatibility_mode {
         let back_now = settings_without_compat(now, recommended);
         let back_after = settings_without_compat(after, recommended);
@@ -1307,8 +1212,8 @@ pub struct SwitchOffPreview {
 }
 
 /// [`SwitchOffPreview`] of switching off `step` (or all steps) of `e`;
-/// none when that is refused (nothing to switch off, a step of SAM 0.1.0
-/// alone).
+/// none when that is refused (nothing to switch off, a step that is not
+/// applied).
 pub fn switch_off_preview(e: &AppEntry, step: Option<&str>) -> Option<SwitchOffPreview> {
     let mut after = e.clone();
     switch_off(&mut after, step).ok()?;
@@ -1325,8 +1230,9 @@ pub fn switch_off_preview(e: &AppEntry, step: Option<&str>) -> Option<SwitchOffP
 /// compatibility mode, on in `after`, is turned off and puts back the
 /// settings it keeps (as [`turned_on`] counts them). A step that lowered
 /// "your files" (the `your-files` offer applied over read and write)
-/// raises it again when switched off; so may the copy from before the
-/// first step and the settings kept from before compatibility mode.
+/// raises it again when switched off, in the settings or, when it was
+/// applied before compatibility mode came on, in the settings kept from
+/// before compatibility mode.
 pub fn raises_your_files(
     now: &sam_core::model::SandboxProfile,
     after: &sam_core::model::SandboxProfile,
@@ -1342,15 +1248,9 @@ pub fn raises_your_files(
 }
 
 /// The arguments the applied repair steps of the app added, which a reset
-/// takes off: each one a step with its own record added, and `--no-sandbox`
-/// of the step `chromium-no-sandbox` when a record saved by SAM 0.1.0 lists
-/// it by name only (the one step of SAM 0.1.0 that adds an argument).
-/// That one stays when the copy from before the first step has it: it was
-/// set before the first step. Without that copy SAM cannot tell, and takes
-/// it off (owner decision C of 2026-11-30).
+/// takes off: each one a step with its own record added.
 pub fn arguments_added_by_steps(e: &AppEntry) -> Vec<String> {
-    let mut out: Vec<String> = e
-        .applied_repairs
+    e.applied_repairs
         .iter()
         .filter(|r| {
             r.step
@@ -1358,15 +1258,7 @@ pub fn arguments_added_by_steps(e: &AppEntry) -> Vec<String> {
                 .is_some_and(|s| matches!(s.action, FixAction::AddArg { .. }))
         })
         .filter_map(|r| r.added.clone())
-        .collect();
-    let before = e
-        .repair_backup
-        .as_ref()
-        .is_some_and(|b| b.args.iter().any(|a| a == NO_SANDBOX));
-    if old_steps(e).contains(&no_sandbox().id.as_str()) && !before {
-        out.push(NO_SANDBOX.into());
-    }
-    out
+        .collect()
 }
 
 /// After a start: repair steps on trial that the start proved are kept
@@ -1374,11 +1266,7 @@ pub fn arguments_added_by_steps(e: &AppEntry) -> Vec<String> {
 /// decision of 2026-11-18; night run N3). Newest first, so each step finds
 /// the settings it changed. Returns the titles of the undone steps, each
 /// once. A step applied more than once counts as undone, and as tried,
-/// only when its last record is taken back. Steps a record saved by SAM
-/// 0.1.0 lists only by name have no record and are never on trial: a
-/// failed start of a newer step takes back that step alone, and they stay
-/// listed with the copy from before the first step, which switches them
-/// off together (owner decision C of 2026-11-30).
+/// only when its last record is taken back.
 pub fn judge_trials(e: &mut AppEntry, worked: bool) -> Vec<String> {
     let mut undone = Vec::new();
     let mut i = e.applied_repairs.len();
@@ -2097,7 +1985,6 @@ mod tests {
         e.profile.permissions.advanced.host_runtime = HostRuntime::Full;
         e.applied_repairs = vec![old, x11, usr];
         e.repairs_applied = vec!["gpu".into(), "x11".into(), "full-usr".into()];
-        e.repair_backup = Some(Default::default());
 
         let mut worked = e.clone();
         assert!(judge_trials(&mut worked, true).is_empty());

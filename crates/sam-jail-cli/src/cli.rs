@@ -167,16 +167,12 @@ pub(crate) enum Cmd {
         next: bool,
         /// Switch off every applied repair step, each taking back only what
         /// it changed; switching off compatibility mode puts back the
-        /// settings from before it. Steps applied by SAM 0.1.0 are switched
-        /// off together with the others, which puts back the settings from
-        /// before the first repair step, changes made since included, or
-        /// SAM's recommendation when that copy is missing.
+        /// settings from before it.
         #[arg(long, conflicts_with_all = ["apply", "next"])]
         undo: bool,
         /// Switch off one applied repair step (by id), keeping the others.
         /// A step applied more than once is taken back every time it was
-        /// applied. Steps applied by SAM 0.1.0 can only be switched off
-        /// together, with --undo.
+        /// applied.
         #[arg(long, conflicts_with_all = ["apply", "next", "undo"])]
         undo_step: Option<String>,
         /// Also apply a step rated Think twice or Dangerous, one that turns
