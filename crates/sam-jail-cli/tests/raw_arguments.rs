@@ -402,9 +402,9 @@ fn raw_bubblewrap_arguments_are_removed_with_one_command() {
     );
 }
 
-/// `set` adds no raw Bubblewrap arguments, not even with `--yes`: neither
-/// through the setting itself nor through the group `advanced` that holds
-/// it. Each is refused with the code `raw-arguments-removed`, and the app's
+/// `set` and `group set` add no raw Bubblewrap arguments, not even with
+/// `--yes`: neither through the setting itself nor through the group
+/// `advanced` that holds it. Each is refused with the code `raw-arguments-removed`, and the app's
 /// record stays byte for byte as it was.
 #[test]
 fn raw_bubblewrap_arguments_cannot_be_set() {
@@ -426,6 +426,24 @@ fn raw_bubblewrap_arguments_cannot_be_set() {
         (
             "the group",
             vec!["--json", "set", &id, "advanced", &advanced, "--yes"],
+        ),
+        (
+            "the setting for several apps",
+            vec![
+                "--json",
+                "group",
+                "set",
+                KEY,
+                "[\"--unshare-net\"]",
+                &id,
+                "--yes",
+            ],
+        ),
+        (
+            "the group for several apps",
+            vec![
+                "--json", "group", "set", "advanced", &advanced, &id, "--yes",
+            ],
         ),
     ] {
         let o = sam(root, &args);

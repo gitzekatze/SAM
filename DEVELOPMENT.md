@@ -5,7 +5,7 @@
 > the version reports changed over time, and the latest commits. For people
 > who use SAM, the front page is [README.md](README.md).
 >
-> Generated on 2026-12-14 at 00:46 from commit `9e757924`
+> Generated on 2026-12-14 at 00:57 from commit `3e484d65`
 > by `scripts/dashboard.py`. The website
 > builds this page again with every change to SAM; this file in the repository
 > is renewed with every version report (`make report`).
@@ -22,8 +22,8 @@
 | **Real AppImages** | 229 of 240 start in their sandbox (run of 2026-11-20 on commit 707cdd3) |
 | **Mutation testing** | 86.6 % of 1,364 deliberate mistakes caught (of those that could be built; run of 2026-11-20 on commit 707cdd3) |
 | **Version** | 0.1.0 (the number changes only when a version is published) |
-| **Latest commit** | `9e757924` Merge the fix round of the branch on which SAM plants broken sandboxes in tests through a stand-in Bubblewrap |
-| **Commits so far** | 1967 |
+| **Latest commit** | `3e484d65` SAM's test of the refusal of raw Bubblewrap arguments covers group set as well |
+| **Commits so far** | 1968 |
 | **Version reports** | 10; the newest is [0.1.0-0fe5e52](docs/reports/0.1.0-0fe5e52.md) |
 
 > **How to read the badge:** it shows the last CI run on GitHub (unit,
@@ -1884,7 +1884,7 @@
 | integration | An extra folder another program pointed elsewhere since the person granted it stops the start before the app runs (decision 7 of 2026-11-23), read-only or writable, also a plain folder replaced by a link and a writable folder whose link now leads to a start place: the app never runs; from the menu (as SAM's window starts it) the start ends with the exit code of a place that changed and a notification naming both places, and with `--json` with its code; the try is kept with both places, which `info` lists; with the link put back the start works again and the try is gone; a confirmation with `review --seen` stores the places the try recorded, and the next start shows the new places, the writable folder now leading to a start place (`~/.config/autostart`) read-only. | [`an_extra_folder_pointed_elsewhere_since_it_was_granted_stops_the_start`](crates/sam-jail-cli/tests/place_check_starts.rs#L490) |
 | integration | Settings that still hold raw Bubblewrap arguments never start: the start from the command line and from the menu, the sandbox check and the generated command each stop before any Bubblewrap runs for the app, with the code `raw-arguments-removed`, naming the app, the setting and the command that removes them, and the window shows the same text as a warning on the setting. | [`settings_with_raw_bubblewrap_arguments_do_not_start_and_name_the_setting`](crates/sam-jail-cli/tests/raw_arguments.rs#L277) |
 | integration | Raw Bubblewrap arguments are removed with the one command the stop names: `sam-jail set <app> advanced.extra_bwrap_args '[]'` succeeds, reads the setting back as an empty list, `get` reads it as one too, and the app then starts. | [`raw_bubblewrap_arguments_are_removed_with_one_command`](crates/sam-jail-cli/tests/raw_arguments.rs#L362) |
-| integration | `set` adds no raw Bubblewrap arguments, not even with `--yes`: neither through the setting itself nor through the group `advanced` that holds it. | [`raw_bubblewrap_arguments_cannot_be_set`](crates/sam-jail-cli/tests/raw_arguments.rs#L409) |
+| integration | `set` and `group set` add no raw Bubblewrap arguments, not even with `--yes`: neither through the setting itself nor through the group `advanced` that holds it. | [`raw_bubblewrap_arguments_cannot_be_set`](crates/sam-jail-cli/tests/raw_arguments.rs#L409) |
 | integration | An app record of format 0 is left untouched and not read; a preset and the settings file of an older format are still read, and the settings file is backed up once. | [`an_older_record_stays_untouched_while_older_settings_and_presets_are_read`](crates/sam-jail-cli/tests/robustness.rs#L72) |
 | integration | Files from a newer SAM are never changed by an older one. | [`newer_formats_are_left_untouched`](crates/sam-jail-cli/tests/robustness.rs#L151) |
 | integration | A settings file of an older format is still read: one without a format number and one of the format before the current one. | [`a_settings_file_of_an_older_format_is_still_read`](crates/sam-jail-cli/tests/robustness.rs#L200) |
@@ -2039,7 +2039,8 @@
 
 | Commit | Date | Change |
 |---|---|---|
-| [`9e757924`](https://github.com/gitzekatze/SAM/commit/9e757924) | 2026-12-14 | Merge the fix round of the branch on which SAM plants broken sandboxes in tests through a stand-in Bubblewrap |
+| [`3e484d65`](https://github.com/gitzekatze/SAM/commit/3e484d65) | 2026-12-14 | SAM's test of the refusal of raw Bubblewrap arguments covers group set as well |
+| [`b91254cb`](https://github.com/gitzekatze/SAM/commit/b91254cb) | 2026-12-14 | Merge the fix round of the branch on which SAM plants broken sandboxes in tests through a stand-in Bubblewrap |
 | [`a8e1f186`](https://github.com/gitzekatze/SAM/commit/a8e1f186) | 2026-12-14 | SAM's test of the stop for raw Bubblewrap arguments covers settings handed in as JSON under SAM 0.1.0's name |
 | [`fe20ea8a`](https://github.com/gitzekatze/SAM/commit/fe20ea8a) | 2026-12-14 | Merge the fix round of the branch on which SAM reads only the preset and settings shapes it writes |
 | [`91c1878e`](https://github.com/gitzekatze/SAM/commit/91c1878e) | 2026-12-14 | SAM tests its stand-in Bubblewrap on its own |
@@ -2068,6 +2069,5 @@
 | [`c49ff045`](https://github.com/gitzekatze/SAM/commit/c49ff045) | 2026-12-13 | SAM's development dashboard is generated from the merged state of this change |
 | [`eab0bb82`](https://github.com/gitzekatze/SAM/commit/eab0bb82) | 2026-12-13 | Merge the new head of the branch that drops the repair code of SAM 0.1.0 into this branch |
 | [`34a5511c`](https://github.com/gitzekatze/SAM/commit/34a5511c) | 2026-12-13 | SAM's cleanup offers an old app's remaining files, and its menu notice names an old menu entry |
-| [`6dac39ce`](https://github.com/gitzekatze/SAM/commit/6dac39ce) | 2026-12-13 | SAM's window starts an app opened by a part of its ID or its name by its exact ID |
 
 The full history is at [https://github.com/gitzekatze/SAM/commits/main](https://github.com/gitzekatze/SAM/commits/main).
