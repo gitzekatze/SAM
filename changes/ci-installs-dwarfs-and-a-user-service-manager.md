@@ -11,7 +11,8 @@
   owns each program and every folder above it, and the runner's account
   may write none of them. No test unpacks a DwarFS image yet.
 - CI's test jobs now start a user service manager for the runner's
-  account and make the check SAM itself makes: a temporary scope of that
+  account and make the check that SAM's unpacking will make once its
+  memory limit is built: a temporary scope of that
   manager must show exactly the memory limit asked and no swap in its own
   cgroup. The tests then run with `SAM_REQUIRE_CGROUP=1`, so a test of the
   memory cgroup that cannot run fails instead of saying "not here". If the

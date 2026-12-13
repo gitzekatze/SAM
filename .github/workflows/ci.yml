@@ -348,7 +348,8 @@ jobs:
       # A user service manager for the runner's account, so that systemd-run
       # can give an unpacking a memory cgroup as on a desktop. GitHub's
       # runner may have none; lingering makes sure one runs for the whole
-      # job. Then the check SAM itself makes: a temporary scope of that
+      # job. Then the check SAM's unpacking is specified to make (built with
+      # the unpacking memory limit, spec B1-1): a temporary scope of that
       # manager, reached through /run/user/UID, asks for a memory limit and
       # no swap, and its own cgroup must show exactly that limit in
       # memory.max and then 0 in memory.swap.max; a missing file counts as
