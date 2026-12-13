@@ -352,6 +352,19 @@ pub fn system_report(app: &Sam, host: &HostInfo) -> DiagnosticReport {
             "not detected".into()
         },
     ));
+    // The memory limit an unpacking gets here: the probe asks the user's
+    // service manager once, as the first unpacking would.
+    let (cgroup, limit) = sam_intake::memory_limit::describe(&app.limits());
+    c.push(check(
+        "unpack-memory",
+        "Unpacking memory limit",
+        if cgroup {
+            CheckStatus::Ok
+        } else {
+            CheckStatus::Info
+        },
+        limit,
+    ));
 
     c.push(dbus_proxy_check(
         host.tools.xdg_dbus_proxy.as_ref(),

@@ -1087,8 +1087,8 @@ msgstr ""
 "que les applications s’accordent avec ton bureau."
 
 #: crates/sam-core/src/permissions.rs:1413 crates/sam-core/src/risk.rs:430
-#: crates/sam-runner/src/doctor.rs:485 crates/sam-runner/src/doctor.rs:487
-#: crates/sam-runner/src/doctor.rs:494 crates/sam-runner/src/repair.rs:1466
+#: crates/sam-runner/src/doctor.rs:498 crates/sam-runner/src/doctor.rs:500
+#: crates/sam-runner/src/doctor.rs:507 crates/sam-runner/src/repair.rs:1466
 msgid "Writable app folder"
 msgstr "Dossier de l’application modifiable"
 
@@ -2437,7 +2437,7 @@ msgid "GL vendor dispatch metadata"
 msgstr "Métadonnées de répartition GL par fabricant"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-detect/src/elf.rs:519
+#: crates/sam-detect/src/elf.rs:527
 msgid ""
 "{n} bundled program built for musl (Alpine) skipped: an alternative that "
 "only runs on musl systems"
@@ -2452,7 +2452,7 @@ msgstr[1] ""
 "fonctionnent que sur les systèmes musl"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-detect/src/elf.rs:527
+#: crates/sam-detect/src/elf.rs:535
 msgid ""
 "{n} bundled file built for another processor skipped: it is never loaded here"
 msgid_plural ""
@@ -2465,28 +2465,28 @@ msgstr[1] ""
 "{n} fichiers fournis pour un autre processeur ignorés : ils ne sont jamais "
 "chargés ici"
 
-#: crates/sam-detect/src/elf.rs:549
+#: crates/sam-detect/src/elf.rs:557
 msgid "Electron app: Chromium's internal sandbox needs nested user namespaces"
 msgstr ""
 "Application Electron : le bac à sable interne de Chromium a besoin d’espaces "
 "de noms utilisateur imbriqués"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-detect/src/elf.rs:731
+#: crates/sam-detect/src/elf.rs:739
 msgid "The app sets Qt to X11 itself (unless {var} says otherwise)"
 msgstr ""
 "L’application règle elle-même Qt sur X11 (sauf si {var} dit autre chose)"
 
-#: crates/sam-detect/src/elf.rs:761
+#: crates/sam-detect/src/elf.rs:769
 msgid "A program of the app loads OpenGL or Vulkan at run time"
 msgstr "Un programme de l’application charge OpenGL ou Vulkan à l’exécution"
 
-#: crates/sam-detect/src/elf.rs:849
+#: crates/sam-detect/src/elf.rs:857
 msgid "Libraries not found"
 msgstr "Bibliothèques introuvables"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-detect/src/elf.rs:852
+#: crates/sam-detect/src/elf.rs:860
 msgid ""
 "The app's main program needs libraries, directly or through the libraries it "
 "brings, that are neither bundled nor installed on this computer: "
@@ -2497,12 +2497,12 @@ msgstr ""
 "installées sur cet ordinateur : {libraries}. Il ne démarrera probablement "
 "pas."
 
-#: crates/sam-detect/src/elf.rs:863
+#: crates/sam-detect/src/elf.rs:871
 msgid "Libraries not found for a program inside the app"
 msgstr "Bibliothèques introuvables pour un programme de l’application"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-detect/src/elf.rs:866
+#: crates/sam-detect/src/elf.rs:874
 msgid ""
 "{programs} inside the app needs libraries that are neither bundled nor "
 "installed: {libraries}. If the app uses that program, that part fails; often "
@@ -2513,12 +2513,12 @@ msgstr ""
 "partie échoue ; c’est souvent un outil auxiliaire dont l’application n’a pas "
 "besoin pour démarrer."
 
-#: crates/sam-detect/src/elf.rs:879
+#: crates/sam-detect/src/elf.rs:887
 msgid "Uses this computer's system libraries"
 msgstr "Utilise les bibliothèques système de cet ordinateur"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-detect/src/elf.rs:882
+#: crates/sam-detect/src/elf.rs:890
 msgid ""
 "Like most AppImages, it uses this computer's copy of {libraries} instead of "
 "bringing its own. If it ever crashes right at the start after a system "
@@ -2528,44 +2528,44 @@ msgstr ""
 "ordinateur au lieu d’apporter la sienne. S’il plante dès le démarrage après "
 "une mise à jour du système, c’est une cause probable."
 
-#: crates/sam-detect/src/elf.rs:896
+#: crates/sam-detect/src/elf.rs:904
 msgid "System C library too old"
 msgstr "Bibliothèque C du système trop ancienne"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-detect/src/elf.rs:899
+#: crates/sam-detect/src/elf.rs:907
 msgid "The app needs glibc {needed}, but this system has {installed}."
 msgstr ""
 "L’application a besoin de glibc {needed}, mais ce système a {installed}."
 
-#: crates/sam-detect/src/elf.rs:912
+#: crates/sam-detect/src/elf.rs:920
 msgid "Wrong CPU architecture"
 msgstr "Mauvaise architecture de processeur"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-detect/src/elf.rs:915
+#: crates/sam-detect/src/elf.rs:923
 msgid "This AppImage is built for {app}, but this system is {host}."
 msgstr "Cet AppImage est conçu pour {app}, mais ce système est {host}."
 
-#: crates/sam-detect/src/elf.rs:924
+#: crates/sam-detect/src/elf.rs:932
 msgid "No executables found"
 msgstr "Aucun programme trouvé"
 
-#: crates/sam-detect/src/elf.rs:924
+#: crates/sam-detect/src/elf.rs:932
 msgid "No programs were found in the AppImage."
 msgstr "Aucun programme n’a été trouvé dans l’AppImage."
 
-#: crates/sam-detect/src/elf.rs:931
+#: crates/sam-detect/src/elf.rs:939
 msgid "AppRun is a script; the main binary could not be determined"
 msgstr ""
 "AppRun est un script ; le programme principal n’a pas pu être déterminé"
 
-#: crates/sam-detect/src/elf.rs:936
+#: crates/sam-detect/src/elf.rs:944
 msgid "the analysis was cut short because the app is very large"
 msgstr "l’analyse a été écourtée parce que l’application est très volumineuse"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-detect/src/elf.rs:1105
+#: crates/sam-detect/src/elf.rs:1113
 msgid ""
 "{who}, bundled in this app, can use NVIDIA graphics cards ({cuda}). This "
 "computer has none, so it runs without one: if you use this part to run local "
@@ -2577,7 +2577,7 @@ msgstr ""
 "sur le processeur, ce qui est beaucoup plus lent."
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-detect/src/elf.rs:1107
+#: crates/sam-detect/src/elf.rs:1115
 msgid ""
 "{who}, bundled in this app, is built for {cuda}. This computer has CUDA "
 "{installed}, which it cannot load, so this part cannot use the graphics "
@@ -2593,7 +2593,7 @@ msgstr ""
 "l’application ne sont pas concernés."
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-detect/src/elf.rs:1112
+#: crates/sam-detect/src/elf.rs:1120
 msgid ""
 "{who}, bundled in this app, is built for {cuda}, which is not installed, so "
 "this part cannot use the graphics card. If you use this part to run local AI "
@@ -2607,12 +2607,12 @@ msgstr ""
 "la carte graphique par l’application ne sont pas concernés."
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-detect/src/elf.rs:1114
+#: crates/sam-detect/src/elf.rs:1122
 msgid "A bundled part needs {cuda}"
 msgstr "Une partie fournie a besoin de {cuda}"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-detect/src/elf.rs:1119
+#: crates/sam-detect/src/elf.rs:1127
 msgid ""
 "{who}, bundled in this app, can use AMD graphics cards (ROCm). This computer "
 "offers no AMD compute device, so it runs without one: if you use this part "
@@ -2624,7 +2624,7 @@ msgstr ""
 "d’IA locaux, ils tournent sur le processeur, ce qui est beaucoup plus lent."
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-detect/src/elf.rs:1121
+#: crates/sam-detect/src/elf.rs:1129
 msgid ""
 "{who}, bundled in this app, needs ROCm, which is not installed, so this part "
 "cannot use the graphics card. If you use this part to run local AI models, "
@@ -2637,15 +2637,15 @@ msgstr ""
 "alors sur le processeur, ce qui est beaucoup plus lent. Les autres usages de "
 "la carte graphique par l’application ne sont pas concernés."
 
-#: crates/sam-detect/src/elf.rs:1123
+#: crates/sam-detect/src/elf.rs:1131
 msgid "A bundled part needs ROCm"
 msgstr "Une partie fournie a besoin de ROCm"
 
-#: crates/sam-detect/src/elf.rs:1125
+#: crates/sam-detect/src/elf.rs:1133
 msgid "No OpenCL acceleration"
 msgstr "Pas d’accélération OpenCL"
 
-#: crates/sam-detect/src/elf.rs:1125
+#: crates/sam-detect/src/elf.rs:1133
 msgid ""
 "This app can speed up some work with OpenCL, which is not installed. Install "
 "the OpenCL loader (ocl-icd) and your graphics card's OpenCL driver to use it."
@@ -2654,12 +2654,12 @@ msgstr ""
 "installé. Pour l’utiliser, installe le chargeur OpenCL (ocl-icd) et le "
 "pilote OpenCL de ta carte graphique."
 
-#: crates/sam-detect/src/elf.rs:1130
+#: crates/sam-detect/src/elf.rs:1138
 msgid "The tray icon may have no menu"
 msgstr "L’icône de notification n’aura peut-être pas de menu"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-detect/src/elf.rs:1133
+#: crates/sam-detect/src/elf.rs:1141
 msgid ""
 "The libraries for menus on tray icons are not installed ({libraries}). The "
 "app works; its tray icon may show without a menu."
@@ -2668,12 +2668,12 @@ msgstr ""
 "({libraries}). L’application fonctionne ; son icône de notification peut "
 "apparaître sans menu."
 
-#: crates/sam-detect/src/elf.rs:1135
+#: crates/sam-detect/src/elf.rs:1143
 msgid "Libraries for optional parts not found"
 msgstr "Bibliothèques des parties facultatives introuvables"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-detect/src/elf.rs:1138
+#: crates/sam-detect/src/elf.rs:1146
 msgid ""
 "Only libraries bundled in the app need these, and they are often loaded only "
 "for one feature: {libraries}. The app starts; the part that uses them may "
@@ -2683,12 +2683,12 @@ msgstr ""
 "ne sont souvent chargées que pour une fonction : {libraries}. L’application "
 "démarre ; la partie qui les utilise risque de ne pas fonctionner."
 
-#: crates/sam-detect/src/elf.rs:1158
+#: crates/sam-detect/src/elf.rs:1166
 msgid "Requires privileged access"
 msgstr "Demande un accès privilégié"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-detect/src/elf.rs:1161
+#: crates/sam-detect/src/elf.rs:1169
 msgid ""
 "The AppImage's start script calls '{tool}'. It appears to require "
 "administrator rights, which cannot be sandboxed."
@@ -2696,12 +2696,12 @@ msgstr ""
 "Le script de démarrage de l’AppImage appelle « {tool} ». Il semble demander "
 "des droits d’administrateur, qui ne peuvent pas être isolés."
 
-#: crates/sam-detect/src/elf.rs:1168
+#: crates/sam-detect/src/elf.rs:1176
 msgid "Contains kernel modules"
 msgstr "Contient des modules du noyau"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-detect/src/elf.rs:1171
+#: crates/sam-detect/src/elf.rs:1179
 msgid ""
 "The AppImage contains kernel modules ({modules}). Software that runs in the "
 "kernel cannot be sandboxed."
@@ -2709,24 +2709,24 @@ msgstr ""
 "L’AppImage contient des modules du noyau ({modules}). Un logiciel qui "
 "s’exécute dans le noyau ne peut pas être isolé."
 
-#: crates/sam-detect/src/elf.rs:1182
+#: crates/sam-detect/src/elf.rs:1190
 msgid "X11-only application: isolation between windows is limited"
 msgstr ""
 "Application uniquement X11 : l’isolation entre les fenêtres est limitée"
 
-#: crates/sam-detect/src/elf.rs:1222
+#: crates/sam-detect/src/elf.rs:1230
 msgid "Wayland client libraries / toolkit support"
 msgstr "Bibliothèques clientes Wayland / prise en charge par la boîte à outils"
 
-#: crates/sam-detect/src/elf.rs:1227
+#: crates/sam-detect/src/elf.rs:1235
 msgid "links X11 libraries"
 msgstr "lie des bibliothèques X11"
 
-#: crates/sam-detect/src/elf.rs:1232
+#: crates/sam-detect/src/elf.rs:1240
 msgid "links audio libraries"
 msgstr "lie des bibliothèques audio"
 
-#: crates/sam-detect/src/elf.rs:1237
+#: crates/sam-detect/src/elf.rs:1245
 msgid "links D-Bus libraries"
 msgstr "lie des bibliothèques D-Bus"
 
@@ -5703,8 +5703,8 @@ msgstr "activé"
 msgid "off"
 msgstr "désactivé"
 
-#: crates/sam-gtk/src/perms.rs:611 crates/sam-runner/src/doctor.rs:534
-#: crates/sam-runner/src/doctor.rs:1129 crates/sam-runner/src/probe.rs:791
+#: crates/sam-gtk/src/perms.rs:611 crates/sam-runner/src/doctor.rs:547
+#: crates/sam-runner/src/doctor.rs:1142 crates/sam-runner/src/probe.rs:791
 msgid "none"
 msgstr "aucun"
 
@@ -6759,7 +6759,7 @@ msgstr ""
 "le programme de lancement {runner} est absent ou ne peut pas s’exécuter"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-intake/src/extract.rs:227
+#: crates/sam-intake/src/extract.rs:239
 msgid ""
 "There is not enough free space to unpack this AppImage: it needs about "
 "{needed}, but the folder {folder} has only {free} free. Free some space, or "
@@ -6772,7 +6772,7 @@ msgstr ""
 "décompressées dans Préférences → Décompression → Emplacement."
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-intake/src/extract.rs:240
+#: crates/sam-intake/src/extract.rs:252
 msgid ""
 "SAM stopped unpacking this AppImage: {reason}. The limits protect your "
 "computer from AppImages built to fill the disk or keep SAM busy. If you "
@@ -6789,7 +6789,7 @@ msgstr ""
 "puis recrée le bac à sable."
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-intake/src/extract.rs:251
+#: crates/sam-intake/src/extract.rs:263
 msgid ""
 "The disk became full while unpacking this AppImage into {folder}. SAM "
 "removed the part that was already unpacked. Free some space, or choose "
@@ -6800,12 +6800,12 @@ msgstr ""
 "choisis un autre dossier pour les applications décompressées dans "
 "Préférences → Décompression → Emplacement."
 
-#: crates/sam-intake/src/extract.rs:298 crates/sam-intake/src/extract.rs:339
+#: crates/sam-intake/src/extract.rs:334 crates/sam-intake/src/extract.rs:381
 #: crates/sam-intake/src/peek.rs:66
 msgid "the app image inside the AppImage was not found"
 msgstr "l’image de l’application dans l’AppImage est introuvable"
 
-#: crates/sam-intake/src/extract.rs:335
+#: crates/sam-intake/src/extract.rs:377
 msgid ""
 "this AppImage uses a DwarFS image; install the dwarfs tools (dwarfsextract) "
 "to unpack it without running it"
@@ -6813,26 +6813,26 @@ msgstr ""
 "cet AppImage utilise une image DwarFS ; installe les outils dwarfs "
 "(dwarfsextract) pour le décompresser sans l’exécuter"
 
-#: crates/sam-intake/src/extract.rs:383
+#: crates/sam-intake/src/extract.rs:426
 msgid "the AppImage's SquashFS image is damaged (the reader stopped)"
 msgstr ""
 "l’image SquashFS de l’AppImage est endommagée (le lecteur s’est arrêté)"
 
-#: crates/sam-intake/src/extract.rs:476
+#: crates/sam-intake/src/extract.rs:531
 msgid "bsdtar found nothing to unpack in the image"
 msgstr "bsdtar n’a rien trouvé à décompresser dans l’image"
 
-#: crates/sam-intake/src/extract.rs:483
+#: crates/sam-intake/src/extract.rs:538
 msgid "bsdtar (libarchive) is not installed"
 msgstr "bsdtar (libarchive) n’est pas installé"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-intake/src/extract.rs:488
+#: crates/sam-intake/src/extract.rs:543
 msgid "{file} is not a recognized AppImage"
 msgstr "{file} n’est pas un AppImage reconnu"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-intake/src/extract.rs:562
+#: crates/sam-intake/src/extract.rs:618
 msgid ""
 "all ways of unpacking failed:\n"
 "  {attempts}"
@@ -6840,95 +6840,104 @@ msgstr ""
 "toutes les méthodes de décompression ont échoué :\n"
 "  {attempts}"
 
-#: crates/sam-intake/src/extract.rs:576
+#: crates/sam-intake/src/extract.rs:632
 msgid "the unpacked app is not a plain folder; it was removed"
 msgstr ""
 "l'application décompressée n'est pas un dossier ordinaire ; elle a été "
 "supprimée"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-intake/src/extract.rs:700
+#: crates/sam-intake/src/extract.rs:756
 msgid "a link at {path} points outside the app"
 msgstr "un lien en {path} pointe hors de l’application"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-intake/src/extract.rs:708
+#: crates/sam-intake/src/extract.rs:764
 msgid "{path} is not a folder"
 msgstr "{path} n’est pas un dossier"
 
-#: crates/sam-intake/src/extract.rs:728
+#: crates/sam-intake/src/extract.rs:784
 msgid "unpacking limit exceeded: the app is too large"
 msgstr "limite de décompression dépassée : l’application est trop volumineuse"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-intake/src/extract.rs:754 crates/sam-intake/src/extract.rs:916
+#: crates/sam-intake/src/extract.rs:810 crates/sam-intake/src/extract.rs:972
 #: crates/sam-intake/src/normalize.rs:144
 msgid "unpacking limit exceeded: more than {count} files"
 msgstr "limite de décompression dépassée : plus de {count} fichiers"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-intake/src/extract.rs:760 crates/sam-intake/src/extract.rs:856
+#: crates/sam-intake/src/extract.rs:816 crates/sam-intake/src/extract.rs:912
 #: crates/sam-intake/src/normalize.rs:116
 msgid "unpacking limit exceeded: it took longer than {seconds} seconds"
 msgstr ""
 "limite de décompression dépassée : cela a pris plus de {seconds} secondes"
 
-#: crates/sam-intake/src/extract.rs:784
+#: crates/sam-intake/src/extract.rs:840
 msgid "entry without name"
 msgstr "entrée sans nom"
 
-#: crates/sam-intake/src/extract.rs:899
+#: crates/sam-intake/src/extract.rs:955
 msgid "unpacking limit exceeded: some unpacked files cannot be counted"
 msgstr ""
 "limite de décompression dépassée : certains fichiers décompressés ne peuvent "
 "pas être comptés"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-intake/src/extract.rs:922 crates/sam-intake/src/extract.rs:1102
+#: crates/sam-intake/src/extract.rs:978 crates/sam-intake/src/extract.rs:1153
 #: crates/sam-intake/src/normalize.rs:181
 msgid "unpacking limit exceeded: more than {size} unpacked"
 msgstr "limite de décompression dépassée : plus de {size} décompressés"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-intake/src/extract.rs:1049
+#: crates/sam-intake/src/extract.rs:1103
 msgid "opening {path}"
 msgstr "ouverture de {path}"
 
-#: crates/sam-intake/src/extract.rs:1062
+#: crates/sam-intake/src/extract.rs:1116
 msgid "starting the unpacking tool"
 msgstr "lancement de l’outil de décompression"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-intake/src/extract.rs:1081
+#: crates/sam-intake/src/extract.rs:1132
 msgid "the image reached the tool incomplete: {why}"
 msgstr "l’image est arrivée incomplète à l’outil : {why}"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-intake/src/extract.rs:1110
+#: crates/sam-intake/src/extract.rs:1162
 msgid "unpacking limit exceeded: it needed more than {size} of memory"
 msgstr ""
 "limite de décompression dépassée : il a fallu plus de {size} de mémoire"
 
-#: crates/sam-intake/src/extract.rs:1177
+#. Keep the {placeholders}; their order may change.
+#: crates/sam-intake/src/extract.rs:1176
+msgid ""
+"the unpacking program was ended by signal {signal}, for example at the "
+"memory limit"
+msgstr ""
+"le programme de décompression a été arrêté par le signal {signal}, par "
+"exemple à la limite de mémoire"
+
+#: crates/sam-intake/src/extract.rs:1288
 msgid "Bubblewrap is needed to let the AppImage unpack itself in a sandbox"
 msgstr ""
 "Bubblewrap est nécessaire pour que l’AppImage se décompresse lui-même dans "
 "un bac à sable"
 
-#: crates/sam-intake/src/extract.rs:1197
+#: crates/sam-intake/src/extract.rs:1308
 msgid "copying the AppImage so it can unpack itself"
 msgstr "copie de l’AppImage pour qu’il puisse se décompresser lui-même"
 
-#: crates/sam-intake/src/extract.rs:1201
+#: crates/sam-intake/src/extract.rs:1312
 msgid "making the copy executable"
 msgstr "la copie est rendue exécutable"
 
-#: crates/sam-intake/src/extract.rs:1254
+#: crates/sam-intake/src/extract.rs:1373
 msgid "--appimage-extract produced no squashfs-root"
 msgstr "--appimage-extract n’a produit aucun squashfs-root"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-intake/src/extract.rs:1258
+#: crates/sam-intake/src/extract.rs:1377
 msgid "moving the unpacked app to {folder}"
 msgstr "déplacement de l’application décompressée vers {folder}"
 
@@ -6939,6 +6948,25 @@ msgstr "date de modification changée"
 #: crates/sam-intake/src/fingerprint.rs:127
 msgid "file was replaced (inode changed)"
 msgstr "le fichier a été remplacé (inode changé)"
+
+#. Keep the {placeholders}; their order may change.
+#: crates/sam-intake/src/memory_limit.rs:224
+msgid ""
+"a memory cgroup of {cgroup} for each unpacking (systemd-run), and an address "
+"space of {space} for each of its programs"
+msgstr ""
+"un cgroup mémoire de {cgroup} pour chaque décompression (systemd-run), et un "
+"espace d'adressage de {space} pour chacun de ses programmes"
+
+#. Keep the {placeholders}; their order may change.
+#: crates/sam-intake/src/memory_limit.rs:234
+msgid ""
+"an address space of {space} for each unpacking program only: systemd-run "
+"could not give a scope a memory limit here"
+msgstr ""
+"seulement un espace d'adressage de {space} pour chaque programme de "
+"décompression : systemd-run n'a pas pu donner ici de limite de mémoire à un "
+"scope"
 
 #. Keep the {placeholders}; their order may change.
 #: crates/sam-intake/src/menu.rs:249
@@ -6962,7 +6990,8 @@ msgstr "bit setuid/setgid retiré : {path}"
 #. Keep the {placeholders}; their order may change.
 #: crates/sam-intake/src/normalize.rs:61
 msgid "link leading out of the app or round in a loop removed: {path}"
-msgstr "lien menant hors de l’application ou formant une boucle retiré : {path}"
+msgstr ""
+"lien menant hors de l’application ou formant une boucle retiré : {path}"
 
 #. Keep the {placeholders}; their order may change.
 #: crates/sam-intake/src/normalize.rs:69
@@ -8208,46 +8237,50 @@ msgstr "indisponible sur ce noyau (facultatif)"
 msgid "Seccomp"
 msgstr "Seccomp"
 
-#: crates/sam-runner/src/doctor.rs:368 crates/sam-runner/src/doctor.rs:574
-#: crates/sam-runner/src/doctor.rs:581 crates/sam-runner/src/doctor.rs:590
+#: crates/sam-runner/src/doctor.rs:358
+msgid "Unpacking memory limit"
+msgstr "Limite de mémoire à la décompression"
+
+#: crates/sam-runner/src/doctor.rs:381 crates/sam-runner/src/doctor.rs:587
+#: crates/sam-runner/src/doctor.rs:594 crates/sam-runner/src/doctor.rs:603
 msgid "Unpacking the AppImage"
 msgstr "Décompression de l’AppImage"
 
-#: crates/sam-runner/src/doctor.rs:379 crates/sam-runner/src/doctor.rs:385
+#: crates/sam-runner/src/doctor.rs:392 crates/sam-runner/src/doctor.rs:398
 msgid "Dynamic diagnosis"
 msgstr "Diagnostic dynamique"
 
-#: crates/sam-runner/src/doctor.rs:379
+#: crates/sam-runner/src/doctor.rs:392
 msgid "strace installed"
 msgstr "strace installé"
 
-#: crates/sam-runner/src/doctor.rs:385
+#: crates/sam-runner/src/doctor.rs:398
 msgid "strace not installed (optional, used by 'sam-jail diagnose')"
 msgstr "strace non installé (facultatif, utilisé par « sam-jail diagnose »)"
 
-#: crates/sam-runner/src/doctor.rs:394
+#: crates/sam-runner/src/doctor.rs:407
 msgid "Session"
 msgstr "Session"
 
-#: crates/sam-runner/src/doctor.rs:404 crates/sam-runner/src/doctor.rs:405
+#: crates/sam-runner/src/doctor.rs:417 crates/sam-runner/src/doctor.rs:418
 msgid "Wayland socket"
 msgstr "Socket Wayland"
 
-#: crates/sam-runner/src/doctor.rs:405
+#: crates/sam-runner/src/doctor.rs:418
 msgid "The Wayland socket is not available."
 msgstr "Le socket Wayland n’est pas disponible."
 
-#: crates/sam-runner/src/doctor.rs:418 crates/sam-runner/src/doctor.rs:420
+#: crates/sam-runner/src/doctor.rs:431 crates/sam-runner/src/doctor.rs:433
 msgid "Wayland security context"
 msgstr "Contexte de sécurité Wayland"
 
-#: crates/sam-runner/src/doctor.rs:418
+#: crates/sam-runner/src/doctor.rs:431
 msgid "supported: sandboxed apps do not see privileged Wayland functions"
 msgstr ""
 "pris en charge : les applications en bac à sable ne voient pas les fonctions "
 "Wayland privilégiées"
 
-#: crates/sam-runner/src/doctor.rs:420
+#: crates/sam-runner/src/doctor.rs:433
 msgid ""
 "not supported by this desktop: sandboxed apps see every Wayland function it "
 "offers"
@@ -8255,28 +8288,28 @@ msgstr ""
 "non pris en charge par ce bureau : les applications en bac à sable voient "
 "toutes les fonctions Wayland qu’il propose"
 
-#: crates/sam-runner/src/doctor.rs:429 crates/sam-runner/src/doctor.rs:439
-#: crates/sam-runner/src/doctor.rs:448
+#: crates/sam-runner/src/doctor.rs:442 crates/sam-runner/src/doctor.rs:452
+#: crates/sam-runner/src/doctor.rs:461
 msgid "X11 display"
 msgstr "Affichage X11"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-runner/src/doctor.rs:443
+#: crates/sam-runner/src/doctor.rs:456
 msgid "DISPLAY is {display}, but there is no socket for it in /tmp/.X11-unix"
 msgstr ""
 "DISPLAY vaut {display}, mais il n’y a pas de socket correspondant dans /"
 "tmp/.X11-unix"
 
-#: crates/sam-runner/src/doctor.rs:448
+#: crates/sam-runner/src/doctor.rs:461
 msgid "no X11 display"
 msgstr "aucun affichage X11"
 
-#: crates/sam-runner/src/doctor.rs:451 crates/sam-runner/src/doctor.rs:452
-#: crates/sam-runner/src/doctor.rs:453 crates/sam-runner/src/doctor.rs:454
+#: crates/sam-runner/src/doctor.rs:464 crates/sam-runner/src/doctor.rs:465
+#: crates/sam-runner/src/doctor.rs:466 crates/sam-runner/src/doctor.rs:467
 msgid "Audio"
 msgstr "Son"
 
-#: crates/sam-runner/src/doctor.rs:451
+#: crates/sam-runner/src/doctor.rs:464
 msgid ""
 "PipeWire runs: apps get sound through SAM's relay, which cannot load modules "
 "into the sound server"
@@ -8284,7 +8317,7 @@ msgstr ""
 "PipeWire fonctionne : les apps ont le son via le relais de SAM, qui ne peut "
 "pas charger de modules dans le serveur audio"
 
-#: crates/sam-runner/src/doctor.rs:452
+#: crates/sam-runner/src/doctor.rs:465
 msgid ""
 "PipeWire runs, but its program was not found, so SAM cannot run its sound "
 "relay and apps get no sound. Install the pipewire package"
@@ -8293,7 +8326,7 @@ msgstr ""
 "pas lancer son relais audio et les apps n'ont pas de son. Installe le paquet "
 "pipewire"
 
-#: crates/sam-runner/src/doctor.rs:453
+#: crates/sam-runner/src/doctor.rs:466
 msgid ""
 "The sound server is not PipeWire, so SAM cannot run its sound relay and apps "
 "get no sound. An app gets sound only with \"Sound without SAM's relay\", "
@@ -8304,32 +8337,32 @@ msgstr ""
 "relais de SAM », qui lui permet de charger du code dans le serveur audio "
 "hors du bac à sable"
 
-#: crates/sam-runner/src/doctor.rs:454 crates/sam-sandbox/src/lib.rs:4563
+#: crates/sam-runner/src/doctor.rs:467 crates/sam-sandbox/src/lib.rs:4563
 msgid "No sound server found. Audio may not work."
 msgstr "Aucun serveur de son trouvé. Le son risque de ne pas fonctionner."
 
-#: crates/sam-runner/src/doctor.rs:457 crates/sam-runner/src/doctor.rs:458
+#: crates/sam-runner/src/doctor.rs:470 crates/sam-runner/src/doctor.rs:471
 msgid "Session D-Bus"
 msgstr "D-Bus de session"
 
-#: crates/sam-runner/src/doctor.rs:457
+#: crates/sam-runner/src/doctor.rs:470
 msgid "available"
 msgstr "disponible"
 
-#: crates/sam-runner/src/doctor.rs:458
+#: crates/sam-runner/src/doctor.rs:471
 msgid "session bus socket not found"
 msgstr "socket du bus de session introuvable"
 
-#: crates/sam-runner/src/doctor.rs:465
+#: crates/sam-runner/src/doctor.rs:478
 msgid "GPU devices"
 msgstr "Périphériques GPU"
 
-#: crates/sam-runner/src/doctor.rs:485
+#: crates/sam-runner/src/doctor.rs:498
 msgid "Bubblewrap supports overlays"
 msgstr "Bubblewrap prend en charge les superpositions"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-runner/src/doctor.rs:491
+#: crates/sam-runner/src/doctor.rs:504
 msgid ""
 "{folder} is on a filesystem that cannot hold an overlay; app folders stay "
 "read-only"
@@ -8337,32 +8370,32 @@ msgstr ""
 "{folder} se trouve sur un système de fichiers qui ne peut pas accueillir de "
 "superposition ; les dossiers des applications restent en lecture seule"
 
-#: crates/sam-runner/src/doctor.rs:494
+#: crates/sam-runner/src/doctor.rs:507
 msgid "needs Bubblewrap 0.11 or newer; app folders stay read-only"
 msgstr ""
 "nécessite Bubblewrap 0.11 ou plus récent ; les dossiers des applications "
 "restent en lecture seule"
 
-#: crates/sam-runner/src/doctor.rs:498 crates/sam-runner/src/doctor.rs:499
+#: crates/sam-runner/src/doctor.rs:511 crates/sam-runner/src/doctor.rs:512
 msgid "sam-jail-run"
 msgstr "sam-jail-run"
 
-#: crates/sam-runner/src/doctor.rs:499
+#: crates/sam-runner/src/doctor.rs:512
 msgid "sam-jail-run not found; launchers and Landlock will not work"
 msgstr ""
 "sam-jail-run introuvable ; les entrées de menu et Landlock ne fonctionneront "
 "pas"
 
-#: crates/sam-runner/src/doctor.rs:523
+#: crates/sam-runner/src/doctor.rs:536
 msgid "Registered apps"
 msgstr "Applications enregistrées"
 
-#: crates/sam-runner/src/doctor.rs:534 crates/sam-runner/src/doctor.rs:536
+#: crates/sam-runner/src/doctor.rs:547 crates/sam-runner/src/doctor.rs:549
 msgid "Damaged files"
 msgstr "Fichiers endommagés"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-runner/src/doctor.rs:540
+#: crates/sam-runner/src/doctor.rs:553
 msgid ""
 "SAM could not read these and moved them aside (nothing was deleted); restore "
 "one by fixing it and removing the .damaged-… ending, or delete it: {files}"
@@ -8371,24 +8404,24 @@ msgstr ""
 "restaures-en un en le réparant et en retirant la terminaison .damaged-…, ou "
 "supprime-le : {files}"
 
-#: crates/sam-runner/src/doctor.rs:556 crates/sam-runner/src/doctor.rs:563
+#: crates/sam-runner/src/doctor.rs:569 crates/sam-runner/src/doctor.rs:576
 msgid "Source AppImage"
 msgstr "Fichier AppImage"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-runner/src/doctor.rs:567
+#: crates/sam-runner/src/doctor.rs:580
 msgid "The selected AppImage no longer exists ({file})."
 msgstr "L’AppImage sélectionné n’existe plus ({file})."
 
-#: crates/sam-runner/src/doctor.rs:581
+#: crates/sam-runner/src/doctor.rs:594
 msgid "the unpacked app is missing"
 msgstr "l’application décompressée manque"
 
-#: crates/sam-runner/src/doctor.rs:587
+#: crates/sam-runner/src/doctor.rs:600
 msgid "Unpack the AppImage again."
 msgstr "Décompresse l’AppImage à nouveau."
 
-#: crates/sam-runner/src/doctor.rs:598
+#: crates/sam-runner/src/doctor.rs:611
 msgid ""
 "Unpack the AppImage again (if SAM cannot, allow the AppImage to unpack "
 "itself)."
@@ -8396,12 +8429,12 @@ msgstr ""
 "Décompresse l’AppImage à nouveau (si SAM n’y arrive pas, laisse l’AppImage "
 "se décompresser lui-même)."
 
-#: crates/sam-runner/src/doctor.rs:610
+#: crates/sam-runner/src/doctor.rs:623
 msgid "Dependency detection"
 msgstr "Détection des dépendances"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-runner/src/doctor.rs:614
+#: crates/sam-runner/src/doctor.rs:627
 msgid ""
 "{resources} controlled host resources required; toolkit {toolkit}; "
 "{libraries} libraries expected from the host"
@@ -8409,33 +8442,33 @@ msgstr ""
 "{resources} ressources contrôlées du système nécessaires ; boîte à outils "
 "{toolkit} ; {libraries} bibliothèques attendues du système"
 
-#: crates/sam-runner/src/doctor.rs:621 crates/sam-runner/src/doctor.rs:627
+#: crates/sam-runner/src/doctor.rs:634 crates/sam-runner/src/doctor.rs:640
 msgid "Sandbox"
 msgstr "Bac à sable"
 
-#: crates/sam-runner/src/doctor.rs:638 crates/sam-runner/src/doctor.rs:640
-#: crates/sam-runner/src/doctor.rs:651
+#: crates/sam-runner/src/doctor.rs:651 crates/sam-runner/src/doctor.rs:653
+#: crates/sam-runner/src/doctor.rs:664
 msgid "Desktop entry"
 msgstr "Entrée de menu"
 
-#: crates/sam-runner/src/doctor.rs:646
+#: crates/sam-runner/src/doctor.rs:659
 msgid "Create the menu entry again (sam-jail desktop <app> install)."
 msgstr "Recrée l’entrée de menu (sam-jail desktop <app> install)."
 
-#: crates/sam-runner/src/doctor.rs:651
+#: crates/sam-runner/src/doctor.rs:664
 msgid "no menu entry"
 msgstr "aucune entrée de menu"
 
-#: crates/sam-runner/src/doctor.rs:666
+#: crates/sam-runner/src/doctor.rs:679
 msgid "Last launch"
 msgstr "Dernier lancement"
 
-#: crates/sam-runner/src/doctor.rs:1129 crates/sam-runner/src/doctor.rs:1133
+#: crates/sam-runner/src/doctor.rs:1142 crates/sam-runner/src/doctor.rs:1146
 msgid "Folders in /tmp"
 msgstr "Dossiers dans /tmp"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-runner/src/doctor.rs:1135
+#: crates/sam-runner/src/doctor.rs:1148
 msgid ""
 "These apps see /tmp or a known socket folder in it (tmux, SSH, the X server "
 "…), where programs outside the sandbox listen: {apps}. Replace each grant "

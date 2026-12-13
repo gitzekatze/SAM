@@ -167,7 +167,7 @@ pub fn peek_isolated(iso: &crate::extract::Isolation, file: &Path) -> Result<Pee
     use std::os::unix::process::CommandExt;
     let out = scratch_dir()?;
     let result = (|| {
-        let mut c = crate::extract::isolated(iso, file, &out, &iso.self_exe)?;
+        let mut c = crate::extract::isolated(iso, file, &out, &iso.self_exe, None)?;
         c.arg(&iso.self_exe)
             .args(["dev", "peek"])
             .arg(file)

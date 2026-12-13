@@ -223,7 +223,7 @@ impl Sam {
         HostInfo::probe()
     }
 
-    fn limits(&self) -> Limits {
+    pub(crate) fn limits(&self) -> Limits {
         let e = &self.config.extraction;
         Limits {
             max_files: e.max_files,

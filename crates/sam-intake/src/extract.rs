@@ -97,18 +97,28 @@ const NO_NESTED_USERNS: [&str; 2] = ["--unshare-user", "--disable-userns"];
 
 /// `bwrap … --` prefix for running an extractor on untrusted input.
 /// `tool` is the program that will run; one installed outside `/usr` (for
-/// example in `~/.local/bin`) is added read-only so it exists inside.
+/// example in `~/.local/bin`) is added read-only so it exists inside. With
+/// `scope`, Bubblewrap starts in it ([`crate::memory_limit`]).
+///
+/// No folder in memory is writable inside: `/` (with `/tmp`) and `/dev`
+/// (with `/dev/shm`) are read-only, so a crafted image cannot make the
+/// tool fill memory through files, which no per-process limit counts
+/// (review S5-1). Only `writable` is, and `TMPDIR` points there.
 pub(crate) fn isolated(
     iso: &Isolation,
     source: &Path,
     writable: &Path,
     tool: &Path,
+    scope: Option<&crate::memory_limit::Scope>,
 ) -> Result<Command> {
     #[expect(
         clippy::disallowed_methods,
         reason = "way out: bwrap, the unpack sandbox"
     )]
     let mut c = Command::new(&iso.bwrap);
+    if let Some(s) = scope {
+        c = s.around(&iso.bwrap);
+    }
     c.args(["--die-with-parent", "--new-session", "--unshare-all"]);
     c.args(NO_NESTED_USERNS);
     c.args(["--cap-drop", "ALL", "--clearenv", "--tmpfs", "/"]);
@@ -116,7 +126,7 @@ pub(crate) fn isolated(
     if let Some(f) = &iso.filter {
         with_filter(&mut c, f)?;
     }
-    c.args(["--dev", "/dev", "--proc", "/proc", "--tmpfs", "/tmp"]);
+    c.args(["--dev", "/dev", "--proc", "/proc"]);
     c.arg("--ro-bind").arg(source).arg(source);
     c.arg("--bind").arg(writable).arg(writable);
     c.arg("--ro-bind").arg(&iso.self_exe).arg(&iso.self_exe);
@@ -124,13 +134,15 @@ pub(crate) fn isolated(
         c.arg("--ro-bind").arg(tool).arg(tool);
     }
     c.args(["--setenv", "PATH", "/usr/bin:/bin"]);
+    c.arg("--setenv").arg("TMPDIR").arg(writable);
     c.args(FEW_MALLOC_ARENAS);
-    c.args(["--remount-ro", "/", "--"]);
+    // `--remount-ro` changes one mount only, never those below it.
+    c.args(["--remount-ro", "/", "--remount-ro", "/dev", "--"]);
     Ok(c)
 }
 
-/// Unpacking programs run with a memory limit ([`Limits::max_memory`],
-/// counted as address space). The C library reserves address space for
+/// Unpacking programs run with an address-space limit
+/// ([`crate::memory_limit::address_space`]). The C library reserves address space for
 /// each thread's own memory pool, so a tool with a thread per processor
 /// could reach the limit on a computer with many processors without using
 /// the memory; two pools are plenty for unpacking.
@@ -143,7 +155,7 @@ const FEW_MALLOC_ARENAS: [&str; 3] = ["--setenv", "MALLOC_ARENA_MAX", "2"];
 /// baseline syscall filter; a program it leaves behind (a gpg-agent) ends
 /// with the sandbox.
 pub fn isolated_program(iso: &Isolation, home: &Path, program: &Path) -> Result<Command> {
-    let mut c = isolated(iso, home, home, program)?;
+    let mut c = isolated(iso, home, home, program, None)?;
     c.arg(program);
     Ok(c)
 }
@@ -285,6 +297,30 @@ pub fn extract(req: &ExtractRequest, log: &mut dyn Write) -> Result<ExtractOutco
     };
     let started = Instant::now();
     let mut attempts = Vec::new();
+    // The memory cgroup every unpacking program starts in, where the
+    // system offers one; the address-space limit holds either way.
+    let scope = crate::memory_limit::scope(&req.limits);
+    let scope = scope.as_ref();
+    writeln!(
+        log,
+        "[extract] memory limit: {}",
+        match scope {
+            Some(s) => format!(
+                "a cgroup of {} bytes (systemd-run), and an address space of {} bytes",
+                s.limit(),
+                crate::memory_limit::address_space(&req.limits)
+            ),
+            None => format!(
+                "an address space of {} bytes; no cgroup",
+                crate::memory_limit::address_space(&req.limits)
+            ),
+        }
+    )?;
+    // Where SAM can build no sandbox, a tool runs directly, in the scope.
+    let scoped = |c: Command, program: &Path| match (scope, &req.isolation) {
+        (Some(s), None) => s.around(program),
+        _ => c,
+    };
 
     type Method<'m> = (
         &'static str,
@@ -303,10 +339,15 @@ pub fn extract(req: &ExtractRequest, log: &mut dyn Write) -> Result<ExtractOutco
                     "dwarfsextract",
                     Box::new(move |dst: &Path, log: &mut dyn Write| {
                         fs::create_dir_all(dst)?;
-                        let mut c = match &req.isolation {
+                        let c = match &req.isolation {
                             Some(iso) => {
-                                let mut c =
-                                    isolated(iso, req.source, dst.parent().unwrap_or(dst), &d)?;
+                                let mut c = isolated(
+                                    iso,
+                                    req.source,
+                                    dst.parent().unwrap_or(dst),
+                                    &d,
+                                    scope,
+                                )?;
                                 c.arg(&d);
                                 c
                             }
@@ -316,6 +357,7 @@ pub fn extract(req: &ExtractRequest, log: &mut dyn Write) -> Result<ExtractOutco
                             )]
                             None => Command::new(&d),
                         };
+                        let mut c = scoped(c, &d);
                         run_tool(
                             c.arg("-i")
                                 .arg(req.source)
@@ -349,6 +391,7 @@ pub fn extract(req: &ExtractRequest, log: &mut dyn Write) -> Result<ExtractOutco
                                 req.source,
                                 dst.parent().unwrap_or(dst),
                                 &iso.self_exe,
+                                scope,
                             )?;
                             c.arg(&iso.self_exe)
                                 .args(["dev", "extract-squashfs"])
@@ -392,10 +435,15 @@ pub fn extract(req: &ExtractRequest, log: &mut dyn Write) -> Result<ExtractOutco
                 methods.push((
                     "unsquashfs",
                     Box::new(move |dst: &Path, log: &mut dyn Write| {
-                        let mut c = match &req.isolation {
+                        let c = match &req.isolation {
                             Some(iso) => {
-                                let mut c =
-                                    isolated(iso, req.source, dst.parent().unwrap_or(dst), &u)?;
+                                let mut c = isolated(
+                                    iso,
+                                    req.source,
+                                    dst.parent().unwrap_or(dst),
+                                    &u,
+                                    scope,
+                                )?;
                                 c.arg(&u);
                                 c
                             }
@@ -405,6 +453,7 @@ pub fn extract(req: &ExtractRequest, log: &mut dyn Write) -> Result<ExtractOutco
                             )]
                             None => Command::new(&u),
                         };
+                        let mut c = scoped(c, &u);
                         run_tool(
                             c.arg("-o")
                                 .arg(off.to_string())
@@ -427,10 +476,15 @@ pub fn extract(req: &ExtractRequest, log: &mut dyn Write) -> Result<ExtractOutco
                     "bsdtar",
                     Box::new(move |dst: &Path, log: &mut dyn Write| {
                         fs::create_dir_all(dst)?;
-                        let mut c = match &req.isolation {
+                        let c = match &req.isolation {
                             Some(iso) => {
-                                let mut c =
-                                    isolated(iso, req.source, dst.parent().unwrap_or(dst), &b)?;
+                                let mut c = isolated(
+                                    iso,
+                                    req.source,
+                                    dst.parent().unwrap_or(dst),
+                                    &b,
+                                    scope,
+                                )?;
                                 c.arg(&b);
                                 c
                             }
@@ -440,6 +494,7 @@ pub fn extract(req: &ExtractRequest, log: &mut dyn Write) -> Result<ExtractOutco
                             )]
                             None => Command::new(&b),
                         };
+                        let mut c = scoped(c, &b);
                         // The image comes on standard input, its system
                         // area as zeros: the AppImage's ELF runtime there
                         // made bsdtar take the file for another format
@@ -546,6 +601,7 @@ pub fn extract(req: &ExtractRequest, log: &mut dyn Write) -> Result<ExtractOutco
             &req.limits,
             started,
             log,
+            scope,
         ) {
             Ok(()) => method_used = Some("appimage-extract (sandboxed)".into()),
             Err(e) => {
@@ -975,12 +1031,13 @@ fn remove_box(b: &Path) -> io::Result<()> {
 
 /// Limits the kernel holds for an unpacking program and everything it
 /// starts: no file larger than the size limit (the write fails, or the
-/// program is stopped with SIGXFSZ), and no more memory than
-/// [`Limits::max_memory`]. A crafted image could otherwise make a tool
-/// use up the memory and freeze the session (review F5).
+/// program is stopped with SIGXFSZ), and no more address space than
+/// [`crate::memory_limit::address_space`], always, also where a memory
+/// cgroup holds too. A crafted image could otherwise make a tool use up
+/// the memory and freeze the session (review F5).
 fn with_kernel_limits(c: &mut Command, limits: &Limits) {
     use std::os::unix::process::CommandExt;
-    let (fsize, memory) = (limits.max_bytes, limits.max_memory);
+    let (fsize, memory) = (limits.max_bytes, crate::memory_limit::address_space(limits));
     // SAFETY: runs between fork and exec and calls only setrlimit, which
     // is async-signal-safe.
     unsafe {
@@ -996,9 +1053,7 @@ fn with_kernel_limits(c: &mut Command, limits: &Limits) {
                 Ok(())
             };
             set(libc::RLIMIT_FSIZE, fsize.max(1))?;
-            if memory > 0 {
-                set(libc::RLIMIT_AS, memory)?;
-            }
+            set(libc::RLIMIT_AS, memory)?;
             Ok(())
         });
     }
@@ -1038,7 +1093,6 @@ fn run_tool_reading(
     watch: &Path,
     image: Option<&Path>,
 ) -> Result<()> {
-    let errf = tempfile_in_tmp()?;
     // Opened before the tool starts: an image SAM cannot read is SAM's
     // error, not the tool's. Its size now is the size SAM must hand over
     // (crate::type1::feed).
@@ -1057,9 +1111,10 @@ fn run_tool_reading(
             Stdio::null()
         })
         .stdout(Stdio::null())
-        .stderr(Stdio::from(errf.try_clone()?))
+        .stderr(Stdio::piped())
         .spawn()
         .context(sam_core::i18n::tr("starting the unpacking tool"))?;
+    let errors = child.stderr.take().map(ErrorOutput::drain);
     let feeding = match (image, child.stdin.take()) {
         (Some((len, f)), Some(pipe)) => Some(crate::type1::feed(f, len, pipe)),
         _ => None,
@@ -1069,11 +1124,7 @@ fn run_tool_reading(
     // and the copy ends too.
     let cut = feeding.and_then(|h| crate::type1::cut_short(h.join()));
     let st = st?;
-    let mut err = String::new();
-    let mut f = errf;
-    use std::io::Seek;
-    f.seek(io::SeekFrom::Start(0))?;
-    f.take(16 * 1024).read_to_string(&mut err).ok();
+    let err = errors.map(ErrorOutput::kept).unwrap_or_default();
     if !err.trim().is_empty() {
         writeln!(log, "{}", err.trim_end())?;
     }
@@ -1105,11 +1156,26 @@ fn run_tool_reading(
         )));
     }
     // SAM's own reader ran out of the memory it may use: a limit too, so
-    // SAM stops instead of trying a tool without SAM's checks.
+    // SAM stops instead of trying a tool without SAM's checks. Rust says so
+    // when the address space runs out.
     if died_of(&st, libc::SIGABRT) && err.contains("memory allocation of") {
         return Err(limit_error(sam_core::i18n::trf(
             "unpacking limit exceeded: it needed more than {size} of memory",
-            &[("size", &sam_core::util::human_size(limits.max_memory))],
+            &[(
+                "size",
+                &sam_core::util::human_size(crate::memory_limit::address_space(limits)),
+            )],
+        )));
+    }
+    // Any other end by a signal stops the unpacking too: the memory
+    // cgroup's out-of-memory kill, a C++ tool's abort when its memory runs
+    // out, a crash on a crafted image. SAM's own signals (the time and the
+    // size limit) are limits already. The next tool, or the AppImage's own
+    // unpacker, would meet the same image (review S5-1).
+    if let Some(signal) = ended_by_signal(&st) {
+        return Err(limit_error(sam_core::i18n::trf(
+            "the unpacking program was ended by signal {signal}, for example at the memory limit",
+            &[("signal", &signal)],
         )));
     }
     if !st.success() {
@@ -1141,31 +1207,75 @@ fn died_of(st: &std::process::ExitStatus, signal: i32) -> bool {
     st.signal() == Some(signal) || st.code() == Some(128 + signal)
 }
 
-/// A fresh, already deleted file for a tool's error output. Its name holds
-/// a counter: two unpacks in one process within the same second (the
-/// window adding several apps, tests running side by side) got the same
-/// name, and the second failed with "File exists".
-fn tempfile_in_tmp() -> Result<File> {
-    use std::sync::atomic::{AtomicU64, Ordering};
-    static NEXT: AtomicU64 = AtomicU64::new(0);
-    let p = std::env::temp_dir().join(format!(
-        "sam-extract-{}-{}-{}",
-        std::process::id(),
-        sam_core::util::now(),
-        NEXT.fetch_add(1, Ordering::Relaxed)
-    ));
-    let f = fs::OpenOptions::new()
-        .read(true)
-        .write(true)
-        .create_new(true)
-        .open(&p)?;
-    fs::remove_file(&p).ok();
-    Ok(f)
+/// The signal a program ended through, also as Bubblewrap reports it for
+/// the program inside (exit code 128 + the signal's number).
+fn ended_by_signal(st: &std::process::ExitStatus) -> Option<i32> {
+    use std::os::unix::process::ExitStatusExt;
+    st.signal().or_else(|| {
+        st.code()
+            .filter(|c| (129..=128 + 64).contains(c))
+            .map(|c| c - 128)
+    })
+}
+
+/// How much of a tool's error output SAM keeps.
+const ERROR_OUTPUT_KEPT: usize = 16 * 1024;
+
+/// A tool's error output, read from a pipe by a thread of SAM's until its
+/// end: the first [`ERROR_OUTPUT_KEPT`] bytes are kept, the rest is read
+/// and dropped. No file of the computer grows with what a tool prints (it
+/// was an unlinked file in the shared temporary folder, capped only by the
+/// size limit; review S5-1, nit 2), and a tool that prints a line per file
+/// never waits on a full pipe or dies of a closed one.
+struct ErrorOutput {
+    kept: std::sync::Arc<std::sync::Mutex<Vec<u8>>>,
+    done: std::sync::mpsc::Receiver<()>,
+}
+
+impl ErrorOutput {
+    fn drain(mut pipe: std::process::ChildStderr) -> ErrorOutput {
+        let kept = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let (tx, done) = std::sync::mpsc::channel();
+        let into = kept.clone();
+        std::thread::spawn(move || {
+            let mut buf = [0u8; 8192];
+            loop {
+                match pipe.read(&mut buf) {
+                    Ok(0) => break,
+                    Ok(n) => {
+                        let mut v = into
+                            .lock()
+                            .unwrap_or_else(std::sync::PoisonError::into_inner);
+                        let room = ERROR_OUTPUT_KEPT.saturating_sub(v.len());
+                        v.extend_from_slice(&buf[..n.min(room)]);
+                    }
+                    Err(e) if e.kind() == io::ErrorKind::Interrupted => {}
+                    Err(_) => break,
+                }
+            }
+            let _ = tx.send(());
+        });
+        ErrorOutput { kept, done }
+    }
+
+    /// What was kept, once the pipe has ended. A program the tool left
+    /// behind may hold the pipe open (only without a sandbox, which ends
+    /// them all): then SAM takes what it has after a short wait.
+    fn kept(self) -> String {
+        let _ = self.done.recv_timeout(Duration::from_secs(2));
+        let v = self
+            .kept
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        String::from_utf8_lossy(&v).into_owned()
+    }
 }
 
 /// Run `<appimage> --appimage-extract` inside a minimal Bubblewrap sandbox:
 /// no network, no home, the shared read-only system view, only the work
-/// folder writable, and SAM's baseline syscall filter.
+/// folder writable (no folder in memory is: `/`, `/tmp` and `/dev` are
+/// read-only, and `TMPDIR` points into the work folder), and SAM's
+/// baseline syscall filter. With `scope`, Bubblewrap starts in it.
 fn self_extract_sandboxed(
     iso: Option<&Isolation>,
     src: &Path,
@@ -1173,6 +1283,7 @@ fn self_extract_sandboxed(
     limits: &Limits,
     started: Instant,
     log: &mut dyn Write,
+    scope: Option<&crate::memory_limit::Scope>,
 ) -> Result<()> {
     let iso = iso.context(sam_core::i18n::tr(
         "Bubblewrap is needed to let the AppImage unpack itself in a sandbox",
@@ -1208,6 +1319,9 @@ fn self_extract_sandboxed(
         reason = "way out: bwrap, the unpack sandbox"
     )]
     let mut cmd = Command::new(&iso.bwrap);
+    if let Some(s) = scope {
+        cmd = s.around(&iso.bwrap);
+    }
     cmd.args(["--unshare-all", "--die-with-parent", "--new-session"])
         .args(NO_NESTED_USERNS)
         .args(["--cap-drop", "ALL"])
@@ -1215,7 +1329,7 @@ fn self_extract_sandboxed(
     if let Some(f) = &iso.filter {
         with_filter(&mut cmd, f)?;
     }
-    cmd.args(["--proc", "/proc", "--dev", "/dev", "--tmpfs", "/tmp"])
+    cmd.args(["--proc", "/proc", "--dev", "/dev"])
         .arg("--ro-bind")
         .arg(src)
         .arg("/in/app.AppImage")
@@ -1232,8 +1346,13 @@ fn self_extract_sandboxed(
             "--setenv",
             "HOME",
             "/out",
+            "--setenv",
+            "TMPDIR",
+            "/out",
         ])
         .args(FEW_MALLOC_ARENAS)
+        // `--remount-ro` changes one mount only, never those below it.
+        .args(["--remount-ro", "/", "--remount-ro", "/dev"])
         .args(["--", "/in/app.AppImage", "--appimage-extract"]);
     let ran = run_tool(&mut cmd, limits, started, log, &work);
     let _ = fs::remove_file(&exe_copy);
@@ -1288,24 +1407,67 @@ mod space_tests {
 
     use super::*;
 
-    /// Error files opened at the same moment in one process are separate
-    /// files: an unpack running beside another no longer fails with "File
-    /// exists" (it did on CI when two tests unpacked at once).
+    /// Tools started at the same moment in one process each get their own
+    /// error output: an unpack running beside another neither fails (it
+    /// did on CI with "File exists" when error files shared a name) nor
+    /// reads the other's words.
     #[test]
     fn two_unpacks_at_once_get_their_own_error_files() {
         let threads = 8;
         let start = std::sync::Arc::new(std::sync::Barrier::new(threads));
         let handles: Vec<_> = (0..threads)
-            .map(|_| {
+            .map(|n| {
                 let start = start.clone();
                 std::thread::spawn(move || {
+                    let watch = tempfile::tempdir().unwrap();
                     start.wait();
-                    (0..300).filter(|_| tempfile_in_tmp().is_err()).count()
+                    let mut log = Vec::new();
+                    let mut cmd = Command::new("sh");
+                    cmd.args(["-c", &format!("echo said-by-{n}- >&2; exit 1")]);
+                    let r = run_tool(
+                        &mut cmd,
+                        &Limits::default(),
+                        Instant::now(),
+                        &mut log,
+                        watch.path(),
+                    );
+                    (n, r.is_err(), String::from_utf8_lossy(&log).into_owned())
                 })
             })
             .collect();
-        let failed: usize = handles.into_iter().map(|h| h.join().unwrap()).sum();
-        assert_eq!(failed, 0, "error files that could not be created");
+        for h in handles {
+            let (n, failed, log) = h.join().unwrap();
+            assert!(failed, "tool {n} failed, but SAM took it for a success");
+            for other in 0..threads {
+                assert_eq!(
+                    log.contains(&format!("said-by-{other}-")),
+                    other == n,
+                    "tool {n}'s error output: {log}"
+                );
+            }
+        }
+    }
+
+    /// A tool's error output goes through a pipe SAM reads to its end,
+    /// keeping 16 KiB: a tool that prints far more than the size limit
+    /// fills no file (it filled an unlinked file in the shared temporary
+    /// folder, up to the size limit, which then stopped the tool) and is
+    /// read as the success it is.
+    #[test]
+    fn a_tool_that_prints_without_end_fills_nothing() {
+        let limits = Limits {
+            max_bytes: 1024 * 1024,
+            max_memory: 64 * 1024 * 1024,
+            ..Limits::default()
+        };
+        let watch = tempfile::tempdir().unwrap();
+        let mut log = Vec::new();
+        let mut cmd = Command::new("sh");
+        cmd.args(["-c", "head -c 4194304 /dev/zero | tr '\\0' x >&2"]);
+        run_tool(&mut cmd, &limits, Instant::now(), &mut log, watch.path())
+            .unwrap_or_else(|e| panic!("{e:#}"));
+        let kept = log.iter().filter(|b| **b == b'x').count();
+        assert_eq!(kept, 16 * 1024, "bytes of error output kept");
     }
 
     /// Unpacking does not start when the folder clearly has too little room;
