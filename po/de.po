@@ -2405,7 +2405,7 @@ msgid "GL vendor dispatch metadata"
 msgstr "GL-Herstellerzuordnung"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-detect/src/elf.rs:519
+#: crates/sam-detect/src/elf.rs:527
 msgid ""
 "{n} bundled program built for musl (Alpine) skipped: an alternative that "
 "only runs on musl systems"
@@ -2420,7 +2420,7 @@ msgstr[1] ""
 "die nur auf musl-Systemen laufen"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-detect/src/elf.rs:527
+#: crates/sam-detect/src/elf.rs:535
 msgid ""
 "{n} bundled file built for another processor skipped: it is never loaded here"
 msgid_plural ""
@@ -2433,27 +2433,27 @@ msgstr[1] ""
 "{n} mitgelieferte Dateien für einen anderen Prozessor übersprungen: sie "
 "werden hier nie geladen"
 
-#: crates/sam-detect/src/elf.rs:549
+#: crates/sam-detect/src/elf.rs:557
 msgid "Electron app: Chromium's internal sandbox needs nested user namespaces"
 msgstr ""
 "Electron-App: Die interne Sandbox von Chromium braucht verschachtelte "
 "Benutzer-Namensräume"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-detect/src/elf.rs:731
+#: crates/sam-detect/src/elf.rs:739
 msgid "The app sets Qt to X11 itself (unless {var} says otherwise)"
 msgstr "Die App stellt Qt selbst auf X11 (außer {var} sagt etwas anderes)"
 
-#: crates/sam-detect/src/elf.rs:761
+#: crates/sam-detect/src/elf.rs:769
 msgid "A program of the app loads OpenGL or Vulkan at run time"
 msgstr "Ein Programm der App lädt OpenGL oder Vulkan erst zur Laufzeit"
 
-#: crates/sam-detect/src/elf.rs:849
+#: crates/sam-detect/src/elf.rs:857
 msgid "Libraries not found"
 msgstr "Bibliotheken nicht gefunden"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-detect/src/elf.rs:852
+#: crates/sam-detect/src/elf.rs:860
 msgid ""
 "The app's main program needs libraries, directly or through the libraries it "
 "brings, that are neither bundled nor installed on this computer: "
@@ -2463,12 +2463,12 @@ msgstr ""
 "mitgebrachten Bibliotheken, die weder mitgeliefert noch auf diesem Computer "
 "installiert sind: {libraries}. Es wird wahrscheinlich nicht starten."
 
-#: crates/sam-detect/src/elf.rs:863
+#: crates/sam-detect/src/elf.rs:871
 msgid "Libraries not found for a program inside the app"
 msgstr "Bibliotheken für ein Programm in der App nicht gefunden"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-detect/src/elf.rs:866
+#: crates/sam-detect/src/elf.rs:874
 msgid ""
 "{programs} inside the app needs libraries that are neither bundled nor "
 "installed: {libraries}. If the app uses that program, that part fails; often "
@@ -2479,12 +2479,12 @@ msgstr ""
 "dieser Teil aus; oft ist es ein Hilfswerkzeug, das die App zum Starten nicht "
 "braucht."
 
-#: crates/sam-detect/src/elf.rs:879
+#: crates/sam-detect/src/elf.rs:887
 msgid "Uses this computer's system libraries"
 msgstr "Nutzt die Systembibliotheken dieses Computers"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-detect/src/elf.rs:882
+#: crates/sam-detect/src/elf.rs:890
 msgid ""
 "Like most AppImages, it uses this computer's copy of {libraries} instead of "
 "bringing its own. If it ever crashes right at the start after a system "
@@ -2495,42 +2495,42 @@ msgstr ""
 "Systemaktualisierung gleich beim Start ab, ist das eine wahrscheinliche "
 "Ursache."
 
-#: crates/sam-detect/src/elf.rs:896
+#: crates/sam-detect/src/elf.rs:904
 msgid "System C library too old"
 msgstr "C-Bibliothek des Systems zu alt"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-detect/src/elf.rs:899
+#: crates/sam-detect/src/elf.rs:907
 msgid "The app needs glibc {needed}, but this system has {installed}."
 msgstr "Die App braucht glibc {needed}, aber dieses System hat {installed}."
 
-#: crates/sam-detect/src/elf.rs:912
+#: crates/sam-detect/src/elf.rs:920
 msgid "Wrong CPU architecture"
 msgstr "Falsche Prozessorarchitektur"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-detect/src/elf.rs:915
+#: crates/sam-detect/src/elf.rs:923
 msgid "This AppImage is built for {app}, but this system is {host}."
 msgstr "Dieses AppImage ist für {app} gebaut, aber dieses System ist {host}."
 
-#: crates/sam-detect/src/elf.rs:924
+#: crates/sam-detect/src/elf.rs:932
 msgid "No executables found"
 msgstr "Keine Programme gefunden"
 
-#: crates/sam-detect/src/elf.rs:924
+#: crates/sam-detect/src/elf.rs:932
 msgid "No programs were found in the AppImage."
 msgstr "Im AppImage wurden keine Programme gefunden."
 
-#: crates/sam-detect/src/elf.rs:931
+#: crates/sam-detect/src/elf.rs:939
 msgid "AppRun is a script; the main binary could not be determined"
 msgstr "AppRun ist ein Skript; das Hauptprogramm ließ sich nicht bestimmen"
 
-#: crates/sam-detect/src/elf.rs:936
+#: crates/sam-detect/src/elf.rs:944
 msgid "the analysis was cut short because the app is very large"
 msgstr "die Analyse wurde abgekürzt, weil die App sehr groß ist"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-detect/src/elf.rs:1105
+#: crates/sam-detect/src/elf.rs:1113
 msgid ""
 "{who}, bundled in this app, can use NVIDIA graphics cards ({cuda}). This "
 "computer has none, so it runs without one: if you use this part to run local "
@@ -2542,7 +2542,7 @@ msgstr ""
 "langsamer ist."
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-detect/src/elf.rs:1107
+#: crates/sam-detect/src/elf.rs:1115
 msgid ""
 "{who}, bundled in this app, is built for {cuda}. This computer has CUDA "
 "{installed}, which it cannot load, so this part cannot use the graphics "
@@ -2557,7 +2557,7 @@ msgstr ""
 "ist. Andere Arten, wie die App die Grafikkarte nutzt, sind nicht betroffen."
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-detect/src/elf.rs:1112
+#: crates/sam-detect/src/elf.rs:1120
 msgid ""
 "{who}, bundled in this app, is built for {cuda}, which is not installed, so "
 "this part cannot use the graphics card. If you use this part to run local AI "
@@ -2571,12 +2571,12 @@ msgstr ""
 "Grafikkarte nutzt, sind nicht betroffen."
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-detect/src/elf.rs:1114
+#: crates/sam-detect/src/elf.rs:1122
 msgid "A bundled part needs {cuda}"
 msgstr "Ein mitgelieferter Teil braucht {cuda}"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-detect/src/elf.rs:1119
+#: crates/sam-detect/src/elf.rs:1127
 msgid ""
 "{who}, bundled in this app, can use AMD graphics cards (ROCm). This computer "
 "offers no AMD compute device, so it runs without one: if you use this part "
@@ -2588,7 +2588,7 @@ msgstr ""
 "was viel langsamer ist."
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-detect/src/elf.rs:1121
+#: crates/sam-detect/src/elf.rs:1129
 msgid ""
 "{who}, bundled in this app, needs ROCm, which is not installed, so this part "
 "cannot use the graphics card. If you use this part to run local AI models, "
@@ -2601,15 +2601,15 @@ msgstr ""
 "was viel langsamer ist. Andere Arten, wie die App die Grafikkarte nutzt, "
 "sind nicht betroffen."
 
-#: crates/sam-detect/src/elf.rs:1123
+#: crates/sam-detect/src/elf.rs:1131
 msgid "A bundled part needs ROCm"
 msgstr "Ein mitgelieferter Teil braucht ROCm"
 
-#: crates/sam-detect/src/elf.rs:1125
+#: crates/sam-detect/src/elf.rs:1133
 msgid "No OpenCL acceleration"
 msgstr "Keine OpenCL-Beschleunigung"
 
-#: crates/sam-detect/src/elf.rs:1125
+#: crates/sam-detect/src/elf.rs:1133
 msgid ""
 "This app can speed up some work with OpenCL, which is not installed. Install "
 "the OpenCL loader (ocl-icd) and your graphics card's OpenCL driver to use it."
@@ -2618,12 +2618,12 @@ msgstr ""
 "installiert ist. Installiere dafür den OpenCL-Lader (ocl-icd) und den OpenCL-"
 "Treiber deiner Grafikkarte."
 
-#: crates/sam-detect/src/elf.rs:1130
+#: crates/sam-detect/src/elf.rs:1138
 msgid "The tray icon may have no menu"
 msgstr "Das Symbol im Infobereich hat eventuell kein Menü"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-detect/src/elf.rs:1133
+#: crates/sam-detect/src/elf.rs:1141
 msgid ""
 "The libraries for menus on tray icons are not installed ({libraries}). The "
 "app works; its tray icon may show without a menu."
@@ -2632,12 +2632,12 @@ msgstr ""
 "({libraries}). Die App funktioniert; ihr Symbol im Infobereich erscheint "
 "eventuell ohne Menü."
 
-#: crates/sam-detect/src/elf.rs:1135
+#: crates/sam-detect/src/elf.rs:1143
 msgid "Libraries for optional parts not found"
 msgstr "Bibliotheken für optionale Teile nicht gefunden"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-detect/src/elf.rs:1138
+#: crates/sam-detect/src/elf.rs:1146
 msgid ""
 "Only libraries bundled in the app need these, and they are often loaded only "
 "for one feature: {libraries}. The app starts; the part that uses them may "
@@ -2647,12 +2647,12 @@ msgstr ""
 "nur für eine Funktion geladen: {libraries}. Die App startet; der Teil, der "
 "sie nutzt, funktioniert eventuell nicht."
 
-#: crates/sam-detect/src/elf.rs:1158
+#: crates/sam-detect/src/elf.rs:1166
 msgid "Requires privileged access"
 msgstr "Verlangt privilegierten Zugriff"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-detect/src/elf.rs:1161
+#: crates/sam-detect/src/elf.rs:1169
 msgid ""
 "The AppImage's start script calls '{tool}'. It appears to require "
 "administrator rights, which cannot be sandboxed."
@@ -2660,12 +2660,12 @@ msgstr ""
 "Das Startskript des AppImages ruft „{tool}“ auf. Es scheint "
 "Administratorrechte zu verlangen, und die lassen sich nicht abschotten."
 
-#: crates/sam-detect/src/elf.rs:1168
+#: crates/sam-detect/src/elf.rs:1176
 msgid "Contains kernel modules"
 msgstr "Enthält Kernelmodule"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-detect/src/elf.rs:1171
+#: crates/sam-detect/src/elf.rs:1179
 msgid ""
 "The AppImage contains kernel modules ({modules}). Software that runs in the "
 "kernel cannot be sandboxed."
@@ -2673,23 +2673,23 @@ msgstr ""
 "Das AppImage enthält Kernelmodule ({modules}). Software, die im Kernel "
 "läuft, lässt sich nicht abschotten."
 
-#: crates/sam-detect/src/elf.rs:1182
+#: crates/sam-detect/src/elf.rs:1190
 msgid "X11-only application: isolation between windows is limited"
 msgstr "Reine X11-Anwendung: Fenster sind nur begrenzt voneinander getrennt"
 
-#: crates/sam-detect/src/elf.rs:1222
+#: crates/sam-detect/src/elf.rs:1230
 msgid "Wayland client libraries / toolkit support"
 msgstr "Wayland-Clientbibliotheken / Toolkit-Unterstützung"
 
-#: crates/sam-detect/src/elf.rs:1227
+#: crates/sam-detect/src/elf.rs:1235
 msgid "links X11 libraries"
 msgstr "bindet X11-Bibliotheken ein"
 
-#: crates/sam-detect/src/elf.rs:1232
+#: crates/sam-detect/src/elf.rs:1240
 msgid "links audio libraries"
 msgstr "bindet Audiobibliotheken ein"
 
-#: crates/sam-detect/src/elf.rs:1237
+#: crates/sam-detect/src/elf.rs:1245
 msgid "links D-Bus libraries"
 msgstr "bindet D-Bus-Bibliotheken ein"
 
@@ -6886,7 +6886,9 @@ msgstr "setuid/setgid-Bit entfernt: {path}"
 #. Keep the {placeholders}; their order may change.
 #: crates/sam-intake/src/normalize.rs:61
 msgid "link leading out of the app or round in a loop removed: {path}"
-msgstr "Verknüpfung, die aus der App herausführt oder im Kreis läuft, entfernt: {path}"
+msgstr ""
+"Verknüpfung, die aus der App herausführt oder im Kreis läuft, entfernt: "
+"{path}"
 
 #. Keep the {placeholders}; their order may change.
 #: crates/sam-intake/src/normalize.rs:69
