@@ -2365,7 +2365,7 @@ msgid "Hide other menu entries for this AppImage"
 msgstr ""
 
 #: crates/sam-gtk/src/app_page/mod.rs:337
-msgid "Starts this app's sandbox with a test program instead of the app and confirms from inside that it shows your home and folders as SAM decided for this start, never more than your settings and SAM's own rules allow, and that the network, display, sound, device, D-Bus, socket, environment and protection-layer settings apply. Nothing is changed."
+msgid "Starts this app's sandbox with a test program instead of the app and confirms from inside that it shows your home and folders as SAM decided for this start, never more than your settings and SAM's own rules allow, and that the network, display, sound, device, D-Bus, socket, environment and protection-layer settings apply. The check changes none of your files."
 msgstr ""
 
 #: crates/sam-gtk/src/app_page/mod.rs:340
@@ -3166,7 +3166,7 @@ msgstr[0] ""
 msgstr[1] ""
 
 #: crates/sam-gtk/src/app_page/wiring.rs:318
-msgid "Starts this app's sandbox with a test program instead of the app and confirms from inside that it shows your home and folders as SAM decided for this start, never more than your settings and SAM's own rules allow, and that the network, display, sound, device, D-Bus, socket, environment and protection-layer settings apply. Nothing is changed. Use the Test button at the top; it also starts the app for a few seconds."
+msgid "Starts this app's sandbox with a test program instead of the app and confirms from inside that it shows your home and folders as SAM decided for this start, never more than your settings and SAM's own rules allow, and that the network, display, sound, device, D-Bus, socket, environment and protection-layer settings apply. The check changes none of your files. Use the Test button at the top; it also starts the app for a few seconds, with the app's own settings."
 msgstr ""
 
 #: crates/sam-gtk/src/app_page/wiring.rs:321 crates/sam-gtk/src/app_page/wiring.rs:338 crates/sam-gtk/src/app_page/wiring.rs:344 crates/sam-gtk/src/app_page/wiring.rs:443
