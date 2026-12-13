@@ -2,8 +2,12 @@
 //! happens with old, newer and damaged ones.
 //!
 //! - Every file carries `format`. A missing one means 0 (before versioning).
-//! - Older formats are migrated step by step when read; the original is
-//!   kept once as `<file>.format<N>.bak`.
+//! - Settings and presets of an older format are still read; the settings
+//!   file's original is kept once as `<file>.format<N>.bak`.
+//! - An app record older than [`OLDEST_READ`] is never read or changed:
+//!   reading it is an error that names it and says how to add the app
+//!   again ([`OlderFormat`]). Its rules no longer hold (a repair step listed
+//!   by name only, for example), so SAM neither starts nor rewrites it.
 //! - A file from a newer SAM is never changed: reading it is an error that
 //!   says to update SAM (an older SAM would otherwise drop what it does not
 //!   know when saving).
@@ -15,7 +19,13 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 /// The format this SAM writes.
-pub const CURRENT: u32 = 1;
+pub const CURRENT: u32 = 2;
+
+/// The oldest app record format this SAM reads (app records only; settings
+/// and presets of every older format are still read). Format 2 is the
+/// first one without the repair steps SAM 0.1.0 listed by name only.
+pub const OLDEST_READ: u32 = 2;
+const _: () = assert!(OLDEST_READ <= CURRENT);
 
 /// The `format` of a file read as a JSON or TOML value (0 when missing).
 pub fn of_json(v: &serde_json::Value) -> u32 {
@@ -55,7 +65,44 @@ pub fn check_not_newer(path: &Path, found: u32) -> anyhow::Result<()> {
     Ok(())
 }
 
-/// Keeps the original of a file before its first migration.
+/// Error for a file saved by an older SAM in a format this SAM no longer
+/// reads. `launcher` is the menu entry that belongs to it, which the
+/// message names beside the file for removing the old app by hand.
+#[derive(Debug)]
+pub struct OlderFormat {
+    pub path: PathBuf,
+    pub found: u32,
+    pub launcher: PathBuf,
+}
+
+impl std::fmt::Display for OlderFormat {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&crate::i18n::trf(
+            "{file} was saved by an older version of SAM, which this version no longer reads. SAM leaves it untouched. Add the app again to use it. To remove the old app, delete {file} and {launcher}; SAM's cleanup then offers its other files.",
+            &[("file", &self.path.display()), ("launcher", &self.launcher.display())],
+        ))
+    }
+}
+
+impl std::error::Error for OlderFormat {}
+
+/// Refuses files of a format older than `oldest`, which this SAM no longer
+/// reads; `launcher` is the menu entry the message names beside the file.
+pub fn check_readable(path: &Path, found: u32, oldest: u32, launcher: &Path) -> anyhow::Result<()> {
+    if found < oldest {
+        return Err(OlderFormat {
+            path: path.to_path_buf(),
+            found,
+            launcher: launcher.to_path_buf(),
+        }
+        .into());
+    }
+    Ok(())
+}
+
+/// Keeps the original of a file before its first migration (the settings
+/// file; app records of an older format are never read, see
+/// [`check_readable`]).
 pub fn backup_before_migration(path: &Path, found: u32) {
     if found >= CURRENT {
         return;

@@ -1,6 +1,8 @@
 //! SAM's files from older, newer and broken SAMs: the real `sam-jail` binary
-//! must migrate old ones (keeping the original), leave newer ones untouched,
-//! move damaged ones aside and carry on, and never panic on mangled data.
+//! must still read settings and presets of an older format (keeping the
+//! settings file's original), leave app records of an older format and
+//! files from a newer SAM untouched, move damaged ones aside and carry on,
+//! and never panic on mangled data.
 #![allow(clippy::unwrap_used, clippy::panic)] // a test: a panic is a failed test
 
 use std::fs;
@@ -58,47 +60,88 @@ fn damaged_in(dir: &Path) -> usize {
         .count()
 }
 
+/// An app record as SAM 0.1.0 saved it: without a format number (format 0).
 const RECORD: &str =
     r#"{"id": "appimage-demo-1234", "name": "Demo", "source_path": "/nonexistent/Demo.AppImage"}"#;
 
-/// Files from older SAM versions are migrated to the current format, and the originals are kept.
+/// An app record of format 0 is left untouched and not read; a preset and
+/// the settings file of an older format are still read, and the settings
+/// file is backed up once.
 #[test]
-fn old_formats_are_migrated_and_kept() {
+fn an_older_record_stays_untouched_while_older_settings_and_presets_are_read() {
     let e = env();
-    // Format 0: no `format`, an older theme name.
-    fs::write(
-        e.config.join("config.toml"),
-        "[general]\ntheme = \"breeze-dark\"\n",
-    )
-    .unwrap();
-    fs::write(e.data.join("apps/appimage-demo-1234.json"), RECORD).unwrap();
+    // Format 0 everywhere: no `format`.
+    let cfg = "[compatibility]\nbehavior = \"never\"\n";
+    fs::write(e.config.join("config.toml"), cfg).unwrap();
+    let preset_file = e.config.join("presets/old-preset.toml");
+    let preset =
+        "[preset]\nname = \"Old preset\"\ndescription = \"From an older SAM\"\n\n[permissions]\n";
+    fs::write(&preset_file, preset).unwrap();
+    let record = e.data.join("apps/appimage-demo-1234.json");
+    fs::write(&record, RECORD).unwrap();
+    let older = "was saved by an older version of SAM, which this version no longer reads";
+
     let o = sam(&e, &["--json", "list"]);
     no_panic(&o, "list");
     assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
-    assert!(String::from_utf8_lossy(&o.stdout).contains("appimage-demo-1234"));
-    // A change saves both in the current format; the originals stay.
+    assert!(
+        !String::from_utf8_lossy(&o.stdout).contains("appimage-demo-1234"),
+        "the record was read"
+    );
+    let err = String::from_utf8_lossy(&o.stderr);
+    assert!(
+        err.contains(&record.display().to_string()) && err.contains(older),
+        "list does not name the record: {err}"
+    );
+    let o = sam(&e, &["--json", "preset", "list"]);
+    no_panic(&o, "preset list");
+    assert!(
+        o.status.success() && String::from_utf8_lossy(&o.stdout).contains("Old preset"),
+        "the preset was not read: {}",
+        String::from_utf8_lossy(&o.stderr)
+    );
+    // A change saves the settings in the current format and keeps the
+    // original once; a change to the record is refused and saves nothing.
     assert!(
         sam(&e, &["config", "set", "general.scan_downloads", "true"])
             .status
             .success()
     );
-    assert!(sam(
+    let o = sam(
         &e,
-        &["set", "appimage-demo-1234", "network.mode", "full", "--yes"]
-    )
-    .status
-    .success());
-    let cfg = fs::read_to_string(e.config.join("config.toml")).unwrap();
-    assert!(
-        cfg.contains("format = 1") && cfg.contains("theme = \"dark\""),
-        "{cfg}"
+        &["set", "appimage-demo-1234", "network.mode", "full", "--yes"],
     );
-    assert!(e.config.join("config.toml.format0.bak").exists());
-    let rec = fs::read_to_string(e.data.join("apps/appimage-demo-1234.json")).unwrap();
-    assert!(rec.contains("\"format\": 1"), "{rec}");
+    no_panic(&o, "set");
+    assert!(
+        !o.status.success() && String::from_utf8_lossy(&o.stderr).contains(older),
+        "{}",
+        String::from_utf8_lossy(&o.stderr)
+    );
+    let saved = fs::read_to_string(e.config.join("config.toml")).unwrap();
+    assert!(
+        saved.contains(&format!("format = {}", sam_core::format::CURRENT))
+            && saved.contains("behavior = \"never\""),
+        "{saved}"
+    );
     assert_eq!(
-        fs::read_to_string(e.data.join("apps/appimage-demo-1234.json.format0.bak")).unwrap(),
-        RECORD
+        fs::read_to_string(e.config.join("config.toml.format0.bak")).unwrap(),
+        cfg
+    );
+    assert_eq!(
+        fs::read_to_string(&record).unwrap(),
+        RECORD,
+        "record changed"
+    );
+    assert!(
+        !e.data
+            .join("apps/appimage-demo-1234.json.format0.bak")
+            .exists(),
+        "a copy of the record was written"
+    );
+    assert_eq!(
+        fs::read_to_string(&preset_file).unwrap(),
+        preset,
+        "preset changed"
     );
 }
 
@@ -252,7 +295,10 @@ fn damaged_files_are_moved_aside_and_reported() {
 #[test]
 fn mangled_files_never_crash() {
     let cfg = "format = 1\n[general]\ntheme = \"dark\"\nscan_directories = [\"~/Applications\"]\n[security]\nwarn_x11 = true\n[extraction]\nmax_files = 1000\n";
-    let rec = r#"{"format": 1, "id": "appimage-demo-1234", "name": "Demo", "source_path": "/x/Demo.AppImage", "profile": {"permissions": {"network": {"mode": "full", "host_ports": ["11434"]}, "filesystem": {"documents": "rw"}}, "args": ["--a"]}, "last_launch": {"started_at": 1, "finished_at": 2, "success": true}}"#;
+    // A record of the current format: one SAM reads, so each mangled copy
+    // reaches the reader.
+    let rec = r#"{"format": CURRENT, "id": "appimage-demo-1234", "name": "Demo", "source_path": "/x/Demo.AppImage", "profile": {"permissions": {"network": {"mode": "full", "host_ports": ["11434"]}, "filesystem": {"documents": "rw"}}, "args": ["--a"]}, "last_launch": {"started_at": 1, "finished_at": 2, "success": true}}"#
+        .replace("CURRENT", &sam_core::format::CURRENT.to_string());
     let mut cases: Vec<(String, String)> = Vec::new();
     // Truncated at many lengths, and with single bytes changed.
     for n in (0..rec.len()).step_by(17) {

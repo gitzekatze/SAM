@@ -1205,13 +1205,13 @@ mod badge_tests {
     }
 
     /// A try the place check stopped is a field of its own (owner decision
-    /// A of 2026-11-30): a record written before the field came, without
-    /// it, loads with none and is written back as it was; beside a
+    /// A of 2026-11-30): a record without it (no try was ever stopped)
+    /// loads with none and is written back as it was; beside a
     /// last start that lacked a protection layer, or failed in the sandbox
     /// setup, a stopped try leaves that start's badge.
     #[test]
     fn a_stopped_try_is_its_own_field_and_leaves_the_last_starts_badge() {
-        let from_main = r#"{"format": 1, "id": "appimage-x-1", "reviewed": true,
+        let from_main = r#"{"format": 2, "id": "appimage-x-1", "reviewed": true,
             "extraction": {"root": "/r", "appdir": "/r/a", "entry": "AppRun"},
             "last_launch": {"started_at": 5, "finished_at": 9, "success": true,
                 "sandbox_failure": false, "setup_failed": false,

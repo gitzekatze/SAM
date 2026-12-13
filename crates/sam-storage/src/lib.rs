@@ -99,12 +99,6 @@ impl Hooks {
     fn at_waiting(&self) {}
 }
 
-/// Migrates an app record (JSON) from format `from` to the current one.
-fn migrate_app(v: serde_json::Value, _from: u32) -> serde_json::Value {
-    // 0 -> 1: same layout; removed options load through serde aliases.
-    v
-}
-
 /// A record that cannot be read: moved aside, reported once.
 fn damaged_record(p: &Path, err: &anyhow::Error) {
     match sam_core::format::quarantine(p) {
@@ -128,10 +122,6 @@ fn damaged_record(p: &Path, err: &anyhow::Error) {
         ),
     }
 }
-
-/// The first record format that carries SAM's checksum (`integrity`).
-const CHECKSUM_SINCE: u32 = 1;
-const _: () = assert!(CHECKSUM_SINCE <= sam_core::format::CURRENT);
 
 impl Registry {
     pub fn new(paths: &Paths) -> Self {
@@ -225,11 +215,13 @@ impl Registry {
             }
             match self.load_file(&p) {
                 Ok(a) => out.push(a),
-                // From a newer SAM: left alone, just not shown.
+                // Damaged: moved aside and named.
                 Err(err) if err.downcast_ref::<serde_json::Error>().is_some() => {
                     damaged_record(&p, &err)
                 }
-                // From a newer SAM, or not readable right now: left alone.
+                // From a newer SAM, saved by an older SAM in a format this
+                // one no longer reads, or not readable right now: left
+                // alone, not shown, and named.
                 Err(err) => errln!("sam-jail: {err:#}"),
             }
         }
@@ -238,8 +230,9 @@ impl Registry {
     }
 
     /// The ids of every record file in the apps folder, also those SAM
-    /// cannot read: one from a newer SAM (left in place) or a damaged one
-    /// (moved aside as `<id>.json.damaged-…`). Their data still belongs to
+    /// cannot read: one from a newer SAM or one an older SAM saved in a
+    /// format this one no longer reads (both left in place), or a damaged
+    /// one (moved aside as `<id>.json.damaged-…`). Their data still belongs to
     /// an app, so it is no leftover to delete (audit U-L4).
     pub fn record_ids(&self) -> std::collections::HashSet<String> {
         fs::read_dir(self.paths.apps_dir())
@@ -254,14 +247,24 @@ impl Registry {
             .collect()
     }
 
-    /// Reads one app record: migrated from older formats (original kept),
-    /// an error for a newer one (left untouched).
+    /// Reads one app record. A record of a newer format, or one an older
+    /// SAM saved in a format older than [`sam_core::format::OLDEST_READ`],
+    /// is an error and stays untouched: it is never read, moved or
+    /// rewritten, and nothing starts from it.
     fn load_file(&self, p: &Path) -> Result<AppEntry> {
         let s = fs::read_to_string(p)?;
         let v: serde_json::Value = serde_json::from_str(&s)?;
         let found = sam_core::format::of_json(&v);
         sam_core::format::check_not_newer(p, found)?;
-        let v = migrate_app(v, found);
+        // The menu entry the message names belongs to the record's file
+        // name, the only name known before the record is read.
+        let stem = p.file_stem().and_then(|s| s.to_str()).unwrap_or_default();
+        sam_core::format::check_readable(
+            p,
+            found,
+            sam_core::format::OLDEST_READ,
+            &self.paths.launcher_file(stem),
+        )?;
         let mut e: AppEntry = serde_json::from_value(v)?;
         // The id names folders SAM creates and deletes (private home, logs,
         // runtime files). A record changed outside SAM must not point them
@@ -276,24 +279,15 @@ impl Registry {
                 )
             );
         }
-        sam_core::format::backup_before_migration(p, found);
         // Changed by something other than SAM? Every record SAM writes carries
         // its checksum, so a missing one counts as a change too (regression:
         // deleting the checksum, or the checksum and the format number, hid
-        // any change). Records from SAM versions before the checksum are
-        // marked once and confirmed once. A checksum is compared only in the
-        // current format: a record migrated from an older one is
-        // re-serialized differently. No record from before the checksum's
-        // format carries one, so one that does had its format lowered
-        // (review F4: `"format": 0` hid any change). A genuine record of a
-        // format between that one and the current one (once there is a
-        // newer format) is migrated, not marked. A mark found earlier stays
-        // until it is confirmed.
+        // any change). The checksum covers the format number: a record whose
+        // format was lowered by hand is of an older format and not read at
+        // all (above; review F4: `"format": 0` hid any change). A mark found
+        // earlier stays until it is confirmed.
         let mismatch = match e.integrity.clone() {
-            Some(stored) => {
-                found < CHECKSUM_SINCE
-                    || (found == sam_core::format::CURRENT && integrity_of(&e)? != stored)
-            }
+            Some(stored) => integrity_of(&e)? != stored,
             None => true,
         };
         e.changed_outside = e.changed_outside || mismatch;
@@ -409,7 +403,8 @@ impl Registry {
     /// ([`Registry::update_confirmed`]) clears the marks.
     ///
     /// When the record on disk cannot be read, nothing it says is known,
-    /// so nothing is dropped silently: a newer SAM's record is left
+    /// so nothing is dropped silently: a newer SAM's record, and one an
+    /// older SAM saved in a format this one no longer reads, are left
     /// unchanged (an error), a read error stops the save, and over a
     /// damaged or foreign record the copy is saved marked as changed
     /// outside SAM, so the person looks first.
@@ -429,6 +424,7 @@ impl Registry {
                 }
                 Err(e)
                     if e.downcast_ref::<sam_core::format::NewerFormat>().is_some()
+                        || e.downcast_ref::<sam_core::format::OlderFormat>().is_some()
                         || e.downcast_ref::<std::io::Error>().is_some() =>
                 {
                     return Err(e);
@@ -1193,8 +1189,9 @@ mod tests {
     /// A record SAM saved loads as unchanged; a record changed afterwards
     /// by something else is recognized as changed outside SAM, and stays
     /// marked through SAM's own saves until it is confirmed; a record
-    /// without SAM's checksum (removed, or from before the checksum) is
-    /// marked too.
+    /// whose checksum was removed is marked too. One whose format number
+    /// was removed or lowered is of a format SAM no longer reads: it is
+    /// not read at all and stays as it is.
     #[test]
     fn records_changed_outside_sam_are_recognized() {
         let tmp = tempfile::tempdir().unwrap();
@@ -1234,46 +1231,66 @@ mod tests {
         reg.save_confirmed(&mut confirmed).unwrap();
         assert!(!reg.get("appimage-x-1").unwrap().unwrap().changed_outside);
 
-        // Regression (audit U-L3): removing the checksum, or the checksum and
-        // the format number, hid every change.
-        for drop in [&["integrity"][..], &["integrity", "format"][..]] {
-            let mut v: serde_json::Value =
-                serde_json::from_str(&fs::read_to_string(&file).unwrap()).unwrap();
-            v["profile"]["permissions"]["network"]["mode"] = "full".into();
-            for k in drop {
-                v.as_object_mut().unwrap().remove(*k);
+        // Regression (audit U-L3): removing the checksum hid every change.
+        let mut v: serde_json::Value =
+            serde_json::from_str(&fs::read_to_string(&file).unwrap()).unwrap();
+        v["profile"]["permissions"]["network"]["mode"] = "full".into();
+        v.as_object_mut().unwrap().remove("integrity");
+        fs::write(&file, v.to_string()).unwrap();
+        assert!(
+            reg.get("appimage-x-1").unwrap().unwrap().changed_outside,
+            "without the checksum"
+        );
+        let mut ok = reg.get("appimage-x-1").unwrap().unwrap();
+        ok.changed_outside = false;
+        reg.save_confirmed(&mut ok).unwrap();
+        assert!(!reg.get("appimage-x-1").unwrap().unwrap().changed_outside);
+        // Regression (audit U-L3, review F4): removing the checksum and the
+        // format number, or lowering the format number with the old checksum
+        // left in place (the format before the current one, `0`, or no
+        // number, which reads as 0), hid the change. Such a record is of a
+        // format SAM no longer reads: it is not read at all, by any way in,
+        // and stays as it is. (`1.0` is no number a record can have: such a
+        // record is moved aside as damaged.)
+        let saved = fs::read_to_string(&file).unwrap();
+        let lowered = [
+            Some(serde_json::json!(sam_core::format::CURRENT - 1)),
+            Some(serde_json::json!(0)),
+            None,
+        ];
+        for format in lowered {
+            for without_checksum in [false, true] {
+                let mut v: serde_json::Value = serde_json::from_str(&saved).unwrap();
+                assert!(v["integrity"].is_string(), "SAM's save wrote a checksum");
+                v["profile"]["permissions"]["network"]["mode"] = "full".into();
+                match &format {
+                    Some(f) => v["format"] = f.clone(),
+                    None => drop(v.as_object_mut().unwrap().remove("format")),
+                }
+                if without_checksum {
+                    v.as_object_mut().unwrap().remove("integrity");
+                }
+                let text = v.to_string();
+                fs::write(&file, &text).unwrap();
+                let case = format!("format {format:?}, without checksum {without_checksum}");
+                let err = reg.get("appimage-x-1").unwrap_err();
+                assert!(
+                    err.downcast_ref::<sam_core::format::OlderFormat>()
+                        .is_some(),
+                    "{case}: {err:#}"
+                );
+                assert!(reg.list().unwrap().is_empty(), "{case}: listed");
+                assert!(reg.resolve("appimage-x").is_err(), "{case}: found");
+                assert!(
+                    reg.update("appimage-x-1", |e| e.name = "Z".into()).is_err(),
+                    "{case}: changed"
+                );
+                assert_eq!(
+                    fs::read_to_string(&file).unwrap(),
+                    text,
+                    "{case}: not left as it was"
+                );
             }
-            fs::write(&file, v.to_string()).unwrap();
-            assert!(
-                reg.get("appimage-x-1").unwrap().unwrap().changed_outside,
-                "without {drop:?}"
-            );
-            let mut ok = reg.get("appimage-x-1").unwrap().unwrap();
-            ok.changed_outside = false;
-            reg.save_confirmed(&mut ok).unwrap();
-        }
-        // Regression (review F4): lowering the format number with the old
-        // checksum left in place (`0`, or no number, which reads as 0)
-        // skipped the comparison and hid the change. (`1.0` is no number a
-        // record can have: such a record is moved aside as damaged.)
-        for format in [Some(serde_json::json!(0)), None] {
-            let mut v: serde_json::Value =
-                serde_json::from_str(&fs::read_to_string(&file).unwrap()).unwrap();
-            assert!(v["integrity"].is_string(), "SAM's save wrote a checksum");
-            v["profile"]["permissions"]["network"]["mode"] = "full".into();
-            match &format {
-                Some(f) => v["format"] = f.clone(),
-                None => drop(v.as_object_mut().unwrap().remove("format")),
-            }
-            fs::write(&file, v.to_string()).unwrap();
-            assert!(
-                reg.get("appimage-x-1").unwrap().unwrap().changed_outside,
-                "with format {format:?}"
-            );
-            let mut ok = reg.get("appimage-x-1").unwrap().unwrap();
-            ok.changed_outside = false;
-            reg.save_confirmed(&mut ok).unwrap();
-            assert!(!reg.get("appimage-x-1").unwrap().unwrap().changed_outside);
         }
     }
 
@@ -1364,7 +1381,11 @@ mod tests {
             newer,
             "and stays unchanged"
         );
-        for unreadable in ["{ damaged", r#"{"id": "appimage-other-1"}"#] {
+        let foreign = format!(
+            r#"{{"format": {}, "id": "appimage-other-1"}}"#,
+            sam_core::format::CURRENT
+        );
+        for unreadable in ["{ damaged", foreign.as_str()] {
             fs::write(&file, unreadable).unwrap();
             reg.save(&mut copy.clone()).unwrap();
             assert!(
@@ -1864,19 +1885,25 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let paths = Paths::rooted(tmp.path());
         fs::create_dir_all(paths.apps_dir()).unwrap();
+        let record = |id: &str, name: &str| {
+            format!(
+                r#"{{"format": {}, "id": "{id}", "name": "{name}"}}"#,
+                sam_core::format::CURRENT
+            )
+        };
         fs::write(
             paths.apps_dir().join("evil.json"),
-            r#"{"id": "../../.ssh", "name": "Evil"}"#,
+            record("../../.ssh", "Evil"),
         )
         .unwrap();
         fs::write(
             paths.apps_dir().join("other.json"),
-            r#"{"id": "appimage-real-1", "name": "Other"}"#,
+            record("appimage-real-1", "Other"),
         )
         .unwrap();
         fs::write(
             paths.apps_dir().join("appimage-ok-1.json"),
-            r#"{"id": "appimage-ok-1", "name": "Ok"}"#,
+            record("appimage-ok-1", "Ok"),
         )
         .unwrap();
         let ids: Vec<String> = Registry::new(&paths)

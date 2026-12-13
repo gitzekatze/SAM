@@ -264,9 +264,11 @@ pub struct Updates {
 }
 
 impl Config {
-    /// Reads the configuration. Older formats are migrated (the original
-    /// is kept once); one from a newer SAM is an error and stays untouched;
-    /// a damaged one is moved aside and the defaults are used.
+    /// Reads the configuration. Every older format is still read and
+    /// migrated, unlike app records ([`crate::format::OLDEST_READ`]); the
+    /// original is kept once as `config.toml.format<N>.bak`. One from a
+    /// newer SAM is an error and stays untouched; a damaged one is moved
+    /// aside and the defaults are used.
     pub fn load(paths: &Paths) -> Result<Config> {
         let file = paths.config_file();
         let s = match fs::read_to_string(&file) {

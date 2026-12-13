@@ -813,8 +813,9 @@ impl Sam {
     pub fn leftover_data(&self) -> Result<Vec<LeftoverData>> {
         let mut ids: std::collections::HashSet<String> =
             self.registry().list()?.into_iter().map(|a| a.id).collect();
-        // Apps whose record SAM cannot read (from a newer SAM, or damaged
-        // and moved aside) still own their data (audit U-L4).
+        // Apps whose record SAM cannot read (from a newer SAM, saved by an
+        // older SAM in a format this one no longer reads, or damaged and
+        // moved aside) still own their data (audit U-L4).
         ids.extend(self.registry().record_ids());
         let mut by_id: std::collections::BTreeMap<String, LeftoverData> = Default::default();
         for root in [
