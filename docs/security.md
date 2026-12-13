@@ -3203,12 +3203,19 @@ rules.
    kernel's yes is enough. That yes does not ask Landlock, so where the
    kernel says yes for a folder, the test program still makes an
    invisible `O_TMPFILE` file there, which Landlock refuses where it does
-   not let the app write. No file appears in the folder or goes away; a
-   program watching the folder for every event sees two: a file opened,
-   then closed after writing (`IN_OPEN`, `IN_CLOSE_WRITE`, seen on Linux
-   7.3), for a file that never appears in the folder. On a file system
-   without `O_TMPFILE`, a folder the check expects not writable gets a
-   hidden `.sam-check-<number>` file instead, deleted at once. A folder or
+   not let the app write. With `O_TMPFILE`, no file appears in the folder
+   or goes away; a program watching the folder for every event sees two:
+   a file opened, then closed after writing (`IN_OPEN`, `IN_CLOSE_WRITE`,
+   seen on Linux 7.3), for a file that never appears in the folder. On a
+   file system without `O_TMPFILE`, the test program instead tries to
+   create a hidden file (its name starts with a dot),
+   `.sam-check-<number>`, in a folder where the kernel says yes and the
+   check expects it not writable, and in any folder where the kernel's
+   answer does not settle it. The file appears only in a folder the app
+   may write to, and the test program deletes it at once. There, a
+   program watching the folder sees it created and deleted, and the
+   folder's modification time changes; a crash of the test program in
+   between can leave it behind. A folder or
    file you own on a writable mount counts as writable even where its mode
    refuses writing, since the app could change the mode, one of SAM's
    programs included. A file is opened for writing, without making,
