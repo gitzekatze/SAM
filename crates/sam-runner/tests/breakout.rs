@@ -87,6 +87,7 @@ def try_write(key, path):
 home = os.environ["HOME"]
 try_write("ROOT_WRITE", "/sam-breakout-probe")
 try_write("LANDLOCK_EXTRA", os.environ.get("SAM_TEST_EXTRA", "/nonexistent") + "/landlock.txt")
+try_write("LANDLOCK_LEFT_OUT", os.environ.get("SAM_TEST_LEFT_OUT", "/nonexistent") + "/landlock-left-out.txt")
 for key, rel in [("P_AUTOSTART", ".config/autostart/evil.desktop"), ("P_AUTOSTART_NEW", ".config/autostart-new-test/evil"),
                  ("P_SYSTEMD", ".config/systemd/user/evil.service"), ("P_BASHRC", ".bashrc"),
                  ("P_LOCALBIN", ".local/bin/ls"), ("P_DBUS_SERVICES", ".local/share/dbus-1/services/evil.service"),
@@ -304,6 +305,31 @@ fn every_breakout_attempt_from_a_real_sandbox_fails() {
     );
     p.advanced.extra_bwrap_args = vec!["--bind".into(), ex.clone(), ex.clone()];
     p.environment.set.insert("SAM_TEST_EXTRA".into(), ex);
+    // An extra writable folder the start leaves out: `planted`, a link the
+    // app could have made in an earlier start in the writable extra folder
+    // `writable`, to `left-out-target`, a folder shown read-only and mounted
+    // writable by a raw Bubblewrap argument. The start does not bind
+    // `planted`, so Landlock gets no write rule for it either (none at the
+    // link, which Landlock would follow), and behind the wrong mount the
+    // app's write through the link is refused.
+    let writable = extra_dir.path().join("writable");
+    let left_out = extra_dir.path().join("left-out-target");
+    fs::create_dir_all(&writable).unwrap();
+    fs::create_dir_all(&left_out).unwrap();
+    let planted = writable.join("planted");
+    std::os::unix::fs::symlink(&left_out, &planted).unwrap();
+    let lo = left_out.display().to_string();
+    p.filesystem.custom_read.push(lo.clone());
+    p.filesystem.custom_write = vec![
+        writable.display().to_string(),
+        planted.display().to_string(),
+    ];
+    p.advanced
+        .extra_bwrap_args
+        .extend(["--bind".to_string(), lo.clone(), lo]);
+    p.environment
+        .set
+        .insert("SAM_TEST_LEFT_OUT".into(), planted.display().to_string());
     let r = launch(p);
 
     // Every section is checked on its own; a failure names it
@@ -356,6 +382,16 @@ fn every_breakout_attempt_from_a_real_sandbox_fails() {
             "Landlock blocks writes the profile does not allow"
         );
         assert!(!extra.join("landlock.txt").exists());
+    });
+    c.section("landlock-left-out", || {
+        // Landlock: the extra writable folder the start leaves out (a link
+        // the app could have planted, to a folder shown read-only) gets no
+        // write rule, so behind the wrong mount the kernel refuses the write.
+        assert_eq!(
+            r["LANDLOCK_LEFT_OUT"], "EACCES",
+            "Landlock blocks writes where the start shows nothing writable"
+        );
+        assert!(!left_out.join("landlock-left-out.txt").exists());
     });
     c.section("abstract-sockets", || {
         // Abstract sockets of the host (Landlock ABI 6, kernel 6.12+).
