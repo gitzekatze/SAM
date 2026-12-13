@@ -2495,9 +2495,26 @@ const TRACED_CALLS: &str = "trace=socket,connect,sendto,sendmsg,sendmmsg,bind,li
 
 /// The calls that use a socket of pasta's probe: each fails on one (by its
 /// descriptor), from the probe's process, its threads or its children.
+/// `close` is not traced, so a call on a descriptor number that a probe
+/// socket had before it was closed counts as well: that can only fail the
+/// test, never miss a use. Copies of a descriptor (`dup`, `dup2`,
+/// `fcntl(F_DUPFD)`) are not traced either; [`PROBE_NEVER`] and
+/// [`PROBE_NO_INTERNET`] cover what a copy could do, whatever the
+/// descriptor.
 const PROBE_USES: &[&str] = &[
     "bind", "listen", "accept", "accept4", "connect", "sendto", "sendmsg", "sendmmsg", "write",
 ];
+
+/// The calls a probe has no reason to make at all: each fails from the
+/// probe's process, its threads or its children, whatever the descriptor.
+const PROBE_NEVER: &[&str] = &["listen", "accept", "accept4"];
+
+/// The calls that fail from the probe's process, its threads or its
+/// children when they carry an internet address (`sa_family=AF_INET` or
+/// `AF_INET6`), whatever the descriptor: a connect, and a send with an
+/// address (a TCP Fast Open send connects too). pasta's own log line,
+/// `sendto(-1, …, NULL, 0)`, carries none.
+const PROBE_NO_INTERNET: &[&str] = &["connect", "sendto", "sendmsg", "sendmmsg"];
 
 /// Name-service sockets: a connect to one is a name or account lookup that
 /// can leave this computer (resolved, nscd, SSSD, Avahi, nslcd, winbind,
@@ -2524,8 +2541,9 @@ const NAME_SERVICE_SOCKETS: &[&str] = &[
 /// the path it ran) and exactly these arguments:
 /// - pasta's `--help` and `--version` open TCP sockets of either internet
 ///   family to probe the kernel (its buffer sizes, IPv6); that process,
-///   its threads and its children may use none of them ([`PROBE_USES`])
-///   and connect nowhere on the internet (checked). pasta is passt's program
+///   its threads and its children may use none of them ([`PROBE_USES`]),
+///   listen or accept on no socket ([`PROBE_NEVER`]), and connect or send
+///   to no internet address ([`PROBE_NO_INTERNET`]). pasta is passt's program
 ///   started by the name `pasta` (its first argument, as `which` keeps
 ///   it): the file `pasta`, or the build for this processor that pasta
 ///   starts itself again as with the same arguments (`pasta.avx2`; or
@@ -2865,9 +2883,11 @@ fn read_trace(cmd: &str, log: &str) -> Seen {
             }
         }
     }
-    // A probe's process may open its sockets, but never use them, and
-    // connect nowhere on the internet; nor may its threads and children,
-    // which share or inherit its descriptors.
+    // A probe's process may open its sockets, but never use them, listen
+    // or accept on any socket, or connect or send to an internet address;
+    // nor may its threads and children, which share or inherit its
+    // descriptors. The last two hold whatever the descriptor, so a copy
+    // of a probe socket (dup is not traced) is covered.
     for line in log.lines() {
         let (pid, call) = line.trim_start().split_once(' ').unwrap_or(("?", line));
         let call = call.trim_start();
@@ -2885,13 +2905,14 @@ fn read_trace(cmd: &str, log: &str) -> Seen {
                 .iter()
                 .any(|c| call.starts_with(&format!("{c}({fd},")))
         };
+        let any_of = |calls: &[&str]| calls.iter().any(|c| call.starts_with(&format!("{c}(")));
         let uses = probes.iter().any(|(p, fd)| family.contains(p) && on(fd))
             || (probes.iter().any(|(p, _)| family.contains(p))
-                && call.starts_with("connect(")
-                && call.contains("sa_family=AF_INET"));
+                && (any_of(PROBE_NEVER)
+                    || (any_of(PROBE_NO_INTERNET) && call.contains("sa_family=AF_INET"))));
         if uses {
             seen.problems.push(format!(
-                "{cmd}: process {pid}, a probe's process, thread or child, which may only open probe sockets, used one or connected to the internet: {line}"
+                "{cmd}: process {pid}, a probe's process, thread or child, which may only open probe sockets, used one, listened or accepted, or connected or sent to an internet address: {line}"
             ));
         }
     }
@@ -2905,7 +2926,9 @@ fn read_trace(cmd: &str, log: &str) -> Seen {
 /// those arguments, as older releases and pasta 2026_12_04 write them;
 /// passt's build only right after the same process ran the file `pasta`
 /// with the same arguments; its process, threads and children may use
-/// none of them; its log lines to a closed descriptor are no use),
+/// none of them, nor listen, accept, or connect or send to an internet
+/// address on any descriptor; its log lines to a closed descriptor are no
+/// use),
 /// `curl --version`'s nscd connect inside curl's sandbox, and the UDP
 /// address-order check inside curl's sandbox (loopback, port 0, nothing
 /// sent, whatever the descriptor). The test's own outer Bubblewrap is no
@@ -3061,19 +3084,24 @@ fn the_trace_check_reads_strace_lines() {
     );
 }
 
-/// No use of pasta's probe sockets is missed: a bind, listen, accept,
-/// connect, send or write on one, by the probe's process, its thread or
-/// its child (they share or inherit its descriptors), and an internet
-/// connect by any of them, each fails; each of these calls is traced. A
-/// write to another descriptor, and the same descriptor's number in
-/// another process, are no use.
+/// What the probe's process, its thread and its child (they share or
+/// inherit its descriptors) may not do fails, and each of these calls is
+/// traced: a bind, listen, accept, connect, send or write on a probe
+/// socket's descriptor; a listen or accept on any descriptor; a connect or
+/// a send with an internet address on any descriptor. The last two cover a
+/// copy of a probe socket (here descriptor 7; `dup` is not traced) and a
+/// TCP Fast Open send. A write to another descriptor, a send without an
+/// address (pasta's log line), the same descriptor's number in another
+/// process, and another process's listen are no use.
 #[test]
 fn the_trace_check_sees_every_use_of_a_probe_socket() {
     let probe = r#"50 execve("/usr/bin/pasta", ["/usr/bin/pasta", "--version"], 0x1 /* 3 vars */) = 0
 50 execve("/usr/bin/passt.avx2", ["/usr/bin/pasta", "--version"], 0x1 /* 3 vars */) = 0
 50 socket(AF_INET, SOCK_STREAM|SOCK_CLOEXEC, IPPROTO_TCP) = 5
 50 write(1, "pasta 2026_12_04\n", 17) = 17
+50 sendto(-1, "<14>pasta: log", 14, 0, NULL, 0) = -1 EBADF (Bad file descriptor)
 60 write(5, "x", 1) = 1
+60 listen(9, 4096) = 0
 "#;
     let seen = read_trace("x", probe);
     assert!(seen.problems.is_empty(), "{:?}", seen.problems);
@@ -3090,6 +3118,13 @@ fn the_trace_check_sees_every_use_of_a_probe_socket() {
         (child, "52 connect(5, {sa_family=AF_INET, sin_port=htons(443), sin_addr=inet_addr(\"192.0.2.1\")}, 16) = 0"),
         (child, "53 write(5, \"x\", 1) = 1"),
         (child, "53 connect(7, {sa_family=AF_INET6, sin6_port=htons(443), sin6_flowinfo=htonl(0), inet_pton(AF_INET6, \"2001:db8::1\", &sin6_addr), sin6_scope_id=0}, 28) = 0"),
+        // On a copy of probe socket 5 (dup, not traced): descriptor 7.
+        ("", "50 listen(7, 4096) = 0"),
+        ("", "50 accept(7, NULL, NULL) = 8"),
+        (thread, "51 accept4(7, NULL, NULL, SOCK_CLOEXEC) = 8"),
+        (child, "53 sendto(7, \"x\", 1, MSG_FASTOPEN, {sa_family=AF_INET, sin_port=htons(443), sin_addr=inet_addr(\"192.0.2.1\")}, 16) = 1"),
+        ("", "50 sendmsg(7, {msg_name={sa_family=AF_INET6, sin6_port=htons(443), sin6_flowinfo=htonl(0), inet_pton(AF_INET6, \"2001:db8::1\", &sin6_addr), sin6_scope_id=0}, msg_namelen=28, msg_iov=[{iov_base=\"x\", iov_len=1}], msg_iovlen=1, msg_controllen=0, msg_flags=0}, MSG_FASTOPEN) = 1"),
+        (thread, "51 sendmmsg(7, [{msg_hdr={msg_name={sa_family=AF_INET, sin_port=htons(443), sin_addr=inet_addr(\"192.0.2.1\")}, msg_namelen=16, msg_iov=[{iov_base=\"x\", iov_len=1}], msg_iovlen=1, msg_controllen=0, msg_flags=0}, msg_len=1}], 1, MSG_FASTOPEN) = 1"),
     ]
     .iter()
     .filter_map(|(before, used)| {
@@ -3106,6 +3141,13 @@ fn the_trace_check_sees_every_use_of_a_probe_socket() {
     ]
     .into_iter()
     .filter(|c| !traced.contains(c) || !PROBE_USES.contains(c))
+    .chain(
+        PROBE_NEVER
+            .iter()
+            .chain(PROBE_NO_INTERNET)
+            .copied()
+            .filter(|c| !traced.contains(c)),
+    )
     .collect();
     assert!(
         missed.is_empty() && untraced.is_empty(),
