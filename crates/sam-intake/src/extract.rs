@@ -406,7 +406,7 @@ pub fn extract(req: &ExtractRequest, log: &mut dyn Write) -> Result<ExtractOutco
                                 "--max-seconds",
                                 &req.limits.max_seconds.to_string(),
                             ]);
-                            run_tool(
+                            run_sams_reader(
                                 &mut c,
                                 &req.limits,
                                 started,
@@ -677,12 +677,28 @@ pub fn extract(req: &ExtractRequest, log: &mut dyn Write) -> Result<ExtractOutco
 /// failed second step left the app with no unpacked files at all (audit
 /// I-F16).
 fn swap_into_place(new: &Path, appdir: &Path, old: &Path, exchange: bool) -> Result<()> {
+    let one_step: &OneStepSwap = &exchange_paths;
+    swap_into_place_with(new, appdir, old, exchange.then_some(one_step))
+}
+
+/// A way to swap two paths in one step ([`exchange_paths`]).
+type OneStepSwap = dyn Fn(&Path, &Path) -> io::Result<()>;
+
+/// [`swap_into_place`] with the one-step swap `exchange` (normally
+/// [`exchange_paths`]), so a file system that cannot swap in one step can
+/// be played in a test.
+fn swap_into_place_with(
+    new: &Path,
+    appdir: &Path,
+    old: &Path,
+    exchange: Option<&OneStepSwap>,
+) -> Result<()> {
     if fs::symlink_metadata(appdir).is_err() {
         fs::rename(new, appdir).with_context(|| format!("moving into {}", appdir.display()))?;
         return Ok(());
     }
-    if exchange {
-        match exchange_paths(new, appdir) {
+    if let Some(exchange) = exchange {
+        match exchange(new, appdir) {
             Ok(()) => {
                 // The old app now sits where the new one was; the new one is
                 // in place whatever happens to the old one now.
@@ -1068,7 +1084,22 @@ fn run_tool(
     log: &mut dyn Write,
     watch: &Path,
 ) -> Result<()> {
-    run_tool_reading(cmd, limits, started, log, watch, None)
+    run_tool_reading(cmd, limits, started, log, watch, None, false)
+}
+
+/// [`run_tool`] for SAM's own reader (`sam-jail dev extract-squashfs`), the
+/// one program whose exit code [`EXIT_LIMIT`] says that one of SAM's limits
+/// was reached. From any other program that code is a plain failure: an
+/// AppImage's own unpacker, or a tool tricked by a crafted image, could
+/// otherwise end the unpacking as a "limit" in words of its choosing.
+fn run_sams_reader(
+    cmd: &mut Command,
+    limits: &Limits,
+    started: Instant,
+    log: &mut dyn Write,
+    watch: &Path,
+) -> Result<()> {
+    run_tool_reading(cmd, limits, started, log, watch, None, true)
 }
 
 /// [`run_tool`] for `bsdtar` reading a type 1 AppImage's ISO 9660 image
@@ -1082,7 +1113,7 @@ fn run_tool_with_image(
     watch: &Path,
     source: &Path,
 ) -> Result<()> {
-    run_tool_reading(cmd, limits, started, log, watch, Some(source))
+    run_tool_reading(cmd, limits, started, log, watch, Some(source), false)
 }
 
 fn run_tool_reading(
@@ -1092,6 +1123,7 @@ fn run_tool_reading(
     log: &mut dyn Write,
     watch: &Path,
     image: Option<&Path>,
+    sams_reader: bool,
 ) -> Result<()> {
     // Opened before the tool starts: an image SAM cannot read is SAM's
     // error, not the tool's. Its size now is the size SAM must hand over
@@ -1137,14 +1169,17 @@ fn run_tool_reading(
     if let Some(why) = &cut {
         writeln!(log, "[extract] {why}")?;
     }
-    if st.code() == Some(EXIT_LIMIT) {
+    // Only SAM's own reader reports a limit by its exit code; its words are
+    // still read from the image's program's error output, so they are
+    // cleaned like any text from an AppImage (review S5-1, nit 1).
+    if sams_reader && st.code() == Some(EXIT_LIMIT) {
         let why = err
             .lines()
             .rev()
             .find(|l| !l.trim().is_empty())
             .unwrap_or("an unpacking limit was exceeded")
             .trim_start_matches("error: ");
-        return Err(limit_error(why.to_string()));
+        return Err(limit_error(sam_core::util::display_safe(why, 300)));
     }
     // A file reached the size limit: the kernel stopped the tool, or, where
     // it ignores that signal, its write failed (EFBIG, in the C locale of
@@ -1179,18 +1214,7 @@ fn run_tool_reading(
         )));
     }
     if !st.success() {
-        // A full disk, said by SAM's reader, by the tool in its own words
-        // (the sandbox runs it in the C locale), or seen on the disk itself.
-        let full = st.code() == Some(EXIT_DISK_FULL)
-            || err.contains("No space left on device")
-            || free_bytes(watch).is_some_and(|f| f < 1024 * 1024);
-        if full {
-            return Err(
-                anyhow::Error::new(io::Error::from_raw_os_error(libc::ENOSPC))
-                    .context(format!("exited with {st}")),
-            );
-        }
-        bail!("exited with {st}");
+        return Err(failed_tool(&st, &err, free_bytes(watch)));
     }
     // The tool succeeded on an image SAM could not hand it whole: what it
     // unpacked may be incomplete.
@@ -1198,6 +1222,23 @@ fn run_tool_reading(
         bail!("{why}");
     }
     Ok(())
+}
+
+/// The error for a tool that failed with `st` and the error output `err`,
+/// when `free` bytes are left where it unpacks: a full disk, said by SAM's
+/// reader, by the tool in its own words (the sandbox runs it in the C
+/// locale), or seen on the disk itself (less than 1 MiB left); otherwise a
+/// plain failure.
+fn failed_tool(st: &std::process::ExitStatus, err: &str, free: Option<u64>) -> anyhow::Error {
+    let full = st.code() == Some(EXIT_DISK_FULL)
+        || err.contains("No space left on device")
+        || free.is_some_and(|f| f < 1024 * 1024);
+    if full {
+        anyhow::Error::new(io::Error::from_raw_os_error(libc::ENOSPC))
+            .context(format!("exited with {st}"))
+    } else {
+        anyhow!("exited with {st}")
+    }
 }
 
 /// Whether a program ended through `signal`, also as Bubblewrap reports it
@@ -1720,6 +1761,15 @@ mod limit_tests {
 
     /// Runs `script` as an unpacking tool and returns its result.
     fn tool(script: &str, limits: &Limits) -> Result<()> {
+        run_script(script, limits, false)
+    }
+
+    /// Runs `script` as SAM's own reader and returns its result.
+    fn reader(script: &str, limits: &Limits) -> Result<()> {
+        run_script(script, limits, true)
+    }
+
+    fn run_script(script: &str, limits: &Limits, sams_reader: bool) -> Result<()> {
         let watch = tempfile::tempdir().unwrap();
         // With less than 1 MiB free, any failure reads as a full disk.
         assert!(
@@ -1729,7 +1779,11 @@ mod limit_tests {
         let mut cmd = Command::new("sh");
         cmd.args(["-c", script]);
         let mut log = Vec::new();
-        run_tool(&mut cmd, limits, Instant::now(), &mut log, watch.path())
+        if sams_reader {
+            run_sams_reader(&mut cmd, limits, Instant::now(), &mut log, watch.path())
+        } else {
+            run_tool(&mut cmd, limits, Instant::now(), &mut log, watch.path())
+        }
     }
 
     /// A memory limit of 0 means none: the tool runs.
@@ -1744,8 +1798,8 @@ mod limit_tests {
 
     /// How a tool's end is read: a plain failure is neither a limit nor a
     /// full disk; a full disk is told by the exit code or by the tool's own
-    /// words, each on its own; a limit the tool reports comes with its
-    /// reason.
+    /// words, each on its own; a limit SAM's own reader reports comes with
+    /// its reason.
     #[test]
     fn a_failed_tool_is_told_apart_from_a_limit_and_a_full_disk() {
         let d = Limits::default();
@@ -1763,10 +1817,131 @@ mod limit_tests {
             let e = tool(&script, &d).unwrap_err();
             assert!(full(&e) && !is_limit_error(&e), "{script}: {e:#}");
         }
-        let e = tool(&format!("echo 'error: too big' >&2; exit {EXIT_LIMIT}"), &d).unwrap_err();
+        let e = reader(&format!("echo 'error: too big' >&2; exit {EXIT_LIMIT}"), &d).unwrap_err();
         assert!(
             is_limit_error(&e) && format!("{e:#}").contains("too big"),
             "{e:#}"
         );
+    }
+
+    /// Exit code 87 says "a limit was reached" only from SAM's own reader
+    /// (nit 1 of review S5): from any other tool, or from the AppImage's own
+    /// unpacker, it is a plain failure, so a crafted image cannot end the
+    /// unpacking as a limit in words of its choosing. The reader's words
+    /// are cleaned like any text from an AppImage: no markup, no hidden
+    /// characters.
+    #[test]
+    fn only_sams_reader_can_report_a_limit() {
+        let d = Limits::default();
+        let script = format!("printf 'error: <b>too big</b>\\033[31m\\n' >&2; exit {EXIT_LIMIT}");
+        let e = tool(&script, &d).unwrap_err();
+        assert!(!is_limit_error(&e), "another tool reported a limit: {e:#}");
+        let e = reader(&script, &d).unwrap_err();
+        let text = format!("{e:#}");
+        assert!(is_limit_error(&e), "{text:?}");
+        assert!(
+            text.contains("‹b›too big‹/b›") && !text.contains('<') && !text.contains('\u{1b}'),
+            "{text:?}"
+        );
+    }
+
+    /// A tool that fails where less than 1 MiB is left ran out of disk,
+    /// whatever it said (review S5-8: this check had no test that could
+    /// fail). With 1 MiB or more left, or the space unknown, it is a plain
+    /// failure.
+    #[test]
+    fn a_failure_with_less_than_one_mib_free_is_a_full_disk() {
+        use std::os::unix::process::ExitStatusExt;
+        let failed = std::process::ExitStatus::from_raw(1 << 8);
+        let full = |free: Option<u64>| {
+            failed_tool(&failed, "broken image", free)
+                .downcast_ref::<io::Error>()
+                .and_then(io::Error::raw_os_error)
+                == Some(libc::ENOSPC)
+        };
+        assert!(full(Some(0)));
+        assert!(full(Some(1024 * 1024 - 1)));
+        assert!(!full(Some(1024 * 1024)));
+        assert!(!full(None));
+    }
+
+    /// Where the file system cannot swap two folders in one step (it
+    /// answers EINVAL, ENOSYS or EOPNOTSUPP), the new app still takes the
+    /// old one's place, in two steps (review S5-8: this fallback had no test
+    /// that could fail). Any other error of the one-step swap is the swap's
+    /// error, and the old app stays.
+    #[test]
+    fn a_file_system_without_one_step_swaps_still_gets_the_new_app() {
+        let setup = || {
+            let d = tempfile::tempdir().unwrap();
+            let appdir = d.path().join("AppDir");
+            fs::create_dir(&appdir).unwrap();
+            fs::write(appdir.join("AppRun"), "old").unwrap();
+            let new = d.path().join("new");
+            fs::create_dir(&new).unwrap();
+            fs::write(new.join("AppRun"), "new").unwrap();
+            let old = d.path().join(".old-1");
+            (d, appdir, new, old)
+        };
+        for errno in [libc::EINVAL, libc::ENOSYS, libc::EOPNOTSUPP] {
+            let (_d, appdir, new, old) = setup();
+            let refused = move |_: &Path, _: &Path| Err(io::Error::from_raw_os_error(errno));
+            swap_into_place_with(&new, &appdir, &old, Some(&refused))
+                .unwrap_or_else(|e| panic!("errno {errno}: {e:#}"));
+            assert_eq!(fs::read_to_string(appdir.join("AppRun")).unwrap(), "new");
+            assert_eq!(fs::read_to_string(old.join("AppRun")).unwrap(), "old");
+            assert!(fs::symlink_metadata(&new).is_err());
+        }
+        let (_d, appdir, new, old) = setup();
+        let refused = |_: &Path, _: &Path| Err(io::Error::from_raw_os_error(libc::EACCES));
+        assert!(swap_into_place_with(&new, &appdir, &old, Some(&refused)).is_err());
+        assert_eq!(fs::read_to_string(appdir.join("AppRun")).unwrap(), "old");
+        assert!(fs::symlink_metadata(&old).is_err());
+    }
+
+    /// Unpacking checks the free space before it starts (review S5-8: the
+    /// check itself was tested, its call was not). A sparse AppImage of
+    /// 4 TiB needs about 12 TiB, which no test machine has free: unpacking
+    /// refuses before it writes or tries anything.
+    #[test]
+    fn unpacking_checks_free_space_before_it_starts() {
+        let d = tempfile::tempdir().unwrap();
+        let source = d.path().join("Huge.AppImage");
+        let size: u64 = 4 << 40;
+        File::create(&source).unwrap().set_len(size).unwrap();
+        let info = sam_detect::appimage::AppImageInfo {
+            path: source.clone(),
+            size,
+            is_elf: true,
+            magic: true,
+            kind: AppImageType::Type2,
+            payload: sam_detect::appimage::PayloadFormat::Squashfs,
+            payload_offset: Some(0),
+            payload_size: None,
+            compression: None,
+            arch: Some("x86_64".into()),
+            notes: vec![],
+        };
+        let root = d.path().join("unpacked");
+        let mut log = Vec::new();
+        let e = extract(
+            &ExtractRequest {
+                source: &source,
+                info: &info,
+                root: &root,
+                limits: Limits {
+                    max_bytes: u64::MAX / 4,
+                    ..Limits::default()
+                },
+                allow_fallback: false,
+                isolation: None,
+            },
+            &mut log,
+        )
+        .unwrap_err();
+        let text = format!("{e:#}");
+        assert!(text.contains("not enough free space"), "{text}");
+        assert!(log.is_empty(), "{}", String::from_utf8_lossy(&log));
+        assert_eq!(fs::read_dir(&root).unwrap().count(), 0, "unpacking began");
     }
 }

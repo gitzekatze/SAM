@@ -6766,68 +6766,68 @@ msgid "the unpacked app is not a plain folder; it was removed"
 msgstr "la aplicación desempaquetada no es una carpeta normal; se eliminó"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-intake/src/extract.rs:756
+#: crates/sam-intake/src/extract.rs:772
 msgid "a link at {path} points outside the app"
 msgstr "un enlace en {path} apunta fuera de la aplicación"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-intake/src/extract.rs:764
+#: crates/sam-intake/src/extract.rs:780
 msgid "{path} is not a folder"
 msgstr "{path} no es una carpeta"
 
-#: crates/sam-intake/src/extract.rs:784
+#: crates/sam-intake/src/extract.rs:800
 msgid "unpacking limit exceeded: the app is too large"
 msgstr "límite de desempaquetado superado: la aplicación es demasiado grande"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-intake/src/extract.rs:810 crates/sam-intake/src/extract.rs:972
+#: crates/sam-intake/src/extract.rs:826 crates/sam-intake/src/extract.rs:988
 #: crates/sam-intake/src/normalize.rs:144
 msgid "unpacking limit exceeded: more than {count} files"
 msgstr "límite de desempaquetado superado: más de {count} archivos"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-intake/src/extract.rs:816 crates/sam-intake/src/extract.rs:912
+#: crates/sam-intake/src/extract.rs:832 crates/sam-intake/src/extract.rs:928
 #: crates/sam-intake/src/normalize.rs:116
 msgid "unpacking limit exceeded: it took longer than {seconds} seconds"
 msgstr "límite de desempaquetado superado: tardó más de {seconds} segundos"
 
-#: crates/sam-intake/src/extract.rs:840
+#: crates/sam-intake/src/extract.rs:856
 msgid "entry without name"
 msgstr "entrada sin nombre"
 
-#: crates/sam-intake/src/extract.rs:955
+#: crates/sam-intake/src/extract.rs:971
 msgid "unpacking limit exceeded: some unpacked files cannot be counted"
 msgstr ""
 "límite de desempaquetado superado: algunos archivos desempaquetados no se "
 "pueden contar"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-intake/src/extract.rs:978 crates/sam-intake/src/extract.rs:1153
+#: crates/sam-intake/src/extract.rs:994 crates/sam-intake/src/extract.rs:1188
 #: crates/sam-intake/src/normalize.rs:181
 msgid "unpacking limit exceeded: more than {size} unpacked"
 msgstr "límite de desempaquetado superado: más de {size} desempaquetados"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-intake/src/extract.rs:1103
+#: crates/sam-intake/src/extract.rs:1135
 msgid "opening {path}"
 msgstr "abriendo {path}"
 
-#: crates/sam-intake/src/extract.rs:1116
+#: crates/sam-intake/src/extract.rs:1148
 msgid "starting the unpacking tool"
 msgstr "iniciando la herramienta de desempaquetado"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-intake/src/extract.rs:1132
+#: crates/sam-intake/src/extract.rs:1164
 msgid "the image reached the tool incomplete: {why}"
 msgstr "la imagen llegó incompleta a la herramienta: {why}"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-intake/src/extract.rs:1162
+#: crates/sam-intake/src/extract.rs:1197
 msgid "unpacking limit exceeded: it needed more than {size} of memory"
 msgstr "límite de desempaquetado superado: necesitó más de {size} de memoria"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-intake/src/extract.rs:1176
+#: crates/sam-intake/src/extract.rs:1211
 msgid ""
 "the unpacking program was ended by signal {signal}, for example at the "
 "memory limit"
@@ -6835,26 +6835,26 @@ msgstr ""
 "el programa de desempaquetado terminó por la señal {signal}, por ejemplo en "
 "el límite de memoria"
 
-#: crates/sam-intake/src/extract.rs:1288
+#: crates/sam-intake/src/extract.rs:1329
 msgid "Bubblewrap is needed to let the AppImage unpack itself in a sandbox"
 msgstr ""
 "Se necesita Bubblewrap para que el AppImage se desempaquete a sí mismo en un "
 "entorno aislado"
 
-#: crates/sam-intake/src/extract.rs:1308
+#: crates/sam-intake/src/extract.rs:1349
 msgid "copying the AppImage so it can unpack itself"
 msgstr "copiando el AppImage para que pueda desempaquetarse a sí mismo"
 
-#: crates/sam-intake/src/extract.rs:1312
+#: crates/sam-intake/src/extract.rs:1353
 msgid "making the copy executable"
 msgstr "haciendo ejecutable la copia"
 
-#: crates/sam-intake/src/extract.rs:1373
+#: crates/sam-intake/src/extract.rs:1414
 msgid "--appimage-extract produced no squashfs-root"
 msgstr "--appimage-extract no creó ningún squashfs-root"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-intake/src/extract.rs:1377
+#: crates/sam-intake/src/extract.rs:1418
 msgid "moving the unpacked app to {folder}"
 msgstr "moviendo la aplicación desempaquetada a {folder}"
 
