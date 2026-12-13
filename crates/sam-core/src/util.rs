@@ -972,6 +972,29 @@ pub fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
+/// Blocks SIGPIPE for the calling thread only; every other thread keeps
+/// its signal mask. For a thread of its own that writes into another
+/// program's standard input: `sam-jail` keeps SIGPIPE at its default
+/// action, which ends the whole program, and the kernel raises it on the
+/// writing thread when the program has closed its end of the pipe.
+/// Blocked, the signal stays pending on that thread and goes with it, and
+/// the write fails with a broken pipe instead.
+pub fn block_sigpipe() -> std::io::Result<()> {
+    // SAFETY: `set` is a local signal set that sigemptyset initialises
+    // before use; pthread_sigmask changes only the calling thread's mask
+    // and is given no place for the old one.
+    let r = unsafe {
+        let mut set: libc::sigset_t = std::mem::zeroed();
+        libc::sigemptyset(&mut set);
+        libc::sigaddset(&mut set, libc::SIGPIPE);
+        libc::pthread_sigmask(libc::SIG_BLOCK, &set, std::ptr::null_mut())
+    };
+    match r {
+        0 => Ok(()),
+        e => Err(std::io::Error::from_raw_os_error(e)),
+    }
+}
+
 /// Creates `dir` for this user only (0700), with the folders between `base`
 /// and it, and makes those that exist already (an older SAM made them
 /// readable for everyone) private too: an app's private home, its own

@@ -6,7 +6,7 @@
 //! check's start, for the key that says whether an app's check is current,
 //! and for the tests.
 //!
-//! At each place a probe goes, the check expects the lowest of three:
+//! At each place a probe goes, the check expects the lowest of four:
 //! - what the plan shows where the probe goes (the plan is never worked
 //!   out again here);
 //! - the most that any setting grants there, where a grant the shared
@@ -15,7 +15,13 @@
 //!   credential store the settings do not give, and start places at most
 //!   read-only, wherever the app reaches them, and the home at most
 //!   read-only where a start place or a folder named like SAM's leads to
-//!   the whole writable home.
+//!   the whole writable home;
+//! - what the person may do there outside the sandbox: at most read-only
+//!   where the computer itself refuses them writing (a read-only drive, a
+//!   file of another user), judged where SAM plans the check
+//!   ([`probe::person_can_write`]; the owner's decision on review O1 of
+//!   PR 213). It only lowers an expectation: the probe still fails such a
+//!   place where the app can write it.
 //!
 //! A plan that shows less than the settings is expected as it shows. One
 //! that shows more than the settings or SAM's rules allow fails the check,
@@ -29,9 +35,9 @@ use std::path::{Path, PathBuf};
 use sam_core::config::Config;
 use sam_core::i18n::n_;
 use sam_core::permissions::{Access as Perm, HostRuntime, PermissionSet, XDG_DIR_KEYS};
-use sam_core::places::{resolve, ThisStart};
+use sam_core::places::{resolve, ThisStart, TopRules};
 use sam_core::{AppEntry, HostInfo, LaunchContext, Paths};
-use sam_sandbox::answers::{Answers, ExtraWhy};
+use sam_sandbox::answers::{Answers, ExtraWhy, Lookup};
 use sam_sandbox::plan::{Mode, StartPlan};
 
 use crate::probe::{self, Access, ProbeCheck, ProbeTest};
@@ -349,11 +355,28 @@ fn rank(a: Access) -> u8 {
     }
 }
 
-fn lowest(a: Access, b: Access) -> Access {
+pub(crate) fn lowest(a: Access, b: Access) -> Access {
     if rank(a) <= rank(b) {
         a
     } else {
         b
+    }
+}
+
+/// The most the person may do with the object at `path` (links followed)
+/// outside the sandbox, judged where SAM plans the check: read and write
+/// where they may write it or could change its mode, else read-only
+/// ([`probe::person_can_write`]). The check's fourth part (the owner's
+/// decision on review O1 of PR 213): a place the computer itself refuses
+/// to write, under a grant that allows writing, failed a sandbox that did
+/// what it should. It only lowers an expectation, so it is never less
+/// safe: the probe still fails a place expected read-only that the app
+/// can write, and one it cannot read.
+fn outside(path: &Path) -> Access {
+    if probe::person_can_write(path) {
+        Access::ReadWrite
+    } else {
+        Access::ReadOnly
     }
 }
 
@@ -381,14 +404,18 @@ pub fn file_checks(
 ) -> Vec<ProbeCheck> {
     let fs = &p.filesystem;
     let home = &host.home;
+    let ready = Ready::new(answers, p, host, lists);
     let mut v: Vec<ProbeCheck> = Vec::new();
     // The home. The whole home shown read-only is rebuilt: the folder at
     // the home is an empty folder of the sandbox's own with each entry of
     // the home bound by itself, so the check expects no object of the
     // computer there, only a folder the app can read and not write.
     let rebuilt = fs.home && fs.home_access == Perm::Ro;
-    let seen = answers.shown_at(home).map(|rw| (home.clone(), shown(rw)));
-    if let Some(want) = expect(answers, p, host, lists, home, seen, false) {
+    let seen = ready
+        .plan
+        .shown_at(home)
+        .map(|rw| (home.clone(), shown(rw)));
+    if let Some(want) = ready.expect(home, seen, false) {
         v.push(item(
             "home",
             if fs.home {
@@ -412,8 +439,8 @@ pub fn file_checks(
         if !path.is_dir() || path == home {
             continue;
         }
-        let seen = reached(answers, path);
-        if let Some(want) = expect(answers, p, host, lists, path, seen, true) {
+        let seen = ready.reached(path);
+        if let Some(want) = ready.expect(path, seen, true) {
             v.push(item(
                 key,
                 title,
@@ -441,13 +468,14 @@ pub fn file_checks(
             let seen = match answer.map(|e| (&e.why, &e.bound)) {
                 Some((ExtraWhy::Granted, bound)) => Some((bound.clone(), granted)),
                 Some((ExtraWhy::StartPlace, bound)) => Some((bound.clone(), Access::ReadOnly)),
-                Some((ExtraWhy::Below(_), bound)) => {
-                    answers.shown_at(bound).map(|rw| (bound.clone(), shown(rw)))
-                }
+                Some((ExtraWhy::Below(_), bound)) => ready
+                    .plan
+                    .shown_at(bound)
+                    .map(|rw| (bound.clone(), shown(rw))),
                 Some((ExtraWhy::InsideSam, _)) => None,
-                Some((ExtraWhy::LeftOut | ExtraWhy::Moved, _)) | None => reached(answers, &path),
+                Some((ExtraWhy::LeftOut | ExtraWhy::Moved, _)) | None => ready.reached(&path),
             };
-            if let Some(want) = expect(answers, p, host, lists, &path, seen, false) {
+            if let Some(want) = ready.expect(&path, seen, false) {
                 let title = format!("Extra folder {}", sam_core::util::tildify(&path));
                 let host_id = probe::identity(&path);
                 v.push(item("custom", &title, path, host_id, want));
@@ -477,61 +505,223 @@ fn item(
     }
 }
 
-/// Where the app reaches the host path `path` inside the sandbox of the
-/// plan `answers`, and what the plan shows there; `None` where the name is
-/// not there inside the sandbox.
-fn reached(answers: &Answers, path: &Path) -> Option<(PathBuf, Access)> {
-    let at = answers.reached(path)?;
-    let rw = answers.shown_at(&at)?;
-    Some((at, shown(rw)))
+/// The plan's answers, the settings and the check's own lists made ready
+/// once for the many places one check asks about, as it asks about each
+/// entry at the top of the home: the plan's grants indexed by place
+/// ([`Lookup`]), "your files"' rules of this start built, and each place
+/// the settings grant and each place of the check's own lists kept with
+/// where it really is, each asked of the computer once (review of PR 213,
+/// S5: asking for every grant and place again at each entry took seconds
+/// for a home with 300 entries, and four times that for 600).
+pub(crate) struct Ready<'a> {
+    /// The plan's grants and links, indexed.
+    pub(crate) plan: Lookup<'a>,
+    p: &'a PermissionSet,
+    host: &'a HostInfo,
+    lists: &'a Lists,
+    /// The rules of "your files" at the top of the home for this start.
+    top: TopRules,
+    /// The home as named and where it really is.
+    homes: [PathBuf; 2],
+    /// Each place a setting grants (the whole home, each user folder the
+    /// shared rules do not refuse, each link "your files" makes anew, each
+    /// extra folder the sandbox does not leave out), as the settings ceiling
+    /// compares it and where that really is, with the most it grants there.
+    grants: Vec<(PathBuf, PathBuf, Access)>,
+    /// The key folders and stores not given, as named and where they
+    /// really are.
+    hidden: Vec<(PathBuf, PathBuf)>,
+    /// The start places, as named and where they really are.
+    start_places: Vec<(PathBuf, PathBuf)>,
 }
 
-/// What the check expects of a probe at `path`, where the plan shows
-/// `seen` (the place the probe reaches and what is shown there; `None`:
-/// nothing): `None` for no probe. First the places the sandbox shows by
-/// itself, where no grant of the plan reaches as deep; then the lowest of
-/// what the plan shows, the settings ceiling and the check's own rules,
-/// all at the place the probe reaches, links resolved. `user_folder`: a
-/// user folder's probe, for the one carve-out of the rule for start
-/// places.
-fn expect(
-    answers: &Answers,
-    p: &PermissionSet,
-    host: &HostInfo,
-    lists: &Lists,
-    path: &Path,
-    seen: Option<(PathBuf, Access)>,
-    user_folder: bool,
-) -> Option<Access> {
-    if let Some(itself) = by_itself(answers, lists, path) {
-        return itself;
+impl<'a> Ready<'a> {
+    /// The check's questions about a start whose plan answers `answers`,
+    /// for an app with the permissions `p` on `host`, with the check's own
+    /// `lists`.
+    pub(crate) fn new(
+        answers: &'a Answers,
+        p: &'a PermissionSet,
+        host: &'a HostInfo,
+        lists: &'a Lists,
+    ) -> Ready<'a> {
+        let fs = &p.filesystem;
+        let home = &host.home;
+        let with_real = |named: PathBuf| {
+            let real = resolve(&named);
+            (named, real)
+        };
+        let mut grants: Vec<(PathBuf, PathBuf, Access)> = Vec::new();
+        let mut grant = |place: PathBuf, a: Access| {
+            let (named, real) = with_real(place);
+            grants.push((named, real, a));
+        };
+        if fs.home {
+            grant(home.clone(), level(fs.home_access));
+        }
+        // Each user folder's switch, or "your files" where it is not set, at
+        // its place, unless the shared rules refuse it.
+        for key in XDG_DIR_KEYS {
+            let a = fs.user_folder(key);
+            if !a.is_granted()
+                || sam_core::places::user_folder_refused(p, host, key, &lists.this).is_some()
+            {
+                continue;
+            }
+            let place = host
+                .xdg_dir(key)
+                .and_then(|d| sam_core::places::user_folder_place(d, home));
+            if let Some(place) = place {
+                grant(place, level(a));
+            }
+        }
+        // Where a link at the top that "your files" makes anew leads.
+        for (target, rw) in &lists.files_links {
+            grant(target.clone(), shown(*rw));
+        }
+        // Each extra folder, where it binds, unless the sandbox leaves it out.
+        for (write, list) in [(false, &fs.custom_read), (true, &fs.custom_write)] {
+            for raw in list {
+                let named = sam_core::util::expand_home(raw);
+                let left_out =
+                    sam_core::places::linked_place_left_out(p, host, &named, write, &lists.this)
+                        .is_some();
+                if !left_out {
+                    grant(resolve(&named), shown(write));
+                }
+            }
+        }
+        Ready {
+            plan: answers.lookup(),
+            p,
+            host,
+            lists,
+            top: TopRules::for_start(host, &lists.this),
+            homes: [home.clone(), resolve(home)],
+            grants,
+            hidden: lists.hidden.iter().cloned().map(with_real).collect(),
+            start_places: lists.start_places.iter().cloned().map(with_real).collect(),
+        }
     }
-    let Some((at, plan)) = seen else {
-        return Some(Access::Hidden);
-    };
-    let at = resolve(&at);
-    let ceiling = ceiling(&at, p, host, lists);
-    let own = own_rules(&at, user_folder, p, host, lists);
-    Some(lowest(plan, lowest(ceiling, own)))
+
+    /// Where the app reaches the host path `path` inside the sandbox of the
+    /// plan, and what the plan shows there; `None` where the name is not
+    /// there inside the sandbox.
+    pub(crate) fn reached(&self, path: &Path) -> Option<(PathBuf, Access)> {
+        let at = self.plan.reached(path)?;
+        let rw = self.plan.shown_at(&at)?;
+        Some((at, shown(rw)))
+    }
+
+    /// What the check expects of a probe at `path`, where the plan shows
+    /// `seen` (the place the probe reaches and what is shown there; `None`:
+    /// nothing): `None` for no probe. First the places the sandbox shows by
+    /// itself, where no grant of the plan reaches as deep; then the lowest
+    /// of what the plan shows, the settings ceiling and the check's own
+    /// rules, all at the place the probe reaches, links resolved, and of
+    /// what the person may do outside the sandbox with the object the
+    /// probe looks for ([`outside`]). `user_folder`: a user folder's
+    /// probe, for the one carve-out of the rule for start places.
+    pub(crate) fn expect(
+        &self,
+        path: &Path,
+        seen: Option<(PathBuf, Access)>,
+        user_folder: bool,
+    ) -> Option<Access> {
+        if let Some(itself) = self.by_itself(path) {
+            return itself;
+        }
+        let Some((at, plan)) = seen else {
+            return Some(Access::Hidden);
+        };
+        let at = resolve(&at);
+        let ceiling = self.ceiling(&at);
+        let own = self.own_rules(&at, user_folder);
+        Some(lowest(plan, lowest(ceiling, lowest(own, outside(path)))))
+    }
+
+    /// What the sandbox shows by itself at the host place `path` leads to,
+    /// where that decides (the deepest entry of the lists or the plan; the
+    /// plan's grant, bound later, wins at one place): `Some(Some(Hidden))`
+    /// at or in a folder the sandbox makes itself (a drive at
+    /// `/run/media/ann/disk`), `Some(None)` (no probe) in a host folder it
+    /// shows by itself, `None` where the plan decides.
+    fn by_itself(&self, path: &Path) -> Option<Option<Access>> {
+        by_itself_at(&self.plan, self.lists, path)
+    }
+
+    /// The settings ceiling at the place `at` (links resolved): the most
+    /// that any setting grants there, where a grant the shared refusal
+    /// rules refuse or leave out grants nothing. Each grant is compared
+    /// where it binds, links resolved, the home under both its names; where
+    /// nothing grants the place, nothing.
+    fn ceiling(&self, at: &Path) -> Access {
+        let mut best = Access::Hidden;
+        let mut raise = |a: Access| {
+            if rank(a) > rank(best) {
+                best = a;
+            }
+        };
+        for (named, real, a) in &self.grants {
+            if at.starts_with(named) || at.starts_with(real) {
+                raise(*a);
+            }
+        }
+        // "Your files" at each entry its rules may show.
+        if let Some(rw) = sam_core::places::files_shows_with(self.p, self.host, at, &self.top) {
+            raise(shown(rw));
+        }
+        best
+    }
+
+    /// The check's own rules at the place `at` (links resolved), computed
+    /// from the settings: nothing inside SAM's own folders; no key folder
+    /// or credential store the settings do not give, where the app reaches
+    /// it as named or where it really is; start places at most read-only,
+    /// as named and where they really are; and the home at most read-only
+    /// where it is locked. A store or start place that really is a folder
+    /// above the home (or, for a store, the home itself) is left to the
+    /// sandbox: it never covers the home for it. The one carve-out until
+    /// the guard step: a user folder strictly inside where a start place
+    /// really is, where no grant shows that place writable
+    /// (`~/.config/fish` a link to a private home, Desktop at `~/conf.d`),
+    /// is shown at its own access.
+    fn own_rules(&self, at: &Path, user_folder: bool) -> Access {
+        if sam_core::places::inside_sams_folders(at, &self.lists.sams) {
+            return Access::Hidden;
+        }
+        let homes = &self.homes;
+        let above_home = |real: &Path| homes.iter().any(|h| h.starts_with(real) && h != real);
+        for (named, real) in &self.hidden {
+            let real_counts = !above_home(real) && !homes.contains(real);
+            if at.starts_with(named) || (real_counts && at.starts_with(real)) {
+                return Access::Hidden;
+            }
+        }
+        let mut cap = Access::ReadWrite;
+        if self.lists.home_locked && homes.iter().any(|h| at.starts_with(h)) {
+            cap = Access::ReadOnly;
+        }
+        for (named, real) in &self.start_places {
+            if at.starts_with(named) {
+                cap = Access::ReadOnly;
+            } else if !above_home(real) && at.starts_with(real) {
+                let carve_out =
+                    user_folder && at != real && self.ceiling(real) != Access::ReadWrite;
+                if !carve_out {
+                    cap = Access::ReadOnly;
+                }
+            }
+        }
+        cap
+    }
 }
 
-/// What the sandbox shows by itself at the host place `path` leads to,
-/// where that decides (the deepest entry of the lists or the plan; the
-/// plan's grant, bound later, wins at one place): `Some(Some(Hidden))` at
-/// or in a folder the sandbox makes itself (a drive at
-/// `/run/media/ann/disk`), `Some(None)` (no probe) in a host folder it
-/// shows by itself, `None` where the plan decides.
-fn by_itself(answers: &Answers, lists: &Lists, path: &Path) -> Option<Option<Access>> {
+/// [`Ready::by_itself`] for the plan `plan` and the check's own `lists`.
+fn by_itself_at(plan: &Lookup, lists: &Lists, path: &Path) -> Option<Option<Access>> {
     let leads = resolve(path);
     let depth = |p: &Path| p.components().count();
-    let plan = answers
-        .shown
-        .iter()
-        .map(|(g, _)| resolve(g))
-        .filter(|g| leads.starts_with(g))
-        .map(|g| depth(&g))
-        .max()
-        .unwrap_or(0);
+    let plan = plan.deepest_holding(&leads);
     let made = lists
         .made
         .iter()
@@ -550,76 +740,21 @@ fn by_itself(answers: &Answers, lists: &Lists, path: &Path) -> Option<Option<Acc
     (d > plan).then_some(what)
 }
 
-/// The settings ceiling at the place `at` (links resolved): the most that
-/// any setting grants there, where a grant the shared refusal rules refuse
-/// or leave out grants nothing. Each grant is compared where it binds,
-/// links resolved, the home under both its names; where nothing grants the
-/// place, nothing.
-fn ceiling(at: &Path, p: &PermissionSet, host: &HostInfo, lists: &Lists) -> Access {
-    let fs = &p.filesystem;
-    let home = &host.home;
-    let holds = |place: &Path| at.starts_with(place) || at.starts_with(resolve(place));
-    let mut best = Access::Hidden;
-    let mut raise = |a: Access| {
-        if rank(a) > rank(best) {
-            best = a;
-        }
-    };
-    if fs.home && holds(home) {
-        raise(level(fs.home_access));
-    }
-    // Each user folder's switch, or "your files" where it is not set, at
-    // its place, unless the shared rules refuse it.
-    for key in XDG_DIR_KEYS {
-        let a = fs.user_folder(key);
-        if !a.is_granted()
-            || sam_core::places::user_folder_refused(p, host, key, &lists.this).is_some()
-        {
-            continue;
-        }
-        let place = host
-            .xdg_dir(key)
-            .and_then(|d| sam_core::places::user_folder_place(d, home));
-        if place.is_some_and(|place| holds(&place)) {
-            raise(level(a));
-        }
-    }
-    // "Your files" at each entry its rules may show, and where a link at
-    // the top that it makes anew leads.
-    if let Some(rw) = sam_core::places::files_shows(p, host, at, &lists.this) {
-        raise(shown(rw));
-    }
-    for (target, rw) in &lists.files_links {
-        if holds(target) {
-            raise(shown(*rw));
-        }
-    }
-    // Each extra folder, where it binds, unless the sandbox leaves it out.
-    for (write, list) in [(false, &fs.custom_read), (true, &fs.custom_write)] {
-        for raw in list {
-            let named = sam_core::util::expand_home(raw);
-            let left_out =
-                sam_core::places::linked_place_left_out(p, host, &named, write, &lists.this)
-                    .is_some();
-            if !left_out && holds(&resolve(&named)) {
-                raise(shown(write));
-            }
-        }
-    }
-    best
+/// [`Ready::by_itself`] for the plan `answers`, as SAM's tests ask it.
+#[cfg(test)]
+fn by_itself(answers: &Answers, lists: &Lists, path: &Path) -> Option<Option<Access>> {
+    by_itself_at(&answers.lookup(), lists, path)
 }
 
-/// The check's own rules at the place `at` (links resolved), computed
-/// from the settings: nothing inside SAM's own folders; no key folder or
-/// credential store the settings do not give, where the app reaches it as
-/// named or where it really is; start places at most read-only, as named
-/// and where they really are; and the home at most read-only where it is
-/// locked. A store or start place that really is a folder above the home
-/// (or, for a store, the home itself) is left to the sandbox: it never
-/// covers the home for it. The one carve-out until the guard step: a user
-/// folder strictly inside where a start place really is, where no grant
-/// shows that place writable (`~/.config/fish` a link to a private home,
-/// Desktop at `~/conf.d`), is shown at its own access.
+/// [`Ready::ceiling`], as SAM's tests ask it.
+#[cfg(test)]
+fn ceiling(at: &Path, p: &PermissionSet, host: &HostInfo, lists: &Lists) -> Access {
+    let none = Answers::default();
+    Ready::new(&none, p, host, lists).ceiling(at)
+}
+
+/// [`Ready::own_rules`], as SAM's tests ask it.
+#[cfg(test)]
 fn own_rules(
     at: &Path,
     user_folder: bool,
@@ -627,36 +762,8 @@ fn own_rules(
     host: &HostInfo,
     lists: &Lists,
 ) -> Access {
-    if sam_core::places::inside_sams_folders(at, &lists.sams) {
-        return Access::Hidden;
-    }
-    let home = &host.home;
-    let homes = [home.clone(), resolve(home)];
-    let above_home = |real: &Path| homes.iter().any(|h| h.starts_with(real) && h != real);
-    for named in &lists.hidden {
-        let real = resolve(named);
-        let real_counts = !above_home(&real) && !homes.contains(&real);
-        if at.starts_with(named) || (real_counts && at.starts_with(&real)) {
-            return Access::Hidden;
-        }
-    }
-    let mut cap = Access::ReadWrite;
-    if lists.home_locked && homes.iter().any(|h| at.starts_with(h)) {
-        cap = Access::ReadOnly;
-    }
-    for named in &lists.start_places {
-        let real = resolve(named);
-        if at.starts_with(named) {
-            cap = Access::ReadOnly;
-        } else if !above_home(&real) && at.starts_with(&real) {
-            let carve_out =
-                user_folder && at != real && ceiling(&real, p, host, lists) != Access::ReadWrite;
-            if !carve_out {
-                cap = Access::ReadOnly;
-            }
-        }
-    }
-    cap
+    let none = Answers::default();
+    Ready::new(&none, p, host, lists).own_rules(at, user_folder)
 }
 
 #[cfg(test)]
@@ -1232,6 +1339,50 @@ mod tests {
             d.case("N-5", c.expects(&p, "custom", &projects), RW);
         }
         d.none();
+    }
+
+    /// The owner's decision on review O1 of PR 213: the check never
+    /// expects more than the person may do outside the sandbox. An extra
+    /// folder granted writable at a folder of another user that only its
+    /// owner may write, a system folder such as `/usr/lib` (root's, picked
+    /// by [`crate::probe::of_another_user`], since computers set these
+    /// folders up differently), is expected read-only where the plan shows
+    /// it writable, so a sandbox that does what it should passes. The
+    /// person's own folder stays writable, also where its mode alone
+    /// refuses writing, since they could change the mode; and the cap
+    /// raises nothing: granted read-only, that folder stays read-only.
+    #[test]
+    fn the_check_expects_no_more_than_the_person_may_do_outside_the_sandbox() {
+        use std::os::unix::fs::PermissionsExt;
+        let c = Computer::new();
+        let work = c.outside("work");
+        let locked = c.outside("locked");
+        fs::set_permissions(&locked, fs::Permissions::from_mode(0o555)).unwrap();
+        let p = perms(|f| f.custom_write = vec![text(&work), text(&locked)]);
+        let own = [&work, &locked].map(|at| c.expects(&p, "custom", at));
+        fs::set_permissions(&locked, fs::Permissions::from_mode(0o755)).unwrap();
+        assert_eq!(own, [RW, RW], "the person's own folders");
+        let system = match crate::probe::of_another_user(crate::probe::OTHER_USERS_FOLDERS) {
+            Ok(system) => system,
+            Err(why) => {
+                crate::contracts::skip(&why).unwrap_or_else(|e| panic!("{e}"));
+                return;
+            }
+        };
+        let written = perms(|f| f.custom_write = vec![text(&system)]);
+        assert_eq!(
+            c.expects(&written, "custom", &system),
+            RO,
+            "another user's folder {} granted writable",
+            system.display()
+        );
+        let read = perms(|f| f.custom_read = vec![text(&system)]);
+        assert_eq!(
+            c.expects(&read, "custom", &system),
+            RO,
+            "{} granted read-only",
+            system.display()
+        );
     }
 
     /// What the file checks `checks` expect of the check `id` at `path`.
