@@ -14,3 +14,8 @@
   same arguments, as pasta does when it starts itself again. As before,
   that process may not connect or send on any of them, nor connect to any
   internet address. SAM itself does not change.
+- The test also checks two things it did not check before. The probe's
+  threads and children, which share or inherit its sockets, may not use
+  them or connect to any internet address either. And a bind, listen,
+  accept or write on a probe socket is now traced and counts as a use, as
+  a connect or a send already did.
