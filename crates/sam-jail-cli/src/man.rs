@@ -102,4 +102,42 @@ mod tests {
             .collect();
         assert!(missing.is_empty(), "named but not written: {missing:?}");
     }
+
+    /// No help text, and so no man page, claims that the sandbox check
+    /// proves every setting or that the sandbox gives the app exactly what
+    /// its settings say. The check compares the home and the folders with
+    /// what the start decided, within the settings and SAM's own rules,
+    /// and the other settings it probes with the settings (function 20).
+    /// The pages are made as `sam-jail man` makes them, from the same
+    /// definitions as `--help`.
+    #[test]
+    fn no_help_text_says_the_check_proves_every_setting() {
+        let d = tempfile::tempdir().unwrap();
+        write_man_pages(d.path()).unwrap();
+        let mut found = Vec::new();
+        let mut pages = 0;
+        for e in std::fs::read_dir(d.path()).unwrap().flatten() {
+            pages += 1;
+            let text = std::fs::read_to_string(e.path())
+                .unwrap()
+                .replace("\\-", "-")
+                .replace("\\*(Aq", "'")
+                .to_lowercase();
+            for claim in [
+                "every setting applies",
+                "every setting really applies",
+                "exactly what its settings say",
+            ] {
+                if text.contains(claim) {
+                    found.push(format!("{}: {claim}", e.path().display()));
+                }
+            }
+        }
+        // The pages are there, the check's own among them.
+        assert!(pages > 10 && d.path().join("sam-jail-verify.1").is_file());
+        assert!(
+            found.is_empty(),
+            "help texts that claim too much: {found:#?}"
+        );
+    }
 }

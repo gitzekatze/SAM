@@ -21,4 +21,5 @@ command line, but everything also works there.
 3. **Create the sandbox and launch.** Press *Create Sandbox*, then *Launch*.
 
 Not sure an app gets what it needs? **Test**, next to *Launch*, checks from
-inside the sandbox that every setting holds and that the app starts.
+inside the sandbox that it shows your home and folders as SAM decided and
+that the other settings it checks apply, and that the app starts.
