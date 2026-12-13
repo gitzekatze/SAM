@@ -1407,6 +1407,7 @@ tests = ["both_forms_of_update_information_are_understood", "update_wildcards_ma
   "the_signer_is_what_gpgv_reports_and_nothing_unclear_counts",
   "primary_keys_are_counted_without_their_subkeys",
   "the_contract_material_names_key_b",
+  "a_gnupg_that_closed_its_input_is_an_error_not_the_end_of_sam",
   "a_helper_program_is_stopped_at_its_time_limit",
   "an_update_writes_through_no_planted_link_and_keeps_the_sandbox",
   "going_back_with_an_unchanged_file_name_keeps_both_versions",

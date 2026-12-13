@@ -17,9 +17,10 @@
 //! sandbox, like every other parser of an AppImage's bytes ([`GnuPg`]).
 
 use std::fs::File;
-use std::io::{Read, Write};
+use std::io::{self, Read, Write};
 use std::path::Path;
 use std::process::{Command, Stdio};
+use std::thread::JoinHandle;
 
 use anyhow::{Context, Result};
 use sam_core::model::{SignatureInfo, SignatureState};
@@ -539,12 +540,13 @@ fn sign_inner(
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .spawn()?;
-    child
-        .stdin
-        .take()
-        .context("stdin")?
-        .write_all(digest.as_bytes())?;
+    let fed = feed(child.stdin.take().context("stdin")?, digest.into_bytes());
     let sig = child.wait_with_output()?.stdout;
+    fed.join()
+        .unwrap_or_else(|_| Err(io::Error::other("the thread that wrote to GnuPG failed")))
+        .context(sam_core::i18n::tr(
+            "GnuPG ended before it read what to sign",
+        ))?;
     anyhow::ensure!(
         !sig.is_empty() && sig.len() <= sig_range.len(),
         "{}",
@@ -554,6 +556,40 @@ fn sign_inner(
     data[sig_range.start..sig_range.start + sig.len()].copy_from_slice(&sig);
     std::fs::write(path, data)?;
     Ok(())
+}
+
+/// Writes `bytes` into `pipe`, a program's standard input, and closes it,
+/// on a thread of its own that blocks SIGPIPE before it writes.
+///
+/// `sam-jail` keeps that signal at its default action, which ends the
+/// whole program, and the kernel raises it on the writing thread when the
+/// program has already closed its end of the pipe: a GnuPG that stops
+/// before it reads (because it cannot use the key, for example) ended
+/// `sam-jail dev` without a message. Blocked, the signal stays pending on this thread and
+/// goes with it, and the write fails with a broken pipe instead.
+fn feed(mut pipe: impl Write + Send + 'static, bytes: Vec<u8>) -> JoinHandle<io::Result<()>> {
+    std::thread::spawn(move || {
+        block_sigpipe()?;
+        pipe.write_all(&bytes)
+    })
+}
+
+/// Blocks SIGPIPE for the calling thread only; every other thread keeps
+/// its signal mask.
+fn block_sigpipe() -> io::Result<()> {
+    // SAFETY: `set` is a local signal set that sigemptyset initialises
+    // before use; pthread_sigmask changes only the calling thread's mask
+    // and is given no place for the old one.
+    let r = unsafe {
+        let mut set: libc::sigset_t = std::mem::zeroed();
+        libc::sigemptyset(&mut set);
+        libc::sigaddset(&mut set, libc::SIGPIPE);
+        libc::pthread_sigmask(libc::SIG_BLOCK, &set, std::ptr::null_mut())
+    };
+    match r {
+        0 => Ok(()),
+        e => Err(io::Error::from_raw_os_error(e)),
+    }
 }
 
 #[cfg(test)]
@@ -652,5 +688,45 @@ mod tests {
         assert_eq!(CONTRACT_SIGNER, B);
         assert!(CONTRACT_KEY_A.contains("BEGIN PGP PUBLIC KEY BLOCK"));
         assert!(CONTRACT_SIG.contains("BEGIN PGP SIGNATURE"));
+    }
+
+    /// What SAM signs reaches GnuPG whole, with the end of the input after
+    /// it, and a GnuPG that closed its input before SAM wrote is an
+    /// ordinary error, also with SIGPIPE at its default (as `sam-jail` has
+    /// it), which would otherwise end SAM at that write. Checked in a child
+    /// process: this test runs itself again.
+    #[test]
+    fn a_gnupg_that_closed_its_input_is_an_error_not_the_end_of_sam() {
+        const NAME: &str =
+            "signature::tests::a_gnupg_that_closed_its_input_is_an_error_not_the_end_of_sam";
+        if std::env::var_os("SAM_TEST_SIGPIPE_CHILD").is_some() {
+            // SAFETY: sets one signal's handling to its default, as
+            // sam-jail's main does.
+            unsafe { libc::signal(libc::SIGPIPE, libc::SIG_DFL) };
+            let digest = "0123456789abcdef".repeat(4).into_bytes();
+            let (mut reader, writer) = std::io::pipe().unwrap();
+            feed(writer, digest.clone()).join().unwrap().unwrap();
+            let mut got = Vec::new();
+            reader.read_to_end(&mut got).unwrap();
+            assert_eq!(got, digest);
+
+            let (reader, writer) = std::io::pipe().unwrap();
+            drop(reader);
+            let e = feed(writer, digest).join().unwrap().unwrap_err();
+            assert_eq!(e.kind(), io::ErrorKind::BrokenPipe, "{e}");
+            return;
+        }
+        let out = Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", NAME, "--test-threads=1"])
+            .env("SAM_TEST_SIGPIPE_CHILD", "1")
+            .output()
+            .unwrap();
+        assert!(
+            out.status.success() && String::from_utf8_lossy(&out.stdout).contains("1 passed"),
+            "the child process: {:?}\n{}\n{}",
+            out.status,
+            String::from_utf8_lossy(&out.stdout),
+            String::from_utf8_lossy(&out.stderr)
+        );
     }
 }
