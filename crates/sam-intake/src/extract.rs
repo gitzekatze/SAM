@@ -4,7 +4,8 @@
 //! 1. Static extraction without executing the AppImage:
 //!    * Type 2: built-in SquashFS reader (gzip/xz/zstd/lz4), then `unsquashfs`
 //!    * Type 2 with a DwarFS image (uruntime): `dwarfsextract`
-//!    * Type 1: `bsdtar` (libarchive)
+//!    * Type 1: `bsdtar` (libarchive), reading the ISO 9660 image from its
+//!      standard input with the system area as zeros ([`crate::type1`])
 //! 2. Optional fallback: the AppImage's own `--appimage-extract`, run inside a
 //!    network-less bubblewrap sandbox, only with explicit user consent.
 
@@ -439,8 +440,12 @@ pub fn extract(req: &ExtractRequest, log: &mut dyn Write) -> Result<ExtractOutco
                             )]
                             None => Command::new(&b),
                         };
-                        run_tool(
-                            c.arg("-xf").arg(req.source).arg("-C").arg(dst).args([
+                        // The image comes on standard input, its system
+                        // area as zeros: the AppImage's ELF runtime there
+                        // made bsdtar take the file for another format
+                        // (crate::type1).
+                        run_tool_with_image(
+                            c.args(["-xf", "-", "-C"]).arg(dst).args([
                                 "--no-same-owner",
                                 "--no-xattrs",
                                 "--no-acls",
@@ -449,7 +454,29 @@ pub fn extract(req: &ExtractRequest, log: &mut dyn Write) -> Result<ExtractOutco
                             started,
                             log,
                             dst.parent().unwrap_or(dst),
-                        )
+                            req.source,
+                        )?;
+                        // The zeroed system area is also an empty tar
+                        // archive to libarchive: an image whose ISO 9660
+                        // file system it does not accept unpacks to
+                        // nothing, with exit status 0. That is a failed
+                        // way of unpacking, not an empty app. A top folder
+                        // the image made unreadable is opened as the
+                        // count opens it (`normalize` makes it readable
+                        // afterwards); one that is a link, or lies
+                        // elsewhere, is left to the checks after the tool.
+                        let empty = match fs::read_dir(dst) {
+                            Ok(mut entries) => entries.next().is_none(),
+                            Err(_) => read_dir_inside(dst.parent().unwrap_or(dst), dst)
+                                .is_some_and(|mut entries| entries.next().is_none()),
+                        };
+                        if empty {
+                            bail!(
+                                "{}",
+                                sam_core::i18n::tr("bsdtar found nothing to unpack in the image")
+                            );
+                        }
+                        Ok(())
                     }),
                 ));
             } else {
@@ -986,15 +1013,62 @@ fn run_tool(
     log: &mut dyn Write,
     watch: &Path,
 ) -> Result<()> {
+    run_tool_reading(cmd, limits, started, log, watch, None)
+}
+
+/// [`run_tool`] for `bsdtar` reading a type 1 AppImage's ISO 9660 image
+/// from its standard input: SAM writes the image at `source` there, its
+/// system area as zeros ([`crate::type1`]).
+fn run_tool_with_image(
+    cmd: &mut Command,
+    limits: &Limits,
+    started: Instant,
+    log: &mut dyn Write,
+    watch: &Path,
+    source: &Path,
+) -> Result<()> {
+    run_tool_reading(cmd, limits, started, log, watch, Some(source))
+}
+
+fn run_tool_reading(
+    cmd: &mut Command,
+    limits: &Limits,
+    started: Instant,
+    log: &mut dyn Write,
+    watch: &Path,
+    image: Option<&Path>,
+) -> Result<()> {
     let errf = tempfile_in_tmp()?;
+    // Opened before the tool starts: an image SAM cannot read is SAM's
+    // error, not the tool's. Its size now is the size SAM must hand over
+    // (crate::type1::feed).
+    let image = image
+        .map(|p| {
+            sam_core::util::open_regular_only(p)
+                .and_then(|f| Ok((f.metadata()?.len(), f)))
+                .with_context(|| sam_core::i18n::trf("opening {path}", &[("path", &p.display())]))
+        })
+        .transpose()?;
     with_kernel_limits(cmd, limits);
-    let child = cmd
-        .stdin(Stdio::null())
+    let mut child = cmd
+        .stdin(if image.is_some() {
+            Stdio::piped()
+        } else {
+            Stdio::null()
+        })
         .stdout(Stdio::null())
         .stderr(Stdio::from(errf.try_clone()?))
         .spawn()
         .context(sam_core::i18n::tr("starting the unpacking tool"))?;
-    let st = wait_within_limits(child, limits, started, Some(watch))?;
+    let feeding = match (image, child.stdin.take()) {
+        (Some((len, f)), Some(pipe)) => Some(crate::type1::feed(f, len, pipe)),
+        _ => None,
+    };
+    let st = wait_within_limits(child, limits, started, Some(watch));
+    // The tool has ended or was stopped, so its end of the pipe is closed
+    // and the copy ends too.
+    let cut = feeding.and_then(|h| crate::type1::cut_short(h.join()));
+    let st = st?;
     let mut err = String::new();
     let mut f = errf;
     use std::io::Seek;
@@ -1002,6 +1076,15 @@ fn run_tool(
     f.take(16 * 1024).read_to_string(&mut err).ok();
     if !err.trim().is_empty() {
         writeln!(log, "{}", err.trim_end())?;
+    }
+    let cut = cut.map(|why| {
+        sam_core::i18n::trf(
+            "the image reached the tool incomplete: {why}",
+            &[("why", &why)],
+        )
+    });
+    if let Some(why) = &cut {
+        writeln!(log, "[extract] {why}")?;
     }
     if st.code() == Some(EXIT_LIMIT) {
         let why = err
@@ -1042,6 +1125,11 @@ fn run_tool(
             );
         }
         bail!("exited with {st}");
+    }
+    // The tool succeeded on an image SAM could not hand it whole: what it
+    // unpacked may be incomplete.
+    if let Some(why) = cut {
+        bail!("{why}");
     }
     Ok(())
 }
