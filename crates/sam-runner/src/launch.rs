@@ -1170,12 +1170,12 @@ pub fn prepare(
                             )
                         }),
                         seccomp: want_seccomp.then(|| seccomp_spec(app)),
-                        // The sandbox check, with what this start's plan
-                        // rebuilds expected as the start shows it.
-                        probe: opts
-                            .probe
-                            .clone()
-                            .map(|p| crate::verify::at_the_start(p, &plan)),
+                        // The sandbox check, with its file checks taken
+                        // from this start's plan and what it rebuilds
+                        // expected as the start shows it.
+                        probe: opts.probe.clone().map(|p| {
+                            crate::verify::at_the_start(p, &plan, perms, cfg, paths, host)
+                        }),
                         env: Vec::new(),
                         places: Vec::new(),
                     };
@@ -6837,7 +6837,7 @@ mod helper_missing_tests {
 /// app page say about the files of each recorded start, held to its record.
 #[cfg(test)]
 #[path = "start_answers_tests.rs"]
-mod start_answers_tests;
+pub(crate) mod start_answers_tests;
 
 /// What a terminal app's start line says about the computer's files, read
 /// from the start's plan.

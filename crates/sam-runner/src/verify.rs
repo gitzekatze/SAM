@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! The sandbox check: does the sandbox SAM builds for an app really give it
-//! exactly what its settings say? SAM starts the app's sandbox with a probe
-//! instead of the app (same command, same kernel layers, same D-Bus filter,
-//! same network) and compares what the probe sees with what the settings
-//! and this computer lead us to expect.
+//! The sandbox check: does the sandbox SAM builds for an app show it the
+//! home and the folders as the start decided, within its settings and
+//! SAM's own rules, and do its network, display, sound, device, D-Bus,
+//! socket, environment and protection-layer settings apply? SAM starts the
+//! app's sandbox with a probe instead of the app (same command, same kernel
+//! layers, same D-Bus filter, same network) and compares what the probe
+//! sees with what the start's plan, the settings and this computer lead us
+//! to expect.
 
 use std::io::Read;
 use std::path::{Path, PathBuf};
@@ -43,354 +46,58 @@ fn level(a: Perm) -> Access {
     }
 }
 
-fn rank(a: Access) -> u8 {
-    match a {
-        Access::Hidden => 0,
-        Access::ReadOnly => 1,
-        Access::ReadWrite => 2,
-    }
-}
-
-/// What the sandbox check expects at `path`, a user or extra folder the
-/// sandbox leaves out because the way there leads through a link the app
-/// could have planted or to where programs outside the sandbox listen
-/// ([`sam_core::places::linked_place_left_out`]). Inside the sandbox the
-/// link itself may still be there (the home or a user folder shows it),
-/// and the probe follows it, so it finds what the other grants show where
-/// the link leads: their expectation (`shown`, the deepest decides, as
-/// the mounts do), nothing in SAM's own folders (`sam_dirs`), and nothing
-/// where none of them shows it. A person who kept such a link and listed
-/// its place as well was told the check failed. `None` (no check) where
-/// the sandbox may show the place on its own: the system folders it binds
-/// read-only (also `extra_lib_dirs`), `/run`, `/proc`, `/dev`, `/sys`,
-/// and the fonts and theme files a private home binds on its own (`own`:
-/// only those with no link on their way in the home; one skipped for a
-/// link shows nothing there).
-fn expect_at_target(
-    path: &Path,
-    shown: &[(PathBuf, Access)],
-    sam_dirs: &[PathBuf],
-    own: &[PathBuf],
-    extra_lib_dirs: &[PathBuf],
-) -> Option<Access> {
-    let leads = sam_core::places::follow(path).leads;
-    if sam_core::places::inside_sams_folders(&leads, sam_dirs) {
-        return Some(Access::Hidden);
-    }
-    if let Some((_, want)) = shown
-        .iter()
-        .filter(|(g, _)| leads.starts_with(g))
-        .max_by_key(|(g, _)| g.components().count())
-    {
-        return Some(*want);
-    }
-    let on_its_own = [
-        "/usr",
-        "/etc",
-        "/bin",
-        "/sbin",
-        "/lib",
-        "/lib32",
-        "/lib64",
-        "/var/cache/fontconfig",
-        "/run",
-        "/proc",
-        "/dev",
-        "/sys",
-    ]
-    .iter()
-    .map(PathBuf::from)
-    .chain(extra_lib_dirs.iter().cloned())
-    .chain(
-        own.iter()
-            .flat_map(|o| [o.clone(), sam_core::places::resolve(o)]),
-    )
-    .any(|d| leads.starts_with(&d));
-    (!on_its_own).then_some(Access::Hidden)
-}
-
-/// The checks for an app, with what each should find.
+/// The checks for settings `p` that belong to no app yet (SAM's tests, its
+/// record of every start's answers and its reference test), with what
+/// each should find: the files as a start would show them, its plan
+/// decided before the start as a preview decides it, with a private home
+/// SAM never makes and each extra folder where it leads now
+/// ([`crate::file_checks::answers_before_start`]).
 pub fn plan(p: &PermissionSet, cfg: &Config, paths: &Paths, host: &HostInfo) -> ProbePlan {
-    let mut v: Vec<ProbeCheck> = Vec::new();
+    let answers = crate::file_checks::answers_before_start(None, p, cfg, paths, host);
+    checks(p, cfg, paths, host, &answers)
+}
+
+/// The checks for the app `app` with the permissions `p`, with what each
+/// should find: the files as a start of the app would show them, its plan
+/// decided before the start as a preview decides it, with the app's own
+/// home and where each extra folder led when the person granted it. The
+/// app list's key ([`check_key`]) and the check's own plan, which the
+/// check's start then takes from its own plan ([`at_the_start`]).
+pub fn plan_for(
+    app: &AppEntry,
+    p: &PermissionSet,
+    cfg: &Config,
+    paths: &Paths,
+    host: &HostInfo,
+) -> ProbePlan {
+    let answers = crate::file_checks::answers_before_start(Some(app), p, cfg, paths, host);
+    checks(p, cfg, paths, host, &answers)
+}
+
+/// The checks for the permissions `p`, with the files as the start plan
+/// whose answers are `answers` shows them ([`crate::file_checks`]).
+fn checks(
+    p: &PermissionSet,
+    cfg: &Config,
+    paths: &Paths,
+    host: &HostInfo,
+    answers: &sam_sandbox::answers::Answers,
+) -> ProbePlan {
     let fs = &p.filesystem;
-    // SAM's own folders, the list the sandbox hides: also the folders
-    // named like them (`~/.local/share/sam`) while SAM keeps its own
-    // elsewhere, which the sandbox hides by name unless that would cover
-    // too much, decided for what this start shows as the sandbox decides
-    // it (independent reviews of decision 9). The check's start has no
-    // extra binds of SAM's (`verify` passes none), so this is the list
-    // the sandbox takes for it.
-    let sam_dirs = sam_core::places::sams_folders(
-        &host.home,
-        &paths.sam_dirs(&cfg.extraction.location),
-        &sam_core::places::shown_folders(p, host),
-    );
-    // With the whole home writable, a protected place the sandbox does not
-    // hide that really is the home (`~/.config/sam` planted as a link to
-    // it) is locked read-only where the app reaches it, which is the whole
-    // home: the home and everything shown through it are read-only. The
-    // answer the sandbox's note takes (independent review of decision 9:
-    // the check expected the home writable and failed a sandbox that did
-    // what it should).
-    // What the check's start adds to its permissions for the binds made
-    // where their links lead: nothing writable (it opens no folder and
-    // has no binds of SAM's) and SAM's runtime folders, the folder that
-    // holds every app's start folders, as the sandbox takes them.
-    // With "your files", the hidden links at the top of the home, as the
-    // start's one listing finds them: a hidden setting kept in a user
-    // folder makes it read-only.
-    let hidden_links = match fs.files.is_granted() {
-        true => sam_core::places::hidden_links_at_top(&host.home),
-        false => Vec::new(),
-    };
-    let this = sam_core::places::ThisStart {
-        writable: Vec::new(),
-        sam_runtime: crate::launch::sam_runtime_folders(paths),
-        sams: sam_dirs.clone(),
-        hidden_links,
-    };
-    let home_locked = fs.home
-        && fs.home_access == Perm::Rw
-        && sam_core::places::protected_place_at_home(&host.home, &sam_dirs).is_some();
+    let lists = crate::file_checks::Lists::of(p, cfg, paths, host);
+    // Files: the home, each user folder and each extra folder, as the
+    // start's plan shows them, capped by the settings and SAM's own rules.
+    let mut v: Vec<ProbeCheck> = crate::file_checks::file_checks(answers, p, host, &lists);
+    // The key folders, at the home's access where they are given: with the
+    // whole home writable and a protected place the sandbox does not hide
+    // leading to the home, read-only ([`sam_core::places::protected_place_at_home`]).
     let home_level = if !fs.home {
         Access::Hidden
-    } else if home_locked {
+    } else if lists.home_locked {
         Access::ReadOnly
     } else {
         level(fs.home_access)
     };
-
-    // Files.
-    if fs.home {
-        // The whole home shown read-only is rebuilt: the folder at the home
-        // is an empty folder of the sandbox's own with each entry of the
-        // home bound by itself, so the check expects no object of the
-        // computer there, only a folder the app can read and not write;
-        // the user folders it shows are checked by identity below, except
-        // one the start rebuilds as well ([`at_the_start`]).
-        let rebuilt = fs.home_access == Perm::Ro;
-        v.push(c(
-            "home",
-            "Files",
-            "Your home folder",
-            ProbeTest::Folder {
-                path: host.home.clone(),
-                host_id: if rebuilt {
-                    None
-                } else {
-                    probe::identity(&host.home)
-                },
-                expect: home_level,
-            },
-        ));
-    } else {
-        v.push(c(
-            "home",
-            "Files",
-            "Your home folder stays private",
-            ProbeTest::Folder {
-                path: host.home.clone(),
-                host_id: probe::identity(&host.home),
-                expect: Access::Hidden,
-            },
-        ));
-    }
-    // What the sandbox itself shows of the home, the user folders and the
-    // extra folders, each where it really is, with what the check expects
-    // there. A user or extra folder the sandbox leaves out through a link
-    // is expected as these show the place the link leads to
-    // ([`expect_at_target`]).
-    let mut shown: Vec<(PathBuf, Access)> = Vec::new();
-    if fs.home {
-        shown.push((host.home.clone(), home_level));
-        shown.push((sam_core::places::resolve(&host.home), home_level));
-    }
-    // The folder checks, in order: id, title, path and what it should
-    // find; `None` for one the sandbox leaves out through a link.
-    let mut folders: Vec<(&str, String, PathBuf, Option<Access>)> = Vec::new();
-    for (key, title) in [
-        ("documents", "Documents"),
-        ("downloads", "Downloads"),
-        ("pictures", "Pictures"),
-        ("music", "Music"),
-        ("videos", "Videos"),
-        ("desktop", "Desktop folder"),
-    ] {
-        // Its own switch, or "your files" where that is not set: the access
-        // the sandbox shows it at ([`sam_core::places::user_folder_access`]).
-        // Read from the switch alone, a check of a start with "your files"
-        // expected an unset Documents hidden that the sandbox shows.
-        let a = fs.user_folder(key);
-        let Some(path) = host.xdg_dir(key) else {
-            continue;
-        };
-        if !path.is_dir() || path == host.home {
-            continue;
-        }
-        // A user folder set inside SAM's own folders is not shown: the
-        // sandbox refuses it and hides SAM's folders with the home
-        // (independent re-review of decision 9). A granted one the sandbox
-        // shows is shown at its own access, also with the whole home,
-        // inside the home or outside it: read-only in a writable home
-        // (finding R63). One not granted, or one the sandbox refuses (for
-        // showing more than a user folder, for listening programs in
-        // `/tmp`, or for a link on its way the app could have put there),
-        // is seen only through the home, at the home's access, and only
-        // where it lies in the home as named and as reached; elsewhere it
-        // is not shown at all.
-        let real = sam_core::places::resolve(path);
-        let through_home =
-            path.starts_with(&host.home) && real.starts_with(sam_core::places::resolve(&host.home));
-        // Granted and not refused for showing more than a user folder, for
-        // listening programs in `/tmp` or for a link the app could have put
-        // on its way, nor left out by the rule of "your files" where only it
-        // grants the folder: the sandbox shows it at its own access.
-        let by_files = matches!(
-            sam_core::places::user_folder_refused(p, host, key, &this),
-            Some(sam_core::places::UserFolderRefused::Files(_))
-        );
-        let shown_own = a.is_granted()
-            && !by_files
-            && sam_core::places::user_folder_shown(p, host, path).is_some();
-        let want = if sam_core::places::inside_sams_folders(&real, &sam_dirs) {
-            Access::Hidden
-        } else if shown_own {
-            // Two user folders at one place at different access (Music
-            // read and write, Pictures read-only, both `~/Media`): the
-            // stricter one decides for both, as in the sandbox, and "your
-            // files" by its rule.
-            level(sam_core::places::user_folder_access(p, host, key, &this))
-        } else if through_home {
-            home_level
-        } else {
-            Access::Hidden
-        };
-        // With the whole home writable, a user folder the home already
-        // shows at its own access gets no mount of its own: one in the home
-        // is then shown through it, so read-only at most where the home is
-        // locked read-only (independent review of decision 9). One mounted
-        // of its own inside the home is covered by that lock as well.
-        let want =
-            if home_locked && path.starts_with(&host.home) && rank(want) > rank(Access::ReadOnly) {
-                Access::ReadOnly
-            } else {
-                want
-            };
-        // A granted one is left out where its way leads through a link the
-        // app could have planted, or to where programs outside the sandbox
-        // listen: by the sandbox's rule. With the whole home it is then
-        // seen only as the home shows the place its link leads to. Only a
-        // user folder the sandbox shows (granted, not left out, not
-        // refused as above) gets a bind of its own, in a private home and
-        // with the whole home, so only such a one is counted where it
-        // really is. One not granted, or one the sandbox refuses, gets no
-        // bind: counted hidden there, it hid a wider grant around that
-        // place (the read-only home, `/usr`) from a left-out link that
-        // leads into it. One inside SAM's own folders is hidden there
-        // whatever is counted ([`expect_at_target`]).
-        let left_out =
-            a.is_granted() && sam_core::places::user_folder_left_out(p, host, key, &this).is_some();
-        if shown_own && !left_out {
-            shown.push((sam_core::places::resolve(path), want));
-        }
-        folders.push((
-            key,
-            title.to_string(),
-            path.to_path_buf(),
-            (!left_out).then_some(want),
-        ));
-    }
-    for (list, want) in [
-        (&fs.custom_read, Access::ReadOnly),
-        (&fs.custom_write, Access::ReadWrite),
-    ] {
-        for raw in list {
-            let path = sam_core::util::expand_home(raw);
-            let bound = sam_core::places::resolve(&path);
-            // A writable folder in a start place is shown read-only, also
-            // inside a writable home (owner decision 9 of 2026-11-23).
-            let in_start_place =
-                sam_core::places::start_place_of_bound_write_grant(&path, &bound, &host.home);
-            // In SAM's own folders, wherever they are kept, nothing is
-            // shown: asked as the sandbox asks it, so the check never
-            // expects a folder the sandbox leaves out (independent review
-            // of decision 9: SAM's data kept in `~/Games/sam`).
-            let in_sams = if want == Access::ReadWrite {
-                sam_core::places::write_grant_in_sams_folders(
-                    &bound,
-                    in_start_place.as_ref(),
-                    &sam_dirs,
-                    &host.home,
-                )
-            } else {
-                sam_core::places::inside_sams_folders(&bound, &sam_dirs)
-            };
-            // Reached through a link the app could have planted, out of
-            // what it is shown, or through a link to where programs outside
-            // the sandbox listen: the sandbox leaves it out, by the same
-            // rule.
-            let left_out = sam_core::places::linked_place_left_out(
-                p,
-                host,
-                &path,
-                want == Access::ReadWrite,
-                &this,
-            )
-            .is_some();
-            let want = if in_sams {
-                Access::Hidden
-            } else if in_start_place.is_some() {
-                Access::ReadOnly
-            } else if rank(home_level) > rank(want) && path.starts_with(&host.home) {
-                home_level
-            } else {
-                want
-            };
-            if !left_out {
-                shown.push((bound, want));
-            }
-            if path.is_dir() {
-                folders.push((
-                    "custom",
-                    format!("Extra folder {}", sam_core::util::tildify(&path)),
-                    path,
-                    (!left_out).then_some(want),
-                ));
-            }
-        }
-    }
-    // The fonts and theme files a private home binds on its own: only
-    // those with no link on their way in the home, judged as the sandbox
-    // judges them ([`sam_core::places::own_places_from_settings`]). One
-    // skipped for a link is not shown on its own, so a left-out folder
-    // whose link leads to its target is expected hidden there.
-    let own: Vec<PathBuf> = if fs.home {
-        Vec::new()
-    } else {
-        sam_core::places::own_places_from_settings(p, host, &sam_dirs, &this)
-            .into_iter()
-            .filter(|(_, d)| *d == sam_core::places::OwnBind::Bind)
-            .map(|(rel, _)| host.home.join(rel))
-            .collect()
-    };
-    for (id, title, path, want) in folders {
-        let want = match want {
-            Some(want) => Some(want),
-            None => expect_at_target(&path, &shown, &sam_dirs, &own, &host.extra_lib_dirs),
-        };
-        if let Some(want) = want {
-            v.push(c(
-                id,
-                "Files",
-                title,
-                ProbeTest::Folder {
-                    host_id: probe::identity(&path),
-                    path,
-                    expect: want,
-                },
-            ));
-        }
-    }
     for (name, title, granted) in [
         (".ssh", "SSH keys", fs.ssh_given()),
         (".gnupg", "GnuPG keys", fs.gnupg_given()),
@@ -965,7 +672,7 @@ fn list_dev(dir: &str, prefix: &str) -> Vec<PathBuf> {
 /// Bubblewrap, or a rebuilt SAM (all development builds carry the same
 /// version number), is checked again (audit: the key left them out).
 pub fn check_key(app: &AppEntry, cfg: &Config, paths: &Paths, host: &HostInfo) -> String {
-    let planned = plan(&app.profile.permissions, cfg, paths, host);
+    let planned = plan_for(app, &app.profile.permissions, cfg, paths, host);
     check_key_of(app, cfg, host, &planned)
 }
 
@@ -1108,8 +815,11 @@ fn add_outside_results(
     report.results.extend(wayland);
 }
 
-/// The check's plan `planned` as the start whose plan is `start` runs it.
-/// A folder that start rebuilds ([`sam_sandbox::plan::StartPlan::rebuilt_folders`]:
+/// The check's plan `planned` as the start whose plan is `start` runs it,
+/// for an app with the permissions `p` on `host`: the checks of the home,
+/// the user folders and the extra folders taken from that start's own
+/// plan ([`crate::file_checks::file_checks`]), so a check expects what the
+/// start it runs in shows. A folder that start rebuilds ([`sam_sandbox::plan::StartPlan::rebuilt_folders`]:
 /// the whole home shown read-only, and each small folder in it that
 /// directly holds a place the start hides, a user folder such as
 /// `~/Documents` among them when a password file kept as a link lies
@@ -1122,9 +832,22 @@ fn add_outside_results(
 /// follows from what that start mounts and hides, so a second answer in
 /// the check would be a second rule.
 pub(crate) fn at_the_start(
-    mut planned: ProbePlan,
+    planned: ProbePlan,
     start: &sam_sandbox::plan::StartPlan,
+    p: &PermissionSet,
+    cfg: &Config,
+    paths: &Paths,
+    host: &HostInfo,
 ) -> ProbePlan {
+    let lists = crate::file_checks::Lists::of(p, cfg, paths, host);
+    let files = crate::file_checks::file_checks(&start.answers(), p, host, &lists);
+    let rest = planned
+        .checks
+        .into_iter()
+        .filter(|c| !crate::file_checks::FILE_IDS.contains(&c.id.as_str()));
+    let mut planned = ProbePlan {
+        checks: files.into_iter().chain(rest).collect(),
+    };
     let rebuilt = start.rebuilt_folders();
     for check in &mut planned.checks {
         if let ProbeTest::Folder { path, host_id, .. } = &mut check.test {
@@ -1139,17 +862,20 @@ pub(crate) fn at_the_start(
 
 /// Runs the sandbox check for an app.
 pub fn verify(app: &AppEntry, cfg: &Config, paths: &Paths, host: &HostInfo) -> Result<Outcome> {
-    let plan = plan(&app.profile.permissions, cfg, paths, host);
-    // The key of the plan that runs, not of one made afterwards; the key
-    // [`check_key`] computes for the app list and for the check before
-    // each start. Which folders the start rebuilds ([`at_the_start`]) is
-    // not part of it: it only takes the object of the computer out of a
-    // folder's check, never what the folder must allow.
-    let key = check_key_of(app, cfg, host, &plan);
+    let planned = plan_for(app, &app.profile.permissions, cfg, paths, host);
+    // The key of the check's plan before its start takes the folders from
+    // its own plan ([`at_the_start`]): the key the app list and the check
+    // before each start compute ([`check_key`]). The start's plan clears
+    // the object of the computer from each folder it rebuilds, which
+    // changes no level; a key taken after that never matched, so the next
+    // start ran the whole check again and the app showed as not checked.
+    // Where the computer changes, the key changes with it, and the app is
+    // checked again, never passed on a stale result.
+    let key = check_key_of(app, cfg, host, &planned);
     let prepared = prepare(
         app,
         &LaunchOptions {
-            probe: Some(plan),
+            probe: Some(planned),
             quiet: true,
             ..Default::default()
         },
@@ -1339,8 +1065,8 @@ mod tests {
     /// own setting, one without a setting as the home shows it (a
     /// read-only home shows Documents read-only even when Documents has no
     /// setting; a writable folder in a read-only home stays writable); keys
-    /// only with the whole home and their own switch; extra folders like the
-    /// home inside it.
+    /// only with the whole home and their own switch; extra folders as
+    /// listed, a read-only one read-only also inside the writable home.
     #[test]
     fn the_check_expects_each_folder_as_its_settings_show_it() {
         let t = tempfile::tempdir().unwrap();
@@ -1387,8 +1113,8 @@ mod tests {
             Access::Hidden,
             "keys need the home too"
         );
-        // Extra folders: inside a writable home they are writable, outside it
-        // as listed.
+        // Extra folders: as listed, inside the writable home too: the
+        // sandbox binds a read-only one read-only over the home.
         let inside = h.home.join("Documents").to_string_lossy().into_owned();
         let outside = t.path().to_string_lossy().into_owned();
         let pl = plan_of(&|p| {
@@ -1402,7 +1128,7 @@ mod tests {
                 &format!("Extra folder {}", sam_core::util::tildify(Path::new(path))),
             )
         };
-        assert_eq!(extra(&inside), Access::ReadWrite);
+        assert_eq!(extra(&inside), Access::ReadOnly);
         assert_eq!(extra(&outside), Access::ReadOnly);
         // A user folder that is the home itself (unset in user-dirs.dirs) is
         // the home's check, not a folder check of its own.
@@ -1938,8 +1664,8 @@ mod tests {
     /// left out (the home shows `sub` only read-only, through Documents),
     /// so the check expects it read-only, as Documents shows it; expected
     /// writable, the check passed a sandbox that bound it writable inside
-    /// the read-only Documents. The same link listed read-only is shown,
-    /// at the home's access.
+    /// the read-only Documents. The same link listed read-only is bound
+    /// read-only where it leads, as listed.
     #[test]
     fn the_check_judges_a_writable_extra_folder_by_what_is_shown_writable() {
         let t = scratch();
@@ -1970,8 +1696,8 @@ mod tests {
         let pl = plan(&p, &cfg, &sam_paths(), &h);
         assert_eq!(
             folder(&pl, &title(&r)),
-            Access::ReadWrite,
-            "a read-only extra folder the writable home shows"
+            Access::ReadOnly,
+            "a read-only extra folder, bound read-only in the writable home"
         );
     }
 
@@ -2182,19 +1908,29 @@ mod tests {
         // Documents set to `/`, read-only: refused as a folder above the
         // home, with no link on the way. The app planted `/data/w/sys`, a
         // link to `/usr`, listed as an extra read-only folder. The sandbox
-        // leaves it out, and `/usr` is shown read-only on its own, so the
-        // check has nothing to expect there.
+        // leaves it out. With all of `/usr` shown read-only on its own
+        // (compatibility mode), the check has nothing to expect there; in
+        // the usual mode the sandbox makes `/usr` itself and binds only
+        // parts of it, so nothing of the computer is there.
         h.xdg_dirs.insert("documents".into(), PathBuf::from("/"));
         let sys = w.join("sys");
         std::os::unix::fs::symlink("/usr", &sys).unwrap();
         p.filesystem.custom_write = vec![s(&w)];
         p.filesystem.custom_read = vec![s(&sys)];
         assert!(sam_core::places::user_folder_place(Path::new("/"), &h.home).is_none());
+        p.advanced.host_runtime = sam_core::permissions::HostRuntime::Full;
         let pl = plan(&p, &cfg, &sam_paths(), &h);
         assert!(
             !pl.checks.iter().any(|c| c.title == title(&sys)),
             "left out, and `/usr` is shown on its own: {:?}",
             pl.checks.iter().find(|c| c.title == title(&sys))
+        );
+        p.advanced.host_runtime = sam_core::permissions::HostRuntime::Minimal;
+        let pl = plan(&p, &cfg, &sam_paths(), &h);
+        assert_eq!(
+            folder(&pl, &title(&sys)),
+            Access::Hidden,
+            "left out, and `/usr` is the sandbox's own"
         );
     }
 

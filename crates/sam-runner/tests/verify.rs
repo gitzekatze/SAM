@@ -159,4 +159,92 @@ fn the_sandbox_check_passes_and_catches_mismatches() {
         .unwrap();
     assert_eq!(filter.ok, Some(true), "{}", filter.observed);
     assert_eq!(filter.observed, "not active");
+
+    // 4. A read-only extra folder inside the writable whole home: the
+    //    sandbox binds it read-only and the check expects it so (case X-A
+    //    of the spec of 2026-12-13); shown writable by a raw Bubblewrap
+    //    argument, the check must notice.
+    let reference = home.join("ref");
+    fs::create_dir_all(&reference).unwrap();
+    let with_reference = |raw: Vec<String>| {
+        let mut p = PermissionSet::strict_gui();
+        p.filesystem.home = true;
+        p.filesystem.home_access = Access::Rw;
+        p.filesystem.custom_read = vec![reference.display().to_string()];
+        p.advanced.extra_bwrap_args = raw;
+        p
+    };
+    let failures = |out: &sam_runner::verify::Outcome| -> Vec<String> {
+        out.report
+            .failed()
+            .iter()
+            .map(|r| format!("{}: {}", r.title, r.observed))
+            .collect()
+    };
+    let passed = |out: &sam_runner::verify::Outcome, title: &str| {
+        out.report
+            .results
+            .iter()
+            .any(|r| r.title == title && r.ok == Some(true))
+    };
+    app.set_permissions(&id, with_reference(Vec::new()))
+        .unwrap();
+    let out = app.verify(&id).unwrap();
+    assert!(failures(&out).is_empty(), "X-A: {:?}", failures(&out));
+    assert!(passed(&out, "Extra folder ~/ref"), "X-A: checked");
+    let at = reference.display().to_string();
+    app.set_permissions(&id, with_reference(vec!["--bind".into(), at.clone(), at]))
+        .unwrap();
+    let out = app.verify(&id).unwrap();
+    assert!(
+        failures(&out)
+            .iter()
+            .any(|f| f.starts_with("Extra folder ~/ref:")),
+        "the read-only folder shown writable is reported: {:?}",
+        failures(&out)
+    );
+
+    // 5. Documents read-only at `~/Docs`, a link to the read-only Pictures,
+    //    and then to `~/.ssh`, the whole home writable: SAM refuses the
+    //    link, and the check expects what the start shows where it leads
+    //    (cases R-D1 and R-D2 of the spec of 2026-12-13).
+    fs::create_dir_all(home.join("Pictures")).unwrap();
+    fs::create_dir_all(home.join(".config")).unwrap();
+    fs::write(
+        home.join(".config/user-dirs.dirs"),
+        "XDG_DOCUMENTS_DIR=\"$HOME/Docs\"\nXDG_PICTURES_DIR=\"$HOME/Pictures\"\n",
+    )
+    .unwrap();
+    let mut p = PermissionSet::strict_gui();
+    p.filesystem.home = true;
+    p.filesystem.home_access = Access::Rw;
+    p.filesystem.documents = Access::Ro;
+    p.filesystem.pictures = Access::Ro;
+    app.set_permissions(&id, p).unwrap();
+    for (case, to) in [("R-D1", "Pictures"), ("R-D2", ".ssh")] {
+        let _ = fs::remove_file(home.join("Docs"));
+        std::os::unix::fs::symlink(home.join(to), home.join("Docs")).unwrap();
+        let out = app.verify(&id).unwrap();
+        assert!(failures(&out).is_empty(), "{case}: {:?}", failures(&out));
+        assert!(passed(&out, "Documents"), "{case}: checked");
+    }
+
+    // 6. A folder inside a credential store listed as an extra read-only
+    //    folder, without the whole home: the sandbox shows it, which the
+    //    check's own rule for credential stores does not allow, so the
+    //    check reports it (case G-14 of the spec of 2026-12-13, a true
+    //    report until SAM's guard hides such a folder).
+    let profile = home.join(".mozilla/firefox");
+    fs::create_dir_all(&profile).unwrap();
+    let mut p = PermissionSet::strict_gui();
+    p.filesystem.custom_read = vec![profile.display().to_string()];
+    app.set_permissions(&id, p).unwrap();
+    let out = app.verify(&id).unwrap();
+    assert!(
+        failures(&out)
+            .iter()
+            .any(|f| f.starts_with("Extra folder ~/.mozilla/firefox:")),
+        "G-14: the credential store the sandbox shows is reported: {:?}",
+        failures(&out)
+    );
 }
