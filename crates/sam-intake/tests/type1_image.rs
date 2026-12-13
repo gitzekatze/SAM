@@ -64,7 +64,8 @@ printf '#!/bin/sh\n' > "$dst/AppRun" && chmod 755 "$dst/AppRun""#;
 /// A type 1 AppImage reaches `bsdtar` without its ELF runtime: SAM hands it
 /// the ISO 9660 image on its standard input with the system area (the
 /// first 32 KiB) as zeros and every later byte unchanged, inside the unpack
-/// sandbox, and the app unpacks with `bsdtar`.
+/// sandbox, and the app unpacks with `bsdtar`. An image from which `bsdtar`
+/// unpacks nothing is a failed way of unpacking, not an empty app.
 #[test]
 fn a_type_1_appimage_reaches_bsdtar_without_its_elf_runtime() {
     let Some(bwrap) = bwrap_works() else {
@@ -79,7 +80,17 @@ fn a_type_1_appimage_reaches_bsdtar_without_its_elf_runtime() {
     let d = tmp.path();
     let bin = d.join("bin");
     fs::create_dir(&bin).unwrap();
-    script(&bin.join("bsdtar"), BSDTAR_3_8);
+    // A file of the test's own folder, outside the unpack box: the sandbox
+    // hides it from the tool.
+    let outside = d.join("outside");
+    fs::write(&outside, "").unwrap();
+    script(
+        &bin.join("bsdtar"),
+        &format!(
+            "{BSDTAR_3_8}\nif [ -e '{}' ]; then : > \"$dst/saw-outside\"; fi",
+            outside.display()
+        ),
+    );
     let path = std::env::var("PATH").unwrap_or_default();
     std::env::set_var("PATH", format!("{}:{path}", bin.display()));
     // The stand-in belongs to the user: SAM runs it only from this folder.
@@ -116,27 +127,33 @@ fn a_type_1_appimage_reaches_bsdtar_without_its_elf_runtime() {
         system: sam_sandbox::helper_system_args(&sam_core::HostInfo::probe()),
         filter: None,
     };
-    let mut log = Vec::new();
-    let out = extract(
-        &ExtractRequest {
-            source: &source,
-            info: &info,
-            root: &d.join("extracted/app"),
-            limits: Limits {
-                max_files: 100,
-                max_bytes: 8 * 1024 * 1024,
-                max_seconds: 120,
-                max_memory: 3 * 1024 * 1024 * 1024,
+    let unpack = |root: &str| {
+        let mut log = Vec::new();
+        let out = extract(
+            &ExtractRequest {
+                source: &source,
+                info: &info,
+                root: &d.join("extracted").join(root),
+                limits: Limits {
+                    max_files: 100,
+                    max_bytes: 8 * 1024 * 1024,
+                    max_seconds: 120,
+                    max_memory: 3 * 1024 * 1024 * 1024,
+                },
+                allow_fallback: false,
+                isolation: Some(iso.clone()),
             },
-            allow_fallback: false,
-            isolation: Some(iso),
-        },
-        &mut log,
-    );
-    let log = String::from_utf8_lossy(&log);
+            &mut log,
+        );
+        (out, String::from_utf8_lossy(&log).into_owned())
+    };
+    let (out, log) = unpack("app");
     let out = out.unwrap_or_else(|e| panic!("{e:#}\n{log}"));
     assert_eq!(out.method, "bsdtar", "{log}");
-    assert!(log.contains("[extract] isolated"), "{log}");
+    assert!(
+        !out.appdir.join("saw-outside").exists(),
+        "the tool ran outside the sandbox: it saw the test's own folder\n{log}"
+    );
     let read = fs::read(out.appdir.join("read")).unwrap();
     assert_eq!(read.len(), image.len(), "bsdtar read the whole image");
     assert!(
@@ -147,4 +164,18 @@ fn a_type_1_appimage_reaches_bsdtar_without_its_elf_runtime() {
         read[edge..] == image[edge..],
         "every byte after the system area reached bsdtar unchanged"
     );
+
+    // A damaged image: libarchive takes the zeroed system area for an empty
+    // tar archive, unpacks nothing and ends with exit status 0. That is a
+    // failed way of unpacking, as when `bsdtar` refused the image before,
+    // not an empty app.
+    script(&bin.join("bsdtar"), "cat > /dev/null");
+    let (out, log) = unpack("damaged");
+    match out {
+        Ok(o) => panic!("an empty app was kept: {:?}\n{log}", o.appdir),
+        Err(e) => {
+            let e = format!("{e:#}");
+            assert!(e.contains("bsdtar found nothing to unpack"), "{e}\n{log}");
+        }
+    }
 }

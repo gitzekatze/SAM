@@ -455,7 +455,19 @@ pub fn extract(req: &ExtractRequest, log: &mut dyn Write) -> Result<ExtractOutco
                             log,
                             dst.parent().unwrap_or(dst),
                             req.source,
-                        )
+                        )?;
+                        // The zeroed system area is also an empty tar
+                        // archive to libarchive: an image whose ISO 9660
+                        // file system it does not accept unpacks to
+                        // nothing, with exit status 0. That is a failed
+                        // way of unpacking, not an empty app.
+                        if fs::read_dir(dst)?.next().is_none() {
+                            bail!(
+                                "{}",
+                                sam_core::i18n::tr("bsdtar found nothing to unpack in the image")
+                            );
+                        }
+                        Ok(())
                     }),
                 ));
             } else {
@@ -1019,10 +1031,13 @@ fn run_tool_reading(
 ) -> Result<()> {
     let errf = tempfile_in_tmp()?;
     // Opened before the tool starts: an image SAM cannot read is SAM's
-    // error, not the tool's.
+    // error, not the tool's. Its size now is the size SAM must hand over
+    // (crate::type1::feed).
     let image = image
         .map(|p| {
-            sam_core::util::open_regular_only(p).with_context(|| format!("opening {}", p.display()))
+            sam_core::util::open_regular_only(p)
+                .and_then(|f| Ok((f.metadata()?.len(), f)))
+                .with_context(|| sam_core::i18n::trf("opening {path}", &[("path", &p.display())]))
         })
         .transpose()?;
     with_kernel_limits(cmd, limits);
@@ -1037,7 +1052,7 @@ fn run_tool_reading(
         .spawn()
         .context(sam_core::i18n::tr("starting the unpacking tool"))?;
     let feeding = match (image, child.stdin.take()) {
-        (Some(f), Some(pipe)) => Some(crate::type1::feed(f, pipe)),
+        (Some((len, f)), Some(pipe)) => Some(crate::type1::feed(f, len, pipe)),
         _ => None,
     };
     let st = wait_within_limits(child, limits, started, Some(watch));
@@ -1053,11 +1068,14 @@ fn run_tool_reading(
     if !err.trim().is_empty() {
         writeln!(log, "{}", err.trim_end())?;
     }
+    let cut = cut.map(|why| {
+        sam_core::i18n::trf(
+            "the image reached the tool incomplete: {why}",
+            &[("why", &why)],
+        )
+    });
     if let Some(why) = &cut {
-        writeln!(
-            log,
-            "[extract] the image reached the tool incomplete: {why}"
-        )?;
+        writeln!(log, "[extract] {why}")?;
     }
     if st.code() == Some(EXIT_LIMIT) {
         let why = err
@@ -1102,7 +1120,7 @@ fn run_tool_reading(
     // The tool succeeded on an image SAM could not hand it whole: what it
     // unpacked may be incomplete.
     if let Some(why) = cut {
-        bail!("the image reached the tool incomplete: {why}");
+        bail!("{why}");
     }
     Ok(())
 }

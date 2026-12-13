@@ -9,8 +9,18 @@
 //! ("Couldn't find out 7-Zip header"), so no type 1 AppImage unpacked
 //! there, and SAM offered to let the AppImage unpack itself instead. SAM
 //! therefore gives the tool the image on its standard input with the
-//! system area as zeros: the same file system, with nothing left that looks
-//! like another format, whatever the tool's version.
+//! system area as zeros: the same file system, without the ELF header that
+//! led libarchive to another format.
+//!
+//! Two limits come with it:
+//! * A pipe is read once, from front to back. libarchive's ISO 9660 reader
+//!   steps back when a directory comes after the body of a file it names;
+//!   on a pipe it cannot, skips that file ("Ignoring out-of-order file"),
+//!   and `bsdtar` fails, so SAM offers to let the AppImage unpack itself.
+//!   libarchive's own comments call such layouts very unusual.
+//! * To libarchive, 32 KiB of zeros is also an empty tar archive: an image
+//!   whose ISO 9660 file system it does not accept unpacks to nothing,
+//!   with exit status 0. SAM counts that as a failure (`extract`).
 
 use std::io::{self, Read, Write};
 use std::thread::JoinHandle;
@@ -31,11 +41,53 @@ pub fn copy_without_system_area(image: &mut impl Read, out: &mut impl Write) -> 
 /// Writes `image` into `pipe`, the unpacking tool's standard input, as
 /// [`copy_without_system_area`] does, on a thread of its own, so that SAM
 /// watches the tool's limits meanwhile. The pipe closes when the copy ends.
+/// `len` is the image's size when SAM opened it: a copy of any other
+/// length did not hand over the image SAM checked, and fails.
+///
+/// The thread blocks SIGPIPE before it writes. `sam-jail` keeps that
+/// signal at its default action, which ends the whole program, and the
+/// kernel raises it on the writing thread when the tool has closed its end
+/// of the pipe: a tool that stops before the end of the image (at a limit,
+/// or because it cannot open the archive) ended SAM without a message and
+/// left the partial output. Blocked, the signal stays pending on this
+/// thread and goes with it, and the write fails with a broken pipe instead.
+/// That holds for every way the standard library copies into a pipe
+/// (`write`, `sendfile`, `splice`): each raises the signal on the thread
+/// that writes.
 pub fn feed(
     mut image: impl Read + Send + 'static,
+    len: u64,
     mut pipe: impl Write + Send + 'static,
 ) -> JoinHandle<io::Result<u64>> {
-    std::thread::spawn(move || copy_without_system_area(&mut image, &mut pipe))
+    std::thread::spawn(move || {
+        block_sigpipe()?;
+        let n = copy_without_system_area(&mut image, &mut pipe)?;
+        if n != len {
+            return Err(io::Error::other(sam_core::i18n::trf(
+                "the AppImage changed while SAM handed it over: {done} of {size} bytes",
+                &[("done", &n), ("size", &len)],
+            )));
+        }
+        Ok(n)
+    })
+}
+
+/// Blocks SIGPIPE for the calling thread only; every other thread keeps
+/// its signal mask.
+fn block_sigpipe() -> io::Result<()> {
+    // SAFETY: `set` is a local signal set that sigemptyset initialises
+    // before use; pthread_sigmask changes only the calling thread's mask
+    // and is given no place for the old one.
+    let r = unsafe {
+        let mut set: libc::sigset_t = std::mem::zeroed();
+        libc::sigemptyset(&mut set);
+        libc::sigaddset(&mut set, libc::SIGPIPE);
+        libc::pthread_sigmask(libc::SIG_BLOCK, &set, std::ptr::null_mut())
+    };
+    match r {
+        0 => Ok(()),
+        e => Err(io::Error::from_raw_os_error(e)),
+    }
 }
 
 /// Why a finished [`feed`] cut the image short, if it did. A tool that ends
@@ -87,5 +139,53 @@ mod tests {
         let read = io::Error::other("read error");
         assert_eq!(cut_short(Ok(Err(read))).as_deref(), Some("read error"));
         assert!(cut_short(Err(Box::new("panic"))).is_some());
+    }
+
+    /// An image that fails to read after this many bytes.
+    struct FailsAfter(usize);
+
+    impl Read for FailsAfter {
+        fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+            if self.0 == 0 {
+                return Err(io::Error::other("the disk could not be read"));
+            }
+            let n = buf.len().min(self.0);
+            buf[..n].fill(1);
+            self.0 -= n;
+            Ok(n)
+        }
+    }
+
+    /// [`feed`] through a real pipe: a reader that closes its end early cuts
+    /// nothing short; an image that fails to read partway does, with the
+    /// reason, after everything read before it went through; and so does an
+    /// image that holds fewer bytes than SAM was told it has.
+    #[test]
+    fn feeding_a_pipe_names_only_an_image_it_could_not_hand_over() {
+        let big = 4 * 1024 * 1024;
+        let (mut reader, writer) = io::pipe().unwrap();
+        let fed = feed(io::repeat(1).take(big), big, writer);
+        let mut first = vec![0u8; 1000];
+        reader.read_exact(&mut first).unwrap();
+        drop(reader);
+        assert_eq!(cut_short(fed.join()), None, "a reader that left early");
+
+        let (mut reader, writer) = io::pipe().unwrap();
+        let fed = feed(FailsAfter(50_000), 100_000, writer);
+        let mut got = Vec::new();
+        reader.read_to_end(&mut got).unwrap();
+        assert_eq!(got.len(), 50_000);
+        assert_eq!(
+            cut_short(fed.join()).as_deref(),
+            Some("the disk could not be read")
+        );
+
+        let (mut reader, writer) = io::pipe().unwrap();
+        let fed = feed(io::repeat(1).take(40_000), 50_000, writer);
+        let mut got = Vec::new();
+        reader.read_to_end(&mut got).unwrap();
+        assert_eq!(got.len(), 40_000);
+        let why = cut_short(fed.join()).unwrap_or_default();
+        assert!(why.contains("40000 of 50000"), "{why}");
     }
 }
