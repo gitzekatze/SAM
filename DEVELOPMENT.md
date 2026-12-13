@@ -5,7 +5,7 @@
 > the version reports changed over time, and the latest commits. For people
 > who use SAM, the front page is [README.md](README.md).
 >
-> Generated on 2026-12-14 at 00:30 from commit `a91ad81f`
+> Generated on 2026-12-14 at 00:30 from commit `5f274582`
 > by `scripts/dashboard.py`. The website
 > builds this page again with every change to SAM; this file in the repository
 > is renewed with every version report (`make report`).
@@ -22,8 +22,8 @@
 | **Real AppImages** | 229 of 240 start in their sandbox (run of 2026-11-20 on commit 707cdd3) |
 | **Mutation testing** | 86.6 % of 1,364 deliberate mistakes caught (of those that could be built; run of 2026-11-20 on commit 707cdd3) |
 | **Version** | 0.1.0 (the number changes only when a version is published) |
-| **Latest commit** | `a91ad81f` SAM reads SAM 0.1.0's names in JSON input and never writes a preset over a file it cannot read |
-| **Commits so far** | 1950 |
+| **Latest commit** | `5f274582` Merge the final head of the branch that no longer reads app records of an older SAM, after its fourth fix round |
+| **Commits so far** | 1954 |
 | **Version reports** | 10; the newest is [0.1.0-0fe5e52](docs/reports/0.1.0-0fe5e52.md) |
 
 > **How to read the badge:** it shows the last CI run on GitHub (unit,
@@ -2036,7 +2036,11 @@
 
 | Commit | Date | Change |
 |---|---|---|
+| [`5f274582`](https://github.com/gitzekatze/SAM/commit/5f274582) | 2026-12-14 | Merge the final head of the branch that no longer reads app records of an older SAM, after its fourth fix round |
 | [`a91ad81f`](https://github.com/gitzekatze/SAM/commit/a91ad81f) | 2026-12-14 | SAM reads SAM 0.1.0's names in JSON input and never writes a preset over a file it cannot read |
+| [`5852e042`](https://github.com/gitzekatze/SAM/commit/5852e042) | 2026-12-14 | SAM's development dashboard is generated from the committed state of this change after the fourth fix round |
+| [`ca6d650b`](https://github.com/gitzekatze/SAM/commit/ca6d650b) | 2026-12-14 | SAM's window test checks that every start on the app page passes the ID of the record the page shows |
+| [`365c0d6f`](https://github.com/gitzekatze/SAM/commit/365c0d6f) | 2026-12-14 | SAM's cleanup also offers an old app's second copy of its menu entry, and its menu notice and interface page say exactly when a start finds no app |
 | [`7e1173ab`](https://github.com/gitzekatze/SAM/commit/7e1173ab) | 2026-12-13 | SAM's development dashboard is generated from the committed state of this change |
 | [`09baa0a5`](https://github.com/gitzekatze/SAM/commit/09baa0a5) | 2026-12-13 | Merge the final head of the branch that no longer reads app records of an older SAM |
 | [`671ee8b8`](https://github.com/gitzekatze/SAM/commit/671ee8b8) | 2026-12-13 | SAM's development dashboard is generated from the committed state of this change |
@@ -2062,9 +2066,5 @@
 | [`ca5a688b`](https://github.com/gitzekatze/SAM/commit/ca5a688b) | 2026-12-13 | SAM's development dashboard is generated from the committed state of this change |
 | [`fd1d7117`](https://github.com/gitzekatze/SAM/commit/fd1d7117) | 2026-12-13 | SAM's menu launcher starts an app by its exact ID only and its code check sees every documented code |
 | [`3d983c0e`](https://github.com/gitzekatze/SAM/commit/3d983c0e) | 2026-12-13 | Merge the latest state of the branch that drops the repair code of SAM 0.1.0 |
-| [`cbf980cc`](https://github.com/gitzekatze/SAM/commit/cbf980cc) | 2026-12-13 | SAM's development dashboard and translation files are generated from the committed state of this change |
-| [`e28b5ca4`](https://github.com/gitzekatze/SAM/commit/e28b5ca4) | 2026-12-13 | SAM's test proves that switching off the compatibility mode step asks before it turns the whole network back on |
-| [`471511bc`](https://github.com/gitzekatze/SAM/commit/471511bc) | 2026-12-13 | SAM's test of the rule for another user's folder compares /tmp's owner instead of writing it into a message |
-| [`c41484e9`](https://github.com/gitzekatze/SAM/commit/c41484e9) | 2026-12-13 | SAM's development dashboard lists the new cleanup test of app records saved by an older SAM |
 
 The full history is at [https://github.com/gitzekatze/SAM/commits/main](https://github.com/gitzekatze/SAM/commits/main).
