@@ -154,14 +154,18 @@ fn sam_jail_run_refuses_a_sandbox_whose_settings_do_not_apply() {
     // the sandbox.
     let docs = root.join("home/Documents").display().to_string();
     let leak = serde_json::json!(["--ro-bind", docs, docs]).to_string();
-    // Raw arguments are Dangerous: refused without --yes, saying what it
-    // adds (audit D-M9: applied silently).
-    let refused = sam(root, &["set", &id, "advanced.extra_bwrap_args", &leak]);
+    // Raw arguments are no longer supported: `set` refuses them, never
+    // applying them silently (audit D-M9: applied silently).
+    let refused = sam(
+        root,
+        &["--json", "set", &id, "advanced.extra_bwrap_args", &leak],
+    );
     assert!(!refused.status.success());
-    assert!(
-        String::from_utf8_lossy(&refused.stderr).contains("--yes"),
+    assert_eq!(
+        json(&refused)["code"],
+        "raw-arguments-removed",
         "{}",
-        String::from_utf8_lossy(&refused.stderr)
+        String::from_utf8_lossy(&refused.stdout)
     );
     let tools = root.join("tools");
     fs::create_dir_all(&tools).unwrap();

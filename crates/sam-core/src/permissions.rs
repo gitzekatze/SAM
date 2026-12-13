@@ -10,6 +10,7 @@ use std::collections::BTreeMap;
 use anyhow::{anyhow, bail, Context, Result};
 use serde::{Deserialize, Deserializer, Serialize};
 
+use crate::error::CodedError;
 use crate::risk::RiskLevel;
 
 /// Access level for a filesystem location.
@@ -931,8 +932,13 @@ pub struct AdvancedPerms {
     /// separate per-app layer (Bubblewrap overlay); the extracted copy stays
     /// untouched. For portable apps that save next to themselves.
     pub writable_appdir: bool,
-    /// Extra raw Bubblewrap arguments (power users only).
-    pub extra_bwrap_args: Vec<String>,
+    /// Raw Bubblewrap arguments, a setting SAM no longer supports. Kept
+    /// only so that settings or a preset that still hold them are
+    /// recognised: no start, sandbox check or `sam-jail command` runs while
+    /// the list holds anything ([`raw_arguments_stop`]), `set` takes only
+    /// an empty list for it, and the saved form leaves it out while empty.
+    #[serde(rename = "extra_bwrap_args", skip_serializing_if = "Vec::is_empty")]
+    pub removed_bwrap_args: Vec<String>,
     /// Bundled libraries replaced by the system's copy (file names such as
     /// `libsystemd.so.0`), read-only. For AppImages that bundle a library
     /// older than a system library that needs it.
@@ -1045,7 +1051,7 @@ impl Default for AdvancedPerms {
             room_service: true,
             host_themes: true,
             writable_appdir: false,
-            extra_bwrap_args: vec![],
+            removed_bwrap_args: vec![],
             system_libraries: vec![],
         }
     }
@@ -1132,6 +1138,12 @@ impl PermissionSet {
 
     /// Read a value by dotted key, e.g. `network.mode`.
     pub fn get_key(&self, key: &str) -> Result<serde_json::Value> {
+        // The removed setting has a rule of its own: the saved form leaves
+        // it out while empty, and it is in no list of settings, yet the
+        // command that removes it reads it back (review M5).
+        if key == RAW_ARGUMENTS_KEY {
+            return Ok(serde_json::to_value(&self.advanced.removed_bwrap_args)?);
+        }
         let v = serde_json::to_value(self)?;
         let mut cur = &v;
         for part in key.split('.') {
@@ -1156,6 +1168,18 @@ impl PermissionSet {
     /// Set a value by dotted key. `raw` is parsed as JSON when possible
     /// (`true`, `["a","b"]`, `3`), otherwise taken as a string.
     pub fn set_key(&mut self, key: &str, raw: &str) -> Result<()> {
+        // Raw Bubblewrap arguments can only be removed: an empty list (or
+        // nothing) is taken, anything else is refused and nothing changes.
+        if key == RAW_ARGUMENTS_KEY {
+            let empty = parse_value(raw, Some(&serde_json::Value::Array(Vec::new())))
+                .as_array()
+                .is_some_and(Vec::is_empty);
+            if !empty {
+                return Err(raw_arguments_cannot_be_set().into());
+            }
+            self.advanced.removed_bwrap_args.clear();
+            return Ok(());
+        }
         let mut v = serde_json::to_value(&*self)?;
         let parts: Vec<&str> = key.split('.').collect();
         let (last, parents) = parts.split_last().context(crate::i18n::tr("empty key"))?;
@@ -1189,14 +1213,55 @@ impl PermissionSet {
         };
         let new_val = parse_value(raw, Some(&existing));
         obj.insert((*last).to_string(), new_val);
-        *self = serde_json::from_value(v).with_context(|| {
+        let after: PermissionSet = serde_json::from_value(v).with_context(|| {
             crate::i18n::trf(
                 "invalid value for '{key}': {raw}",
                 &[("key", &key), ("raw", &raw)],
             )
         })?;
+        // Nor through the group that holds them (`set APP advanced '{…}'`):
+        // a group set may keep the list as it is or empty it, never fill it.
+        let raw_args = &after.advanced.removed_bwrap_args;
+        if !raw_args.is_empty() && *raw_args != self.advanced.removed_bwrap_args {
+            return Err(raw_arguments_cannot_be_set().into());
+        }
+        *self = after;
         Ok(())
     }
+}
+
+/// The key of raw Bubblewrap arguments, a setting SAM no longer supports
+/// ([`AdvancedPerms::removed_bwrap_args`]).
+pub const RAW_ARGUMENTS_KEY: &str = "advanced.extra_bwrap_args";
+
+/// The code of the stop and of the refusal for raw Bubblewrap arguments.
+pub const RAW_ARGUMENTS_REMOVED: &str = "raw-arguments-removed";
+
+/// The stop for settings that still hold raw Bubblewrap arguments, if they
+/// do: the start, the sandbox check and `sam-jail command` end with it
+/// before anything runs, and the app's page shows its text with the button
+/// that removes them. `app` is the app's name as shown, `id` its id.
+pub fn raw_arguments_stop(p: &PermissionSet, app: &str, id: &str) -> Option<CodedError> {
+    let count = p.advanced.removed_bwrap_args.len();
+    (count > 0).then(|| {
+        CodedError::new(
+            RAW_ARGUMENTS_REMOVED,
+            crate::i18n::trf(
+                "Raw Bubblewrap arguments are no longer supported, and the settings of {app} still have {count}. SAM does not start the app with them. Remove them on the app's page, or with `sam-jail set {id} advanced.extra_bwrap_args '[]'`.",
+                &[("app", &app), ("count", &count), ("id", &id)],
+            ),
+        )
+    })
+}
+
+/// The refusal of `set` for raw Bubblewrap arguments: nothing is changed.
+fn raw_arguments_cannot_be_set() -> CodedError {
+    CodedError::new(
+        RAW_ARGUMENTS_REMOVED,
+        crate::i18n::tr(
+            "Raw Bubblewrap arguments are no longer supported, so SAM does not set them. Only an empty list ('[]') is taken, which removes them.",
+        ),
+    )
 }
 
 fn parse_value(raw: &str, existing: Option<&serde_json::Value>) -> serde_json::Value {
@@ -1410,8 +1475,6 @@ pub fn permission_catalog() -> Vec<PermissionInfo> {
             "For portable apps that save settings next to themselves. Changes go to a separate layer; the unpacked app stays untouched.", Low, advanced),
         perm!("advanced.system_libraries", "Advanced", "System copies of libraries",
             "Replaces these bundled libraries with your system's copies, read-only. For apps that bundle a library too old for your system.", Low, advanced),
-        perm!("advanced.extra_bwrap_args", "Advanced", "Raw Bubblewrap arguments",
-            "Arguments passed verbatim to Bubblewrap. Can weaken the sandbox.", Dangerous, advanced),
     ]
 }
 

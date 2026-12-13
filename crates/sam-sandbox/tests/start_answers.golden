@@ -3573,27 +3573,6 @@ SAM's folders:
 made after the home protection:
   (none)
 
-## raw Bubblewrap arguments that end inside an option
-writes start places: false
-made by the home protection:
-  (none)
-home watch: none
-command: refused: the extra Bubblewrap arguments end with --bind, which needs more values; SAM does not start the app until the setting is complete
-opened paths:
-  (none)
-withheld opened paths:
-  (none)
-shown extra folders:
-  ~/work
-shown user folders:
-  (none)
-SAM's folders:
-  $ROOT/home/.config/sam
-  $ROOT/home/.local/share/sam
-  $ROOT/home/.local/share/sam/extracted
-made after the home protection:
-  (none)
-
 ## user folders set inside SAM's own folders kept in ~/Games/sam, a private home
 writes start places: false
 made by the home protection:

@@ -443,6 +443,9 @@ impl Sam {
     /// ([`crate::launch::end_stopped_check`]): the try kept beside the last
     /// start that ran, never a failed check that offers a repair.
     pub fn check_before_start(&self, entry: &mut AppEntry, host: &HostInfo) -> Result<()> {
+        // Raw Bubblewrap arguments stop the start itself, in its own words,
+        // before the check or anything else ([`crate::launch::refuse_raw_arguments`]).
+        crate::launch::refuse_raw_arguments(entry)?;
         self.make_own_tmp_folder(entry)?;
         if !self.config.security.check_before_launch {
             return Ok(());

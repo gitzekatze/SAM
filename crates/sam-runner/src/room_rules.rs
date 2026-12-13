@@ -1614,12 +1614,12 @@ mod tests {
         plan_room(&plan(), &req(ops, &["x"]), AppFacts::default()).is_err()
     }
 
-    /// A room's arguments and the person's raw arguments are read with the
-    /// same number of values for every Bubblewrap option (independent
-    /// review of PR 133: two tables could drift apart). `--version` is
-    /// read on its own, before any option.
+    /// A room's arguments and the start's own command, as SAM's look before
+    /// setup reads it, are read with the same number of values for every
+    /// Bubblewrap option (independent review of PR 133: two tables could
+    /// drift apart). `--version` is read on its own, before any option.
     #[test]
-    fn rooms_and_raw_arguments_count_option_values_alike() {
+    fn rooms_and_the_start_count_option_values_alike() {
         for (name, n) in sam_core::sandbox::BWRAP_OPTIONS {
             if *name == "--version" {
                 continue;

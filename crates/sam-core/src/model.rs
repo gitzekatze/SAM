@@ -441,7 +441,7 @@ pub struct StoppedTry {
     /// The place SAM named: an extra writable folder, or a file or folder
     /// opened with the app; for a stop of the look before setup, the link
     /// or the folder it could not look at in a folder of the app, or the
-    /// place with a part `.` or `..`, and empty where the raw Bubblewrap
+    /// place with a part `.` or `..`, and empty where the Bubblewrap
     /// arguments cannot be read.
     pub place: PathBuf,
     /// A link the app left in the home SAM keeps for it, on the way to the

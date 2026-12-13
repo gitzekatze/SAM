@@ -346,8 +346,7 @@ pub enum BwrapReadError {
 /// `--file`, `--bind-data`, `--ro-bind-data`, `--symlink`, `--chmod`,
 /// `--remount-ro`, overlays, `--proc`, `--dev` and `--mqueue`, each with
 /// the last mount made before it at its place or above it. Every option
-/// with its values, raw arguments included, as Bubblewrap reads them, and
-/// no policy: nothing a start may use is refused, only what no reader can
+/// with its values as Bubblewrap reads them, and no policy: nothing a start may use is refused, only what no reader can
 /// read. Room service's reader (`FloorPlan`) keeps a policy of its own.
 pub fn bwrap_places(args: &[String]) -> Result<Vec<BwrapPlace>, BwrapReadError> {
     let mut places = Vec::new();
@@ -532,8 +531,8 @@ pub fn link_in_own_home(app: &str, link: &std::path::Path) -> String {
 }
 
 /// Why a start stops whose Bubblewrap arguments SAM cannot read as
-/// Bubblewrap reads them, for `app`: one text for every such case, which
-/// sends the person to the app's raw Bubblewrap arguments.
+/// Bubblewrap reads them, for `app`: one text for every such case. Every
+/// word of the command is SAM's own, so the start stops rather than guess.
 pub fn arguments_unreadable(app: &str, e: &TreeReadError) -> String {
     let detail = match e {
         TreeReadError::Unreadable(BwrapReadError::FromDescriptor(option)) => crate::i18n::trf(
@@ -552,7 +551,7 @@ pub fn arguments_unreadable(app: &str, e: &TreeReadError) -> String {
         }
     };
     crate::i18n::trf(
-        "SAM did not start {app}: it could not read the arguments it builds the sandbox with ({detail}). Check the app's raw Bubblewrap arguments in its advanced settings.",
+        "SAM did not start {app}: it could not read the arguments it builds the sandbox with ({detail}).",
         &[
             ("app", &crate::util::display_safe(app, 80)),
             ("detail", &detail),
@@ -930,16 +929,15 @@ mod bwrap_reader_tests {
         ("--overlay", 2),
     ];
 
-    /// The reader takes every option a start may use, raw arguments
-    /// included, with its values as Bubblewrap reads them, and refuses
+    /// The reader takes every option a start may use, with its values as
+    /// Bubblewrap reads them, and refuses
     /// none of them (`--file`, `--bind-data`, `--bind-fd`, `--tmp-overlay`
     /// too, which Room service's reader refuses by its own policy): each
     /// option that makes or changes a place gives that place, in order.
     /// Only what no reader can read fails, each with its own reason:
     /// `--args` (more arguments from a descriptor), an unknown option, an
     /// option missing its values. A reading failure stops the start with
-    /// its own text, which names the reason and sends the person to the
-    /// raw arguments.
+    /// its own text, which names the reason.
     #[test]
     fn the_reader_takes_every_option_a_start_may_use() {
         let mut args = Vec::new();
@@ -1027,8 +1025,7 @@ mod bwrap_reader_tests {
             let text = arguments_unreadable("Krita", &TreeReadError::Unreadable(why));
             assert!(
                 text.starts_with("SAM did not start Krita: it could not read the arguments")
-                    && text.contains(named)
-                    && text.contains("raw Bubblewrap arguments"),
+                    && text.contains(named),
                 "{text}"
             );
         }

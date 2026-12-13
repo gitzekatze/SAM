@@ -745,13 +745,6 @@ pub fn evaluate(p: &PermissionSet, ctx: &WarningContext) -> Vec<Warning> {
             .with_key("devices.bluetooth"),
         );
     }
-    if !p.advanced.extra_bwrap_args.is_empty() {
-        w.push(Warning::warn(
-            "raw-backend-args",
-            "Raw backend arguments",
-            "Custom backend arguments are passed through unchecked and may weaken the sandbox.",
-        ));
-    }
     if p.advanced.seccomp_strict {
         w.push(Warning::info(
             "seccomp-experimental",
@@ -1209,18 +1202,6 @@ mod tests {
         }
         let w = evaluate(&PermissionSet::strict_gui(), &WarningContext::all_enabled());
         assert!(find(&w, "raw-devices").is_none(), "{:?}", codes(&w));
-    }
-
-    /// Unchecked Bubblewrap arguments are named when there are some, and
-    /// only then.
-    #[test]
-    fn raw_backend_arguments_are_named_when_there_are_some() {
-        let mut p = PermissionSet::strict_gui();
-        let w = evaluate(&p, &WarningContext::all_enabled());
-        assert!(find(&w, "raw-backend-args").is_none(), "{:?}", codes(&w));
-        p.advanced.extra_bwrap_args = vec!["--share-net".into()];
-        let w = evaluate(&p, &WarningContext::all_enabled());
-        assert!(find(&w, "raw-backend-args").is_some(), "{:?}", codes(&w));
     }
 
     /// "Cannot open windows" is said only with neither Wayland nor X11; a
