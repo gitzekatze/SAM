@@ -2266,7 +2266,9 @@ mod tests {
     /// line takes them, starts its app by the ID of the record `info` found
     /// and the page shows, as SAM's launcher needs it (the text as given
     /// ended with "no registered app"). Without a record shown, the text as
-    /// given stays.
+    /// given stays. Every start in the page's code (Start, Restart, and a
+    /// repair step's "Apply and Start") passes that ID (`launch_id`), never
+    /// the text the page was opened with (review 4 of #219).
     #[test]
     fn the_page_for_an_app_named_by_a_part_of_its_id_starts_it_by_its_id() {
         use super::page_app_id;
@@ -2281,6 +2283,37 @@ mod tests {
         }
         assert_eq!(page_app_id("nothing", None), "nothing");
         assert_eq!(page_app_id("nothing", Some(&json!({}))), "nothing");
+
+        // The page's code: each `.launch(` is a start of the app by
+        // `launch_id()`, or a launcher of the desktop (a link or a folder
+        // opened in another program), which takes the window, `Some(…)`.
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/app_page");
+        let mut starts = Vec::new();
+        for file in std::fs::read_dir(&dir).unwrap().flatten() {
+            let path = file.path();
+            if path.extension() != Some(std::ffi::OsStr::new("rs")) {
+                continue;
+            }
+            let code = std::fs::read_to_string(&path).unwrap();
+            for (at, _) in code.match_indices(".launch(") {
+                let call = code[at..].lines().next().unwrap_or_default();
+                if call.starts_with(".launch(Some(") {
+                    continue;
+                }
+                assert!(
+                    call.starts_with(".launch(&me.launch_id())"),
+                    "{} starts the app by another reference than the ID of the record it shows: {call}",
+                    path.display()
+                );
+                starts.push(path.file_name().unwrap().to_string_lossy().into_owned());
+            }
+        }
+        starts.sort();
+        assert_eq!(
+            starts,
+            ["data.rs", "wiring.rs", "wiring.rs"],
+            "the page's starts: Start and Restart (wiring.rs), \"Apply and Start\" (data.rs)"
+        );
     }
 
     /// The question that offers a narrower grant changes something only for

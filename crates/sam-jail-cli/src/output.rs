@@ -109,6 +109,14 @@ pub(crate) fn read_stdin() -> Result<String> {
     Ok(s)
 }
 
+/// A permission set as JSON on stdin, with the two names of SAM 0.1.0 it
+/// may carry read as this SAM names them (`sam_core::names_of_sam_0_1_0`).
+pub(crate) fn permission_set_from_stdin() -> Result<sam_core::permissions::PermissionSet> {
+    sam_core::names_of_sam_0_1_0::from_json(&read_stdin()?, &[""]).context(sam_core::i18n::tr(
+        "expected a PermissionSet as JSON on stdin",
+    ))
+}
+
 pub(crate) fn truncate(s: &str, n: usize) -> String {
     if s.chars().count() <= n {
         s.to_string()

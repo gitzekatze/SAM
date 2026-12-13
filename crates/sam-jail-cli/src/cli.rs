@@ -468,8 +468,9 @@ pub(crate) enum Cmd {
         /// Also (or with --list: only list) what apps without a record left
         /// behind, such as an app removed with --keep-data: the private
         /// home, writable app folder and logs, the earlier version an update
-        /// kept, the cached icons and the copy of the record an earlier SAM
-        /// kept. Without --yes, that data is only listed.
+        /// kept, the cached icons, SAM's second copy of the menu entry and
+        /// the copy of the record an earlier SAM kept. Without --yes, that
+        /// data is only listed.
         #[arg(long)]
         data: bool,
         /// Only list what would be removed.

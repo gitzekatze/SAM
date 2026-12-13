@@ -36,6 +36,14 @@ fn icon_id(name: &str) -> Option<&str> {
         .find_map(|ext| rest.strip_suffix(ext))
 }
 
+/// The app ID in the name of the second copy of an app's menu entry that
+/// SAM keeps in its data folder, `<data>/desktop/sam-<id>.desktop` (the
+/// name `remove` deletes there). The menu entry in the person's menu
+/// folder is not this copy.
+fn menu_entry_copy_id(name: &str) -> Option<&str> {
+    name.strip_prefix("sam-")?.strip_suffix(".desktop")
+}
+
 impl Sam {
     // ------------------------------------------------------------ maintain
 
@@ -838,13 +846,24 @@ impl Sam {
     /// app with all its paths and their total size: its private home,
     /// writable app folder layer and logs, the earlier version an update
     /// kept (`update-backups/<id>/`), its cached icons (`icons/sam-<id>.png`,
-    /// `.svg`, `.xpm`) and the copy of its record that an earlier SAM kept
-    /// before migrating it (`apps/<id>.json.format<N>.bak`). That is what
-    /// `remove --keep-data` keeps, and what an app leaves whose record was
-    /// deleted, as the reason for a record of an older format says. Only
-    /// names that are app IDs; never SAM's own update backup
-    /// (`update-backups/sam/`); and of the last three kinds never a link,
-    /// which is neither followed for its size nor removed.
+    /// `.svg`, `.xpm`), the second copy of its menu entry that SAM keeps in
+    /// its data folder (`desktop/sam-<id>.desktop`) and the copy of its
+    /// record that an earlier SAM kept before migrating it
+    /// (`apps/<id>.json.format<N>.bak`). Of these, `remove --keep-data`
+    /// keeps the private home, writable app folder layer, logs and the
+    /// earlier version; an app whose record was deleted, as the reason for a
+    /// record of an older format says, leaves all of them. Its menu entry in
+    /// the person's menu folder is never offered: that reason names it for
+    /// the person to delete. Only names that are app IDs; never SAM's own
+    /// update backup (`update-backups/sam/`); and of the last four kinds
+    /// never a link, which is neither followed for its size nor removed.
+    ///
+    /// A known limit: `add` caches the new app's icons, writes the second
+    /// copy of its menu entry and its first log before it saves the app's
+    /// record, so a cleanup with `--yes` in those seconds can take them (the
+    /// app then likely shows no icon until it is unpacked again). No
+    /// recorded app loses data, and nothing is deleted through a link
+    /// (review 4 of #219, nit 1).
     pub fn leftover_data(&self) -> Result<Vec<LeftoverData>> {
         let mut ids: std::collections::HashSet<String> =
             self.registry().list()?.into_iter().map(|a| a.id).collect();
@@ -872,7 +891,9 @@ impl Sam {
             };
             for e in rd.flatten() {
                 let id = e.file_name().to_string_lossy().into_owned();
-                if ids.contains(&id) || !e.path().is_dir() {
+                // Only names that are app IDs: never, for example, the
+                // overlay check's own folder (`.overlay-check-<pid>`).
+                if !sam_storage::valid_id(&id) || ids.contains(&id) || !e.path().is_dir() {
                     continue;
                 }
                 offer(&id, e.path());
@@ -880,13 +901,14 @@ impl Sam {
         }
         // Named by the app's ID: each folder, how its names give the ID,
         // and whether such an entry is a folder (or a file).
-        let named: [(PathBuf, IdOfName, bool); 3] = [
+        let named: [(PathBuf, IdOfName, bool); 4] = [
             (
                 self.paths.data_dir.join("update-backups"),
                 update_backup_id,
                 true,
             ),
             (self.paths.icons_dir(), icon_id, false),
+            (self.paths.desktop_dir(), menu_entry_copy_id, false),
             (self.paths.apps_dir(), sam_storage::record_copy_id, false),
         ];
         for (root, id_of, folder) in named {
@@ -914,7 +936,9 @@ impl Sam {
 
     /// Deletes what `leftover_data` lists: a folder with everything in
     /// it, a file on its own. Never through a link: a link goes itself,
-    /// never what it leads to.
+    /// never what it leads to. Then SAM's note that the app's data was kept
+    /// (`kept/<id>`, written by `remove --keep-data`), which names data no
+    /// longer there.
     pub fn remove_leftover_data(&self) -> Result<Vec<LeftoverData>> {
         let list = self.leftover_data()?;
         for d in &list {
@@ -925,6 +949,7 @@ impl Sam {
                     fs::remove_file(p).with_context(|| format!("removing {}", p.display()))?;
                 }
             }
+            let _ = fs::remove_file(self.paths.data_dir.join("kept").join(&d.id));
         }
         Ok(list)
     }
@@ -2791,12 +2816,13 @@ mod tests {
         bytes: u64,
     }
 
-    /// For the app `id`, the three kinds of files cleanup offers beside its
+    /// For the app `id`, the four kinds of files cleanup offers beside its
     /// private home, logs and writable app folder, named as SAM names them:
     /// the earlier version an update kept (in a folder of its own in
     /// `update-backups/<id>/`), the cached icons `sam-<id>.png`, `.svg` and
-    /// `.xpm`, and the copy of its record an earlier SAM kept before
-    /// migrating it (`<id>.json.format0.bak`).
+    /// `.xpm`, the second copy of its menu entry that SAM keeps in its data
+    /// folder (`desktop/sam-<id>.desktop`), and the copy of its record an
+    /// earlier SAM kept before migrating it (`<id>.json.format0.bak`).
     fn old_app_files(sam: &Sam, id: &str) -> Made {
         let backup = sam.paths.data_dir.join("update-backups").join(id);
         let icons = sam.paths.icons_dir();
@@ -2808,6 +2834,10 @@ mod tests {
             (icons.join(format!("sam-{id}.png")), "a png icon"),
             (icons.join(format!("sam-{id}.svg")), "an svg icon"),
             (icons.join(format!("sam-{id}.xpm")), "an xpm icon"),
+            (
+                sam.paths.desktop_dir().join(format!("sam-{id}.desktop")),
+                "[Desktop Entry]\n",
+            ),
             (
                 sam.paths.apps_dir().join(format!("{id}.json.format0.bak")),
                 "the copy of a record",
@@ -2840,12 +2870,15 @@ mod tests {
 
     /// An app whose record was deleted, as the reason for a record of an
     /// older format says, leaves more than its private home and logs: the
-    /// earlier version an update kept, its cached icons and the copy of its
-    /// record an earlier SAM kept. Cleanup lists all of them as one entry,
-    /// with their total size, and removes them on request; the same files
-    /// of an app that has a record stay. Before, these three were never
-    /// offered and stayed behind (review of the format floor, MF4; the
-    /// owner's decision B).
+    /// earlier version an update kept, its cached icons, the second copy of
+    /// its menu entry in SAM's data folder and the copy of its record an
+    /// earlier SAM kept. Cleanup lists all of them as one entry, with their
+    /// total size, and removes them on request, with SAM's note that the
+    /// data was kept (`kept/<id>`); the same files of an app that has a
+    /// record stay. The menu entry in the person's menu folder is never
+    /// offered: the reason names it for the person to delete. Before, these
+    /// four were never offered and stayed behind (review of the format
+    /// floor, MF4; the owner's decision B; review 4 of #219, MF1).
     #[test]
     fn cleanup_offers_an_old_apps_earlier_version_icons_and_record_copy_and_removes_them() {
         let t = tempfile::tempdir().unwrap();
@@ -2861,6 +2894,12 @@ mod tests {
         let mut expected = made.paths.clone();
         expected.extend([home, logs]);
         expected.sort();
+        let menu_entry = sam.paths.launcher_file(old);
+        fs::create_dir_all(menu_entry.parent().unwrap()).unwrap();
+        fs::write(&menu_entry, "[Desktop Entry]\n").unwrap();
+        let note = sam.paths.data_dir.join("kept").join(old);
+        fs::create_dir_all(note.parent().unwrap()).unwrap();
+        fs::write(&note, "0123abcd").unwrap();
         let mut current = AppEntry {
             id: "appimage-current-5678".into(),
             ..Default::default()
@@ -2880,6 +2919,11 @@ mod tests {
                 p.display()
             );
         }
+        assert!(!note.exists(), "the note that its data was kept stayed");
+        assert!(
+            menu_entry.exists(),
+            "the menu entry in the person's menu folder was removed"
+        );
         for p in &kept.paths {
             assert!(
                 p.exists(),
@@ -2890,10 +2934,10 @@ mod tests {
     }
 
     /// Nothing of an app that has a record of any kind is offered, as for
-    /// its private home: its earlier version, icons and record copy stay
-    /// while its record can be read, is of an older or a newer format, or
-    /// was moved aside as damaged (`<id>.json.damaged-…`). Once the last of
-    /// these is deleted, they are offered.
+    /// its private home: its earlier version, icons, copy of its menu entry
+    /// and record copy stay while its record can be read, is of an older or
+    /// a newer format, or was moved aside as damaged (`<id>.json.damaged-…`).
+    /// Once the last of these is deleted, they are offered.
     #[test]
     fn cleanup_offers_nothing_of_an_app_while_any_record_of_it_exists() {
         let t = tempfile::tempdir().unwrap();
@@ -2978,11 +3022,14 @@ mod tests {
     }
 
     /// Only names that are app IDs are offered ([`sam_storage::valid_id`]):
-    /// in the update backups, the icons and the apps folder, a name whose ID
-    /// part is none (empty, with a space, starting with `-` or `.`, longer
-    /// than an ID may be), an icon of another kind and a copy whose format
-    /// part is no number are left alone, while an old app's files beside
-    /// them are offered.
+    /// in every folder cleanup looks into (private homes, writable app
+    /// folders, logs, update backups, icons, SAM's copies of menu entries
+    /// and the apps folder), a name whose ID part is none (empty, with a
+    /// space, starting with `-` or `.`, longer than an ID may be), an icon or
+    /// a menu entry of another kind, a copy whose format part is no number,
+    /// a file being written (`.….tmp-<pid>`) and the overlay check's folder
+    /// (`overlays/.overlay-check-<pid>`, review 4 of #219, nit 4) are left
+    /// alone, while an old app's files beside them are offered.
     #[test]
     fn cleanup_leaves_names_that_are_no_app_id_alone() {
         let t = tempfile::tempdir().unwrap();
@@ -2990,8 +3037,9 @@ mod tests {
         let old = "appimage-old-1234";
         let made = old_app_files(&sam, old);
         let long = "a".repeat(129);
-        let (long_icon, long_copy) = (
+        let (long_icon, long_entry, long_copy) = (
             format!("sam-{long}.png"),
+            format!("sam-{long}.desktop"),
             format!("{long}.json.format0.bak"),
         );
         let mut others = Vec::new();
@@ -3001,6 +3049,31 @@ mod tests {
             fs::create_dir_all(&d).unwrap();
             fs::write(d.join("file"), "kept").unwrap();
             others.push(d);
+        }
+        for (root, name) in [
+            (sam.paths.overlays_dir(), ".overlay-check-4321"),
+            (sam.paths.homes_dir(), "with space"),
+            (sam.paths.homes_dir(), long.as_str()),
+            (sam.paths.logs_dir(), "-dash"),
+        ] {
+            let d = root.join(name);
+            fs::create_dir_all(d.join("upper")).unwrap();
+            fs::write(d.join("upper/file"), "kept").unwrap();
+            others.push(d);
+        }
+        let entries = sam.paths.desktop_dir();
+        for name in [
+            "sam-.desktop",
+            "sam-with space.desktop",
+            "sam--dash.desktop",
+            "sam-.hidden.desktop",
+            "sam-appimage-other-1.desktop.part",
+            ".sam-appimage-other-1.desktop.tmp-4321",
+            "appimage-other-1.desktop",
+            long_entry.as_str(),
+        ] {
+            fs::write(entries.join(name), "kept").unwrap();
+            others.push(entries.join(name));
         }
         let icons = sam.paths.icons_dir();
         for name in [
@@ -3038,10 +3111,10 @@ mod tests {
     }
 
     /// A link among an old app's files is never followed: an earlier
-    /// version, an icon or a record copy that is a link is not offered, so
-    /// neither its size nor its removal reaches where it leads, and the link
-    /// stays. The same app's private home, and an old app's files that are
-    /// no links, are offered.
+    /// version, an icon, a copy of its menu entry or a record copy that is a
+    /// link is not offered, so neither its size nor its removal reaches where
+    /// it leads, and the link stays. The same app's private home, and an old
+    /// app's files that are no links, are offered.
     #[test]
     fn cleanup_never_follows_or_deletes_a_link_among_an_old_apps_files() {
         use std::os::unix::fs::symlink;
@@ -3062,6 +3135,12 @@ mod tests {
             ),
             (
                 sam.paths.icons_dir().join(format!("sam-{linked}.png")),
+                precious.clone(),
+            ),
+            (
+                sam.paths
+                    .desktop_dir()
+                    .join(format!("sam-{linked}.desktop")),
                 precious.clone(),
             ),
             (
