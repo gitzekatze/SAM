@@ -315,7 +315,7 @@ impl AppPage {
         }
         let sandboxed = self.entry().is_some();
         self.check_button.set_sensitive(sandboxed);
-        self.check_group.set_description(Some(&crate::i18n::tr("Starts this app's sandbox with a test program instead of the app and confirms from inside that it shows your home and folders as SAM decided for this start, never more than your settings and SAM's own rules allow, and that the network, display, sound, device, D-Bus, socket, environment and protection-layer settings apply. The check changes none of your files. Use the Test button at the top; it also starts the app for a few seconds, with its own settings.")));
+        self.check_group.set_description(Some(&crate::i18n::tr("Starts this app's sandbox with a test program instead of the app and confirms from inside that it shows your home and folders as SAM decided for this start, never more than your settings and SAM's own rules allow, and that the network, display, sound, device, D-Bus, socket, environment and protection-layer settings apply. The check changes none of your files. Use the Test button at the top; it also starts the app for a few seconds, with the app's own settings.")));
         if !sandboxed {
             self.check_summary
                 .set_title(&crate::i18n::tr("Not tested yet"));

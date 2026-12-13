@@ -3166,7 +3166,7 @@ msgstr[0] ""
 msgstr[1] ""
 
 #: crates/sam-gtk/src/app_page/wiring.rs:318
-msgid "Starts this app's sandbox with a test program instead of the app and confirms from inside that it shows your home and folders as SAM decided for this start, never more than your settings and SAM's own rules allow, and that the network, display, sound, device, D-Bus, socket, environment and protection-layer settings apply. The check changes none of your files. Use the Test button at the top; it also starts the app for a few seconds, with its own settings."
+msgid "Starts this app's sandbox with a test program instead of the app and confirms from inside that it shows your home and folders as SAM decided for this start, never more than your settings and SAM's own rules allow, and that the network, display, sound, device, D-Bus, socket, environment and protection-layer settings apply. The check changes none of your files. Use the Test button at the top; it also starts the app for a few seconds, with the app's own settings."
 msgstr ""
 
 #: crates/sam-gtk/src/app_page/wiring.rs:321 crates/sam-gtk/src/app_page/wiring.rs:338 crates/sam-gtk/src/app_page/wiring.rs:344 crates/sam-gtk/src/app_page/wiring.rs:443
