@@ -5,7 +5,7 @@
 > the version reports changed over time, and the latest commits. For people
 > who use SAM, the front page is [README.md](README.md).
 >
-> Generated on 2026-12-13 at 23:40 from commit `ced717ba`
+> Generated on 2026-12-13 at 23:40 from commit `e08e0fcc`
 > by `scripts/dashboard.py`. The website
 > builds this page again with every change to SAM; this file in the repository
 > is renewed with every version report (`make report`).
@@ -22,8 +22,8 @@
 | **Real AppImages** | 229 of 240 start in their sandbox (run of 2026-11-20 on commit 707cdd3) |
 | **Mutation testing** | 86.6 % of 1,364 deliberate mistakes caught (of those that could be built; run of 2026-11-20 on commit 707cdd3) |
 | **Version** | 0.1.0 (the number changes only when a version is published) |
-| **Latest commit** | `ced717ba` SAM's app page starts its app by the ID of the record it shows, and the window's start stays as reviewed |
-| **Commits so far** | 1940 |
+| **Latest commit** | `e08e0fcc` SAM's translation files name the window's texts at their current lines |
+| **Commits so far** | 1942 |
 | **Version reports** | 10; the newest is [0.1.0-0fe5e52](docs/reports/0.1.0-0fe5e52.md) |
 
 > **How to read the badge:** it shows the last CI run on GitHub (unit,
@@ -2032,6 +2032,8 @@
 
 | Commit | Date | Change |
 |---|---|---|
+| [`e08e0fcc`](https://github.com/gitzekatze/SAM/commit/e08e0fcc) | 2026-12-13 | SAM's translation files name the window's texts at their current lines |
+| [`5bc98560`](https://github.com/gitzekatze/SAM/commit/5bc98560) | 2026-12-13 | SAM's development dashboard is generated from the final state of this change |
 | [`ced717ba`](https://github.com/gitzekatze/SAM/commit/ced717ba) | 2026-12-13 | SAM's app page starts its app by the ID of the record it shows, and the window's start stays as reviewed |
 | [`c49ff045`](https://github.com/gitzekatze/SAM/commit/c49ff045) | 2026-12-13 | SAM's development dashboard is generated from the merged state of this change |
 | [`eab0bb82`](https://github.com/gitzekatze/SAM/commit/eab0bb82) | 2026-12-13 | Merge the new head of the branch that drops the repair code of SAM 0.1.0 into this branch |
@@ -2060,7 +2062,5 @@
 | [`5016fc3e`](https://github.com/gitzekatze/SAM/commit/5016fc3e) | 2026-12-13 | SAM's test of the rule for another user's folder checks the mode rule and skips as root through the skip check |
 | [`25333986`](https://github.com/gitzekatze/SAM/commit/25333986) | 2026-12-13 | SAM's development dashboard lists the tests of app records saved by an older SAM |
 | [`c077d51f`](https://github.com/gitzekatze/SAM/commit/c077d51f) | 2026-12-13 | Merge the latest state of the branch that drops the repair code of SAM 0.1.0 |
-| [`b94d7d01`](https://github.com/gitzekatze/SAM/commit/b94d7d01) | 2026-12-13 | SAM's documents say that app records of an older format are left untouched and not read |
-| [`9d128b87`](https://github.com/gitzekatze/SAM/commit/9d128b87) | 2026-12-13 | SAM no longer reads app records saved by an older version and leaves them untouched |
 
 The full history is at [https://github.com/gitzekatze/SAM/commits/main](https://github.com/gitzekatze/SAM/commits/main).
