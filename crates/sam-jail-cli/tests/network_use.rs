@@ -2499,8 +2499,11 @@ const TRACED_CALLS: &str = "trace=socket,connect,sendto,sendmsg,sendmmsg,bind,li
 /// socket had before it was closed counts as well: that can only fail the
 /// test, never miss a use. Copies of a descriptor (`dup`, `dup2`,
 /// `fcntl(F_DUPFD)`) are not traced either; [`PROBE_NEVER`] and
-/// [`PROBE_NO_INTERNET`] cover what a copy could do, whatever the
-/// descriptor.
+/// [`PROBE_NO_INTERNET`] cover what a copy could do inside the probe's
+/// process, its threads and its children, whatever the descriptor. They
+/// do not cover a descriptor handed to another process over a Unix socket
+/// (an existing limit, which only a program written to get around this
+/// test would use).
 const PROBE_USES: &[&str] = &[
     "bind", "listen", "accept", "accept4", "connect", "sendto", "sendmsg", "sendmmsg", "write",
 ];
