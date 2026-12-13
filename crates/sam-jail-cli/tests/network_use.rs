@@ -2521,22 +2521,33 @@ const NAME_SERVICE_SOCKETS: &[&str] = &[
 ///   connect nowhere and send nothing (checked). pasta is passt's program
 ///   started by the name `pasta` (its first argument, as `which` keeps
 ///   it): the file `pasta`, or the build for this processor that pasta
-///   starts itself again as with the same arguments (`pasta.avx2`, or
-///   `passt.avx2` where `pasta` is a link to `passt`);
+///   starts itself again as with the same arguments (`pasta.avx2`; or
+///   `passt.avx2` where `pasta` is a link to `passt`, which counts only
+///   when the same process's successful `execve` before it, `before`, ran
+///   the file `pasta` with the same arguments). Wider than one release
+///   shows on purpose, because no use of a socket is let through: any
+///   number of such sockets, `SOCK_NONBLOCK` as well as `SOCK_CLOEXEC`,
+///   and any build name after `pasta.` or `passt.`;
 /// - `curl --version` inside its sandbox (`sandboxed`), which doctor's
 ///   contracts and the bug report run, loads libraries that look up the
 ///   user's account through the name service; its connects to nscd's
 ///   socket are allowed (the traced run's outer Bubblewrap hides nscd, so
 ///   they fail; a request sent to nscd would count as a send), nothing
 ///   else.
-fn allowed(ran: &(String, Vec<String>), sandboxed: bool, line: &str) -> bool {
+fn allowed(
+    ran: &(String, Vec<String>),
+    before: Option<&(String, Vec<String>)>,
+    sandboxed: bool,
+    line: &str,
+) -> bool {
     let (path, argv) = ran;
     let name = path.rsplit('/').next().unwrap_or(path);
     // pasta starts itself again as its build for this processor (pasta.avx2,
     // or passt.avx2 where pasta is a link to passt) with the same arguments;
     // passt's program runs as pasta only when started by that name.
     let build_of = |p: &str| name.strip_prefix(p).is_some_and(|b| b.starts_with('.'));
-    let passt = name == "pasta" || build_of("pasta") || build_of("passt");
+    let restarted = before.is_some_and(|(p, a)| p.rsplit('/').next() == Some("pasta") && a == argv);
+    let passt = name == "pasta" || build_of("pasta") || (build_of("passt") && restarted);
     let as_pasta = argv
         .first()
         .is_some_and(|a| a.rsplit('/').next() == Some("pasta"));
@@ -2661,6 +2672,8 @@ fn read_trace(cmd: &str, log: &str) -> Seen {
     // its arguments). An execve strace shows unfinished counts only once
     // its resumed line says it succeeded.
     let mut argv: BTreeMap<String, (String, Vec<String>)> = BTreeMap::new();
+    // And the program of the successful execve before that one, if any.
+    let mut before: BTreeMap<String, (String, Vec<String>)> = BTreeMap::new();
     let mut pending: BTreeMap<String, (String, Vec<String>, String)> = BTreeMap::new();
     // The probe sockets: (process, descriptor).
     let mut probes: Vec<(String, String)> = Vec::new();
@@ -2693,7 +2706,8 @@ fn read_trace(cmd: &str, log: &str) -> Seen {
                 if !outer_wrapper(&a) {
                     seen.execs.push((pid.to_string(), call.to_string()));
                 }
-                argv.insert(pid.to_string(), (path, a));
+                let earlier = argv.insert(pid.to_string(), (path, a));
+                before.insert(pid.to_string(), earlier.unwrap_or_default());
                 let ran = argv.get(pid).cloned().unwrap_or_default();
                 if in_curls_sandbox(&ran, parent.get(pid).and_then(|p| argv.get(p))) {
                     seen.sandboxed_curl = true;
@@ -2707,7 +2721,8 @@ fn read_trace(cmd: &str, log: &str) -> Seen {
                     if !outer_wrapper(&a) {
                         seen.execs.push((pid.to_string(), first));
                     }
-                    argv.insert(pid.to_string(), (path, a));
+                    let earlier = argv.insert(pid.to_string(), (path, a));
+                    before.insert(pid.to_string(), earlier.unwrap_or_default());
                     let ran = argv.get(pid).cloned().unwrap_or_default();
                     if in_curls_sandbox(&ran, parent.get(pid).and_then(|p| argv.get(p))) {
                         seen.sandboxed_curl = true;
@@ -2759,7 +2774,7 @@ fn read_trace(cmd: &str, log: &str) -> Seen {
                     seen.inet_socket = true;
                     seen.inet_socket_pids.push(pid.to_string());
                 }
-                if allowed(&who, sandboxed, call) {
+                if allowed(&who, before.get(pid), sandboxed, call) {
                     let fd = call.rsplit("= ").next().unwrap_or("").trim().to_string();
                     probes.push((pid.to_string(), fd));
                 } else {
@@ -2816,7 +2831,7 @@ fn read_trace(cmd: &str, log: &str) -> Seen {
             if let Some(p) = call.split("sun_path=\"").nth(1) {
                 let path = p.split('"').next().unwrap_or("").to_string();
                 if NAME_SERVICE_SOCKETS.iter().any(|n| path.starts_with(n))
-                    && !allowed(&who, sandboxed, call)
+                    && !allowed(&who, before.get(pid), sandboxed, call)
                 {
                     seen.problems.push(format!(
                         "{cmd}: {} connected to the name service: {line}",
@@ -2870,9 +2885,10 @@ fn read_trace(cmd: &str, log: &str) -> Seen {
 /// socket, io_uring and a name-service connect are found in any process,
 /// except three: pasta's probe sockets (TCP, of either internet family,
 /// for passt's program started as pasta after a successful execve, with
-/// those arguments, as older releases and pasta 2026_12_04 write them; its
-/// process may use none of them; its log lines to a closed descriptor are
-/// no use),
+/// those arguments, as older releases and pasta 2026_12_04 write them;
+/// passt's build only right after the same process ran the file `pasta`
+/// with the same arguments; its process may use none of them; its log
+/// lines to a closed descriptor are no use),
 /// `curl --version`'s nscd connect inside curl's sandbox, and the UDP
 /// address-order check inside curl's sandbox (loopback, port 0, nothing
 /// sent, whatever the descriptor). The test's own outer Bubblewrap is no
@@ -2981,17 +2997,51 @@ fn the_trace_check_reads_strace_lines() {
         assert_eq!(seen.problems.len(), 1, "{bad}: {:?}", seen.problems);
     }
     // passt's build counts as pasta only while it runs as pasta (by that
-    // name), only from a file of passt's, and only with --help or
-    // --version.
+    // name), only from a file named like passt's builds (`passt.` and the
+    // build's name), only right after the same process ran the file
+    // `pasta` with the same arguments, and only with --help or --version.
     let as_passt = newer.replace(
         "\"/usr/bin/pasta\", \"--version\"",
         "\"/usr/bin/passt\", \"--version\"",
     );
     assert_eq!(read_trace("x", &as_passt).problems.len(), 2);
-    let elsewhere = newer.replace("/usr/bin/passt.avx2", "/tmp/passtx");
-    assert_eq!(read_trace("x", &elsewhere).problems.len(), 2);
+    let no_build_name = newer.replace("/usr/bin/passt.avx2", "/tmp/passtx");
+    assert_eq!(read_trace("x", &no_build_name).problems.len(), 2);
     let not_a_probe = newer.replace("\"--version\"", "\"--splice-only\"");
     assert_eq!(read_trace("x", &not_a_probe).problems.len(), 2);
+    let pasta = "50 execve(\"/usr/bin/pasta\", [\"/usr/bin/pasta\", \"--version\"], 0x1 /* 3 vars */) = 0\n";
+    let between =
+        "50 execve(\"/usr/bin/env\", [\"/usr/bin/pasta\", \"--version\"], 0x1 /* 3 vars */) = 0\n";
+    let missed: Vec<String> = [
+        (
+            "a file named like passt's builds, started directly",
+            newer
+                .replace(pasta, "")
+                .replace("/usr/bin/passt.avx2", "/tmp/passt.x"),
+        ),
+        (
+            "right after pasta with other arguments",
+            newer.replacen("\"--version\"", "\"--help\"", 1),
+        ),
+        (
+            "after another program than pasta",
+            newer.replace(pasta, &format!("{pasta}{between}")),
+        ),
+        (
+            "after pasta in another process",
+            newer.replacen("50 execve", "49 execve", 1),
+        ),
+    ]
+    .iter()
+    .filter_map(|(case, log)| {
+        let problems = read_trace("x", log).problems;
+        (problems.len() != 2).then(|| format!("{case}: {problems:?}"))
+    })
+    .collect();
+    assert!(
+        missed.is_empty(),
+        "passt's build counted as pasta's probe: {missed:#?}"
+    );
 }
 
 /// Whether Bubblewrap can build a sandbox here.

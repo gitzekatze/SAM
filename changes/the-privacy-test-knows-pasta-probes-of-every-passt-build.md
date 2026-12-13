@@ -9,6 +9,8 @@
   command went online.
 - The test now recognises passt's program started by the name `pasta`,
   with only `--help` or `--version`, and lets it open TCP sockets of
-  either internet family. As before, that process may not connect or send
-  on any of them, nor connect to any internet address. SAM itself does
-  not change.
+  either internet family. A file named like passt's builds (`passt.…`)
+  counts only right after the same process ran the file `pasta` with the
+  same arguments, as pasta does when it starts itself again. As before,
+  that process may not connect or send on any of them, nor connect to any
+  internet address. SAM itself does not change.
