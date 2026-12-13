@@ -206,8 +206,19 @@ fn a_launch_started_while_closing_is_left_alone() {
     let (mut first, first_dir) = stand_in_runner(
         &base,
         &marks,
-        "trap 'sleep 2; exit 0' TERM; while :; do sleep 0.1; done",
+        "trap 'sleep 2; exit 0' TERM; touch \"$0/first-ready\"; while :; do sleep 0.1; done",
     );
+    // The stand-in holds its lock from its first moment, before its shell
+    // has set its trap; a real runner sets its handler before it takes the
+    // lock. So the closing begins once the stand-in says its trap is set:
+    // under load, a signal before the trap ended the shell at once, and the
+    // earlier launch did not quit by itself.
+    let first_ready = marks.join("first-ready");
+    let end = Instant::now() + Duration::from_secs(10);
+    while !first_ready.exists() {
+        assert!(Instant::now() < end, "the earlier launch did not start");
+        std::thread::sleep(Duration::from_millis(20));
+    }
     assert_eq!(app.running(&id), [first.id()]);
     let (paths, query) = (app.paths.clone(), id.clone());
     let closing = std::thread::spawn(move || {
@@ -244,7 +255,10 @@ fn a_launch_started_while_closing_is_left_alone() {
         took < Duration::from_secs(8),
         "closing waited for the later launch: {took:?}"
     );
-    assert!(first_ended.success(), "the earlier launch quit by itself");
+    assert!(
+        first_ended.success(),
+        "the earlier launch quit by itself: {first_ended}"
+    );
     assert!(second_runs, "the later launch was ended");
     assert!(!second_asked, "the later launch was asked to quit");
     assert!(!second_marked, "the later launch was marked as closed");
