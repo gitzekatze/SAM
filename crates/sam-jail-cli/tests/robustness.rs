@@ -147,6 +147,56 @@ fn newer_formats_are_left_untouched() {
     );
 }
 
+/// A settings file of an older format is still read: one without a format
+/// number and one of the format before the current one. Its settings stay
+/// in force, a change saves the file in the current format with them, and
+/// the original is kept once beside it as `config.toml.format<N>.bak`; a
+/// second change leaves that copy as it is.
+#[test]
+fn a_settings_file_of_an_older_format_is_still_read() {
+    let current = sam_core::format::CURRENT;
+    let settings = "[compatibility]\nbehavior = \"never\"\n[extraction]\nmax_files = 1234\n";
+    for (found, text) in [
+        (0, settings.to_string()),
+        (current - 1, format!("format = {}\n{settings}", current - 1)),
+    ] {
+        let e = env();
+        let file = e.config.join("config.toml");
+        fs::write(&file, &text).unwrap();
+        let o = sam(&e, &["--json", "config", "show"]);
+        no_panic(&o, "config show");
+        assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
+        let v: serde_json::Value = serde_json::from_slice(&o.stdout).unwrap();
+        assert_eq!(
+            v["data"]["compatibility"]["behavior"], "never",
+            "format {found}: {v}"
+        );
+        assert_eq!(
+            v["data"]["extraction"]["max_files"], 1234,
+            "format {found}: {v}"
+        );
+        let o = sam(&e, &["config", "set", "general.scan_downloads", "true"]);
+        assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
+        let saved = fs::read_to_string(&file).unwrap();
+        assert!(
+            saved.contains(&format!("format = {current}"))
+                && saved.contains("behavior = \"never\"")
+                && saved.contains("max_files = 1234")
+                && saved.contains("scan_downloads = true"),
+            "format {found}: {saved}"
+        );
+        let kept = e.config.join(format!("config.toml.format{found}.bak"));
+        assert_eq!(fs::read_to_string(&kept).unwrap(), text, "format {found}");
+        let o = sam(&e, &["config", "set", "general.scan_downloads", "false"]);
+        assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
+        assert_eq!(
+            fs::read_to_string(&kept).unwrap(),
+            text,
+            "format {found}: the copy was written again"
+        );
+    }
+}
+
 /// Damaged files are moved aside and reported, and SAM carries on.
 #[test]
 fn damaged_files_are_moved_aside_and_reported() {
