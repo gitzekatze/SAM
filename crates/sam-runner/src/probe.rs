@@ -1170,11 +1170,12 @@ mod tests {
         );
     }
 
-    /// The writes a program watching folders with inotify would see.
+    /// What a program watching folders with inotify for the events `mask`
+    /// would see.
     struct Watch(i32);
 
     impl Watch {
-        fn new(dirs: &[&Path]) -> Watch {
+        fn new(dirs: &[&Path], mask: u32) -> Watch {
             use std::os::unix::ffi::OsStrExt;
             // SAFETY: inotify_init1 takes flags only; the descriptor is
             // checked here and closed once in `drop`.
@@ -1182,8 +1183,6 @@ mod tests {
             assert!(fd >= 0, "inotify");
             for d in dirs {
                 let c = std::ffi::CString::new(d.as_os_str().as_bytes()).unwrap();
-                let mask =
-                    libc::IN_CLOSE_WRITE | libc::IN_CREATE | libc::IN_MODIFY | libc::IN_DELETE;
                 // SAFETY: `c` is a NUL-terminated path that lives for the call.
                 let wd = unsafe { libc::inotify_add_watch(fd, c.as_ptr(), mask) };
                 assert!(wd >= 0, "watch {}", d.display());
@@ -1229,10 +1228,11 @@ mod tests {
     /// expects the place not writable, or an answer that tells nothing (a
     /// running program, a refusal by a kernel layer, a filter), is tried.
     /// A writable file the check expects writable is probed without a
-    /// program watching it seeing anything, and a folder without one
-    /// seeing a file made, changed or removed; the invisible file may send
-    /// it one event that a file opened for writing was closed
-    /// (`IN_CLOSE_WRITE`, seen on Linux 7.3 in the test container).
+    /// program watching it for writes seeing any, and a folder without one
+    /// seeing a file made, changed or removed. A program watching the
+    /// folder for every event sees at most a file opened and closed after
+    /// writing while its write is tested (review S9; `IN_OPEN`, then
+    /// `IN_CLOSE_WRITE`, seen on Linux 7.3 in the test container).
     #[test]
     fn the_probe_writes_nothing_where_the_kernel_tells() {
         // (found writable, `Some(kernel_yes)` where it was tried)
@@ -1308,8 +1308,9 @@ mod tests {
         std::fs::write(&file, b"notes").unwrap();
         let dir = t.path().join("Projects");
         std::fs::create_dir(&dir).unwrap();
-        let around_file = Watch::new(&[t.path()]);
-        let in_dir = Watch::new(&[&dir]);
+        let writes = libc::IN_CLOSE_WRITE | libc::IN_CREATE | libc::IN_MODIFY | libc::IN_DELETE;
+        let around_file = Watch::new(&[t.path()], writes);
+        let in_dir = Watch::new(&[&dir], writes);
         for at in [&file, &dir] {
             let probe = ProbeTest::Folder {
                 path: at.clone(),
@@ -1320,9 +1321,20 @@ mod tests {
         }
         assert_eq!(around_file.events(), Vec::<u32>::new(), "the file: seen");
         let seen = in_dir.events();
-        sam_core::outln!("an invisible file in a watched folder sends {seen:x?}");
         let named = libc::IN_CREATE | libc::IN_DELETE | libc::IN_MODIFY;
         assert!(seen.iter().all(|m| m & named == 0), "the folder: {seen:x?}");
+        // Every event a program watching the folder sees while its write
+        // is tested (review of PR 213, S9): at most a file opened and
+        // closed after writing, which never appears in the folder.
+        let every = Watch::new(&[&dir], libc::IN_ALL_EVENTS);
+        assert!(writable(&dir, true, Measure::Place(Access::ReadWrite)));
+        let seen = every.events();
+        sam_core::outln!("watching every event, the folder's write test sends {seen:x?}");
+        let open_close = [libc::IN_OPEN, libc::IN_CLOSE_WRITE];
+        assert!(
+            seen.iter().all(|m| open_close.contains(m)),
+            "the folder, every event: {seen:x?}"
+        );
         assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 0);
     }
 

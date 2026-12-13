@@ -3204,8 +3204,9 @@ rules.
    kernel says yes for a folder, the test program still makes an
    invisible `O_TMPFILE` file there, which Landlock refuses where it does
    not let the app write. No file appears in the folder or goes away; a
-   program watching the folder may see one event that a file opened for
-   writing was closed (`IN_CLOSE_WRITE`, seen on Linux 7.3). A folder or
+   program watching the folder for every event sees two: a file opened,
+   then closed after writing (`IN_OPEN`, `IN_CLOSE_WRITE`, seen on Linux
+   7.3), for a file that never appears in the folder. A folder or
    file you own on a writable mount counts as writable even where its mode
    refuses writing, since the app could change the mode (not one of SAM's
    programs). A file is opened for writing, without making, shortening or
@@ -3285,6 +3286,9 @@ What this does not prove:
 - A folder or file you own whose mode refuses writing, where the check
   expects it writable: it counts as writable, since the app could change
   the mode, and nothing is tried, so one that Landlock refuses too passes.
+- Raw Bubblewrap arguments, your own setting rated Dangerous, can replace
+  what the check runs inside the sandbox, as they can change the sandbox
+  itself.
 
 An independent model of these rules double-checks the start's decisions in
 SAM's test suite, on fixed sample homes; checking real sandboxes against it
