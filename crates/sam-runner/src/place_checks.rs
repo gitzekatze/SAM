@@ -339,11 +339,13 @@ struct Items {
 /// for (`None`: whatever is there) and the most it lets through.
 type Proof = (Option<(u64, u64)>, Access);
 
-/// Whether a probe that proves `kept` when it passes proves all that one
-/// proving `dropped` would at the same place: it lets through no more, of
-/// the same object or of whatever is there. Every probe of a folder or
-/// file takes one measure of writing ([`probe::passes`]), so this is all
-/// that decides (review of PR 213, M1 and M4).
+/// Whether a probe that proves `kept` when it passes proves that the place
+/// shows no more than one proving `dropped` allows: it looks for the same
+/// object or for whatever is there, and lets through no more. Every probe
+/// of a folder or file takes one measure of writing ([`probe::passes`]).
+/// It does not prove what else the probe left out asks, such as that a
+/// place it expects read-only can be read (review of PR 213, M1, M4 and
+/// N17).
 fn covers(kept: Proof, dropped: Proof) -> bool {
     let object = kept.0.is_none() || kept.0 == dropped.0;
     object && lowest(kept.1, dropped.1) == kept.1
@@ -369,10 +371,10 @@ impl Items {
     }
 
     /// The check `test` with the id `id` and the title `title` (in the
-    /// user's language), unless a probe at its place already proves all
-    /// it would ([`covers`]): a check that allows more at the same place,
-    /// or looks for another object there, keeps this one beside it (review
-    /// of PR 213, M1).
+    /// user's language), unless a probe at its place already proves that
+    /// the place shows no more than this one allows ([`covers`]): a check
+    /// that allows more at the same place, or looks for another object
+    /// there, keeps this one beside it (review of PR 213, M1).
     fn add(&mut self, id: &str, title: String, test: ProbeTest) {
         if let Some((path, host_id, most)) = probe::bound(&test) {
             let there = self.probed.entry(path.to_path_buf()).or_default();
@@ -664,7 +666,8 @@ mod tests {
     }
 
     /// Review of PR 213, M1 and M4: the check leaves a probe out at a place
-    /// only where one kept there proves all it would. For every pair of
+    /// only where one kept there proves that the place shows no more than
+    /// the one left out allows. For every pair of
     /// probes of a folder or file that can meet at one place (a folder
     /// probe at each expectation, a probe of SAM's programs, a probe that
     /// nothing can be made there; each looking for one object, another, or

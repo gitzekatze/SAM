@@ -69,7 +69,8 @@ pub enum ProbeTest {
     Unreadable {
         path: PathBuf,
     },
-    /// Nothing can be created in this folder.
+    /// Whatever is at this place cannot be written, judged by the one
+    /// measure every probe of a folder or file takes ([`find`]).
     NotWritable {
         path: PathBuf,
     },
@@ -468,7 +469,8 @@ pub(crate) type Bound<'a> = (&'a Path, Option<(u64, u64)>, Access);
 /// a probe that a place is at most read-only (`Locked`, `NotWritable`)
 /// read-only. `None` for every other probe. The one source for what each
 /// such probe proves, for [`find`] and for the check's de-duplication
-/// ([`crate::place_checks`]).
+/// ([`crate::place_checks`]). Every kind is named, so a new one must be
+/// sorted in here (review of PR 213, N18).
 pub(crate) fn bound(t: &ProbeTest) -> Option<Bound<'_>> {
     match t {
         ProbeTest::Folder {
@@ -478,7 +480,26 @@ pub(crate) fn bound(t: &ProbeTest) -> Option<Bound<'_>> {
         } => Some((path, *host_id, *expect)),
         ProbeTest::Locked { path, host_id } => Some((path, *host_id, Access::ReadOnly)),
         ProbeTest::NotWritable { path } => Some((path, None, Access::ReadOnly)),
-        _ => None,
+        ProbeTest::Present { .. }
+        | ProbeTest::Unreadable { .. }
+        | ProbeTest::Env { .. }
+        | ProbeTest::Wayland { .. }
+        | ProbeTest::X11 { .. }
+        | ProbeTest::AbstractSocket { .. }
+        | ProbeTest::Audio { .. }
+        | ProbeTest::PipeWire { .. }
+        | ProbeTest::NoNetwork
+        | ProbeTest::Network
+        | ProbeTest::LocalPort { .. }
+        | ProbeTest::SessionBus { .. }
+        | ProbeTest::BusName { .. }
+        | ProbeTest::NoNewPrivileges
+        | ProbeTest::NoCapabilities
+        | ProbeTest::OwnProcesses
+        | ProbeTest::UserNamespaces { .. }
+        | ProbeTest::SyscallFilter { .. }
+        | ProbeTest::NoTerminalInjection { .. }
+        | ProbeTest::Landlock { .. } => None,
     }
 }
 
@@ -500,7 +521,8 @@ fn find(t: &ProbeTest) -> Option<Found> {
 /// its place (`found`, from [`find`]): hidden where the object is not
 /// there, read-only where it can be read and not written, writable where
 /// it can be written, at most read-only where it cannot be written. False
-/// for every other probe, which [`check`] decides on its own.
+/// for every other probe, which [`check`] decides on its own. Every kind
+/// is named, so a new one must be sorted in here (review of PR 213, N18).
 pub(crate) fn passes(t: &ProbeTest, found: &Found) -> bool {
     match t {
         ProbeTest::Folder { expect, .. } => match expect {
@@ -509,7 +531,26 @@ pub(crate) fn passes(t: &ProbeTest, found: &Found) -> bool {
             Access::ReadWrite => found.writable,
         },
         ProbeTest::Locked { .. } | ProbeTest::NotWritable { .. } => !found.writable,
-        _ => false,
+        ProbeTest::Present { .. }
+        | ProbeTest::Unreadable { .. }
+        | ProbeTest::Env { .. }
+        | ProbeTest::Wayland { .. }
+        | ProbeTest::X11 { .. }
+        | ProbeTest::AbstractSocket { .. }
+        | ProbeTest::Audio { .. }
+        | ProbeTest::PipeWire { .. }
+        | ProbeTest::NoNetwork
+        | ProbeTest::Network
+        | ProbeTest::LocalPort { .. }
+        | ProbeTest::SessionBus { .. }
+        | ProbeTest::BusName { .. }
+        | ProbeTest::NoNewPrivileges
+        | ProbeTest::NoCapabilities
+        | ProbeTest::OwnProcesses
+        | ProbeTest::UserNamespaces { .. }
+        | ProbeTest::SyscallFilter { .. }
+        | ProbeTest::NoTerminalInjection { .. }
+        | ProbeTest::Landlock { .. } => false,
     }
 }
 

@@ -150,7 +150,7 @@ protection ends. Each protection names the test that proves it; the
 | Landlock refuses a folder the check expects writable, and the check passes it on the kernel's yes | The check tries an invisible file there. **Not covered:** a file; a folder without invisible files, or one you own whose mode refuses writing | `the_sandbox_check_passes_and_catches_mismatches` |
 | The start shows an entry of *Your files* above its access, and the check passes it | The check probes each entry. This row supersedes "the sandbox check does not probe each entry yet" in the row on "your files" | `the_check_probes_each_entry_of_your_files_at_its_access` |
 | A place you may not write outside the sandbox passes the check where the app can write it | The check expects it at most read-only, which the probe fails where the app can write | `the_check_expects_no_more_than_the_person_may_do_outside_the_sandbox` |
-| The check drops a stricter probe, or one judges writing weakly | All take one measure; one is dropped only beside one for its object or any that allows no more | `a_probe_left_out_at_a_place_is_covered_by_one_kept_there`, `every_probe_of_a_folder_or_file_finds_the_same_writing_for_one_object` |
+| A stricter probe is left out, or one judges writing more weakly | One measure; left out only beside a probe of its object or whatever is there, allowing no more | `a_probe_left_out_at_a_place_is_covered_by_one_kept_there`, `every_probe_of_a_folder_or_file_finds_the_same_writing_for_one_object` |
 
 ## What SAM cannot protect against
 

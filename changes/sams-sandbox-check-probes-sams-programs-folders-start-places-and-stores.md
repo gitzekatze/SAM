@@ -33,8 +33,8 @@
   they only tried an invisible file, so an autostart folder you own
   whose mode refuses writing passed even where the app could change its
   mode. Where two probes would look at one place, the check leaves one
-  out only where the other looks for the same object and lets through no
-  more.
+  out only where the other looks for the same object, or for whatever is
+  there, and lets through no more.
 - A file the check expects writable that only Landlock refuses, and a
   folder the same on a file system without invisible files, pass the
   check: the kernel's yes counts there. So does a folder or file you own
