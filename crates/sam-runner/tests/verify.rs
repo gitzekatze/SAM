@@ -309,4 +309,68 @@ fn the_sandbox_check_passes_and_catches_mismatches() {
         "the start place shown writable is reported: {:?}",
         failures(&out)
     );
+
+    // 8. A folder the mount shows writable that Landlock refuses (review of
+    //    PR 213, M3): the kernel's answer whether this process may write
+    //    there does not ask Landlock, so the check must try. A raw
+    //    Bubblewrap argument puts rules of this test's own in place of
+    //    SAM's for its helper: Landlock lets the app write nowhere, and the
+    //    one check, of the whole home shown writable, expects it writable.
+    //    The check must fail, and its try leaves nothing in the home.
+    let refusing = root.join("landlock-refuses.json");
+    let spec = sam_runner::kernel::SandboxSpec {
+        landlock: Some(sam_runner::kernel::LandlockSpec {
+            read: vec!["/".into()],
+            write: Vec::new(),
+        }),
+        probe: Some(sam_runner::probe::ProbePlan {
+            checks: vec![sam_runner::probe::ProbeCheck {
+                id: "landlock-refuses".into(),
+                group: "Files".into(),
+                title: "Home refused by Landlock".into(),
+                test: sam_runner::probe::ProbeTest::Folder {
+                    path: home.clone(),
+                    host_id: sam_runner::probe::identity(&home),
+                    expect: sam_runner::probe::Access::ReadWrite,
+                },
+            }],
+        }),
+        ..Default::default()
+    };
+    fs::write(&refusing, serde_json::to_vec(&spec).unwrap()).unwrap();
+    let entries = fs::read_dir(&home).unwrap().count();
+    let raw = vec![
+        "--ro-bind".into(),
+        refusing.display().to_string(),
+        "/run/sam/sandbox.json".into(),
+    ];
+    app.set_permissions(&id, whole_home(raw)).unwrap();
+    let out = app.verify(&id).unwrap();
+    let enforced = &out.report.enforcement;
+    if enforced.contains("landlock: fully enforced")
+        || enforced.contains("landlock: partially enforced")
+    {
+        let seen: Vec<_> = out
+            .report
+            .results
+            .iter()
+            .filter(|r| r.id == "landlock-refuses")
+            .map(|r| (r.ok, r.observed.as_str()))
+            .collect();
+        assert_eq!(
+            seen,
+            [(Some(false), "can read, cannot write")],
+            "M3: the folder Landlock refuses is reported ({enforced})"
+        );
+        assert_eq!(
+            fs::read_dir(&home).unwrap().count(),
+            entries,
+            "M3: the try leaves nothing in the home"
+        );
+    } else {
+        sam_runner::contracts::skip(&format!(
+            "Landlock is not enforced here ({enforced}), so a folder it refuses cannot be made"
+        ))
+        .unwrap_or_else(|e| panic!("{e}"));
+    }
 }

@@ -2500,8 +2500,9 @@ mod tests {
     /// key, so a passed check stays valid: with each program's place in the
     /// key, each start of the AppImage, and the first check after a start
     /// made such a name, ran the whole check again. SAM's AppImage moved
-    /// (into `~/Downloads`) or SAM's folder kept elsewhere change it, so the
-    /// old result is not used; so does a start place that appears.
+    /// (into `~/Downloads`) or replaced by another file at its path, or
+    /// SAM's folder kept elsewhere change it, so the old result is not
+    /// used; so does a start place that appears.
     #[test]
     fn the_key_changes_when_sams_programs_or_folders_move_not_when_the_appimage_starts_again() {
         use crate::place_checks::{key as own_key, Walk};
@@ -2565,6 +2566,12 @@ mod tests {
         assert_ne!(key(&a1, &sams, &appeared), first, "a start place appeared");
         let elsewhere = [t.path().join("Games/sam")];
         assert_ne!(key(&a1, &elsewhere, &none), first, "SAM's folder elsewhere");
+        // Another file at the same path (review of PR 213, N11), made
+        // before the old one goes, so it cannot reuse its inode.
+        let newer = image.with_extension("new");
+        fs::write(&newer, "a newer AppImage").unwrap();
+        fs::rename(&newer, &image).unwrap();
+        assert_ne!(key(&a1, &sams, &none), first, "another file at its path");
         let moved = t.path().join("Downloads/SAM.AppImage");
         fs::create_dir_all(moved.parent().unwrap()).unwrap();
         fs::rename(&image, &moved).unwrap();

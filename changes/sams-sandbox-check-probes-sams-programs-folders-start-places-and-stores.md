@@ -17,19 +17,24 @@
   `~/.local/share/applications` with the whole home, and none of SAM's
   programs, folders or the entries of *Your files*.
 - Whether the app can write a folder or file, the probe first asks the
-  kernel without writing; only where that does not settle it does it
-  open a file for writing (making, shortening and changing nothing) or
-  make an invisible file in a folder. A sandbox that does what it should
+  kernel without writing. That answer does not ask Landlock, so a folder
+  the kernel lets the app write still gets an invisible file, which
+  Landlock refuses where it does not let the app write; a file is opened
+  for writing (making, shortening and changing nothing) only where the
+  kernel's answer does not settle it. A sandbox that does what it should
   has none of your files opened for writing. A folder or file you own on
   a writable mount counts as writable even where its mode refuses
   writing, since the app could change the mode (not SAM's programs). A
   program that runs, which the kernel refuses to open for writing, is
   judged by whether its mount is read-only.
+- A file the check expects writable that only Landlock refuses, and a
+  folder the same on a file system without invisible files, pass the
+  check: the kernel's yes counts there.
 - Each app is checked again once, because the check looks at more
   places; it is checked again when a start place, store or entry of
   *Your files* appears or goes away, when SAM's AppImage or SAM's folders
-  move, not when the same file is saved anew or the same AppImage starts
-  again.
+  move or another file takes the AppImage's place, not when the same
+  file is saved anew or the same AppImage starts again.
 - Where today's sandbox shows more than SAM's rules allow, the check now
   fails: a start place or store in a settings or data folder outside the
   home that a user folder or extra folder shows, a user folder or extra

@@ -3199,16 +3199,20 @@ rules.
    capabilities, user namespaces, and the seccomp and Landlock state.
    Whether it can write a folder or file it first asks the kernel without
    writing: a read-only mount, or a refusal by the mode or an access list,
-   means it cannot, and where the check expects the place writable, the
-   kernel's yes is enough. A folder or file you own on a writable mount
-   counts as writable even where its mode refuses writing, since the app
-   could change the mode (not one of SAM's programs). Only where the
-   kernel's answer does not settle it does the test program try: an
-   invisible `O_TMPFILE` file in a folder, or opening a file for writing
-   without making, shortening or changing anything. So a sandbox that does
-   what it should has none of your files opened for writing. A file a
-   program runs from, which the kernel refuses to open for writing, is
-   judged by whether its mount is read-only.
+   means it cannot, and where the check expects a file writable, the
+   kernel's yes is enough. That yes does not ask Landlock, so where the
+   kernel says yes for a folder, the test program still makes an
+   invisible `O_TMPFILE` file there, which Landlock refuses where it does
+   not let the app write. No file appears in the folder or goes away; a
+   program watching the folder may see one event that a file opened for
+   writing was closed (`IN_CLOSE_WRITE`, seen on Linux 7.3). A folder or
+   file you own on a writable mount counts as writable even where its mode
+   refuses writing, since the app could change the mode (not one of SAM's
+   programs). A file is opened for writing, without making, shortening or
+   changing anything, only where the kernel's answer does not settle it.
+   So a sandbox that does what it should has none of your files opened
+   for writing. A file a program runs from, which the kernel refuses to
+   open for writing, is judged by whether its mount is read-only.
 3. SAM compares what it observed with what it expects. For your files and
    folders, it expects at each place it looks (the home, each user folder,
    each extra folder) what the start's own plan shows there, the plan the
@@ -3271,6 +3275,13 @@ What this does not prove:
   the top of your home, a file of another user) under a grant that allows
   writing: the check expects it writable and reports a failure, though
   the sandbox does what it should.
+- A file the check expects writable that only Landlock refuses: the
+  kernel's yes counts, and the file is not opened for writing, so the
+  check passes it.
+- A folder the check expects writable on a file system without
+  `O_TMPFILE`: the kernel's yes counts there too, since the other way to
+  try puts a file in the folder for a moment, so a folder only Landlock
+  refuses passes.
 
 An independent model of these rules double-checks the start's decisions in
 SAM's test suite, on fixed sample homes; checking real sandboxes against it

@@ -160,11 +160,14 @@ pub(crate) fn widen(lists: &mut Lists, p: &PermissionSet, host: &HostInfo, walk:
 /// form that stays the same from start to start: the folder of each
 /// program outside the folder SAM's AppImage is mounted at for this start
 /// (not each name, since a start makes the missing names there), the
-/// AppImage file with its identity, and the top of each of SAM's folders
-/// `sams`, as named and where it really is (not what SAM writes inside).
-/// SAM's AppImage moved, SAM's programs installed elsewhere, or SAM's
+/// AppImage file with its inode, size and time of its last change, and
+/// the top of each of SAM's folders `sams`, as named and where it really
+/// is (not what SAM writes inside). SAM's AppImage moved or replaced by
+/// another file at its path, SAM's programs installed elsewhere, or SAM's
 /// folders kept elsewhere change it, so the check runs again (review of PR
-/// 213, M2); the same AppImage started again does not.
+/// 213, M2 and N11); the same AppImage started again does not. Its
+/// device's number is left out (review N8): a file system may get another
+/// at each mount, which only made the check run again.
 pub(crate) fn key(sams: &[PathBuf], walk: &Walk) -> serde_json::Value {
     let per_start = |at: &Path| walk.mounted_at.as_ref().is_some_and(|m| at.starts_with(m));
     let mut folders: Vec<&Path> = walk
@@ -179,10 +182,13 @@ pub(crate) fn key(sams: &[PathBuf], walk: &Walk) -> serde_json::Value {
     let mut tops: Vec<PathBuf> = sams.iter().flat_map(|s| [s.clone(), resolve(s)]).collect();
     tops.sort();
     tops.dedup();
-    let appimage = walk
-        .appimage
-        .as_ref()
-        .map(|a| serde_json::json!([a, probe::identity(a)]));
+    let appimage = walk.appimage.as_ref().map(|a| {
+        use std::os::unix::fs::MetadataExt;
+        let file = std::fs::metadata(a)
+            .ok()
+            .map(|m| (m.ino(), m.size(), m.mtime(), m.mtime_nsec()));
+        serde_json::json!([a, file])
+    });
     serde_json::json!({"programs": folders, "appimage": appimage, "sams": tops})
 }
 
@@ -775,15 +781,17 @@ mod tests {
         assert_eq!(expects(&places, "store", &gh), HID);
     }
 
-    /// Review of PR 213, S5: the check's work grows with the entries at
-    /// the top of the home, not faster. Its costly step is asking the
-    /// kernel where a path really is; a home with twice the entries, a
+    /// Review of PR 213, S5: the check's asks of the kernel where a path
+    /// really is grow with the entries at the top of the home, not faster.
+    /// That ask was its costly step; a home with twice the entries, a
     /// tenth of them hidden links and a tenth links "your files" makes
     /// anew, takes at most 2.2 times the asks for the check's items with
     /// "your files". Asking for every grant of the plan, or every link,
-    /// again at each entry took far more.
+    /// again at each entry took far more. The work in memory (each entry
+    /// compared with the hidden links, review N7) is not counted here; the
+    /// timing below shows it.
     #[test]
-    fn the_checks_work_grows_with_the_entries_of_the_home_not_faster() {
+    fn the_checks_kernel_lookups_grow_with_the_entries_of_the_home_not_faster() {
         let asks = |n: usize| {
             let c = Computer::new();
             for i in 0..n - n / 5 {

@@ -4,10 +4,11 @@
 //! the helper runs these checks instead of the app, after every layer is in
 //! place, and prints the results. Every check is harmless: nothing is
 //! written, and whether the app can write a folder or file is first asked
-//! of the kernel without writing ([`writable`]); only where that cannot
-//! tell, a folder gets an invisible O_TMPFILE file and a file is opened
-//! for writing without making, shortening or changing it. No network
-//! traffic leaves the computer.
+//! of the kernel without writing ([`writable`]); a folder the kernel lets
+//! the app write gets an invisible O_TMPFILE file, since that answer does
+//! not ask Landlock, and only where the kernel's answer cannot tell, a
+//! file is opened for writing without making, shortening or changing it.
+//! No network traffic leaves the computer.
 
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
@@ -214,8 +215,11 @@ pub fn identity(p: &Path) -> Option<(u64, u64)> {
 }
 
 /// Can a new file be created in `dir`? Uses an unnamed O_TMPFILE file that
-/// disappears when closed, so nothing ever shows up in the folder.
-fn can_create_in(dir: &Path) -> bool {
+/// disappears when closed, so nothing ever shows up in the folder. On a
+/// file system without O_TMPFILE, `kernel_yes` (the kernel already said
+/// the place may be written, where the check expects that) is the answer
+/// instead of a visible file ([`after_tmpfile`]).
+fn can_create_in(dir: &Path, kernel_yes: bool) -> bool {
     use std::os::unix::ffi::OsStrExt;
     let Ok(c) = std::ffi::CString::new(dir.as_os_str().as_bytes()) else {
         return false;
@@ -228,26 +232,46 @@ fn can_create_in(dir: &Path) -> bool {
             0o600,
         )
     };
-    if fd >= 0 {
+    let made = if fd >= 0 {
         // SAFETY: the descriptor opened above is closed exactly once here.
         unsafe { libc::close(fd) };
-        return true;
-    }
-    let e = std::io::Error::last_os_error().raw_os_error().unwrap_or(0);
-    if e == libc::EOPNOTSUPP || e == libc::EISDIR {
-        // File systems without O_TMPFILE: a hidden file, removed at once.
+        Ok(())
+    } else {
+        Err(std::io::Error::last_os_error().raw_os_error().unwrap_or(0))
+    };
+    after_tmpfile(made, kernel_yes, || {
+        // A hidden file, removed at once.
         let probe = dir.join(format!(".sam-check-{}", std::process::id()));
-        if std::fs::OpenOptions::new()
+        let made = std::fs::OpenOptions::new()
             .write(true)
             .create_new(true)
             .open(&probe)
-            .is_ok()
-        {
+            .is_ok();
+        if made {
             let _ = std::fs::remove_file(&probe);
-            return true;
         }
+        made
+    })
+}
+
+/// [`can_create_in`]'s answer for the result of its O_TMPFILE try (`Err`:
+/// the error number). Made: writable. Refused: not writable, also where
+/// the mount and the mode allow it and only Landlock refuses, which the
+/// kernel's yes leaves out (review of PR 213, M3). A file system without
+/// O_TMPFILE (`EOPNOTSUPP`, `EISDIR`): the kernel's yes where the check
+/// expects the place writable (`kernel_yes`), so a correct sandbox makes
+/// no visible file there; otherwise a hidden file made and removed at
+/// once (`visible_try`).
+fn after_tmpfile(
+    made: Result<(), i32>,
+    kernel_yes: bool,
+    visible_try: impl FnOnce() -> bool,
+) -> bool {
+    match made {
+        Ok(()) => true,
+        Err(libc::EOPNOTSUPP | libc::EISDIR) => kernel_yes || visible_try(),
+        Err(_) => false,
     }
-    false
 }
 
 /// How the probe tells whether the app can write what it looks at.
@@ -265,16 +289,18 @@ enum Measure {
 
 /// Could the app change the folder (`dir`) or file at `path`, measured as
 /// `measure` says? Asked of the kernel without writing where that tells
-/// (review of PR 213, S1), so a correct sandbox neither opens a file for
-/// writing nor makes one, and no program watching the file sees it
-/// written: a read-only mount, and a refusal by the mode, an access list
-/// or the read-only flag of the mount (`faccessat`), mean not writable;
-/// where the check expects the place writable, the kernel's yes settles
-/// it. Only where the check expects it not writable and the kernel says
-/// yes, or where the kernel's answer tells nothing (`ETXTBSY`, `EPERM`, a
-/// filter), a folder gets an invisible file and a file is opened for
-/// writing ([`can_create_in`], [`file_writable`]): there Landlock may
-/// still refuse, or the check is about to report a failure.
+/// (review of PR 213, S1), so a correct sandbox opens no file for
+/// writing, and no program watching a file sees it written: a read-only
+/// mount, and a refusal by the mode, an access list or the read-only flag
+/// of the mount (`faccessat`), mean not writable; for a file the check
+/// expects writable, the kernel's yes settles it. The kernel's yes does
+/// not ask Landlock, so a folder gets an invisible file wherever the
+/// kernel says yes ([`can_create_in`]): one the mount shows writable and
+/// only Landlock refuses is found not writable (review of PR 213, M3). A
+/// file is opened for writing ([`file_writable`]) only where the check
+/// expects it not writable and the kernel says yes, or where the kernel's
+/// answer tells nothing (`ETXTBSY`, `EPERM`, a filter): there Landlock
+/// may still refuse, or the check is about to report a failure.
 fn writable(path: &Path, dir: bool, measure: Measure) -> bool {
     let owned = measure != Measure::Program && owned_by_app(path);
     decide_writable(
@@ -282,8 +308,9 @@ fn writable(path: &Path, dir: bool, measure: Measure) -> bool {
         access_for_writing(path),
         measure == Measure::Place(Access::ReadWrite),
         owned,
-        || match dir {
-            true => can_create_in(path),
+        dir,
+        |kernel_yes| match dir {
+            true => can_create_in(path, kernel_yes),
             false => file_writable(path),
         },
     )
@@ -292,14 +319,18 @@ fn writable(path: &Path, dir: bool, measure: Measure) -> bool {
 /// [`writable`]'s answer from the mount (`read_only_mount`: `None` where
 /// it cannot be read), the kernel's answer to `faccessat` (`Err`: the
 /// error number), whether the check expects the place writable
-/// (`expected`) and whether the app owns it (`owned`), with `try_it` run
-/// only where these cannot tell.
+/// (`expected`), whether the app owns it (`owned`) and whether it is a
+/// folder (`folder`), with `try_it` run only where these cannot tell. A
+/// folder the check expects writable is tried even after the kernel's
+/// yes, which does not ask Landlock; `try_it` is told that yes
+/// (`kernel_yes`) for a file system without O_TMPFILE ([`after_tmpfile`]).
 fn decide_writable(
     read_only_mount: Option<bool>,
     access: Result<(), i32>,
     expected: bool,
     owned: bool,
-    try_it: impl FnOnce() -> bool,
+    folder: bool,
+    try_it: impl FnOnce(bool) -> bool,
 ) -> bool {
     if read_only_mount == Some(true) {
         return false;
@@ -309,8 +340,9 @@ fn decide_writable(
         // Refused by the mode or an access list: the app may still change
         // the mode of what it owns on a writable mount.
         Err(libc::EACCES) => owned && read_only_mount == Some(false),
-        Ok(()) if expected => true,
-        _ => try_it(),
+        Ok(()) if expected && !folder => true,
+        Ok(()) => try_it(expected),
+        _ => try_it(false),
     }
 }
 
@@ -469,7 +501,7 @@ fn check(t: &ProbeTest, enforcement: &str) -> (Option<bool>, String) {
             (Some(there == *expect), seen.into())
         }
         ProbeTest::NotWritable { path } => {
-            if can_create_in(path) {
+            if can_create_in(path, false) {
                 fail("can be written")
             } else {
                 pass("cannot be written")
@@ -1017,15 +1049,16 @@ mod tests {
         );
     }
 
-    /// A file is probed by opening it, never by making one: a file the app
-    /// may write is found writable, and the probe changes nothing (its
-    /// content, its time and the folder stay as they were). A program of
-    /// SAM's whose mode refuses writing is found read-only, while a place
-    /// the app owns on a writable mount counts as writable, since the app
-    /// could change its mode (review of PR 213, S2). An at-most-read-only
-    /// probe passes one that is not there and another object at the name.
+    /// A file is asked of the kernel first and, where that cannot tell,
+    /// opened, never made: a file the app may write is found writable, and
+    /// the probe changes nothing (its content, its time and the folder stay
+    /// as they were). A program of SAM's whose mode refuses writing is
+    /// found read-only, while a place the app owns on a writable mount
+    /// counts as writable, since the app could change its mode (review of
+    /// PR 213, S2). An at-most-read-only probe passes one that is not there
+    /// and another object at the name.
     #[test]
-    fn a_file_is_probed_by_opening_it_without_changing_it() {
+    fn a_file_is_judged_by_the_kernel_or_by_an_open_that_changes_nothing() {
         use std::os::unix::fs::PermissionsExt;
         let t = tempfile::tempdir().unwrap();
         let file = t.path().join("f");
@@ -1185,58 +1218,98 @@ mod tests {
         }
     }
 
-    /// Review of PR 213, S1: where the kernel tells, the probe writes
-    /// nothing and opens nothing for writing. A read-only mount and a
-    /// refusal mean not writable, and the kernel's yes settles a place the
-    /// check expects writable; only a yes where the check expects the
-    /// place not writable, or an answer that tells nothing (a running
-    /// program, a refusal by a kernel layer, a filter), is tried. A
-    /// writable file and folder the check expects writable are probed
-    /// without a program watching them seeing any write.
+    /// Review of PR 213, S1 and M3: where the kernel tells, the probe opens
+    /// no file for writing. A read-only mount and a refusal mean not
+    /// writable, and the kernel's yes settles a file the check expects
+    /// writable. That yes does not ask Landlock, so a folder the kernel
+    /// lets the app write gets an invisible file still, and Landlock's
+    /// refusal of it means not writable; on a file system without
+    /// O_TMPFILE the kernel's yes stands for a folder the check expects
+    /// writable, and no visible file is made. A yes where the check
+    /// expects the place not writable, or an answer that tells nothing (a
+    /// running program, a refusal by a kernel layer, a filter), is tried.
+    /// A writable file the check expects writable is probed without a
+    /// program watching it seeing anything, and a folder without one
+    /// seeing a file made, changed or removed; the invisible file may send
+    /// it one event that a file opened for writing was closed
+    /// (`IN_CLOSE_WRITE`, seen on Linux 7.3 in the test container).
     #[test]
     fn the_probe_writes_nothing_where_the_kernel_tells() {
-        let tried = |mount, access, expected, owned| {
-            let mut tried = false;
-            let w = decide_writable(mount, access, expected, owned, || {
-                tried = true;
+        // (found writable, `Some(kernel_yes)` where it was tried)
+        let tried = |mount, access, expected, owned, folder| {
+            let mut told = None;
+            let w = decide_writable(mount, access, expected, owned, folder, |kernel_yes| {
+                told = Some(kernel_yes);
                 true
             });
-            (w, tried)
+            (w, told)
         };
         let ok = Ok(());
+        for folder in [false, true] {
+            assert_eq!(
+                tried(Some(true), ok, true, true, folder),
+                (false, None),
+                "read-only mount"
+            );
+            assert_eq!(
+                tried(Some(false), Err(libc::EROFS), false, true, folder),
+                (false, None)
+            );
+            assert_eq!(
+                tried(Some(false), Err(libc::EACCES), false, false, folder),
+                (false, None)
+            );
+            assert_eq!(
+                tried(Some(false), ok, false, false, folder),
+                (true, Some(false)),
+                "expected not"
+            );
+            for e in [libc::ETXTBSY, libc::EPERM, libc::ENOSYS] {
+                assert_eq!(
+                    tried(Some(false), Err(e), true, true, folder),
+                    (true, Some(false)),
+                    "{e}"
+                );
+            }
+        }
         assert_eq!(
-            tried(Some(true), ok, true, true),
-            (false, false),
-            "read-only mount"
+            tried(Some(false), ok, true, false, false),
+            (true, None),
+            "a file expected writable"
         );
+        assert_eq!(tried(None, ok, true, false, false), (true, None));
         assert_eq!(
-            tried(Some(false), Err(libc::EROFS), false, true),
-            (false, false)
+            tried(Some(false), ok, true, false, true),
+            (true, Some(true)),
+            "a folder expected writable: Landlock is not asked"
         );
-        assert_eq!(
-            tried(Some(false), Err(libc::EACCES), false, false),
-            (false, false)
-        );
-        assert_eq!(
-            tried(Some(false), ok, true, false),
-            (true, false),
-            "expected writable"
-        );
-        assert_eq!(tried(None, ok, true, false), (true, false));
-        assert_eq!(
-            tried(Some(false), ok, false, false),
-            (true, true),
-            "expected not"
-        );
-        for e in [libc::ETXTBSY, libc::EPERM, libc::ENOSYS] {
-            assert_eq!(tried(Some(false), Err(e), true, true), (true, true), "{e}");
+        assert_eq!(tried(None, ok, true, false, true), (true, Some(true)));
+        // The invisible file's answer: (found writable, visible file tried)
+        let after = |made, kernel_yes| {
+            let mut visible = false;
+            let w = after_tmpfile(made, kernel_yes, || {
+                visible = true;
+                true
+            });
+            (w, visible)
+        };
+        for kernel_yes in [false, true] {
+            assert_eq!(after(Ok(()), kernel_yes), (true, false));
+            for e in [libc::EACCES, libc::EPERM, libc::EROFS] {
+                assert_eq!(after(Err(e), kernel_yes), (false, false), "{e}");
+            }
+        }
+        for e in [libc::EOPNOTSUPP, libc::EISDIR] {
+            assert_eq!(after(Err(e), true), (true, false), "no O_TMPFILE: {e}");
+            assert_eq!(after(Err(e), false), (true, true), "no O_TMPFILE: {e}");
         }
         let t = tempfile::tempdir().unwrap();
         let file = t.path().join("notes.txt");
         std::fs::write(&file, b"notes").unwrap();
         let dir = t.path().join("Projects");
         std::fs::create_dir(&dir).unwrap();
-        let watch = Watch::new(&[t.path(), &dir]);
+        let around_file = Watch::new(&[t.path()]);
+        let in_dir = Watch::new(&[&dir]);
         for at in [&file, &dir] {
             let probe = ProbeTest::Folder {
                 path: at.clone(),
@@ -1245,7 +1318,12 @@ mod tests {
             };
             assert_eq!(check(&probe, "").0, Some(true), "{}", at.display());
         }
-        assert_eq!(watch.events(), Vec::<u32>::new(), "writes seen");
+        assert_eq!(around_file.events(), Vec::<u32>::new(), "the file: seen");
+        let seen = in_dir.events();
+        sam_core::outln!("an invisible file in a watched folder sends {seen:x?}");
+        let named = libc::IN_CREATE | libc::IN_DELETE | libc::IN_MODIFY;
+        assert!(seen.iter().all(|m| m & named == 0), "the folder: {seen:x?}");
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 0);
     }
 
     /// Review of PR 213, S2: a place the app owns on a writable mount
@@ -1270,20 +1348,24 @@ mod tests {
             assert_eq!((place, program), (true, false), "{}", at.display());
         }
         std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o755)).unwrap();
-        assert!(!decide_writable(
-            None,
-            Err(libc::EACCES),
-            false,
-            true,
-            || true
-        ));
-        assert!(!decide_writable(
-            Some(false),
-            Err(libc::EACCES),
-            false,
-            false,
-            || true
-        ));
+        for folder in [false, true] {
+            assert!(!decide_writable(
+                None,
+                Err(libc::EACCES),
+                false,
+                true,
+                folder,
+                |_| true
+            ));
+            assert!(!decide_writable(
+                Some(false),
+                Err(libc::EACCES),
+                false,
+                false,
+                folder,
+                |_| true
+            ));
+        }
     }
 
     /// Review K-1: the check for an abstract socket of the host really
