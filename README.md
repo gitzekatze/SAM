@@ -63,9 +63,11 @@ the same tool Flatpak uses, and its window works like Flatseal's.
    AppImageLauncher or Gear Lever, already made a menu entry for the app, SAM
    offers to hide that entry.
 5. **Test.** The *Test* button starts the real sandbox with a probe program
-   instead of the app, confirms from the inside that the sandbox matches the
-   start's plan within the settings and SAM's own rules, and then starts the
-   app for a few seconds to see that it runs.
+   instead of the app and confirms from the inside that it shows your home
+   and folders as SAM decided for this start, never more than your settings
+   and SAM's own rules allow, and that the network, display, device, D-Bus
+   and protection-layer settings apply. Then it starts the app for a few
+   seconds to see that it runs.
 
 > [!NOTE]
 > SAM makes AppImages much safer, but no sandbox makes every app perfectly
