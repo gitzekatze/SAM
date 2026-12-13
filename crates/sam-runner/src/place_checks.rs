@@ -777,8 +777,9 @@ mod tests {
 
     /// Review of PR 213, S5: what the check costs for a home with 300
     /// entries at its top, 30 of them hidden links, with "your files": the
-    /// plan of its items and their probes, measured and printed (read it
-    /// with `--nocapture`), and each within 10 seconds.
+    /// start's own plan, which every start makes anyway, the check's items
+    /// and their probes, measured and printed (read it with
+    /// `--nocapture`), and each within 10 seconds.
     #[test]
     fn the_check_of_a_home_with_300_entries_at_its_top_stays_quick() {
         use std::time::{Duration, Instant};
@@ -793,8 +794,17 @@ mod tests {
         for i in 0..30 {
             symlink(&target, c.h.home.join(format!(".link-{i:02}"))).unwrap();
         }
+        let p = perms(|f| f.files = Perm::Rw);
+        let cfg = Config::default();
         let start = Instant::now();
-        let (items, _) = c.checks(&perms(|f| f.files = Perm::Rw));
+        let answers = answers_before_start(None, &p, &cfg, &c.paths, &c.h);
+        let started = start.elapsed();
+        let start = Instant::now();
+        let mut lists = Lists::of(&p, &cfg, &c.paths, &c.h);
+        widen(&mut lists, &p, &c.h, &c.walk);
+        let mut items = crate::file_checks::file_checks(&answers, &p, &c.h, &lists);
+        let places = place_checks(&answers, &p, &c.h, &lists, &c.walk, &items);
+        items.extend(places);
         let planned = start.elapsed();
         let entries = items.iter().filter(|i| i.id == "entry").count();
         let all = items.len();
@@ -802,12 +812,14 @@ mod tests {
         let report = probe::run(&probe::ProbePlan { checks: items }, "");
         let probed = start.elapsed();
         sam_core::outln!(
-            "a home with 300 entries at its top: {entries} entry items of {all}, \
-             plan {planned:?}, probes {probed:?} ({} results)",
+            "a home with 300 entries at its top: {entries} entry items of {all}; \
+             the start's plan {started:?}, the check's items {planned:?}, \
+             probes {probed:?} ({} results)",
             report.results.len()
         );
         assert!(entries >= 270, "{entries}");
-        assert!(planned < Duration::from_secs(10), "plan {planned:?}");
+        assert!(started < Duration::from_secs(10), "start {started:?}");
+        assert!(planned < Duration::from_secs(10), "items {planned:?}");
         assert!(probed < Duration::from_secs(10), "probes {probed:?}");
     }
 }
