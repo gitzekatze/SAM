@@ -1764,6 +1764,7 @@ tests = [
   "the_release_command_checks_for_a_test_program_before_it_starts",
   "the_upgrade_test_builds_the_sam_it_checks",
   "the_upgrade_test_chooses_its_mode_from_the_two_source_trees",
+  "the_upgrade_test_shows_its_stand_in_bubblewrap_sees_a_start",
   "release_builds_use_one_fixed_rust_and_stop_on_overflow",
   "release_builds_never_turn_on_debug_assertions",
   "cargo_config_only_replaces_sources",

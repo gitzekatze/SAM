@@ -1,9 +1,12 @@
-//! The upgrade test's choice of mode (`tests/upgrade/run.sh --self-test`).
-//! The script runs from a temporary copy beside this checkout's own
+//! The upgrade test's own checks (`tests/upgrade/run.sh --self-test`): its
+//! choice of mode, and its checks with the stand-in Bubblewrap. The script
+//! runs from a temporary copy beside this checkout's own
 //! `crates/sam-core/src/format.rs`. Its check of where it runs
 //! (`tests/not-on-a-desktop.sh`) sees a container mark in a temporary
-//! folder, so this test passes or fails alike wherever it runs; it never
-//! runs in a desktop session either way (tests run only in a container).
+//! folder, so this test passes or fails alike wherever it runs. Its
+//! `--self-test` runs only git and small stand-in scripts in a temporary
+//! folder and starts none of SAM's programs, so passing the guard here
+//! starts nothing.
 #![allow(clippy::unwrap_used, clippy::panic)] // a test: a panic is a failed test
 
 use std::fs;
@@ -23,18 +26,10 @@ const CONTAINER_MARKS: [(&str, &str); 4] = [
     ("/run/host", "host"),
 ];
 
-/// The upgrade test chooses its mode from the two source trees: break mode
-/// when the format the older version writes (`CURRENT` in its format.rs, 0
-/// where that file is missing, as in v0.1.0) is below the oldest app record
-/// format the newer tree reads (`OLDEST_READ`), else continuity mode. Its
-/// self-test checks a version without format.rs and one of format 1 against
-/// this checkout (break mode), formats 2 and 3 against later trees that
-/// still read them (continuity mode), format 2 against a tree that reads
-/// only format 3 (break mode), and an error for a number that cannot be
-/// read: a CURRENT that is no number or is named twice, a tree without
-/// OLDEST_READ or without format.rs, and a ref git does not know.
-#[test]
-fn the_upgrade_test_chooses_its_mode_from_the_two_source_trees() {
+/// Runs the part `part` of the script's self-test from a temporary copy
+/// and asserts that it passes with exactly `cases` cases, each named with
+/// `part`, so a case that was lost does not go unnoticed.
+fn self_test_passes(part: &str, cases: usize) {
     let tmp = tempfile::tempdir().unwrap();
     let t = tmp.path();
     let (repo, marks) = (t.join("repo"), t.join("marks"));
@@ -54,7 +49,7 @@ fn the_upgrade_test_chooses_its_mode_from_the_two_source_trees() {
 
     let out = Command::new("sh")
         .arg(repo.join("tests/upgrade/run.sh"))
-        .arg("--self-test")
+        .args(["--self-test", part])
         .current_dir(t)
         .env("TMPDIR", t)
         .output()
@@ -63,12 +58,45 @@ fn the_upgrade_test_chooses_its_mode_from_the_two_source_trees() {
         String::from_utf8_lossy(&out.stdout),
         String::from_utf8_lossy(&out.stderr),
     );
+    let ok = said
+        .lines()
+        .filter(|l| l.starts_with(&format!("ok   {part}: ")))
+        .count();
     assert!(
         out.status.success()
             && said.lines().last() == Some("RESULT pass")
-            && said.lines().any(|l| l.starts_with("ok   "))
+            && ok == cases
             && !said.lines().any(|l| l.starts_with("FAIL")),
-        "the self-test of the upgrade test's mode: {:?}\n{said}{err}",
+        "the self-test's part {part}: {:?}, {ok} of {cases} cases ok\n{said}{err}",
         out.status.code()
     );
+}
+
+/// The upgrade test chooses its mode from the two source trees: break mode
+/// when the format the older version writes (`CURRENT` in its format.rs, 0
+/// where that file is missing, as in v0.1.0) is below the oldest app record
+/// format the newer tree reads (`OLDEST_READ`), else continuity mode. Its
+/// self-test checks a version without format.rs and one of format 1 against
+/// this checkout (break mode), formats 2 and 3 against later trees that
+/// still read them (continuity mode), format 2 against a tree that reads
+/// only format 3 (break mode), and an error for a number that cannot be
+/// read: a CURRENT that is no number or is named twice, a tree without
+/// OLDEST_READ or without format.rs, and a ref git does not know. All 11
+/// cases must pass.
+#[test]
+fn the_upgrade_test_chooses_its_mode_from_the_two_source_trees() {
+    self_test_passes("mode", 11);
+}
+
+/// In break mode the upgrade test shows that starting an old app starts
+/// nothing with a stand-in Bubblewrap that notes every call. Its positive
+/// control passes only for a command that reaches the stand-in, and stops
+/// with an error naming the stand-in for one that never does (SAM took
+/// another Bubblewrap). A refusal counts only when the command fails,
+/// names the old record's file with the reason, and reaches no
+/// Bubblewrap: not when it reaches the stand-in after printing the reason,
+/// starts, fails otherwise, or names another record. All 7 cases must pass.
+#[test]
+fn the_upgrade_test_shows_its_stand_in_bubblewrap_sees_a_start() {
+    self_test_passes("stand-in", 7);
 }

@@ -2,7 +2,9 @@
 # Upgrade test: what an older SAM saved, as this SAM handles it.
 #
 #   tests/upgrade/run.sh [OLD_REF] WORKDIR     (OLD_REF defaults to v0.1.0)
-#   tests/upgrade/run.sh --self-test           (checks how the mode is chosen)
+#   tests/upgrade/run.sh --self-test [PART]    (checks how the mode is chosen,
+#       PART mode, and the checks with the stand-in Bubblewrap, PART
+#       stand-in; both without PART)
 #
 # Builds this checkout's sam-jail first (into CARGO_TARGET_DIR when that is
 # set, as cargo does, else target/), so the test never checks an older
@@ -19,13 +21,17 @@
 #   v0.1.0): this SAM reads none of the older app records and leaves each
 #   byte for byte as it was; `sam-jail list` names each; `sam-jail run` and
 #   the menu launcher (`sam-jail-run --app-id`) stop with the reason for an
-#   old app and start nothing (a stand-in Bubblewrap notes any call). The
-#   preset is still read, with the two values SAM 0.1.0 wrote that this SAM
-#   reads in its own words: the network mode `filtered` as no network, and
-#   raw Bubblewrap arguments under `extra_backend_args` as the raw-argument
-#   setting. The setting is kept. Each AppImage added again makes a new app
-#   that passes the sandbox check and starts, and the old records are still
-#   byte for byte as they were after that.
+#   old app and start nothing, and the menu launcher's notice names it too.
+#   A stand-in Bubblewrap notes any call. A sandbox check of an AppImage
+#   file must reach it first, or the test stops with an error: otherwise
+#   "starts nothing" would prove nothing. The preset is still read, with the
+#   two values SAM 0.1.0 wrote that this SAM reads in its own words: the
+#   network mode `filtered` as no network, and raw Bubblewrap arguments
+#   under `extra_backend_args` as the raw-argument setting. The setting is
+#   kept. Each AppImage added again makes a new app that passes the sandbox
+#   check and starts. Its ID begins with the old app's ID, and both ways of
+#   starting the old app still stop with the reason and start neither app.
+#   The old records are still byte for byte as they were after that.
 # - Continuity mode otherwise: both apps are read with their custom
 #   permissions, the preset and the setting are there, no app asks for a
 #   review, and each app passes the sandbox check and starts.
@@ -91,6 +97,68 @@ upgrade_mode() { # REF CHECKOUT TREE
     fi
 }
 
+# The reason SAM gives for an app record an older SAM saved, after the
+# record's path.
+older="was saved by an older version of SAM, which this version no longer reads"
+
+# A stand-in Bubblewrap in DIR/spy that notes every call in DIR/bwrap-calls
+# (and fails, so nothing could run even if SAM went on), and a stand-in
+# notify-send that notes every notice in DIR/notices. SAM takes them only
+# because a developer build reads SAM_TRUST_TOOLS_IN.
+spy_make() { # DIR
+    spy="$1/spy" spy_calls="$1/bwrap-calls" spy_notices="$1/notices"
+    mkdir -p "$spy"
+    printf '#!/bin/sh\necho "$*" >> "%s"\nexit 1\n' "$spy_calls" >"$spy/bwrap"
+    printf '#!/bin/sh\necho "$*" >> "%s"\n' "$spy_notices" >"$spy/notify-send"
+    chmod 755 "$spy/bwrap" "$spy/notify-send"
+}
+# Runs COMMAND with the stand-ins trusted and first on PATH, its output in
+# LOG, after forgetting earlier calls and notices; fails when COMMAND does.
+spy_run() { # LOG COMMAND...
+    sr_log=$1
+    shift
+    rm -f "$spy_calls" "$spy_notices"
+    SAM_TRUST_TOOLS_IN="$spy" PATH="$spy:$PATH" "$@" >"$sr_log" 2>&1
+}
+# The positive control: COMMAND, run as spy_run runs it, must reach the
+# stand-in Bubblewrap. Prints an ok line when it did. Otherwise it fails
+# with an error naming the stand-in: SAM took another Bubblewrap or none,
+# so the stand-in noting no call would prove nothing.
+spy_control() { # WHAT LOG COMMAND...
+    sc_what=$1
+    shift
+    spy_run "$@" || true
+    if [ -e "$spy_calls" ]; then
+        echo "ok   the stand-in Bubblewrap notes a call from $sc_what"
+    else
+        echo "the stand-in Bubblewrap $spy/bwrap noted no call from $sc_what (see $1): SAM did not take it, so it cannot show that an old app starts nothing" >&2
+        return 1
+    fi
+}
+# "yes" when COMMAND, run as spy_run runs it, fails, names the old record
+# ID's file with the reason, and reaches no Bubblewrap.
+refused() { # ID LOG COMMAND...
+    r_id=$1
+    shift
+    if spy_run "$@"; then
+        echo "no, it started (see $1)"
+        return
+    fi
+    case $(cat "$1") in
+        *"/$r_id.json $older"*) ;;
+        *) echo "no, another error (see $1)"; return ;;
+    esac
+    if [ -e "$spy_calls" ]; then echo "no, Bubblewrap was called"; else echo yes; fi
+}
+# "yes" when the last command's notice names the old record ID's file with
+# the reason: a start from the menu has no terminal to print it in.
+noticed() { # ID
+    case $(cat "$spy_notices" 2>/dev/null) in
+        *"/$1.json $older"*) echo yes ;;
+        *) echo "no (see $spy_notices)" ;;
+    esac
+}
+
 # The self-test of the mode's choice: older versions are tags of a sample
 # git repository; the newer trees are this checkout and sample folders.
 # git runs without the settings of the person running it.
@@ -108,30 +176,74 @@ st_tree() { # NAME [FORMAT.RS TEXT]: a source tree with that format.rs (none wit
     mkdir -p "$st/$1/crates/sam-core/src"
     if [ $# -ge 2 ]; then printf '%s\n' "$2" >"$st/$1/$format_file"; fi
 }
+st_judge() { # WHAT GOT WANT: WANT is "error WORD" (an error naming WORD), or GOT itself or its start before a space
+    case $3 in
+        error\ *)
+            case $2 in "error ("*"${3#error }"*) st_ok=yes ;; *) st_ok=no ;; esac
+            ;;
+        *)
+            case $2 in "$3" | "$3 "*) st_ok=yes ;; *) st_ok=no ;; esac
+            ;;
+    esac
+    if [ "$st_ok" = yes ]; then
+        echo "ok   $1"
+    else
+        echo "FAIL $1: expected $3, got $2"
+        st_fail=1
+    fi
+}
 st_case() { # WHAT REF TREE WANT: WANT is break, continuity, or "error WORD" (an error naming WORD)
     if st_out=$(upgrade_mode "$2" "$st/repo" "$3" 2>&1); then
         st_got=${st_out%% *}
     else
         st_got="error ($st_out)"
     fi
-    case $4 in
-        error\ *)
-            case $st_got in "error ("*"${4#error }"*) st_ok=yes ;; *) st_ok=no ;; esac
-            ;;
-        *)
-            if [ "$st_got" = "$4" ]; then st_ok=yes; else st_ok=no; fi
-            ;;
-    esac
-    if [ "$st_ok" = yes ]; then
-        echo "ok   $1"
-    else
-        echo "FAIL $1: expected $4, got $st_got"
-        st_fail=1
-    fi
+    st_judge "$1" "$st_got" "$4"
 }
-self_test() {
+st_prog() { # NAME BODY: a program of the stand-in part's, in $st/bin
+    printf '#!/bin/sh\n%s\n' "$2" >"$st/bin/$1"
+    chmod 755 "$st/bin/$1"
+}
+self_test_stand_in() {
+    # The programs stand in for SAM; the one Bubblewrap they may reach is
+    # the stand-in, first on PATH.
+    spy_make "$st"
+    mkdir -p "$st/bin"
+    st_prog reaches-bubblewrap 'bwrap --unshare-all true'
+    st_prog takes-another-bubblewrap 'exit 1'
+    st_prog refuses "echo \"sam-jail: /data/apps/\$1.json $older. SAM leaves it untouched.\" >&2; exit 1"
+    st_prog refuses-after-a-start "bwrap --unshare-all true; echo \"sam-jail: /data/apps/\$1.json $older.\" >&2; exit 1"
+    st_prog starts 'exit 0'
+    st_prog fails-otherwise 'echo "sam-jail: no app has this ID" >&2; exit 1'
+    if st_out=$(spy_control "a program that reaches it" "$st/control.log" "$st/bin/reaches-bubblewrap" 2>&1); then st_got=pass; else st_got="error ($st_out)"; fi
+    st_judge "stand-in: the control passes for a program that reaches the stand-in Bubblewrap" "$st_got" pass
+    if st_out=$(spy_control "a program that does not" "$st/control.log" "$st/bin/takes-another-bubblewrap" 2>&1); then st_got=pass; else st_got="error ($st_out)"; fi
+    st_judge "stand-in: the control stops with an error naming the stand-in for a program that never reaches it" "$st_got" "error stand-in Bubblewrap $st/spy/bwrap noted no call"
+    st_judge "stand-in: a refusal that names the old record and reaches no Bubblewrap counts" \
+        "$(refused app-1 "$st/refused.log" "$st/bin/refuses" app-1)" yes
+    st_judge "stand-in: a refusal that reaches Bubblewrap does not count" \
+        "$(refused app-1 "$st/refused.log" "$st/bin/refuses-after-a-start" app-1)" "no, Bubblewrap was called"
+    st_judge "stand-in: a start does not count as a refusal" \
+        "$(refused app-1 "$st/refused.log" "$st/bin/starts" app-1)" "no, it started"
+    st_judge "stand-in: another error does not count as a refusal" \
+        "$(refused app-1 "$st/refused.log" "$st/bin/fails-otherwise" app-1)" "no, another error"
+    st_judge "stand-in: a refusal naming another record does not count" \
+        "$(refused app-1 "$st/refused.log" "$st/bin/refuses" app-2)" "no, another error"
+}
+self_test() { # [PART]: mode, stand-in, or both without PART
+    case ${1:-both} in
+        mode | stand-in | both) ;;
+        *) echo "the self-test has no part $1 (mode, stand-in)" >&2; exit 2 ;;
+    esac
     st=$(mktemp -d "${TMPDIR:-/tmp}/sam-upgrade-self-test.XXXXXX")
     trap 'rm -rf "$st"' EXIT
+    st_fail=0
+    case ${1:-both} in mode | both) self_test_mode ;; esac
+    case ${1:-both} in stand-in | both) self_test_stand_in ;; esac
+    if [ $st_fail = 0 ]; then echo "RESULT pass"; else echo "RESULT fail"; fi
+    exit $st_fail
+}
+self_test_mode() {
     export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 \
         GIT_AUTHOR_NAME=SAM GIT_AUTHOR_EMAIL=sam@example.invalid \
         GIT_COMMITTER_NAME=SAM GIT_COMMITTER_EMAIL=sam@example.invalid
@@ -154,24 +266,21 @@ pub const OLDEST_READ: u32 = 2;'
 pub const OLDEST_READ: u32 = 3;'
     st_tree no-oldest-read 'pub const CURRENT: u32 = 1;'
     st_tree no-format-file
-    st_fail=0
-    st_case "a version without format.rs, as v0.1.0, against this checkout: break mode" like-v0.1.0 "$here" break
-    st_case "format 1 against this checkout: break mode" format-1 "$here" break
-    st_case "format 2 against a later tree that reads format 2: continuity mode" format-2 "$st/reads-2" continuity
-    st_case "format 3 against a later tree that writes 3 and reads 2: continuity mode" format-3 "$st/reads-2" continuity
-    st_case "format 2 against a tree that reads only format 3: break mode" format-2 "$st/reads-3" break
-    st_case "format 3 against a tree that reads format 3: continuity mode" format-3 "$st/reads-3" continuity
-    st_case "a CURRENT that is no number stops with an error" unreadable "$st/reads-2" "error CURRENT"
-    st_case "CURRENT named twice stops with an error" twice "$st/reads-2" "error CURRENT"
-    st_case "a tree without OLDEST_READ stops with an error" format-2 "$st/no-oldest-read" "error OLDEST_READ"
-    st_case "a tree without format.rs stops with an error" format-2 "$st/no-format-file" "error OLDEST_READ"
-    st_case "a ref git does not know stops with an error" no-such-tag "$st/reads-2" "error no-such-tag"
-    if [ $st_fail = 0 ]; then echo "RESULT pass"; else echo "RESULT fail"; fi
-    exit $st_fail
+    st_case "mode: a version without format.rs, as v0.1.0, against this checkout: break mode" like-v0.1.0 "$here" break
+    st_case "mode: format 1 against this checkout: break mode" format-1 "$here" break
+    st_case "mode: format 2 against a later tree that reads format 2: continuity mode" format-2 "$st/reads-2" continuity
+    st_case "mode: format 3 against a later tree that writes 3 and reads 2: continuity mode" format-3 "$st/reads-2" continuity
+    st_case "mode: format 2 against a tree that reads only format 3: break mode" format-2 "$st/reads-3" break
+    st_case "mode: format 3 against a tree that reads format 3: continuity mode" format-3 "$st/reads-3" continuity
+    st_case "mode: a CURRENT that is no number stops with an error" unreadable "$st/reads-2" "error CURRENT"
+    st_case "mode: CURRENT named twice stops with an error" twice "$st/reads-2" "error CURRENT"
+    st_case "mode: a tree without OLDEST_READ stops with an error" format-2 "$st/no-oldest-read" "error OLDEST_READ"
+    st_case "mode: a tree without format.rs stops with an error" format-2 "$st/no-format-file" "error OLDEST_READ"
+    st_case "mode: a ref git does not know stops with an error" no-such-tag "$st/reads-2" "error no-such-tag"
 }
 
 if [ "${1:-}" = --self-test ]; then
-    self_test
+    self_test "${2:-}"
 fi
 if [ $# -ge 2 ]; then ref=$1; shift; else ref=v0.1.0; fi
 work=$(mkdir -p "${1:?usage: run.sh [OLD_REF] WORKDIR}" && cd "$1" && pwd)
@@ -252,7 +361,6 @@ check "the setting is kept" "$(data config get general.theme)" '"dark"'
 if [ "$mode" = break ]; then
     runner="$target/debug/sam-jail-run"
     [ -x "$runner" ] || { echo "the build left no $runner"; exit 2; }
-    older="was saved by an older version of SAM, which this version no longer reads"
     # "yes" when each old record is byte for byte as the older version saved it.
     unchanged() { python3 -c "import pathlib,sys; s,d=map(pathlib.Path,sys.argv[1:]); fs=sorted(s.glob('*.json')); print('yes' if fs and all((d/f.name).is_file() and (d/f.name).read_bytes()==f.read_bytes() for f in fs) else 'no')" "$work/saved" "$SAM_DATA_DIR/apps" || echo no; }
     "$new" --json list >"$work/tmp/list.out" 2>"$work/tmp/list.err" || true
@@ -262,33 +370,21 @@ if [ "$mode" = break ]; then
         case $listed in *"/$id.json $older"*) named=yes ;; *) named=no ;; esac
         check "sam-jail list names $id.json as saved by an older version" "$named" yes
     done
-    # Starts of an old app, with a stand-in Bubblewrap that notes every
-    # call (and fails), so nothing could run even if SAM tried. SAM trusts
-    # it only because a developer build reads SAM_TRUST_TOOLS_IN.
-    mkdir -p "$work/spy"
-    printf '#!/bin/sh\necho "$*" >> "%s"\nexit 1\n' "$work/bwrap-calls" >"$work/spy/bwrap"
-    printf '#!/bin/sh\necho "$*" >> "%s"\n' "$work/notices" >"$work/spy/notify-send"
-    chmod 755 "$work/spy/bwrap" "$work/spy/notify-send"
-    # "yes" when COMMAND fails, names the old record ID's file with the
-    # reason, and reaches no Bubblewrap.
-    refused() { # ID LOG COMMAND...
-        r_id=$1 r_log=$2
-        shift 2
-        rm -f "$work/bwrap-calls"
-        if SAM_TRUST_TOOLS_IN="$work/spy" PATH="$work/spy:$PATH" "$@" >"$r_log" 2>&1; then
-            echo "no, it started (see $r_log)"
-            return
-        fi
-        case $(cat "$r_log") in
-            *"/$r_id.json $older"*) ;;
-            *) echo "no, another error (see $r_log)"; return ;;
-        esac
-        if [ -e "$work/bwrap-calls" ]; then echo "no, Bubblewrap was called"; else echo yes; fi
+    # Starts of an old app, with the stand-in Bubblewrap (spy_make). First
+    # the positive control: a sandbox check of an AppImage file (nothing is
+    # unpacked or stored) starts a sandbox, so it must reach the stand-in.
+    spy_make "$work"
+    spy_control "sam-jail verify of an AppImage file" "$work/tmp/control-verify.log" "$new" verify "$work/apps/Writer-1.0-x86_64.AppImage" || exit 2
+    # Both ways of starting each old app: stopped with the reason, nothing
+    # started. ROUND names when.
+    refusals() { # ROUND
+        for id in "$writer" "$player"; do
+            check "sam-jail run $id stops with the reason and starts nothing$1" "$(refused "$id" "$work/tmp/refused-run-$id.log" "$new" run "$id")" yes
+            check "sam-jail-run --app-id $id stops with the reason and starts nothing$1" "$(refused "$id" "$work/tmp/refused-menu-$id.log" "$runner" --app-id "$id")" yes
+            check "the menu launcher's notice names $id.json with the reason$1" "$(noticed "$id")" yes
+        done
     }
-    for id in "$writer" "$player"; do
-        check "sam-jail run $id stops with the reason and starts nothing" "$(refused "$id" "$work/tmp/refused-run-$id.log" "$new" run "$id")" yes
-        check "sam-jail-run --app-id $id stops with the reason and starts nothing" "$(refused "$id" "$work/tmp/refused-menu-$id.log" "$runner" --app-id "$id")" yes
-    done
+    refusals ""
     check "each record of SAM $ref is byte for byte as it was" "$(unchanged)" yes
     # What the older version's preset leads to here: network "filtered" is
     # read as no network, the raw arguments as the raw-argument setting.
@@ -311,6 +407,22 @@ if [ "$mode" = break ]; then
     done
     # shellcheck disable=SC2086 # the IDs are words without spaces
     check "this SAM lists the two apps added again and no other" "$(data list | python3 -c "import json,sys; ids=sorted(a['id'] for a in json.loads(sys.stdin.read())); print('yes' if len(ids)==2 and ids==sorted(sys.argv[1:]) else ids)" $again || echo ERROR)" yes
+    # Now an app this SAM reads has an ID that begins with each old ID
+    # (the ID is lengthened while the old one is taken), so an old ID could
+    # match it. Both ways of starting the new apps reach the stand-in, and
+    # both ways of starting the old ones still stop and start neither app.
+    for id in "$writer" "$player"; do
+        prefixed="no, none of:$again"
+        for app in $again; do
+            case $app in "$id"?*) prefixed=yes ;; esac
+        done
+        check "an app added again has an ID that begins with $id" "$prefixed" yes
+    done
+    for app in $again; do
+        spy_control "sam-jail run $app" "$work/tmp/control-run-$app.log" "$new" run "$app" || exit 2
+        spy_control "sam-jail-run --app-id $app" "$work/tmp/control-menu-$app.log" "$runner" --app-id "$app" || exit 2
+    done
+    refusals " while an app added again has an ID that begins with it"
     check "each record of SAM $ref is still byte for byte as it was" "$(unchanged)" yes
 else
     marked() { "$new" --json info "$1" 2>/dev/null | tail -n1 | python3 -c "import json,sys; v=json.loads(sys.stdin.read()); print(str(bool(((v.get('data') or {}).get('entry') or {}).get('changed_outside'))).lower() if v.get('ok') else 'ERROR')" || echo ERROR; }
