@@ -5,7 +5,7 @@
 > the version reports changed over time, and the latest commits. For people
 > who use SAM, the front page is [README.md](README.md).
 >
-> Generated on 2026-12-14 at 00:44 from commit `6028e9ad`
+> Generated on 2026-12-14 at 00:46 from commit `e25fab8b`
 > by `scripts/dashboard.py`. The website
 > builds this page again with every change to SAM; this file in the repository
 > is renewed with every version report (`make report`).
@@ -22,8 +22,8 @@
 | **Real AppImages** | 229 of 240 start in their sandbox (run of 2026-11-20 on commit 707cdd3) |
 | **Mutation testing** | 86.6 % of 1,364 deliberate mistakes caught (of those that could be built; run of 2026-11-20 on commit 707cdd3) |
 | **Version** | 0.1.0 (the number changes only when a version is published) |
-| **Latest commit** | `6028e9ad` SAM's upgrade test proves its stand-in Bubblewrap sees a start |
-| **Commits so far** | 1953 |
+| **Latest commit** | `e25fab8b` SAM's release texts describe the upgrade test once and only what changed |
+| **Commits so far** | 1961 |
 | **Version reports** | 10; the newest is [0.1.0-0fe5e52](docs/reports/0.1.0-0fe5e52.md) |
 
 > **How to read the badge:** it shows the last CI run on GitHub (unit,
@@ -2038,9 +2038,17 @@
 
 | Commit | Date | Change |
 |---|---|---|
+| [`e25fab8b`](https://github.com/gitzekatze/SAM/commit/e25fab8b) | 2026-12-14 | SAM's release texts describe the upgrade test once and only what changed |
+| [`ec50a09a`](https://github.com/gitzekatze/SAM/commit/ec50a09a) | 2026-12-14 | Merge the head of the branch that reads only the preset and settings shapes SAM writes, after its second fix round |
 | [`6028e9ad`](https://github.com/gitzekatze/SAM/commit/6028e9ad) | 2026-12-14 | SAM's upgrade test proves its stand-in Bubblewrap sees a start |
+| [`5c2647bf`](https://github.com/gitzekatze/SAM/commit/5c2647bf) | 2026-12-14 | SAM's development dashboard is generated from the committed state of this change after the second fix round |
+| [`5f274582`](https://github.com/gitzekatze/SAM/commit/5f274582) | 2026-12-14 | Merge the final head of the branch that no longer reads app records of an older SAM, after its fourth fix round |
+| [`a91ad81f`](https://github.com/gitzekatze/SAM/commit/a91ad81f) | 2026-12-14 | SAM reads SAM 0.1.0's names in JSON input and never writes a preset over a file it cannot read |
 | [`a3196f45`](https://github.com/gitzekatze/SAM/commit/a3196f45) | 2026-12-14 | SAM's development dashboard is generated from the committed state of this change |
 | [`396325f4`](https://github.com/gitzekatze/SAM/commit/396325f4) | 2026-12-14 | SAM's release guide says the upgrade test runs in break mode from v0.1.0 |
+| [`5852e042`](https://github.com/gitzekatze/SAM/commit/5852e042) | 2026-12-14 | SAM's development dashboard is generated from the committed state of this change after the fourth fix round |
+| [`ca6d650b`](https://github.com/gitzekatze/SAM/commit/ca6d650b) | 2026-12-14 | SAM's window test checks that every start on the app page passes the ID of the record the page shows |
+| [`365c0d6f`](https://github.com/gitzekatze/SAM/commit/365c0d6f) | 2026-12-14 | SAM's cleanup also offers an old app's second copy of its menu entry, and its menu notice and interface page say exactly when a start finds no app |
 | [`e0b1341d`](https://github.com/gitzekatze/SAM/commit/e0b1341d) | 2026-12-14 | SAM's upgrade test chooses a break mode from the two source trees |
 | [`7e1173ab`](https://github.com/gitzekatze/SAM/commit/7e1173ab) | 2026-12-13 | SAM's development dashboard is generated from the committed state of this change |
 | [`09baa0a5`](https://github.com/gitzekatze/SAM/commit/09baa0a5) | 2026-12-13 | Merge the final head of the branch that no longer reads app records of an older SAM |
@@ -2060,13 +2068,5 @@
 | [`2af4a325`](https://github.com/gitzekatze/SAM/commit/2af4a325) | 2026-12-13 | Merge pull request #221 from gitzekatze/sams-guide-names-the-check-file-on-older-file-systems |
 | [`2a35517e`](https://github.com/gitzekatze/SAM/commit/2a35517e) | 2026-12-13 | SAM's Test text names the app's own settings, and the guide names a leftover check file |
 | [`73d2b71a`](https://github.com/gitzekatze/SAM/commit/73d2b71a) | 2026-12-13 | SAM's guide, security page and window say exactly what the sandbox check changes |
-| [`4dbcff34`](https://github.com/gitzekatze/SAM/commit/4dbcff34) | 2026-12-13 | SAM's guide names the file the sandbox check makes on file systems without invisible files |
-| [`e5288e48`](https://github.com/gitzekatze/SAM/commit/e5288e48) | 2026-12-13 | Merge pull request #213 from gitzekatze/sam-check-probes-sams-programs-folders-start-places-and-stores |
-| [`f88d579b`](https://github.com/gitzekatze/SAM/commit/f88d579b) | 2026-12-13 | SAM's development dashboard is generated from the committed state of this change |
-| [`2077c4f2`](https://github.com/gitzekatze/SAM/commit/2077c4f2) | 2026-12-13 | SAM reads presets and settings only in the shapes it writes |
-| [`ca5a688b`](https://github.com/gitzekatze/SAM/commit/ca5a688b) | 2026-12-13 | SAM's development dashboard is generated from the committed state of this change |
-| [`fd1d7117`](https://github.com/gitzekatze/SAM/commit/fd1d7117) | 2026-12-13 | SAM's menu launcher starts an app by its exact ID only and its code check sees every documented code |
-| [`3d983c0e`](https://github.com/gitzekatze/SAM/commit/3d983c0e) | 2026-12-13 | Merge the latest state of the branch that drops the repair code of SAM 0.1.0 |
-| [`cbf980cc`](https://github.com/gitzekatze/SAM/commit/cbf980cc) | 2026-12-13 | SAM's development dashboard and translation files are generated from the committed state of this change |
 
 The full history is at [https://github.com/gitzekatze/SAM/commits/main](https://github.com/gitzekatze/SAM/commits/main).
