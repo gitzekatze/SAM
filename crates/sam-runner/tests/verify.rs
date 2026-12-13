@@ -276,6 +276,18 @@ fn the_sandbox_check_passes_and_catches_mismatches() {
     ] {
         assert!(passed(&out, title), "A2b: {title} checked");
     }
+    // The helper was seen where the sandbox shows it, not passed unseen.
+    let helper = out
+        .report
+        .results
+        .iter()
+        .find(|r| r.title == "SAM's program /run/sam/sam-jail-run cannot be changed")
+        .map(|r| r.observed.as_str());
+    assert_eq!(
+        helper,
+        Some("can read, cannot write"),
+        "A2b: the helper seen"
+    );
     let mut p = PermissionSet::strict_gui();
     p.filesystem.files = Access::Rw;
     app.set_permissions(&id, p).unwrap();

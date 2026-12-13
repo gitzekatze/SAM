@@ -81,7 +81,9 @@ fn checks(
     answers: &sam_sandbox::answers::Answers,
 ) -> ProbePlan {
     let fs = &p.filesystem;
-    let lists = crate::file_checks::Lists::of(p, cfg, paths, host);
+    let walk = crate::place_checks::Walk::here();
+    let mut lists = crate::file_checks::Lists::of(p, cfg, paths, host);
+    crate::place_checks::widen(&mut lists, p, host, &walk);
     // Files: the home, each user folder and each extra folder, as the
     // start's plan shows them, capped by the settings and SAM's own rules.
     let mut v: Vec<ProbeCheck> = crate::file_checks::file_checks(answers, p, host, &lists);
@@ -140,7 +142,6 @@ fn checks(
     }
     // SAM's programs, SAM's folders, every start place and credential
     // store, and each entry of "your files", found by the check's own walk.
-    let walk = crate::place_checks::Walk::here();
     let places = crate::place_checks::place_checks(answers, p, host, &lists, &walk, &v);
     v.extend(places);
     v.push(c(
@@ -675,12 +676,22 @@ fn list_dev(dir: &str, prefix: &str) -> Vec<PathBuf> {
 /// version number), is checked again (audit: the key left them out).
 pub fn check_key(app: &AppEntry, cfg: &Config, paths: &Paths, host: &HostInfo) -> String {
     let planned = plan_for(app, &app.profile.permissions, cfg, paths, host);
-    check_key_of(app, cfg, host, &planned)
+    check_key_of(app, cfg, paths, host, &planned)
 }
 
 /// [`check_key`] for the plan a check ran (B2 R82: computed afterwards,
-/// a service that started during the check would enter the key untested).
-fn check_key_of(app: &AppEntry, cfg: &Config, host: &HostInfo, planned: &ProbePlan) -> String {
+/// a service that started during the check would enter the key untested),
+/// with where SAM's programs and SAM's folders lie in a steady form
+/// ([`crate::place_checks::key`]).
+fn check_key_of(
+    app: &AppEntry,
+    cfg: &Config,
+    paths: &Paths,
+    host: &HostInfo,
+    planned: &ProbePlan,
+) -> String {
+    let lists = crate::file_checks::Lists::of(&app.profile.permissions, cfg, paths, host);
+    let walk = crate::place_checks::Walk::here();
     check_key_with(
         app,
         cfg,
@@ -688,6 +699,7 @@ fn check_key_of(app: &AppEntry, cfg: &Config, host: &HostInfo, planned: &ProbePl
         crate::find_helper(),
         sam_core::util::which("pasta"),
         planned,
+        crate::place_checks::key(&lists.sams, &walk),
     )
 }
 
@@ -700,11 +712,14 @@ fn check_key_of(app: &AppEntry, cfg: &Config, host: &HostInfo, planned: &ProbePl
 /// the places of [`crate::place_checks`] (a start file or an entry of "your
 /// files" saved anew is another object at the same place, with the same
 /// expectation), and without the checks of SAM's programs and SAM's own
-/// folders, whose places SAM changes itself while what the check expects
-/// there follows from the settings and SAM's build, both in the key
-/// ([`crate::place_checks::SAMS_OWN_IDS`]: with them, every start of SAM's
-/// AppImage had a new key, and so had the first check after a start made
-/// the missing names of SAM's programs).
+/// folders ([`crate::place_checks::SAMS_OWN_IDS`]), whose paths change by
+/// themselves: SAM's AppImage shows its programs in a new folder on every
+/// start, a start makes the missing names of SAM's programs, and SAM writes
+/// its records into its folders, so each start of the AppImage, and the
+/// first check after a start made such a name, had a new key. Where those
+/// programs and folders lie enters the key in a steady form instead
+/// ([`crate::place_checks::key`]), so a moved AppImage or a moved folder of
+/// SAM's is checked again.
 fn plan_fingerprint(planned: &ProbePlan) -> Vec<serde_json::Value> {
     let place = |id: &str| crate::place_checks::PLACE_IDS.contains(&id);
     let sams_own = |id: &str| crate::place_checks::SAMS_OWN_IDS.contains(&id);
@@ -733,7 +748,8 @@ fn plan_fingerprint(planned: &ProbePlan) -> Vec<serde_json::Value> {
         .collect()
 }
 
-/// [`check_key`] with SAM's helper, pasta and the plan given.
+/// [`check_key`] with SAM's helper, pasta, the plan and where SAM's
+/// programs and folders lie (`sams_own`) given.
 fn check_key_with(
     app: &AppEntry,
     cfg: &Config,
@@ -741,6 +757,7 @@ fn check_key_with(
     helper: Option<PathBuf>,
     pasta: Option<PathBuf>,
     planned: &ProbePlan,
+    sams_own: serde_json::Value,
 ) -> String {
     // Which build of a program: its size and time, which an update or a
     // new build changes (not its path: SAM's AppImage shows it at a new
@@ -772,6 +789,7 @@ fn check_key_with(
         "security": &cfg.security,
         "host": host_state,
         "plan": planned,
+        "sams_own": sams_own,
     });
     sam_intake::fingerprint::short_hash(data.to_string().as_bytes())
 }
@@ -860,7 +878,9 @@ pub(crate) fn at_the_start(
     paths: &Paths,
     host: &HostInfo,
 ) -> ProbePlan {
-    let lists = crate::file_checks::Lists::of(p, cfg, paths, host);
+    let walk = crate::place_checks::Walk::here();
+    let mut lists = crate::file_checks::Lists::of(p, cfg, paths, host);
+    crate::place_checks::widen(&mut lists, p, host, &walk);
     let answers = start.answers();
     let files = crate::file_checks::file_checks(&answers, p, host, &lists);
     let rest: Vec<ProbeCheck> = planned
@@ -873,7 +893,6 @@ pub(crate) fn at_the_start(
         })
         .collect();
     let taken: Vec<ProbeCheck> = files.iter().chain(&rest).cloned().collect();
-    let walk = crate::place_checks::Walk::here();
     let places = crate::place_checks::place_checks(&answers, p, host, &lists, &walk, &taken);
     let mut planned = ProbePlan {
         checks: files.into_iter().chain(places).chain(rest).collect(),
@@ -901,7 +920,7 @@ pub fn verify(app: &AppEntry, cfg: &Config, paths: &Paths, host: &HostInfo) -> R
     // start ran the whole check again and the app showed as not checked.
     // Where the computer changes, the key changes with it, and the app is
     // checked again, never passed on a stale result.
-    let key = check_key_of(app, cfg, host, &planned);
+    let key = check_key_of(app, cfg, paths, host, &planned);
     let prepared = prepare(
         app,
         &LaunchOptions {
@@ -2396,6 +2415,7 @@ mod tests {
                 Some(helper.clone()),
                 Some(pasta.clone()),
                 &planned,
+                serde_json::Value::Null,
             )
         };
         let before = key(&h);
@@ -2422,7 +2442,7 @@ mod tests {
         let (cfg, app) = (Config::default(), AppEntry::default());
         let key = |h: &HostInfo| {
             let planned = plan(&app.profile.permissions, &cfg, &sam_paths(), h);
-            check_key_with(&app, &cfg, h, None, None, &planned)
+            check_key_with(&app, &cfg, h, None, None, &planned, serde_json::Value::Null)
         };
         let before = key(&h);
         assert_eq!(key(&h), before, "the same computer, the same key");
@@ -2470,42 +2490,83 @@ mod tests {
         );
     }
 
-    /// Where SAM's programs and SAM's own folders lie, and what SAM keeps
-    /// there, do not enter the key: SAM's AppImage shows its programs at a
-    /// new place on every start, a start makes the missing names of SAM's
-    /// programs, and SAM writes its records into its folders, so each start
-    /// of the AppImage, and the first check after such a start, ran the
-    /// whole check again and showed the app as not checked. A start place
-    /// that appears does enter it.
+    /// Where SAM's programs and SAM's own folders lie enters the key in a
+    /// steady form (review of PR 213, M2). The same AppImage started again
+    /// (shown in a new folder for that start), a name a start makes beside
+    /// SAM's programs, and a record SAM writes inside its folders keep the
+    /// key, so a passed check stays valid: with each program's place in the
+    /// key, each start of the AppImage, and the first check after a start
+    /// made such a name, ran the whole check again. SAM's AppImage moved
+    /// (into `~/Downloads`) or SAM's folder kept elsewhere change it, so the
+    /// old result is not used; so does a start place that appears.
     #[test]
-    fn the_key_leaves_out_where_sams_programs_and_folders_lie() {
-        let none = plan_fingerprint(&ProbePlan { checks: Vec::new() });
-        let one = |id: &str, test| {
-            plan_fingerprint(&ProbePlan {
-                checks: vec![c(id, "Files", "X", test)],
-            })
-        };
-        for at in [
-            "/tmp/.mount_SAMa1/usr/bin/sam-jail",
-            "/tmp/.mount_SAMb2/usr/bin/sam-jail",
-        ] {
-            let program = ProbeTest::Locked {
-                path: at.into(),
-                host_id: None,
+    fn the_key_changes_when_sams_programs_or_folders_move_not_when_the_appimage_starts_again() {
+        use crate::place_checks::{key as own_key, Walk};
+        let t = tempfile::tempdir().unwrap();
+        let h = host_in(t.path());
+        let (cfg, app) = (Config::default(), AppEntry::default());
+        let image = t.path().join("Applications/SAM.AppImage");
+        fs::create_dir_all(image.parent().unwrap()).unwrap();
+        fs::write(&image, "an AppImage").unwrap();
+        // SAM's programs: in the folder the AppImage is mounted at for one
+        // start (`mount`), or installed in a folder (`None`), with `names`.
+        let walk = |mount: Option<&str>, image: Option<&Path>, names: &[&str]| {
+            let mounted_at = mount.map(|m| PathBuf::from(format!("/tmp/.mount_{m}")));
+            let bin = match &mounted_at {
+                Some(m) => m.join("usr/bin"),
+                None => PathBuf::from("/opt/sam/bin"),
             };
-            assert_eq!(one("program", program), none, "{at}");
-        }
-        let folder = |at: &str| ProbeTest::Folder {
-            path: at.into(),
-            host_id: None,
-            expect: Access::Hidden,
+            let mut programs: Vec<(PathBuf, PathBuf)> =
+                names.iter().map(|n| (bin.join(n), bin.join(n))).collect();
+            programs.extend(image.map(|i| (i.to_path_buf(), i.to_path_buf())));
+            programs.push((sam_sandbox::HELPER_INSIDE.into(), bin.join("sam-jail-run")));
+            Walk {
+                programs,
+                config: None,
+                data: None,
+                appimage: image.map(Path::to_path_buf),
+                mounted_at,
+            }
         };
-        assert_eq!(one("sams-folder", folder("/d/sam/homes")), none);
-        assert_ne!(
-            one("start-place", folder("/h/.config/autostart")),
-            none,
-            "a start place that appears"
+        let sams = vec![t.path().join("data/sam")];
+        let key = |w: &Walk, sams: &[PathBuf], plan: &ProbePlan| {
+            check_key_with(&app, &cfg, &h, None, None, plan, own_key(sams, w))
+        };
+        let none = ProbePlan::default();
+        let item = |id: &str, at: &str| ProbePlan {
+            checks: vec![c(
+                id,
+                "Files",
+                "X",
+                ProbeTest::Folder {
+                    path: at.into(),
+                    host_id: None,
+                    expect: Access::Hidden,
+                },
+            )],
+        };
+        let first = key(
+            &walk(Some("SAMa1"), Some(&image), &["sam-jail"]),
+            &sams,
+            &none,
         );
+        let again = walk(Some("SAMb2"), Some(&image), &["sam-jail", "sam-gtk"]);
+        assert_eq!(key(&again, &sams, &none), first, "the same AppImage again");
+        let a1 = walk(Some("SAMa1"), Some(&image), &["sam-jail"]);
+        let record = item("sams-folder", "/d/sam/homes");
+        assert_eq!(key(&a1, &sams, &record), first, "a record in SAM's folder");
+        let installed = key(&walk(None, None, &["sam-jail"]), &sams, &none);
+        let made = walk(None, None, &["sam-jail", "sam-gtk"]);
+        assert_eq!(key(&made, &sams, &none), installed, "a name a start made");
+        let appeared = item("start-place", "/h/.config/autostart");
+        assert_ne!(key(&a1, &sams, &appeared), first, "a start place appeared");
+        let elsewhere = [t.path().join("Games/sam")];
+        assert_ne!(key(&a1, &elsewhere, &none), first, "SAM's folder elsewhere");
+        let moved = t.path().join("Downloads/SAM.AppImage");
+        fs::create_dir_all(moved.parent().unwrap()).unwrap();
+        fs::rename(&image, &moved).unwrap();
+        let after = walk(Some("SAMa1"), Some(&moved), &["sam-jail"]);
+        assert_ne!(key(&after, &sams, &none), first, "the AppImage moved");
     }
 
     /// B2 R79: the check expects the session bus wherever the start gives

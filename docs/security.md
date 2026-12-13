@@ -3194,13 +3194,21 @@ rules.
    program instead of the app, after Landlock and the syscall filter are in
    place.
 2. The test program observes the sandbox from the inside: which folders
-   and files it sees (by device and inode), where it can write (with
-   invisible `O_TMPFILE` files in a folder; a file it opens for writing
-   without making, shortening or changing anything, and one a program runs
-   from, which the kernel refuses to open for writing, it judges by
-   whether its mount is read-only), network routes, device nodes,
-   reachable D-Bus names, `NoNewPrivs`, capabilities, user namespaces, and
-   the seccomp and Landlock state.
+   and files it sees (by device and inode), where it can write, network
+   routes, device nodes, reachable D-Bus names, `NoNewPrivs`,
+   capabilities, user namespaces, and the seccomp and Landlock state.
+   Whether it can write a folder or file it first asks the kernel without
+   writing: a read-only mount, or a refusal by the mode or an access list,
+   means it cannot, and where the check expects the place writable, the
+   kernel's yes is enough. A folder or file you own on a writable mount
+   counts as writable even where its mode refuses writing, since the app
+   could change the mode (not one of SAM's programs). Only where the
+   kernel's answer does not settle it does the test program try: an
+   invisible `O_TMPFILE` file in a folder, or opening a file for writing
+   without making, shortening or changing anything. So a sandbox that does
+   what it should has none of your files opened for writing. A file a
+   program runs from, which the kernel refuses to open for writing, is
+   judged by whether its mount is read-only.
 3. SAM compares what it observed with what it expects. For your files and
    folders, it expects at each place it looks (the home, each user folder,
    each extra folder) what the start's own plan shows there, the plan the
@@ -3215,8 +3223,8 @@ rules.
    By a walk of its own through the places your settings and this
    computer name, never through what the sandbox mounts, it also looks
    at:
-   - SAM's programs (C4), wherever the sandbox would show them, and SAM's
-     helper inside the sandbox: none may be writable;
+   - each of SAM's programs (C4), as named and where it really is, and
+     SAM's helper where the sandbox shows it: none may be writable;
    - SAM's own folders (C2), at the top and one level inside, as named and
      where they really are: hidden;
    - every start place (C3): at most read-only;
@@ -3228,7 +3236,8 @@ rules.
    It looks at start places, key folders and stores under your home as
    named and as it really is, under the folders `XDG_CONFIG_HOME` and
    `XDG_DATA_HOME` name, also outside the home, and where each really
-   leads.
+   leads; a user folder or extra folder at or inside one of them is
+   expected no more than that place.
    Where the sandbox binds a folder of the system (the system and library
    folders it binds read-only whole, the parts of the system it binds
    inside the folders it makes itself) or SAM's own fonts and theme files
@@ -3253,9 +3262,15 @@ What this does not prove:
 - A start place, store or program that is not there when the check runs:
   there is nothing to look at, and the check does not ask whether the app
   could make it.
-- A file whose mode alone refuses writing counts as not writable, also a
-  program of SAM's that you own, whose mode the app could change where
-  its mount is writable.
+- What a link inside a start place leads to: the check does not look
+  inside start places.
+- A program of SAM's that you own, on a mount the app may write, whose
+  mode alone refuses writing: it counts as not writable, though the app
+  could change its mode.
+- A place where your computer itself refuses writing (a read-only drive at
+  the top of your home, a file of another user) under a grant that allows
+  writing: the check expects it writable and reports a failure, though
+  the sandbox does what it should.
 
 An independent model of these rules double-checks the start's decisions in
 SAM's test suite, on fixed sample homes; checking real sandboxes against it
@@ -3267,11 +3282,13 @@ the whole home (`~/.mozilla/firefox`) is such a case: the sandbox shows it,
 and C1 says it should not (see *What an app sees: the file rules*). So are
 a start place or a store in a settings or data folder outside the home
 (`XDG_CONFIG_HOME=/data/cfg`) that a user folder or an extra folder shows,
-and a start place at the top of the home where `XDG_CONFIG_HOME` or
-`XDG_DATA_HOME` is the home itself, with the whole home writable: SAM's
-guard does not cover these places yet (C1, C3). With
-`security.check_before_launch`, such an app does not start until it does
-(step 9 of SAM's plan; the top of the home in a later step).
+a user folder or an extra folder at such a store or inside such a start
+place, and a start place at the top of the home where `XDG_CONFIG_HOME`
+or `XDG_DATA_HOME` is the home itself, with the whole home writable:
+SAM's guard does not cover these places yet (C1, C3). With
+`security.check_before_launch`, such an app does not start until it does:
+for the places outside the home with step 9 of SAM's plan, for the top
+of the home only after the beta.
 
 With `security.check_before_launch`, SAM repeats the check before a start
 whenever SAM, the app's settings, the security settings or the computer have

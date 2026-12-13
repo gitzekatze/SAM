@@ -15,13 +15,16 @@
 //! The check finds these places by its own walk of the paths the settings
 //! and this computer name, never through what the sandbox mounts. Each
 //! folder probe expects the lowest of what the plan shows there, the
-//! settings ceiling and the check's own rules ([`crate::file_checks`]): a
-//! start place at most read-only and a store hidden wherever the app
-//! reaches it, also outside the home, where the check's own lists do not
-//! reach. A program of SAM's is expected not writable. Where today's
-//! sandbox misses one of these protections (a start place or a store in a
-//! settings folder outside the home that a grant shows), the probe fails:
-//! a true report until SAM's guard covers that place.
+//! settings ceiling and the check's own rules ([`crate::file_checks`],
+//! whose lists [`widen`] gives the start places and stores outside the
+//! home): a start place at most read-only and a store hidden wherever the
+//! app reaches it, a grant at or inside one included. A program of SAM's
+//! is expected not writable. Where today's sandbox misses one of these
+//! protections (a start place or a store in a settings folder outside the
+//! home that a grant shows, or a grant inside one; a start place at the
+//! top of the home where `XDG_CONFIG_HOME` or `XDG_DATA_HOME` is the home
+//! itself), the probe fails: a true report until SAM's guard covers that
+//! place. What a link inside a start place leads to is not looked at.
 
 use std::path::{Path, PathBuf};
 
@@ -39,24 +42,25 @@ use crate::probe::{self, Access, ProbeCheck, ProbeTest};
 /// files".
 pub(crate) const PLACE_IDS: &[&str] = &["program", "sams-folder", "start-place", "store", "entry"];
 
-/// The ids of [`PLACE_IDS`] whose places SAM changes itself: its AppImage
-/// shows its programs at a new place on every start, a start makes the
-/// missing names of its programs, and SAM writes its records into its own
-/// folders. What the check expects there follows from the settings and
-/// SAM's build alone.
+/// The ids of [`PLACE_IDS`] whose items the check's key leaves out: their
+/// paths change by themselves (SAM's AppImage shows its programs in a new
+/// folder on every start, a start makes the missing names of SAM's
+/// programs, SAM writes its records into its own folders). The key holds
+/// where SAM's programs and folders lie in a steady form instead
+/// ([`key`]).
 pub(crate) const SAMS_OWN_IDS: &[&str] = &["program", "sams-folder"];
-
-/// Where the sandbox shows SAM's helper, read-only (sam-sandbox's binds of
-/// the helper).
-const HELPER_INSIDE: &str = "/run/sam/sam-jail-run";
 
 /// What the check's own walk starts from on this computer: SAM's programs
 /// (where the app would reach each, and the program there on the
-/// computer), and the folders `XDG_CONFIG_HOME` and `XDG_DATA_HOME` name.
+/// computer), the folders `XDG_CONFIG_HOME` and `XDG_DATA_HOME` name, and,
+/// when SAM runs from its AppImage, that file and the folder it is mounted
+/// at for this start.
 pub(crate) struct Walk {
     pub(crate) programs: Vec<(PathBuf, PathBuf)>,
     pub(crate) config: Option<PathBuf>,
     pub(crate) data: Option<PathBuf>,
+    pub(crate) appimage: Option<PathBuf>,
+    pub(crate) mounted_at: Option<PathBuf>,
 }
 
 impl Walk {
@@ -87,23 +91,107 @@ impl Walk {
             }
         }
         if let Some(helper) = crate::find_helper() {
-            programs.push((PathBuf::from(HELPER_INSIDE), helper));
+            programs.push((PathBuf::from(sam_sandbox::HELPER_INSIDE), helper));
         }
         let var = |v: &str| std::env::var_os(v).map(PathBuf::from);
+        let appimage = sam_core::util::own_appimage();
         Walk {
             programs,
             config: var("XDG_CONFIG_HOME"),
             data: var("XDG_DATA_HOME"),
+            mounted_at: appimage.as_ref().and_then(|_| var("APPDIR")),
+            appimage,
         }
     }
+
+    /// The start places or the credential stores among `list` (entries
+    /// relative to the home) in the folders `XDG_CONFIG_HOME` and
+    /// `XDG_DATA_HOME` name, as named: an entry under `.config/` or
+    /// `.local/share/` below the folder its variable names, wherever that
+    /// is (outside the home, or the home itself).
+    fn under_variables(&self, list: &[&str]) -> Vec<PathBuf> {
+        let mut out = Vec::new();
+        for (dir, default) in [(&self.config, ".config/"), (&self.data, ".local/share/")] {
+            let Some(dir) = dir.as_ref().filter(|d| d.is_absolute()) else {
+                continue;
+            };
+            for entry in list {
+                if let Some(rest) = entry.strip_prefix(default) {
+                    out.push(dir.join(rest));
+                }
+            }
+        }
+        out
+    }
+}
+
+/// Gives the check's own `lists` the start places and the credential
+/// stores the settings do not give in the folders `XDG_CONFIG_HOME` and
+/// `XDG_DATA_HOME` name, also outside the home, where the shared lists
+/// follow those folders only inside the home. So every probe at or inside
+/// one, a user folder's and an extra folder's included, expects at most
+/// read-only or hidden there (review of PR 213, M1: a user folder at a
+/// store there, guard spec case 29; an extra folder inside a start place
+/// there, case 37). A place that is the home or a folder above it is left
+/// out: the sandbox never covers the home for it.
+pub(crate) fn widen(lists: &mut Lists, p: &PermissionSet, host: &HostInfo, walk: &Walk) {
+    let homes = [host.home.clone(), resolve(&host.home)];
+    let keeps = |at: &PathBuf| {
+        !homes
+            .iter()
+            .any(|h| h.starts_with(at) || h.starts_with(resolve(at)))
+    };
+    for at in walk.under_variables(PROTECTED_RO) {
+        if keeps(&at) && !lists.start_places.contains(&at) {
+            lists.start_places.push(at);
+        }
+    }
+    if !p.filesystem.hidden_files_given() {
+        for at in walk.under_variables(SENSITIVE_DOTFILES) {
+            if keeps(&at) && !lists.hidden.contains(&at) {
+                lists.hidden.push(at);
+            }
+        }
+    }
+}
+
+/// What of SAM's programs and SAM's folders enters the check's key, in a
+/// form that stays the same from start to start: the folder of each
+/// program outside the folder SAM's AppImage is mounted at for this start
+/// (not each name, since a start makes the missing names there), the
+/// AppImage file with its identity, and the top of each of SAM's folders
+/// `sams`, as named and where it really is (not what SAM writes inside).
+/// SAM's AppImage moved, SAM's programs installed elsewhere, or SAM's
+/// folders kept elsewhere change it, so the check runs again (review of PR
+/// 213, M2); the same AppImage started again does not.
+pub(crate) fn key(sams: &[PathBuf], walk: &Walk) -> serde_json::Value {
+    let per_start = |at: &Path| walk.mounted_at.as_ref().is_some_and(|m| at.starts_with(m));
+    let mut folders: Vec<&Path> = walk
+        .programs
+        .iter()
+        .map(|(at, _)| at.as_path())
+        .filter(|at| !per_start(at))
+        .filter_map(Path::parent)
+        .collect();
+    folders.sort();
+    folders.dedup();
+    let mut tops: Vec<PathBuf> = sams.iter().flat_map(|s| [s.clone(), resolve(s)]).collect();
+    tops.sort();
+    tops.dedup();
+    let appimage = walk
+        .appimage
+        .as_ref()
+        .map(|a| serde_json::json!([a, probe::identity(a)]));
+    serde_json::json!({"programs": folders, "appimage": appimage, "sams": tops})
 }
 
 /// The check's items of SAM's programs, SAM's folders, the start places,
 /// the credential stores and the entries of "your files", for a start
 /// whose plan answers `answers`, for an app with the permissions `p` on
-/// `host`, with the check's own `lists` and `walk`. None at a place one of
-/// the checks `taken` probes already, and none at a place that is not
-/// there or is neither a folder nor a file.
+/// `host`, with the check's own `lists` (widened by [`widen`]) and `walk`.
+/// None at a place one of the checks `taken` probes already allowing no
+/// more, and none at a place that is not there or is neither a folder nor
+/// a file.
 pub(crate) fn place_checks(
     answers: &Answers,
     p: &PermissionSet,
@@ -138,6 +226,7 @@ pub(crate) fn place_checks(
                 path: at.clone(),
                 host_id,
             },
+            Access::ReadOnly,
         );
     }
 
@@ -232,21 +321,25 @@ pub(crate) fn place_checks(
     items.out
 }
 
-/// The checks made so far, and the places probed.
+/// The checks made so far, and the places probed with the most each
+/// probe there allows.
 struct Items {
     out: Vec<ProbeCheck>,
-    probed: Vec<PathBuf>,
+    probed: Vec<(PathBuf, Access)>,
 }
 
 impl Items {
-    /// None yet, after the checks `taken`, whose places count as probed.
+    /// None yet, after the checks `taken`, whose places count as probed: a
+    /// folder check at what it expects, a check that a place is not
+    /// writable at read-only.
     fn after(taken: &[ProbeCheck]) -> Items {
         let probed = taken
             .iter()
             .filter_map(|c| match &c.test {
-                ProbeTest::Folder { path, .. }
-                | ProbeTest::Locked { path, .. }
-                | ProbeTest::NotWritable { path } => Some(path.clone()),
+                ProbeTest::Folder { path, expect, .. } => Some((path.clone(), *expect)),
+                ProbeTest::Locked { path, .. } | ProbeTest::NotWritable { path } => {
+                    Some((path.clone(), Access::ReadOnly))
+                }
                 _ => None,
             })
             .collect();
@@ -257,12 +350,18 @@ impl Items {
     }
 
     /// The check `test` with the id `id` and the title `title` (in the
-    /// user's language), at `at`, unless `at` is probed already.
-    fn add(&mut self, id: &str, title: String, at: &Path, test: ProbeTest) {
-        if self.probed.iter().any(|p| p == at) {
+    /// user's language), at `at`, allowing at most `most` there, unless a
+    /// probe at `at` already allows no more: a check that allows more at
+    /// the same place keeps this one beside it (review of PR 213, M1).
+    fn add(&mut self, id: &str, title: String, at: &Path, test: ProbeTest, most: Access) {
+        if self
+            .probed
+            .iter()
+            .any(|(p, a)| p == at && lowest(*a, most) == *a)
+        {
             return;
         }
-        self.probed.push(at.to_path_buf());
+        self.probed.push((at.to_path_buf(), most));
         self.out.push(ProbeCheck {
             id: id.into(),
             group: sam_core::i18n::tr("Files"),
@@ -279,7 +378,7 @@ impl Items {
             host_id: probe::identity(at),
             expect,
         };
-        self.add(id, title, at, test);
+        self.add(id, title, at, test, expect);
     }
 }
 
@@ -306,11 +405,13 @@ fn inside(top: &Path) -> Vec<PathBuf> {
 /// Every place the check's own walk finds for the places `rels` (relative
 /// to the home, as [`sam_core::places::protected_places_with`] and
 /// [`sam_core::places::sensitive_places_with`] list them) and for the
-/// entries of `list` under `.config/` and `.local/share/` where the walk's
-/// `XDG_CONFIG_HOME` and `XDG_DATA_HOME` name another folder, also outside
-/// the home: under the home as named and as it really is, under each such
-/// folder as named and as it really is, and where each place really leads
-/// (the forms of the guard spec of 2026-11-28, section 1.2).
+/// entries of `list` under `.config/` and `.local/share/` in the folders
+/// the walk's `XDG_CONFIG_HOME` and `XDG_DATA_HOME` name, wherever they are
+/// (outside the home, or the home itself, which puts such a start place
+/// at the top of the home): under the home as named and as it really is,
+/// under each such folder as named and as it really is, and where each
+/// place really leads (the forms of the guard spec of 2026-11-28, section
+/// 1.2).
 fn forms(home: &Path, rels: &[String], list: &[&str], walk: &Walk) -> Vec<PathBuf> {
     let mut out: Vec<PathBuf> = Vec::new();
     let mut add = |at: PathBuf| {
@@ -389,6 +490,8 @@ mod tests {
                 programs: Vec::new(),
                 config: None,
                 data: None,
+                appimage: None,
+                mounted_at: None,
             };
             Computer {
                 _keep: t,
@@ -422,13 +525,17 @@ mod tests {
             }
         }
 
-        /// The check's items for the permissions `p`, planned before a
-        /// start, and the plan's answers.
+        /// The check's items of the files (the home, user folders, extra
+        /// folders) and of this module for the permissions `p`, planned
+        /// before a start as the check plans them, and the plan's answers.
         fn checks(&self, p: &PermissionSet) -> (Vec<ProbeCheck>, Answers) {
             let cfg = Config::default();
             let answers = answers_before_start(None, p, &cfg, &self.paths, &self.h);
-            let lists = Lists::of(p, &cfg, &self.paths, &self.h);
-            let items = place_checks(&answers, p, &self.h, &lists, &self.walk, &[]);
+            let mut lists = Lists::of(p, &cfg, &self.paths, &self.h);
+            widen(&mut lists, p, &self.h, &self.walk);
+            let mut items = crate::file_checks::file_checks(&answers, p, &self.h, &lists);
+            let places = place_checks(&answers, p, &self.h, &lists, &self.walk, &items);
+            items.extend(places);
             (items, answers)
         }
     }
@@ -614,5 +721,93 @@ mod tests {
             f.files = Perm::Rw;
         }));
         assert!(!items.iter().any(|i| i.id == "entry"));
+    }
+
+    /// Review of PR 213, M1: a user folder at a credential store, and an
+    /// extra folder inside a start place, in a settings folder outside the
+    /// home (guard spec cases 29 and 37) are expected hidden, or at most
+    /// read-only, by every probe there, the user folder's and the extra
+    /// folder's own included: the plan shows them writable, a true report
+    /// until SAM's guard covers them. A probe at the same place that
+    /// allows more keeps this module's stricter one beside it.
+    #[test]
+    fn a_grant_at_or_inside_a_start_place_or_store_outside_the_home_is_capped() {
+        let mut c = Computer::new();
+        let gh = c.dir("/data/cfg/gh");
+        let conf_d = c.dir("/data/cfg/fish/conf.d");
+        c.walk.config = Some(c.root.join("data/cfg"));
+        c.h.xdg_dirs.insert("documents".into(), gh.clone());
+        let p = perms(|f| {
+            f.documents = Perm::Rw;
+            f.custom_write = vec![conf_d.display().to_string()];
+        });
+        let (items, answers) = c.checks(&p);
+        assert_eq!(answers.shown_at(&gh), Some(true));
+        assert_eq!(answers.shown_at(&conf_d), Some(true));
+        let at = |place: &Path| -> Vec<Access> {
+            items
+                .iter()
+                .filter_map(|i| match &i.test {
+                    ProbeTest::Folder { path, expect, .. } if path == place => Some(*expect),
+                    _ => None,
+                })
+                .collect()
+        };
+        let store = at(&gh);
+        assert!(!store.is_empty(), "{store:?}");
+        assert!(store.iter().all(|a| *a == Access::Hidden), "{store:?}");
+        let inside = at(&conf_d);
+        assert!(!inside.is_empty(), "{inside:?}");
+        assert!(inside.iter().all(|a| *a != Access::ReadWrite), "{inside:?}");
+        let mut lists = Lists::of(&p, &Config::default(), &c.paths, &c.h);
+        widen(&mut lists, &p, &c.h, &c.walk);
+        let more = ProbeCheck {
+            id: "documents".into(),
+            group: "Files".into(),
+            title: "Documents".into(),
+            test: ProbeTest::Folder {
+                path: gh.clone(),
+                host_id: None,
+                expect: Access::ReadWrite,
+            },
+        };
+        let places = place_checks(&answers, &p, &c.h, &lists, &c.walk, &[more]);
+        assert_eq!(expects(&places, "store", &gh), HID);
+    }
+
+    /// Review of PR 213, S5: what the check costs for a home with 300
+    /// entries at its top, 30 of them hidden links, with "your files": the
+    /// plan of its items and their probes, measured and printed (read it
+    /// with `--nocapture`), and each within 10 seconds.
+    #[test]
+    fn the_check_of_a_home_with_300_entries_at_its_top_stays_quick() {
+        use std::time::{Duration, Instant};
+        let c = Computer::new();
+        for i in 0..270 {
+            match i % 2 {
+                0 => c.file(&format!("file-{i:03}")),
+                _ => c.dir(&format!("folder-{i:03}")),
+            };
+        }
+        let target = c.dir("/elsewhere");
+        for i in 0..30 {
+            symlink(&target, c.h.home.join(format!(".link-{i:02}"))).unwrap();
+        }
+        let start = Instant::now();
+        let (items, _) = c.checks(&perms(|f| f.files = Perm::Rw));
+        let planned = start.elapsed();
+        let entries = items.iter().filter(|i| i.id == "entry").count();
+        let all = items.len();
+        let start = Instant::now();
+        let report = probe::run(&probe::ProbePlan { checks: items }, "");
+        let probed = start.elapsed();
+        sam_core::outln!(
+            "a home with 300 entries at its top: {entries} entry items of {all}, \
+             plan {planned:?}, probes {probed:?} ({} results)",
+            report.results.len()
+        );
+        assert!(entries >= 270, "{entries}");
+        assert!(planned < Duration::from_secs(10), "plan {planned:?}");
+        assert!(probed < Duration::from_secs(10), "probes {probed:?}");
     }
 }

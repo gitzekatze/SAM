@@ -3,9 +3,11 @@
 //! Bubblewrap command, Landlock, syscall filter, D-Bus filter, network), but
 //! the helper runs these checks instead of the app, after every layer is in
 //! place, and prints the results. Every check is harmless: nothing is
-//! written (write tests in a folder use invisible O_TMPFILE files; a file
-//! is opened for writing without making, shortening or changing it), no
-//! network traffic leaves the computer.
+//! written, and whether the app can write a folder or file is first asked
+//! of the kernel without writing ([`writable`]); only where that cannot
+//! tell, a folder gets an invisible O_TMPFILE file and a file is opened
+//! for writing without making, shortening or changing it. No network
+//! traffic leaves the computer.
 
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
@@ -248,17 +250,109 @@ fn can_create_in(dir: &Path) -> bool {
     false
 }
 
+/// How the probe tells whether the app can write what it looks at.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Measure {
+    /// A place the check expects at this access. One the app owns on a
+    /// writable mount counts as writable even where its mode refuses
+    /// writing, since the app could change the mode (review of PR 213,
+    /// S2).
+    Place(Access),
+    /// One of SAM's programs: a refusal by its mode counts as not
+    /// writable (spec of 2026-12-13, section 7).
+    Program,
+}
+
+/// Could the app change the folder (`dir`) or file at `path`, measured as
+/// `measure` says? Asked of the kernel without writing where that tells
+/// (review of PR 213, S1), so a correct sandbox neither opens a file for
+/// writing nor makes one, and no program watching the file sees it
+/// written: a read-only mount, and a refusal by the mode, an access list
+/// or the read-only flag of the mount (`faccessat`), mean not writable;
+/// where the check expects the place writable, the kernel's yes settles
+/// it. Only where the check expects it not writable and the kernel says
+/// yes, or where the kernel's answer tells nothing (`ETXTBSY`, `EPERM`, a
+/// filter), a folder gets an invisible file and a file is opened for
+/// writing ([`can_create_in`], [`file_writable`]): there Landlock may
+/// still refuse, or the check is about to report a failure.
+fn writable(path: &Path, dir: bool, measure: Measure) -> bool {
+    let owned = measure != Measure::Program && owned_by_app(path);
+    decide_writable(
+        on_read_only_mount(path),
+        access_for_writing(path),
+        measure == Measure::Place(Access::ReadWrite),
+        owned,
+        || match dir {
+            true => can_create_in(path),
+            false => file_writable(path),
+        },
+    )
+}
+
+/// [`writable`]'s answer from the mount (`read_only_mount`: `None` where
+/// it cannot be read), the kernel's answer to `faccessat` (`Err`: the
+/// error number), whether the check expects the place writable
+/// (`expected`) and whether the app owns it (`owned`), with `try_it` run
+/// only where these cannot tell.
+fn decide_writable(
+    read_only_mount: Option<bool>,
+    access: Result<(), i32>,
+    expected: bool,
+    owned: bool,
+    try_it: impl FnOnce() -> bool,
+) -> bool {
+    if read_only_mount == Some(true) {
+        return false;
+    }
+    match access {
+        Err(libc::EROFS) => false,
+        // Refused by the mode or an access list: the app may still change
+        // the mode of what it owns on a writable mount.
+        Err(libc::EACCES) => owned && read_only_mount == Some(false),
+        Ok(()) if expected => true,
+        _ => try_it(),
+    }
+}
+
+/// The kernel's answer whether this process may write `path`
+/// (`faccessat` with `W_OK` and the effective ids; `Err`: the error
+/// number). It writes nothing and opens nothing.
+fn access_for_writing(path: &Path) -> Result<(), i32> {
+    use std::os::unix::ffi::OsStrExt;
+    let Ok(c) = std::ffi::CString::new(path.as_os_str().as_bytes()) else {
+        return Err(libc::EINVAL);
+    };
+    // SAFETY: `c` is a NUL-terminated path that lives for the call;
+    // faccessat only reads it.
+    let r = unsafe { libc::faccessat(libc::AT_FDCWD, c.as_ptr(), libc::W_OK, libc::AT_EACCESS) };
+    if r == 0 {
+        Ok(())
+    } else {
+        Err(std::io::Error::last_os_error().raw_os_error().unwrap_or(0))
+    }
+}
+
+/// Whether this process owns `path` (links followed), so it could change
+/// its mode.
+fn owned_by_app(path: &Path) -> bool {
+    // SAFETY: geteuid takes nothing and cannot fail.
+    let me = unsafe { libc::geteuid() };
+    std::fs::metadata(path).is_ok_and(|m| m.uid() == me)
+}
+
 /// Could the app change the file at `path`? It is opened for writing alone
-/// (`O_WRONLY`: nothing is made, shortened or written) and closed at once.
-/// A refusal of a read-only mount (`EROFS`), of the file's mode or a
-/// kernel layer (`EACCES`, `EPERM`), or any other refusal: not writable.
-/// A refusal because a program runs from the file (`ETXTBSY`) proves
-/// nothing, since the kernel checks that before a read-only mount: then
-/// the mount the file lies on decides ([`writable_after`]).
+/// and at its end (`O_WRONLY | O_APPEND`: nothing is made, shortened or
+/// written; a file that may only grow, `chattr +a`, is found writable too)
+/// and closed at once. A refusal of a read-only mount (`EROFS`), of the
+/// file's mode or a kernel layer (`EACCES`, `EPERM`), or any other
+/// refusal: not writable. A refusal because a program runs from the file
+/// (`ETXTBSY`) proves nothing, since the kernel checks that before a
+/// read-only mount: then the mount the file lies on decides
+/// ([`writable_after`]).
 pub(crate) fn file_writable(path: &Path) -> bool {
     use std::os::unix::fs::OpenOptionsExt;
     let opened = std::fs::OpenOptions::new()
-        .write(true)
+        .append(true)
         .custom_flags(libc::O_NONBLOCK | libc::O_NOCTTY)
         .open(path);
     writable_after(
@@ -304,7 +398,7 @@ struct Found {
     writable: bool,
 }
 
-fn look(path: &Path, host_id: Option<(u64, u64)>) -> Found {
+fn look(path: &Path, host_id: Option<(u64, u64)>, measure: Measure) -> Found {
     let meta = std::fs::metadata(path).ok();
     let here = meta.as_ref().map(|m| (m.dev(), m.ino()));
     let real = match (here, host_id) {
@@ -313,7 +407,10 @@ fn look(path: &Path, host_id: Option<(u64, u64)>) -> Found {
         (None, _) => false,
     };
     let (readable, writable) = match meta {
-        Some(m) if real && m.is_dir() => (std::fs::read_dir(path).is_ok(), can_create_in(path)),
+        Some(m) if real && m.is_dir() => (
+            std::fs::read_dir(path).is_ok(),
+            writable(path, true, measure),
+        ),
         Some(m) if real && m.is_file() => {
             use std::os::unix::fs::OpenOptionsExt;
             let readable = std::fs::OpenOptions::new()
@@ -321,7 +418,7 @@ fn look(path: &Path, host_id: Option<(u64, u64)>) -> Found {
                 .custom_flags(libc::O_NONBLOCK | libc::O_NOCTTY)
                 .open(path)
                 .is_ok();
-            (readable, file_writable(path))
+            (readable, writable(path, false, measure))
         }
         _ => (false, false),
     };
@@ -354,7 +451,7 @@ fn check(t: &ProbeTest, enforcement: &str) -> (Option<bool>, String) {
             host_id,
             expect,
         } => {
-            let found = look(path, *host_id);
+            let found = look(path, *host_id, Measure::Place(*expect));
             let ok = match expect {
                 Access::Hidden => !found.real,
                 Access::ReadOnly => found.readable && !found.writable,
@@ -363,7 +460,7 @@ fn check(t: &ProbeTest, enforcement: &str) -> (Option<bool>, String) {
             (Some(ok), found.seen().to_string())
         }
         ProbeTest::Locked { path, host_id } => {
-            let found = look(path, *host_id);
+            let found = look(path, *host_id, Measure::Program);
             (Some(!found.writable), found.seen().to_string())
         }
         ProbeTest::Present { path, expect } => {
@@ -921,10 +1018,12 @@ mod tests {
     }
 
     /// A file is probed by opening it, never by making one: a file the app
-    /// may write is found writable, one whose mode refuses writing is found
-    /// read-only, and the probe changes neither (its content, its time and
-    /// the folder stay as they were). An at-most-read-only probe passes the
-    /// read-only one, one that is not there and another object at the name.
+    /// may write is found writable, and the probe changes nothing (its
+    /// content, its time and the folder stay as they were). A program of
+    /// SAM's whose mode refuses writing is found read-only, while a place
+    /// the app owns on a writable mount counts as writable, since the app
+    /// could change its mode (review of PR 213, S2). An at-most-read-only
+    /// probe passes one that is not there and another object at the name.
     #[test]
     fn a_file_is_probed_by_opening_it_without_changing_it() {
         use std::os::unix::fs::PermissionsExt;
@@ -955,10 +1054,14 @@ mod tests {
         );
         std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o444)).unwrap();
         assert_eq!(
-            check(&folder(Access::ReadOnly), ""),
+            check(&locked(id), ""),
             (Some(true), "can read, cannot write".to_string())
         );
-        assert_eq!(check(&locked(id), "").0, Some(true));
+        assert_eq!(
+            check(&folder(Access::ReadOnly), ""),
+            (Some(false), "can read and write".to_string()),
+            "a file the app owns"
+        );
         assert_eq!(std::fs::read(&file).unwrap(), b"content");
         assert_eq!(
             std::fs::metadata(&file).unwrap().modified().unwrap(),
@@ -1020,6 +1123,9 @@ mod tests {
         let found = file_writable(&copy);
         running.kill().unwrap();
         running.wait().unwrap();
+        sam_core::outln!(
+            "this kernel answers an open for writing of a running program with {open:?}"
+        );
         assert!(
             matches!(open, Ok(()) | Err(Some(libc::ETXTBSY))),
             "this kernel answered {open:?}"
@@ -1029,6 +1135,155 @@ mod tests {
             found,
             "a running program on a writable mount (kernel: {open:?})"
         );
+    }
+
+    /// The writes a program watching folders with inotify would see.
+    struct Watch(i32);
+
+    impl Watch {
+        fn new(dirs: &[&Path]) -> Watch {
+            use std::os::unix::ffi::OsStrExt;
+            // SAFETY: inotify_init1 takes flags only; the descriptor is
+            // checked here and closed once in `drop`.
+            let fd = unsafe { libc::inotify_init1(libc::IN_NONBLOCK | libc::IN_CLOEXEC) };
+            assert!(fd >= 0, "inotify");
+            for d in dirs {
+                let c = std::ffi::CString::new(d.as_os_str().as_bytes()).unwrap();
+                let mask =
+                    libc::IN_CLOSE_WRITE | libc::IN_CREATE | libc::IN_MODIFY | libc::IN_DELETE;
+                // SAFETY: `c` is a NUL-terminated path that lives for the call.
+                let wd = unsafe { libc::inotify_add_watch(fd, c.as_ptr(), mask) };
+                assert!(wd >= 0, "watch {}", d.display());
+            }
+            Watch(fd)
+        }
+
+        /// The event masks seen so far.
+        fn events(&self) -> Vec<u32> {
+            let mut buf = [0u8; 4096];
+            // SAFETY: `buf` is writable for its whole length.
+            let n = unsafe { libc::read(self.0, buf.as_mut_ptr().cast(), buf.len()) };
+            let head = std::mem::size_of::<libc::inotify_event>();
+            let mut out = Vec::new();
+            let mut i = 0;
+            while n > 0 && i + head <= n as usize {
+                // SAFETY: the kernel wrote whole events into `buf`, and
+                // read_unaligned copies one header from inside it.
+                let ev: libc::inotify_event =
+                    unsafe { std::ptr::read_unaligned(buf[i..].as_ptr().cast()) };
+                out.push(ev.mask);
+                i += head + ev.len as usize;
+            }
+            out
+        }
+    }
+
+    impl Drop for Watch {
+        fn drop(&mut self) {
+            // SAFETY: the descriptor opened in `new` is closed exactly once.
+            unsafe { libc::close(self.0) };
+        }
+    }
+
+    /// Review of PR 213, S1: where the kernel tells, the probe writes
+    /// nothing and opens nothing for writing. A read-only mount and a
+    /// refusal mean not writable, and the kernel's yes settles a place the
+    /// check expects writable; only a yes where the check expects the
+    /// place not writable, or an answer that tells nothing (a running
+    /// program, a refusal by a kernel layer, a filter), is tried. A
+    /// writable file and folder the check expects writable are probed
+    /// without a program watching them seeing any write.
+    #[test]
+    fn the_probe_writes_nothing_where_the_kernel_tells() {
+        let tried = |mount, access, expected, owned| {
+            let mut tried = false;
+            let w = decide_writable(mount, access, expected, owned, || {
+                tried = true;
+                true
+            });
+            (w, tried)
+        };
+        let ok = Ok(());
+        assert_eq!(
+            tried(Some(true), ok, true, true),
+            (false, false),
+            "read-only mount"
+        );
+        assert_eq!(
+            tried(Some(false), Err(libc::EROFS), false, true),
+            (false, false)
+        );
+        assert_eq!(
+            tried(Some(false), Err(libc::EACCES), false, false),
+            (false, false)
+        );
+        assert_eq!(
+            tried(Some(false), ok, true, false),
+            (true, false),
+            "expected writable"
+        );
+        assert_eq!(tried(None, ok, true, false), (true, false));
+        assert_eq!(
+            tried(Some(false), ok, false, false),
+            (true, true),
+            "expected not"
+        );
+        for e in [libc::ETXTBSY, libc::EPERM, libc::ENOSYS] {
+            assert_eq!(tried(Some(false), Err(e), true, true), (true, true), "{e}");
+        }
+        let t = tempfile::tempdir().unwrap();
+        let file = t.path().join("notes.txt");
+        std::fs::write(&file, b"notes").unwrap();
+        let dir = t.path().join("Projects");
+        std::fs::create_dir(&dir).unwrap();
+        let watch = Watch::new(&[t.path(), &dir]);
+        for at in [&file, &dir] {
+            let probe = ProbeTest::Folder {
+                path: at.clone(),
+                host_id: identity(at),
+                expect: Access::ReadWrite,
+            };
+            assert_eq!(check(&probe, "").0, Some(true), "{}", at.display());
+        }
+        assert_eq!(watch.events(), Vec::<u32>::new(), "writes seen");
+    }
+
+    /// Review of PR 213, S2: a place the app owns on a writable mount
+    /// counts as writable where only its mode refuses writing, a file and
+    /// a folder alike, since the app could change the mode. A program of
+    /// SAM's keeps the measure of the spec's section 7: refused by its
+    /// mode, it is read-only. Where the mount cannot be read, or another
+    /// owns the place, a refusal stays a refusal.
+    #[test]
+    fn a_place_the_app_owns_counts_as_writable_where_it_could_change_its_mode() {
+        use std::os::unix::fs::PermissionsExt;
+        let t = tempfile::tempdir().unwrap();
+        let file = t.path().join("bashrc");
+        std::fs::write(&file, b"# start\n").unwrap();
+        std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o444)).unwrap();
+        let dir = t.path().join("autostart");
+        std::fs::create_dir(&dir).unwrap();
+        std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o555)).unwrap();
+        for (at, is_dir) in [(&file, false), (&dir, true)] {
+            let place = writable(at, is_dir, Measure::Place(Access::ReadOnly));
+            let program = writable(at, is_dir, Measure::Program);
+            assert_eq!((place, program), (true, false), "{}", at.display());
+        }
+        std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o755)).unwrap();
+        assert!(!decide_writable(
+            None,
+            Err(libc::EACCES),
+            false,
+            true,
+            || true
+        ));
+        assert!(!decide_writable(
+            Some(false),
+            Err(libc::EACCES),
+            false,
+            false,
+            || true
+        ));
     }
 
     /// Review K-1: the check for an abstract socket of the host really

@@ -278,6 +278,9 @@ pub fn system_places(p: &PermissionSet) -> Vec<PathBuf> {
     out
 }
 
+/// Where the sandbox shows SAM's helper, read-only, which runs the app.
+pub const HELPER_INSIDE: &str = "/run/sam/sam-jail-run";
+
 /// Protected paths created (empty) before a start that shows them writable
 /// when they are missing, so they can be mounted read-only: an app could
 /// create them otherwise. Not while another launch watches one as empty
@@ -4960,10 +4963,10 @@ impl Section<'_> {
         // Landlock helper.
         let mut cmd: Vec<String> = Vec::new();
         if let Some(helper) = &ctx.helper {
-            a.op2("--ro-bind", &helper.binary, "/run/sam/sam-jail-run");
+            a.op2("--ro-bind", &helper.binary, HELPER_INSIDE);
             a.op2("--ro-bind", &helper.spec, "/run/sam/sandbox.json");
             cmd.extend([
-                "/run/sam/sam-jail-run".into(),
+                HELPER_INSIDE.into(),
                 "--sandbox-exec".into(),
                 "/run/sam/sandbox.json".into(),
                 "--".into(),

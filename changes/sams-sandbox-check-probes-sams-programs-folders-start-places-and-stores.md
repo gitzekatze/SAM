@@ -9,24 +9,39 @@
   it really is, under the folders `XDG_CONFIG_HOME` and `XDG_DATA_HOME`
   name, also outside the home, and where each really leads. With *Your
   files* in a private home, it probes each entry at the top of the home
-  at the access the start shows it, a hidden one absent.
+  at the access the start shows it, a hidden one absent. A user folder or
+  extra folder at a store or inside a start place is expected no more
+  than that place. What a link inside a start place leads to is not
+  looked at.
 - Before, it probed start places only at `~/.config/autostart` and
   `~/.local/share/applications` with the whole home, and none of SAM's
   programs, folders or the entries of *Your files*.
-- The probe opens a file for writing without making, shortening or
-  changing anything. A program that runs, which the kernel refuses to
-  open for writing, it judges by whether its mount is read-only.
+- Whether the app can write a folder or file, the probe first asks the
+  kernel without writing; only where that does not settle it does it
+  open a file for writing (making, shortening and changing nothing) or
+  make an invisible file in a folder. A sandbox that does what it should
+  has none of your files opened for writing. A folder or file you own on
+  a writable mount counts as writable even where its mode refuses
+  writing, since the app could change the mode (not SAM's programs). A
+  program that runs, which the kernel refuses to open for writing, is
+  judged by whether its mount is read-only.
 - Each app is checked again once, because the check looks at more
   places; it is checked again when a start place, store or entry of
-  *Your files* appears or goes away, not when the same file is saved
-  anew.
+  *Your files* appears or goes away, when SAM's AppImage or SAM's folders
+  move, not when the same file is saved anew or the same AppImage starts
+  again.
 - Where today's sandbox shows more than SAM's rules allow, the check now
   fails: a start place or store in a settings or data folder outside the
-  home that a user folder or extra folder shows, and a start place at the
-  top of the home where `XDG_CONFIG_HOME` or `XDG_DATA_HOME` is the home
-  itself, with the whole home writable. With *Check before each start*,
-  such an app does not start until SAM's guard covers these places (step
-  9 of SAM's plan; the top of the home in a later step).
+  home that a user folder or extra folder shows, a user folder or extra
+  folder at such a store or inside such a start place, and a start place
+  at the top of the home where `XDG_CONFIG_HOME` or `XDG_DATA_HOME` is the
+  home itself, with the whole home writable. With *Check before each
+  start*, such an app does not start until SAM's guard covers these
+  places: for the places outside the home with step 9 of SAM's plan, for
+  the top of the home only after the beta.
+- A read-only drive at the top of the home, or a file of another user,
+  under a grant that allows writing still fails the check, though the
+  sandbox does what it should.
 - The check's list of system places is now tested with each setting it
   reads granted alone, so a list that names a setting's places under the
   wrong setting fails the test.

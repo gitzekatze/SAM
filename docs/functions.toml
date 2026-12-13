@@ -1211,7 +1211,11 @@ tests = [
   "the_check_probes_each_entry_of_your_files_at_its_access",
   "a_file_is_probed_by_opening_it_without_changing_it",
   "a_running_program_is_judged_by_the_mount_it_lies_on",
-  "the_key_leaves_out_where_sams_programs_and_folders_lie",
+  "the_key_changes_when_sams_programs_or_folders_move_not_when_the_appimage_starts_again",
+  "the_probe_writes_nothing_where_the_kernel_tells",
+  "a_place_the_app_owns_counts_as_writable_where_it_could_change_its_mode",
+  "a_grant_at_or_inside_a_start_place_or_store_outside_the_home_is_capped",
+  "the_check_of_a_home_with_300_entries_at_its_top_stays_quick",
 ]
 checks = ["tests/real-apps/run.sh"]
 
