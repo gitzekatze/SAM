@@ -1,0 +1,14 @@
+### The privacy test recognises pasta's probes in newer passt releases
+
+- SAM's test that the everyday commands make no internet connection lets
+  pasta's `--help` and `--version` open a socket to probe the kernel,
+  because that socket connects nowhere. It recognised the probe by one
+  pasta release's exact behaviour. pasta 2026_12_04, where `pasta` is a
+  link to `passt`, starts itself again as `passt.avx2` and probes with one
+  TCP socket of each internet family, so the test failed although no
+  command went online.
+- The test now recognises passt's program started by the name `pasta`,
+  with only `--help` or `--version`, and lets it open TCP sockets of
+  either internet family. As before, that process may not connect or send
+  on any of them, nor connect to any internet address. SAM itself does
+  not change.

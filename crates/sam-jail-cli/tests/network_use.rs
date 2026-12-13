@@ -977,7 +977,7 @@ const WAYS_OUT: &[(&str, &str, &str, &str)] = &[
         "crates/sam-runner/src/netns.rs",
         "#[expect(clippy::disallowed_methods, reason = \"way out: pasta --help\")]",
         "let mut cmd = Command::new(&pasta);",
-        "pasta --help, to see whether it knows --splice-only; doctor and before an app with \"This computer only\" starts; pasta opens a socket to probe the kernel and connects nowhere.",
+        "pasta --help, to see whether it knows --splice-only; doctor and before an app with \"This computer only\" starts; pasta opens sockets to probe the kernel and connects nowhere.",
     ),
     (
         "crates/sam-runner/src/ops/maintain.rs",
@@ -2515,11 +2515,14 @@ const NAME_SERVICE_SOCKETS: &[&str] = &[
 /// glibc's address-order check inside curl's sandbox, is
 /// [`in_curls_sandbox`]). Each holds only for a process whose last
 /// successful `execve` ran a program with this file name (the last part of
-/// the path it ran; for pasta also `pasta.*`, its builds for one
-/// processor) and exactly these arguments:
-/// - pasta's `--help` and `--version` open one TCP socket to read the
-///   kernel's buffer sizes; that process may connect nowhere and send
-///   nothing (checked);
+/// the path it ran) and exactly these arguments:
+/// - pasta's `--help` and `--version` open TCP sockets of either internet
+///   family to probe the kernel (its buffer sizes, IPv6); that process may
+///   connect nowhere and send nothing (checked). pasta is passt's program
+///   started by the name `pasta` (its first argument, as `which` keeps
+///   it): the file `pasta`, or the build for this processor that pasta
+///   starts itself again as with the same arguments (`pasta.avx2`, or
+///   `passt.avx2` where `pasta` is a link to `passt`);
 /// - `curl --version` inside its sandbox (`sandboxed`), which doctor's
 ///   contracts and the bug report run, loads libraries that look up the
 ///   user's account through the name service; its connects to nscd's
@@ -2529,21 +2532,46 @@ const NAME_SERVICE_SOCKETS: &[&str] = &[
 fn allowed(ran: &(String, Vec<String>), sandboxed: bool, line: &str) -> bool {
     let (path, argv) = ran;
     let name = path.rsplit('/').next().unwrap_or(path);
-    // pasta starts itself again as pasta.avx2 (or another build for this
-    // processor) with the same arguments.
-    let prog = if name == "pasta" || name.starts_with("pasta.") {
-        Some("pasta")
-    } else {
-        Some(name)
+    // pasta starts itself again as its build for this processor (pasta.avx2,
+    // or passt.avx2 where pasta is a link to passt) with the same arguments;
+    // passt's program runs as pasta only when started by that name.
+    let build_of = |p: &str| name.strip_prefix(p).is_some_and(|b| b.starts_with('.'));
+    let passt = name == "pasta" || build_of("pasta") || build_of("passt");
+    let as_pasta = argv
+        .first()
+        .is_some_and(|a| a.rsplit('/').next() == Some("pasta"));
+    let prog = match (passt, as_pasta) {
+        (true, true) => Some("pasta"),
+        (true, false) => Some("passt"),
+        (false, _) => Some(name),
     };
     let rest: Vec<&str> = argv.iter().skip(1).map(String::as_str).collect();
     let probe = rest == ["--help"] || rest == ["--version"];
     match prog {
-        Some("pasta") if probe => line.contains("socket(AF_INET, SOCK_STREAM, IPPROTO_TCP)"),
+        Some("pasta") if probe => tcp_socket(line),
         Some("curl") if sandboxed && rest == ["--version"] => {
             line.contains("connect(")
                 && (line.contains("sun_path=\"/run/nscd/socket\"")
                     || line.contains("sun_path=\"/var/run/nscd/socket\""))
+        }
+        _ => false,
+    }
+}
+
+/// Whether a call opens a TCP socket of an internet family, as strace
+/// writes it, with any of the flags that change nothing about where it can
+/// reach: `socket(AF_INET6, SOCK_STREAM|SOCK_CLOEXEC, IPPROTO_TCP) = 5`.
+fn tcp_socket(call: &str) -> bool {
+    let args = call
+        .strip_prefix("socket(")
+        .and_then(|r| r.split(')').next())
+        .unwrap_or("");
+    match args.split(", ").collect::<Vec<_>>()[..] {
+        [family, kind, "IPPROTO_TCP"] => {
+            let mut kind = kind.split('|');
+            matches!(family, "AF_INET" | "AF_INET6")
+                && kind.next() == Some("SOCK_STREAM")
+                && kind.all(|f| matches!(f, "SOCK_CLOEXEC" | "SOCK_NONBLOCK"))
         }
         _ => false,
     }
@@ -2840,9 +2868,11 @@ fn read_trace(cmd: &str, log: &str) -> Seen {
 
 /// The trace check reads strace's lines as strace writes them: an internet
 /// socket, io_uring and a name-service connect are found in any process,
-/// except three: pasta's probe socket (for a program of that file name
-/// after a successful execve, with those arguments, and its process may
-/// not use the socket; its log lines to a closed descriptor are no use),
+/// except three: pasta's probe sockets (TCP, of either internet family,
+/// for passt's program started as pasta after a successful execve, with
+/// those arguments, as older releases and pasta 2026_12_04 write them; its
+/// process may use none of them; its log lines to a closed descriptor are
+/// no use),
 /// `curl --version`'s nscd connect inside curl's sandbox, and the UDP
 /// address-order check inside curl's sandbox (loopback, port 0, nothing
 /// sent, whatever the descriptor). The test's own outer Bubblewrap is no
@@ -2929,6 +2959,39 @@ fn the_trace_check_reads_strace_lines() {
         "16 connect(3, {sa_family=AF_INET, sin_port=htons(8443), sin_addr=inet_addr(\"127.0.0.1\")}, 16) = 0\n",
     );
     assert_eq!(seen.inet, [("127.0.0.1".to_string(), 8443)]);
+    // pasta 2026_12_04, where pasta is a link to passt: it starts itself
+    // again as passt's build for this processor, still by the name pasta,
+    // and probes with a TCP socket of each internet family, with
+    // SOCK_CLOEXEC. Its process may still use none of them.
+    let newer = r#"50 execve("/usr/bin/pasta", ["/usr/bin/pasta", "--version"], 0x1 /* 3 vars */) = 0
+50 execve("/usr/bin/passt.avx2", ["/usr/bin/pasta", "--version"], 0x1 /* 3 vars */) = 0
+50 socket(AF_INET, SOCK_STREAM|SOCK_CLOEXEC, IPPROTO_TCP) = 5
+50 socket(AF_INET6, SOCK_STREAM|SOCK_CLOEXEC, IPPROTO_TCP) = 5
+"#;
+    let seen = read_trace("x", newer);
+    assert!(seen.problems.is_empty(), "{:?}", seen.problems);
+    for bad in [
+        "50 connect(5, {sa_family=AF_INET6, sin6_port=htons(443), sin6_flowinfo=htonl(0), inet_pton(AF_INET6, \"2001:db8::1\", &sin6_addr), sin6_scope_id=0}, 28) = 0",
+        "50 sendto(5, \"x\", 1, 0, NULL, 0) = 1",
+        "50 socket(AF_INET6, SOCK_DGRAM|SOCK_CLOEXEC, IPPROTO_UDP) = 6",
+        "50 socket(AF_INET, SOCK_RAW, IPPROTO_TCP) = 6",
+        "50 socket(AF_PACKET, SOCK_RAW, 768) = 6",
+    ] {
+        let seen = read_trace("x", &format!("{newer}{bad}\n"));
+        assert_eq!(seen.problems.len(), 1, "{bad}: {:?}", seen.problems);
+    }
+    // passt's build counts as pasta only while it runs as pasta (by that
+    // name), only from a file of passt's, and only with --help or
+    // --version.
+    let as_passt = newer.replace(
+        "\"/usr/bin/pasta\", \"--version\"",
+        "\"/usr/bin/passt\", \"--version\"",
+    );
+    assert_eq!(read_trace("x", &as_passt).problems.len(), 2);
+    let elsewhere = newer.replace("/usr/bin/passt.avx2", "/tmp/passtx");
+    assert_eq!(read_trace("x", &elsewhere).problems.len(), 2);
+    let not_a_probe = newer.replace("\"--version\"", "\"--splice-only\"");
+    assert_eq!(read_trace("x", &not_a_probe).problems.len(), 2);
 }
 
 /// Whether Bubblewrap can build a sandbox here.
@@ -3579,7 +3642,7 @@ fn every_command_is_traced_or_named_untraced() {
 /// for `run`, `verify` and `doctor`, GnuPG for `doctor --contracts`), and
 /// no process SAM started made an internet connection: none opened an
 /// internet socket, set up io_uring or connected to a name-service socket,
-/// other than the three exceptions: pasta's probe socket, which connects
+/// other than the three exceptions: pasta's probe sockets, which connect
 /// nowhere on the internet, and, inside curl's sandbox, `curl --version`'s
 /// connect to nscd and glibc's UDP address-order check (loopback, port 0,
 /// nothing sent). Only these commands must show a program: `add`, `run`,
