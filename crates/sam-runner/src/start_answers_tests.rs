@@ -4,7 +4,8 @@
 //! checks (`verify::plan`), the places Landlock lets the app write
 //! (`kernel::landlock_spec`), a terminal app's start line
 //! (`terminal_banner`) and the app page's warnings about files
-//! (`sam_core::warnings::evaluate`). sam-sandbox's own record holds what
+//! (`sam_core::warnings::evaluate`, with the answers of the page's own
+//! plan, `page_plan`). sam-sandbox's own record holds what
 //! the sandbox gives for the same starts. Declared inside `launch`, so the
 //! test calls the launcher's own functions as they are.
 
@@ -101,6 +102,16 @@ fn answers(s: &Scenario, norm: &Norm) -> String {
     // Before the start: the app page (and `prepare`, first of all) and
     // the sandbox check (before it prepares its start).
     let sam_runtime = super::sam_runtime_folders(&s.paths);
+    // The page's own plan, decided as a preview decides it, of the start
+    // without what only a start adds for itself (the files named on the
+    // command line, SAM's own binds), as `page_plan` makes it.
+    let mut look = ctx.clone();
+    look.args.clear();
+    look.extra_binds.clear();
+    let answers = sam_sandbox::page_answers_of(
+        &look,
+        &sam_sandbox::plan::StartPlan::decide(&look, sam_sandbox::plan::Mode::Look),
+    );
     let page = WarningContext {
         app_needs_network: None,
         host: Some(host),
@@ -110,6 +121,7 @@ fn answers(s: &Scenario, norm: &Norm) -> String {
         sam_dirs: &ctx.sam_dirs,
         sam_runtime: &sam_runtime,
         folder_places: Some(&ctx.folder_places),
+        plan: Some(&answers),
     };
     r.list(
         "warnings about files",

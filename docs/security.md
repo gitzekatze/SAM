@@ -537,8 +537,11 @@ extra socket at the name you listed) is checked where the app reaches it.
 SAM decides once per start what the start shows of your files, in one
 plan, right after it made the app's own folders and before it counts the
 places to check: the count, the preparation of the home, the home watch
-and the sandbox's command read that plan and decide nothing again.
-Landlock's rules and a terminal app's start line still work out the files
+and the sandbox's command read that plan and decide nothing again; so
+does a terminal app's start line, which names what the plan shows, and
+the app page decides a plan of its own for the settings it shows, as a
+preview decides it, which makes and holds nothing (it knows no file
+named on the command line). Landlock's rules still work out the files
 opened with the app and the extra folders from the settings on their own,
 as before. Where SAM's helper checks the start, SAM opens each place the
 plan grants that is there then (the home, or each entry of the rebuilt
@@ -797,7 +800,7 @@ with the computer's own Bubblewrap shows
 does not hold stops every start that hides something.
 
 **Not covered.**
-- Landlock's rules and a terminal app's start line still work out the
+- Landlock's rules still work out the
   files opened with the app and the extra folders from the settings on
   their own, as before, not from the start's plan: a file named on the
   command line that another program swaps between the plan and Landlock's
@@ -2208,7 +2211,9 @@ How these stay protected with the home writable:
   keeps read-only because hiding it would cover too much (see *Hidden
   whenever anything would show them*), it is shown read-only. The sandbox
   check, the app page and a terminal app's start line take the same answer
-  as the sandbox.
+  as the sandbox: the app page names such a folder, read-only or writable,
+  as not shown, the read-only one from the start's own plan
+  (`the_app_page_names_a_read_grant_inside_sams_folders`).
 - **Extra folders remember where they lead.** When you grant an extra
   folder, read-only or writable, SAM remembers where it really leads,
   links followed (a `~/Music` that is a link to `/data/music` remembers
@@ -2274,10 +2279,14 @@ How these stay protected with the home writable:
   (below); a folder refused for another reason gets no note, no place of
   its own, and the app sees that place only where the home shows it, with
   the home's protections (key folders, SAM's own folders) as they are for
-  the home. The app page and `sam-jail info` name a granted
-  user folder that is not shown for listening programs or for a link
-  (below) before the start, with the words of the launch note and in the
-  order the sandbox decides: a Downloads set to
+  the home. The app page and `sam-jail info` name each granted
+  user folder that the launch note names as not shown, before the start,
+  from the start's own plan, decided as a preview decides it (a Documents
+  set to `/etc`, a Pictures set inside SAM's own folders, one not shown
+  for listening programs or for a link, below), with the words of the
+  launch note and in the order the sandbox decides; a folder that is not
+  there only the launch note names
+  (`the_app_page_says_when_a_user_folder_is_not_shown`): a Downloads set to
   `/tmp` so that downloads clear themselves is not shown, the app saves
   into its own empty `/tmp` and what it saved is gone when it quits, and
   the note says to set it to a folder of its own such as
@@ -3026,7 +3035,12 @@ something (shell start files, menu entries, SAM's settings) are never shared
 this way (the full list, also where `XDG_CONFIG_HOME` or `XDG_DATA_HOME`
 moves these places, is under *Files named on the command line*). Files it saves anywhere else stay in its private home. Each start
 shows one line with what it can see, and the app's page shows the same
-warning.
+warning. With the whole home allowed, the app has no private home: the
+line names your whole home folder and whether the app can change it or
+only read it, as the start shows it
+(`a_whole_home_start_line_names_the_home_and_its_access_and_no_private_home`),
+and it never names a user folder the sandbox refuses
+(`a_terminal_apps_start_line_never_names_a_refused_user_folder`).
 
 When the terminal window is closed (or SAM is asked to quit), SAM hangs up
 the app's terminal, so the app ends, and finishes the launch normally. An

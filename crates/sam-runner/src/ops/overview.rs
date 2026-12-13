@@ -29,6 +29,12 @@ impl Sam {
         // And where SAM's helpers listen, so it names a user folder that
         // leads there as the sandbox leaves it out.
         let sam_runtime = crate::launch::sam_runtime_folders(&self.paths);
+        // What a start with these settings would not show of the user
+        // folders and the extra read-only folders, from the start's own
+        // plan, decided as a preview decides it: the page says what the
+        // start does, also for a user folder set to a system folder or a
+        // read grant inside SAM's own folders.
+        let plan = crate::page_plan::page_answers(app, perms, &self.config, &self.paths, host);
         let ctx = WarningContext {
             app_needs_network: app.map(app_needs_network),
             host: Some(host),
@@ -38,6 +44,7 @@ impl Sam {
             sam_dirs: &own_dirs,
             sam_runtime: &sam_runtime,
             folder_places: app.map(|a| &a.folder_places),
+            plan: Some(&plan),
         };
         let mut warnings = evaluate(perms, &ctx);
         // A 32-bit start program's filter has the socketcall gap; no setting
@@ -564,6 +571,129 @@ fn isolation_for(
             .into())
         }
         _ => Ok(None),
+    }
+}
+
+#[cfg(test)]
+mod page_tests {
+    use super::*;
+
+    /// SAM's own folders and a home in a folder beside the test program,
+    /// never in `/tmp`, where SAM leaves out more for programs listening
+    /// there.
+    fn beside_tests() -> (tempfile::TempDir, PathBuf, Sam, HostInfo) {
+        let exe = std::env::current_exe().unwrap();
+        let tmp = tempfile::Builder::new()
+            .prefix("appimage-")
+            .tempdir_in(exe.parent().unwrap())
+            .unwrap();
+        let root = fs::canonicalize(tmp.path()).unwrap();
+        assert!(!root.starts_with("/tmp"), "{}", root.display());
+        let sam = Sam::with_paths(Paths::rooted(&root.join("sam"))).unwrap();
+        let host = HostInfo {
+            home: root.join("home"),
+            ..Default::default()
+        };
+        fs::create_dir_all(&host.home).unwrap();
+        (tmp, root, sam, host)
+    }
+
+    /// The app page, `sam-jail info` and `sam-jail set` say when a start
+    /// does not show a granted user folder, with the words of the launch
+    /// note, from the start's own plan: Documents set to a system folder
+    /// (`XDG_DOCUMENTS_DIR=/etc`) and Pictures set inside SAM's own data
+    /// folder are each named "Not shown" at their own setting, for an app
+    /// and for settings looked at before an AppImage is added. Music, set
+    /// to an ordinary folder, is not named. Decided from the settings
+    /// alone, the page named neither, so the person saw the folder granted
+    /// and believed the app could see it.
+    #[test]
+    fn the_app_page_says_when_a_user_folder_is_not_shown() {
+        let (_tmp, root, sam, mut host) = beside_tests();
+        let pictures = sam.paths.data_dir.join("pics");
+        fs::create_dir_all(&pictures).unwrap();
+        fs::create_dir_all(root.join("music")).unwrap();
+        host.xdg_dirs = [
+            ("documents", PathBuf::from("/etc")),
+            ("pictures", pictures.clone()),
+            ("music", root.join("music")),
+        ]
+        .into_iter()
+        .map(|(k, v)| (k.to_string(), v))
+        .collect();
+        let mut p = PermissionSet::strict_gui();
+        p.filesystem.documents = Access::Ro;
+        p.filesystem.pictures = Access::Rw;
+        p.filesystem.music = Access::Ro;
+        let app = AppEntry {
+            id: "appimage-tool-1".into(),
+            name: "Tool".into(),
+            ..Default::default()
+        };
+        for app in [Some(&app), None] {
+            let page = sam.evaluate(&p, app, &host).warnings;
+            let not_shown = |key: &str| {
+                page.iter()
+                    .find(|w| {
+                        w.code == "user-folder-not-shown"
+                            && w.key.as_deref() == Some(&format!("filesystem.{key}"))
+                    })
+                    .map(|w| (w.title.clone(), w.message.clone()))
+            };
+            let (title, note) = not_shown("documents")
+                .unwrap_or_else(|| panic!("Documents at /etc is named: {page:?}"));
+            assert_eq!(title, "Not shown");
+            assert!(note.contains("/etc"), "{note}");
+            let (_, note) = not_shown("pictures")
+                .unwrap_or_else(|| panic!("Pictures in SAM's folders is named: {page:?}"));
+            assert!(
+                note.contains(&pictures.to_string_lossy().into_owned()),
+                "{note}"
+            );
+            assert!(not_shown("music").is_none(), "{page:?}");
+        }
+    }
+
+    /// The app page names an extra read-only folder inside SAM's own
+    /// folders as not shown, as the security page promises and as the
+    /// sandbox does (it binds the folder, then covers SAM's folder with an
+    /// empty one), from the start's own plan: one in SAM's data folder is
+    /// named "Not shown" at the extra read-only folders, also before an
+    /// AppImage is added. An ordinary folder, and one reached through a
+    /// folder named like SAM's that is a link to the home (which SAM never
+    /// hides, as that would cover the whole home), are shown and not named.
+    #[test]
+    fn the_app_page_names_a_read_grant_inside_sams_folders() {
+        let (_tmp, root, sam, host) = beside_tests();
+        let inside = sam.paths.data_dir.join("shared");
+        fs::create_dir_all(&inside).unwrap();
+        fs::create_dir_all(root.join("notes")).unwrap();
+        fs::create_dir_all(host.home.join(".config")).unwrap();
+        fs::create_dir_all(host.home.join("work")).unwrap();
+        std::os::unix::fs::symlink(&host.home, host.home.join(".config/sam")).unwrap();
+        let inside_written = inside.to_string_lossy().into_owned();
+        let mut p = PermissionSet::strict_gui();
+        p.filesystem.custom_read = vec![
+            inside_written.clone(),
+            root.join("notes").to_string_lossy().into_owned(),
+            "~/.config/sam/work".into(),
+        ];
+        let app = AppEntry {
+            id: "appimage-tool-1".into(),
+            name: "Tool".into(),
+            ..Default::default()
+        };
+        for app in [Some(&app), None] {
+            let page = sam.evaluate(&p, app, &host).warnings;
+            let named: Vec<&Warning> = page
+                .iter()
+                .filter(|w| w.key.as_deref() == Some("filesystem.custom_read"))
+                .filter(|w| w.title == "Not shown")
+                .collect();
+            assert_eq!(named.len(), 1, "only the folder in SAM's folders: {page:?}");
+            assert_eq!(named[0].code, "extra-folder-not-shown");
+            assert!(named[0].message.contains(&inside_written), "{named:?}");
+        }
     }
 }
 

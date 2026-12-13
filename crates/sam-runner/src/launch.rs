@@ -645,6 +645,9 @@ pub fn prepare(
         sam_dirs: &own_dirs,
         sam_runtime: &sam_runtime,
         folder_places: Some(&app.folder_places),
+        // The start's plan is decided further down; its notes name the
+        // user folders it does not show.
+        plan: None,
     };
     warnings.extend(evaluate(perms, &ctx_w));
     // A terminal of its own for a user's start from a terminal, and for a
@@ -2955,7 +2958,9 @@ fn terminal_banner(app: &AppEntry, ctx: &LaunchContext) -> String {
 
 /// The line a terminal program's start shows first: what it can reach, as
 /// the start's plan `plan` decided it (no second plan, no second look at
-/// the top of the home).
+/// the top of the home). With the whole home it names the whole home and
+/// the access the start shows it at, and no private home, which the app
+/// then does not have.
 fn terminal_banner_of(
     app: &AppEntry,
     ctx: &LaunchContext,
@@ -2966,8 +2971,15 @@ fn terminal_banner_of(
     // "Your files" that shows the top of the home: not where a settings
     // folder is the home itself ([`sam_core::places::TopRules::top_left_out`]).
     let top = fs.files.is_granted() && plan.shows_the_top();
-    if fs.home {
-        sees.push(sam_core::i18n::tr("your home folder"));
+    // The whole home, at the access the start shows it at: then the app
+    // has no private home, and the line never says it has one.
+    let whole = sam_sandbox::whole_home_of(ctx, plan);
+    if let Some(writable) = whole {
+        sees.push(if writable {
+            sam_core::i18n::tr("your whole home folder (read and write)")
+        } else {
+            sam_core::i18n::tr("your whole home folder (read-only)")
+        });
     } else if top {
         // "Your files": without it named, the line said the app saw only
         // its private home.
@@ -2979,10 +2991,12 @@ fn terminal_banner_of(
     // refuses, such as one set inside SAM's own folders (independent
     // re-review of decision 9). With the whole home or "your files", the
     // words above name those inside the home; one outside it is shown too
-    // and named.
+    // and named. In a whole home shown read-only, one the start shows
+    // writable is named too, so the line does not say it is read-only.
+    let writable = sam_sandbox::writable_user_folders(ctx, plan);
     let named_above = |d: &Path| match d.strip_prefix(&ctx.host.home) {
         Err(_) => false,
-        Ok(_) if fs.home => true,
+        Ok(_) if fs.home => !(whole == Some(false) && writable.iter().any(|w| w == d)),
         Ok(rel) => {
             top && rel
                 .components()
@@ -3003,18 +3017,27 @@ fn terminal_banner_of(
             .iter()
             .map(|(p, _)| sam_core::util::tildify(p)),
     );
-    let sees = if sees.is_empty() {
-        sam_core::i18n::tr("only its private home")
-    } else {
+    let mut line = if whole.is_some() {
+        // No private home to name, and none where files saved anywhere
+        // else would stay.
         sam_core::i18n::trf(
-            "{folders} and its private home",
-            &[("folders", &sees.join(", "))],
+            "{app} runs sandboxed, in a terminal of its own. It sees {sees}. It cannot type into this shell or use the clipboard through the terminal.",
+            &[("app", &app.display_name()), ("sees", &sees.join(", "))],
+        )
+    } else {
+        let sees = if sees.is_empty() {
+            sam_core::i18n::tr("only its private home")
+        } else {
+            sam_core::i18n::trf(
+                "{folders} and its private home",
+                &[("folders", &sees.join(", "))],
+            )
+        };
+        sam_core::i18n::trf(
+            "{app} runs sandboxed, in a terminal of its own. It sees {sees} (files it saves anywhere else stay there). It cannot type into this shell or use the clipboard through the terminal.",
+            &[("app", &app.display_name()), ("sees", &sees)],
         )
     };
-    let mut line = sam_core::i18n::trf(
-        "{app} runs sandboxed, in a terminal of its own. It sees {sees} (files it saves anywhere else stay there). It cannot type into this shell or use the clipboard through the terminal.",
-        &[("app", &app.display_name()), ("sees", &sees)],
-    );
     // A file named here that the app does not get ("No access"): said
     // plainly, so the app's "file not found" does not look like a fault.
     let withheld: Vec<String> = sam_sandbox::withheld_opened_paths_of(plan)
@@ -6312,6 +6335,119 @@ mod tests {
             "{line}"
         );
         assert!(!line.contains(&at("Pictures")), "{line}");
+    }
+
+    /// A terminal app's start line never names a user folder the sandbox
+    /// refuses, with or without the whole home: Documents set to a system
+    /// folder (`XDG_DOCUMENTS_DIR=/etc`) and Pictures set inside SAM's own
+    /// folders kept outside the home are left out, while Music, set to an
+    /// ordinary folder beside them, is named. The line reads the start's
+    /// plan, so it takes the sandbox's refusals as they are.
+    #[test]
+    fn a_terminal_apps_start_line_never_names_a_refused_user_folder() {
+        let (_tmp, root) = scratch_beside_tests();
+        let home = root.join("home");
+        for d in ["home", "data/sam/pics", "data/music"] {
+            fs::create_dir_all(root.join(d)).unwrap();
+        }
+        let mut ctx = sam_core::sandbox::sample_context();
+        ctx.host.home = home.clone();
+        ctx.owd = home.clone();
+        ctx.sam_dirs = vec![root.join("data/sam")];
+        ctx.host.xdg_dirs = [
+            ("documents", PathBuf::from("/etc")),
+            ("pictures", root.join("data/sam/pics")),
+            ("music", root.join("data/music")),
+        ]
+        .into_iter()
+        .map(|(k, v)| (k.to_string(), v))
+        .collect();
+        ctx.permissions = sam_core::permissions::PermissionSet::strict_gui();
+        let f = &mut ctx.permissions.filesystem;
+        f.documents = sam_core::permissions::Access::Ro;
+        f.pictures = sam_core::permissions::Access::Rw;
+        f.music = sam_core::permissions::Access::Ro;
+        let app = AppEntry {
+            name: "Tool".into(),
+            ..Default::default()
+        };
+        for whole in [false, true] {
+            ctx.permissions.filesystem.home = whole;
+            let line = terminal_banner(&app, &ctx);
+            assert!(!line.contains("/etc"), "whole home {whole}: {line}");
+            assert!(!line.contains("data/sam"), "whole home {whole}: {line}");
+            assert!(line.contains("data/music"), "whole home {whole}: {line}");
+        }
+    }
+
+    /// With the whole home, a terminal app's start line names the whole
+    /// home and the access the start shows it at, and never a private
+    /// home, which the app then does not have: read and write as granted,
+    /// read-only as granted, and read-only where the sandbox locks a
+    /// writable home because a protected place really is the home
+    /// (`~/.config/sam` a link to it). A user folder the read-only home
+    /// shows writable is named on its own. Without the whole home, the
+    /// line is as before.
+    #[test]
+    fn a_whole_home_start_line_names_the_home_and_its_access_and_no_private_home() {
+        let (_tmp, root) = scratch_beside_tests();
+        let home = root.join("home");
+        std::fs::create_dir_all(home.join("Documents")).unwrap();
+        let mut ctx = sam_core::sandbox::sample_context();
+        ctx.host.home = home.clone();
+        ctx.owd = home.clone();
+        ctx.host.xdg_dirs.clear();
+        ctx.permissions = sam_core::permissions::PermissionSet::strict_gui();
+        let app = AppEntry {
+            name: "Tool".into(),
+            ..Default::default()
+        };
+        let line = terminal_banner(&app, &ctx);
+        assert!(
+            line.contains("Tool runs sandboxed, in a terminal of its own. It sees only its private home (files it saves anywhere else stay there). It cannot type into this shell or use the clipboard through the terminal."),
+            "without the whole home: {line}"
+        );
+        let f = &mut ctx.permissions.filesystem;
+        f.home = true;
+        f.home_access = sam_core::permissions::Access::Rw;
+        let line = terminal_banner(&app, &ctx);
+        assert!(
+            line.contains("Tool runs sandboxed, in a terminal of its own. It sees your whole home folder (read and write). It cannot type into this shell or use the clipboard through the terminal."),
+            "{line}"
+        );
+        assert!(!line.contains("private home"), "{line}");
+        ctx.permissions.filesystem.home_access = sam_core::permissions::Access::Ro;
+        let line = terminal_banner(&app, &ctx);
+        assert!(
+            line.contains("It sees your whole home folder (read-only)."),
+            "{line}"
+        );
+        assert!(!line.contains("private home"), "{line}");
+        // Documents writable inside the read-only home: named on its own.
+        ctx.host
+            .xdg_dirs
+            .insert("documents".into(), home.join("Documents"));
+        ctx.permissions.filesystem.documents = sam_core::permissions::Access::Rw;
+        let line = terminal_banner(&app, &ctx);
+        let documents = sam_core::util::tildify(&home.join("Documents"));
+        assert!(
+            line.contains(&format!("your whole home folder (read-only), {documents}")),
+            "{line}"
+        );
+        assert!(!line.contains("private home"), "{line}");
+        // The whole home granted read and write, locked read-only by the
+        // sandbox: the line says read-only.
+        ctx.host.xdg_dirs.clear();
+        ctx.permissions.filesystem.documents = sam_core::permissions::Access::None;
+        ctx.permissions.filesystem.home_access = sam_core::permissions::Access::Rw;
+        std::fs::create_dir_all(home.join(".config")).unwrap();
+        std::os::unix::fs::symlink(&home, home.join(".config/sam")).unwrap();
+        let line = terminal_banner(&app, &ctx);
+        assert!(
+            line.contains("your whole home folder (read-only)"),
+            "{line}"
+        );
+        assert!(!line.contains("private home"), "{line}");
     }
 
     /// Bubblewrap setup errors are told apart from errors of the app itself.
