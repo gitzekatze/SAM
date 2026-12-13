@@ -1148,14 +1148,14 @@ pub fn turned_on(
     // settings it keeps from before it (`before_compat`) in place, or the
     // recommendation when it keeps none, without a yes. So what that gives
     // beyond what turning it off gives now counts too
-    // ([`settings_without_compat`]): switching off a step that lowered a
-    // setting while compatibility mode was on (the `your-files` offer over
-    // read and write) widens the settings it keeps, with the settings now
-    // unchanged when the person changed that setting since. Before, such
-    // wider kept settings came back unnamed, and the person's own switch
-    // turned them on later (review 3 of the repair-steps change, J), and
-    // the recommendation came back unnamed the same way where none are kept
-    // (re-check 2, N3).
+    // ([`settings_without_compat`]): switching off a step applied before
+    // compatibility mode came on that lowered a setting (the `your-files`
+    // offer over read and write) widens the settings it keeps, with the
+    // settings now unchanged when the person changed that setting since.
+    // Before, such wider kept settings came back unnamed, and the person's
+    // own switch turned them on later (review 3 of the repair-steps change,
+    // J), and the recommendation came back unnamed the same way where none
+    // are kept (re-check 2, N3).
     if after.compatibility_mode {
         let back_now = settings_without_compat(now, recommended);
         let back_after = settings_without_compat(after, recommended);

@@ -11,8 +11,8 @@
   compatibility mode, the whole network switched off since, a folder taken
   out while the compatibility mode step was on, or `--no-sandbox`. It also
   asks when turning compatibility mode off afterwards would turn such a
-  thing on beyond what it turns on now (the settings it keeps, or SAM's
-  recommendation when it keeps none). On the command line, add `--yes`.
+  thing on beyond what it turns on now (the settings it keeps). On the
+  command line, add `--yes`.
 - The window shows what switching off turns on, and its yes covers only
   what it showed. Turning compatibility mode off with its own switch, and
   a failed start taking back a step on trial, do not ask.
@@ -20,4 +20,4 @@
   is refused alone.
 - *Switch off all repair steps* is offered on the app's page, and
   `sam-jail repair` offers `--undo`, while a step is listed with its
-  record. The JSON of `sam-jail repair` no longer has a `note` field.
+  record.

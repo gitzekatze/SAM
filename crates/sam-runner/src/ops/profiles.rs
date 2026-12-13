@@ -2838,7 +2838,10 @@ mod repeated_step_tests {
 
     /// "Switch off all repair steps" is offered (`can_undo_repairs`, which
     /// the command line's `can_undo` and its hint use) while a step is
-    /// listed with its record; not for a record with no step.
+    /// listed with its record; not for a record with no step, nor for a
+    /// step listed with no record of its own (switching off would clear
+    /// the list and take nothing back), nor for a record whose step is not
+    /// listed.
     #[test]
     fn switching_off_all_steps_is_offered_while_a_step_is_listed() {
         let gpu = Suggestion {
@@ -2852,20 +2855,37 @@ mod repeated_step_tests {
             risk: RiskLevel::Medium,
             from_app_output: false,
         };
-        let cases: [(&str, AppEntry, bool); 2] = [
+        let record = sam_core::model::AppliedRepair {
+            step: Some(gpu),
+            ..Default::default()
+        };
+        let cases: [(&str, AppEntry, bool); 4] = [
             (
                 "a step with its record",
                 AppEntry {
                     repairs_applied: vec!["gpu".into()],
-                    applied_repairs: vec![sam_core::model::AppliedRepair {
-                        step: Some(gpu),
-                        ..Default::default()
-                    }],
+                    applied_repairs: vec![record.clone()],
                     ..Default::default()
                 },
                 true,
             ),
             ("no step", AppEntry::default(), false),
+            (
+                "a step listed with no record of its own",
+                AppEntry {
+                    repairs_applied: vec!["gpu".into()],
+                    ..Default::default()
+                },
+                false,
+            ),
+            (
+                "a record whose step is not listed",
+                AppEntry {
+                    applied_repairs: vec![record],
+                    ..Default::default()
+                },
+                false,
+            ),
         ];
         for (what, e, offered) in cases {
             assert_eq!(

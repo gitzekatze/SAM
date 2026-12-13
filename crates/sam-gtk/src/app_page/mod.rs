@@ -1451,7 +1451,8 @@ mod tests {
     /// its record, as `sam-jail repair --undo` asks, and says what it does:
     /// each step takes back what it changed, and switching off
     /// compatibility mode puts back the settings from before it. With no
-    /// step, there is no row.
+    /// step, with a step listed with no record of its own, or with a record
+    /// whose step is not listed, there is no row.
     #[test]
     fn the_page_offers_switching_off_all_steps_while_a_step_is_listed() {
         let what = "a step with its record";
@@ -1473,6 +1474,22 @@ mod tests {
             "no step: a row with nothing to switch off"
         );
         assert!(super::switch_off_all_row(&json!({})).is_none());
+        assert!(
+            super::switch_off_all_row(&json!({
+                "repairs_applied": ["gpu"],
+                "applied_repairs": [],
+            }))
+            .is_none(),
+            "a step listed with no record of its own: a row that would take nothing back"
+        );
+        assert!(
+            super::switch_off_all_row(&json!({
+                "repairs_applied": [],
+                "applied_repairs": [{"step": {"id": "gpu"}}],
+            }))
+            .is_none(),
+            "a record whose step is not listed: a row with nothing to switch off"
+        );
     }
 
     /// The question before repair steps are switched off says, where the
