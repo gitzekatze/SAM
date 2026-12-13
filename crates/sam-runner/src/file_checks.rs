@@ -162,12 +162,14 @@ pub struct Lists {
     /// SAM's that SAM does not hide leads to it: the home and everything
     /// shown through it are read-only.
     pub home_locked: bool,
-    /// The host folders the sandbox shows by itself (bound whole, or the
-    /// fonts and theme files a private home binds on its own): no probe
-    /// at a place in them.
+    /// The host folders the sandbox shows by itself (bound whole, bound
+    /// inside a folder it makes itself, or the fonts and theme files a
+    /// private home binds on its own): no probe at a place in them.
     pub on_its_own: Vec<PathBuf>,
-    /// The folders the sandbox makes itself (`/etc`, `/run`, `/proc`, …):
-    /// exactly at one of them, nothing of the computer is shown.
+    /// The folders the sandbox makes itself (`/etc`, `/run`, `/proc`,
+    /// `/dev`, `/sys`, and `/usr` with `/usr/share` where only part of
+    /// `/usr` is shown): at a place in one of them nothing of the computer
+    /// is shown, apart from what `on_its_own` lists deeper.
     pub made: Vec<PathBuf>,
     /// Where each link at the top of the home leads that "your files"
     /// makes anew, and whether it shows that place writable.
@@ -231,31 +233,26 @@ impl Lists {
                 .map(|(rel, _)| home.join(rel))
                 .collect()
         };
-        let on_its_own = [
-            "/usr",
-            "/etc",
-            "/bin",
-            "/sbin",
-            "/lib",
-            "/lib32",
-            "/lib64",
-            "/var/cache/fontconfig",
-            "/run",
-            "/proc",
-            "/dev",
-            "/sys",
-        ]
-        .iter()
-        .map(PathBuf::from)
-        .chain(host.extra_lib_dirs.iter().cloned())
-        .chain(own.iter().flat_map(|o| [o.clone(), resolve(o)]))
-        .collect();
+        // The host folders bound whole, `/usr` only where it is shown
+        // whole, and the places the sandbox binds inside the folders it
+        // makes itself (its parts of `/etc`, the name service's folder, the
+        // processor and device trees, the device folders), from the lists
+        // the sandbox binds them from.
+        let minimal = p.advanced.host_runtime == HostRuntime::Minimal;
+        let on_its_own = ["/bin", "/sbin", "/lib", "/lib32", "/lib64"]
+            .iter()
+            .chain((!minimal).then_some(&"/usr"))
+            .chain(&["/var/cache/fontconfig"])
+            .map(PathBuf::from)
+            .chain(sam_sandbox::system_places(p))
+            .chain(host.extra_lib_dirs.iter().cloned())
+            .chain(own.iter().flat_map(|o| [o.clone(), resolve(o)]))
+            .collect();
         let mut made: Vec<PathBuf> = ["/etc", "/run", "/proc", "/dev", "/sys"]
             .iter()
             .map(PathBuf::from)
             .collect();
-        made.push(PathBuf::from(format!("/run/user/{}", host.uid)));
-        if p.advanced.host_runtime == HostRuntime::Minimal {
+        if minimal {
             made.push(PathBuf::from("/usr"));
             made.push(PathBuf::from("/usr/share"));
         }
@@ -274,29 +271,64 @@ impl Lists {
 }
 
 /// Where each link at the top of the home leads that "your files" makes
-/// anew (a name that does not start with a dot), and whether it shows that
-/// place writable, by the rules of "your files" for that name; none where
-/// "your files" is not granted.
+/// anew (a name that does not start with a dot, not a user folder's
+/// place), and whether it shows that place writable: only a place the
+/// start binds for it, judged by the start's own rule
+/// ([`sam_core::places::top_link_target`]: outside the home, not left out,
+/// not a system folder, the home or a folder above it, nor SAM's folders,
+/// keys, credential stores or start places), never by the link's name; none
+/// where "your files" is not granted or shows nothing at the top.
 fn files_links(p: &PermissionSet, host: &HostInfo, this: &ThisStart) -> Vec<(PathBuf, bool)> {
+    use sam_core::places::{follow, top_link_refused, top_link_target, TopLinkTarget};
     let fs = &p.filesystem;
     if !fs.files.is_granted() {
         return Vec::new();
     }
     let rules = sam_core::places::TopRules::for_start(host, this);
-    let Ok(rd) = std::fs::read_dir(&host.home) else {
+    if rules.top_left_out().is_some() {
+        return Vec::new();
+    }
+    let home = &host.home;
+    let real_home = resolve(home);
+    let Ok(rd) = std::fs::read_dir(home) else {
         return Vec::new();
     };
-    rd.flatten()
+    let links: Vec<PathBuf> = rd
+        .flatten()
         .filter(|e| !e.file_name().to_string_lossy().starts_with('.'))
         .filter(|e| e.file_type().is_ok_and(|t| t.is_symlink()))
-        .filter_map(|e| {
-            let rw = match rules.entry(&e.file_name()) {
-                sam_core::places::TopEntry::Shown => fs.files == Perm::Rw,
-                sam_core::places::TopEntry::ReadOnly { .. }
-                | sam_core::places::TopEntry::Setting { .. } => false,
-                sam_core::places::TopEntry::LeftOut { .. } => return None,
-            };
-            Some((resolve(&e.path()), rw))
+        .map(|e| home.join(e.file_name()))
+        .collect();
+    let rw = fs.files == Perm::Rw;
+    // As the start counts them: each place outside the home that another
+    // such link shows is one the app can change when "your files" is read
+    // and write.
+    let mut this = this.clone();
+    if rw {
+        for at in &links {
+            let leads = follow(at).leads;
+            let outside = !(leads.starts_with(home) || leads.starts_with(&real_home));
+            if outside && !top_link_refused(&leads, home, &rules, &this.sams) {
+                this.writable.push(leads);
+            }
+        }
+    }
+    let user_places: Vec<&Path> = XDG_DIR_KEYS
+        .iter()
+        .filter_map(|k| host.xdg_dir(k))
+        .collect();
+    links
+        .iter()
+        .filter(|at| {
+            let name = at.file_name().unwrap_or_default();
+            !user_places
+                .iter()
+                .any(|d| *d == at.as_path() || *d == real_home.join(name))
+        })
+        .filter_map(|at| {
+            let leads = follow(at).leads;
+            let target = top_link_target(p, host, at, &leads, &rules, &this.sams, &this);
+            (target == TopLinkTarget::Shown).then(|| (resolve(&leads), rw))
         })
         .collect()
 }
@@ -485,9 +517,10 @@ fn expect(
 
 /// What the sandbox shows by itself at the host place `path` leads to,
 /// where that decides (the deepest entry of the lists or the plan; the
-/// plan's grant, bound later, wins at one place): `Some(Some(Hidden))`
-/// exactly at a folder the sandbox makes itself, `Some(None)` (no probe)
-/// in a host folder it shows by itself, `None` where the plan decides.
+/// plan's grant, bound later, wins at one place): `Some(Some(Hidden))` at
+/// or in a folder the sandbox makes itself (a drive at
+/// `/run/media/ann/disk`), `Some(None)` (no probe) in a host folder it
+/// shows by itself, `None` where the plan decides.
 fn by_itself(answers: &Answers, lists: &Lists, path: &Path) -> Option<Option<Access>> {
     let leads = resolve(path);
     let depth = |p: &Path| p.components().count();
@@ -502,7 +535,7 @@ fn by_itself(answers: &Answers, lists: &Lists, path: &Path) -> Option<Option<Acc
     let made = lists
         .made
         .iter()
-        .filter(|m| **m == leads)
+        .filter(|m| leads.starts_with(m))
         .map(|m| (depth(m), Some(Access::Hidden)));
     let own = lists
         .on_its_own
@@ -831,6 +864,24 @@ mod tests {
             p.advanced.host_runtime = mode;
             let got = c.expects(&p, "documents", Path::new(at));
             d.case(&format!("R-B1ok {at} {mode:?}"), got, HID);
+        }
+        // R-B1ok inside: Documents not given, the whole home writable, at a
+        // folder inside one the sandbox makes itself: nothing, as main
+        // expected; at the processor tree the sandbox binds there by
+        // itself: no probe (spec 3.2). A test cannot make a folder in
+        // `/run`: the drive under `/run/media` and the runtime folder are in
+        // the test of the check's own rules.
+        for (at, want) in [
+            ("/proc/sys", HID),
+            ("/dev/pts", HID),
+            ("/sys/kernel", HID),
+            ("/sys/devices/system/cpu", NONE),
+        ] {
+            let mut c = Computer::new();
+            c.user_folder("documents", Path::new(at));
+            let p = perms(|f| whole(f, Perm::Rw));
+            let got = c.expects(&p, "documents", Path::new(at));
+            d.case(&format!("R-B1ok inside {at}"), got, want);
         }
         // R-B2, R-B3, R-B4: Documents read-only at a key folder, a start
         // place and a credential store, the whole home writable.
@@ -1236,7 +1287,6 @@ mod tests {
                 bound: r.clone(),
                 why: ExtraWhy::LeftOut,
             }],
-            rebuilt: Vec::new(),
         };
         let lists = Lists::of(&p, &Config::default(), &sam_paths(), &c.h);
         let checks = file_checks(&a, &p, &c.h, &lists);
@@ -1265,6 +1315,43 @@ mod tests {
         let checks = file_checks(&a, &p, &c.h, &lists);
         assert_eq!(expect_in(&checks, "documents", &docs), HID);
         assert_eq!(expect_in(&checks, "custom", &r), RW);
+        // "Your files" read and write in a private home, with links at the
+        // top to `/`, to the folder above the home and to where the key
+        // folder `~/.ssh` really is: the start shows none of these places,
+        // so none counts for the settings, and a plan that shows the home
+        // writable fails. A link to a folder of your own outside the home
+        // does count.
+        let c = Computer::new();
+        let home = c.h.home.clone();
+        let keys = c.outside("keys");
+        let data = c.outside("data");
+        c.link(&home.join(".ssh"), &keys);
+        c.link(&home.join("root"), Path::new("/"));
+        c.link(&home.join("up"), &c.root);
+        c.link(&home.join("k"), &keys);
+        c.link(&home.join("d"), &data);
+        let p = perms(|f| f.files = Perm::Rw);
+        let lists = Lists::of(&p, &Config::default(), &sam_paths(), &c.h);
+        for place in [&home, &c.root, &keys] {
+            assert_eq!(
+                ceiling(&resolve(place), &p, &c.h, &lists),
+                Access::Hidden,
+                "{}",
+                place.display()
+            );
+        }
+        assert_eq!(
+            ceiling(&resolve(&data), &p, &c.h, &lists),
+            Access::ReadWrite,
+            "control: a folder of your own outside the home"
+        );
+        let a = Answers {
+            home: home.clone(),
+            shown: vec![(home.clone(), true)],
+            ..Default::default()
+        };
+        let checks = file_checks(&a, &p, &c.h, &lists);
+        assert_eq!(expect_in(&checks, "home", &home), HID, "the private home");
     }
 
     /// The check keeps its own rules whatever the start plan shows: SAM's
@@ -1352,15 +1439,48 @@ mod tests {
         assert!(lists.home_locked);
         let checks = file_checks(&a, &p, &c.h, &lists);
         assert_eq!(expect_in(&checks, "home", &home), RO, "the locked home");
+        // A credential store that really is the home and a start place that
+        // really is a folder above it are left to the sandbox: neither
+        // hides or caps the home or what lies in it, as named they still do.
+        let c = Computer::new();
+        let home = c.h.home.clone();
+        let docs = c.dir("Documents");
+        c.link(&home.join(".aws"), &home);
+        c.link(&home.join(".config/fish"), &c.root);
+        let p = perms(|f| f.documents = Perm::Rw);
+        let lists = Lists::of(&p, &Config::default(), &sam_paths(), &c.h);
+        assert!(!lists.home_locked);
+        let own = |at: &Path| own_rules(at, true, &p, &c.h, &lists);
+        assert_eq!(own(&resolve(&home)), Access::ReadWrite, "the home");
+        assert_eq!(
+            own(&resolve(&docs)),
+            Access::ReadWrite,
+            "a user folder in it"
+        );
+        assert_eq!(
+            own(&home.join(".aws/x")),
+            Access::Hidden,
+            "the store as named"
+        );
+        assert_eq!(
+            own(&home.join(".config/fish/x")),
+            Access::ReadOnly,
+            "the start place as named"
+        );
         // The folders the sandbox makes itself: nothing of the computer
-        // exactly there, no probe inside a host folder it shows by itself,
-        // unless a grant of the plan reaches deeper.
+        // there or in them (a drive under `/run/media`, a share in the
+        // runtime folder), no probe in a host folder it binds by itself,
+        // also inside a folder it makes, unless a grant of the plan reaches
+        // deeper.
         let mut h = c.h.clone();
         h.uid = 4242;
         let mut full = PermissionSet::strict_gui();
         full.advanced.host_runtime = HostRuntime::Full;
         let mut minimal = full.clone();
         minimal.advanced.host_runtime = HostRuntime::Minimal;
+        let mut granted = full.clone();
+        granted.network.mode = sam_core::permissions::NetworkMode::Full;
+        granted.devices.gpu = true;
         let none = Answers::default();
         let made = |p: &PermissionSet, at: &str| {
             by_itself(
@@ -1370,9 +1490,22 @@ mod tests {
             )
         };
         assert_eq!(made(&full, "/run/user/4242"), Some(HID));
-        assert_eq!(made(&full, "/run/user/4242/x"), Some(NONE));
+        assert_eq!(made(&full, "/run/user/4242/gvfs/share"), Some(HID));
+        assert_eq!(made(&full, "/run/media/ann/disk/Music"), Some(HID));
         assert_eq!(made(&full, "/proc"), Some(HID));
+        assert_eq!(made(&full, "/proc/sys/x"), Some(HID));
+        assert_eq!(made(&full, "/dev/sam-test-x"), Some(HID));
+        assert_eq!(made(&full, "/sys/kernel/sam-test-x"), Some(HID));
+        assert_eq!(made(&full, "/etc/sam-test-x"), Some(HID));
+        assert_eq!(made(&full, "/etc/fonts/x"), Some(NONE));
+        assert_eq!(made(&full, "/sys/devices/system/cpu/x"), Some(NONE));
+        assert_eq!(made(&full, "/run/systemd/resolve/x"), Some(HID));
+        assert_eq!(made(&granted, "/run/systemd/resolve/x"), Some(NONE));
+        assert_eq!(made(&full, "/dev/dri/x"), Some(HID));
+        assert_eq!(made(&granted, "/dev/dri/x"), Some(NONE));
         assert_eq!(made(&minimal, "/usr/share"), Some(HID));
+        assert_eq!(made(&minimal, "/usr/share/sam-test-x"), Some(HID));
+        assert_eq!(made(&minimal, "/usr/share/fonts/x"), Some(NONE));
         assert_eq!(made(&full, "/usr/share"), Some(NONE));
         assert_eq!(made(&minimal, "/usr/lib"), Some(NONE));
         let deeper = Answers {
@@ -1383,19 +1516,77 @@ mod tests {
         assert_eq!(by_itself(&deeper, &lists, Path::new("/usr/lib/x/y")), None);
     }
 
+    /// Every file, folder and link below `dir`, each with its kind and a
+    /// link with its target, in order.
+    fn listing(dir: &Path) -> Vec<String> {
+        let mut out = Vec::new();
+        let mut rd: Vec<_> = fs::read_dir(dir).unwrap().flatten().collect();
+        rd.sort_by_key(|e| e.file_name());
+        for e in rd {
+            let at = e.path();
+            let kind = e.file_type().unwrap();
+            if kind.is_symlink() {
+                let to = fs::read_link(&at).unwrap();
+                out.push(format!("link {} -> {}", at.display(), to.display()));
+            } else if kind.is_dir() {
+                out.push(format!("folder {}", at.display()));
+                out.extend(listing(&at));
+            } else {
+                out.push(format!("file {}", at.display()));
+            }
+        }
+        out
+    }
+
+    /// The check's plan before a start is decided as a preview decides it,
+    /// not as a start: where the app's own home holds a different link at
+    /// the name of a link at the top of the home, a preview shows the link
+    /// (the start replaces the app's), a start that may not change the
+    /// app's own home would not, and the key would differ from the one the
+    /// check's start records.
+    #[test]
+    fn the_checks_plan_before_a_start_shows_a_link_the_apps_own_home_holds_otherwise() {
+        let c = Computer::new();
+        let paths = Paths::rooted(&c.root.join("sam"));
+        let cfg = Config::default();
+        let proj = c.outside("proj");
+        let other = c.outside("other");
+        let at = c.link(&c.h.home.join("proj"), &proj);
+        let app = AppEntry {
+            id: "appimage-tool-2".into(),
+            name: "Tool".into(),
+            ..Default::default()
+        };
+        let own = paths.app_home(&app.id);
+        c.link(&own.join("proj"), &other);
+        let p = perms(|f| f.files = Perm::Ro);
+        let a = answers_before_start(Some(&app), &p, &cfg, &paths, &c.h);
+        assert!(
+            a.links.contains(&(at.clone(), proj.clone())),
+            "{:?}",
+            a.links
+        );
+        assert_eq!(a.shown_at(&proj), Some(false), "{:?}", a.shown);
+        assert_eq!(fs::read_link(own.join("proj")).unwrap(), other);
+    }
+
     /// The check's plan before a start is a start's plan of the app's own
     /// record, decided as a preview decides it: the app's own home where
     /// SAM keeps it, its arguments, and each extra folder compared with
     /// where it led when it was granted; settings of no app name a private
     /// home SAM never makes and each extra folder where it leads now. It
     /// never makes anything: the app's own home and its start folder stay
-    /// missing.
+    /// missing, and the person's home stays as it was, also with the whole
+    /// home and "your files" writable.
     #[test]
     fn the_checks_plan_before_a_start_makes_nothing() {
         let c = Computer::new();
         let paths = Paths::rooted(&c.root.join("sam"));
         let cfg = Config::default();
         let work = c.dir("work");
+        c.dir("Documents/letters");
+        c.link(&c.h.home.join("notes"), &c.outside("notes"));
+        let before = listing(&c.h.home);
         let mut app = AppEntry {
             id: "appimage-tool-1".into(),
             name: "Tool".into(),
@@ -1424,13 +1615,20 @@ mod tests {
             a.extra_folders.first().map(|e| &e.why),
             Some(&ExtraWhy::Granted)
         );
-        crate::verify::plan_for(&app, &p, &cfg, &paths, &c.h);
-        crate::verify::plan(&p, &cfg, &paths, &c.h);
-        crate::verify::check_key(&app, &cfg, &paths, &c.h);
+        let mut whole_rw = p.clone();
+        whole(&mut whole_rw.filesystem, Perm::Rw);
+        whole_rw.filesystem.files = Perm::Rw;
+        for p in [&p, &whole_rw] {
+            app.profile.permissions = p.clone();
+            crate::verify::plan_for(&app, p, &cfg, &paths, &c.h);
+            crate::verify::plan(p, &cfg, &paths, &c.h);
+            crate::verify::check_key(&app, &cfg, &paths, &c.h);
+        }
         for id in ["appimage-tool-1", NO_APP] {
             assert!(!paths.app_home(id).exists(), "{id}: its own home");
             assert!(!paths.runtime_dir(id).exists(), "{id}: a start folder");
         }
         assert!(!paths.homes_dir().exists());
+        assert_eq!(listing(&c.h.home), before, "the person's home");
     }
 }

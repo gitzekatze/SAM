@@ -32,6 +32,7 @@ pub mod launch;
 pub mod netns;
 pub mod ops;
 pub mod own_names;
+mod page_plan;
 pub mod probe;
 pub mod progress;
 pub mod pty;

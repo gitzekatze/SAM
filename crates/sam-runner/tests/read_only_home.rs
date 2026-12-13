@@ -632,6 +632,15 @@ fn the_sandbox_check_passes_a_user_folder_the_read_only_home_rebuilds() {
     assert_eq!(documents.len(), 1, "{shown:#?}");
     assert_eq!(documents[0].ok, Some(true), "{shown:#?}");
     assert!(out.report.failed().is_empty(), "{shown:#?}");
+    // The next start finds this result still valid: the check recorded the
+    // key that the check before each start and the app list compute, also
+    // where the start rebuilds the folder it probes. A key of its own made
+    // the next start run the whole check again, and the app showed as not
+    // checked.
+    let e = w.sam.resolve(&w.app.id).unwrap();
+    let recorded = e.last_check.as_ref().map(|c| c.key.clone());
+    let now = sam_runner::verify::check_key(&e, &w.sam.config, &w.sam.paths, &w.sam.host());
+    assert_eq!(recorded, Some(now), "the recorded key");
 }
 
 const MADE_BEHIND_A_LINK: &str = r#"#!/bin/sh

@@ -82,8 +82,6 @@ pub struct Answers {
     /// Each extra folder, the read-only ones first, each list in the order
     /// of the settings.
     pub extra_folders: Vec<ExtraAnswer>,
-    /// The folders a read-only whole home rebuilds, the home first.
-    pub rebuilt: Vec<PathBuf>,
 }
 
 impl Answers {
@@ -165,7 +163,6 @@ impl StartPlan {
                 })
                 .collect(),
             extra_folders,
-            rebuilt: self.rebuilt_folders().to_vec(),
         }
     }
 }
