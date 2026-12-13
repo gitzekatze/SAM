@@ -7,9 +7,6 @@
 - `sam-jail set APP dbus.session.calls 'org.example.A=Foo'` (and
   `dbus.session.broadcasts`, and `group set`) works while the list is
   empty, with a comma list like every other list.
-- Changing an app's raw Bubblewrap arguments asks again, as any other
-  Dangerous change does. Before, an app that already had some (accepted
-  once) took any others without a question.
 - One switch changed (`sam-jail set`, a group change, a repair step or its
   undo, a single switch in the window) no longer counts as confirming the
   settings SAM chose for an app added without `--accept`: it still starts

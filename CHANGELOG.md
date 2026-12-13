@@ -659,9 +659,10 @@ under *What's new* already.
 - *Compatibility mode* and *May not start* are separate labels; *May not
   start* clears after the first successful start.
 - Log analysis reads stdout as well as stderr.
-- `advanced.extra_backend_args` is now `advanced.extra_bwrap_args` (a
-  preset saved under the old name is still read with its arguments).
-  Internally, the crate `sam-backend-bubblewrap` is now `sam-sandbox`.
+- Raw Bubblewrap arguments (`advanced.extra_backend_args`) are no longer
+  supported: settings or a preset that still have them do not start, and
+  SAM names the setting and the command that removes them. Internally, the
+  crate `sam-backend-bubblewrap` is now `sam-sandbox`.
 - Detection skips bundled musl (Alpine) variants.
 - The app is called *SAM - Sandboxed AppImage Manager* everywhere it
   introduces itself: window title, About, menu entry, metainfo, man pages,

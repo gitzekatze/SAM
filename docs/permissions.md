@@ -55,7 +55,14 @@ Use these keys with `sam-jail set <app> <key> <value>`, or edit the `[permission
 | `integrations.input_method` | `true` / `false` (default `true`): Fcitx5 and IBus through their sandbox frontends |
 | `integrations.file_manager` | `true` / `false`: "Open the file manager" (shows a saved file in its folder) |
 | `advanced.system_libraries` | list of bundled library file names replaced by the system's copies, read-only, e.g. `"libstdc++.so.6"` |
-| `advanced.extra_bwrap_args` | list of raw backend arguments |
+
+Raw Bubblewrap arguments (`advanced.extra_bwrap_args`) are no longer
+supported. Settings that still hold them do not start: the start, the
+sandbox check and `sam-jail command` stop with the code
+`raw-arguments-removed` and name the setting. The app's page offers
+*Remove raw arguments*; on the command line,
+`sam-jail set <app> advanced.extra_bwrap_args '[]'` removes them. `set`
+takes no other value for it.
 
 `sam-jail permissions` prints the same list with plain-language explanations and risk levels.
 
@@ -87,8 +94,9 @@ names it, also before a preset is saved into its file.
 A preset SAM 0.1.0 saved is still read with what it holds: its raw
 arguments under their old name `extra_backend_args` count as
 `advanced.extra_bwrap_args` (where both names hold a list, both lists
-count), and its network mode `filtered` counts as `none`, as SAM 0.1.0
-enforced it.
+count), so an app it is applied to does not start until they are removed,
+and its network mode `filtered` counts as `none`, as SAM 0.1.0 enforced
+it.
 
 When you apply a preset, SAM compares it with what the app likely needs
 and with your current profile. It asks for confirmation if the preset removes

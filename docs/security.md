@@ -197,9 +197,7 @@ between starts, and the layer that takes the changes to its writable app
 folder. Such a link also reaches a room that Room service builds for it
 with the computer's Bubblewrap. A room makes places only below folders the
 app sees read-only, so the link there comes from an earlier start, or from
-the same folder shown writable at another place while the app runs (your
-own raw Bubblewrap arguments can show a folder of the private home a
-second time).
+the same folder shown writable at another place while the app runs.
 
 Before Bubblewrap runs, SAM reads the arguments it hands Bubblewrap as
 Bubblewrap reads them, and looks at every place Bubblewrap makes in these
@@ -248,8 +246,7 @@ left in its home. The look changes no argument and makes, moves or changes
 nothing. A start stopped this way is kept beside the last start that ran,
 as a try the place check stopped is (see
 [The places SAM binds are checked before the app starts](#the-places-sam-binds-are-checked-before-the-app-starts)).
-SAM refuses the raw Bubblewrap argument `--args`, which reads more
-arguments from a descriptor SAM cannot see. SAM puts a system library in
+SAM puts a system library in
 place of a bundled one only where the app as SAM unpacked it holds that
 file itself, reached only through links that stay inside the app, never
 through an absolute link, a `..` out of it, a loop or a link to nothing;
@@ -260,7 +257,6 @@ copy
 (`a_link_planted_in_the_private_home_never_makes_bubblewrap_create_anything_outside`,
 `a_link_planted_in_the_app_folders_upper_layer_never_makes_bubblewrap_create_anything_outside`,
 `a_link_planted_where_the_apps_own_link_leads_never_makes_bubblewrap_create_anything_outside`,
-`a_room_of_a_real_start_never_lets_bubblewrap_walk_a_link_the_app_planted_in_its_home`,
 each from a real sandbox;
 `a_link_of_the_unpacked_app_folder_on_the_way_stops_the_start`,
 `a_link_the_unpacked_app_carries_stops_only_a_start_with_a_writable_app_folder`,
@@ -301,8 +297,7 @@ each from a real sandbox;
   grant, the whole home), where the app can leave a link while it runs,
   for its next start or for a room.
 - Without a writable app folder, the app as SAM unpacked it is shown
-  read-only and no app can change it; places your own raw Bubblewrap
-  arguments make there are not looked at.
+  read-only and no app can change it.
 - Other flaws of Bubblewrap are not covered by this look.
 
 ### Processes
@@ -865,8 +860,7 @@ does not hold stops every start that hides something.
   (`the_sandbox_reaches_a_place_without_a_link_only_where_sam_can_tell`).
 - A cover where SAM cannot tell what the sandbox shows at the folder
   holding the hidden place (below a bind SAM does not check, such as one
-  of SAM's own binds below `/dev`, or below a mount your own raw Bubblewrap
-  arguments make) is put there by its path as before, unchecked: checked
+  of SAM's own binds below `/dev`) is put there by its path as before, unchecked: checked
   there, it would end every such start
   (`a_cover_in_a_folder_bubblewrap_makes_names_no_folder_and_one_sam_cannot_tell_stays_unchecked`).
 - SAM takes the folder holding a hidden place once it has worked out the
@@ -3310,9 +3304,6 @@ What this does not prove:
   nothing is tried. So where the check expects it writable, one that
   Landlock refuses too passes, and one of SAM's programs that Landlock
   refuses too fails, though Landlock keeps the app from writing it.
-- Raw Bubblewrap arguments, your own setting rated Dangerous, can replace
-  what the check runs inside the sandbox, as they can change the sandbox
-  itself.
 
 An independent model of these rules double-checks the start's decisions in
 SAM's test suite, on fixed sample homes; checking real sandboxes against it
@@ -3797,7 +3788,7 @@ The preview and the unpacked app use the same desktop file
 | **Low** | Harmless | fonts, icons, locales, time zone (read-only), Wayland, filtered D-Bus, "This computer only", the app's own ports |
 | **Medium** | Some access | GPU, sound, folder access, all of `/usr`, nested namespaces, names the app may own, passed-through variables |
 | **High** | Think twice | network, X11, whole home read-only, *Your files* read-only or read and write (also with the network: it shows no hidden entry at the top of your home, key folder or password file, and a setting kept in a visible folder and linked from the top only read-only, unless another grant shows that folder writable), a read-only extra folder that only reads a start place (`~/.gitconfig`, `~/.config/fish`, `~/bin`, where it neither is, holds nor lies in a password file or folder, a key folder or SAM's folders, also where its links lead, and where `GNUPGHOME`, `PASSWORD_STORE_DIR` or an `XDG_CONFIG_HOME` outside the home put them; `~/.gitconfig` kept as a link to `/data/cfg/gh/hosts.yml` with `XDG_CONFIG_HOME=/data/cfg` is Dangerous, and so is a start place that holds a link on the way to a key folder), webcam, keyring (also a password service allowed by name), direct PipeWire, raw sound devices (ALSA), local services the app may reach, a passed-through variable that holds a secret, the syscall filter or Landlock switched off, single functions of a service |
-| **Dangerous** | Dangerous | whole home read/write, full session D-Bus, system D-Bus, raw input and USB devices, exposed keys, raw Bubblewrap arguments, compatibility mode, the SSH agent and, as an extra socket, a key agent at its usual places: GnuPG's agent (`S.gpg-agent`), OpenSSH's (`~/.ssh/agent/…` and `/tmp/ssh-…/agent.…`), `ssh-agent` in a name (systemd's, Bitwarden's), `openssh_agent`, GNOME Keyring's (`keyring/ssh`), gcr's (`gcr/ssh`) and 1Password's (`~/.1password/agent.sock`) (the app can decrypt, sign or log in to other computers as you), sound without SAM's relay (also the sound server's socket as an extra socket), a service that can act outside the sandbox allowed by name or one of its functions (a terminal that runs any command it is sent included), a wildcard over the portal, an extra folder that is a system folder, the home, a folder above it or `/tmp` (however it is written), an extra folder that shows a key folder, a credential store or SAM's own folders, a writable one that is or lies in a start place, and the network together with your home, keys (a key agent included) or passwords (it can send what it reads) |
+| **Dangerous** | Dangerous | whole home read/write, full session D-Bus, system D-Bus, raw input and USB devices, exposed keys, compatibility mode, the SSH agent and, as an extra socket, a key agent at its usual places: GnuPG's agent (`S.gpg-agent`), OpenSSH's (`~/.ssh/agent/…` and `/tmp/ssh-…/agent.…`), `ssh-agent` in a name (systemd's, Bitwarden's), `openssh_agent`, GNOME Keyring's (`keyring/ssh`), gcr's (`gcr/ssh`) and 1Password's (`~/.1password/agent.sock`) (the app can decrypt, sign or log in to other computers as you), sound without SAM's relay (also the sound server's socket as an extra socket), a service that can act outside the sandbox allowed by name or one of its functions (a terminal that runs any command it is sent included), a wildcard over the portal, an extra folder that is a system folder, the home, a folder above it or `/tmp` (however it is written), an extra folder that shows a key folder, a credential store or SAM's own folders, a writable one that is or lies in a start place, and the network together with your home, keys (a key agent included) or passwords (it can send what it reads) |
 
 An app's risk is the level of its riskiest permission. SAM shows the level
 with the permission that sets it, for example *High risk · Network +1*. The
@@ -3822,9 +3813,7 @@ first-run hint rated *Think twice* or *Dangerous* asks in the same way
 without `--yes`), and a hint or repair step is never rated below what
 applying it adds. The rule is worked out from the
 settings themselves, so it holds even when the window's list of
-permissions fails to load. Raw Bubblewrap arguments count by what they
-say: other arguments ask again, even when the app already had some. The
-app page's change from the whole home to *Your files* asks too where it
+permissions fails to load. The app page's change from the whole home to *Your files* asks too where it
 adds *Your files* (*Think twice*), although it takes the whole home away.
 
 **Settings nobody has confirmed** do not start. SAM's recommendation is

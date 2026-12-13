@@ -288,11 +288,12 @@ process's user id and each folder's owner and mode.
 It needs the helper, as above.
 
 By hand: `sam-jail verify <app>` on a few real apps should report every check
-as passed; `sam-jail config set security.check_before_launch true`, then a
-raw `--ro-bind` of a hidden folder in `advanced.extra_bwrap_args`, must make
-`sam-jail run` refuse to start with "sandbox check failed".
-`sam_jail_run_refuses_a_sandbox_whose_settings_do_not_apply` tests the
-same automatically, with the stand-in Bubblewrap planting that bind.
+as passed. That `sam-jail run` with `security.check_before_launch` on
+refuses to start a sandbox that shows a hidden folder, with "sandbox check
+failed", is tested automatically, with no step by hand:
+`sam_jail_run_refuses_a_sandbox_whose_settings_do_not_apply` has the
+stand-in Bubblewrap (`tests/stand-in-bwrap.sh`) plant a `--ro-bind` of that
+folder.
 
 ## 0a. Robustness and removal
 
