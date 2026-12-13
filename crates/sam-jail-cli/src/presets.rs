@@ -184,7 +184,12 @@ pub(crate) fn preset_cmd(app: &Sam, out: &Out, cmd: PresetCmd) -> Result<()> {
         }
         PresetCmd::Put => {
             let input = read_stdin()?;
-            let mut p: Preset = match serde_json::from_str::<Preset>(&input) {
+            // Either format reads SAM 0.1.0's two names in the preset's
+            // permissions by the same rule (`sam_core::names_of_sam_0_1_0`).
+            let mut p: Preset = match sam_core::names_of_sam_0_1_0::from_json::<Preset>(
+                &input,
+                &["/permissions"],
+            ) {
                 Ok(p) => p,
                 Err(_) => parse_preset_toml(&input).context(sam_core::i18n::tr(
                     "expected a preset as JSON or TOML on stdin",
@@ -203,6 +208,21 @@ pub(crate) fn preset_cmd(app: &Sam, out: &Out, cmd: PresetCmd) -> Result<()> {
         }
     }
     Ok(())
+}
+
+/// The "undo" object of `group set`: for each app, the two permission sets
+/// of a [`sam_runner::ops::PermissionChange`], each read with SAM 0.1.0's
+/// two names as this SAM names them (`sam_core::names_of_sam_0_1_0`).
+fn group_undo_from_json(
+    text: &str,
+) -> serde_json::Result<std::collections::BTreeMap<String, sam_runner::ops::PermissionChange>> {
+    let mut value: Value = serde_json::from_str(text)?;
+    if let Value::Object(apps) = &mut value {
+        for change in apps.values_mut() {
+            sam_core::names_of_sam_0_1_0::read_in_json(change, &["/from", "/to"]);
+        }
+    }
+    serde_json::from_value(value)
 }
 
 /// `sam-jail group …`
@@ -282,7 +302,7 @@ pub(crate) fn group_cmd(app: &Sam, out: &Out, cmd: GroupCmd) -> Result<()> {
             });
         }
         GroupCmd::Restore { yes } => {
-            let undo = serde_json::from_str(&read_stdin()?).context(sam_core::i18n::tr(
+            let undo = group_undo_from_json(&read_stdin()?).context(sam_core::i18n::tr(
                 "expected the \"undo\" object of `group set` as JSON on stdin",
             ))?;
             let n = app.group_restore(undo, |change| gate::confirm(change, yes))?;

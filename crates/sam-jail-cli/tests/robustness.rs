@@ -285,21 +285,31 @@ fn a_theme_name_only_an_older_sam_knew_falls_back_to_system_and_says_so() {
 /// A preset whose permissions are written flat (`network = "full"`, or
 /// `ssh = true` alone), a form SAM 0.1.0 also accepted, is no longer read,
 /// and neither is one that holds a single setting written flat beside its
-/// tables (`ssh = true` beside `[permissions.network]`): SAM moves it aside
-/// as damaged and names it, never lists or applies it, refuses to import
+/// tables (`ssh = true` beside `[permissions.network]`), nor one whose
+/// `permissions` is no table at all (`permissions = "x"`,
+/// `[[permissions]]`): SAM moves it aside as damaged and names it with the
+/// setting and the reason, never lists or applies it, refuses to import
 /// it, and moves it aside and names it before it saves a preset into its
 /// file. A preset of format 1 in the form SAM writes is still read. Each
 /// step of each case is checked to its end, so a failure names every step
 /// that fails.
 #[test]
 fn a_flat_preset_is_moved_aside_as_damaged_and_named() {
+    const FLAT: &str = "flat form";
+    const NO_TABLE: &str = "not a table";
     let failed: Vec<String> = [
-        "network = \"full\"\n",
-        "ssh = true\n",
-        "ssh = true\n\n[permissions.network]\nmode = \"none\"\n",
+        ("[permissions]\nnetwork = \"full\"\n", FLAT, "network"),
+        ("[permissions]\nssh = true\n", FLAT, "ssh"),
+        (
+            "[permissions]\nssh = true\n\n[permissions.network]\nmode = \"none\"\n",
+            FLAT,
+            "ssh",
+        ),
+        ("permissions = \"x\"\n", NO_TABLE, "permissions"),
+        ("[[permissions]]\nssh = true\n", NO_TABLE, "permissions"),
     ]
     .into_iter()
-    .flat_map(flat_preset_is_refused)
+    .flat_map(|(permissions, reason, key)| flat_preset_is_refused(permissions, reason, key))
     .collect();
     assert!(failed.is_empty(), "{failed:#?}");
 }
@@ -317,14 +327,19 @@ fn toml_files(dir: &Path) -> Vec<String> {
 }
 
 /// One case of `a_flat_preset_is_moved_aside_as_damaged_and_named`: the
-/// preset whose `[permissions]` table holds `flat`. Every step that fails.
-fn flat_preset_is_refused(flat: &str) -> Vec<String> {
+/// preset whose permissions are written as `permissions`, refused for
+/// `reason`, naming the setting `key`. Every step that fails.
+fn flat_preset_is_refused(permissions: &str, reason: &str, key: &str) -> Vec<String> {
+    let flat = permissions;
     let mut failed = Vec::new();
     let mut ensure = |ok: bool, why: String| {
         if !ok {
             failed.push(why);
         }
     };
+    // The reason, and the setting in backticks, as the message names it.
+    let setting = format!("`{key}`");
+    let with_reason = |err: &str| err.contains(reason) && err.contains(&setting);
     let e = env();
     let presets = e.config.join("presets");
     fs::write(
@@ -333,7 +348,9 @@ fn flat_preset_is_refused(flat: &str) -> Vec<String> {
     )
     .unwrap();
     let file = presets.join("flat.toml");
-    let text = format!("[preset]\nformat = 1\nname = \"Flat\"\n\n[permissions]\n{flat}");
+    // The permissions first: `permissions = "x"` below `[preset]` would be
+    // a value of `[preset]`.
+    let text = format!("{permissions}\n[preset]\nformat = 1\nname = \"Flat\"\n");
     fs::write(&file, &text).unwrap();
     // An app of today's SAM to apply the preset to.
     let paths = sam_core::Paths::rooted(e.config.parent().unwrap());
@@ -365,8 +382,8 @@ fn flat_preset_is_refused(flat: &str) -> Vec<String> {
     ensure(
         err.contains(&file.display().to_string())
             && err.contains("could not be read")
-            && err.contains("flat form"),
-        format!("{flat}: list: the preset is not named with the reason: {err}"),
+            && with_reason(&err),
+        format!("{flat}: list: the preset is not named with the setting and the reason: {err}"),
     );
     ensure(
         !file.exists() && damaged_in(&presets) == 1,
@@ -406,8 +423,8 @@ fn flat_preset_is_refused(flat: &str) -> Vec<String> {
     no_panic(&o, flat);
     let err = String::from_utf8_lossy(&o.stderr);
     ensure(
-        !o.status.success() && err.contains("flat form"),
-        format!("{flat}: import is not refused with the reason: {err}"),
+        !o.status.success() && with_reason(&err),
+        format!("{flat}: import is not refused with the setting and the reason: {err}"),
     );
     ensure(
         toml_files(&presets) == before,
@@ -433,8 +450,8 @@ fn flat_preset_is_refused(flat: &str) -> Vec<String> {
     ensure(
         err.contains(&file.display().to_string())
             && err.contains("could not be read")
-            && err.contains("flat form"),
-        format!("{flat}: save: the preset it moved aside is not named: {err}"),
+            && with_reason(&err),
+        format!("{flat}: save: the preset it moved aside is not named with the setting and the reason: {err}"),
     );
     let kept = fs::read_dir(&presets)
         .unwrap()
@@ -450,6 +467,93 @@ fn flat_preset_is_refused(flat: &str) -> Vec<String> {
         format!("{flat}: save: the saved preset is not in its file"),
     );
     failed
+}
+
+/// Saving a preset writes into its file only when the file is missing or
+/// holds text SAM cannot parse as a preset, which is moved aside first.
+/// Every other file there is left as it is, and nothing is saved: a preset
+/// of a newer SAM, one whose text is not UTF-8, and a flat one in a presets
+/// folder where it cannot be moved aside. SAM names the file and says that
+/// nothing was saved. Each case is checked to its end.
+#[test]
+fn saving_a_preset_never_writes_over_a_file_sam_cannot_read() {
+    use std::os::unix::fs::PermissionsExt;
+    let cases: [(&str, &str, &[u8], &str, bool); 3] = [
+        (
+            "Work",
+            "work.toml",
+            b"[preset]\nformat = 99\nname = \"Work\"\nsomething_new = true\n\n\
+              [permissions.network]\nmode = \"none\"\n",
+            "newer SAM",
+            false,
+        ),
+        (
+            "My Browser",
+            "my-browser.toml",
+            // "café" in Latin-1: the byte 0xE9 is no UTF-8.
+            b"[preset]\nformat = 1\nname = \"My Browser\"\ndescription = \"caf\xe9\"\n\n\
+              [permissions.network]\nmode = \"none\"\n",
+            "UTF-8",
+            false,
+        ),
+        (
+            "Flat",
+            "flat.toml",
+            b"[preset]\nformat = 1\nname = \"Flat\"\n\n[permissions]\nnetwork = \"full\"\n",
+            "could not be moved aside",
+            true,
+        ),
+    ];
+    let mut failed = Vec::new();
+    for (name, file_name, bytes, reason, read_only) in cases {
+        let e = env();
+        let paths = sam_core::Paths::rooted(e.config.parent().unwrap());
+        let mut app = sam_core::AppEntry {
+            id: "appimage-demo-1234".into(),
+            name: "Demo".into(),
+            ..Default::default()
+        };
+        sam_storage::Registry::new(&paths).save(&mut app).unwrap();
+        let presets = e.config.join("presets");
+        let file = presets.join(file_name);
+        fs::write(&file, bytes).unwrap();
+        let before = toml_files(&presets);
+        let locked = read_only && {
+            fs::set_permissions(&presets, fs::Permissions::from_mode(0o555)).unwrap();
+            fs::File::create(presets.join("probe")).is_err()
+        };
+        let o = sam(&e, &["preset", "save", "appimage-demo-1234", name]);
+        fs::set_permissions(&presets, fs::Permissions::from_mode(0o755)).unwrap();
+        assert_eq!(
+            locked, read_only,
+            "a read-only folder must lock: run as a normal user"
+        );
+        no_panic(&o, name);
+        let err = String::from_utf8_lossy(&o.stderr);
+        if o.status.success() {
+            failed.push(format!("{name}: saved: {err}"));
+        }
+        if !(err.contains(&file.display().to_string())
+            && err.contains(reason)
+            && err.contains("nothing was saved"))
+        {
+            failed.push(format!(
+                "{name}: the file, the reason ({reason}) and that nothing was saved are not named: {err}"
+            ));
+        }
+        if fs::read(&file).ok().as_deref() != Some(bytes) {
+            failed.push(format!("{name}: the file did not stay as it was"));
+        }
+        if toml_files(&presets) != before || damaged_in(&presets) != 0 {
+            failed.push(format!(
+                "{name}: the presets folder changed: {:?} before, {:?} after, {} moved aside",
+                before,
+                toml_files(&presets),
+                damaged_in(&presets)
+            ));
+        }
+    }
+    assert!(failed.is_empty(), "{failed:#?}");
 }
 
 /// A preset as SAM 0.1.0 saved it: no format number, `[preset]` and a table
@@ -550,6 +654,128 @@ fn a_preset_saved_by_sam_0_1_0_keeps_its_raw_arguments_and_reads_filtered_as_no_
     }
     if damaged_in(&presets) != 0 {
         failed.push(format!("a preset was moved aside: {err}"));
+    }
+    assert!(failed.is_empty(), "{failed:#?}");
+}
+
+/// `sam-jail` with `input` on its standard input.
+fn sam_with_input(e: &Env, args: &[&str], input: &str) -> Output {
+    use std::io::Write;
+    let mut child = Command::new(env!("CARGO_BIN_EXE_sam-jail"))
+        .args(args)
+        .env("SAM_CONFIG_DIR", &e.config)
+        .env("SAM_DATA_DIR", &e.data)
+        .env("SAM_APPLICATIONS_DIR", &e.apps)
+        .env("LC_ALL", "C")
+        .env_remove("LANGUAGE")
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(input.as_bytes())
+        .unwrap();
+    child.wait_with_output().unwrap()
+}
+
+/// A permission set or a preset handed to `sam-jail` as JSON, as a script
+/// written for SAM 0.1.0 sends it, is read like a preset SAM 0.1.0 saved:
+/// raw Bubblewrap arguments under their old name `extra_backend_args` stay
+/// (where both names hold a list, both lists stay, the old one first), and
+/// the network mode `filtered` is read as no network. Checked for
+/// `profile set`, `profile change`, `group restore` and `preset put`; each
+/// case to its end.
+#[test]
+fn json_input_written_for_sam_0_1_0_keeps_its_raw_arguments_and_reads_filtered_as_no_network() {
+    use serde_json::json;
+    let id = "appimage-demo-1234";
+    let mut failed = Vec::new();
+    // (command, input, network mode and raw arguments expected after it)
+    let cases = [
+        (
+            vec!["profile", "set", id, "--yes"],
+            json!({"network": {"mode": "full"},
+                   "advanced": {"extra_backend_args": ["--unshare-net"],
+                                "extra_bwrap_args": ["--unshare-ipc"]}}),
+            "full",
+            json!(["--unshare-net", "--unshare-ipc"]),
+        ),
+        (
+            vec!["profile", "set", id, "--yes"],
+            json!({"network": {"mode": "filtered"}}),
+            "none",
+            json!([]),
+        ),
+        (
+            vec!["profile", "change", id, "--yes"],
+            json!({"from": {},
+                   "to": {"advanced": {"extra_backend_args": ["--unshare-net"]}}}),
+            "none",
+            json!(["--unshare-net"]),
+        ),
+        (
+            vec!["group", "restore", "--yes"],
+            json!({id: {"from": {},
+                        "to": {"advanced": {"extra_backend_args": ["--unshare-net"]}}}}),
+            "none",
+            json!(["--unshare-net"]),
+        ),
+        (
+            vec!["preset", "put"],
+            json!({"name": "Old JSON",
+                   "permissions": {"network": {"mode": "filtered"},
+                                   "advanced": {"extra_backend_args": ["--unshare-net"]}}}),
+            "none",
+            json!(["--unshare-net"]),
+        ),
+    ];
+    for (args, input, mode, raw) in cases {
+        let e = env();
+        let paths = sam_core::Paths::rooted(e.config.parent().unwrap());
+        let mut app = sam_core::AppEntry {
+            id: id.into(),
+            name: "Demo".into(),
+            ..Default::default()
+        };
+        sam_storage::Registry::new(&paths).save(&mut app).unwrap();
+        let what = format!("{} with {input}", args.join(" "));
+        let o = sam_with_input(&e, &args, &input.to_string());
+        no_panic(&o, &what);
+        if !o.status.success() {
+            failed.push(format!(
+                "{what}: refused: {}",
+                String::from_utf8_lossy(&o.stderr)
+            ));
+            continue;
+        }
+        // What SAM saved: the app's settings, or the preset.
+        let saved = if args[0] == "preset" {
+            let o = sam(&e, &["--json", "preset", "show", "Old JSON"]);
+            let v: serde_json::Value = serde_json::from_slice(&o.stdout).unwrap_or_default();
+            v["data"]["permissions"].clone()
+        } else {
+            let o = sam(&e, &["--json", "profile", "get", id]);
+            let v: serde_json::Value = serde_json::from_slice(&o.stdout).unwrap_or_default();
+            v["data"]["permissions"].clone()
+        };
+        if saved["network"]["mode"] != mode {
+            failed.push(format!(
+                "{what}: network {}, not {mode}",
+                saved["network"]["mode"]
+            ));
+        }
+        // An empty list may be left out of the JSON.
+        let got = match &saved["advanced"]["extra_bwrap_args"] {
+            serde_json::Value::Null => json!([]),
+            got => got.clone(),
+        };
+        if got != raw {
+            failed.push(format!("{what}: raw arguments {got}, not {raw}"));
+        }
     }
     assert!(failed.is_empty(), "{failed:#?}");
 }
