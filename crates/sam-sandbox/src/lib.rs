@@ -29,6 +29,7 @@ use sam_core::places::{protected_places, resolve, sensitive_places, UserFolderRe
 use sam_core::util::expand_home;
 use sam_core::{BubblewrapStatus, HostInfo, LaunchContext, SandboxCommand};
 
+pub mod page_answers;
 pub mod plan;
 
 use plan::{Grant, Origin, StartPlan, Why};
@@ -2980,9 +2981,9 @@ pub fn shown_extra_folders(ctx: &LaunchContext) -> Vec<String> {
 
 /// [`shown_extra_folders`] as the start of `plan` decided them.
 pub fn shown_extra_folders_of(plan: &StartPlan) -> Vec<String> {
-    let reads = plan.grants_from(Origin::ExtraRead).filter(|g| {
-        !sam_core::places::inside_sams_folders(&g.source, &plan.sams) && g.why == Why::Granted
-    });
+    let reads = plan
+        .grants_from(Origin::ExtraRead)
+        .filter(|g| g.why == Why::Granted && !page_answers::read_covered_as_sams(plan, g));
     let writes = plan
         .grants_from(Origin::ExtraWrite)
         .filter(|g| !matches!(g.why, Why::InsideSam | Why::LeftOut(_) | Why::Moved(_)));
@@ -3747,12 +3748,10 @@ impl Section<'_> {
         // User folders set to one place at different access are all shown
         // read-only there ([`sam_core::places::user_folder_access`]); the
         // start says which and why, as the app page does.
-        for (place, keys) in sam_core::places::user_folders_at_one_place(p, h) {
-            if !sam_core::places::inside_sams_folders(&place, &plan.sams) {
-                notes.push(sam_core::places::user_folders_at_one_place_note(
-                    &keys, &place,
-                ));
-            }
+        for (place, keys) in page_answers::user_folders_at_one_place_of(ctx, plan) {
+            notes.push(sam_core::places::user_folders_at_one_place_note(
+                &keys, &place,
+            ));
         }
         let mut mounts: Vec<(usize, Args)> = Vec::new();
         // Each place SAM binds here from the computer as the start's plan
@@ -3929,11 +3928,10 @@ impl Section<'_> {
             // (`XDG_DESKTOP_DIR=$HOME`): it was not set, so that is no news.
             // One refused for a link or for listening programs is named.
             for (key, g) in plan.user_folder_grants() {
-                if let Why::NotShown(why) = &g.why {
-                    let unset = !fsp.xdg_access(key).is_granted();
-                    if !(unset && matches!(why, NotShown::Missing | NotShown::Refused(_))) {
-                        notes.push(user_folder_note(key, why, g.writable));
-                    }
+                if let Why::NotShown(_) = &g.why {
+                    // The words the app page takes as well
+                    // ([`page_answers::user_folders_not_shown_of`]).
+                    notes.extend(page_answers::user_folder_told(ctx, key, g));
                     continue;
                 }
                 let real = &g.source;

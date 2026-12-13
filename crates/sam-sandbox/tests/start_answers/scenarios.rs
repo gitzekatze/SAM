@@ -462,6 +462,10 @@ const STARTS: &[(&str, Setup)] = &[
         protected_place_at_the_home,
     ),
     (
+        "~/.config/sam made a link to the home, the whole home and Documents writable",
+        protected_place_at_the_home_with_documents,
+    ),
+    (
         "extra folders that do not exist, or written relative",
         missing_and_relative_grants,
     ),
@@ -1160,6 +1164,16 @@ fn protected_place_at_the_home(s: &mut Scenario) {
     link("..", &s.at(".config/sam"));
     s.whole_home(Access::Rw);
     s.fs().custom_write = vec![tilde("work")];
+}
+
+/// The home locked read-only as above, with Documents in it set to read
+/// and write: the lock covers it too, so every answer takes it read-only.
+fn protected_place_at_the_home_with_documents(s: &mut Scenario) {
+    s.sam_elsewhere();
+    link("..", &s.at(".config/sam"));
+    s.whole_home(Access::Rw);
+    dir(&s.at("Documents"));
+    s.user_folder("documents", s.at("Documents"), Access::Rw);
 }
 
 fn missing_and_relative_grants(s: &mut Scenario) {
