@@ -365,7 +365,10 @@ fn records_saved_by_an_older_sam_are_never_read_or_changed() {
 /// also when the ID of a current app begins with the
 /// old one, which is never started in its place. For a record without a
 /// format number and one of format 1 with SAM's checksum; a record from a
-/// newer SAM gets a notice without the repair line too. Control: a start
+/// newer SAM gets a notice without the repair line too. Once the old
+/// record is damaged or deleted, the old menu entry, in both of the
+/// launcher's forms, still starts nothing and names the reason: the
+/// launcher takes the exact ID only, never a prefix. Control: a start
 /// of the current app reaches the stand-in Bubblewrap, so its silence
 /// before means something.
 #[test]
@@ -479,6 +482,49 @@ fn starting_an_app_saved_by_an_older_sam_names_the_reason_and_starts_nothing() {
         bytes,
         "the newer record changed"
     );
+    // The old menu entry once its record is damaged (moved aside at the
+    // start) or deleted: the launcher takes the exact ID only, so it stops
+    // with the reason and never starts the current app, whose ID begins
+    // with the old one, in its place. Both forms of the launcher.
+    let mut damaged = without_format.clone();
+    damaged["format"] = serde_json::json!(2.0);
+    for (case, record) in [
+        (
+            "damaged",
+            Some(serde_json::to_vec_pretty(&damaged).unwrap()),
+        ),
+        ("deleted", None),
+    ] {
+        for form in [&["--app-id", old][..], &[old][..]] {
+            match &record {
+                Some(bytes) => fs::write(&old_file, bytes).unwrap(),
+                None => drop(fs::remove_file(&old_file)),
+            }
+            let o = with_stand_ins(env!("CARGO_BIN_EXE_sam-jail-run"), root, form);
+            let said = format!(
+                "{}{}",
+                String::from_utf8_lossy(&o.stdout),
+                String::from_utf8_lossy(&o.stderr)
+            );
+            let reason = match case {
+                "damaged" => {
+                    said.contains("could not be read") && said.contains("no registered app")
+                }
+                _ => said.contains("no registered app"),
+            };
+            assert!(
+                !o.status.success() && !said.contains("the app ran") && reason,
+                "the old record {case}, {form:?}: {:?}: {said}",
+                o.status.code()
+            );
+            assert!(
+                !root.join("bwrap-calls").exists(),
+                "the old record {case}, {form:?}: another app was started: {}",
+                read(&root.join("bwrap-calls"))
+            );
+            let _ = fs::remove_file(root.join("notices"));
+        }
+    }
     // Control: the stand-in is the Bubblewrap SAM runs for a start.
     let _ = with_stand_ins(env!("CARGO_BIN_EXE_sam-jail"), root, &["run", &current]);
     assert!(

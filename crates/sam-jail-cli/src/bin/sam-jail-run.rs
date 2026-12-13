@@ -434,10 +434,14 @@ fn hold_terminal_window(terminal: bool, exit_code: Option<i32>, stdin_tty: bool)
 fn launch(args: Vec<String>, start_anyway: bool) -> Result<i32> {
     let (id, rest) = parse_launch_args(&args).unwrap_or_else(|| usage());
     let app = Sam::open()?;
+    // The exact ID only, never a prefix or a name: menu entries and SAM's
+    // window always name the whole ID. When that record is gone, or was
+    // moved aside as damaged, the start stops; it never starts another app
+    // whose ID begins with this one (`sam-jail run`, for people, still
+    // finds an app by a part of its ID or name).
     let mut entry = app
         .registry()
         .get(&id)?
-        .or_else(|| app.resolve(&id).ok())
         .with_context(|| sam_core::i18n::trf("no registered app '{id}'", &[("id", &id)]))?;
     // After "Free space": unpack again first (the file is unchanged).
     app.ensure_unpacked(&mut entry)

@@ -42,10 +42,11 @@ pub fn of_json(v: &serde_json::Value) -> u32 {
 }
 
 /// The `format` of an app record read as a JSON value (0 when missing).
-/// A record that is no JSON object, or whose `format` is there but is no
-/// whole number of 0 or more (`1.0`, `"2"`, `null`), is damaged, as it was
-/// before app records had a lowest format: the error is a JSON error, so
-/// the record is moved aside, never named as saved by an older SAM.
+/// A record whose `format` is there but is no whole number of 0 or more
+/// (`1.0`, `"2"`, `null`) is damaged, as it was before app records had a
+/// lowest format; a record that is no JSON object (a JSON array, for
+/// example) is now moved aside as well. The error is a JSON error, so the
+/// record is moved aside, never named as saved by an older SAM.
 pub fn of_record(v: &serde_json::Value) -> Result<u32, serde_json::Error> {
     use serde::de::Error as _;
     let Some(fields) = v.as_object() else {
