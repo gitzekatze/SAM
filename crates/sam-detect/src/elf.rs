@@ -130,8 +130,21 @@ fn walk(root: &Path, dir: &Path, w: &mut Walk, opts: &AnalyzeOptions) {
         if name == "libjvm.so" {
             w.java = true;
         }
+        // A plugin is read below (`qt_wayland_usable`), so it joins the list
+        // only as a regular file, or as a link that leads to a place inside
+        // the app: a link to an absolute path or out of the app would make
+        // SAM read a file of the computer outside any sandbox (audit
+        // re-check I-F9).
         if name.starts_with("libqwayland") {
-            w.qt_wayland_plugins.push(path.clone());
+            if meta.is_file() {
+                w.qt_wayland_plugins.push(path.clone());
+            } else if meta.is_symlink() {
+                if let Ok(rel) = path.strip_prefix(root) {
+                    if let crate::inside::Walked::Inside(end) = crate::inside::follow(root, rel) {
+                        w.qt_wayland_plugins.push(end);
+                    }
+                }
+            }
         }
         if name.starts_with("libqxcb.so") {
             w.qt_xcb_plugin = true;
@@ -268,11 +281,21 @@ fn resolve_entry_binary(
     appdir: &Path,
     opts: &AnalyzeOptions,
 ) -> (Option<PathBuf>, bool, Option<String>) {
-    let entry = appdir.join(&opts.entry);
+    // AppRun is read only where it leads inside the app: a link to an
+    // absolute path or out of the app would make SAM read a file of the
+    // computer outside any sandbox (review S5-2).
+    let inside = match crate::inside::follow(appdir, Path::new(&opts.entry)) {
+        crate::inside::Walked::Inside(end) => Some(end),
+        _ => None,
+    };
     let mut script_text = None;
     // Only the start matters (#! and the script), and AppRun may be a link
     // to anything (/dev/zero): a bounded read of a regular file.
-    let is_script = match sam_core::util::read_regular(&entry, 64 * 1024) {
+    let read = inside
+        .as_ref()
+        .ok_or_else(|| std::io::Error::from(std::io::ErrorKind::NotFound))
+        .and_then(|end| sam_core::util::read_regular(end, 64 * 1024));
+    let is_script = match read {
         Ok(b) => {
             if b.starts_with(b"#!") {
                 script_text =
@@ -285,9 +308,7 @@ fn resolve_entry_binary(
         Err(_) => false,
     };
     if !is_script {
-        let real = fs::canonicalize(&entry)
-            .ok()
-            .filter(|p| p.starts_with(appdir) && is_elf(p));
+        let real = inside.filter(|p| is_elf(p));
         return (real, false, None);
     }
     if let Some(exec) = &opts.exec_hint {
@@ -319,20 +340,29 @@ fn resolve_entry_binary(
 /// X11 only (GDK_BACKEND=x11, QT_QPA_PLATFORM=xcb, SDL_VIDEODRIVER=x11),
 /// ignoring comments.
 fn start_scripts_force_x11(appdir: &Path) -> bool {
+    use crate::inside::{follow, Walked};
     // AppRun.env: appimage-builder's environment file; .env: sharun's
     // (anylinux AppImages), which it applies over the environment.
-    let mut scripts = vec![
-        appdir.join("AppRun"),
-        appdir.join("AppRun.env"),
-        appdir.join(".env"),
-    ];
-    if let Ok(rd) = fs::read_dir(appdir.join("apprun-hooks")) {
-        scripts.extend(rd.flatten().map(|e| e.path()));
+    let mut scripts: Vec<PathBuf> = ["AppRun", "AppRun.env", ".env"]
+        .iter()
+        .map(PathBuf::from)
+        .collect();
+    let hooks = Path::new("apprun-hooks");
+    if let Walked::Inside(dir) = follow(appdir, hooks) {
+        if let Ok(rd) = fs::read_dir(dir) {
+            scripts.extend(rd.flatten().map(|e| hooks.join(e.file_name())));
+        }
     }
-    scripts.iter().any(|f| {
+    scripts.iter().any(|rel| {
+        // Read only where it leads inside the app: a link to an absolute
+        // path or out of the app would make SAM read a file of the computer
+        // outside any sandbox (review S5-2).
+        let Walked::Inside(f) = follow(appdir, rel) else {
+            return false;
+        };
         // A bounded read of a regular file: a link to /proc or a named pipe
         // cannot make SAM read without end or hang (audit I-F9).
-        let Ok(text) = sam_core::util::read_regular(f, 256 * 1024) else {
+        let Ok(text) = sam_core::util::read_regular(&f, 256 * 1024) else {
             return false;
         };
         if text.starts_with(b"\x7fELF") {
@@ -1500,5 +1530,193 @@ mod tests {
         assert_eq!(parse_glibc_version("GLIBC_2.34"), Some((2, 34)));
         assert_eq!(parse_glibc_version("GLIBC_PRIVATE"), None);
         assert!(host_glibc_version().is_some());
+    }
+
+    /// A minimal 64-bit ELF file whose dynamic section needs `libs`: what
+    /// the analysis reads of a library, and nothing that could run.
+    fn elf_needing(libs: &[&str]) -> Vec<u8> {
+        fn put(b: &mut Vec<u8>, v: u64, bytes: usize) {
+            b.extend_from_slice(&v.to_le_bytes()[..bytes]);
+        }
+        let mut strtab = vec![0u8];
+        let mut names = Vec::new();
+        for l in libs {
+            names.push(strtab.len() as u64);
+            strtab.extend_from_slice(l.as_bytes());
+            strtab.push(0);
+        }
+        let dyn_off = 64 + 2 * 56;
+        let dyn_len = (libs.len() + 3) * 16;
+        let str_off = dyn_off + dyn_len;
+        let total = (str_off + strtab.len()) as u64;
+        let (dyn_off, dyn_len, str_off) = (dyn_off as u64, dyn_len as u64, str_off as u64);
+        let mut b = b"\x7fELF\x02\x01\x01".to_vec();
+        b.resize(16, 0);
+        // Header: a shared library for x86_64, two program headers.
+        for (v, n) in [
+            (3, 2),
+            (62, 2),
+            (1, 4),
+            (0, 8),
+            (64, 8),
+            (0, 8),
+            (0, 4),
+            (64, 2),
+            (56, 2),
+            (2, 2),
+            (64, 2),
+            (0, 2),
+            (0, 2),
+        ] {
+            put(&mut b, v, n);
+        }
+        // One loaded segment holding the whole file, and the dynamic part.
+        for (kind, flags, off, len, align) in
+            [(1, 4, 0, total, 0x1000), (2, 6, dyn_off, dyn_len, 8)]
+        {
+            for (v, n) in [
+                (kind, 4),
+                (flags, 4),
+                (off, 8),
+                (off, 8),
+                (off, 8),
+                (len, 8),
+                (len, 8),
+                (align, 8),
+            ] {
+                put(&mut b, v, n);
+            }
+        }
+        for n in names {
+            put(&mut b, 1, 8); // DT_NEEDED
+            put(&mut b, n, 8);
+        }
+        for (tag, v) in [(5, str_off), (10, strtab.len() as u64), (0, 0)] {
+            put(&mut b, tag, 8); // DT_STRTAB, DT_STRSZ, DT_NULL
+            put(&mut b, v, 8);
+        }
+        b.extend_from_slice(&strtab);
+        assert_eq!(b.len() as u64, total);
+        b
+    }
+
+    /// A Qt Wayland plugin that is a link to a file outside the app is not
+    /// read: SAM would otherwise read a file of the computer outside any
+    /// sandbox, and a file that is no ELF file counts as a plugin that
+    /// loads (audit re-check I-F9). Here the app bundles Qt's X11 plugin
+    /// and one Wayland plugin that cannot load (Qt's Wayland client library
+    /// is not bundled), so the app can only use X11; a second "plugin", an
+    /// absolute link to a text file outside the app, must not change that.
+    /// A plugin reached through a relative link inside the app is still
+    /// read.
+    #[test]
+    fn a_qt_wayland_plugin_link_out_of_the_app_is_not_read() {
+        let outside = tempfile::tempdir().unwrap();
+        let text = outside.path().join("notes.txt");
+        fs::write(&text, b"a file of the computer, not of the app").unwrap();
+        let plugin = elf_needing(&["libQt6WaylandClient.so.6", "libc.so.6"]);
+        let wayland = |d: &tempfile::TempDir| {
+            analyze_appdir(d.path(), &AnalyzeOptions::default())
+                .unwrap()
+                .requirements
+                .wayland
+        };
+
+        let d = fake_appdir("#!/bin/sh\n");
+        let platforms = d.path().join("usr/plugins/platforms");
+        fs::create_dir_all(&platforms).unwrap();
+        fs::write(platforms.join("libqxcb.so"), b"x").unwrap();
+        fs::write(platforms.join("libqwayland-egl.so"), &plugin).unwrap();
+        assert!(!wayland(&d), "the bundled Wayland plugin cannot load");
+        symlink(&text, platforms.join("libqwayland-x.so")).unwrap();
+        assert!(
+            !wayland(&d),
+            "a plugin linked to a file outside the app was read"
+        );
+
+        // The same plugin, reached only through a relative link inside the
+        // app: it is on the list and read.
+        let d = fake_appdir("#!/bin/sh\n");
+        let platforms = d.path().join("usr/plugins/platforms");
+        fs::create_dir_all(&platforms).unwrap();
+        fs::write(platforms.join("libqxcb.so"), b"x").unwrap();
+        fs::write(d.path().join("usr/lib/wayland-plugin.bin"), &plugin).unwrap();
+        symlink(
+            "../../lib/wayland-plugin.bin",
+            platforms.join("libqwayland-egl.so"),
+        )
+        .unwrap();
+        let root = fs::canonicalize(d.path()).unwrap();
+        let mut w = Walk::default();
+        walk(&root, &root, &mut w, &AnalyzeOptions::default());
+        assert_eq!(
+            w.qt_wayland_plugins,
+            [root.join("usr/lib/wayland-plugin.bin")]
+        );
+        assert!(!wayland(&d), "the plugin behind the link cannot load");
+        fs::write(d.path().join("usr/lib/libQt6WaylandClient.so.6"), b"x").unwrap();
+        assert!(
+            wayland(&d),
+            "with its client library bundled, the plugin behind the link loads"
+        );
+    }
+
+    /// The start files SAM reads for the app's display choice (`AppRun`,
+    /// `AppRun.env`, `.env`, `apprun-hooks`) are read only where they lead
+    /// inside the app: one that is a link to a file outside it, absolute or
+    /// climbing out, changes nothing, while a link inside the app is still
+    /// followed (review S5-2).
+    #[test]
+    fn an_apprun_env_linked_outside_the_app_changes_nothing() {
+        let d = tempfile::tempdir().unwrap();
+        let app = d.path().join("AppDir");
+        fs::create_dir_all(&app).unwrap();
+        fs::write(app.join("AppRun"), "#!/bin/sh\n").unwrap();
+        let env = d.path().join("x11.env");
+        fs::write(&env, "QT_QPA_PLATFORM=xcb\n").unwrap();
+        fs::create_dir_all(d.path().join("hooks")).unwrap();
+        fs::write(d.path().join("hooks/gtk.sh"), "export GDK_BACKEND=x11\n").unwrap();
+        assert!(!start_scripts_force_x11(&app));
+
+        for (name, target) in [
+            ("AppRun.env", env.clone()),
+            ("AppRun.env", PathBuf::from("../x11.env")),
+            (".env", env.clone()),
+            ("apprun-hooks", PathBuf::from("../hooks")),
+        ] {
+            symlink(&target, app.join(name)).unwrap();
+            assert!(
+                !start_scripts_force_x11(&app),
+                "{name} -> {} was read",
+                target.display()
+            );
+            fs::remove_file(app.join(name)).unwrap();
+        }
+
+        // AppRun itself as a link to a script outside the app: its text is
+        // not read, so a `pkexec` in it does not mark the app unsafe.
+        let script = d.path().join("start.sh");
+        fs::write(
+            &script,
+            "#!/bin/sh\npkexec true\nexport QT_QPA_PLATFORM=xcb\n",
+        )
+        .unwrap();
+        fs::remove_file(app.join("AppRun")).unwrap();
+        symlink(&script, app.join("AppRun")).unwrap();
+        assert!(!start_scripts_force_x11(&app), "AppRun was read");
+        let r = analyze_appdir(&app, &AnalyzeOptions::default()).unwrap();
+        assert!(!r.entry_is_script, "AppRun was read");
+        assert_ne!(r.verdict, Some(IsolationVerdict::UnsafeToSandbox));
+
+        // A link that stays inside the app is still followed.
+        fs::remove_file(app.join("AppRun")).unwrap();
+        fs::write(app.join("AppRun"), "#!/bin/sh\n").unwrap();
+        fs::create_dir_all(app.join("etc")).unwrap();
+        fs::write(app.join("etc/app.env"), "QT_QPA_PLATFORM=xcb\n").unwrap();
+        symlink("etc/app.env", app.join("AppRun.env")).unwrap();
+        assert!(
+            start_scripts_force_x11(&app),
+            "a link inside the app is read"
+        );
     }
 }

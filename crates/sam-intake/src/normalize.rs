@@ -2,7 +2,9 @@
 //!
 //! * directories become 0755, files 0755 (if any exec bit) or 0644
 //! * setuid/setgid/sticky and world-writable bits are dropped
-//! * relative symlinks that resolve outside the AppDir are removed
+//! * relative symlinks that lead out of the AppDir, or round in a loop,
+//!   are removed; each is followed link by link inside the AppDir
+//!   ([`sam_detect::inside`]), so a chain of links is judged as a whole
 //! * device nodes, FIFOs and sockets are removed
 //! * file count / total size limits are enforced
 
@@ -114,7 +116,7 @@ fn walk(
             if target.is_absolute() {
                 // Only meaningful inside the sandbox; SAM never follows it host-side.
                 r.absolute_symlinks += 1;
-            } else if escapes(rel, &target) {
+            } else if escapes(root, rel, &target) {
                 fs::remove_file(&path)?;
                 r.removed_symlinks
                     .push(format!("{display} -> {}", target.display()));
@@ -163,27 +165,18 @@ fn walk(
     Ok(())
 }
 
-/// Does a relative symlink located in directory `link_dir` (relative to the
-/// AppDir root) point outside the root?
-pub fn escapes(link_dir: &Path, target: &Path) -> bool {
-    let mut depth: i64 = link_dir
-        .components()
-        .filter(|c| matches!(c, Component::Normal(_)))
-        .count() as i64;
-    for c in target.components() {
-        match c {
-            Component::ParentDir => {
-                depth -= 1;
-                if depth < 0 {
-                    return true;
-                }
-            }
-            Component::Normal(_) => depth += 1,
-            Component::CurDir => {}
-            Component::RootDir | Component::Prefix(_) => return true,
-        }
+/// Does a relative symlink with `target`, lying in folder `link_dir` of the
+/// AppDir `root` (relative to it), lead out of `root`, or round in a loop?
+/// The target is followed link by link inside `root`
+/// ([`sam_detect::inside::follow`]): a link it passes on the way counts
+/// where it leads, not by its text. A walk that reaches a link to an
+/// absolute path does not escape: that link is meaningful only inside the
+/// sandbox, and SAM never follows it outside one.
+pub fn escapes(root: &Path, link_dir: &Path, target: &Path) -> bool {
+    if target.is_absolute() {
+        return false;
     }
-    false
+    sam_detect::inside::follow(root, &link_dir.join(target)) == sam_detect::inside::Walked::Outside
 }
 
 /// Resolve `rel` inside `root`, refusing anything that ends up outside it
@@ -232,14 +225,77 @@ mod tests {
     /// A symlink that points outside the unpacked app is recognized.
     #[test]
     fn symlinks_pointing_outside_the_app_are_recognized() {
-        assert!(!escapes(Path::new("usr/lib"), Path::new("libfoo.so.1")));
-        assert!(!escapes(Path::new("usr/lib"), Path::new("../../AppRun")));
+        let d = tempfile::tempdir().unwrap();
+        let root = d.path();
+        assert!(!escapes(
+            root,
+            Path::new("usr/lib"),
+            Path::new("libfoo.so.1")
+        ));
+        assert!(!escapes(
+            root,
+            Path::new("usr/lib"),
+            Path::new("../../AppRun")
+        ));
         assert!(escapes(
+            root,
             Path::new("usr/lib"),
             Path::new("../../../etc/passwd")
         ));
-        assert!(escapes(Path::new(""), Path::new("../x")));
-        assert!(!escapes(Path::new("a"), Path::new("./b/../c")));
+        assert!(escapes(root, Path::new(""), Path::new("../x")));
+        assert!(!escapes(root, Path::new("a"), Path::new("./b/../c")));
+    }
+
+    /// A chain of links is judged where it leads, link by link, not by the
+    /// text of its last link: `a/up -> ..` stays inside the app, but
+    /// `esc -> a/up/..` passes through it to one folder above the app and
+    /// is removed, and so are links that go round in a loop. A relative
+    /// link that reaches a link to an absolute path stays: both mean
+    /// something only inside the sandbox, and SAM never follows them
+    /// outside one (review S5-2).
+    #[test]
+    fn a_link_chain_out_of_the_app_is_removed() {
+        let d = tempfile::tempdir().unwrap();
+        let root = d.path().join("AppDir");
+        fs::create_dir_all(root.join("a")).unwrap();
+        fs::create_dir_all(root.join("usr/lib")).unwrap();
+        fs::write(root.join("AppRun"), b"#!/bin/sh\n").unwrap();
+        fs::write(root.join("usr/lib/libfoo.so.1"), b"x").unwrap();
+        symlink("..", root.join("a/up")).unwrap();
+        symlink("a/up/..", root.join("esc")).unwrap();
+        // Two steps through the chain, each of which reads as inside.
+        symlink("../a/up/a/up/..", root.join("usr/deep")).unwrap();
+        // Loops: each of these links leads back to itself.
+        symlink("a/../round", root.join("round")).unwrap();
+        symlink("self", root.join("self")).unwrap();
+        // Through a kept absolute link: meaningful only in the sandbox.
+        symlink("/usr", root.join("abs")).unwrap();
+        symlink("abs/../..", root.join("through-abs")).unwrap();
+        // Chains that stay inside are kept.
+        symlink("a/up/AppRun", root.join("start")).unwrap();
+        symlink("libfoo.so.1", root.join("usr/lib/libfoo.so")).unwrap();
+        symlink("../../a/up/usr/lib/libfoo.so", root.join("usr/lib/again")).unwrap();
+
+        let r = normalize(&root, &Limits::default(), Instant::now()).unwrap();
+        let gone = |p: &str| fs::symlink_metadata(root.join(p)).is_err();
+        for p in ["esc", "usr/deep", "round", "self"] {
+            assert!(gone(p), "{p} leads out of the app or loops: {r:?}");
+        }
+        for p in [
+            "a/up",
+            "abs",
+            "through-abs",
+            "start",
+            "usr/lib/libfoo.so",
+            "usr/lib/again",
+        ] {
+            assert!(!gone(p), "{p} stays inside the app or the sandbox: {r:?}");
+        }
+        assert_eq!(r.removed_symlinks.len(), 4, "{r:?}");
+        assert!(
+            r.removed_symlinks.iter().any(|l| l == "esc -> a/up/.."),
+            "{r:?}"
+        );
     }
 
     /// Paths from the AppImage image are made relative, and paths that climb out with .. are refused.
