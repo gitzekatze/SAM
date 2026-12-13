@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! The sandbox check: does the sandbox SAM builds for an app really give it
-//! exactly what its settings say? SAM starts the app's sandbox with a probe
-//! instead of the app (same command, same kernel layers, same D-Bus filter,
-//! same network) and compares what the probe sees with what the settings
-//! and this computer lead us to expect.
+//! The sandbox check: does the sandbox SAM builds for an app show it the
+//! home and the folders as the start decided, within its settings and
+//! SAM's own rules, and do its network, display, sound, device, D-Bus,
+//! socket, environment and protection-layer settings apply? SAM starts the
+//! app's sandbox with a probe instead of the app (same command, same kernel
+//! layers, same D-Bus filter, same network) and compares what the probe
+//! sees with what the start's plan, the settings and this computer lead us
+//! to expect.
 
 use std::io::Read;
 use std::path::{Path, PathBuf};

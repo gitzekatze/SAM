@@ -157,7 +157,7 @@ A preset is a named set of permissions you saved yourself. SAM ships no ready-ma
 
 ## Test
 
-Does the sandbox really give the app exactly what its settings say, and does the app start in it? **Test**, next to **Launch** at the top, first starts the app's real sandbox with a small test program instead of the app, then starts the app itself for a few seconds. From inside, it confirms every setting: which folders are visible and writable, the network, devices, display and sound, which desktop services are reachable, and that Landlock, the syscall filter and the other protections are active.
+Does the sandbox really show the app your home and folders as SAM decided, and does the app start in it? **Test**, next to **Launch** at the top, first starts the app's real sandbox with a small test program instead of the app, then starts the app itself for a few seconds. From inside, it confirms that the sandbox shows your home, your user folders and your extra folders as SAM decided for this start, visible or not and writable or not, never more than your settings and SAM's own rules allow. It also confirms that the network, display, sound, device, D-Bus, socket, environment and protection-layer settings apply: for example, which desktop services are reachable, and that Landlock, the syscall filter and the other protections are active.
 
 - It works before the sandbox exists too: then it checks the settings shown on the page, without unpacking or running the AppImage. That result is not stored.
 - Nothing is changed and nothing leaves your computer. Write tests use invisible temporary files.

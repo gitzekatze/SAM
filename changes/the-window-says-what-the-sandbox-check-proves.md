@@ -1,4 +1,4 @@
-### The window says what the sandbox check proves
+### The window and the help say what the sandbox check proves
 
 - The window no longer says that the sandbox check (*Test*) confirms that
   every setting applies. The check confirms from inside that the sandbox
@@ -7,6 +7,9 @@
   display, sound, device, D-Bus, socket, environment and protection-layer
   settings apply. The *Test* button, the app page's *Test* section, its
   badge and the setting *Check the sandbox before each start* now say that.
+- The help and man page of `sam-jail verify`, the software-store
+  description and the user guide's *Test* section say the same, instead of
+  "exactly what its settings say" or "every setting".
 - A passed check is titled "All 20 checks passed" (with the real number)
   instead of "All 20 settings apply", because the number counts the checks
   the test ran.

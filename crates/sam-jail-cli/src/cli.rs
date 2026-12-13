@@ -387,8 +387,11 @@ pub(crate) enum Cmd {
         /// Evaluate in the context of this app (category, backend).
         app: Option<String>,
     },
-    /// Check that the app's sandbox gives it exactly what its settings say:
-    /// starts the sandbox with a probe instead of the app. Also takes an
+    /// Check from inside the app's sandbox that it shows your home and
+    /// folders as SAM decided, never more than your settings and SAM's own
+    /// rules allow, and that the network, display, sound, device, D-Bus,
+    /// socket, environment and protection-layer settings apply: starts the
+    /// sandbox with a probe instead of the app. Also takes an
     /// AppImage without a sandbox: then the settings it would get are
     /// checked (nothing is unpacked or stored).
     Verify {
