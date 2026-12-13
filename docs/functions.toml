@@ -1215,7 +1215,8 @@ tests = [
   "the_probe_writes_nothing_where_the_kernel_tells",
   "a_place_the_app_owns_counts_as_writable_where_it_could_change_its_mode",
   "a_grant_at_or_inside_a_start_place_or_store_outside_the_home_is_capped",
-  "the_check_of_a_home_with_300_entries_at_its_top_stays_quick",
+  "the_check_of_a_home_with_many_entries_at_its_top_stays_quick",
+  "the_checks_work_grows_with_the_entries_of_the_home_not_faster",
 ]
 checks = ["tests/real-apps/run.sh"]
 

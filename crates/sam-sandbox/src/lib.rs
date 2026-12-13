@@ -2197,6 +2197,65 @@ impl Views {
     }
 }
 
+/// Where the app reaches host path `p` inside a sandbox, one part after
+/// the other as Linux reads a path ([`Views::reached_through`]): a link the
+/// sandbox makes itself (`made`: its target at a place) is followed
+/// wherever it lies, and a link of the computer where a grant shows the
+/// folder it lies in (`grant`: the place of the deepest grant that shows a
+/// place) (a grant's own place is a mount point inside, never a link).
+/// `None` when the way ends outside what the sandbox shows, or loops. The
+/// plan's views and the indexed answers of a check
+/// ([`answers::Lookup`]) ask this one walk, each finding the link and the
+/// grant at a place in its own way.
+pub(crate) fn follow<'m, 'g>(
+    p: &Path,
+    made: impl Fn(&Path) -> Option<&'m PathBuf>,
+    grant: impl Fn(&Path) -> Option<&'g Path>,
+) -> Option<PathBuf> {
+    if !p.is_absolute() {
+        return None;
+    }
+    // The parts still to read, the next one last.
+    let mut todo: Vec<OsString> = Vec::new();
+    let add = |todo: &mut Vec<OsString>, path: &Path| {
+        for c in path.components().rev() {
+            match c {
+                Component::Normal(n) => todo.push(n.to_os_string()),
+                Component::ParentDir => todo.push("..".into()),
+                _ => {}
+            }
+        }
+    };
+    add(&mut todo, p);
+    let mut at = PathBuf::from("/");
+    // As many links as Linux follows in one path.
+    let mut links = 0;
+    while let Some(c) = todo.pop() {
+        if c == ".." {
+            at.pop();
+            continue;
+        }
+        at.push(&c);
+        let own = made(&at);
+        let inside = grant(&at).is_some_and(|g| at != g);
+        if own.is_none() && !inside {
+            continue;
+        }
+        if let Some(target) = own.cloned().or_else(|| fs::read_link(&at).ok()) {
+            links += 1;
+            if links > 40 {
+                return None;
+            }
+            at.pop();
+            if target.is_absolute() {
+                at = PathBuf::from("/");
+            }
+            add(&mut todo, &target);
+        }
+    }
+    grant(&at).is_some().then_some(at)
+}
+
 impl Views {
     /// The deepest grant that shows `p`, if any (a later, deeper mount wins).
     fn grant_of(&self, p: &Path) -> Option<&(PathBuf, bool)> {
@@ -2262,48 +2321,11 @@ impl Views {
     /// home): such a link is followed wherever it lies, since the sandbox
     /// puts it there whatever the computer holds at that name.
     fn reached_through(&self, p: &Path, made: &[(PathBuf, PathBuf)]) -> Option<PathBuf> {
-        if !p.is_absolute() {
-            return None;
-        }
-        // The parts still to read, the next one last.
-        let mut todo: Vec<OsString> = Vec::new();
-        let add = |todo: &mut Vec<OsString>, path: &Path| {
-            for c in path.components().rev() {
-                match c {
-                    Component::Normal(n) => todo.push(n.to_os_string()),
-                    Component::ParentDir => todo.push("..".into()),
-                    _ => {}
-                }
-            }
-        };
-        add(&mut todo, p);
-        let mut at = PathBuf::from("/");
-        // As many links as Linux follows in one path.
-        let mut links = 0;
-        while let Some(c) = todo.pop() {
-            if c == ".." {
-                at.pop();
-                continue;
-            }
-            at.push(&c);
-            let own = made.iter().rev().find(|(l, _)| *l == at).map(|(_, t)| t);
-            let inside = self.grant_of(&at).is_some_and(|(g, _)| at != *g);
-            if own.is_none() && !inside {
-                continue;
-            }
-            if let Some(target) = own.cloned().or_else(|| fs::read_link(&at).ok()) {
-                links += 1;
-                if links > 40 {
-                    return None;
-                }
-                at.pop();
-                if target.is_absolute() {
-                    at = PathBuf::from("/");
-                }
-                add(&mut todo, &target);
-            }
-        }
-        self.visible(&at).then_some(at)
+        follow(
+            p,
+            |at| made.iter().rev().find(|(l, _)| l == at).map(|(_, t)| t),
+            |at| self.grant_of(at).map(|(g, _)| g.as_path()),
+        )
     }
 
     /// The places to mount on to cover host path `p` inside the sandbox:

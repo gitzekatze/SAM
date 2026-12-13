@@ -26,6 +26,7 @@
 //! itself), the probe fails: a true report until SAM's guard covers that
 //! place. What a link inside a start place leads to is not looked at.
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use sam_core::i18n::trf;
@@ -34,7 +35,7 @@ use sam_core::places::{resolve, PROTECTED_RO, SENSITIVE_DOTFILES};
 use sam_core::HostInfo;
 use sam_sandbox::answers::Answers;
 
-use crate::file_checks::{expect, lowest, reached, Lists};
+use crate::file_checks::{lowest, Lists, Ready};
 use crate::probe::{self, Access, ProbeCheck, ProbeTest};
 
 /// The ids of the checks [`place_checks`] makes: SAM's programs, SAM's
@@ -206,7 +207,8 @@ pub(crate) fn place_checks(
     let above_home = |real: &Path| homes.iter().any(|h| h.starts_with(real) && h != real);
     let home_or_above = |real: &Path| homes.iter().any(|h| h.starts_with(real));
     let mut items = Items::after(taken);
-    let want = |at: &Path| expect(answers, p, host, lists, at, reached(answers, at), false);
+    let ready = Ready::new(answers, p, host, lists);
+    let want = |at: &Path| ready.expect(at, ready.reached(at), false);
 
     // SAM's programs, wherever the sandbox shows them: never writable.
     for (at, file) in &walk.programs {
@@ -325,7 +327,7 @@ pub(crate) fn place_checks(
 /// probe there allows.
 struct Items {
     out: Vec<ProbeCheck>,
-    probed: Vec<(PathBuf, Access)>,
+    probed: HashMap<PathBuf, Vec<Access>>,
 }
 
 impl Items {
@@ -333,16 +335,17 @@ impl Items {
     /// folder check at what it expects, a check that a place is not
     /// writable at read-only.
     fn after(taken: &[ProbeCheck]) -> Items {
-        let probed = taken
-            .iter()
-            .filter_map(|c| match &c.test {
-                ProbeTest::Folder { path, expect, .. } => Some((path.clone(), *expect)),
+        let mut probed: HashMap<PathBuf, Vec<Access>> = HashMap::new();
+        for c in taken {
+            let (path, most) = match &c.test {
+                ProbeTest::Folder { path, expect, .. } => (path, *expect),
                 ProbeTest::Locked { path, .. } | ProbeTest::NotWritable { path } => {
-                    Some((path.clone(), Access::ReadOnly))
+                    (path, Access::ReadOnly)
                 }
-                _ => None,
-            })
-            .collect();
+                _ => continue,
+            };
+            probed.entry(path.clone()).or_default().push(most);
+        }
         Items {
             out: Vec::new(),
             probed,
@@ -354,14 +357,11 @@ impl Items {
     /// probe at `at` already allows no more: a check that allows more at
     /// the same place keeps this one beside it (review of PR 213, M1).
     fn add(&mut self, id: &str, title: String, at: &Path, test: ProbeTest, most: Access) {
-        if self
-            .probed
-            .iter()
-            .any(|(p, a)| p == at && lowest(*a, most) == *a)
-        {
+        let there = self.probed.entry(at.to_path_buf()).or_default();
+        if there.iter().any(|a| lowest(*a, most) == *a) {
             return;
         }
-        self.probed.push((at.to_path_buf(), most));
+        there.push(most);
         self.out.push(ProbeCheck {
             id: id.into(),
             group: sam_core::i18n::tr("Files"),
@@ -775,51 +775,98 @@ mod tests {
         assert_eq!(expects(&places, "store", &gh), HID);
     }
 
-    /// Review of PR 213, S5: what the check costs for a home with 300
-    /// entries at its top, 30 of them hidden links, with "your files": the
-    /// start's own plan, which every start makes anyway, the check's items
-    /// and their probes, measured and printed (read it with
-    /// `--nocapture`), and each within 10 seconds.
+    /// Review of PR 213, S5: the check's work grows with the entries at
+    /// the top of the home, not faster. Its costly step is asking the
+    /// kernel where a path really is; a home with twice the entries, a
+    /// tenth of them hidden links and a tenth links "your files" makes
+    /// anew, takes at most 2.2 times the asks for the check's items with
+    /// "your files". Asking for every grant of the plan, or every link,
+    /// again at each entry took far more.
     #[test]
-    fn the_check_of_a_home_with_300_entries_at_its_top_stays_quick() {
-        use std::time::{Duration, Instant};
-        let c = Computer::new();
-        for i in 0..270 {
-            match i % 2 {
-                0 => c.file(&format!("file-{i:03}")),
-                _ => c.dir(&format!("folder-{i:03}")),
-            };
-        }
-        let target = c.dir("/elsewhere");
-        for i in 0..30 {
-            symlink(&target, c.h.home.join(format!(".link-{i:02}"))).unwrap();
-        }
-        let p = perms(|f| f.files = Perm::Rw);
-        let cfg = Config::default();
-        let start = Instant::now();
-        let answers = answers_before_start(None, &p, &cfg, &c.paths, &c.h);
-        let started = start.elapsed();
-        let start = Instant::now();
-        let mut lists = Lists::of(&p, &cfg, &c.paths, &c.h);
-        widen(&mut lists, &p, &c.h, &c.walk);
-        let mut items = crate::file_checks::file_checks(&answers, &p, &c.h, &lists);
-        let places = place_checks(&answers, &p, &c.h, &lists, &c.walk, &items);
-        items.extend(places);
-        let planned = start.elapsed();
-        let entries = items.iter().filter(|i| i.id == "entry").count();
-        let all = items.len();
-        let start = Instant::now();
-        let report = probe::run(&probe::ProbePlan { checks: items }, "");
-        let probed = start.elapsed();
+    fn the_checks_work_grows_with_the_entries_of_the_home_not_faster() {
+        let asks = |n: usize| {
+            let c = Computer::new();
+            for i in 0..n - n / 5 {
+                match i % 2 {
+                    0 => c.file(&format!("file-{i:04}")),
+                    _ => c.dir(&format!("folder-{i:04}")),
+                };
+            }
+            for i in 0..n / 10 {
+                let target = c.dir(&format!("/elsewhere/{i:03}"));
+                symlink(&target, c.h.home.join(format!(".link-{i:03}"))).unwrap();
+                symlink(&target, c.h.home.join(format!("link-{i:03}"))).unwrap();
+            }
+            let p = perms(|f| f.files = Perm::Rw);
+            let cfg = Config::default();
+            let answers = answers_before_start(None, &p, &cfg, &c.paths, &c.h);
+            let before = sam_core::places::resolves_so_far();
+            let mut lists = Lists::of(&p, &cfg, &c.paths, &c.h);
+            widen(&mut lists, &p, &c.h, &c.walk);
+            let items = crate::file_checks::file_checks(&answers, &p, &c.h, &lists);
+            let places = place_checks(&answers, &p, &c.h, &lists, &c.walk, &items);
+            let asked = sam_core::places::resolves_so_far() - before;
+            let entries = places.iter().filter(|i| i.id == "entry").count();
+            assert!(entries >= n - n / 5, "{entries} of {n}");
+            asked
+        };
+        let (small, big) = (asks(150), asks(300));
         sam_core::outln!(
-            "a home with 300 entries at its top: {entries} entry items of {all}; \
-             the start's plan {started:?}, the check's items {planned:?}, \
-             probes {probed:?} ({} results)",
-            report.results.len()
+            "the check asked where a path really is {small} times for 150 entries, {big} for 300"
         );
-        assert!(entries >= 270, "{entries}");
-        assert!(started < Duration::from_secs(10), "start {started:?}");
-        assert!(planned < Duration::from_secs(10), "items {planned:?}");
-        assert!(probed < Duration::from_secs(10), "probes {probed:?}");
+        assert!(
+            big * 10 <= small * 22,
+            "{small} for 150 entries, {big} for 300"
+        );
+    }
+
+    /// Review of PR 213, S5: what the check costs for a home with 300, 600
+    /// and 1,200 entries at its top, a tenth of them hidden links, with
+    /// "your files": the start's own plan, which every start makes anyway,
+    /// the check's items and their probes, measured and printed (read it
+    /// with `--nocapture`), and each within 10 seconds.
+    #[test]
+    fn the_check_of_a_home_with_many_entries_at_its_top_stays_quick() {
+        use std::time::{Duration, Instant};
+        for n in [300, 600, 1200] {
+            let c = Computer::new();
+            for i in 0..n - n / 10 {
+                match i % 2 {
+                    0 => c.file(&format!("file-{i:04}")),
+                    _ => c.dir(&format!("folder-{i:04}")),
+                };
+            }
+            let target = c.dir("/elsewhere");
+            for i in 0..n / 10 {
+                symlink(&target, c.h.home.join(format!(".link-{i:03}"))).unwrap();
+            }
+            let p = perms(|f| f.files = Perm::Rw);
+            let cfg = Config::default();
+            let start = Instant::now();
+            let answers = answers_before_start(None, &p, &cfg, &c.paths, &c.h);
+            let started = start.elapsed();
+            let start = Instant::now();
+            let mut lists = Lists::of(&p, &cfg, &c.paths, &c.h);
+            widen(&mut lists, &p, &c.h, &c.walk);
+            let mut items = crate::file_checks::file_checks(&answers, &p, &c.h, &lists);
+            let places = place_checks(&answers, &p, &c.h, &lists, &c.walk, &items);
+            items.extend(places);
+            let planned = start.elapsed();
+            let entries = items.iter().filter(|i| i.id == "entry").count();
+            let all = items.len();
+            let start = Instant::now();
+            let report = probe::run(&probe::ProbePlan { checks: items }, "");
+            let probed = start.elapsed();
+            sam_core::outln!(
+                "a home with {n} entries at its top: {entries} entry items of {all}; \
+                 the start's plan {started:?}, the check's items {planned:?}, \
+                 probes {probed:?} ({} results)",
+                report.results.len()
+            );
+            assert!(entries >= n - n / 10, "{entries} of {n}");
+            assert!(started < Duration::from_secs(10), "start {started:?}");
+            assert!(planned < Duration::from_secs(10), "items {planned:?}");
+            assert!(probed < Duration::from_secs(10), "probes {probed:?}");
+        }
     }
 }

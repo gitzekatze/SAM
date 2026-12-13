@@ -278,8 +278,21 @@ fn places_following(
     out
 }
 
+thread_local! {
+    /// How many times this thread asked the kernel where a path really is.
+    static RESOLVED: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+}
+
+/// How many times this thread asked the kernel where a path really is
+/// ([`resolve`], one call per try): SAM's tests count it to keep the work
+/// of the sandbox check growing with the entries of the home, not faster.
+pub fn resolves_so_far() -> u64 {
+    RESOLVED.with(|c| c.get())
+}
+
 /// `p` with links resolved as far as it exists (the rest appended).
 pub fn resolve(p: &Path) -> PathBuf {
+    RESOLVED.with(|c| c.set(c.get() + 1));
     if let Ok(r) = std::fs::canonicalize(p) {
         return r;
     }
@@ -3023,12 +3036,36 @@ pub fn files_shows(
     at: &Path,
     this: &ThisStart,
 ) -> Option<bool> {
+    files_shows_by(p, host, at, || TopRules::for_start(host, this))
+}
+
+/// [`files_shows`] with the rules of the start (`rules`, what
+/// [`TopRules::for_start`] builds) given, built once by one that asks
+/// about many places of one start, as the sandbox check does for each
+/// entry at the top of the home.
+pub fn files_shows_with(
+    p: &PermissionSet,
+    host: &HostInfo,
+    at: &Path,
+    rules: &TopRules,
+) -> Option<bool> {
+    files_shows_by(p, host, at, || rules)
+}
+
+/// [`files_shows`], the rules of the start built only where they decide.
+fn files_shows_by<R: std::borrow::Borrow<TopRules>>(
+    p: &PermissionSet,
+    host: &HostInfo,
+    at: &Path,
+    rules: impl FnOnce() -> R,
+) -> Option<bool> {
     let fs = &p.filesystem;
     if !fs.files.is_granted() {
         return None;
     }
     let entry = visible_top_entry(host, at)?;
-    match TopRules::for_start(host, this).entry(entry.file_name()?) {
+    let name = entry.file_name()?;
+    match rules().borrow().entry(name) {
         TopEntry::Shown => Some(fs.files == Access::Rw),
         TopEntry::ReadOnly { .. } | TopEntry::Setting { .. } => Some(false),
         TopEntry::LeftOut { .. } => None,
