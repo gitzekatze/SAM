@@ -130,26 +130,27 @@ fn the_sandbox_check_passes_and_catches_mismatches() {
         .unwrap()
         .entry
         .id;
-    // The steps below that plant a broken or widened sandbox run the check
-    // through the stand-in Bubblewrap ([`stand_in_bwrap`]), first on PATH
-    // and trusted for that check alone, and each asserts that it planted
-    // its words.
+    // Every check below runs through the stand-in Bubblewrap
+    // ([`stand_in_bwrap`]), first on PATH and trusted. It passes a check on
+    // unchanged, except in the steps that plant a broken or widened
+    // sandbox: each gives it words for its one check and asserts that it
+    // planted them.
     let real = sam_core::util::which("bwrap").unwrap();
     let tools = root.join("tools");
     fs::create_dir_all(&tools).unwrap();
+    stand_in_bwrap(&tools, &real, &[]);
     let path = std::env::var("PATH").unwrap_or_default();
+    std::env::set_var("PATH", format!("{}:{path}", tools.display()));
+    std::env::set_var("SAM_TRUST_TOOLS_IN", &tools);
     let verify_planted = |words: &[String]| {
         let marker = stand_in_bwrap(&tools, &real, words);
-        std::env::set_var("PATH", format!("{}:{path}", tools.display()));
-        std::env::set_var("SAM_TRUST_TOOLS_IN", &tools);
         let out = app.verify(&id);
-        std::env::set_var("PATH", &path);
-        std::env::remove_var("SAM_TRUST_TOOLS_IN");
         assert!(
             marker.exists(),
             "the stand-in Bubblewrap planted {words:?} into the check: {:?}",
             out.as_ref().err()
         );
+        stand_in_bwrap(&tools, &real, &[]);
         out.unwrap()
     };
 
