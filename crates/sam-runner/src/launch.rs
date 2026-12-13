@@ -864,10 +864,12 @@ pub fn prepare(
     };
     let places_before = sam_sandbox::places_to_check(&ctx, &plan);
     // What Landlock lets the app write besides the home and the extra
-    // writable folders, from this start's own plan: no second plan, no
-    // second look at the top of the home, no second answer for a user
-    // folder.
+    // sockets, from this start's own plan: no second plan, no second look
+    // at the top of the home, no second answer for a user folder or an
+    // extra writable folder, so Landlock never lets the app write where
+    // the sandbox shows nothing writable.
     let landlock_user_folders = sam_sandbox::writable_user_folders(&ctx, &plan);
+    let landlock_extra_folders = sam_sandbox::writable_extra_folders(&plan);
     let landlock_writable = launch_writable_paths(&ctx, &plan);
     let mut file_limit =
         FileLimit::for_handles(places_before).map_err(|limit| too_many(places_before, limit))?;
@@ -1164,6 +1166,7 @@ pub fn prepare(
                                 host,
                                 &format!("/run/user/{}", host.uid),
                                 &landlock_user_folders,
+                                &landlock_extra_folders,
                                 &landlock_writable,
                             )
                         }),
@@ -1299,6 +1302,7 @@ pub fn prepare(
                 host,
                 &format!("/run/user/{}", host.uid),
                 &landlock_user_folders,
+                &landlock_extra_folders,
                 &landlock_writable,
             ),
             seccomp: kernel::SeccompSpec {
@@ -1432,8 +1436,10 @@ fn write_room_standin(runtime_dir: &Path, bwrap: &Path) -> Result<()> {
 /// files and folders named on the command line, what "your files" shows
 /// writable (each entry at the top of the home and each place outside the
 /// home where a link there leads, [`sam_sandbox::writable_this_start`]),
-/// and writable extra binds. The user folders come from the plan on their
-/// own ([`sam_sandbox::writable_user_folders`]).
+/// and writable extra binds. The user folders and the extra writable
+/// folders come from the plan on their own
+/// ([`sam_sandbox::writable_user_folders`],
+/// [`sam_sandbox::writable_extra_folders`]).
 fn launch_writable_paths(ctx: &LaunchContext, plan: &sam_sandbox::plan::StartPlan) -> Vec<PathBuf> {
     let mut out: Vec<PathBuf> = sam_sandbox::writable_this_start(plan);
     out.extend(
