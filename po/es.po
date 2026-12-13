@@ -5639,7 +5639,7 @@ msgid "off"
 msgstr "no"
 
 #: crates/sam-gtk/src/perms.rs:611 crates/sam-runner/src/doctor.rs:534
-#: crates/sam-runner/src/doctor.rs:1129 crates/sam-runner/src/probe.rs:642
+#: crates/sam-runner/src/doctor.rs:1129 crates/sam-runner/src/probe.rs:674
 msgid "none"
 msgstr "ninguno"
 
@@ -5763,7 +5763,7 @@ msgid "Audio and hardware the app may use."
 msgstr "Sonido y hardware que puede usar la aplicación."
 
 #: crates/sam-gtk/src/perms.rs:1065 crates/sam-runner/src/file_checks.rs:475
-#: crates/sam-runner/src/place_checks.rs:367
+#: crates/sam-runner/src/place_checks.rs:373
 #: crates/sam-runner/src/verify.rs:110 crates/sam-runner/src/verify.rs:137
 msgid "Files"
 msgstr "Archivos"
@@ -6675,7 +6675,7 @@ msgid "the runner {runner} is missing or cannot run"
 msgstr "el programa de inicio {runner} falta o no puede ejecutarse"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-intake/src/extract.rs:226
+#: crates/sam-intake/src/extract.rs:227
 msgid ""
 "There is not enough free space to unpack this AppImage: it needs about "
 "{needed}, but the folder {folder} has only {free} free. Free some space, or "
@@ -6688,7 +6688,7 @@ msgstr ""
 "Preferencias → Desempaquetado → Ubicación."
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-intake/src/extract.rs:239
+#: crates/sam-intake/src/extract.rs:240
 msgid ""
 "SAM stopped unpacking this AppImage: {reason}. The limits protect your "
 "computer from AppImages built to fill the disk or keep SAM busy. If you "
@@ -6705,7 +6705,7 @@ msgstr ""
 "y vuelve a crear el entorno aislado."
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-intake/src/extract.rs:250
+#: crates/sam-intake/src/extract.rs:251
 msgid ""
 "The disk became full while unpacking this AppImage into {folder}. SAM "
 "removed the part that was already unpacked. Free some space, or choose "
@@ -6716,12 +6716,12 @@ msgstr ""
 "las aplicaciones desempaquetadas en Preferencias → Desempaquetado → "
 "Ubicación."
 
-#: crates/sam-intake/src/extract.rs:297 crates/sam-intake/src/extract.rs:338
+#: crates/sam-intake/src/extract.rs:298 crates/sam-intake/src/extract.rs:339
 #: crates/sam-intake/src/peek.rs:66
 msgid "the app image inside the AppImage was not found"
 msgstr "no se encontró la imagen de la aplicación dentro del AppImage"
 
-#: crates/sam-intake/src/extract.rs:334
+#: crates/sam-intake/src/extract.rs:335
 msgid ""
 "this AppImage uses a DwarFS image; install the dwarfs tools (dwarfsextract) "
 "to unpack it without running it"
@@ -6729,21 +6729,25 @@ msgstr ""
 "este AppImage usa una imagen DwarFS; instala las herramientas dwarfs "
 "(dwarfsextract) para desempaquetarlo sin ejecutarlo"
 
-#: crates/sam-intake/src/extract.rs:382
+#: crates/sam-intake/src/extract.rs:383
 msgid "the AppImage's SquashFS image is damaged (the reader stopped)"
 msgstr "la imagen SquashFS del AppImage está dañada (el lector se detuvo)"
 
-#: crates/sam-intake/src/extract.rs:456
+#: crates/sam-intake/src/extract.rs:476
+msgid "bsdtar found nothing to unpack in the image"
+msgstr "bsdtar no encontró nada que desempaquetar en la imagen"
+
+#: crates/sam-intake/src/extract.rs:483
 msgid "bsdtar (libarchive) is not installed"
 msgstr "bsdtar (libarchive) no está instalado"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-intake/src/extract.rs:461
+#: crates/sam-intake/src/extract.rs:488
 msgid "{file} is not a recognized AppImage"
 msgstr "{file} no es un AppImage reconocido"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-intake/src/extract.rs:535
+#: crates/sam-intake/src/extract.rs:562
 msgid ""
 "all ways of unpacking failed:\n"
 "  {attempts}"
@@ -6751,81 +6755,91 @@ msgstr ""
 "fallaron todas las formas de desempaquetar:\n"
 "  {attempts}"
 
-#: crates/sam-intake/src/extract.rs:549
+#: crates/sam-intake/src/extract.rs:576
 msgid "the unpacked app is not a plain folder; it was removed"
 msgstr "la aplicación desempaquetada no es una carpeta normal; se eliminó"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-intake/src/extract.rs:673
+#: crates/sam-intake/src/extract.rs:700
 msgid "a link at {path} points outside the app"
 msgstr "un enlace en {path} apunta fuera de la aplicación"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-intake/src/extract.rs:681
+#: crates/sam-intake/src/extract.rs:708
 msgid "{path} is not a folder"
 msgstr "{path} no es una carpeta"
 
-#: crates/sam-intake/src/extract.rs:701
+#: crates/sam-intake/src/extract.rs:728
 msgid "unpacking limit exceeded: the app is too large"
 msgstr "límite de desempaquetado superado: la aplicación es demasiado grande"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-intake/src/extract.rs:727 crates/sam-intake/src/extract.rs:889
+#: crates/sam-intake/src/extract.rs:754 crates/sam-intake/src/extract.rs:916
 #: crates/sam-intake/src/normalize.rs:99
 msgid "unpacking limit exceeded: more than {count} files"
 msgstr "límite de desempaquetado superado: más de {count} archivos"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-intake/src/extract.rs:733 crates/sam-intake/src/extract.rs:829
+#: crates/sam-intake/src/extract.rs:760 crates/sam-intake/src/extract.rs:856
 #: crates/sam-intake/src/normalize.rs:105
 msgid "unpacking limit exceeded: it took longer than {seconds} seconds"
 msgstr "límite de desempaquetado superado: tardó más de {seconds} segundos"
 
-#: crates/sam-intake/src/extract.rs:757
+#: crates/sam-intake/src/extract.rs:784
 msgid "entry without name"
 msgstr "entrada sin nombre"
 
-#: crates/sam-intake/src/extract.rs:872
+#: crates/sam-intake/src/extract.rs:899
 msgid "unpacking limit exceeded: some unpacked files cannot be counted"
 msgstr ""
 "límite de desempaquetado superado: algunos archivos desempaquetados no se "
 "pueden contar"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-intake/src/extract.rs:895 crates/sam-intake/src/extract.rs:1019
+#: crates/sam-intake/src/extract.rs:922 crates/sam-intake/src/extract.rs:1102
 #: crates/sam-intake/src/normalize.rs:138
 msgid "unpacking limit exceeded: more than {size} unpacked"
 msgstr "límite de desempaquetado superado: más de {size} desempaquetados"
 
-#: crates/sam-intake/src/extract.rs:996
+#. Keep the {placeholders}; their order may change.
+#: crates/sam-intake/src/extract.rs:1049
+msgid "opening {path}"
+msgstr "abriendo {path}"
+
+#: crates/sam-intake/src/extract.rs:1062
 msgid "starting the unpacking tool"
 msgstr "iniciando la herramienta de desempaquetado"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-intake/src/extract.rs:1027
+#: crates/sam-intake/src/extract.rs:1081
+msgid "the image reached the tool incomplete: {why}"
+msgstr "la imagen llegó incompleta a la herramienta: {why}"
+
+#. Keep the {placeholders}; their order may change.
+#: crates/sam-intake/src/extract.rs:1110
 msgid "unpacking limit exceeded: it needed more than {size} of memory"
 msgstr "límite de desempaquetado superado: necesitó más de {size} de memoria"
 
-#: crates/sam-intake/src/extract.rs:1089
+#: crates/sam-intake/src/extract.rs:1177
 msgid "Bubblewrap is needed to let the AppImage unpack itself in a sandbox"
 msgstr ""
 "Se necesita Bubblewrap para que el AppImage se desempaquete a sí mismo en un "
 "entorno aislado"
 
-#: crates/sam-intake/src/extract.rs:1109
+#: crates/sam-intake/src/extract.rs:1197
 msgid "copying the AppImage so it can unpack itself"
 msgstr "copiando el AppImage para que pueda desempaquetarse a sí mismo"
 
-#: crates/sam-intake/src/extract.rs:1113
+#: crates/sam-intake/src/extract.rs:1201
 msgid "making the copy executable"
 msgstr "haciendo ejecutable la copia"
 
-#: crates/sam-intake/src/extract.rs:1166
+#: crates/sam-intake/src/extract.rs:1254
 msgid "--appimage-extract produced no squashfs-root"
 msgstr "--appimage-extract no creó ningún squashfs-root"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-intake/src/extract.rs:1170
+#: crates/sam-intake/src/extract.rs:1258
 msgid "moving the unpacked app to {folder}"
 msgstr "moviendo la aplicación desempaquetada a {folder}"
 
@@ -6887,6 +6901,11 @@ msgstr ""
 #: crates/sam-intake/src/testkit.rs:112
 msgid "cannot parse host ELF"
 msgstr "no se puede analizar el programa ELF del sistema"
+
+#. Keep the {placeholders}; their order may change.
+#: crates/sam-intake/src/type1.rs:66
+msgid "the AppImage changed while SAM handed it over: {done} of {size} bytes"
+msgstr "el AppImage cambió mientras SAM lo entregaba: {done} de {size} bytes"
 
 #: crates/sam-jail-cli/src/bin/sam-jail-run.rs:55
 msgid "Show the fix"
@@ -10032,166 +10051,166 @@ msgid "{name} is in use on this computer right now"
 msgstr "{name} está en uso en este equipo ahora mismo"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-runner/src/place_checks.rs:218
+#: crates/sam-runner/src/place_checks.rs:224
 msgid "SAM's program {path} cannot be changed"
 msgstr "El programa de SAM {path} no se puede cambiar"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-runner/src/place_checks.rs:245
+#: crates/sam-runner/src/place_checks.rs:251
 msgid "SAM's folder {path} stays hidden"
 msgstr "La carpeta de SAM {path} sigue oculta"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-runner/src/place_checks.rs:263
+#: crates/sam-runner/src/place_checks.rs:269
 msgid "Start place {path} cannot be changed"
 msgstr "El lugar de inicio {path} no se puede cambiar"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-runner/src/place_checks.rs:295
+#: crates/sam-runner/src/place_checks.rs:301
 msgid "Credential store {path} stays hidden"
 msgstr "El almacén de credenciales {path} sigue oculto"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-runner/src/place_checks.rs:315
+#: crates/sam-runner/src/place_checks.rs:321
 msgid "Your files: {path}"
 msgstr "Tus archivos: {path}"
 
-#: crates/sam-runner/src/probe.rs:438
+#: crates/sam-runner/src/probe.rs:470
 msgid "only an empty private folder"
 msgstr "solo una carpeta privada vacía"
 
-#: crates/sam-runner/src/probe.rs:439
+#: crates/sam-runner/src/probe.rs:471
 msgid "not visible"
 msgstr "no visible"
 
-#: crates/sam-runner/src/probe.rs:440
+#: crates/sam-runner/src/probe.rs:472
 msgid "can read and write"
 msgstr "puede leer y escribir"
 
-#: crates/sam-runner/src/probe.rs:441
+#: crates/sam-runner/src/probe.rs:473
 msgid "can read, cannot write"
 msgstr "puede leer, no escribir"
 
-#: crates/sam-runner/src/probe.rs:442
+#: crates/sam-runner/src/probe.rs:474
 msgid "visible, cannot read"
 msgstr "visible, no se puede leer"
 
-#: crates/sam-runner/src/probe.rs:473
+#: crates/sam-runner/src/probe.rs:505
 msgid "can be written"
 msgstr "se puede escribir"
 
-#: crates/sam-runner/src/probe.rs:475
+#: crates/sam-runner/src/probe.rs:507
 msgid "cannot be written"
 msgstr "no se puede escribir"
 
-#: crates/sam-runner/src/probe.rs:479
+#: crates/sam-runner/src/probe.rs:511
 msgid "can be read"
 msgstr "se puede leer"
 
-#: crates/sam-runner/src/probe.rs:480
+#: crates/sam-runner/src/probe.rs:512
 msgid "cannot be read"
 msgstr "no se puede leer"
 
-#: crates/sam-runner/src/probe.rs:485 crates/sam-runner/src/probe.rs:489
+#: crates/sam-runner/src/probe.rs:517 crates/sam-runner/src/probe.rs:521
 msgid "not set"
 msgstr "no definida"
 
-#: crates/sam-runner/src/probe.rs:486
+#: crates/sam-runner/src/probe.rs:518
 msgid "set"
 msgstr "definida"
 
-#: crates/sam-runner/src/probe.rs:487
+#: crates/sam-runner/src/probe.rs:519
 msgid "set as expected"
 msgstr "definida como se esperaba"
 
-#: crates/sam-runner/src/probe.rs:488
+#: crates/sam-runner/src/probe.rs:520
 msgid "set to a different value"
 msgstr "definida con otro valor"
 
-#: crates/sam-runner/src/probe.rs:502 crates/sam-runner/src/probe.rs:606
+#: crates/sam-runner/src/probe.rs:534 crates/sam-runner/src/probe.rs:638
 msgid "connected"
 msgstr "conectado"
 
-#: crates/sam-runner/src/probe.rs:504
+#: crates/sam-runner/src/probe.rs:536
 msgid "no Wayland socket"
 msgstr "sin socket de Wayland"
 
-#: crates/sam-runner/src/probe.rs:533 crates/sam-runner/src/probe.rs:591
-#: crates/sam-runner/src/probe.rs:625
+#: crates/sam-runner/src/probe.rs:565 crates/sam-runner/src/probe.rs:623
+#: crates/sam-runner/src/probe.rs:657
 msgid "reachable"
 msgstr "accesible"
 
-#: crates/sam-runner/src/probe.rs:535 crates/sam-runner/src/probe.rs:593
+#: crates/sam-runner/src/probe.rs:567 crates/sam-runner/src/probe.rs:625
 msgid "not reachable"
 msgstr "no accesible"
 
-#: crates/sam-runner/src/probe.rs:545
+#: crates/sam-runner/src/probe.rs:577
 msgid "sound socket present"
 msgstr "hay socket de sonido"
 
-#: crates/sam-runner/src/probe.rs:547
+#: crates/sam-runner/src/probe.rs:579
 msgid "no sound socket"
 msgstr "sin socket de sonido"
 
-#: crates/sam-runner/src/probe.rs:557
+#: crates/sam-runner/src/probe.rs:589
 msgid "PipeWire socket present"
 msgstr "hay socket de PipeWire"
 
-#: crates/sam-runner/src/probe.rs:559
+#: crates/sam-runner/src/probe.rs:591
 msgid "no PipeWire socket"
 msgstr "sin socket de PipeWire"
 
-#: crates/sam-runner/src/probe.rs:570
+#: crates/sam-runner/src/probe.rs:602
 msgid "default route"
 msgstr "ruta predeterminada"
 
-#: crates/sam-runner/src/probe.rs:572
+#: crates/sam-runner/src/probe.rs:604
 msgid "no default route"
 msgstr "sin ruta predeterminada"
 
-#: crates/sam-runner/src/probe.rs:608 crates/sam-runner/src/probe.rs:612
-#: crates/sam-runner/src/probe.rs:613 crates/sam-runner/src/probe.rs:619
+#: crates/sam-runner/src/probe.rs:640 crates/sam-runner/src/probe.rs:644
+#: crates/sam-runner/src/probe.rs:645 crates/sam-runner/src/probe.rs:651
 msgid "no session bus"
 msgstr "sin bus de sesión"
 
-#: crates/sam-runner/src/probe.rs:627
+#: crates/sam-runner/src/probe.rs:659
 msgid "hidden"
 msgstr "oculto"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-runner/src/probe.rs:630
+#: crates/sam-runner/src/probe.rs:662
 msgid "could not ask the bus: {error}"
 msgstr "no se pudo consultar el bus: {error}"
 
-#: crates/sam-runner/src/probe.rs:637
+#: crates/sam-runner/src/probe.rs:669
 msgid "cannot gain privileges"
 msgstr "no puede obtener privilegios"
 
-#: crates/sam-runner/src/probe.rs:638
+#: crates/sam-runner/src/probe.rs:670
 msgid "could gain privileges (setuid)"
 msgstr "podría obtener privilegios (setuid)"
 
-#: crates/sam-runner/src/probe.rs:639 crates/sam-runner/src/probe.rs:644
+#: crates/sam-runner/src/probe.rs:671 crates/sam-runner/src/probe.rs:676
 msgid "unknown"
 msgstr "desconocido"
 
-#: crates/sam-runner/src/probe.rs:668 crates/sam-runner/src/probe.rs:705
+#: crates/sam-runner/src/probe.rs:700 crates/sam-runner/src/probe.rs:737
 msgid "blocked"
 msgstr "bloqueado"
 
-#: crates/sam-runner/src/probe.rs:670
+#: crates/sam-runner/src/probe.rs:702
 msgid "allowed"
 msgstr "permitido"
 
-#: crates/sam-runner/src/probe.rs:688 crates/sam-runner/src/probe.rs:717
+#: crates/sam-runner/src/probe.rs:720 crates/sam-runner/src/probe.rs:749
 msgid "active"
 msgstr "activo"
 
-#: crates/sam-runner/src/probe.rs:690 crates/sam-runner/src/probe.rs:719
+#: crates/sam-runner/src/probe.rs:722 crates/sam-runner/src/probe.rs:751
 msgid "not active"
 msgstr "inactivo"
 
-#: crates/sam-runner/src/probe.rs:707
+#: crates/sam-runner/src/probe.rs:739
 msgid "not blocked by the filter"
 msgstr "el filtro no lo bloquea"
 
