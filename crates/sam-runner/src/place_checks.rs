@@ -229,12 +229,10 @@ pub(crate) fn place_checks(
         items.add(
             "program",
             title,
-            at,
             ProbeTest::Locked {
                 path: at.clone(),
                 host_id,
             },
-            Access::ReadOnly,
         );
     }
 
@@ -329,28 +327,40 @@ pub(crate) fn place_checks(
     items.out
 }
 
-/// The checks made so far, and the places probed with the most each
-/// probe there allows.
+/// The checks made so far, and for each place probed, what each probe
+/// there proves when it passes: the object it looks for (`None`: whatever
+/// is there) and the most it lets through ([`probe::bound`]).
 struct Items {
     out: Vec<ProbeCheck>,
-    probed: HashMap<PathBuf, Vec<Access>>,
+    probed: HashMap<PathBuf, Vec<Proof>>,
+}
+
+/// What a probe proves at its place when it passes: the object it looks
+/// for (`None`: whatever is there) and the most it lets through.
+type Proof = (Option<(u64, u64)>, Access);
+
+/// Whether a probe that proves `kept` when it passes proves all that one
+/// proving `dropped` would at the same place: it lets through no more, of
+/// the same object or of whatever is there. Every probe of a folder or
+/// file takes one measure of writing ([`probe::passes`]), so this is all
+/// that decides (review of PR 213, M1 and M4).
+fn covers(kept: Proof, dropped: Proof) -> bool {
+    let object = kept.0.is_none() || kept.0 == dropped.0;
+    object && lowest(kept.1, dropped.1) == kept.1
 }
 
 impl Items {
-    /// None yet, after the checks `taken`, whose places count as probed: a
-    /// folder check at what it expects, a check that a place is not
-    /// writable at read-only.
+    /// None yet, after the checks `taken`, whose places count as probed
+    /// with what each proves there ([`probe::bound`]).
     fn after(taken: &[ProbeCheck]) -> Items {
-        let mut probed: HashMap<PathBuf, Vec<Access>> = HashMap::new();
+        let mut probed: HashMap<PathBuf, Vec<Proof>> = HashMap::new();
         for c in taken {
-            let (path, most) = match &c.test {
-                ProbeTest::Folder { path, expect, .. } => (path, *expect),
-                ProbeTest::Locked { path, .. } | ProbeTest::NotWritable { path } => {
-                    (path, Access::ReadOnly)
-                }
-                _ => continue,
-            };
-            probed.entry(path.clone()).or_default().push(most);
+            if let Some((path, host_id, most)) = probe::bound(&c.test) {
+                probed
+                    .entry(path.to_path_buf())
+                    .or_default()
+                    .push((host_id, most));
+            }
         }
         Items {
             out: Vec::new(),
@@ -359,15 +369,18 @@ impl Items {
     }
 
     /// The check `test` with the id `id` and the title `title` (in the
-    /// user's language), at `at`, allowing at most `most` there, unless a
-    /// probe at `at` already allows no more: a check that allows more at
-    /// the same place keeps this one beside it (review of PR 213, M1).
-    fn add(&mut self, id: &str, title: String, at: &Path, test: ProbeTest, most: Access) {
-        let there = self.probed.entry(at.to_path_buf()).or_default();
-        if there.iter().any(|a| lowest(*a, most) == *a) {
-            return;
+    /// user's language), unless a probe at its place already proves all
+    /// it would ([`covers`]): a check that allows more at the same place,
+    /// or looks for another object there, keeps this one beside it (review
+    /// of PR 213, M1).
+    fn add(&mut self, id: &str, title: String, test: ProbeTest) {
+        if let Some((path, host_id, most)) = probe::bound(&test) {
+            let there = self.probed.entry(path.to_path_buf()).or_default();
+            if there.iter().any(|kept| covers(*kept, (host_id, most))) {
+                return;
+            }
+            there.push((host_id, most));
         }
-        there.push(most);
         self.out.push(ProbeCheck {
             id: id.into(),
             group: sam_core::i18n::tr("Files"),
@@ -384,7 +397,7 @@ impl Items {
             host_id: probe::identity(at),
             expect,
         };
-        self.add(id, title, at, test, expect);
+        self.add(id, title, test);
     }
 }
 
@@ -648,6 +661,119 @@ mod tests {
             want.push((Some(true), "can read, cannot write".to_string()));
         }
         assert_eq!(seen, want);
+    }
+
+    /// Review of PR 213, M1 and M4: the check leaves a probe out at a place
+    /// only where one kept there proves all it would. For every pair of
+    /// probes of a folder or file that can meet at one place (a folder
+    /// probe at each expectation, a probe of SAM's programs, a probe that
+    /// nothing can be made there; each looking for one object, another, or
+    /// whatever is there), made in either order, and for all the place can
+    /// hold (nothing, the object either looks for, a third one; readable or
+    /// not, writable or not, by the one measure every such probe takes,
+    /// which `every_probe_of_a_folder_or_file_finds_the_same_writing_for_one_object`
+    /// proves), a kept probe that passes lets through no more than the one
+    /// left out allows.
+    #[test]
+    fn a_probe_left_out_at_a_place_is_covered_by_one_kept_there() {
+        let at = PathBuf::from("/home/ann/.config/autostart");
+        let (x, y, z) = (Some((1, 1)), Some((1, 2)), Some((1, 3)));
+        let mut kinds: Vec<ProbeTest> = vec![ProbeTest::NotWritable { path: at.clone() }];
+        for host_id in [None, x, y] {
+            for expect in [Access::Hidden, Access::ReadOnly, Access::ReadWrite] {
+                kinds.push(ProbeTest::Folder {
+                    path: at.clone(),
+                    host_id,
+                    expect,
+                });
+            }
+            kinds.push(ProbeTest::Locked {
+                path: at.clone(),
+                host_id,
+            });
+        }
+        let taken = |test: &ProbeTest| ProbeCheck {
+            id: "taken".into(),
+            group: String::new(),
+            title: String::new(),
+            test: test.clone(),
+        };
+        // What a probe looking for `host` finds where `object` lies.
+        let found = |host: Option<(u64, u64)>,
+                     object: Option<(u64, u64)>,
+                     readable: bool,
+                     writable: bool| {
+            let there = object.is_some();
+            let real = there && (host.is_none() || host == object);
+            probe::Found {
+                there,
+                real,
+                readable: real && readable,
+                writable: real && writable,
+            }
+        };
+        let shown = |f: &probe::Found| match (f.real, f.writable) {
+            (false, _) => Access::Hidden,
+            (true, true) => Access::ReadWrite,
+            (true, false) => Access::ReadOnly,
+        };
+        let mut left_out = 0;
+        let mut wrong = Vec::new();
+        for kept in &kinds {
+            for dropped in &kinds {
+                // Taken before the place checks, and made by them first.
+                let mut after = Items::after(&[taken(kept)]);
+                after.add("dropped", String::new(), dropped.clone());
+                let mut first = Items::after(&[]);
+                first.add("kept", String::new(), kept.clone());
+                first.add("dropped", String::new(), dropped.clone());
+                assert_eq!(
+                    after.out.is_empty(),
+                    first.out.len() == 1,
+                    "{kept:?} {dropped:?}"
+                );
+                if !after.out.is_empty() {
+                    continue;
+                }
+                left_out += 1;
+                let (_, k_host, _) = probe::bound(kept).unwrap();
+                let (_, d_host, d_most) = probe::bound(dropped).unwrap();
+                for object in [None, x, y, z] {
+                    for (readable, writable) in
+                        [(false, false), (false, true), (true, false), (true, true)]
+                    {
+                        let k = found(k_host, object, readable, writable);
+                        let d = found(d_host, object, readable, writable);
+                        if probe::passes(kept, &k) && lowest(shown(&d), d_most) != shown(&d) {
+                            wrong.push(format!(
+                                "kept {kept:?}, left out {dropped:?}: {object:?}, readable {readable}, writable {writable}"
+                            ));
+                        }
+                    }
+                }
+            }
+        }
+        assert!(
+            wrong.is_empty(),
+            "a kept probe proves less than one left out:\n{}",
+            wrong.join("\n")
+        );
+        // Each probe covers itself, so the table is not empty; and the
+        // probe that nothing can be made in autostart covers the start
+        // place's probe there (M4), now that both take one measure.
+        assert!(
+            left_out > kinds.len(),
+            "{left_out} of {} pairs",
+            kinds.len() * kinds.len()
+        );
+        let mut m4 = Items::after(&[taken(&kinds[0])]);
+        let start_place = ProbeTest::Folder {
+            path: at.clone(),
+            host_id: x,
+            expect: Access::ReadOnly,
+        };
+        m4.add("start-place", String::new(), start_place);
+        assert!(m4.out.is_empty(), "{:?}", m4.out);
     }
 
     /// SAM's own folders are probed at the top and one level inside, as

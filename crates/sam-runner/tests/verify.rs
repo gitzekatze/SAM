@@ -408,4 +408,46 @@ fn the_sandbox_check_passes_and_catches_mismatches() {
         )
         .unwrap_or_else(|e| panic!("{e}"));
     }
+
+    // 10. The probe that nothing can be made in `~/.config/autostart` with
+    //     the whole home writable takes the one measure every probe of
+    //     writing takes (review of PR 213, M4). An autostart folder the
+    //     app owns, whose mode alone refuses writing, shown writable by a
+    //     raw Bubblewrap argument in place of SAM's read-only bind, must
+    //     fail the check: the app could change its mode and plant an
+    //     entry. The probe only tried an invisible file before, which the
+    //     mode refused, and passed.
+    use std::os::unix::fs::PermissionsExt;
+    let autostart = home.join(".config/autostart");
+    fs::create_dir_all(&autostart).unwrap();
+    fs::set_permissions(&autostart, fs::Permissions::from_mode(0o555)).unwrap();
+    // With SAM's read-only bind in place, the folder passes.
+    app.set_permissions(&id, whole_home(Vec::new())).unwrap();
+    let out = app.verify(&id).unwrap();
+    assert!(
+        failures(&out).is_empty(),
+        "M4, read-only bind: {:?}",
+        failures(&out)
+    );
+    assert!(
+        passed(&out, "Autostart entries cannot be created"),
+        "M4: checked"
+    );
+    let at = autostart.display().to_string();
+    app.set_permissions(&id, whole_home(vec!["--bind".into(), at.clone(), at]))
+        .unwrap();
+    let out = app.verify(&id).unwrap();
+    fs::set_permissions(&autostart, fs::Permissions::from_mode(0o755)).unwrap();
+    assert!(
+        failures(&out)
+            .iter()
+            .any(|f| f == "Autostart entries cannot be created: can be written"),
+        "M4: the owned autostart folder shown writable is reported: {:?}",
+        failures(&out)
+    );
+    assert_eq!(
+        fs::read_dir(&autostart).unwrap().count(),
+        0,
+        "M4: the probe leaves nothing in the folder"
+    );
 }

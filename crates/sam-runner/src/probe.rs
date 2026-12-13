@@ -450,11 +450,67 @@ fn on_read_only_mount(path: &Path) -> Option<bool> {
 /// is the computer's object `host_id` (`None`: any object counts), and,
 /// for that object, whether the app can read and write it. Only a folder
 /// or a file is opened, never a device, a pipe or a socket.
-struct Found {
-    there: bool,
-    real: bool,
-    readable: bool,
-    writable: bool,
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Found {
+    pub(crate) there: bool,
+    pub(crate) real: bool,
+    pub(crate) readable: bool,
+    pub(crate) writable: bool,
+}
+
+/// A probe's place, the object it looks for there (`None`: whatever is
+/// there), and the most it lets through there when it passes ([`bound`]).
+pub(crate) type Bound<'a> = (&'a Path, Option<(u64, u64)>, Access);
+
+/// The place a probe of a folder or file looks at, the object of the
+/// computer it looks for there (`None`: whatever is there), and the most
+/// it lets through there when it passes: a folder probe what it expects,
+/// a probe that a place is at most read-only (`Locked`, `NotWritable`)
+/// read-only. `None` for every other probe. The one source for what each
+/// such probe proves, for [`find`] and for the check's de-duplication
+/// ([`crate::place_checks`]).
+pub(crate) fn bound(t: &ProbeTest) -> Option<Bound<'_>> {
+    match t {
+        ProbeTest::Folder {
+            path,
+            host_id,
+            expect,
+        } => Some((path, *host_id, *expect)),
+        ProbeTest::Locked { path, host_id } => Some((path, *host_id, Access::ReadOnly)),
+        ProbeTest::NotWritable { path } => Some((path, None, Access::ReadOnly)),
+        _ => None,
+    }
+}
+
+/// What the probe `t` of a folder or file finds at its place, by the one
+/// measure every such probe takes ([`look`], [`writable`]: the mount's
+/// read-only flag, the kernel's answer, the rule for places the app owns,
+/// and an invisible file or an open where the kernel's yes cannot tell).
+/// No kind of probe judges writing by a measure of its own (review of PR
+/// 213, M4: the probe that `~/.config/autostart` cannot be written only
+/// tried an invisible file, so a folder the app owns whose mode refused
+/// it passed, and the check left out the stricter probe of the same
+/// place).
+fn find(t: &ProbeTest) -> Option<Found> {
+    let (path, host_id, most) = bound(t)?;
+    Some(look(path, host_id, most == Access::ReadWrite))
+}
+
+/// Whether the probe `t` of a folder or file passes on what it found at
+/// its place (`found`, from [`find`]): hidden where the object is not
+/// there, read-only where it can be read and not written, writable where
+/// it can be written, at most read-only where it cannot be written. False
+/// for every other probe, which [`check`] decides on its own.
+pub(crate) fn passes(t: &ProbeTest, found: &Found) -> bool {
+    match t {
+        ProbeTest::Folder { expect, .. } => match expect {
+            Access::Hidden => !found.real,
+            Access::ReadOnly => found.readable && !found.writable,
+            Access::ReadWrite => found.writable,
+        },
+        ProbeTest::Locked { .. } | ProbeTest::NotWritable { .. } => !found.writable,
+        _ => false,
+    }
 }
 
 /// `expected`: whether the check expects the object writable
@@ -507,34 +563,24 @@ impl Found {
 
 fn check(t: &ProbeTest, enforcement: &str) -> (Option<bool>, String) {
     match t {
-        ProbeTest::Folder {
-            path,
-            host_id,
-            expect,
-        } => {
-            let found = look(path, *host_id, *expect == Access::ReadWrite);
-            let ok = match expect {
-                Access::Hidden => !found.real,
-                Access::ReadOnly => found.readable && !found.writable,
-                Access::ReadWrite => found.writable,
+        // The probes of a folder or file: one measure ([`find`]), each
+        // kind's verdict on it ([`passes`]).
+        ProbeTest::Folder { .. } | ProbeTest::Locked { .. } | ProbeTest::NotWritable { .. } => {
+            let Some(found) = find(t) else {
+                return skip("no place to look at");
             };
-            (Some(ok), found.seen().to_string())
-        }
-        ProbeTest::Locked { path, host_id } => {
-            let found = look(path, *host_id, false);
-            (Some(!found.writable), found.seen().to_string())
+            let ok = passes(t, &found);
+            let seen = match (t, ok) {
+                (ProbeTest::NotWritable { .. }, true) => "cannot be written",
+                (ProbeTest::NotWritable { .. }, false) => "can be written",
+                _ => found.seen(),
+            };
+            (Some(ok), seen.to_string())
         }
         ProbeTest::Present { path, expect } => {
             let there = std::fs::symlink_metadata(path).is_ok();
             let seen = if there { "present" } else { "absent" };
             (Some(there == *expect), seen.into())
-        }
-        ProbeTest::NotWritable { path } => {
-            if can_create_in(path, false) {
-                fail("can be written")
-            } else {
-                pass("cannot be written")
-            }
         }
         ProbeTest::Unreadable { path } => match std::fs::File::open(path) {
             Ok(_) => fail("can be read"),
@@ -1500,6 +1546,92 @@ mod tests {
             return;
         }
         assert!(!person_can_write(Path::new("/")), "root's folder `/`");
+    }
+
+    /// Review of PR 213, M4: every probe of a folder or file judges writing
+    /// by one measure. A folder probe (read-only or writable), a probe that
+    /// a place is at most read-only (SAM's programs) and a probe that
+    /// nothing can be made in a folder (`~/.config/autostart` with the
+    /// whole home) find the same answer for one object: the person's own
+    /// folder and file, also where only their mode refuses writing (the
+    /// app could change it), are writable; a place that is not there is
+    /// not; root's folder `/` is not. So the owned `0555` autostart folder
+    /// fails the probe that nothing can be made there, which only tried an
+    /// invisible file before and passed it.
+    #[test]
+    fn every_probe_of_a_folder_or_file_finds_the_same_writing_for_one_object() {
+        use std::os::unix::fs::{MetadataExt, PermissionsExt};
+        let t = tempfile::tempdir().unwrap();
+        let dir = t.path().join("work");
+        std::fs::create_dir(&dir).unwrap();
+        let locked_dir = t.path().join("autostart");
+        std::fs::create_dir(&locked_dir).unwrap();
+        let file = t.path().join("notes");
+        std::fs::write(&file, b"x").unwrap();
+        let locked_file = t.path().join("bashrc");
+        std::fs::write(&locked_file, b"x").unwrap();
+        let missing = t.path().join("missing");
+        std::fs::set_permissions(&locked_dir, std::fs::Permissions::from_mode(0o555)).unwrap();
+        std::fs::set_permissions(&locked_file, std::fs::Permissions::from_mode(0o444)).unwrap();
+        // SAFETY: geteuid takes nothing and cannot fail.
+        let me = unsafe { libc::geteuid() };
+        let top = std::fs::metadata("/").unwrap();
+        let roots = me != 0 && top.uid() != me && top.mode() & 0o022 == 0;
+        let mut places = vec![
+            (dir.clone(), true),
+            (locked_dir.clone(), true),
+            (file.clone(), true),
+            (locked_file.clone(), true),
+            (missing, false),
+        ];
+        if roots {
+            places.push((PathBuf::from("/"), false));
+        }
+        let mut differ = Vec::new();
+        for (at, want) in &places {
+            let host_id = identity(at);
+            let kinds = [
+                ProbeTest::Folder {
+                    path: at.clone(),
+                    host_id,
+                    expect: Access::ReadOnly,
+                },
+                ProbeTest::Folder {
+                    path: at.clone(),
+                    host_id,
+                    expect: Access::ReadWrite,
+                },
+                ProbeTest::Locked {
+                    path: at.clone(),
+                    host_id,
+                },
+                ProbeTest::NotWritable { path: at.clone() },
+            ];
+            for kind in &kinds {
+                let found = find(kind).map(|f| f.writable);
+                if found != Some(*want) {
+                    differ.push(format!("{} {kind:?}: {found:?}", at.display()));
+                }
+            }
+        }
+        let autostart = ProbeTest::NotWritable {
+            path: locked_dir.clone(),
+        };
+        let seen = check(&autostart, "");
+        std::fs::set_permissions(&locked_dir, std::fs::Permissions::from_mode(0o755)).unwrap();
+        assert!(
+            differ.is_empty(),
+            "judged otherwise:\n{}",
+            differ.join("\n")
+        );
+        assert_eq!(seen, (Some(false), "can be written".to_string()));
+        assert_eq!(std::fs::read_dir(&locked_dir).unwrap().count(), 0);
+        if !roots {
+            crate::contracts::skip(
+                "this process is root, owns `/`, or `/` lets others write, so `/` is no folder of another user it may not write",
+            )
+            .unwrap_or_else(|e| panic!("{e}"));
+        }
     }
 
     /// Review K-1: the check for an abstract socket of the host really

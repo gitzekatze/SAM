@@ -27,6 +27,14 @@
   writing, since the app could change the mode, one of SAM's programs
   included. A program that runs, which the kernel refuses to open for
   writing, is judged by whether its mount is read-only.
+- The probes that nothing can be made in `/usr`, `/etc` and, with the
+  whole home, in `~/.config/autostart` and `~/.local/share/applications`
+  now judge writing by the same measure as every other probe. Before,
+  they only tried an invisible file, so an autostart folder you own
+  whose mode refuses writing passed even where the app could change its
+  mode. Where two probes would look at one place, the check leaves one
+  out only where the other looks for the same object and lets through no
+  more.
 - A file the check expects writable that only Landlock refuses, and a
   folder the same on a file system without invisible files, pass the
   check: the kernel's yes counts there. So does a folder or file you own

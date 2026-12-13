@@ -3209,11 +3209,19 @@ rules.
    7.3), for a file that never appears in the folder. A folder or
    file you own on a writable mount counts as writable even where its mode
    refuses writing, since the app could change the mode, one of SAM's
-   programs included. A file is opened for writing, without making, shortening or
-   changing anything, only where the kernel's answer does not settle it.
+   programs included. A file is opened for writing, without making,
+   shortening or changing anything, only where the kernel's answer does
+   not settle it.
    So a sandbox that does what it should has none of your files opened
    for writing. A file a program runs from, which the kernel refuses to
-   open for writing, is judged by whether its mount is read-only.
+   open for writing, is judged by whether its mount is read-only. Every
+   probe of a folder or file judges writing by this one measure: those of
+   your files and folders, of SAM's programs, and those that nothing can
+   be made in `/usr`, `/etc` or, with the whole home, in
+   `~/.config/autostart` and `~/.local/share/applications`. Where two
+   probes would look at one place, the check leaves one out only where
+   the other looks for the same object, or for whatever is there, and
+   lets through no more.
 3. SAM compares what it observed with what it expects. For your files and
    folders, it expects at each place it looks (the home, each user folder,
    each extra folder) what the start's own plan shows there, the plan the

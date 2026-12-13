@@ -1227,6 +1227,8 @@ tests = [
   "the_check_expects_no_more_than_the_person_may_do_outside_the_sandbox",
   "the_check_judges_what_the_person_may_write_outside_without_writing",
   "a_program_of_sams_the_app_owns_fails_the_check_where_only_its_mode_refuses_writing",
+  "every_probe_of_a_folder_or_file_finds_the_same_writing_for_one_object",
+  "a_probe_left_out_at_a_place_is_covered_by_one_kept_there",
 ]
 checks = ["tests/real-apps/run.sh"]
 
