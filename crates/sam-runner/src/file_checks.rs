@@ -1343,15 +1343,17 @@ mod tests {
 
     /// The owner's decision on review O1 of PR 213: the check never
     /// expects more than the person may do outside the sandbox. An extra
-    /// folder granted writable at a folder of another user, the system's
-    /// `/usr/share` (root's), is expected read-only where the plan shows it
-    /// writable, so a sandbox that does what it should passes. The
+    /// folder granted writable at a folder of another user that only its
+    /// owner may write, a system folder such as `/usr/lib` (root's, picked
+    /// by [`crate::contracts::of_another_user`], since computers set these
+    /// folders up differently), is expected read-only where the plan shows
+    /// it writable, so a sandbox that does what it should passes. The
     /// person's own folder stays writable, also where its mode alone
     /// refuses writing, since they could change the mode; and the cap
-    /// raises nothing: granted read-only, `/usr/share` stays read-only.
+    /// raises nothing: granted read-only, that folder stays read-only.
     #[test]
     fn the_check_expects_no_more_than_the_person_may_do_outside_the_sandbox() {
-        use std::os::unix::fs::{MetadataExt, PermissionsExt};
+        use std::os::unix::fs::PermissionsExt;
         let c = Computer::new();
         let work = c.outside("work");
         let locked = c.outside("locked");
@@ -1360,26 +1362,28 @@ mod tests {
         let own = [&work, &locked].map(|at| c.expects(&p, "custom", at));
         fs::set_permissions(&locked, fs::Permissions::from_mode(0o755)).unwrap();
         assert_eq!(own, [RW, RW], "the person's own folders");
-        let system = Path::new("/usr/share");
-        // SAFETY: geteuid takes nothing and cannot fail.
-        let me = unsafe { libc::geteuid() };
-        let another = fs::metadata(system)
-            .is_ok_and(|m| m.is_dir() && m.uid() != me && m.mode() & 0o022 == 0);
-        if me == 0 || !another {
-            crate::contracts::skip(
-                "this process is root, or `/usr/share` is no folder of another user that only its owner may write",
-            )
-            .unwrap_or_else(|e| panic!("{e}"));
-            return;
-        }
-        let written = perms(|f| f.custom_write = vec![text(system)]);
+        let system = match crate::contracts::of_another_user(crate::contracts::OTHER_USERS_FOLDERS)
+        {
+            Ok(system) => system,
+            Err(why) => {
+                crate::contracts::skip(&why).unwrap_or_else(|e| panic!("{e}"));
+                return;
+            }
+        };
+        let written = perms(|f| f.custom_write = vec![text(&system)]);
         assert_eq!(
-            c.expects(&written, "custom", system),
+            c.expects(&written, "custom", &system),
             RO,
-            "another user's folder granted writable"
+            "another user's folder {} granted writable",
+            system.display()
         );
-        let read = perms(|f| f.custom_read = vec![text(system)]);
-        assert_eq!(c.expects(&read, "custom", system), RO, "granted read-only");
+        let read = perms(|f| f.custom_read = vec![text(&system)]);
+        assert_eq!(
+            c.expects(&read, "custom", &system),
+            RO,
+            "{} granted read-only",
+            system.display()
+        );
     }
 
     /// What the file checks `checks` expect of the check `id` at `path`.

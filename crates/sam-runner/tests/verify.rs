@@ -375,38 +375,37 @@ fn the_sandbox_check_passes_and_catches_mismatches() {
     }
 
     // 9. A place the person may not write outside the sandbox (the owner's
-    //    decision on review O1 of PR 213): `/usr/share`, root's, granted as
-    //    an extra writable folder. The sandbox shows it writable, and the
-    //    computer refuses the app writing there as it refuses the person:
-    //    the check expects it read-only, and nothing fails.
-    use std::os::unix::fs::MetadataExt;
-    let system = std::path::Path::new("/usr/share");
-    // SAFETY: geteuid takes nothing and cannot fail.
-    let me = unsafe { libc::geteuid() };
-    let another =
-        fs::metadata(system).is_ok_and(|m| m.is_dir() && m.uid() != me && m.mode() & 0o022 == 0);
-    if me != 0 && another {
-        let mut p = PermissionSet::strict_gui();
-        p.filesystem.custom_write = vec!["/usr/share".into()];
-        app.set_permissions(&id, p).unwrap();
-        let out = app.verify(&id).unwrap();
-        assert!(failures(&out).is_empty(), "O1: {:?}", failures(&out));
-        let seen = out
-            .report
-            .results
-            .iter()
-            .find(|r| r.title == "Extra folder /usr/share")
-            .map(|r| (r.ok, r.observed.as_str()));
-        assert_eq!(
-            seen,
-            Some((Some(true), "can read, cannot write")),
-            "O1: the folder seen"
-        );
-    } else {
-        sam_runner::contracts::skip(
-            "this process is root, or `/usr/share` is no folder of another user that only its owner may write",
-        )
-        .unwrap_or_else(|e| panic!("{e}"));
+    //    decision on review O1 of PR 213): a folder of another user that
+    //    only its owner may write, a system folder such as `/usr/lib`
+    //    (root's, picked by `contracts::of_another_user`, since computers
+    //    set these folders up differently: GitHub's runners make
+    //    `/usr/share` writable for everyone), granted as an extra writable
+    //    folder. The sandbox shows it writable, and the computer refuses
+    //    the app writing there as it refuses the person: the check expects
+    //    it read-only, and nothing fails.
+    match sam_runner::contracts::of_another_user(sam_runner::contracts::OTHER_USERS_FOLDERS) {
+        Ok(system) => {
+            let at = system.display().to_string();
+            let mut p = PermissionSet::strict_gui();
+            p.filesystem.custom_write = vec![at.clone()];
+            app.set_permissions(&id, p).unwrap();
+            let out = app.verify(&id).unwrap();
+            assert!(failures(&out).is_empty(), "O1 ({at}): {:?}", failures(&out));
+            let seen = out
+                .report
+                .results
+                .iter()
+                .find(|r| r.title == format!("Extra folder {at}"))
+                .map(|r| (r.ok, r.observed.as_str()));
+            assert_eq!(
+                seen,
+                Some((Some(true), "can read, cannot write")),
+                "O1: the folder {at} seen"
+            );
+        }
+        Err(why) => {
+            sam_runner::contracts::skip(&why).unwrap_or_else(|e| panic!("{e}"));
+        }
     }
 
     // 10. The probe that nothing can be made in `~/.config/autostart` with

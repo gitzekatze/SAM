@@ -1519,7 +1519,7 @@ mod tests {
     /// writing, yes; the folder `/`, root's, no.
     #[test]
     fn the_check_judges_what_the_person_may_write_outside_without_writing() {
-        use std::os::unix::fs::{MetadataExt, PermissionsExt};
+        use std::os::unix::fs::PermissionsExt;
         let cases = [
             ((Some(true), Ok(()), true), false, "a read-only mount"),
             (
@@ -1577,17 +1577,10 @@ mod tests {
             0,
             "nothing is made"
         );
-        // SAFETY: geteuid takes nothing and cannot fail.
-        let me = unsafe { libc::geteuid() };
-        let top = std::fs::metadata("/").unwrap();
-        if me == 0 || top.uid() == me || top.mode() & 0o022 != 0 {
-            crate::contracts::skip(
-                "this process is root, owns `/`, or `/` lets others write, so `/` is no folder of another user it may not write",
-            )
-            .unwrap_or_else(|e| panic!("{e}"));
-            return;
+        match crate::contracts::of_another_user(&["/"]) {
+            Ok(top) => assert!(!person_can_write(&top), "root's folder `/`"),
+            Err(why) => crate::contracts::skip(&why).unwrap_or_else(|e| panic!("{e}")),
         }
-        assert!(!person_can_write(Path::new("/")), "root's folder `/`");
     }
 
     /// Review of PR 213, M4: every probe of a folder or file judges writing
@@ -1602,7 +1595,7 @@ mod tests {
     /// invisible file before and passed it.
     #[test]
     fn every_probe_of_a_folder_or_file_finds_the_same_writing_for_one_object() {
-        use std::os::unix::fs::{MetadataExt, PermissionsExt};
+        use std::os::unix::fs::PermissionsExt;
         let t = tempfile::tempdir().unwrap();
         let dir = t.path().join("work");
         std::fs::create_dir(&dir).unwrap();
@@ -1615,10 +1608,7 @@ mod tests {
         let missing = t.path().join("missing");
         std::fs::set_permissions(&locked_dir, std::fs::Permissions::from_mode(0o555)).unwrap();
         std::fs::set_permissions(&locked_file, std::fs::Permissions::from_mode(0o444)).unwrap();
-        // SAFETY: geteuid takes nothing and cannot fail.
-        let me = unsafe { libc::geteuid() };
-        let top = std::fs::metadata("/").unwrap();
-        let roots = me != 0 && top.uid() != me && top.mode() & 0o022 == 0;
+        let roots = crate::contracts::of_another_user(&["/"]);
         let mut places = vec![
             (dir.clone(), true),
             (locked_dir.clone(), true),
@@ -1626,8 +1616,8 @@ mod tests {
             (locked_file.clone(), true),
             (missing, false),
         ];
-        if roots {
-            places.push((PathBuf::from("/"), false));
+        if let Ok(top) = &roots {
+            places.push((top.clone(), false));
         }
         let mut differ = Vec::new();
         for (at, want) in &places {
@@ -1668,11 +1658,8 @@ mod tests {
         );
         assert_eq!(seen, (Some(false), "can be written".to_string()));
         assert_eq!(std::fs::read_dir(&locked_dir).unwrap().count(), 0);
-        if !roots {
-            crate::contracts::skip(
-                "this process is root, owns `/`, or `/` lets others write, so `/` is no folder of another user it may not write",
-            )
-            .unwrap_or_else(|e| panic!("{e}"));
+        if let Err(why) = roots {
+            crate::contracts::skip(&why).unwrap_or_else(|e| panic!("{e}"));
         }
     }
 

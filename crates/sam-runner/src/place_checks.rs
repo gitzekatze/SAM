@@ -629,23 +629,13 @@ mod tests {
     /// the system's `/usr/bin/env` (root's), passes. Nothing is changed.
     #[test]
     fn a_program_of_sams_the_app_owns_fails_the_check_where_only_its_mode_refuses_writing() {
-        use std::os::unix::fs::MetadataExt;
         let mut c = Computer::new();
         let program = c.file("bin/sam-jail");
         fs::set_permissions(&program, fs::Permissions::from_mode(0o555)).unwrap();
-        let system = PathBuf::from("/usr/bin/env");
         c.walk.programs = vec![(program.clone(), program.clone())];
-        // SAFETY: geteuid takes nothing and cannot fail.
-        let me = unsafe { libc::geteuid() };
-        let another = fs::metadata(&system)
-            .is_ok_and(|m| m.is_file() && m.uid() != me && m.mode() & 0o022 == 0);
-        if me != 0 && another {
-            c.walk.programs.push((system.clone(), system.clone()));
-        } else {
-            crate::contracts::skip(
-                "this process is root, or `/usr/bin/env` is no file of another user that only its owner may write",
-            )
-            .unwrap_or_else(|e| panic!("{e}"));
+        match crate::contracts::of_another_user(&["/usr/bin/env"]) {
+            Ok(system) => c.walk.programs.push((system.clone(), system)),
+            Err(why) => crate::contracts::skip(&why).unwrap_or_else(|e| panic!("{e}")),
         }
         let (items, _) = c.checks(&PermissionSet::strict_gui());
         let plan = probe::ProbePlan {
