@@ -262,8 +262,10 @@ cannot run fails instead of skipping.
 
 `cargo test -p sam-runner --test verify` covers the sandbox check
 (`sam-jail verify`): it passes for a correct sandbox, reports a folder leaked
-through a raw Bubblewrap argument and a start place one makes writable, and
-follows the settings (syscall filter off is expected off). It needs the helper, as above.
+through a raw Bubblewrap argument and a start place one makes writable,
+passes a folder of another user granted writable (`/usr/share`, expected
+read-only), and follows the settings (syscall filter off is expected off).
+It needs the helper, as above.
 
 By hand: `sam-jail verify <app>` on a few real apps should report every check
 as passed; `sam-jail config set security.check_before_launch true`, then a

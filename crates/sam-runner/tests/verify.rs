@@ -373,4 +373,38 @@ fn the_sandbox_check_passes_and_catches_mismatches() {
         ))
         .unwrap_or_else(|e| panic!("{e}"));
     }
+
+    // 9. A place the person may not write outside the sandbox (the owner's
+    //    decision on review O1 of PR 213): `/usr/share`, root's, granted as
+    //    an extra writable folder. The sandbox shows it writable, and the
+    //    computer refuses the app writing there as it refuses the person:
+    //    the check expects it read-only, and nothing fails.
+    use std::os::unix::fs::MetadataExt;
+    let system = std::path::Path::new("/usr/share");
+    // SAFETY: geteuid takes nothing and cannot fail.
+    let me = unsafe { libc::geteuid() };
+    let another =
+        fs::metadata(system).is_ok_and(|m| m.is_dir() && m.uid() != me && m.mode() & 0o022 == 0);
+    if me != 0 && another {
+        let mut p = PermissionSet::strict_gui();
+        p.filesystem.custom_write = vec!["/usr/share".into()];
+        app.set_permissions(&id, p).unwrap();
+        let out = app.verify(&id).unwrap();
+        assert!(failures(&out).is_empty(), "O1: {:?}", failures(&out));
+        let seen = out
+            .report
+            .results
+            .iter()
+            .find(|r| r.title == "Extra folder /usr/share")
+            .map(|r| (r.ok, r.observed.as_str()));
+        assert_eq!(
+            seen,
+            Some((Some(true), "can read, cannot write")),
+            "O1: the folder seen"
+        );
+    } else {
+        sam_runner::contracts::not_here(
+            "this process is root, or `/usr/share` is no folder of another user that only its owner may write",
+        );
+    }
 }

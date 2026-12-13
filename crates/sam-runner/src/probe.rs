@@ -274,21 +274,14 @@ fn after_tmpfile(
     }
 }
 
-/// How the probe tells whether the app can write what it looks at.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Measure {
-    /// A place the check expects at this access. One the app owns on a
-    /// writable mount counts as writable even where its mode refuses
-    /// writing, since the app could change the mode (review of PR 213,
-    /// S2).
-    Place(Access),
-    /// One of SAM's programs: a refusal by its mode counts as not
-    /// writable (spec of 2026-12-13, section 7).
-    Program,
-}
-
-/// Could the app change the folder (`dir`) or file at `path`, measured as
-/// `measure` says? Asked of the kernel without writing where that tells
+/// Could the app change the folder (`dir`) or file at `path`, where the
+/// check expects it writable or not (`expected`)? A folder or file the
+/// app owns on a writable mount counts as writable even where its mode
+/// refuses writing, since the app could change the mode (review of PR
+/// 213, S2): a place and one of SAM's programs alike (the owner's
+/// decision on review O1 takes this stricter measure for SAM's programs
+/// too, where the spec's section 7 counted a refusal by the mode as
+/// read-only). Asked of the kernel without writing where that tells
 /// (review of PR 213, S1), so a correct sandbox opens no file for
 /// writing, and no program watching a file sees it written: a read-only
 /// mount, and a refusal by the mode, an access list or the read-only flag
@@ -301,13 +294,12 @@ enum Measure {
 /// expects it not writable and the kernel says yes, or where the kernel's
 /// answer tells nothing (`ETXTBSY`, `EPERM`, a filter): there Landlock
 /// may still refuse, or the check is about to report a failure.
-fn writable(path: &Path, dir: bool, measure: Measure) -> bool {
-    let owned = measure != Measure::Program && owned_by_app(path);
+fn writable(path: &Path, dir: bool, expected: bool) -> bool {
     decide_writable(
         on_read_only_mount(path),
         access_for_writing(path),
-        measure == Measure::Place(Access::ReadWrite),
-        owned,
+        expected,
+        owned_by_this_process(path),
         dir,
         |kernel_yes| match dir {
             true => can_create_in(path, kernel_yes),
@@ -365,11 +357,46 @@ fn access_for_writing(path: &Path) -> Result<(), i32> {
 }
 
 /// Whether this process owns `path` (links followed), so it could change
-/// its mode.
-fn owned_by_app(path: &Path) -> bool {
+/// its mode: the app inside the sandbox, the person where SAM plans the
+/// check.
+fn owned_by_this_process(path: &Path) -> bool {
     // SAFETY: geteuid takes nothing and cannot fail.
     let me = unsafe { libc::geteuid() };
     std::fs::metadata(path).is_ok_and(|m| m.uid() == me)
+}
+
+/// Whether the person may write the folder or file at `path` outside the
+/// sandbox, judged where SAM plans the check, without writing or opening
+/// anything (the owner's decision on review O1 of PR 213: the check never
+/// expects more than the person may do there, [`crate::file_checks`]).
+pub(crate) fn person_can_write(path: &Path) -> bool {
+    outside_writable(
+        on_read_only_mount(path),
+        access_for_writing(path),
+        owned_by_this_process(path),
+    )
+}
+
+/// [`person_can_write`]'s answer from the mount (`read_only_mount`:
+/// `None` where it cannot be read), the kernel's answer to `faccessat`
+/// (`Err`: the error number) and whether the person owns the place
+/// (`owned`): a read-only mount, and a refusal by the read-only flag of
+/// the mount (`EROFS`), the immutable flag (`EPERM`), the mode or an
+/// access list (`EACCES`), mean no, except that a place the person owns
+/// on a writable mount counts as writable where its mode refuses, since
+/// they could change the mode, as inside the sandbox ([`writable`]). An
+/// answer that tells nothing (a place that is gone, a name the kernel
+/// cannot take) means yes, so the check's expectation stays as it was.
+fn outside_writable(read_only_mount: Option<bool>, access: Result<(), i32>, owned: bool) -> bool {
+    if read_only_mount == Some(true) {
+        return false;
+    }
+    match access {
+        Ok(()) => true,
+        Err(libc::EACCES) => owned && read_only_mount == Some(false),
+        Err(libc::EROFS | libc::EPERM) => false,
+        Err(_) => true,
+    }
 }
 
 /// Could the app change the file at `path`? It is opened for writing alone
@@ -430,7 +457,9 @@ struct Found {
     writable: bool,
 }
 
-fn look(path: &Path, host_id: Option<(u64, u64)>, measure: Measure) -> Found {
+/// `expected`: whether the check expects the object writable
+/// ([`writable`]).
+fn look(path: &Path, host_id: Option<(u64, u64)>, expected: bool) -> Found {
     let meta = std::fs::metadata(path).ok();
     let here = meta.as_ref().map(|m| (m.dev(), m.ino()));
     let real = match (here, host_id) {
@@ -441,7 +470,7 @@ fn look(path: &Path, host_id: Option<(u64, u64)>, measure: Measure) -> Found {
     let (readable, writable) = match meta {
         Some(m) if real && m.is_dir() => (
             std::fs::read_dir(path).is_ok(),
-            writable(path, true, measure),
+            writable(path, true, expected),
         ),
         Some(m) if real && m.is_file() => {
             use std::os::unix::fs::OpenOptionsExt;
@@ -450,7 +479,7 @@ fn look(path: &Path, host_id: Option<(u64, u64)>, measure: Measure) -> Found {
                 .custom_flags(libc::O_NONBLOCK | libc::O_NOCTTY)
                 .open(path)
                 .is_ok();
-            (readable, writable(path, false, measure))
+            (readable, writable(path, false, expected))
         }
         _ => (false, false),
     };
@@ -483,7 +512,7 @@ fn check(t: &ProbeTest, enforcement: &str) -> (Option<bool>, String) {
             host_id,
             expect,
         } => {
-            let found = look(path, *host_id, Measure::Place(*expect));
+            let found = look(path, *host_id, *expect == Access::ReadWrite);
             let ok = match expect {
                 Access::Hidden => !found.real,
                 Access::ReadOnly => found.readable && !found.writable,
@@ -492,7 +521,7 @@ fn check(t: &ProbeTest, enforcement: &str) -> (Option<bool>, String) {
             (Some(ok), found.seen().to_string())
         }
         ProbeTest::Locked { path, host_id } => {
-            let found = look(path, *host_id, Measure::Program);
+            let found = look(path, *host_id, false);
             (Some(!found.writable), found.seen().to_string())
         }
         ProbeTest::Present { path, expect } => {
@@ -1052,11 +1081,11 @@ mod tests {
     /// A file is asked of the kernel first and, where that cannot tell,
     /// opened, never made: a file the app may write is found writable, and
     /// the probe changes nothing (its content, its time and the folder stay
-    /// as they were). A program of SAM's whose mode refuses writing is
-    /// found read-only, while a place the app owns on a writable mount
-    /// counts as writable, since the app could change its mode (review of
-    /// PR 213, S2). An at-most-read-only probe passes one that is not there
-    /// and another object at the name.
+    /// as they were). A place or a program of SAM's the app owns on a
+    /// writable mount counts as writable where its mode refuses writing,
+    /// since the app could change its mode (review of PR 213, S2, and the
+    /// owner's decision on review O1). An at-most-read-only probe passes
+    /// one that is not there and another object at the name.
     #[test]
     fn a_file_is_judged_by_the_kernel_or_by_an_open_that_changes_nothing() {
         use std::os::unix::fs::PermissionsExt;
@@ -1088,7 +1117,8 @@ mod tests {
         std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o444)).unwrap();
         assert_eq!(
             check(&locked(id), ""),
-            (Some(true), "can read, cannot write".to_string())
+            (Some(false), "can read and write".to_string()),
+            "a program the app owns"
         );
         assert_eq!(
             check(&folder(Access::ReadOnly), ""),
@@ -1327,7 +1357,7 @@ mod tests {
         // is tested (review of PR 213, S9): at most a file opened and
         // closed after writing, which never appears in the folder.
         let every = Watch::new(&[&dir], libc::IN_ALL_EVENTS);
-        assert!(writable(&dir, true, Measure::Place(Access::ReadWrite)));
+        assert!(writable(&dir, true, true));
         let seen = every.events();
         sam_core::outln!("watching every event, the folder's write test sends {seen:x?}");
         let open_close = [libc::IN_OPEN, libc::IN_CLOSE_WRITE];
@@ -1340,10 +1370,11 @@ mod tests {
 
     /// Review of PR 213, S2: a place the app owns on a writable mount
     /// counts as writable where only its mode refuses writing, a file and
-    /// a folder alike, since the app could change the mode. A program of
-    /// SAM's keeps the measure of the spec's section 7: refused by its
-    /// mode, it is read-only. Where the mount cannot be read, or another
-    /// owns the place, a refusal stays a refusal.
+    /// a folder alike, expected writable or not, since the app could
+    /// change the mode. A program of SAM's takes the same measure (the
+    /// owner's decision on review O1, where the spec's section 7 counted
+    /// it read-only), so its check fails. Where the mount cannot be read,
+    /// or another owns the place, a refusal stays a refusal.
     #[test]
     fn a_place_the_app_owns_counts_as_writable_where_it_could_change_its_mode() {
         use std::os::unix::fs::PermissionsExt;
@@ -1355,9 +1386,17 @@ mod tests {
         std::fs::create_dir(&dir).unwrap();
         std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o555)).unwrap();
         for (at, is_dir) in [(&file, false), (&dir, true)] {
-            let place = writable(at, is_dir, Measure::Place(Access::ReadOnly));
-            let program = writable(at, is_dir, Measure::Program);
-            assert_eq!((place, program), (true, false), "{}", at.display());
+            let program = ProbeTest::Locked {
+                path: at.clone(),
+                host_id: identity(at),
+            };
+            let (ok, seen) = check(&program, "");
+            assert_eq!(ok, Some(false), "a program of SAM's at {}", at.display());
+            assert_eq!(seen, "can read and write", "{}", at.display());
+            for expected in [false, true] {
+                let found = writable(at, is_dir, expected);
+                assert!(found, "{} expected writable: {expected}", at.display());
+            }
         }
         std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o755)).unwrap();
         for folder in [false, true] {
@@ -1378,6 +1417,88 @@ mod tests {
                 |_| true
             ));
         }
+    }
+
+    /// The owner's decision on review O1 of PR 213: what the person may
+    /// write outside the sandbox is judged without writing or opening
+    /// anything, by the measure the probe takes inside. A read-only mount,
+    /// a refusal by the mount's read-only flag, by the immutable flag, or
+    /// by the mode of a place another user owns means no; a place the
+    /// person owns on a writable mount counts as writable where its mode
+    /// alone refuses, since they could change it; an answer that tells
+    /// nothing leaves the check's expectation as it was. On the computer:
+    /// the person's own folder and file, also with a mode that refuses
+    /// writing, yes; the folder `/`, root's, no.
+    #[test]
+    fn the_check_judges_what_the_person_may_write_outside_without_writing() {
+        use std::os::unix::fs::{MetadataExt, PermissionsExt};
+        let cases = [
+            ((Some(true), Ok(()), true), false, "a read-only mount"),
+            (
+                (Some(false), Err(libc::EROFS), true),
+                false,
+                "a read-only flag",
+            ),
+            (
+                (Some(false), Err(libc::EPERM), true),
+                false,
+                "the immutable flag",
+            ),
+            (
+                (Some(false), Err(libc::EACCES), false),
+                false,
+                "another's mode",
+            ),
+            ((Some(false), Err(libc::EACCES), true), true, "an own mode"),
+            (
+                (None, Err(libc::EACCES), true),
+                false,
+                "an own mode, mount unread",
+            ),
+            ((Some(false), Ok(()), false), true, "the kernel's yes"),
+            (
+                (None, Ok(()), false),
+                true,
+                "the kernel's yes, mount unread",
+            ),
+            (
+                (Some(false), Err(libc::ENOENT), false),
+                true,
+                "gone: as before",
+            ),
+        ];
+        for ((mount, access, owned), want, case) in cases {
+            assert_eq!(outside_writable(mount, access, owned), want, "{case}");
+        }
+        let t = tempfile::tempdir().unwrap();
+        let file = t.path().join("notes");
+        std::fs::write(&file, b"x").unwrap();
+        let dir = t.path().join("work");
+        std::fs::create_dir(&dir).unwrap();
+        for at in [&file, &dir] {
+            assert!(person_can_write(at), "{}", at.display());
+        }
+        std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o444)).unwrap();
+        std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o555)).unwrap();
+        let own_mode = [&file, &dir].map(|at| person_can_write(at));
+        std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o755)).unwrap();
+        assert_eq!(own_mode, [true, true], "refused by their own mode alone");
+        assert_eq!(std::fs::read(&file).unwrap(), b"x", "nothing is changed");
+        assert_eq!(
+            std::fs::read_dir(&dir).unwrap().count(),
+            0,
+            "nothing is made"
+        );
+        // SAFETY: geteuid takes nothing and cannot fail.
+        let me = unsafe { libc::geteuid() };
+        let top = std::fs::metadata("/").unwrap();
+        if me == 0 || top.uid() == me || top.mode() & 0o022 != 0 {
+            crate::contracts::not_here(
+                "this process is root, owns `/`, or `/` lets others write, so `/` is no folder of another user it may not write",
+            );
+            return;
+        }
+        assert!(!person_can_write(Path::new("/")), "root's folder `/`");
     }
 
     /// Review K-1: the check for an abstract socket of the host really

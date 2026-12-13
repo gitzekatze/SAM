@@ -3208,8 +3208,8 @@ rules.
    then closed after writing (`IN_OPEN`, `IN_CLOSE_WRITE`, seen on Linux
    7.3), for a file that never appears in the folder. A folder or
    file you own on a writable mount counts as writable even where its mode
-   refuses writing, since the app could change the mode (not one of SAM's
-   programs). A file is opened for writing, without making, shortening or
+   refuses writing, since the app could change the mode, one of SAM's
+   programs included. A file is opened for writing, without making, shortening or
    changing anything, only where the kernel's answer does not settle it.
    So a sandbox that does what it should has none of your files opened
    for writing. A file a program runs from, which the kernel refuses to
@@ -3222,7 +3222,13 @@ rules.
    keeps rules of its own computed from the settings: key folders,
    credential stores and SAM's own folders hidden, start places at most
    read-only, and the home at most read-only where a start place or a
-   folder named like SAM's leads to it. So a read-only extra folder inside
+   folder named like SAM's leads to it. Nor does it expect more than you
+   may do there yourself outside the sandbox, judged before the start by
+   the measure of step 2: a place your computer itself refuses you writing
+   (a read-only drive, a folder or file of another user) is expected at
+   most read-only. This only lowers what the check expects, so where the
+   app can write such a place after all, the check still fails.
+   So a read-only extra folder inside
    the writable home is expected read-only, and a user folder SAM refuses
    is expected as the other grants show its place, not at its own access.
    By a walk of its own through the places your settings and this
@@ -3269,13 +3275,12 @@ What this does not prove:
   could make it.
 - What a link inside a start place leads to: the check does not look
   inside start places.
-- A program of SAM's that you own, on a mount the app may write, whose
-  mode alone refuses writing: it counts as not writable, though the app
-  could change its mode.
-- A place where your computer itself refuses writing (a read-only drive at
-  the top of your home, a file of another user) under a grant that allows
-  writing: the check expects it writable and reports a failure, though
-  the sandbox does what it should.
+- A place your computer itself refuses you reading and writing (a folder
+  or file of another user that only they may open) under a grant: the
+  check expects it read-only, which needs reading, and reports a failure,
+  though the sandbox does what it should. Where your computer refuses you
+  only writing, the check expects the place at most read-only (step 3)
+  and passes it.
 - A file the check expects writable that only Landlock refuses: the
   kernel's yes counts, and the file is not opened for writing, so the
   check passes it.
@@ -3283,9 +3288,11 @@ What this does not prove:
   `O_TMPFILE`: the kernel's yes counts there too, since the other way to
   try puts a file in the folder for a moment, so a folder only Landlock
   refuses passes.
-- A folder or file you own whose mode refuses writing, where the check
-  expects it writable: it counts as writable, since the app could change
-  the mode, and nothing is tried, so one that Landlock refuses too passes.
+- A folder or file you own whose mode refuses writing, on a writable
+  mount: it counts as writable, since the app could change the mode, and
+  nothing is tried. So where the check expects it writable, one that
+  Landlock refuses too passes, and one of SAM's programs that Landlock
+  refuses too fails, though Landlock keeps the app from writing it.
 - Raw Bubblewrap arguments, your own setting rated Dangerous, can replace
   what the check runs inside the sandbox, as they can change the sandbox
   itself.

@@ -575,9 +575,8 @@ mod tests {
 
     /// Each program of SAM's is probed where the app would reach it, as
     /// named and where it really is, and found writable where the app
-    /// could change it: a file it may write fails the check; one whose
-    /// mode refuses writing, or that is not there, passes. Nothing is made
-    /// or changed.
+    /// could change it: a file it may write fails the check; one that is
+    /// not there passes. Nothing is made or changed.
     #[test]
     fn the_check_finds_a_program_of_sams_the_app_could_change() {
         let mut c = Computer::new();
@@ -602,12 +601,52 @@ mod tests {
                 .collect::<Vec<_>>()
         };
         assert_eq!(run(&plan), [Some(false), Some(false)], "writable");
-        fs::set_permissions(&program, fs::Permissions::from_mode(0o555)).unwrap();
-        assert_eq!(run(&plan), [Some(true), Some(true)], "refused by its mode");
-        fs::set_permissions(&program, fs::Permissions::from_mode(0o755)).unwrap();
         assert_eq!(fs::read(&program).unwrap(), b"x", "nothing is changed");
         fs::remove_file(&program).unwrap();
         assert_eq!(run(&plan), [Some(true), Some(true)], "not there");
+    }
+
+    /// The owner's decision on review O1 of PR 213: a program of SAM's
+    /// takes the stricter measure places take. One the app owns, on a
+    /// mount it may write, whose mode alone refuses writing, is found
+    /// writable and fails the check, since the app could change its mode
+    /// (the spec's section 7 counted it read-only). One of another user,
+    /// the system's `/usr/bin/env` (root's), passes. Nothing is changed.
+    #[test]
+    fn a_program_of_sams_the_app_owns_fails_the_check_where_only_its_mode_refuses_writing() {
+        use std::os::unix::fs::MetadataExt;
+        let mut c = Computer::new();
+        let program = c.file("bin/sam-jail");
+        fs::set_permissions(&program, fs::Permissions::from_mode(0o555)).unwrap();
+        let system = PathBuf::from("/usr/bin/env");
+        c.walk.programs = vec![(program.clone(), program.clone())];
+        // SAFETY: geteuid takes nothing and cannot fail.
+        let me = unsafe { libc::geteuid() };
+        let another = fs::metadata(&system)
+            .is_ok_and(|m| m.is_file() && m.uid() != me && m.mode() & 0o022 == 0);
+        if me != 0 && another {
+            c.walk.programs.push((system.clone(), system.clone()));
+        } else {
+            crate::contracts::not_here(
+                "this process is root, or `/usr/bin/env` is no file of another user that only its owner may write",
+            );
+        }
+        let (items, _) = c.checks(&PermissionSet::strict_gui());
+        let plan = probe::ProbePlan {
+            checks: items.into_iter().filter(|i| i.id == "program").collect(),
+        };
+        let seen: Vec<_> = probe::run(&plan, "")
+            .results
+            .iter()
+            .map(|r| (r.ok, r.observed.clone()))
+            .collect();
+        fs::set_permissions(&program, fs::Permissions::from_mode(0o755)).unwrap();
+        assert_eq!(fs::read(&program).unwrap(), b"x", "nothing is changed");
+        let mut want = vec![(Some(false), "can read and write".to_string())];
+        if c.walk.programs.len() == 2 {
+            want.push((Some(true), "can read, cannot write".to_string()));
+        }
+        assert_eq!(seen, want);
     }
 
     /// SAM's own folders are probed at the top and one level inside, as

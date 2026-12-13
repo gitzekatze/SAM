@@ -1224,6 +1224,9 @@ tests = [
   "a_grant_at_or_inside_a_start_place_or_store_outside_the_home_is_capped",
   "the_check_of_a_home_with_many_entries_at_its_top_stays_quick",
   "the_checks_kernel_lookups_grow_with_the_entries_of_the_home_not_faster",
+  "the_check_expects_no_more_than_the_person_may_do_outside_the_sandbox",
+  "the_check_judges_what_the_person_may_write_outside_without_writing",
+  "a_program_of_sams_the_app_owns_fails_the_check_where_only_its_mode_refuses_writing",
 ]
 checks = ["tests/real-apps/run.sh"]
 

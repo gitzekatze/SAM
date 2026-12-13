@@ -149,6 +149,8 @@ protection ends. Each protection names the test that proves it; the
 | A correct sandbox's check opens your files for writing, which programs watching them see | The check asks the kernel first | `the_probe_writes_nothing_where_the_kernel_tells` |
 | Landlock refuses a folder the check expects writable, and the check passes it on the kernel's yes | The check tries an invisible file there. **Not covered:** a file; a folder without invisible files, or one you own whose mode refuses writing | `the_sandbox_check_passes_and_catches_mismatches` |
 | The start shows an entry of *Your files* above its access, and the check passes it | The check probes each entry. This row supersedes "the sandbox check does not probe each entry yet" in the row on "your files" | `the_check_probes_each_entry_of_your_files_at_its_access` |
+| A place you may not write outside the sandbox passes the check where the app can write it | The check expects it at most read-only, which the probe fails where the app can write | `the_check_expects_no_more_than_the_person_may_do_outside_the_sandbox` |
+| An app may change a program of SAM's whose mode alone refuses writing, and the check passes it | The check counts it writable where the app owns it, superseding **Not covered** in the row on SAM's programs | `a_program_of_sams_the_app_owns_fails_the_check_where_only_its_mode_refuses_writing` |
 
 ## What SAM cannot protect against
 

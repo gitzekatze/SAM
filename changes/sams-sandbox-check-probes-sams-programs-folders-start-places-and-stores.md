@@ -24,13 +24,14 @@
   kernel's answer does not settle it. A sandbox that does what it should
   has none of your files opened for writing. A folder or file you own on
   a writable mount counts as writable even where its mode refuses
-  writing, since the app could change the mode (not SAM's programs). A
-  program that runs, which the kernel refuses to open for writing, is
-  judged by whether its mount is read-only.
+  writing, since the app could change the mode, one of SAM's programs
+  included. A program that runs, which the kernel refuses to open for
+  writing, is judged by whether its mount is read-only.
 - A file the check expects writable that only Landlock refuses, and a
   folder the same on a file system without invisible files, pass the
   check: the kernel's yes counts there. So does a folder or file you own
-  whose mode refuses writing, which counts as writable without a try.
+  whose mode refuses writing, which counts as writable without a try;
+  for one of SAM's programs that Landlock refuses too, the check fails.
 - Each app is checked again once, because the check looks at more
   places; it is checked again when a start place, store or entry of
   *Your files* appears or goes away, when SAM's AppImage or SAM's folders
@@ -45,9 +46,16 @@
   start*, such an app does not start until SAM's guard covers these
   places: for the places outside the home with step 9 of SAM's plan, for
   the top of the home only after the beta.
-- A read-only drive at the top of the home, or a file of another user,
-  under a grant that allows writing still fails the check, though the
-  sandbox does what it should.
+- The check never expects more than you may do at a place yourself
+  outside the sandbox, judged before the start: a read-only drive, or a
+  folder or file of another user, under a grant that allows writing is
+  expected at most read-only, so a sandbox that does what it should
+  passes. Before, the check failed there, and with *Check before each
+  start* such an app did not start. This only lowers what the check
+  expects; where the app can write such a place after all, it still
+  fails. An app is checked again when whether you may write a place it
+  is granted writable changes. A place you can neither read nor write
+  yourself still fails the check under a grant.
 - The check's list of system places is now tested with each setting it
   reads granted alone, so a list that names a setting's places under the
   wrong setting fails the test.

@@ -6,7 +6,7 @@
 //! check's start, for the key that says whether an app's check is current,
 //! and for the tests.
 //!
-//! At each place a probe goes, the check expects the lowest of three:
+//! At each place a probe goes, the check expects the lowest of four:
 //! - what the plan shows where the probe goes (the plan is never worked
 //!   out again here);
 //! - the most that any setting grants there, where a grant the shared
@@ -15,7 +15,13 @@
 //!   credential store the settings do not give, and start places at most
 //!   read-only, wherever the app reaches them, and the home at most
 //!   read-only where a start place or a folder named like SAM's leads to
-//!   the whole writable home.
+//!   the whole writable home;
+//! - what the person may do there outside the sandbox: at most read-only
+//!   where the computer itself refuses them writing (a read-only drive, a
+//!   file of another user), judged where SAM plans the check
+//!   ([`probe::person_can_write`]; the owner's decision on review O1 of
+//!   PR 213). It only lowers an expectation: the probe still fails such a
+//!   place where the app can write it.
 //!
 //! A plan that shows less than the settings is expected as it shows. One
 //! that shows more than the settings or SAM's rules allow fails the check,
@@ -357,6 +363,23 @@ pub(crate) fn lowest(a: Access, b: Access) -> Access {
     }
 }
 
+/// The most the person may do with the object at `path` (links followed)
+/// outside the sandbox, judged where SAM plans the check: read and write
+/// where they may write it or could change its mode, else read-only
+/// ([`probe::person_can_write`]). The check's fourth part (the owner's
+/// decision on review O1 of PR 213): a place the computer itself refuses
+/// to write, under a grant that allows writing, failed a sandbox that did
+/// what it should. It only lowers an expectation, so it is never less
+/// safe: the probe still fails a place expected read-only that the app
+/// can write, and one it cannot read.
+fn outside(path: &Path) -> Access {
+    if probe::person_can_write(path) {
+        Access::ReadWrite
+    } else {
+        Access::ReadOnly
+    }
+}
+
 /// What the plan's grant shows: writable or read-only.
 fn shown(rw: bool) -> Access {
     if rw {
@@ -595,9 +618,10 @@ impl<'a> Ready<'a> {
     /// nothing): `None` for no probe. First the places the sandbox shows by
     /// itself, where no grant of the plan reaches as deep; then the lowest
     /// of what the plan shows, the settings ceiling and the check's own
-    /// rules, all at the place the probe reaches, links resolved.
-    /// `user_folder`: a user folder's probe, for the one carve-out of the
-    /// rule for start places.
+    /// rules, all at the place the probe reaches, links resolved, and of
+    /// what the person may do outside the sandbox with the object the
+    /// probe looks for ([`outside`]). `user_folder`: a user folder's
+    /// probe, for the one carve-out of the rule for start places.
     pub(crate) fn expect(
         &self,
         path: &Path,
@@ -613,7 +637,7 @@ impl<'a> Ready<'a> {
         let at = resolve(&at);
         let ceiling = self.ceiling(&at);
         let own = self.own_rules(&at, user_folder);
-        Some(lowest(plan, lowest(ceiling, own)))
+        Some(lowest(plan, lowest(ceiling, lowest(own, outside(path)))))
     }
 
     /// What the sandbox shows by itself at the host place `path` leads to,
@@ -1315,6 +1339,46 @@ mod tests {
             d.case("N-5", c.expects(&p, "custom", &projects), RW);
         }
         d.none();
+    }
+
+    /// The owner's decision on review O1 of PR 213: the check never
+    /// expects more than the person may do outside the sandbox. An extra
+    /// folder granted writable at a folder of another user, the system's
+    /// `/usr/share` (root's), is expected read-only where the plan shows it
+    /// writable, so a sandbox that does what it should passes. The
+    /// person's own folder stays writable, also where its mode alone
+    /// refuses writing, since they could change the mode; and the cap
+    /// raises nothing: granted read-only, `/usr/share` stays read-only.
+    #[test]
+    fn the_check_expects_no_more_than_the_person_may_do_outside_the_sandbox() {
+        use std::os::unix::fs::{MetadataExt, PermissionsExt};
+        let c = Computer::new();
+        let work = c.outside("work");
+        let locked = c.outside("locked");
+        fs::set_permissions(&locked, fs::Permissions::from_mode(0o555)).unwrap();
+        let p = perms(|f| f.custom_write = vec![text(&work), text(&locked)]);
+        let own = [&work, &locked].map(|at| c.expects(&p, "custom", at));
+        fs::set_permissions(&locked, fs::Permissions::from_mode(0o755)).unwrap();
+        assert_eq!(own, [RW, RW], "the person's own folders");
+        let system = Path::new("/usr/share");
+        // SAFETY: geteuid takes nothing and cannot fail.
+        let me = unsafe { libc::geteuid() };
+        let another = fs::metadata(system)
+            .is_ok_and(|m| m.is_dir() && m.uid() != me && m.mode() & 0o022 == 0);
+        if me == 0 || !another {
+            crate::contracts::not_here(
+                "this process is root, or `/usr/share` is no folder of another user that only its owner may write",
+            );
+            return;
+        }
+        let written = perms(|f| f.custom_write = vec![text(system)]);
+        assert_eq!(
+            c.expects(&written, "custom", system),
+            RO,
+            "another user's folder granted writable"
+        );
+        let read = perms(|f| f.custom_read = vec![text(system)]);
+        assert_eq!(c.expects(&read, "custom", system), RO, "granted read-only");
     }
 
     /// What the file checks `checks` expect of the check `id` at `path`.
