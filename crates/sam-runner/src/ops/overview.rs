@@ -29,6 +29,12 @@ impl Sam {
         // And where SAM's helpers listen, so it names a user folder that
         // leads there as the sandbox leaves it out.
         let sam_runtime = crate::launch::sam_runtime_folders(&self.paths);
+        // What a start with these settings would not show of the user
+        // folders and the extra read-only folders, from the start's own
+        // plan, decided as a preview decides it: the page says what the
+        // start does, also for a user folder set to a system folder or a
+        // read grant inside SAM's own folders.
+        let plan = crate::page_plan::page_answers(app, perms, &self.config, &self.paths, host);
         let ctx = WarningContext {
             app_needs_network: app.map(app_needs_network),
             host: Some(host),
@@ -38,6 +44,7 @@ impl Sam {
             sam_dirs: &own_dirs,
             sam_runtime: &sam_runtime,
             folder_places: app.map(|a| &a.folder_places),
+            plan: Some(&plan),
         };
         let mut warnings = evaluate(perms, &ctx);
         // A 32-bit start program's filter has the socketcall gap; no setting
@@ -566,6 +573,12 @@ fn isolation_for(
         _ => Ok(None),
     }
 }
+
+/// What the app page says about the computer's files, read from the start
+/// plan of the app being looked at.
+#[cfg(test)]
+#[path = "overview_page_tests.rs"]
+mod page_tests;
 
 #[cfg(test)]
 mod unpack_isolation_tests {

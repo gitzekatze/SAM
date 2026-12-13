@@ -88,6 +88,34 @@ pub struct WarningContext<'a> {
     /// start shows a folder that leads elsewhere now: the start stops
     /// before it shows it (decision 7 of 2026-11-23).
     pub folder_places: Option<&'a std::collections::BTreeMap<String, String>>,
+    /// What the start's own plan decides about the files it does not show
+    /// (sam-runner decides it as a preview does, nothing made or held), so
+    /// the app page says what the start does from that one answer. `None`:
+    /// the page decides about the user folders from the settings alone,
+    /// and names no extra read-only folder in SAM's own folders.
+    pub plan: Option<&'a PlanAnswers>,
+}
+
+/// What a start's own plan decides about the files it does not show, for
+/// the app page and `sam-jail info` (sam-sandbox's `page_answers::page_answers_of`).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct PlanAnswers {
+    /// Each granted user folder the start does not show and names in its
+    /// launch note, by its key, with the note's words, in the order of the
+    /// keys: also one set to a system folder (`XDG_DOCUMENTS_DIR=/etc`),
+    /// the home or a folder above it, a protected place or a folder in
+    /// SAM's own folders, which the settings alone did not name. One that
+    /// is not there is left out.
+    pub user_folders_not_shown: Vec<(String, String)>,
+    /// Each place that user folders set to it at different access share,
+    /// with their keys, which the start shows read-only there and names in
+    /// its launch note: never one the start does not show, such as a place
+    /// in SAM's own folders.
+    pub user_folders_at_one_place: Vec<(std::path::PathBuf, Vec<String>)>,
+    /// Each extra read-only folder, as the person wrote it, that the start
+    /// binds and then covers with the empty folder in place of SAM's,
+    /// because it lies in SAM's own folders.
+    pub extra_reads_in_sams_folders: Vec<String>,
 }
 
 impl WarningContext<'_> {
@@ -103,7 +131,7 @@ impl WarningContext<'_> {
 /// What a terminal program can and cannot do in SAM's sandbox.
 pub const TERMINAL_PROGRAM: &str = "It runs in a terminal window and sees everything you type there while it runs. \
 SAM gives it a terminal of its own: it cannot type commands into your shell, read or change the clipboard through the terminal, or send desktop notifications. \
-Besides the folders allowed below, it sees its private home and the files and folders you name when you start it (for example: hx notes.txt). \
+Besides the folders allowed below, it sees its private home, or your whole home folder where that is allowed, and the files and folders you name when you start it (for example: hx notes.txt). \
 Not covered: output that misleads you (a fake prompt, a link whose text hides where it goes) and security bugs in your terminal program.";
 
 /// Extra writable folders that SAM shows read-only because they are a
@@ -113,7 +141,10 @@ Not covered: output that misleads you (a fake prompt, a link whose text hides wh
 /// note (owner decision 9 of 2026-11-23). The rating stays as it is: the
 /// grant still names a sensitive place. Also the whole home, granted
 /// read and write, where a protected place leads to it and the sandbox
-/// shows it read-only (independent review of decision 9).
+/// shows it read-only (independent review of decision 9). And, from the
+/// start's own plan ([`WarningContext::plan`]), the extra read-only
+/// folders the sandbox does not show because they lie inside SAM's own
+/// folders, as the security page promises.
 fn read_only_grants(p: &PermissionSet, ctx: &WarningContext) -> Vec<Warning> {
     let fallback;
     let host = match ctx.host {
@@ -194,6 +225,21 @@ fn read_only_grants(p: &PermissionSet, ctx: &WarningContext) -> Vec<Warning> {
         };
         Some(w.with_key("filesystem.custom_write"))
     }));
+    // Each extra read-only folder the start covers as lying in SAM's own
+    // folders, from the start's own plan: the sandbox binds it and then
+    // hides SAM's folder with an empty one, so the app sees nothing there.
+    // Without it, the page named only the writable ones, and a read-only
+    // one looked shown.
+    if let Some(plan) = ctx.plan {
+        out.extend(plan.extra_reads_in_sams_folders.iter().map(|c| {
+            Warning::warn(
+                "extra-folder-not-shown",
+                "Not shown",
+                crate::places::inside_sams_folders_note(c),
+            )
+            .with_key("filesystem.custom_read")
+        }));
+    }
     out
 }
 
@@ -204,7 +250,10 @@ fn read_only_grants(p: &PermissionSet, ctx: &WarningContext) -> Vec<Warning> {
 /// and `/var/tmp`, the runtime folders), one reached through a link in a
 /// folder the app can change, and one set to `/tmp` or a folder there
 /// known by its name as one where programs outside the sandbox listen
-/// ([`crate::places::user_folder_refused`]). The window and `sam-jail
+/// ([`crate::places::user_folder_refused`]); with the start's own plan
+/// ([`WarningContext::plan`]), also one set to a system folder, the home
+/// or a folder above it, a protected place or a folder inside SAM's own
+/// folders. The window and `sam-jail
 /// info` say so before the start, with the words of the launch note, in
 /// the order the sandbox decides them. Told only in the launch log, a
 /// Downloads set to `/tmp` (so downloads clear themselves) looked as
@@ -215,6 +264,19 @@ fn read_only_grants(p: &PermissionSet, ctx: &WarningContext) -> Vec<Warning> {
 /// start only: a link planted in one of them is named in the launch log
 /// alone.
 fn refused_user_folders(p: &PermissionSet, ctx: &WarningContext) -> Vec<Warning> {
+    // With the start's own plan, its answer: every user folder the start
+    // does not show and names, also one set to a system folder or inside
+    // SAM's own folders, which the settings alone left unnamed.
+    if let Some(plan) = ctx.plan {
+        return plan
+            .user_folders_not_shown
+            .iter()
+            .map(|(key, note)| {
+                Warning::warn("user-folder-not-shown", "Not shown", note.clone())
+                    .with_key(&format!("filesystem.{key}"))
+            })
+            .collect();
+    }
     let Some(host) = ctx.host else {
         return Vec::new();
     };
@@ -286,12 +348,24 @@ fn own_place_links(p: &PermissionSet, ctx: &WarningContext) -> Option<Warning> {
 /// ([`crate::places::user_folder_access`], owner decision of 2026-11-27).
 /// The window and `sam-jail info` name the folders and the rule before
 /// the start, with the words of the launch note, at the first of them set
-/// to read and write, the one that does not get what its switch says.
+/// to read and write, the one that does not get what its switch says. The
+/// app page takes the places from its plan
+/// ([`PlanAnswers::user_folders_at_one_place`]), so it never names a place
+/// the start does not show; the settings answer only where no plan is
+/// given.
 fn user_folders_at_one_place(p: &PermissionSet, ctx: &WarningContext) -> Vec<Warning> {
-    let Some(host) = ctx.host else {
-        return Vec::new();
+    // The start's own answer where the page has it: never a place the
+    // start does not show, as its launch note does not name one.
+    let places: Vec<(std::path::PathBuf, Vec<&str>)> = match (ctx.plan, ctx.host) {
+        (Some(plan), _) => plan
+            .user_folders_at_one_place
+            .iter()
+            .map(|(place, keys)| (place.clone(), keys.iter().map(String::as_str).collect()))
+            .collect(),
+        (None, Some(host)) => crate::places::user_folders_at_one_place(p, host),
+        (None, None) => return Vec::new(),
     };
-    crate::places::user_folders_at_one_place(p, host)
+    places
         .into_iter()
         .map(|(place, keys)| {
             let note = crate::places::user_folders_at_one_place_note(&keys, &place);

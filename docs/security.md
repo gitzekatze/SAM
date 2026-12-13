@@ -562,7 +562,10 @@ places to check: the count, the preparation of the home, the home watch
 and the sandbox's command read that plan and decide nothing again.
 Landlock's rules and a terminal app's start line read it too: the user
 folders, the extra folders and the files opened with the app, each as the
-sandbox shows it. Where SAM's helper checks the start, SAM opens each place the
+sandbox shows it; the start line names what the plan shows. The app page
+decides a plan of its own for the settings it shows, as a preview decides
+it, which makes and holds nothing (it knows no file named on the command
+line). Where SAM's helper checks the start, SAM opens each place the
 plan grants that is there then (the home, or each entry of the rebuilt
 read-only home, the app's own home kept between
 starts when it is there, the user folders, the extra folders, the files
@@ -2225,7 +2228,9 @@ How these stay protected with the home writable:
   keeps read-only because hiding it would cover too much (see *Hidden
   whenever anything would show them*), it is shown read-only. The sandbox
   check, the app page and a terminal app's start line take the same answer
-  as the sandbox.
+  as the sandbox: the app page names such a folder, read-only or writable,
+  as not shown, the read-only one from the start's own plan
+  (`the_app_page_names_a_read_grant_inside_sams_folders`).
 - **Extra folders remember where they lead.** When you grant an extra
   folder, read-only or writable, SAM remembers where it really leads,
   links followed (a `~/Music` that is a link to `/data/music` remembers
@@ -2291,10 +2296,14 @@ How these stay protected with the home writable:
   (below); a folder refused for another reason gets no note, no place of
   its own, and the app sees that place only where the home shows it, with
   the home's protections (key folders, SAM's own folders) as they are for
-  the home. The app page and `sam-jail info` name a granted
-  user folder that is not shown for listening programs or for a link
-  (below) before the start, with the words of the launch note and in the
-  order the sandbox decides: a Downloads set to
+  the home. The app page and `sam-jail info` name each granted
+  user folder that the launch note names as not shown, before the start,
+  from the start's own plan, decided as a preview decides it (a Documents
+  set to `/etc`, a Pictures set inside SAM's own folders, one not shown
+  for listening programs or for a link, below), with the words of the
+  launch note and in the order the sandbox decides; a folder that is not
+  there only the launch note names
+  (`the_app_page_says_when_a_user_folder_is_not_shown`): a Downloads set to
   `/tmp` so that downloads clear themselves is not shown, the app saves
   into its own empty `/tmp` and what it saved is gone when it quits, and
   the note says to set it to a folder of its own such as
@@ -2305,7 +2314,14 @@ How these stay protected with the home writable:
   place, such as `/tmp/dl`, is shown as set, above), also where the app
   could have planted the link, as with the whole home writable: that
   reason comes before the planted link's, whose note would say to set
-  the folder to the place the link leads to
+  the folder to the place the link leads to. The app page takes these
+  notes from its plan: that it takes its plan at all is proved by a
+  Documents set to `/etc`, which only the plan names
+  (`the_app_page_says_when_a_user_folder_is_not_shown`), and that these
+  notes come through the plan by
+  `the_app_page_names_a_user_folder_left_out_for_listening_programs`;
+  the settings answer of the same words, which a start's own warnings
+  still use, is held to them
   (`a_user_folder_the_sandbox_does_not_show_is_named_before_the_start`).
   Not covered: the app page cannot know the folders a start opens with
   the app or SAM's own writable binds, which count as folders the app can
@@ -2393,7 +2409,11 @@ How these stay protected with the home writable:
   give them places of their own
   (`user_folders_at_one_place_take_the_stricter_access`,
   `the_check_expects_user_folders_at_one_place_at_one_access`,
-  `user_folders_at_one_place_with_different_access_are_named`).
+  `user_folders_at_one_place_with_different_access_are_named`). The app
+  page takes these places from its plan, so it never names a place the
+  start does not show, such as one in SAM's own folders, whose folders it
+  names as not shown instead
+  (`the_app_page_names_no_shared_place_the_start_does_not_show`).
   An extra folder granted read and write inside a read-only user folder
   (`~/Documents/proj` with Documents read-only) is bound writable after
   it, as inside a read-only extra folder: SAM judges whether the app can
@@ -3046,17 +3066,30 @@ that reach past the terminal. So SAM puts every app started from a terminal
 | Leave mouse reporting, bracketed paste or the alternate screen switched on | Switched off again when the app ends. |
 
 Inside, the app has no display, GPU or desktop services. It sees its private
-home, the folders its settings allow (text editors get Documents by
-default), and the files and folders you name when you start it
-(`sam-jail run helix notes.txt`, `… helix .`), with the folder you started in
-as its working folder. Named folders must be inside your home folder or on a
-mounted drive; your home folder itself, the folders above it, sensitive
-paths (keys, `~/.config`, `~/.local`) and files that make the desktop run
-something (shell start files, menu entries, SAM's settings) are never shared
-this way (the full list, also where `XDG_CONFIG_HOME` or `XDG_DATA_HOME`
-moves these places, is under *Files named on the command line*). Files it saves anywhere else stay in its private home. Each start
-shows one line with what it can see, and the app's page shows the same
-warning.
+home, or your whole home folder where its settings allow that (it then has
+no private home), the folders its settings allow (text editors
+get Documents by default), and the files and folders you name when you
+start it (`sam-jail run helix notes.txt`, `… helix .`), with the folder you
+started in as its working folder. Named folders must be inside your home
+folder or on a mounted drive; your home folder itself, the folders above it,
+sensitive paths (keys, `~/.config`, `~/.local`) and files that make the
+desktop run something (shell start files, menu entries, SAM's settings) are
+never shared this way (the full list, also where `XDG_CONFIG_HOME` or
+`XDG_DATA_HOME` moves these places, is under *Files named on the command
+line*). With a private home, files it saves anywhere else stay there. Each
+start shows one line with what it can see, read from the start's own plan,
+and the app's page shows the same warning. With the whole home allowed, the
+line names your whole home folder and whether the app can change it or only
+read it, as the start shows it; where *Your files* or a user folder in the
+home is shown at another access than the home, the line names it with its
+own access; in a home SAM locks read-only (`~/.config/sam` a link to the
+home), a user folder in it is read-only too, as the sandbox check expects
+it. So the line never says the app can change what it can only read, or
+the other way round
+(`a_whole_home_start_line_names_the_home_and_its_access_and_no_private_home`,
+`a_whole_home_start_line_names_what_is_shown_at_another_access`). It never
+names a user folder the sandbox refuses
+(`a_terminal_apps_start_line_never_names_a_refused_user_folder`).
 
 When the terminal window is closed (or SAM is asked to quit), SAM hangs up
 the app's terminal, so the app ends, and finishes the launch normally. An
