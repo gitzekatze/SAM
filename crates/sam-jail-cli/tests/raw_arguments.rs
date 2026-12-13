@@ -271,8 +271,9 @@ fn stops(root: &Path, case: &str, id: &str) -> Vec<String> {
 /// the command that removes them, and the window shows the same text as a
 /// warning on the setting. The arguments get there through an app record
 /// changed by hand (and confirmed), a whole set saved through
-/// `profile set`, and a hand-written preset applied to the app, once under
-/// `extra_bwrap_args` and once under SAM 0.1.0's `extra_backend_args`.
+/// `profile set`, the same as JSON under SAM 0.1.0's name
+/// `extra_backend_args`, and a hand-written preset applied to the app, once
+/// under `extra_bwrap_args` and once under `extra_backend_args`.
 #[test]
 fn settings_with_raw_bubblewrap_arguments_do_not_start_and_name_the_setting() {
     if !bwrap_works() {
@@ -309,6 +310,26 @@ fn settings_with_raw_bubblewrap_arguments_do_not_start_and_name_the_setting() {
         ),
     );
     failures.extend(stops(root, "a whole set through profile set", &id));
+
+    // A whole set as a script written for SAM 0.1.0 hands it in as JSON,
+    // under the old name.
+    let id = add(root, "OldJson");
+    let mut p = settings(root, &id);
+    p["advanced"]["extra_backend_args"] = json!(["--unshare-net"]);
+    ok(
+        "profile set under the old name",
+        sam_at(
+            env!("CARGO_BIN_EXE_sam-jail"),
+            root,
+            &["profile", "set", &id, "--yes"],
+            &p.to_string(),
+        ),
+    );
+    failures.extend(stops(
+        root,
+        "a whole set as JSON under extra_backend_args",
+        &id,
+    ));
 
     // A hand-written preset applied to the app, under each name.
     for (name, file, line) in [
