@@ -74,6 +74,20 @@ change it, so a test's own stand-ins (a broken `bwrap`, a hostile unpack
 tool) in a temporary folder would be skipped. Such a test names that folder
 in `SAM_TRUST_TOOLS_IN`.
 
+**A broken or widened sandbox on purpose:** the tests that show what SAM
+does when a sandbox gives the app more than its settings say (the sandbox
+check, the refused start from the command line and from the menu, and the
+breakout test's Landlock behind a writable mount) plant it through a
+stand-in Bubblewrap, `tests/stand-in-bwrap.sh`. Each test writes it into a
+folder of its own as above, with the real Bubblewrap and the words to
+plant. It adds them only to the start of an app and to the sandbox check,
+right before the read-only remounts that end SAM's options, and passes
+every other call on unchanged. It writes a marker file when it plants,
+which each test asserts, and it stops with exit code 97 when a start does
+not end with those remounts, so a change of SAM's layout fails the tests
+instead of planting the words elsewhere. The tests use no setting of SAM
+to plant them.
+
 **The same result on every computer:** a test never uses anything of the
 person running it. Tests that start sandboxes get their own runtime folder
 (`Paths::rooted`, `SAM_RUNTIME_DIR`) and see the computer without its
@@ -261,8 +275,9 @@ prints every launch log. With `SAM_REQUIRE_SANDBOX=1` (as in CI) a test that
 cannot run fails instead of skipping.
 
 `cargo test -p sam-runner --test verify` covers the sandbox check
-(`sam-jail verify`): it passes for a correct sandbox, reports a folder leaked
-through a raw Bubblewrap argument and a start place one makes writable,
+(`sam-jail verify`): it passes for a correct sandbox, reports a folder the
+stand-in Bubblewrap leaks into the sandbox and a start place it makes
+writable,
 passes a folder of another user that only its owner may write, granted
 writable (expected read-only), and follows the settings (syscall filter off
 is expected off). That folder is the first of `/usr/lib`, `/usr/share` and
@@ -275,8 +290,9 @@ It needs the helper, as above.
 By hand: `sam-jail verify <app>` on a few real apps should report every check
 as passed; `sam-jail config set security.check_before_launch true`, then a
 raw `--ro-bind` of a hidden folder in `advanced.extra_bwrap_args`, must make
-`sam-jail run` refuse to start with "sandbox check failed". The same is
-tested automatically by `sam_jail_run_refuses_a_sandbox_whose_settings_do_not_apply`.
+`sam-jail run` refuse to start with "sandbox check failed".
+`sam_jail_run_refuses_a_sandbox_whose_settings_do_not_apply` tests the
+same automatically, with the stand-in Bubblewrap planting that bind.
 
 ## 0a. Robustness and removal
 

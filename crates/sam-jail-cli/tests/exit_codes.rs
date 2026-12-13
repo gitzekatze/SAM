@@ -60,6 +60,58 @@ fn sam(root: &Path, args: &[&str]) -> Output {
     sam_with_path(root, "/usr/bin:/bin", args)
 }
 
+/// [`sam`] with the stand-in Bubblewrap in the folder `tools`
+/// ([`stand_in_bwrap`]) first on `PATH`, which SAM may run from there
+/// (`SAM_TRUST_TOOLS_IN`).
+fn sam_with_stand_in(root: &Path, tools: &Path, args: &[&str]) -> Output {
+    let mut cmd = Command::new(env!("CARGO_BIN_EXE_sam-jail"));
+    cmd.args(args)
+        .env("SAM_CONFIG_DIR", root.join("config"))
+        .env("SAM_DATA_DIR", root.join("data"))
+        .env("SAM_APPLICATIONS_DIR", root.join("applications"))
+        .env("HOME", root.join("home"))
+        .env("XDG_CONFIG_HOME", root.join("home/.config"))
+        .env("XDG_DATA_HOME", root.join("home/.local/share"))
+        .env("PATH", format!("{}:/usr/bin:/bin", tools.display()))
+        .env("SAM_TRUST_TOOLS_IN", tools)
+        .stdin(Stdio::null());
+    sam_runner::testenv::isolate_command(&mut cmd, &root.join("sam"));
+    cmd.env_remove("XDG_SESSION_TYPE");
+    cmd.output().unwrap()
+}
+
+/// The stand-in Bubblewrap of SAM's tests.
+const STAND_IN_BWRAP: &str = include_str!("../../../tests/stand-in-bwrap.sh");
+
+/// Writes the stand-in Bubblewrap (`tests/stand-in-bwrap.sh`) as `bwrap`
+/// into the folder `tools`: it runs the real Bubblewrap `real`, and plants
+/// `words` into the start of an app and into the sandbox check, right
+/// before the read-only remounts that end SAM's options. Returns the
+/// marker file it writes when it plants them; there is none yet.
+fn stand_in_bwrap(tools: &Path, real: &Path, words: &[String]) -> std::path::PathBuf {
+    assert!(
+        words.iter().all(|w| !w.is_empty() && !w.contains('\n')),
+        "the stand-in plants whole lines: {words:?}"
+    );
+    let quoted = |s: &str| format!("'{}'", s.replace('\'', r"'\''"));
+    let marker = tools.join("planted");
+    let mut text = STAND_IN_BWRAP.to_string();
+    for (name, value) in [
+        ("real_bwrap", real.display().to_string()),
+        ("marker", marker.display().to_string()),
+        ("planted", words.join("\n")),
+    ] {
+        let empty = format!("\n{name}=''\n");
+        assert!(text.contains(&empty), "the stand-in has its setting {name}");
+        text = text.replacen(&empty, &format!("\n{name}={}\n", quoted(&value)), 1);
+    }
+    let bwrap = tools.join("bwrap");
+    fs::write(&bwrap, text).unwrap();
+    fs::set_permissions(&bwrap, fs::Permissions::from_mode(0o755)).unwrap();
+    let _ = fs::remove_file(&marker);
+    marker
+}
+
 /// The JSON reply (the last line on stdout).
 fn reply(o: &Output) -> serde_json::Value {
     let text = String::from_utf8_lossy(&o.stdout);
@@ -344,19 +396,21 @@ fn checks_that_do_not_pass_end_with_not_passed() {
     assert_eq!(test.status.code(), NOT_PASSED);
     assert_eq!(reply(&test)["data"]["results"][0]["status"], "fail");
 
-    // Documents is "No access", but a raw Bubblewrap argument mounts it:
-    // the sandbox check finds it.
+    // Documents is "No access", but the stand-in Bubblewrap mounts it in
+    // the sandbox: the sandbox check finds it.
     let docs = root.join("home/Documents");
     fs::create_dir_all(&docs).unwrap();
     let d = docs.display().to_string();
-    let leak = serde_json::json!(["--ro-bind", d, d]).to_string();
-    assert!(sam(
-        root,
-        &["set", &id, "advanced.extra_bwrap_args", &leak, "--yes"]
-    )
-    .status
-    .success());
-    let verify = sam(root, &["--json", "verify", &id]);
+    let tools = root.join("tools");
+    fs::create_dir_all(&tools).unwrap();
+    let real = sam_core::util::which("bwrap").unwrap();
+    let marker = stand_in_bwrap(&tools, &real, &["--ro-bind".into(), d.clone(), d]);
+    let verify = sam_with_stand_in(root, &tools, &["--json", "verify", &id]);
+    assert!(
+        marker.exists(),
+        "the stand-in Bubblewrap planted its words into the check: {}",
+        String::from_utf8_lossy(&verify.stderr)
+    );
     assert_eq!(verify.status.code(), NOT_PASSED);
     let r = reply(&verify);
     assert!(
