@@ -175,6 +175,7 @@ fn answers(s: &Scenario, norm: &Norm) -> String {
         host,
         &format!("/run/user/{}", host.uid),
         &sam_sandbox::writable_user_folders(ctx, &plan),
+        &sam_sandbox::writable_extra_folders(&plan),
         &super::launch_writable_paths(ctx, &plan),
     );
     r.list("landlock reads", landlock.read.iter().map(|p| norm.path(p)));
