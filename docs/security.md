@@ -354,9 +354,31 @@ turning off the syscall filter (`turning_a_protection_off_for_every_app_asks_fir
 (`turning_a_protection_off_for_every_app_needs_yes`,
 `putting_a_configuration_that_turns_a_protection_off_needs_yes`).
 
-- Writes are allowed only in the app's home, its temporary folders and the
-  folders granted read/write. Even if a mount were more permissive than
-  intended, the kernel still blocks the write.
+- Writes are allowed only in the app's home (all of it when it is private
+  or granted read/write, also where the start shows a place in it
+  read-only), its temporary folders, and the folders granted read/write,
+  each where the sandbox shows it writable. Even if a mount were more
+  permissive than intended, the kernel still blocks the write.
+- Landlock takes the user folders, the extra folders and the files opened
+  with the app from the start's plan, as the mounts do (see [The places
+  SAM binds are checked before the app
+  starts](#the-places-sam-binds-are-checked-before-the-app-starts)). An
+  extra folder granted read/write gets its rule where the sandbox shows
+  it, where its links lead. One the start leaves out (reached through a
+  link the app could have planted, leading somewhere else than where it
+  led when you granted it, inside SAM's own folders, or below another
+  folder granted read/write: the one the app can change keeps its rule,
+  one the start leaves out has none) or shows read-only (a start place)
+  gets no rule of its own, neither as you wrote it nor where it leads.
+  Behind a wrong mount there, the kernel still refuses the write
+  (`landlock_never_allows_writing_where_the_sandbox_shows_nothing`; from a
+  real sandbox, `every_breakout_attempt_from_a_real_sandbox_fails`). One
+  inside the home or inside another writable folder lies within that
+  folder's rule; there its read-only mount guards it, as below. A path
+  whose name is not valid text gets no rule, as the sandbox does not bind
+  it either (`landlock_rules_hold_only_paths_that_are_text`). A program
+  the app starts in a room of Room service gets the same rules
+  (`a_room_writes_in_a_linked_extra_folder_as_its_app_does`).
 - Read-only folders inside the home (such as a read-only *Documents*) are
   protected by their read-only mount, which the app cannot change.
 - With the whole home writable, Landlock allows writing all of it: the
@@ -538,9 +560,9 @@ SAM decides once per start what the start shows of your files, in one
 plan, right after it made the app's own folders and before it counts the
 places to check: the count, the preparation of the home, the home watch
 and the sandbox's command read that plan and decide nothing again.
-Landlock's rules and a terminal app's start line still work out the files
-opened with the app and the extra folders from the settings on their own,
-as before. Where SAM's helper checks the start, SAM opens each place the
+Landlock's rules and a terminal app's start line read it too: the user
+folders, the extra folders and the files opened with the app, each as the
+sandbox shows it. Where SAM's helper checks the start, SAM opens each place the
 plan grants that is there then (the home, or each entry of the rebuilt
 read-only home, the app's own home kept between
 starts when it is there, the user folders, the extra folders, the files
@@ -797,11 +819,6 @@ with the computer's own Bubblewrap shows
 does not hold stops every start that hides something.
 
 **Not covered.**
-- Landlock's rules and a terminal app's start line still work out the
-  files opened with the app and the extra folders from the settings on
-  their own, as before, not from the start's plan: a file named on the
-  command line that another program swaps between the plan and Landlock's
-  own look can give Landlock another answer than the mount.
 - A place the start grants that another program swaps for another real
   folder, moves away, or removes and makes again between SAM's decision
   and the moment SAM opens it, right after any wait for the records of the

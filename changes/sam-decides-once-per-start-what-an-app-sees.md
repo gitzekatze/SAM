@@ -62,9 +62,6 @@
   makes each start of that home stop once more, keeping apps from starting
   but never making a start less safe; a leftover of a launch whose launcher
   is gone in another home SAM keeps a record of, which SAM's look at the
-  start settles too, so it stops this start once;
-  Landlock's rules and a terminal app's start
-  line, which still work out the files opened with the app and the extra
-  folders from the settings on their own, as before; the pins, locks and
+  start settles too, so it stops this start once; the pins, locks and
   covers, which SAM still works out when it builds the command, after it
   prepared your home.
