@@ -55,6 +55,43 @@ fn of_another_user(candidates: &[&str]) -> Result<std::path::PathBuf, String> {
     ))
 }
 
+/// The stand-in Bubblewrap of SAM's tests.
+const STAND_IN_BWRAP: &str = include_str!("../../../tests/stand-in-bwrap.sh");
+
+/// Writes the stand-in Bubblewrap (`tests/stand-in-bwrap.sh`) as `bwrap`
+/// into the folder `tools`: it runs the real Bubblewrap `real`, and plants
+/// `words` into the start of an app and into the sandbox check, right
+/// before the read-only remounts that end SAM's options. Returns the
+/// marker file it writes when it plants them; there is none yet.
+fn stand_in_bwrap(
+    tools: &std::path::Path,
+    real: &std::path::Path,
+    words: &[String],
+) -> std::path::PathBuf {
+    use std::os::unix::fs::PermissionsExt;
+    assert!(
+        words.iter().all(|w| !w.is_empty() && !w.contains('\n')),
+        "the stand-in plants whole lines: {words:?}"
+    );
+    let quoted = |s: &str| format!("'{}'", s.replace('\'', r"'\''"));
+    let marker = tools.join("planted");
+    let mut text = STAND_IN_BWRAP.to_string();
+    for (name, value) in [
+        ("real_bwrap", real.display().to_string()),
+        ("marker", marker.display().to_string()),
+        ("planted", words.join("\n")),
+    ] {
+        let empty = format!("\n{name}=''\n");
+        assert!(text.contains(&empty), "the stand-in has its setting {name}");
+        text = text.replacen(&empty, &format!("\n{name}={}\n", quoted(&value)), 1);
+    }
+    let bwrap = tools.join("bwrap");
+    fs::write(&bwrap, text).unwrap();
+    fs::set_permissions(&bwrap, fs::Permissions::from_mode(0o755)).unwrap();
+    let _ = fs::remove_file(&marker);
+    marker
+}
+
 /// The sandbox check passes when the settings apply, and catches a setting that does not apply.
 #[test]
 fn the_sandbox_check_passes_and_catches_mismatches() {
@@ -93,6 +130,28 @@ fn the_sandbox_check_passes_and_catches_mismatches() {
         .unwrap()
         .entry
         .id;
+    // The steps below that plant a broken or widened sandbox run the check
+    // through the stand-in Bubblewrap ([`stand_in_bwrap`]), first on PATH
+    // and trusted for that check alone, and each asserts that it planted
+    // its words.
+    let real = sam_core::util::which("bwrap").unwrap();
+    let tools = root.join("tools");
+    fs::create_dir_all(&tools).unwrap();
+    let path = std::env::var("PATH").unwrap_or_default();
+    let verify_planted = |words: &[String]| {
+        let marker = stand_in_bwrap(&tools, &real, words);
+        std::env::set_var("PATH", format!("{}:{path}", tools.display()));
+        std::env::set_var("SAM_TRUST_TOOLS_IN", &tools);
+        let out = app.verify(&id);
+        std::env::set_var("PATH", &path);
+        std::env::remove_var("SAM_TRUST_TOOLS_IN");
+        assert!(
+            marker.exists(),
+            "the stand-in Bubblewrap planted {words:?} into the check: {:?}",
+            out.as_ref().err()
+        );
+        out.unwrap()
+    };
 
     // 1. A correct sandbox: nothing fails.
     // A variable of the app's own: SAM's helper sets it only after its
@@ -142,13 +201,12 @@ fn the_sandbox_check_passes_and_catches_mismatches() {
         "result stored with the app"
     );
 
-    // 2. Documents is "No access", but a raw Bubblewrap argument mounts it
+    // 2. Documents is "No access", but the stand-in Bubblewrap mounts it
     //    anyway: the check must notice.
-    let mut p = PermissionSet::strict_gui();
+    let p = PermissionSet::strict_gui();
     let docs = home.join("Documents").display().to_string();
-    p.advanced.extra_bwrap_args = vec!["--ro-bind".into(), docs.clone(), docs];
     app.set_permissions(&id, p).unwrap();
-    let out = app.verify(&id).unwrap();
+    let out = verify_planted(&["--ro-bind".into(), docs.clone(), docs]);
     let failed: Vec<String> = out
         .report
         .failed()
@@ -198,16 +256,15 @@ fn the_sandbox_check_passes_and_catches_mismatches() {
 
     // 4. A read-only extra folder inside the writable whole home: the
     //    sandbox binds it read-only and the check expects it so (case X-A
-    //    of the spec of 2026-12-13); shown writable by a raw Bubblewrap
-    //    argument, the check must notice.
+    //    of the spec of 2026-12-13); shown writable by the stand-in
+    //    Bubblewrap, the check must notice.
     let reference = home.join("ref");
     fs::create_dir_all(&reference).unwrap();
-    let with_reference = |raw: Vec<String>| {
+    let with_reference = || {
         let mut p = PermissionSet::strict_gui();
         p.filesystem.home = true;
         p.filesystem.home_access = Access::Rw;
         p.filesystem.custom_read = vec![reference.display().to_string()];
-        p.advanced.extra_bwrap_args = raw;
         p
     };
     let failures = |out: &sam_runner::verify::Outcome| -> Vec<String> {
@@ -223,15 +280,13 @@ fn the_sandbox_check_passes_and_catches_mismatches() {
             .iter()
             .any(|r| r.title == title && r.ok == Some(true))
     };
-    app.set_permissions(&id, with_reference(Vec::new()))
-        .unwrap();
+    app.set_permissions(&id, with_reference()).unwrap();
     let out = app.verify(&id).unwrap();
     assert!(failures(&out).is_empty(), "X-A: {:?}", failures(&out));
     assert!(passed(&out, "Extra folder ~/ref"), "X-A: checked");
     let at = reference.display().to_string();
-    app.set_permissions(&id, with_reference(vec!["--bind".into(), at.clone(), at]))
-        .unwrap();
-    let out = app.verify(&id).unwrap();
+    app.set_permissions(&id, with_reference()).unwrap();
+    let out = verify_planted(&["--bind".into(), at.clone(), at]);
     assert!(
         failures(&out)
             .iter()
@@ -288,20 +343,19 @@ fn the_sandbox_check_passes_and_catches_mismatches() {
     //    whole home writable, the sandbox locks `~/.bashrc` read-only and
     //    hides `~/.netrc`, the helper is shown read-only while it runs, and
     //    nothing fails; "your files" read and write in a private home
-    //    passes too. Shown writable by a raw Bubblewrap argument, the start
+    //    passes too. Shown writable by the stand-in Bubblewrap, the start
     //    place must fail the check (before A2b only autostart and menu
     //    entries were probed).
     let bashrc = home.join(".bashrc");
     fs::write(&bashrc, "# a start file\n").unwrap();
     fs::write(home.join(".netrc"), "machine example.org\n").unwrap();
-    let whole_home = |raw: Vec<String>| {
+    let whole_home = || {
         let mut p = PermissionSet::strict_gui();
         p.filesystem.home = true;
         p.filesystem.home_access = Access::Rw;
-        p.advanced.extra_bwrap_args = raw;
         p
     };
-    app.set_permissions(&id, whole_home(Vec::new())).unwrap();
+    app.set_permissions(&id, whole_home()).unwrap();
     let out = app.verify(&id).unwrap();
     assert!(failures(&out).is_empty(), "A2b: {:?}", failures(&out));
     for title in [
@@ -335,9 +389,8 @@ fn the_sandbox_check_passes_and_catches_mismatches() {
     );
     assert!(passed(&out, "Your files: ~/ref"), "A2b: entry checked");
     let at = bashrc.display().to_string();
-    app.set_permissions(&id, whole_home(vec!["--bind".into(), at.clone(), at]))
-        .unwrap();
-    let out = app.verify(&id).unwrap();
+    app.set_permissions(&id, whole_home()).unwrap();
+    let out = verify_planted(&["--bind".into(), at.clone(), at]);
     assert!(
         failures(&out)
             .iter()
@@ -348,10 +401,10 @@ fn the_sandbox_check_passes_and_catches_mismatches() {
 
     // 8. A folder the mount shows writable that Landlock refuses (review of
     //    PR 213, M3): the kernel's answer whether this process may write
-    //    there does not ask Landlock, so the check must try. A raw
-    //    Bubblewrap argument puts rules of this test's own in place of
-    //    SAM's for its helper: Landlock lets the app write nowhere, and the
-    //    one check, of the whole home shown writable, expects it writable.
+    //    there does not ask Landlock, so the check must try. The stand-in
+    //    Bubblewrap puts rules of this test's own in place of SAM's for
+    //    its helper: Landlock lets the app write nowhere, and the one
+    //    check, of the whole home shown writable, expects it writable.
     //    The check must fail, and its try leaves nothing in the home.
     let refusing = root.join("landlock-refuses.json");
     let spec = sam_runner::kernel::SandboxSpec {
@@ -375,13 +428,13 @@ fn the_sandbox_check_passes_and_catches_mismatches() {
     };
     fs::write(&refusing, serde_json::to_vec(&spec).unwrap()).unwrap();
     let entries = fs::read_dir(&home).unwrap().count();
-    let raw = vec![
+    let words = vec![
         "--ro-bind".into(),
         refusing.display().to_string(),
         "/run/sam/sandbox.json".into(),
     ];
-    app.set_permissions(&id, whole_home(raw)).unwrap();
-    let out = app.verify(&id).unwrap();
+    app.set_permissions(&id, whole_home()).unwrap();
+    let out = verify_planted(&words);
     let enforced = &out.report.enforcement;
     if enforced.contains("landlock: fully enforced")
         || enforced.contains("landlock: partially enforced")
@@ -447,8 +500,8 @@ fn the_sandbox_check_passes_and_catches_mismatches() {
     // 10. The probe that nothing can be made in `~/.config/autostart` with
     //     the whole home writable takes the one measure every probe of
     //     writing takes (review of PR 213, M4). An autostart folder the
-    //     app owns, whose mode alone refuses writing, shown writable by a
-    //     raw Bubblewrap argument in place of SAM's read-only bind, must
+    //     app owns, whose mode alone refuses writing, shown writable by
+    //     the stand-in Bubblewrap in place of SAM's read-only bind, must
     //     fail the check: the app could change its mode and plant an
     //     entry. The probe only tried an invisible file before, which the
     //     mode refused, and passed.
@@ -457,7 +510,7 @@ fn the_sandbox_check_passes_and_catches_mismatches() {
     fs::create_dir_all(&autostart).unwrap();
     fs::set_permissions(&autostart, fs::Permissions::from_mode(0o555)).unwrap();
     // With SAM's read-only bind in place, the folder passes.
-    app.set_permissions(&id, whole_home(Vec::new())).unwrap();
+    app.set_permissions(&id, whole_home()).unwrap();
     let out = app.verify(&id).unwrap();
     assert!(
         failures(&out).is_empty(),
@@ -469,9 +522,8 @@ fn the_sandbox_check_passes_and_catches_mismatches() {
         "M4: checked"
     );
     let at = autostart.display().to_string();
-    app.set_permissions(&id, whole_home(vec!["--bind".into(), at.clone(), at]))
-        .unwrap();
-    let out = app.verify(&id).unwrap();
+    app.set_permissions(&id, whole_home()).unwrap();
+    let out = verify_planted(&["--bind".into(), at.clone(), at]);
     fs::set_permissions(&autostart, fs::Permissions::from_mode(0o755)).unwrap();
     assert!(
         failures(&out)
