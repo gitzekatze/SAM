@@ -3,6 +3,10 @@
 //! Walks the AppDir without following symlinks, parses every ELF file,
 //! collects DT_NEEDED entries, compares them against the bundled libraries
 //! and the host, and derives requirements (GPU, audio, network, display ...).
+//! For the start files (`AppRun`, its environment files and hooks) and Qt's
+//! Wayland plugins it also follows links, but only those that stay inside
+//! the app ([`crate::inside`]); every file is read without following a link
+//! ([`crate::inside::open_file`]).
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
@@ -157,7 +161,11 @@ fn walk(root: &Path, dir: &Path, w: &mut Walk, opts: &AnalyzeOptions) {
                     .to_string(),
             );
         }
-        if meta.is_file() && meta.len() >= 52 && meta.len() <= opts.max_elf_size && is_elf(&path) {
+        if meta.is_file()
+            && meta.len() >= 52
+            && meta.len() <= opts.max_elf_size
+            && is_elf(root, &path)
+        {
             if w.elfs.len() < opts.max_elf_files {
                 w.elfs.push(path);
             } else {
@@ -167,9 +175,12 @@ fn walk(root: &Path, dir: &Path, w: &mut Walk, opts: &AnalyzeOptions) {
     }
 }
 
-fn is_elf(p: &Path) -> bool {
+/// Whether the file `p` inside the app's folder `root` starts like an ELF
+/// file. Read through no link and only as a regular file
+/// ([`crate::inside::open_file`]), so a named pipe makes nothing wait.
+fn is_elf(root: &Path, p: &Path) -> bool {
     let mut b = [0u8; 4];
-    fs::File::open(p)
+    crate::inside::open_file(root, p)
         .and_then(|mut f| f.read_exact(&mut b))
         .is_ok()
         && &b == b"\x7fELF"
@@ -181,9 +192,9 @@ struct ElfFacts {
     arch: Option<&'static str>,
 }
 
-fn parse_elf(p: &Path) -> Option<ElfFacts> {
+fn parse_elf(root: &Path, p: &Path) -> Option<ElfFacts> {
     // At most 512 MiB: larger programs are not analyzed.
-    let data = sam_core::util::read_regular(p, 512 << 20).ok()?;
+    let data = crate::inside::read_file(root, p, 512 << 20).ok()?;
     let elf = goblin::elf::Elf::parse(&data).ok()?;
     let arch = match elf.header.e_machine {
         goblin::elf::header::EM_X86_64 => Some("x86_64"),
@@ -289,12 +300,12 @@ fn resolve_entry_binary(
         _ => None,
     };
     let mut script_text = None;
-    // Only the start matters (#! and the script), and AppRun may be a link
-    // to anything (/dev/zero): a bounded read of a regular file.
+    // Only the start matters (#! and the script): a bounded read of a
+    // regular file, at the place the walk found, through no link.
     let read = inside
         .as_ref()
         .ok_or_else(|| std::io::Error::from(std::io::ErrorKind::NotFound))
-        .and_then(|end| sam_core::util::read_regular(end, 64 * 1024));
+        .and_then(|end| crate::inside::read_file(appdir, end, 64 * 1024));
     let is_script = match read {
         Ok(b) => {
             if b.starts_with(b"#!") {
@@ -308,7 +319,7 @@ fn resolve_entry_binary(
         Err(_) => false,
     };
     if !is_script {
-        let real = inside.filter(|p| is_elf(p));
+        let real = inside.filter(|p| is_elf(appdir, p));
         return (real, false, None);
     }
     if let Some(exec) = &opts.exec_hint {
@@ -327,7 +338,7 @@ fn resolve_entry_binary(
             appdir.join("bin").join(&name),
         ] {
             if let Ok(real) = fs::canonicalize(&cand) {
-                if real.starts_with(appdir) && is_elf(&real) {
+                if real.starts_with(appdir) && is_elf(appdir, &real) {
                     return (Some(real), true, script_text);
                 }
             }
@@ -347,9 +358,11 @@ fn start_scripts_force_x11(appdir: &Path) -> bool {
         .iter()
         .map(PathBuf::from)
         .collect();
-    let hooks = Path::new("apprun-hooks");
-    if let Walked::Inside(dir) = follow(appdir, hooks) {
-        if let Ok(rd) = fs::read_dir(dir) {
+    // Each hook is walked from the place `apprun-hooks` leads to, never
+    // through `apprun-hooks` again: a costly chain of links there is walked
+    // once, not once per hook (review of PR 222, S1).
+    if let Walked::Inside(dir) = follow(appdir, Path::new("apprun-hooks")) {
+        if let (Ok(rd), Ok(hooks)) = (fs::read_dir(&dir), dir.strip_prefix(appdir)) {
             scripts.extend(rd.flatten().map(|e| hooks.join(e.file_name())));
         }
     }
@@ -360,9 +373,9 @@ fn start_scripts_force_x11(appdir: &Path) -> bool {
         let Walked::Inside(f) = follow(appdir, rel) else {
             return false;
         };
-        // A bounded read of a regular file: a link to /proc or a named pipe
-        // cannot make SAM read without end or hang (audit I-F9).
-        let Ok(text) = sam_core::util::read_regular(&f, 256 * 1024) else {
+        // A bounded read of a regular file, at the place the walk found,
+        // through no link: a named pipe cannot make SAM hang (audit I-F9).
+        let Ok(text) = crate::inside::read_file(appdir, &f, 256 * 1024) else {
             return false;
         };
         if text.starts_with(b"\x7fELF") {
@@ -422,7 +435,7 @@ fn programs(elfs: &[PathBuf]) -> Vec<&PathBuf> {
         .collect()
 }
 
-fn scan_programs(programs: &[&PathBuf], progress: &dyn Fn(usize)) -> ProgramStrings {
+fn scan_programs(root: &Path, programs: &[&PathBuf], progress: &dyn Fn(usize)) -> ProgramStrings {
     use memchr::memmem;
     const GRAPHICS: [&[u8]; 4] = [b"libEGL.so", b"libGL.so", b"libGLX.so", b"libvulkan.so"];
     let graphics: Vec<memmem::Finder<'static>> =
@@ -431,7 +444,7 @@ fn scan_programs(programs: &[&PathBuf], progress: &dyn Fn(usize)) -> ProgramStri
     let mut found = ProgramStrings::default();
     for (n, p) in programs.iter().enumerate() {
         progress(n + 1);
-        let Ok(data) = sam_core::util::read_regular(p, 512 << 20) else {
+        let Ok(data) = crate::inside::read_file(root, p, 512 << 20) else {
             continue;
         };
         found.loads_graphics |= graphics.iter().any(|f| f.find(&data).is_some());
@@ -456,8 +469,8 @@ fn scan_programs(programs: &[&PathBuf], progress: &dyn Fn(usize)) -> ProgramStri
 /// Whether one of Qt's Wayland platform plugins can load: Qt's Wayland
 /// client library it needs is bundled too. OpenShot ships the plugins
 /// without it, and the host's copy does not match the bundled Qt.
-fn qt_wayland_usable(plugins: &[PathBuf], bundled: &BTreeSet<String>) -> bool {
-    plugins.iter().any(|p| match parse_elf(p) {
+fn qt_wayland_usable(root: &Path, plugins: &[PathBuf], bundled: &BTreeSet<String>) -> bool {
+    plugins.iter().any(|p| match parse_elf(root, p) {
         Some(f) => f
             .needed
             .iter()
@@ -500,7 +513,7 @@ pub fn analyze_appdir_with(
     let links = read_links(&appdir, &w.elfs, entry_bin.as_ref(), &|n| {
         progress(n, total)
     });
-    let strings = scan_programs(&programs, &|n| progress(w.elfs.len() + n, total));
+    let strings = scan_programs(&appdir, &programs, &|n| progress(w.elfs.len() + n, total));
     report.elf_count = links.parsed;
     if links.musl_variants > 0 {
         report.notes.push(sam_core::i18n::trn(
@@ -584,7 +597,7 @@ fn read_links(
     let mut files: Vec<(&PathBuf, ElfFacts)> = Vec::new();
     for (n, p) in elfs.iter().enumerate() {
         progress(n + 1);
-        if let Some(f) = parse_elf(p) {
+        if let Some(f) = parse_elf(appdir, p) {
             l.parsed += 1;
             files.push((p, f));
         }
@@ -700,7 +713,7 @@ fn requirements(
     // with Qt 6 (Gittyup, Nextcloud, nheko, RPCS3, Subsurface).
     // (A linked libwayland-client says nothing here: Qt only uses Wayland
     // through its plugin.)
-    let qt_wayland = qt_wayland_usable(&w.qt_wayland_plugins, &w.bundled);
+    let qt_wayland = qt_wayland_usable(appdir, &w.qt_wayland_plugins, &w.bundled);
     let qt_x11_only = w.qt_xcb_plugin && !qt_wayland;
     if start_scripts_force_x11(appdir) {
         // The app's own start script insists on X11 (linuxdeploy's GTK
@@ -1256,11 +1269,15 @@ mod tests {
         std::fs::write(&prog, b"\x7fELF....with_egl_lib(libEGL.so.1)....").unwrap();
         std::fs::write(&lib, b"\x7fELF....libEGL.so.1....").unwrap();
         assert!(
-            super::scan_programs(&super::programs(std::slice::from_ref(&prog)), &|_| {})
-                .loads_graphics
+            super::scan_programs(
+                d.path(),
+                &super::programs(std::slice::from_ref(&prog)),
+                &|_| {}
+            )
+            .loads_graphics
         );
         assert!(
-            !super::scan_programs(&super::programs(&[lib]), &|_| {}).loads_graphics,
+            !super::scan_programs(d.path(), &super::programs(&[lib]), &|_| {}).loads_graphics,
             "bundled libraries do not count"
         );
         let addon = d.path().join("bindings.linux-x64-gnu.node");
@@ -1270,7 +1287,7 @@ mod tests {
             "Node add-ons are libraries"
         );
         std::fs::write(&prog, b"\x7fELF....nothing....").unwrap();
-        assert!(!super::scan_programs(&super::programs(&[prog]), &|_| {}).loads_graphics);
+        assert!(!super::scan_programs(d.path(), &super::programs(&[prog]), &|_| {}).loads_graphics);
     }
 
     /// A missing optional library is reported with the feature it provides, not as a broken app.
@@ -1367,8 +1384,12 @@ mod tests {
         let prog = d.path().join("mscore4portable");
         let scan = |data: &[u8]| {
             std::fs::write(&prog, data).unwrap();
-            super::scan_programs(&super::programs(std::slice::from_ref(&prog)), &|_| {})
-                .qt_platform_override
+            super::scan_programs(
+                d.path(),
+                &super::programs(std::slice::from_ref(&prog)),
+                &|_| {},
+            )
+            .qt_platform_override
         };
         assert_eq!(
             scan(b"\x7fELF\0MU_QT_QPA_PLATFORM\0QT_QPA_PLATFORMTHEME\0xcb\0").as_deref(),
@@ -1389,10 +1410,15 @@ mod tests {
         let unknown = d.path().join("libqwayland-generic.so");
         std::fs::write(&unknown, b"not elf").unwrap();
         assert!(super::qt_wayland_usable(
+            d.path(),
             std::slice::from_ref(&unknown),
             &Default::default()
         ));
-        assert!(!super::qt_wayland_usable(&[], &Default::default()));
+        assert!(!super::qt_wayland_usable(
+            d.path(),
+            &[],
+            &Default::default()
+        ));
     }
 
     /// Start scripts that force X11 are recognized, so SAM grants X11 to those apps.
@@ -1718,5 +1744,102 @@ mod tests {
             start_scripts_force_x11(&app),
             "a link inside the app is read"
         );
+    }
+
+    /// The `apprun-hooks` links that reach the analysis are absolute, since
+    /// the unpacking removes relative ones that lead out: the folder as a
+    /// link to an absolute folder, and a hook in a real folder as a link to
+    /// an absolute file. Neither is read; a real hook in a real folder
+    /// still is (review of PR 222, S3).
+    #[test]
+    fn absolute_apprun_hooks_links_are_not_read() {
+        let d = tempfile::tempdir().unwrap();
+        let app = d.path().join("AppDir");
+        fs::create_dir_all(&app).unwrap();
+        fs::write(app.join("AppRun"), "#!/bin/sh\n").unwrap();
+        let host = d.path().join("hooks");
+        fs::create_dir_all(&host).unwrap();
+        fs::write(host.join("gtk.sh"), "export GDK_BACKEND=x11\n").unwrap();
+
+        symlink(&host, app.join("apprun-hooks")).unwrap();
+        assert!(
+            !start_scripts_force_x11(&app),
+            "apprun-hooks -> {} was read",
+            host.display()
+        );
+        fs::remove_file(app.join("apprun-hooks")).unwrap();
+
+        fs::create_dir_all(app.join("apprun-hooks")).unwrap();
+        symlink(host.join("gtk.sh"), app.join("apprun-hooks/gtk.sh")).unwrap();
+        assert!(
+            !start_scripts_force_x11(&app),
+            "apprun-hooks/gtk.sh -> {} was read",
+            host.join("gtk.sh").display()
+        );
+
+        fs::write(
+            app.join("apprun-hooks/qt.sh"),
+            "export QT_QPA_PLATFORM=xcb\n",
+        )
+        .unwrap();
+        assert!(
+            start_scripts_force_x11(&app),
+            "a hook inside the app is read"
+        );
+    }
+
+    /// The most common layout, `AppRun` as a relative link to the app's
+    /// program: that program is still the entry, and no script (review of
+    /// PR 222, S3).
+    #[test]
+    fn an_apprun_linked_to_the_apps_program_is_the_entry() {
+        let d = tempfile::tempdir().unwrap();
+        let app = d.path().join("AppDir");
+        fs::create_dir_all(app.join("usr/bin")).unwrap();
+        fs::write(app.join("usr/bin/app"), elf_needing(&["libc.so.6"])).unwrap();
+        symlink("usr/bin/app", app.join("AppRun")).unwrap();
+        let r = analyze_appdir(&app, &AnalyzeOptions::default()).unwrap();
+        assert_eq!(r.entry_binary.as_deref(), Some("usr/bin/app"), "{r:?}");
+        assert!(!r.entry_is_script, "{r:?}");
+    }
+
+    /// `apprun-hooks` behind a chain of 40 costly links, with 2,000 hooks:
+    /// each hook is walked from where the chain ends, so the chain is
+    /// walked once, not once per hook (review of PR 222, S1). Walked once
+    /// per hook, it takes a minute or more; once, a fraction of a second.
+    #[test]
+    fn a_costly_link_to_the_hooks_is_walked_once() {
+        let d = tempfile::tempdir().unwrap();
+        let app = d.path().join("AppDir");
+        fs::create_dir_all(app.join("d")).unwrap();
+        fs::create_dir_all(app.join("hooks")).unwrap();
+        fs::write(app.join("AppRun"), "#!/bin/sh\n").unwrap();
+        for i in 0..2000 {
+            fs::write(app.join(format!("hooks/{i}.sh")), "true\n").unwrap();
+        }
+        // `apprun-hooks` and 39 more links, each with a target of 800
+        // `d/..` steps (4,000 bytes): 40 links, the most one walk follows.
+        let pad = "d/../".repeat(800);
+        let n = crate::inside::MAX_LINKS - 1;
+        for i in 1..=n {
+            let next = if i == n {
+                "hooks".to_string()
+            } else {
+                format!("l{}", i + 1)
+            };
+            symlink(format!("{pad}{next}"), app.join(format!("l{i}"))).unwrap();
+        }
+        symlink("l1", app.join("apprun-hooks")).unwrap();
+        let started = std::time::Instant::now();
+        let forced = start_scripts_force_x11(&app);
+        let took = started.elapsed();
+        assert!(!forced);
+        assert!(
+            took < std::time::Duration::from_secs(10),
+            "2,000 hooks behind a costly link took {took:?}"
+        );
+        // The chain does lead to the hooks, and they are read.
+        fs::write(app.join("hooks/x11.sh"), "export GDK_BACKEND=x11\n").unwrap();
+        assert!(start_scripts_force_x11(&app));
     }
 }

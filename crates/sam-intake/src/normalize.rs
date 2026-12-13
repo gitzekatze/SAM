@@ -4,7 +4,9 @@
 //! * setuid/setgid/sticky and world-writable bits are dropped
 //! * relative symlinks that lead out of the AppDir, or round in a loop,
 //!   are removed; each is followed link by link inside the AppDir
-//!   ([`sam_detect::inside`]), so a chain of links is judged as a whole
+//!   ([`sam_detect::inside`]), so a chain of links is judged as a whole,
+//!   and only once every folder is open, so a folder the image locked
+//!   hides no link on the way
 //! * device nodes, FIFOs and sockets are removed
 //! * file count / total size limits are enforced
 
@@ -57,7 +59,7 @@ impl NormalizeReport {
         );
         v.extend(self.removed_symlinks.iter().map(|p| {
             sam_core::i18n::trf(
-                "link pointing outside the app removed: {path}",
+                "link leading out of the app or round in a loop removed: {path}",
                 &[("path", &p)],
             )
         }));
@@ -71,12 +73,52 @@ impl NormalizeReport {
     }
 }
 
+/// A relative link the walk met, judged once every folder is open.
+struct Link {
+    /// The link itself.
+    path: PathBuf,
+    /// The folder it lies in, relative to the AppDir.
+    dir: PathBuf,
+    target: PathBuf,
+    /// The link relative to the AppDir, for the report.
+    display: String,
+}
+
 pub fn normalize(root: &Path, limits: &Limits, started: Instant) -> Result<NormalizeReport> {
     let mut r = NormalizeReport::default();
     fs::set_permissions(root, fs::Permissions::from_mode(0o755))
         .with_context(|| format!("permissions of {}", root.display()))?;
-    walk(root, Path::new(""), limits, started, &mut r)?;
+    let mut links = Vec::new();
+    walk(root, Path::new(""), limits, started, &mut r, &mut links)?;
+    // The links are judged only now that the walk has opened every folder:
+    // a folder the image locked would hide the links in it from a link
+    // judged before it, so a chain through it could lead out unseen. And
+    // every link is judged before any is removed, so the result does not
+    // depend on the order the folders are listed in (review of PR 222, M1).
+    let mut out = Vec::new();
+    for l in links {
+        within_time(limits, started)?;
+        if escapes(root, &l.dir, &l.target) {
+            out.push(l);
+        }
+    }
+    for l in out {
+        fs::remove_file(&l.path)?;
+        r.removed_symlinks
+            .push(format!("{} -> {}", l.display, l.target.display()));
+    }
     Ok(r)
+}
+
+/// Fails once the unpacking has taken longer than its time limit.
+fn within_time(limits: &Limits, started: Instant) -> Result<()> {
+    if started.elapsed().as_secs() > limits.max_seconds {
+        return Err(crate::extract::limit_error(sam_core::i18n::trf(
+            "unpacking limit exceeded: it took longer than {seconds} seconds",
+            &[("seconds", &limits.max_seconds)],
+        )));
+    }
+    Ok(())
 }
 
 fn walk(
@@ -85,6 +127,7 @@ fn walk(
     limits: &Limits,
     started: Instant,
     r: &mut NormalizeReport,
+    links: &mut Vec<Link>,
 ) -> Result<()> {
     let dir = root.join(rel);
     for entry in fs::read_dir(&dir).with_context(|| format!("reading {}", dir.display()))? {
@@ -103,12 +146,7 @@ fn walk(
                 &[("count", &limits.max_files)],
             )));
         }
-        if started.elapsed().as_secs() > limits.max_seconds {
-            return Err(crate::extract::limit_error(sam_core::i18n::trf(
-                "unpacking limit exceeded: it took longer than {seconds} seconds",
-                &[("seconds", &limits.max_seconds)],
-            )));
-        }
+        within_time(limits, started)?;
 
         let display = rel_path.display().to_string();
         if ft.is_symlink() {
@@ -116,15 +154,18 @@ fn walk(
             if target.is_absolute() {
                 // Only meaningful inside the sandbox; SAM never follows it host-side.
                 r.absolute_symlinks += 1;
-            } else if escapes(root, rel, &target) {
-                fs::remove_file(&path)?;
-                r.removed_symlinks
-                    .push(format!("{display} -> {}", target.display()));
+            } else {
+                links.push(Link {
+                    path,
+                    dir: rel.to_path_buf(),
+                    target,
+                    display,
+                });
             }
         } else if ft.is_dir() {
             fs::set_permissions(&path, fs::Permissions::from_mode(0o755))
                 .with_context(|| format!("permissions of {}", path.display()))?;
-            walk(root, &rel_path, limits, started, r)?;
+            walk(root, &rel_path, limits, started, r, links)?;
         } else if ft.is_file() {
             let mode = meta.permissions().mode();
             if mode & 0o6000 != 0 {
@@ -296,6 +337,47 @@ mod tests {
             r.removed_symlinks.iter().any(|l| l == "esc -> a/up/.."),
             "{r:?}"
         );
+    }
+
+    /// A chain through folders the image locked is judged as the finished
+    /// folder leads, whichever folder is listed first: `p/l1` passes
+    /// `q/u1 -> ..` and `q/l2` passes `p/u2 -> ..`, so each climbs one
+    /// folder above the app, although a link judged before the other
+    /// folder was opened would take `u1` or `u2` for a plain name and keep
+    /// it (review of PR 222, M1). `u1` and `u2` lead to the app's top and
+    /// stay.
+    #[test]
+    fn a_link_chain_through_a_locked_folder_is_removed() {
+        let d = tempfile::tempdir().unwrap();
+        let root = d.path().join("AppDir");
+        let (p, q) = (root.join("p"), root.join("q"));
+        fs::create_dir_all(&p).unwrap();
+        fs::create_dir_all(&q).unwrap();
+        symlink("../q/u1/..", p.join("l1")).unwrap();
+        symlink("..", p.join("u2")).unwrap();
+        symlink("../p/u2/..", q.join("l2")).unwrap();
+        symlink("..", q.join("u1")).unwrap();
+        for dir in [&p, &q] {
+            fs::set_permissions(dir, fs::Permissions::from_mode(0o000)).unwrap();
+        }
+        let locked = fs::symlink_metadata(q.join("u1")).is_err();
+        let r = normalize(&root, &Limits::default(), Instant::now());
+        for dir in [&p, &q] {
+            fs::set_permissions(dir, fs::Permissions::from_mode(0o755)).unwrap();
+        }
+        assert!(
+            locked,
+            "mode 000 must lock the folder: run as a normal user"
+        );
+        let r = r.unwrap();
+        let gone = |p: &str| fs::symlink_metadata(root.join(p)).is_err();
+        for l in ["p/l1", "q/l2"] {
+            assert!(gone(l), "{l} leads out of the app: {r:?}");
+        }
+        for l in ["p/u2", "q/u1"] {
+            assert!(!gone(l), "{l} leads to the app's top: {r:?}");
+        }
+        assert_eq!(r.removed_symlinks.len(), 2, "{r:?}");
     }
 
     /// Paths from the AppImage image are made relative, and paths that climb out with .. are refused.
