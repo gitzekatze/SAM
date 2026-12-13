@@ -268,6 +268,8 @@ fn place(c: &Computer, p: &Path) -> &'static str {
         "a menu entry SAM made for an app"
     } else if named("io.github.gitzekatze.SAM") {
         "SAM's own menu entry (written by the window)"
+    } else if p.parent() == Some(apps.as_path()) && p.extension().is_some_and(|e| e == "cache") {
+        "a menu cache of update-desktop-database (mimeinfo.cache, intent.cache)"
     } else if p.starts_with(c.home.join(".local/share/icons")) {
         "SAM's own icon (written by the window)"
     } else if named("") {
@@ -316,12 +318,26 @@ fn shared_icon_folder(c: &Computer, p: &Path, h: &Held) -> bool {
         && snapshot(p).values().all(|h| *h == Held::Folder)
 }
 
-/// The desktop's menu database (`update-desktop-database`, when it is
-/// installed): SAM brings it up to date after its changes; it may stay,
-/// without any entry of SAM's.
+/// The desktop's menu caches (`update-desktop-database`, when it is
+/// installed): SAM brings them up to date after its changes; they may stay,
+/// without any entry of SAM's. The tool keeps them in the menu folder
+/// itself, each a `.cache` file in the desktop entry format whose groups
+/// are all caches that list menu entries by file name: "MIME Cache" in
+/// `mimeinfo.cache` and, in desktop-file-utils 0.29, also "Intent Cache"
+/// in `intent.cache`.
 fn menu_database(c: &Computer, p: &Path, h: &Held) -> bool {
-    p == c.home.join(".local/share/applications/mimeinfo.cache")
-        && matches!(h, Held::File(t) if !String::from_utf8_lossy(t).contains("sam-"))
+    let Held::File(t) = h else {
+        return false;
+    };
+    let text = String::from_utf8_lossy(t);
+    p.parent() == Some(c.home.join(".local/share/applications").as_path())
+        && p.extension().is_some_and(|e| e == "cache")
+        && text.starts_with('[')
+        && text
+            .lines()
+            .filter(|l| l.starts_with('['))
+            .all(|g| g.ends_with(" Cache]"))
+        && !text.contains("sam-")
 }
 
 /// The person's AppImages, and other tools' menu entries for one of them,
@@ -708,6 +724,75 @@ fn uninstalling_leaves_only_what_the_person_keeps() {
                 p.display()
             );
         }
+    }
+}
+
+/// What the uninstall test lets stay of the desktop's menu caches, on
+/// every computer: each cache `update-desktop-database` keeps in the menu
+/// folder, as desktop-file-utils 0.29 writes them (`mimeinfo.cache` and
+/// `intent.cache`), when it names no menu entry of SAM's; nothing of
+/// SAM's, nothing in another format and nothing in another folder.
+#[test]
+fn only_the_menu_caches_without_sams_entries_may_stay() {
+    let c = Computer::new();
+    let menu = c.home.join(".local/share/applications");
+    let file = |t: &str| Held::File(t.as_bytes().to_vec());
+    let shown = |h: &Held| match h {
+        Held::File(t) => format!("a file holding {:?}", String::from_utf8_lossy(t)),
+        other => format!("{other:?}"),
+    };
+    for (name, held) in [
+        (
+            "mimeinfo.cache",
+            file("[MIME Cache]\ntext/plain=other.desktop;\n"),
+        ),
+        (
+            "intent.cache",
+            file("[Intent Cache]\norg.example.Open=other.desktop;\n"),
+        ),
+        ("intent.cache", file("[Intent Cache]\n")),
+    ] {
+        assert!(
+            menu_database(&c, &menu.join(name), &held),
+            "{name} ({}) is a menu cache without SAM's entries and may stay",
+            shown(&held)
+        );
+    }
+    for (p, held) in [
+        (
+            menu.join("mimeinfo.cache"),
+            file("[MIME Cache]\ntext/plain=sam-appimage-x-1.desktop;\n"),
+        ),
+        (
+            menu.join("intent.cache"),
+            file("[Intent Cache]\norg.example.Open=sam-appimage-x-1.desktop;\n"),
+        ),
+        (
+            menu.join("notes.cache"),
+            file("[Desktop Entry]\nName=Other\n"),
+        ),
+        (
+            menu.join("mimeinfo.cache"),
+            file("[MIME Cache]\n[Desktop Entry]\nExec=other\n"),
+        ),
+        (menu.join("intent.cache"), Held::Folder),
+        (
+            menu.join("intent.cache"),
+            Held::Link(PathBuf::from("/tmp/intent.cache")),
+        ),
+        (menu.join("sub/intent.cache"), file("[Intent Cache]\n")),
+        (c.home.join(".cache/intent.cache"), file("[Intent Cache]\n")),
+        (
+            menu.join("other.desktop"),
+            file("[Desktop Entry]\nName=Other\n"),
+        ),
+    ] {
+        assert!(
+            !menu_database(&c, &p, &held),
+            "{} ({}) is no menu cache without SAM's entries and may not stay",
+            p.display(),
+            shown(&held)
+        );
     }
 }
 
