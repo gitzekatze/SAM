@@ -977,7 +977,7 @@ const WAYS_OUT: &[(&str, &str, &str, &str)] = &[
         "crates/sam-runner/src/netns.rs",
         "#[expect(clippy::disallowed_methods, reason = \"way out: pasta --help\")]",
         "let mut cmd = Command::new(&pasta);",
-        "pasta --help, to see whether it knows --splice-only; doctor and before an app with \"This computer only\" starts; pasta opens a socket to probe the kernel and connects nowhere.",
+        "pasta --help, to see whether it knows --splice-only; doctor and before an app with \"This computer only\" starts; pasta opens sockets to probe the kernel and connects nowhere.",
     ),
     (
         "crates/sam-runner/src/ops/maintain.rs",
@@ -2488,10 +2488,36 @@ fn the_library_check_sees_a_new_name_or_source() {
 // ----------------------------------------------------------- traced run
 
 /// What strace records: every process SAM starts (`-f`), the programs they
-/// run and every socket they open or connect. Without `--seccomp-bpf`, so a
-/// call SAM's own filter refuses is still seen.
-const TRACED_CALLS: &str =
-    "trace=socket,connect,sendto,sendmsg,sendmmsg,io_uring_setup,execve,execveat,clone,clone3,fork,vfork";
+/// run, every socket they open or connect, and every bind, listen, accept
+/// and write (the uses [`PROBE_USES`] counts). Without `--seccomp-bpf`, so
+/// a call SAM's own filter refuses is still seen.
+const TRACED_CALLS: &str = "trace=socket,connect,sendto,sendmsg,sendmmsg,bind,listen,accept,accept4,write,io_uring_setup,execve,execveat,clone,clone3,fork,vfork";
+
+/// The calls that use a socket of pasta's probe: each fails on one (by its
+/// descriptor), from the probe's process, its threads or its children.
+/// `close` is not traced, so a call on a descriptor number that a probe
+/// socket had before it was closed counts as well: that can only fail the
+/// test, never miss a use. Copies of a descriptor (`dup`, `dup2`,
+/// `fcntl(F_DUPFD)`) are not traced either; [`PROBE_NEVER`] and
+/// [`PROBE_NO_INTERNET`] cover what a copy could do inside the probe's
+/// process, its threads and its children, whatever the descriptor. They
+/// do not cover a descriptor handed to another process over a Unix socket
+/// (an existing limit, which only a program written to get around this
+/// test would use).
+const PROBE_USES: &[&str] = &[
+    "bind", "listen", "accept", "accept4", "connect", "sendto", "sendmsg", "sendmmsg", "write",
+];
+
+/// The calls a probe has no reason to make at all: each fails from the
+/// probe's process, its threads or its children, whatever the descriptor.
+const PROBE_NEVER: &[&str] = &["listen", "accept", "accept4"];
+
+/// The calls that fail from the probe's process, its threads or its
+/// children when they carry an internet address (`sa_family=AF_INET` or
+/// `AF_INET6`), whatever the descriptor: a connect, and a send with an
+/// address (a TCP Fast Open send connects too). pasta's own log line,
+/// `sendto(-1, …, NULL, 0)`, carries none.
+const PROBE_NO_INTERNET: &[&str] = &["connect", "sendto", "sendmsg", "sendmmsg"];
 
 /// Name-service sockets: a connect to one is a name or account lookup that
 /// can leave this computer (resolved, nscd, SSSD, Avahi, nslcd, winbind,
@@ -2515,35 +2541,76 @@ const NAME_SERVICE_SOCKETS: &[&str] = &[
 /// glibc's address-order check inside curl's sandbox, is
 /// [`in_curls_sandbox`]). Each holds only for a process whose last
 /// successful `execve` ran a program with this file name (the last part of
-/// the path it ran; for pasta also `pasta.*`, its builds for one
-/// processor) and exactly these arguments:
-/// - pasta's `--help` and `--version` open one TCP socket to read the
-///   kernel's buffer sizes; that process may connect nowhere and send
-///   nothing (checked);
+/// the path it ran) and exactly these arguments:
+/// - pasta's `--help` and `--version` open TCP sockets of either internet
+///   family to probe the kernel (its buffer sizes, IPv6); that process,
+///   its threads and its children may use none of them ([`PROBE_USES`]),
+///   listen or accept on no socket ([`PROBE_NEVER`]), and connect or send
+///   to no internet address ([`PROBE_NO_INTERNET`]). pasta is passt's program
+///   started by the name `pasta` (its first argument, as `which` keeps
+///   it): the file `pasta`, or the build for this processor that pasta
+///   starts itself again as with the same arguments (`pasta.avx2`; or
+///   `passt.avx2` where `pasta` is a link to `passt`, which counts only
+///   when the same process's successful `execve` before it, `before`, ran
+///   the file `pasta` with the same arguments). Wider than one release
+///   shows on purpose, because no use of a socket is let through: any
+///   number of such sockets, `SOCK_NONBLOCK` as well as `SOCK_CLOEXEC`,
+///   and any build name after `pasta.` or `passt.`;
 /// - `curl --version` inside its sandbox (`sandboxed`), which doctor's
 ///   contracts and the bug report run, loads libraries that look up the
 ///   user's account through the name service; its connects to nscd's
 ///   socket are allowed (the traced run's outer Bubblewrap hides nscd, so
 ///   they fail; a request sent to nscd would count as a send), nothing
 ///   else.
-fn allowed(ran: &(String, Vec<String>), sandboxed: bool, line: &str) -> bool {
+fn allowed(
+    ran: &(String, Vec<String>),
+    before: Option<&(String, Vec<String>)>,
+    sandboxed: bool,
+    line: &str,
+) -> bool {
     let (path, argv) = ran;
     let name = path.rsplit('/').next().unwrap_or(path);
-    // pasta starts itself again as pasta.avx2 (or another build for this
-    // processor) with the same arguments.
-    let prog = if name == "pasta" || name.starts_with("pasta.") {
-        Some("pasta")
-    } else {
-        Some(name)
+    // pasta starts itself again as its build for this processor (pasta.avx2,
+    // or passt.avx2 where pasta is a link to passt) with the same arguments;
+    // passt's program runs as pasta only when started by that name.
+    let build_of = |p: &str| name.strip_prefix(p).is_some_and(|b| b.starts_with('.'));
+    let restarted = before.is_some_and(|(p, a)| p.rsplit('/').next() == Some("pasta") && a == argv);
+    let passt = name == "pasta" || build_of("pasta") || (build_of("passt") && restarted);
+    let as_pasta = argv
+        .first()
+        .is_some_and(|a| a.rsplit('/').next() == Some("pasta"));
+    let prog = match (passt, as_pasta) {
+        (true, true) => Some("pasta"),
+        (true, false) => Some("passt"),
+        (false, _) => Some(name),
     };
     let rest: Vec<&str> = argv.iter().skip(1).map(String::as_str).collect();
     let probe = rest == ["--help"] || rest == ["--version"];
     match prog {
-        Some("pasta") if probe => line.contains("socket(AF_INET, SOCK_STREAM, IPPROTO_TCP)"),
+        Some("pasta") if probe => tcp_socket(line),
         Some("curl") if sandboxed && rest == ["--version"] => {
             line.contains("connect(")
                 && (line.contains("sun_path=\"/run/nscd/socket\"")
                     || line.contains("sun_path=\"/var/run/nscd/socket\""))
+        }
+        _ => false,
+    }
+}
+
+/// Whether a call opens a TCP socket of an internet family, as strace
+/// writes it, with any of the flags that change nothing about where it can
+/// reach: `socket(AF_INET6, SOCK_STREAM|SOCK_CLOEXEC, IPPROTO_TCP) = 5`.
+fn tcp_socket(call: &str) -> bool {
+    let args = call
+        .strip_prefix("socket(")
+        .and_then(|r| r.split(')').next())
+        .unwrap_or("");
+    match args.split(", ").collect::<Vec<_>>()[..] {
+        [family, kind, "IPPROTO_TCP"] => {
+            let mut kind = kind.split('|');
+            matches!(family, "AF_INET" | "AF_INET6")
+                && kind.next() == Some("SOCK_STREAM")
+                && kind.all(|f| matches!(f, "SOCK_CLOEXEC" | "SOCK_NONBLOCK"))
         }
         _ => false,
     }
@@ -2633,6 +2700,8 @@ fn read_trace(cmd: &str, log: &str) -> Seen {
     // its arguments). An execve strace shows unfinished counts only once
     // its resumed line says it succeeded.
     let mut argv: BTreeMap<String, (String, Vec<String>)> = BTreeMap::new();
+    // And the program of the successful execve before that one, if any.
+    let mut before: BTreeMap<String, (String, Vec<String>)> = BTreeMap::new();
     let mut pending: BTreeMap<String, (String, Vec<String>, String)> = BTreeMap::new();
     // The probe sockets: (process, descriptor).
     let mut probes: Vec<(String, String)> = Vec::new();
@@ -2665,7 +2734,8 @@ fn read_trace(cmd: &str, log: &str) -> Seen {
                 if !outer_wrapper(&a) {
                     seen.execs.push((pid.to_string(), call.to_string()));
                 }
-                argv.insert(pid.to_string(), (path, a));
+                let earlier = argv.insert(pid.to_string(), (path, a));
+                before.insert(pid.to_string(), earlier.unwrap_or_default());
                 let ran = argv.get(pid).cloned().unwrap_or_default();
                 if in_curls_sandbox(&ran, parent.get(pid).and_then(|p| argv.get(p))) {
                     seen.sandboxed_curl = true;
@@ -2679,7 +2749,8 @@ fn read_trace(cmd: &str, log: &str) -> Seen {
                     if !outer_wrapper(&a) {
                         seen.execs.push((pid.to_string(), first));
                     }
-                    argv.insert(pid.to_string(), (path, a));
+                    let earlier = argv.insert(pid.to_string(), (path, a));
+                    before.insert(pid.to_string(), earlier.unwrap_or_default());
                     let ran = argv.get(pid).cloned().unwrap_or_default();
                     if in_curls_sandbox(&ran, parent.get(pid).and_then(|p| argv.get(p))) {
                         seen.sandboxed_curl = true;
@@ -2731,7 +2802,7 @@ fn read_trace(cmd: &str, log: &str) -> Seen {
                     seen.inet_socket = true;
                     seen.inet_socket_pids.push(pid.to_string());
                 }
-                if allowed(&who, sandboxed, call) {
+                if allowed(&who, before.get(pid), sandboxed, call) {
                     let fd = call.rsplit("= ").next().unwrap_or("").trim().to_string();
                     probes.push((pid.to_string(), fd));
                 } else {
@@ -2788,7 +2859,7 @@ fn read_trace(cmd: &str, log: &str) -> Seen {
             if let Some(p) = call.split("sun_path=\"").nth(1) {
                 let path = p.split('"').next().unwrap_or("").to_string();
                 if NAME_SERVICE_SOCKETS.iter().any(|n| path.starts_with(n))
-                    && !allowed(&who, sandboxed, call)
+                    && !allowed(&who, before.get(pid), sandboxed, call)
                 {
                     seen.problems.push(format!(
                         "{cmd}: {} connected to the name service: {line}",
@@ -2815,23 +2886,36 @@ fn read_trace(cmd: &str, log: &str) -> Seen {
             }
         }
     }
-    // A probe's process may open its socket, but never use it, and
-    // connect nowhere on the internet.
+    // A probe's process may open its sockets, but never use them, listen
+    // or accept on any socket, or connect or send to an internet address;
+    // nor may its threads and children, which share or inherit its
+    // descriptors. The last two hold whatever the descriptor, so a copy
+    // of a probe socket (dup is not traced) is covered.
     for line in log.lines() {
         let (pid, call) = line.trim_start().split_once(' ').unwrap_or(("?", line));
         let call = call.trim_start();
+        // This process and each it comes from, from the clone, fork and
+        // vfork results.
+        let mut family = vec![pid.to_string()];
+        while let Some(p) = family.last().and_then(|c| parent.get(c)) {
+            if family.contains(p) {
+                break;
+            }
+            family.push(p.clone());
+        }
         let on = |fd: &str| {
-            ["connect(", "sendto(", "sendmsg(", "sendmmsg("]
+            PROBE_USES
                 .iter()
-                .any(|c| call.starts_with(&format!("{c}{fd},")))
+                .any(|c| call.starts_with(&format!("{c}({fd},")))
         };
-        let uses = probes.iter().any(|(p, fd)| p == pid && on(fd))
-            || (probes.iter().any(|(p, _)| p == pid)
-                && call.starts_with("connect(")
-                && call.contains("sa_family=AF_INET"));
+        let any_of = |calls: &[&str]| calls.iter().any(|c| call.starts_with(&format!("{c}(")));
+        let uses = probes.iter().any(|(p, fd)| family.contains(p) && on(fd))
+            || (probes.iter().any(|(p, _)| family.contains(p))
+                && (any_of(PROBE_NEVER)
+                    || (any_of(PROBE_NO_INTERNET) && call.contains("sa_family=AF_INET"))));
         if uses {
             seen.problems.push(format!(
-                "{cmd}: process {pid}, which may only open its probe socket, used it: {line}"
+                "{cmd}: process {pid}, a probe's process, thread or child, which may only open probe sockets, used one, listened or accepted, or connected or sent to an internet address: {line}"
             ));
         }
     }
@@ -2840,9 +2924,14 @@ fn read_trace(cmd: &str, log: &str) -> Seen {
 
 /// The trace check reads strace's lines as strace writes them: an internet
 /// socket, io_uring and a name-service connect are found in any process,
-/// except three: pasta's probe socket (for a program of that file name
-/// after a successful execve, with those arguments, and its process may
-/// not use the socket; its log lines to a closed descriptor are no use),
+/// except three: pasta's probe sockets (TCP, of either internet family,
+/// for passt's program started as pasta after a successful execve, with
+/// those arguments, as older releases and pasta 2026_12_04 write them;
+/// passt's build only right after the same process ran the file `pasta`
+/// with the same arguments; its process, threads and children may use
+/// none of them, nor listen, accept, or connect or send to an internet
+/// address on any descriptor; its log lines to a closed descriptor are no
+/// use),
 /// `curl --version`'s nscd connect inside curl's sandbox, and the UDP
 /// address-order check inside curl's sandbox (loopback, port 0, nothing
 /// sent, whatever the descriptor). The test's own outer Bubblewrap is no
@@ -2929,6 +3018,144 @@ fn the_trace_check_reads_strace_lines() {
         "16 connect(3, {sa_family=AF_INET, sin_port=htons(8443), sin_addr=inet_addr(\"127.0.0.1\")}, 16) = 0\n",
     );
     assert_eq!(seen.inet, [("127.0.0.1".to_string(), 8443)]);
+    // pasta 2026_12_04, where pasta is a link to passt: it starts itself
+    // again as passt's build for this processor, still by the name pasta,
+    // and probes with a TCP socket of each internet family, with
+    // SOCK_CLOEXEC. Its process may still use none of them.
+    let newer = r#"50 execve("/usr/bin/pasta", ["/usr/bin/pasta", "--version"], 0x1 /* 3 vars */) = 0
+50 execve("/usr/bin/passt.avx2", ["/usr/bin/pasta", "--version"], 0x1 /* 3 vars */) = 0
+50 socket(AF_INET, SOCK_STREAM|SOCK_CLOEXEC, IPPROTO_TCP) = 5
+50 socket(AF_INET6, SOCK_STREAM|SOCK_CLOEXEC, IPPROTO_TCP) = 5
+"#;
+    let seen = read_trace("x", newer);
+    assert!(seen.problems.is_empty(), "{:?}", seen.problems);
+    for bad in [
+        "50 connect(5, {sa_family=AF_INET6, sin6_port=htons(443), sin6_flowinfo=htonl(0), inet_pton(AF_INET6, \"2001:db8::1\", &sin6_addr), sin6_scope_id=0}, 28) = 0",
+        "50 sendto(5, \"x\", 1, 0, NULL, 0) = 1",
+        "50 socket(AF_INET6, SOCK_DGRAM|SOCK_CLOEXEC, IPPROTO_UDP) = 6",
+        "50 socket(AF_INET, SOCK_RAW, IPPROTO_TCP) = 6",
+        "50 socket(AF_PACKET, SOCK_RAW, 768) = 6",
+    ] {
+        let seen = read_trace("x", &format!("{newer}{bad}\n"));
+        assert_eq!(seen.problems.len(), 1, "{bad}: {:?}", seen.problems);
+    }
+    // passt's build counts as pasta only while it runs as pasta (by that
+    // name), only from a file named like passt's builds (`passt.` and the
+    // build's name), only right after the same process ran the file
+    // `pasta` with the same arguments, and only with --help or --version.
+    let as_passt = newer.replace(
+        "\"/usr/bin/pasta\", \"--version\"",
+        "\"/usr/bin/passt\", \"--version\"",
+    );
+    assert_eq!(read_trace("x", &as_passt).problems.len(), 2);
+    let no_build_name = newer.replace("/usr/bin/passt.avx2", "/tmp/passtx");
+    assert_eq!(read_trace("x", &no_build_name).problems.len(), 2);
+    let not_a_probe = newer.replace("\"--version\"", "\"--splice-only\"");
+    assert_eq!(read_trace("x", &not_a_probe).problems.len(), 2);
+    let pasta = "50 execve(\"/usr/bin/pasta\", [\"/usr/bin/pasta\", \"--version\"], 0x1 /* 3 vars */) = 0\n";
+    let between =
+        "50 execve(\"/usr/bin/env\", [\"/usr/bin/pasta\", \"--version\"], 0x1 /* 3 vars */) = 0\n";
+    let missed: Vec<String> = [
+        (
+            "a file named like passt's builds, started directly",
+            newer
+                .replace(pasta, "")
+                .replace("/usr/bin/passt.avx2", "/tmp/passt.x"),
+        ),
+        (
+            "right after pasta with other arguments",
+            newer.replacen("\"--version\"", "\"--help\"", 1),
+        ),
+        (
+            "after another program than pasta",
+            newer.replace(pasta, &format!("{pasta}{between}")),
+        ),
+        (
+            "after pasta in another process",
+            newer.replacen("50 execve", "49 execve", 1),
+        ),
+    ]
+    .iter()
+    .filter_map(|(case, log)| {
+        let problems = read_trace("x", log).problems;
+        (problems.len() != 2).then(|| format!("{case}: {problems:?}"))
+    })
+    .collect();
+    assert!(
+        missed.is_empty(),
+        "passt's build counted as pasta's probe: {missed:#?}"
+    );
+}
+
+/// What the probe's process, its thread and its child (they share or
+/// inherit its descriptors) may not do fails, and each of these calls is
+/// traced: a bind, listen, accept, connect, send or write on a probe
+/// socket's descriptor; a listen or accept on any descriptor; a connect or
+/// a send with an internet address on any descriptor. The last two cover a
+/// copy of a probe socket (here descriptor 7; `dup` is not traced) and a
+/// TCP Fast Open send. A write to another descriptor, a send without an
+/// address (pasta's log line), the same descriptor's number in another
+/// process, and another process's listen are no use.
+#[test]
+fn the_trace_check_sees_every_use_of_a_probe_socket() {
+    let probe = r#"50 execve("/usr/bin/pasta", ["/usr/bin/pasta", "--version"], 0x1 /* 3 vars */) = 0
+50 execve("/usr/bin/passt.avx2", ["/usr/bin/pasta", "--version"], 0x1 /* 3 vars */) = 0
+50 socket(AF_INET, SOCK_STREAM|SOCK_CLOEXEC, IPPROTO_TCP) = 5
+50 write(1, "pasta 2026_12_04\n", 17) = 17
+50 sendto(-1, "<14>pasta: log", 14, 0, NULL, 0) = -1 EBADF (Bad file descriptor)
+60 write(5, "x", 1) = 1
+60 listen(9, 4096) = 0
+"#;
+    let seen = read_trace("x", probe);
+    assert!(seen.problems.is_empty(), "{:?}", seen.problems);
+    let thread = "50 clone3({flags=CLONE_VM|CLONE_FS|CLONE_FILES|CLONE_SIGHAND|CLONE_THREAD|CLONE_SYSVSEM, exit_signal=0}, 88) = 51\n";
+    let child = "50 clone(child_stack=NULL, flags=CLONE_CHILD_CLEARTID|CLONE_CHILD_SETTID|SIGCHLD) = 52\n52 vfork() = 53\n";
+    let missed: Vec<String> = [
+        ("", "50 bind(5, {sa_family=AF_INET, sin_port=htons(8080), sin_addr=inet_addr(\"0.0.0.0\")}, 16) = 0"),
+        ("", "50 listen(5, 4096) = 0"),
+        ("", "50 accept(5, NULL, NULL) = 6"),
+        ("", "50 accept4(5, NULL, NULL, SOCK_CLOEXEC) = 6"),
+        ("", "50 write(5, \"x\", 1) = 1"),
+        (thread, "51 sendto(5, \"x\", 1, 0, NULL, 0) = 1"),
+        (thread, "51 listen(5, 4096) = 0"),
+        (child, "52 connect(5, {sa_family=AF_INET, sin_port=htons(443), sin_addr=inet_addr(\"192.0.2.1\")}, 16) = 0"),
+        (child, "53 write(5, \"x\", 1) = 1"),
+        (child, "53 connect(7, {sa_family=AF_INET6, sin6_port=htons(443), sin6_flowinfo=htonl(0), inet_pton(AF_INET6, \"2001:db8::1\", &sin6_addr), sin6_scope_id=0}, 28) = 0"),
+        // On a copy of probe socket 5 (dup, not traced): descriptor 7.
+        ("", "50 listen(7, 4096) = 0"),
+        ("", "50 accept(7, NULL, NULL) = 8"),
+        (thread, "51 accept4(7, NULL, NULL, SOCK_CLOEXEC) = 8"),
+        (child, "53 sendto(7, \"x\", 1, MSG_FASTOPEN, {sa_family=AF_INET, sin_port=htons(443), sin_addr=inet_addr(\"192.0.2.1\")}, 16) = 1"),
+        ("", "50 sendmsg(7, {msg_name={sa_family=AF_INET6, sin6_port=htons(443), sin6_flowinfo=htonl(0), inet_pton(AF_INET6, \"2001:db8::1\", &sin6_addr), sin6_scope_id=0}, msg_namelen=28, msg_iov=[{iov_base=\"x\", iov_len=1}], msg_iovlen=1, msg_controllen=0, msg_flags=0}, MSG_FASTOPEN) = 1"),
+        (thread, "51 sendmmsg(7, [{msg_hdr={msg_name={sa_family=AF_INET, sin_port=htons(443), sin_addr=inet_addr(\"192.0.2.1\")}, msg_namelen=16, msg_iov=[{iov_base=\"x\", iov_len=1}], msg_iovlen=1, msg_controllen=0, msg_flags=0}, msg_len=1}], 1, MSG_FASTOPEN) = 1"),
+    ]
+    .iter()
+    .filter_map(|(before, used)| {
+        let problems = read_trace("x", &format!("{probe}{before}{used}\n")).problems;
+        (problems.len() != 1).then(|| format!("{used}: {problems:?}"))
+    })
+    .collect();
+    let traced: Vec<&str> = TRACED_CALLS
+        .trim_start_matches("trace=")
+        .split(',')
+        .collect();
+    let untraced: Vec<&str> = [
+        "bind", "listen", "accept", "accept4", "connect", "sendto", "sendmsg", "sendmmsg", "write",
+    ]
+    .into_iter()
+    .filter(|c| !traced.contains(c) || !PROBE_USES.contains(c))
+    .chain(
+        PROBE_NEVER
+            .iter()
+            .chain(PROBE_NO_INTERNET)
+            .copied()
+            .filter(|c| !traced.contains(c)),
+    )
+    .collect();
+    assert!(
+        missed.is_empty() && untraced.is_empty(),
+        "uses of a probe socket missed: {missed:#?}; not traced or not counted: {untraced:?}"
+    );
 }
 
 /// Whether Bubblewrap can build a sandbox here.
@@ -3579,8 +3806,9 @@ fn every_command_is_traced_or_named_untraced() {
 /// for `run`, `verify` and `doctor`, GnuPG for `doctor --contracts`), and
 /// no process SAM started made an internet connection: none opened an
 /// internet socket, set up io_uring or connected to a name-service socket,
-/// other than the three exceptions: pasta's probe socket, which connects
-/// nowhere on the internet, and, inside curl's sandbox, `curl --version`'s
+/// other than the three exceptions: pasta's probe sockets, which are used
+/// for nothing and connect nowhere on the internet, and, inside curl's
+/// sandbox, `curl --version`'s
 /// connect to nscd and glibc's UDP address-order check (loopback, port 0,
 /// nothing sent). Only these commands must show a program: `add`, `run`,
 /// `verify`, `doctor` and `doctor --contracts` (the test's own outer
