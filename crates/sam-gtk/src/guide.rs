@@ -264,8 +264,13 @@ fn render(md: &str, root: &gtk::Box) {
                 inline.push_str(&format!("<a href=\"{}\">", esc(&link_target(&dest_url))))
             }
             Event::End(TagEnd::Link) => inline.push_str("</a>"),
+            // No spaces inside the grey background: with a space there
+            // before a closing mark or another space ("agent )"), pango
+            // 1.52 lays some lines out wider than the width GTK 4.14 asked
+            // for, and GTK then reports the item's label as overlapping
+            // ("Expect overlapping widgets", Ubuntu 24.04).
             Event::Code(c) => inline.push_str(&format!(
-                "<tt><span background=\"#80808033\"> {} </span></tt>",
+                "<tt><span background=\"#80808033\">{}</span></tt>",
                 esc(&c)
             )),
             Event::Text(t) => {

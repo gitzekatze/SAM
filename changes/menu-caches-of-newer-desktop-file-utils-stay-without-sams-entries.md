@@ -11,3 +11,8 @@
   whose name and text name no menu entry of SAM's, neither an app's nor
   SAM's own. Any cache that still names one of SAM's entries fails the
   test, as before, and so does a file named like one of them.
+- The window's guide shows inline code without a space inside its grey
+  background. With that space before a closing mark or another space,
+  pango 1.52 laid some lines out wider than GTK 4.14 had measured them,
+  and GTK reported overlapping widgets on Ubuntu 24.04; the guide's new
+  sentence about the caches made it happen.
