@@ -499,8 +499,14 @@ under *What's new* already.
 - `make mutants-diff` checks that the tests of a change would catch a
   mistake in it, and CONTRIBUTING describes when to write the test first.
 - An upgrade test builds the last released SAM, creates apps, settings and a
-  preset with it, and checks that the new version keeps them and still
-  starts the apps; `scripts/new-version.sh` runs it before every release.
+  preset with it, and checks them with the new version; `scripts/new-version.sh`
+  has it run before every release. From SAM 0.1.0, whose app records the
+  new version no longer reads, it runs in break mode: each old record is
+  left untouched and named, no old app starts, the preset is still read and
+  the settings are kept, and each AppImage added again becomes a new app
+  that starts. From later versions it checks that the new version keeps
+  everything and still starts the apps. The two source trees' format
+  numbers choose the mode.
 - Updates are tested end to end against a local HTTPS server: finding the
   newer version, downloading only the changed parts, swapping the file while
   keeping the old one, refusing a damaged download, and refusing plain HTTP.

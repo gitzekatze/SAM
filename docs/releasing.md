@@ -30,11 +30,29 @@ the steps; the list says what it does and what stays a person's job.
    without a desktop session, see [testing](testing.md)).
 4. **Upgrades work:** `tests/upgrade/run.sh vLAST target/upgrade-test` builds
    this checkout's SAM and the last released version, creates apps, settings
-   and a preset with the last one, and checks that this checkout's build
-   keeps them and still starts the apps. SAM asks once for a review of
-   each app whose record has no checksum (0.1.0 saves none); the test
-   confirms it as a person does. It runs only in a container of its own
-   or in an account without a desktop session ([testing](testing.md)).
+   and a preset with the last one, and checks them with this checkout's
+   build in one of two modes, chosen from the two source trees, never from
+   what the new SAM does:
+   - **Break mode** when the last version's file format (`CURRENT` in its
+     `crates/sam-core/src/format.rs`, 0 where that file is missing) is
+     below the oldest app record format this checkout reads
+     (`OLDEST_READ`). That is the case from v0.1.0, whose app records this
+     SAM no longer reads. The test checks that no old app record is read
+     and each stays byte for byte as it was, that `sam-jail list` names
+     each, that `sam-jail run` and an old menu entry stop with the reason
+     and start nothing, that the old preset is still read (its network
+     `filtered` as no network, its raw arguments under `extra_backend_args`
+     as the raw-argument setting), that the setting is kept, and that each
+     AppImage added again becomes a new app that passes the sandbox check
+     and starts.
+   - **Continuity mode** for every later release: this checkout's build
+     keeps the apps with their permissions, the preset and the setting, asks
+     for no review, and still starts the apps.
+
+   A format number that cannot be read stops the test with an error;
+   `tests/upgrade/run.sh --self-test` checks the choice of mode. It runs only
+   in a container of its own or in an account without a desktop session
+   ([testing](testing.md)).
    `scripts/new-version.sh` hands it to the program
    `SAM_RELEASE_UPGRADE_COMMAND` names (see below).
 5. **Translations are complete:** `python3 scripts/i18n.py check`.
@@ -94,8 +112,9 @@ scripts/new-version.sh X.Y.Z
 It checks that the version is new, the tree is clean, a program to run the
 tests is named (`SAM_RELEASE_TEST_COMMAND`, or `SKIP_TESTS=1` after the
 tests passed elsewhere on this commit), `main` matches GitHub, the last CI
-run on it passed and the release key is here, and that data made by the
-last released version still works.
+run on it passed and the release key is here, and that the upgrade test
+from the last released version passes (in break mode from v0.1.0, in
+continuity mode afterwards; see check 4 above).
 
 The script never runs that upgrade test itself: the upgrade test builds
 this checkout's SAM and the last release and starts SAM's programs and
@@ -107,7 +126,8 @@ session ([testing](testing.md)). The program gets the checkout's path and
 the last release's tag (for example `v0.1.0`) as its two arguments. It should run
 `tests/upgrade/run.sh TAG WORKDIR` in that checkout, which builds the
 checkout's own `sam-jail` first (into `CARGO_TARGET_DIR` when that is set)
-and checks with that build, and pass on the output. Give the program's
+and checks with that build, in break mode from v0.1.0 and in continuity
+mode from every later tag, and pass on the output. Give the program's
 absolute path, without arguments. Only exit status 0 together with the
 test's line `RESULT pass` counts as passed; otherwise the script stops,
 names the program and its exit status and keeps the output in
