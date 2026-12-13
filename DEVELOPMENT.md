@@ -5,7 +5,7 @@
 > the version reports changed over time, and the latest commits. For people
 > who use SAM, the front page is [README.md](README.md).
 >
-> Generated on 2026-12-13 at 23:51 from commit `09baa0a5`
+> Generated on 2026-12-14 at 00:27 from commit `396325f4`
 > by `scripts/dashboard.py`. The website
 > builds this page again with every change to SAM; this file in the repository
 > is renewed with every version report (`make report`).
@@ -17,13 +17,13 @@
 | | |
 |---|---|
 | **Tests** | ✅ 491 pass, 0 fail in the latest version report (of 2026-11-21 on commit 0fe5e52) |
-| **Tests in the code** | 1,803, of which 62 guard against bugs that really happened |
+| **Tests in the code** | 1,804, of which 62 guard against bugs that really happened |
 | **Functions** | 44, each with a test, a scripted check or a stated gap |
 | **Real AppImages** | 229 of 240 start in their sandbox (run of 2026-11-20 on commit 707cdd3) |
 | **Mutation testing** | 86.6 % of 1,364 deliberate mistakes caught (of those that could be built; run of 2026-11-20 on commit 707cdd3) |
 | **Version** | 0.1.0 (the number changes only when a version is published) |
-| **Latest commit** | `09baa0a5` Merge the final head of the branch that no longer reads app records of an older SAM |
-| **Commits so far** | 1948 |
+| **Latest commit** | `396325f4` SAM's release guide says the upgrade test runs in break mode from v0.1.0 |
+| **Commits so far** | 1951 |
 | **Version reports** | 10; the newest is [0.1.0-0fe5e52](docs/reports/0.1.0-0fe5e52.md) |
 
 > **How to read the badge:** it shows the last CI run on GitHub (unit,
@@ -48,7 +48,7 @@
 | **Keeping things safe over time** | SAM notices settings changed behind its back and changed or moved AppImages, and updates come over HTTPS and are checked. | 3 | 155 | ✅ passing, 103 newer than the report |
 | **Managing** | Removing an app or SAM deletes what the user guide says it deletes, and bug reports hide what the security page lists. | 5 | 81 | ✅ passing, 49 newer than the report |
 | **The window** | The window: overview, Permission Manager, translations, and use with keyboard and screen reader. | 4 | 47 | ✅ passing, 24 newer than the report |
-| **Foundations** | SAM's own files survive versions, its parts stay cleanly separated, and it is built, checked and released as it says. | 4 | 135 | ✅ passing, 107 newer than the report |
+| **Foundations** | SAM's own files survive versions, its parts stay cleanly separated, and it is built, checked and released as it says. | 4 | 136 | ✅ passing, 108 newer than the report |
 
 ## The evidence
 
@@ -117,9 +117,9 @@
 | **sam-sandbox** | 239 | 4 | 0 | 243 | `████░░░░░░░░░░░` |
 | **sam-runner** | 538 | 277 | 45 | 815 | `███████████████` |
 | **sam-storage** | 23 | 0 | 2 | 23 | `░░░░░░░░░░░░░░░` |
-| **sam-jail-cli** | 28 | 234 | 3 | 262 | `█████░░░░░░░░░░` |
+| **sam-jail-cli** | 28 | 235 | 3 | 263 | `█████░░░░░░░░░░` |
 | **sam-gtk** | 68 | 0 | 1 | 68 | `█░░░░░░░░░░░░░░` |
-| **all parts** | **1272** | **531** | **62** | **1803** | |
+| **all parts** | **1272** | **532** | **62** | **1804** | |
 
 ### Scripted checks of the window and of real AppImages
 
@@ -1663,7 +1663,7 @@
 
 </details>
 
-<details><summary><b>sam-jail-cli</b> — The command line and its JSON interface (262 tests)</summary>
+<details><summary><b>sam-jail-cli</b> — The command line and its JSON interface (263 tests)</summary>
 
 | Kind | Promise | Test |
 |---|---|---|
@@ -1929,6 +1929,7 @@
 | integration ⟲ | Unpacking limits hold inside the unpack sandbox too. | [`an_unpacking_limit_inside_the_sandbox_stops_unpacking`](crates/sam-jail-cli/tests/unpack.rs#L169) |
 | integration | An update where SAM can build no sandbox stops at once with that reason, before anything is downloaded or asked: the new version could be neither unpacked nor its signature checked there. | [`an_update_without_a_sandbox_stops_before_downloading`](crates/sam-jail-cli/tests/unpack.rs#L247) |
 | integration | The host's unpacking tools unpack what SAM's own reader cannot, inside the unpack sandbox, with the options SAM gives them (contract unpack-tools; audit D-M10: its tests saw only SAM's own reader). | [`the_host_tools_unpack_what_sams_own_reader_cannot`](crates/sam-jail-cli/tests/unpack.rs#L335) |
+| integration | The upgrade test chooses its mode from the two source trees: break mode when the format the older version writes (`CURRENT` in its format.rs, 0 where that file is missing, as in v0.1.0) is below the oldest app record format the newer tree reads (`OLDEST_READ`), else continuity mode. | [`the_upgrade_test_chooses_its_mode_from_the_two_source_trees`](crates/sam-jail-cli/tests/upgrade_script.rs#L36) |
 
 </details>
 
@@ -2033,6 +2034,9 @@
 
 | Commit | Date | Change |
 |---|---|---|
+| [`396325f4`](https://github.com/gitzekatze/SAM/commit/396325f4) | 2026-12-14 | SAM's release guide says the upgrade test runs in break mode from v0.1.0 |
+| [`e0b1341d`](https://github.com/gitzekatze/SAM/commit/e0b1341d) | 2026-12-14 | SAM's upgrade test chooses a break mode from the two source trees |
+| [`7e1173ab`](https://github.com/gitzekatze/SAM/commit/7e1173ab) | 2026-12-13 | SAM's development dashboard is generated from the committed state of this change |
 | [`09baa0a5`](https://github.com/gitzekatze/SAM/commit/09baa0a5) | 2026-12-13 | Merge the final head of the branch that no longer reads app records of an older SAM |
 | [`671ee8b8`](https://github.com/gitzekatze/SAM/commit/671ee8b8) | 2026-12-13 | SAM's development dashboard is generated from the committed state of this change |
 | [`e39c798a`](https://github.com/gitzekatze/SAM/commit/e39c798a) | 2026-12-13 | SAM keeps what a preset of SAM 0.1.0 holds and refuses every setting written flat |
@@ -2060,8 +2064,5 @@
 | [`cbf980cc`](https://github.com/gitzekatze/SAM/commit/cbf980cc) | 2026-12-13 | SAM's development dashboard and translation files are generated from the committed state of this change |
 | [`e28b5ca4`](https://github.com/gitzekatze/SAM/commit/e28b5ca4) | 2026-12-13 | SAM's test proves that switching off the compatibility mode step asks before it turns the whole network back on |
 | [`471511bc`](https://github.com/gitzekatze/SAM/commit/471511bc) | 2026-12-13 | SAM's test of the rule for another user's folder compares /tmp's owner instead of writing it into a message |
-| [`c41484e9`](https://github.com/gitzekatze/SAM/commit/c41484e9) | 2026-12-13 | SAM's development dashboard lists the new cleanup test of app records saved by an older SAM |
-| [`2d1ad98d`](https://github.com/gitzekatze/SAM/commit/2d1ad98d) | 2026-12-13 | Merge the latest state of the branch that drops the repair code of SAM 0.1.0 |
-| [`6f8a7997`](https://github.com/gitzekatze/SAM/commit/6f8a7997) | 2026-12-13 | SAM's documents state exactly which records start after a confirmation and name the settings backup |
 
 The full history is at [https://github.com/gitzekatze/SAM/commits/main](https://github.com/gitzekatze/SAM/commits/main).
