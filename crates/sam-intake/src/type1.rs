@@ -60,7 +60,7 @@ pub fn feed(
     mut pipe: impl Write + Send + 'static,
 ) -> JoinHandle<io::Result<u64>> {
     std::thread::spawn(move || {
-        block_sigpipe()?;
+        sam_core::util::block_sigpipe()?;
         let n = copy_without_system_area(&mut image, &mut pipe)?;
         if n != len {
             return Err(io::Error::other(sam_core::i18n::trf(
@@ -70,24 +70,6 @@ pub fn feed(
         }
         Ok(n)
     })
-}
-
-/// Blocks SIGPIPE for the calling thread only; every other thread keeps
-/// its signal mask.
-fn block_sigpipe() -> io::Result<()> {
-    // SAFETY: `set` is a local signal set that sigemptyset initialises
-    // before use; pthread_sigmask changes only the calling thread's mask
-    // and is given no place for the old one.
-    let r = unsafe {
-        let mut set: libc::sigset_t = std::mem::zeroed();
-        libc::sigemptyset(&mut set);
-        libc::sigaddset(&mut set, libc::SIGPIPE);
-        libc::pthread_sigmask(libc::SIG_BLOCK, &set, std::ptr::null_mut())
-    };
-    match r {
-        0 => Ok(()),
-        e => Err(io::Error::from_raw_os_error(e)),
-    }
 }
 
 /// Why a finished [`feed`] cut the image short, if it did. A tool that ends

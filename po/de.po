@@ -2694,42 +2694,42 @@ msgid "links D-Bus libraries"
 msgstr "bindet D-Bus-Bibliotheken ein"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-detect/src/signature.rs:78 crates/sam-runner/src/updates.rs:340
+#: crates/sam-detect/src/signature.rs:79 crates/sam-runner/src/updates.rs:340
 #: crates/sam-runner/src/updates.rs:360
 msgid "reading {file}"
 msgstr "{file} wird gelesen"
 
-#: crates/sam-detect/src/signature.rs:82
+#: crates/sam-detect/src/signature.rs:83
 msgid "the runtime has no signature sections"
 msgstr "die Laufzeitumgebung hat keine Signaturabschnitte"
 
-#: crates/sam-detect/src/signature.rs:88
+#: crates/sam-detect/src/signature.rs:89
 msgid "not signed"
 msgstr "nicht signiert"
 
-#: crates/sam-detect/src/signature.rs:94
+#: crates/sam-detect/src/signature.rs:95
 msgid "signed, but the signer's key is missing"
 msgstr "signiert, aber der Schlüssel des Unterzeichners fehlt"
 
-#: crates/sam-detect/src/signature.rs:102
+#: crates/sam-detect/src/signature.rs:103
 msgid "signed; install GnuPG (gpgv) to check the signature"
 msgstr "signiert; installiere GnuPG (gpgv), um die Signatur zu prüfen"
 
-#: crates/sam-detect/src/signature.rs:108
+#: crates/sam-detect/src/signature.rs:109
 msgid "temporary folder"
 msgstr "temporärer Ordner"
 
-#: crates/sam-detect/src/signature.rs:113
+#: crates/sam-detect/src/signature.rs:114
 msgid "GnuPG (gpg) is needed to read the signer's key"
 msgstr ""
 "GnuPG (gpg) wird gebraucht, um den Schlüssel des Unterzeichners zu lesen"
 
-#: crates/sam-detect/src/signature.rs:121
+#: crates/sam-detect/src/signature.rs:122
 msgid "signed, but the signer's key cannot be read"
 msgstr "signiert, aber der Schlüssel des Unterzeichners lässt sich nicht lesen"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-detect/src/signature.rs:135
+#: crates/sam-detect/src/signature.rs:136
 msgid ""
 "the file carries {count} keys instead of its signer's one; SAM does not "
 "accept its signature"
@@ -2738,7 +2738,7 @@ msgstr ""
 "erkennt ihre Signatur nicht an"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-detect/src/signature.rs:167
+#: crates/sam-detect/src/signature.rs:168
 msgid ""
 "signed by {signer}; the key comes with the file, so this shows it is "
 "unchanged, not who made it"
@@ -2746,7 +2746,7 @@ msgstr ""
 "signiert von {signer}; der Schlüssel liegt der Datei bei, deshalb zeigt das, "
 "dass sie unverändert ist, nicht wer sie gemacht hat"
 
-#: crates/sam-detect/src/signature.rs:169
+#: crates/sam-detect/src/signature.rs:170
 msgid ""
 "signed; the key comes with the file, so this shows it is unchanged, not who "
 "made it"
@@ -2755,7 +2755,7 @@ msgstr ""
 "unverändert ist, nicht wer sie gemacht hat"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-detect/src/signature.rs:170
+#: crates/sam-detect/src/signature.rs:171
 msgid ""
 "the signature by {signer} does not match the file: it was changed after "
 "signing"
@@ -2763,27 +2763,31 @@ msgstr ""
 "die Signatur von {signer} passt nicht zur Datei: Sie wurde nach dem "
 "Signieren verändert"
 
-#: crates/sam-detect/src/signature.rs:171
+#: crates/sam-detect/src/signature.rs:172
 msgid "the signature does not match the file: it was changed after signing"
 msgstr ""
 "die Signatur passt nicht zur Datei: Sie wurde nach dem Signieren verändert"
 
-#: crates/sam-detect/src/signature.rs:495
+#: crates/sam-detect/src/signature.rs:496
 msgid "no signature sections"
 msgstr "keine Signaturabschnitte"
 
-#: crates/sam-detect/src/signature.rs:496
+#: crates/sam-detect/src/signature.rs:497
 msgid "gpg missing"
 msgstr "gpg fehlt"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-detect/src/signature.rs:520
+#: crates/sam-detect/src/signature.rs:521
 msgid "GnuPG has no key {key}"
 msgstr "GnuPG hat keinen Schlüssel {key}"
 
-#: crates/sam-detect/src/signature.rs:551
+#: crates/sam-detect/src/signature.rs:547
 msgid "signature missing or too large"
 msgstr "Signatur fehlt oder ist zu groß"
+
+#: crates/sam-detect/src/signature.rs:564
+msgid "GnuPG ended before it read what to sign"
+msgstr "GnuPG endete, bevor es las, was zu signieren ist"
 
 #. Keep the {placeholders}; their order may change.
 #: crates/sam-detect/src/update_info.rs:74
