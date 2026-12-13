@@ -293,8 +293,11 @@ jobs:
       # DwarFS. With it, a test can make a DwarFS image with mkdwarfs and
       # have SAM unpack it with dwarfsextract (docs/contracts.toml,
       # dwarfs). x86_64 and aarch64, the processors CI tests on. Installed
-      # into /usr/local/bin, owned by root: SAM runs no outside program its
-      # own user could change (sam-core's `which`).
+      # into /usr/bin, never over a file already there: SAM runs no outside
+      # program its own user could change, the file or any folder above it
+      # (sam-core's `may_run`), and the runner's account may change
+      # /usr/local/bin. The step checks that rule for each program and
+      # names the place that breaks it.
       - name: DwarFS (its own static build)
         if: env.CODE == 'true'
         run: |
@@ -305,14 +308,33 @@ jobs:
             *) echo "No pinned DwarFS build for $arch." >&2; exit 1 ;;
           esac
           file="dwarfs-0.15.10-Linux-$arch.tar.xz"
-          curl -fsSL -o "$RUNNER_TEMP/$file" "https://github.com/mhx/dwarfs/releases/download/v0.15.10/$file"
+          curl -fsSL --proto '=https' --proto-redir '=https' --retry 3 --max-time 120 \
+            -o "$RUNNER_TEMP/$file" "https://github.com/mhx/dwarfs/releases/download/v0.15.10/$file"
           echo "$sum  $RUNNER_TEMP/$file" | sha256sum -c -
           mkdir -p "$RUNNER_TEMP/dwarfs"
           tar -xJf "$RUNNER_TEMP/$file" -C "$RUNNER_TEMP/dwarfs" --strip-components=1
-          sudo install -m 0755 "$RUNNER_TEMP/dwarfs/bin/mkdwarfs" "$RUNNER_TEMP/dwarfs/bin/dwarfsextract" /usr/local/bin/
-          # Each prints its name and version first in its help, and ends 0.
+          # Who owns /usr/local/bin and /usr/local here, and so why SAM
+          # would not run a program from there.
+          stat -c '%U:%G %a %n' /usr/local/bin /usr/local
           for tool in mkdwarfs dwarfsextract; do
-            "$tool" --help > "$RUNNER_TEMP/$tool.help"
+            if [ -e "/usr/bin/$tool" ] || [ -L "/usr/bin/$tool" ]; then
+              echo "/usr/bin/$tool already exists; this step does not replace it." >&2
+              exit 1
+            fi
+            sudo install -m 0755 "$RUNNER_TEMP/dwarfs/bin/$tool" "/usr/bin/$tool"
+            # SAM's rule: root owns the program and every folder above it,
+            # and the runner's account may write none of them.
+            p=$(realpath "/usr/bin/$tool")
+            while :; do
+              if [ "$(stat -c %u "$p")" != 0 ] || [ -w "$p" ]; then
+                echo "SAM would not run /usr/bin/$tool: $p ($(stat -c '%U:%G %a' "$p")) is not root's alone, or $(id -un) may write it." >&2
+                exit 1
+              fi
+              [ "$p" = / ] && break
+              p=$(dirname "$p")
+            done
+            # Each prints its name and version first in its help, and ends 0.
+            "/usr/bin/$tool" --help > "$RUNNER_TEMP/$tool.help"
             grep -F "$tool (" "$RUNNER_TEMP/$tool.help"
           done
 
@@ -325,36 +347,47 @@ jobs:
 
       # A user service manager for the runner's account, so that systemd-run
       # can give an unpacking a memory cgroup as on a desktop. GitHub's
-      # runner starts none by itself; lingering starts one. Then a check:
-      # a temporary scope with a memory limit, whose own cgroup must show
-      # exactly that limit. Only when it does,
-      # the tests run with SAM_REQUIRE_CGROUP=1, and a cgroup test that
-      # cannot run here fails instead of saying "not here". Otherwise this
-      # step says so in a notice and does not fail: those tests say "not
-      # here" in CI and run in the test VM only.
+      # runner may have none; lingering makes sure one runs for the whole
+      # job. Then the check SAM itself makes: a temporary scope of that
+      # manager, reached through /run/user/UID, asks for a memory limit and
+      # no swap, and its own cgroup must show exactly that limit in
+      # memory.max and then 0 in memory.swap.max; a missing file counts as
+      # no cgroup. That proves the runner's user manager gives the limit
+      # asked. The tests then run with SAM_REQUIRE_CGROUP=1, so a cgroup
+      # test that cannot run here fails instead of saying "not here". If
+      # the check fails, this step fails and names the part that failed:
+      # running those tests only in the test VM was planned for a CI that
+      # cannot give a scope a memory limit, and every runner kind here can.
       - name: A user service manager for the memory limit
         id: user-manager
         if: env.CODE == 'true'
         run: |
           uid=$(id -u)
           limit=268435456
+          if ! sudo loginctl enable-linger "$(id -un)"; then
+            echo "::error title=No user service manager::loginctl enable-linger failed for $(id -un)."
+            exit 1
+          fi
+          if ! sudo systemctl start "user@$uid.service"; then
+            echo "::error title=No user service manager::systemctl could not start user@$uid.service."
+            exit 1
+          fi
           rc=0
-          got=
-          if sudo loginctl enable-linger "$(id -un)" && sudo systemctl start "user@$uid.service"; then
-            # shellcheck disable=SC2016 # expanded by the inner sh, in the scope.
-            got=$(XDG_RUNTIME_DIR="/run/user/$uid" systemd-run --user --scope --quiet --unit="sam-ci-cgroup-check-$$" \
-              -p MemoryMax="$limit" -p MemorySwapMax=0 -p TasksMax=64 \
-              -- /bin/sh -c 'cat "/sys/fs/cgroup$(sed -n "s/^0:://p" /proc/self/cgroup)/memory.max"' 2>&1) || rc=$?
-          else
-            rc=$?
-            got="no user service manager started"
+          # shellcheck disable=SC2016 # expanded by the inner sh, in the scope.
+          got=$(XDG_RUNTIME_DIR="/run/user/$uid" systemd-run --user --scope --quiet --unit="sam-ci-cgroup-check-$$" \
+            -p MemoryMax="$limit" -p MemorySwapMax=0 -p TasksMax=64 \
+            -- /bin/sh -c 'd="/sys/fs/cgroup$(sed -n "s/^0:://p" /proc/self/cgroup)"; cat "$d/memory.max" "$d/memory.swap.max"' 2>&1) || rc=$?
+          seen=$(printf '%s' "$got" | tr '\n' ' ')
+          if [ "$rc" -ne 0 ]; then
+            echo "::error title=No memory cgroup::The check in a scope of the user service manager ended with status $rc and printed: $seen"
+            exit 1
           fi
-          if [ "$rc" -eq 0 ] && [ "$got" = "$limit" ]; then
-            echo "cgroup=confirmed" >> "$GITHUB_OUTPUT"
-            echo "A scope of the user service manager has the memory limit asked ($limit bytes): the cgroup tests must run here."
-          else
-            echo "::notice title=No memory cgroup in CI::The check ended with status $rc and printed: $(printf '%s' "$got" | tr '\n' ' '). The cgroup tests say \"not here\" in this job and run in the test VM only."
+          if [ "$seen" != "$limit 0" ]; then
+            echo "::error title=No memory cgroup::The scope's cgroup shows memory.max and memory.swap.max as \"$seen\", not \"$limit 0\"."
+            exit 1
           fi
+          echo "cgroup=confirmed" >> "$GITHUB_OUTPUT"
+          echo "A scope of the runner's user service manager, reached through /run/user/$uid, has the memory limit asked ($limit bytes) and no swap."
 
       - name: Rust (stable, SAM needs 1.92+)
         if: env.CODE == 'true'
@@ -461,9 +494,10 @@ jobs:
           CGROUP: ${{ steps.user-manager.outputs.cgroup }}
         # SAM_REQUIRE_SANDBOX: a sandbox test that cannot run here fails
         # instead of skipping, so a green run always tested the sandbox.
-        # SAM_REQUIRE_CGROUP: set only where the step "A user service
-        # manager for the memory limit" saw the memory cgroup work; then a
-        # cgroup test that cannot run here fails instead of skipping.
+        # SAM_REQUIRE_CGROUP: set from the step "A user service manager for
+        # the memory limit", which fails unless it saw the memory cgroup
+        # work; then a cgroup test that cannot run here fails instead of
+        # skipping.
         # SAM_SKIP_LOG: every test that says "not here" is written down,
         # below $RUNNER_TEMP: the build folder comes from the cache, and
         # an older run's lines there would be judged again.

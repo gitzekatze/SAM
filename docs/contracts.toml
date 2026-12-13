@@ -324,7 +324,7 @@ probe = "program:dwarfsextract"
 tests = ["an_appimage_with_a_dwarfs_image_is_recognized"]
 on_break = "feature"
 coverage = "partial"
-gaps = "Only recognizing a DwarFS AppImage is tested; no test unpacks one with dwarfsextract yet. CI installs DwarFS's own static build for that, pinned by its SHA-256 (.github/workflows/ci.yml); no Ubuntu or Debian release packages DwarFS."
+gaps = "Only recognizing a DwarFS AppImage is tested; no test unpacks one with dwarfsextract yet. CI installs DwarFS's own static build for that into /usr/bin, pinned by its SHA-256 and checked against SAM's rule for the programs it runs (.github/workflows/ci.yml); no Ubuntu or Debian release packages DwarFS."
 playbook = "Without dwarfsextract SAM asks before using the AppImage's own unpacker. DwarFS AppImages are rare; check the option names in the dwarfs release notes."
 
 [[contract]]

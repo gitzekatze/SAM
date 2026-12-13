@@ -92,9 +92,8 @@ All of them run in CI and block a merge when they fail:
   read-only by default and only listed jobs may write; every file a `run:`
   step fetches with curl or wget is checked against a fixed checksum
   (actionlint, the AppImage runtime, the diagram script, cargo-deny,
-  DwarFS), and
-  cargo-deny's own action, which fetches the program unchecked, is not
-  used; every shell and Python file is linted;
+  DwarFS), and cargo-deny's own action, which fetches the program
+  unchecked, is not used; every shell and Python file is linted;
   every document the code reads counts as code in CI's change filter; and
   every `cargo test` a workflow, script or the Makefile runs fails instead
   of skipping where it cannot build a sandbox (`SAM_REQUIRE_SANDBOX=1`).
