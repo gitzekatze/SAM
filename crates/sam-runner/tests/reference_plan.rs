@@ -1515,10 +1515,12 @@ fn the_reference_model_catches_a_check_that_leaves_out_a_grant() {
 
 /// The reference model catches a check that expects another object at a
 /// granted folder: the identity of `~/elsewhere` for `~/work`.
-/// On the start's plan: a plan that binds another object for `~/work`
-/// (`~/elsewhere`) cannot change the object the check expects, which it
-/// takes from the place the settings name; the check expects there what
-/// the plan shows of `~/work`, nothing, and the model names that by P1.
+/// On the start's plan: a plan that binds another object at `~/work`
+/// (the folder `~/elsewhere`), and still shows `~/work` where the settings
+/// grant it, cannot change the object the check expects, which it takes
+/// from the place the settings name; what decides is the bound folder:
+/// the check expects at `~/work` what the settings allow at `~/elsewhere`,
+/// nothing, and the model names that by P1.
 #[test]
 fn the_reference_model_catches_a_check_that_expects_another_object() {
     environment();
@@ -1540,11 +1542,14 @@ fn the_reference_model_catches_a_check_that_expects_another_object() {
     let check = OnThePlan {
         plan: |a: &mut Answers| {
             extra(a, &work).bound = elsewhere.clone();
-            unshow(a, &work);
-            a.shown.push((elsewhere.clone(), true));
         },
         rules: with_own_rules,
     };
+    assert_eq!(
+        check.answers(&sc).shown_at(&work),
+        Some(true),
+        "the plan still shows ~/work"
+    );
     caught(&sc, &check, Property::P1, &work, Rule::F4ExtraGrant);
     let r = compare(&check, &sc);
     assert!(
