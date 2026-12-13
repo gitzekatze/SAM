@@ -403,8 +403,9 @@ fn the_sandbox_check_passes_and_catches_mismatches() {
             "O1: the folder seen"
         );
     } else {
-        sam_runner::contracts::not_here(
+        sam_runner::contracts::skip(
             "this process is root, or `/usr/share` is no folder of another user that only its owner may write",
-        );
+        )
+        .unwrap_or_else(|e| panic!("{e}"));
     }
 }

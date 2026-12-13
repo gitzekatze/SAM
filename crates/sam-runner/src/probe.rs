@@ -1493,9 +1493,10 @@ mod tests {
         let me = unsafe { libc::geteuid() };
         let top = std::fs::metadata("/").unwrap();
         if me == 0 || top.uid() == me || top.mode() & 0o022 != 0 {
-            crate::contracts::not_here(
+            crate::contracts::skip(
                 "this process is root, owns `/`, or `/` lets others write, so `/` is no folder of another user it may not write",
-            );
+            )
+            .unwrap_or_else(|e| panic!("{e}"));
             return;
         }
         assert!(!person_can_write(Path::new("/")), "root's folder `/`");

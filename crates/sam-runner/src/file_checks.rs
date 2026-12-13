@@ -1366,9 +1366,10 @@ mod tests {
         let another = fs::metadata(system)
             .is_ok_and(|m| m.is_dir() && m.uid() != me && m.mode() & 0o022 == 0);
         if me == 0 || !another {
-            crate::contracts::not_here(
+            crate::contracts::skip(
                 "this process is root, or `/usr/share` is no folder of another user that only its owner may write",
-            );
+            )
+            .unwrap_or_else(|e| panic!("{e}"));
             return;
         }
         let written = perms(|f| f.custom_write = vec![text(system)]);

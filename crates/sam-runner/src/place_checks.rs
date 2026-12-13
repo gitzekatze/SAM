@@ -627,9 +627,10 @@ mod tests {
         if me != 0 && another {
             c.walk.programs.push((system.clone(), system.clone()));
         } else {
-            crate::contracts::not_here(
+            crate::contracts::skip(
                 "this process is root, or `/usr/bin/env` is no file of another user that only its owner may write",
-            );
+            )
+            .unwrap_or_else(|e| panic!("{e}"));
         }
         let (items, _) = c.checks(&PermissionSet::strict_gui());
         let plan = probe::ProbePlan {
