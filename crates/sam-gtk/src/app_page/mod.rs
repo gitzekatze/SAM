@@ -334,7 +334,7 @@ impl AppPage {
         // shows and the settings it checks (function 20).
         let check_group = adw::PreferencesGroup::builder()
             .title(tr("Test"))
-            .description(tr("Starts this app's sandbox with a test program instead of the app and confirms from inside that it shows your home and folders as SAM decided for this start, never more than your settings and SAM's own rules allow, and that the network, display, sound, device, D-Bus, socket, environment and protection-layer settings apply. Nothing is changed."))
+            .description(tr("Starts this app's sandbox with a test program instead of the app and confirms from inside that it shows your home and folders as SAM decided for this start, never more than your settings and SAM's own rules allow, and that the network, display, sound, device, D-Bus, socket, environment and protection-layer settings apply. The check changes none of your files."))
             .build();
         let check_summary = adw::ActionRow::builder()
             .title(tr("Not checked yet"))

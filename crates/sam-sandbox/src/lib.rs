@@ -278,6 +278,9 @@ pub fn system_places(p: &PermissionSet) -> Vec<PathBuf> {
     out
 }
 
+/// Where the sandbox shows SAM's helper, read-only, which runs the app.
+pub const HELPER_INSIDE: &str = "/run/sam/sam-jail-run";
+
 /// Protected paths created (empty) before a start that shows them writable
 /// when they are missing, so they can be mounted read-only: an app could
 /// create them otherwise. Not while another launch watches one as empty
@@ -2194,6 +2197,65 @@ impl Views {
     }
 }
 
+/// Where the app reaches host path `p` inside a sandbox, one part after
+/// the other as Linux reads a path ([`Views::reached_through`]): a link the
+/// sandbox makes itself (`made`: its target at a place) is followed
+/// wherever it lies, and a link of the computer where a grant shows the
+/// folder it lies in (`grant`: the place of the deepest grant that shows a
+/// place) (a grant's own place is a mount point inside, never a link).
+/// `None` when the way ends outside what the sandbox shows, or loops. The
+/// plan's views and the indexed answers of a check
+/// ([`answers::Lookup`]) ask this one walk, each finding the link and the
+/// grant at a place in its own way.
+pub(crate) fn follow<'m, 'g>(
+    p: &Path,
+    made: impl Fn(&Path) -> Option<&'m PathBuf>,
+    grant: impl Fn(&Path) -> Option<&'g Path>,
+) -> Option<PathBuf> {
+    if !p.is_absolute() {
+        return None;
+    }
+    // The parts still to read, the next one last.
+    let mut todo: Vec<OsString> = Vec::new();
+    let add = |todo: &mut Vec<OsString>, path: &Path| {
+        for c in path.components().rev() {
+            match c {
+                Component::Normal(n) => todo.push(n.to_os_string()),
+                Component::ParentDir => todo.push("..".into()),
+                _ => {}
+            }
+        }
+    };
+    add(&mut todo, p);
+    let mut at = PathBuf::from("/");
+    // As many links as Linux follows in one path.
+    let mut links = 0;
+    while let Some(c) = todo.pop() {
+        if c == ".." {
+            at.pop();
+            continue;
+        }
+        at.push(&c);
+        let own = made(&at);
+        let inside = grant(&at).is_some_and(|g| at != g);
+        if own.is_none() && !inside {
+            continue;
+        }
+        if let Some(target) = own.cloned().or_else(|| fs::read_link(&at).ok()) {
+            links += 1;
+            if links > 40 {
+                return None;
+            }
+            at.pop();
+            if target.is_absolute() {
+                at = PathBuf::from("/");
+            }
+            add(&mut todo, &target);
+        }
+    }
+    grant(&at).is_some().then_some(at)
+}
+
 impl Views {
     /// The deepest grant that shows `p`, if any (a later, deeper mount wins).
     fn grant_of(&self, p: &Path) -> Option<&(PathBuf, bool)> {
@@ -2259,48 +2321,11 @@ impl Views {
     /// home): such a link is followed wherever it lies, since the sandbox
     /// puts it there whatever the computer holds at that name.
     fn reached_through(&self, p: &Path, made: &[(PathBuf, PathBuf)]) -> Option<PathBuf> {
-        if !p.is_absolute() {
-            return None;
-        }
-        // The parts still to read, the next one last.
-        let mut todo: Vec<OsString> = Vec::new();
-        let add = |todo: &mut Vec<OsString>, path: &Path| {
-            for c in path.components().rev() {
-                match c {
-                    Component::Normal(n) => todo.push(n.to_os_string()),
-                    Component::ParentDir => todo.push("..".into()),
-                    _ => {}
-                }
-            }
-        };
-        add(&mut todo, p);
-        let mut at = PathBuf::from("/");
-        // As many links as Linux follows in one path.
-        let mut links = 0;
-        while let Some(c) = todo.pop() {
-            if c == ".." {
-                at.pop();
-                continue;
-            }
-            at.push(&c);
-            let own = made.iter().rev().find(|(l, _)| *l == at).map(|(_, t)| t);
-            let inside = self.grant_of(&at).is_some_and(|(g, _)| at != *g);
-            if own.is_none() && !inside {
-                continue;
-            }
-            if let Some(target) = own.cloned().or_else(|| fs::read_link(&at).ok()) {
-                links += 1;
-                if links > 40 {
-                    return None;
-                }
-                at.pop();
-                if target.is_absolute() {
-                    at = PathBuf::from("/");
-                }
-                add(&mut todo, &target);
-            }
-        }
-        self.visible(&at).then_some(at)
+        follow(
+            p,
+            |at| made.iter().rev().find(|(l, _)| l == at).map(|(_, t)| t),
+            |at| self.grant_of(at).map(|(g, _)| g.as_path()),
+        )
     }
 
     /// The places to mount on to cover host path `p` inside the sandbox:
@@ -4960,10 +4985,10 @@ impl Section<'_> {
         // Landlock helper.
         let mut cmd: Vec<String> = Vec::new();
         if let Some(helper) = &ctx.helper {
-            a.op2("--ro-bind", &helper.binary, "/run/sam/sam-jail-run");
+            a.op2("--ro-bind", &helper.binary, HELPER_INSIDE);
             a.op2("--ro-bind", &helper.spec, "/run/sam/sandbox.json");
             cmd.extend([
-                "/run/sam/sam-jail-run".into(),
+                HELPER_INSIDE.into(),
                 "--sandbox-exec".into(),
                 "/run/sam/sandbox.json".into(),
                 "--".into(),
@@ -5626,12 +5651,15 @@ mod tests {
     /// folder of this computer the sandbox binds at its own place inside a
     /// folder it makes itself (`/etc`, `/run`, `/dev`, `/sys`, and `/usr`
     /// where only part of it is shown), the places links there lead to
-    /// among them, with nothing granted and with every device, sound, the
-    /// bus and the network granted: a bind added to the sandbox and not to
-    /// the list would fail a correct sandbox's check. Not the runtime folder
-    /// (sockets). And the other way: the sandbox binds each folder of this
-    /// computer the list holds, under the same settings, so a bind removed
-    /// while the list keeps it would cost the check a probe.
+    /// among them, with nothing granted, with each device, sound, raw
+    /// sound, the bus and the network granted alone, and with all of them:
+    /// a bind added to the sandbox and not to the list would fail a correct
+    /// sandbox's check, and so would a list that names a setting's places
+    /// under the wrong setting (review of PR 208, N-R5: with all of them on
+    /// or off together, a wrong condition for one setting passed). Not the
+    /// runtime folder (sockets). And the other way: the sandbox binds each
+    /// folder of this computer the list holds, under the same settings, so
+    /// a bind removed while the list keeps it would cost the check a probe.
     #[test]
     fn the_checks_list_of_system_places_holds_every_folder_the_sandbox_binds_there() {
         let binds = [
@@ -5642,24 +5670,42 @@ mod tests {
             "--dev-bind",
             "--dev-bind-try",
         ];
+        // Every setting the list reads, each granted alone.
+        type Grant = fn(&mut PermissionSet);
+        let settings: [(&str, Grant); 9] = [
+            ("the network", |p| p.network.mode = NetworkMode::Full),
+            ("the GPU", |p| p.devices.gpu = true),
+            ("raw USB", |p| p.devices.usb = true),
+            ("all input devices", |p| p.devices.input = true),
+            ("game controllers", |p| p.devices.gamepads = true),
+            ("the webcam", |p| p.devices.webcam = true),
+            ("sound", |p| p.audio.enabled = true),
+            ("raw ALSA devices", |p| p.audio.alsa_raw = true),
+            ("the session bus", |p| {
+                p.dbus.session.mode = DbusMode::Filtered;
+            }),
+        ];
+        let mut combinations: Vec<(String, Vec<Grant>)> = vec![("nothing".into(), Vec::new())];
+        combinations.extend(
+            settings
+                .iter()
+                .map(|(name, grant)| (format!("only {name}"), vec![*grant])),
+        );
+        combinations.push((
+            "everything".into(),
+            settings.iter().map(|(_, grant)| *grant).collect(),
+        ));
         let mut checked = 0;
         for minimal in [false, true] {
-            for all in [false, true] {
+            for (granted, grants) in &combinations {
                 let mut ctx = sample_context();
                 let p = &mut ctx.permissions;
                 p.advanced.host_runtime = match minimal {
                     true => HostRuntime::Minimal,
                     false => HostRuntime::Full,
                 };
-                if all {
-                    p.network.mode = NetworkMode::Full;
-                    p.devices.gpu = true;
-                    p.devices.usb = true;
-                    p.devices.input = true;
-                    p.devices.webcam = true;
-                    p.audio.enabled = true;
-                    p.audio.alsa_raw = true;
-                    p.dbus.session.mode = DbusMode::Filtered;
+                for grant in grants {
+                    grant(p);
                 }
                 let list = system_places(&ctx.permissions);
                 let a = args_of(&ctx);
@@ -5684,7 +5730,7 @@ mod tests {
                     checked += 1;
                     assert!(
                         list.iter().any(|s| at.starts_with(s)),
-                        "the sandbox binds {dst} (minimal {minimal}, all {all}), the check's list does not hold it: {list:?}"
+                        "the sandbox binds {dst} (minimal {minimal}, {granted}), the check's list does not hold it: {list:?}"
                     );
                 }
                 // A link or a missing place gets no bind of its own
@@ -5696,7 +5742,7 @@ mod tests {
                     checked += 1;
                     assert!(
                         at_own.iter().any(|d| Path::new(d.as_str()) == at),
-                        "the check's list holds {} (minimal {minimal}, all {all}), the sandbox does not bind it",
+                        "the check's list holds {} (minimal {minimal}, {granted}), the sandbox does not bind it",
                         at.display()
                     );
                 }

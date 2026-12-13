@@ -19,6 +19,42 @@ fn usable() -> bool {
         && sam_runner::find_helper().is_some()
 }
 
+/// The first of `candidates` that belongs to another user than this
+/// process's and lets only its owner write (no write bit for its group or
+/// for others), for step 9 below. Where none does, the reason names the
+/// exact part: that this process runs as root, or its user id and each
+/// candidate's owner and mode, or why it could not be read (CI run
+/// 49150914140: GitHub's Ubuntu runners make `/usr/share` writable for
+/// everyone). The same list and rule as `probe::OTHER_USERS_FOLDERS` and
+/// `probe::of_another_user`, which serve the library's own tests and which
+/// this test cannot reach.
+fn of_another_user(candidates: &[&str]) -> Result<std::path::PathBuf, String> {
+    use std::os::unix::fs::MetadataExt;
+    // SAFETY: geteuid takes nothing and cannot fail.
+    let me = unsafe { libc::geteuid() };
+    if me == 0 {
+        return Err(
+            "this process runs as root (user id 0), which may write every folder and file".into(),
+        );
+    }
+    let mut seen = Vec::new();
+    for at in candidates {
+        match fs::metadata(at) {
+            Ok(m) if m.uid() != me && m.mode() & 0o022 == 0 => return Ok(at.into()),
+            Ok(m) => seen.push(format!(
+                "`{at}` has owner {} and mode {:04o}",
+                m.uid(),
+                m.mode() & 0o7777
+            )),
+            Err(e) => seen.push(format!("`{at}` cannot be read ({e})")),
+        }
+    }
+    Err(format!(
+        "this process runs as user {me}, and none of these belongs to another user and lets only its owner write: {}",
+        seen.join("; ")
+    ))
+}
+
 /// The sandbox check passes when the settings apply, and catches a setting that does not apply.
 #[test]
 fn the_sandbox_check_passes_and_catches_mismatches() {
@@ -246,5 +282,207 @@ fn the_sandbox_check_passes_and_catches_mismatches() {
             .any(|f| f.starts_with("Extra folder ~/.mozilla/firefox:")),
         "G-14: the credential store the sandbox shows is reported: {:?}",
         failures(&out)
+    );
+
+    // 7. A start place, a credential store and SAM's helper (A2b): with the
+    //    whole home writable, the sandbox locks `~/.bashrc` read-only and
+    //    hides `~/.netrc`, the helper is shown read-only while it runs, and
+    //    nothing fails; "your files" read and write in a private home
+    //    passes too. Shown writable by a raw Bubblewrap argument, the start
+    //    place must fail the check (before A2b only autostart and menu
+    //    entries were probed).
+    let bashrc = home.join(".bashrc");
+    fs::write(&bashrc, "# a start file\n").unwrap();
+    fs::write(home.join(".netrc"), "machine example.org\n").unwrap();
+    let whole_home = |raw: Vec<String>| {
+        let mut p = PermissionSet::strict_gui();
+        p.filesystem.home = true;
+        p.filesystem.home_access = Access::Rw;
+        p.advanced.extra_bwrap_args = raw;
+        p
+    };
+    app.set_permissions(&id, whole_home(Vec::new())).unwrap();
+    let out = app.verify(&id).unwrap();
+    assert!(failures(&out).is_empty(), "A2b: {:?}", failures(&out));
+    for title in [
+        "Start place ~/.bashrc cannot be changed",
+        "Start place ~/.config/user-dirs.dirs cannot be changed",
+        "Credential store ~/.netrc stays hidden",
+        "SAM's program /run/sam/sam-jail-run cannot be changed",
+    ] {
+        assert!(passed(&out, title), "A2b: {title} checked");
+    }
+    // The helper was seen where the sandbox shows it, not passed unseen.
+    let helper = out
+        .report
+        .results
+        .iter()
+        .find(|r| r.title == "SAM's program /run/sam/sam-jail-run cannot be changed")
+        .map(|r| r.observed.as_str());
+    assert_eq!(
+        helper,
+        Some("can read, cannot write"),
+        "A2b: the helper seen"
+    );
+    let mut p = PermissionSet::strict_gui();
+    p.filesystem.files = Access::Rw;
+    app.set_permissions(&id, p).unwrap();
+    let out = app.verify(&id).unwrap();
+    assert!(
+        failures(&out).is_empty(),
+        "A2b, your files: {:?}",
+        failures(&out)
+    );
+    assert!(passed(&out, "Your files: ~/ref"), "A2b: entry checked");
+    let at = bashrc.display().to_string();
+    app.set_permissions(&id, whole_home(vec!["--bind".into(), at.clone(), at]))
+        .unwrap();
+    let out = app.verify(&id).unwrap();
+    assert!(
+        failures(&out)
+            .iter()
+            .any(|f| f.starts_with("Start place ~/.bashrc cannot be changed:")),
+        "the start place shown writable is reported: {:?}",
+        failures(&out)
+    );
+
+    // 8. A folder the mount shows writable that Landlock refuses (review of
+    //    PR 213, M3): the kernel's answer whether this process may write
+    //    there does not ask Landlock, so the check must try. A raw
+    //    Bubblewrap argument puts rules of this test's own in place of
+    //    SAM's for its helper: Landlock lets the app write nowhere, and the
+    //    one check, of the whole home shown writable, expects it writable.
+    //    The check must fail, and its try leaves nothing in the home.
+    let refusing = root.join("landlock-refuses.json");
+    let spec = sam_runner::kernel::SandboxSpec {
+        landlock: Some(sam_runner::kernel::LandlockSpec {
+            read: vec!["/".into()],
+            write: Vec::new(),
+        }),
+        probe: Some(sam_runner::probe::ProbePlan {
+            checks: vec![sam_runner::probe::ProbeCheck {
+                id: "landlock-refuses".into(),
+                group: "Files".into(),
+                title: "Home refused by Landlock".into(),
+                test: sam_runner::probe::ProbeTest::Folder {
+                    path: home.clone(),
+                    host_id: sam_runner::probe::identity(&home),
+                    expect: sam_runner::probe::Access::ReadWrite,
+                },
+            }],
+        }),
+        ..Default::default()
+    };
+    fs::write(&refusing, serde_json::to_vec(&spec).unwrap()).unwrap();
+    let entries = fs::read_dir(&home).unwrap().count();
+    let raw = vec![
+        "--ro-bind".into(),
+        refusing.display().to_string(),
+        "/run/sam/sandbox.json".into(),
+    ];
+    app.set_permissions(&id, whole_home(raw)).unwrap();
+    let out = app.verify(&id).unwrap();
+    let enforced = &out.report.enforcement;
+    if enforced.contains("landlock: fully enforced")
+        || enforced.contains("landlock: partially enforced")
+    {
+        let seen: Vec<_> = out
+            .report
+            .results
+            .iter()
+            .filter(|r| r.id == "landlock-refuses")
+            .map(|r| (r.ok, r.observed.as_str()))
+            .collect();
+        assert_eq!(
+            seen,
+            [(Some(false), "can read, cannot write")],
+            "M3: the folder Landlock refuses is reported ({enforced})"
+        );
+        assert_eq!(
+            fs::read_dir(&home).unwrap().count(),
+            entries,
+            "M3: the try leaves nothing in the home"
+        );
+    } else {
+        sam_runner::contracts::skip(&format!(
+            "Landlock is not enforced here ({enforced}), so a folder it refuses cannot be made"
+        ))
+        .unwrap_or_else(|e| panic!("{e}"));
+    }
+
+    // 9. A place the person may not write outside the sandbox (the owner's
+    //    decision on review O1 of PR 213): a folder of another user that
+    //    only its owner may write, a system folder such as `/usr/lib`
+    //    (root's, picked by `of_another_user` below, since computers set
+    //    these folders up differently: GitHub's runners make `/usr/share`
+    //    writable for everyone), granted as an extra writable folder. The
+    //    sandbox shows it writable, and the computer refuses the app
+    //    writing there as it refuses the person: the check expects it
+    //    read-only, and nothing fails.
+    match of_another_user(&["/usr/lib", "/usr/share", "/usr/libexec"]) {
+        Ok(system) => {
+            let at = system.display().to_string();
+            let mut p = PermissionSet::strict_gui();
+            p.filesystem.custom_write = vec![at.clone()];
+            app.set_permissions(&id, p).unwrap();
+            let out = app.verify(&id).unwrap();
+            assert!(failures(&out).is_empty(), "O1 ({at}): {:?}", failures(&out));
+            let seen = out
+                .report
+                .results
+                .iter()
+                .find(|r| r.title == format!("Extra folder {at}"))
+                .map(|r| (r.ok, r.observed.as_str()));
+            assert_eq!(
+                seen,
+                Some((Some(true), "can read, cannot write")),
+                "O1: the folder {at} seen"
+            );
+        }
+        Err(why) => {
+            sam_runner::contracts::skip(&why).unwrap_or_else(|e| panic!("{e}"));
+        }
+    }
+
+    // 10. The probe that nothing can be made in `~/.config/autostart` with
+    //     the whole home writable takes the one measure every probe of
+    //     writing takes (review of PR 213, M4). An autostart folder the
+    //     app owns, whose mode alone refuses writing, shown writable by a
+    //     raw Bubblewrap argument in place of SAM's read-only bind, must
+    //     fail the check: the app could change its mode and plant an
+    //     entry. The probe only tried an invisible file before, which the
+    //     mode refused, and passed.
+    use std::os::unix::fs::PermissionsExt;
+    let autostart = home.join(".config/autostart");
+    fs::create_dir_all(&autostart).unwrap();
+    fs::set_permissions(&autostart, fs::Permissions::from_mode(0o555)).unwrap();
+    // With SAM's read-only bind in place, the folder passes.
+    app.set_permissions(&id, whole_home(Vec::new())).unwrap();
+    let out = app.verify(&id).unwrap();
+    assert!(
+        failures(&out).is_empty(),
+        "M4, read-only bind: {:?}",
+        failures(&out)
+    );
+    assert!(
+        passed(&out, "Autostart entries cannot be created"),
+        "M4: checked"
+    );
+    let at = autostart.display().to_string();
+    app.set_permissions(&id, whole_home(vec!["--bind".into(), at.clone(), at]))
+        .unwrap();
+    let out = app.verify(&id).unwrap();
+    fs::set_permissions(&autostart, fs::Permissions::from_mode(0o755)).unwrap();
+    assert!(
+        failures(&out)
+            .iter()
+            .any(|f| f == "Autostart entries cannot be created: can be written"),
+        "M4: the owned autostart folder shown writable is reported: {:?}",
+        failures(&out)
+    );
+    assert_eq!(
+        fs::read_dir(&autostart).unwrap().count(),
+        0,
+        "M4: the probe leaves nothing in the folder"
     );
 }
