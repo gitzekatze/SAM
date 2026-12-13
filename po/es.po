@@ -6877,7 +6877,7 @@ msgstr "bit setuid/setgid quitado: {path}"
 #. Keep the {placeholders}; their order may change.
 #: crates/sam-intake/src/normalize.rs:61
 msgid "link leading out of the app or round in a loop removed: {path}"
-msgstr "enlace que llevaba fuera de la aplicación o formaba un bucle quitado: {path}"
+msgstr "enlace quitado que llevaba fuera de la aplicación o formaba un bucle: {path}"
 
 #. Keep the {placeholders}; their order may change.
 #: crates/sam-intake/src/normalize.rs:69

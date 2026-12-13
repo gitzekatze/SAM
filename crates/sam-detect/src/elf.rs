@@ -7,6 +7,14 @@
 //! Wayland plugins it also follows links, but only those that stay inside
 //! the app ([`crate::inside`]); every file is read without following a link
 //! ([`crate::inside::open_file`]).
+//!
+//! Only the content of files is protected that way. Folders are still
+//! listed by their path (the walk below, and the `apprun-hooks` folder):
+//! if *Unpack Again* swapped the app's folder during an analysis, a listed
+//! folder could have turned into a link, and names from outside the app
+//! could change what the analysis counts, such as the list of bundled
+//! libraries. Nothing there is read, since every read goes through
+//! `open_file`, which refuses the link.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;

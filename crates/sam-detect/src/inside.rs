@@ -18,10 +18,12 @@
 //! its answer. The app cannot: its folder is bound read-only into its
 //! sandbox, or under an overlay that writes its changes elsewhere, and the
 //! unpacking tools have ended before the folder is judged. SAM itself can:
-//! *Unpack Again* swaps the whole folder by its name. So a read never
-//! looks the place up by name again: [`open_file`] opens it one name at a
-//! time from the app's folder and follows no link on the way, so a link
-//! that appears there after the walk is refused, never followed.
+//! *Unpack Again* swaps the whole folder by its name. So a read does not
+//! look the place up by its whole path again: [`open_file`] opens the
+//! app's folder by its name, and then each name below it one at a time,
+//! following no link on the way, so a link that appears there after the
+//! walk is refused, never followed. After a swap, a read may land in the
+//! new folder, which is SAM's own unpacked output too.
 
 use std::ffi::{CString, OsStr, OsString};
 use std::fs::{self, File, OpenOptions};

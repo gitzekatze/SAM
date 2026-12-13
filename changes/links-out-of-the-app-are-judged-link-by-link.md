@@ -22,5 +22,5 @@
   sandbox, and a Qt plugin that was a link to a file outside the app made
   SAM take the app for one that can use Wayland. SAM now reads these files
   only where the same link-by-link walk keeps them inside the app, and
-  opens every file of the app it reads one name at a time and through no
+  opens every file it reads for this one name at a time and through no
   link, so a link that appears after the walk is refused.
