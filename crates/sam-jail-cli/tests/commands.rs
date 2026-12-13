@@ -460,7 +460,8 @@ fn a_risky_repair_step_is_applied_only_with_yes() {
 /// `repair APP` offers "Undo repairs" (`can_undo` in its JSON and the hint
 /// on the terminal) while a step is listed with its record: after a step
 /// is applied (`--apply full-usr`), and no more once `repair --undo`
-/// switched it off. With no step, nothing is offered.
+/// switched it off. With no step, or with a step listed with no record of
+/// its own, nothing is offered: switching off would take nothing back.
 #[test]
 fn repair_offers_undo_while_a_step_is_listed() {
     let e = Env::new();
@@ -482,6 +483,11 @@ fn repair_offers_undo_while_a_step_is_listed() {
     offered("a step with its record", true);
     e.json(&["repair", &id, "--undo"], None);
     offered("after repair --undo", false);
+    e.edit_record(&id, |r| {
+        r.repairs_applied = vec!["full-usr".into()];
+        r.applied_repairs.clear();
+    });
+    offered("a step listed with no record of its own", false);
 }
 
 /// `repair APP --undo-step compat`, where switching off the compatibility
