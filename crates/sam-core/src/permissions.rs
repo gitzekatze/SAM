@@ -1838,9 +1838,9 @@ mod tests {
         );
     }
 
-    /// A system bus set to "filtered", which the system bus never had (it
-    /// is all or nothing), is read as no access, also with the name lists
-    /// of a filtered bus beside it; "full" stays full.
+    /// A system bus set to "filtered", which SAM never applied to the
+    /// system bus (it is all or nothing), is read as no access, also with
+    /// the name lists of a filtered bus beside it; "full" stays full.
     #[test]
     fn a_filtered_system_bus_is_read_as_none() {
         let filtered = r#"{"dbus": {"system": {"mode": "filtered", "allow": ["org.freedesktop.NetworkManager"], "own": [], "deny": []}}}"#;

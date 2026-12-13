@@ -313,12 +313,12 @@ setting exists for them. The owner has decided neither.
 ### Proposal: dropping raw Bubblewrap arguments and other name lists
 
 **Proposed, not yet decided.** SAM removes the setting *Raw Bubblewrap
-arguments* (`advanced.extra_bwrap_args`), together with the code that exists only to
-guard it. The independent review before the beta proposed this deletion
-and further removals of name lists; on 2026-11-26 the owner put them on
-the roadmap as decision notes first, without changing code. The open
-decision for the owner is whether SAM drops the setting, and what SAM
-does with a saved profile that still has it.
+arguments* (`advanced.extra_bwrap_args`), together with the code that
+exists only to guard it. The independent review before the beta proposed
+this deletion and further removals of name lists; on 2026-11-26 the owner
+put them on the roadmap as decision notes first, without changing code.
+The open decision for the owner is whether SAM drops the setting, and
+what SAM does with a saved profile that still has it.
 
 **Why.** The setting passes any words straight to Bubblewrap, so a single
 argument undoes the sandbox: `--bind / /` shows the whole computer to the
@@ -335,14 +335,15 @@ mount or option that SAM has no setting for, and an app that needs one
 must wait for a real setting. A saved profile with raw arguments must not
 start silently without them; SAM would name the setting it no longer
 applies. Simplicity: the rating, the second question, the check before
-the start, the warning and the setting in the window go away. Testing: four test files plant a weakened sandbox through raw
-arguments to prove that the sandbox check notices it (`exit_codes.rs`,
-`menu_notice.rs` and `start_check.rs` in `crates/sam-jail-cli/tests/`,
-and `verify.rs` in `crates/sam-runner/tests/`); they need another way to
-plant it, available in test builds only. Two more use raw arguments for
-other ends: `breakout.rs` mounts a read-only folder writable to prove
-that Landlock still holds, and `room_service.rs` proves that SAM builds a
-room when the person's own arguments cut the network.
+the start, the warning and the setting in the window go away. Testing:
+four test files plant a weakened sandbox through raw arguments to prove
+that the sandbox check notices it (`exit_codes.rs`, `menu_notice.rs` and
+`start_check.rs` in `crates/sam-jail-cli/tests/`, and `verify.rs` in
+`crates/sam-runner/tests/`); they need another way to plant it, available
+in test builds only. Two more use raw arguments for other ends:
+`breakout.rs` mounts a read-only folder writable to prove that Landlock
+still holds, and `room_service.rs` proves that SAM builds a room when the
+person's own arguments cut the network.
 
 **Rejected in the proposal, not decided.** Under the proposal, SAM would
 not keep the setting as it is, because the protections around it have
@@ -353,10 +354,11 @@ neither.
 
 **Other name lists.** SAM changes no code for a further name list before
 that list has a decision note of its own. A candidate SAM has today: the
-list of dangerous sockets, if the socket rule above is decided. SAM's table of Bubblewrap options stays in
-any case, because SAM also uses it to show a command, and a test keeps
-Room service's own table of options to the same numbers. The complexity
-map on the roadmap decides further candidates from evidence.
+list of dangerous sockets, if the socket rule above is decided. SAM's
+table of Bubblewrap options stays in any case, because SAM also uses it to
+show a command, and a test keeps Room service's own table of options to
+the same numbers. The complexity map on the roadmap decides further
+candidates from evidence.
 
 **Where the code enforces it.**
 - The setting: the `extra_bwrap_args` field of `AdvancedPerms` (the

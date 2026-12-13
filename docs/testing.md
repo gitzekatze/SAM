@@ -276,11 +276,12 @@ tested automatically by `sam_jail_run_refuses_a_sandbox_whose_settings_do_not_ap
 `cargo test -p sam-jail-cli --test robustness` runs the real `sam-jail` on
 old, newer, damaged and deliberately mangled files (truncated at many
 lengths, single bytes changed): old settings and presets are still read,
-with a backup of the settings file, but a flat preset is moved aside as
-damaged and an old theme name falls back to System, each named; old app
-records and newer files are
-never changed; damaged ones are moved aside and reported; and nothing
-panics. `cargo test -p sam-jail-cli --test older_records` checks that app
+with a backup of the settings file, and a preset SAM 0.1.0 saved keeps
+its raw arguments and reads `filtered` as no network; but a flat preset
+is moved aside as damaged and an old theme name falls back to System,
+each named; old app records and newer files are never changed; damaged
+ones are moved aside and reported; and nothing panics.
+`cargo test -p sam-jail-cli --test older_records` checks that app
 records an older SAM saved are never read, changed or started, also from
 their old menu entries, and that the same AppImage added again becomes a
 new app. `cargo test -p sam-runner --test uninstall` and

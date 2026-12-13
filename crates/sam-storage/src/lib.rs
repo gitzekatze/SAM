@@ -725,6 +725,34 @@ struct PresetMeta {
     compatibility_notes: String,
 }
 
+/// Whether reading a preset failed because the file holds no preset SAM
+/// reads (broken TOML, a permission written flat, a value SAM does not
+/// know), rather than because it is missing, cannot be opened or comes
+/// from a newer SAM.
+fn no_preset_sam_reads(err: &anyhow::Error) -> bool {
+    err.chain()
+        .any(|c| c.downcast_ref::<toml::de::Error>().is_some())
+}
+
+/// A preset file SAM cannot read: moved aside and named, so it is reported
+/// once (sam-jail doctor lists it) instead of on every start. `None` when
+/// it could not be moved.
+fn move_damaged_preset_aside(p: &Path, err: &anyhow::Error) -> Option<PathBuf> {
+    let to = sam_core::format::quarantine(p)?;
+    errln!(
+        "sam-jail: {}",
+        sam_core::i18n::trf(
+            "the preset {file} could not be read ({error}); it was moved to {moved}",
+            &[
+                ("file", &p.display()),
+                ("error", &format!("{err:#}")),
+                ("moved", &to.display())
+            ]
+        )
+    );
+    Some(to)
+}
+
 /// User presets stored as TOML in `~/.config/sam/presets/`.
 pub struct PresetStore {
     dir: PathBuf,
@@ -755,21 +783,17 @@ impl PresetStore {
             }
             match read_preset_file(&p) {
                 Ok(pr) => out.push(pr),
-                // Not readable as a preset: moved aside, so it is reported
-                // once (sam-jail doctor lists it) instead of on every start.
-                Err(err) if err.chain().any(|c| c.downcast_ref::<toml::de::Error>().is_some()) => match sam_core::format::quarantine(&p) {
-                    Some(to) => errln!(
-                        "sam-jail: {}",
-                        sam_core::i18n::trf(
-                            "the preset {file} could not be read ({error}); it was moved to {moved}",
-                            &[("file", &p.display()), ("error", &format!("{err:#}")), ("moved", &to.display())]
-                        )
-                    ),
-                    None => errln!(
-                        "sam-jail: {}",
-                        sam_core::i18n::trf("skipping the damaged preset {file}: {error}", &[("file", &p.display()), ("error", &format!("{err:#}"))])
-                    ),
-                },
+                Err(err) if no_preset_sam_reads(&err) => {
+                    if move_damaged_preset_aside(&p, &err).is_none() {
+                        errln!(
+                            "sam-jail: {}",
+                            sam_core::i18n::trf(
+                                "skipping the damaged preset {file}: {error}",
+                                &[("file", &p.display()), ("error", &format!("{err:#}"))]
+                            )
+                        );
+                    }
+                }
                 Err(err) => errln!("sam-jail: skipping preset {}: {err:#}", p.display()),
             }
         }
@@ -835,16 +859,30 @@ impl PresetStore {
         // "My Preset" and "my-preset" share a file: saving one must not
         // overwrite the other without a word (audit G-F19). The same name
         // in other letter case is the same preset.
-        if let Ok(old) = read_preset_file(&path) {
-            if !old.name.eq_ignore_ascii_case(&preset.name) {
+        match read_preset_file(&path) {
+            Ok(old) if !old.name.eq_ignore_ascii_case(&preset.name) => bail!(
+                "{}",
+                sam_core::i18n::trf(
+                    "the preset “{other}” already uses the file for this name; choose another name",
+                    &[("other", &old.name)]
+                )
+            ),
+            // Nor a file there that is no preset SAM reads (a flat or a
+            // damaged one): it is moved aside and named first, as `list`
+            // does, and nothing is saved where that fails.
+            Err(err)
+                if no_preset_sam_reads(&err)
+                    && move_damaged_preset_aside(&path, &err).is_none() =>
+            {
                 bail!(
                     "{}",
                     sam_core::i18n::trf(
-                        "the preset “{other}” already uses the file for this name; choose another name",
-                        &[("other", &old.name)]
+                        "the preset {file} could not be read ({error}) and could not be moved aside; nothing was saved",
+                        &[("file", &path.display()), ("error", &format!("{err:#}"))]
                     )
                 );
             }
+            _ => {}
         }
         atomic_write(&path, preset_to_toml(preset)?.as_bytes())?;
         Ok(path)
@@ -921,7 +959,9 @@ pub fn read_preset_file(path: &Path) -> Result<Preset> {
 
 /// Parse a preset in the form SAM writes: `[preset]` and a table for each
 /// group of `[permissions]` (`[permissions.network]`, …). The flat form
-/// SAM 0.1.0 also accepted is refused ([`permissions_from_toml`]).
+/// SAM 0.1.0 also accepted is refused ([`permissions_from_toml`]); the two
+/// values of SAM 0.1.0 that presets still carry are read as this SAM names
+/// them ([`read_the_names_of_sam_0_1_0`]).
 pub fn parse_preset_toml(s: &str) -> Result<Preset> {
     let file: PresetFile = toml::from_str(s)?;
     if file.preset.format > sam_core::format::CURRENT {
@@ -950,26 +990,66 @@ pub fn parse_preset_toml(s: &str) -> Result<Preset> {
 }
 
 /// The permissions of a preset, from its `[permissions]` table. Every group
-/// of a permission set is a table, so a table whose values are all plain
-/// (`network = "full"`, `ssh = true` alone) is the flat form SAM 0.1.0 also
-/// accepted, which SAM no longer reads. It is refused as a TOML error, so a
-/// preset in the presets folder is moved aside as damaged and named
-/// ([`PresetStore::list`]). Read as a permission set instead, such a table
-/// would load as the default set without a word, because unknown keys are
-/// ignored.
+/// of a permission set is a table, so a plain value directly under it
+/// (`network = "full"`, `ssh = true`), alone or beside the tables, is the
+/// flat form, which SAM no longer reads. It is refused as a TOML error that
+/// names the setting, so a preset in the presets folder is moved aside as
+/// damaged and named ([`PresetStore::list`]). Read as a permission set
+/// instead, such a value would be ignored without a word, because unknown
+/// keys are ignored, and the preset would load without it. An empty table
+/// is the default set.
 fn permissions_from_toml(v: toml::Value) -> Result<PermissionSet> {
     use serde::de::Error as _;
-    let table = match v {
+    let mut table = match v {
         toml::Value::Table(t) => t,
         _ => return Ok(PermissionSet::default()),
     };
-    if !table.is_empty() && table.values().all(|v| !v.is_table()) {
-        return Err(toml::de::Error::custom(sam_core::i18n::tr(
-            "the permissions are in the flat form, such as `network = \"full\"`, which this version of SAM no longer reads; write each group as a table of its own, such as `[permissions.network]`",
+    if let Some(key) = table.iter().find(|(_, v)| !v.is_table()).map(|(k, _)| k) {
+        return Err(toml::de::Error::custom(sam_core::i18n::trf(
+            "the permissions hold `{key}` in the flat form, directly under [permissions], which this version of SAM no longer reads; write each group as a table of its own, such as `[permissions.network]`",
+            &[("key", &sam_core::util::display_safe(key, 80))],
         ))
         .into());
     }
+    read_the_names_of_sam_0_1_0(&mut table);
     Ok(toml::Value::Table(table).try_into()?)
+}
+
+/// Reads the two values of SAM 0.1.0 that presets still carry as this SAM
+/// names them, before the permissions are read. Presets have no format
+/// floor, unlike app records, so a preset SAM 0.1.0 saved is still read
+/// with what SAM 0.1.0 wrote into it:
+/// - its raw Bubblewrap arguments, `[permissions.advanced]
+///   extra_backend_args`, read as `extra_bwrap_args`. Ignored, they would
+///   be dropped without a word, and a dropped argument can drop a
+///   restriction (`--unshare-net` keeps an app off the network). Where both
+///   names hold a list, both lists stay, the old one first;
+/// - the network mode `filtered`, read as `none`, which is how SAM 0.1.0
+///   enforced it. Not read, it would have the whole preset moved aside.
+///
+/// App records are not read this way: one of an older format is not read
+/// at all, and a current one whose network says `filtered` is damaged.
+fn read_the_names_of_sam_0_1_0(permissions: &mut toml::Table) {
+    if let Some(toml::Value::Table(advanced)) = permissions.get_mut("advanced") {
+        if let Some(old) = advanced.remove("extra_backend_args") {
+            let args = match (old, advanced.remove("extra_bwrap_args")) {
+                (toml::Value::Array(mut old), Some(toml::Value::Array(new))) => {
+                    old.extend(new);
+                    toml::Value::Array(old)
+                }
+                // A value that is no list stays as it is, so the preset is
+                // damaged, as with any value of the wrong kind.
+                (toml::Value::Array(_), Some(new)) => new,
+                (old, _) => old,
+            };
+            advanced.insert("extra_bwrap_args".into(), args);
+        }
+    }
+    if let Some(toml::Value::Table(network)) = permissions.get_mut("network") {
+        if network.get("mode").and_then(toml::Value::as_str) == Some("filtered") {
+            network.insert("mode".into(), toml::Value::String("none".into()));
+        }
+    }
 }
 
 /// Per-app log files under `~/.config/sam/logs/<id>/`.

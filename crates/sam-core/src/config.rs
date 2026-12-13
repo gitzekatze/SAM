@@ -702,13 +702,13 @@ cleanup_stale = true
         );
     }
 
-    /// A file already in the current format is not migrated again: an old
-    /// theme name in it is an invalid value and is reset to System. A theme
-    /// that is no text resets only the theme and the file stays (audit U-L4:
-    /// one unreadable value costs nothing else); a file that is no TOML at
-    /// all is damaged (moved aside, the defaults apply).
+    /// A theme SAM cannot read is reset to System alone: a theme name only
+    /// an older SAM knew, and a theme that is no text, where the other
+    /// settings and the file stay (audit U-L4: one unreadable value costs
+    /// nothing else); a file that is no TOML at all is damaged (moved
+    /// aside, the defaults apply).
     #[test]
-    fn a_current_settings_file_is_not_migrated_again() {
+    fn a_theme_sam_cannot_read_is_reset_alone_and_a_broken_file_is_moved_aside() {
         let t = tempfile::tempdir().unwrap();
         let paths = crate::paths::Paths::rooted(t.path());
         let file = paths.config_file();

@@ -283,29 +283,48 @@ fn a_theme_name_only_an_older_sam_knew_falls_back_to_system_and_says_so() {
 }
 
 /// A preset whose permissions are written flat (`network = "full"`, or
-/// `ssh = true` alone), a form SAM 0.1.0 also accepted, is no longer read:
-/// SAM moves it aside as damaged and names it, and never lists or applies
-/// it. A preset of format 1 in the form SAM writes is still read. Each case
-/// is checked to its end, so a failure names every case that fails.
+/// `ssh = true` alone), a form SAM 0.1.0 also accepted, is no longer read,
+/// and neither is one that holds a single setting written flat beside its
+/// tables (`ssh = true` beside `[permissions.network]`): SAM moves it aside
+/// as damaged and names it, never lists or applies it, refuses to import
+/// it, and moves it aside and names it before it saves a preset into its
+/// file. A preset of format 1 in the form SAM writes is still read. Each
+/// step of each case is checked to its end, so a failure names every step
+/// that fails.
 #[test]
 fn a_flat_preset_is_moved_aside_as_damaged_and_named() {
-    let failed: Vec<String> = ["network = \"full\"\n", "ssh = true\n"]
-        .into_iter()
-        .filter_map(|flat| flat_preset_is_refused(flat).err())
-        .collect();
+    let failed: Vec<String> = [
+        "network = \"full\"\n",
+        "ssh = true\n",
+        "ssh = true\n\n[permissions.network]\nmode = \"none\"\n",
+    ]
+    .into_iter()
+    .flat_map(flat_preset_is_refused)
+    .collect();
     assert!(failed.is_empty(), "{failed:#?}");
 }
 
+/// The `.toml` files in `dir`, sorted: the presets SAM would read there.
+fn toml_files(dir: &Path) -> Vec<String> {
+    let mut names: Vec<String> = fs::read_dir(dir)
+        .unwrap()
+        .flatten()
+        .map(|e| e.file_name().to_string_lossy().into_owned())
+        .filter(|n| n.ends_with(".toml"))
+        .collect();
+    names.sort();
+    names
+}
+
 /// One case of `a_flat_preset_is_moved_aside_as_damaged_and_named`: the
-/// preset whose `[permissions]` table holds only `flat`.
-fn flat_preset_is_refused(flat: &str) -> Result<(), String> {
-    fn ensure(ok: bool, why: impl FnOnce() -> String) -> Result<(), String> {
-        if ok {
-            Ok(())
-        } else {
-            Err(why())
+/// preset whose `[permissions]` table holds `flat`. Every step that fails.
+fn flat_preset_is_refused(flat: &str) -> Vec<String> {
+    let mut failed = Vec::new();
+    let mut ensure = |ok: bool, why: String| {
+        if !ok {
+            failed.push(why);
         }
-    }
+    };
     let e = env();
     let presets = e.config.join("presets");
     fs::write(
@@ -330,27 +349,29 @@ fn flat_preset_is_refused(flat: &str) -> Result<(), String> {
     let o = sam(&e, &["--json", "preset", "list"]);
     no_panic(&o, flat);
     let err = String::from_utf8_lossy(&o.stderr).into_owned();
-    ensure(o.status.success(), || format!("{flat}: {err}"))?;
-    let v: serde_json::Value = serde_json::from_slice(&o.stdout).unwrap();
+    ensure(o.status.success(), format!("{flat}: list: {err}"));
+    let v: serde_json::Value = serde_json::from_slice(&o.stdout).unwrap_or_default();
     let listed = v["data"].as_array().cloned().unwrap_or_default();
     let named = |name: &str| listed.iter().find(|p| p["name"] == name);
     ensure(
         named("Structured").map(|p| &p["permissions"]["network"]["mode"])
             == Some(&serde_json::json!("full")),
-        || format!("{flat}: the preset of format 1 in the form SAM writes is not read: {v}"),
-    )?;
-    ensure(named("Flat").is_none(), || {
-        format!("{flat}: the flat preset is listed: {v}")
-    })?;
+        format!("{flat}: the preset of format 1 in the form SAM writes is not read: {v}"),
+    );
+    ensure(
+        named("Flat").is_none(),
+        format!("{flat}: the flat preset is listed: {v}"),
+    );
     ensure(
         err.contains(&file.display().to_string())
             && err.contains("could not be read")
             && err.contains("flat form"),
-        || format!("{flat}: the preset is not named with the reason: {err}"),
-    )?;
-    ensure(!file.exists() && damaged_in(&presets) == 1, || {
-        format!("{flat}: the flat preset was not moved aside")
-    })?;
+        format!("{flat}: list: the preset is not named with the reason: {err}"),
+    );
+    ensure(
+        !file.exists() && damaged_in(&presets) == 1,
+        format!("{flat}: list: the flat preset was not moved aside"),
+    );
 
     // Put back, it is never applied either: it is moved aside again.
     fs::write(&file, &text).unwrap();
@@ -362,17 +383,175 @@ fn flat_preset_is_refused(flat: &str) -> Result<(), String> {
     let err = String::from_utf8_lossy(&o.stderr);
     ensure(
         !o.status.success() && err.contains("unknown preset 'Flat'"),
-        || format!("{flat}: {err}"),
-    )?;
-    ensure(err.contains(&file.display().to_string()), || {
-        format!("{flat}: the preset is not named: {err}")
-    })?;
-    ensure(!file.exists(), || {
-        format!("{flat}: the flat preset was not moved aside")
-    })?;
-    ensure(fs::read(&record).unwrap() == saved, || {
-        format!("{flat}: the flat preset was applied")
-    })
+        format!("{flat}: apply: {err}"),
+    );
+    ensure(
+        err.contains(&file.display().to_string()),
+        format!("{flat}: apply: the preset is not named: {err}"),
+    );
+    ensure(
+        !file.exists(),
+        format!("{flat}: apply: the flat preset was not moved aside"),
+    );
+    ensure(
+        fs::read(&record).unwrap() == saved,
+        format!("{flat}: the flat preset was applied"),
+    );
+
+    // Imported, it is refused with the reason, and no preset is made.
+    let outside = e.config.parent().unwrap().join("flat-to-import.toml");
+    fs::write(&outside, &text).unwrap();
+    let before = toml_files(&presets);
+    let o = sam(&e, &["preset", "import", outside.to_str().unwrap()]);
+    no_panic(&o, flat);
+    let err = String::from_utf8_lossy(&o.stderr);
+    ensure(
+        !o.status.success() && err.contains("flat form"),
+        format!("{flat}: import is not refused with the reason: {err}"),
+    );
+    ensure(
+        toml_files(&presets) == before,
+        format!(
+            "{flat}: import made a preset: {:?} before, {:?} after",
+            before,
+            toml_files(&presets)
+        ),
+    );
+
+    // A preset saved under the same name moves it aside and names it
+    // first, instead of writing over it without a word.
+    fs::write(&file, &text).unwrap();
+    for d in fs::read_dir(&presets).unwrap().flatten() {
+        if d.file_name().to_string_lossy().contains(".damaged-") {
+            fs::remove_file(d.path()).unwrap();
+        }
+    }
+    let o = sam(&e, &["preset", "save", "appimage-demo-1234", "Flat"]);
+    no_panic(&o, flat);
+    let err = String::from_utf8_lossy(&o.stderr);
+    ensure(o.status.success(), format!("{flat}: save: {err}"));
+    ensure(
+        err.contains(&file.display().to_string())
+            && err.contains("could not be read")
+            && err.contains("flat form"),
+        format!("{flat}: save: the preset it moved aside is not named: {err}"),
+    );
+    let kept = fs::read_dir(&presets)
+        .unwrap()
+        .flatten()
+        .filter(|d| d.file_name().to_string_lossy().contains(".damaged-"))
+        .any(|d| fs::read_to_string(d.path()).ok().as_deref() == Some(text.as_str()));
+    ensure(
+        kept,
+        format!("{flat}: save: no .damaged- copy keeps the flat preset"),
+    );
+    ensure(
+        sam_storage::read_preset_file(&file).is_ok_and(|p| p.name == "Flat"),
+        format!("{flat}: save: the saved preset is not in its file"),
+    );
+    failed
+}
+
+/// A preset as SAM 0.1.0 saved it: no format number, `[preset]` and a table
+/// for each group of `[permissions]`, the host list of its network mode
+/// `filtered`, and its raw Bubblewrap arguments under their old name
+/// `extra_backend_args`, which `advanced` here holds.
+fn preset_of_sam_0_1_0(name: &str, network: &str, advanced: &str) -> String {
+    format!(
+        "[preset]\nname = \"{name}\"\ndescription = \"\"\nrisk = \"low\"\n\
+         created_at = 1762300000\nmodified_at = 1762300000\ncompatibility_notes = \"\"\n\n\
+         [permissions.network]\nmode = \"{network}\"\nallowed_hosts = []\nhost_ports = []\n\
+         app_ports = []\n\n[permissions.display]\nwayland = true\nx11 = false\n\n\
+         [permissions.advanced]\nhost_runtime = \"minimal\"\npersistent_home = true\n\
+         seccomp_strict = false\nseccomp_baseline = true\nallow_userns = false\n\
+         host_themes = true\nwritable_appdir = false\n{advanced}"
+    )
+}
+
+/// A preset SAM 0.1.0 saved is still read with what it holds: its raw
+/// Bubblewrap arguments under their old name `extra_backend_args` stay
+/// (`--unshare-net` keeps the app off the network), an empty list stays
+/// empty, and where both names hold a list both lists stay, the old one
+/// first; its network mode `filtered`, which SAM 0.1.0 enforced as no
+/// network, is read as no network. Each such preset is listed and stays in
+/// place, never moved aside. Each case is checked to its end.
+#[test]
+fn a_preset_saved_by_sam_0_1_0_keeps_its_raw_arguments_and_reads_filtered_as_no_network() {
+    use serde_json::json;
+    let e = env();
+    let presets = e.config.join("presets");
+    let cases = [
+        (
+            "Old raw",
+            "full",
+            "extra_backend_args = [\"--unshare-net\"]\n",
+            "full",
+            json!(["--unshare-net"]),
+        ),
+        (
+            "Old filtered",
+            "filtered",
+            "extra_backend_args = []\n",
+            "none",
+            json!([]),
+        ),
+        (
+            "Old empty",
+            "full",
+            "extra_backend_args = []\n",
+            "full",
+            json!([]),
+        ),
+        (
+            "Old both",
+            "full",
+            "extra_backend_args = [\"--unshare-net\"]\nextra_bwrap_args = [\"--unshare-ipc\"]\n",
+            "full",
+            json!(["--unshare-net", "--unshare-ipc"]),
+        ),
+    ];
+    let mut files = Vec::new();
+    for (name, network, advanced, _, _) in &cases {
+        let file = presets.join(format!("{}.toml", name.to_lowercase().replace(' ', "-")));
+        let text = preset_of_sam_0_1_0(name, network, advanced);
+        fs::write(&file, &text).unwrap();
+        files.push((file, text));
+    }
+
+    let o = sam(&e, &["--json", "preset", "list"]);
+    no_panic(&o, "preset list");
+    let err = String::from_utf8_lossy(&o.stderr);
+    assert!(o.status.success(), "{err}");
+    let v: serde_json::Value = serde_json::from_slice(&o.stdout).unwrap();
+    let listed = v["data"].as_array().cloned().unwrap_or_default();
+    let mut failed = Vec::new();
+    for ((name, _, _, mode, args), (file, text)) in cases.iter().zip(&files) {
+        let Some(p) = listed.iter().find(|p| p["name"] == *name) else {
+            failed.push(format!("{name}: not listed: {err}"));
+            continue;
+        };
+        if p["permissions"]["network"]["mode"] != *mode {
+            failed.push(format!(
+                "{name}: network {}, not {mode}",
+                p["permissions"]["network"]["mode"]
+            ));
+        }
+        // An empty list may be left out of the JSON.
+        let got = match &p["permissions"]["advanced"]["extra_bwrap_args"] {
+            serde_json::Value::Null => json!([]),
+            got => got.clone(),
+        };
+        if got != *args {
+            failed.push(format!("{name}: raw arguments {got}, not {args}"));
+        }
+        if fs::read_to_string(file).ok().as_deref() != Some(text.as_str()) {
+            failed.push(format!("{name}: the file did not stay as it was"));
+        }
+    }
+    if damaged_in(&presets) != 0 {
+        failed.push(format!("a preset was moved aside: {err}"));
+    }
+    assert!(failed.is_empty(), "{failed:#?}");
 }
 
 /// Damaged files are moved aside and reported, and SAM carries on. An app
@@ -434,6 +613,12 @@ fn damaged_files_are_moved_aside_and_reported() {
             "{record}: not moved aside: {err}"
         );
         assert!(!err.contains("older version"), "{record}: {err}");
+        if record == filtered {
+            assert!(
+                err.contains("unknown variant `filtered`"),
+                "{record}: the reason does not name `filtered`: {err}"
+            );
+        }
     }
     // A single invalid value is reset, not the whole file.
     let e = env();
