@@ -1147,6 +1147,8 @@ tests = [
   "the_check_never_expects_more_than_the_settings_allow",
   "the_check_keeps_its_own_rules_whatever_the_plan_shows",
   "the_checks_plan_before_a_start_makes_nothing",
+  "the_checks_plan_before_a_start_shows_a_link_the_apps_own_home_holds_otherwise",
+  "the_checks_list_of_system_places_holds_every_folder_the_sandbox_binds_there",
   "the_answers_are_what_the_plan_decided",
   "the_sandbox_check_and_the_preview_stop_too",
   "the_sandbox_check_passes_a_user_folder_the_read_only_home_rebuilds",

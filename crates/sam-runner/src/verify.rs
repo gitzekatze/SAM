@@ -860,6 +860,15 @@ pub(crate) fn at_the_start(
 /// Runs the sandbox check for an app.
 pub fn verify(app: &AppEntry, cfg: &Config, paths: &Paths, host: &HostInfo) -> Result<Outcome> {
     let planned = plan_for(app, &app.profile.permissions, cfg, paths, host);
+    // The key of the check's plan before its start takes the folders from
+    // its own plan ([`at_the_start`]): the key the app list and the check
+    // before each start compute ([`check_key`]). The start's plan clears
+    // the object of the computer from each folder it rebuilds, which
+    // changes no level; a key taken after that never matched, so the next
+    // start ran the whole check again and the app showed as not checked.
+    // Where the computer changes, the key changes with it, and the app is
+    // checked again, never passed on a stale result.
+    let key = check_key_of(app, cfg, host, &planned);
     let prepared = prepare(
         app,
         &LaunchOptions {
@@ -874,18 +883,6 @@ pub fn verify(app: &AppEntry, cfg: &Config, paths: &Paths, host: &HostInfo) -> R
     if prepared.context.helper.is_none() {
         bail!("{}", sam_core::i18n::tr("SAM's sandbox helper (sam-jail-run) was not found, so the sandbox cannot be checked"));
     }
-    // The key of the plan that runs, as the check's start took it from its
-    // own plan ([`at_the_start`]), worked out before the sandbox runs, not
-    // afterwards. The app list computes its key from the plan before a
-    // start ([`check_key`]): where the two differ (the computer changed in
-    // between), the app shows as not checked and is checked again, never
-    // as a stale pass. Which folders the start rebuilds is not part of it:
-    // it only takes the object of the computer out of a folder's check,
-    // never what the folder must allow.
-    let Some(ran) = prepared.probe.as_ref() else {
-        bail!("{}", sam_core::i18n::tr("SAM's sandbox helper (sam-jail-run) was not found, so the sandbox cannot be checked"));
-    };
-    let key = check_key_of(app, cfg, host, ran);
     let cmd = &prepared.command;
     #[expect(
         clippy::disallowed_methods,

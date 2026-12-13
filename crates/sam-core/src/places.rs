@@ -3035,6 +3035,67 @@ pub fn files_shows(
     }
 }
 
+/// What "your files" shows where a link at the top of the home leads: the
+/// start makes the link anew and binds that place at its own place only
+/// where [`top_link_target`] answers [`TopLinkTarget::Shown`]. The start
+/// and the sandbox check judge each link at the top by this one rule.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum TopLinkTarget {
+    /// The place lies in the home: it is shown only as the entry or user
+    /// folder it leads into shows it.
+    InHome,
+    /// Left out by the rule of an extra folder reached through a link
+    /// ([`linked_place_left_out`]).
+    LeftOut(LeftOut),
+    /// It would show more than your files ([`top_link_refused`]).
+    Refused,
+    /// It is not there, or its name is not text.
+    Missing,
+    /// Bound at its own place.
+    Shown,
+}
+
+/// How the start shows the place `leads` ([`follow`]) where the link `at`
+/// at the top of the home of `host` leads, in a start with the permissions
+/// `p`, the top rules `rules`, SAM's folders `sams` and the places `this`
+/// start shows writable.
+pub fn top_link_target(
+    p: &PermissionSet,
+    host: &HostInfo,
+    at: &Path,
+    leads: &Path,
+    rules: &TopRules,
+    sams: &[PathBuf],
+    this: &ThisStart,
+) -> TopLinkTarget {
+    let home = &host.home;
+    if leads.starts_with(home) || leads.starts_with(resolve(home)) {
+        return TopLinkTarget::InHome;
+    }
+    let rw = p.filesystem.files == Access::Rw;
+    if let Some(why) = linked_place_left_out(p, host, at, rw, this) {
+        return TopLinkTarget::LeftOut(why);
+    }
+    if top_link_refused(leads, home, rules, sams) {
+        return TopLinkTarget::Refused;
+    }
+    if leads.to_str().is_none() || !leads.exists() {
+        return TopLinkTarget::Missing;
+    }
+    TopLinkTarget::Shown
+}
+
+/// Whether the place `leads` where a link at the top of the home `home`
+/// leads would show more than your files: a system folder, the home or a
+/// folder above it ([`user_folder_place`]), SAM's folders `sams`, or a
+/// place the top rules `rules` guard (passwords, keys, start files, a
+/// hidden setting kept elsewhere).
+pub fn top_link_refused(leads: &Path, home: &Path, rules: &TopRules, sams: &[PathBuf]) -> bool {
+    user_folder_place(leads, home).is_none()
+        || inside_sams_folders(leads, sams)
+        || rules.place(&[leads.to_path_buf(), resolve(leads)]) != TopEntry::Shown
+}
+
 /// What SAM says after a run about the file or folder `name` that the app
 /// saved directly at the top of its home with "your files": it lands in the
 /// app's own home, not in the person's (the launch log and the start's

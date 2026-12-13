@@ -83,10 +83,6 @@ pub struct Prepared {
     /// before the start's preparation; it holds no place any more once the
     /// command is built.
     pub plan: sam_sandbox::plan::StartPlan,
-    /// The sandbox check this start runs, as it took its file checks from
-    /// this start's plan ([`crate::verify::at_the_start`]); `None` for
-    /// any other start, and without SAM's helper.
-    pub probe: Option<crate::probe::ProbePlan>,
     pub warnings: Vec<Warning>,
     pub landlock: bool,
     pub seccomp: bool,
@@ -1271,8 +1267,6 @@ pub fn prepare(
     // only" wraps the command. The D-Bus filter and the sound relay already
     // run by now; a stop here ends them with the rest of the start.
     refuse_planted_links(&command, &ctx).map_err(|e| with_moved(e, &moved_at_start))?;
-    // The sandbox check this start runs, for the key of its result.
-    let probe = helper_spec.as_ref().and_then(|s| s.probe.clone());
     if let (Some(mut spec), Some(helper)) = (helper_spec, &ctx.helper) {
         spec.env = command.exec_env.clone();
         // Checked first inside the sandbox, before every layer and the app.
@@ -1369,7 +1363,6 @@ pub fn prepare(
         command,
         context: ctx,
         plan,
-        probe,
         warnings,
         landlock,
         seccomp,
