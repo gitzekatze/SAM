@@ -1025,28 +1025,33 @@ mod tests {
             assert!(why.contains(&part), "{part:?} in {why:?}");
         }
         // The mode rule alone: `/tmp` belongs to another user (root) and
-        // others may write it, so only its mode can refuse it.
+        // others may write it, so only its mode can refuse it. The owner's
+        // number is compared, never written into a message (CodeQL's rule
+        // on logging a user's id in clear text).
+        let skip_because =
+            |why: &str| crate::contracts::skip(why).unwrap_or_else(|e| panic!("{e}"));
         match std::fs::metadata("/tmp") {
             Ok(m) if m.uid() != me && m.mode() & 0o022 != 0 => {
-                let part = format!(
-                    "`/tmp` has owner {} and mode {:04o}",
-                    m.uid(),
-                    m.mode() & 0o7777
-                );
+                let mode = format!(" and mode {:04o}", m.mode() & 0o7777);
                 let got = of_another_user(&["/tmp"]);
-                assert!(
-                    matches!(&got, Err(why) if why.contains(&part)),
-                    "{part:?} in {got:?}"
-                );
+                // Only `/tmp` is asked, so the message ends with its entry.
+                let owner = got
+                    .as_ref()
+                    .err()
+                    .and_then(|why| why.rsplit_once("`/tmp` has owner "))
+                    .and_then(|(_, rest)| rest.strip_suffix(mode.as_str()))
+                    .and_then(|n| n.parse::<u32>().ok());
+                let named = owner == Some(m.uid());
+                assert!(named, "`/tmp` refused, naming its owner{mode}: {got:?}");
             }
-            Ok(m) => crate::contracts::skip(&format!(
-                "`/tmp` has owner {} and mode {:04o}, so it is no folder of another user that others may write",
-                m.uid(),
+            Ok(m) if m.uid() == me => skip_because(
+                "`/tmp` belongs to this test's own user, so it is no folder of another user",
+            ),
+            Ok(m) => skip_because(&format!(
+                "others may not write `/tmp` (mode {:04o}), so its mode cannot refuse it",
                 m.mode() & 0o7777
-            ))
-            .unwrap_or_else(|e| panic!("{e}")),
-            Err(e) => crate::contracts::skip(&format!("`/tmp` cannot be read ({e})"))
-                .unwrap_or_else(|e| panic!("{e}")),
+            )),
+            Err(e) => skip_because(&format!("`/tmp` cannot be read ({e})")),
         }
         // Another user's folder after those is taken: root's `/`.
         match of_another_user(&["/"]) {
