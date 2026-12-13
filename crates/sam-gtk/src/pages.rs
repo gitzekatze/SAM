@@ -317,7 +317,7 @@ pub fn preferences(app: &Rc<App>) -> adw::NavigationPage {
     let g = adw::PreferencesGroup::builder()
         .title(tr("Sandbox Check"))
         .build();
-    switch(&g, "security.check_before_launch", &crate::i18n::tr("Check the sandbox before each start"), &crate::i18n::tr("Confirms that every setting applies before an app starts. Runs only when its settings, SAM or this computer changed since the last passing check, and takes about a second. A failed check stops the start."));
+    switch(&g, "security.check_before_launch", &crate::i18n::tr("Check the sandbox before each start"), &crate::i18n::tr("Before an app starts, confirms that its sandbox shows your home and folders as SAM decided for this start and that the other settings it checks apply. Runs only when its settings, SAM or this computer changed since the last passing check, and takes about a second. A failed check stops the start."));
     pref.add(&g);
 
     let g = adw::PreferencesGroup::builder()

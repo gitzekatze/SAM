@@ -333,8 +333,10 @@ for themselves, and what developer builds write.
   that hides a system-wide one. It puts them back when the sandbox is
   removed or when you ask. After it changes an app's menu entries or
   another tool's, SAM runs `update-desktop-database` where it is
-  installed, which rewrites
-  `~/.local/share/applications/mimeinfo.cache`; that file stays.
+  installed, which rewrites its menu caches in
+  `~/.local/share/applications/` (`mimeinfo.cache`, and in newer
+  versions `intent.cache`); they stay when SAM is removed, without SAM's
+  entries.
 - **SAM's own icon.** When the SAM window runs without a system-wide
   installation, it adds its icon below `~/.local/share/icons/hicolor/` (and
   marks the icon folders as changed, so the desktop shows it) and a hidden

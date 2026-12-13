@@ -38,11 +38,15 @@ tests = [
 id = 2
 area = "A"
 promise = "SAM recognizes the AppImage formats in use today (type 2 with a SquashFS or DwarFS image, and the old, rare type 1, which bsdtar unpacks) and refuses files that aren't AppImages, or are for the wrong processor, with a clear message."
-code = ["sam-detect/src/appimage.rs", "sam-intake/src/extract.rs", "sam-runner/src/ops/add.rs"]
+code = ["sam-detect/src/appimage.rs", "sam-intake/src/extract.rs", "sam-intake/src/type1.rs", "sam-runner/src/ops/add.rs"]
 tests = ["plain_elf_is_not_appimage", "a_type_2_appimage_is_recognized", "an_appimage_with_a_dwarfs_image_is_recognized", "a_file_that_is_no_program_is_not_an_appimage", "appimages_run_only_on_a_matching_processor", "appimages_with_every_compression_unpack", "an_appimage_for_another_processor_gets_no_sandbox",
   "an_appimage_shorter_than_its_image_is_incomplete",
   "a_download_that_broke_off_is_refused_and_nothing_is_kept",
   "the_host_tools_unpack_what_sams_own_reader_cannot",
+  "a_type_1_appimage_reaches_bsdtar_without_its_elf_runtime",
+  "only_the_system_area_reads_as_zeros",
+  "only_a_failed_read_cuts_the_image_short",
+  "feeding_a_pipe_names_only_an_image_it_could_not_hand_over",
 ]
 checks = ["tests/real-apps/run.sh"]
 
@@ -73,6 +77,7 @@ tests = ["an_appimages_own_extractor_cannot_open_the_kernels_rarely_used_doors",
   "add_with_progress_reports_from_the_first_step_to_the_end",
   "progress_lines_pass_new_steps_and_the_end_and_thin_out_the_rest",
   "the_host_tools_unpack_what_sams_own_reader_cannot",
+  "every_early_stop_of_bsdtar_keeps_its_promise",
 ]
 
 [[function]]
@@ -1193,6 +1198,8 @@ tests = [
   "the_verify_summary_names_notes_apart_from_not_applicable",
   "a_passed_check_with_a_note_is_not_called_complete",
   "a_passed_check_with_a_note_says_so_in_every_text",
+  "no_text_says_the_check_proves_every_setting",
+  "no_help_text_says_the_check_proves_every_setting",
   "start_anyway_at_the_terminal_needs_a_whole_yes",
   "the_check_expects_what_the_reference_model_allows_in_each_documented_case",
   "the_reference_model_catches_a_check_that_drops_the_home_lock",
@@ -1532,6 +1539,7 @@ promise = "Uninstalling SAM removes what the user guide's *Removing SAM* says it
 code = ["sam-runner/src/ops/maintain.rs", "sam-intake/src/menu.rs"]
 tests = ["uninstall_removes_everything_and_restores_menus", "uninstall_refuses_folders_that_are_not_sams",
   "uninstall_removes_only_with_yes", "uninstalling_leaves_only_what_the_person_keeps",
+  "only_the_menu_caches_without_sams_entries_may_stay",
 ]
 
 [[function]]

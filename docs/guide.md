@@ -13,7 +13,7 @@
 | Sandbox an AppImage | Select it on the left, then **Create Sandbox** |
 | Start a sandboxed app | **Launch** on its page, or from your application menu |
 | Give an app access to a folder | Its page → **Files** |
-| Confirm the sandbox really applies your settings and the app starts | **Test** next to Launch, results under **Test** |
+| Confirm the sandbox shows what SAM decided and the app starts | **Test** next to Launch, results under **Test** |
 | Fix an app that does not start | Its page → **Troubleshooting** |
 | Change a permission for several apps | **Permission Manager** above the list, select the apps, change the switch |
 | Reuse settings for other apps | Its page, at the end → **My Presets** → *Name for the new preset* |
@@ -157,11 +157,11 @@ A preset is a named set of permissions you saved yourself. SAM ships no ready-ma
 
 ## Test
 
-Does the sandbox really give the app exactly what its settings say, and does the app start in it? **Test**, next to **Launch** at the top, first starts the app's real sandbox with a small test program instead of the app, then starts the app itself for a few seconds. From inside, it confirms every setting: which folders are visible and writable, the network, devices, display and sound, which desktop services are reachable, and that Landlock, the syscall filter and the other protections are active.
+Does the sandbox really show the app your home and folders as SAM decided, and does the app start in it? **Test**, next to **Launch** at the top, first starts the app's real sandbox with a small test program instead of the app, then starts the app itself for a few seconds. From inside, it confirms that the sandbox shows your home, your user folders and your extra folders as SAM decided for this start, visible or not and writable or not, never more than your settings and SAM's own rules allow. It also confirms that the network, display, sound, device, D-Bus, socket, environment and protection-layer settings apply: for example, which desktop services are reachable, and that Landlock, the syscall filter and the other protections are active.
 
 - It works before the sandbox exists too: then it checks the settings shown on the page, without unpacking or running the AppImage. That result is not stored.
 - Nothing is changed and nothing leaves your computer. Write tests use invisible temporary files.
-- The header shows **Tested** with the date when everything applies, and the result of the short start appears under **Test**. Failed checks are listed in red; checks that do not apply to your computer (for example no webcam) are shown as not applicable.
+- The header shows **Tested** with the date when the check passes, and the result of the short start appears under **Test**. Failed checks are listed in red; checks that do not apply to your computer (for example no webcam) are shown as not applicable.
 - **Preferences → Check the sandbox before each start** runs the check automatically, only when something changed since the last passing check. A failed check stops the start.
 
 ---
@@ -271,7 +271,7 @@ With `--keep-data`, the settings folder, the data folder and the unpack folder s
 
 - **Links:** when one of these folders is a link, SAM removes at most the link, never the folder behind it; of what is behind it, only the apps' own files go, as listed above.
 - **Never removed:** SAM never removes the home folder, a folder above it, or a folder directly below `/`. When one of SAM's folders is set to such a place, SAM stops with a message before it removes any of these folders.
-- **What stays:** SAM leaves your AppImage files, except those inside a folder it removes as a whole; an unpack folder you used before you changed the location, with the copies in it, unless it lies inside a folder SAM removes as a whole; the empty files and folders SAM created in your home so that apps could not create them there (see *Folders are created empty first* on the [security page](security.md)); the empty files SAM created next to its own programs where one of their names was missing (see *Read-only whenever anything would show them writable* on the same page); what SAM renamed in your home with the ending `.sam-moved-aside`; the folders `/tmp/sam-<app>` it made for apps; and `~/.local/share/applications/mimeinfo.cache`, which `update-desktop-database` rewrites.
+- **What stays:** SAM leaves your AppImage files, except those inside a folder it removes as a whole; an unpack folder you used before you changed the location, with the copies in it, unless it lies inside a folder SAM removes as a whole; the empty files and folders SAM created in your home so that apps could not create them there (see *Folders are created empty first* on the [security page](security.md)); the empty files SAM created next to its own programs where one of their names was missing (see *Read-only whenever anything would show them writable* on the same page); what SAM renamed in your home with the ending `.sam-moved-aside`; the folders `/tmp/sam-<app>` it made for apps; and the menu caches `update-desktop-database` keeps in `~/.local/share/applications/` (`mimeinfo.cache`, and in newer versions `intent.cache`), which it rewrites without SAM's entries.
 - **Not covered:** apps whose record SAM cannot read (one from a newer SAM, or a damaged one) are not closed or removed one by one: SAM removes their menu entries, but menu entries it hid for them do not come back, and their other files go only with a folder SAM removes as a whole. When SAM cannot remove an app (for example because it is being changed at that moment), it stops with a message and removes nothing after it; run it again. The same holds when removing one of the folders fails: the folders after it stay. A menu entry or icon SAM cannot delete stays without a warning.
 
 ---

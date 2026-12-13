@@ -272,8 +272,8 @@ impl AppPage {
                         None
                     };
                     app.toast(&match (failed, started) {
-                        // No claim that every setting applies: a passed test can
-                        // carry a note (the summary below says so).
+                        // No claim about what the test confirmed: a passed test
+                        // can carry a note (the summary below says so).
                         (0, Some(true)) => crate::i18n::tr("Test passed, and the app started"),
                         (0, Some(false)) => crate::i18n::tr(
                             "Test passed, but the app did not keep running; see Test below",
@@ -315,7 +315,7 @@ impl AppPage {
         }
         let sandboxed = self.entry().is_some();
         self.check_button.set_sensitive(sandboxed);
-        self.check_group.set_description(Some(&crate::i18n::tr("Starts this app's sandbox with a test program instead of the app and confirms from inside that every setting really applies. Nothing is changed. Use the Test button at the top; it also starts the app for a few seconds.")));
+        self.check_group.set_description(Some(&crate::i18n::tr("Starts this app's sandbox with a test program instead of the app and confirms from inside that it shows your home and folders as SAM decided for this start, never more than your settings and SAM's own rules allow, and that the network, display, sound, device, D-Bus, socket, environment and protection-layer settings apply. Nothing is changed. Use the Test button at the top; it also starts the app for a few seconds.")));
         if !sandboxed {
             self.check_summary
                 .set_title(&crate::i18n::tr("Not tested yet"));
@@ -337,7 +337,7 @@ impl AppPage {
                 self.check_summary
                     .set_title(&crate::i18n::tr("Not tested yet"));
                 self.check_summary
-                    .set_subtitle(&crate::i18n::tr("Test that the sandbox gives the app exactly what its settings say, and that the app starts."));
+                    .set_subtitle(&crate::i18n::tr("Test that the sandbox shows your home and folders as SAM decided, that the other settings it checks apply and that the app starts."));
                 set_badge_visible(&self.check_badge, true);
                 util::set_badge(
                     &self.check_badge,
@@ -345,7 +345,7 @@ impl AppPage {
                     "neutral",
                 );
                 self.check_badge.set_tooltip_text(Some(&crate::i18n::tr(
-                    "Press Test to confirm that every setting applies and that the app starts",
+                    "Press Test to confirm that the sandbox shows your home and folders as SAM decided, that the other settings it checks apply and that the app starts",
                 )));
             }
             Some(r) => {
@@ -434,7 +434,7 @@ impl AppPage {
     pub(super) fn render_check_preview(self: &Rc<Self>) {
         let pending = self.pending.borrow().clone();
         self.check_button.set_sensitive(pending.is_some());
-        self.check_group.set_description(Some(&crate::i18n::tr("Starts the sandbox this AppImage would get with a test program and confirms from inside that every setting below really applies. The AppImage is not unpacked or run. Use the Test button at the top; it also starts the app for a few seconds.")));
+        self.check_group.set_description(Some(&crate::i18n::tr("Starts the sandbox this AppImage would get with a test program and confirms from inside that it shows your home and folders as SAM decided, never more than the settings below and SAM's own rules allow, and that the network, display, sound, device, D-Bus, socket, environment and protection-layer settings below apply. The AppImage is not unpacked or run. Use the Test button at the top; it also starts the app for a few seconds.")));
         let report = self.check_report.borrow().clone();
         let current = report.is_some() && *self.check_settings.borrow() == pending;
         match report.as_ref() {

@@ -253,7 +253,10 @@ impl DependencyReport {
 }
 
 /// Outcome of a sandbox check: the sandbox was started with a probe
-/// instead of the app, and every setting was checked from inside.
+/// instead of the app, and from inside the check compared the home and the
+/// folders with what the start decided, within the settings and SAM's own
+/// rules, and the network, display, sound, device, D-Bus, socket,
+/// environment and protection-layer settings with the settings.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(default)]
 pub struct CheckRecord {
