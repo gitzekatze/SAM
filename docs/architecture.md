@@ -337,13 +337,13 @@ must wait for a real setting. A saved profile with raw arguments must not
 start silently without them; SAM would name the setting it no longer
 applies. Simplicity: the rating, the second question, the check before
 the start, the warning, the old name and the setting in the window go
-away. Testing: four test files plant a weakened sandbox through raw
-arguments to prove that the sandbox check notices it (`exit_codes.rs`,
-`menu_notice.rs` and `start_check.rs` in `crates/sam-jail-cli/tests/`,
-and `verify.rs` in `crates/sam-runner/tests/`); they need another way to
-plant it, available in test builds only. Two more use raw arguments for
-other ends: `breakout.rs` mounts a read-only folder writable to prove
-that Landlock still holds, and `room_service.rs` proves that SAM builds a
+away. Testing: the four test files that prove the sandbox check notices
+a weakened sandbox (`exit_codes.rs`, `menu_notice.rs` and
+`start_check.rs` in `crates/sam-jail-cli/tests/`, and `verify.rs` in
+`crates/sam-runner/tests/`) and `breakout.rs`, which mounts a read-only
+folder writable to prove that Landlock still holds, plant it through a
+stand-in Bubblewrap for tests only (`tests/stand-in-bwrap.sh`).
+`room_service.rs` still uses raw arguments, to prove that SAM builds a
 room when the person's own arguments cut the network.
 
 **Rejected in the proposal, not decided.** Under the proposal, SAM would

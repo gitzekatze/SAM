@@ -19,6 +19,9 @@
 #   file, which the test asserts. A start whose arguments do not end that
 #   way stops here with exit code 97, before anything runs, so a change of
 #   that layout fails the test instead of planting the words elsewhere.
+#   The stand-in takes the first `--` word for Bubblewrap's own, not as
+#   Bubblewrap reads its options, so a value `--` among SAM's options (an
+#   app's variable, a file name) makes it stop with exit code 97 too.
 # - Every other call (the version check, the check that Bubblewrap works,
 #   unpacking, Room service's rooms) goes to the real Bubblewrap unchanged.
 #
@@ -26,7 +29,7 @@
 # same look at its layout, and the marker file stays as it is.
 #
 # The real Bubblewrap takes this process's place (exec), so it gets SAM's
-# open status channels and environment as they are.
+# open status channels and environment.
 
 # Filled in by the test that writes this file: the real Bubblewrap, the
 # marker file, and the words to plant, one per line.

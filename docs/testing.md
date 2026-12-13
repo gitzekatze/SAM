@@ -277,10 +277,9 @@ cannot run fails instead of skipping.
 `cargo test -p sam-runner --test verify` covers the sandbox check
 (`sam-jail verify`): it passes for a correct sandbox, reports a folder the
 stand-in Bubblewrap leaks into the sandbox and a start place it makes
-writable,
-passes a folder of another user that only its owner may write, granted
-writable (expected read-only), and follows the settings (syscall filter off
-is expected off). That folder is the first of `/usr/lib`, `/usr/share` and
+writable, passes a folder of another user that only its owner may write,
+granted writable (expected read-only), and follows the settings (syscall
+filter off is expected off). That folder is the first of `/usr/lib`, `/usr/share` and
 `/usr/libexec` that belongs to another user and lets only its owner write,
 since computers set them up differently: GitHub's Ubuntu runners make
 `/usr/share` writable for everyone. Where none fits, the test names this
