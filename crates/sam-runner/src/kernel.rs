@@ -296,11 +296,13 @@ pub struct LandlockSpec {
 /// ([`sam_sandbox::writable_user_folders`]), the one answer the mounts take
 /// too. `extra_folders`: the extra writable folders the start's plan shows
 /// writable, at the place the sandbox shows them
-/// ([`sam_sandbox::writable_extra_folders`]): never one the plan leaves out
-/// or shows read-only, so Landlock never lets the app write where the
-/// sandbox shows nothing writable. `extra_write`: paths mounted writable
-/// for this launch only, e.g. files passed with "Open with" (else the app
-/// could open but not save them).
+/// ([`sam_sandbox::writable_extra_folders`]): one the plan leaves out or
+/// shows read-only gets no rule of its own (the home's rule, the extra
+/// sockets and the user folders are made as before). `extra_write`: paths
+/// mounted writable for this launch only, e.g. files passed with "Open
+/// with" (else the app could open but not save them). Only paths that are
+/// valid text are kept, as the binds keep them: the rules go to SAM's
+/// helper as text, and a path that is not text is not bound either.
 pub fn landlock_spec(
     p: &PermissionSet,
     host: &HostInfo,
@@ -336,6 +338,13 @@ pub fn landlock_spec(
         }
     }
     write.extend(extra_write.iter().cloned());
+    // The rules reach SAM's helper as text (the launcher writes them as
+    // JSON), and the sandbox binds no place whose path is not text (an
+    // optional bind is left out): one such path, an extra folder that is
+    // not there yet below a link to a name that is not text, would end
+    // the start, which ran without that folder when the rule was the
+    // setting's text.
+    write.retain(|w| w.to_str().is_some());
     LandlockSpec {
         read: vec![PathBuf::from("/")],
         write,
@@ -1152,8 +1161,13 @@ mod tests {
     /// mount there was not stopped by it, and the planted link gave the
     /// folder shown read-only a write rule. The controls: a folder below a
     /// writable one stays writable through it, a "your files" entry shown
-    /// writable keeps its rule, and a granted folder reached through a link
-    /// gets its rule where the sandbox shows it. Landlock follows the real
+    /// writable keeps its rule, a granted folder reached through a link
+    /// gets its rule where the sandbox shows it, a folder granted twice or
+    /// together with a link to it stays writable, and so does a folder
+    /// below a writable user folder reached through a link (through the
+    /// user folder's rule); in every start, no rule of an extra folder, a
+    /// user folder or an opened place lies outside what the start shows
+    /// writable. Landlock follows the real
     /// place of what the app writes, so the places are compared where they
     /// really are; the home's own rule is left aside (a read-only mount
     /// inside the home wins over it).
@@ -1173,6 +1187,7 @@ mod tests {
             data.join("ro/sub/deep"),
             data.join("now"),
             data.join("linked"),
+            data.join("music/sub"),
         ] {
             std::fs::create_dir_all(d).unwrap();
         }
@@ -1183,6 +1198,8 @@ mod tests {
         symlink(data.join("now"), home.join("proj")).unwrap();
         // `~/linked` leads where it led when the person granted it.
         symlink(data.join("linked"), home.join("linked")).unwrap();
+        // The user folder Music is `~/MusicLink`, which leads to `music`.
+        symlink(data.join("music"), home.join("MusicLink")).unwrap();
         let text = |p: &Path| p.display().to_string();
         // A start with `home` as the home, the extra writable folder `work`
         // and the ones in `write`, and the extra read-only folder `ro`.
@@ -1268,6 +1285,39 @@ mod tests {
             Vec::new(),
             vec![data.join("work"), data.join("linked")],
         ));
+        let mut twice = start(
+            &home,
+            &[data.join("work"), home.join("linked"), data.join("linked")],
+        );
+        twice
+            .folder_places
+            .insert(text(&home.join("linked")), text(&data.join("linked")));
+        cases.push((
+            "a folder granted twice, and a link and the folder it leads to both granted",
+            twice,
+            Vec::new(),
+            vec![data.join("work"), data.join("linked")],
+        ));
+        let mut below_user = start(&home, &[home.join("MusicLink/sub")]);
+        below_user
+            .host
+            .xdg_dirs
+            .insert("music".into(), home.join("MusicLink"));
+        below_user.permissions.filesystem.music = Access::Rw;
+        below_user.folder_places.insert(
+            text(&home.join("MusicLink/sub")),
+            text(&data.join("music/sub")),
+        );
+        cases.push((
+            "a folder below a writable user folder reached through a link",
+            below_user,
+            Vec::new(),
+            vec![
+                data.join("work"),
+                data.join("music"),
+                data.join("music/sub"),
+            ],
+        ));
         let mut failed: Vec<String> = Vec::new();
         for (what, c, nothing, writable) in &cases {
             let plan = sam_sandbox::plan::StartPlan::decide(c, sam_sandbox::plan::Mode::Look);
@@ -1306,6 +1356,18 @@ mod tests {
                     ));
                 }
             }
+            // No rule of an extra folder, a user folder or an opened place
+            // outside what the start shows writable.
+            for w in &rules {
+                if !writable.iter().any(|p| real(w).starts_with(real(p))) {
+                    failed.push(format!(
+                        "{what}: Landlock has a rule at {} (really {}), outside what the sandbox shows writable: {:?}",
+                        w.display(),
+                        real(w).display(),
+                        spec.write
+                    ));
+                }
+            }
             for p in writable {
                 if !lets_write(p) {
                     failed.push(format!(
@@ -1335,6 +1397,60 @@ mod tests {
             }
         }
         assert!(failed.is_empty(), "{}", failed.join("\n"));
+    }
+
+    /// Landlock's rules hold only paths that are valid text, as the
+    /// sandbox's binds do, so that a start the sandbox can build is never
+    /// ended by its rules: an extra writable folder that is not there yet,
+    /// below a link to a folder whose name is not text, is left out of the
+    /// command and gets no rule, while the other extra folder keeps its
+    /// own. The launcher hands the rules to SAM's helper as JSON
+    /// (`prepare`), which takes only text; a rule at a path that is not
+    /// text ended the start.
+    #[test]
+    fn landlock_rules_hold_only_paths_that_are_text() {
+        use std::os::unix::ffi::OsStrExt;
+        let (_t, root) = scratch();
+        let (home, data) = (root.join("home"), root.join("data"));
+        let not_text = data.join(std::ffi::OsStr::from_bytes(b"not-text-\xff"));
+        for d in [&home, &root.join("own"), &data.join("work"), &not_text] {
+            std::fs::create_dir_all(d).unwrap();
+        }
+        std::os::unix::fs::symlink(&not_text, home.join("lnk")).unwrap();
+        let mut c = sample_context();
+        c.host.home = home.clone();
+        c.host.xdg_dirs.clear();
+        c.owd = home.clone();
+        c.private_home = root.join("own");
+        c.appimage = None;
+        c.sam_dirs = vec![root.join("sam")];
+        c.permissions = PermissionSet::strict_gui();
+        c.permissions.filesystem.custom_write = vec![
+            data.join("work").display().to_string(),
+            home.join("lnk/missing").display().to_string(),
+        ];
+        let plan = sam_sandbox::plan::StartPlan::decide(&c, sam_sandbox::plan::Mode::Look);
+        // The case: the plan shows the missing folder writable at a place
+        // that is not text, and the sandbox can be built without it.
+        assert!(
+            sam_sandbox::writable_extra_folders(&plan)
+                .iter()
+                .any(|p| p.to_str().is_none()),
+            "{:?}",
+            sam_sandbox::writable_extra_folders(&plan)
+        );
+        sam_sandbox::Bubblewrap
+            .build_from(&c, &plan)
+            .unwrap_or_else(|e| panic!("{e:#}"));
+        let spec = landlock_of(&c, &plan);
+        assert!(
+            spec.write.iter().all(|w| w.to_str().is_some()),
+            "a rule at a path that is not text: {:?}",
+            spec.write
+        );
+        assert!(spec.write.contains(&data.join("work")), "{:?}", spec.write);
+        serde_json::to_vec_pretty(&spec)
+            .unwrap_or_else(|e| panic!("the launcher cannot hand these rules to the helper: {e}"));
     }
 
     /// What each of `calls` answers in a child process: 0 for success,
