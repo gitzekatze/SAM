@@ -2394,10 +2394,6 @@ fn run_once(
     }
     cmd.current_dir(&host.home);
     // Held until this launch is over: `Sam::running` sees the app as running.
-    // Taken only after the SIGTERM handler above is set (starts from the
-    // menu or a terminal): closing (`Sam::stop`) signals any process that
-    // holds this lock at once, and before the handler that signal would end
-    // the launcher before it finished the launch. Keep this order.
     let _running = hold_lock(&prepared.context.runtime_dir.join("running.lock"))?;
     // What the app leaves in places that make the computer run something is
     // moved aside while it runs (Linux reports each change), and once more
