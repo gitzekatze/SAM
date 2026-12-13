@@ -1187,7 +1187,7 @@ pub fn diagnostics(app: &Rc<App>) -> adw::NavigationPage {
             if !window::confirm(
                 &app.window,
                 &crate::i18n::tr("Delete Data of Removed Sandboxes?"),
-                &crate::i18n::tr("The settings, logins and saved files of apps whose sandbox was removed are deleted, with their writable app folders and logs, the earlier versions their updates kept, their icons and the copies of their records an earlier SAM kept. This cannot be undone."),
+                &crate::i18n::tr("The settings, logins and saved files of apps whose sandbox was removed are deleted, with their writable app folders and logs, the earlier versions their updates kept, their icons, SAM's second copies of their menu entries and the copies of their records an earlier SAM kept. This cannot be undone."),
                 &crate::i18n::tr("Delete"),
                 true,
             )
