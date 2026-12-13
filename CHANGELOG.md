@@ -503,10 +503,10 @@ under *What's new* already.
   has it run before every release. From SAM 0.1.0, whose app records the
   new version no longer reads, it runs in break mode: each old record is
   left untouched and named, no old app starts, the preset is still read and
-  the settings are kept, and each AppImage added again becomes a new app
-  that starts. From later versions it checks that the new version keeps
+  a setting is kept, and each AppImage added again becomes a new app that
+  starts. From later versions it checks that the new version keeps
   everything and still starts the apps. The two source trees' format
-  numbers choose the mode.
+  numbers choose the mode, and a number that cannot be read stops the test.
 - Updates are tested end to end against a local HTTPS server: finding the
   newer version, downloading only the changed parts, swapping the file while
   keeping the old one, refusing a damaged download, and refusing plain HTTP.

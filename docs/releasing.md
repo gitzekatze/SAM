@@ -44,13 +44,16 @@ the steps; the list says what it does and what stays a person's job.
      `filtered` as no network, its raw arguments under `extra_backend_args`
      as the raw-argument setting), that the setting is kept, and that each
      AppImage added again becomes a new app that passes the sandbox check
-     and starts.
+     and starts. Its ID begins with the old app's ID, and the old app still
+     starts nothing then. A stand-in Bubblewrap notes every start; a
+     sandbox check must reach it first, or the test stops with an error.
    - **Continuity mode** for every later release: this checkout's build
      keeps the apps with their permissions, the preset and the setting, asks
      for no review, and still starts the apps.
 
    A format number that cannot be read stops the test with an error;
-   `tests/upgrade/run.sh --self-test` checks the choice of mode. It runs only
+   `tests/upgrade/run.sh --self-test` checks the choice of mode and the
+   checks with the stand-in Bubblewrap. It runs only
    in a container of its own or in an account without a desktop session
    ([testing](testing.md)).
    `scripts/new-version.sh` hands it to the program
