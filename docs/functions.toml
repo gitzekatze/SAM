@@ -1076,7 +1076,7 @@ tests = [
 [[area]]
 id = "D"
 name = "Starting and running"
-about = "Every way of starting an app goes through its sandbox, the sandbox check confirms each setting from inside, and stopping leaves nothing behind."
+about = "Every way of starting an app goes through its sandbox; the sandbox check confirms from inside that your folders are shown as the start decided, within the settings and SAM's own rules, and that the other settings it probes apply; stopping leaves nothing behind."
 
 [[function]]
 id = 19
@@ -1151,7 +1151,7 @@ checks = ["tests/gui/flow-atspi.sh", "tests/gui/taskbar-kwin.sh"]
 [[function]]
 id = 20
 area = "D"
-promise = "SAM checks from inside the sandbox that every setting applies (the sandbox check)."
+promise = "From inside the sandbox, SAM checks that the sandbox shows the home, the user folders and the extra folders as the start decided, within the settings and SAM's own rules, and that the network, display, sound, device, D-Bus, socket, environment and protection-layer settings apply (the sandbox check). An independent model double-checks the start's decisions against the settings in SAM's test suite, on fixed sample homes, not on your computer: unusual homes on users' computers are not double-checked."
 code = ["sam-runner/src/verify.rs", "sam-runner/src/file_checks.rs", "sam-runner/src/probe.rs", "sam-runner/src/kernel.rs", "sam-sandbox/src/lib.rs", "sam-sandbox/src/answers.rs", "sam-jail-cli/src/bin/sam-jail-run.rs"]
 tests = [
   "the_start_ends_before_the_app_runs_when_a_place_is_not_what_sam_judged",
