@@ -566,13 +566,14 @@ fn check(t: &ProbeTest, enforcement: &str) -> (Option<bool>, String) {
         // The probes of a folder or file: one measure ([`find`]), each
         // kind's verdict on it ([`passes`]).
         ProbeTest::Folder { .. } | ProbeTest::Locked { .. } | ProbeTest::NotWritable { .. } => {
+            // [`bound`] names a place for each of these kinds.
             let Some(found) = find(t) else {
-                return skip("no place to look at");
+                return skip("unknown");
             };
             let ok = passes(t, &found);
             let seen = match (t, ok) {
-                (ProbeTest::NotWritable { .. }, true) => "cannot be written",
-                (ProbeTest::NotWritable { .. }, false) => "can be written",
+                (ProbeTest::NotWritable { .. }, true) => sam_core::i18n::n_("cannot be written"),
+                (ProbeTest::NotWritable { .. }, false) => sam_core::i18n::n_("can be written"),
                 _ => found.seen(),
             };
             (Some(ok), seen.to_string())
