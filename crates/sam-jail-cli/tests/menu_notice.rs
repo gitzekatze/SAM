@@ -163,7 +163,7 @@ fn add(root: &Path, name: &str, apprun: &str) -> String {
 /// know, a file name that is not text) is told in a notice, naming what
 /// went wrong; the start still ends with an error. An app SAM does not know
 /// has nothing to repair in SAM's window, so that notice does not send the
-/// person there.
+/// person there; any other refusal does, in a sentence of its own.
 #[test]
 fn a_refused_menu_start_is_told_in_a_notice() {
     let tmp = tempfile::tempdir().unwrap();
@@ -192,6 +192,22 @@ fn a_refused_menu_start_is_told_in_a_notice() {
     assert!(
         seen.contains("SAM could not start the app") && seen.contains("not valid text"),
         "the notice says why: {seen:?}\n{}",
+        String::from_utf8_lossy(&run.stderr)
+    );
+
+    // Any other refusal (here: settings SAM cannot read) sends the person
+    // to SAM to repair it. The refusal ends with its function, "(SAM
+    // function 19)"; the notice's own sentence starts after a full stop,
+    // never run into it: a notice shows no line breaks.
+    fs::remove_file(root.join("notices")).unwrap();
+    fs::create_dir(root.join("config/config.toml")).unwrap();
+    let run = menu_start(root, &[OsStr::new("--app-id"), OsStr::new("x")], None);
+    assert_eq!(run.status.code(), Some(1));
+    let seen = read(&root.join("notices"));
+    assert!(
+        seen.contains("SAM could not start the app")
+            && seen.contains("(SAM function 19). Open SAM to repair it."),
+        "the notice sends the person to SAM: {seen:?}\n{}",
         String::from_utf8_lossy(&run.stderr)
     );
 }
@@ -260,7 +276,7 @@ fn a_menu_start_the_sandbox_check_refuses_points_to_test() {
     assert_eq!(run.status.code(), Some(1), "the start stops: {err}");
     let seen = read(&root.join("notices"));
     assert!(
-        seen.contains("Quick was not started") && seen.contains("→ Test"),
+        seen.contains("Quick was not started") && seen.contains(". Open SAM → Quick → Test."),
         "the notice points to Test: {seen:?}\n{err}"
     );
 }

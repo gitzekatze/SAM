@@ -6993,8 +6993,8 @@ msgid ""
 "{error}. SAM has no app with this ID. To remove its menu entry, delete "
 "{file}."
 msgstr ""
-"{error}. SAM n’a aucune application avec cet ID. Pour supprimer son entrée de "
-"menu, supprime {file}."
+"{error}. SAM n’a aucune application avec cet ID. Pour supprimer son entrée "
+"de menu, supprime {file}."
 
 #. Keep the {placeholders}; their order may change.
 #: crates/sam-jail-cli/src/bin/sam-jail-run.rs:116
@@ -7037,12 +7037,8 @@ msgstr "SAM n’a pas lancé l’application"
 
 #. Keep the {placeholders}; their order may change.
 #: crates/sam-jail-cli/src/bin/sam-jail-run.rs:403
-msgid ""
-"{error}\n"
-"Open SAM to repair it."
-msgstr ""
-"{error}\n"
-"Ouvre SAM pour réparer."
+msgid "{error}. Open SAM to repair it."
+msgstr "{error}. Ouvre SAM pour réparer."
 
 #. Keep the {placeholders}; their order may change.
 #: crates/sam-jail-cli/src/bin/sam-jail-run.rs:436
@@ -7080,12 +7076,8 @@ msgstr "{app} n’a pas été lancée"
 
 #. Keep the {placeholders}; their order may change.
 #: crates/sam-jail-cli/src/bin/sam-jail-run.rs:504
-msgid ""
-"{reason}.\n"
-"Open SAM → {app} → Test."
-msgstr ""
-"{reason}.\n"
-"Ouvre SAM → {app} → Tester."
+msgid "{reason}. Open SAM → {app} → Test."
+msgstr "{reason}. Ouvre SAM → {app} → Tester."
 
 #: crates/sam-jail-cli/src/bin/sam-jail-run.rs:539
 msgid "Start it anyway, this one time? [y/N] "
@@ -12012,6 +12004,20 @@ msgstr ""
 #: crates/sam-storage/src/lib.rs:988
 msgid "unknown flat preset key '{other}'"
 msgstr "clé « {other} » inconnue dans le modèle plat"
+
+#~ msgid ""
+#~ "{error}\n"
+#~ "Open SAM to repair it."
+#~ msgstr ""
+#~ "{error}\n"
+#~ "Ouvre SAM pour réparer."
+
+#~ msgid ""
+#~ "{reason}.\n"
+#~ "Open SAM → {app} → Test."
+#~ msgstr ""
+#~ "{reason}.\n"
+#~ "Ouvre SAM → {app} → Tester."
 
 #~ msgid ""
 #~ "The settings, logins and saved files of apps whose sandbox was removed "

@@ -37,6 +37,10 @@
 - A start from an old menu entry whose app SAM no longer has ends with a
   notice that names that menu entry to delete, instead of "Open SAM to
   repair it."; the refusal carries the code `no-registered-app`.
+- A notice for a start from the menu that SAM refuses, or that the sandbox
+  check stops, now puts a full stop between the reason and "Open SAM to
+  repair it." or "Open SAM → app → Test". A notice shows no line breaks, so
+  the two sentences ran into each other before.
 - Settings and presets of an older format are still read. SAM keeps the
   settings file's original once, as `config.toml.format<N>.bak` beside it
   (`config.toml.format0.bak` for the settings of SAM 0.1.0), and saves the
