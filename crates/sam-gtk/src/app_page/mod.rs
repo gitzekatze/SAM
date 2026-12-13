@@ -334,7 +334,7 @@ impl AppPage {
         // shows and the settings it checks (function 20).
         let check_group = adw::PreferencesGroup::builder()
             .title(tr("Test"))
-            .description(tr("Starts this app's sandbox with a test program instead of the app and confirms from inside that it shows your home and folders as SAM decided for this start, never more than your settings and SAM's own rules allow, and that the network, display, sound, device, D-Bus, socket, environment and protection-layer settings apply. Nothing is changed."))
+            .description(tr("Starts this app's sandbox with a test program instead of the app and confirms from inside that it shows your home and folders as SAM decided for this start, never more than your settings and SAM's own rules allow, and that the network, display, sound, device, D-Bus, socket, environment and protection-layer settings apply. The check changes none of your files."))
             .build();
         let check_summary = adw::ActionRow::builder()
             .title(tr("Not checked yet"))
@@ -544,6 +544,15 @@ impl AppPage {
             .iter()
             .find(|d| util::str_of(d, "path") == path)
             .cloned()
+    }
+
+    /// The ID Start passes to SAM's launcher, which starts an app by its
+    /// exact ID only: the ID of the record this page shows
+    /// ([`crate::window::page_app_id`]). The page may have been opened with
+    /// a part of an ID or a name (`--app`), which `info` takes as the
+    /// command line does.
+    fn launch_id(&self) -> String {
+        crate::window::page_app_id(&self.app_id, self.info.borrow().as_ref())
     }
 
     fn name(&self) -> String {

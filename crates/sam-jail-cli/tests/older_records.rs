@@ -368,7 +368,8 @@ fn records_saved_by_an_older_sam_are_never_read_or_changed() {
 /// newer SAM gets a notice without the repair line too. Once the old
 /// record is damaged or deleted, the old menu entry, in both of the
 /// launcher's forms, still starts nothing and names the reason: the
-/// launcher takes the exact ID only, never a prefix. Control: a start
+/// launcher takes the exact ID only, never a prefix. Its notice then names
+/// the menu entry to delete, without the repair line. Control: a start
 /// of the current app reaches the stand-in Bubblewrap, so its silence
 /// before means something.
 #[test]
@@ -485,7 +486,12 @@ fn starting_an_app_saved_by_an_older_sam_names_the_reason_and_starts_nothing() {
     // The old menu entry once its record is damaged (moved aside at the
     // start) or deleted: the launcher takes the exact ID only, so it stops
     // with the reason and never starts the current app, whose ID begins
-    // with the old one, in its place. Both forms of the launcher.
+    // with the old one, in its place. Both forms of the launcher. The
+    // person kept the menu entry: the notice names it to delete and never
+    // sends the person to SAM to repair an app SAM no longer has.
+    let menu_entry = paths.launcher_file(old);
+    fs::create_dir_all(menu_entry.parent().unwrap()).unwrap();
+    fs::write(&menu_entry, "[Desktop Entry]\n").unwrap();
     let mut damaged = without_format.clone();
     damaged["format"] = serde_json::json!(2.0);
     for (case, record) in [
@@ -516,6 +522,13 @@ fn starting_an_app_saved_by_an_older_sam_names_the_reason_and_starts_nothing() {
                 !o.status.success() && !said.contains("the app ran") && reason,
                 "the old record {case}, {form:?}: {:?}: {said}",
                 o.status.code()
+            );
+            let seen = read(&root.join("notices"));
+            assert!(
+                seen.contains("SAM could not start the app")
+                    && seen.contains(&launcher)
+                    && !seen.contains(REPAIR),
+                "the old record {case}, {form:?}: the menu's notice: {seen:?}"
             );
             assert!(
                 !root.join("bwrap-calls").exists(),

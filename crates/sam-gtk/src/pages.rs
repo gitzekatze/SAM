@@ -1118,7 +1118,9 @@ pub fn diagnostics(app: &Rc<App>) -> adw::NavigationPage {
             }
         });
     }
-    // Data kept when sandboxes were removed with "Keep the app's settings and files".
+    // What apps without a record left behind: data kept when sandboxes were
+    // removed with "Keep the app's settings and files", and the files of an
+    // app whose record was deleted (`cleanup --data`).
     let leftover = adw::ActionRow::builder()
         .title(tr("Data of removed sandboxes"))
         .subtitle(tr("Checking…"))
@@ -1185,7 +1187,7 @@ pub fn diagnostics(app: &Rc<App>) -> adw::NavigationPage {
             if !window::confirm(
                 &app.window,
                 &crate::i18n::tr("Delete Data of Removed Sandboxes?"),
-                &crate::i18n::tr("The settings, logins and saved files of apps whose sandbox was removed are deleted. This cannot be undone."),
+                &crate::i18n::tr("The settings, logins and saved files of apps whose sandbox was removed are deleted, with their writable app folders and logs, the earlier versions their updates kept, their icons and the copies of their records an earlier SAM kept. This cannot be undone."),
                 &crate::i18n::tr("Delete"),
                 true,
             )

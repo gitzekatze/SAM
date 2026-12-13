@@ -403,7 +403,10 @@ SAM's files carry a format number:
   remove the old app, delete its record
   (`~/.local/share/sam/apps/<id>.json`) and its menu entry
   (`~/.local/share/applications/sam-<id>.desktop`); SAM's cleanup then
-  offers its other files.
+  offers its other files: its private home, writable app folder and logs,
+  the earlier version an update kept, its cached icons, the copy of its
+  record an earlier SAM kept (`<id>.json.format<N>.bak`) and its unpacked
+  copy.
 - An older SAM never changes files written by a newer one.
 - Files SAM cannot read are moved aside as `….damaged-<time>` instead of
   being deleted. `sam-jail doctor` lists them.

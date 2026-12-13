@@ -2246,9 +2246,42 @@ fn start_end(code: i32, pid: Option<u32>, began: i64, entry: Option<&Value>) -> 
     }
 }
 
+/// The ID an app page starts its app by: the ID of the record the page
+/// shows, which `info REFERENCE` found (`info`, its reply), or the
+/// reference as given while it shows none. A page opened with `--app` may
+/// name the app as the command line does (by a part of its ID or its
+/// name), and SAM's launcher starts an app by its exact ID only.
+pub(crate) fn page_app_id(reference: &str, info: Option<&Value>) -> String {
+    info.map(|i| util::str_of(i, "entry.id"))
+        .filter(|id| !id.is_empty())
+        .unwrap_or(reference)
+        .to_string()
+}
+
 #[cfg(test)]
 mod tests {
     use super::StartEnd;
+
+    /// The page for `--app` with a name or a part of an ID, as the command
+    /// line takes them, starts its app by the ID of the record `info` found
+    /// and the page shows, as SAM's launcher needs it (the text as given
+    /// ended with "no registered app"). Without a record shown, the text as
+    /// given stays.
+    #[test]
+    fn the_page_for_an_app_named_by_a_part_of_its_id_starts_it_by_its_id() {
+        use super::page_app_id;
+        use serde_json::json;
+        let found = json!({"entry": {"id": "appimage-tool-1a2b", "name": "Tool"}});
+        for reference in ["Tool", "tool", "appimage-tool", "appimage-tool-1a2b"] {
+            assert_eq!(
+                page_app_id(reference, Some(&found)),
+                "appimage-tool-1a2b",
+                "{reference}"
+            );
+        }
+        assert_eq!(page_app_id("nothing", None), "nothing");
+        assert_eq!(page_app_id("nothing", Some(&json!({}))), "nothing");
+    }
 
     /// The question that offers a narrower grant changes something only for
     /// its two grant buttons: Cancel, closing it (Escape) or any other

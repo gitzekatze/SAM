@@ -18,7 +18,19 @@
   (`~/.local/share/sam/apps/<id>.json`) and its menu entry
   (`~/.local/share/applications/sam-<id>.desktop`); *Data of removed
   sandboxes* and *Remove unused unpacked copies* in Diagnostics then offer
-  its other files.
+  its other files: its private folder, writable app folder and logs, the
+  earlier version an update kept, its icons, the copy of its record an
+  earlier SAM kept (`<id>.json.format<N>.bak`) and its unpacked copy.
+- *Data of removed sandboxes* (`sam-jail cleanup --data`) now also offers,
+  for an app without any record, the earlier version an update kept, its
+  icons and the copy of its record an earlier SAM kept, in the same entry as
+  its private folder, writable app folder and logs. Before, these stayed
+  behind. It never offers SAM's own update backup, a name that is no app ID,
+  or a link among these files, and nothing of an app that has a record of
+  any kind.
+- A start from an old menu entry whose app SAM no longer has ends with a
+  notice that names that menu entry to delete, instead of "Open SAM to
+  repair it."; the refusal carries the code `no-registered-app`.
 - Settings and presets of an older format are still read. SAM keeps the
   settings file's original once, as `config.toml.format<N>.bak` beside it
   (`config.toml.format0.bak` for the settings of SAM 0.1.0), and saves the

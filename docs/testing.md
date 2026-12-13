@@ -262,8 +262,15 @@ cannot run fails instead of skipping.
 
 `cargo test -p sam-runner --test verify` covers the sandbox check
 (`sam-jail verify`): it passes for a correct sandbox, reports a folder leaked
-through a raw Bubblewrap argument, and follows the settings (syscall filter
-off is expected off). It needs the helper, as above.
+through a raw Bubblewrap argument and a start place one makes writable,
+passes a folder of another user that only its owner may write, granted
+writable (expected read-only), and follows the settings (syscall filter off
+is expected off). That folder is the first of `/usr/lib`, `/usr/share` and
+`/usr/libexec` that belongs to another user and lets only its owner write,
+since computers set them up differently: GitHub's Ubuntu runners make
+`/usr/share` writable for everyone. Where none fits, the test names this
+process's user id and each folder's owner and mode.
+It needs the helper, as above.
 
 By hand: `sam-jail verify <app>` on a few real apps should report every check
 as passed; `sam-jail config set security.check_before_launch true`, then a

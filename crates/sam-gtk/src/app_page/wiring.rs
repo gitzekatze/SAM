@@ -19,7 +19,7 @@ impl AppPage {
             let Some(me) = w.upgrade() else { return };
             let Some(app) = me.app() else { return };
             if me.sandboxed() {
-                app.launch(&me.app_id);
+                app.launch(&me.launch_id());
                 me.watch_running();
             } else {
                 me.create_sandbox();
@@ -35,7 +35,7 @@ impl AppPage {
                 match app.backend.call(&["stop", &me.app_id], None).await {
                     Ok(_) => {
                         me.running_banner.set_revealed(false);
-                        app.launch(&me.app_id);
+                        app.launch(&me.launch_id());
                         me.watch_running();
                     }
                     Err(e) => app.report_error(&e),
@@ -315,7 +315,7 @@ impl AppPage {
         }
         let sandboxed = self.entry().is_some();
         self.check_button.set_sensitive(sandboxed);
-        self.check_group.set_description(Some(&crate::i18n::tr("Starts this app's sandbox with a test program instead of the app and confirms from inside that it shows your home and folders as SAM decided for this start, never more than your settings and SAM's own rules allow, and that the network, display, sound, device, D-Bus, socket, environment and protection-layer settings apply. Nothing is changed. Use the Test button at the top; it also starts the app for a few seconds.")));
+        self.check_group.set_description(Some(&crate::i18n::tr("Starts this app's sandbox with a test program instead of the app and confirms from inside that it shows your home and folders as SAM decided for this start, never more than your settings and SAM's own rules allow, and that the network, display, sound, device, D-Bus, socket, environment and protection-layer settings apply. The check changes none of your files. Use the Test button at the top; it also starts the app for a few seconds, with the app's own settings.")));
         if !sandboxed {
             self.check_summary
                 .set_title(&crate::i18n::tr("Not tested yet"));

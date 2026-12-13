@@ -304,6 +304,7 @@ fn every_printed_line_goes_through_the_screen_filter() {
 /// it is listed (and its codes documented).
 /// The codes `code_of` gives to errors by their type (`older-format`,
 /// `newer-format`) count as well.
+/// So does every code its body writes out as text.
 #[test]
 fn every_error_code_is_named_in_the_json_interface() {
     let doc = fs::read_to_string(root().join("docs/json-interface.md")).unwrap();
@@ -404,6 +405,9 @@ fn every_error_code_is_named_in_the_json_interface() {
         "no code that `code_of` gives by the error's type was found"
     );
     codes.extend(by_type);
+    // And every code `code_of` would give as written (`.map(|_| "a-code")`):
+    // each string in its body, which holds no other string.
+    codes.extend(body.split('"').skip(1).step_by(2).map(str::to_string));
     assert!(codes.len() > 10, "{codes:?}");
     let missing: Vec<&String> = codes
         .iter()

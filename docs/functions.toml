@@ -1145,6 +1145,7 @@ tests = [
   "a_hidden_entry_no_longer_opens_files",
   "entries_that_still_open_files_are_not_taken_for_hidden",
   "only_absolute_appimage_values_name_sams_own",
+  "the_page_for_an_app_named_by_a_part_of_its_id_starts_it_by_its_id",
 ]
 checks = ["tests/gui/flow-atspi.sh", "tests/gui/taskbar-kwin.sh"]
 
@@ -1152,7 +1153,7 @@ checks = ["tests/gui/flow-atspi.sh", "tests/gui/taskbar-kwin.sh"]
 id = 20
 area = "D"
 promise = "From inside the sandbox, SAM checks that the sandbox shows the home, the user folders and the extra folders as the start decided, within the settings and SAM's own rules, and that the network, display, sound, device, D-Bus, socket, environment and protection-layer settings apply (the sandbox check). An independent model double-checks the start's decisions against the settings in SAM's test suite, on fixed sample homes, not on your computer: unusual homes on users' computers are not double-checked."
-code = ["sam-runner/src/verify.rs", "sam-runner/src/file_checks.rs", "sam-runner/src/probe.rs", "sam-runner/src/kernel.rs", "sam-sandbox/src/lib.rs", "sam-sandbox/src/answers.rs", "sam-jail-cli/src/bin/sam-jail-run.rs"]
+code = ["sam-runner/src/verify.rs", "sam-runner/src/file_checks.rs", "sam-runner/src/place_checks.rs", "sam-runner/src/probe.rs", "sam-runner/src/kernel.rs", "sam-sandbox/src/lib.rs", "sam-sandbox/src/answers.rs", "sam-jail-cli/src/bin/sam-jail-run.rs"]
 tests = [
   "the_start_ends_before_the_app_runs_when_a_place_is_not_what_sam_judged",
   "the_check_expects_no_refused_user_folder",
@@ -1211,6 +1212,25 @@ tests = [
   "the_reference_model_catches_a_check_that_looks_at_another_place",
   "the_reference_model_catches_a_check_that_shows_a_start_place_writable_inside_a_write_grant",
   "every_consumer_answer_stays_as_recorded",
+  "the_check_finds_a_program_of_sams_the_app_could_change",
+  "the_check_expects_sams_folders_hidden_at_the_top_and_inside_under_every_name",
+  "the_check_expects_every_start_place_at_most_read_only_where_the_app_reaches_it",
+  "the_check_expects_every_store_not_given_hidden_where_the_app_reaches_it",
+  "the_check_probes_each_entry_of_your_files_at_its_access",
+  "a_file_is_judged_by_the_kernel_or_by_an_open_that_changes_nothing",
+  "a_running_program_is_judged_by_the_mount_it_lies_on",
+  "the_key_changes_when_sams_programs_or_folders_move_not_when_the_appimage_starts_again",
+  "the_probe_writes_nothing_where_the_kernel_tells",
+  "a_place_the_app_owns_counts_as_writable_where_it_could_change_its_mode",
+  "a_grant_at_or_inside_a_start_place_or_store_outside_the_home_is_capped",
+  "the_check_of_a_home_with_many_entries_at_its_top_stays_quick",
+  "the_checks_kernel_lookups_grow_with_the_entries_of_the_home_not_faster",
+  "the_check_expects_no_more_than_the_person_may_do_outside_the_sandbox",
+  "the_check_judges_what_the_person_may_write_outside_without_writing",
+  "a_program_of_sams_the_app_owns_fails_the_check_where_only_its_mode_refuses_writing",
+  "every_probe_of_a_folder_or_file_finds_the_same_writing_for_one_object",
+  "a_probe_left_out_at_a_place_is_covered_by_one_kept_there",
+  "a_folder_of_another_user_is_picked_by_its_owner_and_mode_and_a_miss_names_each",
 ]
 checks = ["tests/real-apps/run.sh"]
 
@@ -1399,6 +1419,7 @@ tests = ["both_forms_of_update_information_are_understood", "update_wildcards_ma
   "the_signer_is_what_gpgv_reports_and_nothing_unclear_counts",
   "primary_keys_are_counted_without_their_subkeys",
   "the_contract_material_names_key_b",
+  "a_gnupg_that_closed_its_input_is_an_error_not_the_end_of_sam",
   "a_helper_program_is_stopped_at_its_time_limit",
   "an_update_writes_through_no_planted_link_and_keeps_the_sandbox",
   "going_back_with_an_unchanged_file_name_keeps_both_versions",
@@ -1674,6 +1695,11 @@ tests = [
   "one_unreadable_setting_does_not_cost_the_others",
   "data_of_an_unreadable_record_is_not_offered_for_deletion",
   "data_of_an_older_record_is_offered_only_once_its_record_is_deleted",
+  "cleanup_offers_an_old_apps_earlier_version_icons_and_record_copy_and_removes_them",
+  "cleanup_offers_nothing_of_an_app_while_any_record_of_it_exists",
+  "cleanup_never_offers_sams_own_update_backup",
+  "cleanup_leaves_names_that_are_no_app_id_alone",
+  "cleanup_never_follows_or_deletes_a_link_among_an_old_apps_files",
 ]
 checks = ["tests/upgrade/run.sh"]
 

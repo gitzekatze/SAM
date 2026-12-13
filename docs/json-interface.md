@@ -53,6 +53,7 @@ a `code`, which stays the same in every language:
 | `app-being-changed` | a start refused because the app's sandbox is being changed right now (unpacked again, updated or removed); try again when that is done |
 | `older-format` | the app's record was saved by an older version of SAM in a format this version no longer reads; SAM leaves it untouched, and the message names the record and the app's menu entry. Add the app again to use it |
 | `newer-format` | the settings file or an app's record was written by a newer SAM; SAM leaves it unchanged. Update SAM |
+| `no-registered-app` | SAM's menu launcher (`sam-jail-run`, which prints no JSON) was asked to start an ID that no app has, because its record was deleted or moved aside as damaged; nothing starts, and the menu's notice names SAM's menu entry for that ID to delete instead of offering a repair |
 | `review-out-of-date` | `review --seen`: the app changed since the fingerprint was read; nothing is confirmed. `profile reset --expect`: the recommendation changed since its fingerprint was read; nothing changes. `repair --undo` or `--undo-step` with `--expect`: the repair steps or the settings changed since `info`'s `switch_off` fingerprint was read; nothing changes, also with `--yes` |
 | `change-needs-yes` | a change that adds anything rated *Think twice* or *Dangerous* was asked for without `--yes`; nothing changes. Among others `set`, `profile set`, `profile change`, `profile reset`, `add` with settings handed in, `group set` and `group restore`, and `repair --undo` or `--undo-step` when switching repair steps off turns on such a setting |
 
@@ -180,7 +181,7 @@ dotted form shown there (`network.mode`, `audio.pipewire`, …).
 | `self-update [--check]` | `{state, latest, path, detail, page}`; `state` is `current`, `available` or `updated` (only from SAM's AppImage) |
 | `space [APP]` | `{apps: [{id, name, unpacked, home, overlay, logs, previous, total, can_free}], total}` (bytes) |
 | `free-space APP` | `{freed}` (bytes) |
-| `cleanup [--data] [--list] [--yes]` | without `--data`: `[path]`, the unpacked copies no app uses, removed, or with `--list` only listed (nothing is removed). With `--data`: `{apps, total, removed, done}`, the private data that apps removed with `--keep-data` left behind, removed with `--yes`; without `--yes`, or with `--list`, it is only listed (`removed` and `done` are `false`) |
+| `cleanup [--data] [--list] [--yes]` | without `--data`: `[path]`, the unpacked copies no app uses, removed, or with `--list` only listed (nothing is removed). With `--data`: `{apps, total, removed, done}`, what apps without a record of any kind left behind, one `{id, paths, size}` per app: its private home, writable app folder and logs (what `remove --keep-data` keeps), the earlier version an update kept, its cached icons and the copy of its record an earlier SAM kept (`<id>.json.format<N>.bak`); never SAM's own update backup and never a link among the last three; removed with `--yes`; without `--yes`, or with `--list`, it is only listed (`removed` and `done` are `false`) |
 | `onboarding [done / reset]` | `{done}`; `done` marks the first-run introduction as done, `reset` as not done; another word changes nothing |
 | `uninstall [--keep-data] [--yes]` | `{done, apps, files, dirs, problems}` |
 

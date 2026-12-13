@@ -465,9 +465,11 @@ pub(crate) enum Cmd {
     Permissions,
     /// Remove extraction leftovers not referenced by any app.
     Cleanup {
-        /// Also (or with --list: only list) the private data of apps whose
-        /// sandbox was removed with --keep-data. Without --yes, that data
-        /// is only listed.
+        /// Also (or with --list: only list) what apps without a record left
+        /// behind, such as an app removed with --keep-data: the private
+        /// home, writable app folder and logs, the earlier version an update
+        /// kept, the cached icons and the copy of the record an earlier SAM
+        /// kept. Without --yes, that data is only listed.
         #[arg(long)]
         data: bool,
         /// Only list what would be removed.

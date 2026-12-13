@@ -668,7 +668,7 @@ impl AppPage {
                 Ok(_) => {
                     app.toast(&crate::i18n::trf("Applied: {step}", &[("step", &title)]));
                     if then_run {
-                        app.launch(&me.app_id);
+                        app.launch(&me.launch_id());
                     }
                 }
                 Err(e) => match stale_rating_notice(&e) {
