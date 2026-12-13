@@ -7,7 +7,8 @@
   test computers, not on yours, so unusual homes on users' computers are
   not double-checked. Before, the promise said that the check confirms
   that every setting applies, which says more than the check proves since
-  it takes its expectations from the start's plan.
+  it takes its expectations from the start's plan. The README and the
+  guide say the same about *Test* and `sam-jail verify`.
 - The threat model now says that the app page also names a granted user
   folder the start refuses for another reason than a link or listening
   programs (set to the home, a system folder, a protected place or inside

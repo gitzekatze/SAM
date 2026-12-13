@@ -63,8 +63,9 @@ the same tool Flatpak uses, and its window works like Flatseal's.
    AppImageLauncher or Gear Lever, already made a menu entry for the app, SAM
    offers to hide that entry.
 5. **Test.** The *Test* button starts the real sandbox with a probe program
-   instead of the app, confirms from the inside that every setting applies,
-   and then starts the app for a few seconds to see that it runs.
+   instead of the app, confirms from the inside that the sandbox matches the
+   start's plan within the settings and SAM's own rules, and then starts the
+   app for a few seconds to see that it runs.
 
 > [!NOTE]
 > SAM makes AppImages much safer, but no sandbox makes every app perfectly
@@ -263,7 +264,7 @@ sam-jail info krita                             # permissions, warnings, depende
 sam-jail set krita network.mode none            # change one permission
 sam-jail group set network.mode none krita gimp # one change for several apps
 sam-jail run krita                              # start it (or use the menu entry)
-sam-jail verify krita                           # check that every setting applies
+sam-jail verify krita                           # check the sandbox from the inside
 sam-jail remove krita --yes                     # remove the sandbox and the app's private home
                                                 # (without --yes: only list it; --keep-data keeps
                                                 # the private home); the AppImage stays

@@ -175,7 +175,7 @@ Does the sandbox really give the app exactly what its settings say, and does the
 - **Extra Protection Layers** (the syscall filters and Landlock) are a group of their own at the end of the settings. Turn one off only when an app's log shows it fails because of it.
 - **Logs** shows every log: starts, unpacking, detection and diagnostic runs.
 
-> **Tip:** start with **Test**. If every setting applies but the app still fails, the app needs a permission it does not have yet. *What went wrong last time* usually names it.
+> **Tip:** start with **Test**. If the sandbox check passes but the app still fails, the app needs a permission it does not have yet. *What went wrong last time* usually names it.
 
 ---
 
