@@ -91,7 +91,8 @@ All of them run in CI and block a merge when they fail:
   pinned to a full commit and no checkout keeps its token; workflows are
   read-only by default and only listed jobs may write; every file a `run:`
   step fetches with curl or wget is checked against a fixed checksum
-  (actionlint, the AppImage runtime, the diagram script, cargo-deny), and
+  (actionlint, the AppImage runtime, the diagram script, cargo-deny,
+  DwarFS), and
   cargo-deny's own action, which fetches the program unchecked, is not
   used; every shell and Python file is linted;
   every document the code reads counts as code in CI's change filter; and

@@ -288,12 +288,73 @@ jobs:
           # shellcheck disable=SC2086 # extra is split into words on purpose.
           scripts/ci-packages.sh --suite $extra
 
+      # DwarFS's own static build, checked against the SHA-256 its release
+      # notes list for each file: no Ubuntu or Debian release packages
+      # DwarFS. With it, a test can make a DwarFS image with mkdwarfs and
+      # have SAM unpack it with dwarfsextract (docs/contracts.toml,
+      # dwarfs). x86_64 and aarch64, the processors CI tests on. Installed
+      # into /usr/local/bin, owned by root: SAM runs no outside program its
+      # own user could change (sam-core's `which`).
+      - name: DwarFS (its own static build)
+        if: env.CODE == 'true'
+        run: |
+          arch=$(uname -m)
+          case $arch in
+            x86_64) sum=cf90c6fca3b0a069bf5f0a2b66ca613ed78f53f0a9d1bc4a73c08330492cd4b3 ;;
+            aarch64) sum=ad41e474be69825dced9ceea2bac8bf480a00821cd5bb801a740f000dc130812 ;;
+            *) echo "No pinned DwarFS build for $arch." >&2; exit 1 ;;
+          esac
+          file="dwarfs-0.15.10-Linux-$arch.tar.xz"
+          curl -fsSL -o "$RUNNER_TEMP/$file" "https://github.com/mhx/dwarfs/releases/download/v0.15.10/$file"
+          echo "$sum  $RUNNER_TEMP/$file" | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/dwarfs"
+          tar -xJf "$RUNNER_TEMP/$file" -C "$RUNNER_TEMP/dwarfs" --strip-components=1
+          sudo install -m 0755 "$RUNNER_TEMP/dwarfs/bin/mkdwarfs" "$RUNNER_TEMP/dwarfs/bin/dwarfsextract" /usr/local/bin/
+          # Each prints its name and version first in its help, and ends 0.
+          for tool in mkdwarfs dwarfsextract; do
+            "$tool" --help > "$RUNNER_TEMP/$tool.help"
+            grep -F "$tool (" "$RUNNER_TEMP/$tool.help"
+          done
+
       # Ubuntu restricts unprivileged user namespaces through AppArmor, so
       # Bubblewrap cannot run and the end-to-end sandbox tests would skip.
       # Lift it on this throwaway machine only.
       - name: Allow user namespaces for Bubblewrap
         if: env.CODE == 'true'
         run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+
+      # A user service manager for the runner's account, so that systemd-run
+      # can give an unpacking a memory cgroup as on a desktop. GitHub's
+      # runner starts none by itself; lingering starts one. Then a check:
+      # a temporary scope with a memory limit, whose own cgroup must show
+      # exactly that limit. Only when it does,
+      # the tests run with SAM_REQUIRE_CGROUP=1, and a cgroup test that
+      # cannot run here fails instead of saying "not here". Otherwise this
+      # step says so in a notice and does not fail: those tests say "not
+      # here" in CI and run in the test VM only.
+      - name: A user service manager for the memory limit
+        id: user-manager
+        if: env.CODE == 'true'
+        run: |
+          uid=$(id -u)
+          limit=268435456
+          rc=0
+          got=
+          if sudo loginctl enable-linger "$(id -un)" && sudo systemctl start "user@$uid.service"; then
+            # shellcheck disable=SC2016 # expanded by the inner sh, in the scope.
+            got=$(XDG_RUNTIME_DIR="/run/user/$uid" systemd-run --user --scope --quiet --unit="sam-ci-cgroup-check-$$" \
+              -p MemoryMax="$limit" -p MemorySwapMax=0 -p TasksMax=64 \
+              -- /bin/sh -c 'cat "/sys/fs/cgroup$(sed -n "s/^0:://p" /proc/self/cgroup)/memory.max"' 2>&1) || rc=$?
+          else
+            rc=$?
+            got="no user service manager started"
+          fi
+          if [ "$rc" -eq 0 ] && [ "$got" = "$limit" ]; then
+            echo "cgroup=confirmed" >> "$GITHUB_OUTPUT"
+            echo "A scope of the user service manager has the memory limit asked ($limit bytes): the cgroup tests must run here."
+          else
+            echo "::notice title=No memory cgroup in CI::The check ended with status $rc and printed: $(printf '%s' "$got" | tr '\n' ' '). The cgroup tests say \"not here\" in this job and run in the test VM only."
+          fi
 
       - name: Rust (stable, SAM needs 1.92+)
         if: env.CODE == 'true'
@@ -397,8 +458,12 @@ jobs:
         timeout-minutes: 28
         env:
           PART: ${{ matrix.part }}
+          CGROUP: ${{ steps.user-manager.outputs.cgroup }}
         # SAM_REQUIRE_SANDBOX: a sandbox test that cannot run here fails
         # instead of skipping, so a green run always tested the sandbox.
+        # SAM_REQUIRE_CGROUP: set only where the step "A user service
+        # manager for the memory limit" saw the memory cgroup work; then a
+        # cgroup test that cannot run here fails instead of skipping.
         # SAM_SKIP_LOG: every test that says "not here" is written down,
         # below $RUNNER_TEMP: the build folder comes from the cache, and
         # an older run's lines there would be judged again.
@@ -416,6 +481,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/part"
           rm -f target/test-results.json
           : > "$RUNNER_TEMP/part/test-skips.log"
+          if [ "$CGROUP" = confirmed ]; then export SAM_REQUIRE_CGROUP=1; fi
           SAM_REQUIRE_SANDBOX=1 SAM_ISOLATED=1 SAM_TEST_GPG=1 SAM_SKIP_LOG="$RUNNER_TEMP/part/test-skips.log" PATH="$PATH:$PWD/target/debug" python3 -I scripts/flaky-check.py --runs 1 --part "$PART" 2>&1 | tee "$RUNNER_TEMP/part/tests.log"
 
       # When something failed: the kernel's AppArmor denials of this run, so
