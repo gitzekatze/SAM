@@ -3944,8 +3944,8 @@ msgstr ""
 #: crates/sam-gtk/src/app_page/mod.rs:1262
 msgid "The check passed, with a note"
 msgid_plural "All {n} checks passed, with a note"
-msgstr[0] "La comprobación se superó, con una nota"
-msgstr[1] "Las {n} comprobaciones se superaron, con una nota"
+msgstr[0] "La comprobación fue correcta, con una nota"
+msgstr[1] "Las {n} comprobaciones fueron correctas, con una nota"
 
 #. Keep the {placeholders}; their order may change.
 #: crates/sam-gtk/src/app_page/mod.rs:1268
@@ -4794,7 +4794,7 @@ msgid ""
 "Test that the sandbox shows your home and folders as SAM decided, that the "
 "other settings it checks apply and that the app starts."
 msgstr ""
-"Prueba que el entorno aislado muestra tu carpeta personal y tus carpetas "
+"Probar que el entorno aislado muestra tu carpeta personal y tus carpetas "
 "como SAM decidió, que los demás ajustes comprobados se aplican y que la "
 "aplicación se inicia."
 
@@ -4880,9 +4880,9 @@ msgstr ""
 "Inicia el entorno aislado que tendría este AppImage con un programa de "
 "prueba y comprueba desde dentro que muestra tu carpeta personal y tus "
 "carpetas como SAM decidió, nunca más de lo que permiten los ajustes de abajo "
-"y las propias reglas de SAM, y que se aplican los ajustes de abajo de red, "
+"y las propias reglas de SAM, y que se aplican los ajustes de red, "
 "pantalla, sonido, dispositivos, D-Bus, sockets, entorno y capas de "
-"protección. El AppImage no se desempaqueta ni se ejecuta. Usa el botón "
+"protección de abajo. El AppImage no se desempaqueta ni se ejecuta. Usa el botón "
 "«Probar» de arriba; también inicia la aplicación unos segundos."
 
 #: crates/sam-gtk/src/app_page/wiring.rs:444

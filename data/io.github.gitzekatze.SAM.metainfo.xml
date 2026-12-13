@@ -15,7 +15,7 @@
       <li>Plain-language permission toggles with risk levels and warnings</li>
       <li>Recommended profiles and reusable presets</li>
       <li>Desktop launchers that always start apps through the sandbox</li>
-      <li>A sandbox check that confirms from inside that the sandbox shows your home and folders as SAM decided, never more than your settings allow, and that the network, display, sound, device, D-Bus, socket, environment and protection-layer settings apply</li>
+      <li>A sandbox check that confirms from inside that the sandbox shows your home and folders as SAM decided, never more than your settings and SAM's own rules allow, and that the network, display, sound, device, D-Bus, socket, environment and protection-layer settings apply</li>
       <li>Repair tools, logs and diagnostics</li>
       <li>Bubblewrap sandbox with Landlock and seccomp defense in depth</li>
       <li>A built-in user guide</li>

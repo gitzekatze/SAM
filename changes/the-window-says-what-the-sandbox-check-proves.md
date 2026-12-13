@@ -8,8 +8,9 @@
   settings apply. The *Test* button, the app page's *Test* section, its
   badge and the setting *Check the sandbox before each start* now say that.
 - The help and man page of `sam-jail verify`, the software-store
-  description and the user guide's *Test* section say the same, instead of
-  "exactly what its settings say" or "every setting".
+  description, the user guide's *Test* section and its overview table, and
+  the page on using SAM say the same, instead of "exactly what its settings
+  say", "every setting" or "everything applies".
 - A passed check is titled "All 20 checks passed" (with the real number)
   instead of "All 20 settings apply", because the number counts the checks
   the test ran.

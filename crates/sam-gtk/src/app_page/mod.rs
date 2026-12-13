@@ -1407,11 +1407,13 @@ mod tests {
     /// the start decided, within the settings and SAM's own rules, and the
     /// other settings it probes with the settings (function 20). Read from
     /// `po/sam.pot`, which holds every translated text and which the
-    /// translation check keeps current with the code.
+    /// translation check keeps current with the code, and from the pages in
+    /// `docs/` (the user guide among them), whose words are read across
+    /// line breaks.
     #[test]
     fn no_text_says_the_check_proves_every_setting() {
-        let pot = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../po/sam.pot");
-        let pot = std::fs::read_to_string(&pot).expect("po/sam.pot");
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let pot = std::fs::read_to_string(root.join("po/sam.pot")).expect("po/sam.pot");
         let texts: Vec<String> = pot
             .lines()
             .filter(|l| l.starts_with("msgid"))
@@ -1431,6 +1433,41 @@ mod tests {
             .filter(|t| claims.iter().any(|c| t.contains(c)))
             .collect();
         assert!(found.is_empty(), "texts that claim too much: {found:#?}");
+
+        // The documents: "every setting" alone is fine there ("the guide
+        // explains every setting"), so these are the claim's own words.
+        let doc_claims = [
+            "every setting applies",
+            "every setting really applies",
+            "every setting holds",
+            "every setting below applies",
+            "confirms every setting",
+            "everything applies",
+            "applies your settings",
+            "exactly what its settings say",
+        ];
+        let mut pages = 0;
+        let mut found = Vec::new();
+        for e in std::fs::read_dir(root.join("docs"))
+            .expect("docs/")
+            .flatten()
+        {
+            let path = e.path();
+            if path.extension().is_none_or(|x| x != "md") {
+                continue;
+            }
+            pages += 1;
+            let text = std::fs::read_to_string(&path).expect("a page in docs/");
+            let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
+            let text = text.to_lowercase();
+            for claim in doc_claims.iter().filter(|c| text.contains(*c)) {
+                found.push(format!("{}: {claim}", path.display()));
+            }
+        }
+        // The reader sees the pages, the guide among them.
+        assert!(pages > 5, "{pages} pages in docs/");
+        assert!(root.join("docs/guide.md").is_file());
+        assert!(found.is_empty(), "pages that claim too much: {found:#?}");
     }
 
     /// A repair step applied for two folders has two records but one
