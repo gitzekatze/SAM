@@ -7,6 +7,7 @@
 //! expectations from these answers instead of working them out again
 //! (`sam_runner::file_checks`).
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use sam_core::places::resolve;
@@ -111,6 +112,91 @@ impl Answers {
             .filter(|(rg, g, _)| real.starts_with(rg) || p.starts_with(g))
             .max_by_key(|(rg, _, _)| rg.components().count())
             .map(|(_, _, rw)| rw)
+    }
+
+    /// These answers made ready for many questions in a row ([`Lookup`]).
+    pub fn lookup(&self) -> Lookup<'_> {
+        Lookup::new(self)
+    }
+}
+
+/// A start's answers made ready for many questions in a row, as the sandbox
+/// check asks one for each entry at the top of a home: where each grant
+/// really is is asked of the computer once, and the grant at a place, the
+/// link the sandbox makes there and the grants that hold a place are found
+/// by the folders above that place, never by a walk over every grant. The
+/// same answers as [`Answers::reached`] and [`Answers::shown_at`], with
+/// work that grows with the grants, not with grants times places (review
+/// of SAM's pull request 213: 300 entries took seconds).
+pub struct Lookup<'a> {
+    answers: &'a Answers,
+    /// Where each grant of `shown` really is, in the same order.
+    real: Vec<PathBuf>,
+    /// The grants at each place as named, in the order of `shown`.
+    named: HashMap<&'a Path, Vec<usize>>,
+    /// The grants at each place where they really are, in that order.
+    really: HashMap<PathBuf, Vec<usize>>,
+    /// The last link the sandbox makes at each place.
+    links: HashMap<&'a Path, &'a PathBuf>,
+}
+
+impl<'a> Lookup<'a> {
+    fn new(answers: &'a Answers) -> Lookup<'a> {
+        let real: Vec<PathBuf> = answers.shown.iter().map(|(g, _)| resolve(g)).collect();
+        let mut named: HashMap<&Path, Vec<usize>> = HashMap::new();
+        let mut really: HashMap<PathBuf, Vec<usize>> = HashMap::new();
+        for (i, ((g, _), rg)) in answers.shown.iter().zip(&real).enumerate() {
+            named.entry(g.as_path()).or_default().push(i);
+            really.entry(rg.clone()).or_default().push(i);
+        }
+        let links = answers
+            .links
+            .iter()
+            .map(|(at, target)| (at.as_path(), target))
+            .collect();
+        Lookup {
+            answers,
+            real,
+            named,
+            really,
+            links,
+        }
+    }
+
+    /// The place of the deepest grant that shows `p` as named, of two at
+    /// one place the later one ([`crate::Views`]' rule).
+    fn grant(&self, p: &Path) -> Option<&'a Path> {
+        p.ancestors()
+            .find_map(|a| self.named.get(a).and_then(|i| i.last()))
+            .map(|&i| self.answers.shown[i].0.as_path())
+    }
+
+    /// [`Answers::reached`].
+    pub fn reached(&self, p: &Path) -> Option<PathBuf> {
+        crate::follow(p, |at| self.links.get(at).copied(), |at| self.grant(at))
+    }
+
+    /// [`Answers::shown_at`]: of the grants at a folder above `p` as named
+    /// or above where `p` really is, where they really are, the deepest
+    /// where it really is decides, and of two as deep the later one.
+    pub fn shown_at(&self, p: &Path) -> Option<bool> {
+        let real = resolve(p);
+        let by_real = real.ancestors().filter_map(|a| self.really.get(a));
+        let by_name = p.ancestors().filter_map(|a| self.named.get(a));
+        by_real
+            .chain(by_name)
+            .flatten()
+            .max_by_key(|&&i| (self.real[i].components().count(), i))
+            .map(|&i| self.answers.shown[i].1)
+    }
+
+    /// How deep the deepest grant lies, where it really is, that holds the
+    /// real place `leads`; 0 where none does.
+    pub fn deepest_holding(&self, leads: &Path) -> usize {
+        leads
+            .ancestors()
+            .find(|a| self.really.contains_key(*a))
+            .map_or(0, |a| a.components().count())
     }
 }
 
