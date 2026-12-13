@@ -192,7 +192,7 @@ impl AppPage {
         // trash button stays away from Launch, so it is not hit by mistake.
         let check_button = gtk::Button::builder()
             .child(&button_content("security-high-symbolic", &crate::i18n::tr("Test")))
-            .tooltip_text(tr("Test the sandbox: confirm from inside that every setting applies, then start the app for a few seconds to see that it runs"))
+            .tooltip_text(tr("Test the sandbox: confirm from inside that it shows your home and folders as SAM decided and that the other settings it checks apply, then start the app for a few seconds to see that it runs"))
             .name("check-button")
             .build();
         check_button.add_css_class("pill");
@@ -330,10 +330,11 @@ impl AppPage {
         // first look at an app starts with what it may do.
         pref.add(&preset_group);
 
-        // Sandbox check: start the sandbox with a probe and confirm every setting.
+        // Sandbox check: start the sandbox with a probe and confirm what it
+        // shows and the settings it checks (function 20).
         let check_group = adw::PreferencesGroup::builder()
             .title(tr("Test"))
-            .description(tr("Starts this app's sandbox with a test program instead of the app and confirms from inside that every setting really applies. Nothing is changed."))
+            .description(tr("Starts this app's sandbox with a test program instead of the app and confirms from inside that it shows your home and folders as SAM decided for this start, never more than your settings and SAM's own rules allow, and that the network, display, sound, device, D-Bus, socket, environment and protection-layer settings apply. Nothing is changed."))
             .build();
         let check_summary = adw::ActionRow::builder()
             .title(tr("Not checked yet"))
@@ -1235,7 +1236,7 @@ fn applied_steps(applied: &[Value]) -> Vec<Value> {
 
 /// A check's results hold a note SAM adds ([`sam_core::CHECK_NOTE_IDS`]),
 /// such as the incomplete socket limit of a 32-bit app: then a passed check
-/// does not mean that every setting applies in full.
+/// does not mean that every setting it checks applies in full.
 fn check_has_note(results: &[Value]) -> bool {
     results
         .iter()
@@ -1245,38 +1246,40 @@ fn check_has_note(results: &[Value]) -> bool {
 /// What a passed check says: its title, the subtitle under it and the
 /// tooltip of its badge. `when` is the time of a stored test; `None` is a
 /// check of an AppImage without a sandbox, which is not stored. `noted`:
-/// the check holds a note SAM adds, so no text says that every setting
-/// applies in full.
+/// the check holds a note SAM adds, so the subtitle and the tooltip say so.
+/// No text says more than function 20's promise: the sandbox shows the
+/// home and the folders as the start decided, and the other settings the
+/// check probes apply. The title counts checks, not settings.
 fn passed_check_texts(total: u64, when: Option<&str>, noted: bool) -> (String, String, String) {
     use crate::i18n::{trf, trn};
     match (when, noted) {
         (Some(when), false) => (
-            trn("The setting applies", "All {n} settings apply", total, &[]),
+            trn("The check passed", "All {n} checks passed", total, &[]),
             trf("Tested {when}.", &[("when", &when)]),
-            tr("The test confirmed that every setting applies; see Test below"),
+            tr("The test confirmed that the sandbox shows your home and folders as SAM decided and that the other settings it checks apply; see Test below"),
         ),
         (Some(when), true) => (
             trn(
-                "The setting applies, with a note",
-                "All {n} settings apply, with a note",
+                "The check passed, with a note",
+                "All {n} checks passed, with a note",
                 total,
                 &[],
             ),
             trf(
-                "Tested {when}. Every setting applies, except where a note of the test says otherwise.",
+                "Tested {when}. Your home and folders are shown as SAM decided and the other settings it checks apply, except where a note of the test says otherwise.",
                 &[("when", &when)],
             ),
-            tr("The test confirmed every setting, except where a note says otherwise; see Test below"),
+            tr("The test confirmed that the sandbox shows your home and folders as SAM decided and that the other settings it checks apply, except where a note says otherwise; see Test below"),
         ),
         (None, false) => (
             trn("The check passed", "All {n} checks passed", total, &[]),
-            tr("Every setting below applies. Not stored: the sandbox does not exist yet."),
-            tr("The sandbox check confirmed that every setting applies; see Sandbox Check below"),
+            tr("Your home and folders are shown as SAM decided and the other settings it checks apply. Not stored: the sandbox does not exist yet."),
+            tr("The sandbox check confirmed that the sandbox shows your home and folders as SAM decided and that the other settings it checks apply; see Sandbox Check below"),
         ),
         (None, true) => (
             trn("The check passed", "All {n} checks passed", total, &[]),
-            tr("Every setting below applies, except where a note below says otherwise. Not stored: the sandbox does not exist yet."),
-            tr("The sandbox check confirmed every setting, except where a note says otherwise; see Sandbox Check below"),
+            tr("Your home and folders are shown as SAM decided and the other settings it checks apply, except where a note below says otherwise. Not stored: the sandbox does not exist yet."),
+            tr("The sandbox check confirmed that the sandbox shows your home and folders as SAM decided and that the other settings it checks apply, except where a note says otherwise; see Sandbox Check below"),
         ),
     }
 }
@@ -1349,10 +1352,12 @@ mod tests {
         assert!(!super::shows_whole_home_note(true, None));
     }
 
-    /// A passed check with a note SAM adds never says, in its title,
-    /// subtitle or badge tooltip, that every setting applies in full; one
-    /// without a note does, both for a stored test and for a check of an
-    /// AppImage without a sandbox.
+    /// A passed check with a note SAM adds says so in its subtitle and
+    /// badge tooltip; one without a note does not, both for a stored test
+    /// and for a check of an AppImage without a sandbox. No text says that
+    /// every setting applies: the check proves that the sandbox shows the
+    /// home and the folders as the start decided and that the settings it
+    /// probes apply (function 20), and its title counts checks.
     #[test]
     fn a_passed_check_with_a_note_says_so_in_every_text() {
         for when in [Some("today"), None] {
@@ -1364,10 +1369,20 @@ mod tests {
             for t in [&plain.1, &plain.2] {
                 assert!(!t.contains("note"), "{when:?}: {t}");
             }
-            assert!(plain.2.contains("every setting applies"), "{}", plain.2);
+            for t in [&title, &subtitle, &tooltip, &plain.0, &plain.1, &plain.2] {
+                let lower = t.to_lowercase();
+                assert!(!lower.contains("every setting"), "{when:?}: {t}");
+                assert!(!lower.contains("settings apply"), "{when:?}: {t}");
+            }
+            // A stored test's plain subtitle is only its time.
+            let says = [&subtitle, &tooltip, &plain.2];
+            for t in says.into_iter().chain(when.is_none().then_some(&plain.1)) {
+                assert!(t.contains("home and folders"), "{when:?}: {t}");
+                assert!(t.contains("other settings it checks"), "{when:?}: {t}");
+            }
             if when.is_some() {
-                assert_eq!(title, "All 20 settings apply, with a note");
-                assert_eq!(plain.0, "All 20 settings apply");
+                assert_eq!(title, "All 20 checks passed, with a note");
+                assert_eq!(plain.0, "All 20 checks passed");
                 assert!(subtitle.contains("today") && plain.1.contains("today"));
             } else {
                 assert!(subtitle.contains("Not stored") && plain.1.contains("Not stored"));
@@ -1375,8 +1390,8 @@ mod tests {
         }
     }
 
-    /// The window qualifies "every setting applies" exactly when the check
-    /// holds a note SAM adds, not for a check that could not run.
+    /// The window qualifies what a passed check confirmed exactly when the
+    /// check holds a note SAM adds, not for a check that could not run.
     #[test]
     fn a_passed_check_with_a_note_is_not_called_complete() {
         let passed = json!({"id": "userns", "ok": true});
@@ -1384,6 +1399,38 @@ mod tests {
         let note = json!({"id": "seccomp-32-bit-sockets", "ok": null});
         assert!(!super::check_has_note(&[passed.clone(), not_here.clone()]));
         assert!(super::check_has_note(&[passed, note, not_here]));
+    }
+
+    /// No text SAM shows claims that the sandbox check proves every
+    /// setting, or that the sandbox gives the app exactly what its
+    /// settings say. The check compares the home and the folders with what
+    /// the start decided, within the settings and SAM's own rules, and the
+    /// other settings it probes with the settings (function 20). Read from
+    /// `po/sam.pot`, which holds every translated text and which the
+    /// translation check keeps current with the code.
+    #[test]
+    fn no_text_says_the_check_proves_every_setting() {
+        let pot = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../po/sam.pot");
+        let pot = std::fs::read_to_string(&pot).expect("po/sam.pot");
+        let texts: Vec<String> = pot
+            .lines()
+            .filter(|l| l.starts_with("msgid"))
+            .map(str::to_lowercase)
+            .collect();
+        // The reader sees the texts, the check's own among them.
+        assert!(texts.len() > 1000, "{} texts", texts.len());
+        assert!(texts.iter().any(|t| t.contains("\"test the sandbox:")));
+        let claims = [
+            "every setting",
+            "{n} settings apply",
+            "the setting applies",
+            "exactly what its settings say",
+        ];
+        let found: Vec<&String> = texts
+            .iter()
+            .filter(|t| claims.iter().any(|c| t.contains(c)))
+            .collect();
+        assert!(found.is_empty(), "texts that claim too much: {found:#?}");
     }
 
     /// A repair step applied for two folders has two records but one
