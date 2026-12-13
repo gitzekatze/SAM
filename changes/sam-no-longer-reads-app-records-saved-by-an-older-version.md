@@ -4,7 +4,9 @@
   steps by name only) are no longer read. SAM leaves each record untouched:
   it is not shown, nothing saves over it, and the app does not start from
   it, also not from its old menu entry. `sam-jail list` names each such
-  record, and a start or command by its ID says why and how to go on.
+  record, and a start or command by its ID says why and how to go on. With
+  `--json`, that error carries the code `older-format`; an error about a
+  file from a newer SAM now carries the code `newer-format`.
 - Add the app again to use it: it becomes a new app with a new ID and a
   private folder of its own. To remove the old app, delete its record
   (`~/.local/share/sam/apps/<id>.json`) and its menu entry
@@ -12,5 +14,6 @@
   sandboxes* and *Remove unused unpacked copies* in Diagnostics then offer
   its other files.
 - Settings and presets of an older format are still read. SAM keeps the
-  settings file's original once, as `config.toml.format1.bak` beside it,
-  and saves the file in the new format with the next change.
+  settings file's original once, as `config.toml.format<N>.bak` beside it
+  (`config.toml.format0.bak` for the settings of SAM 0.1.0), and saves the
+  file in the new format with the next change.
