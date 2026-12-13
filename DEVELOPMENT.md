@@ -5,7 +5,7 @@
 > the version reports changed over time, and the latest commits. For people
 > who use SAM, the front page is [README.md](README.md).
 >
-> Generated on 2026-12-14 at 00:10 from commit `7b96745e`
+> Generated on 2026-12-14 at 00:44 from commit `f4862957`
 > by `scripts/dashboard.py`. The website
 > builds this page again with every change to SAM; this file in the repository
 > is renewed with every version report (`make report`).
@@ -17,13 +17,13 @@
 | | |
 |---|---|
 | **Tests** | ✅ 491 pass, 0 fail in the latest version report (of 2026-11-21 on commit 0fe5e52) |
-| **Tests in the code** | 1,804, of which 62 guard against bugs that really happened |
+| **Tests in the code** | 1,808, of which 62 guard against bugs that really happened |
 | **Functions** | 44, each with a test, a scripted check or a stated gap |
 | **Real AppImages** | 229 of 240 start in their sandbox (run of 2026-11-20 on commit 707cdd3) |
 | **Mutation testing** | 86.6 % of 1,364 deliberate mistakes caught (of those that could be built; run of 2026-11-20 on commit 707cdd3) |
 | **Version** | 0.1.0 (the number changes only when a version is published) |
-| **Latest commit** | `7b96745e` SAM's sandbox check test runs every check through the stand-in Bubblewrap |
-| **Commits so far** | 1914 |
+| **Latest commit** | `f4862957` SAM's architecture page says the planting tests use the stand-in Bubblewrap |
+| **Commits so far** | 1916 |
 | **Version reports** | 10; the newest is [0.1.0-0fe5e52](docs/reports/0.1.0-0fe5e52.md) |
 
 > **How to read the badge:** it shows the last CI run on GitHub (unit,
@@ -43,7 +43,7 @@
 | **Bringing an AppImage in** | SAM finds AppImages, recognizes every format, unpacks them without running them, within limits, and survives damaged or hostile files. | 5 | 96 | ✅ passing, 27 newer than the report |
 | **Choosing the right permissions** | SAM recommends the least access each app needs, explains every permission, and app output can never grant access on its own. | 5 | 181 | ✅ passing, 119 newer than the report |
 | **The sandbox** | Inside the sandbox an app sees only what you allowed: files, network, desktop services, display, devices, and nothing that would let it out. | 10 | 821 | ✅ passing, 681 newer than the report |
-| **Starting and running** | Every way of starting an app goes through its sandbox; the sandbox check confirms from inside that your folders are shown as the start decided, within the settings and SAM's own rules, and that the other settings it probes apply; stopping leaves nothing behind. | 4 | 200 | ✅ passing, 153 newer than the report |
+| **Starting and running** | Every way of starting an app goes through its sandbox; the sandbox check confirms from inside that your folders are shown as the start decided, within the settings and SAM's own rules, and that the other settings it probes apply; stopping leaves nothing behind. | 4 | 204 | ✅ passing, 157 newer than the report |
 | **Fixing apps that don't work** | When an app fails, SAM says why and offers fixes from mild to strong, each one reversible. | 4 | 119 | ✅ passing, 83 newer than the report |
 | **Keeping things safe over time** | SAM notices settings changed behind its back and changed or moved AppImages, and updates come over HTTPS and are checked. | 3 | 155 | ✅ passing, 103 newer than the report |
 | **Managing** | Removing an app or SAM deletes what the user guide says it deletes, and bug reports hide what the security page lists. | 5 | 81 | ✅ passing, 49 newer than the report |
@@ -115,11 +115,11 @@
 | **sam-intake** | 50 | 10 | 5 | 60 | `█░░░░░░░░░░░░░░` |
 | **sam-profile** | 21 | 0 | 0 | 21 | `░░░░░░░░░░░░░░░` |
 | **sam-sandbox** | 239 | 4 | 0 | 243 | `████░░░░░░░░░░░` |
-| **sam-runner** | 543 | 277 | 45 | 820 | `███████████████` |
+| **sam-runner** | 543 | 281 | 45 | 824 | `███████████████` |
 | **sam-storage** | 24 | 0 | 2 | 24 | `░░░░░░░░░░░░░░░` |
 | **sam-jail-cli** | 28 | 229 | 3 | 257 | `█████░░░░░░░░░░` |
 | **sam-gtk** | 67 | 0 | 1 | 67 | `█░░░░░░░░░░░░░░` |
-| **all parts** | **1278** | **526** | **62** | **1804** | |
+| **all parts** | **1278** | **530** | **62** | **1808** | |
 
 ### Scripted checks of the window and of real AppImages
 
@@ -812,7 +812,7 @@
 
 </details>
 
-<details><summary><b>sam-runner</b> — Operations: add, launch, verify, repair, update, group changes; the sandbox at run time (820 tests)</summary>
+<details><summary><b>sam-runner</b> — Operations: add, launch, verify, repair, update, group changes; the sandbox at run time (824 tests)</summary>
 
 | Kind | Promise | Test |
 |---|---|---|
@@ -1530,6 +1530,10 @@
 | integration | An extra socket listed in a folder the app cannot change (here `~/run`, which the app is not shown) is checked like every place SAM binds: another program with its own access to that folder swaps it for another program's socket (here a stand-in for a password manager's agent, moved to the listed name) after SAM looked at it and before Bubblewrap mounts it. | [`an_extra_socket_swapped_for_another_programs_socket_is_refused`](crates/sam-runner/tests/socket_links.rs#L264) |
 | integration | Sound never loads code into the sound server. | [`sound_never_loads_code_into_the_sound_server`](crates/sam-runner/tests/sound_relay.rs#L98) |
 | integration | Freeing space deletes the unpacked copy, and unpacking again brings the app back. | [`freeing_space_deletes_the_unpacked_copy_and_unpacking_restores_it`](crates/sam-runner/tests/space.rs#L13) |
+| integration | Every call that does not start SAM's helper (the version check, the check that Bubblewrap works, unpacking, a room of Room service) reaches the real Bubblewrap unchanged, even with words to plant, and writes no marker. | [`the_stand_in_bwrap_passes_every_call_without_sams_helper_on_unchanged`](crates/sam-runner/tests/stand_in_bwrap.rs#L199) |
+| integration | A start of SAM's helper gets the words right before the first of the read-only remounts that end SAM's options, after every mount SAM makes, in SAM's layouts and in the command SAM's own builder makes; nothing else changes, and the stand-in writes its marker line. | [`the_stand_in_bwrap_plants_its_words_right_before_sams_read_only_remounts`](crates/sam-runner/tests/stand_in_bwrap.rs#L241) |
+| integration | With no words to plant, a start in SAM's layout reaches the real Bubblewrap unchanged, and the stand-in writes no marker: the marker stands for a plant, never for a start alone. | [`the_stand_in_bwrap_without_words_passes_a_start_on_unchanged_and_writes_no_marker`](crates/sam-runner/tests/stand_in_bwrap.rs#L258) |
+| integration | A start of SAM's helper in another layout stops the stand-in with exit code 97 and a message, with or without words to plant: the real Bubblewrap never runs and no marker is written, so a change of SAM's layout fails the planting tests instead of planting elsewhere. | [`the_stand_in_bwrap_stops_with_97_and_runs_nothing_for_a_start_in_another_layout`](crates/sam-runner/tests/stand_in_bwrap.rs#L275) |
 | integration | Closing an app ends all of its running starts. | [`stop_closes_running_apps`](crates/sam-runner/tests/stop.rs#L71) |
 | integration | Closing an app closes the launches running when it began and waits only for those: a launch started meanwhile is neither asked to quit nor waited for, so closing ends once the earlier launch has (review B2 S6, R85: closing waited for every launch of the app, so a quick start again kept it waiting until it failed after 28 seconds, and its signals went to the earlier runner's process number long after the check). | [`a_launch_started_while_closing_is_left_alone`](crates/sam-runner/tests/stop.rs#L180) |
 | integration | What is unpacked is what sam checked even if the file is swapped. | [`what_is_unpacked_is_what_sam_checked_even_if_the_file_is_swapped`](crates/sam-runner/tests/swap_during_unpack.rs#L50) |
@@ -2034,6 +2038,8 @@
 
 | Commit | Date | Change |
 |---|---|---|
+| [`f4862957`](https://github.com/gitzekatze/SAM/commit/f4862957) | 2026-12-14 | SAM's architecture page says the planting tests use the stand-in Bubblewrap |
+| [`2a906ae7`](https://github.com/gitzekatze/SAM/commit/2a906ae7) | 2026-12-14 | SAM's testing guide says its tests plant a broken sandbox through the stand-in Bubblewrap |
 | [`7b96745e`](https://github.com/gitzekatze/SAM/commit/7b96745e) | 2026-12-14 | SAM's sandbox check test runs every check through the stand-in Bubblewrap |
 | [`e01e695f`](https://github.com/gitzekatze/SAM/commit/e01e695f) | 2026-12-14 | SAM's tests plant a broken sandbox through a stand-in Bubblewrap instead of raw arguments |
 | [`2af4a325`](https://github.com/gitzekatze/SAM/commit/2af4a325) | 2026-12-13 | Merge pull request #221 from gitzekatze/sams-guide-names-the-check-file-on-older-file-systems |
@@ -2062,7 +2068,5 @@
 | [`678b777f`](https://github.com/gitzekatze/SAM/commit/678b777f) | 2026-12-13 | SAM's sandbox check judges every write by one measure and keeps a probe beside any that proves less |
 | [`4bd30774`](https://github.com/gitzekatze/SAM/commit/4bd30774) | 2026-12-13 | SAM's sandbox check branch takes in main with the privacy test's pasta probes |
 | [`13dac4be`](https://github.com/gitzekatze/SAM/commit/13dac4be) | 2026-12-13 | Merge branch 'main' into sam-check-promises-and-reference-test-read-the-plan |
-| [`d64d5d3c`](https://github.com/gitzekatze/SAM/commit/d64d5d3c) | 2026-12-13 | Merge pull request #211 from gitzekatze/sam-knows-pasta-probes-of-every-passt-build |
-| [`2b10f0cd`](https://github.com/gitzekatze/SAM/commit/2b10f0cd) | 2026-12-13 | SAM's security guide names the check's cap after the examples of its own rules |
 
 The full history is at [https://github.com/gitzekatze/SAM/commits/main](https://github.com/gitzekatze/SAM/commits/main).
