@@ -1255,6 +1255,10 @@ mod quit_tests {
         std::thread::sleep(Duration::from_millis(300));
         let root_asked = t.path().join("root-asked").exists();
         let helper_asked = t.path().join("helper-asked").exists();
+        // A signal that reached the helper before its trap was set ends it
+        // without a mark: it must still run, as the later launch in
+        // stop.rs's closing test.
+        let helper_runs = helper.try_wait().unwrap().is_none();
         for c in [&mut helper, &mut root] {
             let _ = c.kill();
             let _ = c.wait();
@@ -1262,6 +1266,7 @@ mod quit_tests {
         assert!(saved, "the app was not asked to quit");
         assert!(!root_asked, "the program the launcher started was asked");
         assert!(!helper_asked, "a helper beside the sandbox was asked");
+        assert!(helper_runs, "a helper beside the sandbox was ended");
     }
 }
 
