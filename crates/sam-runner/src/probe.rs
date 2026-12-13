@@ -989,12 +989,16 @@ mod tests {
     /// Review of PR 213, CI run 49150914140: where no folder of another
     /// user that only its owner may write is found, the reason names the
     /// exact part (small-gear rule): this process's user id, and for each
-    /// place its owner and mode, or why it could not be read. A folder of
-    /// this process's own, one its group may write and a missing place
-    /// are each passed over; the first that fits is taken.
+    /// place its owner and mode, or why it could not be read. Folders of
+    /// this process's own (also one its group may write) are passed over
+    /// for their owner, a folder of another user that others may write
+    /// (root's `/tmp`, mode 1777) for its mode alone, and a missing place
+    /// because it cannot be read; the first that fits is taken. As root
+    /// only the root message can be checked, and the test skips through
+    /// `contracts::skip`, an error where the run must prove everything.
     #[test]
     fn a_folder_of_another_user_is_picked_by_its_owner_and_mode_and_a_miss_names_each() {
-        use std::os::unix::fs::PermissionsExt;
+        use std::os::unix::fs::{MetadataExt, PermissionsExt};
         let t = tempfile::tempdir().unwrap();
         let own = t.path().join("own");
         std::fs::create_dir(&own).unwrap();
@@ -1009,6 +1013,7 @@ mod tests {
         let why = of_another_user(&[&own, &shared, &missing]).unwrap_err();
         if me == 0 {
             assert!(why.contains("runs as root (user id 0)"), "{why}");
+            crate::contracts::skip(&why).unwrap_or_else(|e| panic!("{e}"));
             return;
         }
         for part in [
@@ -1018,6 +1023,30 @@ mod tests {
             format!("`{missing}` cannot be read"),
         ] {
             assert!(why.contains(&part), "{part:?} in {why:?}");
+        }
+        // The mode rule alone: `/tmp` belongs to another user (root) and
+        // others may write it, so only its mode can refuse it.
+        match std::fs::metadata("/tmp") {
+            Ok(m) if m.uid() != me && m.mode() & 0o022 != 0 => {
+                let part = format!(
+                    "`/tmp` has owner {} and mode {:04o}",
+                    m.uid(),
+                    m.mode() & 0o7777
+                );
+                let got = of_another_user(&["/tmp"]);
+                assert!(
+                    matches!(&got, Err(why) if why.contains(&part)),
+                    "{part:?} in {got:?}"
+                );
+            }
+            Ok(m) => crate::contracts::skip(&format!(
+                "`/tmp` has owner {} and mode {:04o}, so it is no folder of another user that others may write",
+                m.uid(),
+                m.mode() & 0o7777
+            ))
+            .unwrap_or_else(|e| panic!("{e}")),
+            Err(e) => crate::contracts::skip(&format!("`/tmp` cannot be read ({e})"))
+                .unwrap_or_else(|e| panic!("{e}")),
         }
         // Another user's folder after those is taken: root's `/`.
         match of_another_user(&["/"]) {
