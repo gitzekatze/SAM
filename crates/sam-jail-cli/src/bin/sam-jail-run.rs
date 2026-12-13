@@ -66,8 +66,9 @@ fi"#;
 /// settings ask for is missing this time (B2 R75, R77).
 const START_ANYWAY: &str = "--start-anyway";
 
-/// The code of a start of an ID that no app has: its record was deleted,
-/// or moved aside as damaged, while its menu entry stayed.
+/// The code of a start of an ID that no app has: for example its record
+/// was deleted, or moved aside as damaged, while its menu entry stayed, or
+/// the ID never had one.
 const NO_REGISTERED_APP: &str = "no-registered-app";
 
 /// SAM's menu entry for the ID a start named, when it is there: the file
@@ -81,11 +82,13 @@ fn menu_entry_of(asked: &[String]) -> Option<PathBuf> {
 /// The menu's notice for a start of an ID that no app has
 /// ([`NO_REGISTERED_APP`]): the refusal, and SAM's menu entry for the ID to
 /// delete when there is one. Never "Open SAM to repair it": SAM's window
-/// shows no such app.
+/// shows no such app. A full stop ends the refusal, which ends with its
+/// function: the notice removes line breaks with the other hidden
+/// characters.
 fn no_registered_app_notice(refusal: &str, menu_entry: Option<&Path>) -> String {
     match menu_entry {
         Some(file) => sam_core::i18n::trf(
-            "{error} SAM has no app with this ID. To remove its menu entry, delete {file}.",
+            "{error}. SAM has no app with this ID. To remove its menu entry, delete {file}.",
             &[("error", &refusal), ("file", &file.display())],
         ),
         None => refusal.to_string(),
@@ -364,11 +367,11 @@ fn main() {
                 );
                 std::process::exit(1);
             }
-            // No app has this exact ID (its record was deleted, or moved
-            // aside as damaged): SAM's window shows no such app and has
-            // nothing to repair, so the notice does not send the person
-            // there; it names SAM's menu entry for the ID, when there is one,
-            // which starts nothing until it is deleted.
+            // No app has this exact ID (for example its record was deleted,
+            // or moved aside as damaged, or it never had one): SAM's window
+            // shows no such app and has nothing to repair, so the notice does
+            // not send the person there; it names SAM's menu entry for the
+            // ID, when there is one, which starts nothing until it is deleted.
             if sam_core::error::code_of(&e) == Some(NO_REGISTERED_APP) {
                 notify(
                     &sam_core::i18n::tr("SAM could not start the app"),
