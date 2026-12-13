@@ -19,15 +19,21 @@
   (`~/.local/share/applications/sam-<id>.desktop`); *Data of removed
   sandboxes* and *Remove unused unpacked copies* in Diagnostics then offer
   its other files: its private folder, writable app folder and logs, the
-  earlier version an update kept, its icons, the copy of its record an
-  earlier SAM kept (`<id>.json.format<N>.bak`) and its unpacked copy.
+  earlier version an update kept, its icons, SAM's second copy of its menu
+  entry (`~/.local/share/sam/desktop/sam-<id>.desktop`), the copy of its
+  record an earlier SAM kept (`<id>.json.format<N>.bak`) and its unpacked
+  copy.
 - *Data of removed sandboxes* (`sam-jail cleanup --data`) now also offers,
   for an app without any record, the earlier version an update kept, its
-  icons and the copy of its record an earlier SAM kept, in the same entry as
-  its private folder, writable app folder and logs. Before, these stayed
-  behind. It never offers SAM's own update backup, a name that is no app ID,
-  or a link among these files, and nothing of an app that has a record of
-  any kind.
+  icons, SAM's second copy of its menu entry and the copy of its record an
+  earlier SAM kept, in the same entry as its private folder, writable app
+  folder and logs, and deletes SAM's note that the app's data was kept with
+  them. Before, these stayed behind. It never offers SAM's own update
+  backup, a name that is no app ID (also not in the folders of private
+  folders, writable app folders and logs, where the overlay check's own
+  folder could be offered before), a link among the new files, the menu
+  entry in your menu folder, or anything of an app that has a record of any
+  kind.
 - A start from an old menu entry whose app SAM no longer has ends with a
   notice that names that menu entry to delete, instead of "Open SAM to
   repair it."; the refusal carries the code `no-registered-app`.

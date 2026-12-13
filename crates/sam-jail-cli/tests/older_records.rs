@@ -369,7 +369,8 @@ fn records_saved_by_an_older_sam_are_never_read_or_changed() {
 /// record is damaged or deleted, the old menu entry, in both of the
 /// launcher's forms, still starts nothing and names the reason: the
 /// launcher takes the exact ID only, never a prefix. Its notice then names
-/// the menu entry to delete, without the repair line. Control: a start
+/// the menu entry to delete, in sentences of their own after the refusal,
+/// without the repair line. Control: a start
 /// of the current app reaches the stand-in Bubblewrap, so its silence
 /// before means something.
 #[test]
@@ -523,9 +524,13 @@ fn starting_an_app_saved_by_an_older_sam_names_the_reason_and_starts_nothing() {
                 "the old record {case}, {form:?}: {:?}: {said}",
                 o.status.code()
             );
+            // The refusal ends with its function, "(SAM function 19)"; the
+            // notice's own sentence starts after a full stop, never run
+            // into it (review 4 of #219, nit 2).
             let seen = read(&root.join("notices"));
             assert!(
                 seen.contains("SAM could not start the app")
+                    && seen.contains("). SAM has no app with this ID.")
                     && seen.contains(&launcher)
                     && !seen.contains(REPAIR),
                 "the old record {case}, {form:?}: the menu's notice: {seen:?}"
