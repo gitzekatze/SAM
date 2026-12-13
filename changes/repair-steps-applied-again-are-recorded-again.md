@@ -1,4 +1,4 @@
-### A repair step applied again for another folder or service is undone too
+### Each apply of a repair step is recorded and taken back when the step is switched off
 
 - When a start fails twice for two different folders or desktop
   services and the same repair step is applied for each, SAM records

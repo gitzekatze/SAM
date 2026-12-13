@@ -1137,6 +1137,8 @@ pub fn turned_on(
         .iter()
         .map(|i| format!("{} ({})", i.title, i.level.words()))
         .collect();
+    // Switching off steps cannot reach this today: no step's revert turns
+    // compatibility mode on ([`revert_step`]). It stays as a safety net.
     if after.compatibility_mode && !now.compatibility_mode {
         out.push(format!(
             "{} ({})",
@@ -1173,6 +1175,8 @@ pub fn turned_on(
             }
         }
     }
+    // Switching off steps cannot reach this today: a step's revert only
+    // removes start arguments ([`revert_step`]). It stays as a safety net.
     for a in after.args.iter().filter(|a| !now.args.contains(a)) {
         out.push(format!(
             "{} ({})",
