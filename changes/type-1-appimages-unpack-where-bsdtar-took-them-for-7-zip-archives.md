@@ -15,13 +15,15 @@
 - What this does not cover: `bsdtar` now reads the image once, from front
   to back. An image whose directory comes after the body of a file it
   names would need a step back, which a pipe does not allow; libarchive
-  then skips that file and `bsdtar` fails, so SAM asks, as before, whether
-  the AppImage may unpack itself. libarchive's own comments call such
+  then skips that file and `bsdtar` fails, so SAM asks whether the
+  AppImage may unpack itself. Where `bsdtar` did not take type 1
+  AppImages for 7-Zip archives, it read such an image from the file and
+  unpacked it before this change. libarchive's own comments call such
   layouts very unusual.
 - When `bsdtar` stops before it has read the whole image (at one of SAM's
-  limits, or because it cannot open it), SAM keeps running and reports it
-  as before, instead of ending without a message. An image from which
-  `bsdtar` unpacks nothing counts as a failure, not as an empty app. When
+  limits, or because it cannot open it), SAM reports it as with every
+  other unpacking tool. An image from which `bsdtar` unpacks nothing
+  counts as a failure, not as an empty app. When
   SAM cannot read the whole image for `bsdtar`, or the AppImage changes
   while SAM hands it over, the unpack stops with an error instead of
   keeping what may be an incomplete app.

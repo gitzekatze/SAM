@@ -460,8 +460,17 @@ pub fn extract(req: &ExtractRequest, log: &mut dyn Write) -> Result<ExtractOutco
                         // archive to libarchive: an image whose ISO 9660
                         // file system it does not accept unpacks to
                         // nothing, with exit status 0. That is a failed
-                        // way of unpacking, not an empty app.
-                        if fs::read_dir(dst)?.next().is_none() {
+                        // way of unpacking, not an empty app. A top folder
+                        // the image made unreadable is opened as the
+                        // count opens it (`normalize` makes it readable
+                        // afterwards); one that is a link, or lies
+                        // elsewhere, is left to the checks after the tool.
+                        let empty = match fs::read_dir(dst) {
+                            Ok(mut entries) => entries.next().is_none(),
+                            Err(_) => read_dir_inside(dst.parent().unwrap_or(dst), dst)
+                                .is_some_and(|mut entries| entries.next().is_none()),
+                        };
+                        if empty {
                             bail!(
                                 "{}",
                                 sam_core::i18n::tr("bsdtar found nothing to unpack in the image")

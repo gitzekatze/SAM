@@ -65,7 +65,8 @@ printf '#!/bin/sh\n' > "$dst/AppRun" && chmod 755 "$dst/AppRun""#;
 /// the ISO 9660 image on its standard input with the system area (the
 /// first 32 KiB) as zeros and every later byte unchanged, inside the unpack
 /// sandbox, and the app unpacks with `bsdtar`. An image from which `bsdtar`
-/// unpacks nothing is a failed way of unpacking, not an empty app.
+/// unpacks nothing is a failed way of unpacking, not an empty app; one whose
+/// top folder ends up locked still unpacks.
 #[test]
 fn a_type_1_appimage_reaches_bsdtar_without_its_elf_runtime() {
     let Some(bwrap) = bwrap_works() else {
@@ -178,4 +179,16 @@ fn a_type_1_appimage_reaches_bsdtar_without_its_elf_runtime() {
             assert!(e.contains("bsdtar found nothing to unpack"), "{e}\n{log}");
         }
     }
+
+    // An image whose top folder nobody may list once unpacked (its mode
+    // comes from the image): the check for an empty result still sees the
+    // app, and the app is kept, readable again.
+    script(
+        &bin.join("bsdtar"),
+        &format!("{BSDTAR_3_8}\nchmod 000 \"$dst\""),
+    );
+    let (out, log) = unpack("locked");
+    let out = out.unwrap_or_else(|e| panic!("{e:#}\n{log}"));
+    assert_eq!(out.method, "bsdtar", "{log}");
+    assert!(out.appdir.join("AppRun").is_file(), "{log}");
 }
