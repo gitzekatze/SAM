@@ -150,8 +150,7 @@ fn sam_jail_run_refuses_a_sandbox_whose_settings_do_not_apply() {
         .as_str()
         .unwrap()
         .to_string();
-    // Documents is "No access", but the stand-in Bubblewrap mounts it in
-    // the sandbox.
+    // Documents is "No access".
     let docs = root.join("home/Documents").display().to_string();
     let leak = serde_json::json!(["--ro-bind", docs, docs]).to_string();
     // Raw arguments are no longer supported: `set` refuses them, never
@@ -167,6 +166,7 @@ fn sam_jail_run_refuses_a_sandbox_whose_settings_do_not_apply() {
         "{}",
         String::from_utf8_lossy(&refused.stdout)
     );
+    // The stand-in Bubblewrap mounts Documents in the sandbox all the same.
     let tools = root.join("tools");
     fs::create_dir_all(&tools).unwrap();
     let real = sam_core::util::which("bwrap").unwrap();

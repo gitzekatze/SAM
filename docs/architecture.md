@@ -333,8 +333,12 @@ correct for a setting few people used.
 **What it costs.** A power user loses the way to add a mount or option
 that SAM has no setting for; an app that needs one waits for a real
 setting. Settings that still hold raw arguments never start silently
-without them. SAM's tests plant a weakened sandbox through a stand-in
-Bubblewrap instead (`tests/stand-in-bwrap.sh`).
+without them. The tests that prove the sandbox check notices a weakened
+sandbox (`exit_codes.rs`, `menu_notice.rs` and `start_check.rs` in
+`crates/sam-jail-cli/tests/`, and `verify.rs` in
+`crates/sam-runner/tests/`) and `breakout.rs`, which mounts a read-only
+folder writable to prove that Landlock still holds, plant it through a
+stand-in Bubblewrap for tests only (`tests/stand-in-bwrap.sh`).
 
 **Rejected.** Keeping the setting as it was, because the protections
 around it needed fixes after reviews. An allow list of harmless options,

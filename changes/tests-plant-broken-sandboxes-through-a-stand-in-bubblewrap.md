@@ -13,6 +13,9 @@
   options, and passes every other call to the real Bubblewrap unchanged.
   Each test checks that the words were planted, and the stand-in stops a
   start whose arguments do not end the way it expects, so a test can
-  neither pass without its plant nor plant somewhere else.
+  neither pass without its plant nor plant somewhere else. A test of the
+  stand-in on its own checks each of these: what it passes on unchanged,
+  where it puts the words, when it writes its marker, and that a start in
+  another layout stops it with exit code 97 before anything runs.
 - This is a change of the tests alone. Nothing changes for people using
   SAM.
