@@ -107,7 +107,7 @@ sam\-jail\-evaluate(1)
 Risk and warnings for a permission set given as JSON on stdin
 .TP
 sam\-jail\-verify(1)
-Check that the app\*(Aqs sandbox gives it exactly what its settings say: starts the sandbox with a probe instead of the app. Also takes an AppImage without a sandbox: then the settings it would get are checked (nothing is unpacked or stored)
+Check from inside the app\*(Aqs sandbox that it shows your home and folders as SAM decided, never more than your settings and SAM\*(Aqs own rules allow, and that the network, display, sound, device, D\-Bus, socket, environment and protection\-layer settings apply: starts the sandbox with a probe instead of the app. Also takes an AppImage without a sandbox: then the settings it would get are checked (nothing is unpacked or stored)
 .TP
 sam\-jail\-compat(1)
 Turn compatibility mode on or off. Off restores the settings from before it was turned on
