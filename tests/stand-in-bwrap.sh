@@ -10,18 +10,20 @@
 # builds only). SAM then runs it in place of Bubblewrap for every call:
 #
 # - The start of an app, and the sandbox check, which starts the same way,
-#   are recognised by SAM's helper right after Bubblewrap's own `--`
+#   are recognised by the word `--sandbox-exec` of SAM's helper, which
+#   comes right after Bubblewrap's own `--`
 #   (`-- HELPER --sandbox-exec SETTINGS -- APP ...`). There the words go
 #   right before the read-only remounts that end SAM's options
 #   (`--remount-ro FOLDER` for each folder SAM rebuilt, then
 #   `--remount-ro /`, then the helper's status channel when SAM reads it),
 #   after every mount SAM makes, and the stand-in adds a line to the marker
-#   file, which the test asserts. A start whose arguments do not end that
-#   way stops here with exit code 97, before anything runs, so a change of
-#   that layout fails the test instead of planting the words elsewhere.
-#   The stand-in takes the first `--` word for Bubblewrap's own, not as
-#   Bubblewrap reads its options, so a value `--` among SAM's options (an
-#   app's variable, a file name) makes it stop with exit code 97 too.
+#   file, which the test asserts. A start whose arguments are not laid out
+#   that way stops here with exit code 97, before anything runs, so a
+#   change of that layout fails the test instead of planting the words
+#   elsewhere. The stand-in takes the first `--` word for Bubblewrap's own,
+#   not as Bubblewrap reads its options, so a value `--` among SAM's
+#   options (a variable SAM passes on from the session, such as `TERM`)
+#   makes it stop with exit code 97 too.
 # - Every other call (the version check, the check that Bubblewrap works,
 #   unpacking, Room service's rooms) goes to the real Bubblewrap unchanged.
 #

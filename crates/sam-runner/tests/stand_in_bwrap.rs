@@ -10,6 +10,8 @@
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
+use std::process::{Command, Stdio};
+use std::sync::Mutex;
 
 use sam_core::sandbox::{sample_context, SandboxHelper};
 use sam_sandbox::Bubblewrap;
@@ -33,15 +35,24 @@ struct Call {
     marker: Option<String>,
 }
 
+/// Held while a test writes its scripts and while it starts the stand-in.
+/// A program started by another test here holds every file that is open for
+/// writing at that moment until it runs, and Linux refuses to run such a
+/// file ("Text file busy"). So no script is written while a start is under
+/// way; every start of this test program goes through [`call`]. Once
+/// [`Command::spawn`] returns, the started program runs and holds no file
+/// of the tests.
+static WRITE_OR_START: Mutex<()> = Mutex::new(());
+
 fn script(path: &Path, text: &str) {
     fs::write(path, text).unwrap();
     fs::set_permissions(path, fs::Permissions::from_mode(0o755)).unwrap();
 }
 
-/// Runs the stand-in with `args`, set up as the planting tests set it up,
-/// with `words` to plant, in a folder of its own beside the test program
-/// (never below /tmp). Its real Bubblewrap is a fake that writes each
-/// argument on a line of its own and runs nothing else.
+/// Runs the stand-in through `sh` with `args`, set up as the planting tests
+/// set it up, with `words` to plant, in a folder of its own beside the test
+/// program (never below /tmp). Its real Bubblewrap is a fake that writes
+/// each argument on a line of its own and runs nothing else.
 fn call(words: &[&str], args: &[String]) -> Call {
     let exe = std::env::current_exe().unwrap();
     let t = tempfile::Builder::new()
@@ -54,6 +65,8 @@ fn call(words: &[&str], args: &[String]) -> Call {
         dir.join("args"),
         dir.join("planted"),
     );
+    // A failed test elsewhere leaves the lock poisoned; it guards no data.
+    let held = WRITE_OR_START.lock().unwrap_or_else(|e| e.into_inner());
     script(
         &real,
         &format!(
@@ -74,11 +87,18 @@ fn call(words: &[&str], args: &[String]) -> Call {
     }
     let bwrap = dir.join("bwrap");
     script(&bwrap, &text);
-    let out = std::process::Command::new(&bwrap)
+    // The stand-in is a POSIX shell script: `sh` reads it, so the file just
+    // written is never run itself.
+    let child = Command::new("/bin/sh")
+        .arg(&bwrap)
         .args(args)
-        .stdin(std::process::Stdio::null())
-        .output()
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
         .unwrap();
+    drop(held);
+    let out = child.wait_with_output().unwrap();
     Call {
         code: out.status.code(),
         err: String::from_utf8_lossy(&out.stderr).into_owned(),
