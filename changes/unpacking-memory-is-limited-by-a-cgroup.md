@@ -26,12 +26,16 @@
   setting of 0 no longer means "no limit", and the limit still counts
   each process on its own and no number of processes. The security page
   names these limits.
-- The unpack sandboxes' syscall filter now refuses `memfd_create` and
-  `shmget` ("not implemented"): the address-space limit does not count
-  memory a program keeps in a memory file or in System V shared memory.
-  A program then uses a temporary file in the unpacking's own folder,
-  which the size limit and the free-space check count. Apps keep both
-  calls.
+- The unpack sandboxes' syscall filter now refuses `memfd_create`,
+  `memfd_secret` and `shmget` ("not implemented"): the address-space
+  limit does not count memory a program keeps in a memory file or in
+  System V shared memory. A program then uses a temporary file in the
+  unpacking's own folder, which the size limit and the free-space check
+  count; an AppImage whose runtime runs its unpacking helper from a
+  memory file, as uruntime does, runs it from that folder instead. Apps
+  keep all three calls. Kernel memory such as pipe buffers and System V
+  message queues still lies outside the address-space limit, bounded by
+  the descriptor limit and per sandbox.
 - The unpack sandboxes no longer have a writable folder in memory: `/`,
   `/tmp` and `/dev` are read-only, and `TMPDIR` points into the
   unpacking's own folder. A tool's error output goes through a pipe, of

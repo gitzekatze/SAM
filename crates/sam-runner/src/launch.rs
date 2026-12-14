@@ -386,8 +386,8 @@ fn seccomp_spec(app: &AppEntry) -> kernel::SeccompSpec {
             .detection
             .as_ref()
             .is_some_and(sam_core::DependencyReport::starts_32_bit_program),
-        // An app keeps memfd_create and shmget; only SAM's unpack
-        // sandboxes refuse them.
+        // An app keeps memfd_create, memfd_secret and shmget; only SAM's
+        // unpack sandboxes refuse them.
         unpacking: false,
     }
 }

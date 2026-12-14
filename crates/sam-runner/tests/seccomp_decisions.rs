@@ -227,7 +227,7 @@ fn record_arch(prog: &[Insn], arch: u32, out: &mut String) {
 
 /// The 16 filter settings of an app, by name, and the one setting of
 /// SAM's unpack sandboxes (spec B1-1: an app's default filter, and
-/// `memfd_create` and `shmget` refused). A new field of `SeccompSpec`
+/// `memfd_create`, `memfd_secret` and `shmget` refused). A new field of `SeccompSpec`
 /// breaks this struct literal, so whoever adds one extends the settings
 /// here.
 fn settings() -> BTreeMap<String, SeccompSpec> {

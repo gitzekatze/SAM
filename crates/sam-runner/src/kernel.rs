@@ -282,12 +282,16 @@ pub struct SeccompSpec {
     #[serde(default)]
     pub i386: bool,
     /// The filter of SAM's unpack sandboxes (the tools', also used for
-    /// GnuPG, and the AppImage's own unpacker's), never an app's: it also
-    /// refuses `memfd_create` and `shmget` with "not implemented", so no
-    /// unpacking program keeps memory the address-space limit does not
-    /// count (spec B1-1, review S1 of #226). A program then takes its path
-    /// for an old kernel: a temporary file, which the file-size limit and
-    /// the free-space check count.
+    /// GnuPG and the preview, and the AppImage's own unpacker's), never an
+    /// app's: it also refuses the calls that make a memory file
+    /// (`memfd_create`, `memfd_secret`) and System V shared memory
+    /// (`shmget`) with "not implemented", so no unpacking program keeps
+    /// memory files the address-space limit does not count (spec B1-1,
+    /// reviews S1 of #226 and S-1 of its third round). A program then
+    /// takes its path for an old kernel: a temporary file, which the
+    /// file-size limit and the free-space check count. Kernel memory such
+    /// as pipe buffers and System V message queues stays outside that
+    /// limit, bounded by the descriptor limit and per IPC namespace.
     #[serde(default)]
     pub unpacking: bool,
 }
@@ -843,13 +847,17 @@ const RULES: &[Rule] = &[
     row!(SYS_pidfd_getfd, [438], Strict),
     row!(SYS_kcmp, [349], Strict),
     row!(SYS_personality, [136], Strict),
-    // SAM's unpack sandboxes only: memory in a memory file or in System V
-    // shared memory lies outside the address-space limit, the unpacking's
-    // limit where no memory cgroup can be made. "Not implemented" makes a
-    // program use a temporary file instead (spec B1-1). Browsers and
-    // Electron apps need both calls, so apps keep them. The 32-bit numbers
-    // are the direct calls; the unpack sandboxes filter no 32-bit calls.
+    // SAM's unpack sandboxes only: memory in a memory file (`memfd_create`,
+    // or `memfd_secret`, whose pages stay in the file after `munmap`) or in
+    // System V shared memory lies outside the address-space limit, the
+    // unpacking's limit where no memory cgroup can be made. "Not
+    // implemented" makes a program use a temporary file instead (spec
+    // B1-1). Browsers and Electron apps need these calls, so apps keep
+    // them. The 32-bit numbers are the direct calls, never used today: the
+    // unpack sandboxes end every 32-bit call. Were they ever given a 32-bit
+    // part, `ipc` (117) would need a row as well, since it reaches `shmget`.
     row!(SYS_memfd_create, [356], Unpacking, Uses::All, libc::ENOSYS),
+    row!(SYS_memfd_secret, [447], Unpacking, Uses::All, libc::ENOSYS),
     row!(SYS_shmget, [395], Unpacking, Uses::All, libc::ENOSYS),
 ];
 

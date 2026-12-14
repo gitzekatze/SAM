@@ -47,10 +47,12 @@ pub struct Isolation {
     /// every sandbox SAM builds rests on (`sam_sandbox::helper_system_args`),
     /// so unpacking sees the same system as the apps on every distribution.
     pub system: Vec<String>,
-    /// SAM's baseline syscall filter as raw BPF (what `bwrap --seccomp`
-    /// reads): unpacking untrusted input, by SAM's reader or by the
-    /// AppImage's own extractor, meets the same kernel limits as an app
-    /// (audit I-F17: the self-unpack sandbox had no filter).
+    /// The unpack sandboxes' syscall filter as raw BPF (what `bwrap
+    /// --seccomp` reads): an app's filter, with memory files and System V
+    /// shared memory refused as well (spec B1-1). Unpacking untrusted
+    /// input, by SAM's reader, a tool or the AppImage's own extractor,
+    /// meets at least an app's kernel limits (audit I-F17: the self-unpack
+    /// sandbox had no filter).
     pub filter: Option<Vec<u8>>,
 }
 
@@ -152,7 +154,7 @@ const FEW_MALLOC_ARENAS: [&str; 3] = ["--setenv", "MALLOC_ARENA_MAX", "2"];
 /// as the only folder it sees of the computer's own files, writable: for
 /// GnuPG, which reads the key and the signature an AppImage carries (review
 /// 2026-11-23, F6; audit I-F18). No network, nothing of the home, the
-/// baseline syscall filter; a program it leaves behind (a gpg-agent) ends
+/// unpack sandboxes' syscall filter; a program it leaves behind (a gpg-agent) ends
 /// with the sandbox.
 pub fn isolated_program(iso: &Isolation, home: &Path, program: &Path) -> Result<Command> {
     let mut c = isolated(iso, home, home, program, None)?;
@@ -196,7 +198,7 @@ impl std::fmt::Display for NeedsFallbackConsent {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(
             f,
-            "SAM could not unpack it by itself ({}). The AppImage can unpack itself instead, which runs code from it inside a sandbox with no network, no access to your files and the same limits on kernel calls as an app: allow that in SAM's window, or with `sam-jail reextract APP --allow-fallback`.",
+            "SAM could not unpack it by itself ({}). The AppImage can unpack itself instead, which runs code from it inside a sandbox with no network, no access to your files and at least the same limits on kernel calls as an app: allow that in SAM's window, or with `sam-jail reextract APP --allow-fallback`.",
             self.attempts.join("; ")
         )
     }
@@ -1409,8 +1411,11 @@ impl ErrorOutput {
 /// Run `<appimage> --appimage-extract` inside a minimal Bubblewrap sandbox:
 /// no network, no home, the shared read-only system view, only the work
 /// folder writable (no folder in memory is: `/`, `/tmp` and `/dev` are
-/// read-only, and `TMPDIR` points into the work folder), and SAM's
-/// baseline syscall filter. With `scope`, Bubblewrap starts in it.
+/// read-only, and `TMPDIR` points into the work folder), and the unpack
+/// sandboxes' syscall filter. With `scope`, Bubblewrap starts in it. A
+/// runtime that runs its helpers from a memory file (uruntime) is refused
+/// one and writes them to `TMPDIR`, the work folder, which therefore must
+/// allow running programs.
 fn self_extract_sandboxed(
     iso: Option<&Isolation>,
     src: &Path,
