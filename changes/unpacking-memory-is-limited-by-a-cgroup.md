@@ -15,14 +15,26 @@
   own cgroup files. Where it finds anything else (no `systemd-run`, no
   user service manager, a limit ignored), SAM starts the programs without
   a scope, so a `systemd-run` that cannot make one is never taken for a
-  failed tool. `sam-jail doctor` names the limit in force.
+  failed tool. `sam-jail doctor` and the unpacking's log name the limit
+  in force and, without a cgroup, which part failed. The scopes are named
+  `sam-unpack-…`.
 - Every unpacking program also gets an address space of 8 GiB, or
   `extraction.max_memory_mb` when that is higher. Before, the setting was
-  the address space itself.
-- The unpack sandboxes no longer have a writable folder in memory: `/tmp`
-  and `/dev` are read-only, and `TMPDIR` points into the unpacking's own
-  folder. A tool's error output goes through a pipe, of which SAM keeps
-  the first 16 KiB, instead of a file in the computer's temporary folder.
-- An unpacking program ended by a signal, as at the memory limit, now
-  stops the unpacking like a limit. SAM no longer tries the next tool or
-  asks to let the AppImage unpack itself after such an end.
+  the address space itself, 4 GiB by default. Where there is no cgroup,
+  that address-space limit is all that holds: each program may now use
+  8 GiB instead of 4 GiB, a setting below 8 GiB limits nothing, a
+  setting of 0 no longer means "no limit", and the limit still counts
+  each process on its own, no number of processes, and no memory a
+  program keeps outside its address space (a memory file it fills with
+  `write`, System V shared memory). The security page names these
+  limits.
+- The unpack sandboxes no longer have a writable folder in memory: `/`,
+  `/tmp` and `/dev` are read-only, and `TMPDIR` points into the
+  unpacking's own folder. A tool's error output goes through a pipe, of
+  which SAM keeps the first 16 KiB, instead of a file in the computer's
+  temporary folder.
+- An unpacking program ended by a signal SAM did not send now stops the
+  unpacking. SAM no longer tries the next tool or asks to let the
+  AppImage unpack itself after such an end. Its message names the signal
+  but no limit, and gives no advice to raise one, since SAM cannot tell
+  the memory cgroup's kill from a crash or a program that ended itself.

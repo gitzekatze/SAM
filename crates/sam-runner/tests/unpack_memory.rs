@@ -17,6 +17,7 @@
 
 use std::fs;
 use std::io::Write;
+use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 use std::process::Command;
 
@@ -90,30 +91,108 @@ fn the_unpacking_memory_limit_is_a_cgroup_where_systemd_answers() {
     }
 }
 
-/// Decision 20's test: a DwarFS image made here, of one file whose 32 MiB
-/// blocks `dwarfsextract` keeps in memory as it unpacks them, 256 MiB in
-/// all, against a limit of 64 MiB. Under the cgroup the kernel ends it, and
-/// the unpacking stops like a limit: no other way of unpacking is tried,
-/// and no self-unpack question follows. The address-space limit (8 GiB)
-/// would not have stopped it, and without the sandbox's seccomp filter
-/// reaching it through `systemd-run` it would not have started.
-#[test]
-fn a_dwarfs_image_built_to_fill_memory_stops_at_the_limit() {
-    let required = cgroup_required();
-    let limits = Limits {
+/// The unpacking's limits for a memory limit of `memory` bytes.
+fn limits_of(memory: u64) -> Limits {
+    Limits {
         max_files: 1000,
         max_bytes: 1024 * MIB,
         max_seconds: 300,
-        max_memory: 64 * MIB,
-    };
-    if memory_limit::scope(&limits).is_none() {
-        assert!(
-            !required,
-            "SAM_REQUIRE_CGROUP=1, but systemd-run gave no scope a memory limit here"
-        );
-        sam_runner::contracts::not_here(
-            "no memory cgroup for unpacking here (systemd-run gave no scope a memory limit)",
-        );
+        max_memory: memory,
+    }
+}
+
+/// Whether the probe confirmed a memory cgroup for `limits`; where it did
+/// not, the test says "not here", or fails under `SAM_REQUIRE_CGROUP=1`.
+fn cgroup_here(limits: &Limits) -> bool {
+    match memory_limit::verdict(limits) {
+        Ok(_) => true,
+        Err(why) => {
+            assert!(
+                !cgroup_required(),
+                "SAM_REQUIRE_CGROUP=1, but there is no memory cgroup for unpacking here: {why}"
+            );
+            sam_runner::contracts::not_here(
+                "no memory cgroup for unpacking here (systemd-run gave no scope a memory limit)",
+            );
+            false
+        }
+    }
+}
+
+/// Bubblewrap where it works; `None` after the skip note (or the failure
+/// under `SAM_REQUIRE_SANDBOX=1`).
+fn bwrap_here(host: &HostInfo) -> Option<std::path::PathBuf> {
+    match (
+        sam_runner::doctor::bwrap_functional(host),
+        sam_core::util::which("bwrap"),
+    ) {
+        (Ok(()), Some(b)) => Some(b),
+        _ => {
+            sam_runner::contracts::skip("bubblewrap is not functional here")
+                .unwrap_or_else(|e| panic!("{e}"));
+            None
+        }
+    }
+}
+
+/// The unpack sandbox as SAM builds it, with its seccomp filter, which
+/// Bubblewrap reads from a descriptor `systemd-run` must pass on.
+fn sandbox(host: &HostInfo, bwrap: std::path::PathBuf, self_exe: std::path::PathBuf) -> Isolation {
+    let filter = sam_runner::kernel::filter_bytes(&sam_runner::kernel::SeccompSpec {
+        strict: false,
+        allow_userns: false,
+        bluetooth: false,
+        i386: false,
+    })
+    .unwrap();
+    Isolation {
+        bwrap,
+        self_exe,
+        system: sam_sandbox::helper_system_args(host),
+        filter: Some(filter),
+    }
+}
+
+/// The end SAM gives an unpacking program that the memory cgroup ended:
+/// the unpacking stops, without another way of unpacking and without the
+/// self-unpack question. The kernel's out-of-memory kill ends the program
+/// with SIGKILL, and systemd may then stop the scope with SIGTERM before
+/// Bubblewrap reports it, so any signal counts.
+fn assert_stopped_by_a_signal(
+    who: &str,
+    r: anyhow::Result<sam_intake::extract::ExtractOutcome>,
+    log: &str,
+) {
+    let e = r.expect_err(&format!(
+        "{who}: the unpacking used more memory than its limit and went on\n{log}"
+    ));
+    assert!(
+        e.downcast_ref::<NeedsFallbackConsent>().is_none(),
+        "{who}: the self-unpack question came after the memory limit: {e:#}\n{log}"
+    );
+    let text = format!("{e:#}");
+    assert!(
+        text.contains("SAM stopped unpacking this AppImage")
+            && text.contains("ended through signal"),
+        "{who}: {text}\n{log}"
+    );
+}
+
+/// Decision 20's test: a DwarFS image made here, of one file whose 32 MiB
+/// blocks `dwarfsextract` keeps in memory as it unpacks them, 256 MiB in
+/// all, against a limit of 64 MiB. Under the cgroup the kernel ends it, and
+/// the unpacking stops: no other way of unpacking is tried, and no
+/// self-unpack question follows. That holds in the unpack sandbox and
+/// where SAM can build none and runs `dwarfsextract` directly in the scope.
+/// The address-space limit (8 GiB) would not have stopped it, and without
+/// the sandbox's seccomp filter reaching Bubblewrap through `systemd-run`
+/// it would not have started. Under a limit of 1 GiB the same image
+/// unpacks whole, so it is the limit that ends it, not the image.
+#[test]
+fn a_dwarfs_image_built_to_fill_memory_stops_at_the_limit() {
+    let required = cgroup_required();
+    let limits = limits_of(64 * MIB);
+    if !cgroup_here(&limits) {
         return;
     }
     let (Some(mkdwarfs), Some(_)) = (
@@ -130,16 +209,8 @@ fn a_dwarfs_image_built_to_fill_memory_stops_at_the_limit() {
         return;
     };
     let host = HostInfo::probe();
-    let bwrap = match (
-        sam_runner::doctor::bwrap_functional(&host),
-        sam_core::util::which("bwrap"),
-    ) {
-        (Ok(()), Some(b)) => b,
-        _ => {
-            sam_runner::contracts::skip("bubblewrap is not functional here")
-                .unwrap_or_else(|e| panic!("{e}"));
-            return;
-        }
+    let Some(bwrap) = bwrap_here(&host) else {
+        return;
     };
     let tmp = tempfile::tempdir().unwrap();
     let d = tmp.path();
@@ -190,45 +261,112 @@ fn a_dwarfs_image_built_to_fill_memory_stops_at_the_limit() {
         arch: Some(std::env::consts::ARCH.into()),
         notes: vec![],
     };
-    // The sandbox as SAM builds it, with its seccomp filter.
-    let filter = sam_runner::kernel::filter_bytes(&sam_runner::kernel::SeccompSpec {
-        strict: false,
-        allow_userns: false,
-        bluetooth: false,
-        i386: false,
-    })
+    let iso = sandbox(&host, bwrap, std::env::current_exe().unwrap());
+    let unpack = |name: &str, limits: Limits, isolation: Option<Isolation>| {
+        let mut log = Vec::new();
+        let r = extract(
+            &ExtractRequest {
+                source: &image,
+                info: &info,
+                root: &d.join("extracted").join(name),
+                limits,
+                allow_fallback: false,
+                isolation,
+            },
+            &mut log,
+        );
+        let log = String::from_utf8_lossy(&log).into_owned();
+        assert!(
+            log.contains(&format!("a cgroup of {} bytes", limits.max_memory)),
+            "{name}: {log}"
+        );
+        (r, log)
+    };
+
+    // 1. In the unpack sandbox, at 64 MiB.
+    let (r, log) = unpack("sandboxed", limits, Some(iso.clone()));
+    assert_stopped_by_a_signal("in the unpack sandbox", r, &log);
+
+    // 2. Where SAM can build no sandbox, `dwarfsextract` runs directly, in
+    //    the scope.
+    let (r, log) = unpack("direct", limits, None);
+    assert_stopped_by_a_signal("without a sandbox", r, &log);
+
+    // 3. The same image under a limit of 1 GiB unpacks whole.
+    let larger = limits_of(1024 * MIB);
+    if !cgroup_here(&larger) {
+        return;
+    }
+    let (r, log) = unpack("larger", larger, Some(iso));
+    let out = r.unwrap_or_else(|e| panic!("under 1 GiB: {e:#}\n{log}"));
+    assert_eq!(out.method, "dwarfsextract", "{log}");
+    assert_eq!(
+        fs::metadata(out.appdir.join("big")).unwrap().len(),
+        256 * MIB,
+        "{log}"
+    );
+}
+
+/// Review of #226, S4: the AppImage's own unpacker, the program most likely
+/// to attack the limit, starts in the memory cgroup too. A stand-in
+/// AppImage, asked to unpack itself, takes 128 MiB against a limit of
+/// 64 MiB: the kernel ends it, and the unpacking stops. Outside the scope
+/// the address-space limit (8 GiB) lets it through, it unpacks nothing,
+/// and the unpacking ends as "all ways of unpacking failed".
+#[test]
+fn the_appimages_own_unpacker_runs_in_the_memory_cgroup() {
+    let limits = limits_of(64 * MIB);
+    if !cgroup_here(&limits) {
+        return;
+    }
+    let host = HostInfo::probe();
+    let Some(bwrap) = bwrap_here(&host) else {
+        return;
+    };
+    let tmp = tempfile::tempdir().unwrap();
+    let d = tmp.path();
+    // SAM's own reader and the tools fail on this file; the stand-in for
+    // the AppImage's own unpacker is the file itself.
+    let reader = d.join("reader");
+    fs::write(&reader, "#!/bin/sh\nexit 1\n").unwrap();
+    let source = d.join("App.AppImage");
+    fs::write(
+        &source,
+        "#!/bin/sh\nexec dd if=/dev/zero of=/dev/null bs=128M count=1 iflag=fullblock\n",
+    )
     .unwrap();
-    let iso = Isolation {
-        bwrap,
-        self_exe: std::env::current_exe().unwrap(),
-        system: sam_sandbox::helper_system_args(&host),
-        filter: Some(filter),
+    for f in [&reader, &source] {
+        fs::set_permissions(f, fs::Permissions::from_mode(0o755)).unwrap();
+    }
+    let info = AppImageInfo {
+        path: source.clone(),
+        size: fs::metadata(&source).unwrap().len(),
+        is_elf: true,
+        magic: true,
+        kind: AppImageType::Type2,
+        payload: PayloadFormat::Squashfs,
+        payload_offset: Some(0),
+        payload_size: None,
+        compression: None,
+        arch: Some(std::env::consts::ARCH.into()),
+        notes: vec![],
     };
     let mut log = Vec::new();
     let r = extract(
         &ExtractRequest {
-            source: &image,
+            source: &source,
             info: &info,
             root: &d.join("extracted"),
             limits,
-            allow_fallback: false,
-            isolation: Some(iso),
+            allow_fallback: true,
+            isolation: Some(sandbox(&host, bwrap, reader)),
         },
         &mut log,
     );
-    let log = String::from_utf8_lossy(&log);
+    let log = String::from_utf8_lossy(&log).into_owned();
     assert!(
-        log.contains(&format!("a cgroup of {} bytes", 64 * MIB)),
-        "{log}"
+        log.contains("trying sandboxed --appimage-extract"),
+        "the AppImage's own unpacker did not run: {log}"
     );
-    let e = r.expect_err("the unpacking used more memory than its limit and went on");
-    assert!(
-        e.downcast_ref::<NeedsFallbackConsent>().is_none(),
-        "the self-unpack question came after the memory limit: {e:#}\n{log}"
-    );
-    let text = format!("{e:#}");
-    assert!(
-        text.contains("SAM stopped unpacking this AppImage") && text.contains("signal 9"),
-        "{text}\n{log}"
-    );
+    assert_stopped_by_a_signal("the AppImage's own unpacker", r, &log);
 }

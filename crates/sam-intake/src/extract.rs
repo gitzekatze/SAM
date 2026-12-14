@@ -256,6 +256,20 @@ fn explain_limit(e: anyhow::Error) -> anyhow::Error {
     )
 }
 
+/// An end by a signal SAM did not send, with what it can mean. SAM cannot
+/// tell the memory cgroup's out-of-memory kill from a crash or a program
+/// that ended itself, so the words name no limit and give no advice to
+/// raise one (review of #226, S2).
+fn explain_signal(e: anyhow::Error) -> anyhow::Error {
+    anyhow!(
+        "{}",
+        sam_core::i18n::trf(
+            "SAM stopped unpacking this AppImage: {reason}. A program ends this way when it crashes or runs out of memory, for example on a damaged or crafted image. SAM tries no other way of unpacking it, since each would read the same image.",
+            &[("reason", &format!("{e:#}"))],
+        )
+    )
+}
+
 /// What SAM says when the disk became full while unpacking into `root`.
 fn disk_full(root: &Path) -> anyhow::Error {
     anyhow!(
@@ -299,23 +313,23 @@ pub fn extract(req: &ExtractRequest, log: &mut dyn Write) -> Result<ExtractOutco
     let mut attempts = Vec::new();
     // The memory cgroup every unpacking program starts in, where the
     // system offers one; the address-space limit holds either way.
-    let scope = crate::memory_limit::scope(&req.limits);
-    let scope = scope.as_ref();
+    let scope = crate::memory_limit::verdict(&req.limits);
     writeln!(
         log,
         "[extract] memory limit: {}",
-        match scope {
-            Some(s) => format!(
+        match &scope {
+            Ok(s) => format!(
                 "a cgroup of {} bytes (systemd-run), and an address space of {} bytes",
                 s.limit(),
                 crate::memory_limit::address_space(&req.limits)
             ),
-            None => format!(
-                "an address space of {} bytes; no cgroup",
+            Err(why) => format!(
+                "an address space of {} bytes; no cgroup: {why}",
                 crate::memory_limit::address_space(&req.limits)
             ),
         }
     )?;
+    let scope = scope.as_ref().ok();
     // Where SAM can build no sandbox, a tool runs directly, in the scope.
     let scoped = |c: Command, program: &Path| match (scope, &req.isolation) {
         (Some(s), None) => s.around(program),
@@ -573,6 +587,11 @@ pub fn extract(req: &ExtractRequest, log: &mut dyn Write) -> Result<ExtractOutco
                     let _ = remove_box(&unpack_box);
                     return Err(explain_limit(e));
                 }
+                // The next method would read the same image.
+                if is_signal_error(&e) {
+                    let _ = remove_box(&unpack_box);
+                    return Err(explain_signal(e));
+                }
                 // A full disk: remove what was unpacked so far and say so;
                 // the next method would fail the same way.
                 if is_disk_full(&e) {
@@ -608,6 +627,9 @@ pub fn extract(req: &ExtractRequest, log: &mut dyn Write) -> Result<ExtractOutco
                 let _ = remove_box(&unpack_box);
                 if is_limit_error(&e) {
                     return Err(explain_limit(e));
+                }
+                if is_signal_error(&e) {
+                    return Err(explain_signal(e));
                 }
                 if is_disk_full(&e) {
                     return Err(disk_full(req.root));
@@ -758,6 +780,24 @@ pub(crate) fn limit_error(message: String) -> anyhow::Error {
 
 fn is_limit_error(e: &anyhow::Error) -> bool {
     sam_core::error::code_of(e) == Some("extraction-limit")
+}
+
+/// An error for an unpacking program that ended by a signal SAM did not
+/// send (not its time or size limit). It stops the unpacking like a limit,
+/// but is told apart from one ([`explain_signal`]).
+fn signal_error(signal: i32) -> anyhow::Error {
+    sam_core::error::CodedError::new(
+        "extraction-signal",
+        sam_core::i18n::trf(
+            "the unpacking program ended through signal {signal}",
+            &[("signal", &signal)],
+        ),
+    )
+    .into()
+}
+
+fn is_signal_error(e: &anyhow::Error) -> bool {
+    sam_core::error::code_of(e) == Some("extraction-signal")
 }
 
 /// Make sure every existing ancestor of `rel` inside `root` is a real
@@ -1075,6 +1115,21 @@ fn with_kernel_limits(c: &mut Command, limits: &Limits) {
     }
 }
 
+/// Which program an unpacking runs, for how SAM reads its end.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Program {
+    /// SAM's own reader (`sam-jail dev extract-squashfs`): the one program
+    /// whose exit codes [`EXIT_LIMIT`] and [`EXIT_DISK_FULL`] are SAM's, and
+    /// whose words "memory allocation of" are Rust's own.
+    SamsReader,
+    /// A tool of the system (`unsquashfs`, `bsdtar`, `dwarfsextract`): it
+    /// says a full disk in its own words, in the sandbox's C locale.
+    Tool,
+    /// The AppImage's own unpacker: no exit code or word of it counts; only
+    /// the disk itself shows a full disk.
+    OwnUnpacker,
+}
+
 /// Runs one unpacking program within every limit. `watch` is the folder
 /// it writes in (the unpack box).
 fn run_tool(
@@ -1084,7 +1139,7 @@ fn run_tool(
     log: &mut dyn Write,
     watch: &Path,
 ) -> Result<()> {
-    run_tool_reading(cmd, limits, started, log, watch, None, false)
+    run_tool_reading(cmd, limits, started, log, watch, None, Program::Tool)
 }
 
 /// [`run_tool`] for SAM's own reader (`sam-jail dev extract-squashfs`), the
@@ -1099,7 +1154,19 @@ fn run_sams_reader(
     log: &mut dyn Write,
     watch: &Path,
 ) -> Result<()> {
-    run_tool_reading(cmd, limits, started, log, watch, None, true)
+    run_tool_reading(cmd, limits, started, log, watch, None, Program::SamsReader)
+}
+
+/// [`run_tool`] for the AppImage's own unpacker: none of its exit codes or
+/// words counts as one of SAM's limits or as a full disk.
+fn run_own_unpacker(
+    cmd: &mut Command,
+    limits: &Limits,
+    started: Instant,
+    log: &mut dyn Write,
+    watch: &Path,
+) -> Result<()> {
+    run_tool_reading(cmd, limits, started, log, watch, None, Program::OwnUnpacker)
 }
 
 /// [`run_tool`] for `bsdtar` reading a type 1 AppImage's ISO 9660 image
@@ -1113,7 +1180,15 @@ fn run_tool_with_image(
     watch: &Path,
     source: &Path,
 ) -> Result<()> {
-    run_tool_reading(cmd, limits, started, log, watch, Some(source), false)
+    run_tool_reading(
+        cmd,
+        limits,
+        started,
+        log,
+        watch,
+        Some(source),
+        Program::Tool,
+    )
 }
 
 fn run_tool_reading(
@@ -1123,7 +1198,7 @@ fn run_tool_reading(
     log: &mut dyn Write,
     watch: &Path,
     image: Option<&Path>,
-    sams_reader: bool,
+    program: Program,
 ) -> Result<()> {
     // Opened before the tool starts: an image SAM cannot read is SAM's
     // error, not the tool's. Its size now is the size SAM must hand over
@@ -1172,7 +1247,7 @@ fn run_tool_reading(
     // Only SAM's own reader reports a limit by its exit code; its words are
     // still read from the image's program's error output, so they are
     // cleaned like any text from an AppImage (review S5-1, nit 1).
-    if sams_reader && st.code() == Some(EXIT_LIMIT) {
+    if program == Program::SamsReader && st.code() == Some(EXIT_LIMIT) {
         let why = err
             .lines()
             .rev()
@@ -1190,10 +1265,14 @@ fn run_tool_reading(
             &[("size", &sam_core::util::human_size(limits.max_bytes))],
         )));
     }
-    // SAM's own reader ran out of the memory it may use: a limit too, so
-    // SAM stops instead of trying a tool without SAM's checks. Rust says so
-    // when the address space runs out.
-    if died_of(&st, libc::SIGABRT) && err.contains("memory allocation of") {
+    // SAM's own reader ran out of the address space it may use: a limit
+    // too, so SAM stops instead of trying a tool without SAM's checks. Rust
+    // says so when the address space runs out; from another program the
+    // same words prove nothing.
+    if program == Program::SamsReader
+        && died_of(&st, libc::SIGABRT)
+        && err.contains("memory allocation of")
+    {
         return Err(limit_error(sam_core::i18n::trf(
             "unpacking limit exceeded: it needed more than {size} of memory",
             &[(
@@ -1204,17 +1283,16 @@ fn run_tool_reading(
     }
     // Any other end by a signal stops the unpacking too: the memory
     // cgroup's out-of-memory kill, a C++ tool's abort when its memory runs
-    // out, a crash on a crafted image. SAM's own signals (the time and the
-    // size limit) are limits already. The next tool, or the AppImage's own
-    // unpacker, would meet the same image (review S5-1).
+    // out, a crash on a crafted image, or a program that ended itself. SAM
+    // cannot tell them apart, so this is no limit (review of #226, S2).
+    // SAM's own signals (the time and the size limit) are limits already.
+    // The next tool, or the AppImage's own unpacker, would meet the same
+    // image (review S5-1).
     if let Some(signal) = ended_by_signal(&st) {
-        return Err(limit_error(sam_core::i18n::trf(
-            "the unpacking program was ended by signal {signal}, for example at the memory limit",
-            &[("signal", &signal)],
-        )));
+        return Err(signal_error(signal));
     }
     if !st.success() {
-        return Err(failed_tool(&st, &err, free_bytes(watch)));
+        return Err(failed_tool(&st, &err, free_bytes(watch), program));
     }
     // The tool succeeded on an image SAM could not hand it whole: what it
     // unpacked may be incomplete.
@@ -1224,14 +1302,21 @@ fn run_tool_reading(
     Ok(())
 }
 
-/// The error for a tool that failed with `st` and the error output `err`,
-/// when `free` bytes are left where it unpacks: a full disk, said by SAM's
-/// reader, by the tool in its own words (the sandbox runs it in the C
-/// locale), or seen on the disk itself (less than 1 MiB left); otherwise a
-/// plain failure.
-fn failed_tool(st: &std::process::ExitStatus, err: &str, free: Option<u64>) -> anyhow::Error {
-    let full = st.code() == Some(EXIT_DISK_FULL)
-        || err.contains("No space left on device")
+/// The error for `program` that failed with `st` and the error output
+/// `err`, when `free` bytes are left where it unpacks: a full disk, said by
+/// SAM's reader through its exit code, by a tool in its own words (the
+/// sandbox runs it in the C locale), or seen on the disk itself (less than
+/// 1 MiB left, whoever ran); otherwise a plain failure. The AppImage's own
+/// unpacker cannot claim a full disk by a code or a word (review of #226,
+/// N4).
+fn failed_tool(
+    st: &std::process::ExitStatus,
+    err: &str,
+    free: Option<u64>,
+    program: Program,
+) -> anyhow::Error {
+    let full = (program == Program::SamsReader && st.code() == Some(EXIT_DISK_FULL))
+        || (program != Program::OwnUnpacker && err.contains("No space left on device"))
         || free.is_some_and(|f| f < 1024 * 1024);
     if full {
         anyhow::Error::new(io::Error::from_raw_os_error(libc::ENOSPC))
@@ -1395,7 +1480,7 @@ fn self_extract_sandboxed(
         // `--remount-ro` changes one mount only, never those below it.
         .args(["--remount-ro", "/", "--remount-ro", "/dev"])
         .args(["--", "/in/app.AppImage", "--appimage-extract"]);
-    let ran = run_tool(&mut cmd, limits, started, log, &work);
+    let ran = run_own_unpacker(&mut cmd, limits, started, log, &work);
     let _ = fs::remove_file(&exe_copy);
     ran?;
     // Classic runtimes write squashfs-root; uruntime writes AppDir and makes
@@ -1761,15 +1846,20 @@ mod limit_tests {
 
     /// Runs `script` as an unpacking tool and returns its result.
     fn tool(script: &str, limits: &Limits) -> Result<()> {
-        run_script(script, limits, false)
+        run_script(script, limits, Program::Tool)
     }
 
     /// Runs `script` as SAM's own reader and returns its result.
     fn reader(script: &str, limits: &Limits) -> Result<()> {
-        run_script(script, limits, true)
+        run_script(script, limits, Program::SamsReader)
     }
 
-    fn run_script(script: &str, limits: &Limits, sams_reader: bool) -> Result<()> {
+    /// Runs `script` as the AppImage's own unpacker and returns its result.
+    fn own_unpacker(script: &str, limits: &Limits) -> Result<()> {
+        run_script(script, limits, Program::OwnUnpacker)
+    }
+
+    fn run_script(script: &str, limits: &Limits, program: Program) -> Result<()> {
         let watch = tempfile::tempdir().unwrap();
         // With less than 1 MiB free, any failure reads as a full disk.
         assert!(
@@ -1779,14 +1869,16 @@ mod limit_tests {
         let mut cmd = Command::new("sh");
         cmd.args(["-c", script]);
         let mut log = Vec::new();
-        if sams_reader {
-            run_sams_reader(&mut cmd, limits, Instant::now(), &mut log, watch.path())
-        } else {
-            run_tool(&mut cmd, limits, Instant::now(), &mut log, watch.path())
+        let (now, w) = (Instant::now(), watch.path());
+        match program {
+            Program::SamsReader => run_sams_reader(&mut cmd, limits, now, &mut log, w),
+            Program::Tool => run_tool(&mut cmd, limits, now, &mut log, w),
+            Program::OwnUnpacker => run_own_unpacker(&mut cmd, limits, now, &mut log, w),
         }
     }
 
-    /// A memory limit of 0 means none: the tool runs.
+    /// A memory limit of 0 asks for no memory cgroup; the address-space
+    /// limit (8 GiB) still holds, and the tool runs.
     #[test]
     fn no_memory_limit_lets_the_tool_run() {
         let none = Limits {
@@ -1797,9 +1889,11 @@ mod limit_tests {
     }
 
     /// How a tool's end is read: a plain failure is neither a limit nor a
-    /// full disk; a full disk is told by the exit code or by the tool's own
-    /// words, each on its own; a limit SAM's own reader reports comes with
-    /// its reason.
+    /// full disk; a full disk is told by SAM's own reader's exit code, or by
+    /// a tool's own words, each on its own; a limit SAM's own reader reports
+    /// comes with its reason. The exit code means nothing from a tool, and
+    /// neither it nor the words count from the AppImage's own unpacker
+    /// (review of #226, N4).
     #[test]
     fn a_failed_tool_is_told_apart_from_a_limit_and_a_full_disk() {
         let d = Limits::default();
@@ -1810,18 +1904,79 @@ mod limit_tests {
         };
         let plain = tool("echo broken image >&2; exit 1", &d).unwrap_err();
         assert!(!is_limit_error(&plain) && !full(&plain), "{plain:#}");
-        for script in [
-            format!("exit {EXIT_DISK_FULL}"),
-            "echo 'write: No space left on device' >&2; exit 1".to_string(),
+        let code = format!("exit {EXIT_DISK_FULL}");
+        let words = "echo 'write: No space left on device' >&2; exit 1";
+        for (who, e) in [
+            ("SAM's reader, by its code", reader(&code, &d)),
+            ("a tool, in its words", tool(words, &d)),
+            ("SAM's reader, in its words", reader(words, &d)),
         ] {
-            let e = tool(&script, &d).unwrap_err();
-            assert!(full(&e) && !is_limit_error(&e), "{script}: {e:#}");
+            let e = e.unwrap_err();
+            assert!(full(&e) && !is_limit_error(&e), "{who}: {e:#}");
+        }
+        for (who, e) in [
+            ("a tool, by the code", tool(&code, &d)),
+            (
+                "the AppImage's own unpacker, by the code",
+                own_unpacker(&code, &d),
+            ),
+            (
+                "the AppImage's own unpacker, in words",
+                own_unpacker(words, &d),
+            ),
+        ] {
+            let e = e.unwrap_err();
+            assert!(!full(&e) && !is_limit_error(&e), "{who}: {e:#}");
         }
         let e = reader(&format!("echo 'error: too big' >&2; exit {EXIT_LIMIT}"), &d).unwrap_err();
         assert!(
             is_limit_error(&e) && format!("{e:#}").contains("too big"),
             "{e:#}"
         );
+    }
+
+    /// A program that ends by a signal SAM did not send stops the unpacking,
+    /// but is no limit: SAM cannot tell the memory cgroup's kill from a
+    /// crash or a program that ended itself, so its words name no limit and
+    /// give no advice to raise one (review of #226, S2). Rust's words for an
+    /// address space that ran out count as a limit only from SAM's own
+    /// reader.
+    #[test]
+    fn an_end_by_a_signal_is_not_called_a_limit() {
+        let d = Limits::default();
+        for (who, e) in [
+            ("a tool", tool("kill -KILL $$", &d)),
+            (
+                "the AppImage's own unpacker",
+                own_unpacker("kill -ABRT $$", &d),
+            ),
+            (
+                "a tool with Rust's words",
+                tool(
+                    "echo 'memory allocation of 9 bytes failed' >&2; kill -ABRT $$",
+                    &d,
+                ),
+            ),
+            ("Bubblewrap's report of a signal", tool("exit 137", &d)),
+        ] {
+            let e = e.unwrap_err();
+            assert!(is_signal_error(&e) && !is_limit_error(&e), "{who}: {e:#}");
+            let text = format!("{:#}", explain_signal(e));
+            assert!(
+                text.starts_with("SAM stopped unpacking this AppImage")
+                    && text.contains("signal")
+                    && !text.contains("limit")
+                    && !text.contains("raise")
+                    && !text.contains("extraction."),
+                "{who}: {text}"
+            );
+        }
+        let e = reader(
+            "echo 'memory allocation of 9 bytes failed' >&2; kill -ABRT $$",
+            &d,
+        )
+        .unwrap_err();
+        assert!(is_limit_error(&e), "{e:#}");
     }
 
     /// Exit code 87 says "a limit was reached" only from SAM's own reader
@@ -1854,7 +2009,7 @@ mod limit_tests {
         use std::os::unix::process::ExitStatusExt;
         let failed = std::process::ExitStatus::from_raw(1 << 8);
         let full = |free: Option<u64>| {
-            failed_tool(&failed, "broken image", free)
+            failed_tool(&failed, "broken image", free, Program::OwnUnpacker)
                 .downcast_ref::<io::Error>()
                 .and_then(io::Error::raw_os_error)
                 == Some(libc::ENOSPC)

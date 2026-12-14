@@ -5,7 +5,9 @@
 //! memory through them, from several processes at once. Here a stand-in
 //! does that in both sandboxes: three processes each write twice the
 //! memory limit, into `/tmp`, `/dev/shm` and the unpacking's own folder.
-//! Neither memory folder takes a byte, and the unpacking stops as a limit.
+//! Before, it tries every place in memory it could write (the root, `/tmp`,
+//! `/dev`, `/dev/shm` and every other tmpfs mount it sees). None takes a
+//! byte, and the unpacking stops as a limit.
 //!
 //! Needs a working Bubblewrap; with SAM_REQUIRE_SANDBOX=1 (CI) a missing one
 //! fails the test instead of skipping it. One test in this file: it sets
@@ -41,17 +43,32 @@ fn script(path: &Path, body: &str) {
 /// The memory limit of this test.
 const LIMIT: u64 = 64 * 1024 * 1024;
 
-/// Three processes at once, each writing twice the memory limit: into
+/// First, every place in memory the program could write is tried, and each
+/// that takes a file is said on the error output: `/tmp` (made, where the
+/// sandbox has none), a file at `/`, in `/tmp`, `/dev` and `/dev/shm`, and
+/// in every other tmpfs mount the sandbox shows (`/proc/self/mountinfo`),
+/// except the one that holds the unpacking's own folder. In the
+/// self-unpack sandbox there is no `/tmp`, so only the root shows whether
+/// it is read-only (review of #226, M3).
+///
+/// Then three processes at once each write twice the memory limit: into
 /// `/tmp`, into `/dev/shm`, and into the folder the tool unpacks to
-/// (`$dst`, or the working folder for the AppImage's own unpacker). Which
-/// memory folder takes a file is said on the error output. The program's
-/// end is that of the third writer, which the size limit stops.
+/// (`$dst`, or the working folder for the AppImage's own unpacker). The
+/// program's end is that of the third writer, which the size limit stops.
 fn filler() -> String {
     let twice = 2 * LIMIT;
     format!(
         "while [ $# -gt 0 ]; do [ \"$1\" = -d ] && dst=$2; shift; done\n\
          dst=${{dst:-$PWD}}; mkdir -p \"$dst\"\n\
-         for t in /tmp /dev/shm; do if ( : > \"$t/sam-fill\" ) 2>/dev/null; then echo \"memory folder took a file: $t\" >&2; fi; done\n\
+         took() {{ echo \"memory folder took a file: $1\" >&2; }}\n\
+         if [ ! -d /tmp ] && mkdir /tmp 2>/dev/null; then took '/tmp (made)'; fi\n\
+         for t in / /tmp /dev /dev/shm; do if ( : > \"$t/sam-fill\" ) 2>/dev/null; then took \"$t\"; fi; done\n\
+         while read -r _ _ _ _ mp _ rest; do\n\
+           fs=${{rest#*- }}; fs=${{fs%% *}}\n\
+           [ \"$fs\" = tmpfs ] || continue\n\
+           case \"$dst/\" in \"$mp\"/*) continue ;; esac\n\
+           if ( : > \"$mp/sam-fill\" ) 2>/dev/null; then took \"$mp\"; fi\n\
+         done < /proc/self/mountinfo\n\
          head -c {twice} /dev/zero > /tmp/sam-fill 2>/dev/null &\n\
          head -c {twice} /dev/zero > /dev/shm/sam-fill 2>/dev/null &\n\
          head -c {twice} /dev/zero > \"$dst/sam-fill\" &\n\

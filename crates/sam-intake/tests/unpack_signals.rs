@@ -120,6 +120,13 @@ fn an_unpacking_tool_ended_by_a_signal_stops_the_unpacking() {
             text.contains("SAM stopped unpacking this AppImage") && text.contains("signal"),
             "{signal}, SAM's reader: {text}\n{log}"
         );
+        // SAM cannot tell the memory cgroup's kill from a crash or a program
+        // that ended itself, so it names no limit and gives no advice to
+        // raise one (review of #226, S2).
+        assert!(
+            !text.contains("limit") && !text.contains("max_memory_mb"),
+            "{signal}: an end by a signal was called a limit: {text}"
+        );
         assert!(!log.contains("trying unsquashfs"), "{signal}: {log}");
 
         // 2. The last tool ends by the signal: no self-unpack question
@@ -140,5 +147,25 @@ fn an_unpacking_tool_ended_by_a_signal_stops_the_unpacking() {
         let (r, log) = unpack(true);
         assert!(r.is_err(), "{signal}: {log}");
         assert!(!log.contains("--appimage-extract"), "{signal}: {log}");
+
+        // 3. The AppImage's own unpacker ends itself by the signal: the
+        //    unpacking stops, and SAM's words name no limit.
+        script(&tool, "exit 1");
+        fs::write(&source, format!("#!/bin/sh\nkill -{signal} $$\n")).unwrap();
+        fs::set_permissions(&source, fs::Permissions::from_mode(0o755)).unwrap();
+        let (r, log) = unpack(true);
+        let text = format!("{:#}", r.unwrap_err());
+        assert!(
+            log.contains("trying sandboxed --appimage-extract"),
+            "{signal}: the AppImage's own unpacker did not run: {log}"
+        );
+        assert!(
+            text.contains("SAM stopped unpacking this AppImage")
+                && text.contains("signal")
+                && !text.contains("limit")
+                && !text.contains("max_memory_mb"),
+            "{signal}, the AppImage's own unpacker: {text}\n{log}"
+        );
+        fs::write(&source, vec![0u8; 4096]).unwrap();
     }
 }
