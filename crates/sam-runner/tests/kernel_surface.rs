@@ -231,13 +231,19 @@ fn an_unpacking_tool_cannot_open_the_kernels_rarely_used_doors() {
         notes: vec![],
     };
     // SAM's unpack sandbox as the runner builds it: the shared system view
-    // and the unpack sandboxes' filter (an app's, with memory files refused).
+    // and the baseline filter.
     let host = HostInfo::probe();
     let iso = Isolation {
         bwrap: host.tools.bwrap.as_ref().unwrap().path.clone(),
         self_exe: PathBuf::from("/usr/bin/true"),
         system: sam_sandbox::helper_system_args(&host),
+        filter: Some(sam_runner::kernel::filter_bytes(&Default::default()).unwrap()),
+    };
+    // The filter production gives the unpack sandboxes is the baseline one
+    // with memory files refused as well (review 3 of #226, nit 1).
+    let iso = Isolation {
         filter: Some(sam_runner::kernel::filter_bytes(&unpack_filter()).unwrap()),
+        ..iso
     };
     let path = std::env::var("PATH").unwrap_or_default();
     std::env::set_var("PATH", format!("{}:{path}", bin.display()));
@@ -303,7 +309,12 @@ fn an_appimages_own_extractor_cannot_open_the_kernels_rarely_used_doors() {
         bwrap: host.tools.bwrap.as_ref().unwrap().path.clone(),
         self_exe: PathBuf::from("/usr/bin/false"),
         system: sam_sandbox::helper_system_args(&host),
+        filter: Some(sam_runner::kernel::filter_bytes(&Default::default()).unwrap()),
+    };
+    // The filter production gives the unpack sandboxes (see above).
+    let iso = Isolation {
         filter: Some(sam_runner::kernel::filter_bytes(&unpack_filter()).unwrap()),
+        ..iso
     };
     let root = d.join("extracted").join("appimage-app-1234");
     let mut log = Vec::new();
