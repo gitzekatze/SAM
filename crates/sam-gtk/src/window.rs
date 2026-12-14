@@ -1460,12 +1460,11 @@ impl App {
                 }
                 // What the start's end means comes from SAM's record of the
                 // app, never from the code alone: an app may end with any
-                // code itself, those of SAM's endings among them.
-                let end = match me.backend.call(&["info", &id2], None).await {
-                    Ok(i) => start_end(code, pid, began, i.get("entry")),
-                    Err(_) => StartEnd::AppError(code),
-                };
-                me.answer_start_end(&id2, end);
+                // code itself, those of SAM's endings among them. A record
+                // that cannot be read tells nothing.
+                let info = me.backend.call(&["info", &id2], None).await.ok();
+                let entry = info.as_ref().and_then(|i| i.get("entry"));
+                me.answer_start_end(&id2, start_end(code, pid, began, entry));
             });
         }) {
             Ok(()) => self.toast(&tr("Starting in sandbox…")),
@@ -1477,8 +1476,14 @@ impl App {
     /// a "Details" button that opens the app's page, which says why and
     /// what helps: for a stop that starting again does not lift.
     fn toast_with_details(self: &Rc<Self>, text: &str, id: &str) {
+        self.toast_opening_page(text, &crate::i18n::tr("Details"), id);
+    }
+
+    /// The text `text` shown in full ([`App::full_text_toast`]), with a
+    /// button named `button` that opens the page of the app `id`.
+    fn toast_opening_page(self: &Rc<Self>, text: &str, button: &str, id: &str) {
         let t = Self::full_text_toast(text);
-        t.set_button_label(Some(&crate::i18n::tr("Details")));
+        t.set_button_label(Some(button));
         let w = Rc::downgrade(self);
         let id = id.to_string();
         t.connect_button_clicked(move |_| {
@@ -1545,6 +1550,52 @@ impl App {
                 );
                 self.toast_with_details(&text, id);
             }
+            // Not started beside a running copy with another plan, or while
+            // the app's sandbox is being changed: the app never ran and
+            // nothing needs repairing, so there is no "Fix It". The
+            // window's text names the app and what lets it start; the
+            // launcher's notification also names the running copy's
+            // process. Shown in full, as every stop is.
+            StartEnd::OtherCopyRunning { app } => {
+                let app = if app.is_empty() { id.to_string() } else { app };
+                self.toast_in_full(&util::plain(&crate::i18n::trf(
+                    "SAM did not start {app}: a copy of it is running or being started whose sandbox shows the folders of this computer differently than this start would, for example because its settings changed since. Close that copy first, then start {app} again.",
+                    &[("app", &sam_core::util::display_safe(&app, 80))],
+                )));
+            }
+            StartEnd::BeingChanged { app } => {
+                let app = if app.is_empty() { id.to_string() } else { app };
+                self.toast_in_full(&util::plain(&crate::i18n::trf(
+                    "{app} is being changed right now (unpacked again, updated or removed). Start it when that is done.",
+                    &[("app", &sam_core::util::display_safe(&app, 80))],
+                )));
+            }
+            // SAM refused the start before the app ran (owner decision of
+            // 2026-12-14, option A): the window says so, never that the app
+            // stopped. With SAM's record of this start's failed start, the
+            // app's page offers its repair steps and settings ("Fix It");
+            // without one, nothing is to be repaired ("Details"). Shown in
+            // full, as every stop is.
+            StartEnd::NotStarted { app, said, fix_it } => {
+                let app = if app.is_empty() { id.to_string() } else { app };
+                let text = util::plain(&not_started_text(&app, said.as_deref()));
+                let button = if fix_it {
+                    crate::i18n::tr("Fix It")
+                } else {
+                    crate::i18n::tr("Details")
+                };
+                self.toast_opening_page(&text, &button, id);
+            }
+            // SAM's record could not be read, or a signal ended SAM's
+            // launcher itself: the window cannot tell whether the app ran,
+            // so it says only how the start ended.
+            StartEnd::Unknown(code) => self.toast_with_details(
+                &crate::i18n::trf(
+                    "The start ended with code {code}, and SAM cannot tell whether the app ran.",
+                    &[("code", &code)],
+                ),
+                id,
+            ),
             StartEnd::AppError(code) => {
                 let t = adw::Toast::builder()
                     .title(crate::i18n::trf(
@@ -2180,11 +2231,37 @@ enum StartEnd {
     /// confirms the new ones. `said`: the stop's own text from SAM's
     /// record, as for a place that changed.
     FolderMoved { said: Option<String> },
-    /// The app ended with an error: the window offers "Fix It".
+    /// SAM did not start it: a copy of the app named `app` still runs whose
+    /// sandbox shows the folders of the computer differently than this
+    /// start would (code `other-copy-running`). The app never ran and
+    /// nothing needs repairing: it starts once that copy is closed.
+    OtherCopyRunning { app: String },
+    /// SAM did not start it: the sandbox of the app named `app` is being
+    /// changed right now (code `app-being-changed`). The app never ran and
+    /// nothing needs repairing: it starts once that is done.
+    BeingChanged { app: String },
+    /// SAM did not start the app named `app` (empty: the record names
+    /// none): SAM refused this start before the app ran, and no answer
+    /// above names why. SAM's record holds no start of the app since the
+    /// click that ran: a preparation that failed, a sandbox Bubblewrap could
+    /// not build, or no start at all. `said`: SAM's own reason, the text of
+    /// this start's failed start in SAM's record (`last_launch.summary`).
+    /// `fix_it`: the record holds that failed start, so the app's page
+    /// offers its repair steps; without it, nothing is to be repaired.
+    NotStarted {
+        app: String,
+        said: Option<String>,
+        fix_it: bool,
+    },
+    /// The start ended with the code: SAM's record could not be read, or a
+    /// signal ended SAM's launcher itself, so the window cannot tell whether
+    /// the app ran.
+    Unknown(i32),
+    /// The app ran in this start and ended with an error: the window
+    /// offers "Fix It".
     AppError(i32),
 }
 
-/// Decides what a start from the window ended with: from the exit code of
 /// Whether the window shows the error `e` of a command in full rather than
 /// on a toast's one line: a stop of a start (code `place-changed`, with
 /// which a diagnostic run's start ends too) names the place and what helps
@@ -2194,32 +2271,59 @@ pub(crate) fn error_in_full(e: &crate::backend::CliError) -> bool {
     e.is("place-changed")
 }
 
+/// Decides what a start from the window ended with: from the exit code of
 /// SAM's launcher (`code`, its process id `pid`) together with SAM's record
-/// of the app (`entry`, read after the end), never from the code alone, as
-/// an app may end with any code itself, those of SAM's endings (75, 76)
-/// among them. A try the place check stopped is this start's only when the
-/// record's `stopped_try` names this launcher, begun at `began` or later; a
-/// start SAM did not begin for a missing protection left no record of a
-/// start begun since.
+/// of the app (`entry`, read after the end; `None` when it could not be
+/// read), never from the code alone, as an app may end with any code
+/// itself, those of SAM's endings (75 to 78) among them. A try the place
+/// check stopped is this start's only when the record's `stopped_try` names
+/// this launcher, begun at `began` or later; a start SAM did not begin for
+/// a missing protection, beside a running copy with another plan, or while
+/// its sandbox is being changed left no record of a start begun since.
+/// The app ran in this start only when the record holds a start begun
+/// since whose app's own process ended (an exit code or a signal) in a
+/// sandbox Bubblewrap built; every other start SAM refused before the app
+/// ran (owner decision of 2026-12-14, option A). A negative code means a
+/// signal ended SAM's launcher itself, so the window says only the code.
+/// The rule's one limit: when the app ran but SAM could not save its record
+/// (for example on a full disk), no start is recorded since the click, and
+/// the window says SAM did not start the app.
 fn start_end(code: i32, pid: Option<u32>, began: i64, entry: Option<&Value>) -> StartEnd {
     if code == 0 {
         return StartEnd::Fine;
     }
+    // A negative code: a signal ended SAM's launcher itself, perhaps after
+    // the app ran and before SAM saved its record.
+    if code < 0 {
+        return StartEnd::Unknown(code);
+    }
+    // Without SAM's record, nothing tells whether the app ran.
+    let Some(entry) = entry.filter(|e| !e.is_null()) else {
+        return StartEnd::Unknown(code);
+    };
     let since = |v: &Value| {
         util::get(v, "started_at")
             .and_then(Value::as_i64)
             .is_some_and(|t| t >= began)
     };
     let stopped = entry
-        .and_then(|e| e.get("stopped_try"))
+        .get("stopped_try")
         .filter(|t| !t.is_null() && since(t))
         .filter(|t| {
             pid.is_some_and(|p| util::get(t, "launcher").and_then(Value::as_u64) == Some(p.into()))
         });
-    let ran = entry
-        .and_then(|e| e.get("last_launch"))
-        .is_some_and(|l| !l.is_null() && since(l));
-    // The stop's own text, as SAM's record keeps it.
+    // SAM's record of a start begun since the click.
+    let this_start = entry
+        .get("last_launch")
+        .filter(|l| !l.is_null() && since(l));
+    let recorded = this_start.is_some();
+    // A failed preparation records neither an exit code nor a signal; a
+    // sandbox Bubblewrap could not build is marked `setup_failed`.
+    let ran = this_start.is_some_and(|l| {
+        let set = |key: &str| l.get(key).is_some_and(|v| !v.is_null());
+        (set("exit_code") || set("signal")) && !util::bool_of(l, "setup_failed")
+    });
+    // The text SAM's record keeps with a stop or a failed start.
     let said = |t: &Value| {
         t.get("summary")
             .and_then(Value::as_str)
@@ -2241,9 +2345,65 @@ fn start_end(code: i32, pid: Option<u32>, began: i64, entry: Option<&Value>) -> 
             StartEnd::FolderMoved { said: said(t) }
         }
         (sam_core::error::EXIT_PLACE_CHANGED, Some(t)) => StartEnd::PlaceChanged { said: said(t) },
-        (sam_core::error::EXIT_PROTECTION_MISSING, None) if !ran => StartEnd::ProtectionMissing,
-        _ => StartEnd::AppError(code),
+        (sam_core::error::EXIT_PROTECTION_MISSING, None) if !recorded => {
+            StartEnd::ProtectionMissing
+        }
+        // Neither leaves a record of a start since; an app that ends with
+        // 77 or 78 itself does.
+        (sam_core::error::EXIT_OTHER_COPY_RUNNING, None) if !recorded => {
+            StartEnd::OtherCopyRunning {
+                app: name_of(Some(entry)),
+            }
+        }
+        (sam_core::error::EXIT_APP_BEING_CHANGED, None) if !recorded => StartEnd::BeingChanged {
+            app: name_of(Some(entry)),
+        },
+        _ if ran => StartEnd::AppError(code),
+        _ => StartEnd::NotStarted {
+            app: name_of(Some(entry)),
+            said: this_start.and_then(said),
+            fix_it: recorded,
+        },
     }
+}
+
+/// The window's text for a start SAM refused before the app ran
+/// ([`StartEnd::NotStarted`]): that SAM did not start the app named `app`,
+/// with SAM's own reason `said` when its record holds one. A reason that
+/// already says that SAM did not start the app is the whole text, so
+/// nothing is said twice.
+fn not_started_text(app: &str, said: Option<&str>) -> String {
+    let app = sam_core::util::display_safe(app, 80);
+    match said {
+        Some(said) if says_not_started(said) => said.to_string(),
+        Some(said) => crate::i18n::trf(
+            "SAM did not start {app}: {reason}",
+            &[("app", &app), ("reason", &said)],
+        ),
+        None => crate::i18n::trf("SAM did not start {app}.", &[("app", &app)]),
+    }
+}
+
+/// Whether `said`, a text of SAM's, begins as SAM's texts begin that say
+/// that SAM did not start an app ("SAM did not start ‹app›: …", in the
+/// language SAM speaks), whatever name it gives the app.
+fn says_not_started(said: &str) -> bool {
+    let head = crate::i18n::trf(
+        "SAM did not start {app}: {reason}",
+        &[("app", &'\u{1}'), ("reason", &"")],
+    );
+    head.split_once('\u{1}').is_some_and(|(before, after)| {
+        said.strip_prefix(before)
+            .is_some_and(|rest| rest.contains(after))
+    })
+}
+
+/// The name of the app in SAM's record `entry` (`metadata.name`), or
+/// nothing when the record names none.
+fn name_of(entry: Option<&Value>) -> String {
+    entry
+        .map(|e| util::str_of(e, "metadata.name").to_string())
+        .unwrap_or_default()
 }
 
 /// The ID an app page starts its app by: the ID of the record the page
@@ -2342,9 +2502,11 @@ mod tests {
     /// menu's notification and the command line do (a link in the app's
     /// own home, a link Bubblewrap would walk, a place that changed), and
     /// only a try without a text gets the general one. A try left from an
-    /// older start, or by another launcher, is not this one. A start SAM
-    /// did not begin for a missing protection (no record of a start since)
-    /// gets that answer.
+    /// older start, or by another launcher, is not this one: with no start
+    /// of the app recorded since the click, SAM did not start it (owner
+    /// decision of 2026-12-14, option A). A start SAM did not begin for a
+    /// missing protection (no record of a start since) gets that answer. A
+    /// record that could not be read tells nothing.
     #[test]
     fn the_window_answers_a_start_from_sams_record_not_from_the_exit_code() {
         use serde_json::json;
@@ -2393,26 +2555,91 @@ mod tests {
             end(76, Some(&untold)),
             StartEnd::PlaceChanged { said: None }
         );
-        // The app's own 76; a try of an older start, or of another
-        // launcher; no record at all; no process id known.
+        // The app's own 76, also beside another launcher's try; a try of
+        // an older start, or of another launcher, with no start since; a
+        // record that could not be read; no process id known.
+        let not_started = || StartEnd::NotStarted {
+            app: String::new(),
+            said: None,
+            fix_it: false,
+        };
         assert_eq!(end(76, Some(&app_ended)), StartEnd::AppError(76));
-        assert_eq!(end(76, Some(&stopped(4_242, 999))), StartEnd::AppError(76));
-        assert_eq!(end(76, Some(&stopped(17, 1_000))), StartEnd::AppError(76));
-        assert_eq!(end(76, None), StartEnd::AppError(76));
+        let mut beside = stopped(17, 1_000);
+        beside["last_launch"] = app_ended["last_launch"].clone();
+        assert_eq!(end(76, Some(&beside)), StartEnd::AppError(76));
+        assert_eq!(end(76, Some(&stopped(4_242, 999))), not_started());
+        assert_eq!(end(76, Some(&stopped(17, 1_000))), not_started());
+        assert_eq!(end(76, None), StartEnd::Unknown(76));
         assert_eq!(
             super::start_end(76, None, began, Some(&this_try)),
-            StartEnd::AppError(76)
+            not_started()
         );
         // SAM's 75 leaves no record of a start since; the app's own 75 does.
         assert_eq!(
             end(75, Some(&stopped(17, 999))),
             StartEnd::ProtectionMissing
         );
-        assert_eq!(end(75, None), StartEnd::ProtectionMissing);
+        assert_eq!(end(75, None), StartEnd::Unknown(75));
         let app_75 =
             json!({"last_launch": {"started_at": 1_000, "success": false, "exit_code": 75}});
         assert_eq!(end(75, Some(&app_75)), StartEnd::AppError(75));
-        assert_eq!(end(1, Some(&this_try)), StartEnd::AppError(1));
+        assert_eq!(end(1, Some(&this_try)), not_started());
+    }
+
+    /// A start SAM did not begin because a copy of the app still runs with
+    /// another plan (77), or because the app's sandbox is being changed
+    /// (78), is answered as such, naming the app from SAM's record, never
+    /// as an app that stopped with an error and needs "Fix It": the app
+    /// never ran. Neither leaves a record of a start since the click; an
+    /// app that ends with 77 or 78 itself does, and gets the plain answer.
+    /// A record that could not be read tells neither.
+    #[test]
+    fn the_window_answers_a_start_beside_another_copy_or_during_a_change_as_such() {
+        use serde_json::json;
+        let (began, pid) = (1_000, Some(4_242));
+        let end = |code, e: Option<&serde_json::Value>| super::start_end(code, pid, began, e);
+        let named = json!({"metadata": {"name": "Krita"}, "last_launch": {"started_at": 999}});
+        let unnamed = json!({});
+        assert_eq!(
+            end(77, Some(&named)),
+            StartEnd::OtherCopyRunning {
+                app: "Krita".into()
+            }
+        );
+        assert_eq!(
+            end(77, Some(&unnamed)),
+            StartEnd::OtherCopyRunning { app: String::new() }
+        );
+        assert_eq!(end(77, None), StartEnd::Unknown(77));
+        assert_eq!(
+            end(78, Some(&named)),
+            StartEnd::BeingChanged {
+                app: "Krita".into()
+            }
+        );
+        assert_eq!(
+            end(78, Some(&unnamed)),
+            StartEnd::BeingChanged { app: String::new() }
+        );
+        assert_eq!(end(78, None), StartEnd::Unknown(78));
+        // The app's own 77 and 78, and any other code of the app's own: a
+        // start that ran was recorded since the click.
+        let ran = |code: i32| {
+            json!({"metadata": {"name": "Krita"},
+                "last_launch": {"started_at": 1_001, "success": false, "exit_code": code}})
+        };
+        for code in [77, 78, 1] {
+            assert_eq!(end(code, Some(&ran(code))), StartEnd::AppError(code));
+        }
+        // Any other code without a start since: SAM did not start it.
+        assert_eq!(
+            end(1, Some(&named)),
+            StartEnd::NotStarted {
+                app: "Krita".into(),
+                said: None,
+                fix_it: false,
+            }
+        );
     }
 
     /// A try SAM stopped at a name of its programs it could not guard (a
@@ -2422,7 +2649,7 @@ mod tests {
     /// stops there until the link is removed or the app's write access
     /// taken back. Only a try without a text gets the general one. Only
     /// this launcher's try since the click counts, as for every stopped
-    /// try.
+    /// try; without it and without a start since, SAM did not start the app.
     #[test]
     fn the_window_answers_a_stop_at_a_program_name_as_such() {
         use serde_json::json;
@@ -2457,8 +2684,13 @@ mod tests {
                 said: None,
             }
         );
-        assert_eq!(end(76, &at_name(17)), StartEnd::AppError(76));
-        assert_eq!(end(1, &at_name(4_242)), StartEnd::AppError(1));
+        let not_started = || StartEnd::NotStarted {
+            app: String::new(),
+            said: None,
+            fix_it: false,
+        };
+        assert_eq!(end(76, &at_name(17)), not_started());
+        assert_eq!(end(1, &at_name(4_242)), not_started());
     }
 
     /// A try SAM stopped because extra folders lead somewhere else than
@@ -2466,7 +2698,8 @@ mod tests {
     /// answered as such, with the stop's own text: starting again does not
     /// help, so the toast's button opens the app's page. A stop without
     /// moved folders stays a place that changed; only this launcher's try
-    /// since the click counts.
+    /// since the click counts, and without it and without a start since,
+    /// SAM did not start the app.
     #[test]
     fn the_window_answers_a_stop_at_moved_folders_as_such() {
         use serde_json::json;
@@ -2494,8 +2727,190 @@ mod tests {
             end(76, &moved(4_242, json!([]))),
             StartEnd::PlaceChanged { .. }
         ));
-        assert_eq!(end(76, &moved(17, one.clone())), StartEnd::AppError(76));
-        assert_eq!(end(1, &moved(4_242, one)), StartEnd::AppError(1));
+        let not_started = || StartEnd::NotStarted {
+            app: String::new(),
+            said: None,
+            fix_it: false,
+        };
+        assert_eq!(end(76, &moved(17, one.clone())), not_started());
+        assert_eq!(end(1, &moved(4_242, one)), not_started());
+    }
+
+    /// A start whose preparation failed (SAM's record holds it begun since
+    /// the click, with neither an exit code nor a signal: a stop before
+    /// Bubblewrap runs, such as a place Bubblewrap would have to make in a
+    /// folder shown read-only) is one SAM refused before the app ran, never
+    /// an app that stopped with an error (owner decision of 2026-12-14,
+    /// option A). The window names the app, says SAM's own reason from the
+    /// record, and keeps "Fix It", as the app's page offers repair steps
+    /// and settings for a failed start.
+    #[test]
+    fn the_window_says_sam_did_not_start_an_app_whose_preparation_failed() {
+        use serde_json::json;
+        let (began, pid) = (1_000, Some(4_242));
+        let why = "SAM did not start Krita: its sandbox shows /tmp from this computer read-only, and the sandbox builder would have to make /tmp/.X11-unix/X99 there for the app";
+        let failed = json!({"metadata": {"name": "Krita"}, "last_launch": {
+            "started_at": 1_000,
+            "exit_code": null,
+            "signal": null,
+            "success": false,
+            "sandbox_failure": true,
+            "setup_failed": false,
+            "summary": why,
+        }});
+        assert_eq!(
+            super::start_end(1, pid, began, Some(&failed)),
+            StartEnd::NotStarted {
+                app: "Krita".into(),
+                said: Some(why.into()),
+                fix_it: true,
+            }
+        );
+    }
+
+    /// A start whose sandbox Bubblewrap could not build (`setup_failed`,
+    /// with Bubblewrap's exit code) is one SAM refused before the app ran:
+    /// the window says so with SAM's reason from the record and keeps
+    /// "Fix It".
+    #[test]
+    fn the_window_says_sam_did_not_start_an_app_whose_sandbox_could_not_be_built() {
+        use serde_json::json;
+        let (began, pid) = (1_000, Some(4_242));
+        let why = "sandbox setup failed: bwrap: Can't mount proc on /newroot/proc: Operation not permitted";
+        let unbuilt = json!({"metadata": {"name": "Krita"}, "last_launch": {
+            "started_at": 1_001,
+            "exit_code": 1,
+            "signal": null,
+            "success": false,
+            "sandbox_failure": true,
+            "setup_failed": true,
+            "summary": why,
+        }});
+        assert_eq!(
+            super::start_end(1, pid, began, Some(&unbuilt)),
+            StartEnd::NotStarted {
+                app: "Krita".into(),
+                said: Some(why.into()),
+                fix_it: true,
+            }
+        );
+    }
+
+    /// A start that ended with a code while SAM's record holds no start of
+    /// the app since the click (only an older one, or none) is one SAM
+    /// refused before the app ran: the window says so and, with nothing to
+    /// repair, offers "Details" (no "Fix It").
+    #[test]
+    fn the_window_says_sam_did_not_start_an_app_without_a_start_since_the_click() {
+        use serde_json::json;
+        let (began, pid) = (1_000, Some(4_242));
+        let older = json!({"metadata": {"name": "Krita"}, "last_launch": {
+            "started_at": 999,
+            "exit_code": null,
+            "signal": null,
+            "success": false,
+            "sandbox_failure": true,
+            "summary": "SAM did not start Krita: an older reason",
+        }});
+        let never = json!({"metadata": {"name": "Krita"}, "last_launch": null});
+        for record in [&older, &never] {
+            assert_eq!(
+                super::start_end(1, pid, began, Some(record)),
+                StartEnd::NotStarted {
+                    app: "Krita".into(),
+                    said: None,
+                    fix_it: false,
+                },
+                "{record}"
+            );
+        }
+    }
+
+    /// When SAM's record cannot be read after a start ended with a code,
+    /// the window cannot tell whether the app ran: it says neither that
+    /// the app stopped nor that SAM did not start it, whatever the code.
+    #[test]
+    fn the_window_says_only_the_code_when_sams_record_cannot_be_read() {
+        let (began, pid) = (1_000, Some(4_242));
+        for code in [1, 75, 76, 77, 78, 127] {
+            assert_eq!(
+                super::start_end(code, pid, began, None),
+                StartEnd::Unknown(code)
+            );
+            assert_eq!(
+                super::start_end(code, pid, began, Some(&serde_json::Value::Null)),
+                StartEnd::Unknown(code)
+            );
+        }
+        assert_eq!(super::start_end(0, pid, began, None), StartEnd::Fine);
+        // A negative code: a signal ended SAM's launcher itself, so even a
+        // readable record cannot tell whether the app ran.
+        let entry = serde_json::json!({"metadata": {"name": "Krita"}});
+        assert_eq!(
+            super::start_end(-1, pid, began, Some(&entry)),
+            StartEnd::Unknown(-1)
+        );
+    }
+
+    /// An app that ran in this start (SAM's record holds a start since the
+    /// click with the app's own exit code or the signal that ended it, in a
+    /// sandbox Bubblewrap built) and ended with a code still gets "The app
+    /// stopped with an error" with "Fix It", also when its process could
+    /// not run its entry point (127).
+    #[test]
+    fn the_window_says_the_app_stopped_only_when_it_ran_in_this_start() {
+        use serde_json::json;
+        let (began, pid) = (1_000, Some(4_242));
+        let ran = |exit: serde_json::Value, signal: serde_json::Value, sandbox_failure: bool| {
+            json!({"metadata": {"name": "Krita"}, "last_launch": {
+                "started_at": 1_001,
+                "exit_code": exit,
+                "signal": signal,
+                "success": false,
+                "sandbox_failure": sandbox_failure,
+                "setup_failed": false,
+                "summary": "exited with code 1",
+            }})
+        };
+        let end = |code, e: &serde_json::Value| super::start_end(code, pid, began, Some(e));
+        assert_eq!(
+            end(1, &ran(json!(1), json!(null), false)),
+            StartEnd::AppError(1)
+        );
+        assert_eq!(
+            end(139, &ran(json!(null), json!(11), false)),
+            StartEnd::AppError(139)
+        );
+        assert_eq!(
+            end(127, &ran(json!(127), json!(null), true)),
+            StartEnd::AppError(127)
+        );
+    }
+
+    /// The window's text for a start SAM refused before the app ran names
+    /// the app and SAM's reason from its record, and says it once: a
+    /// reason that already says that SAM did not start the app (whatever
+    /// name it gives the app) is the whole text. Without a reason, it says
+    /// only that SAM did not start the app.
+    #[test]
+    fn the_window_says_once_that_sam_did_not_start_the_app() {
+        use super::not_started_text;
+        let own = "SAM did not start Krita: its sandbox shows /tmp from this computer read-only";
+        assert_eq!(not_started_text("Krita", Some(own)), own);
+        let general = "SAM did not start the app: /data/x is not there";
+        assert_eq!(not_started_text("Krita", Some(general)), general);
+        assert_eq!(
+            not_started_text(
+                "Krita",
+                Some("sandbox setup failed: bwrap: Can't mount proc")
+            ),
+            "SAM did not start Krita: sandbox setup failed: bwrap: Can't mount proc"
+        );
+        assert_eq!(
+            not_started_text("Krita", Some("SAM could not read the AppImage: gone")),
+            "SAM did not start Krita: SAM could not read the AppImage: gone"
+        );
+        assert_eq!(not_started_text("Krita", None), "SAM did not start Krita.");
     }
 
     /// The question before a preset names the risk before and after in
