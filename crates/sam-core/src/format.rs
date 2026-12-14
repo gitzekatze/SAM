@@ -69,6 +69,29 @@ pub fn of_record(v: &serde_json::Value) -> Result<u32, serde_json::Error> {
     }
 }
 
+/// The `format` of a preset read as a TOML table, from its `[preset]`
+/// table (0 when missing), read before anything else in the file, as for
+/// app records ([`of_record`]): a preset of a newer SAM may hold values
+/// this SAM's types cannot read (a new risk word, a date where this SAM
+/// keeps a number), and it must be named as a newer SAM's and left alone,
+/// never moved aside as damaged. A format number that is no whole number of
+/// 0 or more is a TOML error, so the preset is moved aside as damaged; a
+/// `preset` that is no table is left to the typed read, which refuses it
+/// the same way.
+pub fn of_preset(file: &toml::Table) -> Result<u32, toml::de::Error> {
+    use serde::de::Error as _;
+    let Some(toml::Value::Table(meta)) = file.get("preset") else {
+        return Ok(0);
+    };
+    match meta.get("format") {
+        None => Ok(0),
+        Some(toml::Value::Integer(n)) if *n >= 0 => Ok((*n).min(u32::MAX as i64) as u32),
+        Some(n) => Err(toml::de::Error::custom(format!(
+            "the format number {n} is not a whole number of 0 or more"
+        ))),
+    }
+}
+
 /// Error for a file written by a newer SAM.
 #[derive(Debug)]
 pub struct NewerFormat {

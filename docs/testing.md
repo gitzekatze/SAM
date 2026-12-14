@@ -283,13 +283,15 @@ tested automatically by `sam_jail_run_refuses_a_sandbox_whose_settings_do_not_ap
 `cargo test -p sam-jail-cli --test robustness` runs the real `sam-jail` on
 old, newer, damaged and deliberately mangled files (truncated at many
 lengths, single bytes changed): old settings and presets are still read,
-with a backup of the settings file, and a preset SAM 0.1.0 saved, like
-settings handed in as JSON in its names, keeps its raw arguments and
-reads `filtered` as no network; but a flat preset
-is moved aside as damaged and an old theme name falls back to System,
-each named; old app records and newer files are never changed, and
-saving a preset never writes over a file SAM cannot read; damaged ones
-are moved aside and reported; and nothing panics.
+with a backup of the settings file, and a preset SAM 0.1.0 saved, like a
+permission set or preset handed in as JSON and a value given to `set` or
+`group set` in its names, keeps its raw arguments and reads `filtered`
+as no network; but a flat preset is moved aside as damaged and an old
+theme name falls back to System, each named; old app records and newer
+files are never changed, also a newer SAM's preset whose values this SAM
+cannot read, and saving a preset never writes over, nor deleting one
+deletes, a file SAM cannot read; damaged ones are moved aside and
+reported; and nothing panics.
 `cargo test -p sam-jail-cli --test older_records` checks that app
 records an older SAM saved are never read, changed or started, also from
 their old menu entries, and that the same AppImage added again becomes a

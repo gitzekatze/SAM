@@ -9,15 +9,18 @@
 //! - the network mode `filtered`, read as `none`, which is how SAM 0.1.0
 //!   enforced it. Not read, it would refuse the whole input.
 //!
-//! One rule for every input that holds a permission set: a preset file
-//! (TOML; presets have no format floor, unlike app records, so a preset
-//! SAM 0.1.0 saved is still read with what it holds), and a permission set
-//! or preset handed in as JSON (`profile set`, `profile change`, `add` and
-//! `preview` with `--permissions-stdin`, `evaluate`, `verify
-//! --permissions-stdin`, `group restore`, `preset put`), as scripts
-//! written for SAM 0.1.0 send it. App records are not read this way: one
-//! of an older format is not read at all, and a current one whose network
-//! says `filtered` is damaged.
+//! One rule for every input that holds a permission set, whole or in
+//! part: a preset file (TOML; presets have no format floor, unlike app
+//! records, so a preset SAM 0.1.0 saved is still read with what it holds),
+//! a permission set or preset handed in as JSON (`profile set`, `profile
+//! change`, `add` and `preview` with `--permissions-stdin`, `evaluate`,
+//! `verify --permissions-stdin`, `group restore`, `preset put`), as
+//! scripts written for SAM 0.1.0 send it, and a value given to `set` or
+//! `group set` (`PermissionSet::set_key`). SAM 0.1.0's key for the raw
+//! arguments, `advanced.extra_backend_args`, is refused by `set` with the
+//! key's name now ([`key_named_now`]). App records are not read this way:
+//! one of an older format is not read at all, and a current one whose
+//! network says `filtered` is damaged.
 
 use serde::de::DeserializeOwned;
 use serde_json::Value as JsonValue;
@@ -75,6 +78,13 @@ pub fn read_in_json(value: &mut JsonValue, pointers: &[&str]) {
             rule_in_json(set);
         }
     }
+}
+
+/// The key a setting has now, for a key SAM 0.1.0 gave it under another
+/// name (`advanced.extra_backend_args`, the raw arguments), or None. `set`
+/// refuses such a key and names this one.
+pub fn key_named_now(key: &str) -> Option<&'static str> {
+    (key == "advanced.extra_backend_args").then_some("advanced.extra_bwrap_args")
 }
 
 /// Parses `text` as JSON and reads it as a `T` after the two names are read

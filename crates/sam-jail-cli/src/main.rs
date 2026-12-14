@@ -1248,90 +1248,90 @@ fn real_main(cli: Cli) -> Result<()> {
                 ),
             });
         }
-        Cmd::Profile { cmd } => {
-            match cmd {
-                ProfileCmd::Get { app: q } => {
-                    let e = app.resolve(&q)?;
-                    out.emit(&e.profile, || {
-                        outln!(
-                            "{}",
-                            serde_json::to_string_pretty(&e.profile).unwrap_or_default()
-                        )
-                    });
-                }
-                ProfileCmd::Set { app: q, yes } => {
-                    let perms = permission_set_from_stdin()?;
-                    let found = app.resolve(&q)?;
-                    let cur = found.profile.permissions.clone();
-                    // Each extra folder new to its list cleaned once, before
-                    // the refusals and the question (decision 7 of 2026-11-23).
-                    let perms = sam_runner::ops::cleaned_folders(&cur, perms);
-                    gate::refuse_tmp_grants(Some(&found), &cur, &perms)?;
-                    gate::confirm(
-                        &gate::Change::Settings {
-                            before: &cur,
-                            after: &perms,
-                        },
-                        yes,
-                    )?;
-                    let e = app.set_permissions(&q, perms)?;
-                    out.emit(&AppSummary::from_entry(&e), || {
-                        outln!(
-                            "{}",
-                            trf(
-                                "Updated permissions for {app}.",
-                                &[("app", &e.display_name())]
-                            )
-                        )
-                    });
-                }
-                ProfileCmd::Change { app: q, yes } => {
-                    let change: sam_runner::ops::PermissionChange =
-                    names_of_sam_0_1_0::from_json(&read_stdin()?, &["/from", "/to"]).context(tr(
-                        "expected {\"from\": …, \"to\": …} with two PermissionSets as JSON on stdin",
-                    ))?;
-                    // Each extra folder new to its list cleaned once, before
-                    // the refusals and the question (decision 7 of 2026-11-23).
-                    let (cur, merged) = app.plan_edit(&q, &change)?;
-                    gate::refuse_tmp_grants(Some(&cur), &cur.profile.permissions, &merged)?;
-                    gate::confirm(
-                        &gate::Change::Settings {
-                            before: &cur.profile.permissions,
-                            after: &merged,
-                        },
-                        yes,
-                    )?;
-                    let e = app.change_permissions(&cur.id, merged)?;
-                    out.emit(&AppSummary::from_entry(&e), || {
-                        outln!(
-                            "{}",
-                            trf(
-                                "Updated permissions for {app}.",
-                                &[("app", &e.display_name())]
-                            )
-                        )
-                    });
-                }
-                ProfileCmd::Reset {
-                    app: q,
-                    yes,
-                    expect,
-                } => {
-                    // The yes and the recommendation shown are judged in
-                    // `reset_profile`, under the record lock.
-                    let e = app.reset_profile(&q, yes, expect.as_deref())?;
-                    out.emit(&AppSummary::from_entry(&e), || {
-                        outln!(
-                            "{}",
-                            trf(
-                                "{app} is back to the recommended settings.",
-                                &[("app", &e.display_name())]
-                            )
-                        )
-                    });
-                }
+        Cmd::Profile { cmd } => match cmd {
+            ProfileCmd::Get { app: q } => {
+                let e = app.resolve(&q)?;
+                out.emit(&e.profile, || {
+                    outln!(
+                        "{}",
+                        serde_json::to_string_pretty(&e.profile).unwrap_or_default()
+                    )
+                });
             }
-        }
+            ProfileCmd::Set { app: q, yes } => {
+                let perms = permission_set_from_stdin()?;
+                let found = app.resolve(&q)?;
+                let cur = found.profile.permissions.clone();
+                // Each extra folder new to its list cleaned once, before
+                // the refusals and the question (decision 7 of 2026-11-23).
+                let perms = sam_runner::ops::cleaned_folders(&cur, perms);
+                gate::refuse_tmp_grants(Some(&found), &cur, &perms)?;
+                gate::confirm(
+                    &gate::Change::Settings {
+                        before: &cur,
+                        after: &perms,
+                    },
+                    yes,
+                )?;
+                let e = app.set_permissions(&q, perms)?;
+                out.emit(&AppSummary::from_entry(&e), || {
+                    outln!(
+                        "{}",
+                        trf(
+                            "Updated permissions for {app}.",
+                            &[("app", &e.display_name())]
+                        )
+                    )
+                });
+            }
+            ProfileCmd::Change { app: q, yes } => {
+                let expected = tr(
+                    "expected {\"from\": …, \"to\": …} with two PermissionSets as JSON on stdin",
+                );
+                let change: sam_runner::ops::PermissionChange =
+                    names_of_sam_0_1_0::from_json(&read_stdin()?, &["/from", "/to"])
+                        .context(expected)?;
+                // Each extra folder new to its list cleaned once, before
+                // the refusals and the question (decision 7 of 2026-11-23).
+                let (cur, merged) = app.plan_edit(&q, &change)?;
+                gate::refuse_tmp_grants(Some(&cur), &cur.profile.permissions, &merged)?;
+                gate::confirm(
+                    &gate::Change::Settings {
+                        before: &cur.profile.permissions,
+                        after: &merged,
+                    },
+                    yes,
+                )?;
+                let e = app.change_permissions(&cur.id, merged)?;
+                out.emit(&AppSummary::from_entry(&e), || {
+                    outln!(
+                        "{}",
+                        trf(
+                            "Updated permissions for {app}.",
+                            &[("app", &e.display_name())]
+                        )
+                    )
+                });
+            }
+            ProfileCmd::Reset {
+                app: q,
+                yes,
+                expect,
+            } => {
+                // The yes and the recommendation shown are judged in
+                // `reset_profile`, under the record lock.
+                let e = app.reset_profile(&q, yes, expect.as_deref())?;
+                out.emit(&AppSummary::from_entry(&e), || {
+                    outln!(
+                        "{}",
+                        trf(
+                            "{app} is back to the recommended settings.",
+                            &[("app", &e.display_name())]
+                        )
+                    )
+                });
+            }
+        },
         Cmd::Evaluate { app: q } => {
             let perms = permission_set_from_stdin()?;
             let e = q.map(|q| app.resolve(&q)).transpose()?;
