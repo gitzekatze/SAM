@@ -1586,11 +1586,12 @@ impl App {
                 };
                 self.toast_opening_page(&text, &button, id);
             }
-            // SAM's record could not be read: the window cannot tell
-            // whether the app ran, so it says only how the start ended.
+            // SAM's record could not be read, or a signal ended SAM's
+            // launcher itself: the window cannot tell whether the app ran,
+            // so it says only how the start ended.
             StartEnd::Unknown(code) => self.toast_with_details(
                 &crate::i18n::trf(
-                    "The start ended with code {code}, and SAM could not read the app's record to say why.",
+                    "The start ended with code {code}, and SAM cannot tell whether the app ran.",
                     &[("code", &code)],
                 ),
                 id,
