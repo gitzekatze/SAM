@@ -162,8 +162,16 @@ done
             let mut parts = word.split('.').map(|p| p.parse::<u32>().ok());
             Some((parts.next()??, parts.next()??))
         });
+        // A distribution that brought the fix back to an older version
+        // makes the two differ; the probe, which the doctor uses, is then
+        // right, and this test needs that version named here.
         match version {
-            Some(v) => assert_eq!(found, Some(v < (0, 12)), "{:?}", bwrap.version),
+            Some(v) => assert_eq!(
+                found,
+                Some(v < (0, 12)),
+                "{:?}: the probe and the version disagree (a fix brought back to this version?)",
+                bwrap.version
+            ),
             None => assert!(found.is_some(), "{:?}", bwrap.version),
         }
         assert_eq!(fs::read_dir(tmp.path()).unwrap().count(), 0);
