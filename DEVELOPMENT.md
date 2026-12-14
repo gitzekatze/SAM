@@ -5,7 +5,7 @@
 > the version reports changed over time, and the latest commits. For people
 > who use SAM, the front page is [README.md](README.md).
 >
-> Generated on 2026-12-14 at 00:18 from commit `ca6d650b`
+> Generated on 2026-12-14 at 01:08 from commit `2f5a6542`
 > by `scripts/dashboard.py`. The website
 > builds this page again with every change to SAM; this file in the repository
 > is renewed with every version report (`make report`).
@@ -22,8 +22,8 @@
 | **Real AppImages** | 229 of 240 start in their sandbox (run of 2026-11-20 on commit 707cdd3) |
 | **Mutation testing** | 86.6 % of 1,364 deliberate mistakes caught (of those that could be built; run of 2026-11-20 on commit 707cdd3) |
 | **Version** | 0.1.0 (the number changes only when a version is published) |
-| **Latest commit** | `ca6d650b` SAM's window test checks that every start on the app page passes the ID of the record the page shows |
-| **Commits so far** | 1945 |
+| **Latest commit** | `2f5a6542` SAM's menu notices put a full stop before "Open SAM to repair it." and before "Open SAM → app → Test" |
+| **Commits so far** | 1947 |
 | **Version reports** | 10; the newest is [0.1.0-0fe5e52](docs/reports/0.1.0-0fe5e52.md) |
 
 > **How to read the badge:** it shows the last CI run on GitHub (unit,
@@ -1852,10 +1852,10 @@
 | integration | The apps ports are offered on this computer only. | [`the_apps_ports_are_offered_on_this_computer_only`](crates/sam-jail-cli/tests/local_network.rs#L109) |
 | integration | Man writes a page per visible command and none for hidden ones. | [`man_writes_a_page_per_visible_command_and_none_for_hidden_ones`](crates/sam-jail-cli/tests/man_pages.rs#L8) |
 | integration | A start SAM refuses before any sandbox is built (an app it does not know, a file name that is not text) is told in a notice, naming what went wrong; the start still ends with an error. | [`a_refused_menu_start_is_told_in_a_notice`](crates/sam-jail-cli/tests/menu_notice.rs#L167) |
-| integration | An app that fails right after it started gets a notice saying so, and its button opens SAM's window at that app's repair page. | [`a_quick_failure_gets_a_notice_with_the_fix_button`](crates/sam-jail-cli/tests/menu_notice.rs#L201) |
-| integration | A start the sandbox check refuses (a setting that does not apply) gets the notice that says where to look: the app's Test. | [`a_menu_start_the_sandbox_check_refuses_points_to_test`](crates/sam-jail-cli/tests/menu_notice.rs#L233) |
-| integration | With *Check the sandbox before each start* on and the check due, a link the app planted in the home SAM keeps for it (`~/.local`, leading out through `/oldroot`, where the computer's root lies while Bubblewrap sets up) is met by the check first, in the preparation it shares with the start, and the start ends as it ends without the check: the menu's launcher with SAM's ending for a stopped try (76), its notice with the stop's own text, which names the link and never points to Test, the command line with its code `place-changed`, and the app's record keeps its last start that ran and holds the try beside it, with the link as the app's own link and the stop's own text, which the window shows. | [`a_link_planted_in_the_private_home_that_the_check_meets_first_ends_the_start_as_a_stopped_try`](crates/sam-jail-cli/tests/menu_notice.rs#L282) |
-| integration | The files from the menu reach the app, without the `--` that may separate them from the id. | [`the_files_from_the_menu_reach_the_app`](crates/sam-jail-cli/tests/menu_notice.rs#L421) |
+| integration | An app that fails right after it started gets a notice saying so, and its button opens SAM's window at that app's repair page. | [`a_quick_failure_gets_a_notice_with_the_fix_button`](crates/sam-jail-cli/tests/menu_notice.rs#L217) |
+| integration | A start the sandbox check refuses (a setting that does not apply) gets the notice that says where to look: the app's Test. | [`a_menu_start_the_sandbox_check_refuses_points_to_test`](crates/sam-jail-cli/tests/menu_notice.rs#L249) |
+| integration | With *Check the sandbox before each start* on and the check due, a link the app planted in the home SAM keeps for it (`~/.local`, leading out through `/oldroot`, where the computer's root lies while Bubblewrap sets up) is met by the check first, in the preparation it shares with the start, and the start ends as it ends without the check: the menu's launcher with SAM's ending for a stopped try (76), its notice with the stop's own text, which names the link and never points to Test, the command line with its code `place-changed`, and the app's record keeps its last start that ran and holds the try beside it, with the link as the app's own link and the stop's own text, which the window shows. | [`a_link_planted_in_the_private_home_that_the_check_meets_first_ends_the_start_as_a_stopped_try`](crates/sam-jail-cli/tests/menu_notice.rs#L298) |
+| integration | The files from the menu reach the app, without the `--` that may separate them from the id. | [`the_files_from_the_menu_reach_the_app`](crates/sam-jail-cli/tests/menu_notice.rs#L437) |
 | integration | A start file left in the home is moved aside and named. | [`a_start_file_left_in_the_home_is_moved_aside_and_named`](crates/sam-jail-cli/tests/moved_aside_message.rs#L25) |
 | integration | A safety net, not a proof: in the code CI's clippy compiles (the debug build for x86_64 with default features), a new direct call of a function listed in clippy.toml fails CI — clippy without an `#[expect]`, the pin test without its exact line in the reviewed list (the privacy report names what this does not cover). | [`each_listed_call_in_program_code_is_a_listed_place`](crates/sam-jail-cli/tests/network_use.rs#L1432) |
 | integration | A safety net, not a proof: for the cases its self-test lists, the build gate's shared parser reads code as the compiler does. | [`the_way_out_parser_reads_what_the_compiler_reads`](crates/sam-jail-cli/tests/network_use.rs#L1534) |
@@ -2032,6 +2032,8 @@
 
 | Commit | Date | Change |
 |---|---|---|
+| [`2f5a6542`](https://github.com/gitzekatze/SAM/commit/2f5a6542) | 2026-12-14 | SAM's menu notices put a full stop before "Open SAM to repair it." and before "Open SAM → app → Test" |
+| [`5852e042`](https://github.com/gitzekatze/SAM/commit/5852e042) | 2026-12-14 | SAM's development dashboard is generated from the committed state of this change after the fourth fix round |
 | [`ca6d650b`](https://github.com/gitzekatze/SAM/commit/ca6d650b) | 2026-12-14 | SAM's window test checks that every start on the app page passes the ID of the record the page shows |
 | [`365c0d6f`](https://github.com/gitzekatze/SAM/commit/365c0d6f) | 2026-12-14 | SAM's cleanup also offers an old app's second copy of its menu entry, and its menu notice and interface page say exactly when a start finds no app |
 | [`c9e4156d`](https://github.com/gitzekatze/SAM/commit/c9e4156d) | 2026-12-13 | SAM's development dashboard is generated from the committed state of this change |
@@ -2060,7 +2062,5 @@
 | [`2d1ad98d`](https://github.com/gitzekatze/SAM/commit/2d1ad98d) | 2026-12-13 | Merge the latest state of the branch that drops the repair code of SAM 0.1.0 |
 | [`6f8a7997`](https://github.com/gitzekatze/SAM/commit/6f8a7997) | 2026-12-13 | SAM's documents state exactly which records start after a confirmation and name the settings backup |
 | [`3acd1239`](https://github.com/gitzekatze/SAM/commit/3acd1239) | 2026-12-13 | SAM offers an older app's data once its record is gone and names unreadable records exactly |
-| [`b31106c1`](https://github.com/gitzekatze/SAM/commit/b31106c1) | 2026-12-13 | SAM's tests check that Switch off all repair steps needs a record of the listed step itself |
-| [`08b3475d`](https://github.com/gitzekatze/SAM/commit/08b3475d) | 2026-12-13 | SAM's texts no longer say that switching off repair steps can turn on compatibility mode or a start argument |
 
 The full history is at [https://github.com/gitzekatze/SAM/commits/main](https://github.com/gitzekatze/SAM/commits/main).
