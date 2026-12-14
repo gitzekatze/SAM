@@ -666,8 +666,8 @@ under *What's new* already.
   the check of settings for an AppImage not yet added says how to leave
   them out. `set` and `group set` add none, also not through a value for
   the group `advanced` that names them `extra_backend_args`. For the old
-  key `advanced.extra_backend_args` itself, `set` names the new one,
-  `advanced.extra_bwrap_args`. Internally, the crate
+  key `advanced.extra_backend_args` itself, `set`, `group set` and `get`
+  name the new one, `advanced.extra_bwrap_args`. Internally, the crate
   `sam-backend-bubblewrap` is now `sam-sandbox`.
 - Detection skips bundled musl (Alpine) variants.
 - The app is called *SAM - Sandboxed AppImage Manager* everywhere it

@@ -164,6 +164,9 @@ pub struct OverviewApp {
 #[derive(Debug, Clone, Serialize)]
 pub struct GroupChange {
     pub key: String,
+    /// The value as stored, not as given (`filtered` is stored as `none`):
+    /// of the first app whose value changes, else of the first app; a word
+    /// as it is, any other value as JSON.
     pub value: String,
     pub applied: bool,
     pub apps: Vec<GroupApp>,

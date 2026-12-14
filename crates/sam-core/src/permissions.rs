@@ -1136,8 +1136,19 @@ impl PermissionSet {
         b
     }
 
-    /// Read a value by dotted key, e.g. `network.mode`.
+    /// Read a value by dotted key, e.g. `network.mode`. SAM 0.1.0's key for
+    /// the raw arguments is refused with the key's name now, as
+    /// [`PermissionSet::set_key`] refuses it.
     pub fn get_key(&self, key: &str) -> Result<serde_json::Value> {
+        if let Some(now) = crate::names_of_sam_0_1_0::key_named_now(key) {
+            bail!(
+                "{}",
+                crate::i18n::trf(
+                    "'{key}' is the name SAM 0.1.0 gave this setting; it is now called '{now}'",
+                    &[("key", &key), ("now", &now)]
+                )
+            );
+        }
         // The removed setting has a rule of its own: the saved form leaves
         // it out while empty, and it is in no list of settings, yet the
         // command that removes it reads it back (review M5).
