@@ -178,9 +178,15 @@ fn assert_stopped_by_a_signal(
     );
 }
 
-/// Decision 20's test: a DwarFS image made here, of one file whose 32 MiB
-/// blocks `dwarfsextract` keeps in memory as it unpacks them, 256 MiB in
-/// all, against a limit of 64 MiB. Under the cgroup the kernel ends it, and
+/// Decision 20's test: a DwarFS image made here, of one file of 256 MiB in
+/// zstd-compressed blocks of 64 MiB, against a limit of 64 MiB.
+/// `dwarfsextract` decompresses a whole block into its own memory to
+/// unpack it, so a single block, with the program itself, already passes
+/// the limit. The blocks must be compressed: a block DwarFS stores as it is
+/// (as `-l 1` did with this data, "256 MiB to 256 MiB") is read from the
+/// mapped image, memory the kernel can reclaim, and whether the cgroup
+/// ended `dwarfsextract` then varied from run to run. Under the cgroup the
+/// kernel ends it, and
 /// the unpacking stops: no other way of unpacking is tried, and no
 /// self-unpack question follows. That holds in the unpack sandbox and
 /// where SAM can build none and runs `dwarfsextract` directly in the scope.
@@ -215,7 +221,7 @@ fn a_dwarfs_image_built_to_fill_memory_stops_at_the_limit() {
     let tmp = tempfile::tempdir().unwrap();
     let d = tmp.path();
     // One file of letters that repeat nowhere, so DwarFS can store no
-    // part of it only once.
+    // part of it only once; with 16 letters, zstd halves each block.
     let content = d.join("content");
     fs::create_dir(&content).unwrap();
     {
@@ -239,7 +245,7 @@ fn a_dwarfs_image_built_to_fill_memory_stops_at_the_limit() {
         .arg(&content)
         .arg("-o")
         .arg(&image)
-        .args(["-l", "1", "-S", "25"])
+        .args(["-C", "zstd:level=1", "-S", "26"])
         .output()
         .unwrap();
     assert!(
@@ -248,9 +254,16 @@ fn a_dwarfs_image_built_to_fill_memory_stops_at_the_limit() {
         String::from_utf8_lossy(&made.stderr)
     );
     fs::remove_dir_all(&content).unwrap();
+    // The blocks are stored compressed (about 128 MiB), so dwarfsextract
+    // must decompress them into its own memory.
+    let size = fs::metadata(&image).unwrap().len();
+    assert!(
+        size < 192 * MIB,
+        "mkdwarfs stored the blocks uncompressed ({size} bytes), so the test would not fill memory"
+    );
     let info = AppImageInfo {
         path: image.clone(),
-        size: fs::metadata(&image).unwrap().len(),
+        size,
         is_elf: true,
         magic: true,
         kind: AppImageType::Type2,
