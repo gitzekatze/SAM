@@ -400,19 +400,17 @@ fn settings_with_raw_bubblewrap_arguments_do_not_start_and_name_the_setting() {
                 String::from_utf8_lossy(&o.stderr)
             ));
         }
-        // No Bubblewrap call for the check (each names the scratch folder
-        // SAM checks in, `check/` in its data folder, and the scratch
-        // app's ID in the folders it keeps for it).
+        // No Bubblewrap call at all: not for the check, and not for the
+        // look at the AppImage's name and icon before it either.
         let calls = read(&root.join("bwrap-calls"));
-        if calls
-            .lines()
-            .any(|l| l.contains("/check/") || l.contains("sam-check-preview"))
-        {
+        if !calls.is_empty() {
             failures.push(format!("{case}: Bubblewrap ran:\n{calls}"));
         }
     }
-    // The same check without raw arguments does call Bubblewrap, named as
-    // looked for above: the look for calls sees them.
+    // The same check without raw arguments does call Bubblewrap for the
+    // check (each such call names the scratch folder SAM checks in,
+    // `check/` in its data folder, or the scratch app's ID in the folders
+    // it keeps for it): the stand-in's log sees them.
     let _ = fs::remove_file(root.join("bwrap-calls"));
     let control = sam_at(
         env!("CARGO_BIN_EXE_sam-jail"),

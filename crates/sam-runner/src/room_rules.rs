@@ -367,8 +367,10 @@ impl Entry {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct FloorPlan {
     pub entries: Vec<Entry>,
-    /// The app's own sandbox has no network of the computer (SAM's
-    /// network setting).
+    /// SAM's command for the app gives up the network (`--unshare-net`,
+    /// network *None*). With *This computer only* the command keeps the
+    /// network namespace pasta made for it, and this stays false; rooms
+    /// stay off the network there through [`AppFacts::full_network`].
     pub no_network: bool,
     /// What SAM judged at the places of the app it checks before the app
     /// runs ([`FloorPlan::with_checked_places`]), each by its place in the
@@ -516,19 +518,16 @@ impl FloorPlan {
         // A --remount-ro makes read-only the one mount at its place made
         // last before it: Bubblewrap's remount is not recursive, so mounts
         // below it made earlier keep their rights. SAM's own final
-        // `--remount-ro /` finds no entry of SAM's at the root; it counts
-        // for one the person's own arguments put there (`--bind / /`).
-        // When the mount on top was asked with `-try`, its source may be
-        // missing: Bubblewrap then remounts the mount below it, and Room
-        // service leaves the skipped entry out. So every mount at the place
-        // down to the first one not asked with `-try` becomes read-only;
-        // the ones below a shown `-try` place are covered by it anyway.
-        // (With `--bind / /`, rooms then show the computer's mounts below
-        // the root read-only too, where the app keeps their rights: less,
-        // never more.) Bubblewrap finds the place by following links and
-        // `..`, and may find a mount of the computer below a shown folder
-        // there: a remount below the root that names no place mounted
-        // exactly there gives no rooms, never rooms without it.
+        // `--remount-ro /` finds no entry of SAM's at the root, so it
+        // changes no entry. When the mount on top was asked with `-try`,
+        // its source may be missing: Bubblewrap then remounts the mount
+        // below it, and Room service leaves the skipped entry out. So every
+        // mount at the place down to the first one not asked with `-try`
+        // becomes read-only; the ones below a shown `-try` place are
+        // covered by it anyway. Bubblewrap finds the place by following
+        // links and `..`, and may find a mount of the computer below a
+        // shown folder there: a remount below the root that names no place
+        // mounted exactly there gives no rooms, never rooms without it.
         for (before, at) in read_only {
             if at != Path::new("/")
                 && !entries

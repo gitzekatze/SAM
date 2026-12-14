@@ -1171,8 +1171,8 @@ impl PermissionSet {
     /// network `filtered`) is read by the rule every input of a permission
     /// set shares ([`crate::names_of_sam_0_1_0`]); SAM 0.1.0's key for the
     /// raw arguments is refused with the key's name now. Raw Bubblewrap
-    /// arguments can only be removed, under either name: the resulting set
-    /// is judged after the value is read.
+    /// arguments can only be removed, also through a whole `advanced` in
+    /// SAM 0.1.0's names: the resulting set is judged after it is read.
     pub fn set_key(&mut self, key: &str, raw: &str) -> Result<()> {
         if let Some(now) = crate::names_of_sam_0_1_0::key_named_now(key) {
             bail!(
@@ -1259,9 +1259,9 @@ pub const RAW_ARGUMENTS_REMOVED: &str = "raw-arguments-removed";
 
 /// The stop for settings that still hold raw Bubblewrap arguments, if they
 /// do: the start, the sandbox check and `sam-jail command` end with it
-/// before the app or Bubblewrap runs, and the app's page shows its text
-/// with the button that removes them. `app` is the app's name as shown,
-/// `id` its id.
+/// before the app runs and before its sandbox is set up, and the app's
+/// page shows its text with the button that removes them. `app` is the
+/// app's name as shown, `id` its id.
 pub fn raw_arguments_stop(p: &PermissionSet, app: &str, id: &str) -> Option<CodedError> {
     let count = p.advanced.removed_bwrap_args.len();
     (count > 0).then(|| {
@@ -1279,8 +1279,8 @@ pub fn raw_arguments_stop(p: &PermissionSet, app: &str, id: &str) -> Option<Code
 /// app is added (`sam-jail verify PATH --permissions-stdin`, which the
 /// window's Test on the page of an AppImage not yet added runs), if they
 /// hold any: there is no app and no app page yet, so it says how to leave
-/// them out of the settings being checked. The check ends with it before
-/// the AppImage is unpacked and before the app or Bubblewrap runs.
+/// them out of the settings being checked. The check ends with it first,
+/// before SAM reads the AppImage and before any Bubblewrap runs.
 pub fn raw_arguments_stop_in_check(p: &PermissionSet) -> Option<CodedError> {
     let count = p.advanced.removed_bwrap_args.len();
     (count > 0).then(|| {

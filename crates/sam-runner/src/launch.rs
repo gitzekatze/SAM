@@ -534,8 +534,10 @@ pub(crate) fn raw_arguments_stop_of(
 
 /// Ends a start, a sandbox check or `sam-jail command` of an app whose
 /// settings still hold raw Bubblewrap arguments, with the code
-/// `raw-arguments-removed`, before the app or Bubblewrap runs: SAM no
-/// longer supports them, and never starts an app with them.
+/// `raw-arguments-removed`, before the app runs and before its sandbox is
+/// set up: SAM no longer supports them, and never starts an app with them.
+/// (A start may unpack the app again first, in a sandbox of SAM's own that
+/// no setting of the app reaches.)
 pub fn refuse_raw_arguments(app: &AppEntry) -> Result<()> {
     match raw_arguments_stop_of(app, &app.profile.permissions) {
         Some(stop) => Err(stop.into()),

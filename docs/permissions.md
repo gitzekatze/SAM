@@ -64,7 +64,9 @@ settings handed in for an AppImage not yet added
 (`sam-jail verify PATH --permissions-stdin`). The app's page offers
 *Remove raw arguments*; on the command line,
 `sam-jail set <app> advanced.extra_bwrap_args '[]'` removes them. `set`
-and `group set` take no other value for it, under either name.
+and `group set` take no other value for it, and add none through a value
+for the group `advanced`, also when that value names them
+`extra_backend_args`, as SAM 0.1.0 did.
 
 `sam-jail permissions` prints the same list with plain-language explanations and risk levels.
 
