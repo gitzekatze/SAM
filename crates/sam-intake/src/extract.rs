@@ -259,15 +259,17 @@ fn explain_limit(e: anyhow::Error) -> anyhow::Error {
 /// An end by a signal SAM did not send, with what it can mean. SAM cannot
 /// tell the memory cgroup's out-of-memory kill from a crash or a program
 /// that ended itself, so the words name no limit and give no advice to
-/// raise one (review of #226, S2).
+/// raise one (review of #226, S2). It keeps its code, so a program reading
+/// SAM's JSON output can tell it apart (docs/json-interface.md).
 fn explain_signal(e: anyhow::Error) -> anyhow::Error {
-    anyhow!(
-        "{}",
+    sam_core::error::CodedError::new(
+        "extraction-signal",
         sam_core::i18n::trf(
             "SAM stopped unpacking this AppImage: {reason}. A program ends this way when it crashes or runs out of memory, for example on a damaged or crafted image. SAM tries no other way of unpacking it, since each would read the same image.",
             &[("reason", &format!("{e:#}"))],
-        )
+        ),
     )
+    .into()
 }
 
 /// What SAM says when the disk became full while unpacking into `root`.

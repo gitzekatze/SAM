@@ -6717,15 +6717,19 @@ msgstr ""
 "Sandbox erneut."
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-intake/src/extract.rs:266
+#: crates/sam-intake/src/extract.rs:267
 msgid ""
 "SAM stopped unpacking this AppImage: {reason}. A program ends this way when "
 "it crashes or runs out of memory, for example on a damaged or crafted image. "
 "SAM tries no other way of unpacking it, since each would read the same image."
-msgstr "SAM hat das Entpacken dieses AppImages gestoppt: {reason}. So endet ein Programm, wenn es abstürzt oder ihm der Speicher ausgeht, zum Beispiel bei einem beschädigten oder präparierten Image. SAM versucht keinen anderen Weg zum Entpacken, denn jeder würde dasselbe Image lesen."
+msgstr ""
+"SAM hat das Entpacken dieses AppImages gestoppt: {reason}. So endet ein "
+"Programm, wenn es abstürzt oder ihm der Speicher ausgeht, zum Beispiel bei "
+"einem beschädigten oder präparierten Image. SAM versucht keinen anderen Weg "
+"zum Entpacken, denn jeder würde dasselbe Image lesen."
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-intake/src/extract.rs:277
+#: crates/sam-intake/src/extract.rs:279
 msgid ""
 "The disk became full while unpacking this AppImage into {folder}. SAM "
 "removed the part that was already unpacked. Free some space, or choose "
@@ -6735,12 +6739,12 @@ msgstr ""
 "hat den bereits entpackten Teil entfernt. Gib Platz frei, oder wähle unter "
 "Einstellungen → Entpacken → Ort einen anderen Ordner für entpackte Apps."
 
-#: crates/sam-intake/src/extract.rs:348 crates/sam-intake/src/extract.rs:395
+#: crates/sam-intake/src/extract.rs:350 crates/sam-intake/src/extract.rs:397
 #: crates/sam-intake/src/peek.rs:66
 msgid "the app image inside the AppImage was not found"
 msgstr "das App-Abbild im AppImage wurde nicht gefunden"
 
-#: crates/sam-intake/src/extract.rs:391
+#: crates/sam-intake/src/extract.rs:393
 msgid ""
 "this AppImage uses a DwarFS image; install the dwarfs tools (dwarfsextract) "
 "to unpack it without running it"
@@ -6748,26 +6752,26 @@ msgstr ""
 "dieses AppImage nutzt ein DwarFS-Abbild; installiere die dwarfs-Werkzeuge "
 "(dwarfsextract), um es zu entpacken, ohne es auszuführen"
 
-#: crates/sam-intake/src/extract.rs:440
+#: crates/sam-intake/src/extract.rs:442
 msgid "the AppImage's SquashFS image is damaged (the reader stopped)"
 msgstr ""
 "das SquashFS-Abbild des AppImages ist beschädigt (das Leseprogramm hielt an)"
 
-#: crates/sam-intake/src/extract.rs:545
+#: crates/sam-intake/src/extract.rs:547
 msgid "bsdtar found nothing to unpack in the image"
 msgstr "bsdtar fand im Abbild nichts zum Entpacken"
 
-#: crates/sam-intake/src/extract.rs:552
+#: crates/sam-intake/src/extract.rs:554
 msgid "bsdtar (libarchive) is not installed"
 msgstr "bsdtar (libarchive) ist nicht installiert"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-intake/src/extract.rs:557
+#: crates/sam-intake/src/extract.rs:559
 msgid "{file} is not a recognized AppImage"
 msgstr "{file} ist kein erkanntes AppImage"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-intake/src/extract.rs:640
+#: crates/sam-intake/src/extract.rs:642
 msgid ""
 "all ways of unpacking failed:\n"
 "  {attempts}"
@@ -6775,97 +6779,97 @@ msgstr ""
 "alle Wege zum Entpacken sind gescheitert:\n"
 "  {attempts}"
 
-#: crates/sam-intake/src/extract.rs:654
+#: crates/sam-intake/src/extract.rs:656
 msgid "the unpacked app is not a plain folder; it was removed"
 msgstr "die entpackte App ist kein gewöhnlicher Ordner; sie wurde entfernt"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-intake/src/extract.rs:791
+#: crates/sam-intake/src/extract.rs:793
 msgid "the unpacking program ended through signal {signal}"
 msgstr "das Entpackprogramm endete durch Signal {signal}"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-intake/src/extract.rs:812
+#: crates/sam-intake/src/extract.rs:814
 msgid "a link at {path} points outside the app"
 msgstr "eine Verknüpfung bei {path} zeigt aus der App heraus"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-intake/src/extract.rs:820
+#: crates/sam-intake/src/extract.rs:822
 msgid "{path} is not a folder"
 msgstr "{path} ist kein Ordner"
 
-#: crates/sam-intake/src/extract.rs:840
+#: crates/sam-intake/src/extract.rs:842
 msgid "unpacking limit exceeded: the app is too large"
 msgstr "Entpack-Grenze überschritten: Die App ist zu groß"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-intake/src/extract.rs:866 crates/sam-intake/src/extract.rs:1028
+#: crates/sam-intake/src/extract.rs:868 crates/sam-intake/src/extract.rs:1030
 #: crates/sam-intake/src/normalize.rs:146
 msgid "unpacking limit exceeded: more than {count} files"
 msgstr "Entpack-Grenze überschritten: mehr als {count} Dateien"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-intake/src/extract.rs:872 crates/sam-intake/src/extract.rs:968
+#: crates/sam-intake/src/extract.rs:874 crates/sam-intake/src/extract.rs:970
 #: crates/sam-intake/src/normalize.rs:118
 msgid "unpacking limit exceeded: it took longer than {seconds} seconds"
 msgstr "Entpack-Grenze überschritten: Es dauerte länger als {seconds} Sekunden"
 
-#: crates/sam-intake/src/extract.rs:896
+#: crates/sam-intake/src/extract.rs:898
 msgid "entry without name"
 msgstr "Eintrag ohne Namen"
 
-#: crates/sam-intake/src/extract.rs:1011
+#: crates/sam-intake/src/extract.rs:1013
 msgid "unpacking limit exceeded: some unpacked files cannot be counted"
 msgstr ""
 "Entpack-Grenze überschritten: einige entpackte Dateien lassen sich nicht "
 "zählen"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-intake/src/extract.rs:1034 crates/sam-intake/src/extract.rs:1263
+#: crates/sam-intake/src/extract.rs:1036 crates/sam-intake/src/extract.rs:1265
 #: crates/sam-intake/src/normalize.rs:183
 msgid "unpacking limit exceeded: more than {size} unpacked"
 msgstr "Entpack-Grenze überschritten: mehr als {size} entpackt"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-intake/src/extract.rs:1210
+#: crates/sam-intake/src/extract.rs:1212
 msgid "opening {path}"
 msgstr "{path} wird geöffnet"
 
-#: crates/sam-intake/src/extract.rs:1223
+#: crates/sam-intake/src/extract.rs:1225
 msgid "starting the unpacking tool"
 msgstr "das Entpackwerkzeug wird gestartet"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-intake/src/extract.rs:1239
+#: crates/sam-intake/src/extract.rs:1241
 msgid "the image reached the tool incomplete: {why}"
 msgstr "das Abbild kam unvollständig beim Werkzeug an: {why}"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-intake/src/extract.rs:1276
+#: crates/sam-intake/src/extract.rs:1278
 msgid "unpacking limit exceeded: it needed more than {size} of memory"
 msgstr ""
 "Entpack-Grenze überschritten: es brauchte mehr als {size} Arbeitsspeicher"
 
-#: crates/sam-intake/src/extract.rs:1414
+#: crates/sam-intake/src/extract.rs:1416
 msgid "Bubblewrap is needed to let the AppImage unpack itself in a sandbox"
 msgstr ""
 "Bubblewrap wird gebraucht, damit sich das AppImage in einer Sandbox selbst "
 "entpacken kann"
 
-#: crates/sam-intake/src/extract.rs:1434
+#: crates/sam-intake/src/extract.rs:1436
 msgid "copying the AppImage so it can unpack itself"
 msgstr "das AppImage wird kopiert, damit es sich selbst entpacken kann"
 
-#: crates/sam-intake/src/extract.rs:1438
+#: crates/sam-intake/src/extract.rs:1440
 msgid "making the copy executable"
 msgstr "die Kopie wird ausführbar gemacht"
 
-#: crates/sam-intake/src/extract.rs:1499
+#: crates/sam-intake/src/extract.rs:1501
 msgid "--appimage-extract produced no squashfs-root"
 msgstr "--appimage-extract hat kein squashfs-root erzeugt"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-intake/src/extract.rs:1503
+#: crates/sam-intake/src/extract.rs:1505
 msgid "moving the unpacked app to {folder}"
 msgstr "die entpackte App wird nach {folder} verschoben"
 
@@ -6902,11 +6906,14 @@ msgstr "systemd-run endete mit {status}"
 msgid ""
 "the scope's own cgroup shows “{answer}” in memory.max and memory.swap.max, "
 "not “{expected}”"
-msgstr "die eigene Cgroup des Scopes zeigt „{answer}“ in memory.max und memory.swap.max, nicht „{expected}“"
+msgstr ""
+"die eigene Cgroup des Scopes zeigt „{answer}“ in memory.max und "
+"memory.swap.max, nicht „{expected}“"
 
 #: crates/sam-intake/src/memory_limit.rs:276
 msgid "extraction.max_memory_mb is 0, which asks for no memory cgroup"
-msgstr "extraction.max_memory_mb ist 0, damit wird keine Speicher-Cgroup verlangt"
+msgstr ""
+"extraction.max_memory_mb ist 0, damit wird keine Speicher-Cgroup verlangt"
 
 #: crates/sam-intake/src/memory_limit.rs:289
 msgid "systemd-run is not installed"
@@ -6926,7 +6933,9 @@ msgstr ""
 msgid ""
 "an address space of {space} for each unpacking program only, and no memory "
 "cgroup: {reason}"
-msgstr "nur ein Adressraum von {space} für jedes Entpackprogramm, und keine Speicher-Cgroup: {reason}"
+msgstr ""
+"nur ein Adressraum von {space} für jedes Entpackprogramm, und keine Speicher-"
+"Cgroup: {reason}"
 
 #. Keep the {placeholders}; their order may change.
 #: crates/sam-intake/src/menu.rs:249
