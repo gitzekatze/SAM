@@ -10,6 +10,7 @@ use std::collections::BTreeMap;
 use anyhow::{anyhow, bail, Context, Result};
 use serde::{Deserialize, Deserializer, Serialize};
 
+use crate::error::CodedError;
 use crate::risk::RiskLevel;
 
 /// Access level for a filesystem location.
@@ -37,7 +38,7 @@ impl Access {
 
 impl<'de> Deserialize<'de> for Access {
     /// Accepts `"none" | "ro" | "rw"` as well as booleans (`false` = none,
-    /// `true` = rw) so the older flat preset format also loads.
+    /// `true` = rw), the older form of these settings.
     fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
         #[derive(Deserialize)]
         #[serde(untagged)]
@@ -227,10 +228,7 @@ pub fn your_files_outside_home_note() -> String {
 #[serde(rename_all = "lowercase")]
 pub enum NetworkMode {
     Full,
-    /// "filtered" was an experimental mode that was never enforced and
-    /// always meant no network; old profiles with it load as `None`.
     #[default]
-    #[serde(alias = "filtered")]
     None,
     /// Loopback only: no internet, but local servers on both sides stay
     /// reachable (forwarded by `pasta`). For local AI/web-UI apps.
@@ -795,8 +793,9 @@ pub struct DbusPerms {
     pub system: DbusSystemPerms,
 }
 
-/// System bus access: `none` or `full`. A "filtered" value from older
-/// profiles (never supported) loads as `none`.
+/// System bus access: `none` or `full`. A "filtered" value, whatever it
+/// comes from (the system bus has no filter), loads as `none`, so it never
+/// reaches the sandbox check as a mode it would fail on.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct DbusSystemPerms {
@@ -933,10 +932,13 @@ pub struct AdvancedPerms {
     /// separate per-app layer (Bubblewrap overlay); the extracted copy stays
     /// untouched. For portable apps that save next to themselves.
     pub writable_appdir: bool,
-    /// Extra raw Bubblewrap arguments (power users only). Profiles from
-    /// before 0.2 call it `extra_backend_args`.
-    #[serde(alias = "extra_backend_args")]
-    pub extra_bwrap_args: Vec<String>,
+    /// Raw Bubblewrap arguments, a setting SAM no longer supports. Kept
+    /// only so that settings or a preset that still hold them are
+    /// recognised: no start, sandbox check or `sam-jail command` runs while
+    /// the list holds anything ([`raw_arguments_stop`]), `set` takes only
+    /// an empty list for it, and the saved form leaves it out while empty.
+    #[serde(rename = "extra_bwrap_args", skip_serializing_if = "Vec::is_empty")]
+    pub removed_bwrap_args: Vec<String>,
     /// Bundled libraries replaced by the system's copy (file names such as
     /// `libsystemd.so.0`), read-only. For AppImages that bundle a library
     /// older than a system library that needs it.
@@ -1049,7 +1051,7 @@ impl Default for AdvancedPerms {
             room_service: true,
             host_themes: true,
             writable_appdir: false,
-            extra_bwrap_args: vec![],
+            removed_bwrap_args: vec![],
             system_libraries: vec![],
         }
     }
@@ -1134,8 +1136,25 @@ impl PermissionSet {
         b
     }
 
-    /// Read a value by dotted key, e.g. `network.mode`.
+    /// Read a value by dotted key, e.g. `network.mode`. SAM 0.1.0's key for
+    /// the raw arguments is refused with the key's name now, as
+    /// [`PermissionSet::set_key`] refuses it.
     pub fn get_key(&self, key: &str) -> Result<serde_json::Value> {
+        if let Some(now) = crate::names_of_sam_0_1_0::key_named_now(key) {
+            bail!(
+                "{}",
+                crate::i18n::trf(
+                    "'{key}' is the name SAM 0.1.0 gave this setting; it is now called '{now}'",
+                    &[("key", &key), ("now", &now)]
+                )
+            );
+        }
+        // The removed setting has a rule of its own: the saved form leaves
+        // it out while empty, and it is in no list of settings, yet the
+        // command that removes it reads it back (review M5).
+        if key == RAW_ARGUMENTS_KEY {
+            return Ok(serde_json::to_value(&self.advanced.removed_bwrap_args)?);
+        }
         let v = serde_json::to_value(self)?;
         let mut cur = &v;
         for part in key.split('.') {
@@ -1158,8 +1177,35 @@ impl PermissionSet {
     }
 
     /// Set a value by dotted key. `raw` is parsed as JSON when possible
-    /// (`true`, `["a","b"]`, `3`), otherwise taken as a string.
+    /// (`true`, `["a","b"]`, `3`), otherwise taken as a string. A value in
+    /// SAM 0.1.0's names (a whole `advanced` with `extra_backend_args`, a
+    /// network `filtered`) is read by the rule every input of a permission
+    /// set shares ([`crate::names_of_sam_0_1_0`]); SAM 0.1.0's key for the
+    /// raw arguments is refused with the key's name now. Raw Bubblewrap
+    /// arguments can only be removed, also through a whole `advanced` in
+    /// SAM 0.1.0's names: the resulting set is judged after it is read.
     pub fn set_key(&mut self, key: &str, raw: &str) -> Result<()> {
+        if let Some(now) = crate::names_of_sam_0_1_0::key_named_now(key) {
+            bail!(
+                "{}",
+                crate::i18n::trf(
+                    "'{key}' is the name SAM 0.1.0 gave this setting; it is now called '{now}'",
+                    &[("key", &key), ("now", &now)]
+                )
+            );
+        }
+        // Raw Bubblewrap arguments can only be removed: an empty list (or
+        // nothing) is taken, anything else is refused and nothing changes.
+        if key == RAW_ARGUMENTS_KEY {
+            let empty = parse_value(raw, Some(&serde_json::Value::Array(Vec::new())))
+                .as_array()
+                .is_some_and(Vec::is_empty);
+            if !empty {
+                return Err(raw_arguments_cannot_be_set().into());
+            }
+            self.advanced.removed_bwrap_args.clear();
+            return Ok(());
+        }
         let mut v = serde_json::to_value(&*self)?;
         let parts: Vec<&str> = key.split('.').collect();
         let (last, parents) = parts.split_last().context(crate::i18n::tr("empty key"))?;
@@ -1193,14 +1239,80 @@ impl PermissionSet {
         };
         let new_val = parse_value(raw, Some(&existing));
         obj.insert((*last).to_string(), new_val);
-        *self = serde_json::from_value(v).with_context(|| {
+        // The whole set, after the value is in: the rest of it holds only
+        // this SAM's names, so only the value is read differently. Read
+        // before the check below, so raw arguments under SAM 0.1.0's name
+        // are judged as under today's.
+        crate::names_of_sam_0_1_0::read_in_json(&mut v, &[""]);
+        let after: PermissionSet = serde_json::from_value(v).with_context(|| {
             crate::i18n::trf(
                 "invalid value for '{key}': {raw}",
                 &[("key", &key), ("raw", &raw)],
             )
         })?;
+        // Nor through the group that holds them (`set APP advanced '{…}'`):
+        // a group set may keep the list as it is or empty it, never fill it.
+        let raw_args = &after.advanced.removed_bwrap_args;
+        if !raw_args.is_empty() && *raw_args != self.advanced.removed_bwrap_args {
+            return Err(raw_arguments_cannot_be_set().into());
+        }
+        *self = after;
         Ok(())
     }
+}
+
+/// The key of raw Bubblewrap arguments, a setting SAM no longer supports
+/// ([`AdvancedPerms::removed_bwrap_args`]).
+pub const RAW_ARGUMENTS_KEY: &str = "advanced.extra_bwrap_args";
+
+/// The code of the stop and of the refusal for raw Bubblewrap arguments.
+pub const RAW_ARGUMENTS_REMOVED: &str = "raw-arguments-removed";
+
+/// The stop for settings that still hold raw Bubblewrap arguments, if they
+/// do: the start, the sandbox check and `sam-jail command` end with it
+/// before the app runs and before its sandbox is set up, and the app's
+/// page shows its text with the button that removes them. `app` is the
+/// app's name as shown, `id` its id.
+pub fn raw_arguments_stop(p: &PermissionSet, app: &str, id: &str) -> Option<CodedError> {
+    let count = p.advanced.removed_bwrap_args.len();
+    (count > 0).then(|| {
+        CodedError::new(
+            RAW_ARGUMENTS_REMOVED,
+            crate::i18n::trf(
+                "Raw Bubblewrap arguments are no longer supported, and the settings of {app} still have {count} of them. SAM does not start the app with them. Remove them on the app's page, or with `sam-jail set {id} advanced.extra_bwrap_args '[]'`.",
+                &[("app", &app), ("count", &count), ("id", &id)],
+            ),
+        )
+    })
+}
+
+/// The stop for raw Bubblewrap arguments in settings checked before the
+/// app is added (`sam-jail verify PATH --permissions-stdin`, which the
+/// window's Test on the page of an AppImage not yet added runs), if they
+/// hold any: there is no app and no app page yet, so it says how to leave
+/// them out of the settings being checked. The check ends with it first,
+/// before SAM reads the AppImage and before any Bubblewrap runs.
+pub fn raw_arguments_stop_in_check(p: &PermissionSet) -> Option<CodedError> {
+    let count = p.advanced.removed_bwrap_args.len();
+    (count > 0).then(|| {
+        CodedError::new(
+            RAW_ARGUMENTS_REMOVED,
+            crate::i18n::trf(
+                "Raw Bubblewrap arguments are no longer supported, and the settings you are checking still have {count} of them. SAM does not check or start an app with them. Leave them out of these settings (the list `extra_bwrap_args` in `advanced`, which SAM 0.1.0 named `extra_backend_args`), or choose a preset without them, then check again.",
+                &[("count", &count)],
+            ),
+        )
+    })
+}
+
+/// The refusal of `set` for raw Bubblewrap arguments: nothing is changed.
+fn raw_arguments_cannot_be_set() -> CodedError {
+    CodedError::new(
+        RAW_ARGUMENTS_REMOVED,
+        crate::i18n::tr(
+            "Raw Bubblewrap arguments are no longer supported, so SAM does not set them. Only an empty value ('[]', or nothing) is taken, which removes them.",
+        ),
+    )
 }
 
 fn parse_value(raw: &str, existing: Option<&serde_json::Value>) -> serde_json::Value {
@@ -1414,8 +1526,6 @@ pub fn permission_catalog() -> Vec<PermissionInfo> {
             "For portable apps that save settings next to themselves. Changes go to a separate layer; the unpacked app stays untouched.", Low, advanced),
         perm!("advanced.system_libraries", "Advanced", "System copies of libraries",
             "Replaces these bundled libraries with your system's copies, read-only. For apps that bundle a library too old for your system.", Low, advanced),
-        perm!("advanced.extra_bwrap_args", "Advanced", "Raw Bubblewrap arguments",
-            "Arguments passed verbatim to Bubblewrap. Can weaken the sandbox.", Dangerous, advanced),
     ]
 }
 
@@ -1842,15 +1952,13 @@ mod tests {
         );
     }
 
-    /// Settings saved with options SAM no longer has still load, with the removed options mapped to their safe meaning.
+    /// A system bus set to "filtered", which SAM never applied to the
+    /// system bus (it is all or nothing), is read as no access, also with
+    /// the name lists of a filtered bus beside it; "full" stays full.
     #[test]
-    fn old_profiles_with_removed_options_still_load() {
-        // "filtered" network (never enforced, meant no network) with its
-        // host list, and a "filtered" system bus with name lists.
-        let old = r#"{"network": {"mode": "filtered", "allowed_hosts": ["example.org"]},
-            "dbus": {"system": {"mode": "filtered", "allow": ["org.freedesktop.NetworkManager"], "own": [], "deny": []}}}"#;
-        let p: PermissionSet = serde_json::from_str(old).unwrap();
-        assert_eq!(p.network.mode, NetworkMode::None);
+    fn a_filtered_system_bus_is_read_as_none() {
+        let filtered = r#"{"dbus": {"system": {"mode": "filtered", "allow": ["org.freedesktop.NetworkManager"], "own": [], "deny": []}}}"#;
+        let p: PermissionSet = serde_json::from_str(filtered).unwrap();
         assert_eq!(p.dbus.system.mode, DbusMode::None);
         let full: PermissionSet =
             serde_json::from_str(r#"{"dbus": {"system": {"mode": "full"}}}"#).unwrap();
@@ -1950,14 +2058,6 @@ mod tests {
 
 #[cfg(test)]
 mod rename_tests {
-    /// Raw sandbox arguments saved under their old name still load.
-    #[test]
-    fn old_extra_backend_args_still_load() {
-        let a: super::AdvancedPerms =
-            serde_json::from_str(r#"{"extra_backend_args": ["--setenv", "A", "1"]}"#).unwrap();
-        assert_eq!(a.extra_bwrap_args, vec!["--setenv", "A", "1"]);
-    }
-
     /// Only plain shared-library file names are accepted as system
     /// libraries: no folders, no `..`, nothing that is not a library.
     #[test]

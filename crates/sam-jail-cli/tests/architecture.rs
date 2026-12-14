@@ -302,6 +302,9 @@ fn every_printed_line_goes_through_the_screen_filter() {
 /// kept in a constant. The places that pass a code from a variable are
 /// listed here with the codes they pass, so a new one fails this test until
 /// it is listed (and its codes documented).
+/// The codes `code_of` gives to errors by their type (`older-format`,
+/// `newer-format`) count as well.
+/// So does every code its body writes out as text.
 #[test]
 fn every_error_code_is_named_in_the_json_interface() {
     let doc = fs::read_to_string(root().join("docs/json-interface.md")).unwrap();
@@ -377,6 +380,34 @@ fn every_error_code_is_named_in_the_json_interface() {
             .values()
             .flat_map(|c| c.iter().map(|c| c.to_string())),
     );
+    // Codes that `code_of` gives to errors by their type (a file of an older
+    // or a newer format), not through `CodedError`: every constant its body
+    // names by its path (`crate::format::OLDER_FORMAT`; its comments name
+    // none that way).
+    let error_rs = fs::read_to_string(root().join("crates/sam-core/src/error.rs")).unwrap();
+    let body = error_rs
+        .split_once("pub fn code_of(")
+        .and_then(|(_, rest)| rest.split_once("\n}\n"))
+        .map(|(body, _)| body)
+        .expect("sam-core's error.rs has `code_of`");
+    let by_type: BTreeSet<String> = body
+        .split("::")
+        .skip(1)
+        .filter_map(|after| {
+            let name = after
+                .split(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))
+                .next()?;
+            consts.get(name).cloned()
+        })
+        .collect();
+    assert!(
+        !by_type.is_empty(),
+        "no code that `code_of` gives by the error's type was found"
+    );
+    codes.extend(by_type);
+    // And every code `code_of` would give as written (`.map(|_| "a-code")`):
+    // each string in its body, which holds no other string.
+    codes.extend(body.split('"').skip(1).step_by(2).map(str::to_string));
     assert!(codes.len() > 10, "{codes:?}");
     let missing: Vec<&String> = codes
         .iter()

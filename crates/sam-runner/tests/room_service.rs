@@ -357,14 +357,6 @@ say netrc_room "$(rv room --ro-bind "$HOME/dotfiles-moved" "$HOME/dotfiles-moved
 say room_below "$(mkdir -p "$HOME/notes" && rv room --ro-bind "$HOME/notes" "$HOME/notes" -- /usr/bin/echo built)"
 "#;
 
-/// The person's own Bubblewrap arguments that cut the app off the network
-/// count for its rooms too.
-const EXTRA_ARGS: &str = r#"
-say control "$(rv room -- /usr/bin/echo ok)"
-say tcp_app "$($P tcp "$PORT")"
-say tcp_room "$(rv room --unshare-all --share-net -- $P tcp "$PORT")"
-"#;
-
 /// Messages written by hand to the room service, past the stand-in: every
 /// rule holds in the service itself, and nothing an app sends stops it
 /// from serving. Answers: exit=N, refused, closed (it hung up: counted as
@@ -1710,22 +1702,6 @@ fn room_service_builds_working_rooms_that_never_get_more_than_their_app() {
         );
     }
 
-    // The person's own Bubblewrap arguments that cut the network.
-    let id = w.add("RoomExtraArgs", EXTRA_ARGS);
-    let log = w.start(
-        &id,
-        |p| {
-            p.network.mode = NetworkMode::Full;
-            p.advanced.extra_bwrap_args = vec!["--unshare-net".into()];
-        },
-        60,
-    );
-    failures.extend(control_built("extra-args", &log));
-    failures.extend(
-        check(&log, &[("tcp_app", "blocked"), ("tcp_room", "blocked")])
-            .into_iter()
-            .map(|f| format!("extra-args: {f}")),
-    );
     if w.home.join(".config/autostart/room-evil.desktop").exists() {
         failures.push("full-home: a room left an autostart entry".into());
     }

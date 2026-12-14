@@ -196,8 +196,8 @@ pub fn refuse_tmp_grants(
 
 /// A change that adds something rated Think twice or Dangerous (`added`,
 /// from [`new_risks`]) is made only with `--yes`, as the window asks
-/// before it (audit D-M9, G-F2, G-F11: `set` applied raw Bubblewrap
-/// arguments silently). `places`: the change turns "your files" on or
+/// before it (audit D-M9, G-F2, G-F11: `set` applied a widening setting
+/// silently). `places`: the change turns "your files" on or
 /// raises it ([`turns_on_your_files`]), so the refusal names the places
 /// outside the home it shows.
 fn settings(added: &[RiskItem], places: bool) -> Result<()> {

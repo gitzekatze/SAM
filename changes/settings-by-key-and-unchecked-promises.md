@@ -17,6 +17,5 @@
 - A misspelt key under `advanced.*` reported as set while nothing changed.
 - A user-folder switch or a switched-on integration that silently did
   nothing.
-- A settings file that cannot be read replaced by the defaults, the root
-  or the home folder accepted as the extraction folder, and a current
-  settings file migrated again.
+- A settings file that cannot be read replaced by the defaults, and the
+  root or the home folder accepted as the extraction folder.

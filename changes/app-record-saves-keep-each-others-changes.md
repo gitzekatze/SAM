@@ -11,8 +11,7 @@
 - The start's warning about a changed AppImage now says that the unpacked
   copy SAM starts may not be that file.
 - A reset also takes off an argument that a listed repair step added, such
-  as `--no-sandbox`, also for apps repaired with SAM 0.1.0 (see the note
-  on their repair steps, which are switched off together).
+  as `--no-sandbox`.
 - An older SAM that runs at the same time does not take the lock, so one
   of its saves can still undo a change this SAM saved; close old SAM
   windows after updating SAM.

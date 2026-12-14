@@ -47,6 +47,18 @@ impl Sam {
             plan: Some(&plan),
         };
         let mut warnings = evaluate(perms, &ctx);
+        // Raw Bubblewrap arguments stop every start: the page says so with
+        // the stop's own words, and its button removes them.
+        if let Some(stop) = app.and_then(|a| crate::launch::raw_arguments_stop_of(a, perms)) {
+            warnings.push(
+                Warning::danger(
+                    sam_core::permissions::RAW_ARGUMENTS_REMOVED,
+                    "Raw Bubblewrap arguments",
+                    stop.message,
+                )
+                .with_key(sam_core::permissions::RAW_ARGUMENTS_KEY),
+            );
+        }
         // A 32-bit start program's filter has the socketcall gap; no setting
         // causes or closes it, so it is information, not a warning.
         if app.is_some_and(|a| crate::launch::socket_limit_incomplete(a, perms, &self.config, host))

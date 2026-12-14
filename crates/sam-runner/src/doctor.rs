@@ -146,6 +146,42 @@ fn setuid_bwrap_check(path: &std::path::Path) -> DiagnosticCheck {
     ))
 }
 
+/// The line on whether the Bubblewrap at `path` follows a link on the way
+/// to a place it makes (`follows`, [`crate::link_probe`]): a warning when
+/// it does, never a failure (SAM works with it); `None` when the probe
+/// could not tell (its folder could not be made, or its sandbox did not
+/// work even without a link), which is never reported as safe.
+fn bwrap_links_check(path: &std::path::Path, follows: Option<bool>) -> DiagnosticCheck {
+    // The label is written out in each arm, so that SAM's translation
+    // script finds it.
+    match follows {
+        Some(true) => DiagnosticCheck::new(
+            "bwrap-links",
+            &tr("Links in writable folders"),
+            CheckStatus::Warn,
+            sam_core::i18n::trf(
+                "Bubblewrap ({path}) follows a link it meets on the way to a place it makes: an app or program that can write a folder which another app's sandbox also shows could plant a link there and make Bubblewrap create empty folders or files outside that sandbox while it starts.",
+                &[("path", &path.display().to_string())],
+            ),
+        )
+        .hint(tr(
+            "Bubblewrap 0.12.0 and newer do not follow such links: update Bubblewrap when your distribution offers that version. Until then, avoid giving an app write access to a folder that another app's sandbox also shows.",
+        )),
+        Some(false) => check(
+            "bwrap-links",
+            "Links in writable folders",
+            CheckStatus::Ok,
+            "Bubblewrap does not follow links on the way to the places it makes",
+        ),
+        None => check(
+            "bwrap-links",
+            "Links in writable folders",
+            CheckStatus::Info,
+            "SAM could not test this: its test folder or its test sandbox for this check did not work",
+        ),
+    }
+}
+
 /// The user namespace options of SAM's own sandboxes: every app start
 /// (unless the app may make namespaces of its own), every unpack sandbox
 /// and the sound relay make a user namespace and, inside it, a nested one
@@ -210,12 +246,20 @@ pub fn system_report(app: &Sam, host: &HostInfo) -> DiagnosticReport {
                 ),
             ));
             match bwrap_functional(host) {
-                Ok(()) => c.push(check(
-                    "bwrap-run",
-                    "Sandbox test",
-                    CheckStatus::Ok,
-                    "a test sandbox started successfully",
-                )),
+                Ok(()) => {
+                    c.push(check(
+                        "bwrap-run",
+                        "Sandbox test",
+                        CheckStatus::Ok,
+                        "a test sandbox started successfully",
+                    ));
+                    // Only where Bubblewrap works: elsewhere the probe
+                    // could not tell anything.
+                    c.push(bwrap_links_check(
+                        &t.path,
+                        crate::link_probe::bwrap_follows_links(&t.path, &app.paths.data_dir),
+                    ));
+                }
                 Err(e) => c.push(
                     check(
                         "bwrap-run",
@@ -1434,6 +1478,94 @@ mod tests {
         let gpu = check(&host, "gpu");
         assert_eq!(gpu.status, CheckStatus::Warn);
         assert_eq!(gpu.detail, "no /dev/dri devices");
+    }
+
+    /// A Bubblewrap that follows a link it meets on the way to a place it
+    /// makes (before 0.12.0) is named with a warning, never a failure; one
+    /// that refuses the link gets a line without one; one that cannot build
+    /// the probe's sandbox at all, though the sandbox test passes, gets a
+    /// line that says SAM could not test it, never one that calls it safe.
+    #[test]
+    fn doctor_warns_about_a_bubblewrap_that_follows_links_on_its_way() {
+        use std::fs;
+        use std::os::unix::fs::PermissionsExt;
+        let tmp = tempfile::tempdir().unwrap();
+        let sam = Sam::with_paths(sam_core::Paths::rooted(&tmp.path().join("sam"))).unwrap();
+        let mut host = sam_core::sandbox::sample_context().host;
+        // Stand-ins that start the sandbox test's sandbox (it asks for no
+        // `--dir`) and make the folder a `--dir` names below a real folder;
+        // through a link on the way, the old one makes it where the link
+        // leads through `/oldroot`, as Bubblewrap before 0.12.0 does, the
+        // new one refuses. The broken one fails every sandbox with a
+        // `--dir`, as one that cannot bind SAM's data folder would.
+        let old = tmp.path().join("bwrap-0.11");
+        let new = tmp.path().join("bwrap-0.12");
+        let broken = tmp.path().join("bwrap-broken");
+        let script = |on_link: &str| {
+            format!(
+                r#"#!/bin/sh
+while [ $# -gt 0 ]; do
+  if [ "$1" = --dir ]; then
+    way=$(dirname "$2")
+    if [ -L "$way" ]; then
+      {on_link}
+    else
+      mkdir -p "$2"
+    fi
+  fi
+  shift
+done
+exit 0
+"#
+            )
+        };
+        fs::write(
+            &old,
+            script(r#"to=$(readlink "$way") && mkdir -p "${to#/oldroot}/$(basename "$2")""#),
+        )
+        .unwrap();
+        fs::write(&new, script("exit 1")).unwrap();
+        fs::write(
+            &broken,
+            "#!/bin/sh\nfor a in \"$@\"; do [ \"$a\" = --dir ] && exit 1; done\nexit 0\n",
+        )
+        .unwrap();
+        for f in [&old, &new, &broken] {
+            fs::set_permissions(f, fs::Permissions::from_mode(0o755)).unwrap();
+        }
+        let mut line = |bwrap: &std::path::Path| {
+            host.tools.bwrap = Some(sam_core::host::Tool {
+                path: bwrap.to_path_buf(),
+                version: None,
+            });
+            system_report(&sam, &host)
+                .checks
+                .into_iter()
+                .find(|c| c.id == "bwrap-links")
+                .expect("the line on links")
+        };
+        let c = line(&old);
+        assert_eq!(c.status, CheckStatus::Warn, "{}", c.detail);
+        assert!(
+            c.detail.contains(&old.display().to_string())
+                && c.detail.contains("outside that sandbox"),
+            "{}",
+            c.detail
+        );
+        assert!(c.hint.unwrap_or_default().contains("0.12.0"));
+        let c = line(&new);
+        assert_eq!(c.status, CheckStatus::Ok, "{}", c.detail);
+        assert!(c.hint.is_none());
+        let c = line(&broken);
+        assert_eq!(c.status, CheckStatus::Info, "{}", c.detail);
+        assert!(c.detail.contains("could not test"), "{}", c.detail);
+        // The probe's folder in SAM's data folder is gone again.
+        let left: Vec<_> = fs::read_dir(&sam.paths.data_dir)
+            .unwrap()
+            .flatten()
+            .filter(|e| e.file_name().to_string_lossy().starts_with(".link-check-"))
+            .collect();
+        assert!(left.is_empty(), "{left:?}");
     }
 
     /// Doctor warns about a setuid Bubblewrap, naming the risk for the

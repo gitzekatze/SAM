@@ -547,9 +547,8 @@ impl AppPage {
     /// showed (its fingerprint), with --yes only when it asked
     /// ([`switch_off_args`]). When the steps or the settings changed since,
     /// SAM refuses; the page is drawn again with a short notice
-    /// ([`switch_off_stale_notice`]). The text shown afterwards is the
-    /// command line's note when it put SAM's recommendation in place
-    /// ([`switch_off_done`]).
+    /// ([`switch_off_stale_notice`]). The text shown afterwards says what
+    /// was switched off ([`switch_off_done`]).
     pub(super) fn switch_off(self: &Rc<Self>, step: Option<String>) {
         let Some(app) = self.app() else { return };
         let (added, shown, places) = self
@@ -589,15 +588,7 @@ impl AppPage {
                 app.refresh_registered().await;
                 return;
             }
-            let done = if step.is_some() {
-                tr("Repair step switched off")
-            } else {
-                tr("Repairs undone")
-            };
-            let done = r
-                .as_ref()
-                .map(|v| switch_off_done(v, &done))
-                .unwrap_or(done);
+            let done = switch_off_done(step.as_deref());
             me.after_simple(&app, r, &done, false).await;
         });
     }
@@ -677,7 +668,7 @@ impl AppPage {
                 Ok(_) => {
                     app.toast(&crate::i18n::trf("Applied: {step}", &[("step", &title)]));
                     if then_run {
-                        app.launch(&me.app_id);
+                        app.launch(&me.launch_id());
                     }
                 }
                 Err(e) => match stale_rating_notice(&e) {
@@ -1006,15 +997,14 @@ pub(super) fn switch_off_args(
     args
 }
 
-/// What the window says once repair steps are switched off: the command
-/// line's `note` when it has one (SAM's recommendation took the place of a
-/// missing copy from before the first step), otherwise `done`.
-pub(super) fn switch_off_done(reply: &Value, done: &str) -> String {
-    reply
-        .get("note")
-        .and_then(Value::as_str)
-        .unwrap_or(done)
-        .to_string()
+/// What the window says once repair steps are switched off: one step
+/// (`step`), or all of them.
+pub(super) fn switch_off_done(step: Option<&str>) -> String {
+    if step.is_some() {
+        tr("Repair step switched off")
+    } else {
+        tr("Repairs undone")
+    }
 }
 
 /// What the window says when the command line refuses to switch off repair

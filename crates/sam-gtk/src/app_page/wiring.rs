@@ -19,7 +19,7 @@ impl AppPage {
             let Some(me) = w.upgrade() else { return };
             let Some(app) = me.app() else { return };
             if me.sandboxed() {
-                app.launch(&me.app_id);
+                app.launch(&me.launch_id());
                 me.watch_running();
             } else {
                 me.create_sandbox();
@@ -35,7 +35,7 @@ impl AppPage {
                 match app.backend.call(&["stop", &me.app_id], None).await {
                     Ok(_) => {
                         me.running_banner.set_revealed(false);
-                        app.launch(&me.app_id);
+                        app.launch(&me.launch_id());
                         me.watch_running();
                     }
                     Err(e) => app.report_error(&e),

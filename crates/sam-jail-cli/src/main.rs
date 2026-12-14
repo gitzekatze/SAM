@@ -362,16 +362,8 @@ fn real_main(cli: Cli) -> Result<()> {
             // A step that replaces a grant SAM no longer gives is never on
             // trial: a failed start does not undo it.
             let mut kept = false;
-            // What the undo did when it was not the steps' own undo, as
-            // judged under the record lock: SAM's recommendation took the
-            // place of a missing copy from before the first step.
-            let mut note: Option<String> = None;
-            let mut applied_id: Option<String> = None;
             let applied = if undo {
-                let (_, how) = app.switch_off_steps(&query, None, yes, expect.as_deref())?;
-                if how == sam_runner::repair::SwitchOffAll::Recommendation {
-                    note = Some(sam_core::i18n::tr("Repairs undone. SAM put its recommended settings in place, with compatibility mode and --no-sandbox off: the copy from before the first step was missing."));
-                }
+                app.switch_off_steps(&query, None, yes, expect.as_deref())?;
                 Some("undo".to_string())
             } else if let Some(id) = undo_step {
                 app.switch_off_steps(&query, Some(&id), yes, expect.as_deref())?;
@@ -393,17 +385,11 @@ fn real_main(cli: Cli) -> Result<()> {
                 may_apply(&sug, yes)?;
                 app.apply_suggestion(&query, &sug, true, yes)?;
                 kept = matches!(sug.action, sam_core::model::FixAction::Replace { .. });
-                applied_id = Some(sug.id);
                 Some(sug.title)
             } else {
                 None
             };
             let e = app.resolve(&query)?;
-            // A step of SAM 0.1.0 applied again gets no record of its own:
-            // it is not tried at the next start and goes with the others.
-            let old_again = applied_id
-                .as_deref()
-                .is_some_and(|id| sam_runner::repair::old_steps(&e).contains(&id));
             let steps = sam_runner::repair::ladder(&e, &app.config, &app.paths);
             let findings = e
                 .last_launch
@@ -411,19 +397,14 @@ fn real_main(cli: Cli) -> Result<()> {
                 .map(|l| l.findings.clone())
                 .unwrap_or_default();
             out.emit(
-                &json!({"applied": applied, "findings": findings, "steps": steps, "applied_steps": e.repairs_applied, "can_undo": sam_runner::repair::can_undo_repairs(&e), "note": note}),
+                &json!({"applied": applied, "findings": findings, "steps": steps, "applied_steps": e.repairs_applied, "can_undo": sam_runner::repair::can_undo_repairs(&e)}),
                 || {
                     if let Some(a) = &applied {
                         if kept {
                             outln!("{}", trf("Applied: {step}. SAM keeps this step whether the next start works or not: it replaces a grant SAM no longer gives.", &[("step", &a)]));
-                        } else if old_again {
-                            outln!("{}", trf("Applied: {step}. It goes with the steps of SAM 0.1.0: SAM does not try it at the next start and switches it off only together with them.", &[("step", &a)]));
                         } else {
                             outln!("{}", trf("Applied: {step}. Start the app again to test it.", &[("step", &a)]));
                         }
-                    }
-                    if let Some(n) = &note {
-                        outln!("{}", n);
                     }
                     for f in &findings {
                         outln!("{} {}: {}", paint("found", "33"), f.title, f.explanation);
@@ -533,10 +514,7 @@ fn real_main(cli: Cli) -> Result<()> {
             permissions_stdin,
         } => {
             let perms: Option<PermissionSet> = if permissions_stdin {
-                Some(
-                    serde_json::from_str(&read_stdin()?)
-                        .context(tr("expected a PermissionSet as JSON on stdin"))?,
-                )
+                Some(permission_set_from_stdin()?)
             } else {
                 None
             };
@@ -557,10 +535,7 @@ fn real_main(cli: Cli) -> Result<()> {
             yes,
         } => {
             let permissions: Option<PermissionSet> = if permissions_stdin {
-                Some(
-                    serde_json::from_str(&read_stdin()?)
-                        .context(tr("expected a PermissionSet as JSON on stdin"))?,
-                )
+                Some(permission_set_from_stdin()?)
             } else {
                 None
             };
@@ -1284,8 +1259,7 @@ fn real_main(cli: Cli) -> Result<()> {
                 });
             }
             ProfileCmd::Set { app: q, yes } => {
-                let perms: PermissionSet = serde_json::from_str(&read_stdin()?)
-                    .context(tr("expected a PermissionSet as JSON on stdin"))?;
+                let perms = permission_set_from_stdin()?;
                 let found = app.resolve(&q)?;
                 let cur = found.profile.permissions.clone();
                 // Each extra folder new to its list cleaned once, before
@@ -1311,10 +1285,12 @@ fn real_main(cli: Cli) -> Result<()> {
                 });
             }
             ProfileCmd::Change { app: q, yes } => {
+                let expected = tr(
+                    "expected {\"from\": …, \"to\": …} with two PermissionSets as JSON on stdin",
+                );
                 let change: sam_runner::ops::PermissionChange =
-                    serde_json::from_str(&read_stdin()?).context(tr(
-                        "expected {\"from\": …, \"to\": …} with two PermissionSets as JSON on stdin",
-                    ))?;
+                    names_of_sam_0_1_0::from_json(&read_stdin()?, &["/from", "/to"])
+                        .context(expected)?;
                 // Each extra folder new to its list cleaned once, before
                 // the refusals and the question (decision 7 of 2026-11-23).
                 let (cur, merged) = app.plan_edit(&q, &change)?;
@@ -1357,8 +1333,7 @@ fn real_main(cli: Cli) -> Result<()> {
             }
         },
         Cmd::Evaluate { app: q } => {
-            let perms: PermissionSet = serde_json::from_str(&read_stdin()?)
-                .context(tr("expected a PermissionSet as JSON on stdin"))?;
+            let perms = permission_set_from_stdin()?;
             let e = q.map(|q| app.resolve(&q)).transpose()?;
             let host = app.host();
             let ev = app.evaluate(&perms, e.as_ref(), &host);
@@ -1401,10 +1376,7 @@ fn real_main(cli: Cli) -> Result<()> {
             permissions_stdin,
         } => {
             let perms: Option<PermissionSet> = if permissions_stdin {
-                Some(
-                    serde_json::from_str(&read_stdin()?)
-                        .context(tr("expected a PermissionSet as JSON on stdin"))?,
-                )
+                Some(permission_set_from_stdin()?)
             } else {
                 None
             };

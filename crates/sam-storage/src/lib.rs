@@ -44,9 +44,9 @@ pub struct Registry {
 //   stops with an error that says so. Nothing is ever saved without it.
 // - Within one process it is not re-entrant: a change passed to `update`
 //   must not save a record itself (it would wait for its own lock).
-// - Older SAM versions do not take it. Their records read as before (the
-//   format is unchanged), but a save by an older SAM running at the same
-//   time can still overwrite one of this SAM.
+// - Older SAM versions do not take it. This SAM does not read their records
+//   (format 1 and older), but a save by an older SAM running at the same
+//   time can still overwrite one of this SAM's.
 // Reading needs no lock: a record is replaced in one step (`atomic_write`).
 
 /// How long a save of an app record waits for another SAM process to
@@ -99,12 +99,6 @@ impl Hooks {
     fn at_waiting(&self) {}
 }
 
-/// Migrates an app record (JSON) from format `from` to the current one.
-fn migrate_app(v: serde_json::Value, _from: u32) -> serde_json::Value {
-    // 0 -> 1: same layout; removed options load through serde aliases.
-    v
-}
-
 /// A record that cannot be read: moved aside, reported once.
 fn damaged_record(p: &Path, err: &anyhow::Error) {
     match sam_core::format::quarantine(p) {
@@ -128,10 +122,6 @@ fn damaged_record(p: &Path, err: &anyhow::Error) {
         ),
     }
 }
-
-/// The first record format that carries SAM's checksum (`integrity`).
-const CHECKSUM_SINCE: u32 = 1;
-const _: () = assert!(CHECKSUM_SINCE <= sam_core::format::CURRENT);
 
 impl Registry {
     pub fn new(paths: &Paths) -> Self {
@@ -225,11 +215,13 @@ impl Registry {
             }
             match self.load_file(&p) {
                 Ok(a) => out.push(a),
-                // From a newer SAM: left alone, just not shown.
+                // Damaged: moved aside and named.
                 Err(err) if err.downcast_ref::<serde_json::Error>().is_some() => {
                     damaged_record(&p, &err)
                 }
-                // From a newer SAM, or not readable right now: left alone.
+                // From a newer SAM, saved by an older SAM in a format this
+                // one no longer reads, or not readable right now: left
+                // alone, not shown, and named.
                 Err(err) => errln!("sam-jail: {err:#}"),
             }
         }
@@ -238,9 +230,14 @@ impl Registry {
     }
 
     /// The ids of every record file in the apps folder, also those SAM
-    /// cannot read: one from a newer SAM (left in place) or a damaged one
-    /// (moved aside as `<id>.json.damaged-…`). Their data still belongs to
-    /// an app, so it is no leftover to delete (audit U-L4).
+    /// cannot read: one from a newer SAM or one an older SAM saved in a
+    /// format this one no longer reads (both left in place), or a damaged
+    /// one (moved aside as `<id>.json.damaged-…`). Their data still belongs to
+    /// an app, so it is no leftover to delete (audit U-L4). Every file whose
+    /// name starts with `<id>.json` counts, except a copy of a record that an
+    /// earlier SAM kept before migrating it (`<id>.json.format<N>.bak`): it
+    /// is no record, so once the record itself is deleted, as the reason for
+    /// an older record says, the app's data is offered.
     pub fn record_ids(&self) -> std::collections::HashSet<String> {
         fs::read_dir(self.paths.apps_dir())
             .into_iter()
@@ -248,20 +245,32 @@ impl Registry {
             .flatten()
             .filter_map(|e| {
                 let name = e.file_name().to_string_lossy().into_owned();
-                let id = name.split_once(".json").map(|(id, _)| id.to_string())?;
-                valid_id(&id).then_some(id)
+                let (id, _) = name.split_once(".json")?;
+                (valid_id(id) && record_copy_id(&name).is_none()).then(|| id.to_string())
             })
             .collect()
     }
 
-    /// Reads one app record: migrated from older formats (original kept),
-    /// an error for a newer one (left untouched).
+    /// Reads one app record. A record of a newer format, or one an older
+    /// SAM saved in a format older than [`sam_core::format::OLDEST_READ`],
+    /// is an error and stays untouched: it is never read, moved or
+    /// rewritten, and nothing starts from it.
     fn load_file(&self, p: &Path) -> Result<AppEntry> {
         let s = fs::read_to_string(p)?;
         let v: serde_json::Value = serde_json::from_str(&s)?;
-        let found = sam_core::format::of_json(&v);
+        // No JSON object, or a format number that is no whole number:
+        // damaged (a JSON error), never named as of an older format.
+        let found = sam_core::format::of_record(&v)?;
         sam_core::format::check_not_newer(p, found)?;
-        let v = migrate_app(v, found);
+        // The menu entry the message names belongs to the record's file
+        // name, the only name known before the record is read.
+        let stem = p.file_stem().and_then(|s| s.to_str()).unwrap_or_default();
+        sam_core::format::check_readable(
+            p,
+            found,
+            sam_core::format::OLDEST_READ,
+            &self.paths.launcher_file(stem),
+        )?;
         let mut e: AppEntry = serde_json::from_value(v)?;
         // The id names folders SAM creates and deletes (private home, logs,
         // runtime files). A record changed outside SAM must not point them
@@ -276,24 +285,15 @@ impl Registry {
                 )
             );
         }
-        sam_core::format::backup_before_migration(p, found);
         // Changed by something other than SAM? Every record SAM writes carries
         // its checksum, so a missing one counts as a change too (regression:
         // deleting the checksum, or the checksum and the format number, hid
-        // any change). Records from SAM versions before the checksum are
-        // marked once and confirmed once. A checksum is compared only in the
-        // current format: a record migrated from an older one is
-        // re-serialized differently. No record from before the checksum's
-        // format carries one, so one that does had its format lowered
-        // (review F4: `"format": 0` hid any change). A genuine record of a
-        // format between that one and the current one (once there is a
-        // newer format) is migrated, not marked. A mark found earlier stays
-        // until it is confirmed.
+        // any change). The checksum covers the format number: a record whose
+        // format was lowered by hand is of an older format and not read at
+        // all (above; review F4: `"format": 0` hid any change). A mark found
+        // earlier stays until it is confirmed.
         let mismatch = match e.integrity.clone() {
-            Some(stored) => {
-                found < CHECKSUM_SINCE
-                    || (found == sam_core::format::CURRENT && integrity_of(&e)? != stored)
-            }
+            Some(stored) => integrity_of(&e)? != stored,
             None => true,
         };
         e.changed_outside = e.changed_outside || mismatch;
@@ -409,7 +409,8 @@ impl Registry {
     /// ([`Registry::update_confirmed`]) clears the marks.
     ///
     /// When the record on disk cannot be read, nothing it says is known,
-    /// so nothing is dropped silently: a newer SAM's record is left
+    /// so nothing is dropped silently: a newer SAM's record, and one an
+    /// older SAM saved in a format this one no longer reads, are left
     /// unchanged (an error), a read error stops the save, and over a
     /// damaged or foreign record the copy is saved marked as changed
     /// outside SAM, so the person looks first.
@@ -429,6 +430,7 @@ impl Registry {
                 }
                 Err(e)
                     if e.downcast_ref::<sam_core::format::NewerFormat>().is_some()
+                        || e.downcast_ref::<sam_core::format::OlderFormat>().is_some()
                         || e.downcast_ref::<std::io::Error>().is_some() =>
                 {
                     return Err(e);
@@ -684,6 +686,17 @@ pub fn fingerprint(p: &PermissionSet) -> Result<String> {
     Ok(digest.iter().map(|b| format!("{b:02x}")).collect())
 }
 
+/// The app ID in the name of a copy of an app record that an earlier SAM
+/// kept before migrating the record, `<id>.json.format<N>.bak` (N one or
+/// more digits), or None for any other name. Such a copy is no record
+/// ([`Registry::record_ids`]); SAM's cleanup offers it with the other files
+/// of an app that has no record.
+pub fn record_copy_id(name: &str) -> Option<&str> {
+    let (id, rest) = name.split_once(".json")?;
+    let n = rest.strip_prefix(".format")?.strip_suffix(".bak")?;
+    (valid_id(id) && !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit())).then_some(id)
+}
+
 /// App ids are used as file names; keep them to a safe alphabet.
 pub fn valid_id(id: &str) -> bool {
     !id.is_empty()
@@ -719,6 +732,42 @@ struct PresetMeta {
     compatibility_notes: String,
 }
 
+/// Whether reading a preset failed because the file holds no preset SAM
+/// reads (text that is not UTF-8, broken TOML, a permission written flat,
+/// a value SAM does not know), rather than because it is missing, cannot
+/// be opened or comes from a newer SAM.
+fn no_preset_sam_reads(err: &anyhow::Error) -> bool {
+    err.chain()
+        .any(|c| c.downcast_ref::<toml::de::Error>().is_some())
+}
+
+/// Whether reading a preset failed because its file is not there.
+fn is_missing(err: &anyhow::Error) -> bool {
+    err.chain().any(|c| {
+        c.downcast_ref::<std::io::Error>()
+            .is_some_and(|e| e.kind() == std::io::ErrorKind::NotFound)
+    })
+}
+
+/// A preset file SAM cannot read: moved aside and named, so it is reported
+/// once (sam-jail doctor lists it) instead of on every start. `None` when
+/// it could not be moved.
+fn move_damaged_preset_aside(p: &Path, err: &anyhow::Error) -> Option<PathBuf> {
+    let to = sam_core::format::quarantine(p)?;
+    errln!(
+        "sam-jail: {}",
+        sam_core::i18n::trf(
+            "the preset {file} could not be read ({error}); it was moved to {moved}",
+            &[
+                ("file", &p.display()),
+                ("error", &format!("{err:#}")),
+                ("moved", &to.display())
+            ]
+        )
+    );
+    Some(to)
+}
+
 /// User presets stored as TOML in `~/.config/sam/presets/`.
 pub struct PresetStore {
     dir: PathBuf,
@@ -749,21 +798,17 @@ impl PresetStore {
             }
             match read_preset_file(&p) {
                 Ok(pr) => out.push(pr),
-                // Not readable as a preset: moved aside, so it is reported
-                // once (sam-jail doctor lists it) instead of on every start.
-                Err(err) if err.chain().any(|c| c.downcast_ref::<toml::de::Error>().is_some()) => match sam_core::format::quarantine(&p) {
-                    Some(to) => errln!(
-                        "sam-jail: {}",
-                        sam_core::i18n::trf(
-                            "the preset {file} could not be read ({error}); it was moved to {moved}",
-                            &[("file", &p.display()), ("error", &format!("{err:#}")), ("moved", &to.display())]
-                        )
-                    ),
-                    None => errln!(
-                        "sam-jail: {}",
-                        sam_core::i18n::trf("skipping the damaged preset {file}: {error}", &[("file", &p.display()), ("error", &format!("{err:#}"))])
-                    ),
-                },
+                Err(err) if no_preset_sam_reads(&err) => {
+                    if move_damaged_preset_aside(&p, &err).is_none() {
+                        errln!(
+                            "sam-jail: {}",
+                            sam_core::i18n::trf(
+                                "skipping the damaged preset {file}: {error}",
+                                &[("file", &p.display()), ("error", &format!("{err:#}"))]
+                            )
+                        );
+                    }
+                }
                 Err(err) => errln!("sam-jail: skipping preset {}: {err:#}", p.display()),
             }
         }
@@ -829,16 +874,40 @@ impl PresetStore {
         // "My Preset" and "my-preset" share a file: saving one must not
         // overwrite the other without a word (audit G-F19). The same name
         // in other letter case is the same preset.
-        if let Ok(old) = read_preset_file(&path) {
-            if !old.name.eq_ignore_ascii_case(&preset.name) {
-                bail!(
-                    "{}",
-                    sam_core::i18n::trf(
-                        "the preset “{other}” already uses the file for this name; choose another name",
-                        &[("other", &old.name)]
-                    )
-                );
+        match read_preset_file(&path) {
+            Ok(old) if !old.name.eq_ignore_ascii_case(&preset.name) => bail!(
+                "{}",
+                sam_core::i18n::trf(
+                    "the preset “{other}” already uses the file for this name; choose another name",
+                    &[("other", &old.name)]
+                )
+            ),
+            Ok(_) => {}
+            Err(err) if is_missing(&err) => {}
+            // Text that is no preset SAM reads (a flat or a broken one, or
+            // text that is not UTF-8) is moved aside and named first, as
+            // `list` does, and nothing is saved where that fails.
+            Err(err) if no_preset_sam_reads(&err) => {
+                if move_damaged_preset_aside(&path, &err).is_none() {
+                    bail!(
+                        "{}",
+                        sam_core::i18n::trf(
+                            "the preset {file} could not be read ({error}) and could not be moved aside; nothing was saved",
+                            &[("file", &path.display()), ("error", &format!("{err:#}"))]
+                        )
+                    );
+                }
             }
+            // Any other file there is never written over: a preset of a
+            // newer SAM, whose content this SAM cannot know, or a file SAM
+            // cannot open.
+            Err(err) => bail!(
+                "{}",
+                sam_core::i18n::trf(
+                    "the preset {file} could not be read ({error}) and was left as it is; nothing was saved. Choose another name for the preset.",
+                    &[("file", &path.display()), ("error", &format!("{err:#}"))]
+                )
+            ),
         }
         atomic_write(&path, preset_to_toml(preset)?.as_bytes())?;
         Ok(path)
@@ -873,8 +942,60 @@ impl PresetStore {
         self.save(preset)
     }
 
+    /// Deletes the preset of this name; false when there is none. The file
+    /// is read first, and deleted only when it holds this preset, by its
+    /// name in any letter case or by its slug, as [`PresetStore::get`]
+    /// finds it (or is missing). A file there that holds another preset is
+    /// refused, as [`PresetStore::save`] refuses it. One that holds text
+    /// SAM cannot parse as a preset (also text that is not UTF-8) is moved
+    /// aside and named instead, as [`PresetStore::list`] does, and every
+    /// other file [`PresetStore::save`] never writes over (a preset of a
+    /// newer SAM, a file SAM cannot open) stays as it is. In each of these
+    /// cases nothing is deleted.
     pub fn delete(&self, name: &str) -> Result<bool> {
         let p = self.file_for(name);
+        match read_preset_file(&p) {
+            // A copy whose name inside was not changed is no preset of
+            // this name.
+            Ok(other)
+                if !other.name.eq_ignore_ascii_case(name)
+                    && preset_slug(&other.name) != preset_slug(name) =>
+            {
+                bail!(
+                    "{}",
+                    sam_core::i18n::trf(
+                        "the file {file} holds the preset “{other}”, not “{name}”; nothing was deleted. SAM deletes a preset only from the file named after it: rename the preset inside the file, or remove the file by hand.",
+                        &[
+                            ("file", &p.display()),
+                            ("other", &sam_core::util::display_safe(&other.name, 80)),
+                            ("name", &sam_core::util::display_safe(name, 80))
+                        ]
+                    )
+                )
+            }
+            Ok(_) => {}
+            // Missing, or a link that leads nowhere, which is removed.
+            Err(err) if is_missing(&err) => {}
+            Err(err) if no_preset_sam_reads(&err) => {
+                if move_damaged_preset_aside(&p, &err).is_none() {
+                    bail!(
+                        "{}",
+                        sam_core::i18n::trf(
+                            "the preset {file} could not be read ({error}) and could not be moved aside; nothing was deleted",
+                            &[("file", &p.display()), ("error", &format!("{err:#}"))]
+                        )
+                    );
+                }
+                return Ok(false);
+            }
+            Err(err) => bail!(
+                "{}",
+                sam_core::i18n::trf(
+                    "the preset {file} could not be read ({error}) and was left as it is; nothing was deleted",
+                    &[("file", &p.display()), ("error", &format!("{err:#}"))]
+                )
+            ),
+        }
         match fs::remove_file(&p) {
             Ok(()) => Ok(true),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(false),
@@ -909,23 +1030,46 @@ pub fn preset_to_toml(p: &Preset) -> Result<String> {
 }
 
 pub fn read_preset_file(path: &Path) -> Result<Preset> {
-    let s = fs::read_to_string(path).with_context(|| format!("reading {}", path.display()))?;
+    use serde::de::Error as _;
+    let bytes = fs::read(path).with_context(|| format!("reading {}", path.display()))?;
+    // TOML is UTF-8 by definition, and no SAM writes anything else: text
+    // that is not UTF-8 holds no preset SAM reads. It is a TOML error, so
+    // it counts as damaged like broken TOML ([`no_preset_sam_reads`]).
+    let s = String::from_utf8(bytes)
+        .map_err(|e| {
+            toml::de::Error::custom(sam_core::i18n::trf(
+                "TOML requires UTF-8, and this text is not ({error})",
+                &[("error", &e.utf8_error())],
+            ))
+        })
+        .with_context(|| format!("parsing {}", path.display()))?;
     parse_preset_toml(&s).with_context(|| format!("parsing {}", path.display()))
 }
 
-/// Parse a preset, accepting both the structured format and the flat
-/// format (`network = "full"`, `gpu = true`, ...).
+/// Parse a preset in the form SAM writes: `[preset]` and a table for each
+/// group of `[permissions]` (`[permissions.network]`, …). The format number
+/// is read first, before any value is read as this SAM's types
+/// ([`sam_core::format::of_preset`]), so a preset of a newer SAM is an
+/// error that says so, never a TOML error that would move it aside as
+/// damaged. The flat form SAM 0.1.0 also accepted is refused
+/// ([`permissions_from_toml`]); the two values of SAM 0.1.0 that presets
+/// still carry are read as this SAM names them
+/// ([`sam_core::names_of_sam_0_1_0`]).
 pub fn parse_preset_toml(s: &str) -> Result<Preset> {
-    let file: PresetFile = toml::from_str(s)?;
-    if file.preset.format > sam_core::format::CURRENT {
+    let table: toml::Table = toml::from_str(s)?;
+    let format = sam_core::format::of_preset(&table)?;
+    if format > sam_core::format::CURRENT {
         bail!(
             "{}",
             sam_core::i18n::trf(
                 "this preset was made by a newer SAM (format {format}); update SAM to use it",
-                &[("format", &file.preset.format)]
+                &[("format", &format)]
             )
         );
     }
+    // Read again from the text, so an error in a value names its line and
+    // column.
+    let file: PresetFile = toml::from_str(s)?;
     let permissions = permissions_from_toml(file.permissions)?;
     Ok(Preset {
         name: file.preset.name,
@@ -942,42 +1086,38 @@ pub fn parse_preset_toml(s: &str) -> Result<Preset> {
     })
 }
 
+/// The permissions of a preset, from its `[permissions]` table. Every group
+/// of a permission set is a table, so a plain value directly under it
+/// (`network = "full"`, `ssh = true`), alone or beside the tables, is the
+/// flat form, which SAM no longer reads. It is refused as a TOML error that
+/// names the setting, so a preset in the presets folder is moved aside as
+/// damaged and named ([`PresetStore::list`]). Read as a permission set
+/// instead, such a value would be ignored without a word, because unknown
+/// keys are ignored, and the preset would load without it. `permissions`
+/// that is no table at all (`permissions = "x"`, `[[permissions]]`) is
+/// refused the same way. An empty table is the default set.
 fn permissions_from_toml(v: toml::Value) -> Result<PermissionSet> {
-    let table = match v {
+    use serde::de::Error as _;
+    let mut table = match v {
         toml::Value::Table(t) => t,
-        _ => return Ok(PermissionSet::default()),
+        _ => {
+            return Err(toml::de::Error::custom(sam_core::i18n::tr(
+                "the preset's `permissions` is not a table; write each group of permissions as a table of its own, such as `[permissions.network]`",
+            ))
+            .into())
+        }
     };
-    let is_flat = table.values().all(|v| !v.is_table());
-    if !is_flat || table.is_empty() {
-        return Ok(toml::Value::Table(table).try_into()?);
+    if let Some(key) = table.iter().find(|(_, v)| !v.is_table()).map(|(k, _)| k) {
+        return Err(toml::de::Error::custom(sam_core::i18n::trf(
+            "the permissions hold `{key}` in the flat form, directly under [permissions], which this version of SAM no longer reads; write each group as a table of its own, such as `[permissions.network]`",
+            &[("key", &sam_core::util::display_safe(key, 80))],
+        ))
+        .into());
     }
-    // Older flat format.
-    let mut p = PermissionSet::default();
-    for (k, v) in table {
-        let raw = match &v {
-            toml::Value::String(s) => s.clone(),
-            other => other.to_string(),
-        };
-        let key = match k.as_str() {
-            "network" => "network.mode".to_string(),
-            "home" | "documents" | "downloads" | "music" | "pictures" | "videos" | "desktop"
-            | "ssh" | "gnupg" | "hidden_files" | "custom_read" | "custom_write" => {
-                format!("filesystem.{k}")
-            }
-            "audio" => "audio.enabled".into(),
-            "alsa" | "alsa_raw" => "audio.alsa_raw".into(),
-            "gpu" | "webcam" | "input" | "usb" | "bluetooth" => format!("devices.{k}"),
-            "x11" | "wayland" => format!("display.{k}"),
-            "dbus_session" => "dbus.session.mode".into(),
-            "dbus_system" => "dbus.system.mode".into(),
-            other => bail!(
-                "{}",
-                sam_core::i18n::trf("unknown flat preset key '{other}'", &[("other", &other)])
-            ),
-        };
-        p.set_key(&key, &raw)?;
-    }
-    Ok(p)
+    // The two names of SAM 0.1.0 a preset still carries, by the one rule
+    // every input of a permission set shares.
+    sam_core::names_of_sam_0_1_0::read_in_toml(&mut table);
+    Ok(toml::Value::Table(table).try_into()?)
 }
 
 /// Per-app log files under `~/.config/sam/logs/<id>/`.
@@ -1193,8 +1333,9 @@ mod tests {
     /// A record SAM saved loads as unchanged; a record changed afterwards
     /// by something else is recognized as changed outside SAM, and stays
     /// marked through SAM's own saves until it is confirmed; a record
-    /// without SAM's checksum (removed, or from before the checksum) is
-    /// marked too.
+    /// whose checksum was removed is marked too. One whose format number
+    /// was removed or lowered is of a format SAM no longer reads: it is
+    /// not read at all and stays as it is.
     #[test]
     fn records_changed_outside_sam_are_recognized() {
         let tmp = tempfile::tempdir().unwrap();
@@ -1234,46 +1375,67 @@ mod tests {
         reg.save_confirmed(&mut confirmed).unwrap();
         assert!(!reg.get("appimage-x-1").unwrap().unwrap().changed_outside);
 
-        // Regression (audit U-L3): removing the checksum, or the checksum and
-        // the format number, hid every change.
-        for drop in [&["integrity"][..], &["integrity", "format"][..]] {
-            let mut v: serde_json::Value =
-                serde_json::from_str(&fs::read_to_string(&file).unwrap()).unwrap();
-            v["profile"]["permissions"]["network"]["mode"] = "full".into();
-            for k in drop {
-                v.as_object_mut().unwrap().remove(*k);
+        // Regression (audit U-L3): removing the checksum hid every change.
+        let mut v: serde_json::Value =
+            serde_json::from_str(&fs::read_to_string(&file).unwrap()).unwrap();
+        v["profile"]["permissions"]["network"]["mode"] = "full".into();
+        v.as_object_mut().unwrap().remove("integrity");
+        fs::write(&file, v.to_string()).unwrap();
+        assert!(
+            reg.get("appimage-x-1").unwrap().unwrap().changed_outside,
+            "without the checksum"
+        );
+        let mut ok = reg.get("appimage-x-1").unwrap().unwrap();
+        ok.changed_outside = false;
+        reg.save_confirmed(&mut ok).unwrap();
+        assert!(!reg.get("appimage-x-1").unwrap().unwrap().changed_outside);
+        // Regression (audit U-L3, review F4): removing the checksum and the
+        // format number, or lowering the format number with the old checksum
+        // left in place (the format before the current one, `0`, or no
+        // number, which reads as 0), hid the change. Such a record is of a
+        // format SAM no longer reads: it is not read at all, by any way in,
+        // and stays as it is. (A format number that is no whole number, such
+        // as `1.0` or `"2"`, makes the record damaged: it is moved aside, see
+        // `damaged_files_are_moved_aside_and_reported`.)
+        let saved = fs::read_to_string(&file).unwrap();
+        let lowered = [
+            Some(serde_json::json!(sam_core::format::CURRENT - 1)),
+            Some(serde_json::json!(0)),
+            None,
+        ];
+        for format in lowered {
+            for without_checksum in [false, true] {
+                let mut v: serde_json::Value = serde_json::from_str(&saved).unwrap();
+                assert!(v["integrity"].is_string(), "SAM's save wrote a checksum");
+                v["profile"]["permissions"]["network"]["mode"] = "full".into();
+                match &format {
+                    Some(f) => v["format"] = f.clone(),
+                    None => drop(v.as_object_mut().unwrap().remove("format")),
+                }
+                if without_checksum {
+                    v.as_object_mut().unwrap().remove("integrity");
+                }
+                let text = v.to_string();
+                fs::write(&file, &text).unwrap();
+                let case = format!("format {format:?}, without checksum {without_checksum}");
+                let err = reg.get("appimage-x-1").unwrap_err();
+                assert!(
+                    err.downcast_ref::<sam_core::format::OlderFormat>()
+                        .is_some(),
+                    "{case}: {err:#}"
+                );
+                assert!(reg.list().unwrap().is_empty(), "{case}: listed");
+                assert!(reg.resolve("appimage-x").is_err(), "{case}: found");
+                assert!(
+                    reg.update("appimage-x-1", |e| e.name = "Z".into()).is_err(),
+                    "{case}: changed"
+                );
+                assert_eq!(
+                    fs::read_to_string(&file).unwrap(),
+                    text,
+                    "{case}: not left as it was"
+                );
             }
-            fs::write(&file, v.to_string()).unwrap();
-            assert!(
-                reg.get("appimage-x-1").unwrap().unwrap().changed_outside,
-                "without {drop:?}"
-            );
-            let mut ok = reg.get("appimage-x-1").unwrap().unwrap();
-            ok.changed_outside = false;
-            reg.save_confirmed(&mut ok).unwrap();
-        }
-        // Regression (review F4): lowering the format number with the old
-        // checksum left in place (`0`, or no number, which reads as 0)
-        // skipped the comparison and hid the change. (`1.0` is no number a
-        // record can have: such a record is moved aside as damaged.)
-        for format in [Some(serde_json::json!(0)), None] {
-            let mut v: serde_json::Value =
-                serde_json::from_str(&fs::read_to_string(&file).unwrap()).unwrap();
-            assert!(v["integrity"].is_string(), "SAM's save wrote a checksum");
-            v["profile"]["permissions"]["network"]["mode"] = "full".into();
-            match &format {
-                Some(f) => v["format"] = f.clone(),
-                None => drop(v.as_object_mut().unwrap().remove("format")),
-            }
-            fs::write(&file, v.to_string()).unwrap();
-            assert!(
-                reg.get("appimage-x-1").unwrap().unwrap().changed_outside,
-                "with format {format:?}"
-            );
-            let mut ok = reg.get("appimage-x-1").unwrap().unwrap();
-            ok.changed_outside = false;
-            reg.save_confirmed(&mut ok).unwrap();
-            assert!(!reg.get("appimage-x-1").unwrap().unwrap().changed_outside);
         }
     }
 
@@ -1364,7 +1526,11 @@ mod tests {
             newer,
             "and stays unchanged"
         );
-        for unreadable in ["{ damaged", r#"{"id": "appimage-other-1"}"#] {
+        let foreign = format!(
+            r#"{{"format": {}, "id": "appimage-other-1"}}"#,
+            sam_core::format::CURRENT
+        );
+        for unreadable in ["{ damaged", foreign.as_str()] {
             fs::write(&file, unreadable).unwrap();
             reg.save(&mut copy.clone()).unwrap();
             assert!(
@@ -1864,19 +2030,25 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let paths = Paths::rooted(tmp.path());
         fs::create_dir_all(paths.apps_dir()).unwrap();
+        let record = |id: &str, name: &str| {
+            format!(
+                r#"{{"format": {}, "id": "{id}", "name": "{name}"}}"#,
+                sam_core::format::CURRENT
+            )
+        };
         fs::write(
             paths.apps_dir().join("evil.json"),
-            r#"{"id": "../../.ssh", "name": "Evil"}"#,
+            record("../../.ssh", "Evil"),
         )
         .unwrap();
         fs::write(
             paths.apps_dir().join("other.json"),
-            r#"{"id": "appimage-real-1", "name": "Other"}"#,
+            record("appimage-real-1", "Other"),
         )
         .unwrap();
         fs::write(
             paths.apps_dir().join("appimage-ok-1.json"),
-            r#"{"id": "appimage-ok-1", "name": "Ok"}"#,
+            record("appimage-ok-1", "Ok"),
         )
         .unwrap();
         let ids: Vec<String> = Registry::new(&paths)
@@ -2052,35 +2224,6 @@ mod tests {
             1
         );
         assert!(newer.exists(), "a newer SAM's preset stays");
-    }
-
-    /// Presets in the older flat format still load.
-    #[test]
-    fn presets_in_the_older_flat_format_still_load() {
-        let s = r#"
-[preset]
-name = "My Browser"
-description = "Browser profile with no home access except Downloads"
-
-[permissions]
-network = "full"
-home = false
-downloads = "rw"
-documents = false
-audio = true
-gpu = true
-x11 = true
-wayland = true
-dbus_session = "filtered"
-dbus_system = "none"
-"#;
-        let p = parse_preset_toml(s).unwrap();
-        assert_eq!(p.name, "My Browser");
-        assert_eq!(p.permissions.network.mode, sam_core::NetworkMode::Full);
-        assert_eq!(p.permissions.filesystem.downloads, sam_core::Access::Rw);
-        assert!(
-            p.permissions.devices.gpu && p.permissions.audio.enabled && p.permissions.display.x11
-        );
     }
 
     /// The risk word of a preset is worked out from its permissions, never
