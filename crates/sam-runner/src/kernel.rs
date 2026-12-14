@@ -291,7 +291,8 @@ pub struct SeccompSpec {
     /// takes its path for an old kernel: a temporary file, which the
     /// file-size limit and the free-space check count. Kernel memory such
     /// as pipe buffers and System V message queues stays outside that
-    /// limit, bounded by the descriptor limit and per IPC namespace.
+    /// limit. It is bounded only per process, by the open-file limit,
+    /// which SAM does not lower, and per IPC namespace.
     #[serde(default)]
     pub unpacking: bool,
 }
