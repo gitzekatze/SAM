@@ -367,8 +367,8 @@ impl Entry {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct FloorPlan {
     pub entries: Vec<Entry>,
-    /// The app's own sandbox has no network of the computer (SAM's setting
-    /// or the person's own Bubblewrap arguments).
+    /// The app's own sandbox has no network of the computer (SAM's
+    /// network setting).
     pub no_network: bool,
     /// What SAM judged at the places of the app it checks before the app
     /// runs ([`FloorPlan::with_checked_places`]), each by its place in the

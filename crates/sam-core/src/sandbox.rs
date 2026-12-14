@@ -207,10 +207,8 @@ impl AppImageFile {
 
 /// Every option of Bubblewrap 0.11 to 0.13 with the number of values that
 /// follow it, as its `--help` lists them. The one list for showing an
-/// option with its values on one line, for checking the person's raw
-/// arguments (an option missing its values took SAM's own arguments after
-/// it) and for reading a room's arguments (a test in `room_rules` keeps its
-/// kinds to the same numbers).
+/// option with its values on one line and for reading a room's arguments
+/// (a test in `room_rules` keeps its kinds to the same numbers).
 pub const BWRAP_OPTIONS: &[(&str, usize)] = &[
     ("--unshare-all", 0),
     ("--unshare-user", 0),
@@ -346,8 +344,9 @@ pub enum BwrapReadError {
 /// `--file`, `--bind-data`, `--ro-bind-data`, `--symlink`, `--chmod`,
 /// `--remount-ro`, overlays, `--proc`, `--dev` and `--mqueue`, each with
 /// the last mount made before it at its place or above it. Every option
-/// with its values as Bubblewrap reads them, and no policy: nothing a start may use is refused, only what no reader can
-/// read. Room service's reader (`FloorPlan`) keeps a policy of its own.
+/// with its values as Bubblewrap reads them, and no policy: nothing a
+/// start may use is refused, only what no reader can read. Room service's
+/// reader (`FloorPlan`) keeps a policy of its own.
 pub fn bwrap_places(args: &[String]) -> Result<Vec<BwrapPlace>, BwrapReadError> {
     let mut places = Vec::new();
     let mut mounts: Vec<BwrapMount> = Vec::new();

@@ -302,7 +302,7 @@ lengths, single bytes changed): old settings and presets are still read,
 with a backup of the settings file, and a preset SAM 0.1.0 saved, like a
 permission set or preset handed in as JSON in its names, keeps its raw
 arguments and reads `filtered` as no network, as does a value given to
-`set` or `group set` in its names, except that `set` refuses raw
+`set` or `group set` in its names, except that both refuse raw
 arguments there; but a flat preset is moved aside as damaged and an old
 theme name falls back to System, each named; old app records and newer
 files are never changed, also a newer SAM's preset whose values this SAM

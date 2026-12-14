@@ -849,9 +849,9 @@ does not hold stops every start that hides something.
   for tools, its helper and the helper's settings); the sockets SAM
   passes in from the runtime folder or the computer: the display (Wayland
   and X11), sound, the session bus and the system bus, the SSH agent,
-  printing, and Room service's own socket; the places your own raw
-  Bubblewrap arguments bind; and the app's own home kept between starts
-  when it is not there as SAM binds it (Bubblewrap then ends the start).
+  printing, and Room service's own socket; and the app's own home kept
+  between starts when it is not there as SAM binds it (Bubblewrap then
+  ends the start).
 - The AppImage file, an extra socket at the name you listed, or one of
   SAM's own binds, where SAM cannot tell that the sandbox reaches that
   place without a link (a link on the way that the sandbox shows, or a
@@ -1015,8 +1015,8 @@ rule: **no more than the app, no less than asked.**
     only where the request asked for working devices (the app's `/dev`
     asked for without them is the room's own, with the same few nodes not
     working); the network only when
-    the app has the full network (its own Bubblewrap arguments may take it
-    away) and the program does not take it away (as in Bubblewrap, the last
+    the app has the full network and the program does not take it away
+    (as in Bubblewrap, the last
     of `--share-net` and `--unshare-net` or `--unshare-all` counts).
   - The room's own new things (folders, links, file systems) are made only
     in its own space, never inside a place shown from the app: Bubblewrap

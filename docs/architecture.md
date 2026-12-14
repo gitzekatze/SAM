@@ -317,11 +317,13 @@ Bubblewrap arguments* (`advanced.extra_bwrap_args`). Its rating, its
 second question, the check before the start, its warning and its row in
 the window are gone, and no Bubblewrap command SAM builds carries such
 words. Settings that still hold them do not start: the start, the sandbox
-check and the generated command stop before anything runs, with the code
-`raw-arguments-removed`, and name the setting and the command that removes
-them. The app's page shows the same text as a warning, with one button,
-*Remove raw arguments*. `set` takes only an empty list for the setting,
-which removes them.
+check and the generated command stop before the app or Bubblewrap runs,
+with the code `raw-arguments-removed`, and name the setting and the
+command that removes them; the check of settings for an AppImage not yet
+added stops the same way. The app's page shows the same text as a
+warning, with one button, *Remove raw arguments*. `set` and `group set`
+take only an empty value for the setting, which removes them, and add
+none through the group `advanced`.
 
 **Why.** The setting passed any words straight to Bubblewrap, so a single
 argument undid the sandbox: `--bind / /` showed the whole computer to the

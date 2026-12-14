@@ -59,10 +59,12 @@ Use these keys with `sam-jail set <app> <key> <value>`, or edit the `[permission
 Raw Bubblewrap arguments (`advanced.extra_bwrap_args`) are no longer
 supported. Settings that still hold them do not start: the start, the
 sandbox check and `sam-jail command` stop with the code
-`raw-arguments-removed` and name the setting. The app's page offers
+`raw-arguments-removed` and name the setting, and so does the check of
+settings handed in for an AppImage not yet added
+(`sam-jail verify PATH --permissions-stdin`). The app's page offers
 *Remove raw arguments*; on the command line,
 `sam-jail set <app> advanced.extra_bwrap_args '[]'` removes them. `set`
-takes no other value for it.
+and `group set` take no other value for it, under either name.
 
 `sam-jail permissions` prints the same list with plain-language explanations and risk levels.
 
