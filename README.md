@@ -393,12 +393,17 @@ SAM's files carry a format number:
 - A newer SAM still reads settings and presets of an older format, in the
   shapes it writes itself. It keeps the settings file's original once
   (`config.toml.format<N>.bak`). A preset SAM 0.1.0 saved keeps its raw
-  arguments (`extra_backend_args`), and its network `filtered` is read as
-  no network; so do settings handed to `sam-jail` as JSON in SAM 0.1.0's
-  names. A theme name only an older SAM knew is reset to System, and
-  `sam-jail` names the setting it reset. A preset with a setting in the
-  flat form (`network = "full"` directly under `[permissions]`) is moved
-  aside as damaged, and `sam-jail` names it.
+  arguments (`extra_backend_args`), so an app it is applied to does not
+  start until they are removed, and its network `filtered` is read as no
+  network; so do a permission set or preset handed to `sam-jail` as JSON
+  in SAM 0.1.0's names. A value given to `sam-jail set` in them is read
+  the same way, except that `set` refuses raw arguments under either name.
+  The key `advanced.extra_backend_args` itself is refused, and `sam-jail`
+  names its new name. A theme name only an older SAM knew is reset to
+  System, and `sam-jail` names the setting it reset. A preset with a
+  setting in the flat form (`network = "full"` directly under
+  `[permissions]`) is moved aside as damaged where SAM can write the
+  presets folder, and `sam-jail` names it.
 - A newer SAM leaves app records of an older format untouched and does not
   read them; `sam-jail list` names each. Add the app again to use it. To
   remove the old app, delete its record
@@ -410,8 +415,14 @@ SAM's files carry a format number:
   copy of its record an earlier SAM kept (`<id>.json.format<N>.bak`) and
   its unpacked copy.
 - An older SAM never changes files written by a newer one.
-- Files SAM cannot read are moved aside as `….damaged-<time>` instead of
-  being deleted. `sam-jail doctor` lists them.
+- Damaged settings files, app records and presets, whose text SAM cannot
+  parse, are moved aside as `….damaged-<time>` instead of being deleted,
+  wherever SAM can write into their folder; `sam-jail doctor` lists them.
+  A preset whose text is not UTF-8 counts as damaged too. A file SAM
+  cannot open stays as it is, and so do a settings file and an app record
+  whose text is not UTF-8: `sam-jail` stops with an error that names such
+  a settings file, leaves out such an app record and gives the reason in
+  `sam-jail list`, and names such a preset each time a command meets it.
 
 ### Removing SAM
 

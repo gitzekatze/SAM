@@ -733,9 +733,9 @@ struct PresetMeta {
 }
 
 /// Whether reading a preset failed because the file holds no preset SAM
-/// reads (broken TOML, a permission written flat, a value SAM does not
-/// know), rather than because it is missing, cannot be opened or comes
-/// from a newer SAM.
+/// reads (text that is not UTF-8, broken TOML, a permission written flat,
+/// a value SAM does not know), rather than because it is missing, cannot
+/// be opened or comes from a newer SAM.
 fn no_preset_sam_reads(err: &anyhow::Error) -> bool {
     err.chain()
         .any(|c| c.downcast_ref::<toml::de::Error>().is_some())
@@ -884,9 +884,9 @@ impl PresetStore {
             ),
             Ok(_) => {}
             Err(err) if is_missing(&err) => {}
-            // Text that is no preset SAM reads (a flat or a broken one) is
-            // moved aside and named first, as `list` does, and nothing is
-            // saved where that fails.
+            // Text that is no preset SAM reads (a flat or a broken one, or
+            // text that is not UTF-8) is moved aside and named first, as
+            // `list` does, and nothing is saved where that fails.
             Err(err) if no_preset_sam_reads(&err) => {
                 if move_damaged_preset_aside(&path, &err).is_none() {
                     bail!(
@@ -899,8 +899,8 @@ impl PresetStore {
                 }
             }
             // Any other file there is never written over: a preset of a
-            // newer SAM, whose content this SAM cannot know, text that is
-            // not UTF-8, a file SAM cannot open.
+            // newer SAM, whose content this SAM cannot know, or a file SAM
+            // cannot open.
             Err(err) => bail!(
                 "{}",
                 sam_core::i18n::trf(
@@ -942,8 +942,60 @@ impl PresetStore {
         self.save(preset)
     }
 
+    /// Deletes the preset of this name; false when there is none. The file
+    /// is read first, and deleted only when it holds this preset, by its
+    /// name in any letter case or by its slug, as [`PresetStore::get`]
+    /// finds it (or is missing). A file there that holds another preset is
+    /// refused, as [`PresetStore::save`] refuses it. One that holds text
+    /// SAM cannot parse as a preset (also text that is not UTF-8) is moved
+    /// aside and named instead, as [`PresetStore::list`] does, and every
+    /// other file [`PresetStore::save`] never writes over (a preset of a
+    /// newer SAM, a file SAM cannot open) stays as it is. In each of these
+    /// cases nothing is deleted.
     pub fn delete(&self, name: &str) -> Result<bool> {
         let p = self.file_for(name);
+        match read_preset_file(&p) {
+            // A copy whose name inside was not changed is no preset of
+            // this name.
+            Ok(other)
+                if !other.name.eq_ignore_ascii_case(name)
+                    && preset_slug(&other.name) != preset_slug(name) =>
+            {
+                bail!(
+                    "{}",
+                    sam_core::i18n::trf(
+                        "the file {file} holds the preset “{other}”, not “{name}”; nothing was deleted. SAM deletes a preset only from the file named after it: rename the preset inside the file, or remove the file by hand.",
+                        &[
+                            ("file", &p.display()),
+                            ("other", &sam_core::util::display_safe(&other.name, 80)),
+                            ("name", &sam_core::util::display_safe(name, 80))
+                        ]
+                    )
+                )
+            }
+            Ok(_) => {}
+            // Missing, or a link that leads nowhere, which is removed.
+            Err(err) if is_missing(&err) => {}
+            Err(err) if no_preset_sam_reads(&err) => {
+                if move_damaged_preset_aside(&p, &err).is_none() {
+                    bail!(
+                        "{}",
+                        sam_core::i18n::trf(
+                            "the preset {file} could not be read ({error}) and could not be moved aside; nothing was deleted",
+                            &[("file", &p.display()), ("error", &format!("{err:#}"))]
+                        )
+                    );
+                }
+                return Ok(false);
+            }
+            Err(err) => bail!(
+                "{}",
+                sam_core::i18n::trf(
+                    "the preset {file} could not be read ({error}) and was left as it is; nothing was deleted",
+                    &[("file", &p.display()), ("error", &format!("{err:#}"))]
+                )
+            ),
+        }
         match fs::remove_file(&p) {
             Ok(()) => Ok(true),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(false),
@@ -978,26 +1030,46 @@ pub fn preset_to_toml(p: &Preset) -> Result<String> {
 }
 
 pub fn read_preset_file(path: &Path) -> Result<Preset> {
-    let s = fs::read_to_string(path).with_context(|| format!("reading {}", path.display()))?;
+    use serde::de::Error as _;
+    let bytes = fs::read(path).with_context(|| format!("reading {}", path.display()))?;
+    // TOML is UTF-8 by definition, and no SAM writes anything else: text
+    // that is not UTF-8 holds no preset SAM reads. It is a TOML error, so
+    // it counts as damaged like broken TOML ([`no_preset_sam_reads`]).
+    let s = String::from_utf8(bytes)
+        .map_err(|e| {
+            toml::de::Error::custom(sam_core::i18n::trf(
+                "TOML requires UTF-8, and this text is not ({error})",
+                &[("error", &e.utf8_error())],
+            ))
+        })
+        .with_context(|| format!("parsing {}", path.display()))?;
     parse_preset_toml(&s).with_context(|| format!("parsing {}", path.display()))
 }
 
 /// Parse a preset in the form SAM writes: `[preset]` and a table for each
-/// group of `[permissions]` (`[permissions.network]`, …). The flat form
-/// SAM 0.1.0 also accepted is refused ([`permissions_from_toml`]); the two
-/// values of SAM 0.1.0 that presets still carry are read as this SAM names
-/// them ([`sam_core::names_of_sam_0_1_0`]).
+/// group of `[permissions]` (`[permissions.network]`, …). The format number
+/// is read first, before any value is read as this SAM's types
+/// ([`sam_core::format::of_preset`]), so a preset of a newer SAM is an
+/// error that says so, never a TOML error that would move it aside as
+/// damaged. The flat form SAM 0.1.0 also accepted is refused
+/// ([`permissions_from_toml`]); the two values of SAM 0.1.0 that presets
+/// still carry are read as this SAM names them
+/// ([`sam_core::names_of_sam_0_1_0`]).
 pub fn parse_preset_toml(s: &str) -> Result<Preset> {
-    let file: PresetFile = toml::from_str(s)?;
-    if file.preset.format > sam_core::format::CURRENT {
+    let table: toml::Table = toml::from_str(s)?;
+    let format = sam_core::format::of_preset(&table)?;
+    if format > sam_core::format::CURRENT {
         bail!(
             "{}",
             sam_core::i18n::trf(
                 "this preset was made by a newer SAM (format {format}); update SAM to use it",
-                &[("format", &file.preset.format)]
+                &[("format", &format)]
             )
         );
     }
+    // Read again from the text, so an error in a value names its line and
+    // column.
+    let file: PresetFile = toml::from_str(s)?;
     let permissions = permissions_from_toml(file.permissions)?;
     Ok(Preset {
         name: file.preset.name,

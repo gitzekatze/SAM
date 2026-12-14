@@ -2,7 +2,11 @@
 //!
 //! * directories become 0755, files 0755 (if any exec bit) or 0644
 //! * setuid/setgid/sticky and world-writable bits are dropped
-//! * relative symlinks that resolve outside the AppDir are removed
+//! * relative symlinks that lead out of the AppDir, or round in a loop,
+//!   are removed; each is followed link by link inside the AppDir
+//!   ([`sam_detect::inside`]), so a chain of links is judged as a whole,
+//!   and only once every folder is open, so a folder the image locked
+//!   hides no link on the way
 //! * device nodes, FIFOs and sockets are removed
 //! * file count / total size limits are enforced
 
@@ -18,8 +22,10 @@ pub struct Limits {
     pub max_files: u64,
     pub max_bytes: u64,
     pub max_seconds: u64,
-    /// How much memory (address space, bytes) each unpacking program may
-    /// use; 0 for no limit.
+    /// How much memory (bytes) an unpacking may use: the memory cgroup's
+    /// limit where the system offers one ([`crate::memory_limit`]); each
+    /// program's address space is at least 8 GiB, or this when higher. 0
+    /// asks for no cgroup.
     pub max_memory: u64,
 }
 
@@ -55,7 +61,7 @@ impl NormalizeReport {
         );
         v.extend(self.removed_symlinks.iter().map(|p| {
             sam_core::i18n::trf(
-                "link pointing outside the app removed: {path}",
+                "link leading out of the app or round in a loop removed: {path}",
                 &[("path", &p)],
             )
         }));
@@ -69,12 +75,52 @@ impl NormalizeReport {
     }
 }
 
+/// A relative link the walk met, judged once every folder is open.
+struct Link {
+    /// The link itself.
+    path: PathBuf,
+    /// The folder it lies in, relative to the AppDir.
+    dir: PathBuf,
+    target: PathBuf,
+    /// The link relative to the AppDir, for the report.
+    display: String,
+}
+
 pub fn normalize(root: &Path, limits: &Limits, started: Instant) -> Result<NormalizeReport> {
     let mut r = NormalizeReport::default();
     fs::set_permissions(root, fs::Permissions::from_mode(0o755))
         .with_context(|| format!("permissions of {}", root.display()))?;
-    walk(root, Path::new(""), limits, started, &mut r)?;
+    let mut links = Vec::new();
+    walk(root, Path::new(""), limits, started, &mut r, &mut links)?;
+    // The links are judged only now that the walk has opened every folder:
+    // a folder the image locked would hide the links in it from a link
+    // judged before it, so a chain through it could lead out unseen. And
+    // every link is judged before any is removed, so the result does not
+    // depend on the order the folders are listed in (review of PR 222, M1).
+    let mut out = Vec::new();
+    for l in links {
+        within_time(limits, started)?;
+        if escapes(root, &l.dir, &l.target) {
+            out.push(l);
+        }
+    }
+    for l in out {
+        fs::remove_file(&l.path)?;
+        r.removed_symlinks
+            .push(format!("{} -> {}", l.display, l.target.display()));
+    }
     Ok(r)
+}
+
+/// Fails once the unpacking has taken longer than its time limit.
+fn within_time(limits: &Limits, started: Instant) -> Result<()> {
+    if started.elapsed().as_secs() > limits.max_seconds {
+        return Err(crate::extract::limit_error(sam_core::i18n::trf(
+            "unpacking limit exceeded: it took longer than {seconds} seconds",
+            &[("seconds", &limits.max_seconds)],
+        )));
+    }
+    Ok(())
 }
 
 fn walk(
@@ -83,6 +129,7 @@ fn walk(
     limits: &Limits,
     started: Instant,
     r: &mut NormalizeReport,
+    links: &mut Vec<Link>,
 ) -> Result<()> {
     let dir = root.join(rel);
     for entry in fs::read_dir(&dir).with_context(|| format!("reading {}", dir.display()))? {
@@ -101,12 +148,7 @@ fn walk(
                 &[("count", &limits.max_files)],
             )));
         }
-        if started.elapsed().as_secs() > limits.max_seconds {
-            return Err(crate::extract::limit_error(sam_core::i18n::trf(
-                "unpacking limit exceeded: it took longer than {seconds} seconds",
-                &[("seconds", &limits.max_seconds)],
-            )));
-        }
+        within_time(limits, started)?;
 
         let display = rel_path.display().to_string();
         if ft.is_symlink() {
@@ -114,15 +156,18 @@ fn walk(
             if target.is_absolute() {
                 // Only meaningful inside the sandbox; SAM never follows it host-side.
                 r.absolute_symlinks += 1;
-            } else if escapes(rel, &target) {
-                fs::remove_file(&path)?;
-                r.removed_symlinks
-                    .push(format!("{display} -> {}", target.display()));
+            } else {
+                links.push(Link {
+                    path,
+                    dir: rel.to_path_buf(),
+                    target,
+                    display,
+                });
             }
         } else if ft.is_dir() {
             fs::set_permissions(&path, fs::Permissions::from_mode(0o755))
                 .with_context(|| format!("permissions of {}", path.display()))?;
-            walk(root, &rel_path, limits, started, r)?;
+            walk(root, &rel_path, limits, started, r, links)?;
         } else if ft.is_file() {
             let mode = meta.permissions().mode();
             if mode & 0o6000 != 0 {
@@ -163,27 +208,18 @@ fn walk(
     Ok(())
 }
 
-/// Does a relative symlink located in directory `link_dir` (relative to the
-/// AppDir root) point outside the root?
-pub fn escapes(link_dir: &Path, target: &Path) -> bool {
-    let mut depth: i64 = link_dir
-        .components()
-        .filter(|c| matches!(c, Component::Normal(_)))
-        .count() as i64;
-    for c in target.components() {
-        match c {
-            Component::ParentDir => {
-                depth -= 1;
-                if depth < 0 {
-                    return true;
-                }
-            }
-            Component::Normal(_) => depth += 1,
-            Component::CurDir => {}
-            Component::RootDir | Component::Prefix(_) => return true,
-        }
+/// Does a relative symlink with `target`, lying in folder `link_dir` of the
+/// AppDir `root` (relative to it), lead out of `root`, or round in a loop?
+/// The target is followed link by link inside `root`
+/// ([`sam_detect::inside::follow`]): a link it passes on the way counts
+/// where it leads, not by its text. A walk that reaches a link to an
+/// absolute path does not escape: that link is meaningful only inside the
+/// sandbox, and SAM never follows it outside one.
+pub fn escapes(root: &Path, link_dir: &Path, target: &Path) -> bool {
+    if target.is_absolute() {
+        return false;
     }
-    false
+    sam_detect::inside::follow(root, &link_dir.join(target)) == sam_detect::inside::Walked::Outside
 }
 
 /// Resolve `rel` inside `root`, refusing anything that ends up outside it
@@ -232,14 +268,118 @@ mod tests {
     /// A symlink that points outside the unpacked app is recognized.
     #[test]
     fn symlinks_pointing_outside_the_app_are_recognized() {
-        assert!(!escapes(Path::new("usr/lib"), Path::new("libfoo.so.1")));
-        assert!(!escapes(Path::new("usr/lib"), Path::new("../../AppRun")));
+        let d = tempfile::tempdir().unwrap();
+        let root = d.path();
+        assert!(!escapes(
+            root,
+            Path::new("usr/lib"),
+            Path::new("libfoo.so.1")
+        ));
+        assert!(!escapes(
+            root,
+            Path::new("usr/lib"),
+            Path::new("../../AppRun")
+        ));
         assert!(escapes(
+            root,
             Path::new("usr/lib"),
             Path::new("../../../etc/passwd")
         ));
-        assert!(escapes(Path::new(""), Path::new("../x")));
-        assert!(!escapes(Path::new("a"), Path::new("./b/../c")));
+        assert!(escapes(root, Path::new(""), Path::new("../x")));
+        assert!(!escapes(root, Path::new("a"), Path::new("./b/../c")));
+    }
+
+    /// A chain of links is judged where it leads, link by link, not by the
+    /// text of its last link: `a/up -> ..` stays inside the app, but
+    /// `esc -> a/up/..` passes through it to one folder above the app and
+    /// is removed, and so are links that go round in a loop. A relative
+    /// link that reaches a link to an absolute path stays: both mean
+    /// something only inside the sandbox, and SAM never follows them
+    /// outside one (review S5-2).
+    #[test]
+    fn a_link_chain_out_of_the_app_is_removed() {
+        let d = tempfile::tempdir().unwrap();
+        let root = d.path().join("AppDir");
+        fs::create_dir_all(root.join("a")).unwrap();
+        fs::create_dir_all(root.join("usr/lib")).unwrap();
+        fs::write(root.join("AppRun"), b"#!/bin/sh\n").unwrap();
+        fs::write(root.join("usr/lib/libfoo.so.1"), b"x").unwrap();
+        symlink("..", root.join("a/up")).unwrap();
+        symlink("a/up/..", root.join("esc")).unwrap();
+        // Two steps through the chain, each of which reads as inside.
+        symlink("../a/up/a/up/..", root.join("usr/deep")).unwrap();
+        // Loops: each of these links leads back to itself.
+        symlink("a/../round", root.join("round")).unwrap();
+        symlink("self", root.join("self")).unwrap();
+        // Through a kept absolute link: meaningful only in the sandbox.
+        symlink("/usr", root.join("abs")).unwrap();
+        symlink("abs/../..", root.join("through-abs")).unwrap();
+        // Chains that stay inside are kept.
+        symlink("a/up/AppRun", root.join("start")).unwrap();
+        symlink("libfoo.so.1", root.join("usr/lib/libfoo.so")).unwrap();
+        symlink("../../a/up/usr/lib/libfoo.so", root.join("usr/lib/again")).unwrap();
+
+        let r = normalize(&root, &Limits::default(), Instant::now()).unwrap();
+        let gone = |p: &str| fs::symlink_metadata(root.join(p)).is_err();
+        for p in ["esc", "usr/deep", "round", "self"] {
+            assert!(gone(p), "{p} leads out of the app or loops: {r:?}");
+        }
+        for p in [
+            "a/up",
+            "abs",
+            "through-abs",
+            "start",
+            "usr/lib/libfoo.so",
+            "usr/lib/again",
+        ] {
+            assert!(!gone(p), "{p} stays inside the app or the sandbox: {r:?}");
+        }
+        assert_eq!(r.removed_symlinks.len(), 4, "{r:?}");
+        assert!(
+            r.removed_symlinks.iter().any(|l| l == "esc -> a/up/.."),
+            "{r:?}"
+        );
+    }
+
+    /// A chain through folders the image locked is judged as the finished
+    /// folder leads, whichever folder is listed first: `p/l1` passes
+    /// `q/u1 -> ..` and `q/l2` passes `p/u2 -> ..`, so each climbs one
+    /// folder above the app, although a link judged before the other
+    /// folder was opened would take `u1` or `u2` for a plain name and keep
+    /// it (review of PR 222, M1). `u1` and `u2` lead to the app's top and
+    /// stay.
+    #[test]
+    fn a_link_chain_through_a_locked_folder_is_removed() {
+        let d = tempfile::tempdir().unwrap();
+        let root = d.path().join("AppDir");
+        let (p, q) = (root.join("p"), root.join("q"));
+        fs::create_dir_all(&p).unwrap();
+        fs::create_dir_all(&q).unwrap();
+        symlink("../q/u1/..", p.join("l1")).unwrap();
+        symlink("..", p.join("u2")).unwrap();
+        symlink("../p/u2/..", q.join("l2")).unwrap();
+        symlink("..", q.join("u1")).unwrap();
+        for dir in [&p, &q] {
+            fs::set_permissions(dir, fs::Permissions::from_mode(0o000)).unwrap();
+        }
+        let locked = fs::symlink_metadata(q.join("u1")).is_err();
+        let r = normalize(&root, &Limits::default(), Instant::now());
+        for dir in [&p, &q] {
+            fs::set_permissions(dir, fs::Permissions::from_mode(0o755)).unwrap();
+        }
+        assert!(
+            locked,
+            "mode 000 must lock the folder: run as a normal user"
+        );
+        let r = r.unwrap();
+        let gone = |p: &str| fs::symlink_metadata(root.join(p)).is_err();
+        for l in ["p/l1", "q/l2"] {
+            assert!(gone(l), "{l} leads out of the app: {r:?}");
+        }
+        for l in ["p/u2", "q/u1"] {
+            assert!(!gone(l), "{l} leads to the app's top: {r:?}");
+        }
+        assert_eq!(r.removed_symlinks.len(), 2, "{r:?}");
     }
 
     /// Paths from the AppImage image are made relative, and paths that climb out with .. are refused.

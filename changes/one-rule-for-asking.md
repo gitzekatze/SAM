@@ -9,9 +9,9 @@
   asked nothing at all when its permission list failed to load.
 - Settings that take a protection away count in the risk word: the syscall
   filter or Landlock switched off, nested namespaces, passed-through
-  variables that hold secrets, local services the app may reach, and raw
-  Bubblewrap arguments (now *Dangerous*). The network together with your
-  home, keys or passwords is *Dangerous*: the app can send what it reads.
+  variables that hold secrets, and local services the app may reach. The
+  network together with your home, keys or passwords is *Dangerous*: the
+  app can send what it reads.
 - Every switch shows the same risk word as the assessment behind the
   badges and the asking (raw sound devices are *Think twice* in both now).
 - An app's "Strict syscall filter" switch works by itself; the separate

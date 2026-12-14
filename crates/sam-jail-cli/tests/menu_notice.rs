@@ -111,6 +111,36 @@ fn read(path: &Path) -> String {
     fs::read_to_string(path).unwrap_or_default()
 }
 
+/// The stand-in Bubblewrap of SAM's tests.
+const STAND_IN_BWRAP: &str = include_str!("../../../tests/stand-in-bwrap.sh");
+
+/// Writes the stand-in Bubblewrap (`tests/stand-in-bwrap.sh`) as `bwrap`
+/// into the folder `tools`: it runs the real Bubblewrap `real`, and plants
+/// `words` into the start of an app and into the sandbox check, right
+/// before the read-only remounts that end SAM's options. Returns the
+/// marker file it writes when it plants them; there is none yet.
+fn stand_in_bwrap(tools: &Path, real: &Path, words: &[String]) -> std::path::PathBuf {
+    assert!(
+        words.iter().all(|w| !w.is_empty() && !w.contains('\n')),
+        "the stand-in plants whole lines: {words:?}"
+    );
+    let quoted = |s: &str| format!("'{}'", s.replace('\'', r"'\''"));
+    let marker = tools.join("planted");
+    let mut text = STAND_IN_BWRAP.to_string();
+    for (name, value) in [
+        ("real_bwrap", real.display().to_string()),
+        ("marker", marker.display().to_string()),
+        ("planted", words.join("\n")),
+    ] {
+        let empty = format!("\n{name}=''\n");
+        assert!(text.contains(&empty), "the stand-in has its setting {name}");
+        text = text.replacen(&empty, &format!("\n{name}={}\n", quoted(&value)), 1);
+    }
+    script(&tools.join("bwrap"), &text);
+    let _ = fs::remove_file(&marker);
+    marker
+}
+
 /// What `path` holds once it contains `needle`. The button is waited for
 /// in a process of its own that outlives the start, so its notice and the
 /// window come a moment later; fails after a minute without it.
@@ -163,7 +193,7 @@ fn add(root: &Path, name: &str, apprun: &str) -> String {
 /// know, a file name that is not text) is told in a notice, naming what
 /// went wrong; the start still ends with an error. An app SAM does not know
 /// has nothing to repair in SAM's window, so that notice does not send the
-/// person there.
+/// person there; any other refusal does, in a sentence of its own.
 #[test]
 fn a_refused_menu_start_is_told_in_a_notice() {
     let tmp = tempfile::tempdir().unwrap();
@@ -192,6 +222,22 @@ fn a_refused_menu_start_is_told_in_a_notice() {
     assert!(
         seen.contains("SAM could not start the app") && seen.contains("not valid text"),
         "the notice says why: {seen:?}\n{}",
+        String::from_utf8_lossy(&run.stderr)
+    );
+
+    // Any other refusal (here: settings SAM cannot read) sends the person
+    // to SAM to repair it. The refusal ends with its function, "(SAM
+    // function 19)"; the notice's own sentence starts after a full stop,
+    // never run into it: a notice shows no line breaks.
+    fs::remove_file(root.join("notices")).unwrap();
+    fs::create_dir(root.join("config/config.toml")).unwrap();
+    let run = menu_start(root, &[OsStr::new("--app-id"), OsStr::new("x")], None);
+    assert_eq!(run.status.code(), Some(1));
+    let seen = read(&root.join("notices"));
+    assert!(
+        seen.contains("SAM could not start the app")
+            && seen.contains("(SAM function 19). Open SAM to repair it."),
+        "the notice sends the person to SAM: {seen:?}\n{}",
         String::from_utf8_lossy(&run.stderr)
     );
 }
@@ -248,19 +294,25 @@ fn a_menu_start_the_sandbox_check_refuses_points_to_test() {
     )
     .unwrap();
     let id = add(root, "Quick", "#!/bin/sh\nexit 0\n");
-    // Documents is "No access", but a raw Bubblewrap argument mounts it.
+    // Documents is "No access", but the stand-in Bubblewrap mounts it in
+    // the sandbox.
     let docs = root.join("home/Documents").display().to_string();
-    let leak = serde_json::json!(["--ro-bind", docs, docs]).to_string();
-    sam(
-        root,
-        &["set", &id, "advanced.extra_bwrap_args", &leak, "--yes"],
+    let real = sam_core::util::which("bwrap").unwrap();
+    let marker = stand_in_bwrap(
+        &root.join("tools"),
+        &real,
+        &["--ro-bind".into(), docs.clone(), docs],
     );
     let run = menu_start(root, &[OsStr::new("--app-id"), OsStr::new(&id)], None);
     let err = String::from_utf8_lossy(&run.stderr);
+    assert!(
+        marker.exists(),
+        "the stand-in Bubblewrap planted its words into the check: {err}"
+    );
     assert_eq!(run.status.code(), Some(1), "the start stops: {err}");
     let seen = read(&root.join("notices"));
     assert!(
-        seen.contains("Quick was not started") && seen.contains("→ Test"),
+        seen.contains("Quick was not started") && seen.contains(". Open SAM → Quick → Test."),
         "the notice points to Test: {seen:?}\n{err}"
     );
 }

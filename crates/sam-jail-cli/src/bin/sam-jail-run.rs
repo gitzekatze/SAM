@@ -348,10 +348,19 @@ fn main() {
             let part = sam_core::i18n::trf("SAM function {id}", &[("id", &function)]);
             errln!("sam-jail-run: {message} ({part})");
             // Refused for the moment (its sandbox is being changed):
-            // nothing to repair, it starts once that is done.
+            // nothing to repair, it starts once that is done. Its own code,
+            // so SAM's window says so too and offers no repair.
             if sam_core::error::code_of(&e) == Some("app-being-changed") {
                 notify(&sam_core::i18n::tr("SAM could not start the app"), &message);
-                std::process::exit(1);
+                std::process::exit(sam_core::error::EXIT_APP_BEING_CHANGED);
+            }
+            // Another copy of the app runs with another plan: nothing to
+            // repair, it starts once that copy is closed, which the message
+            // names. Its own code, so SAM's window says so too and offers
+            // no repair.
+            if sam_core::error::code_of(&e) == Some(sam_runner::same_plan::OTHER_COPY_RUNNING) {
+                notify(&sam_core::i18n::tr("SAM did not start the app"), &message);
+                std::process::exit(sam_core::error::EXIT_OTHER_COPY_RUNNING);
             }
             // A file of a format this SAM does not read (an app record an
             // older SAM saved, or a file of a newer SAM): SAM's window does
@@ -401,7 +410,7 @@ fn main() {
             notify(
                 &sam_core::i18n::tr("SAM could not start the app"),
                 &sam_core::i18n::trf(
-                    "{error}\nOpen SAM to repair it.",
+                    "{error}. Open SAM to repair it.",
                     &[("error", &format!("{message} ({part})"))],
                 ),
             );
@@ -502,7 +511,7 @@ fn launch(args: Vec<String>, start_anyway: bool) -> Result<i32> {
             notify(
                 &sam_core::i18n::trf("{app} was not started", &[("app", &entry.display_name())]),
                 &sam_core::i18n::trf(
-                    "{reason}.\nOpen SAM → {app} → Test.",
+                    "{reason}. Open SAM → {app} → Test.",
                     &[
                         ("reason", &format!("{e:#}")),
                         ("app", &entry.display_name()),

@@ -665,10 +665,16 @@ under *What's new* already.
 - *Compatibility mode* and *May not start* are separate labels; *May not
   start* clears after the first successful start.
 - Log analysis reads stdout as well as stderr.
-- `advanced.extra_backend_args` is now `advanced.extra_bwrap_args` (a
-  preset saved under the old name, and settings handed in as JSON under
-  it, are still read with their arguments).
-  Internally, the crate `sam-backend-bubblewrap` is now `sam-sandbox`.
+- Raw Bubblewrap arguments (`advanced.extra_backend_args`, now named
+  `advanced.extra_bwrap_args`) are no longer supported: settings or a
+  preset that still have them, or settings handed in as JSON with them, do
+  not start, and SAM names the setting and the command that removes them;
+  the check of settings for an AppImage not yet added says how to leave
+  them out. `set` and `group set` add none, also not through a value for
+  the group `advanced` that names them `extra_backend_args`. For the old
+  key `advanced.extra_backend_args` itself, `set`, `group set` and `get`
+  name the new one, `advanced.extra_bwrap_args`. Internally, the crate
+  `sam-backend-bubblewrap` is now `sam-sandbox`.
 - Detection skips bundled musl (Alpine) variants.
 - The app is called *SAM - Sandboxed AppImage Manager* everywhere it
   introduces itself: window title, About, menu entry, metainfo, man pages,
@@ -784,8 +790,9 @@ under *What's new* already.
 
 - The never-enforced "filtered" network mode, `network.allowed_hosts`, the
   system-bus name lists and three unused config keys (settings files and
-  presets that hold them are still read, and so are settings handed in as
-  JSON; a "filtered" network there counts as no network).
+  presets that hold them are still read, and so are permission sets and
+  presets handed in as JSON; a "filtered" network there, or given to
+  `set`, counts as no network).
 - The placeholder for eBPF network filtering (Preferences, `doctor`), a
   feature that was never built.
 - Outdated design and handover documents from before the GTK window.

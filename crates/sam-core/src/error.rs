@@ -21,6 +21,21 @@ pub const EXIT_PROTECTION_MISSING: i32 = 75;
 /// anyway. 76 follows 75 (`EX_PROTOCOL`, otherwise unused by SAM).
 pub const EXIT_PLACE_CHANGED: i32 = 76;
 
+/// How SAM's launcher ends when it did not start the app because a copy
+/// of it still runs whose sandbox shows the folders of the computer
+/// differently than this start would (code `other-copy-running`): the app
+/// never ran, nothing needs repairing, and it starts once that copy is
+/// closed, so SAM's window says that and offers no repair. 77 follows 76
+/// (`EX_NOPERM`, otherwise unused by SAM).
+pub const EXIT_OTHER_COPY_RUNNING: i32 = 77;
+
+/// How SAM's launcher ends when it did not start the app because its
+/// sandbox is being changed right now (code `app-being-changed`: unpacked
+/// again, updated or removed): the app never ran, nothing needs repairing,
+/// and it starts once that is done, so SAM's window says that and offers
+/// no repair. 78 follows 77 (`EX_CONFIG`, otherwise unused by SAM).
+pub const EXIT_APP_BEING_CHANGED: i32 = 78;
+
 /// An error with a fixed code, such as `signing-key-changed`.
 #[derive(Debug, Clone)]
 pub struct CodedError {

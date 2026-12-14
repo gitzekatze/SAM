@@ -1,23 +1,28 @@
 //! The two names of SAM 0.1.0 that permission sets handed to SAM still
 //! carry, read as this SAM names them before the permissions are read:
 //! - raw Bubblewrap arguments, `[advanced] extra_backend_args`, read as
-//!   `extra_bwrap_args`. Ignored, they would be dropped without a word, and
-//!   a dropped argument can drop a restriction (`--unshare-net` keeps an app
-//!   off the network). Where both names hold a list, both lists stay, the
-//!   old one first. A value that is no list stays as it is, so the input is
+//!   `extra_bwrap_args`, which SAM no longer supports: read, they stop the
+//!   start of an app that has them, and `set` refuses them. Ignored, they
+//!   would be dropped without a word, and a dropped argument can drop a
+//!   restriction the person counted on (`--unshare-net` kept an app off the
+//!   network). Where both names hold a list, both lists stay, the old one
+//!   first. A value that is no list stays as it is, so the input is
 //!   refused as any value of the wrong kind is, never read without it;
 //! - the network mode `filtered`, read as `none`, which is how SAM 0.1.0
 //!   enforced it. Not read, it would refuse the whole input.
 //!
-//! One rule for every input that holds a permission set: a preset file
-//! (TOML; presets have no format floor, unlike app records, so a preset
-//! SAM 0.1.0 saved is still read with what it holds), and a permission set
-//! or preset handed in as JSON (`profile set`, `profile change`, `add` and
-//! `preview` with `--permissions-stdin`, `evaluate`, `verify
-//! --permissions-stdin`, `group restore`, `preset put`), as scripts
-//! written for SAM 0.1.0 send it. App records are not read this way: one
-//! of an older format is not read at all, and a current one whose network
-//! says `filtered` is damaged.
+//! One rule for every input that holds a permission set, whole or in
+//! part: a preset file (TOML; presets have no format floor, unlike app
+//! records, so a preset SAM 0.1.0 saved is still read with what it holds),
+//! a permission set or preset handed in as JSON (`profile set`, `profile
+//! change`, `add` and `preview` with `--permissions-stdin`, `evaluate`,
+//! `verify --permissions-stdin`, `group restore`, `preset put`), as
+//! scripts written for SAM 0.1.0 send it, and a value given to `set` or
+//! `group set` (`PermissionSet::set_key`). SAM 0.1.0's key for the raw
+//! arguments, `advanced.extra_backend_args`, is refused by `set`, `group
+//! set` and `get` with the key's name now ([`key_named_now`]). App records
+//! are not read this way: one of an older format is not read at all, and a
+//! current one whose network says `filtered` is damaged.
 
 use serde::de::DeserializeOwned;
 use serde_json::Value as JsonValue;
@@ -77,6 +82,13 @@ pub fn read_in_json(value: &mut JsonValue, pointers: &[&str]) {
     }
 }
 
+/// The key a setting has now, for a key SAM 0.1.0 gave it under another
+/// name (`advanced.extra_backend_args`, the raw arguments), or None. `set`,
+/// `group set` and `get` refuse such a key and name this one.
+pub fn key_named_now(key: &str) -> Option<&'static str> {
+    (key == "advanced.extra_backend_args").then_some("advanced.extra_bwrap_args")
+}
+
 /// Parses `text` as JSON and reads it as a `T` after the two names are read
 /// in each permission set `pointers` names ([`read_in_json`]).
 pub fn from_json<T: DeserializeOwned>(text: &str, pointers: &[&str]) -> serde_json::Result<T> {
@@ -113,7 +125,7 @@ mod tests {
             read_in_toml(&mut table);
             let from_toml: PermissionSet = toml::Value::Table(table).try_into().unwrap();
             assert_eq!(from_json, from_toml, "{case}");
-            assert_eq!(from_json.advanced.extra_bwrap_args, args, "{case}");
+            assert_eq!(from_json.advanced.removed_bwrap_args, args, "{case}");
             assert_eq!(from_json.network.mode, mode, "{case}");
         }
         // A value that is no list is refused, never dropped.

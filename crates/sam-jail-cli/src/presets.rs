@@ -277,7 +277,8 @@ pub(crate) fn group_cmd(app: &Sam, out: &Out, cmd: GroupCmd) -> Result<()> {
                             "Would change {key} to {value} for {n} app",
                             "Would change {key} to {value} for {n} apps",
                             n as u64,
-                            &[("key", &key), ("value", &value)]
+                            // The value as stored, not as given.
+                            &[("key", &key), ("value", &r.value)]
                         )
                     );
                 } else {
@@ -287,7 +288,7 @@ pub(crate) fn group_cmd(app: &Sam, out: &Out, cmd: GroupCmd) -> Result<()> {
                             "Changed {key} to {value} for {n} app",
                             "Changed {key} to {value} for {n} apps",
                             n as u64,
-                            &[("key", &key), ("value", &value)]
+                            &[("key", &key), ("value", &r.value)]
                         )
                     );
                     if r.apps.iter().any(|a| a.changed && a.running) {

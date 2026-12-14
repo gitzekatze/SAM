@@ -138,6 +138,15 @@ fn before_save() {
     record_lock_tests::before_save();
 }
 
+/// A setting's value as `set` and `group set` take it on the command line:
+/// a word as it is, any other value as JSON.
+fn value_text(v: &serde_json::Value) -> String {
+    match v {
+        serde_json::Value::String(s) => s.clone(),
+        v => v.to_string(),
+    }
+}
+
 impl Sam {
     // ---------------------------------------------------------- profiles
 
@@ -443,6 +452,9 @@ impl Sam {
     /// ([`crate::launch::end_stopped_check`]): the try kept beside the last
     /// start that ran, never a failed check that offers a repair.
     pub fn check_before_start(&self, entry: &mut AppEntry, host: &HostInfo) -> Result<()> {
+        // Raw Bubblewrap arguments stop the start itself, in its own words,
+        // before the check or anything else ([`crate::launch::refuse_raw_arguments`]).
+        crate::launch::refuse_raw_arguments(entry)?;
         self.make_own_tmp_folder(entry)?;
         if !self.config.security.check_before_launch {
             return Ok(());
@@ -526,6 +538,16 @@ impl Sam {
         path: &Path,
         perms: Option<PermissionSet>,
     ) -> Result<crate::verify::Outcome> {
+        // Settings that still hold raw Bubblewrap arguments end the check
+        // before anything else, as a start's do. The scratch app below has
+        // no app page and an ID nobody can use, so the stop names the
+        // settings being checked instead of an app.
+        if let Some(stop) = perms
+            .as_ref()
+            .and_then(sam_core::permissions::raw_arguments_stop_in_check)
+        {
+            return Err(stop.into());
+        }
         let path = fs::canonicalize(path).with_context(|| {
             sam_core::i18n::trf("{file} does not exist", &[("file", &path.display())])
         })?;
@@ -1053,6 +1075,18 @@ impl Sam {
             crate::gate::refuse_tmp_grants(Some(&e), &e.profile.permissions, &new)?;
             entries.push((e, new));
         }
+        // The value as stored, not as given (`filtered` is stored as
+        // `none`), as `set` answers: of the first app whose value changes,
+        // else of the first app. Read back from the record below once it
+        // is saved.
+        if let Some((_, new)) = entries
+            .iter()
+            .find(|(e, new)| *new != e.profile.permissions)
+            .or(entries.first())
+        {
+            out.value = value_text(&new.get_key(key)?);
+        }
+        let mut stored = false;
         if !dry_run {
             let pairs: Vec<(PermissionSet, PermissionSet)> = entries
                 .iter()
@@ -1085,6 +1119,10 @@ impl Sam {
                 );
                 e.profile.preset = None;
                 self.save_profile(&read, &mut e, SetChange::Switches, Grants::Refused)?;
+                if !stored {
+                    stored = true;
+                    out.value = value_text(&e.profile.permissions.get_key(key)?);
+                }
             }
         }
         Ok(out)

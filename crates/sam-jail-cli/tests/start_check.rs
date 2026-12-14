@@ -57,6 +57,61 @@ fn sam_with(root: &Path, args: &[&str], stdin: &str) -> Output {
     c.wait_with_output().unwrap()
 }
 
+/// [`sam`] with the stand-in Bubblewrap in the folder `tools`
+/// ([`stand_in_bwrap`]) first on `PATH`, which SAM may run from there
+/// (`SAM_TRUST_TOOLS_IN`).
+fn sam_with_stand_in(root: &Path, tools: &Path, args: &[&str]) -> Output {
+    Command::new(root.join("bin/sam-jail"))
+        .args(args)
+        .env("SAM_CONFIG_DIR", root.join("config"))
+        .env("SAM_DATA_DIR", root.join("data"))
+        .env("SAM_APPLICATIONS_DIR", root.join("applications"))
+        .env("HOME", root.join("home"))
+        .env("XDG_CONFIG_HOME", root.join("home/.config"))
+        .env("XDG_DATA_HOME", root.join("home/.local/share"))
+        .env("XDG_RUNTIME_DIR", root.join("run"))
+        .env("LC_ALL", "C")
+        .env_remove("LANGUAGE")
+        .env("PATH", format!("{}:/usr/bin:/bin", tools.display()))
+        .env("SAM_TRUST_TOOLS_IN", tools)
+        .stdin(Stdio::null())
+        .output()
+        .unwrap()
+}
+
+/// The stand-in Bubblewrap of SAM's tests.
+const STAND_IN_BWRAP: &str = include_str!("../../../tests/stand-in-bwrap.sh");
+
+/// Writes the stand-in Bubblewrap (`tests/stand-in-bwrap.sh`) as `bwrap`
+/// into the folder `tools`: it runs the real Bubblewrap `real`, and plants
+/// `words` into the start of an app and into the sandbox check, right
+/// before the read-only remounts that end SAM's options. Returns the
+/// marker file it writes when it plants them; there is none yet.
+fn stand_in_bwrap(tools: &Path, real: &Path, words: &[String]) -> std::path::PathBuf {
+    use std::os::unix::fs::PermissionsExt;
+    assert!(
+        words.iter().all(|w| !w.is_empty() && !w.contains('\n')),
+        "the stand-in plants whole lines: {words:?}"
+    );
+    let quoted = |s: &str| format!("'{}'", s.replace('\'', r"'\''"));
+    let marker = tools.join("planted");
+    let mut text = STAND_IN_BWRAP.to_string();
+    for (name, value) in [
+        ("real_bwrap", real.display().to_string()),
+        ("marker", marker.display().to_string()),
+        ("planted", words.join("\n")),
+    ] {
+        let empty = format!("\n{name}=''\n");
+        assert!(text.contains(&empty), "the stand-in has its setting {name}");
+        text = text.replacen(&empty, &format!("\n{name}={}\n", quoted(&value)), 1);
+    }
+    let bwrap = tools.join("bwrap");
+    fs::write(&bwrap, text).unwrap();
+    fs::set_permissions(&bwrap, fs::Permissions::from_mode(0o755)).unwrap();
+    let _ = fs::remove_file(&marker);
+    marker
+}
+
 #[test]
 fn sam_jail_run_refuses_a_sandbox_whose_settings_do_not_apply() {
     if !bwrap_works() {
@@ -95,29 +150,33 @@ fn sam_jail_run_refuses_a_sandbox_whose_settings_do_not_apply() {
         .as_str()
         .unwrap()
         .to_string();
-    // Documents is "No access", but a raw Bubblewrap argument mounts it.
+    // Documents is "No access".
     let docs = root.join("home/Documents").display().to_string();
     let leak = serde_json::json!(["--ro-bind", docs, docs]).to_string();
-    // Raw arguments are Dangerous: refused without --yes, saying what it
-    // adds (audit D-M9: applied silently).
-    let refused = sam(root, &["set", &id, "advanced.extra_bwrap_args", &leak]);
-    assert!(!refused.status.success());
-    assert!(
-        String::from_utf8_lossy(&refused.stderr).contains("--yes"),
-        "{}",
-        String::from_utf8_lossy(&refused.stderr)
-    );
-    let set = sam(
+    // Raw arguments are no longer supported: `set` refuses them, never
+    // applying them silently (audit D-M9: applied silently).
+    let refused = sam(
         root,
-        &["set", &id, "advanced.extra_bwrap_args", &leak, "--yes"],
+        &["--json", "set", &id, "advanced.extra_bwrap_args", &leak],
     );
-    assert!(
-        set.status.success(),
+    assert!(!refused.status.success());
+    assert_eq!(
+        json(&refused)["code"],
+        "raw-arguments-removed",
         "{}",
-        String::from_utf8_lossy(&set.stderr)
+        String::from_utf8_lossy(&refused.stdout)
     );
-    let run = sam(root, &["run", &id]);
+    // The stand-in Bubblewrap mounts Documents in the sandbox all the same.
+    let tools = root.join("tools");
+    fs::create_dir_all(&tools).unwrap();
+    let real = sam_core::util::which("bwrap").unwrap();
+    let marker = stand_in_bwrap(&tools, &real, &["--ro-bind".into(), docs.clone(), docs]);
+    let run = sam_with_stand_in(root, &tools, &["run", &id]);
     let err = String::from_utf8_lossy(&run.stderr);
+    assert!(
+        marker.exists(),
+        "the stand-in Bubblewrap planted its words into the check: {err}"
+    );
     assert!(!run.status.success(), "the start stops: {err}");
     assert!(err.contains("sandbox check failed"), "and says why: {err}");
     assert!(err.contains("Documents"), "naming the setting: {err}");
@@ -282,6 +341,15 @@ fn no_start_while_the_sandbox_is_being_changed() {
             err.contains("is being changed"),
             "{name}: and says why: {err}"
         );
+        // From the menu and the window: with its own code, which SAM's
+        // window answers as such, without a repair offer.
+        if name == "sam-jail-run" {
+            assert_eq!(
+                out.status.code(),
+                Some(sam_core::error::EXIT_APP_BEING_CHANGED),
+                "{name}: {err}"
+            );
+        }
         assert!(
             t.elapsed() < std::time::Duration::from_secs(5),
             "{name}: at once, not after {:?}",

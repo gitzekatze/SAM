@@ -1377,19 +1377,6 @@ impl Args {
             self.note_mount(op, &at);
         }
     }
-    /// The person's own Bubblewrap arguments (`advanced.extra_bwrap_args`,
-    /// checked by [`raw_problem`]), word by word as given, each mount they
-    /// make noted: a later one covers what was mounted below its place.
-    fn raw(&mut self, words: &[String]) {
-        let mut i = 0;
-        while let Some(option) = words.get(i) {
-            let n = sam_core::sandbox::bwrap_values(option).unwrap_or(0);
-            let end = (i + 1 + n).min(words.len());
-            self.v.extend(words[i..end].iter().cloned());
-            self.note_mount(option, &words[i + 1..end]);
-            i = end;
-        }
-    }
     /// Binds the host place `src` at `dest` with `op` as SAM judged it,
     /// and notes what SAM finds there now for SAM's helper, which checks it
     /// at `dest` inside the finished sandbox before the app runs
@@ -1886,8 +1873,8 @@ fn no_name_left(opened: &fs::Metadata, name: &Path) -> bool {
 ///   kind, its mount and the way to it without a link are checked, where
 ///   SAM can tell that the sandbox reaches it without a link
 ///   ([`reached_without_link`]), and no folder is named.
-/// - Anything else (a bind SAM does not check, `/dev`, an overlay, the
-///   person's own raw arguments): SAM cannot tell what the sandbox shows
+/// - Anything else (a bind SAM does not check, `/dev`, an overlay): SAM
+///   cannot tell what the sandbox shows
 ///   there, and checked, the cover would end every such start, so it stays
 ///   unchecked, as before.
 ///
@@ -3336,39 +3323,9 @@ impl Bubblewrap {
         plan: &StartPlan,
         count_only: bool,
     ) -> Result<(SandboxCommand, usize)> {
-        // The person's raw arguments come right before SAM's last ones
-        // (`--remount-ro /`, then its helper): an option there missing its
-        // values would take them, and a word where an option belongs would
-        // run instead of the app; either way the root would stay writable
-        // without a word (review B2 R58, independent review of PR 133).
-        // `--args` hides more arguments in a descriptor, where SAM's look
-        // at the places Bubblewrap makes cannot read them (owner decision
-        // of 2026-11-30, part B).
-        if let Some(problem) = raw_problem(&ctx.permissions.advanced.extra_bwrap_args) {
-            anyhow::bail!(
-                "{}",
-                match problem {
-                    RawProblem::Unfinished(option) => sam_core::i18n::trf(
-                        "the extra Bubblewrap arguments end with {option}, which needs more values; SAM does not start the app until the setting is complete",
-                        &[("option", &option)]
-                    ),
-                    RawProblem::NotAnOption(word) => sam_core::i18n::trf(
-                        "the extra Bubblewrap arguments hold {word} where an option belongs, which Bubblewrap would run instead of the app; SAM does not start the app until the setting is fixed",
-                        &[("word", &word)]
-                    ),
-                    RawProblem::Unknown(option) => sam_core::i18n::trf(
-                        "the extra Bubblewrap arguments hold {option}, an option SAM does not know; SAM does not start the app until the setting is changed",
-                        &[("option", &option)]
-                    ),
-                    RawProblem::FromDescriptor(option) => sam_core::sandbox::arguments_unreadable(
-                        &ctx.app_name,
-                        &sam_core::sandbox::TreeReadError::Unreadable(
-                            sam_core::sandbox::BwrapReadError::FromDescriptor(option)
-                        )
-                    ),
-                }
-            );
-        }
+        // Raw Bubblewrap arguments are no longer part of any command: a
+        // start, check or command with them ends before it is prepared
+        // (`sam_runner::launch::refuse_raw_arguments`).
         let var = |v: &str| std::env::var_os(v).map(PathBuf::from);
         if let Some(odd) = odd_config_folder(
             var("XDG_CONFIG_HOME").as_deref(),
@@ -4969,10 +4926,9 @@ impl Section<'_> {
         }
     }
 
-    /// Working directory, SAM's helper (Landlock, syscall filter, the app's start), extra arguments, and the command itself.
+    /// Working directory, SAM's helper (Landlock, syscall filter, the app's start), and the command itself.
     fn finish_command(&mut self) {
         let ctx = self.ctx;
-        let p = &ctx.permissions;
         // Working directory: the same folder as `$OWD`.
         let chdir = self.start_dir();
         let a = &mut self.a;
@@ -4997,7 +4953,6 @@ impl Section<'_> {
         if let Some(tracer) = &ctx.tracer {
             cmd.extend(tracer.iter().cloned());
         }
-        a.raw(&p.advanced.extra_bwrap_args);
         // The folders rebuilt for the whole home shown read-only, after
         // every mount below them, the deepest first: each empty folder of
         // the sandbox's own becomes read-only. Bubblewrap remounts only the
@@ -5037,46 +4992,6 @@ const SYSTEM_LIB_DIRS: &[&str] = &[
     "/lib/x86_64-linux-gnu",
     "/lib/aarch64-linux-gnu",
 ];
-
-/// What is wrong with the person's raw Bubblewrap arguments, read the way
-/// Bubblewrap reads them, each option with its values.
-#[derive(Debug, PartialEq, Eq)]
-enum RawProblem {
-    /// The list ends inside this option, still missing values: they would
-    /// be taken from SAM's own arguments after it.
-    Unfinished(String),
-    /// A word where an option belongs (or `--`): Bubblewrap would take it
-    /// as the program to run, before SAM's read-only root and its helper.
-    NotAnOption(String),
-    /// An option SAM does not know: how many values follow is unknown.
-    Unknown(String),
-    /// `--args`: Bubblewrap reads more arguments from a descriptor, which
-    /// no reader of the arguments sees, so SAM could not look at the
-    /// places they make before Bubblewrap makes them (owner decision of
-    /// 2026-11-30, part B).
-    FromDescriptor(String),
-}
-
-/// The first problem in the raw arguments `args`, if any.
-fn raw_problem(args: &[String]) -> Option<RawProblem> {
-    let mut i = 0;
-    while let Some(word) = args.get(i) {
-        if word == "--" || !word.starts_with("--") {
-            return Some(RawProblem::NotAnOption(word.clone()));
-        }
-        if word == "--args" {
-            return Some(RawProblem::FromDescriptor(word.clone()));
-        }
-        let Some(n) = sam_core::sandbox::bwrap_values(word) else {
-            return Some(RawProblem::Unknown(word.clone()));
-        };
-        if i + n >= args.len() && n > 0 {
-            return Some(RawProblem::Unfinished(word.clone()));
-        }
-        i += 1 + n;
-    }
-    None
-}
 
 /// `(system copy, place inside the sandbox)` for every bundled library in
 /// `advanced.system_libraries`. Only plain library names count, the
@@ -6630,109 +6545,6 @@ mod tests {
             .output()
             .unwrap();
         assert_eq!(String::from_utf8_lossy(&out.stdout).trim(), "ran");
-    }
-
-    /// `--args` among the extra Bubblewrap arguments stops the start, with
-    /// the text for arguments SAM cannot read, which names it: Bubblewrap
-    /// would read more arguments from a descriptor, which SAM's look at
-    /// the places Bubblewrap makes in the trees the app can write cannot
-    /// see. The reader of the arguments refuses it too, wherever it
-    /// stands. Every other option keeps its values as before.
-    #[test]
-    fn raw_args_from_a_descriptor_are_refused() {
-        let mut ctx = sample_context();
-        for raw in [
-            &["--args", "3"][..],
-            &["--setenv", "A", "1", "--args", "0"],
-            &["--args"],
-        ] {
-            ctx.permissions.advanced.extra_bwrap_args = raw.iter().map(|s| s.to_string()).collect();
-            assert_eq!(
-                raw_problem(&ctx.permissions.advanced.extra_bwrap_args),
-                Some(RawProblem::FromDescriptor("--args".into())),
-                "{raw:?}"
-            );
-            let e = Bubblewrap
-                .build(&ctx)
-                .map(|c| c.args)
-                .unwrap_err()
-                .to_string();
-            assert!(
-                e.starts_with("SAM did not start Hello: it could not read the arguments")
-                    && e.contains("--args reads more arguments from a descriptor")
-                    && e.contains("raw Bubblewrap arguments"),
-                "{raw:?}: {e}"
-            );
-        }
-        // Read as Bubblewrap reads them, SAM's own command with `--args`
-        // anywhere is unreadable too.
-        ctx.permissions.advanced.extra_bwrap_args.clear();
-        let mut args = Bubblewrap.build(&ctx).unwrap().args;
-        sam_core::sandbox::bwrap_places(&args).unwrap();
-        args.insert(1, "--args".into());
-        args.insert(2, "3".into());
-        assert_eq!(
-            sam_core::sandbox::bwrap_places(&args),
-            Err(sam_core::sandbox::BwrapReadError::FromDescriptor(
-                "--args".into()
-            ))
-        );
-    }
-
-    /// Extra Bubblewrap arguments that end with an option missing its
-    /// values stop the start: the option would take SAM's `--remount-ro /`
-    /// after it, and the root would stay writable (review B2 R58).
-    #[test]
-    fn raw_arguments_missing_a_value_stop_the_start() {
-        let mut ctx = sample_context();
-        let refused = |ctx: &LaunchContext| {
-            Bubblewrap.build(ctx).err().is_some_and(|e| {
-                let e = e.to_string();
-                e.contains("needs more values")
-                    || e.contains("where an option belongs")
-                    || e.contains("SAM does not know")
-            })
-        };
-        for raw in [
-            &["--ro-bind-try"][..],
-            &["--ro-bind-try", "/a"],
-            &["--setenv", "A", "1", "--chdir"],
-            &["--overlay", "/u", "/w"],
-            &["--ro-bind", "/a", "/b", "/c"],
-            &["--"],
-            &["--unshare-ipc", "--", "/bin/sh"],
-            &["--setenv", "A", "1", "--not-yet-an-option", "x"],
-        ] {
-            ctx.permissions.advanced.extra_bwrap_args = raw.iter().map(|s| s.to_string()).collect();
-            assert!(refused(&ctx), "{raw:?}");
-        }
-        for raw in [
-            &["--ro-bind-try", "/a", "/b"][..],
-            &["--unshare-ipc"],
-            &["--setenv", "A", "--chdir"],
-        ] {
-            ctx.permissions.advanced.extra_bwrap_args = raw.iter().map(|s| s.to_string()).collect();
-            assert!(!refused(&ctx), "{raw:?}");
-            let a = args_of(&ctx);
-            assert!(has_seq(&a, &["--remount-ro", "/", "--"]), "{raw:?}");
-        }
-        // Each problem by its kind.
-        let problem =
-            |raw: &[&str]| raw_problem(&raw.iter().map(|s| s.to_string()).collect::<Vec<_>>());
-        assert_eq!(
-            problem(&["--ro-bind", "/a", "/b", "/c"]),
-            Some(RawProblem::NotAnOption("/c".into()))
-        );
-        assert_eq!(problem(&["--"]), Some(RawProblem::NotAnOption("--".into())));
-        assert_eq!(
-            problem(&["--nope"]),
-            Some(RawProblem::Unknown("--nope".into()))
-        );
-        assert_eq!(
-            problem(&["--setenv", "A", "1", "--chdir"]),
-            Some(RawProblem::Unfinished("--chdir".into()))
-        );
-        assert_eq!(problem(&["--setenv", "A", "--chdir"]), None);
     }
 
     /// The systemd-run stand-in skips every option of systemd-run that takes
@@ -14419,8 +14231,7 @@ mod checked_place_tests {
     /// place the last one counts), and only a later bind of the same place
     /// onto itself (a pin, a lock) leaves it as it is. A mount below it or
     /// beside it changes nothing. In a real start: a folder that is both an
-    /// extra writable folder and opened with the app is checked once, and
-    /// the person's own Bubblewrap arguments count like SAM's.
+    /// extra writable folder and opened with the app is checked once.
     #[test]
     fn a_place_covered_by_a_later_mount_is_checked_only_once() {
         let (_t, root) = scratch();
@@ -14483,24 +14294,6 @@ mod checked_place_tests {
             cmd.args
         );
         assert_eq!(cmd.held.len(), 1);
-        let raw = |words: &[&str]| -> Vec<CheckedPlace> {
-            let mut c = c.clone();
-            c.permissions.advanced.extra_bwrap_args = words.iter().map(|w| w.to_string()).collect();
-            Bubblewrap.build(&c).unwrap().checked_places
-        };
-        let above = st(&home);
-        assert!(
-            raw(&["--tmpfs", &above]).is_empty(),
-            "covered by the person's own"
-        );
-        assert!(raw(&["--ro-bind", "/usr", &work]).is_empty(), "replaced");
-        assert_eq!(
-            raw(&["--bind", &work, &work]).len(),
-            1,
-            "the same place again"
-        );
-        let deeper = st(&home.join("work/sub"));
-        assert_eq!(raw(&["--tmpfs", &deeper, "--dir", &above]).len(), 1);
     }
 
     /// SAM binds a judged place only as it judged it: reached through a
@@ -14601,9 +14394,9 @@ mod checked_place_tests {
     }
 
     /// Every mount Bubblewrap makes is noted where the record of the
-    /// checked places comes from, in its order: SAM's own options and the
-    /// person's raw ones alike, so no later mount that covers a place goes
-    /// unseen. Compared with the command read the way Bubblewrap reads it.
+    /// checked places comes from, in its order, so no later mount that
+    /// covers a place goes unseen. Compared with the command read the way
+    /// Bubblewrap reads it.
     #[test]
     fn every_mount_of_the_command_is_noted_in_its_order() {
         let (_t, root) = scratch();
@@ -14625,10 +14418,6 @@ mod checked_place_tests {
             c.permissions.filesystem.opened_files = Access::Rw;
             c.args = vec![st(&home.join("notes.txt"))];
             c.permissions.devices.gpu = true;
-            c.permissions.advanced.extra_bwrap_args = ["--tmpfs", "/srv", "--dir", "/x"]
-                .iter()
-                .map(|w| w.to_string())
-                .collect();
             let cmd = Bubblewrap.build(&c).unwrap();
             let noted = NOTED.with(|n| n.borrow().clone());
             let mut read = Vec::new();
@@ -14646,7 +14435,6 @@ mod checked_place_tests {
                 i += 1 + n;
             }
             assert_eq!(noted, read, "home {whole} {access:?}");
-            assert!(read.contains(&PathBuf::from("/srv")));
         }
     }
 
@@ -15752,8 +15540,7 @@ mod checked_place_tests {
     /// onto itself, which would show the hidden place again), and of two
     /// covers at one place the last counts. Binds below it, before or after
     /// it, leave its record as it is, and it drops their records where it
-    /// covers them. In a real start: the person's own Bubblewrap arguments
-    /// count like SAM's.
+    /// covers them. In a real start, the cover is checked once.
     #[test]
     fn a_cover_is_checked_only_where_no_later_mount_covers_it() {
         let (_t, root) = scratch();
@@ -15816,21 +15603,8 @@ mod checked_place_tests {
         fs::create_dir_all(ssh.join("inner")).unwrap();
         // The whole home writable: the read-only one leaves `~/.ssh` out.
         let c = whole_home(&home, Access::Rw);
-        let raw = |words: &[&str]| -> Vec<CheckedPlace> {
-            let mut c = c.clone();
-            c.permissions.advanced.extra_bwrap_args = words.iter().map(|w| w.to_string()).collect();
-            Bubblewrap.build(&c).unwrap().checked_places
-        };
-        let covers = |places: &[CheckedPlace]| places.iter().filter(|p| p.at == ssh).count();
-        assert_eq!(covers(&raw(&[])), 1);
-        assert_eq!(covers(&raw(&["--tmpfs", &st(&home)])), 0, "above");
-        assert_eq!(
-            covers(&raw(&["--ro-bind", &st(&ssh), &st(&ssh)])),
-            0,
-            "shown again"
-        );
-        let inner = st(&ssh.join("inner"));
-        assert_eq!(covers(&raw(&["--tmpfs", &inner])), 1, "below");
+        let places = Bubblewrap.build(&c).unwrap().checked_places;
+        assert_eq!(places.iter().filter(|p| p.at == ssh).count(), 1);
     }
 
     /// A cover whose folder is no longer the one SAM's decision found when

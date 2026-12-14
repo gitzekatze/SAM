@@ -47,6 +47,18 @@ impl Sam {
             plan: Some(&plan),
         };
         let mut warnings = evaluate(perms, &ctx);
+        // Raw Bubblewrap arguments stop every start: the page says so with
+        // the stop's own words, and its button removes them.
+        if let Some(stop) = app.and_then(|a| crate::launch::raw_arguments_stop_of(a, perms)) {
+            warnings.push(
+                Warning::danger(
+                    sam_core::permissions::RAW_ARGUMENTS_REMOVED,
+                    "Raw Bubblewrap arguments",
+                    stop.message,
+                )
+                .with_key(sam_core::permissions::RAW_ARGUMENTS_KEY),
+            );
+        }
         // A 32-bit start program's filter has the socketcall gap; no setting
         // causes or closes it, so it is information, not a warning.
         if app.is_some_and(|a| crate::launch::socket_limit_incomplete(a, perms, &self.config, host))
@@ -541,12 +553,15 @@ fn isolation_for(
     match (bwrap, reader) {
         (Some(bwrap), Some(self_exe)) => {
             // The same system and the same baseline filter as an app; no
-            // nested sandboxes, no Bluetooth (audit I-F17).
+            // nested sandboxes, no Bluetooth (audit I-F17); and no memory
+            // files or System V shared memory, which the address-space
+            // limit does not count (spec B1-1).
             let filter = crate::kernel::filter_bytes(&crate::kernel::SeccompSpec {
                 strict: false,
                 allow_userns: false,
                 bluetooth: false,
                 i386: false,
+                unpacking: true,
             })?;
             Ok(Some(sam_intake::extract::Isolation {
                 bwrap,
@@ -601,7 +616,8 @@ mod unpack_isolation_tests {
         .unwrap()
         .expect("sam-jail-run unpacks in a sandbox");
         assert_eq!(iso.self_exe, cli, "the reader is the sam-jail next to it");
-        // The same system view and baseline filter as an app (audit I-F17).
+        // The same system view and baseline filter as an app (audit I-F17),
+        // with the unpack sandboxes' own rows on top (spec B1-1).
         assert!(iso
             .system
             .windows(3)
@@ -611,7 +627,11 @@ mod unpack_isolation_tests {
             .expect("the unpack sandbox has the syscall filter");
         assert_eq!(
             filter,
-            crate::kernel::filter_bytes(&crate::kernel::SeccompSpec::default()).unwrap()
+            crate::kernel::filter_bytes(&crate::kernel::SeccompSpec {
+                unpacking: true,
+                ..Default::default()
+            })
+            .unwrap()
         );
     }
 

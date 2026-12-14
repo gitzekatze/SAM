@@ -1882,18 +1882,20 @@ fn open_source(source: &Source, sources: &[Option<SourceHandle>]) -> std::io::Re
 /// Bubblewrap is the computer's, and before 0.12.0 it follows a link on the
 /// way to a place it makes, and so makes folders or files outside the
 /// room, where the link leads. A room never places anything inside a place
-/// the app can write ([`room_rules`]), but it does make SAM's own places
-/// again below the other folders of the private home it shows (the empty
-/// folder over SAM's folders below a read-only `~/.config`, say), and a
-/// link there would be walked as at a start. So the look every start makes
-/// comes first here too: the room's arguments `args` read as Bubblewrap
-/// reads them, and the way to every place below a folder of the private
-/// home the room shows (`in_trees`: where its option stands among `args`,
-/// where its handle stands among `handles`, and its path) looked at from
-/// the handle of the very folder shown, one part at a time, without
-/// following any link. A link on the way, or at a place that is not exactly
-/// SAM's own link, refuses the room, naming it; so does a folder that
-/// cannot be looked into and any other error. Nothing is made or moved.
+/// it shows writable ([`room_rules`]), but it does make SAM's own places
+/// again below the other folders it shows that lie in a folder the app can
+/// write (the empty folder over SAM's folders below a read-only
+/// `~/.config` of the private home, say), and a link there would be walked
+/// as at a start. So the look every start makes comes first here too: the
+/// room's arguments `args` read as Bubblewrap reads them, and the way to
+/// every place below such a folder the room shows (`in_trees`: where its
+/// option stands among `args`, where its handle stands among `handles`,
+/// and its path; a folder that lies in the private home, or in a folder of
+/// the computer the start shows writable) looked at from the handle of the
+/// very folder shown, one part at a time, without following any link. A
+/// link on the way, or at a place that is not exactly SAM's own link,
+/// refuses the room, naming it; so does a folder that cannot be looked into
+/// and any other error. Nothing is made or moved.
 fn refuse_planted_links(
     args: &[String],
     in_trees: &[(usize, usize, PathBuf)],
@@ -1938,7 +1940,7 @@ fn refuse_planted_links(
         tree.walk(&parts, p.link_to.as_deref())
             .map_err(|stop| match stop {
                 TreeStop::Link(at) | TreeStop::LinkBelow(at) => anyhow::anyhow!(
-                    "{} is a link the app left in a folder it can write: a room never lets Bubblewrap follow one",
+                    "{} is a link in a folder the app can write: a room never lets Bubblewrap follow one",
                     at.display()
                 ),
                 TreeStop::Unsearchable(at) => anyhow::anyhow!(
@@ -5331,10 +5333,12 @@ exec "$@"
 
     /// A link planted in the app's private home, on the way to a place a
     /// room's Bubblewrap makes there, refuses the room before that
-    /// Bubblewrap starts. A room never places anything inside a place the
-    /// app can write, so a room of the whole home (writable for the app) is
-    /// refused for that already. A room of `~/.config`, which the app sees
-    /// read-only, gets SAM's empty folder over `~/.config/sam/state` again;
+    /// Bubblewrap starts. A room never places anything inside a place it
+    /// shows that the app's sandbox shows writable, however the room shows
+    /// it, so a room of the whole home (writable for the app, here asked for
+    /// read-only) is refused for that already. A room of `~/.config`, which
+    /// the app sees read-only, gets SAM's empty folder over
+    /// `~/.config/sam/state` again;
     /// with `sam` there a link to a folder of the computer (as Bubblewrap
     /// reaches it while it sets up, below `/oldroot`), the computer's
     /// Bubblewrap would make `state` where it leads. Room service refuses
@@ -5387,9 +5391,7 @@ exec "$@"
         let e = a["error"].as_str().unwrap_or_default();
         let link = own.join(".config/sam").display().to_string();
         assert!(
-            e.contains(&format!(
-                "{link} is a link the app left in a folder it can write"
-            )),
+            e.contains(&format!("{link} is a link in a folder the app can write")),
             "{a}"
         );
         assert!(!log.exists(), "the room's Bubblewrap started");
