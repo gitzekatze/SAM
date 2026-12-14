@@ -317,13 +317,15 @@ Bubblewrap arguments* (`advanced.extra_bwrap_args`). Its rating, its
 second question, the check before the start, its warning and its row in
 the window are gone, and no Bubblewrap command SAM builds carries such
 words. Settings that still hold them do not start: the start, the sandbox
-check and the generated command stop before the app or Bubblewrap runs,
-with the code `raw-arguments-removed`, and name the setting and the
-command that removes them; the check of settings for an AppImage not yet
-added stops the same way. The app's page shows the same text as a
-warning, with one button, *Remove raw arguments*. `set` and `group set`
-take only an empty value for the setting, which removes them, and add
-none through the group `advanced`.
+check and the generated command stop before the app runs and before its
+sandbox is set up, with the code `raw-arguments-removed`, and name the
+setting and the command that removes them. The check of settings for an
+AppImage not yet added stops with its own text before SAM reads the
+AppImage, and says how to leave them out. The app's page shows the same
+text as a warning, with one button, *Remove raw arguments*. `set` and
+`group set` take only an empty value for the setting, which removes them,
+and add none through the group `advanced`, also when that value names
+them `extra_backend_args`, as SAM 0.1.0 did.
 
 **Why.** The setting passed any words straight to Bubblewrap, so a single
 argument undid the sandbox: `--bind / /` showed the whole computer to the
@@ -356,30 +358,31 @@ the same numbers. The complexity map on the roadmap decides further
 candidates from evidence.
 
 **Where the code enforces it.**
-- The removed setting, still read so that SAM can name it: the field
-  `removed_bwrap_args` of `AdvancedPerms`, saved as `extra_bwrap_args`
-  ([`crates/sam-core/src/permissions.rs`](../crates/sam-core/src/permissions.rs#L941),
-  line 941); its own rule in `get_key`
-  ([line 1140](../crates/sam-core/src/permissions.rs#L1140)) and
-  `set_key` ([line 1170](../crates/sam-core/src/permissions.rs#L1170));
-  the stop's text: `raw_arguments_stop`
-  ([line 1244](../crates/sam-core/src/permissions.rs#L1244)).
+(By function name, so that the list stays true as the files change.)
+
+- The removed setting, still read so that SAM can name it, in
+  [`crates/sam-core/src/permissions.rs`](../crates/sam-core/src/permissions.rs):
+  the field `removed_bwrap_args` of `AdvancedPerms`, saved as
+  `extra_bwrap_args`; its own rules in `get_key` and `set_key`; the texts
+  of the stops: `raw_arguments_stop` for an app and
+  `raw_arguments_stop_in_check` for the check before an app is added.
 - The stop: `refuse_raw_arguments` in
-  [`crates/sam-runner/src/launch.rs`](../crates/sam-runner/src/launch.rs#L539),
-  line 539, first in `prepare` (the start, the sandbox check and the
-  generated command) and in `check_before_start`.
+  [`crates/sam-runner/src/launch.rs`](../crates/sam-runner/src/launch.rs),
+  first in `prepare` (the start, the sandbox check and the generated
+  command) and in `check_before_start`.
+- The stop of the check before an app is added: the first step of
+  `verify_preview` in
+  [`crates/sam-runner/src/ops/profiles.rs`](../crates/sam-runner/src/ops/profiles.rs).
 - The warning with the button: `evaluate_as` in
-  [`crates/sam-runner/src/ops/overview.rs`](../crates/sam-runner/src/ops/overview.rs#L55),
-  line 55; the button's change: `without_raw_arguments` in
-  [`crates/sam-gtk/src/perms.rs`](../crates/sam-gtk/src/perms.rs#L1930),
-  line 1930.
+  [`crates/sam-runner/src/ops/overview.rs`](../crates/sam-runner/src/ops/overview.rs);
+  the button's change: `without_raw_arguments` in
+  [`crates/sam-gtk/src/perms.rs`](../crates/sam-gtk/src/perms.rs).
 - The table of Bubblewrap options, which stays: `BWRAP_OPTIONS` in
-  [`crates/sam-core/src/sandbox.rs`](../crates/sam-core/src/sandbox.rs#L214),
-  line 214; showing a command with it: `bwrap_arity`,
-  [line 296](../crates/sam-core/src/sandbox.rs#L296); Room service's own
-  table: `option` in
-  [`crates/sam-runner/src/room_rules.rs`](../crates/sam-runner/src/room_rules.rs#L112),
-  line 112, kept to the same numbers by
+  [`crates/sam-core/src/sandbox.rs`](../crates/sam-core/src/sandbox.rs);
+  reading SAM's own command with it: `bwrap_places`; showing a command
+  with it: `bwrap_arity`. Room service's own table: `option` in
+  [`crates/sam-runner/src/room_rules.rs`](../crates/sam-runner/src/room_rules.rs),
+  kept to the same numbers by
   `rooms_and_the_start_count_option_values_alike`.
 - Tests: `settings_with_raw_bubblewrap_arguments_do_not_start_and_name_the_setting`,
   `raw_bubblewrap_arguments_are_removed_with_one_command`,

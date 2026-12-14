@@ -206,9 +206,10 @@ impl AppImageFile {
 }
 
 /// Every option of Bubblewrap 0.11 to 0.13 with the number of values that
-/// follow it, as its `--help` lists them. The one list for showing an
-/// option with its values on one line and for reading a room's arguments
-/// (a test in `room_rules` keeps its kinds to the same numbers).
+/// follow it, as its `--help` lists them. The one list for reading SAM's
+/// own command as Bubblewrap reads it ([`bwrap_places`]) and for showing
+/// an option with its values on one line; Room service's own table is kept
+/// to the same numbers by a test in `room_rules`.
 pub const BWRAP_OPTIONS: &[(&str, usize)] = &[
     ("--unshare-all", 0),
     ("--unshare-user", 0),
