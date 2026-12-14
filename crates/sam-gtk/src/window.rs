@@ -2252,8 +2252,9 @@ enum StartEnd {
         said: Option<String>,
         fix_it: bool,
     },
-    /// The start ended with the code: SAM's record could not be read, so
-    /// the window cannot tell whether the app ran.
+    /// The start ended with the code: SAM's record could not be read, or a
+    /// signal ended SAM's launcher itself, so the window cannot tell whether
+    /// the app ran.
     Unknown(i32),
     /// The app ran in this start and ended with an error: the window
     /// offers "Fix It".
@@ -2281,10 +2282,19 @@ pub(crate) fn error_in_full(e: &crate::backend::CliError) -> bool {
 /// The app ran in this start only when the record holds a start begun
 /// since whose app's own process ended (an exit code or a signal) in a
 /// sandbox Bubblewrap built; every other start SAM refused before the app
-/// ran (owner decision of 2026-12-14, option A).
+/// ran (owner decision of 2026-12-14, option A). A negative code means a
+/// signal ended SAM's launcher itself, so the window says only the code.
+/// The rule's one limit: when the app ran but SAM could not save its record
+/// (for example on a full disk), no start is recorded since the click, and
+/// the window says SAM did not start the app.
 fn start_end(code: i32, pid: Option<u32>, began: i64, entry: Option<&Value>) -> StartEnd {
     if code == 0 {
         return StartEnd::Fine;
+    }
+    // A negative code: a signal ended SAM's launcher itself, perhaps after
+    // the app ran and before SAM saved its record.
+    if code < 0 {
+        return StartEnd::Unknown(code);
     }
     // Without SAM's record, nothing tells whether the app ran.
     let Some(entry) = entry.filter(|e| !e.is_null()) else {
@@ -2832,6 +2842,13 @@ mod tests {
             );
         }
         assert_eq!(super::start_end(0, pid, began, None), StartEnd::Fine);
+        // A negative code: a signal ended SAM's launcher itself, so even a
+        // readable record cannot tell whether the app ran.
+        let entry = serde_json::json!({"metadata": {"name": "Krita"}});
+        assert_eq!(
+            super::start_end(-1, pid, began, Some(&entry)),
+            StartEnd::Unknown(-1)
+        );
     }
 
     /// An app that ran in this start (SAM's record holds a start since the
