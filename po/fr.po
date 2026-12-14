@@ -2942,7 +2942,7 @@ msgid "Show only apps that are running now"
 msgstr "N’afficher que les applications en cours d’exécution"
 
 #: crates/sam-gtk/src/all_perms.rs:95 crates/sam-gtk/src/app_page/render.rs:180
-#: crates/sam-gtk/src/window.rs:1947
+#: crates/sam-gtk/src/window.rs:1977
 msgid "Needs review"
 msgstr "À vérifier"
 
@@ -2953,7 +2953,7 @@ msgstr ""
 "réglages"
 
 #: crates/sam-gtk/src/all_perms.rs:100 crates/sam-gtk/src/app_page/mod.rs:1087
-#: crates/sam-gtk/src/window.rs:1949
+#: crates/sam-gtk/src/window.rs:1979
 msgid "May not start"
 msgstr "Risque de ne pas démarrer"
 
@@ -3193,8 +3193,8 @@ msgid "This adds:"
 msgstr "Cela ajoute :"
 
 #: crates/sam-gtk/src/all_perms.rs:1250 crates/sam-gtk/src/all_perms.rs:1286
-#: crates/sam-gtk/src/app_page/data.rs:351 crates/sam-gtk/src/window.rs:2035
-#: crates/sam-gtk/src/window.rs:2081
+#: crates/sam-gtk/src/app_page/data.rs:351 crates/sam-gtk/src/window.rs:2065
+#: crates/sam-gtk/src/window.rs:2111
 msgid "Cancel"
 msgstr "Annuler"
 
@@ -3497,7 +3497,7 @@ msgstr "Appliquer « {step} » ?"
 msgid "Apply and Start"
 msgstr "Appliquer et démarrer"
 
-#: crates/sam-gtk/src/app_page/data.rs:655 crates/sam-gtk/src/window.rs:1643
+#: crates/sam-gtk/src/app_page/data.rs:655 crates/sam-gtk/src/window.rs:1673
 msgid "Apply"
 msgstr "Appliquer"
 
@@ -3526,11 +3526,11 @@ msgstr ""
 msgid "Update Now?"
 msgstr "Mettre à jour maintenant ?"
 
-#: crates/sam-gtk/src/app_page/data.rs:697 crates/sam-gtk/src/window.rs:1715
+#: crates/sam-gtk/src/app_page/data.rs:697 crates/sam-gtk/src/window.rs:1745
 msgid "Update"
 msgstr "Mettre à jour"
 
-#: crates/sam-gtk/src/app_page/data.rs:702 crates/sam-gtk/src/window.rs:1718
+#: crates/sam-gtk/src/app_page/data.rs:702 crates/sam-gtk/src/window.rs:1748
 msgid "Downloading the update…"
 msgstr "Téléchargement de la mise à jour…"
 
@@ -3704,7 +3704,7 @@ msgstr ""
 
 #: crates/sam-gtk/src/app_page/mod.rs:292
 #: crates/sam-gtk/src/app_page/render.rs:181 crates/sam-gtk/src/pages.rs:286
-#: crates/sam-gtk/src/window.rs:1948 crates/sam-runner/src/ops/overview.rs:128
+#: crates/sam-gtk/src/window.rs:1978 crates/sam-runner/src/ops/overview.rs:128
 #: crates/sam-runner/src/repair.rs:856
 msgid "Compatibility mode"
 msgstr "Mode de compatibilité"
@@ -3757,7 +3757,8 @@ msgstr "Dépannage"
 msgid "When the app does not start or does not work as expected."
 msgstr "Quand l’application ne démarre pas ou ne fonctionne pas comme prévu."
 
-#: crates/sam-gtk/src/app_page/mod.rs:353 crates/sam-gtk/src/window.rs:1481
+#: crates/sam-gtk/src/app_page/mod.rs:353 crates/sam-gtk/src/window.rs:1479
+#: crates/sam-gtk/src/window.rs:1585
 msgid "Details"
 msgstr "Détails"
 
@@ -3902,7 +3903,7 @@ msgid "The last try was stopped before the app ran"
 msgstr "Le dernier essai a été arrêté avant que l’app ne tourne"
 
 #: crates/sam-gtk/src/app_page/mod.rs:1025 crates/sam-gtk/src/window.rs:667
-#: crates/sam-gtk/src/window.rs:800 crates/sam-gtk/src/window.rs:1945
+#: crates/sam-gtk/src/window.rs:800 crates/sam-gtk/src/window.rs:1975
 msgid "Not sandboxed"
 msgstr "Sans bac à sable"
 
@@ -3916,7 +3917,7 @@ msgstr ""
 
 #: crates/sam-gtk/src/app_page/mod.rs:1031
 #: crates/sam-gtk/src/app_page/mod.rs:1047 crates/sam-gtk/src/window.rs:666
-#: crates/sam-gtk/src/window.rs:798 crates/sam-gtk/src/window.rs:1955
+#: crates/sam-gtk/src/window.rs:798 crates/sam-gtk/src/window.rs:1985
 msgid "Sandboxed"
 msgstr "En bac à sable"
 
@@ -4081,7 +4082,7 @@ msgstr ""
 msgid "Restart {name}"
 msgstr "Redémarrer {name}"
 
-#: crates/sam-gtk/src/app_page/render.rs:179 crates/sam-gtk/src/window.rs:1946
+#: crates/sam-gtk/src/app_page/render.rs:179 crates/sam-gtk/src/window.rs:1976
 msgid "Changed outside SAM"
 msgstr "Modifié hors de SAM"
 
@@ -4113,7 +4114,7 @@ msgstr ""
 "X11, GPU et son). Désactive-le dans Lancement → Mode de compatibilité dès "
 "qu’un réglage plus restreint fonctionne ; tes réglages précédents reviennent"
 
-#: crates/sam-gtk/src/app_page/render.rs:183 crates/sam-gtk/src/window.rs:1950
+#: crates/sam-gtk/src/app_page/render.rs:183 crates/sam-gtk/src/window.rs:1980
 msgid "Unsafe"
 msgstr "Non sûr"
 
@@ -4138,7 +4139,7 @@ msgstr ""
 "décompression ; la copie décompressée que SAM lance n’est peut-être pas ce "
 "fichier tant que tu ne le décompresses pas de nouveau"
 
-#: crates/sam-gtk/src/app_page/render.rs:185 crates/sam-gtk/src/window.rs:1952
+#: crates/sam-gtk/src/app_page/render.rs:185 crates/sam-gtk/src/window.rs:1982
 msgid "Broken"
 msgstr "En panne"
 
@@ -4156,7 +4157,7 @@ msgstr ""
 "Le fichier AppImage a disparu ; SAM peut encore exécuter la copie "
 "décompressée"
 
-#: crates/sam-gtk/src/app_page/render.rs:187 crates/sam-gtk/src/window.rs:1954
+#: crates/sam-gtk/src/app_page/render.rs:187 crates/sam-gtk/src/window.rs:1984
 msgid "Protection missing"
 msgstr "Protection manquante"
 
@@ -6485,11 +6486,11 @@ msgstr "Dossier {folder} ajouté."
 msgid "Starting in a terminal…"
 msgstr "Lancement dans un terminal…"
 
-#: crates/sam-gtk/src/window.rs:1471
+#: crates/sam-gtk/src/window.rs:1470
 msgid "Starting in sandbox…"
 msgstr "Lancement dans le bac à sable…"
 
-#: crates/sam-gtk/src/window.rs:1500
+#: crates/sam-gtk/src/window.rs:1505
 msgid ""
 "SAM did not start the app: a protection its settings ask for is missing. The "
 "notification lets you start it anyway, this one time."
@@ -6497,7 +6498,7 @@ msgstr ""
 "SAM n’a pas lancé l’application : une protection que ses réglages demandent "
 "manque. La notification te permet de la lancer quand même, juste cette fois."
 
-#: crates/sam-gtk/src/window.rs:1510
+#: crates/sam-gtk/src/window.rs:1515
 msgid ""
 "SAM did not start the app: a place it shows the app changed while the start "
 "was prepared. Start the app again."
@@ -6506,7 +6507,7 @@ msgstr ""
 "pendant la préparation du démarrage. Relance l’app."
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-gtk/src/window.rs:1523
+#: crates/sam-gtk/src/window.rs:1528
 msgid ""
 "SAM did not start the app: it could not guard {path}, a name of SAM's "
 "programs in a folder the app may write."
@@ -6514,7 +6515,7 @@ msgstr ""
 "SAM n’a pas démarré l’app : il n’a pas pu protéger {path}, un nom des "
 "programmes de SAM dans un dossier où l’app peut écrire."
 
-#: crates/sam-gtk/src/window.rs:1540
+#: crates/sam-gtk/src/window.rs:1545
 msgid ""
 "SAM did not start the app: an extra folder leads somewhere else than when "
 "you granted it. Its page shows where."
@@ -6523,7 +6524,7 @@ msgstr ""
 "que quand tu l’as accordé. La page de l’application montre où."
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-gtk/src/window.rs:1556
+#: crates/sam-gtk/src/window.rs:1561
 msgid ""
 "SAM did not start {app}: a copy of it is running or being started whose "
 "sandbox shows the folders of this computer differently than this start "
@@ -6536,7 +6537,7 @@ msgstr ""
 "ont changé depuis. Ferme d’abord cette copie, puis redémarre {app}."
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-gtk/src/window.rs:1563 crates/sam-runner/src/ops/maintain.rs:2137
+#: crates/sam-gtk/src/window.rs:1568 crates/sam-runner/src/ops/maintain.rs:2137
 msgid ""
 "{app} is being changed right now (unpacked again, updated or removed). Start "
 "it when that is done."
@@ -6544,47 +6545,56 @@ msgstr ""
 "{app} est en cours de modification (décompressée à nouveau, mise à jour ou "
 "supprimée). Démarre-la quand ce sera terminé."
 
-#. Keep the {placeholders}; their order may change.
-#: crates/sam-gtk/src/window.rs:1570
-msgid "The app stopped with an error (code {code})."
-msgstr "L’application s’est arrêtée avec une erreur (code {code})."
-
-#: crates/sam-gtk/src/window.rs:1574
+#: crates/sam-gtk/src/window.rs:1583 crates/sam-gtk/src/window.rs:1604
 msgid "Fix It"
 msgstr "Corriger"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-gtk/src/window.rs:1606 crates/sam-gtk/src/window.rs:1629
+#: crates/sam-gtk/src/window.rs:1592
+msgid ""
+"The start ended with code {code}, and SAM could not read the app's record to "
+"say why."
+msgstr ""
+"Le démarrage s’est terminé avec le code {code}, et SAM n’a pas pu lire la "
+"fiche de l’application pour dire pourquoi."
+
+#. Keep the {placeholders}; their order may change.
+#: crates/sam-gtk/src/window.rs:1600
+msgid "The app stopped with an error (code {code})."
+msgstr "L’application s’est arrêtée avec une erreur (code {code})."
+
+#. Keep the {placeholders}; their order may change.
+#: crates/sam-gtk/src/window.rs:1636 crates/sam-gtk/src/window.rs:1659
 msgid "Applied “{name}”"
 msgstr "« {name} » appliqué"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-gtk/src/window.rs:1641
+#: crates/sam-gtk/src/window.rs:1671
 msgid "Apply “{name}” Anyway?"
 msgstr "Appliquer « {name} » quand même ?"
 
-#: crates/sam-gtk/src/window.rs:1657
+#: crates/sam-gtk/src/window.rs:1687
 msgid "Unpacked again"
 msgstr "Décompressé à nouveau"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-gtk/src/window.rs:1660
+#: crates/sam-gtk/src/window.rs:1690
 msgid "The update likely needs: {needs}"
 msgstr "La mise à jour a probablement besoin de : {needs}"
 
-#: crates/sam-gtk/src/window.rs:1695
+#: crates/sam-gtk/src/window.rs:1725
 msgid "New Version of SAM"
 msgstr "Nouvelle version de SAM"
 
-#: crates/sam-gtk/src/window.rs:1697
+#: crates/sam-gtk/src/window.rs:1727
 msgid "Open Release Page"
 msgstr "Ouvrir la page de la version"
 
-#: crates/sam-gtk/src/window.rs:1711
+#: crates/sam-gtk/src/window.rs:1741
 msgid "SAM is up to date"
 msgstr "SAM est à jour"
 
-#: crates/sam-gtk/src/window.rs:1714
+#: crates/sam-gtk/src/window.rs:1744
 msgid ""
 "SAM downloads it (only the changed parts when possible), checks it and puts "
 "it next to the current file. The current version is kept until the next "
@@ -6594,29 +6604,29 @@ msgstr ""
 "vérifie et la place à côté du fichier actuel. La version actuelle est "
 "conservée jusqu’à la prochaine mise à jour."
 
-#: crates/sam-gtk/src/window.rs:1715
+#: crates/sam-gtk/src/window.rs:1745
 msgid "Update SAM?"
 msgstr "Mettre à jour SAM ?"
 
-#: crates/sam-gtk/src/window.rs:1732
+#: crates/sam-gtk/src/window.rs:1762
 msgid "SAM Was Updated"
 msgstr "SAM a été mis à jour"
 
-#: crates/sam-gtk/src/window.rs:1734
+#: crates/sam-gtk/src/window.rs:1764
 msgid "Restart SAM"
 msgstr "Redémarrer SAM"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-gtk/src/window.rs:1773
+#: crates/sam-gtk/src/window.rs:1803
 msgid "version {version} (interface {interface})"
 msgstr "version {version} (interface {interface})"
 
-#: crates/sam-gtk/src/window.rs:1787
+#: crates/sam-gtk/src/window.rs:1817
 msgid "an older version"
 msgstr "une version plus ancienne"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-gtk/src/window.rs:1789
+#: crates/sam-gtk/src/window.rs:1819
 msgid ""
 "This window is SAM {version} (interface {interface}), but the command line "
 "tool it uses, {program}, is {found}.\n"
@@ -6630,56 +6640,56 @@ msgstr ""
 "Installe des versions correspondantes. D’ici là, SAM risque d’afficher des "
 "informations fausses ou incomplètes."
 
-#: crates/sam-gtk/src/window.rs:1791
+#: crates/sam-gtk/src/window.rs:1821
 msgid "SAM's Parts Do Not Match"
 msgstr "Les parties de SAM ne correspondent pas"
 
-#: crates/sam-gtk/src/window.rs:1794
+#: crates/sam-gtk/src/window.rs:1824
 msgid "OK"
 msgstr "OK"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-gtk/src/window.rs:1828
+#: crates/sam-gtk/src/window.rs:1858
 msgid "An update is available for {n} app."
 msgid_plural "Updates are available for {n} apps."
 msgstr[0] "Une mise à jour est disponible pour {n} application."
 msgstr[1] "Des mises à jour sont disponibles pour {n} applications."
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-gtk/src/window.rs:1911
+#: crates/sam-gtk/src/window.rs:1941
 msgid "File missing: {path}"
 msgstr "Fichier manquant : {path}"
 
-#: crates/sam-gtk/src/window.rs:1913
+#: crates/sam-gtk/src/window.rs:1943
 msgid "Moved copy of a sandboxed app"
 msgstr "Copie déplacée d’une application en bac à sable"
 
-#: crates/sam-gtk/src/window.rs:1932
+#: crates/sam-gtk/src/window.rs:1962
 msgid "The AppImage file is missing"
 msgstr "Le fichier AppImage manque"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-gtk/src/window.rs:1934
+#: crates/sam-gtk/src/window.rs:1964
 msgid "Didn't work last time: {problem}"
 msgstr "N’a pas marché la dernière fois : {problem}"
 
-#: crates/sam-gtk/src/window.rs:1939
+#: crates/sam-gtk/src/window.rs:1969
 msgid "Has a menu entry that starts it without a sandbox"
 msgstr "A une entrée de menu qui la lance sans bac à sable"
 
-#: crates/sam-gtk/src/window.rs:1951
+#: crates/sam-gtk/src/window.rs:1981
 msgid "Changed"
 msgstr "Modifié"
 
-#: crates/sam-gtk/src/window.rs:1953
+#: crates/sam-gtk/src/window.rs:1983
 msgid "Missing"
 msgstr "Manquant"
 
-#: crates/sam-gtk/src/window.rs:1959
+#: crates/sam-gtk/src/window.rs:1989
 msgid "No sandbox yet"
 msgstr "Pas encore de bac à sable"
 
-#: crates/sam-gtk/src/window.rs:1960
+#: crates/sam-gtk/src/window.rs:1990
 msgid ""
 "Something other than SAM changed its settings; it does not start until you "
 "confirm them on its page"
@@ -6687,7 +6697,7 @@ msgstr ""
 "Autre chose que SAM a modifié ses réglages ; elle ne démarre pas tant que tu "
 "ne les confirmes pas sur sa page"
 
-#: crates/sam-gtk/src/window.rs:1961
+#: crates/sam-gtk/src/window.rs:1991
 msgid ""
 "Look over its settings: SAM chose them automatically or the app asks for new "
 "access"
@@ -6695,13 +6705,13 @@ msgstr ""
 "Vérifie ses réglages : SAM les a choisis automatiquement ou l’application "
 "demande un nouvel accès"
 
-#: crates/sam-gtk/src/window.rs:1962
+#: crates/sam-gtk/src/window.rs:1992
 msgid "Compatibility mode is on: the app has broad access so that it works"
 msgstr ""
 "Le mode de compatibilité est activé : l’application a un accès étendu pour "
 "fonctionner"
 
-#: crates/sam-gtk/src/window.rs:1964
+#: crates/sam-gtk/src/window.rs:1994
 msgid ""
 "SAM's analysis found it may not start in its sandbox; this goes away after "
 "the first successful start"
@@ -6709,26 +6719,26 @@ msgstr ""
 "L’analyse de SAM indique qu’elle risque de ne pas démarrer dans son bac à "
 "sable ; cela disparaît après le premier démarrage réussi"
 
-#: crates/sam-gtk/src/window.rs:1966
+#: crates/sam-gtk/src/window.rs:1996
 msgid "Its settings let it reach far outside its sandbox"
 msgstr ""
 "Ses réglages lui permettent d’atteindre bien au-delà de son bac à sable"
 
-#: crates/sam-gtk/src/window.rs:1967
+#: crates/sam-gtk/src/window.rs:1997
 msgid "The AppImage file changed since SAM last recorded unpacking it"
 msgstr ""
 "Le fichier AppImage a changé depuis que SAM a noté pour la dernière fois sa "
 "décompression"
 
-#: crates/sam-gtk/src/window.rs:1968
+#: crates/sam-gtk/src/window.rs:1998
 msgid "The last start failed"
 msgstr "Le dernier démarrage a échoué"
 
-#: crates/sam-gtk/src/window.rs:1969
+#: crates/sam-gtk/src/window.rs:1999
 msgid "The AppImage file is gone"
 msgstr "Le fichier AppImage a disparu"
 
-#: crates/sam-gtk/src/window.rs:1970
+#: crates/sam-gtk/src/window.rs:2000
 msgid ""
 "Its last start lacked a protection layer its settings ask for; its page says "
 "which"
@@ -6736,26 +6746,36 @@ msgstr ""
 "Lors de son dernier démarrage, une couche de protection demandée par ses "
 "réglages manquait ; sa page indique laquelle"
 
-#: crates/sam-gtk/src/window.rs:1971
+#: crates/sam-gtk/src/window.rs:2001
 msgid "Runs in its sandbox"
 msgstr "S’exécute dans son bac à sable"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-gtk/src/window.rs:2142
+#: crates/sam-gtk/src/window.rs:2172
 msgid "This preset removes permissions the app likely needs: {permissions}."
 msgstr ""
 "Ce modèle retire des autorisations dont l’application a probablement "
 "besoin : {permissions}."
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-gtk/src/window.rs:2152
+#: crates/sam-gtk/src/window.rs:2182
 msgid "It adds high-risk permissions: {permissions}."
 msgstr "Il ajoute des autorisations à haut risque : {permissions}."
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-gtk/src/window.rs:2166
+#: crates/sam-gtk/src/window.rs:2196
 msgid "The risk changes from {before} to {after}."
 msgstr "Le risque passe de {before} à {after}."
+
+#. Keep the {placeholders}; their order may change.
+#: crates/sam-gtk/src/window.rs:2368 crates/sam-gtk/src/window.rs:2380
+msgid "SAM did not start {app}: {reason}"
+msgstr "SAM n’a pas démarré {app} : {reason}"
+
+#. Keep the {placeholders}; their order may change.
+#: crates/sam-gtk/src/window.rs:2372
+msgid "SAM did not start {app}."
+msgstr "SAM n’a pas démarré {app}."
 
 #. Keep the {placeholders}; their order may change.
 #: crates/sam-intake/src/desktop.rs:60

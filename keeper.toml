@@ -128,6 +128,9 @@ protected_tests = [
   "crates/sam-runner/tests/planted_links_never_lead_bubblewrap_outside.rs",
   # A start runs beside a running copy of the app only with the same plan.
   "crates/sam-runner/tests/one_plan_beside_a_running_copy.rs",
+  # SAM's launcher ends a start beside such a copy with its own code, and
+  # the app's record stays as it was.
+  "crates/sam-jail-cli/tests/other_copy_running.rs",
   # Room service: rooms never get more than their app (2026-11-21).
   "crates/sam-runner/tests/room_service.rs",
   "crates/sam-runner/tests/room_service_compare.rs",

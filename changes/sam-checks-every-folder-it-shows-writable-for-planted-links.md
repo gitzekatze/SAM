@@ -31,6 +31,17 @@
   offer, instead of "The app stopped with an error (code 1)" with *Fix It*:
   the app never ran. SAM's menu launcher ends with codes of their own for
   them (77 and 78).
+- SAM's window says "The app stopped with an error" only when SAM's record
+  shows that the app ran in this start. Every other start that ends with an
+  error, and that no answer of its own covers, is one SAM refused before
+  the app ran: a preparation that failed (such as the stop in a folder
+  shown read-only, below), a sandbox Bubblewrap could not build, or a start
+  of which SAM's record holds nothing. The window now says that SAM did
+  not start the app, with SAM's own reason from its record. It offers
+  *Fix It* when the record holds that failed start, whose page offers
+  repair steps and settings, and *Details* otherwise. When SAM's record
+  cannot be read, the window says only the code the start ended with. No
+  exit code changes.
 - A start whose sandbox shows a folder of your computer read-only where
   Bubblewrap would have to make a place (the X11 socket in a `/tmp` that an
   older setting shows read-only) now stops before Bubblewrap runs, naming
