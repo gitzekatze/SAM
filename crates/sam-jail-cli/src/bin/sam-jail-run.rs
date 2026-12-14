@@ -66,6 +66,35 @@ fi"#;
 /// settings ask for is missing this time (B2 R75, R77).
 const START_ANYWAY: &str = "--start-anyway";
 
+/// The code of a start of an ID that no app has: for example its record
+/// was deleted, or moved aside as damaged, while its menu entry stayed, or
+/// the ID never had one.
+const NO_REGISTERED_APP: &str = "no-registered-app";
+
+/// SAM's menu entry for the ID a start named, when it is there: the file
+/// that keeps starting an app SAM no longer has.
+fn menu_entry_of(asked: &[String]) -> Option<PathBuf> {
+    let (id, _) = parse_launch_args(asked)?;
+    let file = sam_core::Paths::from_env().launcher_file(&id);
+    (sam_storage::valid_id(&id) && file.exists()).then_some(file)
+}
+
+/// The menu's notice for a start of an ID that no app has
+/// ([`NO_REGISTERED_APP`]): the refusal, and SAM's menu entry for the ID to
+/// delete when there is one. Never "Open SAM to repair it": SAM's window
+/// shows no such app. A full stop ends the refusal, which ends with its
+/// function: the notice removes line breaks with the other hidden
+/// characters.
+fn no_registered_app_notice(refusal: &str, menu_entry: Option<&Path>) -> String {
+    match menu_entry {
+        Some(file) => sam_core::i18n::trf(
+            "{error}. SAM has no app with this ID. To remove its menu entry, delete {file}.",
+            &[("error", &refusal), ("file", &file.display())],
+        ),
+        None => refusal.to_string(),
+    }
+}
+
 /// The refusal of a start that lacks a protection, with a "Start anyway"
 /// button that starts the same app with the same files once more, for this
 /// one start. Waited for in a background process, so the launcher can
@@ -319,9 +348,47 @@ fn main() {
             let part = sam_core::i18n::trf("SAM function {id}", &[("id", &function)]);
             errln!("sam-jail-run: {message} ({part})");
             // Refused for the moment (its sandbox is being changed):
-            // nothing to repair, it starts once that is done.
+            // nothing to repair, it starts once that is done. Its own code,
+            // so SAM's window says so too and offers no repair.
             if sam_core::error::code_of(&e) == Some("app-being-changed") {
                 notify(&sam_core::i18n::tr("SAM could not start the app"), &message);
+                std::process::exit(sam_core::error::EXIT_APP_BEING_CHANGED);
+            }
+            // Another copy of the app runs with another plan: nothing to
+            // repair, it starts once that copy is closed, which the message
+            // names. Its own code, so SAM's window says so too and offers
+            // no repair.
+            if sam_core::error::code_of(&e) == Some(sam_runner::same_plan::OTHER_COPY_RUNNING) {
+                notify(&sam_core::i18n::tr("SAM did not start the app"), &message);
+                std::process::exit(sam_core::error::EXIT_OTHER_COPY_RUNNING);
+            }
+            // A file of a format this SAM does not read (an app record an
+            // older SAM saved, or a file of a newer SAM): SAM's window does
+            // not show such an app and repairs no such file, so the notice
+            // does not send the person there; the message says how to go on.
+            if matches!(
+                sam_core::error::code_of(&e),
+                Some(sam_core::format::OLDER_FORMAT | sam_core::format::NEWER_FORMAT)
+            ) {
+                notify(
+                    &sam_core::i18n::tr("SAM could not start the app"),
+                    &format!("{message} ({part})"),
+                );
+                std::process::exit(1);
+            }
+            // No app has this exact ID (for example its record was deleted,
+            // or moved aside as damaged, or it never had one): SAM's window
+            // shows no such app and has nothing to repair, so the notice does
+            // not send the person there; it names SAM's menu entry for the
+            // ID, when there is one, which starts nothing until it is deleted.
+            if sam_core::error::code_of(&e) == Some(NO_REGISTERED_APP) {
+                notify(
+                    &sam_core::i18n::tr("SAM could not start the app"),
+                    &no_registered_app_notice(
+                        &format!("{message} ({part})"),
+                        menu_entry_of(&asked).as_deref(),
+                    ),
+                );
                 std::process::exit(1);
             }
             // A place SAM binds changed while the start was prepared: the
@@ -343,7 +410,7 @@ fn main() {
             notify(
                 &sam_core::i18n::tr("SAM could not start the app"),
                 &sam_core::i18n::trf(
-                    "{error}\nOpen SAM to repair it.",
+                    "{error}. Open SAM to repair it.",
                     &[("error", &format!("{message} ({part})"))],
                 ),
             );
@@ -420,11 +487,17 @@ fn hold_terminal_window(terminal: bool, exit_code: Option<i32>, stdin_tty: bool)
 fn launch(args: Vec<String>, start_anyway: bool) -> Result<i32> {
     let (id, rest) = parse_launch_args(&args).unwrap_or_else(|| usage());
     let app = Sam::open()?;
-    let mut entry = app
-        .registry()
-        .get(&id)?
-        .or_else(|| app.resolve(&id).ok())
-        .with_context(|| sam_core::i18n::trf("no registered app '{id}'", &[("id", &id)]))?;
+    // The exact ID only, never a prefix or a name: menu entries and SAM's
+    // window always name the whole ID. When that record is gone, or was
+    // moved aside as damaged, the start stops; it never starts another app
+    // whose ID begins with this one (`sam-jail run`, for people, still
+    // finds an app by a part of its ID or name).
+    let mut entry = app.registry().get(&id)?.ok_or_else(|| {
+        sam_core::error::CodedError::new(
+            NO_REGISTERED_APP,
+            sam_core::i18n::trf("no registered app '{id}'", &[("id", &id)]),
+        )
+    })?;
     // After "Free space": unpack again first (the file is unchanged).
     app.ensure_unpacked(&mut entry)
         .context(sam_core::i18n::tr("unpacking the AppImage again"))
@@ -438,7 +511,7 @@ fn launch(args: Vec<String>, start_anyway: bool) -> Result<i32> {
             notify(
                 &sam_core::i18n::trf("{app} was not started", &[("app", &entry.display_name())]),
                 &sam_core::i18n::trf(
-                    "{reason}.\nOpen SAM → {app} → Test.",
+                    "{reason}. Open SAM → {app} → Test.",
                     &[
                         ("reason", &format!("{e:#}")),
                         ("app", &entry.display_name()),

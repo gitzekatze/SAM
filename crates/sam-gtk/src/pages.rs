@@ -1118,7 +1118,9 @@ pub fn diagnostics(app: &Rc<App>) -> adw::NavigationPage {
             }
         });
     }
-    // Data kept when sandboxes were removed with "Keep the app's settings and files".
+    // What apps without a record left behind: data kept when sandboxes were
+    // removed with "Keep the app's settings and files", and the files of an
+    // app whose record was deleted (`cleanup --data`).
     let leftover = adw::ActionRow::builder()
         .title(tr("Data of removed sandboxes"))
         .subtitle(tr("Checking…"))
@@ -1157,9 +1159,13 @@ pub fn diagnostics(app: &Rc<App>) -> adw::NavigationPage {
                         row.set_subtitle(&if n == 0 {
                             crate::i18n::tr("Nothing left behind.")
                         } else {
+                            // Says nothing of a new sandbox using them: only
+                            // data kept by SAM's own removal goes back to the
+                            // same AppImage, not that of an app whose record
+                            // was deleted by hand (review of the format floor).
                             crate::i18n::trn(
-                                "Settings and files of {n} app whose sandbox was removed: {size}. A new sandbox for the same AppImage would use them again.",
-                                "Settings and files of {n} apps whose sandbox was removed: {size}. A new sandbox for the same AppImage would use them again.",
+                                "Settings and files of {n} app whose sandbox was removed: {size}.",
+                                "Settings and files of {n} apps whose sandbox was removed: {size}.",
                                 n as u64,
                                 &[("size", &glib::format_size(total))],
                             )
@@ -1181,7 +1187,7 @@ pub fn diagnostics(app: &Rc<App>) -> adw::NavigationPage {
             if !window::confirm(
                 &app.window,
                 &crate::i18n::tr("Delete Data of Removed Sandboxes?"),
-                &crate::i18n::tr("The settings, logins and saved files of apps whose sandbox was removed are deleted. This cannot be undone."),
+                &crate::i18n::tr("The settings, logins and saved files of apps whose sandbox was removed are deleted, with their writable app folders and logs, the earlier versions their updates kept, their icons, SAM's second copies of their menu entries and the copies of their records an earlier SAM kept. This cannot be undone."),
                 &crate::i18n::tr("Delete"),
                 true,
             )

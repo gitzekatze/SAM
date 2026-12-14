@@ -842,6 +842,12 @@ const WAYS_OUT: &[(&str, &str, &str, &str)] = &[
         "unsquashfs to unpack an AppImage, without the unpack sandbox (developer builds or when none can be built); runs on this computer.",
     ),
     (
+        "crates/sam-intake/src/memory_limit.rs",
+        "#[expect(clippy::disallowed_methods, reason = \"way out: systemd-run, a memory cgroup for unpacking\")]",
+        "let mut c = Command::new(&self.systemd_run);",
+        "systemd-run --user --scope with a memory limit, around each unpacking program, and once per SAM process its probe; when an AppImage is unpacked and in doctor; it asks the user's own service manager on this computer.",
+    ),
+    (
         "crates/sam-intake/src/testkit.rs",
         "#[expect(clippy::disallowed_methods, reason = \"way out: objcopy, for test AppImages\")]",
         "let mut cmd = std::process::Command::new(\"objcopy\");",
@@ -972,6 +978,12 @@ const WAYS_OUT: &[(&str, &str, &str, &str)] = &[
         "#[expect(clippy::disallowed_methods, reason = \"way out: bwrap, an app's sandbox\")]",
         "let mut cmd = Command::new(&prepared.command.program);",
         "bwrap (or pasta around it for \"This computer only\"), an app's sandbox; when the person starts an app; the app's network is its own permission.",
+    ),
+    (
+        "crates/sam-runner/src/link_probe.rs",
+        "#[expect(clippy::disallowed_methods, reason = \"way out: bwrap, a link test sandbox\")]",
+        "let mut cmd = std::process::Command::new(bwrap);",
+        "bwrap with --unshare-user, a test sandbox in a scratch folder of SAM's that runs true, to see whether it follows a link on the way to a folder it makes; doctor; runs on this computer.",
     ),
     (
         "crates/sam-runner/src/netns.rs",

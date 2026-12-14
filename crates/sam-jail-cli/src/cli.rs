@@ -167,24 +167,19 @@ pub(crate) enum Cmd {
         next: bool,
         /// Switch off every applied repair step, each taking back only what
         /// it changed; switching off compatibility mode puts back the
-        /// settings from before it. Steps applied by SAM 0.1.0 are switched
-        /// off together with the others, which puts back the settings from
-        /// before the first repair step, changes made since included, or
-        /// SAM's recommendation when that copy is missing.
+        /// settings from before it.
         #[arg(long, conflicts_with_all = ["apply", "next"])]
         undo: bool,
         /// Switch off one applied repair step (by id), keeping the others.
         /// A step applied more than once is taken back every time it was
-        /// applied. Steps applied by SAM 0.1.0 can only be switched off
-        /// together, with --undo.
+        /// applied.
         #[arg(long, conflicts_with_all = ["apply", "next", "undo"])]
         undo_step: Option<String>,
         /// Also apply a step rated Think twice or Dangerous, one that turns
         /// on compatibility mode, or one suggested by what the app printed
         /// (the app controls that text); without it such a step is refused.
         /// With --undo or --undo-step: also switch steps off when that turns
-        /// on something rated Think twice or Dangerous, an argument such as
-        /// --no-sandbox, or compatibility mode.
+        /// on something rated Think twice or Dangerous.
         #[arg(long)]
         yes: bool,
         /// With --undo or --undo-step: switch off only when the settings
@@ -470,9 +465,12 @@ pub(crate) enum Cmd {
     Permissions,
     /// Remove extraction leftovers not referenced by any app.
     Cleanup {
-        /// Also (or with --list: only list) the private data of apps whose
-        /// sandbox was removed with --keep-data. Without --yes, that data
-        /// is only listed.
+        /// Also (or with --list: only list) what apps without a record left
+        /// behind, such as an app removed with --keep-data: the private
+        /// home, writable app folder and logs, the earlier version an update
+        /// kept, the cached icons, SAM's second copy of the menu entry and
+        /// the copy of the record an earlier SAM kept. Without --yes, that
+        /// data is only listed.
         #[arg(long)]
         data: bool,
         /// Only list what would be removed.

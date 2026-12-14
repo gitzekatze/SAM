@@ -17,6 +17,13 @@ critical = [
   "crates/sam-runner/src/kernel.rs",
   "crates/sam-runner/src/room_rules.rs",
   "crates/sam-runner/src/room_service.rs",
+  # A start beside a running copy only with the same plan, the stop before
+  # Bubblewrap in a folder shown read-only, and the doctor's probe of
+  # whether Bubblewrap follows links (planted links, every folder the start
+  # shows writable).
+  "crates/sam-runner/src/same_plan.rs",
+  "crates/sam-runner/src/read_only_places.rs",
+  "crates/sam-runner/src/link_probe.rs",
   "crates/sam-runner/room-exec/*",
   "crates/sam-runner/src/wayland_ctx.rs",
   "crates/sam-runner/src/updates.rs",
@@ -119,6 +126,11 @@ protected_tests = [
   # Bubblewrap never walks a link the app planted in a folder it can write
   # (owner decision of 2026-11-30, part B).
   "crates/sam-runner/tests/planted_links_never_lead_bubblewrap_outside.rs",
+  # A start runs beside a running copy of the app only with the same plan.
+  "crates/sam-runner/tests/one_plan_beside_a_running_copy.rs",
+  # SAM's launcher ends a start beside such a copy with its own code, and
+  # the app's record stays as it was.
+  "crates/sam-jail-cli/tests/other_copy_running.rs",
   # Room service: rooms never get more than their app (2026-11-21).
   "crates/sam-runner/tests/room_service.rs",
   "crates/sam-runner/tests/room_service_compare.rs",

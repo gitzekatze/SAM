@@ -40,6 +40,15 @@ yourself, but CI, `make test` and the scripts that run the suite set
 `SAM_REQUIRE_SANDBOX=1`, which turns such a skip into a failure: a green
 run always tested the sandbox.
 
+**Memory-filling tests only under a memory cgroup:** a test whose
+unpacking is built to use up memory runs only where SAM's probe confirmed
+a memory cgroup for unpacking (a user service manager that gives a
+`systemd-run --user --scope` its limit, as on CI and in the test VM);
+elsewhere, such as in the test container, it says "not here" and fills
+nothing. `SAM_REQUIRE_CGROUP=1` turns that into a failure, and missing
+DwarFS programs too: CI sets it where its own check of the cgroup passed,
+and the test VM sets it always.
+
 **"Not here" is listed, never hidden:** a test that does not apply to a
 machine at all (another processor; a component SAM itself would not use,
 such as Ubuntu 24.04's pasta without `--splice-only`) passes there without
@@ -73,6 +82,20 @@ only a manual check (section 9).
 change it, so a test's own stand-ins (a broken `bwrap`, a hostile unpack
 tool) in a temporary folder would be skipped. Such a test names that folder
 in `SAM_TRUST_TOOLS_IN`.
+
+**A broken or widened sandbox on purpose:** the tests that show what SAM
+does when a sandbox gives the app more than its settings say (the sandbox
+check, the refused start from the command line and from the menu, and the
+breakout test's Landlock behind a writable mount) plant it through a
+stand-in Bubblewrap, `tests/stand-in-bwrap.sh`. Each test writes it into a
+folder of its own as above, with the real Bubblewrap and the words to
+plant. It adds them only to the start of an app and to the sandbox check,
+right before the read-only remounts that end SAM's options, and passes
+every other call on unchanged. It writes a marker file when it plants,
+which each test asserts, and it stops with exit code 97 when a start does
+not end with those remounts, so a change of SAM's layout fails the tests
+instead of planting the words elsewhere. The tests use no setting of SAM
+to plant them.
 
 **The same result on every computer:** a test never uses anything of the
 person running it. Tests that start sandboxes get their own runtime folder
@@ -261,11 +284,11 @@ prints every launch log. With `SAM_REQUIRE_SANDBOX=1` (as in CI) a test that
 cannot run fails instead of skipping.
 
 `cargo test -p sam-runner --test verify` covers the sandbox check
-(`sam-jail verify`): it passes for a correct sandbox, reports a folder leaked
-through a raw Bubblewrap argument and a start place one makes writable,
-passes a folder of another user that only its owner may write, granted
-writable (expected read-only), and follows the settings (syscall filter off
-is expected off). That folder is the first of `/usr/lib`, `/usr/share` and
+(`sam-jail verify`): it passes for a correct sandbox, reports a folder the
+stand-in Bubblewrap leaks into the sandbox and a start place it makes
+writable, passes a folder of another user that only its owner may write,
+granted writable (expected read-only), and follows the settings (syscall
+filter off is expected off). That folder is the first of `/usr/lib`, `/usr/share` and
 `/usr/libexec` that belongs to another user and lets only its owner write,
 since computers set them up differently: GitHub's Ubuntu runners make
 `/usr/share` writable for everyone. Where none fits, the test names this
@@ -273,18 +296,34 @@ process's user id and each folder's owner and mode.
 It needs the helper, as above.
 
 By hand: `sam-jail verify <app>` on a few real apps should report every check
-as passed; `sam-jail config set security.check_before_launch true`, then a
-raw `--ro-bind` of a hidden folder in `advanced.extra_bwrap_args`, must make
-`sam-jail run` refuse to start with "sandbox check failed". The same is
-tested automatically by `sam_jail_run_refuses_a_sandbox_whose_settings_do_not_apply`.
+as passed. That `sam-jail run` with `security.check_before_launch` on
+refuses to start a sandbox that shows a hidden folder, with "sandbox check
+failed", is tested automatically, with no step by hand:
+`sam_jail_run_refuses_a_sandbox_whose_settings_do_not_apply` has the
+stand-in Bubblewrap (`tests/stand-in-bwrap.sh`) plant a `--ro-bind` of that
+folder.
 
 ## 0a. Robustness and removal
 
 `cargo test -p sam-jail-cli --test robustness` runs the real `sam-jail` on
 old, newer, damaged and deliberately mangled files (truncated at many
-lengths, single bytes changed): old ones are migrated with a backup, newer
-ones are never changed, damaged ones are moved aside and reported, and
-nothing panics. `cargo test -p sam-runner --test uninstall` and
+lengths, single bytes changed): old settings and presets are still read,
+with a backup of the settings file, and a preset SAM 0.1.0 saved, like a
+permission set or preset handed in as JSON in its names, keeps its raw
+arguments and reads `filtered` as no network, as does a value given to
+`set` or `group set` in its names, except that both refuse raw
+arguments there; but a flat preset is moved aside as damaged and an old
+theme name falls back to System, each named; old app records and newer
+files are never changed, also a newer SAM's preset whose values this SAM
+cannot read; saving or deleting a preset leaves a newer SAM's preset, and
+a flat preset or one whose text is not UTF-8 in a folder where it cannot
+be moved aside, byte for byte as it was, names the file and says that
+nothing was saved or deleted; damaged files, also a preset whose text is
+not UTF-8, are moved aside and reported; and nothing panics.
+`cargo test -p sam-jail-cli --test older_records` checks that app
+records an older SAM saved are never read, changed or started, also from
+their old menu entries, and that the same AppImage added again becomes a
+new app. `cargo test -p sam-runner --test uninstall` and
 `cargo test -p sam-jail-cli --test uninstall_and_report` check what `sam-jail uninstall --yes` removes
 and keeps, with and without `--keep-data`, for SAM's default unpack folder,
 one SAM made, a linked one and an earlier one; that hidden menu entries come

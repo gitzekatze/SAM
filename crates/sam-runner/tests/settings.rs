@@ -117,7 +117,7 @@ fn undoing_repair_steps_keeps_what_the_person_changed_since() {
         Access::Ro,
         "the later change stays"
     );
-    assert!(back.applied_repairs.is_empty() && back.repair_backup.is_none());
+    assert!(back.applied_repairs.is_empty());
 
     // The person changes the very setting a step changed, to a value of
     // their own: undoing the step leaves it.
@@ -467,5 +467,5 @@ fn switching_off_one_repair_step_keeps_the_others() {
         e.profile.permissions, before,
         "with every step off, the settings are as before"
     );
-    assert!(e.repair_backup.is_none());
+    assert!(e.repairs_applied.is_empty() && e.applied_repairs.is_empty());
 }

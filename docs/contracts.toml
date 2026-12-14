@@ -321,10 +321,10 @@ assumes = "dwarfsextract unpacks AppImages whose payload is a DwarFS image (-i i
 covers = ["program:dwarfsextract"]
 functions = [2, 3]
 probe = "program:dwarfsextract"
-tests = ["an_appimage_with_a_dwarfs_image_is_recognized"]
+tests = ["an_appimage_with_a_dwarfs_image_is_recognized", "a_dwarfs_image_built_to_fill_memory_stops_at_the_limit"]
 on_break = "feature"
 coverage = "partial"
-gaps = "Only recognizing a DwarFS AppImage is tested; no test unpacks one with dwarfsextract yet. CI installs DwarFS's own static build for that into /usr/bin, pinned by its SHA-256 and checked against SAM's rule for the programs it runs (.github/workflows/ci.yml); no Ubuntu or Debian release packages DwarFS."
+gaps = "Recognizing a DwarFS AppImage is tested everywhere. Unpacking one with dwarfsextract (-i, -O, -o) is tested only where the unpacking memory cgroup is confirmed (CI, the test VM), with an image mkdwarfs makes at test time and no AppImage runtime in front of it. CI installs DwarFS's own static build into /usr/bin, pinned by its SHA-256 and checked against SAM's rule for the programs it runs (.github/workflows/ci.yml); no Ubuntu or Debian release packages DwarFS."
 playbook = "Without dwarfsextract SAM asks before using the AppImage's own unpacker. DwarFS AppImages are rare; check the option names in the dwarfs release notes."
 
 [[contract]]
@@ -735,14 +735,16 @@ playbook = "If services move elsewhere, add the folder in host.rs so owning them
 [[contract]]
 id = "host-escape-tools"
 component = "dbus"
-assumes = "systemd-run and flatpak-spawn are the host tools that start programs outside a sandbox; inside, SAM replaces them with stand-ins (and their D-Bus services are blocked)."
-covers = ["path:/usr/bin/systemd-run", "path:/usr/bin/flatpak-spawn", "option:--scope", "option:--unit", "option:--user"]
-functions = [13, 16]
+assumes = "systemd-run and flatpak-spawn are the host tools that start programs outside a sandbox; inside, SAM replaces them with stand-ins (and their D-Bus services are blocked). Outside, SAM starts each unpacking program (its own reader, unsquashfs, bsdtar, dwarfsextract and the AppImage's own unpacker, each in its unpack sandbox; never the preview's reader) through `systemd-run --user --scope --quiet --unit=sam-unpack-…` with the properties MemoryMax, MemorySwapMax=0 and TasksMax, reaching the user's manager through /run/user/<uid> when that is the user's own folder, and only after a probe in such a scope (/bin/sh with PATH=/usr/bin:/bin, which reads /proc/self/cgroup with sed and its cgroup's files under /sys/fs/cgroup with cat) read exactly the limit asked and no swap; anything else means no scope and the address-space limit alone. Release builds unpack only in these sandboxes; in a developer build where none can be built, unsquashfs, bsdtar and dwarfsextract run without a sandbox, in the scope where the probe passed, and SAM's reader runs in SAM's own process, outside the scope and without either memory limit. With --scope, systemd-run runs the program in its own process, so SAM's time limit, Bubblewrap's --die-with-parent and the program's exit status reach it; inherited descriptors (the seccomp filter Bubblewrap reads, bsdtar's standard input) and resource limits pass through unchanged; and the program inherits systemd-run's environment, which the unpack sandboxes clear. If the user's manager goes away after a passing probe, systemd-run exits 1 before the program starts, and SAM reads that as a failed tool."
+covers = ["path:/usr/bin/systemd-run", "path:/usr/bin/flatpak-spawn", "program:systemd-run", "path:/run/user", "option:--scope", "option:--unit", "option:--unit=", "option:--user", "option:-p", "option:--quiet", "program:sed", "program:cat", "path:/proc/self/cgroup", "path:/sys/fs/cgroup"]
+functions = [3, 13, 16]
 probe = "none"
-tests = ["host_tools_that_start_programs_outside_meet_their_stand_ins", "every_breakout_attempt_from_a_real_sandbox_fails", "every_hostile_appimage_fails_to_escape"]
-on_break = "none"
-coverage = "full"
-playbook = "A new tool of this kind still needs a blocked D-Bus service to act; add a stand-in for it too and an evil-suite case."
+tests = ["host_tools_that_start_programs_outside_meet_their_stand_ins", "every_breakout_attempt_from_a_real_sandbox_fails", "every_hostile_appimage_fails_to_escape", "the_unpacking_memory_limit_is_a_cgroup_where_systemd_answers", "a_probe_with_the_wrong_limit_counts_no_cgroup", "a_systemd_run_that_cannot_make_a_scope_is_not_a_failed_tool", "systemd_run_gets_the_users_own_runtime_folder", "every_unpacking_scope_carries_sams_name", "a_dwarfs_image_built_to_fill_memory_stops_at_the_limit", "the_appimages_own_unpacker_runs_in_the_memory_cgroup"]
+on_break = "feature"
+coverage = "partial"
+gaps = "The stand-ins inside sandboxes are tested fully. The unpacking scope is tested only where a user service manager gives a scope its limit (CI on Ubuntu 24.04 and 26.04, the test VM); the test container has none, so there only the way without a scope runs. There, dwarfsextract in its sandbox and run directly, and the AppImage's own unpacker, are ended at the limit, the same image unpacks under a larger one, the sandbox's seccomp filter reaches Bubblewrap through systemd-run, and the scope's own cgroup shows TasksMax. Not tested: SAM's own reader, unsquashfs and bsdtar in the scope (they start the same way, through the same function); the probe does not check TasksMax; a manager that goes away after a passing probe; other systemd versions."
+on_break_test = "a_systemd_run_that_cannot_make_a_scope_is_not_a_failed_tool"
+playbook = "Inside sandboxes: a new tool of this kind still needs a blocked D-Bus service to act; add a stand-in for it too and an evil-suite case. For unpacking: where the probe fails, every unpacking program starts without systemd-run under the address-space limit alone (8 GiB, or extraction.max_memory_mb when higher), the unpacking's log and the line \"Unpacking memory limit\" of `sam-jail doctor` name the part that failed (doctor runs the probe; `doctor --contracts` has no quick check of its own), and the security page names what that fallback leaves open. If systemd-run --scope stops running the program in place, passing descriptors on, or giving the limit, the cgroup tests on CI fail (a_dwarfs_image_built_to_fill_memory_stops_at_the_limit names the case); adapt memory_limit.rs."
 
 [[contract]]
 id = "printing-ssh-drives"
@@ -764,7 +766,7 @@ assumes = "The home folder, user name, XDG base folders, the desktop's name, the
 covers = ["path:/run/user/", "env:HOME", "env:USER", "env:PATH", "env:XDG_CONFIG_HOME", "env:XDG_DATA_HOME", "env:XDG_DATA_DIRS", "env:XDG_CURRENT_DESKTOP", "env:LANGUAGE", "env:NO_COLOR"]
 functions = [1, 37, 38]
 probe = "none"
-tests = ["old_formats_are_migrated_and_kept", "user_folders_come_from_user_dirs_dirs"]
+tests = ["an_older_record_stays_untouched_while_older_settings_and_presets_are_read", "user_folders_come_from_user_dirs_dirs"]
 on_break = "feature"
 coverage = "partial"
 gaps = "user-dirs.dirs is tested; XDG_CONFIG_HOME and XDG_DATA_HOME pointing elsewhere are not."

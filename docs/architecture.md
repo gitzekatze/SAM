@@ -310,90 +310,81 @@ setting exists for them. The owner has decided neither.
   `a_key_agent_socket_with_the_network_can_send_what_it_reads`,
   `an_extra_socket_is_passed_in_only_as_dangerous_as_its_name`.
 
-### Proposal: dropping raw Bubblewrap arguments and other name lists
+### Decided: raw Bubblewrap arguments removed; other name lists still proposed
 
-**Proposed, not yet decided.** SAM removes the setting *Raw Bubblewrap
-arguments* (`advanced.extra_bwrap_args`, called `extra_backend_args` in
-profiles from before 0.2), together with the code that exists only to
-guard it. The independent review before the beta proposed this deletion
-and further removals of name lists; on 2026-11-26 the owner put them on
-the roadmap as decision notes first, without changing code. The open
-decision for the owner is whether SAM drops the setting, and what SAM
-does with a saved profile that still has it.
+**Decided (plan decision 17).** SAM no longer supports the setting *Raw
+Bubblewrap arguments* (`advanced.extra_bwrap_args`). Its rating, its
+second question, the check before the start, its warning and its row in
+the window are gone, and no Bubblewrap command SAM builds carries such
+words. Settings that still hold them do not start: the start, the sandbox
+check and the generated command stop before the app runs and before its
+sandbox is set up, with the code `raw-arguments-removed`, and name the
+setting and the command that removes them. The check of settings for an
+AppImage not yet added stops with its own text before SAM reads the
+AppImage, and says how to leave them out. The app's page shows the same
+text as a warning, with one button, *Remove raw arguments*. `set` and
+`group set` take only an empty value for the setting, which removes them,
+and add none through the group `advanced`, also when that value names
+them `extra_backend_args`, as SAM 0.1.0 did.
 
-**Why.** The setting passes any words straight to Bubblewrap, so a single
-argument undoes the sandbox: `--bind / /` shows the whole computer to the
-app, and `--share-net` gives it the network while every switch says
-otherwise. SAM keeps several protections for this one setting, and
-reviews have found new gaps in them: a change of the arguments did not
-ask again, and an argument missing its values took SAM's own
-last arguments and left the sandbox root writable. Each
-protection is code that must be kept correct for a setting few people
-use.
+**Why.** The setting passed any words straight to Bubblewrap, so a single
+argument undid the sandbox: `--bind / /` showed the whole computer to the
+app, and `--share-net` gave it the network while every switch said
+otherwise. SAM kept several protections for this one setting, and reviews
+kept finding gaps in them. Each protection was code that had to be kept
+correct for a setting few people used.
 
-**What it costs.** Compatibility: a power user loses the way to add a
-mount or option that SAM has no setting for, and an app that needs one
-must wait for a real setting. A saved profile with raw arguments must not
-start silently without them; SAM would name the setting it no longer
-applies. Simplicity: the rating, the second question, the check before
-the start, the warning, the old name and the setting in the window go
-away. Testing: four test files plant a weakened sandbox through raw
-arguments to prove that the sandbox check notices it (`exit_codes.rs`,
-`menu_notice.rs` and `start_check.rs` in `crates/sam-jail-cli/tests/`,
-and `verify.rs` in `crates/sam-runner/tests/`); they need another way to
-plant it, available in test builds only. Two more use raw arguments for
-other ends: `breakout.rs` mounts a read-only folder writable to prove
-that Landlock still holds, and `room_service.rs` proves that SAM builds a
-room when the person's own arguments cut the network.
+**What it costs.** A power user loses the way to add a mount or option
+that SAM has no setting for; an app that needs one waits for a real
+setting. Settings that still hold raw arguments never start silently
+without them. The tests that prove the sandbox check notices a weakened
+sandbox (`exit_codes.rs`, `menu_notice.rs` and `start_check.rs` in
+`crates/sam-jail-cli/tests/`, and `verify.rs` in
+`crates/sam-runner/tests/`) and `breakout.rs`, which mounts a read-only
+folder writable to prove that Landlock still holds, plant it through a
+stand-in Bubblewrap for tests only (`tests/stand-in-bwrap.sh`).
 
-**Rejected in the proposal, not decided.** Under the proposal, SAM would
-not keep the setting as it is, because the protections around it have
-needed fixes after reviews. Nor would SAM offer an allow list of harmless
-options, because that is one more name list, and options that look
-harmless, such as `--bind`, still undo the sandbox. The owner has decided
-neither.
+**Rejected.** Keeping the setting as it was, because the protections
+around it needed fixes after reviews. An allow list of harmless options,
+because that is one more name list, and options that look harmless, such
+as `--bind`, still undo the sandbox.
 
-**Other name lists.** SAM changes no code for a further name list before
-that list has a decision note of its own. Candidates SAM has today: the
-list of dangerous sockets, if the socket rule above is decided, and the
-old name `extra_backend_args`. SAM's table of Bubblewrap options stays in
-any case, because SAM also uses it to show a command, and a test keeps
-Room service's own table of options to the same numbers. The complexity
-map on the roadmap decides further candidates from evidence.
+**Other name lists: proposed, not yet decided.** SAM changes no code for
+a further name list before that list has a decision note of its own. A candidate SAM has today: the
+list of dangerous sockets, if the socket rule above is decided. SAM's
+table of Bubblewrap options stays in any case, because SAM also uses it to
+show a command, and a test keeps Room service's own table of options to
+the same numbers. The complexity map on the roadmap decides further
+candidates from evidence.
 
 **Where the code enforces it.**
-- The setting: the `extra_bwrap_args` field of `AdvancedPerms` (the
-  struct at
-  [`crates/sam-core/src/permissions.rs`](../crates/sam-core/src/permissions.rs#L817),
-  line 817; the field at
-  [line 848](../crates/sam-core/src/permissions.rs#L848)), and its entry
-  in the permission catalogue,
-  [line 1315](../crates/sam-core/src/permissions.rs#L1315), rated
-  *Dangerous*.
-- The old name: the `extra_backend_args` alias,
-  [`permissions.rs`](../crates/sam-core/src/permissions.rs#L847),
-  line 847.
-- The rating: `assess` in
-  [`crates/sam-core/src/risk.rs`](../crates/sam-core/src/risk.rs#L540),
-  line 540; the second question on any change: `new_risks`,
-  [line 133](../crates/sam-core/src/risk.rs#L133).
-- The check before the start: `Bubblewrap::build` in
-  [`crates/sam-sandbox/src/lib.rs`](../crates/sam-sandbox/src/lib.rs#L1960),
-  line 1960, with `raw_problem`,
-  [line 3203](../crates/sam-sandbox/src/lib.rs#L3203); the arguments
-  are passed on in `finish_command`,
-  [line 3154](../crates/sam-sandbox/src/lib.rs#L3154).
-- The warning:
-  [`crates/sam-core/src/warnings.rs`](../crates/sam-core/src/warnings.rs#L476),
-  line 476.
-- The setting in the window:
-  [`crates/sam-gtk/src/perms.rs`](../crates/sam-gtk/src/perms.rs#L848),
-  line 848.
-- The table of Bubblewrap options: `BWRAP_OPTIONS` in
-  [`crates/sam-core/src/sandbox.rs`](../crates/sam-core/src/sandbox.rs#L134),
-  line 134; showing a command with it: `bwrap_arity` in
-  [`crates/sam-jail-cli/src/output.rs`](../crates/sam-jail-cli/src/output.rs#L136),
-  line 136; Room service's own table: `option` in
-  [`crates/sam-runner/src/room_rules.rs`](../crates/sam-runner/src/room_rules.rs#L103),
-  line 103, kept to the same numbers by
-  `rooms_and_raw_arguments_count_option_values_alike`.
+(By function name, so that the list stays true as the files change.)
+
+- The removed setting, still read so that SAM can name it, in
+  [`crates/sam-core/src/permissions.rs`](../crates/sam-core/src/permissions.rs):
+  the field `removed_bwrap_args` of `AdvancedPerms`, saved as
+  `extra_bwrap_args`; its own rules in `get_key` and `set_key`; the texts
+  of the stops: `raw_arguments_stop` for an app and
+  `raw_arguments_stop_in_check` for the check before an app is added.
+- The stop: `refuse_raw_arguments` in
+  [`crates/sam-runner/src/launch.rs`](../crates/sam-runner/src/launch.rs),
+  first in `prepare` (the start, the sandbox check and the generated
+  command) and in `check_before_start`.
+- The stop of the check before an app is added: the first step of
+  `verify_preview` in
+  [`crates/sam-runner/src/ops/profiles.rs`](../crates/sam-runner/src/ops/profiles.rs).
+- The warning with the button: `evaluate_as` in
+  [`crates/sam-runner/src/ops/overview.rs`](../crates/sam-runner/src/ops/overview.rs);
+  the button's change: `without_raw_arguments` in
+  [`crates/sam-gtk/src/perms.rs`](../crates/sam-gtk/src/perms.rs).
+- The table of Bubblewrap options, which stays: `BWRAP_OPTIONS` in
+  [`crates/sam-core/src/sandbox.rs`](../crates/sam-core/src/sandbox.rs);
+  reading SAM's own command with it: `bwrap_places`; showing a command
+  with it: `bwrap_arity`. Room service's own table: `option` in
+  [`crates/sam-runner/src/room_rules.rs`](../crates/sam-runner/src/room_rules.rs),
+  kept to the same numbers by
+  `rooms_and_the_start_count_option_values_alike`.
+- Tests: `settings_with_raw_bubblewrap_arguments_do_not_start_and_name_the_setting`,
+  `raw_bubblewrap_arguments_are_removed_with_one_command`,
+  `raw_bubblewrap_arguments_cannot_be_set`,
+  `the_page_offers_removing_raw_arguments`.

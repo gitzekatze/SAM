@@ -524,10 +524,6 @@ const STARTS: &[(&str, Setup)] = &[
         older_tmp_grants,
     ),
     (
-        "raw Bubblewrap arguments that end inside an option",
-        unfinished_raw_arguments,
-    ),
-    (
         "user folders set inside SAM's own folders kept in ~/Games/sam, a private home",
         user_folders_in_sams_folders,
     ),
@@ -1344,13 +1340,6 @@ fn older_tmp_grants(s: &mut Scenario) {
     s.exact.push(old.clone());
     s.stand_for.push((old, "/tmp/tmux-sam-golden-old"));
     s.keep.push(made);
-}
-
-fn unfinished_raw_arguments(s: &mut Scenario) {
-    s.standard_home();
-    dir(&s.at("work"));
-    s.fs().custom_write = vec![tilde("work")];
-    s.ctx.permissions.advanced.extra_bwrap_args = vec!["--bind".to_string(), "/".to_string()];
 }
 
 /// SAM keeps its folders in `~/Games/sam` (and its settings beside it), a
