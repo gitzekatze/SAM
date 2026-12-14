@@ -5,7 +5,7 @@
 > the version reports changed over time, and the latest commits. For people
 > who use SAM, the front page is [README.md](README.md).
 >
-> Generated on 2026-12-14 at 18:55 from commit `7d52a063`
+> Generated on 2026-12-15 at 00:30 from commit `ebf5c607`
 > by `scripts/dashboard.py`. The website
 > builds this page again with every change to SAM; this file in the repository
 > is renewed with every version report (`make report`).
@@ -17,13 +17,13 @@
 | | |
 |---|---|
 | **Tests** | ✅ 491 pass, 0 fail in the latest version report (of 2026-11-21 on commit 0fe5e52) |
-| **Tests in the code** | 1,864, of which 62 guard against bugs that really happened |
+| **Tests in the code** | 1,866, of which 62 guard against bugs that really happened |
 | **Functions** | 44, each with a test, a scripted check or a stated gap |
 | **Real AppImages** | 229 of 240 start in their sandbox (run of 2026-11-20 on commit 707cdd3) |
 | **Mutation testing** | 86.6 % of 1,364 deliberate mistakes caught (of those that could be built; run of 2026-11-20 on commit 707cdd3) |
 | **Version** | 0.1.0 (the number changes only when a version is published) |
-| **Latest commit** | `7d52a063` Merge main, which limits an unpacking's memory and judges links out of the app link by link |
-| **Commits so far** | 2016 |
+| **Latest commit** | `ebf5c607` Merge main, which holds the first part of the clean break, into the upgrade test's branch |
+| **Commits so far** | 2038 |
 | **Version reports** | 10; the newest is [0.1.0-0fe5e52](docs/reports/0.1.0-0fe5e52.md) |
 
 > **How to read the badge:** it shows the last CI run on GitHub (unit,
@@ -48,7 +48,7 @@
 | **Keeping things safe over time** | SAM notices settings changed behind its back and changed or moved AppImages, and updates come over HTTPS and are checked. | 3 | 155 | ✅ passing, 103 newer than the report |
 | **Managing** | Removing an app or SAM deletes what the user guide says it deletes, and bug reports hide what the security page lists. | 5 | 84 | ✅ passing, 52 newer than the report |
 | **The window** | The window: overview, Permission Manager, translations, and use with keyboard and screen reader. | 4 | 47 | ✅ passing, 24 newer than the report |
-| **Foundations** | SAM's own files survive versions, its parts stay cleanly separated, and it is built, checked and released as it says. | 4 | 138 | ✅ passing, 110 newer than the report |
+| **Foundations** | SAM's own files survive versions, its parts stay cleanly separated, and it is built, checked and released as it says. | 4 | 140 | ✅ passing, 112 newer than the report |
 
 ## The evidence
 
@@ -117,9 +117,9 @@
 | **sam-sandbox** | 237 | 4 | 0 | 241 | `████░░░░░░░░░░░` |
 | **sam-runner** | 550 | 287 | 45 | 837 | `███████████████` |
 | **sam-storage** | 23 | 0 | 2 | 23 | `░░░░░░░░░░░░░░░` |
-| **sam-jail-cli** | 28 | 240 | 3 | 268 | `█████░░░░░░░░░░` |
+| **sam-jail-cli** | 28 | 242 | 3 | 270 | `█████░░░░░░░░░░` |
 | **sam-gtk** | 76 | 0 | 1 | 76 | `█░░░░░░░░░░░░░░` |
-| **all parts** | **1313** | **551** | **62** | **1864** | |
+| **all parts** | **1313** | **553** | **62** | **1866** | |
 
 ### Scripted checks of the window and of real AppImages
 
@@ -1710,7 +1710,7 @@
 
 </details>
 
-<details><summary><b>sam-jail-cli</b> — The command line and its JSON interface (268 tests)</summary>
+<details><summary><b>sam-jail-cli</b> — The command line and its JSON interface (270 tests)</summary>
 
 | Kind | Promise | Test |
 |---|---|---|
@@ -1982,6 +1982,8 @@
 | integration ⟲ | Unpacking limits hold inside the unpack sandbox too. | [`an_unpacking_limit_inside_the_sandbox_stops_unpacking`](crates/sam-jail-cli/tests/unpack.rs#L169) |
 | integration | An update where SAM can build no sandbox stops at once with that reason, before anything is downloaded or asked: the new version could be neither unpacked nor its signature checked there. | [`an_update_without_a_sandbox_stops_before_downloading`](crates/sam-jail-cli/tests/unpack.rs#L247) |
 | integration | The host's unpacking tools unpack what SAM's own reader cannot, inside the unpack sandbox, with the options SAM gives them (contract unpack-tools; audit D-M10: its tests saw only SAM's own reader). | [`the_host_tools_unpack_what_sams_own_reader_cannot`](crates/sam-jail-cli/tests/unpack.rs#L335) |
+| integration | The upgrade test chooses its mode from the two source trees: break mode when the format the older version writes (`CURRENT` in its format.rs, 0 where that file is missing, as in v0.1.0) is below the oldest app record format the newer tree reads (`OLDEST_READ`), else continuity mode. | [`the_upgrade_test_chooses_its_mode_from_the_two_source_trees`](crates/sam-jail-cli/tests/upgrade_script.rs#L87) |
+| integration | The upgrade test's checks with the stand-in Bubblewrap judge correctly. | [`the_upgrade_test_shows_its_stand_in_bubblewrap_sees_a_start`](crates/sam-jail-cli/tests/upgrade_script.rs#L101) |
 
 </details>
 
@@ -2094,15 +2096,29 @@
 
 | Commit | Date | Change |
 |---|---|---|
+| [`ebf5c607`](https://github.com/gitzekatze/SAM/commit/ebf5c607) | 2026-12-15 | Merge main, which holds the first part of the clean break, into the upgrade test's branch |
+| [`c4dc4122`](https://github.com/gitzekatze/SAM/commit/c4dc4122) | 2026-12-14 | Merge pull request #227 from gitzekatze/sam-no-longer-supports-raw-bubblewrap-arguments |
+| [`7db05f37`](https://github.com/gitzekatze/SAM/commit/7db05f37) | 2026-12-14 | SAM's sandbox check test runs its pasta step with the installed Bubblewrap |
+| [`218ec222`](https://github.com/gitzekatze/SAM/commit/218ec222) | 2026-12-14 | Merge the branch on which SAM checks every folder it shows writable for planted links |
+| [`4cca0b66`](https://github.com/gitzekatze/SAM/commit/4cca0b66) | 2026-12-14 | SAM's window says that it cannot tell whether the app ran when it cannot read the record or a signal ended its launcher |
+| [`3d873d6e`](https://github.com/gitzekatze/SAM/commit/3d873d6e) | 2026-12-14 | SAM's window says only the code when a signal ended SAM's launcher |
+| [`54d355fc`](https://github.com/gitzekatze/SAM/commit/54d355fc) | 2026-12-14 | SAM's window says that an app stopped with an error only when it ran in this start |
+| [`8b8aec08`](https://github.com/gitzekatze/SAM/commit/8b8aec08) | 2026-12-14 | SAM's texts on rooms and on a copy being started say exactly what holds |
 | [`7d52a063`](https://github.com/gitzekatze/SAM/commit/7d52a063) | 2026-12-14 | Merge main, which limits an unpacking's memory and judges links out of the app link by link |
 | [`eb1fd5e4`](https://github.com/gitzekatze/SAM/commit/eb1fd5e4) | 2026-12-14 | Merge the fourth fix round of the branch on which SAM reads only the preset and settings shapes it writes |
+| [`02e33c56`](https://github.com/gitzekatze/SAM/commit/02e33c56) | 2026-12-14 | SAM's release script says what the upgrade test checks for data from v0.1.0, whose app records SAM no longer reads |
 | [`de1be1d6`](https://github.com/gitzekatze/SAM/commit/de1be1d6) | 2026-12-14 | Merge pull request #226 from gitzekatze/sam-limits-an-unpackings-memory-and-takes-a-limit-only-from-its-own-reader |
 | [`729e2488`](https://github.com/gitzekatze/SAM/commit/729e2488) | 2026-12-14 | SAM's security page says the open-file limit bounds kernel memory only per process |
 | [`fec71840`](https://github.com/gitzekatze/SAM/commit/fec71840) | 2026-12-14 | SAM's memory-file fallback test holds where a system refuses to run memory files |
 | [`7a2d8b08`](https://github.com/gitzekatze/SAM/commit/7a2d8b08) | 2026-12-14 | SAM's memory-file fallback test asks for an executable memory file |
 | [`0bc59961`](https://github.com/gitzekatze/SAM/commit/0bc59961) | 2026-12-14 | SAM's protected kernel-door test only gains lines for the unpack filter |
 | [`b8338b98`](https://github.com/gitzekatze/SAM/commit/b8338b98) | 2026-12-14 | SAM's unpack sandboxes refuse memfd_secret, and a test shows uruntime's fallback works there |
+| [`a1f115ee`](https://github.com/gitzekatze/SAM/commit/a1f115ee) | 2026-12-14 | SAM answers a start beside another copy as such and closes the gaps review 1 found |
 | [`288f18ff`](https://github.com/gitzekatze/SAM/commit/288f18ff) | 2026-12-14 | SAM's unpack sandboxes refuse memory files and shared memory, and the AppImage's own unpacker cannot claim the size limit |
+| [`79aa90fe`](https://github.com/gitzekatze/SAM/commit/79aa90fe) | 2026-12-14 | Merge the latest commit of the branch on which SAM no longer supports raw Bubblewrap arguments |
+| [`190af1cf`](https://github.com/gitzekatze/SAM/commit/190af1cf) | 2026-12-14 | SAM's probe test names a fix brought back to an older Bubblewrap as a reason it may disagree with the version |
+| [`8e305212`](https://github.com/gitzekatze/SAM/commit/8e305212) | 2026-12-14 | SAM's security page and threat model say which folders the look for planted links covers and what remains open |
+| [`47391675`](https://github.com/gitzekatze/SAM/commit/47391675) | 2026-12-14 | SAM checks every folder it shows writable for planted links and starts copies of an app only with one plan |
 | [`83b98ba7`](https://github.com/gitzekatze/SAM/commit/83b98ba7) | 2026-12-14 | SAM's DwarFS memory test compresses its image so the unpacking must hold its blocks in memory |
 | [`5cb5093f`](https://github.com/gitzekatze/SAM/commit/5cb5093f) | 2026-12-14 | SAM's development dashboard is generated from the committed state of this change after the fourth fix round |
 | [`f1fe9934`](https://github.com/gitzekatze/SAM/commit/f1fe9934) | 2026-12-14 | SAM says how to remove a preset file that holds another preset and states each damaged preset's fate exactly |
@@ -2110,19 +2126,5 @@
 | [`5be51054`](https://github.com/gitzekatze/SAM/commit/5be51054) | 2026-12-14 | SAM's development dashboard is generated from the committed state of this change after the fourth fix round |
 | [`5ae7893e`](https://github.com/gitzekatze/SAM/commit/5ae7893e) | 2026-12-14 | SAM's test of preset files keeps its earlier description and describes the refused delete in lines of its own |
 | [`f2e3eea9`](https://github.com/gitzekatze/SAM/commit/f2e3eea9) | 2026-12-14 | SAM's development dashboard is generated from the committed state of this change after the fourth fix round |
-| [`ac053fdf`](https://github.com/gitzekatze/SAM/commit/ac053fdf) | 2026-12-14 | SAM moves a preset that is not UTF-8 aside and answers group set with the value it stored |
-| [`1c66393f`](https://github.com/gitzekatze/SAM/commit/1c66393f) | 2026-12-14 | SAM's runtime folder test names its cases instead of printing a user id |
-| [`0d6fb137`](https://github.com/gitzekatze/SAM/commit/0d6fb137) | 2026-12-14 | SAM keeps the code extraction-signal on an unpacking stopped by a signal and names it in the JSON interface |
-| [`eab9342c`](https://github.com/gitzekatze/SAM/commit/eab9342c) | 2026-12-14 | SAM's development dashboard is generated again for fix round 1 |
-| [`e4987586`](https://github.com/gitzekatze/SAM/commit/e4987586) | 2026-12-14 | SAM's documents no longer describe raw Bubblewrap arguments as supported |
-| [`92d0aba8`](https://github.com/gitzekatze/SAM/commit/92d0aba8) | 2026-12-14 | SAM's start gives Room service the trees the app can write, and a test holds it |
-| [`29dc68f8`](https://github.com/gitzekatze/SAM/commit/29dc68f8) | 2026-12-14 | SAM's check before adding an app says how to leave raw arguments out |
-| [`67d45c04`](https://github.com/gitzekatze/SAM/commit/67d45c04) | 2026-12-14 | SAM names no limit for an end by a signal and says why an unpacking has no memory cgroup |
-| [`01d18538`](https://github.com/gitzekatze/SAM/commit/01d18538) | 2026-12-14 | Merge the third fix round of the branch on which SAM reads only the preset and settings shapes it writes |
-| [`ca276a9d`](https://github.com/gitzekatze/SAM/commit/ca276a9d) | 2026-12-14 | Merge origin/main into the branch that limits an unpacking's memory |
-| [`27bccd5a`](https://github.com/gitzekatze/SAM/commit/27bccd5a) | 2026-12-14 | Merge pull request #222 from gitzekatze/sam-unpacks-within-its-limits-and-reads-nothing-outside-the-app |
-| [`ced568b0`](https://github.com/gitzekatze/SAM/commit/ced568b0) | 2026-12-14 | Merge the polish of the branch on which SAM plants broken sandboxes in tests through a stand-in Bubblewrap |
-| [`a9ff49b9`](https://github.com/gitzekatze/SAM/commit/a9ff49b9) | 2026-12-14 | SAM's development dashboard is generated from the committed state of this change after the third fix round |
-| [`c24ccb58`](https://github.com/gitzekatze/SAM/commit/c24ccb58) | 2026-12-14 | Merge the final head of the branch that no longer reads app records of an older SAM, after its polish commit |
 
 The full history is at [https://github.com/gitzekatze/SAM/commits/main](https://github.com/gitzekatze/SAM/commits/main).
