@@ -32,6 +32,7 @@ tests = [
   "scan_and_discover_say_which_appimages_have_a_sandbox",
   "onboarding_is_changed_only_by_done_and_reset",
   "a_menu_entry_naming_a_pipe_does_not_hang_the_search",
+  "the_preview_writes_no_file",
 ]
 
 [[function]]
@@ -111,7 +112,7 @@ id = 4
 area = "A"
 promise = "SAM reads the name, icon, description and update source from the app itself, and removes markup or control characters before showing them."
 code = ["sam-intake/src/metadata.rs", "sam-intake/src/peek.rs", "sam-intake/src/id.rs", "sam-core/src/util.rs"]
-tests = ["the_desktop_file_inside_an_appimage_is_read", "reads_metadata_and_icon", "a_readable_name_is_taken_from_the_file_name", "icon_paths_cannot_climb_out_of_the_app", "neutralizes_markup_and_controls", "markup_in_metadata_is_neutralized", "only_icons_that_are_safe_to_decode_are_taken", "only_a_real_svg_counts_as_one", "preview_and_unpack_take_the_same_desktop_file", "changed_desktop_files_never_crash_the_reader", "a_byte_order_mark_does_not_hide_the_desktop_entry"]
+tests = ["the_desktop_file_inside_an_appimage_is_read", "reads_metadata_and_icon", "a_readable_name_is_taken_from_the_file_name", "icon_paths_cannot_climb_out_of_the_app", "neutralizes_markup_and_controls", "markup_in_metadata_is_neutralized", "only_icons_that_are_safe_to_decode_are_taken", "only_a_real_svg_counts_as_one", "preview_and_unpack_take_the_same_desktop_file", "changed_desktop_files_never_crash_the_reader", "a_byte_order_mark_does_not_hide_the_desktop_entry", "the_preview_answer_is_cleaned"]
 
 [[function]]
 id = 5
@@ -1601,6 +1602,7 @@ promise = "The doctor check finds problems with the system or an app."
 code = ["sam-runner/src/doctor.rs", "sam-runner/src/bwrap.rs", "sam-runner/src/dbus_check.rs", "sam-core/src/host.rs"]
 tests = ["a_setuid_bubblewrap_is_told_from_a_normal_one", "the_bubblewrap_option_check_counts_only_the_option_itself", "the_user_namespace_knobs_are_read_as_meant", "the_landlock_version_is_the_kernels", "the_kernel_release_gives_the_least_landlock_version", "a_landlock_answer_of_zero_is_no_landlock", "missing_bubblewrap_names_the_package_to_install", "disabled_user_namespaces_are_explained_not_called_missing", "a_setuid_bubblewrap_is_tried_where_only_unprivileged_user_namespaces_are_off", "reaches_the_session_bus", "the_bus_check_message_has_the_correct_wire_format", "the_built_in_contract_map_parses", "every_contract_probe_is_known", "the_login_files_check_looks_for_shadow", "a_missing_portal_interface_breaks_the_portal_contract", "the_quick_checks_notice_a_broken_or_missing_tool", "a_broken_contract_fails_a_test_with_its_name_and_playbook",
   "a_broken_contract_ends_with_not_passed",
+  "dwarfs_names_its_version_in_its_help",
   "doctor_ends_with_what_it_reports",
   "the_install_hint_fits_the_distribution",
   "the_apparmor_advice_keeps_the_restriction_for_other_programs",

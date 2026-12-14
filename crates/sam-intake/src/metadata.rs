@@ -135,40 +135,71 @@ fn valid_mime(t: &str) -> bool {
 }
 
 pub fn metadata_from_desktop(text: &str, rel: &str) -> AppImageMetadata {
-    let mut md = AppImageMetadata::default();
     let m = parse_desktop(text);
-    md.desktop_file = Some(rel.to_string());
-    // Everything here comes from the (untrusted) AppImage: neutralize
-    // markup and control characters and cap lengths before it is stored or
-    // shown anywhere.
-    let safe = |k: &str, max: usize| m.get(k).map(|v| display_safe(v, max)).unwrap_or_default();
-    md.name = safe("Name", 128);
-    md.comment = m
-        .get("Comment")
-        .or_else(|| m.get("GenericName"))
-        .map(|v| display_safe(v, 300))
-        .unwrap_or_default();
-    md.icon_name = m
-        .get("Icon")
-        .map(|v| v.chars().filter(|c| !c.is_control()).take(256).collect())
-        .unwrap_or_default();
-    md.categories = split_list(m.get("Categories"))
-        .iter()
-        .take(32)
-        .map(|c| display_safe(c, 64))
-        .collect();
-    md.mime_types = split_list(m.get("MimeType"))
-        .into_iter()
-        .take(256)
-        .filter(|t| valid_mime(t))
-        .collect();
-    md.exec = safe("Exec", 512);
-    md.version = safe("X-AppImage-Version", 64);
-    md.terminal = m
-        .get("Terminal")
-        .is_some_and(|v| v.eq_ignore_ascii_case("true"));
-    md.startup_wm_class = safe("StartupWMClass", 128);
-    md
+    let get = |k: &str| m.get(k).cloned().unwrap_or_default();
+    clean_metadata(AppImageMetadata {
+        name: get("Name"),
+        comment: m
+            .get("Comment")
+            .or_else(|| m.get("GenericName"))
+            .cloned()
+            .unwrap_or_default(),
+        icon_name: get("Icon"),
+        icon_path: None,
+        categories: split_list(m.get("Categories")),
+        mime_types: split_list(m.get("MimeType")),
+        desktop_file: Some(rel.to_string()),
+        exec: get("Exec"),
+        version: get("X-AppImage-Version"),
+        terminal: m
+            .get("Terminal")
+            .is_some_and(|v| v.eq_ignore_ascii_case("true")),
+        startup_wm_class: get("StartupWMClass"),
+    })
+}
+
+/// Everything in `md` comes from an untrusted AppImage: markup and control
+/// characters neutralized and lengths capped before it is stored or shown
+/// anywhere. One rule for the desktop file of an unpacked app
+/// ([`metadata_from_desktop`]) and for the preview's answer, which a
+/// crafted image may have made its reader write (review S5-9). Applying
+/// it twice changes nothing. SAM's icon cache path is never taken from it.
+pub fn clean_metadata(md: AppImageMetadata) -> AppImageMetadata {
+    let list = |items: &[String]| -> Vec<String> {
+        items
+            .iter()
+            .flat_map(|s| s.split(';'))
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(String::from)
+            .collect()
+    };
+    AppImageMetadata {
+        name: display_safe(&md.name, 128),
+        comment: display_safe(&md.comment, 300),
+        icon_name: md
+            .icon_name
+            .chars()
+            .filter(|c| !c.is_control())
+            .take(256)
+            .collect(),
+        icon_path: None,
+        categories: list(&md.categories)
+            .iter()
+            .take(32)
+            .map(|c| display_safe(c, 64))
+            .collect(),
+        mime_types: list(&md.mime_types)
+            .into_iter()
+            .take(256)
+            .filter(|t| valid_mime(t))
+            .collect(),
+        desktop_file: md.desktop_file,
+        exec: display_safe(&md.exec, 512),
+        version: display_safe(&md.version, 64),
+        terminal: md.terminal,
+        startup_wm_class: display_safe(&md.startup_wm_class, 128),
+    }
 }
 
 pub use sam_core::icon::{safe_icon, sniff_icon, IconFormat, MAX_ICON_BYTES};

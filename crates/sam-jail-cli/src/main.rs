@@ -1757,10 +1757,11 @@ fn real_main(cli: Cli) -> Result<()> {
             });
         }
         Cmd::Dev {
-            cmd: DevCmd::Peek { file, out: dir },
+            cmd: DevCmd::Peek { file },
         } => {
-            // Runs inside the preview sandbox; the parent reads `dir`.
-            if sam_intake::peek::peek_entry(&file, &dir).is_err() {
+            // Runs inside the preview sandbox, which has no writable folder;
+            // the parent reads the answer from standard output.
+            if sam_intake::peek::peek_entry(&file, &mut std::io::stdout().lock()).is_err() {
                 std::process::exit(1);
             }
         }

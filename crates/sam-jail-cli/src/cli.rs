@@ -636,9 +636,10 @@ pub(crate) enum ConfigCmd {
 
 #[derive(Subcommand)]
 pub(crate) enum DevCmd {
-    /// Reads an AppImage's name and icon into OUT; run by SAM inside a
-    /// sandbox for the overview.
-    Peek { file: PathBuf, out: PathBuf },
+    /// Reads an AppImage's name and icon and prints them on standard
+    /// output; run by SAM inside a sandbox with no writable folder for the
+    /// overview.
+    Peek { file: PathBuf },
     /// Built-in SquashFS reader, run by SAM inside a sandbox during extraction.
     ExtractSquashfs {
         source: PathBuf,
