@@ -425,9 +425,9 @@ pub struct LaunchRecord {
 /// the start would let the app write ([`StoppedTry::program_name`]), or
 /// that SAM's look before the sandbox is set up stopped: a place the
 /// sandbox builder would make inside a folder of the app is a link, or
-/// could not be looked at, or has a part `.` or `..`, or the person's raw
-/// Bubblewrap arguments cannot be read (owner decision of 2026-11-30,
-/// part B) ([`AppEntry::stopped_try`]). It is kept beside the record of the
+/// could not be looked at, or has a part `.` or `..`, or the Bubblewrap
+/// command SAM built cannot be read as Bubblewrap reads it (owner decision
+/// of 2026-11-30, part B) ([`AppEntry::stopped_try`]). It is kept beside the record of the
 /// last start that ran, never in its place (owner decision A of
 /// 2026-11-30).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
@@ -441,7 +441,7 @@ pub struct StoppedTry {
     /// The place SAM named: an extra writable folder, or a file or folder
     /// opened with the app; for a stop of the look before setup, the link
     /// or the folder it could not look at in a folder of the app, or the
-    /// place with a part `.` or `..`, and empty where the raw Bubblewrap
+    /// place with a part `.` or `..`, and empty where the Bubblewrap
     /// arguments cannot be read.
     pub place: PathBuf,
     /// A link the app left in the home SAM keeps for it, on the way to the
@@ -568,8 +568,6 @@ pub struct AppEntry {
     pub folder_places: std::collections::BTreeMap<String, String>,
     pub desktop_entry: Option<PathBuf>,
     pub last_error: Option<String>,
-    /// Profile before the first repair step, for "Undo repairs".
-    pub repair_backup: Option<SandboxProfile>,
     /// Repair step ids already applied (the ladder skips them), each once.
     pub repairs_applied: Vec<String>,
     /// Checksum SAM writes with every save of this record (see
@@ -1207,18 +1205,19 @@ mod badge_tests {
     }
 
     /// A try the place check stopped is a field of its own (owner decision
-    /// A of 2026-11-30): a record as SAM 0.1.0 and main write it, without
-    /// the field, loads with none and is written back as it was; beside a
+    /// A of 2026-11-30): a record without it (no try was ever stopped)
+    /// loads with none and is written back as it was; beside a
     /// last start that lacked a protection layer, or failed in the sandbox
     /// setup, a stopped try leaves that start's badge.
     #[test]
     fn a_stopped_try_is_its_own_field_and_leaves_the_last_starts_badge() {
-        let from_main = r#"{"format": 1, "id": "appimage-x-1", "reviewed": true,
+        let from_main = r#"{"format": CURRENT, "id": "appimage-x-1", "reviewed": true,
             "extraction": {"root": "/r", "appdir": "/r/a", "entry": "AppRun"},
             "last_launch": {"started_at": 5, "finished_at": 9, "success": true,
                 "sandbox_failure": false, "setup_failed": false,
-                "missing_layers": ["Landlock"], "summary": "exited normally", "findings": []}}"#;
-        let read: AppEntry = serde_json::from_str(from_main).unwrap();
+                "missing_layers": ["Landlock"], "summary": "exited normally", "findings": []}}"#
+            .replace("CURRENT", &crate::format::CURRENT.to_string());
+        let read: AppEntry = serde_json::from_str(&from_main).unwrap();
         assert_eq!(read.stopped_try, None);
         let written = serde_json::to_value(&read).unwrap();
         assert!(written.get("stopped_try").is_none(), "{written}");

@@ -980,6 +980,12 @@ const WAYS_OUT: &[(&str, &str, &str, &str)] = &[
         "bwrap (or pasta around it for \"This computer only\"), an app's sandbox; when the person starts an app; the app's network is its own permission.",
     ),
     (
+        "crates/sam-runner/src/link_probe.rs",
+        "#[expect(clippy::disallowed_methods, reason = \"way out: bwrap, a link test sandbox\")]",
+        "let mut cmd = std::process::Command::new(bwrap);",
+        "bwrap with --unshare-user, a test sandbox in a scratch folder of SAM's that runs true, to see whether it follows a link on the way to a folder it makes; doctor; runs on this computer.",
+    ),
+    (
         "crates/sam-runner/src/netns.rs",
         "#[expect(clippy::disallowed_methods, reason = \"way out: pasta --help\")]",
         "let mut cmd = Command::new(&pasta);",

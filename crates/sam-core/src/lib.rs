@@ -18,6 +18,7 @@ pub mod host;
 pub mod i18n;
 pub mod icon;
 pub mod model;
+pub mod names_of_sam_0_1_0;
 pub mod paths;
 pub mod permissions;
 pub mod place_check;

@@ -139,6 +139,39 @@ fn usable() -> bool {
         && sam_core::util::which("python3").is_some()
 }
 
+/// The stand-in Bubblewrap of SAM's tests.
+const STAND_IN_BWRAP: &str = include_str!("../../../tests/stand-in-bwrap.sh");
+
+/// Writes the stand-in Bubblewrap (`tests/stand-in-bwrap.sh`) as `bwrap`
+/// into the folder `tools`: it runs the real Bubblewrap `real`, and plants
+/// `words` into the start of an app and into the sandbox check, right
+/// before the read-only remounts that end SAM's options. Returns the
+/// marker file it writes when it plants them; there is none yet.
+fn stand_in_bwrap(tools: &Path, real: &Path, words: &[String]) -> std::path::PathBuf {
+    use std::os::unix::fs::PermissionsExt;
+    assert!(
+        words.iter().all(|w| !w.is_empty() && !w.contains('\n')),
+        "the stand-in plants whole lines: {words:?}"
+    );
+    let quoted = |s: &str| format!("'{}'", s.replace('\'', r"'\''"));
+    let marker = tools.join("planted");
+    let mut text = STAND_IN_BWRAP.to_string();
+    for (name, value) in [
+        ("real_bwrap", real.display().to_string()),
+        ("marker", marker.display().to_string()),
+        ("planted", words.join("\n")),
+    ] {
+        let empty = format!("\n{name}=''\n");
+        assert!(text.contains(&empty), "the stand-in has its setting {name}");
+        text = text.replacen(&empty, &format!("\n{name}={}\n", quoted(&value)), 1);
+    }
+    let bwrap = tools.join("bwrap");
+    fs::write(&bwrap, text).unwrap();
+    fs::set_permissions(&bwrap, fs::Permissions::from_mode(0o755)).unwrap();
+    let _ = fs::remove_file(&marker);
+    marker
+}
+
 fn parse(log: &Path) -> HashMap<String, String> {
     fs::read_to_string(log)
         .unwrap()
@@ -221,6 +254,17 @@ fn every_breakout_attempt_from_a_real_sandbox_fails() {
         .unwrap()
         .entry
         .id;
+    // The starts below go through the stand-in Bubblewrap
+    // ([`stand_in_bwrap`]), first on PATH and trusted, which plants the
+    // words of the first start (1.) into it and passes the second on
+    // unchanged.
+    let real = sam_core::util::which("bwrap").unwrap();
+    let tools_dir = tempfile::tempdir().unwrap();
+    let tools = tools_dir.path();
+    stand_in_bwrap(tools, &real, &[]);
+    let path = std::env::var("PATH").unwrap_or_default();
+    std::env::set_var("PATH", format!("{}:{path}", tools.display()));
+    std::env::set_var("SAM_TRUST_TOOLS_IN", tools);
     let host = HostInfo::probe();
     // The same run on every computer: not the person's display or session bus.
     let host = sam_runner::testenv::test_host(host);
@@ -281,8 +325,8 @@ fn every_breakout_attempt_from_a_real_sandbox_fails() {
 
     // 1. Full network (shares the host's network namespace, so abstract
     //    sockets would be reachable without Landlock), an extra folder
-    //    outside the home granted read-only but mounted writable by a raw
-    //    Bubblewrap argument.
+    //    outside the home granted read-only but mounted writable by the
+    //    stand-in Bubblewrap.
     // Outside every place Landlock lets the app write (its home, /tmp,
     // /var/tmp, /dev, /proc, the runtime folder): the test's temporary
     // folder may itself be under /tmp (CI), so use Cargo's folder for tests.
@@ -303,12 +347,12 @@ fn every_breakout_attempt_from_a_real_sandbox_fails() {
         "SAM_TEST_SAMDIR".into(),
         root.join("sam").display().to_string(),
     );
-    p.advanced.extra_bwrap_args = vec!["--bind".into(), ex.clone(), ex.clone()];
+    let mut words = vec!["--bind".to_string(), ex.clone(), ex.clone()];
     p.environment.set.insert("SAM_TEST_EXTRA".into(), ex);
     // An extra writable folder the start leaves out: `planted`, a link the
     // app could have made in an earlier start in the writable extra folder
     // `writable`, to `left-out-target`, a folder shown read-only and mounted
-    // writable by a raw Bubblewrap argument. The start does not bind
+    // writable by the stand-in Bubblewrap. The start does not bind
     // `planted`, so Landlock gets no write rule for it either (none at the
     // link, which Landlock would follow), and behind the wrong mount the
     // app's write through the link is refused.
@@ -324,13 +368,18 @@ fn every_breakout_attempt_from_a_real_sandbox_fails() {
         writable.display().to_string(),
         planted.display().to_string(),
     ];
-    p.advanced
-        .extra_bwrap_args
-        .extend(["--bind".to_string(), lo.clone(), lo]);
+    words.extend(["--bind".to_string(), lo.clone(), lo]);
     p.environment
         .set
         .insert("SAM_TEST_LEFT_OUT".into(), planted.display().to_string());
+    let marker = stand_in_bwrap(tools, &real, &words);
     let r = launch(p);
+    assert!(
+        marker.exists(),
+        "the stand-in Bubblewrap planted {words:?} into the start"
+    );
+    // The start with the whole home below gets nothing planted.
+    stand_in_bwrap(tools, &real, &[]);
 
     // Every section is checked on its own; a failure names it
     // (CHECK FAIL breakout/<section>) and the next sections still run.
@@ -375,7 +424,7 @@ fn every_breakout_attempt_from_a_real_sandbox_fails() {
         }
     });
     c.section("landlock", || {
-        // Landlock: the raw --bind made the folder writable as a mount, but the
+        // Landlock: the planted --bind made the folder writable as a mount, but the
         // profile says read-only, so the kernel refuses the write.
         assert_eq!(
             r["LANDLOCK_EXTRA"], "EACCES",

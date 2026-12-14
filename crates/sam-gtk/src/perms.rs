@@ -539,7 +539,7 @@ impl Editor {
         self.refresh();
     }
 
-    pub fn set_evaluation(&self, evaluation: Option<Value>) {
+    pub fn set_evaluation(self: &Rc<Self>, evaluation: Option<Value>) {
         *self.evaluation.borrow_mut() = evaluation;
         self.refresh_overview();
     }
@@ -1271,13 +1271,6 @@ impl Editor {
         self.switch(&g, "advanced.room_service", Always);
         self.list(
             &g,
-            "advanced.extra_bwrap_args",
-            &crate::i18n::tr("Raw bwrap argument, e.g. --setenv FOO 1"),
-            false,
-            Always,
-        );
-        self.list(
-            &g,
             "advanced.system_libraries",
             &crate::i18n::tr("Library file name, e.g. libstdc++.so.6"),
             false,
@@ -1464,7 +1457,7 @@ impl Editor {
         }
     }
 
-    fn refresh_overview(&self) {
+    fn refresh_overview(self: &Rc<Self>) {
         for r in self.warning_rows.borrow_mut().drain(..) {
             self.overview.remove(&r);
         }
@@ -1564,8 +1557,36 @@ impl Editor {
                 _ => "dim-label",
             });
             row.add_prefix(&icon);
+            // Raw Bubblewrap arguments stop every start: one click removes
+            // them, saved as any change on the page.
+            if offers_raw_argument_removal(&w) {
+                let remove = gtk::Button::builder()
+                    .label(tr("Remove raw arguments"))
+                    .valign(gtk::Align::Center)
+                    .build();
+                let me = Rc::downgrade(self);
+                remove.connect_clicked(move |_| {
+                    if let Some(me) = me.upgrade() {
+                        me.remove_raw_arguments();
+                    }
+                });
+                row.add_suffix(&remove);
+            }
             self.overview.add(&row);
             self.warning_rows.borrow_mut().push(row.upcast());
+        }
+    }
+
+    /// The page's one-click removal of raw Bubblewrap arguments, which SAM
+    /// no longer supports: the list emptied ([`without_raw_arguments`]) and
+    /// saved through the page's own call for settings, with no question,
+    /// because it only takes away. Without such arguments it does nothing.
+    pub fn remove_raw_arguments(self: &Rc<Self>) {
+        let Some(before) = self.perms.borrow().clone() else {
+            return;
+        };
+        if let Some(p) = without_raw_arguments(&before) {
+            self.emit(p);
         }
     }
 
@@ -1895,6 +1916,27 @@ fn after_question(asked_on: &Value, now: Option<&Value>, chosen: Option<Value>) 
         Some(_) if !now.is_some_and(|n| same(n, asked_on)) => Answered::Stale,
         Some(p) => Answered::Save(p),
     }
+}
+
+/// Whether the warning `w` (from `sam-jail evaluate`) is the stop for raw
+/// Bubblewrap arguments, which carries the button that removes them.
+pub(crate) fn offers_raw_argument_removal(w: &Value) -> bool {
+    util::str_of(w, "key") == sam_core::permissions::RAW_ARGUMENTS_KEY
+}
+
+/// The settings `p` (as the window holds them) with raw Bubblewrap
+/// arguments removed: their list emptied, nothing else changed. `None`
+/// when `p` holds none.
+pub(crate) fn without_raw_arguments(p: &Value) -> Option<Value> {
+    let key = sam_core::permissions::RAW_ARGUMENTS_KEY;
+    let holds = util::get(p, key)
+        .and_then(Value::as_array)
+        .is_some_and(|a| !a.is_empty());
+    holds.then(|| {
+        let mut out = p.clone();
+        util::set(&mut out, key, json!([]));
+        out
+    })
 }
 
 /// The app page's change from the whole home to "your files" for the
@@ -2361,6 +2403,47 @@ mod tests {
             super::value_of(Some(&off), "advanced.room_service"),
             json!(false)
         );
+    }
+
+    /// The app page offers removing raw Bubblewrap arguments, a setting SAM
+    /// no longer supports, on the warning that stops their start, and on
+    /// no other: the click empties the list and changes nothing else, asks
+    /// nothing (it only takes away), and the settings it saves no longer
+    /// stop the start. Settings without such arguments offer nothing.
+    #[test]
+    fn the_page_offers_removing_raw_arguments() {
+        use sam_core::permissions::{raw_arguments_stop, PermissionSet};
+        use serde_json::json;
+        let stop = json!({
+            "code": "raw-arguments-removed",
+            "severity": "danger",
+            "title": "Raw Bubblewrap arguments",
+            "message": "…",
+            "key": "advanced.extra_bwrap_args",
+        });
+        assert!(super::offers_raw_argument_removal(&stop));
+        for other in [
+            json!({"code": "x11-enabled", "key": "display.x11"}),
+            json!({"code": "no-key"}),
+        ] {
+            assert!(!super::offers_raw_argument_removal(&other), "{other}");
+        }
+
+        // The settings as `profile get` gives them to the page.
+        let mut before = serde_json::to_value(PermissionSet::default()).unwrap();
+        before["advanced"]["extra_bwrap_args"] = json!(["--unshare-net", "--unshare-ipc"]);
+        let held: PermissionSet = serde_json::from_value(before.clone()).unwrap();
+        assert!(raw_arguments_stop(&held, "Probe", "probe").is_some());
+        let after = super::without_raw_arguments(&before).expect("offered");
+        let mut expected = before.clone();
+        expected["advanced"]["extra_bwrap_args"] = json!([]);
+        assert_eq!(after, expected, "only the list changes");
+        assert_eq!(super::question(&before, &after), None, "nothing to ask");
+        let saved: PermissionSet = serde_json::from_value(after.clone()).unwrap();
+        assert!(raw_arguments_stop(&saved, "Probe", "probe").is_none());
+        assert_eq!(super::without_raw_arguments(&after), None);
+        let plain = serde_json::to_value(PermissionSet::default()).unwrap();
+        assert_eq!(super::without_raw_arguments(&plain), None);
     }
 
     /// The folder suggestions of a field (plan decision 7, owner

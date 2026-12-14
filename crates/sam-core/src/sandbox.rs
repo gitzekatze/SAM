@@ -206,11 +206,10 @@ impl AppImageFile {
 }
 
 /// Every option of Bubblewrap 0.11 to 0.13 with the number of values that
-/// follow it, as its `--help` lists them. The one list for showing an
-/// option with its values on one line, for checking the person's raw
-/// arguments (an option missing its values took SAM's own arguments after
-/// it) and for reading a room's arguments (a test in `room_rules` keeps its
-/// kinds to the same numbers).
+/// follow it, as its `--help` lists them. The one list for reading SAM's
+/// own command as Bubblewrap reads it ([`bwrap_places`]) and for showing
+/// an option with its values on one line; Room service's own table is kept
+/// to the same numbers by a test in `room_rules`.
 pub const BWRAP_OPTIONS: &[(&str, usize)] = &[
     ("--unshare-all", 0),
     ("--unshare-user", 0),
@@ -310,6 +309,9 @@ pub struct BwrapPlace {
     /// The last mount made before it at its place or at a folder above
     /// it: what the place lies in while Bubblewrap makes it.
     pub under: Option<BwrapMount>,
+    /// For a bind by path: the computer's folder or file it shows, as
+    /// written ([`BwrapMount::source`]).
+    pub source: Option<String>,
 }
 
 /// A mount Bubblewrap makes ([`BwrapPlace::under`]).
@@ -346,10 +348,23 @@ pub enum BwrapReadError {
 /// `--file`, `--bind-data`, `--ro-bind-data`, `--symlink`, `--chmod`,
 /// `--remount-ro`, overlays, `--proc`, `--dev` and `--mqueue`, each with
 /// the last mount made before it at its place or above it. Every option
-/// with its values, raw arguments included, as Bubblewrap reads them, and
-/// no policy: nothing a start may use is refused, only what no reader can
-/// read. Room service's reader (`FloorPlan`) keeps a policy of its own.
+/// with its values as Bubblewrap reads them, and no policy: nothing a
+/// start may use is refused, only what no reader can read. Room service's
+/// reader (`FloorPlan`) keeps a policy of its own.
 pub fn bwrap_places(args: &[String]) -> Result<Vec<BwrapPlace>, BwrapReadError> {
+    read_bwrap(args).map(|(places, _)| places)
+}
+
+/// Every mount Bubblewrap makes as it reads `args` (up to `--` or the
+/// program), in its order, each with what it shows: the mounts
+/// [`bwrap_places`] reads, with the same rules.
+pub fn bwrap_mounts(args: &[String]) -> Result<Vec<BwrapMount>, BwrapReadError> {
+    read_bwrap(args).map(|(_, mounts)| mounts)
+}
+
+/// The places and the mounts of [`bwrap_places`] and [`bwrap_mounts`],
+/// read once.
+fn read_bwrap(args: &[String]) -> Result<(Vec<BwrapPlace>, Vec<BwrapMount>), BwrapReadError> {
     let mut places = Vec::new();
     let mut mounts: Vec<BwrapMount> = Vec::new();
     let mut i = 0;
@@ -383,6 +398,10 @@ pub fn bwrap_places(args: &[String]) -> Result<Vec<BwrapPlace>, BwrapReadError> 
                 _ => None,
             },
             under,
+            source: match &makes {
+                Makes::Mount(source) => source.clone(),
+                _ => None,
+            },
         });
         if let Makes::Mount(source) = makes {
             mounts.push(BwrapMount {
@@ -393,7 +412,7 @@ pub fn bwrap_places(args: &[String]) -> Result<Vec<BwrapPlace>, BwrapReadError> 
             });
         }
     }
-    Ok(places)
+    Ok((places, mounts))
 }
 
 /// What an option makes at its place ([`place_of`]).
@@ -451,6 +470,8 @@ pub struct TreePlace {
     pub link_to: Option<String>,
     /// Where, inside the sandbox, as written.
     pub at: String,
+    /// The option that makes it, such as `--dir`.
+    pub option: String,
 }
 
 /// Why the places in the trees the app can write cannot be told
@@ -511,6 +532,7 @@ pub fn places_in_trees(args: &[String], tops: &[PathBuf]) -> Result<Vec<TreePlac
             parts,
             link_to: place.link_to.clone(),
             at: place.at.clone(),
+            option: place.option.clone(),
         });
     }
     Ok(out)
@@ -532,8 +554,8 @@ pub fn link_in_own_home(app: &str, link: &std::path::Path) -> String {
 }
 
 /// Why a start stops whose Bubblewrap arguments SAM cannot read as
-/// Bubblewrap reads them, for `app`: one text for every such case, which
-/// sends the person to the app's raw Bubblewrap arguments.
+/// Bubblewrap reads them, for `app`: one text for every such case. Every
+/// word of the command is SAM's own, so the start stops rather than guess.
 pub fn arguments_unreadable(app: &str, e: &TreeReadError) -> String {
     let detail = match e {
         TreeReadError::Unreadable(BwrapReadError::FromDescriptor(option)) => crate::i18n::trf(
@@ -552,7 +574,7 @@ pub fn arguments_unreadable(app: &str, e: &TreeReadError) -> String {
         }
     };
     crate::i18n::trf(
-        "SAM did not start {app}: it could not read the arguments it builds the sandbox with ({detail}). Check the app's raw Bubblewrap arguments in its advanced settings.",
+        "SAM did not start {app}: it could not read the arguments it builds the sandbox with ({detail}).",
         &[
             ("app", &crate::util::display_safe(app, 80)),
             ("detail", &detail),
@@ -930,16 +952,15 @@ mod bwrap_reader_tests {
         ("--overlay", 2),
     ];
 
-    /// The reader takes every option a start may use, raw arguments
-    /// included, with its values as Bubblewrap reads them, and refuses
+    /// The reader takes every option a start may use, with its values as
+    /// Bubblewrap reads them, and refuses
     /// none of them (`--file`, `--bind-data`, `--bind-fd`, `--tmp-overlay`
     /// too, which Room service's reader refuses by its own policy): each
     /// option that makes or changes a place gives that place, in order.
     /// Only what no reader can read fails, each with its own reason:
     /// `--args` (more arguments from a descriptor), an unknown option, an
     /// option missing its values. A reading failure stops the start with
-    /// its own text, which names the reason and sends the person to the
-    /// raw arguments.
+    /// its own text, which names the reason.
     #[test]
     fn the_reader_takes_every_option_a_start_may_use() {
         let mut args = Vec::new();
@@ -1027,8 +1048,7 @@ mod bwrap_reader_tests {
             let text = arguments_unreadable("Krita", &TreeReadError::Unreadable(why));
             assert!(
                 text.starts_with("SAM did not start Krita: it could not read the arguments")
-                    && text.contains(named)
-                    && text.contains("raw Bubblewrap arguments"),
+                    && text.contains(named),
                 "{text}"
             );
         }

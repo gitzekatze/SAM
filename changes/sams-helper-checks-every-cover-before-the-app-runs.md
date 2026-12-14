@@ -28,9 +28,8 @@
   sees a file of that name, but opening it gives "Permission denied", as
   for a file it may not read. The texts now say so.
 - Not covered: a cover where SAM cannot tell what the sandbox shows at the
-  folder holding the hidden place (below a bind SAM does not check, or
-  below a mount your own raw Bubblewrap arguments make), which is put there
-  as before, unchecked; the empty folders SAM makes for the sandbox's own
+  folder holding the hidden place (below a bind SAM does not check), which
+  is put there as before, unchecked; the empty folders SAM makes for the sandbox's own
   places (`/tmp`, `/var/tmp`, the runtime folder, `/dev/shm`, the home of
   an app without a home kept between starts, the folder of the devices SAM
   watches), which lie in folders the sandbox makes itself, out of reach of

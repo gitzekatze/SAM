@@ -21,6 +21,21 @@ pub const EXIT_PROTECTION_MISSING: i32 = 75;
 /// anyway. 76 follows 75 (`EX_PROTOCOL`, otherwise unused by SAM).
 pub const EXIT_PLACE_CHANGED: i32 = 76;
 
+/// How SAM's launcher ends when it did not start the app because a copy
+/// of it still runs whose sandbox shows the folders of the computer
+/// differently than this start would (code `other-copy-running`): the app
+/// never ran, nothing needs repairing, and it starts once that copy is
+/// closed, so SAM's window says that and offers no repair. 77 follows 76
+/// (`EX_NOPERM`, otherwise unused by SAM).
+pub const EXIT_OTHER_COPY_RUNNING: i32 = 77;
+
+/// How SAM's launcher ends when it did not start the app because its
+/// sandbox is being changed right now (code `app-being-changed`: unpacked
+/// again, updated or removed): the app never ran, nothing needs repairing,
+/// and it starts once that is done, so SAM's window says that and offers
+/// no repair. 78 follows 77 (`EX_CONFIG`, otherwise unused by SAM).
+pub const EXIT_APP_BEING_CHANGED: i32 = 78;
+
 /// An error with a fixed code, such as `signing-key-changed`.
 #[derive(Debug, Clone)]
 pub struct CodedError {
@@ -102,7 +117,9 @@ pub fn changed_place_of(e: &anyhow::Error) -> Option<&ChangedPlace> {
 
 /// The code of the first coded error in an error chain, if any. Code that
 /// must return an `io::Error` (a `Read` implementation) carries its coded
-/// error inside it; that one is found too.
+/// error inside it; that one is found too. A file of a format this SAM does
+/// not read has its code as well: [`crate::format::NewerFormat`] and
+/// [`crate::format::OlderFormat`].
 pub fn code_of(e: &anyhow::Error) -> Option<&'static str> {
     e.chain().find_map(|c| {
         // A function marker hides the error it wraps from the chain.
@@ -116,6 +133,14 @@ pub fn code_of(e: &anyhow::Error) -> Option<&'static str> {
                     .and_then(|inner| inner.downcast_ref::<CodedError>())
             })
             .map(|c| c.code)
+            .or_else(|| {
+                c.downcast_ref::<crate::format::NewerFormat>()
+                    .map(|_| crate::format::NEWER_FORMAT)
+            })
+            .or_else(|| {
+                c.downcast_ref::<crate::format::OlderFormat>()
+                    .map(|_| crate::format::OLDER_FORMAT)
+            })
     })
 }
 

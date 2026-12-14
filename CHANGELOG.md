@@ -650,16 +650,25 @@ under *What's new* already.
 - When an app stops right after starting, the notification has a *Show the
   fix* button that opens SAM at that app; its page shows *What went wrong
   last time* first, with the fix one click away.
-- SAM's files carry a format number: old ones are migrated (original kept),
-  newer ones are never changed, damaged ones are moved aside and reported.
+- SAM's files carry a format number: settings and presets of an older
+  format are still read (the settings file's original kept), app records
+  of an older format are left untouched and not read, newer ones are never
+  changed, damaged ones are moved aside and reported.
 - Risk is shown with the permission that sets it (*High risk · Network +1*)
   instead of a score.
 - *Compatibility mode* and *May not start* are separate labels; *May not
   start* clears after the first successful start.
 - Log analysis reads stdout as well as stderr.
-- `advanced.extra_backend_args` is now `advanced.extra_bwrap_args` (old
-  profiles still load). Internally, the crate `sam-backend-bubblewrap` is
-  now `sam-sandbox`.
+- Raw Bubblewrap arguments (`advanced.extra_backend_args`, now named
+  `advanced.extra_bwrap_args`) are no longer supported: settings or a
+  preset that still have them, or settings handed in as JSON with them, do
+  not start, and SAM names the setting and the command that removes them;
+  the check of settings for an AppImage not yet added says how to leave
+  them out. `set` and `group set` add none, also not through a value for
+  the group `advanced` that names them `extra_backend_args`. For the old
+  key `advanced.extra_backend_args` itself, `set`, `group set` and `get`
+  name the new one, `advanced.extra_bwrap_args`. Internally, the crate
+  `sam-backend-bubblewrap` is now `sam-sandbox`.
 - Detection skips bundled musl (Alpine) variants.
 - The app is called *SAM - Sandboxed AppImage Manager* everywhere it
   introduces itself: window title, About, menu entry, metainfo, man pages,
@@ -774,7 +783,10 @@ under *What's new* already.
 ### Removed
 
 - The never-enforced "filtered" network mode, `network.allowed_hosts`, the
-  system-bus name lists and three unused config keys (old files still load).
+  system-bus name lists and three unused config keys (settings files and
+  presets that hold them are still read, and so are permission sets and
+  presets handed in as JSON; a "filtered" network there, or given to
+  `set`, counts as no network).
 - The placeholder for eBPF network filtering (Preferences, `doctor`), a
   feature that was never built.
 - Outdated design and handover documents from before the GTK window.

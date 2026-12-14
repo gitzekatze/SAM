@@ -59,7 +59,7 @@
   stand-ins, its helper and the helper's settings); the sockets SAM passes
   in from its runtime folder or the computer (display, sound, the session
   and system bus, the SSH agent, printing, Room service's own socket); the
-  places your own raw Bubblewrap arguments bind; the app's own home kept
+  app's own home kept
   between starts when it is not there as SAM binds it; and the AppImage
   file, an extra socket or a bind of SAM's own at a place SAM cannot tell
   the sandbox reaches without a link.

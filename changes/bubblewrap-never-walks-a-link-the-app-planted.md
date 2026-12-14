@@ -29,12 +29,15 @@
   also the whole note it shows when it did not start an app for a missing
   protection. The stop by SAM's helper at a link the app left
   in its home no longer asks you to remove it, and says what to look at.
-- The raw Bubblewrap argument `--args`, which reads more arguments from a
-  descriptor SAM cannot see, now stops the start.
-- Not covered: a second running copy of the app, or another program that
-  can write these folders, can still plant a link in the moment between
-  SAM's look and Bubblewrap's setup; Bubblewrap 0.12.0 closes that. Places
-  below a folder of your computer shown in the sandbox (a user folder, the
-  fonts, a folder the app may write) are not looked at, nor places your
-  own raw Bubblewrap arguments make in the read-only app folder, nor other
-  flaws of Bubblewrap.
+- SAM looks the same way at every folder of your computer the sandbox
+  shows writable, and stops a start whose plan differs from that of a
+  running copy of the app (see *SAM checks every folder it shows writable
+  for planted links*).
+- Not covered: a running copy of the app with the same plan, where it holds
+  no mount or pin, and another app or program that can write these
+  folders, can still plant a link in the moment between SAM's look and
+  Bubblewrap's setup; Bubblewrap 0.12.0 closes that. Places below a folder
+  of your computer shown read-only that lies in no folder the start shows
+  writable (a user folder of a home not shown writable, the fonts) are not
+  looked at, except at the sockets' fixed names in `/tmp` and the runtime
+  folder; nor are other flaws of Bubblewrap.
