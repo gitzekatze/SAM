@@ -534,8 +534,8 @@ pub(crate) fn raw_arguments_stop_of(
 
 /// Ends a start, a sandbox check or `sam-jail command` of an app whose
 /// settings still hold raw Bubblewrap arguments, with the code
-/// `raw-arguments-removed`, before anything runs: SAM no longer supports
-/// them, and never starts an app with them.
+/// `raw-arguments-removed`, before the app or Bubblewrap runs: SAM no
+/// longer supports them, and never starts an app with them.
 pub fn refuse_raw_arguments(app: &AppEntry) -> Result<()> {
     match raw_arguments_stop_of(app, &app.profile.permissions) {
         Some(stop) => Err(stop.into()),
@@ -1316,13 +1316,11 @@ pub fn prepare(
             p.without_devices(&watched)
                 .with_checked_places(&command.checked_places)
         });
-        let room_ctx = crate::room_service::RoomContext {
-            plan: plan.clone().unwrap_or_default(),
-            facts: crate::room_rules::AppFacts {
-                full_network: perms.network.mode == sam_core::permissions::NetworkMode::Full,
-            },
+        let room_ctx = room_context(
+            &ctx,
+            plan.clone().unwrap_or_default(),
             bwrap,
-            landlock: kernel::landlock_spec(
+            kernel::landlock_spec(
                 perms,
                 host,
                 &format!("/run/user/{}", host.uid),
@@ -1330,18 +1328,7 @@ pub fn prepare(
                 &landlock_extra_folders,
                 &landlock_writable,
             ),
-            seccomp: kernel::SeccompSpec {
-                strict: perms.advanced.seccomp_strict,
-                allow_userns: false,
-                bluetooth: perms.devices.bluetooth,
-                // A room's program gets no 32-bit branch: a 32-bit call
-                // there ends it, never passes unfiltered.
-                i386: false,
-            },
-            // A room's Bubblewrap walks no link the app planted in them
-            // either (owner decision of 2026-11-30, part B).
-            writable_trees: writable_trees(&ctx).into_iter().map(|(t, _)| t).collect(),
-        };
+        );
         match plan {
             Ok(_) => {
                 service.serve(room_ctx);
@@ -1813,6 +1800,38 @@ fn tidy_own_home(
         .map(|n| sam_core::util::display_safe(&n.to_string_lossy(), 80))
         .collect();
     (saved, None)
+}
+
+/// What Room service serves the start of `ctx` with ([`prepare`]): the
+/// app's floor plan `plan`, the computer's Bubblewrap `bwrap`, the app's
+/// Landlock rules `landlock`, SAM's filter for rooms, and the trees the
+/// app can write ([`writable_trees`]: its private home, and the layer with
+/// a writable app folder), below which a room's Bubblewrap never walks a
+/// link the app planted (owner decision of 2026-11-30, part B).
+fn room_context(
+    ctx: &LaunchContext,
+    plan: crate::room_rules::FloorPlan,
+    bwrap: PathBuf,
+    landlock: kernel::LandlockSpec,
+) -> crate::room_service::RoomContext {
+    let perms = &ctx.permissions;
+    crate::room_service::RoomContext {
+        plan,
+        facts: crate::room_rules::AppFacts {
+            full_network: perms.network.mode == sam_core::permissions::NetworkMode::Full,
+        },
+        bwrap,
+        landlock,
+        seccomp: kernel::SeccompSpec {
+            strict: perms.advanced.seccomp_strict,
+            allow_userns: false,
+            bluetooth: perms.devices.bluetooth,
+            // A room's program gets no 32-bit branch: a 32-bit call there
+            // ends it, never passes unfiltered.
+            i386: false,
+        },
+        writable_trees: writable_trees(ctx).into_iter().map(|(t, _)| t).collect(),
+    }
 }
 
 /// The trees of folders this start's app can write in which Bubblewrap
@@ -4584,6 +4603,39 @@ mod tests {
         // Without a writable app folder the layer is no tree of the start.
         ctx.permissions.advanced.writable_appdir = false;
         assert_eq!(writable_trees(&ctx), [(ctx.private_home.clone(), None)]);
+    }
+
+    /// Room service is served, for every start, the trees the app can
+    /// write: the private home, and with a writable app folder also the
+    /// layer that takes its changes. Below them a room's Bubblewrap never
+    /// walks a link the app planted; Room service's own test
+    /// `a_room_never_lets_bubblewrap_walk_a_link_the_app_planted_in_its_home`
+    /// proves that refusal for trees it is given, and this one that a start
+    /// gives them.
+    #[test]
+    fn a_start_gives_room_service_the_trees_the_app_can_write() {
+        let mut ctx = sam_core::sandbox::sample_context();
+        ctx.private_home = PathBuf::from("/data/sam/homes/app");
+        ctx.appdir_overlay = Some(PathBuf::from("/data/sam/overlays/app"));
+        let served = |ctx: &LaunchContext| {
+            room_context(
+                ctx,
+                crate::room_rules::FloorPlan::default(),
+                PathBuf::from("/usr/bin/bwrap"),
+                kernel::LandlockSpec::default(),
+            )
+            .writable_trees
+        };
+        ctx.permissions.advanced.writable_appdir = false;
+        assert_eq!(served(&ctx), [PathBuf::from("/data/sam/homes/app")]);
+        ctx.permissions.advanced.writable_appdir = true;
+        assert_eq!(
+            served(&ctx),
+            [
+                PathBuf::from("/data/sam/homes/app"),
+                PathBuf::from("/data/sam/overlays/app/upper"),
+            ]
+        );
     }
 
     /// With a writable app folder SAM looks at what the sandbox shows
