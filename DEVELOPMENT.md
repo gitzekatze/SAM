@@ -5,7 +5,7 @@
 > the version reports changed over time, and the latest commits. For people
 > who use SAM, the front page is [README.md](README.md).
 >
-> Generated on 2026-12-14 at 02:06 from commit `ac053fdf`
+> Generated on 2026-12-14 at 02:07 from commit `5ae7893e`
 > by `scripts/dashboard.py`. The website
 > builds this page again with every change to SAM; this file in the repository
 > is renewed with every version report (`make report`).
@@ -22,8 +22,8 @@
 | **Real AppImages** | 229 of 240 start in their sandbox (run of 2026-11-20 on commit 707cdd3) |
 | **Mutation testing** | 86.6 % of 1,364 deliberate mistakes caught (of those that could be built; run of 2026-11-20 on commit 707cdd3) |
 | **Version** | 0.1.0 (the number changes only when a version is published) |
-| **Latest commit** | `ac053fdf` SAM moves a preset that is not UTF-8 aside and answers group set with the value it stored |
-| **Commits so far** | 1961 |
+| **Latest commit** | `5ae7893e` SAM's test of preset files keeps its earlier description and describes the refused delete in lines of its own |
+| **Commits so far** | 1963 |
 | **Version reports** | 10; the newest is [0.1.0-0fe5e52](docs/reports/0.1.0-0fe5e52.md) |
 
 > **How to read the badge:** it shows the last CI run on GitHub (unit,
@@ -1870,9 +1870,9 @@
 | integration | A granted folder on an overlay that makes up the folder's inode number (another number than its layer has for it) is checked by SAM's helper and passes: the app runs and writes into it, and the start's record says one place was checked: the check compares the number SAM noted with the one the sandbox shows, and on such a filesystem both are the number of one folder object in the kernel's memory. | [`a_granted_folder_on_a_filesystem_that_makes_up_inode_numbers_passes_the_place_check`](crates/sam-jail-cli/tests/odd_filesystems.rs#L87) |
 | integration | An AppImage file called like one of SAM's own files in the sandbox (`bin`) starts, and finds itself at `$APPIMAGE`. | [`an_appimage_called_bin_starts_and_finds_itself`](crates/sam-jail-cli/tests/odd_names.rs#L84) |
 | integration | With `--json`, SAM's standard output is its reply and nothing else: an app that prints a line looking like the reply cannot be read as SAM's. | [`json_run_keeps_its_reply_alone_on_standard_output`](crates/sam-jail-cli/tests/odd_names.rs#L112) |
-| integration | Two presets whose names share a file ("My Preset" and "my-preset") never overwrite each other without a word (audit G-F19), a file that holds another preset than its name says is never deleted, and a preset called `-x` is a name like any other when it comes after `--`, as the window passes it (G-F20). | [`presets_keep_their_own_files_and_any_name`](crates/sam-jail-cli/tests/odd_names.rs#L174) |
-| integration | An empty or relative folder setting is ignored (as the XDG rules say) instead of putting SAM's files into whatever folder SAM was started in (audit G-F20). | [`empty_or_relative_folder_settings_are_ignored`](crates/sam-jail-cli/tests/odd_names.rs#L235) |
-| integration | The overview reads an AppImage's name inside the preview sandbox, not in SAM's own process (audit I-F7): a recording stand-in in front of the real Bubblewrap sees the reader start, and the name still arrives. | [`the_overview_reads_names_inside_a_sandbox`](crates/sam-jail-cli/tests/odd_names.rs#L270) |
+| integration | Two presets whose names share a file ("My Preset" and "my-preset") never overwrite each other without a word (audit G-F19), and a preset called `-x` is a name like any other when it comes after `--`, as the window passes it (G-F20). | [`presets_keep_their_own_files_and_any_name`](crates/sam-jail-cli/tests/odd_names.rs#L176) |
+| integration | An empty or relative folder setting is ignored (as the XDG rules say) instead of putting SAM's files into whatever folder SAM was started in (audit G-F20). | [`empty_or_relative_folder_settings_are_ignored`](crates/sam-jail-cli/tests/odd_names.rs#L237) |
+| integration | The overview reads an AppImage's name inside the preview sandbox, not in SAM's own process (audit I-F7): a recording stand-in in front of the real Bubblewrap sees the reader start, and the name still arrives. | [`the_overview_reads_names_inside_a_sandbox`](crates/sam-jail-cli/tests/odd_names.rs#L272) |
 | integration | App records an older SAM saved are never read or changed: one without a format number, one of format 1 with SAM's checksum, one of format 1 that lists a repair step by name only beside the copy of the settings the first release kept, and a record of today's SAM whose format number was lowered by hand. | [`records_saved_by_an_older_sam_are_never_read_or_changed`](crates/sam-jail-cli/tests/older_records.rs#L202) |
 | integration | An app an older SAM saved never starts: `sam-jail run` and its old menu entry (`sam-jail-run --app-id`) stop with the reason, which names the record and the app's menu entry to delete (`sam-jail --json` gives the code `older-format` with it), the menu's notice says it without sending the person to SAM to repair the app, and no call reaches Bubblewrap; also when the ID of a current app begins with the old one, which is never started in its place. | [`starting_an_app_saved_by_an_older_sam_names_the_reason_and_starts_nothing`](crates/sam-jail-cli/tests/older_records.rs#L376) |
 | integration | The same AppImage added again after an older SAM saved its app becomes a new app: it gets an ID of its own (the old one with more of the file's checksum), is listed alone, starts, and has a private home of its own; the old record and what the old app keeps in its private home stay byte for byte as they were. | [`adding_an_app_again_after_the_break_makes_a_new_app`](crates/sam-jail-cli/tests/older_records.rs#L559) |
@@ -2036,6 +2036,8 @@
 
 | Commit | Date | Change |
 |---|---|---|
+| [`5ae7893e`](https://github.com/gitzekatze/SAM/commit/5ae7893e) | 2026-12-14 | SAM's test of preset files keeps its earlier description and describes the refused delete in lines of its own |
+| [`f2e3eea9`](https://github.com/gitzekatze/SAM/commit/f2e3eea9) | 2026-12-14 | SAM's development dashboard is generated from the committed state of this change after the fourth fix round |
 | [`ac053fdf`](https://github.com/gitzekatze/SAM/commit/ac053fdf) | 2026-12-14 | SAM moves a preset that is not UTF-8 aside and answers group set with the value it stored |
 | [`a9ff49b9`](https://github.com/gitzekatze/SAM/commit/a9ff49b9) | 2026-12-14 | SAM's development dashboard is generated from the committed state of this change after the third fix round |
 | [`c24ccb58`](https://github.com/gitzekatze/SAM/commit/c24ccb58) | 2026-12-14 | Merge the final head of the branch that no longer reads app records of an older SAM, after its polish commit |
@@ -2064,7 +2066,5 @@
 | [`89fc9fff`](https://github.com/gitzekatze/SAM/commit/89fc9fff) | 2026-12-13 | SAM's development dashboard is generated from the committed state of this change after the merge of main |
 | [`0b074bf0`](https://github.com/gitzekatze/SAM/commit/0b074bf0) | 2026-12-13 | Merge the latest main into the branch that drops the repair code of SAM 0.1.0 |
 | [`2af4a325`](https://github.com/gitzekatze/SAM/commit/2af4a325) | 2026-12-13 | Merge pull request #221 from gitzekatze/sams-guide-names-the-check-file-on-older-file-systems |
-| [`2a35517e`](https://github.com/gitzekatze/SAM/commit/2a35517e) | 2026-12-13 | SAM's Test text names the app's own settings, and the guide names a leftover check file |
-| [`73d2b71a`](https://github.com/gitzekatze/SAM/commit/73d2b71a) | 2026-12-13 | SAM's guide, security page and window say exactly what the sandbox check changes |
 
 The full history is at [https://github.com/gitzekatze/SAM/commits/main](https://github.com/gitzekatze/SAM/commits/main).
