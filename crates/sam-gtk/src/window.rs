@@ -1554,7 +1554,7 @@ impl App {
             StartEnd::OtherCopyRunning { app } => {
                 let app = if app.is_empty() { id.to_string() } else { app };
                 self.toast_in_full(&util::plain(&crate::i18n::trf(
-                    "SAM did not start {app}: a copy of it is still running whose sandbox shows the folders of this computer differently than this start would, for example because its settings changed since. Close that copy first, then start {app} again.",
+                    "SAM did not start {app}: a copy of it is running or being started whose sandbox shows the folders of this computer differently than this start would, for example because its settings changed since. Close that copy first, then start {app} again.",
                     &[("app", &sam_core::util::display_safe(&app, 80))],
                 )));
             }

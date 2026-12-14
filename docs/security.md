@@ -258,8 +258,9 @@ lock them too. In SAM's own folders it makes the app's own home kept
 between starts, and a missing folder in it that holds a place SAM hides,
 as the next start makes them
 (`a_command_preview_creates_nothing_in_the_home`,
-`a_look_plan_makes_nothing_in_the_home`). A room never places anything inside a folder the app can
-write; below the other folders a room shows that lie in a folder the app
+`a_look_plan_makes_nothing_in_the_home`). A room never places anything inside a folder it shows
+that the app's sandbox shows writable (the whole home, say), however the
+room shows it; below the other folders a room shows that lie in a folder the app
 can write (the private home, or a folder of your computer the start shows
 writable), Room service looks the same way, from the folder it shows, at
 every place the room's Bubblewrap makes, before that Bubblewrap starts,
@@ -330,7 +331,9 @@ start writes its plan and holds a lock on it until it has ended; a copy
 counts while that lock, or the lock its launch takes when the sandbox
 starts, is held, never by its process number, so a folder that a stopped or
 killed SAM left behind blocks no start, also when another program has its
-process number by then. A copy started by a SAM without this check wrote no
+process number by then. A copy still being started counts from before its
+Bubblewrap runs, and the sandbox check counts while its check sandbox runs,
+so the message says that the copy is running or being started. A copy started by a SAM without this check wrote no
 plan and is not compared. The plan here is what the pins depend on: the
 folders the app can write in which Bubblewrap makes places, and every place
 Bubblewrap makes in them, by its option, its place on your computer and,

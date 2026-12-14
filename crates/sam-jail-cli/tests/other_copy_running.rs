@@ -122,7 +122,7 @@ fn a_start_beside_a_copy_with_another_plan_ends_with_its_own_code() {
         "{err}"
     );
     assert!(
-        err.contains("SAM did not start Beside: a copy of it is still running")
+        err.contains("SAM did not start Beside: a copy of it is running or being started")
             && err.contains(&format!("SAM's process {}", std::process::id()))
             && err.contains("Close that copy first"),
         "{err}"

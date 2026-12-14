@@ -156,7 +156,7 @@ pub(crate) fn share_with_running(
             return Err(sam_core::error::CodedError::new(
                 OTHER_COPY_RUNNING,
                 sam_core::i18n::trf(
-                    "SAM did not start {app}: a copy of it is still running (started by SAM's process {process}) whose sandbox shows the folders of this computer differently than this start would, for example because its settings changed since. Close that copy first, then start {app} again.",
+                    "SAM did not start {app}: a copy of it is running or being started (by SAM's process {process}) whose sandbox shows the folders of this computer differently than this start would, for example because its settings changed since. Close that copy first, then start {app} again.",
                     &[
                         ("app", &sam_core::util::display_safe(name, 80)),
                         ("process", &pid.to_string()),

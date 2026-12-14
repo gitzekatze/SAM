@@ -25,9 +25,20 @@
 //! planted links walks only the folders the start shows writable, so this
 //! check stops such a start too, at a link at the place or on the way to
 //! it below `/tmp` or the runtime folder. A real file or socket there stops
-//! nothing. Elsewhere a link at the place is the computer's own (such as
-//! `/etc/resolv.conf`), and Bubblewrap mounts where it leads, as it always
-//! did.
+//! nothing.
+//!
+//! The check covers only those two folders because every place SAM binds
+//! at a fixed name of its own lies in them, or in the sandbox's own
+//! `/run/sam`. Every other place in a folder shown read-only is worked out
+//! where links lead when the command is built (covers, locks), bound at its
+//! own path on the computer (a link to nothing there fails at its source
+//! before any place is made), or lies in a folder only root can write, such
+//! as `/etc`; a link there (such as `/etc/resolv.conf`) is the computer's
+//! own, and Bubblewrap mounts where it leads, as it always did. A new bind
+//! at a fixed name in another folder that others can write (a read-only
+//! home, say) must add that folder to [`shared_folders`]. A link between
+//! two sockets in a read-only runtime folder (`wayland-0 -> wayland-1`)
+//! stops the start too: another program can change where it leads.
 
 use std::path::Path;
 
@@ -48,7 +59,9 @@ pub(crate) enum Stop {
 
 /// The folders inside the sandbox where other programs of the person can
 /// write and SAM binds sockets at fixed names: `/tmp` and the runtime
-/// folder of the user `uid`.
+/// folder of the user `uid`. Kept by hand: a new bind at a fixed name in
+/// another folder others can write adds that folder here (see the module's
+/// text).
 pub(crate) fn shared_folders(uid: u32) -> Vec<String> {
     vec!["/tmp".into(), format!("/run/user/{uid}")]
 }

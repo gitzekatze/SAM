@@ -15,11 +15,11 @@
   another program may have. Places below a folder shown read-only that
   lies in such a folder are looked at too. Room service gets the same
   folders and refuses a room at a link there too.
-- A start of an app whose plan differs from that of a running copy of the
-  same app (a setting changed since: a place hidden, a folder granted) now
-  stops before Bubblewrap runs, at once and without waiting. It names the
-  running copy by the process of SAM that started it and asks you to close
-  that copy first (code `other-copy-running`); nothing is recorded as a
+- A start of an app whose plan differs from that of a copy of the same app
+  that is running or being started (a setting changed since: a place
+  hidden, a folder granted) now stops before Bubblewrap runs, at once and
+  without waiting. It names that copy by the process of SAM that started it
+  and asks you to close that copy first (code `other-copy-running`); nothing is recorded as a
   failed start. The plan is what SAM's pins depend on: the folders the app
   can write in which Bubblewrap makes places, and those places. A file
   opened with a running app is not part of it, so opening another file

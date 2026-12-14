@@ -4735,7 +4735,9 @@ mod tests {
     /// writable: SAM's own places there (the cover over `~/.ssh`, the
     /// folders it makes in `~/.config`) are put where those links lead, so
     /// the command SAM builds holds no place with a link on its way. The
-    /// home is a tree of the start, and the look walks it.
+    /// home is a tree of the start, and the look walks it: a folder on the
+    /// way to one of those places that becomes a link after the command
+    /// was built stops the same command.
     #[test]
     fn a_home_with_settings_kept_as_links_stops_no_start_with_the_whole_home_writable() {
         let tmp = tempfile::tempdir().unwrap();
@@ -4780,6 +4782,20 @@ mod tests {
         if let Err(e) = planted_link_stop(&command.args, &trees, "Probe") {
             panic!("an ordinary home stopped the start: {e:#}");
         }
+        // The control: a folder on the way to one of those places, replaced
+        // by a link after the command was built, stops the same command.
+        let first = sam_core::sandbox::places_in_trees(&command.args, &tops)
+            .unwrap()
+            .into_iter()
+            .filter(|p| tops[p.tree] == home && p.parts.len() > 1)
+            .map(|p| home.join(&p.parts[0]))
+            .find(|d| d.symlink_metadata().is_ok_and(|m| m.is_dir()))
+            .expect("a place in the home lies below a folder of it");
+        let kept = home.join("kept-elsewhere");
+        fs::rename(&first, &kept).unwrap();
+        std::os::unix::fs::symlink(&kept, &first).unwrap();
+        let (at, message) = stopped_at(planted_link_stop(&command.args, &trees, "Probe"));
+        assert_eq!(at, first, "{message}");
     }
 
     /// The command SAM builds for a record that still grants `/tmp`

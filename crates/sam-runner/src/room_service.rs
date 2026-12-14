@@ -5333,10 +5333,12 @@ exec "$@"
 
     /// A link planted in the app's private home, on the way to a place a
     /// room's Bubblewrap makes there, refuses the room before that
-    /// Bubblewrap starts. A room never places anything inside a place the
-    /// app can write, so a room of the whole home (writable for the app) is
-    /// refused for that already. A room of `~/.config`, which the app sees
-    /// read-only, gets SAM's empty folder over `~/.config/sam/state` again;
+    /// Bubblewrap starts. A room never places anything inside a place it
+    /// shows that the app's sandbox shows writable, however the room shows
+    /// it, so a room of the whole home (writable for the app, here asked for
+    /// read-only) is refused for that already. A room of `~/.config`, which
+    /// the app sees read-only, gets SAM's empty folder over
+    /// `~/.config/sam/state` again;
     /// with `sam` there a link to a folder of the computer (as Bubblewrap
     /// reaches it while it sets up, below `/oldroot`), the computer's
     /// Bubblewrap would make `state` where it leads. Room service refuses
