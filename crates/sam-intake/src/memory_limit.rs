@@ -429,13 +429,15 @@ mod tests {
                 .map(|(_, v)| v.map(|v| v.to_os_string()))
         };
         assert_eq!(given(&own, me), Some(Some(own.clone().into_os_string())));
-        for (other, uid) in [
-            (&d.path().join("missing"), me),
-            (&link, me),
-            (&open, me),
-            (&own, me.wrapping_add(1)),
+        // Each case names its folder and whose user id it is given, never
+        // the number itself.
+        for (other, uid, whose) in [
+            (&d.path().join("missing"), me, "this user"),
+            (&link, me, "this user"),
+            (&open, me, "this user"),
+            (&own, me.wrapping_add(1), "another user"),
         ] {
-            assert_eq!(given(other, uid), None, "{} of {uid}", other.display());
+            assert_eq!(given(other, uid), None, "{} for {whose}", other.display());
         }
 
         // The folder is looked up as `<base>/<uid>`, for this process's
@@ -445,8 +447,15 @@ mod tests {
         let mine = base.join(me.to_string());
         fs::create_dir_all(&mine).unwrap();
         fs::set_permissions(&mine, fs::Permissions::from_mode(0o700)).unwrap();
-        assert_eq!(runtime_dir_in(&base, me), Some(mine.into_os_string()));
-        assert_eq!(runtime_dir_in(&base, me.wrapping_add(1)), None);
+        // These checks name their case, not the folders, which hold the uid.
+        assert!(
+            runtime_dir_in(&base, me) == Some(mine.into_os_string()),
+            "the user's own folder under the base was not found"
+        );
+        assert!(
+            runtime_dir_in(&base, me.wrapping_add(1)).is_none(),
+            "another user's folder was given to this user"
+        );
         let status = fs::read_to_string("/proc/self/status").unwrap();
         let real_uid: u32 = status
             .lines()
@@ -455,9 +464,10 @@ mod tests {
             .and_then(|u| u.parse().ok())
             .unwrap();
         assert_eq!(RUN_USER, "/run/user");
-        assert_eq!(
-            users_runtime_dir(),
-            runtime_dir_of(Path::new(&format!("/run/user/{real_uid}")), real_uid)
+        assert!(
+            users_runtime_dir()
+                == runtime_dir_of(&Path::new(RUN_USER).join(real_uid.to_string()), real_uid),
+            "the runtime folder is not /run/user/ joined with this process's own user id"
         );
     }
 }
