@@ -42,6 +42,7 @@ a `code`, which stays the same in every language:
 |---|---|
 | `signing-key-changed` | `update`: the new file is signed with another key; it waits in SAM's folder, and running again with `--accept-key-change` installs exactly that file (only if you trust it). Another file published meanwhile is asked about again with the same code |
 | `extraction-limit` | unpacking stopped at a size, file-count or time limit; the message says which one |
+| `extraction-signal` | unpacking stopped because an unpacking program ended by a signal SAM did not send (a crash, the memory cgroup's limit, or the program ending itself; SAM cannot tell which); no other way of unpacking is tried |
 | `unpack-needs-sandbox` | SAM unpacks only inside a sandbox, and none can be built here (no Bubblewrap, or SAM's `sam-jail` is not next to the program) |
 | `signature-unchecked` | `update`: the installed version was signed and checked, but the new file's signature cannot be checked (GnuPG missing); `--accept-key-change` installs exactly that file anyway |
 | `signing-time-unknown` | `update`: both versions are signed with the same key, but when one of them was signed cannot be read, so SAM cannot tell whether the update is an older version; `--accept-key-change` installs exactly that file anyway |

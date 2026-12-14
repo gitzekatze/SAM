@@ -386,6 +386,9 @@ fn seccomp_spec(app: &AppEntry) -> kernel::SeccompSpec {
             .detection
             .as_ref()
             .is_some_and(sam_core::DependencyReport::starts_32_bit_program),
+        // An app keeps memfd_create, memfd_secret and shmget; only SAM's
+        // unpack sandboxes refuse them.
+        unpacking: false,
     }
 }
 
@@ -1831,6 +1834,7 @@ fn room_context(
             // A room's program gets no 32-bit branch: a 32-bit call there
             // ends it, never passes unfiltered.
             i386: false,
+            unpacking: false,
         },
         writable_trees: writable_trees(ctx).into_iter().map(|(t, _)| t).collect(),
     }
@@ -6222,6 +6226,7 @@ mod tests {
                         allow_userns,
                         bluetooth,
                         i386: true,
+                        unpacking: false,
                     };
                     assert_eq!(
                         spec.socketcall_unlimited(),

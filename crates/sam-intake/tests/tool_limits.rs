@@ -140,7 +140,7 @@ fn every_unpacking_tool_meets_the_limits_while_it_runs() {
     );
     assert_eq!(
         limit("Max address space").as_deref(),
-        Some("3221225472"),
+        Some("8589934592"),
         "memory:\n{seen}"
     );
 

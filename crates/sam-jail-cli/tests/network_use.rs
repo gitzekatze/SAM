@@ -842,6 +842,12 @@ const WAYS_OUT: &[(&str, &str, &str, &str)] = &[
         "unsquashfs to unpack an AppImage, without the unpack sandbox (developer builds or when none can be built); runs on this computer.",
     ),
     (
+        "crates/sam-intake/src/memory_limit.rs",
+        "#[expect(clippy::disallowed_methods, reason = \"way out: systemd-run, a memory cgroup for unpacking\")]",
+        "let mut c = Command::new(&self.systemd_run);",
+        "systemd-run --user --scope with a memory limit, around each unpacking program, and once per SAM process its probe; when an AppImage is unpacked and in doctor; it asks the user's own service manager on this computer.",
+    ),
+    (
         "crates/sam-intake/src/testkit.rs",
         "#[expect(clippy::disallowed_methods, reason = \"way out: objcopy, for test AppImages\")]",
         "let mut cmd = std::process::Command::new(\"objcopy\");",
