@@ -1,5 +1,5 @@
 //! sam-detect: AppImage format detection and dependency
-//! detection.
+//! detection, and where a path inside an unpacked app leads ([`inside`]).
 
 // The privacy check (crates/sam-jail-cli/tests/network_use.rs): every way
 // this program could reach the network or start a program is an #[expect]
@@ -9,6 +9,7 @@
 pub mod appimage;
 pub mod classify;
 pub mod elf;
+pub mod inside;
 pub mod signature;
 pub mod update_info;
 

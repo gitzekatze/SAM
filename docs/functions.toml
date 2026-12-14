@@ -54,7 +54,7 @@ checks = ["tests/real-apps/run.sh"]
 id = 3
 area = "A"
 promise = "SAM unpacks an AppImage safely: without running it, inside a sandbox, with limits on size, number of files and time, and with a check of free disk space."
-code = ["sam-intake/src/extract.rs", "sam-intake/src/normalize.rs", "sam-runner/src/progress.rs"]
+code = ["sam-intake/src/extract.rs", "sam-intake/src/normalize.rs", "sam-detect/src/inside.rs", "sam-runner/src/progress.rs"]
 tests = ["an_appimages_own_extractor_cannot_open_the_kernels_rarely_used_doors", "the_self_unpack_question_names_the_sandbox_and_the_reason", "an_unpacking_tool_cannot_open_the_kernels_rarely_used_doors", "unpacking_refuses_to_start_without_enough_free_space", "a_full_disk_during_unpacking_is_recognized", "a_failed_swap_keeps_the_old_app", "an_unpack_box_with_locked_folders_is_removed", "every_unpacking_tool_meets_the_limits_while_it_runs", "a_full_disk_in_the_unpack_sandbox_stops_unpacking", "unpacking_stops_at_the_time_limit", "symlinks_pointing_outside_the_app_are_recognized", "paths_climbing_out_of_the_image_are_refused", "an_entry_named_dot_dot_writes_nothing_outside_the_app", "unpacking_removes_setuid_bits", "unpacking_stops_at_the_file_limit", "a_built_appimage_is_detected_and_unpacked_safely", "size_limit_aborts_and_cleans_up", "fractions_follow_the_step_weights", "bytes_written_are_counted", "unpacking_stops_exactly_at_its_limits", "only_an_exceeded_limit_counts_as_one", "the_unpacking_limits_hold_at_their_exact_edge", "folders_gone_or_unreadable_meanwhile_are_still_counted", "a_folder_swapped_for_a_link_is_not_opened", "removing_a_missing_box_succeeds", "no_memory_limit_lets_the_tool_run", "a_failed_tool_is_told_apart_from_a_limit_and_a_full_disk", "without_consent_the_appimages_own_unpacker_never_runs",
   "a_menu_start_after_free_space_unpacks_inside_a_sandbox",
   "a_link_that_stays_inside_the_app_is_kept_when_unpacking",
@@ -78,6 +78,13 @@ tests = ["an_appimages_own_extractor_cannot_open_the_kernels_rarely_used_doors",
   "progress_lines_pass_new_steps_and_the_end_and_thin_out_the_rest",
   "the_host_tools_unpack_what_sams_own_reader_cannot",
   "every_early_stop_of_bsdtar_keeps_its_promise",
+  "a_link_chain_out_of_the_app_is_removed",
+  "a_link_chain_through_a_locked_folder_is_removed",
+  "a_walk_follows_forty_links_and_no_more",
+  "a_link_to_the_apps_top_leads_to_the_top",
+  "a_name_that_is_not_utf8_is_walked_like_any_other",
+  "an_absolute_link_partway_ends_the_walk",
+  "a_name_that_cannot_be_looked_up_ends_the_walk_outside",
 ]
 
 [[function]]
@@ -103,11 +110,17 @@ about = "SAM recommends the least access each app needs, explains every permissi
 id = 6
 area = "B"
 promise = "SAM recommends permissions from what the app is (window app, terminal tool, game, browser and so on), starting as strict as possible."
-code = ["sam-profile/src/lib.rs", "sam-detect/src/elf.rs", "sam-detect/src/classify.rs", "sam-jail-cli/src/output.rs"]
+code = ["sam-profile/src/lib.rs", "sam-detect/src/elf.rs", "sam-detect/src/inside.rs", "sam-detect/src/classify.rs", "sam-jail-cli/src/output.rs"]
 tests = ["a_development_tool_gets_no_project_folder_on_its_own_word", "terminal_programs_get_no_display", "the_app_category_is_recognized_from_its_desktop_categories", "recommendations_fit_the_category", "what_sam_finds_in_the_app_adjusts_the_recommendation", "bundled_libraries_are_sorted_by_what_they_reach", "programs_that_load_graphics_at_run_time", "missing_optional_libraries_name_the_feature", "programs_that_choose_the_qt_platform", "qt_wayland_plugin_needs_its_client_library", "start_scripts_that_force_x11", "the_program_behind_a_start_script_is_found", "an_appimage_asking_for_admin_rights_is_unsafe_to_sandbox", "electron_markers_and_bundled_symlinks", "origin_relative_needed_paths", "the_c_library_version_an_app_needs_is_read",
   "the_dependency_report_shows_what_is_missing_and_still_needed",
   "redetect_shows_the_dependency_report",
   "info_shows_comment_reasons_dependencies_and_warnings",
+  "a_qt_wayland_plugin_link_out_of_the_app_is_not_read",
+  "an_apprun_env_linked_outside_the_app_changes_nothing",
+  "absolute_apprun_hooks_links_are_not_read",
+  "an_apprun_linked_to_the_apps_program_is_the_entry",
+  "a_costly_link_to_the_hooks_is_walked_once",
+  "a_file_is_opened_only_through_no_link",
 ]
 checks = ["tests/real-apps/run.sh"]
 

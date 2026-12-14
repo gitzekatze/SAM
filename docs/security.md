@@ -3726,7 +3726,7 @@ through. SAM itself writes those files without following links.
 |---|---|
 | paths with `..` | refused; parent folders are checked so writes cannot be redirected through links |
 | setuid, setgid, sticky, world-writable | removed; files become `0755` or `0644` |
-| links pointing outside the app | removed |
+| links pointing outside the app | removed: once every folder of the app is open, SAM follows each relative link inside the app's folder, one link at a time, so a chain of links that climbs above the folder, goes round in a loop, or passes a name that cannot be looked up is removed too, whatever order the folders are listed in; the walk stops at the first link to an absolute path, which is kept, since it means something only inside the sandbox, and SAM never follows it outside one; a relative link that reaches such a link is kept too, where SAM before removed some by their text (`a_link_chain_out_of_the_app_is_removed`, `a_link_chain_through_a_locked_folder_is_removed`, `a_name_that_cannot_be_looked_up_ends_the_walk_outside`) |
 | a start file that names a program outside the app (`Exec=/usr/bin/…`, `../`) | never used as the app's entry point |
 | named pipes and other special files | removed while unpacking; SAM's own reads refuse them without waiting |
 | device nodes, FIFOs, sockets | removed |
@@ -3734,7 +3734,7 @@ through. SAM itself writes those files without following links.
 | an archive built to use up memory | every unpacking program may use at most `extraction.max_memory_mb` (4 GiB by default) of memory; SAM's reader reaching it stops the unpacking like a limit |
 | a full disk | SAM stops at once, removes what was unpacked and says the disk is full; it does not try the next tool or offer the AppImage's own unpacker (`a_full_disk_in_the_unpack_sandbox_stops_unpacking`) |
 | replacing the earlier unpacked app | the new one takes its place in one step, or the old one stays (`a_failed_swap_keeps_the_old_app`) |
-| reading outside the sandbox | SAM itself reads only icon and desktop files, and never follows a link out of the app |
+| reading outside the sandbox | SAM itself reads the icon and desktop files, and for its recommendation the app's programs and libraries, its start files (`AppRun`, `AppRun.env`, `.env`, `apprun-hooks`) and Qt's Wayland plugins; it never reads a file through a link that leads out of the app, and reads a start file or a plugin only where the same link-by-link walk keeps it inside the app, never through a link to an absolute path; for its recommendation it opens each file it reads one name at a time from the app's folder and through no link, so a link that appears after the walk is refused (`a_qt_wayland_plugin_link_out_of_the_app_is_not_read`, `an_apprun_env_linked_outside_the_app_changes_nothing`, `absolute_apprun_hooks_links_are_not_read`, `a_file_is_opened_only_through_no_link`) |
 
 Running the AppImage's own `--appimage-extract` is a fallback that needs your
 consent, and also runs in a sandbox.
