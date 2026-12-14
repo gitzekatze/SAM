@@ -308,6 +308,9 @@ pub struct BwrapPlace {
     /// The last mount made before it at its place or at a folder above
     /// it: what the place lies in while Bubblewrap makes it.
     pub under: Option<BwrapMount>,
+    /// For a bind by path: the computer's folder or file it shows, as
+    /// written ([`BwrapMount::source`]).
+    pub source: Option<String>,
 }
 
 /// A mount Bubblewrap makes ([`BwrapPlace::under`]).
@@ -348,6 +351,19 @@ pub enum BwrapReadError {
 /// start may use is refused, only what no reader can read. Room service's
 /// reader (`FloorPlan`) keeps a policy of its own.
 pub fn bwrap_places(args: &[String]) -> Result<Vec<BwrapPlace>, BwrapReadError> {
+    read_bwrap(args).map(|(places, _)| places)
+}
+
+/// Every mount Bubblewrap makes as it reads `args` (up to `--` or the
+/// program), in its order, each with what it shows: the mounts
+/// [`bwrap_places`] reads, with the same rules.
+pub fn bwrap_mounts(args: &[String]) -> Result<Vec<BwrapMount>, BwrapReadError> {
+    read_bwrap(args).map(|(_, mounts)| mounts)
+}
+
+/// The places and the mounts of [`bwrap_places`] and [`bwrap_mounts`],
+/// read once.
+fn read_bwrap(args: &[String]) -> Result<(Vec<BwrapPlace>, Vec<BwrapMount>), BwrapReadError> {
     let mut places = Vec::new();
     let mut mounts: Vec<BwrapMount> = Vec::new();
     let mut i = 0;
@@ -381,6 +397,10 @@ pub fn bwrap_places(args: &[String]) -> Result<Vec<BwrapPlace>, BwrapReadError> 
                 _ => None,
             },
             under,
+            source: match &makes {
+                Makes::Mount(source) => source.clone(),
+                _ => None,
+            },
         });
         if let Makes::Mount(source) = makes {
             mounts.push(BwrapMount {
@@ -391,7 +411,7 @@ pub fn bwrap_places(args: &[String]) -> Result<Vec<BwrapPlace>, BwrapReadError> 
             });
         }
     }
-    Ok(places)
+    Ok((places, mounts))
 }
 
 /// What an option makes at its place ([`place_of`]).
@@ -449,6 +469,8 @@ pub struct TreePlace {
     pub link_to: Option<String>,
     /// Where, inside the sandbox, as written.
     pub at: String,
+    /// The option that makes it, such as `--dir`.
+    pub option: String,
 }
 
 /// Why the places in the trees the app can write cannot be told
@@ -509,6 +531,7 @@ pub fn places_in_trees(args: &[String], tops: &[PathBuf]) -> Result<Vec<TreePlac
             parts,
             link_to: place.link_to.clone(),
             at: place.at.clone(),
+            option: place.option.clone(),
         });
     }
     Ok(out)

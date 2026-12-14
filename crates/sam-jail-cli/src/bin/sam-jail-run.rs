@@ -353,6 +353,13 @@ fn main() {
                 notify(&sam_core::i18n::tr("SAM could not start the app"), &message);
                 std::process::exit(1);
             }
+            // Another copy of the app runs with another plan: nothing to
+            // repair, it starts once that copy is closed, which the message
+            // names.
+            if sam_core::error::code_of(&e) == Some(sam_runner::same_plan::OTHER_COPY_RUNNING) {
+                notify(&sam_core::i18n::tr("SAM did not start the app"), &message);
+                std::process::exit(1);
+            }
             // A file of a format this SAM does not read (an app record an
             // older SAM saved, or a file of a newer SAM): SAM's window does
             // not show such an app and repairs no such file, so the notice
