@@ -341,6 +341,15 @@ fn no_start_while_the_sandbox_is_being_changed() {
             err.contains("is being changed"),
             "{name}: and says why: {err}"
         );
+        // From the menu and the window: with its own code, which SAM's
+        // window answers as such, without a repair offer.
+        if name == "sam-jail-run" {
+            assert_eq!(
+                out.status.code(),
+                Some(sam_core::error::EXIT_APP_BEING_CHANGED),
+                "{name}: {err}"
+            );
+        }
         assert!(
             t.elapsed() < std::time::Duration::from_secs(5),
             "{name}: at once, not after {:?}",

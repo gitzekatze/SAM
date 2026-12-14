@@ -1545,6 +1545,26 @@ impl App {
                 );
                 self.toast_with_details(&text, id);
             }
+            // Not started beside a running copy with another plan, or while
+            // the app's sandbox is being changed: the app never ran and
+            // nothing needs repairing, so there is no "Fix It". The
+            // window's text names the app and what lets it start; the
+            // launcher's notification also names the running copy's
+            // process. Shown in full, as every stop is.
+            StartEnd::OtherCopyRunning { app } => {
+                let app = if app.is_empty() { id.to_string() } else { app };
+                self.toast_in_full(&util::plain(&crate::i18n::trf(
+                    "SAM did not start {app}: a copy of it is still running whose sandbox shows the folders of this computer differently than this start would, for example because its settings changed since. Close that copy first, then start {app} again.",
+                    &[("app", &sam_core::util::display_safe(&app, 80))],
+                )));
+            }
+            StartEnd::BeingChanged { app } => {
+                let app = if app.is_empty() { id.to_string() } else { app };
+                self.toast_in_full(&util::plain(&crate::i18n::trf(
+                    "{app} is being changed right now (unpacked again, updated or removed). Start it when that is done.",
+                    &[("app", &sam_core::util::display_safe(&app, 80))],
+                )));
+            }
             StartEnd::AppError(code) => {
                 let t = adw::Toast::builder()
                     .title(crate::i18n::trf(
@@ -2180,11 +2200,19 @@ enum StartEnd {
     /// confirms the new ones. `said`: the stop's own text from SAM's
     /// record, as for a place that changed.
     FolderMoved { said: Option<String> },
+    /// SAM did not start it: a copy of the app named `app` still runs whose
+    /// sandbox shows the folders of the computer differently than this
+    /// start would (code `other-copy-running`). The app never ran and
+    /// nothing needs repairing: it starts once that copy is closed.
+    OtherCopyRunning { app: String },
+    /// SAM did not start it: the sandbox of the app named `app` is being
+    /// changed right now (code `app-being-changed`). The app never ran and
+    /// nothing needs repairing: it starts once that is done.
+    BeingChanged { app: String },
     /// The app ended with an error: the window offers "Fix It".
     AppError(i32),
 }
 
-/// Decides what a start from the window ended with: from the exit code of
 /// Whether the window shows the error `e` of a command in full rather than
 /// on a toast's one line: a stop of a start (code `place-changed`, with
 /// which a diagnostic run's start ends too) names the place and what helps
@@ -2194,13 +2222,15 @@ pub(crate) fn error_in_full(e: &crate::backend::CliError) -> bool {
     e.is("place-changed")
 }
 
+/// Decides what a start from the window ended with: from the exit code of
 /// SAM's launcher (`code`, its process id `pid`) together with SAM's record
 /// of the app (`entry`, read after the end), never from the code alone, as
-/// an app may end with any code itself, those of SAM's endings (75, 76)
+/// an app may end with any code itself, those of SAM's endings (75 to 78)
 /// among them. A try the place check stopped is this start's only when the
 /// record's `stopped_try` names this launcher, begun at `began` or later; a
-/// start SAM did not begin for a missing protection left no record of a
-/// start begun since.
+/// start SAM did not begin for a missing protection, beside a running copy
+/// with another plan, or while its sandbox is being changed left no record
+/// of a start begun since.
 fn start_end(code: i32, pid: Option<u32>, began: i64, entry: Option<&Value>) -> StartEnd {
     if code == 0 {
         return StartEnd::Fine;
@@ -2242,8 +2272,24 @@ fn start_end(code: i32, pid: Option<u32>, began: i64, entry: Option<&Value>) -> 
         }
         (sam_core::error::EXIT_PLACE_CHANGED, Some(t)) => StartEnd::PlaceChanged { said: said(t) },
         (sam_core::error::EXIT_PROTECTION_MISSING, None) if !ran => StartEnd::ProtectionMissing,
+        // Neither leaves a record of a start since; an app that ends with
+        // 77 or 78 itself does.
+        (sam_core::error::EXIT_OTHER_COPY_RUNNING, None) if !ran => StartEnd::OtherCopyRunning {
+            app: name_of(entry),
+        },
+        (sam_core::error::EXIT_APP_BEING_CHANGED, None) if !ran => StartEnd::BeingChanged {
+            app: name_of(entry),
+        },
         _ => StartEnd::AppError(code),
     }
+}
+
+/// The name of the app in SAM's record `entry` (`metadata.name`), or
+/// nothing when the record names none.
+fn name_of(entry: Option<&Value>) -> String {
+    entry
+        .map(|e| util::str_of(e, "metadata.name").to_string())
+        .unwrap_or_default()
 }
 
 /// The ID an app page starts its app by: the ID of the record the page
@@ -2413,6 +2459,45 @@ mod tests {
             json!({"last_launch": {"started_at": 1_000, "success": false, "exit_code": 75}});
         assert_eq!(end(75, Some(&app_75)), StartEnd::AppError(75));
         assert_eq!(end(1, Some(&this_try)), StartEnd::AppError(1));
+    }
+
+    /// A start SAM did not begin because a copy of the app still runs with
+    /// another plan (77), or because the app's sandbox is being changed
+    /// (78), is answered as such, naming the app from SAM's record, never
+    /// as an app that stopped with an error and needs "Fix It": the app
+    /// never ran. Neither leaves a record of a start since the click; an
+    /// app that ends with 77 or 78 itself does, and gets the plain answer.
+    #[test]
+    fn the_window_answers_a_start_beside_another_copy_or_during_a_change_as_such() {
+        use serde_json::json;
+        let (began, pid) = (1_000, Some(4_242));
+        let end = |code, e: Option<&serde_json::Value>| super::start_end(code, pid, began, e);
+        let named = json!({"metadata": {"name": "Krita"}, "last_launch": {"started_at": 999}});
+        assert_eq!(
+            end(77, Some(&named)),
+            StartEnd::OtherCopyRunning {
+                app: "Krita".into()
+            }
+        );
+        assert_eq!(
+            end(77, None),
+            StartEnd::OtherCopyRunning { app: String::new() }
+        );
+        assert_eq!(
+            end(78, Some(&named)),
+            StartEnd::BeingChanged {
+                app: "Krita".into()
+            }
+        );
+        assert_eq!(end(78, None), StartEnd::BeingChanged { app: String::new() });
+        // The app's own 77 and 78: a start was recorded since the click.
+        for code in [77, 78] {
+            let ran = json!({"metadata": {"name": "Krita"},
+                "last_launch": {"started_at": 1_001, "success": false, "exit_code": code}});
+            assert_eq!(end(code, Some(&ran)), StartEnd::AppError(code));
+        }
+        // Any other code stays the app's.
+        assert_eq!(end(1, Some(&named)), StartEnd::AppError(1));
     }
 
     /// A try SAM stopped at a name of its programs it could not guard (a

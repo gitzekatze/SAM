@@ -19,23 +19,31 @@
 //! SAM's (the overlay check).
 
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::Stdio;
 
-/// The name of the probe's folder in SAM's folder: this prefix and the
-/// process number.
+/// The name of the probe's folder in SAM's folder: this prefix, the process
+/// number and the number of the probe in that process.
 const PREFIX: &str = ".link-check-";
 
-/// Tries the Bubblewrap at `bwrap` once in a folder of its own inside
-/// `dir` (SAM's data folder): Bubblewrap makes a folder below a link that
-/// leads, through `/oldroot`, to an empty folder beside it. `Some(true)`
-/// when the folder appeared there (it follows such links), `Some(false)`
-/// when it did not, `None` when the probe's folders or link could not be
-/// made. Removes its folder, and those of probes of processes that no
-/// longer run, before it returns.
+/// Tries the Bubblewrap at `bwrap` in a folder of its own inside `dir`
+/// (SAM's data folder): Bubblewrap makes a folder below a link that leads,
+/// through `/oldroot`, to an empty folder beside it. First the same sandbox
+/// makes a folder below a real folder instead of the link, which must work:
+/// a Bubblewrap that cannot build this sandbox at all (a mount it cannot
+/// make here, say) makes nothing behind the link either, which says nothing
+/// about links. `Some(true)` when the folder appeared behind the link (it
+/// follows such links), `Some(false)` when it did not while the same
+/// sandbox made the real folder's, `None` when the probe's folders or link
+/// could not be made, or the sandbox with the real folder did not make its
+/// folder. Removes its folder, and those of probes of processes that no
+/// longer run, before it returns. Makes SAM's data folder when it is
+/// missing, as SAM's first use does.
 pub fn bwrap_follows_links(bwrap: &Path, dir: &Path) -> Option<bool> {
+    static COUNT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
     remove_stale(dir);
-    let probe = dir.join(format!("{PREFIX}{}", std::process::id()));
+    let n = COUNT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let probe = dir.join(format!("{PREFIX}{}-{n}", std::process::id()));
     let found = probe_in(bwrap, &probe);
     let _ = fs::remove_dir_all(&probe);
     found
@@ -45,31 +53,41 @@ fn probe_in(bwrap: &Path, probe: &Path) -> Option<bool> {
     let _ = fs::remove_dir_all(probe);
     let inside = probe.join("inside");
     let outside = probe.join("outside");
-    fs::create_dir_all(&inside).ok()?;
+    fs::create_dir_all(inside.join("real")).ok()?;
     fs::create_dir_all(&outside).ok()?;
     let real = fs::canonicalize(&outside).ok()?;
     let through = Path::new("/oldroot").join(real.strip_prefix("/").ok()?);
     std::os::unix::fs::symlink(&through, inside.join("way")).ok()?;
     let inside = fs::canonicalize(&inside).ok()?;
-    let made: PathBuf = inside.join("way/made");
+    // The control: the same sandbox, a real folder on the way.
+    let control = inside.join("real/made");
+    if !made_by(bwrap, &inside, &control) || !control.is_dir() {
+        return None;
+    }
+    made_by(bwrap, &inside, &inside.join("way/made"));
+    Some(outside.join("made").exists())
+}
+
+/// Runs the Bubblewrap at `bwrap` with the folder `inside` shown writable
+/// and asks it to make the folder `made`: whether it ended well.
+fn made_by(bwrap: &Path, inside: &Path, made: &Path) -> bool {
     #[expect(
         clippy::disallowed_methods,
         reason = "way out: bwrap, a link test sandbox"
     )]
     let mut cmd = std::process::Command::new(bwrap);
-    let _ = cmd
-        .args(["--unshare-user", "--die-with-parent", "--ro-bind", "/", "/"])
+    cmd.args(["--unshare-user", "--die-with-parent", "--ro-bind", "/", "/"])
         .arg("--bind")
-        .arg(&inside)
-        .arg(&inside)
+        .arg(inside)
+        .arg(inside)
         .arg("--dir")
-        .arg(&made)
+        .arg(made)
         .args(["--", "true"])
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null())
-        .status();
-    Some(outside.join("made").exists())
+        .status()
+        .is_ok_and(|s| s.success())
 }
 
 /// Removes the folders of probes whose process no longer runs.
@@ -79,9 +97,10 @@ fn remove_stale(dir: &Path) {
     };
     for e in entries.flatten() {
         let name = e.file_name();
-        let Some(pid) = name.to_str().and_then(|n| n.strip_prefix(PREFIX)) else {
+        let Some(rest) = name.to_str().and_then(|n| n.strip_prefix(PREFIX)) else {
             continue;
         };
+        let pid = rest.split_once('-').map_or(rest, |(pid, _)| pid);
         if pid.parse::<u32>().is_ok() && !Path::new("/proc").join(pid).exists() {
             let _ = fs::remove_dir_all(e.path());
         }
@@ -93,44 +112,79 @@ mod tests {
     use super::*;
     use std::os::unix::fs::PermissionsExt;
 
-    /// A stand-in Bubblewrap at `at`: with `follows`, one that makes the
-    /// folder its `--dir` names through the link on the way, where the
-    /// link leads through `/oldroot` (as Bubblewrap before 0.12.0 does
-    /// while it sets up); without, one that makes nothing there.
-    fn stand_in(at: &Path, follows: bool) {
-        let body = if follows {
-            r#"#!/bin/sh
+    /// How a stand-in Bubblewrap meets the link on the way to the folder
+    /// its `--dir` names ([`stand_in`]).
+    enum Meets {
+        /// It makes the folder where the link leads through `/oldroot`, as
+        /// Bubblewrap before 0.12.0 does while it sets up.
+        Follows,
+        /// It refuses to go through the link and ends with an error.
+        Refuses,
+        /// It cannot build this sandbox at all: it ends with an error and
+        /// makes nothing, with or without a link.
+        Fails,
+    }
+
+    /// A stand-in Bubblewrap at `at` that makes the folder its `--dir`
+    /// names below a real folder, and meets a link on the way as `meets`
+    /// says.
+    fn stand_in(at: &Path, meets: Meets) {
+        let on_link = match meets {
+            Meets::Follows => {
+                r#"to=$(readlink "$way"); mkdir -p "${to#/oldroot}/$(basename "$made")""#
+            }
+            Meets::Refuses => {
+                r#"echo "bwrap: Can't mkdir $made: Too many levels of symbolic links" >&2; exit 1"#
+            }
+            Meets::Fails => "",
+        };
+        let body = match meets {
+            Meets::Fails => {
+                "#!/bin/sh\necho 'bwrap: Failed to make / slave: Permission denied' >&2\nexit 1\n"
+                    .to_string()
+            }
+            _ => format!(
+                r#"#!/bin/sh
 while [ $# -gt 0 ]; do
   if [ "$1" = --dir ]; then
     made=$2
     way=$(dirname "$made")
-    to=$(readlink "$way")
-    mkdir -p "${to#/oldroot}/$(basename "$made")"
+    if [ -L "$way" ]; then
+      {on_link}
+    else
+      mkdir -p "$made"
+    fi
   fi
   shift
 done
 "#
-        } else {
-            "#!/bin/sh\nexit 1\n"
+            ),
         };
         fs::write(at, body).unwrap();
         fs::set_permissions(at, fs::Permissions::from_mode(0o755)).unwrap();
     }
 
     /// A Bubblewrap that makes the folder behind the link is found out; one
-    /// that does not is not; either way the probe leaves no folder behind,
-    /// and the folder of an earlier probe whose process ended goes too.
+    /// that refuses the link, while the same sandbox makes the folder below
+    /// a real one, is not; one that cannot build the probe's sandbox at all
+    /// gives no answer, never "does not follow". Either way the probe leaves
+    /// no folder behind, and the folder of an earlier probe whose process
+    /// ended goes too.
     #[test]
     fn the_probe_tells_a_bubblewrap_that_follows_links_from_one_that_does_not() {
         let tmp = tempfile::tempdir().unwrap();
         let dir = tmp.path().join("sam");
         fs::create_dir_all(dir.join(".link-check-999999999/inside")).unwrap();
+        fs::create_dir_all(dir.join(".link-check-999999999-3/inside")).unwrap();
         let old = tmp.path().join("bwrap-old");
         let new = tmp.path().join("bwrap-new");
-        stand_in(&old, true);
-        stand_in(&new, false);
+        let broken = tmp.path().join("bwrap-broken");
+        stand_in(&old, Meets::Follows);
+        stand_in(&new, Meets::Refuses);
+        stand_in(&broken, Meets::Fails);
         assert_eq!(bwrap_follows_links(&old, &dir), Some(true));
         assert_eq!(bwrap_follows_links(&new, &dir), Some(false));
+        assert_eq!(bwrap_follows_links(&broken, &dir), None);
         assert_eq!(fs::read_dir(&dir).unwrap().count(), 0, "a folder was left");
         // No probe without a folder to make it in.
         let file = tmp.path().join("file");

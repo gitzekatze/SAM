@@ -36,12 +36,23 @@
 //! working), a folder opened with it, and the start's own runtime folder,
 //! which is written as `<start>`.
 //!
-//! Each start writes its plan into its own runtime folder first, then
-//! compares it with the plan of every other start of the app that runs or
-//! is being prepared. Of two starts with different plans that begin at
-//! once, at least one sees the other's plan; both may stop, never both run.
-//! A start being prepared that has not written its plan yet compares its
-//! own when it gets there. A preview runs nothing and takes no part.
+//! Each start writes its plan into its own runtime folder first, holds a
+//! lock on it until the start has ended, then compares it with the plan of
+//! every other start of the app whose plan is held that way, that is, that
+//! runs or is being prepared. Of two starts with different plans that begin
+//! at once, at least one sees the other's plan; both may stop, never both
+//! run. A start being prepared that has not written its plan yet compares
+//! its own when it gets there. A preview runs nothing and takes no part.
+//!
+//! A start counts only while it holds that lock, or the `running.lock` its
+//! launch takes when the sandbox starts, never by its process number: the
+//! system lets go of a lock when the process ends, however it ends, so the
+//! folder a killed SAM left behind never counts, also when another program
+//! has its process number by then (which would block every start with
+//! another plan, naming a process that is not SAM's). The `running.lock`
+//! alone would not do: it is taken only after this comparison, so two
+//! starts being prepared at once would not see each other by it. A copy
+//! started by an older SAM wrote no plan and is not compared.
 
 use std::collections::BTreeSet;
 use std::fs;
@@ -101,23 +112,27 @@ pub(crate) fn plan_of(
     Ok(lines.into_iter().collect::<Vec<_>>().join("\n"))
 }
 
-/// Writes `plan` into this start's runtime folder `own`, then compares it
-/// with the plan of every other start of the app (`app`, named `name`) in
-/// the app's runtime folder `base` that runs or is being prepared: a start
-/// whose launch holds its `running.lock`, or whose process still lives (as
-/// [`crate::launch`] counts them). One with another plan stops this start
-/// with [`OTHER_COPY_RUNNING`], naming that copy by the process of SAM that
-/// started it, and saying to close it first. Never waits. A start that has
-/// not written its plan yet (still being prepared, or started by an older
-/// SAM) is not compared here; a plan that cannot be read counts as
-/// another.
-pub(crate) fn share_with_running(base: &Path, own: &Path, plan: &str, name: &str) -> Result<()> {
-    let record = own.join(RECORD);
-    let unfinished = own.join(format!("{RECORD}.new"));
-    fs::write(&unfinished, plan)?;
-    fs::rename(&unfinished, &record)?;
+/// Writes `plan` into this start's runtime folder `own` and locks it, then
+/// compares it with the plan of every other start of the app (named
+/// `name`) in the app's runtime folder `base` that runs or is being
+/// prepared: one that holds the lock on its plan, or whose launch holds its
+/// `running.lock`. One with another plan stops this start with
+/// [`OTHER_COPY_RUNNING`], naming that copy by the process of SAM that
+/// started it (the process number its folder `l<process>-<n>` names, which
+/// holds the lock), and saying to close it first. Never waits. A start that
+/// has not written its plan yet (still being prepared, or started by an
+/// older SAM) is not compared here, nor is a folder whose process ended; a
+/// plan that cannot be read counts as another. Returns the lock, which the
+/// caller holds until the start has ended.
+pub(crate) fn share_with_running(
+    base: &Path,
+    own: &Path,
+    plan: &str,
+    name: &str,
+) -> Result<fs::File> {
+    let held = write_held(own, plan)?;
     let Ok(entries) = fs::read_dir(base) else {
-        return Ok(());
+        return Ok(held);
     };
     for e in entries.flatten() {
         let at = e.path();
@@ -127,8 +142,8 @@ pub(crate) fn share_with_running(base: &Path, own: &Path, plan: &str, name: &str
         let Some(pid) = crate::launch::launch_dir_pid(&e.file_name().to_string_lossy()) else {
             continue;
         };
-        let runs = crate::launch::lock_held(&at.join("running.lock"))
-            || Path::new(&format!("/proc/{pid}")).exists();
+        let runs = crate::launch::lock_held(&at.join(RECORD))
+            || crate::launch::lock_held(&at.join("running.lock"));
         if !runs {
             continue;
         }
@@ -151,7 +166,27 @@ pub(crate) fn share_with_running(base: &Path, own: &Path, plan: &str, name: &str
             .into());
         }
     }
-    Ok(())
+    Ok(held)
+}
+
+/// Writes `plan` as this start's plan in its runtime folder `own`: into a
+/// new file first, locked (exclusive) before it gets its name, so whenever
+/// the plan is there under its name, its lock is held. Returns the open
+/// file, whose lock lasts as long as it stays open in this process (it is
+/// not passed on to the programs SAM starts).
+fn write_held(own: &Path, plan: &str) -> Result<fs::File> {
+    use std::io::Write;
+    use std::os::fd::AsRawFd;
+    let unfinished = own.join(format!("{RECORD}.new"));
+    let mut f = fs::File::create(&unfinished)?;
+    f.write_all(plan.as_bytes())?;
+    // SAFETY: `f` is an open file; flock only takes its descriptor. Nobody
+    // else has this new file, so the lock is taken at once.
+    if unsafe { libc::flock(f.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } != 0 {
+        return Err(std::io::Error::last_os_error().into());
+    }
+    fs::rename(&unfinished, own.join(RECORD))?;
+    Ok(f)
 }
 
 /// The plan written at `path`, never through a link: `None` when there is
@@ -259,28 +294,49 @@ mod tests {
         );
     }
 
-    /// The plan is written into the start's own folder; a start of the app
-    /// that runs with another plan stops this one, naming it, and one with
-    /// the same plan, one not yet compared and a folder of a finished
-    /// start do not.
+    /// `path`, opened and locked as a running start holds its plan or its
+    /// launch's `running.lock`, until the returned file is dropped.
+    fn hold(path: &Path) -> fs::File {
+        use std::os::fd::AsRawFd;
+        let f = fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .create(true)
+            .truncate(false)
+            .open(path)
+            .unwrap();
+        // SAFETY: `f` is an open file; flock only takes its descriptor.
+        let taken = unsafe { libc::flock(f.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) };
+        assert_eq!(taken, 0);
+        f
+    }
+
+    /// The plan is written into the start's own folder and stays locked
+    /// while its file is held; a start of the app that runs with another
+    /// plan stops this one, naming it, and one with the same plan, one not
+    /// yet compared and a folder of a finished start do not.
     #[test]
     fn a_running_start_with_another_plan_stops_this_one() {
         let tmp = tempfile::tempdir().unwrap();
         let base = tmp.path().join("app");
-        let own = base.join("l1-0");
+        let own = base.join("l3-0");
         let running = base.join(format!("l{}-9", std::process::id()));
         let finished = base.join("l999999999-0");
         for d in [&own, &running, &finished] {
             fs::create_dir_all(d).unwrap();
         }
         // Not compared yet: no plan written.
-        share_with_running(&base, &own, "tree /home/u", "Krita").unwrap();
+        let mine = share_with_running(&base, &own, "tree /home/u", "Krita").unwrap();
         assert_eq!(
             fs::read_to_string(own.join(RECORD)).unwrap(),
             "tree /home/u"
         );
+        assert!(crate::launch::lock_held(&own.join(RECORD)));
+        drop(mine);
+        assert!(!crate::launch::lock_held(&own.join(RECORD)));
         fs::write(finished.join(RECORD), "another").unwrap();
         fs::write(running.join(RECORD), "tree /home/u").unwrap();
+        let copy = hold(&running.join(RECORD));
         share_with_running(&base, &own, "tree /home/u", "Krita").unwrap();
         fs::write(running.join(RECORD), "tree /home/u\n--tmpfs /home/u/.ssh").unwrap();
         let e = share_with_running(&base, &own, "tree /home/u", "Krita").unwrap_err();
@@ -292,10 +348,36 @@ mod tests {
                 && message.contains("Close that copy first"),
             "{message}"
         );
-        // A plan that is a link counts as another.
+        // Its sandbox running, the copy's launch holds `running.lock`: a
+        // plan that is a link then counts as another.
+        drop(copy);
+        let launch = hold(&running.join("running.lock"));
         fs::remove_file(running.join(RECORD)).unwrap();
         std::os::unix::fs::symlink(own.join(RECORD), running.join(RECORD)).unwrap();
         let e = share_with_running(&base, &own, "tree /home/u", "Krita").unwrap_err();
         assert_eq!(sam_core::error::code_of(&e), Some(OTHER_COPY_RUNNING));
+        drop(launch);
+        share_with_running(&base, &own, "tree /home/u", "Krita").unwrap();
+    }
+
+    /// A start folder a killed SAM left behind, with another plan, never
+    /// stops a start, also when its process number now belongs to another
+    /// process (here 1, the system's first process, which always runs):
+    /// nothing holds its locks, and a start counts only while it holds one,
+    /// never by its process number.
+    #[test]
+    fn a_plan_left_by_a_killed_sam_stops_no_start_when_its_number_is_reused() {
+        let tmp = tempfile::tempdir().unwrap();
+        let base = tmp.path().join("app");
+        let own = base.join("l3-0");
+        let left = base.join("l1-5");
+        for d in [&own, &left] {
+            fs::create_dir_all(d).unwrap();
+        }
+        assert!(Path::new("/proc/1").exists(), "process 1 runs");
+        fs::write(left.join(RECORD), "tree /home/u\n--tmpfs /home/u/.ssh").unwrap();
+        fs::write(left.join("running.lock"), "").unwrap();
+        share_with_running(&base, &own, "tree /home/u", "Krita")
+            .unwrap_or_else(|e| panic!("a folder left by a killed SAM stopped the start: {e:#}"));
     }
 }

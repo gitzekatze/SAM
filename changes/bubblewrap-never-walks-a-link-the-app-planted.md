@@ -37,5 +37,7 @@
   no mount or pin, and another app or program that can write these
   folders, can still plant a link in the moment between SAM's look and
   Bubblewrap's setup; Bubblewrap 0.12.0 closes that. Places below a folder
-  of your computer shown read-only (a user folder, the fonts) are not
-  looked at, nor other flaws of Bubblewrap.
+  of your computer shown read-only that lies in no folder the start shows
+  writable (a user folder of a home not shown writable, the fonts) are not
+  looked at, except at the sockets' fixed names in `/tmp` and the runtime
+  folder; nor are other flaws of Bubblewrap.

@@ -9,9 +9,12 @@
   sockets at fixed names in the runtime folder and `/tmp`, so an app with
   such a folder could leave a link there that made Bubblewrap before
   0.12.0 create empty folders or files outside its sandbox at its next
-  start. A link there now stops the start with the same text as a link in
-  the private home. Room service gets the same folders and refuses a room
-  at a link there too.
+  start. A link there, or a folder SAM cannot look into, now stops the
+  start with a text of its own that names the place and that folder of
+  your computer and does not say who made the link: you, another app or
+  another program may have. Places below a folder shown read-only that
+  lies in such a folder are looked at too. Room service gets the same
+  folders and refuses a room at a link there too.
 - A start of an app whose plan differs from that of a running copy of the
   same app (a setting changed since: a place hidden, a folder granted) now
   stops before Bubblewrap runs, at once and without waiting. It names the
@@ -20,13 +23,27 @@
   failed start. The plan is what SAM's pins depend on: the folders the app
   can write in which Bubblewrap makes places, and those places. A file
   opened with a running app is not part of it, so opening another file
-  keeps working.
+  keeps working. A copy counts only while the SAM process that started it
+  holds its start, so a folder that a killed SAM left behind never blocks a
+  start.
+- SAM's window now answers such a start, and a start refused while the
+  app's sandbox is being changed, with what happened and without a repair
+  offer, instead of "The app stopped with an error (code 1)" with *Fix It*:
+  the app never ran. SAM's menu launcher ends with codes of their own for
+  them (77 and 78).
 - A start whose sandbox shows a folder of your computer read-only where
   Bubblewrap would have to make a place (the X11 socket in a `/tmp` that an
   older setting shows read-only) now stops before Bubblewrap runs, naming
-  the place and the folder, instead of failing inside Bubblewrap.
+  the place and the folder, instead of failing inside Bubblewrap. In `/tmp`
+  or the runtime folder shown read-only, a link at such a socket's place or
+  on the way to it, a link to nothing included, stops the start the same
+  way, naming the link: another program may have left it there, and
+  Bubblewrap before 0.12.0 would make the socket's empty file where it
+  leads.
 - The doctor warns about a Bubblewrap that follows such a link, found by
-  trying it once in a scratch folder of SAM's (*Links in writable
-  folders*). Only Bubblewrap 0.12.0 or newer keeps another app that can
-  write the same folder from planting a link in the moment between SAM's
+  trying it in a scratch folder of SAM's (*Links in writable folders*);
+  where the same test sandbox fails even without a link, it says it could
+  not test it, never that Bubblewrap is safe. Only Bubblewrap 0.12.0 or
+  newer keeps another app or program that can write a folder another
+  app's sandbox shows from planting a link in the moment between SAM's
   look and Bubblewrap's setup.
