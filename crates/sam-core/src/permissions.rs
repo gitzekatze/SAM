@@ -1259,16 +1259,36 @@ pub const RAW_ARGUMENTS_REMOVED: &str = "raw-arguments-removed";
 
 /// The stop for settings that still hold raw Bubblewrap arguments, if they
 /// do: the start, the sandbox check and `sam-jail command` end with it
-/// before anything runs, and the app's page shows its text with the button
-/// that removes them. `app` is the app's name as shown, `id` its id.
+/// before the app or Bubblewrap runs, and the app's page shows its text
+/// with the button that removes them. `app` is the app's name as shown,
+/// `id` its id.
 pub fn raw_arguments_stop(p: &PermissionSet, app: &str, id: &str) -> Option<CodedError> {
     let count = p.advanced.removed_bwrap_args.len();
     (count > 0).then(|| {
         CodedError::new(
             RAW_ARGUMENTS_REMOVED,
             crate::i18n::trf(
-                "Raw Bubblewrap arguments are no longer supported, and the settings of {app} still have {count}. SAM does not start the app with them. Remove them on the app's page, or with `sam-jail set {id} advanced.extra_bwrap_args '[]'`.",
+                "Raw Bubblewrap arguments are no longer supported, and the settings of {app} still have {count} of them. SAM does not start the app with them. Remove them on the app's page, or with `sam-jail set {id} advanced.extra_bwrap_args '[]'`.",
                 &[("app", &app), ("count", &count), ("id", &id)],
+            ),
+        )
+    })
+}
+
+/// The stop for raw Bubblewrap arguments in settings checked before the
+/// app is added (`sam-jail verify PATH --permissions-stdin`, which the
+/// window's Test on the page of an AppImage not yet added runs), if they
+/// hold any: there is no app and no app page yet, so it says how to leave
+/// them out of the settings being checked. The check ends with it before
+/// the AppImage is unpacked and before the app or Bubblewrap runs.
+pub fn raw_arguments_stop_in_check(p: &PermissionSet) -> Option<CodedError> {
+    let count = p.advanced.removed_bwrap_args.len();
+    (count > 0).then(|| {
+        CodedError::new(
+            RAW_ARGUMENTS_REMOVED,
+            crate::i18n::trf(
+                "Raw Bubblewrap arguments are no longer supported, and the settings you are checking still have {count} of them. SAM does not check or start an app with them. Leave them out of these settings (the list `extra_bwrap_args` in `advanced`, which SAM 0.1.0 named `extra_backend_args`), or choose a preset without them, then check again.",
+                &[("count", &count)],
             ),
         )
     })
@@ -1279,7 +1299,7 @@ fn raw_arguments_cannot_be_set() -> CodedError {
     CodedError::new(
         RAW_ARGUMENTS_REMOVED,
         crate::i18n::tr(
-            "Raw Bubblewrap arguments are no longer supported, so SAM does not set them. Only an empty list ('[]') is taken, which removes them.",
+            "Raw Bubblewrap arguments are no longer supported, so SAM does not set them. Only an empty value ('[]', or nothing) is taken, which removes them.",
         ),
     )
 }

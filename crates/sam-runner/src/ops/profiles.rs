@@ -529,6 +529,16 @@ impl Sam {
         path: &Path,
         perms: Option<PermissionSet>,
     ) -> Result<crate::verify::Outcome> {
+        // Settings that still hold raw Bubblewrap arguments end the check
+        // before anything else, as a start's do. The scratch app below has
+        // no app page and an ID nobody can use, so the stop names the
+        // settings being checked instead of an app.
+        if let Some(stop) = perms
+            .as_ref()
+            .and_then(sam_core::permissions::raw_arguments_stop_in_check)
+        {
+            return Err(stop.into());
+        }
         let path = fs::canonicalize(path).with_context(|| {
             sam_core::i18n::trf("{file} does not exist", &[("file", &path.display())])
         })?;

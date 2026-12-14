@@ -10,7 +10,7 @@
 
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 
 use serde_json::{json, Value};
@@ -130,15 +130,13 @@ fn read(path: &Path) -> String {
     fs::read_to_string(path).unwrap_or_default()
 }
 
-/// Makes a test AppImage named `name` that says [`RAN`] and adds it, its
-/// settings confirmed: the new app's ID.
-fn add(root: &Path, name: &str) -> String {
+/// Makes a test AppImage named `name` that says [`RAN`]: its path.
+fn fixture(root: &Path, name: &str) -> PathBuf {
     let apprun = root.join("apprun");
     script(&apprun, &format!("#!/bin/sh\necho {RAN}\n"));
     let img = root
         .join("images")
         .join(format!("{name}-1.0-x86_64.AppImage"));
-    let img_s = img.to_str().unwrap();
     ok(
         "make-fixture",
         sam(
@@ -150,10 +148,18 @@ fn add(root: &Path, name: &str) -> String {
                 name,
                 "--apprun",
                 apprun.to_str().unwrap(),
-                img_s,
+                img.to_str().unwrap(),
             ],
         ),
     );
+    img
+}
+
+/// Makes a test AppImage named `name` that says [`RAN`] and adds it, its
+/// settings confirmed: the new app's ID.
+fn add(root: &Path, name: &str) -> String {
+    let img = fixture(root, name);
+    let img_s = img.to_str().unwrap();
     let o = ok(
         "add",
         sam(root, &["--json", "add", img_s, "--no-launcher", "--accept"]),
@@ -195,7 +201,7 @@ fn stops(root: &Path, case: &str, id: &str) -> Vec<String> {
     let _ = fs::remove_file(root.join("notices"));
     let names_it = |said: &str| {
         said.contains("Raw Bubblewrap arguments are no longer supported, and the settings of ")
-            && said.contains(" still have 1. SAM does not start the app with them.")
+            && said.contains(" still have 1 of them. SAM does not start the app with them.")
             && said.contains(&format!(
                 "Remove them on the app's page, or with `sam-jail set {id} {KEY} '[]'`."
             ))
@@ -273,7 +279,11 @@ fn stops(root: &Path, case: &str, id: &str) -> Vec<String> {
 /// changed by hand (and confirmed), a whole set saved through
 /// `profile set`, the same as JSON under SAM 0.1.0's name
 /// `extra_backend_args`, and a hand-written preset applied to the app, once
-/// under `extra_bwrap_args` and once under `extra_backend_args`.
+/// under `extra_bwrap_args` and once under `extra_backend_args`. Settings
+/// checked before an app is added (`verify PATH --permissions-stdin`, also
+/// the window's Test there) stop the same way, under either name, and the
+/// stop names the settings being checked, since there is no app and no app
+/// page yet.
 #[test]
 fn settings_with_raw_bubblewrap_arguments_do_not_start_and_name_the_setting() {
     if !bwrap_works() {
@@ -287,6 +297,7 @@ fn settings_with_raw_bubblewrap_arguments_do_not_start_and_name_the_setting() {
 
     // An app record changed by hand, then confirmed with `review`.
     let id = add(root, "ByHand");
+    let clean = settings(root, &id);
     let record = sam_core::Paths::rooted(root).app_file(&id);
     let mut v: Value = serde_json::from_str(&read(&record)).unwrap();
     v["profile"]["permissions"]["advanced"]["extra_bwrap_args"] = json!(["--unshare-net"]);
@@ -352,13 +363,91 @@ fn settings_with_raw_bubblewrap_arguments_do_not_start_and_name_the_setting() {
         );
         failures.extend(stops(root, &format!("the preset {name}"), &id));
     }
+
+    // Settings checked before the app is added (`verify PATH
+    // --permissions-stdin`, the call the window's Test makes on the page
+    // of an AppImage not yet added), under each name: the check stops
+    // before any Bubblewrap runs, naming the settings being checked, never
+    // an app ID or an app page, which do not exist yet.
+    let img = fixture(root, "NotAdded");
+    for name in ["extra_bwrap_args", "extra_backend_args"] {
+        let case = format!("settings checked before adding, under {name}");
+        let mut p = clean.clone();
+        p["advanced"][name] = json!(["--unshare-net"]);
+        let _ = fs::remove_file(root.join("bwrap-calls"));
+        let o = sam_at(
+            env!("CARGO_BIN_EXE_sam-jail"),
+            root,
+            &[
+                "--json",
+                "verify",
+                img.to_str().unwrap(),
+                "--permissions-stdin",
+            ],
+            &p.to_string(),
+        );
+        let v = envelope(&o);
+        let said = v["error"].as_str().unwrap_or_default();
+        if o.status.success()
+            || v["code"] != CODE
+            || !said.contains("the settings you are checking still have 1 of them")
+            || said.contains("sam-check-preview")
+            || said.contains("app's page")
+        {
+            failures.push(format!(
+                "{case}: {:?}: {v} {}",
+                o.status.code(),
+                String::from_utf8_lossy(&o.stderr)
+            ));
+        }
+        // No Bubblewrap call for the check (each names the scratch folder
+        // SAM checks in, `check/` in its data folder, and the scratch
+        // app's ID in the folders it keeps for it).
+        let calls = read(&root.join("bwrap-calls"));
+        if calls
+            .lines()
+            .any(|l| l.contains("/check/") || l.contains("sam-check-preview"))
+        {
+            failures.push(format!("{case}: Bubblewrap ran:\n{calls}"));
+        }
+    }
+    // The same check without raw arguments does call Bubblewrap, named as
+    // looked for above: the look for calls sees them.
+    let _ = fs::remove_file(root.join("bwrap-calls"));
+    let control = sam_at(
+        env!("CARGO_BIN_EXE_sam-jail"),
+        root,
+        &[
+            "--json",
+            "verify",
+            img.to_str().unwrap(),
+            "--permissions-stdin",
+        ],
+        &clean.to_string(),
+    );
+    let calls = read(&root.join("bwrap-calls"));
+    if !calls
+        .lines()
+        .any(|l| l.contains("/check/") || l.contains("sam-check-preview"))
+    {
+        failures.push(format!(
+            "the check before adding without raw arguments: no Bubblewrap call seen: {} {calls}",
+            String::from_utf8_lossy(&control.stdout)
+        ));
+    }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
 
 /// Raw Bubblewrap arguments are removed with the one command the stop
-/// names: `sam-jail set <app> advanced.extra_bwrap_args '[]'` succeeds,
-/// reads the setting back as an empty list, `get` reads it as one too, and
-/// the app then starts.
+/// names: `sam-jail set <app> advanced.extra_bwrap_args '[]'` succeeds and
+/// reads the setting back as an empty list. The app page's *Remove raw
+/// arguments* removes them through the call the page makes for every
+/// change, `sam-jail profile change <app> --yes` with the settings before
+/// and after, the list emptied and nothing else changed (the page's side:
+/// `the_page_offers_removing_raw_arguments`). Each way starts from a preset
+/// that put the arguments into the app's settings, so that the app stops;
+/// afterwards `get` reads an empty list, the settings hold none, and the
+/// app starts.
 #[test]
 fn raw_bubblewrap_arguments_are_removed_with_one_command() {
     if !bwrap_works() {
@@ -373,38 +462,72 @@ fn raw_bubblewrap_arguments_are_removed_with_one_command() {
         preset("Raw", "extra_bwrap_args = [\"--unshare-net\"]\n"),
     )
     .unwrap();
-    let id = add(root, "Removed");
-    ok(
-        "preset apply",
-        sam(root, &["preset", "apply", "Raw", &id, "--yes"]),
-    );
-    let set = ok("set", sam(root, &["--json", "set", &id, KEY, "[]"]));
-    assert_eq!(
-        envelope(&set)["data"]["value"],
-        json!([]),
-        "{}",
-        String::from_utf8_lossy(&set.stdout)
-    );
-    let got = ok("get", sam(root, &["--json", "get", &id, KEY]));
-    assert_eq!(envelope(&got)["data"], json!([]));
-    assert!(
-        settings(root, &id)["advanced"]
-            .get("extra_bwrap_args")
-            .is_none_or(|a| a == &json!([])),
-        "{}",
-        settings(root, &id)
-    );
-    let ran = sam(root, &["run", &id]);
-    assert!(
-        ran.status.success() && String::from_utf8_lossy(&ran.stdout).contains(RAN),
-        "the app starts: {}",
-        String::from_utf8_lossy(&ran.stderr)
-    );
+    for (i, way) in ["the command the stop names", "the app page's change"]
+        .into_iter()
+        .enumerate()
+    {
+        let id = add(root, &format!("Removed{i}"));
+        ok(
+            "preset apply",
+            sam(root, &["preset", "apply", "Raw", &id, "--yes"]),
+        );
+        let before = settings(root, &id);
+        assert_eq!(
+            before["advanced"]["extra_bwrap_args"],
+            json!(["--unshare-net"]),
+            "{way}: the preset put the arguments into the settings"
+        );
+        let stopped = sam(root, &["--json", "run", &id]);
+        assert_eq!(
+            envelope(&stopped)["code"],
+            CODE,
+            "{way}: the app stops before the removal: {}",
+            String::from_utf8_lossy(&stopped.stdout)
+        );
+        if way == "the command the stop names" {
+            let set = ok("set", sam(root, &["--json", "set", &id, KEY, "[]"]));
+            assert_eq!(
+                envelope(&set)["data"]["value"],
+                json!([]),
+                "{}",
+                String::from_utf8_lossy(&set.stdout)
+            );
+        } else {
+            let mut after = before.clone();
+            after["advanced"]["extra_bwrap_args"] = json!([]);
+            ok(
+                "profile change",
+                sam_at(
+                    env!("CARGO_BIN_EXE_sam-jail"),
+                    root,
+                    &["profile", "change", &id, "--yes"],
+                    &json!({"from": before, "to": after}).to_string(),
+                ),
+            );
+        }
+        let got = ok("get", sam(root, &["--json", "get", &id, KEY]));
+        assert_eq!(envelope(&got)["data"], json!([]), "{way}");
+        assert!(
+            settings(root, &id)["advanced"]
+                .get("extra_bwrap_args")
+                .is_none_or(|a| a == &json!([])),
+            "{way}: {}",
+            settings(root, &id)
+        );
+        let ran = sam(root, &["run", &id]);
+        assert!(
+            ran.status.success() && String::from_utf8_lossy(&ran.stdout).contains(RAN),
+            "{way}: the app starts: {}",
+            String::from_utf8_lossy(&ran.stderr)
+        );
+    }
 }
 
 /// `set` and `group set` add no raw Bubblewrap arguments, not even with
 /// `--yes`: neither through the setting itself nor through the group
-/// `advanced` that holds it. Each is refused with the code `raw-arguments-removed`, and the app's
+/// `advanced` that holds it, also when the group's value names them as SAM
+/// 0.1.0 did (`extra_backend_args`), which `set` reads as today's name.
+/// Each is refused with the code `raw-arguments-removed`, and the app's
 /// record stays byte for byte as it was.
 #[test]
 fn raw_bubblewrap_arguments_cannot_be_set() {
@@ -414,9 +537,13 @@ fn raw_bubblewrap_arguments_cannot_be_set() {
     let id = add(root, "NotSet");
     let record = sam_core::Paths::rooted(root).app_file(&id);
     let before = fs::read(&record).unwrap();
-    let mut advanced = settings(root, &id)["advanced"].clone();
+    let group = settings(root, &id)["advanced"].clone();
+    let mut advanced = group.clone();
     advanced["extra_bwrap_args"] = json!(["--unshare-net"]);
     let advanced = advanced.to_string();
+    let mut old_name = group;
+    old_name["extra_backend_args"] = json!(["--unshare-net"]);
+    let old_name = old_name.to_string();
     let mut failures = Vec::new();
     for (what, args) in [
         (
@@ -443,6 +570,16 @@ fn raw_bubblewrap_arguments_cannot_be_set() {
             "the group for several apps",
             vec![
                 "--json", "group", "set", "advanced", &advanced, &id, "--yes",
+            ],
+        ),
+        (
+            "the group under SAM 0.1.0's name",
+            vec!["--json", "set", &id, "advanced", &old_name, "--yes"],
+        ),
+        (
+            "the group for several apps under SAM 0.1.0's name",
+            vec![
+                "--json", "group", "set", "advanced", &old_name, &id, "--yes",
             ],
         ),
     ] {
