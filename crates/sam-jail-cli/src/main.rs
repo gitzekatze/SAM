@@ -1760,8 +1760,14 @@ fn real_main(cli: Cli) -> Result<()> {
             cmd: DevCmd::Peek { file },
         } => {
             // Runs inside the preview sandbox, which has no writable folder;
-            // the parent reads the answer from standard output.
-            if sam_intake::peek::peek_entry(&file, &mut std::io::stdout().lock()).is_err() {
+            // the parent reads the answer from standard output. Never written
+            // to a terminal: the answer holds the icon's raw bytes.
+            let out = std::io::stdout();
+            let to_terminal = out.is_terminal();
+            if let Err(e) = sam_intake::peek::peek_entry(&file, &mut out.lock(), to_terminal) {
+                if to_terminal {
+                    errln!("error: {e}");
+                }
                 std::process::exit(1);
             }
         }

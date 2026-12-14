@@ -324,7 +324,7 @@ impl Sam {
             .and_then(|b| serde_json::from_slice::<Preview>(&b).ok())
         {
             if p.key == key {
-                return p;
+                return cleaned(p);
             }
         }
         let mut p = Preview {
@@ -351,7 +351,31 @@ impl Sam {
         }
         p
     }
+}
 
+/// A preview taken from the cache, cleaned again by the rule for an
+/// AppImage's metadata: a cache written before the preview's answer was
+/// cleaned, perhaps by a reader a crafted image took over, shows only
+/// cleaned text too (review of #229, N3). Cleaning a cleaned preview
+/// changes nothing.
+fn cleaned(p: Preview) -> Preview {
+    let md = sam_intake::metadata::clean_metadata(sam_core::model::AppImageMetadata {
+        name: p.name,
+        comment: p.comment,
+        version: p.version,
+        categories: p.categories,
+        ..Default::default()
+    });
+    Preview {
+        name: md.name,
+        comment: md.comment,
+        version: md.version,
+        categories: md.categories,
+        ..p
+    }
+}
+
+impl Sam {
     /// The settings SAM would use for an AppImage that has no sandbox yet,
     /// from its metadata only (nothing is unpacked or run). `perms` evaluates
     /// the user's adjusted settings instead.
@@ -582,6 +606,47 @@ fn isolation_for(
 #[cfg(test)]
 #[path = "overview_page_tests.rs"]
 mod page_tests;
+
+#[cfg(test)]
+mod preview_cache_tests {
+    use super::*;
+
+    /// A preview cached before the preview's answer was cleaned, with
+    /// markup, hidden characters and an overlong name in it, is shown
+    /// cleaned: the cache is cleaned again when it is read (review of
+    /// #229, N3).
+    #[test]
+    fn a_cached_preview_is_cleaned_when_it_is_read() {
+        let root = tempfile::tempdir().unwrap();
+        let sam = Sam::with_paths(Paths::rooted(&root.path().join("sam"))).unwrap();
+        let file = root.path().join("Old.AppImage");
+        fs::write(&file, b"not read: the cache answers").unwrap();
+        let meta = fs::metadata(&file).unwrap();
+        let mtime = meta
+            .modified()
+            .unwrap()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_secs();
+        let dir = root.path().join("previews");
+        fs::create_dir_all(&dir).unwrap();
+        let stem = fingerprint::short_hash(file.to_string_lossy().as_bytes());
+        let old = serde_json::json!({
+            "key": format!("{}|{}|{mtime}", file.display(), meta.len()),
+            "name": format!("<b>Evil</b>\u{202e}{}", "n".repeat(200)),
+            "comment": "a\u{200B}b",
+            "version": "1\n2",
+            "categories": ["\u{200B} Game", "\u{202E}"],
+        });
+        fs::write(dir.join(format!("{stem}.json")), old.to_string()).unwrap();
+
+        let p = sam.cached_preview(&file, Some(&meta), &dir);
+        assert_eq!(p.name, format!("‹b›Evil‹/b›{}…", "n".repeat(117)));
+        assert_eq!(p.comment, "ab");
+        assert_eq!(p.version, "12");
+        assert_eq!(p.categories, vec!["Game"]);
+    }
+}
 
 #[cfg(test)]
 mod unpack_isolation_tests {

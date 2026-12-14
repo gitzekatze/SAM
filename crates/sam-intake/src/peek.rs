@@ -144,7 +144,19 @@ const MAX_ANSWER_JSON: usize = 64 * 1024;
 /// Entry point of `sam-jail dev peek FILE` (runs inside the sandbox, which
 /// has no writable folder): reads `file` and answers on `out`, SAM's
 /// standard output, with one line of JSON and then the icon's bytes.
-pub fn peek_entry(file: &Path, out: &mut impl std::io::Write) -> Result<()> {
+/// Only SAM reads this answer, through a pipe; when `out` is a terminal
+/// (`to_terminal`), nothing is written, since the icon's bytes come from
+/// the AppImage and could hold the terminal's control sequences (review of
+/// #229, S5).
+pub fn peek_entry(file: &Path, out: &mut impl std::io::Write, to_terminal: bool) -> Result<()> {
+    if to_terminal {
+        return Err(anyhow!(
+            "{}",
+            sam_core::i18n::tr(
+                "SAM writes the preview's answer only to a program reading it, never to a terminal"
+            )
+        ));
+    }
     let p = peek(file)?;
     let (icon, data) = match p.icon {
         Some((data, fmt)) => (Some(fmt.ext().to_string()), data),
@@ -225,22 +237,28 @@ pub fn peek_isolated(iso: &crate::extract::Isolation, file: &Path) -> Result<Pee
     };
     let mut child = c.spawn()?;
     let stdout = child.stdout.take().ok_or_else(unreadable)?;
-    // One byte more than the largest answer allowed, so a larger one is
-    // seen. Reading stops there and the pipe closes, which ends a reader
-    // that writes on; reading in a thread of its own keeps a reader that
-    // fills the pipe from waiting on SAM until the time limit.
-    let most = (MAX_ANSWER_JSON + 1 + MAX_ICON_BYTES + 1) as u64;
-    let reading = std::thread::spawn(move || {
-        let mut answer = Vec::new();
-        let _ = stdout.take(most).read_to_end(&mut answer);
-        answer
-    });
+    // Reading in a thread of its own keeps a reader that fills the pipe
+    // from waiting on SAM until the time limit; when the thread ends, the
+    // pipe closes, which ends a reader that writes on.
+    let reading = std::thread::spawn(move || read_answer(stdout));
     let st = crate::extract::wait_with_timeout(child, &limits, std::time::Instant::now())?;
     let answer = reading.join().unwrap_or_default();
     if !st.success() {
         return Err(unreadable());
     }
     take_answer(&answer)
+}
+
+/// The most SAM reads of the reader's answer: the largest answer allowed
+/// and one byte more, so that a larger one is seen.
+const MOST_READ: usize = MAX_ANSWER_JSON + 1 + MAX_ICON_BYTES + 1;
+
+/// Reads the reader's answer from `from`, at most [`MOST_READ`] bytes,
+/// however much more the reader writes.
+fn read_answer(from: impl Read) -> Vec<u8> {
+    let mut answer = Vec::new();
+    let _ = from.take(MOST_READ as u64).read_to_end(&mut answer);
+    answer
 }
 
 fn unreadable() -> anyhow::Error {
@@ -314,8 +332,9 @@ mod tests {
             "comment": "x".repeat(3000),
             "icon_name": "icon\nname",
             "icon_path": "/etc/shadow",
-            "categories": ["Game;Office", " ", "<i>"],
+            "categories": ["Game;Office", " ", "<i>", "\u{200B} Puzzle", "\u{200B}\u{202E}"],
             "mime_types": ["text/plain", "bad type;image/png"],
+            "desktop_file": "../../../etc/evil.desktop",
             "exec": "app\n[Desktop Action x]",
             "version": "v\u{0}1",
             "startup_wm_class": "w<x>",
@@ -331,8 +350,39 @@ mod tests {
         assert_eq!(p.metadata.comment, format!("{}…", "x".repeat(300)));
         assert_eq!(p.metadata.icon_name, "iconname");
         assert_eq!(p.metadata.icon_path, None, "a path of SAM's icon cache");
-        assert_eq!(p.metadata.categories, vec!["Game", "Office", "‹i›"]);
+        assert_eq!(
+            p.metadata.categories,
+            vec!["Game", "Office", "‹i›", "Puzzle"],
+            "trimmed once the hidden characters are out; none left empty"
+        );
         assert_eq!(p.metadata.mime_types, vec!["text/plain", "image/png"]);
+        assert_eq!(p.metadata.desktop_file, None, "a path out of the app");
+        // The desktop file's name is kept only as the reader of an
+        // unpacked app picks one: a plain relative path ending in .desktop.
+        let desktop_file = |f: &str| {
+            crate::metadata::clean_metadata(AppImageMetadata {
+                desktop_file: Some(f.to_string()),
+                ..Default::default()
+            })
+            .desktop_file
+        };
+        for kept in ["org.app.desktop", "usr/share/applications/org.app.desktop"] {
+            assert_eq!(desktop_file(kept).as_deref(), Some(kept));
+        }
+        let too_long = format!("{}.desktop", "a".repeat(250));
+        for refused in [
+            "/etc/org.app.desktop",
+            "usr/../org.app.desktop",
+            "./org.app.desktop",
+            "usr//org.app.desktop",
+            "org.app",
+            ".desktop",
+            "org\napp.desktop",
+            "evil\u{202E}pot.desktop",
+            too_long.as_str(),
+        ] {
+            assert_eq!(desktop_file(refused), None, "{refused:?} was kept");
+        }
         assert_eq!(p.metadata.exec, "app[Desktop Action x]");
         assert_eq!(p.metadata.version, "v1");
         assert_eq!(p.metadata.startup_wm_class, "w‹x›");
@@ -361,6 +411,75 @@ mod tests {
             "an answer over 64 KiB was read"
         );
         assert!(take_answer(b"{\"metadata\":{}}").is_err(), "no line end");
+    }
+
+    /// An answer of `json_len` bytes of JSON (the name padded to fit), a
+    /// line end and `icon`.
+    fn answer_of(json_len: usize, icon: &[u8]) -> Vec<u8> {
+        let json = |name: &str| {
+            serde_json::to_vec(&serde_json::json!({
+                "metadata": {"name": name},
+                "icon": "png",
+            }))
+            .unwrap()
+        };
+        let mut a = json(&"y".repeat(json_len - json("").len()));
+        assert_eq!(a.len(), json_len);
+        a.push(b'\n');
+        a.extend_from_slice(icon);
+        a
+    }
+
+    /// SAM reads the preview's answer only up to its limits: from a reader
+    /// that writes without end, exactly the largest answer allowed and one
+    /// byte more, never more memory than that; and the largest answer
+    /// allowed, a line of 64 KiB of JSON and an icon at the icon limit,
+    /// comes back whole, with its icon (review of #229, S1 and N4). At the
+    /// line's edge, 64 KiB of JSON is an answer and one byte more is not.
+    #[test]
+    fn the_preview_reads_its_answer_up_to_the_limits() {
+        let most = MAX_ANSWER_JSON + 1 + MAX_ICON_BYTES + 1;
+        assert_eq!(
+            read_answer(std::io::repeat(b'y')).len(),
+            most,
+            "a reader that writes without end"
+        );
+
+        let mut icon = testkit::TINY_PNG.to_vec();
+        icon.resize(MAX_ICON_BYTES, 0);
+        let largest = answer_of(MAX_ANSWER_JSON, &icon);
+        let read = read_answer(&largest[..]);
+        assert_eq!(read.len(), largest.len(), "the largest answer was cut");
+        let p = take_answer(&read).unwrap();
+        assert_eq!(p.metadata.name.chars().count(), 128 + 1, "capped name");
+        let (data, fmt) = p.icon.expect("an icon at the limit comes back");
+        assert_eq!((data.len(), fmt), (MAX_ICON_BYTES, IconFormat::Png));
+
+        assert!(
+            take_answer(&answer_of(MAX_ANSWER_JSON + 1, &[])).is_err(),
+            "a line of JSON one byte over 64 KiB was read"
+        );
+    }
+
+    /// The reader writes its answer, the icon's raw bytes included, only to
+    /// a program reading it: to a terminal it writes nothing and ends with
+    /// an error, since bytes from the AppImage could hold the terminal's
+    /// control sequences (review of #229, S5). Through a pipe, SAM takes
+    /// back what it wrote.
+    #[test]
+    fn the_preview_answer_is_never_written_to_a_terminal() {
+        let dir = tempfile::tempdir().unwrap();
+        let img = dir.path().join("Hello.AppImage");
+        testkit::build(&img, &testkit::FixtureSpec::hello("Hello")).unwrap();
+
+        let mut out = Vec::new();
+        assert!(peek_entry(&img, &mut out, true).is_err());
+        assert!(out.is_empty(), "the answer reached a terminal");
+
+        peek_entry(&img, &mut out, false).unwrap();
+        let p = take_answer(&out).unwrap();
+        assert_eq!(p.metadata.name, "Hello");
+        assert!(p.icon.is_some(), "the icon came back through the pipe");
     }
 
     /// Icon paths from the AppImage cannot climb out of the unpacked app.

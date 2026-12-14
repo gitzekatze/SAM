@@ -163,7 +163,10 @@ pub fn metadata_from_desktop(text: &str, rel: &str) -> AppImageMetadata {
 /// anywhere. One rule for the desktop file of an unpacked app
 /// ([`metadata_from_desktop`]) and for the preview's answer, which a
 /// crafted image may have made its reader write (review S5-9). Applying
-/// it twice changes nothing. SAM's icon cache path is never taken from it.
+/// it twice changes nothing: a category is trimmed again once its hidden
+/// characters are gone, and one left empty is dropped. SAM's icon cache
+/// path is never taken from it, and the desktop file's name only when it is
+/// a plain relative path ([`plain_desktop_file`]).
 pub fn clean_metadata(md: AppImageMetadata) -> AppImageMetadata {
     let list = |items: &[String]| -> Vec<String> {
         items
@@ -187,19 +190,34 @@ pub fn clean_metadata(md: AppImageMetadata) -> AppImageMetadata {
         categories: list(&md.categories)
             .iter()
             .take(32)
-            .map(|c| display_safe(c, 64))
+            .map(|c| display_safe(c, 64).trim().to_string())
+            .filter(|c| !c.is_empty())
             .collect(),
         mime_types: list(&md.mime_types)
             .into_iter()
             .take(256)
             .filter(|t| valid_mime(t))
             .collect(),
-        desktop_file: md.desktop_file,
+        desktop_file: md.desktop_file.filter(|f| plain_desktop_file(f)),
         exec: display_safe(&md.exec, 512),
         version: display_safe(&md.version, 64),
         terminal: md.terminal,
         startup_wm_class: display_safe(&md.startup_wm_class, 128),
     }
+}
+
+/// Whether `f` names a desktop file as [`choose_desktop_file`] picks one:
+/// a relative path inside the app of at most 256 characters, with no
+/// hidden characters, no `.` or `..` part, ending in `.desktop`. The
+/// preview's answer may carry anything here (review of #229, N2).
+fn plain_desktop_file(f: &str) -> bool {
+    f.chars().count() <= 256
+        && !f.chars().any(sam_core::util::is_hidden)
+        && f.rsplit('/')
+            .next()
+            .is_some_and(|name| name.len() > ".desktop".len() && name.ends_with(".desktop"))
+        && f.split('/')
+            .all(|part| !part.is_empty() && part != "." && part != "..")
 }
 
 pub use sam_core::icon::{safe_icon, sniff_icon, IconFormat, MAX_ICON_BYTES};
