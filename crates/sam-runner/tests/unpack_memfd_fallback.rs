@@ -38,13 +38,19 @@ fn script(path: &Path, body: &str) {
 /// The stand-in runtime: memfd-exec's two ways, in Perl. The helper it
 /// runs is a copy of `/bin/sh`, given a script that unpacks a minimal app
 /// (`squashfs-root/AppRun`) and writes the way taken to `squashfs-root/how`.
+/// It asks for an executable memory file (`MFD_EXEC`, 0x10), since some
+/// systems refuse to run one made without it (CI's Ubuntu 26.04 runners
+/// answer "Permission denied", as `vm.memfd_noexec` does); a kernel older
+/// than the flag (Linux 6.3) answers EINVAL, and then the stand-in asks
+/// without it.
 const RUNTIME: &str = r##"[ "$1" = --appimage-extract ] || exit 2
 exec /usr/bin/perl -e '
 open(my $in, "<:raw", "/bin/sh") or die "reading /bin/sh: $!";
 my $bin = do { local $/; <$in> };
 my $name = "unsquashfs";
 my ($how, $path, $mem);
-my $fd = syscall(MEMFD_CREATE, $name, 0);
+my $fd = syscall(MEMFD_CREATE, $name, 0x10);
+$fd = syscall(MEMFD_CREATE, $name, 0) if $fd < 0 && $!{EINVAL};
 if ($fd >= 0) {
     open($mem, ">&=", $fd) or die "memory file: $!";
     binmode $mem;
