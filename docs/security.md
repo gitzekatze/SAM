@@ -192,16 +192,32 @@ see [The places SAM binds are checked before the app starts](#the-places-sam-bin
 Bubblewrap before 0.12.0 follows a link it meets on the way to a place it
 makes while it sets up a sandbox, and so makes folders or files outside the
 sandbox, where the link leads. An app can leave such a link for a later
-start in the two folders of its own it can write: its private home kept
-between starts, and the layer that takes the changes to its writable app
-folder. Such a link also reaches a room that Room service builds for it
-with the computer's Bubblewrap. A room makes places only below folders the
-app sees read-only, so the link there comes from an earlier start, or from
-the same folder shown writable at another place while the app runs.
+start in every folder it can write: the two folders of its own (its private
+home kept between starts, and the layer that takes the changes to its
+writable app folder) and each folder of your computer the sandbox shows
+writable (the whole home, an extra folder, a user folder or a folder opened
+with the app, the runtime folder, or `/tmp` that an older setting shows, and the
+computer's side of SAM's own writable binds). Bubblewrap makes places there
+too: SAM's covers, locks and pins, and the display's, sound's and bus's
+sockets, which SAM binds at fixed names in the runtime folder and `/tmp`. A
+room that Room service builds with the computer's Bubblewrap makes no place
+inside a folder the app can write: it shows such a folder only as a whole,
+with nothing placed inside it, and the app folder as SAM unpacked it,
+read-only, never the layer. Room service still looks at every place a
+room's Bubblewrap would make below a folder the app can write, as a start
+does, and refuses the room at a link. Below a folder of your computer that
+a room shows read-only it does not look; where the app can write that
+folder under another name (the home kept behind a link, `/home/u` and
+`/var/home/u`), SAM's hiding mounts and pins at that name keep every folder
+on the way in place for the app (see *Not covered*).
 
 Before Bubblewrap runs, SAM reads the arguments it hands Bubblewrap as
 Bubblewrap reads them, and looks at every place Bubblewrap makes in these
-two folders, one part at a time, without following any link. In the
+folders, one part at a time, without following any link. Each folder of
+your computer is taken as the command names it, the outermost one the app
+can write, and a place in it is looked at from there; a link there stops
+the start with the same text as a link in the private home, which does not
+call it the app's own. In the
 writable app folder it looks at what the sandbox shows there: what the
 layer holds hides the app as SAM unpacked it, and a part the layer does
 not hold is looked at in the unpacked app. A link on the way to such a
@@ -235,10 +251,11 @@ between starts, and a missing folder in it that holds a place SAM hides,
 as the next start makes them
 (`a_command_preview_creates_nothing_in_the_home`,
 `a_look_plan_makes_nothing_in_the_home`). A room never places anything inside a folder the app can
-write; below the other folders of the private home a room shows, Room
-service looks the same way, from the folder it shows, at every place the
-room's Bubblewrap makes, before that Bubblewrap starts, and refuses the
-room, naming the link. SAM names what
+write; below the other folders a room shows that lie in a folder the app
+can write (the private home, or a folder of your computer the start shows
+writable), Room service looks the same way, from the folder it shows, at
+every place the room's Bubblewrap makes, before that Bubblewrap starts,
+and refuses the room, naming the link. SAM names what
 stopped it and says what you can do, and never asks you to remove
 anything: the window, the menu's notification and the command line show
 the stop's own text, and so does a stop by SAM's helper at a link the app
@@ -278,6 +295,9 @@ each from a real sandbox;
 `the_reader_takes_every_option_a_start_may_use`,
 `a_whiteout_in_the_upper_layer_counts_as_missing`,
 `a_place_in_a_host_folder_bound_into_the_home_is_not_judged`,
+`a_link_planted_in_a_folder_of_the_computer_shown_writable_stops_the_start`,
+`the_trees_hold_each_folder_of_the_computer_shown_writable`,
+`a_start_gives_room_service_the_trees_the_app_can_write`,
 `the_walk_needs_no_openat2`,
 `the_sandbox_check_and_the_preview_stop_too`,
 `a_planted_link_keeps_the_last_start_and_records_a_stopped_try`,
@@ -285,17 +305,47 @@ each from a real sandbox;
 `a_link_the_app_left_in_its_own_home_is_named_when_it_ends_the_start`,
 `the_window_answers_a_start_from_sams_record_not_from_the_exit_code`).
 
+Starts of one app run side by side only with the same plan. Inside its
+own sandbox, a running copy of the app can neither rename nor replace a
+place its sandbox mounted, nor a folder SAM pins on the way to a place it
+guards; a second start with the same plan mounts at those same places. A
+start whose plan differs (a setting changed since: a place hidden, a
+folder granted) mounts at places where the running copy holds nothing, so
+it stops before its Bubblewrap runs, at once and without waiting. It names
+the running copy by the process of SAM that started it and asks you to
+close that copy first (code `other-copy-running`); nothing is recorded as
+a failed start. The plan here is what the pins depend on: the folders the
+app can write in which Bubblewrap makes places, and every place Bubblewrap
+makes in them, by its option, its place on your computer and, for a link,
+its target. The network, the bus filter, the environment and the kernel
+filters are not part of it, nor is the place of a file or folder opened
+with that start, so opening another file with a running app keeps working
+(`a_start_with_another_plan_than_a_running_copy_stops_and_leaves_the_copy_running`,
+`the_plan_holds_the_places_in_the_trees_and_nothing_else`,
+`a_running_start_with_another_plan_stops_this_one`).
+
 **Not covered.**
-- A second running copy of the app, or another program that can write
-  these folders, can plant a link in the moment between SAM's look and
-  Bubblewrap's setup, for a start or for a room. The check of the places
-  SAM binds, after setup, does not see the folders Bubblewrap made on the
-  way. Bubblewrap 0.12.0 closes this.
-- A place below a folder of your computer that SAM shows in the sandbox
-  lies in that folder, and this look does not judge it: a user folder,
-  your fonts, and also a folder of yours the app may write (a writable
-  grant, the whole home), where the app can leave a link while it runs,
-  for its next start or for a room.
+- A running copy of the app with the same plan can still plant a link in
+  the moment between SAM's look and Bubblewrap's setup, for a start or for
+  a room, where it holds nothing: on the way to a place without a mount or
+  pin there (a folder Bubblewrap only makes, such as `pulse` above the
+  sound's socket in a runtime folder shown writable), and at the place of a
+  file opened with the other start, which no setting decides. The check of
+  the places SAM binds, after setup, does not see the folders and empty
+  files Bubblewrap made on the way. Bubblewrap 0.12.0 closes this.
+- Another app whose sandbox shows the same folder of your computer
+  writable, or another program that can write it, can plant a link there in
+  that moment too; SAM cannot stop it. Only Bubblewrap 0.12.0 or newer
+  closes this, and the doctor warns about a Bubblewrap that follows such a
+  link (*Links in writable folders*), found by trying it once in a scratch
+  folder of SAM's
+  (`doctor_warns_about_a_bubblewrap_that_follows_links_on_its_way`,
+  `the_probe_tells_a_bubblewrap_that_follows_links_from_one_that_does_not`,
+  `the_probe_agrees_with_this_computers_bubblewrap`). A place below a
+  folder of your computer that the sandbox shows read-only (a user folder,
+  your fonts) lies in that folder, and this look does not judge it: the app
+  cannot write there, but another app that can write the same folder can,
+  as above.
 - Without a writable app folder, the app as SAM unpacked it is shown
   read-only and no app can change it.
 - Other flaws of Bubblewrap are not covered by this look.
@@ -837,9 +887,10 @@ does not hold stops every start that hides something.
   remove the lock while the app runs (see [Whole home, with hidden settings](#whole-home-with-hidden-settings-what-stays-guarded-and-what-does-not)).
 - These are bound by their path as before, unchecked: the empty folders
   SAM makes for the sandbox's own places, in folders the sandbox makes
-  itself, out of reach of programs outside it (`/tmp`, `/var/tmp`, the
-  runtime folder, `/dev/shm`, the home of an app without a home kept
-  between starts, the folder of the devices SAM watches); the
+  itself, out of reach of programs outside it (`/tmp` and the runtime
+  folder unless a setting shows your computer's own there, `/var/tmp`,
+  `/dev/shm`, the home of an app without a home kept between starts, the
+  folder of the devices SAM watches); the
   system's places (`/usr`, the files of `/etc`, `/sys`, the system's font
   cache);
   the device nodes an app is given; the unpacked app (also the layer
@@ -851,7 +902,19 @@ does not hold stops every start that hides something.
   and X11), sound, the session bus and the system bus, the SSH agent,
   printing, and Room service's own socket; and the app's own home kept
   between starts when it is not there as SAM binds it (Bubblewrap then
-  ends the start).
+  ends the start). SAM binds those sockets at fixed names in the runtime
+  folder and `/tmp`. Where a setting shows your computer's runtime folder
+  or `/tmp` writable, those names lie in that folder: the look for
+  planted links walks the way to each of them first (see [Bubblewrap never
+  walks a link the app planted](#bubblewrap-never-walks-a-link-the-app-planted)).
+  Where a setting shows it read-only, Bubblewrap cannot make a name your
+  computer does not have there (always the X11 socket, `/tmp/.X11-unix/X99`
+  or `X100`, a display number your X server does not use): SAM then stops the start before
+  Bubblewrap runs, naming the place and the folder, as it does for any
+  place Bubblewrap would have to make in a folder of your computer shown
+  read-only, and the start is kept as a failed one
+  (`a_display_socket_in_a_read_only_tmp_stops_the_start_with_a_plain_message`,
+  `a_place_missing_in_a_read_only_folder_is_found`).
 - The AppImage file, an extra socket at the name you listed, or one of
   SAM's own binds, where SAM cannot tell that the sandbox reaches that
   place without a link (a link on the way that the sandbox shows, or a
