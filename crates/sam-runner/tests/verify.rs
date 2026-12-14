@@ -221,12 +221,19 @@ fn the_sandbox_check_passes_and_catches_mismatches() {
     assert_eq!(app.resolve(&id).unwrap().last_check.unwrap().failed, failed);
 
     // 2b. This computer only (pasta): the app runs as the user, not root,
-    //     so the D-Bus proxy accepts it and every check passes.
+    //     so the D-Bus proxy accepts it and every check passes. This step
+    //     plants nothing, and pasta starts Bubblewrap itself: it runs with
+    //     the installed Bubblewrap, as every start of SAM does, because
+    //     pasta on Ubuntu 26.04 is refused a program in this test's folder
+    //     ("Permission denied"). The stand-in is first on PATH again after.
     if sam_runner::netns::pasta_usable().is_ok() {
+        std::env::set_var("PATH", &path);
         let mut p = PermissionSet::strict_gui();
         p.network.mode = NetworkMode::Localhost;
         app.set_permissions(&id, p).unwrap();
-        let out = app.verify(&id).unwrap();
+        let out = app.verify(&id);
+        std::env::set_var("PATH", format!("{}:{path}", tools.display()));
+        let out = out.unwrap();
         let failed: Vec<_> = out
             .report
             .failed()
