@@ -10,8 +10,8 @@
   --scope`, with `extraction.max_memory_mb` as its limit (4 GiB by
   default) and no swap. The scope counts all its processes and the memory
   files they write.
-- SAM checks first, once per run and limit, that such a scope really gets
-  its limit: a probe reads the limit and the swap limit from the scope's
+- SAM checks first, once per SAM process and limit, that such a scope
+  really gets its limit (a failed check holds until SAM restarts): a probe reads the limit and the swap limit from the scope's
   own cgroup files. Where it finds anything else (no `systemd-run`, no
   user service manager, a limit ignored), SAM starts the programs without
   a scope, so a `systemd-run` that cannot make one is never taken for a
@@ -24,10 +24,14 @@
   that address-space limit is all that holds: each program may now use
   8 GiB instead of 4 GiB, a setting below 8 GiB limits nothing, a
   setting of 0 no longer means "no limit", and the limit still counts
-  each process on its own, no number of processes, and no memory a
-  program keeps outside its address space (a memory file it fills with
-  `write`, System V shared memory). The security page names these
-  limits.
+  each process on its own and no number of processes. The security page
+  names these limits.
+- The unpack sandboxes' syscall filter now refuses `memfd_create` and
+  `shmget` ("not implemented"): the address-space limit does not count
+  memory a program keeps in a memory file or in System V shared memory.
+  A program then uses a temporary file in the unpacking's own folder,
+  which the size limit and the free-space check count. Apps keep both
+  calls.
 - The unpack sandboxes no longer have a writable folder in memory: `/`,
   `/tmp` and `/dev` are read-only, and `TMPDIR` points into the
   unpacking's own folder. A tool's error output goes through a pipe, of

@@ -281,6 +281,15 @@ pub struct SeccompSpec {
     /// the process. No effect on other processors.
     #[serde(default)]
     pub i386: bool,
+    /// The filter of SAM's unpack sandboxes (the tools', also used for
+    /// GnuPG, and the AppImage's own unpacker's), never an app's: it also
+    /// refuses `memfd_create` and `shmget` with "not implemented", so no
+    /// unpacking program keeps memory the address-space limit does not
+    /// count (spec B1-1, review S1 of #226). A program then takes its path
+    /// for an old kernel: a temporary file, which the file-size limit and
+    /// the free-space check count.
+    #[serde(default)]
+    pub unpacking: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
@@ -578,6 +587,10 @@ enum Scope {
     WithoutNested,
     /// Apps with the strict filter on, on top of the baseline.
     Strict,
+    /// SAM's unpack sandboxes only ([`SeccompSpec::unpacking`]), never an
+    /// app: apps keep these calls, and the review list, which describes
+    /// the apps' filter, leaves these rows out.
+    Unpacking,
 }
 
 /// Which uses of a call a row refuses. An argument is compared by its
@@ -620,6 +633,7 @@ impl Rule {
             Scope::Baseline => true,
             Scope::WithoutNested => !spec.allow_userns,
             Scope::Strict => spec.strict,
+            Scope::Unpacking => spec.unpacking,
         }
     }
 }
@@ -829,6 +843,14 @@ const RULES: &[Rule] = &[
     row!(SYS_pidfd_getfd, [438], Strict),
     row!(SYS_kcmp, [349], Strict),
     row!(SYS_personality, [136], Strict),
+    // SAM's unpack sandboxes only: memory in a memory file or in System V
+    // shared memory lies outside the address-space limit, the unpacking's
+    // limit where no memory cgroup can be made. "Not implemented" makes a
+    // program use a temporary file instead (spec B1-1). Browsers and
+    // Electron apps need both calls, so apps keep them. The 32-bit numbers
+    // are the direct calls; the unpack sandboxes filter no 32-bit calls.
+    row!(SYS_memfd_create, [356], Unpacking, Uses::All, libc::ENOSYS),
+    row!(SYS_shmget, [395], Unpacking, Uses::All, libc::ENOSYS),
 ];
 
 /// What the filter does with each call it names, as the review list says
@@ -840,10 +862,12 @@ const RULES: &[Rule] = &[
 /// without nested sandboxes). Every other call is allowed (audit S-F10:
 /// the list said "blocked" for calls the default filter allows). The
 /// calls only x86-64 has are "blocked" on every processor: elsewhere
-/// there is no such call, and the list is shared.
+/// there is no such call, and the list is shared. The rows only SAM's
+/// unpack sandboxes use are not the apps' filter, so they are left out.
 pub fn review_statuses() -> BTreeMap<&'static str, &'static str> {
     RULES
         .iter()
+        .filter(|r| r.scope != Scope::Unpacking)
         .map(|r| {
             let status = match (r.uses, r.scope) {
                 (Uses::All, Scope::Baseline) => "blocked",
@@ -1861,6 +1885,7 @@ mod tests {
                 allow_userns,
                 bluetooth: false,
                 i386: strict,
+                unpacking: false,
             })
             .unwrap()
             .is_empty());

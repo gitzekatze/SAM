@@ -1127,8 +1127,9 @@ enum Program {
     /// A tool of the system (`unsquashfs`, `bsdtar`, `dwarfsextract`): it
     /// says a full disk in its own words, in the sandbox's C locale.
     Tool,
-    /// The AppImage's own unpacker: no exit code or word of it counts; only
-    /// the disk itself shows a full disk.
+    /// The AppImage's own unpacker: no exit code or word of it counts, not
+    /// even the size limit's signal (SIGXFSZ, or exit code 153 as Bubblewrap
+    /// reports it); only the disk itself shows a full disk.
     OwnUnpacker,
 }
 
@@ -1260,8 +1261,14 @@ fn run_tool_reading(
     }
     // A file reached the size limit: the kernel stopped the tool, or, where
     // it ignores that signal, its write failed (EFBIG, in the C locale of
-    // the sandbox).
-    if died_of(&st, libc::SIGXFSZ) || (!st.success() && err.contains("File too large")) {
+    // the sandbox). Only SAM's reader and the tools are believed: the
+    // AppImage's own unpacker could end with exit code 153 or print the
+    // words to make SAM advise raising a limit, so its SIGXFSZ end gets the
+    // neutral message of any signal below, and its words a plain failure
+    // (spec B1-1, review 2 of #226).
+    if program != Program::OwnUnpacker
+        && (died_of(&st, libc::SIGXFSZ) || (!st.success() && err.contains("File too large")))
+    {
         return Err(limit_error(sam_core::i18n::trf(
             "unpacking limit exceeded: more than {size} unpacked",
             &[("size", &sam_core::util::human_size(limits.max_bytes))],
@@ -1979,6 +1986,48 @@ mod limit_tests {
         )
         .unwrap_err();
         assert!(is_limit_error(&e), "{e:#}");
+    }
+
+    /// The AppImage's own unpacker cannot make SAM name the size limit and
+    /// advise raising it (spec B1-1, review 2 of #226): its exit code 153
+    /// (how Bubblewrap reports SIGXFSZ) and its own SIGXFSZ end get the
+    /// neutral message of a signal, and its words "File too large" a plain
+    /// failure. SAM's reader that the kernel really stops at the file-size
+    /// limit, and a tool that says the words, still get the size limit.
+    #[test]
+    fn the_own_unpacker_cannot_claim_the_size_limit() {
+        let d = Limits::default();
+        for (who, e) in [
+            ("exit code 153", own_unpacker("exit 153", &d)),
+            ("its own SIGXFSZ", own_unpacker("kill -XFSZ $$", &d)),
+        ] {
+            let e = e.unwrap_err();
+            assert!(is_signal_error(&e) && !is_limit_error(&e), "{who}: {e:#}");
+            let text = format!("{:#}", explain_signal(e));
+            assert!(
+                !text.contains("limit") && !text.contains("raise") && !text.contains("more than"),
+                "{who}: {text}"
+            );
+        }
+        let e = own_unpacker("echo 'write: File too large' >&2; exit 1", &d).unwrap_err();
+        assert!(
+            !is_limit_error(&e) && !is_signal_error(&e),
+            "the words \"File too large\": {e:#}"
+        );
+
+        let t = tempfile::tempdir().unwrap();
+        let small = limits(100, 4096);
+        let script = format!(
+            "head -c 8192 /dev/zero > '{}'",
+            t.path().join("big").display()
+        );
+        let e = reader(&script, &small).unwrap_err();
+        assert!(
+            is_limit_error(&e) && format!("{e:#}").contains("more than"),
+            "SAM's reader at the real file-size limit: {e:#}"
+        );
+        let e = tool("echo 'write: File too large' >&2; exit 1", &d).unwrap_err();
+        assert!(is_limit_error(&e), "a tool's words: {e:#}");
     }
 
     /// Exit code 87 says "a limit was reached" only from SAM's own reader

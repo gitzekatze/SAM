@@ -143,6 +143,7 @@ fn sandbox(host: &HostInfo, bwrap: std::path::PathBuf, self_exe: std::path::Path
         allow_userns: false,
         bluetooth: false,
         i386: false,
+        unpacking: true,
     })
     .unwrap();
     Isolation {

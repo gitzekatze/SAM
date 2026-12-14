@@ -14,6 +14,11 @@
   program they are a plain failure, or an end by a signal. The
   AppImage's own unpacker cannot claim a full disk in words either; for
   it only less than 1 MiB left on the disk counts.
+- Nor can the AppImage's own unpacker claim the size limit, which made
+  SAM advise raising it for every later unpacking: its end by the size
+  limit's signal, or its exit code 153, now gets the neutral message of
+  an end by a signal, and its words "File too large" a plain failure.
+  From SAM's reader and the tools they still mean the size limit.
 - Three checks of the unpacking now have tests that fail when the check
   is missing: the free-space check before unpacking starts, the full disk
   recognised when a tool fails with less than 1 MiB left, and the
