@@ -11,8 +11,9 @@
 //! file through Perl's `syscall` and copies a real program (`/bin/sh`, an
 //! ELF file) into it, or, when refused, into `$TMPDIR/mfd<uid><pid>/`; then
 //! it runs that copy, which unpacks a minimal app and writes which way it
-//! took. Under an app's filter it takes the memory file, so the way it takes
-//! in the unpack sandbox is the filter's doing. The plan's real-app run
+//! took. Under an app's filter it gets the memory file (and runs it where
+//! the system allows that), so going straight to the copy in the unpack
+//! sandbox is the filter's doing. The plan's real-app run
 //! confirms it with real uruntime AppImages (SquashFS and DwarFS).
 //!
 //! Needs a working Bubblewrap; with SAM_REQUIRE_SANDBOX=1 (CI) a missing one
@@ -38,17 +39,22 @@ fn script(path: &Path, body: &str) {
 /// The stand-in runtime: memfd-exec's two ways, in Perl. The helper it
 /// runs is a copy of `/bin/sh`, given a script that unpacks a minimal app
 /// (`squashfs-root/AppRun`) and writes the way taken to `squashfs-root/how`.
-/// It asks for an executable memory file (`MFD_EXEC`, 0x10), since some
-/// systems refuse to run one made without it (CI's Ubuntu 26.04 runners
-/// answer "Permission denied", as `vm.memfd_noexec` does); a kernel older
-/// than the flag (Linux 6.3) answers EINVAL, and then the stand-in asks
-/// without it.
+/// It asks for an executable memory file (`MFD_EXEC`, 0x10; a kernel older
+/// than the flag, Linux 6.3, answers EINVAL, and then it asks without it).
+/// Some systems still refuse to run a memory file (CI's Ubuntu 26.04
+/// runners answer "Permission denied", inside Bubblewrap); the stand-in
+/// then notes "memfd-refused:<error number>," and goes on with the copy in
+/// `TMPDIR`, so the way it took says whether it got a memory file at all.
 const RUNTIME: &str = r##"[ "$1" = --appimage-extract ] || exit 2
 exec /usr/bin/perl -e '
 open(my $in, "<:raw", "/bin/sh") or die "reading /bin/sh: $!";
 my $bin = do { local $/; <$in> };
 my $name = "unsquashfs";
-my ($how, $path, $mem);
+sub run {
+    my ($path, $how) = @_;
+    exec { $path } "sh", "-c", q{mkdir -p squashfs-root && printf "#!/bin/sh\n" > squashfs-root/AppRun && chmod 755 squashfs-root/AppRun && echo "$0" > squashfs-root/how}, $how;
+}
+my ($mem, $tried) = (undef, "");
 my $fd = syscall(MEMFD_CREATE, $name, 0x10);
 $fd = syscall(MEMFD_CREATE, $name, 0) if $fd < 0 && $!{EINVAL};
 if ($fd >= 0) {
@@ -56,19 +62,18 @@ if ($fd >= 0) {
     binmode $mem;
     print $mem $bin or die "writing the memory file: $!";
     $mem->flush or die "writing the memory file: $!";
-    ($how, $path) = ("memfd", "/proc/self/fd/$fd");
-} else {
-    my $dir = ($ENV{TMPDIR} // "/tmp") . "/mfd" . $< . $$;
-    mkdir $dir or die "making $dir: $!";
-    $path = "$dir/$name";
-    open(my $out, ">:raw", $path) or die "writing $path: $!";
-    print $out $bin or die "writing $path: $!";
-    close $out or die "writing $path: $!";
-    chmod 0700, $path or die "chmod $path: $!";
-    $how = "fallback";
+    run("/proc/self/fd/$fd", "memfd");
+    $tried = "memfd-refused:" . ($! + 0) . ",";
 }
-exec { $path } "sh", "-c", q{mkdir -p squashfs-root && printf "#!/bin/sh\n" > squashfs-root/AppRun && chmod 755 squashfs-root/AppRun && echo "$0" > squashfs-root/how}, $how
-    or die "running $path: $!";
+my $dir = ($ENV{TMPDIR} // "/tmp") . "/mfd" . $< . $$;
+mkdir $dir or die "making $dir: $!";
+my $path = "$dir/$name";
+open(my $out, ">:raw", $path) or die "writing $path: $!";
+print $out $bin or die "writing $path: $!";
+close $out or die "writing $path: $!";
+chmod 0700, $path or die "chmod $path: $!";
+run($path, $tried . "fallback");
+die "running $path: $!";
 '"##;
 
 #[test]
@@ -124,9 +129,9 @@ fn a_runtime_that_runs_its_helper_from_a_memory_file_still_unpacks_itself() {
         unpacking: true,
         ..Default::default()
     };
-    for (n, (who, spec, way)) in [
-        ("under an app's filter", SeccompSpec::default(), "memfd"),
-        ("in the unpack sandbox", unpacking, "fallback"),
+    for (n, (who, spec, refused)) in [
+        ("under an app's filter", SeccompSpec::default(), false),
+        ("in the unpack sandbox", unpacking, true),
     ]
     .into_iter()
     .enumerate()
@@ -155,6 +160,18 @@ fn a_runtime_that_runs_its_helper_from_a_memory_file_still_unpacks_itself() {
             "{who}: the AppImage's own unpacker did not run\n{log}"
         );
         let got = fs::read_to_string(out.appdir.join("how")).unwrap();
-        assert_eq!(got.trim(), way, "{who}: the helper ran another way\n{log}");
+        let got = got.trim();
+        if refused {
+            // The filter refused the memory file itself: straight to the
+            // copy in the work folder.
+            assert_eq!(got, "fallback", "{who}: the helper ran another way\n{log}");
+        } else {
+            // The memory file was made; where the system refuses to run
+            // one, the stand-in went on to the copy, as noted.
+            assert!(
+                got == "memfd" || (got.starts_with("memfd-refused:") && got.ends_with(",fallback")),
+                "{who}: the stand-in got no memory file ({got})\n{log}"
+            );
+        }
     }
 }
