@@ -393,12 +393,16 @@ SAM's files carry a format number:
 - A newer SAM still reads settings and presets of an older format, in the
   shapes it writes itself. It keeps the settings file's original once
   (`config.toml.format<N>.bak`). A preset SAM 0.1.0 saved keeps its raw
-  arguments (`extra_backend_args`), and its network `filtered` is read as
-  no network; so do settings handed to `sam-jail` as JSON in SAM 0.1.0's
-  names. A theme name only an older SAM knew is reset to System, and
-  `sam-jail` names the setting it reset. A preset with a setting in the
-  flat form (`network = "full"` directly under `[permissions]`) is moved
-  aside as damaged, and `sam-jail` names it.
+  arguments (`extra_backend_args`), so an app it is applied to does not
+  start until they are removed, and its network `filtered` is read as no
+  network; so do a permission set or preset handed to `sam-jail` as JSON
+  in SAM 0.1.0's names. A value given to `sam-jail set` in them is read
+  the same way, except that `set` refuses raw arguments under either name.
+  The key `advanced.extra_backend_args` itself is refused, and `sam-jail`
+  names its new name. A theme name only an older SAM knew is reset to
+  System, and `sam-jail` names the setting it reset. A preset with a
+  setting in the flat form (`network = "full"` directly under
+  `[permissions]`) is moved aside as damaged, and `sam-jail` names it.
 - A newer SAM leaves app records of an older format untouched and does not
   read them; `sam-jail list` names each. Add the app again to use it. To
   remove the old app, delete its record

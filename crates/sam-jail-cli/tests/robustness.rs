@@ -147,7 +147,25 @@ fn an_older_record_stays_untouched_while_older_settings_and_presets_are_read() {
     );
 }
 
-/// Files from a newer SAM are never changed by an older one.
+/// Presets of a newer SAM whose `[preset]` table holds a value this SAM's
+/// types cannot read: a new risk word, a date where this SAM keeps a
+/// number, a name written as a table. Only the format number tells such a
+/// file from a damaged one.
+const NEWER_PRESETS: [&str; 3] = [
+    "[preset]\nformat = 99\nname = \"Later\"\nrisk = \"critical\"\n\n\
+     [permissions.network]\nmode = \"none\"\n",
+    "[preset]\nformat = 99\nname = \"Later\"\ncreated_at = 2031-01-02T03:04:05Z\n\n\
+     [permissions.network]\nmode = \"none\"\n",
+    "[preset]\nformat = 99\nname = { text = \"Later\" }\n\n\
+     [permissions.network]\nmode = \"none\"\n",
+];
+
+/// Files from a newer SAM are never changed by an older one. A preset of a
+/// newer SAM is named as such and stays as it is, also when its `[preset]`
+/// table holds a value this SAM cannot read: `preset list`, `show`,
+/// `delete`, `import` and `put` each name it as a newer SAM's, and none
+/// moves, changes or deletes it. Each step of each preset is checked to its
+/// end.
 #[test]
 fn newer_formats_are_left_untouched() {
     let e = env();
@@ -190,6 +208,65 @@ fn newer_formats_are_left_untouched() {
         0,
         "a newer record is not damaged"
     );
+
+    let mut failed = Vec::new();
+    for text in NEWER_PRESETS {
+        for step in ["list", "show", "delete", "import", "put"] {
+            let e = env();
+            let presets = e.config.join("presets");
+            let file = presets.join("later.toml");
+            fs::write(&file, text).unwrap();
+            let outside = e.config.parent().unwrap().join("later-to-import.toml");
+            fs::write(&outside, text).unwrap();
+            let before = toml_files(&presets);
+            let o = match step {
+                "list" => sam(&e, &["--json", "preset", "list"]),
+                "show" => sam(&e, &["preset", "show", "Later"]),
+                "delete" => sam(&e, &["preset", "delete", "Later"]),
+                "import" => sam(&e, &["preset", "import", outside.to_str().unwrap()]),
+                _ => sam_with_input(&e, &["preset", "put"], text),
+            };
+            let what = format!("{step} of {text:?}");
+            no_panic(&o, &what);
+            let err = String::from_utf8_lossy(&o.stderr);
+            let out = String::from_utf8_lossy(&o.stdout);
+            // `list` carries on without the preset; every other step is
+            // about this preset and fails.
+            let (ok, listed) = match step {
+                "list" => (o.status.success(), out.contains("Later")),
+                _ => (!o.status.success(), false),
+            };
+            if !ok || listed {
+                failed.push(format!("{what}: answered {}: {out}{err}", o.status));
+            }
+            // The file the step reads is named; standard input has no name.
+            let named = match step {
+                "import" => err.contains(&outside.display().to_string()),
+                "put" => true,
+                _ => err.contains(&file.display().to_string()),
+            };
+            if !(named && err.contains("newer SAM")) {
+                failed.push(format!("{what}: not named as a newer SAM's preset: {err}"));
+            }
+            if step == "delete" && !err.contains("nothing was deleted") {
+                failed.push(format!(
+                    "{what}: does not say that nothing was deleted: {err}"
+                ));
+            }
+            if fs::read_to_string(&file).ok().as_deref() != Some(text) {
+                failed.push(format!("{what}: the file did not stay as it was"));
+            }
+            if toml_files(&presets) != before || damaged_in(&presets) != 0 {
+                failed.push(format!(
+                    "{what}: the presets folder changed: {:?} before, {:?} after, {} moved aside",
+                    before,
+                    toml_files(&presets),
+                    damaged_in(&presets)
+                ));
+            }
+        }
+    }
+    assert!(failed.is_empty(), "{failed:#?}");
 }
 
 /// A settings file of an older format is still read: one without a format
@@ -289,8 +366,9 @@ fn a_theme_name_only_an_older_sam_knew_falls_back_to_system_and_says_so() {
 /// `permissions` is no table at all (`permissions = "x"`,
 /// `[[permissions]]`): SAM moves it aside as damaged and names it with the
 /// setting and the reason, never lists or applies it, refuses to import
-/// it, and moves it aside and names it before it saves a preset into its
-/// file. A preset of format 1 in the form SAM writes is still read. Each
+/// it, moves it aside and names it instead of deleting it unread, and moves
+/// it aside and names it before it saves a preset into its file. A preset
+/// of format 1 in the form SAM writes is still read. Each
 /// step of each case is checked to its end, so a failure names every step
 /// that fails.
 #[test]
@@ -435,14 +513,43 @@ fn flat_preset_is_refused(permissions: &str, reason: &str, key: &str) -> Vec<Str
         ),
     );
 
+    // Deleted by name, it is moved aside and named instead of deleted
+    // unread, and no preset of that name was there.
+    let clear_damaged = || {
+        for d in fs::read_dir(&presets).unwrap().flatten() {
+            if d.file_name().to_string_lossy().contains(".damaged-") {
+                fs::remove_file(d.path()).unwrap();
+            }
+        }
+    };
+    clear_damaged();
+    fs::write(&file, &text).unwrap();
+    let o = sam(&e, &["preset", "delete", "Flat"]);
+    no_panic(&o, flat);
+    let err = String::from_utf8_lossy(&o.stderr);
+    ensure(
+        !o.status.success()
+            && err.contains("no user preset named 'Flat'")
+            && err.contains(&file.display().to_string())
+            && with_reason(&err),
+        format!("{flat}: delete: not named with the setting and the reason: {err}"),
+    );
+    let kept = |presets: &Path| {
+        fs::read_dir(presets)
+            .unwrap()
+            .flatten()
+            .filter(|d| d.file_name().to_string_lossy().contains(".damaged-"))
+            .any(|d| fs::read_to_string(d.path()).ok().as_deref() == Some(text.as_str()))
+    };
+    ensure(
+        !file.exists() && kept(&presets),
+        format!("{flat}: delete: no .damaged- copy keeps the flat preset"),
+    );
+
     // A preset saved under the same name moves it aside and names it
     // first, instead of writing over it without a word.
     fs::write(&file, &text).unwrap();
-    for d in fs::read_dir(&presets).unwrap().flatten() {
-        if d.file_name().to_string_lossy().contains(".damaged-") {
-            fs::remove_file(d.path()).unwrap();
-        }
-    }
+    clear_damaged();
     let o = sam(&e, &["preset", "save", "appimage-demo-1234", "Flat"]);
     no_panic(&o, flat);
     let err = String::from_utf8_lossy(&o.stderr);
@@ -453,13 +560,8 @@ fn flat_preset_is_refused(permissions: &str, reason: &str, key: &str) -> Vec<Str
             && with_reason(&err),
         format!("{flat}: save: the preset it moved aside is not named with the setting and the reason: {err}"),
     );
-    let kept = fs::read_dir(&presets)
-        .unwrap()
-        .flatten()
-        .filter(|d| d.file_name().to_string_lossy().contains(".damaged-"))
-        .any(|d| fs::read_to_string(d.path()).ok().as_deref() == Some(text.as_str()));
     ensure(
-        kept,
+        kept(&presets),
         format!("{flat}: save: no .damaged- copy keeps the flat preset"),
     );
     ensure(
@@ -469,15 +571,19 @@ fn flat_preset_is_refused(permissions: &str, reason: &str, key: &str) -> Vec<Str
     failed
 }
 
-/// Saving a preset writes into its file only when the file is missing or
-/// holds text SAM cannot parse as a preset, which is moved aside first.
-/// Every other file there is left as it is, and nothing is saved: a preset
-/// of a newer SAM, one whose text is not UTF-8, and a flat one in a presets
-/// folder where it cannot be moved aside. SAM names the file and says that
-/// nothing was saved. Each case is checked to its end.
+/// Saving a preset writes into its file only when the file is missing,
+/// holds the same preset, or holds text SAM cannot parse as a preset, which
+/// is moved aside first. Every other file there is left as it is, and
+/// nothing is saved: a preset of a newer SAM, also one whose `[preset]`
+/// table holds a value this SAM cannot read, one whose text is not UTF-8,
+/// and a flat one in a presets folder where it cannot be moved aside. SAM
+/// names the file and says that nothing was saved. Each case is checked to
+/// its end.
 #[test]
 fn saving_a_preset_never_writes_over_a_file_sam_cannot_read() {
     use std::os::unix::fs::PermissionsExt;
+    let newer =
+        NEWER_PRESETS.map(|text| ("Later", "later.toml", text.as_bytes(), "newer SAM", false));
     let cases: [(&str, &str, &[u8], &str, bool); 3] = [
         (
             "Work",
@@ -505,7 +611,7 @@ fn saving_a_preset_never_writes_over_a_file_sam_cannot_read() {
         ),
     ];
     let mut failed = Vec::new();
-    for (name, file_name, bytes, reason, read_only) in cases {
+    for (name, file_name, bytes, reason, read_only) in cases.into_iter().chain(newer) {
         let e = env();
         let paths = sam_core::Paths::rooted(e.config.parent().unwrap());
         let mut app = sam_core::AppEntry {
@@ -687,26 +793,36 @@ fn sam_with_input(e: &Env, args: &[&str], input: &str) -> Output {
 /// raw Bubblewrap arguments under their old name `extra_backend_args` stay
 /// (where both names hold a list, both lists stay, the old one first), and
 /// the network mode `filtered` is read as no network. Checked for
-/// `profile set`, `profile change`, `group restore` and `preset put`; each
-/// case to its end.
+/// `profile set`, `profile change`, `group restore`, `preset put` and
+/// `evaluate`, and for a network group's value given to `set` and
+/// `group set` (also `filtered` given as `network.mode`); each case to its
+/// end. Raw arguments in an `advanced` value given to `set` or `group set`
+/// are refused under either name (`raw_bubblewrap_arguments_cannot_be_set`
+/// in `raw_arguments.rs`). The key SAM 0.1.0 named the raw arguments by,
+/// `advanced.extra_backend_args`, is refused by `set` with the key's new
+/// name, and nothing is saved.
 #[test]
 fn json_input_written_for_sam_0_1_0_keeps_its_raw_arguments_and_reads_filtered_as_no_network() {
     use serde_json::json;
     let id = "appimage-demo-1234";
     let mut failed = Vec::new();
-    // (command, input, network mode and raw arguments expected after it)
+    let filtered = r#"{"mode": "filtered"}"#;
+    // (command, input, the app's network mode before it, network mode and
+    // raw arguments expected after it)
     let cases = [
         (
             vec!["profile", "set", id, "--yes"],
             json!({"network": {"mode": "full"},
                    "advanced": {"extra_backend_args": ["--unshare-net"],
                                 "extra_bwrap_args": ["--unshare-ipc"]}}),
+            "none",
             "full",
             json!(["--unshare-net", "--unshare-ipc"]),
         ),
         (
             vec!["profile", "set", id, "--yes"],
             json!({"network": {"mode": "filtered"}}),
+            "none",
             "none",
             json!([]),
         ),
@@ -715,12 +831,14 @@ fn json_input_written_for_sam_0_1_0_keeps_its_raw_arguments_and_reads_filtered_a
             json!({"from": {},
                    "to": {"advanced": {"extra_backend_args": ["--unshare-net"]}}}),
             "none",
+            "none",
             json!(["--unshare-net"]),
         ),
         (
             vec!["group", "restore", "--yes"],
             json!({id: {"from": {},
                         "to": {"advanced": {"extra_backend_args": ["--unshare-net"]}}}}),
+            "none",
             "none",
             json!(["--unshare-net"]),
         ),
@@ -730,20 +848,66 @@ fn json_input_written_for_sam_0_1_0_keeps_its_raw_arguments_and_reads_filtered_a
                    "permissions": {"network": {"mode": "filtered"},
                                    "advanced": {"extra_backend_args": ["--unshare-net"]}}}),
             "none",
+            "none",
             json!(["--unshare-net"]),
         ),
+        // A group's value, on the command line: no standard input. Raw
+        // arguments in an `advanced` value under the old name are refused
+        // there (`raw_bubblewrap_arguments_cannot_be_set` in
+        // `raw_arguments.rs`).
+        (
+            vec!["set", id, "network", filtered, "--yes"],
+            json!(null),
+            "full",
+            "none",
+            json!([]),
+        ),
+        (
+            vec!["group", "set", "network", filtered, id, "--yes"],
+            json!(null),
+            "full",
+            "none",
+            json!([]),
+        ),
+        (
+            vec!["set", id, "network.mode", "filtered", "--yes"],
+            json!(null),
+            "full",
+            "none",
+            json!([]),
+        ),
+        (
+            vec!["group", "set", "network.mode", "filtered", id, "--yes"],
+            json!(null),
+            "full",
+            "none",
+            json!([]),
+        ),
     ];
-    for (args, input, mode, raw) in cases {
-        let e = env();
+    let app_with_network = |e: &Env, mode: &str| {
         let paths = sam_core::Paths::rooted(e.config.parent().unwrap());
         let mut app = sam_core::AppEntry {
             id: id.into(),
             name: "Demo".into(),
             ..Default::default()
         };
+        if mode == "full" {
+            app.profile.permissions.network.mode = sam_core::NetworkMode::Full;
+        }
         sam_storage::Registry::new(&paths).save(&mut app).unwrap();
-        let what = format!("{} with {input}", args.join(" "));
-        let o = sam_with_input(&e, &args, &input.to_string());
+        paths.app_file(id)
+    };
+    for (args, input, start, mode, raw) in cases {
+        let e = env();
+        app_with_network(&e, start);
+        let (what, input) = match input {
+            serde_json::Value::Null => (args.join(" "), String::new()),
+            input => (
+                format!("{} with {input}", args.join(" ")),
+                input.to_string(),
+            ),
+        };
+        let o = sam_with_input(&e, &args, &input);
         no_panic(&o, &what);
         if !o.status.success() {
             failed.push(format!(
@@ -776,6 +940,61 @@ fn json_input_written_for_sam_0_1_0_keeps_its_raw_arguments_and_reads_filtered_a
         if got != raw {
             failed.push(format!("{what}: raw arguments {got}, not {raw}"));
         }
+    }
+
+    // `evaluate` reads the set and changes nothing: a network `filtered`
+    // is judged as no network.
+    let e = env();
+    let o = sam_with_input(
+        &e,
+        &["--json", "evaluate"],
+        &json!({"network": {"mode": "filtered"}}).to_string(),
+    );
+    no_panic(&o, "evaluate");
+    let v: serde_json::Value = serde_json::from_slice(&o.stdout).unwrap_or_default();
+    let items = v["data"]["risk"]["items"].as_array().cloned();
+    if !o.status.success() || items.is_none() {
+        // With `--json`, the error is on standard output.
+        failed.push(format!(
+            "evaluate with a network filtered: refused: {}{}",
+            String::from_utf8_lossy(&o.stdout),
+            String::from_utf8_lossy(&o.stderr)
+        ));
+    } else if items
+        .unwrap_or_default()
+        .iter()
+        .any(|i| i["key"] == "network.mode")
+    {
+        failed.push(format!(
+            "evaluate with a network filtered: judged with a network: {v}"
+        ));
+    }
+
+    // The key SAM 0.1.0 named the raw arguments by is refused with its new
+    // name, and the app's settings stay as they were.
+    let e = env();
+    let record = app_with_network(&e, "none");
+    let saved = fs::read(&record).unwrap();
+    let o = sam(
+        &e,
+        &[
+            "set",
+            id,
+            "advanced.extra_backend_args",
+            r#"["--unshare-net"]"#,
+            "--yes",
+        ],
+    );
+    no_panic(&o, "set advanced.extra_backend_args");
+    let err = String::from_utf8_lossy(&o.stderr);
+    if o.status.success() || !err.contains("'advanced.extra_bwrap_args'") {
+        failed.push(format!(
+            "set advanced.extra_backend_args: not refused with the key's new name: {}: {err}",
+            o.status
+        ));
+    }
+    if fs::read(&record).unwrap() != saved {
+        failed.push("set advanced.extra_backend_args: the app's settings changed".into());
     }
     assert!(failed.is_empty(), "{failed:#?}");
 }

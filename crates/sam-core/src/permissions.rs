@@ -1166,8 +1166,23 @@ impl PermissionSet {
     }
 
     /// Set a value by dotted key. `raw` is parsed as JSON when possible
-    /// (`true`, `["a","b"]`, `3`), otherwise taken as a string.
+    /// (`true`, `["a","b"]`, `3`), otherwise taken as a string. A value in
+    /// SAM 0.1.0's names (a whole `advanced` with `extra_backend_args`, a
+    /// network `filtered`) is read by the rule every input of a permission
+    /// set shares ([`crate::names_of_sam_0_1_0`]); SAM 0.1.0's key for the
+    /// raw arguments is refused with the key's name now. Raw Bubblewrap
+    /// arguments can only be removed, under either name: the resulting set
+    /// is judged after the value is read.
     pub fn set_key(&mut self, key: &str, raw: &str) -> Result<()> {
+        if let Some(now) = crate::names_of_sam_0_1_0::key_named_now(key) {
+            bail!(
+                "{}",
+                crate::i18n::trf(
+                    "'{key}' is the name SAM 0.1.0 gave this setting; it is now called '{now}'",
+                    &[("key", &key), ("now", &now)]
+                )
+            );
+        }
         // Raw Bubblewrap arguments can only be removed: an empty list (or
         // nothing) is taken, anything else is refused and nothing changes.
         if key == RAW_ARGUMENTS_KEY {
@@ -1213,6 +1228,11 @@ impl PermissionSet {
         };
         let new_val = parse_value(raw, Some(&existing));
         obj.insert((*last).to_string(), new_val);
+        // The whole set, after the value is in: the rest of it holds only
+        // this SAM's names, so only the value is read differently. Read
+        // before the check below, so raw arguments under SAM 0.1.0's name
+        // are judged as under today's.
+        crate::names_of_sam_0_1_0::read_in_json(&mut v, &[""]);
         let after: PermissionSet = serde_json::from_value(v).with_context(|| {
             crate::i18n::trf(
                 "invalid value for '{key}': {raw}",
