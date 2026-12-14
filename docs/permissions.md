@@ -82,8 +82,9 @@ Each group of permissions is a table of its own, as above. A preset with a
 setting in the flat form (`network = "full"`, `gpu = true`, … directly
 under `[permissions]`), or whose `permissions` is no table at all, is not
 read: an import refuses it, and in the presets folder it is moved aside as
-damaged, `sam-jail` names the file, the setting and the reason, and
-*Diagnostics* lists the file.
+damaged where SAM can write the presets folder, and *Diagnostics* lists
+the file; otherwise it is left in place. Either way `sam-jail` names the
+file, the setting and the reason.
 
 SAM reads the format number in `[preset]` before anything else in the
 file. A preset of a newer SAM is named as such and stays as it is, also
@@ -98,7 +99,9 @@ stays as it is: SAM names the file and saves nothing. Deleting a preset
 (`sam-jail preset delete`) leaves the same files as they are, and also a
 file that holds another preset than the one named; it names each and
 deletes nothing. Text SAM cannot parse as a preset is moved aside and
-named instead of deleted.
+named instead of deleted, or left in place and named where SAM cannot
+write the presets folder. SAM deletes a preset only from the file named
+after it, so a file that holds another preset is removed by hand.
 
 A preset SAM 0.1.0 saved, and a permission set or preset handed to
 `sam-jail` as JSON (`profile set`, `profile change`, `group restore`,

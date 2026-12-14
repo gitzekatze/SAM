@@ -7,9 +7,10 @@
   `[permissions.network]`. The same holds for a preset whose `permissions`
   is no table at all (`permissions = "x"`, `[[permissions]]`), which SAM
   read before as the default permissions without a word. In the presets
-  folder the preset is moved aside as damaged, `sam-jail` names the file,
-  the setting and the reason, and *Diagnostics* lists the file; the
-  preset is never listed or applied. Importing such a file is refused
+  folder the preset is moved aside as damaged where SAM can write the
+  presets folder, and *Diagnostics* lists the file; otherwise it is left
+  in place. Either way `sam-jail` names the file, the setting and the
+  reason, and the preset is never listed or applied. Importing such a file is refused
   with the same reason. Write each group as a table of its own
   (`[permissions.network]` with `mode = "full"`), as SAM's own presets
   are.
@@ -19,7 +20,9 @@
   new risk word; SAM no longer moves such a preset aside as damaged.
 - A preset whose text is not UTF-8 counts as damaged: TOML is UTF-8 by
   definition, and no SAM writes anything else. Like any other preset SAM
-  cannot parse, it is moved aside and named, and *Diagnostics* lists it.
+  cannot parse, it is moved aside where SAM can write the presets folder,
+  and *Diagnostics* lists it; otherwise it is left in place. Either way
+  `sam-jail` names it.
   Before, SAM skipped it with a line on standard error each time it
   listed the presets, and never moved it aside.
 - Saving a preset writes into its file only when the file is missing,

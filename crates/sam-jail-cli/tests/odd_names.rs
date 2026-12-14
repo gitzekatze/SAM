@@ -207,6 +207,9 @@ fn presets_keep_their_own_files_and_any_name() {
             && err.contains("nothing was deleted"),
         "{err}"
     );
+    // No name reaches such a file through SAM, so the answer says how to
+    // remove it.
+    assert!(err.contains("remove the file by hand"), "{err}");
     assert_eq!(fs::read(&copy).unwrap(), text, "the file stays as it was");
     fs::remove_file(&copy).unwrap();
 

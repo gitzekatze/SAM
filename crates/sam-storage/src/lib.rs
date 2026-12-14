@@ -964,7 +964,7 @@ impl PresetStore {
                 bail!(
                     "{}",
                     sam_core::i18n::trf(
-                        "the file {file} holds the preset “{other}”, not “{name}”; nothing was deleted",
+                        "the file {file} holds the preset “{other}”, not “{name}”; nothing was deleted. SAM deletes a preset only from the file named after it: rename the preset inside the file, or remove the file by hand.",
                         &[
                             ("file", &p.display()),
                             ("other", &sam_core::util::display_safe(&other.name, 80)),
@@ -1038,7 +1038,7 @@ pub fn read_preset_file(path: &Path) -> Result<Preset> {
     let s = String::from_utf8(bytes)
         .map_err(|e| {
             toml::de::Error::custom(sam_core::i18n::trf(
-                "the text is not UTF-8, as TOML requires ({error})",
+                "TOML requires UTF-8, and this text is not ({error})",
                 &[("error", &e.utf8_error())],
             ))
         })

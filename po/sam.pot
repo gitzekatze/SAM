@@ -8322,7 +8322,7 @@ msgstr ""
 
 #: crates/sam-storage/src/lib.rs:966
 #. Keep the {placeholders}; their order may change.
-msgid "the file {file} holds the preset “{other}”, not “{name}”; nothing was deleted"
+msgid "the file {file} holds the preset “{other}”, not “{name}”; nothing was deleted. SAM deletes a preset only from the file named after it: rename the preset inside the file, or remove the file by hand."
 msgstr ""
 
 #: crates/sam-storage/src/lib.rs:983
@@ -8337,7 +8337,7 @@ msgstr ""
 
 #: crates/sam-storage/src/lib.rs:1040
 #. Keep the {placeholders}; their order may change.
-msgid "the text is not UTF-8, as TOML requires ({error})"
+msgid "TOML requires UTF-8, and this text is not ({error})"
 msgstr ""
 
 #: crates/sam-storage/src/lib.rs:1064

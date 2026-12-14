@@ -11913,10 +11913,13 @@ msgstr "{name} (importiert {n})"
 #. Keep the {placeholders}; their order may change.
 #: crates/sam-storage/src/lib.rs:966
 msgid ""
-"the file {file} holds the preset “{other}”, not “{name}”; nothing was deleted"
+"the file {file} holds the preset “{other}”, not “{name}”; nothing was "
+"deleted. SAM deletes a preset only from the file named after it: rename the "
+"preset inside the file, or remove the file by hand."
 msgstr ""
 "die Datei {file} enthält die Vorlage „{other}“, nicht „{name}“; nichts wurde "
-"gelöscht"
+"gelöscht. SAM löscht eine Vorlage nur aus der Datei, die nach ihr benannt "
+"ist: benenne die Vorlage in der Datei um oder entferne die Datei von Hand."
 
 #. Keep the {placeholders}; their order may change.
 #: crates/sam-storage/src/lib.rs:983
@@ -11938,8 +11941,8 @@ msgstr ""
 
 #. Keep the {placeholders}; their order may change.
 #: crates/sam-storage/src/lib.rs:1040
-msgid "the text is not UTF-8, as TOML requires ({error})"
-msgstr "der Text ist kein UTF-8, wie TOML es verlangt ({error})"
+msgid "TOML requires UTF-8, and this text is not ({error})"
+msgstr "TOML verlangt UTF-8, und dieser Text ist es nicht ({error})"
 
 #. Keep the {placeholders}; their order may change.
 #: crates/sam-storage/src/lib.rs:1064
@@ -11967,6 +11970,16 @@ msgstr ""
 "die Berechtigungen enthalten `{key}` in der flachen Form, direkt unter "
 "[permissions], die diese Version von SAM nicht mehr liest; schreib jede "
 "Gruppe als eigene Tabelle, etwa `[permissions.network]`"
+
+#~ msgid ""
+#~ "the file {file} holds the preset “{other}”, not “{name}”; nothing was "
+#~ "deleted"
+#~ msgstr ""
+#~ "die Datei {file} enthält die Vorlage „{other}“, nicht „{name}“; nichts "
+#~ "wurde gelöscht"
+
+#~ msgid "the text is not UTF-8, as TOML requires ({error})"
+#~ msgstr "der Text ist kein UTF-8, wie TOML es verlangt ({error})"
 
 #~ msgid ""
 #~ "the preset {file} could not be read ({error}) and was left as it is; "

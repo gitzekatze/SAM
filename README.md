@@ -400,7 +400,8 @@ SAM's files carry a format number:
   names its new name. A theme name only an older SAM knew is reset to
   System, and `sam-jail` names the setting it reset. A preset with a
   setting in the flat form (`network = "full"` directly under
-  `[permissions]`) is moved aside as damaged, and `sam-jail` names it.
+  `[permissions]`) is moved aside as damaged where SAM can write the
+  presets folder, and `sam-jail` names it.
 - A newer SAM leaves app records of an older format untouched and does not
   read them; `sam-jail list` names each. Add the app again to use it. To
   remove the old app, delete its record
