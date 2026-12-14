@@ -167,10 +167,12 @@ fn put_preset(root: &Path, name: &str) -> Output {
 }
 
 /// Two presets whose names share a file ("My Preset" and "my-preset")
-/// never overwrite each other without a word (audit G-F19), a file that
-/// holds another preset than its name says is never deleted, and a preset
+/// never overwrite each other without a word (audit G-F19), and a preset
 /// called `-x` is a name like any other when it comes after `--`, as the
 /// window passes it (G-F20).
+///
+/// A file named for one preset that holds another is never deleted by the
+/// name of its file.
 #[test]
 fn presets_keep_their_own_files_and_any_name() {
     let tmp = tempfile::tempdir().unwrap();
