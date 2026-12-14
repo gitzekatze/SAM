@@ -22,8 +22,10 @@ pub struct Limits {
     pub max_files: u64,
     pub max_bytes: u64,
     pub max_seconds: u64,
-    /// How much memory (address space, bytes) each unpacking program may
-    /// use; 0 for no limit.
+    /// How much memory (bytes) an unpacking may use: the memory cgroup's
+    /// limit where the system offers one ([`crate::memory_limit`]); each
+    /// program's address space is at least 8 GiB, or this when higher. 0
+    /// asks for no cgroup.
     pub max_memory: u64,
 }
 

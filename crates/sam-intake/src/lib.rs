@@ -1,6 +1,8 @@
 //! sam-intake: the AppImage intake engine.
 //!
 //! * [`extract`]: static payload extraction with safety limits
+//! * [`memory_limit`]: the unpacking's memory limit, a cgroup where the
+//!   system offers one
 //! * [`type1`]: a type 1 AppImage's ISO 9660 image as `bsdtar` reads it
 //! * [`normalize`]: permission sanitization, symlink and file-type checks
 //! * [`metadata`]: desktop entry and icon discovery
@@ -19,6 +21,7 @@ pub mod desktop;
 pub mod extract;
 pub mod fingerprint;
 pub mod id;
+pub mod memory_limit;
 pub mod menu;
 pub mod metadata;
 pub mod normalize;

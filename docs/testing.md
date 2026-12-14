@@ -40,6 +40,15 @@ yourself, but CI, `make test` and the scripts that run the suite set
 `SAM_REQUIRE_SANDBOX=1`, which turns such a skip into a failure: a green
 run always tested the sandbox.
 
+**Memory-filling tests only under a memory cgroup:** a test whose
+unpacking is built to use up memory runs only where SAM's probe confirmed
+a memory cgroup for unpacking (a user service manager that gives a
+`systemd-run --user --scope` its limit, as on CI and in the test VM);
+elsewhere, such as in the test container, it says "not here" and fills
+nothing. `SAM_REQUIRE_CGROUP=1` turns that into a failure, and missing
+DwarFS programs too: CI sets it where its own check of the cgroup passed,
+and the test VM sets it always.
+
 **"Not here" is listed, never hidden:** a test that does not apply to a
 machine at all (another processor; a component SAM itself would not use,
 such as Ubuntu 24.04's pasta without `--splice-only`) passes there without

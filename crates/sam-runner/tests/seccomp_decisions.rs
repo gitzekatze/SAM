@@ -1,7 +1,8 @@
 //! What the syscall filter decides, recorded once and compared on every run
 //! (a characterization test). The filter program built on this processor is
 //! run here, by a small interpreter of the kernel's filter language, under
-//! each of the 16 filter settings, for calls named as x86_64, i386, aarch64
+//! each of the 16 filter settings of an app and the one of SAM's unpack
+//! sandboxes, for calls named as x86_64, i386, aarch64
 //! and 32-bit ARM calls. It asks about call numbers 0 to 1023, the same
 //! numbers with the x32 bit set, and four extreme numbers. Where the
 //! program reads an argument, each argument in turn takes each value of a
@@ -224,8 +225,11 @@ fn record_arch(prog: &[Insn], arch: u32, out: &mut String) {
     }
 }
 
-/// The 16 filter settings, by name. A new field of `SeccompSpec` breaks
-/// this struct literal, so whoever adds one extends the settings here.
+/// The 16 filter settings of an app, by name, and the one setting of
+/// SAM's unpack sandboxes (spec B1-1: an app's default filter, and
+/// `memfd_create`, `memfd_secret` and `shmget` refused). A new field of `SeccompSpec`
+/// breaks this struct literal, so whoever adds one extends the settings
+/// here.
 fn settings() -> BTreeMap<String, SeccompSpec> {
     let mut settings = BTreeMap::new();
     for bits in 0..16u8 {
@@ -234,6 +238,7 @@ fn settings() -> BTreeMap<String, SeccompSpec> {
             allow_userns: bits & 2 != 0,
             bluetooth: bits & 4 != 0,
             i386: bits & 8 != 0,
+            unpacking: false,
         };
         let name = format!(
             "strict={} nested={} bluetooth={} i386={}",
@@ -241,6 +246,14 @@ fn settings() -> BTreeMap<String, SeccompSpec> {
         );
         settings.insert(name, spec);
     }
+    settings.insert(
+        "unpack sandboxes: strict=false nested=false bluetooth=false i386=false unpacking=true"
+            .into(),
+        SeccompSpec {
+            unpacking: true,
+            ..Default::default()
+        },
+    );
     settings
 }
 
@@ -270,7 +283,7 @@ fn fixture(arch: &str) -> PathBuf {
 }
 
 /// The filter built on this processor answers as recorded for it, under all
-/// 16 settings: for call numbers 0 to 1023 of x86_64, i386, aarch64 and
+/// 17 settings: for call numbers 0 to 1023 of x86_64, i386, aarch64 and
 /// 32-bit ARM, the same numbers with the x32 bit set and four extreme
 /// numbers, each argument the filter reads varied alone over a fixed list
 /// of values. A change to how the filter is written cannot change these
@@ -317,7 +330,7 @@ fn the_filter_decides_every_call_as_recorded() {
 
 /// The app page's and the sandbox check's socket note for 32-bit apps
 /// (`SeccompSpec::socketcall_unlimited`) says what the built
-/// filter does: under each of the 16 settings, the note appears exactly
+/// filter does: under each of the 17 settings, the note appears exactly
 /// where the program allows a 32-bit x86 socketcall (number 102) that opens
 /// a socket (`SYS_SOCKET`, 1, in argument 0). A later filter that refuses
 /// that call while the note still claims the gap, or the reverse, fails

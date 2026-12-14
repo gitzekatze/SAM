@@ -200,7 +200,9 @@ pub struct Extraction {
     pub max_files: u64,
     pub max_size_mb: u64,
     pub max_seconds: u64,
-    /// How much memory each unpacking program may use (MiB; 0: no limit).
+    /// How much memory an unpacking may use (MiB): the memory cgroup's
+    /// limit where the system offers one; each program's address space is
+    /// at least 8 GiB, or this when higher. 0 asks for no cgroup.
     pub max_memory_mb: u64,
     /// Allow `--appimage-extract` fallback (always asks for consent per app).
     pub allow_fallback: bool,

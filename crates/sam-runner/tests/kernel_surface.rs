@@ -78,6 +78,17 @@ fn sandbox_works() -> bool {
     ok && python
 }
 
+/// The filter of SAM's unpack sandboxes, as `ops::overview` builds it
+/// (`a_menu_start_unpacks_in_a_sandbox_with_the_cli_next_to_it` ties the
+/// two): an app's filter with memory files refused as well, which must
+/// keep every door an app's filter shuts.
+fn unpack_filter() -> sam_runner::kernel::SeccompSpec {
+    sam_runner::kernel::SeccompSpec {
+        unpacking: true,
+        ..Default::default()
+    }
+}
+
 /// The filter's answers, compared with the computer's own.
 fn assert_shut(text: &str, what: &str) {
     let inside = &parse(text);
@@ -228,6 +239,12 @@ fn an_unpacking_tool_cannot_open_the_kernels_rarely_used_doors() {
         system: sam_sandbox::helper_system_args(&host),
         filter: Some(sam_runner::kernel::filter_bytes(&Default::default()).unwrap()),
     };
+    // The filter production gives the unpack sandboxes is the baseline one
+    // with memory files refused as well (review 3 of #226, nit 1).
+    let iso = Isolation {
+        filter: Some(sam_runner::kernel::filter_bytes(&unpack_filter()).unwrap()),
+        ..iso
+    };
     let path = std::env::var("PATH").unwrap_or_default();
     std::env::set_var("PATH", format!("{}:{path}", bin.display()));
     // The stand-in belongs to the user: SAM runs it only from this folder.
@@ -293,6 +310,11 @@ fn an_appimages_own_extractor_cannot_open_the_kernels_rarely_used_doors() {
         self_exe: PathBuf::from("/usr/bin/false"),
         system: sam_sandbox::helper_system_args(&host),
         filter: Some(sam_runner::kernel::filter_bytes(&Default::default()).unwrap()),
+    };
+    // The filter production gives the unpack sandboxes (see above).
+    let iso = Isolation {
+        filter: Some(sam_runner::kernel::filter_bytes(&unpack_filter()).unwrap()),
+        ..iso
     };
     let root = d.join("extracted").join("appimage-app-1234");
     let mut log = Vec::new();
