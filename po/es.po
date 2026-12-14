@@ -6957,12 +6957,8 @@ msgstr "SAM no ha iniciado la aplicación"
 
 #. Keep the {placeholders}; their order may change.
 #: crates/sam-jail-cli/src/bin/sam-jail-run.rs:403
-msgid ""
-"{error}\n"
-"Open SAM to repair it."
-msgstr ""
-"{error}\n"
-"Abre SAM para repararlo."
+msgid "{error}. Open SAM to repair it."
+msgstr "{error}. Abre SAM para repararlo."
 
 #. Keep the {placeholders}; their order may change.
 #: crates/sam-jail-cli/src/bin/sam-jail-run.rs:436
@@ -7000,12 +6996,8 @@ msgstr "{app} no se inició"
 
 #. Keep the {placeholders}; their order may change.
 #: crates/sam-jail-cli/src/bin/sam-jail-run.rs:504
-msgid ""
-"{reason}.\n"
-"Open SAM → {app} → Test."
-msgstr ""
-"{reason}.\n"
-"Abre SAM → {app} → Probar."
+msgid "{reason}. Open SAM → {app} → Test."
+msgstr "{reason}. Abre SAM → {app} → Probar."
 
 #: crates/sam-jail-cli/src/bin/sam-jail-run.rs:539
 msgid "Start it anyway, this one time? [y/N] "
@@ -11932,6 +11924,20 @@ msgstr ""
 
 #~ msgid "unknown flat preset key '{other}'"
 #~ msgstr "clave «{other}» desconocida en la plantilla plana"
+
+#~ msgid ""
+#~ "{error}\n"
+#~ "Open SAM to repair it."
+#~ msgstr ""
+#~ "{error}\n"
+#~ "Abre SAM para repararlo."
+
+#~ msgid ""
+#~ "{reason}.\n"
+#~ "Open SAM → {app} → Test."
+#~ msgstr ""
+#~ "{reason}.\n"
+#~ "Abre SAM → {app} → Probar."
 
 #~ msgid ""
 #~ "The settings, logins and saved files of apps whose sandbox was removed "

@@ -401,7 +401,7 @@ fn main() {
             notify(
                 &sam_core::i18n::tr("SAM could not start the app"),
                 &sam_core::i18n::trf(
-                    "{error}\nOpen SAM to repair it.",
+                    "{error}. Open SAM to repair it.",
                     &[("error", &format!("{message} ({part})"))],
                 ),
             );
@@ -502,7 +502,7 @@ fn launch(args: Vec<String>, start_anyway: bool) -> Result<i32> {
             notify(
                 &sam_core::i18n::trf("{app} was not started", &[("app", &entry.display_name())]),
                 &sam_core::i18n::trf(
-                    "{reason}.\nOpen SAM → {app} → Test.",
+                    "{reason}. Open SAM → {app} → Test.",
                     &[
                         ("reason", &format!("{e:#}")),
                         ("app", &entry.display_name()),
