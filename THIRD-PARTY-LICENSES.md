@@ -96,7 +96,7 @@ are not listed.
 | log | 0.4.35 | MIT OR Apache-2.0 |
 | lz4_flex | 0.14.0 | MIT |
 | md4 | 0.11.0 | MIT OR Apache-2.0 |
-| memchr | 2.8.3 | Unlicense OR MIT |
+| memchr | 2.8.4 | Unlicense OR MIT |
 | memoffset | 0.9.1 | MIT |
 | no_std_io2 | 0.9.4 | Apache-2.0 OR MIT |
 | once_cell | 1.21.4 | MIT OR Apache-2.0 |
@@ -116,9 +116,9 @@ are not listed.
 | scroll | 0.13.0 | MIT |
 | scroll_derive | 0.13.2 | MIT |
 | seccompiler | 0.5.0 | Apache-2.0 OR BSD-3-Clause |
-| serde | 1.0.229 | MIT OR Apache-2.0 |
-| serde_core | 1.0.229 | MIT OR Apache-2.0 |
-| serde_derive | 1.0.229 | MIT OR Apache-2.0 |
+| serde | 1.0.230 | MIT OR Apache-2.0 |
+| serde_core | 1.0.230 | MIT OR Apache-2.0 |
+| serde_derive | 1.0.230 | MIT OR Apache-2.0 |
 | serde_json | 1.0.157 | MIT OR Apache-2.0 |
 | serde_spanned | 1.1.3 | MIT OR Apache-2.0 |
 | sha1 | 0.11.0 | MIT OR Apache-2.0 |
@@ -2514,7 +2514,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-## memchr 2.8.3
+## memchr 2.8.4
 
 License: Unlicense OR MIT
 Source: https://github.com/BurntSushi/memchr
@@ -3246,7 +3246,7 @@ OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
-## serde 1.0.229
+## serde 1.0.230
 
 License: MIT OR Apache-2.0
 Source: https://github.com/serde-rs/serde
@@ -3259,7 +3259,7 @@ The text is printed once below, as shared text 3.
 
 The text is printed once below, as shared text 4.
 
-## serde_core 1.0.229
+## serde_core 1.0.230
 
 License: MIT OR Apache-2.0
 Source: https://github.com/serde-rs/serde
@@ -3272,7 +3272,7 @@ The text is printed once below, as shared text 3.
 
 The text is printed once below, as shared text 4.
 
-## serde_derive 1.0.229
+## serde_derive 1.0.230
 
 License: MIT OR Apache-2.0
 Source: https://github.com/serde-rs/serde
