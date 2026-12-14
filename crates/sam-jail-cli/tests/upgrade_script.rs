@@ -5,8 +5,9 @@
 //! (`tests/not-on-a-desktop.sh`) sees a container mark in a temporary
 //! folder, so this test passes or fails alike wherever it runs. Its
 //! `--self-test` runs only git and small stand-in scripts in a temporary
-//! folder and starts none of SAM's programs, so passing the guard here
-//! starts nothing.
+//! folder; it starts none of SAM's programs and no sandbox (the one
+//! Bubblewrap it may reach is the stand-in), so passing the guard here
+//! starts nothing of SAM's.
 #![allow(clippy::unwrap_used, clippy::panic)] // a test: a panic is a failed test
 
 use std::fs;
@@ -88,15 +89,16 @@ fn the_upgrade_test_chooses_its_mode_from_the_two_source_trees() {
     self_test_passes("mode", 11);
 }
 
-/// In break mode the upgrade test shows that starting an old app starts
-/// nothing with a stand-in Bubblewrap that notes every call. Its positive
-/// control passes only for a command that reaches the stand-in, and stops
-/// with an error naming the stand-in for one that never does (SAM took
-/// another Bubblewrap). A refusal counts only when the command fails,
-/// names the old record's file with the reason, and reaches no
-/// Bubblewrap: not when it reaches the stand-in after printing the reason,
-/// starts, fails otherwise, or names another record. All 7 cases must pass.
+/// The upgrade test's checks with the stand-in Bubblewrap judge correctly.
+/// Its self-test runs them with small stand-in programs: no refusal
+/// counts before a positive control passed; the control passes only for a
+/// command that reaches the stand-in, and stops with an error naming the
+/// stand-in for one that never does (SAM took another Bubblewrap). A
+/// refusal counts only when the command fails, names the old record's
+/// file with the reason, and reaches no Bubblewrap: not when it reaches the
+/// stand-in after printing the reason, starts, fails otherwise, or names
+/// another record. All 8 cases must pass.
 #[test]
 fn the_upgrade_test_shows_its_stand_in_bubblewrap_sees_a_start() {
-    self_test_passes("stand-in", 7);
+    self_test_passes("stand-in", 8);
 }

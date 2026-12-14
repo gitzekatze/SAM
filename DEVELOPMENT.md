@@ -5,7 +5,7 @@
 > the version reports changed over time, and the latest commits. For people
 > who use SAM, the front page is [README.md](README.md).
 >
-> Generated on 2026-12-14 at 00:46 from commit `e25fab8b`
+> Generated on 2026-12-14 at 01:05 from commit `999a4621`
 > by `scripts/dashboard.py`. The website
 > builds this page again with every change to SAM; this file in the repository
 > is renewed with every version report (`make report`).
@@ -22,8 +22,8 @@
 | **Real AppImages** | 229 of 240 start in their sandbox (run of 2026-11-20 on commit 707cdd3) |
 | **Mutation testing** | 86.6 % of 1,364 deliberate mistakes caught (of those that could be built; run of 2026-11-20 on commit 707cdd3) |
 | **Version** | 0.1.0 (the number changes only when a version is published) |
-| **Latest commit** | `e25fab8b` SAM's release texts describe the upgrade test once and only what changed |
-| **Commits so far** | 1961 |
+| **Latest commit** | `999a4621` SAM's development dashboard is generated from the committed state of fix round 1 |
+| **Commits so far** | 1962 |
 | **Version reports** | 10; the newest is [0.1.0-0fe5e52](docs/reports/0.1.0-0fe5e52.md) |
 
 > **How to read the badge:** it shows the last CI run on GitHub (unit,
@@ -1932,8 +1932,8 @@
 | integration ⟲ | Unpacking limits hold inside the unpack sandbox too. | [`an_unpacking_limit_inside_the_sandbox_stops_unpacking`](crates/sam-jail-cli/tests/unpack.rs#L169) |
 | integration | An update where SAM can build no sandbox stops at once with that reason, before anything is downloaded or asked: the new version could be neither unpacked nor its signature checked there. | [`an_update_without_a_sandbox_stops_before_downloading`](crates/sam-jail-cli/tests/unpack.rs#L247) |
 | integration | The host's unpacking tools unpack what SAM's own reader cannot, inside the unpack sandbox, with the options SAM gives them (contract unpack-tools; audit D-M10: its tests saw only SAM's own reader). | [`the_host_tools_unpack_what_sams_own_reader_cannot`](crates/sam-jail-cli/tests/unpack.rs#L335) |
-| integration | The upgrade test chooses its mode from the two source trees: break mode when the format the older version writes (`CURRENT` in its format.rs, 0 where that file is missing, as in v0.1.0) is below the oldest app record format the newer tree reads (`OLDEST_READ`), else continuity mode. | [`the_upgrade_test_chooses_its_mode_from_the_two_source_trees`](crates/sam-jail-cli/tests/upgrade_script.rs#L86) |
-| integration | In break mode the upgrade test shows that starting an old app starts nothing with a stand-in Bubblewrap that notes every call. | [`the_upgrade_test_shows_its_stand_in_bubblewrap_sees_a_start`](crates/sam-jail-cli/tests/upgrade_script.rs#L99) |
+| integration | The upgrade test chooses its mode from the two source trees: break mode when the format the older version writes (`CURRENT` in its format.rs, 0 where that file is missing, as in v0.1.0) is below the oldest app record format the newer tree reads (`OLDEST_READ`), else continuity mode. | [`the_upgrade_test_chooses_its_mode_from_the_two_source_trees`](crates/sam-jail-cli/tests/upgrade_script.rs#L87) |
+| integration | The upgrade test's checks with the stand-in Bubblewrap judge correctly. | [`the_upgrade_test_shows_its_stand_in_bubblewrap_sees_a_start`](crates/sam-jail-cli/tests/upgrade_script.rs#L101) |
 
 </details>
 
@@ -2038,6 +2038,7 @@
 
 | Commit | Date | Change |
 |---|---|---|
+| [`999a4621`](https://github.com/gitzekatze/SAM/commit/999a4621) | 2026-12-14 | SAM's development dashboard is generated from the committed state of fix round 1 |
 | [`e25fab8b`](https://github.com/gitzekatze/SAM/commit/e25fab8b) | 2026-12-14 | SAM's release texts describe the upgrade test once and only what changed |
 | [`ec50a09a`](https://github.com/gitzekatze/SAM/commit/ec50a09a) | 2026-12-14 | Merge the head of the branch that reads only the preset and settings shapes SAM writes, after its second fix round |
 | [`6028e9ad`](https://github.com/gitzekatze/SAM/commit/6028e9ad) | 2026-12-14 | SAM's upgrade test proves its stand-in Bubblewrap sees a start |
@@ -2067,6 +2068,5 @@
 | [`0b074bf0`](https://github.com/gitzekatze/SAM/commit/0b074bf0) | 2026-12-13 | Merge the latest main into the branch that drops the repair code of SAM 0.1.0 |
 | [`2af4a325`](https://github.com/gitzekatze/SAM/commit/2af4a325) | 2026-12-13 | Merge pull request #221 from gitzekatze/sams-guide-names-the-check-file-on-older-file-systems |
 | [`2a35517e`](https://github.com/gitzekatze/SAM/commit/2a35517e) | 2026-12-13 | SAM's Test text names the app's own settings, and the guide names a leftover check file |
-| [`73d2b71a`](https://github.com/gitzekatze/SAM/commit/73d2b71a) | 2026-12-13 | SAM's guide, security page and window say exactly what the sandbox check changes |
 
 The full history is at [https://github.com/gitzekatze/SAM/commits/main](https://github.com/gitzekatze/SAM/commits/main).

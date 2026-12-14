@@ -22,16 +22,19 @@
 #   byte for byte as it was; `sam-jail list` names each; `sam-jail run` and
 #   the menu launcher (`sam-jail-run --app-id`) stop with the reason for an
 #   old app and start nothing, and the menu launcher's notice names it too.
-#   A stand-in Bubblewrap notes any call. A sandbox check of an AppImage
-#   file must reach it first, or the test stops with an error: otherwise
-#   "starts nothing" would prove nothing. The preset is still read, with the
-#   two values SAM 0.1.0 wrote that this SAM reads in its own words: the
-#   network mode `filtered` as no network, and raw Bubblewrap arguments
-#   under `extra_backend_args` as the raw-argument setting. The setting is
-#   kept. Each AppImage added again makes a new app that passes the sandbox
-#   check and starts. Its ID begins with the old app's ID, and both ways of
-#   starting the old app still stop with the reason and start neither app.
-#   The old records are still byte for byte as they were after that.
+#   These starts run with a stand-in Bubblewrap that notes any call. A
+#   sandbox check of an AppImage file must reach it first, or the test
+#   stops with an error: otherwise "starts nothing" would prove nothing.
+#   No refusal counts before such a control passed. The preset is still
+#   read, with the two values SAM 0.1.0 wrote that this SAM reads in its own
+#   words: the network mode `filtered` as no network, and raw Bubblewrap
+#   arguments under `extra_backend_args` as the raw-argument setting. The
+#   setting is kept. Each AppImage added again makes a new app that passes
+#   the sandbox check and starts, both with the system's Bubblewrap. Its ID
+#   begins with the old app's ID. Both ways of starting each new app must
+#   then reach the stand-in, and both ways of starting the old app still
+#   stop with the reason and start neither app. The old records are still
+#   byte for byte as they were after that.
 # - Continuity mode otherwise: both apps are read with their custom
 #   permissions, the preset and the setting are there, no app asks for a
 #   review, and each app passes the sandbox check and starts.
@@ -104,9 +107,10 @@ older="was saved by an older version of SAM, which this version no longer reads"
 # A stand-in Bubblewrap in DIR/spy that notes every call in DIR/bwrap-calls
 # (and fails, so nothing could run even if SAM went on), and a stand-in
 # notify-send that notes every notice in DIR/notices. SAM takes them only
-# because a developer build reads SAM_TRUST_TOOLS_IN.
+# because a developer build reads SAM_TRUST_TOOLS_IN. No refusal counts
+# until a control has shown the stand-in a call (spy_shown).
 spy_make() { # DIR
-    spy="$1/spy" spy_calls="$1/bwrap-calls" spy_notices="$1/notices"
+    spy="$1/spy" spy_calls="$1/bwrap-calls" spy_notices="$1/notices" spy_shown=no
     mkdir -p "$spy"
     printf '#!/bin/sh\necho "$*" >> "%s"\nexit 1\n' "$spy_calls" >"$spy/bwrap"
     printf '#!/bin/sh\necho "$*" >> "%s"\n' "$spy_notices" >"$spy/notify-send"
@@ -121,23 +125,32 @@ spy_run() { # LOG COMMAND...
     SAM_TRUST_TOOLS_IN="$spy" PATH="$spy:$PATH" "$@" >"$sr_log" 2>&1
 }
 # The positive control: COMMAND, run as spy_run runs it, must reach the
-# stand-in Bubblewrap. Prints an ok line when it did. Otherwise it fails
-# with an error naming the stand-in: SAM took another Bubblewrap or none,
-# so the stand-in noting no call would prove nothing.
+# stand-in Bubblewrap. Prints an ok line when it did, and refusals count
+# from then on. Otherwise it fails with an error naming the stand-in: SAM
+# took another Bubblewrap or none, so the stand-in noting no call would
+# prove nothing. Called in the script's own shell, never in $(...), so
+# that spy_shown stays set.
 spy_control() { # WHAT LOG COMMAND...
     sc_what=$1
     shift
+    spy_shown=no
     spy_run "$@" || true
     if [ -e "$spy_calls" ]; then
+        spy_shown=yes
         echo "ok   the stand-in Bubblewrap notes a call from $sc_what"
     else
         echo "the stand-in Bubblewrap $spy/bwrap noted no call from $sc_what (see $1): SAM did not take it, so it cannot show that an old app starts nothing" >&2
         return 1
     fi
 }
-# "yes" when COMMAND, run as spy_run runs it, fails, names the old record
-# ID's file with the reason, and reaches no Bubblewrap.
+# "yes" when a control has shown the stand-in a call and COMMAND, run as
+# spy_run runs it, fails, names the old record ID's file with the reason,
+# and reaches no Bubblewrap.
 refused() { # ID LOG COMMAND...
+    if [ "$spy_shown" != yes ]; then
+        echo "no, the stand-in Bubblewrap $spy/bwrap was never shown to see a call"
+        return
+    fi
     r_id=$1
     shift
     if spy_run "$@"; then
@@ -215,10 +228,16 @@ self_test_stand_in() {
     st_prog refuses-after-a-start "bwrap --unshare-all true; echo \"sam-jail: /data/apps/\$1.json $older.\" >&2; exit 1"
     st_prog starts 'exit 0'
     st_prog fails-otherwise 'echo "sam-jail: no app has this ID" >&2; exit 1'
-    if st_out=$(spy_control "a program that reaches it" "$st/control.log" "$st/bin/reaches-bubblewrap" 2>&1); then st_got=pass; else st_got="error ($st_out)"; fi
-    st_judge "stand-in: the control passes for a program that reaches the stand-in Bubblewrap" "$st_got" pass
-    if st_out=$(spy_control "a program that does not" "$st/control.log" "$st/bin/takes-another-bubblewrap" 2>&1); then st_got=pass; else st_got="error ($st_out)"; fi
+    # Before any control, as when break mode no longer called it, no
+    # refusal counts.
+    st_judge "stand-in: a refusal before any control does not count" \
+        "$(refused app-1 "$st/refused.log" "$st/bin/refuses" app-1)" "no, the stand-in Bubblewrap $st/spy/bwrap was never shown to see a call"
+    # The controls run in this shell, as in break mode, so that a passing
+    # one lets the refusals below count.
+    if spy_control "a program that does not" "$st/control.log" "$st/bin/takes-another-bubblewrap" >"$st/control.out" 2>&1; then st_got=pass; else st_got="error ($(cat "$st/control.out"))"; fi
     st_judge "stand-in: the control stops with an error naming the stand-in for a program that never reaches it" "$st_got" "error stand-in Bubblewrap $st/spy/bwrap noted no call"
+    if spy_control "a program that reaches it" "$st/control.log" "$st/bin/reaches-bubblewrap" >"$st/control.out" 2>&1; then st_got=pass; else st_got="error ($(cat "$st/control.out"))"; fi
+    st_judge "stand-in: the control passes for a program that reaches the stand-in Bubblewrap" "$st_got" pass
     st_judge "stand-in: a refusal that names the old record and reaches no Bubblewrap counts" \
         "$(refused app-1 "$st/refused.log" "$st/bin/refuses" app-1)" yes
     st_judge "stand-in: a refusal that reaches Bubblewrap does not count" \
@@ -411,6 +430,9 @@ if [ "$mode" = break ]; then
     # (the ID is lengthened while the old one is taken), so an old ID could
     # match it. Both ways of starting the new apps reach the stand-in, and
     # both ways of starting the old ones still stop and start neither app.
+    # The new apps' check and start above used the system's Bubblewrap; the
+    # refusals below count only after these controls pass again.
+    spy_shown=no
     for id in "$writer" "$player"; do
         prefixed="no, none of:$again"
         for app in $again; do

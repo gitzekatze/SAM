@@ -44,9 +44,12 @@ the steps; the list says what it does and what stays a person's job.
      `filtered` as no network, its raw arguments under `extra_backend_args`
      as the raw-argument setting), that the setting is kept, and that each
      AppImage added again becomes a new app that passes the sandbox check
-     and starts. Its ID begins with the old app's ID, and the old app still
-     starts nothing then. A stand-in Bubblewrap notes every start; a
-     sandbox check must reach it first, or the test stops with an error.
+     and starts, both with the system's Bubblewrap. Its ID begins with the
+     old app's ID, and the old app still starts nothing then. The old
+     apps' starts run with a stand-in Bubblewrap that notes every call. A
+     sandbox check of an AppImage file before the first of them, and both
+     ways of starting each new app before they are tried again, must reach
+     the stand-in; otherwise the test stops with an error.
    - **Continuity mode** for every later release: this checkout's build
      keeps the apps with their permissions, the preset and the setting, asks
      for no review, and still starts the apps.
