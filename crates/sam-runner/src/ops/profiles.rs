@@ -138,6 +138,15 @@ fn before_save() {
     record_lock_tests::before_save();
 }
 
+/// A setting's value as `set` and `group set` take it on the command line:
+/// a word as it is, any other value as JSON.
+fn value_text(v: &serde_json::Value) -> String {
+    match v {
+        serde_json::Value::String(s) => s.clone(),
+        v => v.to_string(),
+    }
+}
+
 impl Sam {
     // ---------------------------------------------------------- profiles
 
@@ -1053,6 +1062,18 @@ impl Sam {
             crate::gate::refuse_tmp_grants(Some(&e), &e.profile.permissions, &new)?;
             entries.push((e, new));
         }
+        // The value as stored, not as given (`filtered` is stored as
+        // `none`), as `set` answers: of the first app whose value changes,
+        // else of the first app. Read back from the record below once it
+        // is saved.
+        if let Some((_, new)) = entries
+            .iter()
+            .find(|(e, new)| *new != e.profile.permissions)
+            .or(entries.first())
+        {
+            out.value = value_text(&new.get_key(key)?);
+        }
+        let mut stored = false;
         if !dry_run {
             let pairs: Vec<(PermissionSet, PermissionSet)> = entries
                 .iter()
@@ -1085,6 +1106,10 @@ impl Sam {
                 );
                 e.profile.preset = None;
                 self.save_profile(&read, &mut e, SetChange::Switches, Grants::Refused)?;
+                if !stored {
+                    stored = true;
+                    out.value = value_text(&e.profile.permissions.get_key(key)?);
+                }
             }
         }
         Ok(out)

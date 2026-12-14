@@ -662,9 +662,9 @@ under *What's new* already.
 - `advanced.extra_backend_args` is now `advanced.extra_bwrap_args` (a
   preset saved under the old name, a permission set or preset handed in
   as JSON under it, and an `advanced` value given to `set` under it are
-  still read with their arguments; `set` refuses the old key itself and
-  names the new one). Internally, the crate `sam-backend-bubblewrap` is
-  now `sam-sandbox`.
+  still read with their arguments; `set` and `get` refuse the old key
+  itself and name the new one). Internally, the crate
+  `sam-backend-bubblewrap` is now `sam-sandbox`.
 - Detection skips bundled musl (Alpine) variants.
 - The app is called *SAM - Sandboxed AppImage Manager* everywhere it
   introduces itself: window title, About, menu entry, metainfo, man pages,

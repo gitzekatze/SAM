@@ -167,7 +167,8 @@ fn put_preset(root: &Path, name: &str) -> Output {
 }
 
 /// Two presets whose names share a file ("My Preset" and "my-preset")
-/// never overwrite each other without a word (audit G-F19), and a preset
+/// never overwrite each other without a word (audit G-F19), a file that
+/// holds another preset than its name says is never deleted, and a preset
 /// called `-x` is a name like any other when it comes after `--`, as the
 /// window passes it (G-F20).
 #[test]
@@ -189,6 +190,23 @@ fn presets_keep_their_own_files_and_any_name() {
         list.contains("my preset") && !list.contains("my-preset"),
         "{list}"
     );
+    // A file named for one preset that holds another (a copy whose name
+    // inside was not changed) is never deleted by the name of its file.
+    let presets = root.join("config/presets");
+    let copy = presets.join("later.toml");
+    let text = fs::read(presets.join("my-preset.toml")).unwrap();
+    fs::write(&copy, &text).unwrap();
+    let o = sam(root, &["preset", "delete", "Later"]);
+    let err = String::from_utf8_lossy(&o.stderr);
+    assert!(
+        !o.status.success()
+            && err.contains(&copy.display().to_string())
+            && err.contains("“my preset”")
+            && err.contains("nothing was deleted"),
+        "{err}"
+    );
+    assert_eq!(fs::read(&copy).unwrap(), text, "the file stays as it was");
+    fs::remove_file(&copy).unwrap();
 
     for args in [
         &["preset", "duplicate", "--", "my preset", "-x"][..],

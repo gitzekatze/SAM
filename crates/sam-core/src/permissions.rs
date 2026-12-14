@@ -1130,8 +1130,19 @@ impl PermissionSet {
         b
     }
 
-    /// Read a value by dotted key, e.g. `network.mode`.
+    /// Read a value by dotted key, e.g. `network.mode`. SAM 0.1.0's key for
+    /// the raw arguments is refused with the key's name now, as
+    /// [`PermissionSet::set_key`] refuses it.
     pub fn get_key(&self, key: &str) -> Result<serde_json::Value> {
+        if let Some(now) = crate::names_of_sam_0_1_0::key_named_now(key) {
+            bail!(
+                "{}",
+                crate::i18n::trf(
+                    "'{key}' is the name SAM 0.1.0 gave this setting; it is now called '{now}'",
+                    &[("key", &key), ("now", &now)]
+                )
+            );
+        }
         let v = serde_json::to_value(self)?;
         let mut cur = &v;
         for part in key.split('.') {

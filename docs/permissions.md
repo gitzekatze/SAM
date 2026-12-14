@@ -91,12 +91,14 @@ when its `[preset]` table holds a value this SAM does not know (a new risk
 word, for example); it is never moved aside as damaged.
 
 Saving a preset writes into its file only when the file is missing, holds
-the same preset, or holds text SAM cannot parse as a preset, which is
-first moved aside and named. A preset of a newer SAM, text that is not
-UTF-8, or a file SAM cannot open or move aside stays as it is: SAM names
-the file and saves nothing. Deleting a preset (`sam-jail preset delete`)
-leaves the same files as they are, names each and deletes nothing; text
-SAM cannot parse as a preset is moved aside and named instead of deleted.
+the same preset, or holds text SAM cannot parse as a preset (also text
+that is not UTF-8: TOML is always UTF-8), which is first moved aside and
+named. A preset of a newer SAM, or a file SAM cannot open or move aside,
+stays as it is: SAM names the file and saves nothing. Deleting a preset
+(`sam-jail preset delete`) leaves the same files as they are, and also a
+file that holds another preset than the one named; it names each and
+deletes nothing. Text SAM cannot parse as a preset is moved aside and
+named instead of deleted.
 
 A preset SAM 0.1.0 saved, and a permission set or preset handed to
 `sam-jail` as JSON (`profile set`, `profile change`, `group restore`,

@@ -575,10 +575,12 @@ fn flat_preset_is_refused(permissions: &str, reason: &str, key: &str) -> Vec<Str
 /// holds the same preset, or holds text SAM cannot parse as a preset, which
 /// is moved aside first. Every other file there is left as it is, and
 /// nothing is saved: a preset of a newer SAM, also one whose `[preset]`
-/// table holds a value this SAM cannot read, one whose text is not UTF-8,
-/// and a flat one in a presets folder where it cannot be moved aside. SAM
-/// names the file and says that nothing was saved. Each case is checked to
-/// its end.
+/// table holds a value this SAM cannot read, and a flat one or one whose
+/// text is not UTF-8 in a presets folder where it cannot be moved aside.
+/// SAM names the file and says that nothing was saved. Deleting the preset
+/// of that name leaves each of these files as it is too, names it and says
+/// that nothing was deleted, and moves nothing aside. Each case is checked
+/// to its end.
 #[test]
 fn saving_a_preset_never_writes_over_a_file_sam_cannot_read() {
     use std::os::unix::fs::PermissionsExt;
@@ -600,7 +602,7 @@ fn saving_a_preset_never_writes_over_a_file_sam_cannot_read() {
             b"[preset]\nformat = 1\nname = \"My Browser\"\ndescription = \"caf\xe9\"\n\n\
               [permissions.network]\nmode = \"none\"\n",
             "UTF-8",
-            false,
+            true,
         ),
         (
             "Flat",
@@ -624,39 +626,56 @@ fn saving_a_preset_never_writes_over_a_file_sam_cannot_read() {
         let file = presets.join(file_name);
         fs::write(&file, bytes).unwrap();
         let before = toml_files(&presets);
-        let locked = read_only && {
-            fs::set_permissions(&presets, fs::Permissions::from_mode(0o555)).unwrap();
-            fs::File::create(presets.join("probe")).is_err()
-        };
-        let o = sam(&e, &["preset", "save", "appimage-demo-1234", name]);
-        fs::set_permissions(&presets, fs::Permissions::from_mode(0o755)).unwrap();
-        assert_eq!(
-            locked, read_only,
-            "a read-only folder must lock: run as a normal user"
-        );
-        no_panic(&o, name);
-        let err = String::from_utf8_lossy(&o.stderr);
-        if o.status.success() {
-            failed.push(format!("{name}: saved: {err}"));
-        }
-        if !(err.contains(&file.display().to_string())
-            && err.contains(reason)
-            && err.contains("nothing was saved"))
-        {
-            failed.push(format!(
-                "{name}: the file, the reason ({reason}) and that nothing was saved are not named: {err}"
-            ));
-        }
-        if fs::read(&file).ok().as_deref() != Some(bytes) {
-            failed.push(format!("{name}: the file did not stay as it was"));
-        }
-        if toml_files(&presets) != before || damaged_in(&presets) != 0 {
-            failed.push(format!(
-                "{name}: the presets folder changed: {:?} before, {:?} after, {} moved aside",
-                before,
-                toml_files(&presets),
-                damaged_in(&presets)
-            ));
+        for (step, args, nothing) in [
+            (
+                "save",
+                vec!["preset", "save", "appimage-demo-1234", name],
+                "nothing was saved",
+            ),
+            (
+                "delete",
+                vec!["preset", "delete", name],
+                "nothing was deleted",
+            ),
+        ] {
+            let locked = read_only && {
+                fs::set_permissions(&presets, fs::Permissions::from_mode(0o555)).unwrap();
+                fs::File::create(presets.join("probe")).is_err()
+            };
+            let o = sam(&e, &args);
+            fs::set_permissions(&presets, fs::Permissions::from_mode(0o755)).unwrap();
+            assert_eq!(
+                locked, read_only,
+                "a read-only folder must lock: run as a normal user"
+            );
+            no_panic(&o, name);
+            let err = String::from_utf8_lossy(&o.stderr);
+            if o.status.success() {
+                failed.push(format!("{name}: {step}: done: {err}"));
+            }
+            // In a folder where it cannot be moved aside, the message says
+            // so.
+            let unmoved = !read_only || err.contains("could not be moved aside");
+            if !(err.contains(&file.display().to_string())
+                && err.contains(reason)
+                && unmoved
+                && err.contains(nothing))
+            {
+                failed.push(format!(
+                    "{name}: {step}: the file, the reason ({reason}) and that {nothing} are not named: {err}"
+                ));
+            }
+            if fs::read(&file).ok().as_deref() != Some(bytes) {
+                failed.push(format!("{name}: {step}: the file did not stay as it was"));
+            }
+            if toml_files(&presets) != before || damaged_in(&presets) != 0 {
+                failed.push(format!(
+                    "{name}: {step}: the presets folder changed: {:?} before, {:?} after, {} moved aside",
+                    before,
+                    toml_files(&presets),
+                    damaged_in(&presets)
+                ));
+            }
         }
     }
     assert!(failed.is_empty(), "{failed:#?}");
@@ -795,10 +814,11 @@ fn sam_with_input(e: &Env, args: &[&str], input: &str) -> Output {
 /// the network mode `filtered` is read as no network. Checked for
 /// `profile set`, `profile change`, `group restore`, `preset put` and
 /// `evaluate`, and for a group's value given to `set` and `group set`
-/// (also `filtered` given as `network.mode`); each case to its end. The
-/// key SAM 0.1.0 named the raw arguments by,
-/// `advanced.extra_backend_args`, is refused by `set` with the key's new
-/// name, and nothing is saved.
+/// (also `filtered` given as `network.mode`); each case to its end.
+/// `group set` answers with the value it stored, `none`, in its text and
+/// in its JSON. The key SAM 0.1.0 named the raw arguments by,
+/// `advanced.extra_backend_args`, is refused by `set` and `get` with the
+/// key's new name, and nothing is saved.
 #[test]
 fn json_input_written_for_sam_0_1_0_keeps_its_raw_arguments_and_reads_filtered_as_no_network() {
     use serde_json::json;
@@ -1006,12 +1026,49 @@ fn json_input_written_for_sam_0_1_0_keeps_its_raw_arguments_and_reads_filtered_a
     if fs::read(&record).unwrap() != saved {
         failed.push("set advanced.extra_backend_args: the app's settings changed".into());
     }
+    let o = sam(&e, &["get", id, "advanced.extra_backend_args"]);
+    no_panic(&o, "get advanced.extra_backend_args");
+    let err = String::from_utf8_lossy(&o.stderr);
+    if o.status.success() || !err.contains("'advanced.extra_bwrap_args'") {
+        failed.push(format!(
+            "get advanced.extra_backend_args: not answered with the key's new name: {}: {err}",
+            o.status
+        ));
+    }
+
+    // `group set` names the value it stored, as `set` does: `filtered`
+    // is stored as `none`.
+    for json in [false, true] {
+        let e = env();
+        app_with_network(&e, "full");
+        let mut args = vec!["group", "set", "network.mode", "filtered", id, "--yes"];
+        if json {
+            args.insert(0, "--json");
+        }
+        let o = sam(&e, &args);
+        no_panic(&o, "group set network.mode filtered");
+        let out = String::from_utf8_lossy(&o.stdout);
+        let named = if json {
+            let last = out.lines().rfind(|l| !l.trim().is_empty()).unwrap_or("");
+            let v: serde_json::Value = serde_json::from_str(last).unwrap_or_default();
+            v["data"]["value"] == "none"
+        } else {
+            out.contains("to none for 1 app") && !out.contains("filtered")
+        };
+        if !o.status.success() || !named {
+            failed.push(format!(
+                "{}: does not name the stored value none: {out}",
+                args.join(" ")
+            ));
+        }
+    }
     assert!(failed.is_empty(), "{failed:#?}");
 }
 
 /// Damaged files are moved aside and reported, and SAM carries on. An app
 /// record of the current format whose network says "filtered", a word only
-/// SAM 0.1.0 wrote, counts as damaged too.
+/// SAM 0.1.0 wrote, counts as damaged too, and so does a preset whose text
+/// is not UTF-8.
 #[test]
 fn damaged_files_are_moved_aside_and_reported() {
     let e = env();
@@ -1075,6 +1132,59 @@ fn damaged_files_are_moved_aside_and_reported() {
             );
         }
     }
+    // A preset whose text is not UTF-8 is damaged too: TOML is UTF-8, and
+    // no SAM writes anything else. `preset list`, `save` and `delete` each
+    // move it aside and name it, and `doctor` lists it.
+    let latin1: &[u8] = b"[preset]\nformat = 1\nname = \"My Browser\"\n\
+        description = \"caf\xe9\"\n\n[permissions.network]\nmode = \"none\"\n";
+    let mut failed = Vec::new();
+    for (args, done) in [
+        (vec!["preset", "list"], true),
+        (
+            vec!["preset", "save", "appimage-demo-1234", "My Browser"],
+            true,
+        ),
+        (vec!["preset", "delete", "My Browser"], false),
+    ] {
+        let what = args.join(" ");
+        let e = env();
+        let paths = sam_core::Paths::rooted(e.config.parent().unwrap());
+        let mut app = sam_core::AppEntry {
+            id: "appimage-demo-1234".into(),
+            name: "Demo".into(),
+            ..Default::default()
+        };
+        sam_storage::Registry::new(&paths).save(&mut app).unwrap();
+        let presets = e.config.join("presets");
+        let file = presets.join("my-browser.toml");
+        fs::write(&file, latin1).unwrap();
+        let o = sam(&e, &args);
+        no_panic(&o, &what);
+        let err = String::from_utf8_lossy(&o.stderr);
+        if o.status.success() != done {
+            failed.push(format!("{what}: {}: {err}", o.status));
+        }
+        if !(err.contains(&file.display().to_string())
+            && err.contains("UTF-8")
+            && err.contains("it was moved to"))
+        {
+            failed.push(format!("{what}: not named as moved aside: {err}"));
+        }
+        let kept = fs::read_dir(&presets)
+            .unwrap()
+            .flatten()
+            .filter(|d| d.file_name().to_string_lossy().contains(".damaged-"))
+            .any(|d| fs::read(d.path()).ok().as_deref() == Some(latin1));
+        if !kept || fs::read(&file).ok().as_deref() == Some(latin1) {
+            failed.push(format!("{what}: not moved aside"));
+        }
+        let o = sam(&e, &["doctor"]);
+        let out = String::from_utf8_lossy(&o.stdout);
+        if !out.contains("my-browser.toml.damaged-") {
+            failed.push(format!("{what}: doctor does not list it: {out}"));
+        }
+    }
+    assert!(failed.is_empty(), "{failed:#?}");
     // A single invalid value is reset, not the whole file.
     let e = env();
     fs::write(
