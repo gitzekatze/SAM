@@ -5,7 +5,7 @@
 > the version reports changed over time, and the latest commits. For people
 > who use SAM, the front page is [README.md](README.md).
 >
-> Generated on 2026-12-14 at 18:55 from commit `7d52a063`
+> Generated on 2026-12-15 at 02:01 from commit `b0e13e48`
 > by `scripts/dashboard.py`. The website
 > builds this page again with every change to SAM; this file in the repository
 > is renewed with every version report (`make report`).
@@ -17,13 +17,13 @@
 | | |
 |---|---|
 | **Tests** | ✅ 491 pass, 0 fail in the latest version report (of 2026-11-21 on commit 0fe5e52) |
-| **Tests in the code** | 1,864, of which 62 guard against bugs that really happened |
+| **Tests in the code** | 1,873, of which 62 guard against bugs that really happened |
 | **Functions** | 44, each with a test, a scripted check or a stated gap |
 | **Real AppImages** | 229 of 240 start in their sandbox (run of 2026-11-20 on commit 707cdd3) |
 | **Mutation testing** | 86.6 % of 1,364 deliberate mistakes caught (of those that could be built; run of 2026-11-20 on commit 707cdd3) |
 | **Version** | 0.1.0 (the number changes only when a version is published) |
-| **Latest commit** | `7d52a063` Merge main, which limits an unpacking's memory and judges links out of the app link by link |
-| **Commits so far** | 2016 |
+| **Latest commit** | `b0e13e48` Merge main, which holds the dependency update and the preview without a writable folder, into the upgrade test's branch |
+| **Commits so far** | 2054 |
 | **Version reports** | 10; the newest is [0.1.0-0fe5e52](docs/reports/0.1.0-0fe5e52.md) |
 
 > **How to read the badge:** it shows the last CI run on GitHub (unit,
@@ -40,15 +40,15 @@
 
 | Area | What it covers | Functions | Tests | Result |
 |---|---|---|---|---|
-| **Bringing an AppImage in** | SAM finds AppImages, recognizes every format, unpacks them without running them, within limits, and survives damaged or hostile files. | 5 | 122 | ✅ passing, 53 newer than the report |
+| **Bringing an AppImage in** | SAM finds AppImages, recognizes every format, unpacks them without running them, within limits, and survives damaged or hostile files. | 5 | 127 | ✅ passing, 58 newer than the report |
 | **Choosing the right permissions** | SAM recommends the least access each app needs, explains every permission, and app output can never grant access on its own. | 5 | 186 | ✅ passing, 124 newer than the report |
 | **The sandbox** | Inside the sandbox an app sees only what you allowed: files, network, desktop services, display, devices, and nothing that would let it out. | 10 | 833 | ✅ passing, 693 newer than the report |
 | **Starting and running** | Every way of starting an app goes through its sandbox; the sandbox check confirms from inside that your folders are shown as the start decided, within the settings and SAM's own rules, and that the other settings it probes apply; stopping leaves nothing behind. | 4 | 209 | ✅ passing, 162 newer than the report |
 | **Fixing apps that don't work** | When an app fails, SAM says why and offers fixes from mild to strong, each one reversible. | 4 | 114 | ✅ passing, 78 newer than the report |
 | **Keeping things safe over time** | SAM notices settings changed behind its back and changed or moved AppImages, and updates come over HTTPS and are checked. | 3 | 155 | ✅ passing, 103 newer than the report |
-| **Managing** | Removing an app or SAM deletes what the user guide says it deletes, and bug reports hide what the security page lists. | 5 | 84 | ✅ passing, 52 newer than the report |
+| **Managing** | Removing an app or SAM deletes what the user guide says it deletes, and bug reports hide what the security page lists. | 5 | 86 | ✅ passing, 54 newer than the report |
 | **The window** | The window: overview, Permission Manager, translations, and use with keyboard and screen reader. | 4 | 47 | ✅ passing, 24 newer than the report |
-| **Foundations** | SAM's own files survive versions, its parts stay cleanly separated, and it is built, checked and released as it says. | 4 | 138 | ✅ passing, 110 newer than the report |
+| **Foundations** | SAM's own files survive versions, its parts stay cleanly separated, and it is built, checked and released as it says. | 4 | 140 | ✅ passing, 112 newer than the report |
 
 ## The evidence
 
@@ -112,14 +112,14 @@
 |---|---|---|---|---|---|
 | **sam-core** | 279 | 2 | 6 | 281 | `█████░░░░░░░░░░` |
 | **sam-detect** | 37 | 4 | 0 | 41 | `█░░░░░░░░░░░░░░` |
-| **sam-intake** | 62 | 14 | 5 | 76 | `█░░░░░░░░░░░░░░` |
+| **sam-intake** | 65 | 15 | 5 | 80 | `█░░░░░░░░░░░░░░` |
 | **sam-profile** | 21 | 0 | 0 | 21 | `░░░░░░░░░░░░░░░` |
 | **sam-sandbox** | 237 | 4 | 0 | 241 | `████░░░░░░░░░░░` |
-| **sam-runner** | 550 | 287 | 45 | 837 | `███████████████` |
+| **sam-runner** | 552 | 288 | 45 | 840 | `███████████████` |
 | **sam-storage** | 23 | 0 | 2 | 23 | `░░░░░░░░░░░░░░░` |
-| **sam-jail-cli** | 28 | 240 | 3 | 268 | `█████░░░░░░░░░░` |
+| **sam-jail-cli** | 28 | 242 | 3 | 270 | `█████░░░░░░░░░░` |
 | **sam-gtk** | 76 | 0 | 1 | 76 | `█░░░░░░░░░░░░░░` |
-| **all parts** | **1313** | **551** | **62** | **1864** | |
+| **all parts** | **1318** | **555** | **62** | **1873** | |
 
 ### Scripted checks of the window and of real AppImages
 
@@ -477,7 +477,7 @@
 
 </details>
 
-<details><summary><b>sam-intake</b> — Unpacking AppImages safely, metadata, menu entries (76 tests)</summary>
+<details><summary><b>sam-intake</b> — Unpacking AppImages safely, metadata, menu entries (80 tests)</summary>
 
 | Kind | Promise | Test |
 |---|---|---|
@@ -490,26 +490,26 @@
 | unit | SAM's menu entry starts the app through sam-jail-run, never the AppImage directly. | [`sams_menu_entry_starts_the_app_only_through_sam`](crates/sam-intake/src/desktop.rs#L567) |
 | unit | SAM's menu entry never claims links, folders or desktop files, so a sandboxed app cannot take over opening them. | [`blocked_file_types_hold_in_any_case_and_old_names`](crates/sam-intake/src/desktop.rs#L596) |
 | unit | Launcher mime types drop hijack targets. | [`launcher_mime_types_drop_hijack_targets`](crates/sam-intake/src/desktop.rs#L615) |
-| unit | The question before the AppImage unpacks itself says what the sandbox holds back, including the kernel limits (audit I-F17: it named only the network and the files), and why SAM could not. | [`the_self_unpack_question_names_the_sandbox_and_the_reason`](crates/sam-intake/src/extract.rs#L1531) |
-| unit | Tools started at the same moment in one process each get their own error output: an unpack running beside another neither fails (it did on CI with "File exists" when error files shared a name) nor reads the other's words. | [`two_unpacks_at_once_get_their_own_error_files`](crates/sam-intake/src/extract.rs#L1554) |
-| unit | A tool's error output goes through a pipe SAM reads to its end, keeping 16 KiB: a tool that prints far more than the size limit fills no file (it filled an unlinked file in the shared temporary folder, up to the size limit, which then stopped the tool) and is read as the success it is. | [`a_tool_that_prints_without_end_fills_nothing`](crates/sam-intake/src/extract.rs#L1596) |
-| unit | Unpacking does not start when the folder clearly has too little room; the message names the folder, both sizes, and where to choose another folder. | [`unpacking_refuses_to_start_without_enough_free_space`](crates/sam-intake/src/extract.rs#L1616) |
-| unit | A full disk during unpacking is recognized, also inside an error chain, so SAM can clean up and say what happened. | [`a_full_disk_during_unpacking_is_recognized`](crates/sam-intake/src/extract.rs#L1647) |
-| unit ⟲ | Regression (audit I-F16): putting a new unpack in place was two renames, and when the second failed the app had no unpacked files left. | [`a_failed_swap_keeps_the_old_app`](crates/sam-intake/src/extract.rs#L1660) |
-| unit ⟲ | Regression (review 2026-11-23, F1): a stopped unpack left folders that nobody may enter (modes from the image), which `remove_dir_all` cannot empty, so the partial output stayed on the disk. | [`an_unpack_box_with_locked_folders_is_removed`](crates/sam-intake/src/extract.rs#L1692) |
-| unit | Only an exceeded limit counts as one: other errors are not explained as a limit the user could raise. | [`only_an_exceeded_limit_counts_as_one`](crates/sam-intake/src/extract.rs#L1722) |
-| unit | The counting holds the exact limits: as many bytes as allowed pass and one more is over; for the files it allows two entries of slack for the box's own folders (`normalize` holds the exact limit afterwards). | [`the_unpacking_limits_hold_at_their_exact_edge`](crates/sam-intake/src/extract.rs#L1758) |
-| unit | A folder the tool removed or replaced meanwhile is passed over, and a folder the tool made unreadable inside the box is opened and counted: what it holds counts against the limits, never reported as "cannot be counted" and never passed over. | [`folders_gone_or_unreadable_meanwhile_are_still_counted`](crates/sam-intake/src/extract.rs#L1789) |
-| unit | A folder the tool swapped for a link while SAM counts is never opened through the link, wherever it leads, and a folder reached through a link further up leaves the box: nothing outside it is opened or changed. | [`a_folder_swapped_for_a_link_is_not_opened`](crates/sam-intake/src/extract.rs#L1825) |
-| unit | Removing a box that is not there (never made, or removed already) is not an error. | [`removing_a_missing_box_succeeds`](crates/sam-intake/src/extract.rs#L1855) |
-| unit | A memory limit of 0 asks for no memory cgroup; the address-space limit (8 GiB) still holds, and the tool runs. | [`no_memory_limit_lets_the_tool_run`](crates/sam-intake/src/extract.rs#L1896) |
-| unit | How a tool's end is read: a plain failure is neither a limit nor a full disk; a full disk is told by SAM's own reader's exit code, or by a tool's own words, each on its own; a limit SAM's own reader reports comes with its reason. | [`a_failed_tool_is_told_apart_from_a_limit_and_a_full_disk`](crates/sam-intake/src/extract.rs#L1911) |
-| unit | A program that ends by a signal SAM did not send stops the unpacking, but is no limit: SAM cannot tell the memory cgroup's kill from a crash or a program that ended itself, so its words name no limit and give no advice to raise one (review of #226, S2). | [`an_end_by_a_signal_is_not_called_a_limit`](crates/sam-intake/src/extract.rs#L1958) |
-| unit | The AppImage's own unpacker cannot make SAM name the size limit and advise raising it (spec B1-1, review 2 of #226): its exit code 153 (how Bubblewrap reports SIGXFSZ) and its own SIGXFSZ end get the neutral message of a signal, and its words "File too large" a plain failure. | [`the_own_unpacker_cannot_claim_the_size_limit`](crates/sam-intake/src/extract.rs#L2002) |
-| unit | Exit code 87 says "a limit was reached" only from SAM's own reader (nit 1 of review S5): from any other tool, or from the AppImage's own unpacker, it is a plain failure, so a crafted image cannot end the unpacking as a limit in words of its choosing. | [`only_sams_reader_can_report_a_limit`](crates/sam-intake/src/extract.rs#L2044) |
-| unit | A tool that fails where less than 1 MiB is left ran out of disk, whatever it said (review S5-8: this check had no test that could fail). | [`a_failure_with_less_than_one_mib_free_is_a_full_disk`](crates/sam-intake/src/extract.rs#L2063) |
-| unit | Where the file system cannot swap two folders in one step (it answers EINVAL, ENOSYS or EOPNOTSUPP), the new app still takes the old one's place, in two steps (review S5-8: this fallback had no test that could fail). | [`a_file_system_without_one_step_swaps_still_gets_the_new_app`](crates/sam-intake/src/extract.rs#L2084) |
-| unit | Unpacking checks the free space before it starts (review S5-8: the check itself was tested, its call was not). | [`unpacking_checks_free_space_before_it_starts`](crates/sam-intake/src/extract.rs#L2117) |
+| unit | The question before the AppImage unpacks itself says what the sandbox holds back, including the kernel limits (audit I-F17: it named only the network and the files), and why SAM could not. | [`the_self_unpack_question_names_the_sandbox_and_the_reason`](crates/sam-intake/src/extract.rs#L1552) |
+| unit | Tools started at the same moment in one process each get their own error output: an unpack running beside another neither fails (it did on CI with "File exists" when error files shared a name) nor reads the other's words. | [`two_unpacks_at_once_get_their_own_error_files`](crates/sam-intake/src/extract.rs#L1575) |
+| unit | A tool's error output goes through a pipe SAM reads to its end, keeping 16 KiB: a tool that prints far more than the size limit fills no file (it filled an unlinked file in the shared temporary folder, up to the size limit, which then stopped the tool) and is read as the success it is. | [`a_tool_that_prints_without_end_fills_nothing`](crates/sam-intake/src/extract.rs#L1617) |
+| unit | Unpacking does not start when the folder clearly has too little room; the message names the folder, both sizes, and where to choose another folder. | [`unpacking_refuses_to_start_without_enough_free_space`](crates/sam-intake/src/extract.rs#L1637) |
+| unit | A full disk during unpacking is recognized, also inside an error chain, so SAM can clean up and say what happened. | [`a_full_disk_during_unpacking_is_recognized`](crates/sam-intake/src/extract.rs#L1668) |
+| unit ⟲ | Regression (audit I-F16): putting a new unpack in place was two renames, and when the second failed the app had no unpacked files left. | [`a_failed_swap_keeps_the_old_app`](crates/sam-intake/src/extract.rs#L1681) |
+| unit ⟲ | Regression (review 2026-11-23, F1): a stopped unpack left folders that nobody may enter (modes from the image), which `remove_dir_all` cannot empty, so the partial output stayed on the disk. | [`an_unpack_box_with_locked_folders_is_removed`](crates/sam-intake/src/extract.rs#L1713) |
+| unit | Only an exceeded limit counts as one: other errors are not explained as a limit the user could raise. | [`only_an_exceeded_limit_counts_as_one`](crates/sam-intake/src/extract.rs#L1743) |
+| unit | The counting holds the exact limits: as many bytes as allowed pass and one more is over; for the files it allows two entries of slack for the box's own folders (`normalize` holds the exact limit afterwards). | [`the_unpacking_limits_hold_at_their_exact_edge`](crates/sam-intake/src/extract.rs#L1779) |
+| unit | A folder the tool removed or replaced meanwhile is passed over, and a folder the tool made unreadable inside the box is opened and counted: what it holds counts against the limits, never reported as "cannot be counted" and never passed over. | [`folders_gone_or_unreadable_meanwhile_are_still_counted`](crates/sam-intake/src/extract.rs#L1810) |
+| unit | A folder the tool swapped for a link while SAM counts is never opened through the link, wherever it leads, and a folder reached through a link further up leaves the box: nothing outside it is opened or changed. | [`a_folder_swapped_for_a_link_is_not_opened`](crates/sam-intake/src/extract.rs#L1846) |
+| unit | Removing a box that is not there (never made, or removed already) is not an error. | [`removing_a_missing_box_succeeds`](crates/sam-intake/src/extract.rs#L1876) |
+| unit | A memory limit of 0 asks for no memory cgroup; the address-space limit (8 GiB) still holds, and the tool runs. | [`no_memory_limit_lets_the_tool_run`](crates/sam-intake/src/extract.rs#L1917) |
+| unit | How a tool's end is read: a plain failure is neither a limit nor a full disk; a full disk is told by SAM's own reader's exit code, or by a tool's own words, each on its own; a limit SAM's own reader reports comes with its reason. | [`a_failed_tool_is_told_apart_from_a_limit_and_a_full_disk`](crates/sam-intake/src/extract.rs#L1932) |
+| unit | A program that ends by a signal SAM did not send stops the unpacking, but is no limit: SAM cannot tell the memory cgroup's kill from a crash or a program that ended itself, so its words name no limit and give no advice to raise one (review of #226, S2). | [`an_end_by_a_signal_is_not_called_a_limit`](crates/sam-intake/src/extract.rs#L1979) |
+| unit | The AppImage's own unpacker cannot make SAM name the size limit and advise raising it (spec B1-1, review 2 of #226): its exit code 153 (how Bubblewrap reports SIGXFSZ) and its own SIGXFSZ end get the neutral message of a signal, and its words "File too large" a plain failure. | [`the_own_unpacker_cannot_claim_the_size_limit`](crates/sam-intake/src/extract.rs#L2023) |
+| unit | Exit code 87 says "a limit was reached" only from SAM's own reader (nit 1 of review S5): from any other tool, or from the AppImage's own unpacker, it is a plain failure, so a crafted image cannot end the unpacking as a limit in words of its choosing. | [`only_sams_reader_can_report_a_limit`](crates/sam-intake/src/extract.rs#L2065) |
+| unit | A tool that fails where less than 1 MiB is left ran out of disk, whatever it said (review S5-8: this check had no test that could fail). | [`a_failure_with_less_than_one_mib_free_is_a_full_disk`](crates/sam-intake/src/extract.rs#L2084) |
+| unit | Where the file system cannot swap two folders in one step (it answers EINVAL, ENOSYS or EOPNOTSUPP), the new app still takes the old one's place, in two steps (review S5-8: this fallback had no test that could fail). | [`a_file_system_without_one_step_swaps_still_gets_the_new_app`](crates/sam-intake/src/extract.rs#L2105) |
+| unit | Unpacking checks the free space before it starts (review S5-8: the check itself was tested, its call was not). | [`unpacking_checks_free_space_before_it_starts`](crates/sam-intake/src/extract.rs#L2138) |
 | unit | A changed AppImage file is noticed by its fingerprint. | [`a_changed_appimage_file_is_noticed`](crates/sam-intake/src/fingerprint.rs#L206) |
 | unit | A readable name is taken from an AppImage's file name, without version and architecture. | [`a_readable_name_is_taken_from_the_file_name`](crates/sam-intake/src/id.rs#L81) |
 | unit | App IDs are stable and unique, also when two AppImages have the same name. | [`app_ids_stay_unique_when_names_collide`](crates/sam-intake/src/id.rs#L98) |
@@ -522,11 +522,11 @@
 | unit ⟲ | Regression (review 2026-11-23, F4): hiding an unsandboxed entry set only `NoDisplay=true`, which takes it out of the menu but leaves it a handler for its file types, so opening a file still started the AppImage without its sandbox. | [`a_hidden_entry_no_longer_opens_files`](crates/sam-intake/src/menu.rs#L483) |
 | unit | An entry out of the menu that still opens files is a way to start the AppImage without its sandbox, so it is offered for hiding; one deleted (`Hidden=true`) or opening nothing counts as hidden elsewhere. | [`entries_that_still_open_files_are_not_taken_for_hidden`](crates/sam-intake/src/menu.rs#L546) |
 | unit | An unsandboxed menu entry in a system folder is hidden through an entry in the user's folder, without touching the system file. | [`system_entry_gets_override`](crates/sam-intake/src/menu.rs#L614) |
-| unit | A desktop file that starts with a byte order mark keeps its keys (found by fuzzing: the mark hid the `[Desktop Entry]` line). | [`a_byte_order_mark_does_not_hide_the_desktop_entry`](crates/sam-intake/src/metadata.rs#L254) |
-| unit | The preview and the unpacked app take the same desktop file: the top folder before `usr/share/applications`, each by name, and the first that leads to a file (audit I-F8: the preview gave up at a broken first one, the unpack took the next). | [`preview_and_unpack_take_the_same_desktop_file`](crates/sam-intake/src/metadata.rs#L265) |
-| unit | The desktop file inside an AppImage is read with name, translations, categories and file types. | [`the_desktop_file_inside_an_appimage_is_read`](crates/sam-intake/src/metadata.rs#L291) |
-| unit | Name, icon and categories are read from the unpacked app. | [`reads_metadata_and_icon`](crates/sam-intake/src/metadata.rs#L304) |
-| unit | The app's icon is copied for SAM's menu entry and next to the unpacked app, replacing an older icon of another format, and never written through a link planted in the app's folder (audit I-F2). | [`the_icon_is_cached_and_never_written_through_a_link`](crates/sam-intake/src/metadata.rs#L325) |
+| unit | A desktop file that starts with a byte order mark keeps its keys (found by fuzzing: the mark hid the `[Desktop Entry]` line). | [`a_byte_order_mark_does_not_hide_the_desktop_entry`](crates/sam-intake/src/metadata.rs#L303) |
+| unit | The preview and the unpacked app take the same desktop file: the top folder before `usr/share/applications`, each by name, and the first that leads to a file (audit I-F8: the preview gave up at a broken first one, the unpack took the next). | [`preview_and_unpack_take_the_same_desktop_file`](crates/sam-intake/src/metadata.rs#L314) |
+| unit | The desktop file inside an AppImage is read with name, translations, categories and file types. | [`the_desktop_file_inside_an_appimage_is_read`](crates/sam-intake/src/metadata.rs#L340) |
+| unit | Name, icon and categories are read from the unpacked app. | [`reads_metadata_and_icon`](crates/sam-intake/src/metadata.rs#L353) |
+| unit | The app's icon is copied for SAM's menu entry and next to the unpacked app, replacing an older icon of another format, and never written through a link planted in the app's folder (audit I-F2). | [`the_icon_is_cached_and_never_written_through_a_link`](crates/sam-intake/src/metadata.rs#L374) |
 | unit | Unpacking stops with a clear error when it takes longer than the time limit, so a huge or hostile AppImage cannot keep SAM busy forever. | [`unpacking_stops_at_the_time_limit`](crates/sam-intake/src/normalize.rs#L255) |
 | unit | A symlink that points outside the unpacked app is recognized. | [`symlinks_pointing_outside_the_app_are_recognized`](crates/sam-intake/src/normalize.rs#L269) |
 | unit | A chain of links is judged where it leads, link by link, not by the text of its last link: `a/up -> ..` stays inside the app, but `esc -> a/up/..` passes through it to one folder above the app and is removed, and so are links that go round in a loop. | [`a_link_chain_out_of_the_app_is_removed`](crates/sam-intake/src/normalize.rs#L299) |
@@ -534,8 +534,11 @@
 | unit | Paths from the AppImage image are made relative, and paths that climb out with .. | [`paths_climbing_out_of_the_image_are_refused`](crates/sam-intake/src/normalize.rs#L386) |
 | unit | Unpacking removes setuid bits and makes files read-only for others. | [`unpacking_removes_setuid_bits`](crates/sam-intake/src/normalize.rs#L397) |
 | unit | Unpacking stops when the AppImage contains more files than the limit. | [`unpacking_stops_at_the_file_limit`](crates/sam-intake/src/normalize.rs#L454) |
-| unit | The name and icon of an AppImage are read without unpacking or running it. | [`peeks_name_and_icon_without_extracting`](crates/sam-intake/src/peek.rs#L264) |
-| unit | Icon paths from the AppImage cannot climb out of the unpacked app. | [`icon_paths_cannot_climb_out_of_the_app`](crates/sam-intake/src/peek.rs#L278) |
+| unit | The name and icon of an AppImage are read without unpacking or running it. | [`peeks_name_and_icon_without_extracting`](crates/sam-intake/src/peek.rs#L299) |
+| unit | The preview's answer comes from a reader a crafted image may have taken over, so it is cleaned exactly as an unpacked app's desktop file is: markup and hidden characters out, lengths capped, no path of SAM's icon cache taken (review S5-9). | [`the_preview_answer_is_cleaned`](crates/sam-intake/src/peek.rs#L318) |
+| unit | SAM reads the preview's answer only up to its limits: from a reader that writes without end, exactly the largest answer allowed and one byte more, never more memory than that; and the largest answer allowed, a line of 64 KiB of JSON and an icon at the icon limit, comes back whole, with its icon (review of #229, S1 and N4). | [`the_preview_reads_its_answer_up_to_the_limits`](crates/sam-intake/src/peek.rs#L439) |
+| unit | The reader writes its answer, the icon's raw bytes included, only to a program reading it: to a terminal it writes nothing and ends with an error, since bytes from the AppImage could hold the terminal's control sequences (review of #229, S5). | [`the_preview_answer_is_never_written_to_a_terminal`](crates/sam-intake/src/peek.rs#L469) |
+| unit | Icon paths from the AppImage cannot climb out of the unpacked app. | [`icon_paths_cannot_climb_out_of_the_app`](crates/sam-intake/src/peek.rs#L486) |
 | unit | Every SquashFS compression AppImages use is unpacked by the built-in reader, so none needs the AppImage's own extractor. | [`appimages_with_every_compression_unpack`](crates/sam-intake/src/testkit.rs#L264) |
 | unit | An AppImage that names its library folder through a link of its own (`usr/lib -> ../lib`, the link in place of the folder a test AppImage has by default) is unpacked with that link kept, since it stays inside the app, and the library reached through it. | [`a_link_that_stays_inside_the_app_is_kept_when_unpacking`](crates/sam-intake/src/testkit.rs#L298) |
 | unit | A built AppImage is recognized and unpacked, with setuid bits removed. | [`a_built_appimage_is_detected_and_unpacked_safely`](crates/sam-intake/src/testkit.rs#L333) |
@@ -549,7 +552,8 @@
 | integration | Gnupg checks a signature with read only tmp. | [`gnupg_checks_a_signature_with_read_only_tmp`](crates/sam-intake/tests/gnupg_read_only_tmp.rs#L63) |
 | integration | A hostile unpacking tool cannot plant links in sams app folder. | [`a_hostile_unpacking_tool_cannot_plant_links_in_sams_app_folder`](crates/sam-intake/tests/hostile_extractor.rs#L32) |
 | integration | The file-count and size limits let an app through that reaches them exactly and stop one entry or one byte more; a time limit of zero stops at once. | [`unpacking_stops_exactly_at_its_limits`](crates/sam-intake/tests/limits.rs#L45) |
-| integration | A reader gone wrong comes to nothing. | [`a_reader_gone_wrong_comes_to_nothing`](crates/sam-intake/tests/preview_sandbox.rs#L50) |
+| integration | A reader gone wrong comes to nothing. | [`a_reader_gone_wrong_comes_to_nothing`](crates/sam-intake/tests/preview_sandbox.rs#L55) |
+| integration | The preview's reader has no writable folder: no folder is mounted writable in its sandbox and it cannot leave a file anywhere, in memory or on disk, so nothing a crafted image makes it write grows outside the limits (spec B1-1, review S5-1). | [`the_preview_writes_no_file`](crates/sam-intake/tests/preview_sandbox.rs#L144) |
 | integration | Every unpacking tool meets the limits while it runs. | [`every_unpacking_tool_meets_the_limits_while_it_runs`](crates/sam-intake/tests/tool_limits.rs#L49) |
 | integration | A type 1 AppImage reaches `bsdtar` without its ELF runtime: SAM hands it the ISO 9660 image on its standard input with the system area (the first 32 KiB) as zeros and every later byte unchanged, inside the unpack sandbox, and the app unpacks with `bsdtar`. | [`a_type_1_appimage_reaches_bsdtar_without_its_elf_runtime`](crates/sam-intake/tests/type1_image.rs#L70) |
 | integration | Every way `bsdtar` stops before it has read a type 1 image to its end keeps its promise, also in a process with SIGPIPE at its default action (as `sam-jail` has it): SAM's limits and the kernel's file-size limit end unpacking with the limit's message, a tool that cannot open the archive or never starts is a failed way of unpacking, the log names it, and no partial output stays. | [`every_early_stop_of_bsdtar_keeps_its_promise`](crates/sam-intake/tests/type1_stops.rs#L60) |
@@ -836,7 +840,7 @@
 
 </details>
 
-<details><summary><b>sam-runner</b> — Operations: add, launch, verify, repair, update, group changes; the sandbox at run time (837 tests)</summary>
+<details><summary><b>sam-runner</b> — Operations: add, launch, verify, repair, update, group changes; the sandbox at run time (840 tests)</summary>
 
 | Kind | Promise | Test |
 |---|---|---|
@@ -850,19 +854,20 @@
 | unit | When the system forbids user namespaces, the message explains that and never claims Bubblewrap is missing: the user already has it, and an "install bubblewrap" hint would send them the wrong way. | [`disabled_user_namespaces_are_explained_not_called_missing`](crates/sam-runner/src/bwrap.rs#L71) |
 | unit | A setuid Bubblewrap someone installed is tried where only unprivileged user namespaces are switched off (`kernel.unprivileged_userns_clone = 0`), so SAM does not refuse it: refusing it would not take away its risk, which doctor names instead. | [`a_setuid_bubblewrap_is_tried_where_only_unprivileged_user_namespaces_are_off`](crates/sam-runner/src/bwrap.rs#L109) |
 | unit | Where the limit of user namespaces is 0, no Bubblewrap builds SAM's sandbox, a setuid one included: the limit stops root too (namespaces(7)), and each sandbox in which SAM starts an app, unpacks an AppImage or relays sound makes a user namespace of its own. | [`no_bubblewrap_gets_past_a_user_namespace_limit_of_zero`](crates/sam-runner/src/bwrap.rs#L123) |
-| unit | The quick check for login and admin files holds where /etc/shadow is, names what it found, and breaks where it is not (then the sandbox tests would look for the secrets in the wrong place). | [`the_login_files_check_looks_for_shadow`](crates/sam-runner/src/contracts.rs#L814) |
-| unit | A skipped test is written to the skip log with its name and reason, one line each, so a run can report it instead of passing it silently. | [`a_skipped_test_is_recorded_with_its_reason`](crates/sam-runner/src/contracts.rs#L835) |
-| unit | The quick check of SAM's own D-Bus filter holds only for a copy that starts and prints the pinned release's version; a stale copy, one that cannot start (no GLib, for example) or a missing one is named, and a build that uses the system's copy is not judged. | [`the_own_copy_check_names_its_version`](crates/sam-runner/src/contracts.rs#L852) |
-| unit | The built in contract map parses. | [`the_built_in_contract_map_parses`](crates/sam-runner/src/contracts.rs#L895) |
-| unit | The relay's quick check says "not here" on a computer without PipeWire, instead of reporting the contract broken. | [`the_sound_relay_check_needs_pipewire`](crates/sam-runner/src/contracts.rs#L903) |
-| unit | A Wayland session whose compositor socket SAM cannot find breaks the Wayland contract (the sandbox tests would otherwise skip every window check); on an X11 session the socket is simply not there. | [`a_wayland_session_without_its_socket_breaks_the_wayland_contract`](crates/sam-runner/src/contracts.rs#L912) |
-| unit | The link portal's ask option is found in its description, and its absence is reported (stand-in descriptions; the real one is checked by `sam-jail doctor --contracts` and on CI). | [`the_link_portal_check_finds_the_ask_option`](crates/sam-runner/src/contracts.rs#L928) |
-| unit | The quick check for a Bubblewrap option asks SAM's one option test: a look-alike that merely contains the name, help on standard error only or a failing help do not count, and no Bubblewrap is "not here" (stand-ins; the real one is checked by `sam-jail doctor --contracts` and on CI). | [`the_bubblewrap_option_check_counts_only_the_option_itself`](crates/sam-runner/src/contracts.rs#L948) |
-| unit | Every contract probe is known. | [`every_contract_probe_is_known`](crates/sam-runner/src/contracts.rs#L976) |
-| unit | A broken contract fails a test with its name and playbook. | [`a_broken_contract_fails_a_test_with_its_name_and_playbook`](crates/sam-runner/src/contracts.rs#L988) |
-| unit | A failing section is named and the next still runs. | [`a_failing_section_is_named_and_the_next_still_runs`](crates/sam-runner/src/contracts.rs#L1039) |
-| unit | Where a run must prove everything (CI), a skip is an error; locally it is a note. | [`a_required_run_does_not_skip`](crates/sam-runner/src/contracts.rs#L1060) |
-| unit | A missing portal interface breaks the portal contract. | [`a_missing_portal_interface_breaks_the_portal_contract`](crates/sam-runner/src/contracts.rs#L1072) |
+| unit | The quick check for login and admin files holds where /etc/shadow is, names what it found, and breaks where it is not (then the sandbox tests would look for the secrets in the wrong place). | [`the_login_files_check_looks_for_shadow`](crates/sam-runner/src/contracts.rs#L840) |
+| unit | A skipped test is written to the skip log with its name and reason, one line each, so a run can report it instead of passing it silently. | [`a_skipped_test_is_recorded_with_its_reason`](crates/sam-runner/src/contracts.rs#L861) |
+| unit | The quick check of SAM's own D-Bus filter holds only for a copy that starts and prints the pinned release's version; a stale copy, one that cannot start (no GLib, for example) or a missing one is named, and a build that uses the system's copy is not judged. | [`the_own_copy_check_names_its_version`](crates/sam-runner/src/contracts.rs#L878) |
+| unit | DwarFS's tools have no version option and name their version only in their help's head line, after a drawing: the records and `doctor` read it from there, so a change of DwarFS shows (review of #223, R2-N3). | [`dwarfs_names_its_version_in_its_help`](crates/sam-runner/src/contracts.rs#L925) |
+| unit | The built in contract map parses. | [`the_built_in_contract_map_parses`](crates/sam-runner/src/contracts.rs#L949) |
+| unit | The relay's quick check says "not here" on a computer without PipeWire, instead of reporting the contract broken. | [`the_sound_relay_check_needs_pipewire`](crates/sam-runner/src/contracts.rs#L957) |
+| unit | A Wayland session whose compositor socket SAM cannot find breaks the Wayland contract (the sandbox tests would otherwise skip every window check); on an X11 session the socket is simply not there. | [`a_wayland_session_without_its_socket_breaks_the_wayland_contract`](crates/sam-runner/src/contracts.rs#L966) |
+| unit | The link portal's ask option is found in its description, and its absence is reported (stand-in descriptions; the real one is checked by `sam-jail doctor --contracts` and on CI). | [`the_link_portal_check_finds_the_ask_option`](crates/sam-runner/src/contracts.rs#L982) |
+| unit | The quick check for a Bubblewrap option asks SAM's one option test: a look-alike that merely contains the name, help on standard error only or a failing help do not count, and no Bubblewrap is "not here" (stand-ins; the real one is checked by `sam-jail doctor --contracts` and on CI). | [`the_bubblewrap_option_check_counts_only_the_option_itself`](crates/sam-runner/src/contracts.rs#L1002) |
+| unit | Every contract probe is known. | [`every_contract_probe_is_known`](crates/sam-runner/src/contracts.rs#L1030) |
+| unit | A broken contract fails a test with its name and playbook. | [`a_broken_contract_fails_a_test_with_its_name_and_playbook`](crates/sam-runner/src/contracts.rs#L1042) |
+| unit | A failing section is named and the next still runs. | [`a_failing_section_is_named_and_the_next_still_runs`](crates/sam-runner/src/contracts.rs#L1093) |
+| unit | Where a run must prove everything (CI), a skip is an error; locally it is a note. | [`a_required_run_does_not_skip`](crates/sam-runner/src/contracts.rs#L1114) |
+| unit | A missing portal interface breaks the portal contract. | [`a_missing_portal_interface_breaks_the_portal_contract`](crates/sam-runner/src/contracts.rs#L1126) |
 | unit | SAM's own bus check reaches a session bus. | [`reaches_the_session_bus`](crates/sam-runner/src/dbus_check.rs#L277) |
 | unit | SAM's own D-Bus message for the bus check has the correct wire format. | [`the_bus_check_message_has_the_correct_wire_format`](crates/sam-runner/src/dbus_check.rs#L327) |
 | unit | A start without a D-Bus filter says what to do for the kind of build: download SAM again (AppImage, `make install`), build SAM's copy (a developer build), or install the system's (other builds). | [`a_start_without_a_filter_says_what_to_do_for_its_build`](crates/sam-runner/src/dbus_proxy.rs#L349) |
@@ -1066,12 +1071,13 @@
 | unit | A runner whose launch has ended (its lock is free) while its program lives on, as a launch run inside SAM's tests or `sam-jail bench`, counts as done and is never signalled: closing would otherwise wait for the program that asked and then end it (review B2 S6, R85). | [`a_program_whose_launch_has_ended_is_neither_waited_for_nor_signalled`](crates/sam-runner/src/ops/mod.rs#L1411) |
 | unit | A runner that is SAM's own program (a launch run inside it, as in SAM's tests) is never signalled: its launch is asked to end instead. | [`sams_own_program_and_its_parent_are_never_signalled`](crates/sam-runner/src/ops/mod.rs#L1437) |
 | unit | A launch's lock reached through a link is never taken as held, nor as held open by a runner: a planted link must not make another process's file count as a running launch (review B2 S6, R85). | [`a_lock_reached_through_a_link_is_never_taken`](crates/sam-runner/src/ops/mod.rs#L1475) |
-| unit | A menu start unpacks in a sandbox with the cli next to it. | [`a_menu_start_unpacks_in_a_sandbox_with_the_cli_next_to_it`](crates/sam-runner/src/ops/overview.rs#L604) |
-| unit | The empty, read-only file a start makes at a missing `sam-jail` beside SAM's program, so that an app cannot put a program of its own there, is never taken for the command line that unpacks AppImages in a sandbox, nor a link at that name: SAM refuses to unpack and says that `sam-jail` is not next to the program, rather than unpack with a program an app pointed the link at. | [`the_empty_file_at_the_command_lines_name_unpacks_nothing`](crates/sam-runner/src/ops/overview.rs#L651) |
-| unit | Sams programs never unpack without a sandbox. | [`sams_programs_never_unpack_without_a_sandbox`](crates/sam-runner/src/ops/overview.rs#L688) |
-| unit | A release build of SAM refuses to unpack without a sandbox whatever its program is called, and the refusal names what is missing. | [`a_release_build_of_any_name_never_unpacks_without_a_sandbox`](crates/sam-runner/src/ops/overview.rs#L715) |
-| unit | SAM's own programs refuse to unpack without a sandbox in every build, developer builds included. | [`sams_programs_refuse_without_a_sandbox_in_every_build`](crates/sam-runner/src/ops/overview.rs#L760) |
-| unit | Tests and benchmarks may unpack in their own process. | [`tests_and_benchmarks_may_unpack_in_their_own_process`](crates/sam-runner/src/ops/overview.rs#L777) |
+| unit | A preview cached before the preview's answer was cleaned, with markup, hidden characters and an overlong name in it, is shown cleaned: the cache is cleaned again when it is read (review of #229, N3). | [`a_cached_preview_is_cleaned_when_it_is_read`](crates/sam-runner/src/ops/overview.rs#L630) |
+| unit | A menu start unpacks in a sandbox with the cli next to it. | [`a_menu_start_unpacks_in_a_sandbox_with_the_cli_next_to_it`](crates/sam-runner/src/ops/overview.rs#L669) |
+| unit | The empty, read-only file a start makes at a missing `sam-jail` beside SAM's program, so that an app cannot put a program of its own there, is never taken for the command line that unpacks AppImages in a sandbox, nor a link at that name: SAM refuses to unpack and says that `sam-jail` is not next to the program, rather than unpack with a program an app pointed the link at. | [`the_empty_file_at_the_command_lines_name_unpacks_nothing`](crates/sam-runner/src/ops/overview.rs#L716) |
+| unit | Sams programs never unpack without a sandbox. | [`sams_programs_never_unpack_without_a_sandbox`](crates/sam-runner/src/ops/overview.rs#L753) |
+| unit | A release build of SAM refuses to unpack without a sandbox whatever its program is called, and the refusal names what is missing. | [`a_release_build_of_any_name_never_unpacks_without_a_sandbox`](crates/sam-runner/src/ops/overview.rs#L780) |
+| unit | SAM's own programs refuse to unpack without a sandbox in every build, developer builds included. | [`sams_programs_refuse_without_a_sandbox_in_every_build`](crates/sam-runner/src/ops/overview.rs#L825) |
+| unit | Tests and benchmarks may unpack in their own process. | [`tests_and_benchmarks_may_unpack_in_their_own_process`](crates/sam-runner/src/ops/overview.rs#L842) |
 | unit | The app page, `sam-jail info` and `sam-jail set` say when a start does not show a granted user folder, with the words of the launch note, from the start's own plan: Documents set to a system folder (`XDG_DOCUMENTS_DIR=/etc`) and Pictures set inside SAM's own data folder are each named "Not shown" at their own setting, for an app and for settings looked at before an AppImage is added. | [`the_app_page_says_when_a_user_folder_is_not_shown`](crates/sam-runner/src/ops/overview_page_tests.rs#L36) |
 | unit | The app page names an extra read-only folder inside SAM's own folders as not shown, as the security page promises and as the sandbox does (it binds the folder, then covers SAM's folder with an empty one), from the start's own plan: one in SAM's data folder is named "Not shown" at the extra read-only folders, also before an AppImage is added. | [`the_app_page_names_a_read_grant_inside_sams_folders`](crates/sam-runner/src/ops/overview_page_tests.rs#L91) |
 | unit | The app page names a granted user folder the start leaves out because programs outside the sandbox listen there, also one reached through a link, from the start's own plan, with the words of the launch note: Downloads set to `/tmp` and Videos set to `~/Vids`, a link to `/tmp`, are each named "Not shown" at their own setting, for an app and for settings looked at before an AppImage is added. | [`the_app_page_names_a_user_folder_left_out_for_listening_programs`](crates/sam-runner/src/ops/overview_page_tests.rs#L133) |
@@ -1613,8 +1619,9 @@
 | integration | Uninstalling refuses to delete a folder that is not SAM's, such as the home folder. | [`uninstall_refuses_folders_that_are_not_sams`](crates/sam-runner/tests/uninstall.rs#L125) |
 | integration | A runtime that runs its helper from a memory file still unpacks itself. | [`a_runtime_that_runs_its_helper_from_a_memory_file_still_unpacks_itself`](crates/sam-runner/tests/unpack_memfd_fallback.rs#L79) |
 | integration | The probe reads the limit from its own cgroup's files in the kernel, not from what the manager says about the unit. | [`the_unpacking_memory_limit_is_a_cgroup_where_systemd_answers`](crates/sam-runner/tests/unpack_memory.rs#L43) |
-| integration | Decision 20's test: a DwarFS image made here, of one file of 256 MiB in zstd-compressed blocks of 64 MiB, against a limit of 64 MiB. | [`a_dwarfs_image_built_to_fill_memory_stops_at_the_limit`](crates/sam-runner/tests/unpack_memory.rs#L198) |
-| integration | Review of #226, S4: the AppImage's own unpacker, the program most likely to attack the limit, starts in the memory cgroup too. | [`the_appimages_own_unpacker_runs_in_the_memory_cgroup`](crates/sam-runner/tests/unpack_memory.rs#L330) |
+| integration | SAM reads the version of the real `dwarfsextract` where one is installed, as `doctor --contracts` and CI's record of the outside world report it: a version starting with a digit, not "unknown". | [`the_real_dwarfsextract_names_its_version`](crates/sam-runner/tests/unpack_memory.rs#L190) |
+| integration | Decision 20's test: a DwarFS image made here, of one file of 256 MiB in zstd-compressed blocks of 64 MiB, against a limit of 64 MiB. | [`a_dwarfs_image_built_to_fill_memory_stops_at_the_limit`](crates/sam-runner/tests/unpack_memory.rs#L233) |
+| integration | Review of #226, S4: the AppImage's own unpacker, the program most likely to attack the limit, starts in the memory cgroup too. | [`the_appimages_own_unpacker_runs_in_the_memory_cgroup`](crates/sam-runner/tests/unpack_memory.rs#L365) |
 | integration | An unpack sandbox refuses memfd and sysv shared memory. | [`an_unpack_sandbox_refuses_memfd_and_sysv_shared_memory`](crates/sam-runner/tests/unpack_sandbox_calls.rs#L75) |
 | integration | Undoing an update puts the previous version back. | [`undo_puts_the_previous_version_back`](crates/sam-runner/tests/update.rs#L15) |
 | integration ⟲ | Regression (review 2026-11-23, U-1): going back kept the current file as "the newer version" without looking at it, and going forward again unpacked it as SAM's own work, without the review a replaced file needs. | [`going_back_refuses_a_current_version_swapped_outside_sam`](crates/sam-runner/tests/update.rs#L150) |
@@ -1710,7 +1717,7 @@
 
 </details>
 
-<details><summary><b>sam-jail-cli</b> — The command line and its JSON interface (268 tests)</summary>
+<details><summary><b>sam-jail-cli</b> — The command line and its JSON interface (270 tests)</summary>
 
 | Kind | Promise | Test |
 |---|---|---|
@@ -1723,13 +1730,13 @@
 | unit | "Show the fix" opens SAM's own AppImage when SAM runs from one; with no SAM window anywhere there is no button (a plain notice), never a button that runs nothing. | [`the_fix_button_opens_sam_only_when_sam_is_found`](crates/sam-jail-cli/src/bin/sam-jail-run.rs#L825) |
 | unit | The window next to this program counts only as a program that can run: the empty, read-only file a start makes at the window's name where it is missing and an app may write the folder, so that the app cannot put a program of its own there, counts as missing, as does a link at that name, and the notice never shows a button that runs nothing or a program an app pointed a link at, outside the sandbox. | [`the_empty_file_at_a_missing_window_name_is_no_window`](crates/sam-jail-cli/src/bin/sam-jail-run.rs#L877) |
 | unit | Review K-4: a start from the menu is told at once when it lacks a protection layer, and the notification names each missing layer, the check of the granted folders and opened files among them. | [`a_menu_start_is_told_when_a_protection_layer_is_missing`](crates/sam-jail-cli/src/bin/sam-jail-run.rs#L900) |
-| unit | `sam-jail verify` names a note with its own word and never counts it as not applicable; without a note the line has no note count. | [`the_verify_summary_names_notes_apart_from_not_applicable`](crates/sam-jail-cli/src/main.rs#L1858) |
-| unit | Each command's errors name the SAM function it carries out (docs/functions.toml), and the commands outside SAM's functions name none (mutation run: every answer could be dropped or be any number). | [`each_command_names_its_sam_function`](crates/sam-jail-cli/src/main.rs#L1880) |
-| unit | The progress lines: the first report of each step and the last one always pass, more reports of the same step only every 100 ms (the window's bar moves, and the per-file reports do not flood it). | [`progress_lines_pass_new_steps_and_the_end_and_thin_out_the_rest`](crates/sam-jail-cli/src/main.rs#L1911) |
-| unit | `selftest` passes a start that ended well or kept running until the time was up, and fails one that ended badly or was killed early, with a second's grace for a kill from outside SAM (mutation run: every comparison here could be turned around unnoticed). | [`selftest_passes_starts_that_ended_well_or_kept_running`](crates/sam-jail-cli/src/main.rs#L1957) |
-| unit | `sam-jail info` says, for the switch of a step applied for two folders, that it added both: switching it off takes back both. | [`info_names_every_folder_a_step_applied_twice_added`](crates/sam-jail-cli/src/main.rs#L2022) |
-| unit | Compatibility mode goes on only with --yes, and the refusal says why (audit D-H5); turning it off needs nothing. | [`compatibility_mode_needs_yes_and_says_why`](crates/sam-jail-cli/src/main.rs#L2053) |
-| unit | A step from the app's own output needs --yes; SAM's own steps do not (audit U-M2). | [`a_step_from_the_apps_output_needs_yes`](crates/sam-jail-cli/src/main.rs#L2065) |
+| unit | `sam-jail verify` names a note with its own word and never counts it as not applicable; without a note the line has no note count. | [`the_verify_summary_names_notes_apart_from_not_applicable`](crates/sam-jail-cli/src/main.rs#L1865) |
+| unit | Each command's errors name the SAM function it carries out (docs/functions.toml), and the commands outside SAM's functions name none (mutation run: every answer could be dropped or be any number). | [`each_command_names_its_sam_function`](crates/sam-jail-cli/src/main.rs#L1887) |
+| unit | The progress lines: the first report of each step and the last one always pass, more reports of the same step only every 100 ms (the window's bar moves, and the per-file reports do not flood it). | [`progress_lines_pass_new_steps_and_the_end_and_thin_out_the_rest`](crates/sam-jail-cli/src/main.rs#L1918) |
+| unit | `selftest` passes a start that ended well or kept running until the time was up, and fails one that ended badly or was killed early, with a second's grace for a kill from outside SAM (mutation run: every comparison here could be turned around unnoticed). | [`selftest_passes_starts_that_ended_well_or_kept_running`](crates/sam-jail-cli/src/main.rs#L1964) |
+| unit | `sam-jail info` says, for the switch of a step applied for two folders, that it added both: switching it off takes back both. | [`info_names_every_folder_a_step_applied_twice_added`](crates/sam-jail-cli/src/main.rs#L2029) |
+| unit | Compatibility mode goes on only with --yes, and the refusal says why (audit D-H5); turning it off needs nothing. | [`compatibility_mode_needs_yes_and_says_why`](crates/sam-jail-cli/src/main.rs#L2060) |
+| unit | A step from the app's own output needs --yes; SAM's own steps do not (audit U-M2). | [`a_step_from_the_apps_output_needs_yes`](crates/sam-jail-cli/src/main.rs#L2072) |
 | unit | Every page a man page names (`sam-jail-config-get(1)`) is written too (audit: `sam-jail-config.1` named six pages that did not exist). | [`every_man_page_named_is_written`](crates/sam-jail-cli/src/man.rs#L79) |
 | unit | No help text, and so no man page, claims that the sandbox check proves every setting or that the sandbox gives the app exactly what its settings say. | [`no_help_text_says_the_check_proves_every_setting`](crates/sam-jail-cli/src/man.rs#L113) |
 | unit | `info` shows every permission of the catalogue with its value, also the ones it left out before (audit G-F14). | [`info_shows_every_permission_with_its_value`](crates/sam-jail-cli/src/output.rs#L422) |
@@ -1982,6 +1989,8 @@
 | integration ⟲ | Unpacking limits hold inside the unpack sandbox too. | [`an_unpacking_limit_inside_the_sandbox_stops_unpacking`](crates/sam-jail-cli/tests/unpack.rs#L169) |
 | integration | An update where SAM can build no sandbox stops at once with that reason, before anything is downloaded or asked: the new version could be neither unpacked nor its signature checked there. | [`an_update_without_a_sandbox_stops_before_downloading`](crates/sam-jail-cli/tests/unpack.rs#L247) |
 | integration | The host's unpacking tools unpack what SAM's own reader cannot, inside the unpack sandbox, with the options SAM gives them (contract unpack-tools; audit D-M10: its tests saw only SAM's own reader). | [`the_host_tools_unpack_what_sams_own_reader_cannot`](crates/sam-jail-cli/tests/unpack.rs#L335) |
+| integration | The upgrade test chooses its mode from the two source trees: break mode when the format the older version writes (`CURRENT` in its format.rs, 0 where that file is missing, as in v0.1.0) is below the oldest app record format the newer tree reads (`OLDEST_READ`), else continuity mode. | [`the_upgrade_test_chooses_its_mode_from_the_two_source_trees`](crates/sam-jail-cli/tests/upgrade_script.rs#L87) |
+| integration | The upgrade test's checks with the stand-in Bubblewrap judge correctly. | [`the_upgrade_test_shows_its_stand_in_bubblewrap_sees_a_start`](crates/sam-jail-cli/tests/upgrade_script.rs#L101) |
 
 </details>
 
@@ -2094,35 +2103,35 @@
 
 | Commit | Date | Change |
 |---|---|---|
+| [`b0e13e48`](https://github.com/gitzekatze/SAM/commit/b0e13e48) | 2026-12-15 | Merge main, which holds the dependency update and the preview without a writable folder, into the upgrade test's branch |
+| [`8e75f261`](https://github.com/gitzekatze/SAM/commit/8e75f261) | 2026-12-15 | Merge pull request #229 from gitzekatze/sam-previews-an-appimage-without-a-writable-folder |
+| [`6a38e28a`](https://github.com/gitzekatze/SAM/commit/6a38e28a) | 2026-12-15 | Merge remote-tracking branch 'origin/main' into sam-previews-an-appimage-without-a-writable-folder |
+| [`4b0f84b5`](https://github.com/gitzekatze/SAM/commit/4b0f84b5) | 2026-12-14 | Merge pull request #216 from gitzekatze/dependabot/cargo/crates-7ffa189072 |
+| [`7f23f92f`](https://github.com/gitzekatze/SAM/commit/7f23f92f) | 2026-12-15 | SAM's development dashboard is generated from the committed merge of main |
+| [`ebf5c607`](https://github.com/gitzekatze/SAM/commit/ebf5c607) | 2026-12-15 | Merge main, which holds the first part of the clean break, into the upgrade test's branch |
+| [`8da77c53`](https://github.com/gitzekatze/SAM/commit/8da77c53) | 2026-12-14 | Merge branch 'main' into dependabot/cargo/crates-7ffa189072 |
+| [`319e8ae2`](https://github.com/gitzekatze/SAM/commit/319e8ae2) | 2026-12-15 | Merge remote-tracking branch 'origin/main' into sam-previews-an-appimage-without-a-writable-folder |
+| [`c4dc4122`](https://github.com/gitzekatze/SAM/commit/c4dc4122) | 2026-12-14 | Merge pull request #227 from gitzekatze/sam-no-longer-supports-raw-bubblewrap-arguments |
+| [`7db05f37`](https://github.com/gitzekatze/SAM/commit/7db05f37) | 2026-12-14 | SAM's sandbox check test runs its pasta step with the installed Bubblewrap |
+| [`218ec222`](https://github.com/gitzekatze/SAM/commit/218ec222) | 2026-12-14 | Merge the branch on which SAM checks every folder it shows writable for planted links |
+| [`4cca0b66`](https://github.com/gitzekatze/SAM/commit/4cca0b66) | 2026-12-14 | SAM's window says that it cannot tell whether the app ran when it cannot read the record or a signal ended its launcher |
+| [`3d873d6e`](https://github.com/gitzekatze/SAM/commit/3d873d6e) | 2026-12-14 | SAM's window says only the code when a signal ended SAM's launcher |
+| [`a351c981`](https://github.com/gitzekatze/SAM/commit/a351c981) | 2026-12-14 | SAM's preview reads its answer within tested limits and keeps it off terminals |
+| [`54d355fc`](https://github.com/gitzekatze/SAM/commit/54d355fc) | 2026-12-14 | SAM's window says that an app stopped with an error only when it ran in this start |
+| [`2fc123c0`](https://github.com/gitzekatze/SAM/commit/2fc123c0) | 2026-12-14 | SAM's preview branch takes in main with the merged unpacking limits |
+| [`008ef630`](https://github.com/gitzekatze/SAM/commit/008ef630) | 2026-12-14 | SAM's threat model names the unpacking's memory limits and its keeper rates the link walk critical |
+| [`b0eafac7`](https://github.com/gitzekatze/SAM/commit/b0eafac7) | 2026-12-14 | SAM previews an AppImage without a writable folder and cleans the preview's answer |
+| [`8b8aec08`](https://github.com/gitzekatze/SAM/commit/8b8aec08) | 2026-12-14 | SAM's texts on rooms and on a copy being started say exactly what holds |
 | [`7d52a063`](https://github.com/gitzekatze/SAM/commit/7d52a063) | 2026-12-14 | Merge main, which limits an unpacking's memory and judges links out of the app link by link |
 | [`eb1fd5e4`](https://github.com/gitzekatze/SAM/commit/eb1fd5e4) | 2026-12-14 | Merge the fourth fix round of the branch on which SAM reads only the preset and settings shapes it writes |
+| [`02e33c56`](https://github.com/gitzekatze/SAM/commit/02e33c56) | 2026-12-14 | SAM's release script says what the upgrade test checks for data from v0.1.0, whose app records SAM no longer reads |
 | [`de1be1d6`](https://github.com/gitzekatze/SAM/commit/de1be1d6) | 2026-12-14 | Merge pull request #226 from gitzekatze/sam-limits-an-unpackings-memory-and-takes-a-limit-only-from-its-own-reader |
+| [`c5645715`](https://github.com/gitzekatze/SAM/commit/c5645715) | 2026-12-14 | Merge branch 'main' into dependabot/cargo/crates-7ffa189072 |
 | [`729e2488`](https://github.com/gitzekatze/SAM/commit/729e2488) | 2026-12-14 | SAM's security page says the open-file limit bounds kernel memory only per process |
 | [`fec71840`](https://github.com/gitzekatze/SAM/commit/fec71840) | 2026-12-14 | SAM's memory-file fallback test holds where a system refuses to run memory files |
 | [`7a2d8b08`](https://github.com/gitzekatze/SAM/commit/7a2d8b08) | 2026-12-14 | SAM's memory-file fallback test asks for an executable memory file |
 | [`0bc59961`](https://github.com/gitzekatze/SAM/commit/0bc59961) | 2026-12-14 | SAM's protected kernel-door test only gains lines for the unpack filter |
 | [`b8338b98`](https://github.com/gitzekatze/SAM/commit/b8338b98) | 2026-12-14 | SAM's unpack sandboxes refuse memfd_secret, and a test shows uruntime's fallback works there |
-| [`288f18ff`](https://github.com/gitzekatze/SAM/commit/288f18ff) | 2026-12-14 | SAM's unpack sandboxes refuse memory files and shared memory, and the AppImage's own unpacker cannot claim the size limit |
-| [`83b98ba7`](https://github.com/gitzekatze/SAM/commit/83b98ba7) | 2026-12-14 | SAM's DwarFS memory test compresses its image so the unpacking must hold its blocks in memory |
-| [`5cb5093f`](https://github.com/gitzekatze/SAM/commit/5cb5093f) | 2026-12-14 | SAM's development dashboard is generated from the committed state of this change after the fourth fix round |
-| [`f1fe9934`](https://github.com/gitzekatze/SAM/commit/f1fe9934) | 2026-12-14 | SAM says how to remove a preset file that holds another preset and states each damaged preset's fate exactly |
-| [`cb67d475`](https://github.com/gitzekatze/SAM/commit/cb67d475) | 2026-12-14 | SAM's texts on raw Bubblewrap arguments say exactly when the stops come and who returns the code |
-| [`5be51054`](https://github.com/gitzekatze/SAM/commit/5be51054) | 2026-12-14 | SAM's development dashboard is generated from the committed state of this change after the fourth fix round |
-| [`5ae7893e`](https://github.com/gitzekatze/SAM/commit/5ae7893e) | 2026-12-14 | SAM's test of preset files keeps its earlier description and describes the refused delete in lines of its own |
-| [`f2e3eea9`](https://github.com/gitzekatze/SAM/commit/f2e3eea9) | 2026-12-14 | SAM's development dashboard is generated from the committed state of this change after the fourth fix round |
-| [`ac053fdf`](https://github.com/gitzekatze/SAM/commit/ac053fdf) | 2026-12-14 | SAM moves a preset that is not UTF-8 aside and answers group set with the value it stored |
-| [`1c66393f`](https://github.com/gitzekatze/SAM/commit/1c66393f) | 2026-12-14 | SAM's runtime folder test names its cases instead of printing a user id |
-| [`0d6fb137`](https://github.com/gitzekatze/SAM/commit/0d6fb137) | 2026-12-14 | SAM keeps the code extraction-signal on an unpacking stopped by a signal and names it in the JSON interface |
-| [`eab9342c`](https://github.com/gitzekatze/SAM/commit/eab9342c) | 2026-12-14 | SAM's development dashboard is generated again for fix round 1 |
-| [`e4987586`](https://github.com/gitzekatze/SAM/commit/e4987586) | 2026-12-14 | SAM's documents no longer describe raw Bubblewrap arguments as supported |
-| [`92d0aba8`](https://github.com/gitzekatze/SAM/commit/92d0aba8) | 2026-12-14 | SAM's start gives Room service the trees the app can write, and a test holds it |
-| [`29dc68f8`](https://github.com/gitzekatze/SAM/commit/29dc68f8) | 2026-12-14 | SAM's check before adding an app says how to leave raw arguments out |
-| [`67d45c04`](https://github.com/gitzekatze/SAM/commit/67d45c04) | 2026-12-14 | SAM names no limit for an end by a signal and says why an unpacking has no memory cgroup |
-| [`01d18538`](https://github.com/gitzekatze/SAM/commit/01d18538) | 2026-12-14 | Merge the third fix round of the branch on which SAM reads only the preset and settings shapes it writes |
-| [`ca276a9d`](https://github.com/gitzekatze/SAM/commit/ca276a9d) | 2026-12-14 | Merge origin/main into the branch that limits an unpacking's memory |
-| [`27bccd5a`](https://github.com/gitzekatze/SAM/commit/27bccd5a) | 2026-12-14 | Merge pull request #222 from gitzekatze/sam-unpacks-within-its-limits-and-reads-nothing-outside-the-app |
-| [`ced568b0`](https://github.com/gitzekatze/SAM/commit/ced568b0) | 2026-12-14 | Merge the polish of the branch on which SAM plants broken sandboxes in tests through a stand-in Bubblewrap |
-| [`a9ff49b9`](https://github.com/gitzekatze/SAM/commit/a9ff49b9) | 2026-12-14 | SAM's development dashboard is generated from the committed state of this change after the third fix round |
-| [`c24ccb58`](https://github.com/gitzekatze/SAM/commit/c24ccb58) | 2026-12-14 | Merge the final head of the branch that no longer reads app records of an older SAM, after its polish commit |
+| [`a1f115ee`](https://github.com/gitzekatze/SAM/commit/a1f115ee) | 2026-12-14 | SAM answers a start beside another copy as such and closes the gaps review 1 found |
 
 The full history is at [https://github.com/gitzekatze/SAM/commits/main](https://github.com/gitzekatze/SAM/commits/main).
