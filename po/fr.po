@@ -7104,6 +7104,14 @@ msgstr ""
 msgid "SAM could not read the AppImage's name and icon"
 msgstr "SAM n’a pas pu lire le nom et l’icône de l’AppImage"
 
+#: crates/sam-intake/src/peek.rs:156
+msgid ""
+"SAM writes the preview's answer only to a program reading it, never to a "
+"terminal"
+msgstr ""
+"SAM n’écrit la réponse de l’aperçu qu’à un programme qui la lit, jamais "
+"dans un terminal"
+
 #: crates/sam-intake/src/testkit.rs:95
 msgid "no host ELF available for the runtime stub"
 msgstr ""

@@ -3872,7 +3872,14 @@ chose to trust them. That reading happens in the same kind of sandbox,
 with at most 15 seconds and 1 GiB of memory: an image crafted to make the
 reader hang, run out of memory or crash ends only that sandbox
 (`a_reader_gone_wrong_comes_to_nothing`,
-`the_overview_reads_names_inside_a_sandbox`). Where no sandbox can be
+`the_overview_reads_names_inside_a_sandbox`). The reader's sandbox has no
+writable folder at all, so it can leave no file in memory or on disk; it
+answers on its standard output, and SAM reads at most 64 KiB of names and
+text plus one icon's limit of it, then stops, which ends a reader that
+writes on (`the_preview_writes_no_file`). What comes back is cleaned by the
+same rule as an unpacked app's desktop file: markup and hidden characters
+removed, lengths capped, no path of SAM's own taken
+(`the_preview_answer_is_cleaned`). Where no sandbox can be
 built, SAM shows only the file name. Icons are taken only as PNG of at most
 1024×1024 pixels (read from the header, before anything decodes them) or
 small SVG, at most 1 MiB; XPM is not taken. The format is read from the

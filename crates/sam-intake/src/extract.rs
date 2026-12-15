@@ -113,6 +113,23 @@ pub(crate) fn isolated(
     tool: &Path,
     scope: Option<&crate::memory_limit::Scope>,
 ) -> Result<Command> {
+    sandbox(iso, source, Some(writable), tool, scope)
+}
+
+/// The same sandbox as [`isolated`] for SAM's own reader of names and icons
+/// (the preview), with no writable folder at all: it answers on its
+/// standard output, so nothing it writes lands in a file (spec B1-1).
+pub(crate) fn isolated_reader(iso: &Isolation, source: &Path) -> Result<Command> {
+    sandbox(iso, source, None, &iso.self_exe, None)
+}
+
+fn sandbox(
+    iso: &Isolation,
+    source: &Path,
+    writable: Option<&Path>,
+    tool: &Path,
+    scope: Option<&crate::memory_limit::Scope>,
+) -> Result<Command> {
     #[expect(
         clippy::disallowed_methods,
         reason = "way out: bwrap, the unpack sandbox"
@@ -130,13 +147,17 @@ pub(crate) fn isolated(
     }
     c.args(["--dev", "/dev", "--proc", "/proc"]);
     c.arg("--ro-bind").arg(source).arg(source);
-    c.arg("--bind").arg(writable).arg(writable);
+    if let Some(w) = writable {
+        c.arg("--bind").arg(w).arg(w);
+    }
     c.arg("--ro-bind").arg(&iso.self_exe).arg(&iso.self_exe);
     if !tool.starts_with("/usr") && tool != iso.self_exe {
         c.arg("--ro-bind").arg(tool).arg(tool);
     }
     c.args(["--setenv", "PATH", "/usr/bin:/bin"]);
-    c.arg("--setenv").arg("TMPDIR").arg(writable);
+    if let Some(w) = writable {
+        c.arg("--setenv").arg("TMPDIR").arg(w);
+    }
     c.args(FEW_MALLOC_ARENAS);
     // `--remount-ro` changes one mount only, never those below it.
     c.args(["--remount-ro", "/", "--remount-ro", "/dev", "--"]);

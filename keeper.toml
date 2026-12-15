@@ -33,6 +33,7 @@ critical = [
   "crates/sam-jail-cli/src/bin/sam-jail-run.rs",
   "crates/sam-intake/src/extract.rs",
   "crates/sam-intake/src/normalize.rs",
+  "crates/sam-detect/src/inside.rs",
   "crates/sam-detect/src/signature.rs",
   "crates/sam-core/src/permissions.rs",
   "crates/sam-core/src/risk.rs",
