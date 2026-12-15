@@ -179,6 +179,41 @@ fn assert_stopped_by_a_signal(
     );
 }
 
+/// SAM reads the version of the real `dwarfsextract` where one is
+/// installed, as `doctor --contracts` and CI's record of the outside world
+/// report it: a version starting with a digit, not "unknown". The way SAM
+/// reads it (`contracts.rs`, from the first lines of its help) is tested
+/// with a sample of that help; this test ties the sample to the real
+/// program (review of #229, S2). Where the DwarFS programs must be here
+/// (`SAM_REQUIRE_CGROUP=1`, as for the next test), a missing
+/// `dwarfsextract` is a failure; elsewhere the test says "not here".
+#[test]
+fn the_real_dwarfsextract_names_its_version() {
+    if sam_core::util::which("dwarfsextract").is_none() {
+        assert!(
+            !cgroup_required(),
+            "SAM_REQUIRE_CGROUP=1, but dwarfsextract is not installed"
+        );
+        sam_runner::contracts::not_here("dwarfsextract is not installed");
+        return;
+    }
+    let report = sam_runner::contracts::check_all(&HostInfo::probe());
+    let dwarfs = report
+        .components
+        .iter()
+        .find(|c| c.id == "dwarfs")
+        .expect("docs/contracts.toml names the DwarFS component");
+    let version = dwarfs.version.as_deref().unwrap_or("");
+    assert!(
+        version.starts_with(|c: char| c.is_ascii_digit())
+            && version
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || ".-+".contains(c)),
+        "SAM read no version from this dwarfsextract: {:?}",
+        dwarfs.version
+    );
+}
+
 /// Decision 20's test: a DwarFS image made here, of one file of 256 MiB in
 /// zstd-compressed blocks of 64 MiB, against a limit of 64 MiB.
 /// `dwarfsextract` decompresses a whole block into its own memory to

@@ -1729,10 +1729,17 @@ fn real_main(cli: Cli) -> Result<()> {
             });
         }
         Cmd::Dev {
-            cmd: DevCmd::Peek { file, out: dir },
+            cmd: DevCmd::Peek { file },
         } => {
-            // Runs inside the preview sandbox; the parent reads `dir`.
-            if sam_intake::peek::peek_entry(&file, &dir).is_err() {
+            // Runs inside the preview sandbox, which has no writable folder;
+            // the parent reads the answer from standard output. Never written
+            // to a terminal: the answer holds the icon's raw bytes.
+            let out = std::io::stdout();
+            let to_terminal = out.is_terminal();
+            if let Err(e) = sam_intake::peek::peek_entry(&file, &mut out.lock(), to_terminal) {
+                if to_terminal {
+                    errln!("error: {e}");
+                }
                 std::process::exit(1);
             }
         }

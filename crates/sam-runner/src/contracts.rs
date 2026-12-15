@@ -229,14 +229,40 @@ fn output(program: &str, args: &[&str]) -> Option<String> {
 
 /// The version a program reports, as its first line with digits.
 fn version_of(program: &str) -> Option<String> {
-    // Most tools answer --version; a few use another spelling.
-    let args: &[&str] = match program {
+    version_in(program, &output(program, version_args(program))?)
+}
+
+/// The option that makes `program` name its version. Most tools answer
+/// --version; a few use another spelling, and DwarFS's tools have none:
+/// they name it only at the top of their help.
+fn version_args(program: &str) -> &'static [&'static str] {
+    match program {
         "unsquashfs" => &["-version"],
         "strace" => &["-V"],
         "Xwayland" => &["-version"],
+        "dwarfsextract" => &["--help"],
         _ => &["--version"],
-    };
-    first_version(&output(program, args)?)
+    }
+}
+
+/// The version in `program`'s answer to [`version_args`]. DwarFS's help
+/// starts with a drawing and then the line `dwarfsextract (v0.15.10
+/// [2026-11-14])`, so its version is read from that line alone; the rest
+/// of the help holds other numbers (review of #223, R2-N3).
+fn version_in(program: &str, text: &str) -> Option<String> {
+    if program == "dwarfsextract" {
+        let head = format!("{program} (v");
+        return text.lines().find_map(|l| {
+            let rest = l.trim().strip_prefix(head.as_str())?;
+            let v: String = rest
+                .chars()
+                .take_while(|c| !c.is_whitespace() && *c != ')')
+                .take(40)
+                .collect();
+            v.starts_with(|c: char| c.is_ascii_digit()).then_some(v)
+        });
+    }
+    first_version(text)
 }
 
 /// The version in a program's answer to its version option.
@@ -890,6 +916,34 @@ mod tests {
         assert_eq!(state, State::Broken, "{why}");
         assert_eq!(own_dbus_proxy(true, None).0, State::Absent);
         assert_eq!(own_dbus_proxy(false, Some(&good)).0, State::NotHere);
+    }
+
+    /// DwarFS's tools have no version option and name their version only in
+    /// their help's head line, after a drawing: the records and `doctor`
+    /// read it from there, so a change of DwarFS shows (review of #223,
+    /// R2-N3). Every other tool keeps its version option and reading.
+    #[test]
+    fn dwarfs_names_its_version_in_its_help() {
+        assert_eq!(version_args("dwarfsextract"), ["--help"]);
+        let help = "     ___                  ___ ___\n    |   \\__ __ ____ _ _ _| __/ __|         Deduplicating Warp-speed\n    | |) \\ V  V / _` | '_| _|\\__ \\      Advanced Read-only File System\n    |___/ \\_/\\_/\\__,_|_| |_| |___/         by Marcus Holland-Moritz\n\ndwarfsextract (v0.15.10 [2026-11-14])\nbuilt for x86_64-linux-gnu\n\nUsage: dwarfsextract [OPTIONS...]\n  -n [ --num-workers ] arg (=4)  number of worker threads\n";
+        assert_eq!(
+            version_in("dwarfsextract", help).as_deref(),
+            Some("0.15.10")
+        );
+        assert_eq!(
+            version_in("dwarfsextract", "error: unrecognised option '--version'\n"),
+            None
+        );
+        assert_eq!(
+            version_in("dwarfsextract", "dwarfsextract (vx [2026-11-14])\n"),
+            None,
+            "a head line without a version"
+        );
+        assert_eq!(version_args("bwrap"), ["--version"]);
+        assert_eq!(
+            version_in("bwrap", "bubblewrap 0.13.1\n").as_deref(),
+            Some("0.13.1")
+        );
     }
 
     #[test]
