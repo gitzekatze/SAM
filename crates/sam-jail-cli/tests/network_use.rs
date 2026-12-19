@@ -3193,32 +3193,48 @@ fn bwrap_works() -> bool {
 /// and `/etc/nsswitch.conf` (`hosts: files dns`), so the result does not
 /// depend on this computer's name service: a lookup of the host name goes
 /// to the DNS server, a lookup of `localhost` is answered from the file.
-/// It also hides nscd's sockets (`/run/nscd`, `/var/run/nscd`) under empty
+/// The two files are bound where this computer's name service reads them
+/// ([`name_service_file`]); the hosts file also names `HOSTS_MARK`. It
+/// also hides nscd's sockets (`/run/nscd`, `/var/run/nscd`) under empty
 /// folders, so a connect to nscd fails on every computer.
-/// Before its first use in this test process, `getent` inside the same
-/// wrapper must fail for the host name and answer `localhost`; otherwise
-/// the test fails here, naming what does not hold. (Once: a lookup of the
-/// unknown name waits for the DNS server.)
+/// Before its first use in this test process, both places must exist (the
+/// wrapper would otherwise create an empty file there, on the computer
+/// itself when run as root), the wrapper must start (`true` inside it
+/// succeeds), and inside it `getent` must fail for the host name, answer
+/// `HOSTS_MARK` (so the test-made hosts file is the one read) and
+/// `localhost`, and read the test-made nsswitch.conf (seen by strace); a
+/// failed check fails this test and every later one in the test process,
+/// naming what does not hold. Each probe ends within two minutes, as a
+/// traced command does. (Once: a lookup of the unknown name waits for the
+/// DNS server.)
 fn outer_wrapper_args(root: &Path) -> Vec<std::ffi::OsString> {
     let hosts = root.join("outer-hosts");
     let nss = root.join("outer-nsswitch.conf");
-    fs::write(&hosts, "127.0.0.1 localhost\n::1 localhost\n").unwrap();
+    fs::write(
+        &hosts,
+        format!("127.0.0.1 localhost\n::1 localhost\n127.0.0.1 {HOSTS_MARK}\n"),
+    )
+    .unwrap();
     fs::write(
         &nss,
         "passwd: files\ngroup: files\nshadow: files\nhosts: files dns\nnetworks: files\nprotocols: files\nservices: files\nethers: files\nrpc: files\nnetgroup: files\n",
     )
     .unwrap();
     static NAME: std::sync::OnceLock<String> = std::sync::OnceLock::new();
-    static CHECKED: std::sync::Once = std::sync::Once::new();
+    static CHECKS: std::sync::OnceLock<Result<(), String>> = std::sync::OnceLock::new();
+    let (hosts_at, nss_at) = (
+        name_service_file("hosts"),
+        name_service_file("nsswitch.conf"),
+    );
     let name = NAME.get_or_init(unknown_host_name).clone();
     let mut args: Vec<std::ffi::OsString> = vec![sam_core::util::which("bwrap").unwrap().into()];
     args.extend(["--dev-bind", "/", "/", "--ro-bind"].map(Into::into));
     args.extend([
         hosts.into_os_string(),
-        "/etc/hosts".into(),
+        hosts_at.clone().into_os_string(),
         "--ro-bind".into(),
     ]);
-    args.extend([nss.into_os_string(), "/etc/nsswitch.conf".into()]);
+    args.extend([nss.into_os_string(), nss_at.clone().into_os_string()]);
     // nscd's sockets are hidden, so no traced command reaches nscd on any
     // computer (where nscd runs, a connect to it would succeed and its
     // request would count as a send by curl in its sandbox).
@@ -3234,39 +3250,204 @@ fn outer_wrapper_args(root: &Path) -> Vec<std::ffi::OsString> {
     args.extend(["--unshare-uts", "--hostname"].map(Into::into));
     args.push(name.clone().into());
     args.push("--".into());
-    // Each lookup ends within two minutes, as a traced command does.
-    let getent = |what: &str| {
+    let checks =
+        CHECKS.get_or_init(|| outer_wrapper_checks(&args, root, &name, [&hosts_at, &nss_at]));
+    if let Err(why) = checks {
+        panic!("precondition of the traced run: {why}");
+    }
+    args
+}
+
+/// A name only the outer wrapper's test-made hosts file knows.
+const HOSTS_MARK: &str = "sam-test-made-hosts";
+
+/// Where this computer's name service reads its file `name` of /etc, so
+/// the outer wrapper binds the test's file there
+/// ([`name_service_file_in`] the root folder).
+fn name_service_file(name: &str) -> PathBuf {
+    name_service_file_in(Path::new("/"), name)
+}
+
+/// [`name_service_file`] for the computer whose root folder is `root`: the
+/// place `etc/NAME` leads to, through every link (Fedora's
+/// `/etc/nsswitch.conf` is a link into `/etc/authselect`, NixOS's lead
+/// into `/etc/static` and the store, and Bubblewrap mounts onto no link);
+/// when `etc/NAME` or the place it leads to is missing, openSUSE's
+/// `usr/etc/NAME` (its C library reads that one then); and `etc/NAME`
+/// when neither exists, which the outer wrapper's checks refuse.
+fn name_service_file_in(root: &Path, name: &str) -> PathBuf {
+    let etc = root.join("etc").join(name);
+    match fs::canonicalize(&etc) {
+        Ok(real) => real,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            fs::canonicalize(root.join("usr/etc").join(name))
+                .ok()
+                .filter(|v| v.is_file())
+                .unwrap_or(etc)
+        }
+        Err(_) => etc,
+    }
+}
+
+/// The outer wrapper is bound where the name service reads, the plain
+/// file a link at /etc leads to; openSUSE's /usr/etc file when /etc has
+/// none, or only a broken link; /etc's file when both are there; and the
+/// /etc place, refused by the wrapper's checks, when neither is there.
+#[test]
+fn the_outer_wrapper_binds_where_the_name_service_reads() {
+    use std::os::unix::fs::symlink;
+    let tmp = tempfile::tempdir().unwrap();
+    let root = fs::canonicalize(tmp.path()).unwrap();
+    let make = |dir: &str| fs::create_dir_all(root.join(dir)).unwrap();
+    for dir in ["etc/authselect", "usr/etc", "store/abc"] {
+        make(dir);
+    }
+    fs::write(root.join("etc/plain"), "").unwrap();
+    // Fedora: a relative link to a relative link to the file.
+    fs::write(root.join("etc/authselect/real"), "").unwrap();
+    symlink("authselect/fedora", root.join("etc/fedora")).unwrap();
+    symlink("real", root.join("etc/authselect/fedora")).unwrap();
+    // NixOS: an absolute link into a store folder, through /etc/static.
+    fs::write(root.join("store/abc/nixos"), "").unwrap();
+    make("etc/static");
+    symlink(root.join("store/abc/nixos"), root.join("etc/static/nixos")).unwrap();
+    symlink("static/nixos", root.join("etc/nixos")).unwrap();
+    // openSUSE: only the vendor file, or a broken link at /etc.
+    fs::write(root.join("usr/etc/suse"), "").unwrap();
+    fs::write(root.join("usr/etc/broken"), "").unwrap();
+    symlink("nowhere", root.join("etc/broken")).unwrap();
+    // Both there.
+    fs::write(root.join("etc/both"), "").unwrap();
+    fs::write(root.join("usr/etc/both"), "").unwrap();
+    // A broken link and nothing else.
+    symlink("nowhere", root.join("etc/lost")).unwrap();
+    for (name, want) in [
+        ("plain", "etc/plain"),
+        ("fedora", "etc/authselect/real"),
+        ("nixos", "store/abc/nixos"),
+        ("suse", "usr/etc/suse"),
+        ("broken", "usr/etc/broken"),
+        ("both", "etc/both"),
+        ("lost", "etc/lost"),
+        ("none", "etc/none"),
+    ] {
+        assert_eq!(name_service_file_in(&root, name), root.join(want), "{name}");
+    }
+}
+
+/// The outer wrapper's checks (see [`outer_wrapper_args`]), each with its
+/// reason when it does not hold. The wrapper is `args`, up to its `--`;
+/// `root` is the test's folder, `name` the host name no name service may
+/// answer, `at` the places of the hosts file and nsswitch.conf it binds.
+fn outer_wrapper_checks(
+    args: &[std::ffi::OsString],
+    root: &Path,
+    name: &str,
+    at: [&PathBuf; 2],
+) -> Result<(), String> {
+    for p in at {
+        if !p.is_file() {
+            return Err(format!(
+                "this computer's name service has no file at {} for the test's own outer Bubblewrap to cover",
+                p.display()
+            ));
+        }
+    }
+    let run = |cmd: &[std::ffi::OsString]| -> Result<std::process::Output, String> {
         let mut child = std::process::Command::new(&args[0])
             .args(&args[1..])
-            .args(["getent", "hosts", what])
+            .args(cmd)
+            .stdin(std::process::Stdio::null())
             .stdout(std::process::Stdio::null())
-            .stderr(std::process::Stdio::null())
+            .stderr(std::process::Stdio::piped())
             .spawn()
             .unwrap();
         let start = std::time::Instant::now();
-        loop {
-            if let Some(st) = child.try_wait().unwrap() {
-                break st.success();
-            }
+        while child.try_wait().unwrap().is_none() {
             if start.elapsed() > std::time::Duration::from_secs(120) {
                 child.kill().ok();
                 child.wait().ok();
-                panic!("precondition of the traced run: `getent hosts {what}` still ran after two minutes");
+                return Err(format!(
+                    "{cmd:?} inside the test's own outer Bubblewrap still ran after two minutes"
+                ));
             }
             std::thread::sleep(std::time::Duration::from_millis(20));
         }
+        Ok(child.wait_with_output().unwrap())
     };
-    CHECKED.call_once(|| {
-        assert!(
-            !getent(&name),
-            "precondition of the traced run: inside its outer Bubblewrap, `getent hosts {name}` must fail (no name service may answer the unknown host name), but it answered"
-        );
-        assert!(
-            getent("localhost"),
-            "precondition of the traced run: inside its outer Bubblewrap, `getent hosts localhost` must answer from the test-made /etc/hosts, but it did not"
-        );
+    // Without this, a wrapper that does not start would pass the unknown
+    // name's check (its `getent` "fails").
+    let started = run(&["true".into()])?;
+    if !started.status.success() {
+        return Err(format!(
+            "the test's own outer Bubblewrap does not start here ({}): {}",
+            started.status,
+            String::from_utf8_lossy(&started.stderr).trim()
+        ));
+    }
+    let getent = |what: &str| -> Result<bool, String> {
+        Ok(run(&["getent".into(), "hosts".into(), what.into()])?
+            .status
+            .success())
+    };
+    if !getent(HOSTS_MARK)? {
+        return Err(format!(
+            "inside its outer Bubblewrap, `getent hosts {HOSTS_MARK}` must answer from the test-made hosts file at {}, but it did not",
+            at[0].display()
+        ));
+    }
+    if getent(name)? {
+        return Err(format!(
+            "inside its outer Bubblewrap, `getent hosts {name}` must fail (no name service may answer the unknown host name), but it answered"
+        ));
+    }
+    if !getent("localhost")? {
+        return Err("inside its outer Bubblewrap, `getent hosts localhost` must answer (from the test-made hosts file), but it did not".into());
+    }
+    // The nsswitch.conf getent reads, as strace inside the wrapper sees its
+    // opens: the first one opened must be the test-made one, at the place
+    // the wrapper bound it (a link there leads to it).
+    let log = root.join("outer-nsswitch-trace.log");
+    let strace = sam_core::util::which("strace").unwrap();
+    let traced = run(&[
+        strace.into(),
+        "-qq".into(),
+        "-s".into(),
+        "4096".into(),
+        "-e".into(),
+        "trace=openat".into(),
+        "-o".into(),
+        log.clone().into(),
+        "getent".into(),
+        "hosts".into(),
+        "localhost".into(),
+    ])?;
+    let trace = fs::read_to_string(&log).unwrap_or_default();
+    let opened = trace.lines().find_map(|l| {
+        let (_, rest) = l.split_once('"')?;
+        let (path, rest) = rest.split_once('"')?;
+        let fd: i64 = rest
+            .rsplit_once(") = ")?
+            .1
+            .split_whitespace()
+            .next()?
+            .parse()
+            .ok()?;
+        (path.ends_with("/nsswitch.conf") && fd >= 0).then(|| PathBuf::from(path))
     });
-    args
+    match opened {
+        Some(p) if fs::canonicalize(&p).ok().as_ref() == Some(at[1]) => Ok(()),
+        Some(p) => Err(format!(
+            "inside its outer Bubblewrap, getent reads {}, not the test-made nsswitch.conf bound at {}",
+            p.display(),
+            at[1].display()
+        )),
+        None => Err(format!(
+            "inside its outer Bubblewrap, getent opened no nsswitch.conf (strace {}): {}",
+            traced.status,
+            String::from_utf8_lossy(&traced.stderr).trim()
+        )),
+    }
 }
 
 /// A host name no name service answers: `sam-unknown-` and digits that
