@@ -166,7 +166,7 @@ dotted form shown there (`network.mode`, `audio.pipewire`, …).
 | `selftest [APP…]` | `{results}` |
 | `menu list/hide/restore APP` | `{visible, hidden}` |
 | `reextract`, `redetect`, `relocate` | app summary plus what changed |
-| `refresh [APP] [--deep]` | `[{id, name, status, reasons}]`, one item per app checked; `status` is `unchanged`, `touched` (only the file's details changed), `stale`, `missing` or `changed-meanwhile`: the app's record changed while SAM checked it (the app was moved or unpacked again, or its record was damaged and moved aside), so nothing was saved for it, and `reasons` says why; the other apps are checked on |
+| `refresh [APP] [--deep]` | `[{id, name, status, reasons}]`, one item per app (an app removed while SAM checks it is left out); `status` is `unchanged`, `touched` (only the file's details changed), `stale`, `missing` or `changed-meanwhile`: the app's record changed while SAM checked it (the app was moved or unpacked again, or its record was damaged and moved aside), so nothing was saved for it, and `reasons` says why; the other apps are checked on |
 | `desktop APP install/remove` | `{desktop_entry}`; `desktop all refresh` → `{refreshed}` |
 | `diagnose APP` | the diagnostic run (`strace`) result |
 | `logs APP [--list/--file/--kind]` | file list, or `{file, kind, text}` |
