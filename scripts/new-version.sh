@@ -8,7 +8,9 @@
 #    tests is named (SAM_RELEASE_TEST_COMMAND, or SKIP_TESTS=1 after they
 #    passed elsewhere), main matches GitHub, the last CI run on it passed,
 #    the release key is here, gh is signed in, and data made by the last
-#    released version still works: the upgrade test (tests/upgrade/run.sh)
+#    released version still works, or, from v0.1.0, whose app records SAM
+#    no longer reads, is left untouched while its preset and settings file
+#    are still read: the upgrade test (tests/upgrade/run.sh) checks it and
 #    runs through the program SAM_RELEASE_UPGRADE_COMMAND names, or
 #    SKIP_UPGRADE_TEST=1 after it passed elsewhere (this script runs no
 #    tests itself).
@@ -144,7 +146,9 @@ release_who >/dev/null || die "git's user name and email cannot go into the Fedo
 if [ "${SKIP_TESTS:-}" != 1 ] && [ -z "${SAM_RELEASE_TEST_COMMAND:-}" ]; then
     die "scripts/release.sh does not run the test suite itself: set SAM_RELEASE_TEST_COMMAND=<program> to name the program that runs it (it gets this checkout's path; run the tests in a container or under a separate account), or SKIP_TESTS=1 after the tests passed elsewhere"
 fi
-# Data made by the last released version must still work. The upgrade test
+# Data made by the last released version must still work, or, from v0.1.0,
+# whose app records SAM no longer reads, be left untouched while its preset
+# and settings file are still read. The upgrade test checks that; it
 # builds this checkout's SAM and the last release and starts SAM's programs
 # and sandboxes, so this script never runs it itself either: it hands it to
 # the program SAM_RELEASE_UPGRADE_COMMAND names, which should run it in a
@@ -194,7 +198,7 @@ python3 -I scripts/changes.py has-notes || die "nothing to release: no notes in 
 if [ -n "$last" ] && [ "${SKIP_UPGRADE_TEST:-}" = 1 ]; then
     echo "The upgrade test from SAM $last is skipped (SKIP_UPGRADE_TEST=1: it passed elsewhere on this commit)."
 elif [ -n "$last" ]; then
-    step "Checking that data from SAM $last still works (the program SAM_RELEASE_UPGRADE_COMMAND names; a few minutes)"
+    step "Checking data from SAM $last with the upgrade test (the program SAM_RELEASE_UPGRADE_COMMAND names; a few minutes)"
     mkdir -p "$root/target"
     log="$root/target/upgrade-test.log"
     status=0
@@ -206,7 +210,7 @@ elif [ -n "$last" ]; then
     if [ "$status" != 0 ] || ! grep -q '^RESULT pass' "$log"; then
         grep -E '^(FAIL|RESULT)' "$log" || tail -n 20 "$log"
         [ "$status" != 0 ] || die "the upgrade program SAM_RELEASE_UPGRADE_COMMAND=$upgrade_command ended without the upgrade test's line 'RESULT pass', so the test does not count as passed (log: target/upgrade-test.log); tell Claude"
-        die "the upgrade program SAM_RELEASE_UPGRADE_COMMAND=$upgrade_command failed (exit status $status): data from SAM $last may not work with this version (log: target/upgrade-test.log); tell Claude"
+        die "the upgrade program SAM_RELEASE_UPGRADE_COMMAND=$upgrade_command failed (exit status $status): this version may not handle data from SAM $last as the upgrade test requires (log: target/upgrade-test.log); tell Claude"
     fi
     [ -z "$(git status --porcelain)" ] || die "the upgrade program SAM_RELEASE_UPGRADE_COMMAND=$upgrade_command changed the checkout (see git status); the release starts only from a clean checkout: undo the changes, and keep the program's files outside the checkout or in target/"
     grep -c '^ok' "$log" | sed 's/^/upgrade checks passed: /'
