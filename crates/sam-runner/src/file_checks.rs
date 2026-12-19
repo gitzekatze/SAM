@@ -42,10 +42,13 @@ use sam_sandbox::plan::{Mode, StartPlan};
 
 use crate::probe::{self, Access, ProbeCheck, ProbeTest};
 
-/// The ids of the checks [`file_checks`] makes: the home, each user
+/// The ids of the checks [`file_checks`] makes: the home, the app's own
+/// home apart from it and `HOME` naming it ([`own_home_checks`]), each user
 /// folder by its key, and the extra folders.
 pub(crate) const FILE_IDS: &[&str] = &[
     "home",
+    OWN_HOME_ID,
+    "own-home-variable",
     "documents",
     "downloads",
     "pictures",
@@ -54,6 +57,10 @@ pub(crate) const FILE_IDS: &[&str] = &[
     "desktop",
     "custom",
 ];
+
+/// The id of the check of the app's own home apart from the home
+/// ([`own_home_checks`]).
+pub(crate) const OWN_HOME_ID: &str = "own-home";
 
 /// The app id of the check's plan for settings that belong to no app yet:
 /// no app's own folders are named by it.
@@ -428,6 +435,7 @@ pub fn file_checks(
             want,
         ));
     }
+    v.extend(own_home_checks(answers, p));
     // Each user folder where `user-dirs.dirs` names it: the probe follows
     // links there as Linux does inside the sandbox, and finds what the
     // plan shows where it leads; where the name is not there inside the
@@ -481,6 +489,45 @@ pub fn file_checks(
                 v.push(item("custom", &title, path, host_id, want));
             }
         }
+    }
+    v
+}
+
+/// The check's items about the app's own home apart from the home, where
+/// the start whose plan answers `answers` shows one: with the whole home's
+/// reading kind, its own home at `/run/sam/home`
+/// ([`sam_sandbox::reading_kind`]). It is probed there, writable, as the
+/// private home SAM keeps for the app (any object where that home is an
+/// empty folder of the sandbox's own, made new at each start), and `HOME`
+/// must name it, unless the person names `HOME` among the app's own
+/// variables (`environment.set`, `environment.passthrough`), whose own
+/// probes then expect their value. So a sandbox that leaves the app no
+/// writable home of its own, that shows another folder there (the person's
+/// home writable, say), or that leads it to the read-only home, fails the
+/// check, while the home's own item expects the home read-only.
+fn own_home_checks(answers: &Answers, p: &PermissionSet) -> Vec<ProbeCheck> {
+    let Some(own) = &answers.own_home else {
+        return Vec::new();
+    };
+    let mut v = vec![item(
+        OWN_HOME_ID,
+        n_("The app's own home"),
+        own.clone(),
+        answers.own_home_from.as_deref().and_then(probe::identity),
+        Access::ReadWrite,
+    )];
+    let env = &p.environment;
+    let named = env.passthrough.iter().any(|k| k == "HOME") || env.set.contains_key("HOME");
+    if !named {
+        v.push(ProbeCheck {
+            id: "own-home-variable".into(),
+            group: sam_core::i18n::tr("Files"),
+            title: sam_core::i18n::tr(n_("HOME names the app's own home")),
+            test: ProbeTest::Env {
+                name: "HOME".into(),
+                expect: Some(own.to_string_lossy().into_owned()),
+            },
+        });
     }
     v
 }
@@ -1395,6 +1442,92 @@ mod tests {
         })
     }
 
+    /// The whole home's reading kind (spec of HOME-E, 3.7): the check
+    /// expects the home read-only and probes the app's own home at
+    /// `/run/sam/home`, writable, as the private home SAM keeps for the app
+    /// (any object where that home is made new at each start), and that
+    /// `HOME` names it, unless the person names `HOME` among the app's own
+    /// variables, whose own probe then expects their value. No other start
+    /// has these two checks.
+    #[test]
+    fn the_reading_kind_is_checked_in_its_own_home() {
+        let c = Computer::new();
+        let home = c.h.home.clone();
+        let own = PathBuf::from(sam_core::sandbox::OWN_HOME_INSIDE);
+        let reading = perms(|f| whole(f, Perm::Ro));
+        assert_eq!(c.expects(&reading, "home", &home), RO, "the home");
+        assert_eq!(c.expects(&reading, OWN_HOME_ID, &own), RW, "its own home");
+        let variable = |checks: &[ProbeCheck]| {
+            checks
+                .iter()
+                .filter(|k| k.id == "own-home-variable")
+                .map(|k| match &k.test {
+                    ProbeTest::Env { name, expect } => (name.clone(), expect.clone()),
+                    t => panic!("not a variable's check: {t:?}"),
+                })
+                .collect::<Vec<_>>()
+        };
+        let planned = |p: &PermissionSet| {
+            crate::verify::plan(p, &Config::default(), &sam_paths(), &c.h).checks
+        };
+        assert_eq!(
+            variable(&planned(&reading)),
+            vec![("HOME".to_string(), Some(own.to_string_lossy().into_owned()))]
+        );
+        // The person names `HOME` among the app's own variables.
+        let mut set = reading.clone();
+        set.environment
+            .set
+            .insert("HOME".into(), "/data/elsewhere".into());
+        let mut passed = reading.clone();
+        passed.environment.passthrough.push("HOME".into());
+        for p in [&set, &passed] {
+            assert!(variable(&planned(p)).is_empty(), "{:?}", p.environment);
+            assert_eq!(c.expects(p, OWN_HOME_ID, &own), RW, "{:?}", p.environment);
+        }
+        // No other start has them.
+        for p in [
+            PermissionSet::strict_gui(),
+            perms(|f| whole(f, Perm::Rw)),
+            perms(|f| f.files = Perm::Ro),
+        ] {
+            let checks = planned(&p);
+            assert!(
+                !checks
+                    .iter()
+                    .any(|k| k.id == OWN_HOME_ID || k.id == "own-home-variable"),
+                "{:?}",
+                p.filesystem
+            );
+        }
+        // The object it looks for: the private home SAM keeps, where the
+        // start binds one; any object in a home made new at each start.
+        let kept = c.outside("homes/app");
+        let object = |from: Option<PathBuf>| {
+            let a = Answers {
+                home: home.clone(),
+                own_home: Some(own.clone()),
+                own_home_from: from,
+                ..Answers::default()
+            };
+            let lists = Lists::of(&reading, &Config::default(), &sam_paths(), &c.h);
+            file_checks(&a, &reading, &c.h, &lists)
+                .iter()
+                .find_map(|k| match &k.test {
+                    ProbeTest::Folder {
+                        path,
+                        host_id,
+                        expect: Access::ReadWrite,
+                    } if k.id == OWN_HOME_ID && *path == own => Some(*host_id),
+                    _ => None,
+                })
+                .unwrap_or_else(|| panic!("no check of its own home"))
+        };
+        assert_eq!(object(Some(kept.clone())), probe::identity(&kept));
+        assert!(object(Some(kept)).is_some());
+        assert_eq!(object(None), None);
+    }
+
     /// A start plan that shows more than the settings allow fails the
     /// check: the check never expects more than the most any setting the
     /// sandbox does not refuse grants at the place the app reaches (case
@@ -1438,6 +1571,8 @@ mod tests {
                 bound: r.clone(),
                 why: ExtraWhy::LeftOut,
             }],
+            own_home: None,
+            own_home_from: None,
         };
         let lists = Lists::of(&p, &Config::default(), &sam_paths(), &c.h);
         let checks = file_checks(&a, &p, &c.h, &lists);

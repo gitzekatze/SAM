@@ -714,7 +714,9 @@ fn check_key_of(
 /// lowest changes by itself), without the object of the computer at
 /// the places of [`crate::place_checks`] (a start file or an entry of "your
 /// files" saved anew is another object at the same place, with the same
-/// expectation), and without the checks of SAM's programs and SAM's own
+/// expectation) and at the app's own home apart from the home (SAM makes
+/// that home at the app's first start, so a check before it would have
+/// another key), and without the checks of SAM's programs and SAM's own
 /// folders ([`crate::place_checks::SAMS_OWN_IDS`]), whose paths change by
 /// themselves: SAM's AppImage shows its programs in a new folder on every
 /// start, a start makes the missing names of SAM's programs, and SAM writes
@@ -724,7 +726,9 @@ fn check_key_of(
 /// ([`crate::place_checks::key`]), so a moved AppImage or a moved folder of
 /// SAM's is checked again.
 fn plan_fingerprint(planned: &ProbePlan) -> Vec<serde_json::Value> {
-    let place = |id: &str| crate::place_checks::PLACE_IDS.contains(&id);
+    let place = |id: &str| {
+        crate::place_checks::PLACE_IDS.contains(&id) || id == crate::file_checks::OWN_HOME_ID
+    };
     let sams_own = |id: &str| crate::place_checks::SAMS_OWN_IDS.contains(&id);
     planned
         .checks
@@ -2490,6 +2494,40 @@ mod tests {
             plan_fingerprint(&port(631, true)),
             plan_fingerprint(&port(8080, true)),
             "a granted port is a setting"
+        );
+    }
+
+    /// The object of the computer the check looks for at the app's own home
+    /// apart from the home (the whole home's reading kind) stays out of the
+    /// key: SAM makes that home at the app's first start, so a check before
+    /// it and one after it, with nothing else changed, have the same key.
+    /// Where that home lies, and what the check expects there, enter it.
+    #[test]
+    fn the_key_leaves_out_the_object_of_the_apps_own_home() {
+        let own = |at: &str, host_id, expect| ProbePlan {
+            checks: vec![c(
+                crate::file_checks::OWN_HOME_ID,
+                "Files",
+                "The app's own home",
+                ProbeTest::Folder {
+                    path: at.into(),
+                    host_id,
+                    expect,
+                },
+            )],
+        };
+        let home = sam_core::sandbox::OWN_HOME_INSIDE;
+        assert_eq!(
+            plan_fingerprint(&own(home, None, Access::ReadWrite)),
+            plan_fingerprint(&own(home, Some((1, 2)), Access::ReadWrite))
+        );
+        assert_ne!(
+            plan_fingerprint(&own(home, None, Access::ReadWrite)),
+            plan_fingerprint(&own("/run/sam/other", None, Access::ReadWrite))
+        );
+        assert_ne!(
+            plan_fingerprint(&own(home, None, Access::ReadWrite)),
+            plan_fingerprint(&own(home, None, Access::ReadOnly))
         );
     }
 

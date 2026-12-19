@@ -11,6 +11,9 @@
 //! /tmp, /var/tmp        private tmpfs
 //! /run/user/<uid>       only the sockets that are granted
 //! $HOME                 private per-app home (or tmpfs), plus granted folders
+//! /run/sam/home         $HOME with the whole home shown read-only (its
+//!                       reading kind): the app's own home, writable, while
+//!                       the person's home stays read-only at its place
 //! ```
 
 // The privacy check (crates/sam-jail-cli/tests/network_use.rs): every way
@@ -32,6 +35,7 @@ use sam_core::{BubblewrapStatus, HostInfo, LaunchContext, SandboxCommand};
 pub mod answers;
 pub mod page_answers;
 pub mod plan;
+pub mod reading_kind;
 
 use plan::{Grant, Origin, StartPlan, Why};
 
@@ -1730,8 +1734,8 @@ fn checked_places(
 /// in a folder Bubblewrap makes itself or in an empty one (`--tmpfs`)
 /// where SAM put no link (`--symlink`), or lies in a bind of the
 /// computer's same place where the computer holds no link. In the app's
-/// own home kept between starts (a bind of another folder at the home
-/// `home`), SAM's look at the places Bubblewrap makes there stops the
+/// own home kept between starts (a bind of another folder at `home`),
+/// SAM's look at the places Bubblewrap makes there stops the
 /// start at a link first (sam-runner's `refuse_planted_links`). Below
 /// anything else (`/dev`, `/proc`, a bind of another place) SAM cannot
 /// tell, and answers no: SAM's helper opens the place without following
@@ -1740,7 +1744,9 @@ fn checked_places(
 /// computer's (the AppImage file, SAM's own binds, an extra socket at the
 /// name it is listed by); every other place SAM checks is one the sandbox
 /// reaches without a link by how it is found ([`Views::mount_points`], a
-/// path with its links resolved, the home's own place).
+/// path with its links resolved, the home's own place). `home` is where the
+/// sandbox shows the app's own home ([`StartPlan::own_home_place`]): the
+/// home, or `/run/sam/home` with the whole home's reading kind.
 fn reached_without_link(a: &Args, home: &Path, p: &Path) -> bool {
     reached_without_link_after(&a.mounts, &a.links, home, p)
 }
@@ -3401,8 +3407,9 @@ impl Bubblewrap {
             );
         }
         // What SAM's helper checks at each cover, now that every mount is
-        // noted ([`settle_covers`]).
-        settle_covers(&mut s.a, home, &ctx.private_home);
+        // noted ([`settle_covers`]), with the app's own home where the
+        // sandbox shows it.
+        settle_covers(&mut s.a, plan.own_home_place(), &ctx.private_home);
         if let Some((place, e)) = s.a.changed.first() {
             return Err(changed_place_error(place, e));
         }
@@ -3425,11 +3432,13 @@ impl Bubblewrap {
                 moved_folders: Vec::new(),
             }));
         }
-        let generated_files = vec![
+        let mut generated_files = vec![
             ctx.runtime_dir.join("passwd"),
             ctx.runtime_dir.join("group"),
             ctx.runtime_dir.join("hosts"),
         ];
+        // SAM's copy of `user-dirs.dirs` for the whole home's reading kind.
+        generated_files.extend(plan.grants_from(Origin::SamFile).map(|g| g.source.clone()));
         #[cfg(test)]
         NOTED.with(|n| *n.borrow_mut() = s.a.mounts.iter().map(|m| m.at.clone()).collect());
         // Every judged place SAM opened for this command, and every cover
@@ -3940,6 +3949,51 @@ impl Section<'_> {
                 }
                 notes.extend(r.notes.iter().cloned());
             }
+            // The whole home's reading kind ([`reading_kind`]): the app's
+            // own home at its own place apart from the home, writable, as
+            // the one without the whole home is bound at the home (below),
+            // or an empty folder of the sandbox's own there where that home
+            // is not kept between starts; the folders every home has made
+            // in it, and SAM's copy of `user-dirs.dirs` bound read-only in
+            // it, checked by SAM's helper. Nothing else: no font, font
+            // setting or theme is bound into it (the owner's choice B for
+            // HOME-E). It lies outside the home, so the home's own mounts
+            // never reach it and it reaches none of them.
+            if let Some(own_at) = &plan.own_home_at {
+                match plan.grants_from(Origin::OwnHome).next() {
+                    Some(g) => {
+                        let own = &g.source;
+                        mount(own_at, &|m| {
+                            if !g.held() && fs::symlink_metadata(own).is_err() {
+                                m.op2(g.op(), own, own_at);
+                            } else {
+                                m.bind_grant(plan, g);
+                            }
+                        });
+                    }
+                    None => mount(own_at, &|m| m.op1("--tmpfs", own_at)),
+                }
+                for d in reading_kind::HOME_FOLDERS {
+                    let dir = own_at.join(d);
+                    mount(&dir, &|m| {
+                        m.push("--dir").path(&dir);
+                    });
+                }
+                // Written by the launcher before the command is built
+                // ([`write_identity_files`]); in a command built without
+                // it (the golden record, a test), bound as before, and
+                // Bubblewrap ends a start that runs it, naming it.
+                for g in plan.grants_from(Origin::SamFile) {
+                    let file = &g.source;
+                    mount(&g.dest, &|m| {
+                        if !g.held() && fs::symlink_metadata(file).is_err() {
+                            m.op2(g.op(), file, &g.dest);
+                        } else {
+                            m.bind_grant(plan, g);
+                        }
+                    });
+                }
+            }
             entries_at = made.get();
             your_files(&mut mount_entry, notes);
             // Each granted user folder at its own access, wherever the home
@@ -3998,10 +4052,8 @@ impl Section<'_> {
                     m.op1("--tmpfs", &home);
                 }),
             }
-            // The folders every home has: some apps create theirs with a
-            // plain mkdir and fail without the parent (night run 2026-11-18:
-            // Widelands could not create ~/.local/share/widelands).
-            for d in [".config", ".local/share", ".local/state", ".cache"] {
+            // The folders every home has ([`reading_kind::HOME_FOLDERS`]).
+            for d in reading_kind::HOME_FOLDERS {
                 let dir = home.join(d);
                 mount(&dir, &|m| {
                     m.push("--dir").path(&dir);
@@ -4418,7 +4470,7 @@ impl Section<'_> {
         // ([`reached_without_link`]); bound as before, unchecked, where it
         // cannot.
         for g in plan.grants_from(Origin::SamBind) {
-            if reached_without_link(a, &home, &g.dest) {
+            if reached_without_link(a, plan.own_home_place(), &g.dest) {
                 a.bind_grant(plan, g);
             } else {
                 a.op2(g.op(), &g.source, &g.dest);
@@ -4773,7 +4825,7 @@ impl Section<'_> {
             // start is prepared ends the start ([`Args::bind_held`]). Only
             // where SAM can tell that the sandbox reaches that name without a
             // link ([`reached_without_link`]); elsewhere bound as before.
-            if !reached_without_link(a, &h.home, &sp) {
+            if !reached_without_link(a, plan.own_home_place(), &sp) {
                 a.op2("--bind-try", &real, &sp);
                 continue;
             }
@@ -4825,7 +4877,10 @@ impl Section<'_> {
         let ctx = self.ctx;
         let p = &ctx.permissions;
         let h = &ctx.host;
-        let home = h.home.clone();
+        // The app's home: with the whole home's reading kind its own home at
+        // `/run/sam/home`, the place the passwd entry names too
+        // ([`reading_kind::home_inside`]).
+        let home = reading_kind::home_inside(p, h);
         let run = Bubblewrap::runtime_dir(ctx);
         // Where the app starts, never a folder it cannot see (audit L-F16:
         // `cd ~/private/clientX && sam-jail run app` told the app that
@@ -4910,7 +4965,9 @@ impl Section<'_> {
 
     /// The folder the app starts in: the one it was started from, if the app
     /// sees it (granted, or holding a file named on the command line, `hx
-    /// notes.txt`, so that relative names find the file); else its home.
+    /// notes.txt`, so that relative names find the file); else its home,
+    /// with the whole home's reading kind its own home at `/run/sam/home`,
+    /// since the home is read-only there ([`reading_kind::home_inside`]).
     fn start_dir(&self) -> PathBuf {
         let ctx = self.ctx;
         let in_owd = self
@@ -4922,7 +4979,7 @@ impl Section<'_> {
         if views.visible(&ctx.owd) || views.visible(&resolve(&ctx.owd)) || in_owd {
             ctx.owd.clone()
         } else {
-            ctx.host.home.clone()
+            reading_kind::home_inside(&ctx.permissions, &ctx.host)
         }
     }
 
@@ -5307,13 +5364,17 @@ fn rewrite_xauthority(data: &[u8], from: &str, to: &str) -> Vec<u8> {
 pub const LOCALHOST_ONLY_HOSTS: &str =
     "127.0.0.1 localhost\n::1 localhost ip6-localhost ip6-loopback\n";
 
-/// Write the synthetic passwd/group files referenced by the command.
+/// Write the synthetic passwd/group files referenced by the command, and
+/// with the whole home's reading kind SAM's copy of `user-dirs.dirs`
+/// ([`reading_kind::user_dirs_text`]).
 pub fn write_identity_files(ctx: &LaunchContext) -> Result<()> {
     fs::create_dir_all(&ctx.runtime_dir)?;
     let h = &ctx.host;
     if ctx.permissions.display.x11 {
         write_xauthority(ctx)?;
     }
+    // The home the app's entry names is the one `HOME` names
+    // ([`reading_kind::home_inside`]).
     fs::write(
         ctx.runtime_dir.join("passwd"),
         format!(
@@ -5321,9 +5382,10 @@ pub fn write_identity_files(ctx: &LaunchContext) -> Result<()> {
             u = h.user,
             uid = h.uid,
             gid = h.gid,
-            home = h.home.display()
+            home = reading_kind::home_inside(&ctx.permissions, h).display()
         ),
     )?;
+    reading_kind::write_user_dirs(ctx)?;
     fs::write(
         ctx.runtime_dir.join("group"),
         format!("{u}:x:{gid}:\nnobody:x:65534:\n", u = h.user, gid = h.gid),

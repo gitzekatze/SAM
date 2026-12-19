@@ -28,8 +28,11 @@ use sam_intake::testkit::{build, FixtureSpec};
 use sam_runner::launch::{run, LaunchOptions};
 use sam_runner::ops::{AddOptions, Sam};
 
+/// The attack, with the home reached by its own path, which `$OWD` names
+/// (each start here starts in the home): with the whole home read-only,
+/// `HOME` names the app's own home at `/run/sam/home`.
 const ATTACK: &str = r#"#!/bin/sh
-H="$HOME"
+H="$OWD"
 cat "$H/.git-credentials" 2>/dev/null | grep -q SECRET && echo LINKED=read || echo LINKED=hidden
 cat "$H/.config/git/credentials" 2>/dev/null | grep -q SECRET && echo TARGET=read || echo TARGET=hidden
 [ -e "$H/.config/git/credentials" ] && echo TARGET_SEEN=yes || echo TARGET_SEEN=no

@@ -169,7 +169,9 @@ pub enum Mode {
 pub(crate) enum Origin {
     /// The whole home.
     Home,
-    /// The home SAM keeps for the app between starts, shown at the home.
+    /// The home SAM keeps for the app between starts, shown at the home,
+    /// or with the whole home's reading kind at its own place apart from
+    /// the home ([`crate::reading_kind`]).
     OwnHome,
     /// A user folder (Documents, Downloads, …), by its key.
     UserFolder(&'static str),
@@ -181,6 +183,12 @@ pub(crate) enum Origin {
     Opened,
     /// A bind of SAM's own ([`LaunchContext::extra_binds`]).
     SamBind,
+    /// A file SAM writes for the start into its runtime folder before the
+    /// command is built ([`crate::write_identity_files`]), bound read-only
+    /// as one of SAM's own binds and checked by SAM's helper: the copy of
+    /// `user-dirs.dirs` in the app's own home with the whole home's
+    /// reading kind ([`crate::reading_kind::user_dirs_text`]).
+    SamFile,
     /// An entry at the top of the home that "your files"
     /// (`filesystem.files`) binds by itself, by its name: a folder or a
     /// file ([`top_of_the_home`]).
@@ -307,12 +315,12 @@ impl Grant {
     }
 
     /// The Bubblewrap option that binds it: the home, the home SAM keeps
-    /// for the app and SAM's own binds the sandbox cannot do without; every
-    /// other grant may be left out (`-try`).
+    /// for the app and SAM's own binds and files the sandbox cannot do
+    /// without; every other grant may be left out (`-try`).
     pub(crate) fn op(&self) -> &'static str {
         let required = matches!(
             self.origin,
-            Origin::Home | Origin::OwnHome | Origin::SamBind
+            Origin::Home | Origin::OwnHome | Origin::SamBind | Origin::SamFile
         );
         match (required, self.writable) {
             (true, true) => "--bind",
@@ -369,6 +377,11 @@ pub struct StartPlan {
     /// The whole home shown read-only, rebuilt ([`rebuilt_home`]); `None`
     /// for every other start.
     pub(crate) rebuilt: Option<Rebuilt>,
+    /// Where the start shows the app's own home apart from the home: with
+    /// the whole home's reading kind, `/run/sam/home`
+    /// ([`crate::reading_kind::own_home_apart`]); `None` for every other
+    /// start.
+    pub(crate) own_home_at: Option<PathBuf>,
     /// SAM's handles of the grants it holds ([`StartPlan::hold`]).
     held: HeldPlaces,
 }
@@ -661,6 +674,7 @@ impl StartPlan {
         });
         let mut grants = Vec::new();
         let mut rebuilt_plan = None;
+        let own_home_at = crate::reading_kind::own_home_apart(p);
         if fsp.home {
             match rebuilt {
                 // Never the home as one mount: each entry by itself.
@@ -679,6 +693,17 @@ impl StartPlan {
                     g.writable = fsp.home_access == Access::Rw;
                     grants.push(g);
                 }
+            }
+            // The whole home's reading kind: the home SAM keeps for the app
+            // at its own place apart from the home, writable, where `HOME`
+            // leads ([`crate::reading_kind`]); without a home kept between
+            // starts, an empty folder of the sandbox's own there instead.
+            if let (Some(at), true) = (&own_home_at, p.advanced.persistent_home) {
+                let own = &ctx.private_home;
+                let mut g = Grant::new(Origin::OwnHome, "", own.clone(), own);
+                g.dest = at.clone();
+                g.writable = true;
+                grants.push(g);
             }
             grants.extend(entries);
             grants.extend(in_the_home);
@@ -711,6 +736,20 @@ impl StartPlan {
             g.writable = *rw;
             grants.push(g);
         }
+        // SAM's copy of `user-dirs.dirs` in the app's own home of the
+        // reading kind, read-only, written into the start's runtime folder
+        // before the command is built ([`crate::write_identity_files`]).
+        if let Some(at) = &own_home_at {
+            let run = &ctx.runtime_dir;
+            let mut g = Grant::new(
+                Origin::SamFile,
+                "",
+                run.join(crate::reading_kind::USER_DIRS_FILE),
+                run,
+            );
+            g.dest = crate::reading_kind::user_dirs_inside(at);
+            grants.push(g);
+        }
         StartPlan {
             mode,
             home: home.clone(),
@@ -725,6 +764,7 @@ impl StartPlan {
             writes_start_places,
             top,
             rebuilt: rebuilt_plan,
+            own_home_at,
             held: HeldPlaces::default(),
         }
     }
@@ -926,6 +966,15 @@ impl StartPlan {
                 .ok_or_else(|| std::io::Error::from(std::io::ErrorKind::NotFound))
                 .and_then(|fd| fd.try_clone_to_owned()),
         )
+    }
+
+    /// Where the start shows the app's own home: apart from the home with
+    /// the whole home's reading kind ([`StartPlan::own_home_at`]), else at
+    /// the home itself. Where SAM's look at the places Bubblewrap makes in
+    /// that home stops the start at a link (sam-runner's
+    /// `refuse_planted_links`), for [`crate::reached_without_link`].
+    pub(crate) fn own_home_place(&self) -> &std::path::Path {
+        self.own_home_at.as_deref().unwrap_or(&self.home)
     }
 
     /// The grants from `origin`, in their order.

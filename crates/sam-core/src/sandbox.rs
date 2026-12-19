@@ -137,8 +137,25 @@ impl LaunchContext {
     }
 }
 
-/// Names SAM itself uses in `/run/sam` inside the sandbox.
-const RUN_SAM_OWN: &[&str] = &["bin", "sam-jail-run", "sandbox.json", "app", "rooms"];
+/// Names SAM itself uses in `/run/sam` inside the sandbox: `home` is the
+/// app's own home with the whole home's reading kind ([`OWN_HOME_INSIDE`]).
+const RUN_SAM_OWN: &[&str] = &[
+    "bin",
+    "sam-jail-run",
+    "sandbox.json",
+    "app",
+    "rooms",
+    "home",
+];
+
+/// Where the app's own home lies inside the sandbox with the whole home's
+/// reading kind (the whole home shown read-only): the folder SAM keeps for
+/// the app (`homes/<app>`), or an empty folder of the sandbox's own where
+/// that home is not kept between starts, bound writable beside SAM's other
+/// places in `/run/sam`. `HOME` and the passwd entry name it. Outside
+/// `/home`, so no person's home can lie there, and not a place of
+/// Flatpak's.
+pub const OWN_HOME_INSIDE: &str = "/run/sam/home";
 
 /// Where the AppImage file `name` is shown inside the sandbox (`$APPIMAGE`):
 /// `/run/sam/<name>`, or `/run/sam/app/<name>` for a name SAM uses there
@@ -900,14 +917,23 @@ mod appimage_place_tests {
     use std::path::Path;
 
     /// An AppImage file named like one of SAM's own files in the sandbox
-    /// gets a folder of its own instead of covering SAM's (audit S-F17).
+    /// gets a folder of its own instead of covering SAM's (audit S-F17),
+    /// also one called `home`, the name of the app's own home with the
+    /// whole home's reading kind (`/run/sam/home`).
     #[test]
     fn an_appimage_never_covers_sams_own_files() {
         assert_eq!(
             appimage_inside(OsStr::new("Krita.AppImage")),
             Path::new("/run/sam/Krita.AppImage")
         );
-        for own in ["bin", "sam-jail-run", "sandbox.json", "app", "rooms"] {
+        for own in [
+            "bin",
+            "sam-jail-run",
+            "sandbox.json",
+            "app",
+            "rooms",
+            "home",
+        ] {
             assert_eq!(
                 appimage_inside(OsStr::new(own)),
                 Path::new("/run/sam/app").join(own)

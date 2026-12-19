@@ -323,7 +323,7 @@ about = "Inside the sandbox an app sees only what you allowed: files, network, d
 id = 10
 area = "C"
 promise = "The app sees only a private home folder and the folders you grant."
-code = ["sam-sandbox/src/lib.rs", "sam-sandbox/src/plan.rs", "sam-core/src/host.rs", "sam-core/src/util.rs", "sam-core/src/place_check.rs", "sam-core/src/sandbox.rs", "sam-runner/src/kernel.rs", "sam-runner/src/launch.rs", "sam-core/src/places.rs", "sam-runner/src/ops/profiles.rs", "sam-runner/src/same_plan.rs", "sam-runner/src/read_only_places.rs"]
+code = ["sam-sandbox/src/lib.rs", "sam-sandbox/src/plan.rs", "sam-sandbox/src/reading_kind.rs", "sam-core/src/host.rs", "sam-core/src/util.rs", "sam-core/src/place_check.rs", "sam-core/src/sandbox.rs", "sam-runner/src/kernel.rs", "sam-runner/src/launch.rs", "sam-core/src/places.rs", "sam-runner/src/ops/profiles.rs", "sam-runner/src/same_plan.rs", "sam-runner/src/read_only_places.rs"]
 tests = [
   "your_files_shows_visible_entries_and_never_the_hidden_ones",
   "files_saved_at_the_top_are_named_as_text_only",
@@ -558,6 +558,20 @@ tests = [
   "a_read_only_home_with_more_entries_than_the_open_file_limit_still_starts",
   "a_link_of_sams_with_another_target_is_replaced_with_a_note",
   "a_link_of_sams_with_another_target_is_replaced_and_named_at_the_start",
+  "the_reading_kind_binds_its_own_home_writable_at_run_sam_home",
+  "without_a_home_kept_the_reading_kind_has_an_empty_own_home",
+  "nothing_of_the_persons_is_bound_into_the_reading_kinds_own_home",
+  "the_reading_kind_starts_in_its_own_home_where_it_cannot_see_the_start_folder",
+  "a_bind_of_sams_own_into_the_reading_kinds_own_home_is_checked",
+  "the_copy_of_user_dirs_names_every_user_folder_at_its_real_place",
+  "a_place_the_copy_cannot_write_as_it_is_is_named_as_the_home",
+  "only_the_reading_kind_has_its_own_home_apart",
+  "landlock_lets_the_reading_kind_write_its_own_home_and_never_the_home",
+  "the_reading_kind_gives_the_app_its_own_home_and_keeps_the_home_read_only",
+  "without_a_home_kept_the_reading_kinds_own_home_is_new_and_empty_at_each_start",
+  "a_link_at_a_place_sam_makes_in_the_reading_kinds_own_home_stops_the_start",
+  "the_font_settings_stay_read_only_below_a_writable_config_folder",
+  "a_user_folder_keeps_its_access_at_its_real_place_with_the_reading_kind",
 ]
 
 [[function]]
@@ -1282,6 +1296,9 @@ tests = [
   "every_probe_of_a_folder_or_file_finds_the_same_writing_for_one_object",
   "a_probe_left_out_at_a_place_is_covered_by_one_kept_there",
   "a_folder_of_another_user_is_picked_by_its_owner_and_mode_and_a_miss_names_each",
+  "the_reading_kind_is_checked_in_its_own_home",
+  "the_key_leaves_out_the_object_of_the_apps_own_home",
+  "the_check_passes_the_reading_kind_and_fails_it_with_another_own_home",
 ]
 checks = ["tests/real-apps/run.sh"]
 

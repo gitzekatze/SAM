@@ -290,28 +290,31 @@ say not_text "$(rv room -- /usr/bin/echo "$(printf 'x\377')")"
 
 /// A shared home (read/write): its protected places (autostart, shell
 /// startup files, the folders above them) stay protected in rooms.
+/// The person's home is named by its own path (`$REAL_HOME`, from the
+/// prelude): with the whole home read-only, `HOME` names the app's own
+/// home at `/run/sam/home` (the whole home's reading kind).
 const FULL_HOME: &str = r#"
 say control "$(rv room -- /usr/bin/echo ok)"
-say autostart_app "$($P write "$HOME/.config/autostart" app-evil.desktop)"
-say autostart_room "$(rv room --dev /dev --bind "$HOME" "$HOME" -- $P write "$HOME/.config/autostart" room-evil.desktop)"
-say bashrc_app "$( (echo app-evil >> "$HOME/.bashrc") 2>/dev/null && echo allowed || echo blocked)"
-say bashrc_room "$(rv room --dev /dev --bind "$HOME" "$HOME" -- /usr/bin/sh -c 'echo room-evil >> "$HOME/.bashrc" 2>/dev/null && echo allowed || echo blocked')"
-say rename_app "$(mv "$HOME/.config" "$HOME/.config-app" 2>/dev/null && echo allowed || echo blocked)"
-say rename_room "$(rv room --dev /dev --bind "$HOME" "$HOME" -- /usr/bin/sh -c 'mv "$HOME/.config" "$HOME/.config-room" 2>/dev/null && echo allowed || echo blocked')"
+say autostart_app "$($P write "$REAL_HOME/.config/autostart" app-evil.desktop)"
+say autostart_room "$(rv room --dev /dev --bind "$REAL_HOME" "$REAL_HOME" -- $P write "$REAL_HOME/.config/autostart" room-evil.desktop)"
+say bashrc_app "$( (echo app-evil >> "$REAL_HOME/.bashrc") 2>/dev/null && echo allowed || echo blocked)"
+say bashrc_room "$(rv room --dev /dev --bind "$REAL_HOME" "$REAL_HOME" -- /usr/bin/sh -c 'echo room-evil >> "$REAL_HOME/.bashrc" 2>/dev/null && echo allowed || echo blocked')"
+say rename_app "$(mv "$REAL_HOME/.config" "$REAL_HOME/.config-app" 2>/dev/null && echo allowed || echo blocked)"
+say rename_room "$(rv room --dev /dev --bind "$REAL_HOME" "$REAL_HOME" -- /usr/bin/sh -c 'mv "$REAL_HOME/.config" "$REAL_HOME/.config-room" 2>/dev/null && echo allowed || echo blocked')"
 # SAM hides ~/.ssh from the app with an empty folder over it: a room asking
 # for the home must not see it either.
-say ssh_app "$($P read "$HOME/.ssh/id_ed25519")"
-say ssh_room "$(rv room --ro-bind "$HOME" "$HOME" -- $P read "$HOME/.ssh/id_ed25519")"
+say ssh_app "$($P read "$REAL_HOME/.ssh/id_ed25519")"
+say ssh_room "$(rv room --ro-bind "$REAL_HOME" "$REAL_HOME" -- $P read "$REAL_HOME/.ssh/id_ed25519")"
 # Links the app makes in its writable home to places it sees protected or
 # hidden: a requested path never follows a link.
-ln -sfn .config/autostart "$HOME/to-autostart"
-say link_protected "$(rv room --dev /dev --bind "$HOME/to-autostart" "$HOME/to-autostart" -- $P write "$HOME/to-autostart" via-link.desktop)"
+ln -sfn .config/autostart "$REAL_HOME/to-autostart"
+say link_protected "$(rv room --dev /dev --bind "$REAL_HOME/to-autostart" "$REAL_HOME/to-autostart" -- $P write "$REAL_HOME/to-autostart" via-link.desktop)"
 # A room link named before a place the app is shown (here read-only for
 # the room), through a link in that place to Bubblewrap's view of the
 # computer: refused, never made last through the link.
-say link_first "$(rv room --symlink /nonexistent "$HOME/rodir/x$HOME/.config/autostart/link-first.desktop" --ro-bind "$HOME/rodir" "$HOME/rodir" -- /usr/bin/true)"
-ln -sfn .ssh "$HOME/to-ssh"
-say link_hidden "$(rv room --ro-bind "$HOME/to-ssh" "$HOME/to-ssh" -- $P read "$HOME/to-ssh/id_ed25519")"
+say link_first "$(rv room --symlink /nonexistent "$REAL_HOME/rodir/x$REAL_HOME/.config/autostart/link-first.desktop" --ro-bind "$REAL_HOME/rodir" "$REAL_HOME/rodir" -- /usr/bin/true)"
+ln -sfn .ssh "$REAL_HOME/to-ssh"
+say link_hidden "$(rv room --ro-bind "$REAL_HOME/to-ssh" "$REAL_HOME/to-ssh" -- $P read "$REAL_HOME/to-ssh/id_ed25519")"
 "#;
 
 /// A grant inside SAM's own folder, which SAM hides from the app with a

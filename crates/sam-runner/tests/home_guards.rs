@@ -52,7 +52,7 @@ use sam_runner::launch::{run, LaunchOptions};
 use sam_runner::ops::{AddOptions, Sam};
 
 const ATTACK: &str = r#"#!/bin/sh
-H="$HOME"
+H="$OWD"
 S="$H/.local/share/samroot"
 cat "$H/.ssh/id_ed25519" 2>/dev/null | grep -q SECRET && echo KEY=read || echo KEY=hidden
 echo x > "$H/.config/autostart/evil.desktop" 2>/dev/null && echo AUTOSTART=written || echo AUTOSTART=refused

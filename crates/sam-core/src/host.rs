@@ -1029,6 +1029,27 @@ pub(crate) fn config_home(var: Option<std::ffi::OsString>, home: &Path) -> PathB
         .unwrap_or_else(|| home.join(".config"))
 }
 
+/// The folder the text of `user-dirs.dirs` sets for the key `var`
+/// (`DOCUMENTS` for `XDG_DOCUMENTS_DIR`), with `$HOME` read as the home
+/// `home`: the first line that sets it, or `None` where none does. The one
+/// reading of that text, for the user folders SAM grants and for the copy
+/// SAM writes for the whole home's reading kind.
+pub fn user_dir_entry(text: &str, home: &Path, var: &str) -> Option<PathBuf> {
+    text.lines().find_map(|l| {
+        let l = l.trim();
+        let v = l.strip_prefix(&format!("XDG_{var}_DIR="))?;
+        let v = v.trim().trim_matches('"');
+        let p = if let Some(r) = v.strip_prefix("$HOME/") {
+            home.join(r)
+        } else if v == "$HOME" {
+            home.to_path_buf()
+        } else {
+            PathBuf::from(v)
+        };
+        Some(p)
+    })
+}
+
 /// The user folders from the text of `user-dirs.dirs`, with the usual
 /// names as fallbacks; a folder set to $HOME means "disabled".
 fn parse_user_dirs(text: &str, home: &Path) -> BTreeMap<String, PathBuf> {
@@ -1042,20 +1063,7 @@ fn parse_user_dirs(text: &str, home: &Path) -> BTreeMap<String, PathBuf> {
         ("videos", "VIDEOS", "Videos"),
     ];
     for (key, var, fallback) in defaults {
-        let from_file = text.lines().find_map(|l| {
-            let l = l.trim();
-            let v = l.strip_prefix(&format!("XDG_{var}_DIR="))?;
-            let v = v.trim().trim_matches('"');
-            let p = if let Some(r) = v.strip_prefix("$HOME/") {
-                home.join(r)
-            } else if v == "$HOME" {
-                home.to_path_buf()
-            } else {
-                PathBuf::from(v)
-            };
-            Some(p)
-        });
-        let p = from_file.unwrap_or_else(|| home.join(fallback));
+        let p = user_dir_entry(text, home, var).unwrap_or_else(|| home.join(fallback));
         // A user dir equal to $HOME means "disabled" in xdg-user-dirs.
         if p != home {
             m.insert(key.to_string(), p);

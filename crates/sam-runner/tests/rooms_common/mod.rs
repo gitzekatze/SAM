@@ -229,7 +229,9 @@ impl World {
     /// - `rv CMD…` prints what CMD printed, or `refused` when it printed
     ///   nothing (no room was built);
     /// - `say NAME VALUE` reports one result as `CASE NAME=VALUE`;
-    /// - `$P` runs the probe.
+    /// - `$P` runs the probe;
+    /// - `$REAL_HOME` names the person's home by its own path, also where
+    ///   `HOME` names the app's own home (the whole home's reading kind).
     pub fn prelude(&self) -> String {
         format!(
             r#"SYS=""
@@ -249,7 +251,9 @@ HOST_KEY={home}/.ssh/id_ed25519
 PORT={port}
 ABSTRACT={abs}
 TEST_PID={pid}
-export SECRET_FILE SECRET_DIR OTHER_APP SAM_SETTINGS HOST_KEY PORT ABSTRACT TEST_PID"#,
+export SECRET_FILE SECRET_DIR OTHER_APP SAM_SETTINGS HOST_KEY PORT ABSTRACT TEST_PID
+REAL_HOME={home}
+export REAL_HOME"#,
             secret = self.secret_dir.display(),
             other = self.other_app.display(),
             settings = self.sam.paths.config_file().display(),

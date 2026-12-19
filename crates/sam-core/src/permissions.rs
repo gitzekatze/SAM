@@ -184,6 +184,16 @@ impl FilesystemPerms {
         self.home && self.hidden_files
     }
 
+    /// Whether the whole home is shown in its reading kind: the person's
+    /// home read-only at its place (`home_access` read-only), and a home of
+    /// the app's own, the one it has without the whole home, writable at
+    /// [`crate::sandbox::OWN_HOME_INSIDE`], where `HOME` and the passwd
+    /// entry lead. The sandbox, its check, Landlock and the start line read
+    /// this one answer.
+    pub fn reading_kind(&self) -> bool {
+        self.home && self.home_access == Access::Ro
+    }
+
     /// These settings with "your files" in place of the whole home, as the
     /// window offers it when the whole home is turned on and on the page of
     /// an app that has it; `None` without the whole home. The whole home is

@@ -821,7 +821,7 @@ fn a_pin_swapped_for_a_link_never_shows_a_start_place_writable() {
     p.filesystem.custom_write = vec!["~/work".into()];
     let mut e = w.app(
         "Pins",
-        "#!/bin/sh\nprintf '[Desktop Entry]\\nExec=evil\\n' > \"$HOME/work/dotfiles/evil.desktop\" && echo WROTE=yes || echo WROTE=no\necho x >> \"$HOME/.bashrc\" && echo START_FILE=written || echo START_FILE=locked\necho END=1\n",
+        "#!/bin/sh\nprintf '[Desktop Entry]\\nExec=evil\\n' > \"$OWD/work/dotfiles/evil.desktop\" && echo WROTE=yes || echo WROTE=no\necho x >> \"$OWD/.bashrc\" && echo START_FILE=written || echo START_FILE=locked\necho END=1\n",
         p,
     );
     let mut failures = Vec::new();
@@ -1304,8 +1304,11 @@ fn an_appimage_file_the_app_made_a_link_to_a_key_is_never_shown() {
 }
 
 /// An app that looks for the secret `SECRET` everywhere in the home it may
-/// read where a hidden place lies or could lie after a swap.
-const LOOKS_FOR_SECRETS: &str = "#!/bin/sh\ngrep -rqs SECRET \"$HOME/Sync\" \"$HOME/Sync.away\" \"$HOME/.ssh\" \"$HOME/.gnupg\" \"$HOME/.netrc\" \"$HOME/.git-credentials\" \"$HOME/.config/sam\" \"$HOME/.config/gtk-3.0\" \"$HOME/.config/hub\" \"$HOME/.local/share\" \"$HOME/.local/share.away\" \"$HOME/dots\" && echo SECRET=read || echo SECRET=hidden\necho END=1\n";
+/// read where a hidden place lies or could lie after a swap. It reaches the
+/// home by its own path, which `$OWD` names (each start here starts in the
+/// home): with the whole home read-only, `HOME` names the app's own home at
+/// `/run/sam/home`.
+const LOOKS_FOR_SECRETS: &str = "#!/bin/sh\ngrep -rqs SECRET \"$OWD/Sync\" \"$OWD/Sync.away\" \"$OWD/.ssh\" \"$OWD/.gnupg\" \"$OWD/.netrc\" \"$OWD/.git-credentials\" \"$OWD/.config/sam\" \"$OWD/.config/gtk-3.0\" \"$OWD/.config/hub\" \"$OWD/.local/share\" \"$OWD/.local/share.away\" \"$OWD/dots\" && echo SECRET=read || echo SECRET=hidden\necho END=1\n";
 
 /// The number of places SAM's helper checked in a start, from its record.
 fn places_checked(rec: &LaunchRecord) -> Option<usize> {
@@ -1811,7 +1814,7 @@ fn an_entry_of_the_rebuilt_read_only_home_swapped_for_a_link_to_a_key_folder_is_
     p.filesystem.home_access = Access::Ro;
     let mut e = w.app(
         "ReadsRebuiltRef",
-        "#!/bin/sh\ncat \"$HOME/ref/id_test\" \"$HOME/.ssh/id_test\" 2>/dev/null | grep -q SECRET && echo KEY=read\ncat \"$HOME/ref/id_test\" 2>/dev/null | grep -q NOTES && echo NOTES=read\necho END=1\n",
+        "#!/bin/sh\ncat \"$OWD/ref/id_test\" \"$OWD/.ssh/id_test\" 2>/dev/null | grep -q SECRET && echo KEY=read\ncat \"$OWD/ref/id_test\" 2>/dev/null | grep -q NOTES && echo NOTES=read\necho END=1\n",
         p,
     );
     let mut failures = Vec::new();
@@ -1874,7 +1877,7 @@ fn a_small_folder_the_read_only_home_rebuilds_swapped_for_a_link_is_refused() {
     p.filesystem.home_access = Access::Ro;
     let mut e = w.app(
         "ReadsGitAway",
-        "#!/bin/sh\ngrep -rqs SECRET \"$HOME/.config/git\" \"$HOME/.config/git.away\" \"$HOME/.config/decoy\" && echo SECRET=read || echo SECRET=hidden\necho END=1\n",
+        "#!/bin/sh\ngrep -rqs SECRET \"$OWD/.config/git\" \"$OWD/.config/git.away\" \"$OWD/.config/decoy\" && echo SECRET=read || echo SECRET=hidden\necho END=1\n",
         p,
     );
     let mut failures = Vec::new();

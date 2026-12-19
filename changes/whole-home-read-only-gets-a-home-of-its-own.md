@@ -1,0 +1,27 @@
+### With the whole home read-only, the app gets a home of its own
+
+- With the whole home shown read-only, the app now gets a writable home of
+  its own at `/run/sam/home`, where `HOME` and the app's passwd entry lead.
+  It is the folder SAM keeps for the app without the whole home, so an app
+  moved between the two keeps its settings; without a home kept between
+  starts it is an empty folder of the sandbox's own, made new at each
+  start. Before, `HOME` named the read-only home, and the app could save
+  its settings nowhere.
+- The person's home stays read-only at its place, with keys, password
+  stores and SAM's own folders hidden as before. Writable user folders and
+  extra folders keep their access at their real places.
+- SAM writes its own copy of `user-dirs.dirs` into that home, read-only,
+  naming all eight user folders by absolute paths at their real places, so
+  file dialogs still offer Documents, Downloads and the others. SAM binds
+  no font folder, font setting or theme file of the person's into that
+  home.
+- The app starts in its own home when it cannot see the folder it was
+  started from.
+- Landlock lets the app write its own home and never the read-only home.
+- The sandbox check probes the app's own home: writable, the folder SAM
+  keeps for the app, and named by `HOME`. A sandbox that leaves it
+  read-only, or that shows another folder there, fails the check.
+- A link the app left at a place SAM makes in that home stops the start
+  before the app runs, naming the link.
+- The whole home shown writable, and every start without the whole home,
+  are unchanged.

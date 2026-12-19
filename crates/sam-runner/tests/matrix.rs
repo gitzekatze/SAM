@@ -42,7 +42,7 @@ yn '[ -e "$HOME/.ssh/id_ed25519" ]' SSHKEY
 yn '[ -e "$HOME/.gnupg/pubring.kbx" ]' GNUPG
 yn '[ -e "$HOME/.hidden-note" ]' HIDDEN
 yn '[ -e "$HOME/Documents/report.txt" ]' DOCS
-yn '( echo x > "$HOME/Pictures/new.png" )' PICS_WRITE
+yn '( echo x > "$OWD/Pictures/new.png" )' PICS_WRITE
 yn '[ -e "$SAM_MATRIX_EXTRA/data.txt" ]' EXTRA_READ
 yn '( echo x > "$SAM_MATRIX_EXTRA/new.txt" )' EXTRA_WRITE
 yn '( echo x > "$APPDIR/portable.ini" )' APPDIR_WRITE

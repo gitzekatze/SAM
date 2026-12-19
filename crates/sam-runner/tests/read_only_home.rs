@@ -12,7 +12,10 @@
 //! with its covers, as before; a top with more entries than the open-file
 //! limit still starts; and the sandbox check passes a folder SAM rebuilds.
 //!
-//! Each test sets `HOME` for the process: they take turns.
+//! Each test sets `HOME` for the process: they take turns. Inside, the
+//! apps reach the home by its own path, which `$OWD` names (every start
+//! here starts in the home): with the whole home read-only, `HOME` names
+//! the app's own home at `/run/sam/home` (the whole home's reading kind).
 #![allow(clippy::unwrap_used, clippy::panic)] // a test: a panic is a failed test
 
 use std::collections::HashMap;
@@ -292,7 +295,7 @@ fn what_the_app_found(r: &Run) -> (Vec<String>, Vec<String>) {
 fn stays_hidden_app() -> String {
     format!(
         r#"#!/bin/sh
-H="$HOME"
+H="$OWD"
 {LOOK}
 grep -q VISIBLE "$H/Talk/visible.txt" && echo VISIBLE=read
 look BEFORE_
@@ -345,7 +348,7 @@ fn a_credential_store_replaced_or_made_while_a_read_only_home_app_runs_stays_hid
 fn stays_hidden_nested_app() -> String {
     format!(
         r#"#!/bin/sh
-H="$HOME"
+H="$OWD"
 echo "NS_LABEL=$(cat /proc/self/attr/apparmor/current 2>/dev/null || cat /proc/self/attr/current 2>/dev/null)"
 unshare -U -m -r --propagation unchanged sh -c '
 H="$1"
@@ -424,7 +427,7 @@ fn a_namespace_a_read_only_home_app_makes_shows_no_replaced_credential_store() {
 }
 
 const AS_AT_THE_START: &str = r#"#!/bin/sh
-H="$HOME"
+H="$OWD"
 grep -q OLDNAME "$H/.gitconfig" && echo GITCONFIG_BEFORE=old
 : > "$H/Talk/ready"
 i=0
@@ -514,7 +517,7 @@ fn a_read_only_home_shows_its_top_as_it_was_at_the_start() {
 }
 
 const KEEPS: &str = r#"#!/bin/sh
-H="$HOME"
+H="$OWD"
 w() { if ( : > "$1" ) 2>/dev/null; then echo "$2=yes"; else echo "$2=no"; fi; }
 w "$H/Downloads/from-app" DOWNLOADS
 w "$H/work/from-app" WORK
@@ -644,7 +647,7 @@ fn the_sandbox_check_passes_a_user_folder_the_read_only_home_rebuilds() {
 }
 
 const MADE_BEHIND_A_LINK: &str = r#"#!/bin/sh
-H="$HOME"
+H="$OWD"
 grep -q VIMRC "$H/dots/vimrc" && echo VIMRC=read
 : > "$H/Talk/ready"
 i=0
@@ -701,7 +704,7 @@ fn a_password_file_made_behind_a_link_while_a_read_only_home_app_runs_stays_hidd
 }
 
 const READS_KEYS: &str = r#"#!/bin/sh
-H="$HOME"
+H="$OWD"
 grep -q PLAN "$H/Projects/plan.txt" && echo PROJECTS=read
 grep -rqs SECRET "$H/.ssh" && echo SSH=read
 grep -qs SECRET "$H/.netrc" && echo NETRC=read
@@ -754,7 +757,7 @@ fn a_grant_of_the_home_or_above_it_keeps_the_keys_and_password_files_covered() {
 }
 
 const SEES_THE_LAST: &str = r#"#!/bin/sh
-[ -d "$HOME/entry-299" ] && echo LAST=seen
+[ -d "$OWD/entry-299" ] && echo LAST=seen
 echo END=1
 "#;
 
@@ -798,7 +801,7 @@ fn a_read_only_home_with_more_entries_than_the_open_file_limit_still_starts() {
 }
 
 const SEES_THE_MOUNT: &str = r#"#!/bin/sh
-H="$HOME"
+H="$OWD"
 grep -q NAS "$H/nas/inside.txt" && echo NAS=read
 grep -q PLAN "$H/Projects/plan.txt" && echo PROJECTS=read
 grep -qs SECRET "$H/.netrc" && echo NETRC=read

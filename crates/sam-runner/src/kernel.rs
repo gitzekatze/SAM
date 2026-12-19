@@ -333,6 +333,11 @@ pub fn landlock_spec(
     if !fs.home || fs.home_access == Access::Rw {
         // Private home (or full home read/write).
         write.push(host.home.clone());
+    } else if let Some(own) = sam_sandbox::reading_kind::own_home_apart(p) {
+        // The whole home's reading kind: the home stays read-only, and the
+        // app writes its own home where the sandbox shows it, which `HOME`
+        // names.
+        write.push(own);
     }
     // At the access the sandbox shows each at, from the start's plan: two
     // set to one place at different access are both read-only (stricter
@@ -1143,6 +1148,33 @@ mod tests {
             !s.write.contains(&PathBuf::from("/home/tester")),
             "read-only full home"
         );
+    }
+
+    /// With the whole home's reading kind, Landlock lets the app write its
+    /// own home where the sandbox shows it (`/run/sam/home`), never the
+    /// home, which stays read-only; without the whole home and with the
+    /// whole home writable, the home's own place, as before (spec HOME-E,
+    /// test T1).
+    #[test]
+    fn landlock_lets_the_reading_kind_write_its_own_home_and_never_the_home() {
+        let mut p = PermissionSet::strict_gui();
+        let host = sample_context().host;
+        let write =
+            |p: &PermissionSet| landlock_spec(p, &host, "/run/user/1000", &[], &[], &[]).write;
+        let (home, own) = (
+            PathBuf::from("/home/tester"),
+            PathBuf::from("/run/sam/home"),
+        );
+        let w = write(&p);
+        assert!(w.contains(&home) && !w.contains(&own), "{w:?}");
+        p.filesystem.home = true;
+        p.filesystem.home_access = Access::Rw;
+        let w = write(&p);
+        assert!(w.contains(&home) && !w.contains(&own), "{w:?}");
+        p.filesystem.home_access = Access::Ro;
+        let w = write(&p);
+        assert!(w.contains(&own), "the app's own home: {w:?}");
+        assert!(!w.contains(&home), "the home stays read-only: {w:?}");
     }
 
     /// A scratch folder beside the test program, outside `/tmp`, where an
