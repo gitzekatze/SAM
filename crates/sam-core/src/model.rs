@@ -749,12 +749,19 @@ impl AppEntry {
         }
     }
 
+    /// The app's lifecycle state. Read it through this method, not the
+    /// field: the state will be worked out from the recorded facts instead
+    /// of stored (plan decision 10). For now it returns the stored value.
+    pub fn state(&self) -> AppState {
+        self.state
+    }
+
     /// Compute the badge shown in the UI.
     pub fn badge(&self) -> Badge {
         if self.changed_outside || self.content_changed_outside {
             return Badge::ChangedOutside;
         }
-        match self.state {
+        match self.state() {
             AppState::Missing => return Badge::Missing,
             AppState::Broken => return Badge::Broken,
             AppState::Unsafe => return Badge::Unsafe,
@@ -893,7 +900,7 @@ impl AppSummary {
             comment: e.metadata.comment.clone(),
             icon_path: e.metadata.icon_path.clone(),
             source_path: e.source_path.clone(),
-            state: e.state,
+            state: e.state(),
             badge,
             badge_label: badge.label(),
             category: e.category.clone(),

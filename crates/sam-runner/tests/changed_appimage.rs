@@ -214,7 +214,7 @@ fn a_swapped_appimage_moved_elsewhere_is_not_taken_for_the_apps_own_file() {
     build(&img, &spec).unwrap();
     sam.refresh(Some(&id), true).unwrap();
     let seen = sam.resolve(&id).unwrap();
-    assert_eq!(seen.state, AppState::Stale);
+    assert_eq!(seen.state(), AppState::Stale);
     assert_ne!(seen.source.sha256, unpacked, "the swapped file was seen");
 
     // It moves the swapped file elsewhere.
@@ -240,14 +240,14 @@ fn a_swapped_appimage_moved_elsewhere_is_not_taken_for_the_apps_own_file() {
         "unpacked checksum kept"
     );
     assert_eq!(e.source_path, place);
-    assert_eq!(e.state, AppState::Stale);
+    assert_eq!(e.state(), AppState::Stale);
 
     // The real file from the copy: the app follows it and is ready again,
     // because the file is again the one SAM unpacked.
     let out = add_tool(&sam, &backup.join("Tool.AppImage"));
     assert!(out.relocated && !out.created);
     assert_eq!(out.entry.id, id);
-    assert_eq!(out.entry.state, AppState::Ready);
+    assert_eq!(out.entry.state(), AppState::Ready);
     assert_eq!(unpacked_sha256(&sam, &id), unpacked);
 }
 
@@ -274,7 +274,7 @@ fn a_moved_appimage_added_again_is_followed_with_its_marks() {
     let moved = elsewhere.join("Renamed.AppImage");
     fs::rename(&img, &moved).unwrap();
     sam.refresh(Some(&id), false).unwrap();
-    assert_eq!(sam.resolve(&id).unwrap().state, AppState::Missing);
+    assert_eq!(sam.resolve(&id).unwrap().state(), AppState::Missing);
     let found = sam.scan(Some(vec![elsewhere.clone()])).unwrap();
     let item = found
         .iter()
@@ -285,7 +285,7 @@ fn a_moved_appimage_added_again_is_followed_with_its_marks() {
     assert!(out.relocated && !out.created);
     assert_eq!(out.entry.id, id);
     assert_eq!(out.entry.source_path, fs::canonicalize(&moved).unwrap());
-    assert_eq!(out.entry.state, AppState::Ready);
+    assert_eq!(out.entry.state(), AppState::Ready);
     assert_eq!(unpacked_sha256(&sam, &id), unpacked);
 
     // A swapped file unpacked again is marked; moving that file keeps the mark.
@@ -388,7 +388,7 @@ fn kept_data_goes_back_to_the_unpacked_file_after_a_swap_was_seen() {
     spec.comment = "another app's choice".into();
     build(&img, &spec).unwrap();
     sam.refresh(Some(&id), true).unwrap();
-    assert_eq!(sam.resolve(&id).unwrap().state, AppState::Stale);
+    assert_eq!(sam.resolve(&id).unwrap().state(), AppState::Stale);
     sam.remove(&id, true).unwrap();
 
     // The real file comes back and gets its id and its data.
