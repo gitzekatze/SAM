@@ -33,8 +33,9 @@ the steps; the list says what it does and what stays a person's job.
    and a preset with the last one, and checks them with this checkout's
    build in one of two modes, chosen from the two source trees, never from
    what the new SAM does:
-   - **Break mode** when the last version's file format (`CURRENT` in its
-     `crates/sam-core/src/format.rs`, 0 where that file is missing) is
+   - **Break mode** when the format the last version writes its app
+     records in (`RECORD` in its `crates/sam-core/src/format.rs`, `CURRENT`
+     there where it names no `RECORD`, 0 where that file is missing) is
      below the oldest app record format this checkout reads
      (`OLDEST_READ`). That is the case from v0.1.0, whose app records this
      SAM no longer reads. The test checks that no old app record is read
@@ -55,8 +56,10 @@ the steps; the list says what it does and what stays a person's job.
      for no review, and still starts the apps.
 
    A format number that cannot be read stops the test with an error;
-   `tests/upgrade/run.sh --self-test` checks the choice of mode and the
-   checks with the stand-in Bubblewrap. It runs only
+   `tests/upgrade/run.sh --self-test` checks the choice of mode, the
+   checks with the stand-in Bubblewrap, and the yes the test gives the last
+   version for its own changes that add access (`--yes` where that
+   version's `sam-jail set` takes it, none for v0.1.0). It runs only
    in a container of its own or in an account without a desktop session
    ([testing](testing.md)).
    `scripts/new-version.sh` hands it to the program

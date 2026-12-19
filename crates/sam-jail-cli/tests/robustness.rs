@@ -1096,7 +1096,7 @@ fn damaged_files_are_moved_aside_and_reported() {
     // which SAM no longer reads as "none".
     let filtered = format!(
         r#"{{"format": {}, "id": "appimage-demo-1234", "name": "Demo", "profile": {{"permissions": {{"network": {{"mode": "filtered"}}}}}}}}"#,
-        sam_core::format::CURRENT
+        sam_core::format::RECORD
     );
     for record in [
         r#"{"format": 1.0, "id": "appimage-demo-1234", "name": "Demo"}"#,
@@ -1204,7 +1204,7 @@ fn mangled_files_never_crash() {
     // A record of the current format: one SAM reads, so each mangled copy
     // reaches the reader.
     let rec = r#"{"format": CURRENT, "id": "appimage-demo-1234", "name": "Demo", "source_path": "/x/Demo.AppImage", "profile": {"permissions": {"network": {"mode": "full", "host_ports": ["11434"]}, "filesystem": {"documents": "rw"}}, "args": ["--a"]}, "last_launch": {"started_at": 1, "finished_at": 2, "success": true}}"#
-        .replace("CURRENT", &sam_core::format::CURRENT.to_string());
+        .replace("CURRENT", &sam_core::format::RECORD.to_string());
     let mut cases: Vec<(String, String)> = Vec::new();
     // Truncated at many lengths, and with single bytes changed.
     for n in (0..rec.len()).step_by(17) {

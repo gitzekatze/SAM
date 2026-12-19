@@ -225,7 +225,7 @@ fn records_saved_by_an_older_sam_are_never_read_or_changed() {
         lowered["integrity"].is_string(),
         "SAM's save wrote a checksum"
     );
-    lowered["format"] = (sam_core::format::CURRENT - 1).into();
+    lowered["format"] = (sam_core::format::OLDEST_READ - 1).into();
     let one = AppEntry {
         id: "appimage-one-2222".into(),
         name: "One".into(),
@@ -452,7 +452,7 @@ fn starting_an_app_saved_by_an_older_sam_names_the_reason_and_starts_nothing() {
     // notice says to update SAM, and it too has nothing to repair.
     let mut newer: serde_json::Value = serde_json::from_slice(&record).unwrap();
     newer["id"] = old.into();
-    newer["format"] = (sam_core::format::CURRENT + 1).into();
+    newer["format"] = (sam_core::format::RECORD + 1).into();
     let bytes = serde_json::to_vec_pretty(&newer).unwrap();
     fs::write(&old_file, &bytes).unwrap();
     let cli = with_stand_ins(

@@ -313,15 +313,17 @@ permission set or preset handed in as JSON in its names, keeps its raw
 arguments and reads `filtered` as no network, as does a value given to
 `set` or `group set` in its names, except that both refuse raw
 arguments there; but a flat preset is moved aside as damaged and an old
-theme name falls back to System, each named; old app records and newer
-files are never changed, also a newer SAM's preset whose values this SAM
+theme name falls back to System, each named; app records of a format SAM
+no longer reads and newer files are never changed, also a newer SAM's
+preset whose values this SAM
 cannot read; saving or deleting a preset leaves a newer SAM's preset, and
 a flat preset or one whose text is not UTF-8 in a folder where it cannot
 be moved aside, byte for byte as it was, names the file and says that
 nothing was saved or deleted; damaged files, also a preset whose text is
 not UTF-8, are moved aside and reported; and nothing panics.
 `cargo test -p sam-jail-cli --test older_records` checks that app
-records an older SAM saved are never read, changed or started, also from
+records of a format older than the oldest one SAM reads (such as SAM
+0.1.0's) are never read, changed or started, also from
 their old menu entries, and that the same AppImage added again becomes a
 new app. `cargo test -p sam-runner --test uninstall` and
 `cargo test -p sam-jail-cli --test uninstall_and_report` check what `sam-jail uninstall --yes` removes

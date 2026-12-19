@@ -279,9 +279,7 @@ impl Sam {
                 // The file is again the one SAM unpacked: what Missing and
                 // Stale said (no file, or a file that differs) is over, as
                 // in `refresh`.
-                if matches!(moved.state, AppState::Missing | AppState::Stale) {
-                    moved.state = AppState::Ready;
-                }
+                moved.source_missing = false;
             })?;
             if let (true, Some(entry)) = (followed, moved) {
                 return Ok(AddOutcome {
@@ -301,7 +299,6 @@ impl Sam {
             appimage_type: info.kind,
             source: fp.clone(),
             added_at: t,
-            state: AppState::Registered,
             signature: Some(self.check_signature(&copy, false)),
             ..Default::default()
         };
@@ -364,13 +361,12 @@ impl Sam {
                 fs::rename(&incoming, &root)?;
                 let appdir = root.join("AppDir");
                 entry.extraction = Some(self.extraction_info(&root, &appdir, &out, &info, &fp));
-                entry.state = AppState::Extracted;
                 self.finish_intake(&mut entry, &log, pr)?;
             }
             Err(e) => {
                 let _ = fs::remove_dir_all(&incoming);
                 needs_consent = e.downcast_ref::<NeedsFallbackConsent>().is_some();
-                entry.state = AppState::Broken;
+                entry.unpack_failed = true;
                 entry.last_error = Some(format!("{e:#}"));
                 log.extend(format!("[extract] FAILED: {e:#}\n").bytes());
                 self.write_log(&entry.id, LogKind::Extract, &log);
@@ -655,10 +651,7 @@ impl Sam {
             entry.profile.permissions = rec.permissions.clone();
             settle_update_note(entry, NoteEvent::SettingsChanged);
         }
-        entry.state = match report.as_ref().and_then(|r| r.verdict) {
-            Some(IsolationVerdict::UnsafeToSandbox) => AppState::Unsafe,
-            _ => AppState::Ready,
-        };
+        // Its verdict is what makes the app Unsafe (`AppEntry::state`).
         entry.detection = report;
         Ok(())
     }

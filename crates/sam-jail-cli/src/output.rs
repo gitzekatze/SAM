@@ -221,7 +221,7 @@ pub(crate) fn info_lines(
         out.push(format!("  signature:   {}", sig.detail));
     }
     out.push(format!("  category:    {}", e.category));
-    out.push(format!("  state:       {:?}", e.state));
+    out.push(format!("  state:       {:?}", e.state()));
     match sel {
         Some(sel) => out.push(format!("  sandbox:     Bubblewrap ({})", sel.reason)),
         None => out.push("  sandbox:     not available (see sam-jail doctor)".into()),

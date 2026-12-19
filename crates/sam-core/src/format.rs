@@ -2,10 +2,19 @@
 //! happens with old, newer and damaged ones.
 //!
 //! - Every file carries `format`. A missing one means 0 (before versioning).
+//!   App records have a number of their own ([`RECORD`]); the settings file
+//!   and presets share [`CURRENT`], so a change of the records alone leaves
+//!   their format, and their backups, as they are.
 //! - Settings and presets of an older format are still read, in the shapes
 //!   this SAM writes; the settings file's original is kept once as
 //!   `<file>.format<N>.bak`. A shape only an older SAM read is not: a flat
 //!   preset is damaged, and an old theme name is reset to its default.
+//! - An app record of a format from [`OLDEST_READ`] up to the one before
+//!   [`RECORD`] is read in this SAM's shape and saved in it the next time it
+//!   is saved; its original is kept once as `<file>.format<N>.bak`. Its
+//!   checksum is checked on the record as it is in the file, before it is
+//!   moved to this SAM's shape, so a record changed outside SAM in the older
+//!   format still asks to be looked at first.
 //! - An app record older than [`OLDEST_READ`] is never read or changed:
 //!   reading it is an error that names it and says how to add the app
 //!   again ([`OlderFormat`]). Its rules no longer hold (a repair step listed
@@ -20,14 +29,20 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-/// The format this SAM writes.
+/// The format of the settings file and the presets this SAM writes.
 pub const CURRENT: u32 = 2;
+
+/// The format of the app records this SAM writes. Format 3 no longer
+/// stores the app's state: SAM works it out from what the record holds
+/// (`AppEntry::state`), and a format-2 record's stored state becomes the
+/// facts it stood for when it is read.
+pub const RECORD: u32 = 3;
 
 /// The oldest app record format this SAM reads (app records only; settings
 /// and presets of every older format are still read). Format 2 is the
 /// first one without the repair steps SAM 0.1.0 listed by name only.
 pub const OLDEST_READ: u32 = 2;
-const _: () = assert!(OLDEST_READ <= CURRENT);
+const _: () = assert!(OLDEST_READ <= RECORD);
 
 /// The code of a [`NewerFormat`] error (`sam-jail --json` reports it).
 pub const NEWER_FORMAT: &str = "newer-format";
@@ -92,30 +107,35 @@ pub fn of_preset(file: &toml::Table) -> Result<u32, toml::de::Error> {
     }
 }
 
-/// Error for a file written by a newer SAM.
+/// Error for a file written by a newer SAM. `known` is the newest format
+/// this SAM writes for that kind of file ([`RECORD`] for app records,
+/// [`CURRENT`] for the settings file and presets).
 #[derive(Debug)]
 pub struct NewerFormat {
     pub path: PathBuf,
     pub found: u32,
+    pub known: u32,
 }
 
 impl std::fmt::Display for NewerFormat {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(&crate::i18n::trf(
             "{file} was written by a newer SAM (format {found}, this SAM knows up to {known}); update SAM. The file was left unchanged.",
-            &[("file", &self.path.display()), ("found", &self.found), ("known", &CURRENT)],
+            &[("file", &self.path.display()), ("found", &self.found), ("known", &self.known)],
         ))
     }
 }
 
 impl std::error::Error for NewerFormat {}
 
-/// Refuses files from a newer SAM.
-pub fn check_not_newer(path: &Path, found: u32) -> anyhow::Result<()> {
-    if found > CURRENT {
+/// Refuses files from a newer SAM: `found` is above `current`, the format
+/// this SAM writes for that kind of file ([`RECORD`] or [`CURRENT`]).
+pub fn check_not_newer(path: &Path, found: u32, current: u32) -> anyhow::Result<()> {
+    if found > current {
         return Err(NewerFormat {
             path: path.to_path_buf(),
             found,
+            known: current,
         }
         .into());
     }
@@ -157,16 +177,22 @@ pub fn check_readable(path: &Path, found: u32, oldest: u32, launcher: &Path) -> 
     Ok(())
 }
 
-/// Keeps the original of a file of an older format before SAM first saves
-/// it in the current one (the settings file; app records of an older format
-/// are never read, see [`check_readable`]).
-pub fn backup_before_migration(path: &Path, found: u32) {
-    if found >= CURRENT {
+/// Keeps the original of a file of an older format than `current`, the
+/// format this SAM writes for that kind of file, before SAM first saves it
+/// in that one: the settings file ([`CURRENT`]) and an app record of a
+/// format SAM still reads ([`RECORD`]; one older than [`OLDEST_READ`] is
+/// never read, see [`check_readable`]). `original` is the text SAM read
+/// from `path` and checked, never a second read: a save by another process
+/// in between must not be kept as the original. The copy is written in one
+/// step and readable by the user only, as SAM's other files; one kept
+/// earlier stays.
+pub fn backup_before_migration(path: &Path, found: u32, current: u32, original: &[u8]) {
+    if found >= current {
         return;
     }
     let bak = with_suffix(path, &format!(".format{found}.bak"));
     if !bak.exists() {
-        let _ = fs::copy(path, &bak);
+        let _ = crate::util::atomic_write(&bak, original);
     }
 }
 
@@ -210,13 +236,52 @@ mod tests {
         let d = tempfile::tempdir().unwrap();
         let f = d.path().join("x.json");
         fs::write(&f, "{}").unwrap();
-        assert!(check_not_newer(&f, CURRENT).is_ok());
-        let e = check_not_newer(&f, CURRENT + 1).unwrap_err();
-        assert!(e.downcast_ref::<NewerFormat>().is_some() && e.to_string().contains("newer SAM"));
-        backup_before_migration(&f, 0);
+        for current in [CURRENT, RECORD] {
+            assert!(check_not_newer(&f, current, current).is_ok());
+            let e = check_not_newer(&f, current + 1, current).unwrap_err();
+            assert!(
+                e.downcast_ref::<NewerFormat>().is_some() && e.to_string().contains("newer SAM")
+            );
+            assert!(
+                e.to_string()
+                    .contains(&format!("this SAM knows up to {current}")),
+                "{e}"
+            );
+        }
+        backup_before_migration(&f, RECORD, RECORD, b"{}");
+        assert!(!d.path().join("x.json.format3.bak").exists());
+        backup_before_migration(&f, 0, CURRENT, b"{}");
         assert!(d.path().join("x.json.format0.bak").exists());
         let moved = quarantine(&f).unwrap();
         assert!(!f.exists() && moved.exists());
         assert_eq!(damaged_files(&[d.path()]), vec![moved]);
+    }
+
+    /// The original SAM keeps of a file of an older format is the text it
+    /// read and checked, also when another process saved the file again in
+    /// between; it is readable by the user only, and one kept earlier stays.
+    #[test]
+    fn the_kept_original_is_the_text_sam_read() {
+        use std::os::unix::fs::PermissionsExt;
+        let d = tempfile::tempdir().unwrap();
+        let f = d.path().join("appimage-x-1.json");
+        let kept = d.path().join("appimage-x-1.json.format2.bak");
+        fs::write(&f, r#"{"format": 3, "saved": "meanwhile"}"#).unwrap();
+        backup_before_migration(&f, 2, RECORD, br#"{"format": 2, "read": "first"}"#);
+        assert_eq!(
+            fs::read_to_string(&kept).unwrap(),
+            r#"{"format": 2, "read": "first"}"#,
+            "the file as saved meanwhile was kept, not the text read"
+        );
+        assert_eq!(
+            fs::metadata(&kept).unwrap().permissions().mode() & 0o777,
+            0o600
+        );
+        backup_before_migration(&f, 2, RECORD, br#"{"format": 2, "read": "later"}"#);
+        assert_eq!(
+            fs::read_to_string(&kept).unwrap(),
+            r#"{"format": 2, "read": "first"}"#,
+            "the original kept first was replaced"
+        );
     }
 }
