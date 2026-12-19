@@ -513,9 +513,12 @@ pub fn file_checks(
 /// it takes any object, so only this second probe fails a sandbox that
 /// shows the person's home writable there before SAM's own mounts in it.
 /// So a sandbox that leaves the app no writable home of its own, that shows
-/// another folder there (the person's home writable, say), or that leads
-/// it to the read-only home, fails the check, while the home's own item
-/// expects the home read-only.
+/// the person's home there, or that leads it to the read-only home, fails
+/// the check, while the home's own item expects the home read-only. Where
+/// SAM keeps the app's home between starts, another folder shown there
+/// fails as well. With a home made new at each start, any other folder
+/// shown there writable, not the home itself, passes both probes: neither
+/// probe looks at what kind of folder it finds.
 fn own_home_checks(answers: &Answers, p: &PermissionSet, home: &Path) -> Vec<ProbeCheck> {
     let Some(own) = &answers.own_home else {
         return Vec::new();
