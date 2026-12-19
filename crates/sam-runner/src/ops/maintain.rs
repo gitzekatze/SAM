@@ -12,6 +12,15 @@ fn before_closing_save() {
     tests::before_closing_save();
 }
 
+/// The moment before removing an app deletes its record, where a test lets
+/// another SAM process read the record; outside tests nothing happens here.
+/// A function of its own, so the translation collector skips only it as
+/// test code.
+fn before_record_removal() {
+    #[cfg(test)]
+    tests::before_record_removal();
+}
+
 /// SAM's own update backup in `<data>/update-backups/`: the version of
 /// SAM that an update of SAM replaced ([`Sam::self_update`]). Never an
 /// app's, so cleanup never offers it.
@@ -119,10 +128,11 @@ impl Sam {
         let entry = self.resolve(query)?;
         let (_change, mut entry) =
             self.lock_for_change(&entry, &sam_core::i18n::tr("unpack it again"))?;
-        // Unpacking takes a while: only what it changes is saved onto the
-        // record as it is then, so a switch changed in the window meanwhile
-        // stays.
-        let read = entry.clone();
+        // Unpacking takes a while: what it learned is handed in at the end,
+        // in one update of the record as it is then (`facts::UnpackFacts`),
+        // so a switch changed in the window meanwhile stays. `entry` is the
+        // copy read under the change lock, which keeps every other long job
+        // away; it is only worked on, never saved.
         if !entry.source_path.exists() {
             bail!(
                 "{}",
@@ -187,18 +197,8 @@ impl Sam {
                     )
                 })?;
         }
-        match extract(&req, &mut log) {
+        let facts = match extract(&req, &mut log) {
             Ok(out) => {
-                entry.appimage_type = info.kind;
-                if changed_content {
-                    if !checked.sams_update {
-                        entry.content_changed_outside = true;
-                    }
-                    let new_sig = self.check_signature(&source, false);
-                    entry.signing_key_changed =
-                        signing_key_change(entry.signature.as_ref(), &new_sig);
-                    entry.signature = Some(new_sig);
-                }
                 entry.source = fp.clone();
                 let appdir = root.join("AppDir");
                 entry.extraction = Some(self.extraction_info(&root, &appdir, &out, &info, &fp));
@@ -211,40 +211,45 @@ impl Sam {
                 if entry.metadata.icon_name.is_empty() {
                     entry.metadata.icon_name = icon_name;
                 }
-                // The unpacking worked, and the file is where the record
-                // says: a failed unpacking or a missing file noted before is
-                // over.
-                entry.unpack_failed = false;
-                entry.source_missing = false;
-                entry.last_error = None;
-                self.finish_intake(&mut entry, &log, &ProgressSink::default())?;
-                if entry.desktop_entry.is_some() || self.config.general.desktop_integration {
-                    entry.desktop_entry = desktop::install_launcher(&self.paths, &entry).ok();
-                }
+                let detect = self.finish_intake(&mut entry, &log, &ProgressSink::default())?;
+                let launcher = (entry.desktop_entry.is_some()
+                    || self.config.general.desktop_integration)
+                    .then(|| desktop::install_launcher(&self.paths, &entry).ok());
+                facts::UnpackFacts::Unpacked(Box::new(facts::Unpacked {
+                    appimage_type: info.kind,
+                    source: fp.clone(),
+                    extraction: entry.extraction.clone().context(sam_core::i18n::tr("the AppImage has not been unpacked yet; unpack it with Unpack Again (sam-jail reextract APP)"))?,
+                    metadata: entry.metadata.clone(),
+                    new_content: changed_content.then(|| facts::NewContent {
+                        signature: self.check_signature(&source, false),
+                        mark: !checked.sams_update,
+                    }),
+                    detect,
+                    launcher,
+                }))
             }
             Err(e) => {
-                // The file is there (checked above), so the app is Broken
-                // for its failed unpacking, not Missing.
-                entry.unpack_failed = true;
-                entry.source_missing = false;
-                entry.last_error = Some(format!("{e:#}"));
                 log.extend(format!("[extract] FAILED: {e:#}\n").bytes());
                 self.write_log(&entry.id, LogKind::Extract, &log);
-                self.registry().save_changes(&read, &mut entry)?;
+                let failed = facts::UnpackFacts::Failed(format!("{e:#}"));
+                facts::hand_in(&self.registry(), &entry.id, failed)?;
                 return Err(e);
             }
-        }
+        };
         before_closing_save();
-        self.registry().save_changes(&read, &mut entry)?;
-        Ok(entry)
+        let saved = facts::hand_in(&self.registry(), &entry.id, facts)?;
+        saved.with_context(|| sam_core::i18n::trf("no registered app '{id}'", &[("id", &entry.id)]))
     }
 
+    /// Analyses the app's unpacked copy again. The analysis takes a while:
+    /// what it found is handed in at the end, in one update of the record
+    /// as it is then, and only while the record still names the unpacked
+    /// copy it read (`facts::DetectFacts`).
     pub fn redetect(&self, query: &str) -> Result<AppEntry> {
-        let mut entry = self.resolve(query)?;
-        let read = entry.clone();
-        self.detect(&mut entry, &ProgressSink::default())?;
-        self.registry().save_changes(&read, &mut entry)?;
-        Ok(entry)
+        let entry = self.resolve(query)?;
+        let facts = self.analyse(&entry, &ProgressSink::default())?;
+        let saved = facts::hand_in(&self.registry(), &entry.id, facts)?;
+        saved.with_context(|| sam_core::i18n::trf("no registered app '{id}'", &[("id", &entry.id)]))
     }
 
     /// Stale/missing detection for one or all apps.
@@ -255,62 +260,50 @@ impl Sam {
             None => reg.list()?,
         };
         let mut out = Vec::new();
-        for mut a in apps {
-            // A deep refresh reads the whole file: only what it finds is
-            // saved onto the record as it is then.
-            let read = a.clone();
+        for a in apps {
             let known = a
                 .extraction
                 .as_ref()
                 .map(|x| x.source.clone())
                 .unwrap_or_else(|| a.source.clone());
-            // Only the facts the check finds are written; the app's state is
-            // worked out from them (`AppEntry::state`).
-            let (status, reasons) = match fingerprint::check(&a.source_path, &known, deep)? {
-                SourceStatus::Unchanged => {
-                    // The file is the one compared with: the one SAM
-                    // unpacked, or, for an app with nothing unpacked, the
-                    // one last seen. A file swapped and swapped back is
-                    // noted as back.
-                    a.source = known;
-                    a.source_missing = false;
-                    ("unchanged", vec![])
-                }
-                SourceStatus::Touched(fp) => {
-                    a.source = fp.clone();
-                    if let Some(x) = a.extraction.as_mut() {
-                        x.source = fp;
-                    }
-                    a.source_missing = false;
-                    (
-                        "touched",
-                        vec![sam_core::i18n::tr(
-                            "the file's details changed, its content is the same",
-                        )],
-                    )
-                }
-                SourceStatus::Changed { new, reasons } => {
-                    // The app's last error stays: an app whose unpacking
-                    // failed still says why.
-                    note_seen_file(&mut a, new);
-                    a.source_missing = false;
-                    ("stale", reasons)
-                }
-                SourceStatus::Missing => {
-                    a.source_missing = true;
-                    (
-                        "missing",
-                        vec![format!("{} not found", tildify(&a.source_path))],
-                    )
-                }
+            // A deep check reads the whole file: only the facts it finds are
+            // handed in, onto the record as it is then, and only while that
+            // still names the file it looked at (`facts::SourceSeen`); the
+            // app's state is worked out from them (`AppEntry::state`).
+            use facts::Seen;
+            let (seen, status, reasons) = match fingerprint::check(&a.source_path, &known, deep)? {
+                SourceStatus::Unchanged => (Seen::Unchanged(known), "unchanged", vec![]),
+                SourceStatus::Touched(fp) => (
+                    Seen::Touched(fp),
+                    "touched",
+                    vec![sam_core::i18n::tr(
+                        "the file's details changed, its content is the same",
+                    )],
+                ),
+                SourceStatus::Changed { new, reasons } => (Seen::Changed(new), "stale", reasons),
+                SourceStatus::Missing => (
+                    Seen::Missing,
+                    "missing",
+                    vec![format!("{} not found", tildify(&a.source_path))],
+                ),
             };
-            reg.save_changes(&read, &mut a)?;
-            out.push(RefreshItem {
-                id: a.id.clone(),
-                name: a.display_name().into(),
-                status: status.into(),
-                reasons,
-            });
+            match facts::hand_in(&reg, &a.id, facts::SourceSeen::new(&a, seen)) {
+                Ok(Some(saved)) => out.push(RefreshItem {
+                    id: saved.id.clone(),
+                    name: saved.display_name().into(),
+                    status: status.into(),
+                    reasons,
+                }),
+                // Removed meanwhile: it stays removed.
+                Ok(None) => {}
+                // Moved or unpacked again meanwhile: what the check found
+                // says nothing about the app now. The other apps are checked
+                // on.
+                Err(e) if e.downcast_ref::<facts::ChangedMeanwhile>().is_some() => {
+                    errln!("sam-jail: {e:#}")
+                }
+                Err(e) => return Err(e),
+            }
         }
         Ok(out)
     }
@@ -332,21 +325,28 @@ impl Sam {
         // Half-written copies a stopped update or go back left next to the
         // old place would stay there for good (review of the fix for R89).
         remove_incoming_leftovers(&entry);
-        let same = super::add::is_unpacked_content(&entry, &fp.sha256);
-        let saved = self.registry().update(&entry.id, |e| {
+        // The file is seen at its new place; whether it is the one SAM
+        // unpacked decides between Ready and Stale (`AppEntry::state`).
+        // Handed in with the end of that work, in one update, and only while
+        // the record still names the place and the unpacked copy it was
+        // read with (`facts::SourceSeen`): adding the app's moved file can
+        // move the app without the change lock.
+        use facts::Facts;
+        let seen = if super::add::is_unpacked_content(&entry, &fp.sha256) {
+            facts::Seen::Touched(fp)
+        } else {
+            facts::Seen::Changed(fp)
+        };
+        let seen = facts::SourceSeen::at_new_place(&entry, seen, &p);
+        let saved = self.registry().try_update(&entry.id, |e| {
+            if !seen.hold_for(e) {
+                return Err(facts::ChangedMeanwhile::of(e).into());
+            }
             if let (Some(b), Some(pl)) = (e.update_backup.as_mut(), placing.as_ref()) {
                 retire_placing(b, pl);
             }
-            e.source_path = p.clone();
-            // The file is seen at its new place; whether it is the one SAM
-            // unpacked decides between Ready and Stale (`AppEntry::state`).
-            note_seen_file(e, fp.clone());
-            e.source_missing = false;
-            if same {
-                if let Some(x) = e.extraction.as_mut() {
-                    x.source = fp.clone();
-                }
-            }
+            seen.apply_to(e);
+            Ok(())
         })?;
         let saved = saved.with_context(|| {
             sam_core::i18n::trf("no registered app '{id}'", &[("id", &entry.id)])
@@ -632,18 +632,24 @@ impl Sam {
             if previous.exists() {
                 remove_tree(&previous)?;
             }
-            // The originals of its record SAM kept before a format step:
-            // they hold the app's settings, paths and environment values.
-            for copy in self.record_copies(&entry.id) {
-                fs::remove_file(&copy).with_context(|| format!("removing {}", copy.display()))?;
-            }
         }
         // A download that waited for an answer about its signature.
         let waiting = self.paths.data_dir.join("update-consent").join(&entry.id);
         if waiting.exists() {
             remove_tree(&waiting)?;
         }
+        before_record_removal();
         self.registry().remove(&entry.id)?;
+        if !keep_data {
+            // The originals of its record SAM kept before a format step:
+            // they hold the app's settings, paths and environment values.
+            // Deleted once the record is gone: until then, reading a record
+            // of an older format (another SAM process listing the apps)
+            // keeps its original again.
+            for copy in self.record_copies(&entry.id) {
+                fs::remove_file(&copy).with_context(|| format!("removing {}", copy.display()))?;
+            }
+        }
         Ok((entry, problems))
     }
 
@@ -2214,7 +2220,7 @@ pub(super) struct Checked<'a> {
 /// file for the one the person added and unpack it unmarked. Such a file is
 /// not recorded; the app stays *Broken*, for the unpack that failed, and the
 /// first unpack marks the new content, as for an app that was unpacked.
-fn note_seen_file(app: &mut AppEntry, fp: Fingerprint) {
+pub(super) fn note_seen_file(app: &mut AppEntry, fp: Fingerprint) {
     if app.extraction.is_some() || app.source.sha256 == fp.sha256 {
         app.source = fp;
     }
@@ -2223,7 +2229,7 @@ fn note_seen_file(app: &mut AppEntry, fp: Fingerprint) {
 /// The checksum of the AppImage SAM unpacked last. Not the file's last seen
 /// checksum: the change check and relocate update that one, so a swapped
 /// file looked known (regression, audit U-H2).
-fn unpacked_sha256(entry: &AppEntry) -> &str {
+pub(super) fn unpacked_sha256(entry: &AppEntry) -> &str {
     entry
         .extraction
         .as_ref()
@@ -2609,6 +2615,9 @@ mod tests {
         /// What another SAM process does after "Unpack Again" placed the
         /// new content and before it saves the record.
         static AT_CLOSING_SAVE: RefCell<Option<Box<dyn FnOnce()>>> = const { RefCell::new(None) };
+        /// What another SAM process does before removing an app deletes
+        /// its record.
+        static AT_RECORD_REMOVAL: RefCell<Option<Box<dyn FnOnce()>>> = const { RefCell::new(None) };
     }
 
     /// Called by `reextract_from` right before its closing save.
@@ -2616,6 +2625,299 @@ mod tests {
         if let Some(h) = AT_CLOSING_SAVE.with(|h| h.borrow_mut().take()) {
             h();
         }
+    }
+
+    /// Called by `remove` right before it deletes the record.
+    pub(super) fn before_record_removal() {
+        if let Some(h) = AT_RECORD_REMOVAL.with(|h| h.borrow_mut().take()) {
+            h();
+        }
+    }
+
+    use crate::ops::facts::tests::{loads_unmarked, record_as_saved, stopped_at_hand_in};
+
+    fn bwrap_works() -> bool {
+        if crate::doctor::bwrap_functional(&HostInfo::probe()).is_err() {
+            crate::contracts::skip(
+                "bubblewrap is not functional here (SAM unpacks inside a sandbox)",
+            )
+            .unwrap_or_else(|e| panic!("{e}"));
+            return false;
+        }
+        true
+    }
+
+    /// *Unpack Again*, the analysis and the change check, each stopped
+    /// right before it hands in what it learned, leave the app's record as
+    /// it was, except the mark that new content must be looked at, which
+    /// *Unpack Again* saves before it unpacks; the record loads with its
+    /// checksum matching, and the job run again ends with the app Ready.
+    /// No job saves part of what it learned before the end.
+    #[test]
+    fn a_long_job_stopped_before_its_hand_in_leaves_the_record_as_it_was() {
+        if !bwrap_works() {
+            return;
+        }
+        use sam_intake::testkit::{build, FixtureSpec};
+        let t = tempfile::tempdir().unwrap();
+        let img = t.path().join("Tool.AppImage");
+        build(&img, &FixtureSpec::hello("Tool")).unwrap();
+        let sam = Sam::with_paths(Paths::rooted(&t.path().join("sam"))).unwrap();
+        let id = sam
+            .add(
+                &img,
+                &AddOptions {
+                    accept: true,
+                    launcher: Some(false),
+                    ..Default::default()
+                },
+            )
+            .unwrap()
+            .entry
+            .id;
+        type Job<'a> = Box<dyn Fn() -> Result<()> + 'a>;
+        let jobs: [(&str, Job); 3] = [
+            (
+                "Unpack Again of the same content",
+                Box::new(|| sam.reextract(&id, false).map(|_| ())),
+            ),
+            ("the analysis", Box::new(|| sam.redetect(&id).map(|_| ()))),
+            (
+                "the change check",
+                Box::new(|| sam.refresh(Some(&id), true).map(|_| ())),
+            ),
+        ];
+        for (case, job) in &jobs {
+            let before = record_as_saved(&sam, &id);
+            stopped_at_hand_in(job);
+            assert_eq!(
+                record_as_saved(&sam, &id),
+                before,
+                "{case}: saved before its end"
+            );
+            loads_unmarked(&sam, &id, case);
+            job().unwrap_or_else(|e| panic!("{case}: run again: {e:#}"));
+            assert_eq!(sam.resolve(&id).unwrap().state(), AppState::Ready, "{case}");
+        }
+
+        let case = "Unpack Again of new content";
+        let mut spec = FixtureSpec::hello("Tool");
+        spec.comment = "a different file under the same name".into();
+        build(&img, &spec).unwrap();
+        let mut before = record_as_saved(&sam, &id);
+        before["content_changed_outside"] = true.into();
+        stopped_at_hand_in(|| sam.reextract(&id, false));
+        assert_eq!(
+            record_as_saved(&sam, &id),
+            before,
+            "{case}: more than the early mark saved, or not the mark"
+        );
+        loads_unmarked(&sam, &id, case);
+        let e = sam.reextract(&id, false).unwrap();
+        assert_eq!(e.state(), AppState::Ready, "{case}");
+        assert!(e.content_changed_outside, "{case}: asks to be looked at");
+    }
+
+    /// An app updated by hand (`update_in` left v1 in SAM's backup folder,
+    /// v2 in place, unpacked and looked at), as the go back finds it.
+    fn updated_by_hand(root: &Path) -> (Sam, String, PathBuf) {
+        use sam_intake::testkit::{build, FixtureSpec};
+        let apps = root.join("Applications");
+        fs::create_dir_all(&apps).unwrap();
+        let v1 = apps.join("Tool-1.0-x86_64.AppImage");
+        build(&v1, &FixtureSpec::hello("Tool")).unwrap();
+        let sam = Sam::with_paths(Paths::rooted(&root.join("sam"))).unwrap();
+        let id = sam
+            .add(
+                &v1,
+                &AddOptions {
+                    accept: true,
+                    launcher: Some(false),
+                    ..Default::default()
+                },
+            )
+            .unwrap()
+            .entry
+            .id;
+        let kept_dir = sam.paths.data_dir.join("update-backups").join(&id);
+        fs::create_dir_all(&kept_dir).unwrap();
+        let kept = kept_dir.join("Tool-1.0-x86_64.AppImage");
+        fs::rename(&v1, &kept).unwrap();
+        let v2 = apps.join("Tool-2.0-x86_64.AppImage");
+        let mut spec = FixtureSpec::hello("Tool");
+        spec.comment = "Tool, version 2".into();
+        build(&v2, &spec).unwrap();
+        sam.relocate(&id, &v2).unwrap();
+        sam.reextract(&id, false).unwrap();
+        sam.mark_reviewed(&id).unwrap();
+        let sha256 = fingerprint::sha256_file(&kept).unwrap();
+        sam.update_record(&id, |e| {
+            e.update_backup = Some(UpdateBackup {
+                sha256: Some(sha256),
+                file: kept.clone(),
+                original_path: v1.clone(),
+                replaced_at: 1,
+                placed_sha256: None,
+                placing: None,
+            })
+        })
+        .unwrap();
+        (sam, id, v1)
+    }
+
+    /// A go back stopped right before its unpack hands in what it learned
+    /// leaves the app's record naming the version being put in place
+    /// (`UpdateBackup::placing`), with its checksum matching; the next go
+    /// back finishes it, and the app is Ready.
+    #[test]
+    fn a_go_back_stopped_before_its_hand_in_is_finished_next() {
+        if !bwrap_works() {
+            return;
+        }
+        let case = "go back";
+        let t = tempfile::tempdir().unwrap();
+        let (sam, id, v1) = updated_by_hand(t.path());
+        stopped_at_hand_in(|| sam.undo_update(&id));
+        loads_unmarked(&sam, &id, case);
+        let e = sam.resolve(&id).unwrap();
+        let placing = e.update_backup.and_then(|b| b.placing);
+        assert!(
+            placing.is_some_and(|p| p.going_back),
+            "{case}: the record does not name the version being put in place"
+        );
+        let e = sam.undo_update(&id).unwrap();
+        assert_eq!(e.source_path, fs::canonicalize(&v1).unwrap(), "{case}");
+        assert_eq!(e.state(), AppState::Ready, "{case}");
+        assert_eq!(
+            e.update_backup.unwrap().placing,
+            None,
+            "{case}: not finished"
+        );
+    }
+
+    /// An update stopped right before its unpack hands in what it learned
+    /// leaves the app's record naming the version being put in place
+    /// (`UpdateBackup::placing`), with its checksum matching; the next
+    /// update finishes it, and the app is Ready. The update is one stopped
+    /// after its record was saved, made by hand, as `Sam::update` reaches
+    /// the network: `finish_placing`, which every update and go back runs
+    /// first, puts the version in place and is stopped at the hand-in, and
+    /// the next one finishes it.
+    #[test]
+    fn an_update_stopped_before_its_hand_in_is_finished_next() {
+        if !bwrap_works() {
+            return;
+        }
+        use sam_intake::fingerprint::sha256_file;
+        use sam_intake::testkit::{build, FixtureSpec};
+        let case = "update";
+        let t = tempfile::tempdir().unwrap();
+        let installed = t.path().join("Tool-x86_64.AppImage");
+        build(&installed, &FixtureSpec::hello("Tool")).unwrap();
+        let sam = Sam::with_paths(Paths::rooted(&t.path().join("sam"))).unwrap();
+        let id = sam
+            .add(
+                &installed,
+                &AddOptions {
+                    accept: true,
+                    launcher: Some(false),
+                    ..Default::default()
+                },
+            )
+            .unwrap()
+            .entry
+            .id;
+        let fresh = sam
+            .paths
+            .data_dir
+            .join("update-backups")
+            .join(&id)
+            .join("kept-1-a");
+        fs::create_dir_all(&fresh).unwrap();
+        let way_back = fresh.join("Tool-x86_64.AppImage");
+        fs::copy(&installed, &way_back).unwrap();
+        let download = fresh.join(".sam-placing");
+        let mut spec = FixtureSpec::hello("Tool");
+        spec.comment = "Tool, version 2".into();
+        build(&download, &spec).unwrap();
+        let n = sha256_file(&download).unwrap();
+        let to = sam.resolve(&id).unwrap().source_path;
+        let w = sha256_file(&way_back).unwrap();
+        sam.update_record(&id, |e| {
+            e.update_backup = Some(UpdateBackup {
+                file: way_back.clone(),
+                original_path: installed.clone(),
+                replaced_at: 1,
+                sha256: Some(w),
+                placed_sha256: Some(n.clone()),
+                placing: Some(sam_core::model::Placing {
+                    file: download.clone(),
+                    sha256: n.clone(),
+                    to,
+                    checked: true,
+                    going_back: false,
+                }),
+            })
+        })
+        .unwrap();
+        let entry = sam.resolve(&id).unwrap();
+        stopped_at_hand_in(|| sam.finish_placing(&entry));
+        loads_unmarked(&sam, &id, case);
+        let e = sam.resolve(&id).unwrap();
+        assert!(
+            e.update_backup
+                .as_ref()
+                .and_then(|b| b.placing.as_ref())
+                .is_some(),
+            "{case}: the record does not name the version being put in place"
+        );
+        let e = sam
+            .finish_placing(&e)
+            .unwrap()
+            .expect("nothing was finished");
+        assert_eq!(e.extraction.as_ref().unwrap().source.sha256, n, "{case}");
+        assert_eq!(e.state(), AppState::Ready, "{case}");
+        assert!(!e.content_changed_outside, "{case}: SAM's own change");
+        assert_eq!(
+            e.update_backup.unwrap().placing,
+            None,
+            "{case}: not finished"
+        );
+    }
+
+    /// Removing an app without its data deletes the copies of its record
+    /// after the record itself: another SAM process that reads the record,
+    /// of an older format, meanwhile (here it lists the apps) keeps its
+    /// original again, and that copy goes too. Before, the copies were
+    /// deleted first, and such a copy stayed behind for good.
+    #[test]
+    fn a_copy_of_a_record_kept_during_its_removal_is_deleted_too() {
+        let t = tempfile::tempdir().unwrap();
+        let sam = Sam::with_paths(Paths::rooted(t.path())).unwrap();
+        let id = "appimage-older-1234";
+        let mut e = AppEntry {
+            id: id.into(),
+            ..Default::default()
+        };
+        sam.registry().create(&mut e).unwrap();
+        let file = sam.paths.app_file(id);
+        let mut v: serde_json::Value = serde_json::from_slice(&fs::read(&file).unwrap()).unwrap();
+        v["format"] = 2.into();
+        fs::write(&file, v.to_string()).unwrap();
+        let paths = sam.paths.clone();
+        AT_RECORD_REMOVAL.with(|h| {
+            *h.borrow_mut() = Some(Box::new(move || {
+                Sam::with_paths(paths).unwrap().registry().list().unwrap();
+            }))
+        });
+        sam.remove(id, false).unwrap();
+        assert!(
+            AT_RECORD_REMOVAL.with(|h| h.borrow().is_none()),
+            "the other process never read the record"
+        );
+        assert!(!file.exists());
+        let left = sam.record_copies(id);
+        assert!(left.is_empty(), "a copy stayed behind: {left:?}");
     }
 
     /// "Unpack Again" of an AppImage whose content changed outside SAM
@@ -2848,7 +3150,8 @@ mod tests {
     /// of its record that SAM kept before a format step
     /// (`<id>.json.format<N>.bak`), which hold the app's settings, paths and
     /// environment values, and without `--yes` lists them among what it
-    /// would delete. Another app's copies stay, and a link of that name is neither
+    /// would delete. Another app's copies stay, also those of an app whose
+    /// ID starts with the removed app's ID, and a link of that name is neither
     /// listed nor followed: what it leads to stays. With `--keep-data` the
     /// copies stay with the rest of the kept data, for cleanup to offer.
     /// Before, they stayed behind until a cleanup.
@@ -2857,12 +3160,13 @@ mod tests {
         let t = tempfile::tempdir().unwrap();
         let sam = Sam::with_paths(Paths::rooted(t.path())).unwrap();
         let apps = sam.paths.apps_dir();
-        let (gone, other, kept) = (
+        let (gone, other, kept, longer) = (
             "appimage-gone-1234",
             "appimage-other-5678",
             "appimage-kept-9abc",
+            "appimage-gone-12345",
         );
-        for id in [gone, other, kept] {
+        for id in [gone, other, kept, longer] {
             let mut e = AppEntry {
                 id: id.into(),
                 ..Default::default()
@@ -2870,7 +3174,14 @@ mod tests {
             sam.registry().save(&mut e).unwrap();
         }
         let copy = |id: &str, n: u32| apps.join(format!("{id}.json.format{n}.bak"));
-        for (id, n) in [(gone, 0), (gone, 2), (other, 2), (kept, 2)] {
+        for (id, n) in [
+            (gone, 0),
+            (gone, 2),
+            (other, 2),
+            (kept, 2),
+            (longer, 0),
+            (longer, 2),
+        ] {
             fs::write(
                 copy(id, n),
                 r#"{"format": 2, "env": {"API_KEY": "secret"}}"#,
@@ -2890,12 +3201,24 @@ mod tests {
         }
         assert!(!listed.contains(&copy(gone, 1)), "a link was listed");
         assert!(!listed.contains(&copy(other, 2)), "another app's copy");
+        for n in [0, 2] {
+            assert!(
+                !listed.contains(&copy(longer, n)),
+                "a copy of {longer}, format {n}, was listed"
+            );
+        }
         sam.remove(gone, false).unwrap();
         for n in [0, 2] {
             assert!(!copy(gone, n).exists(), "format {n}: not removed");
         }
         assert_eq!(fs::read_to_string(&outside).unwrap(), "not SAM's");
         assert!(copy(other, 2).exists(), "another app's copy was removed");
+        for n in [0, 2] {
+            assert!(
+                copy(longer, n).exists(),
+                "a copy of {longer}, format {n}, was removed"
+            );
+        }
 
         sam.remove(kept, true).unwrap();
         assert!(copy(kept, 2).exists(), "removed although its data is kept");

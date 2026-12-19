@@ -266,10 +266,6 @@ fn records_saved_by_an_older_sam_are_never_read_or_changed() {
             name: "Over".into(),
             ..Default::default()
         };
-        let mut changed = AppEntry {
-            name: "Changed".into(),
-            ..over.clone()
-        };
         let tries: [(&str, Result<(), String>); 5] = [
             ("get", reg.get(id).map(|_| ()).map_err(|e| format!("{e:#}"))),
             (
@@ -287,9 +283,8 @@ fn records_saved_by_an_older_sam_are_never_read_or_changed() {
                 reg.save(&mut over.clone()).map_err(|e| format!("{e:#}")),
             ),
             (
-                "save_changes",
-                reg.save_changes(&over, &mut changed)
-                    .map_err(|e| format!("{e:#}")),
+                "create",
+                reg.create(&mut over.clone()).map_err(|e| format!("{e:#}")),
             ),
         ];
         for (what, r) in tries {

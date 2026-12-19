@@ -1441,7 +1441,7 @@ about = "SAM notices settings changed behind its back and changed or moved AppIm
 id = 27
 area = "F"
 promise = "SAM notices app settings that something else changed and asks before starting the app."
-code = ["sam-storage/src/lib.rs", "sam-storage/src/migrate.rs", "sam-runner/src/launch.rs", "sam-runner/src/ops/profiles.rs", "sam-runner/src/ops/maintain.rs", "sam-gtk/src/app_page/render.rs"]
+code = ["sam-storage/src/lib.rs", "sam-storage/src/migrate.rs", "sam-runner/src/launch.rs", "sam-runner/src/ops/profiles.rs", "sam-runner/src/ops/maintain.rs", "sam-runner/src/ops/facts.rs", "sam-runner/src/ops/add.rs", "sam-gtk/src/app_page/render.rs"]
 tests = ["records_changed_outside_sam_are_recognized", "a_save_of_an_older_copy_keeps_the_marks_set_meanwhile", "a_save_over_an_unreadable_record_drops_nothing_silently", "the_review_fingerprint_covers_what_a_review_confirms", "a_review_from_an_out_of_date_page_confirms_nothing", "a_review_confirms_only_what_was_shown", "the_question_names_the_update_note_that_confirming_accepts", "a_review_from_the_page_names_what_it_showed", "only_the_review_clears_look_at_it_first", "an_app_changed_outside_sam_starts_only_after_confirmation", "a_changed_record_stays_blocked_until_it_is_confirmed", "a_late_save_keeps_a_change_made_meanwhile",
   "add_reminds_to_confirm_unconfirmed_settings",
   "confirming_changed_settings_names_what_they_allow",
@@ -1468,6 +1468,14 @@ tests = ["records_changed_outside_sam_are_recognized", "a_save_of_an_older_copy_
   "the_checksum_of_an_older_record_is_compared_as_it_is_in_the_file",
   "a_record_sam_saved_in_the_older_format_reads_unmarked_with_its_badge",
   "the_kept_original_is_the_text_sam_read",
+  "a_need_granted_during_unpack_is_not_noted_as_new",
+  "a_note_confirmed_during_unpack_does_not_come_back",
+  "create_refuses_an_existing_record",
+  "an_analysis_of_an_unpacked_copy_replaced_meanwhile_saves_nothing",
+  "a_long_job_stopped_before_its_hand_in_leaves_the_record_as_it_was",
+  "a_go_back_stopped_before_its_hand_in_is_finished_next",
+  "an_update_stopped_before_its_hand_in_is_finished_next",
+  "an_add_stopped_before_its_record_is_saved_leaves_no_record",
 ]
 checks = ["tests/gui/app-page-atspi.sh"]
 
@@ -1575,9 +1583,10 @@ tests = ["both_forms_of_update_information_are_understood", "update_wildcards_ma
 id = 29
 area = "F"
 promise = "SAM notices AppImages that were moved or changed."
-code = ["sam-intake/src/fingerprint.rs", "sam-runner/src/ops/maintain.rs"]
+code = ["sam-intake/src/fingerprint.rs", "sam-runner/src/ops/maintain.rs", "sam-runner/src/ops/facts.rs"]
 tests = ["a_swapped_appimage_does_not_start_until_it_is_confirmed", "what_is_unpacked_is_what_sam_checked_even_if_the_file_is_swapped", "a_swapped_appimage_stays_marked_when_a_switch_changes", "a_swapped_appimage_is_marked_also_after_the_change_check", "a_swapped_appimage_file_is_marked_and_old_records_stay_unchanged", "a_changed_appimage_file_is_noticed", "a_moved_appimage_is_recognized_by_its_content", "a_swapped_appimage_moved_elsewhere_is_not_taken_for_the_apps_own_file", "a_moved_appimage_added_again_is_followed_with_its_marks", "following_a_moved_appimage_keeps_a_change_made_while_it_was_checked",
   "a_changed_appimage_still_asks_first_when_the_closing_save_fails", "new_content_is_not_unpacked_when_its_mark_cannot_be_saved", "a_swapped_appimage_of_a_never_unpacked_app_is_marked_when_it_is_unpacked", "a_never_unpacked_app_is_not_updated",
+  "a_change_check_never_marks_a_moved_app_missing",
 ]
 
 [[area]]
@@ -1602,6 +1611,7 @@ tests = [
   "the_extraction_folder_is_never_the_root_or_the_home_folder",
   "remove_deletes_the_private_home_only_with_yes",
   "removing_an_app_without_its_data_deletes_the_copies_of_its_record",
+  "a_copy_of_a_record_kept_during_its_removal_is_deleted_too",
   "cleanup_deletes_kept_data_only_with_yes",
   "the_window_confirms_a_new_sandbox_and_a_removal_exactly_when_it_asked",
 ]
