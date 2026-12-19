@@ -749,9 +749,9 @@ impl AppEntry {
         }
     }
 
-    /// The app's lifecycle state. Every reader asks through this method, so
-    /// the state can later be worked out from the recorded facts instead of
-    /// being stored (plan decision 10); for now it returns the stored value.
+    /// The app's lifecycle state. Read it through this method, not the
+    /// field: the state will be worked out from the recorded facts instead
+    /// of stored (plan decision 10). For now it returns the stored value.
     pub fn state(&self) -> AppState {
         self.state
     }
