@@ -170,6 +170,35 @@ impl PrivateServices {
     }
 }
 
+/// A session bus of a test's own, set up by the configuration file
+/// `config`, for a test that needs service files or a policy of its own
+/// (others use [`PrivateServices`]): dbus-daemon from a copy beside
+/// `config` ([`spawn_service`]), so it ends with the test process however
+/// that ends. `setup` adds the test's own arguments and pipes. Start it on
+/// the thread that uses it: it ends when that thread ends (the kernel ties
+/// the end-with-the-parent signal to the starting thread).
+pub fn private_bus(
+    config: &std::path::Path,
+    setup: impl Fn(&mut std::process::Command),
+) -> std::io::Result<std::process::Child> {
+    let dir = config.parent().unwrap_or(std::path::Path::new("."));
+    spawn_service("dbus-daemon", dir, |c| {
+        c.arg(format!("--config-file={}", config.display()))
+            .arg("--nofork");
+        setup(c);
+    })
+}
+
+/// The command for a Python stand-in a test leaves running (a host program
+/// that owns bus names): `python3`, which ends with the test ([`service`]).
+/// Only Python: this module is part of SAM's library, and a general
+/// "start any program" here would be a way out the network-use list does
+/// not see (crates/sam-jail-cli/tests/network_use.rs). Start it on the
+/// thread that uses it: it ends when that thread ends.
+pub fn python_stand_in() -> std::process::Command {
+    service("python3")
+}
+
 /// Starts the private service `name` (see [`service`]) from a copy of its
 /// own in `dir` ([`plain_program`]), set up by `setup`, and removes the
 /// copy once it runs (the running service keeps its file). A copy another
@@ -443,22 +472,52 @@ mod tests {
     /// TEST-LEAK (2026-11-23): a test process killed while it holds private
     /// services takes them along, and they never held one of its
     /// descriptors: a pipe the test process inherited reaches its end
-    /// once the test process is gone, and both services have ended. (A
-    /// service that outlived its test held a build lock for hours.)
+    /// once the test process is gone, and both services have ended, and so
+    /// has a bus of the test's own configuration ([`super::private_bus`]).
+    /// (A service that outlived its test held a build lock for hours.)
     #[test]
     fn private_services_end_with_the_test_process_that_started_them() {
         if let Some(dir) = std::env::var_os(CHILD) {
             let services = PrivateServices::start(std::path::Path::new(&dir));
-            let pids: Vec<String> = services
+            // A bus of the test's own configuration ([`super::private_bus`]),
+            // in the services' folder.
+            let folder = super::test_runtime(std::path::Path::new(&dir)).join("services");
+            let (conf, socket) = (folder.join("own-bus.conf"), folder.join("own-bus"));
+            fs::write(
+                &conf,
+                format!(
+                    "<busconfig><type>session</type><listen>unix:path={}</listen>\
+                     <policy context=\"default\"><allow send_destination=\"*\"/>\
+                     <allow own=\"*\"/></policy></busconfig>",
+                    socket.display()
+                ),
+            )
+            .unwrap();
+            let own = super::private_bus(&conf, |c| {
+                c.stdout(std::process::Stdio::null());
+            });
+            let end = Instant::now() + Duration::from_secs(10);
+            while own.is_ok() && !socket.exists() && Instant::now() < end {
+                std::thread::sleep(Duration::from_millis(50));
+            }
+            let own_state = match &own {
+                Ok(_) if socket.exists() => "true".to_string(),
+                Ok(_) => "no socket".to_string(),
+                Err(e) => format!("not started ({e})"),
+            };
+            let own = own.ok();
+            let mut pids: Vec<String> = services
                 .children
                 .iter()
                 .map(|c| c.id().to_string())
                 .collect();
+            pids.extend(own.as_ref().map(|c| c.id().to_string()));
             sam_core::outln!(
-                "pids: {}; bus: {}; agent: {}",
+                "pids: {}; bus: {}; agent: {}; own bus: {}",
                 pids.join(" "),
                 services.bus.is_some(),
-                services.agent.is_some()
+                services.agent.is_some(),
+                own_state
             );
             loop {
                 std::thread::sleep(Duration::from_secs(1));
@@ -488,13 +547,20 @@ mod tests {
             .env(CHILD, root.path())
             .stdout(std::process::Stdio::piped())
             .stderr(std::process::Stdio::null());
-        // SAFETY: between fork and exec only dup2, which is
-        // async-signal-safe; the copy has no close-on-exec mark.
-        // Or only fcntl, also async-signal-safe: when the pipe already is
-        // 10, dup2 changes nothing and leaves its mark, so then only the
-        // mark is cleared.
+        // SAFETY: getpid has no preconditions.
+        let parent = unsafe { libc::getpid() };
+        // SAFETY: between fork and exec only prctl, getppid, _exit and
+        // dup2, which are async-signal-safe; the copy has no close-on-exec
+        // mark. Or only fcntl, also async-signal-safe: when the pipe
+        // already is 10, dup2 changes nothing and leaves its mark, so then
+        // only the mark is cleared. The holder ends with this test, so a
+        // test killed alone does not leave the holder and its services.
         unsafe {
             std::os::unix::process::CommandExt::pre_exec(&mut holder, move || {
+                libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGKILL);
+                if libc::getppid() != parent {
+                    libc::_exit(1);
+                }
                 if inherited == 10 {
                     if libc::fcntl(inherited, libc::F_SETFD, 0) < 0 {
                         return Err(std::io::Error::last_os_error());
@@ -537,14 +603,14 @@ mod tests {
         // that died at its start would otherwise count as ended below.
         let (numbers, served) = line.split_once("; ").unwrap_or((&line, ""));
         assert_eq!(
-            served, "bus: true; agent: true",
-            "both services serve: {line:?}"
+            served, "bus: true; agent: true; own bus: true",
+            "the three services serve: {line:?}"
         );
         let pids: Vec<u32> = numbers
             .split_whitespace()
             .map(|p| p.parse().unwrap())
             .collect();
-        assert_eq!(pids.len(), 2, "both services started: {line:?}");
+        assert_eq!(pids.len(), 3, "the three services started: {line:?}");
         // While they run, neither holds the pipe the holder inherited.
         let pipe = {
             use std::os::unix::fs::MetadataExt;
@@ -635,6 +701,103 @@ mod tests {
         assert!(
             running.is_empty(),
             "services {running:?} still ran a minute after the test process ended"
+        );
+    }
+
+    /// Every test starts dbus-daemon and ssh-agent through this module, so
+    /// each ends with its test (TEST-LEAK, 2026-11-23), and only tests use
+    /// it. In every other Rust file of SAM: no `Command::new` of a string
+    /// naming dbus-daemon, ssh-agent, dbus-run-session or dbus-launch (a
+    /// path or a raw string too); no `which` of dbus-daemon or ssh-agent
+    /// other than to ask whether it is installed; no string that starts
+    /// one of them with an option, as a command line does
+    /// (`sh -c "dbus-daemon --session"`); and in
+    /// program code (`src/`), `testenv::` only after the file's first
+    /// `#[cfg(test)]`. `tests/evil.rs` and `dbus_check.rs` started
+    /// dbus-daemon directly, without the end-with-the-test signal, until
+    /// 2026-12-19. A check against slips, not a proof: a program started
+    /// from a path built elsewhere is not seen.
+    #[test]
+    fn tests_start_dbus_daemon_and_ssh_agent_only_through_this_module() {
+        fn rust_files(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
+            for e in fs::read_dir(dir).unwrap().flatten() {
+                let p = e.path();
+                if p.is_dir() {
+                    if p.file_name().is_some_and(|n| n != "target") {
+                        rust_files(&p, out);
+                    }
+                } else if p.extension().is_some_and(|x| x == "rs") {
+                    out.push(p);
+                }
+            }
+        }
+        /// The text of the string literal at the start of `rest` (plain or
+        /// raw), if one is there.
+        fn literal(rest: &str) -> Option<&str> {
+            let raw = rest.strip_prefix('r').map(|r| r.trim_start_matches('#'));
+            let body = raw.unwrap_or(rest).strip_prefix('"')?;
+            body.find('"').map(|end| &body[..end])
+        }
+        const DAEMONS: [&str; 4] = [
+            "dbus-daemon",
+            "ssh-agent",
+            "dbus-run-session",
+            "dbus-launch",
+        ];
+        let crates = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .parent()
+            .unwrap();
+        let mut files = Vec::new();
+        rust_files(crates, &mut files);
+        assert!(
+            files
+                .iter()
+                .any(|f| f.ends_with("sam-runner/tests/evil.rs")),
+            "the crates' Rust files are read from {crates:?}"
+        );
+        let mut found = Vec::new();
+        for f in files
+            .iter()
+            .filter(|f| !f.ends_with("sam-runner/src/testenv.rs"))
+        {
+            let text = fs::read_to_string(f).unwrap();
+            let name = f.display();
+            for (i, _) in text.match_indices("Command::new(") {
+                let rest = text[i + "Command::new(".len()..].trim_start();
+                if let Some(s) = literal(rest) {
+                    let last = s.rsplit('/').next().unwrap_or(s);
+                    if DAEMONS.contains(&last) {
+                        found.push(format!("{name} starts {s}"));
+                    }
+                }
+            }
+            for d in &DAEMONS[..2] {
+                let call = format!("which(\"{d}\")");
+                for (i, _) in text.match_indices(&call) {
+                    let rest = text[i + call.len()..].trim_start();
+                    if !rest.starts_with(".is_none()") && !rest.starts_with(".is_some()") {
+                        found.push(format!("{name} takes {d}'s path"));
+                    }
+                }
+            }
+            for (i, _) in text.match_indices('"') {
+                let rest = &text[i + 1..];
+                if DAEMONS.iter().any(|d| rest.starts_with(&format!("{d} -"))) {
+                    let line: String = rest.chars().take_while(|c| *c != '"').collect();
+                    found.push(format!("{name} runs {line:?}"));
+                }
+            }
+            let inside = f.strip_prefix(crates).unwrap_or(f);
+            if inside.components().any(|c| c.as_os_str() == "src") {
+                let tests = text.find("#[cfg(test)]").unwrap_or(text.len());
+                if text[..tests].contains("testenv::") {
+                    found.push(format!("{name} uses testenv in program code"));
+                }
+            }
+        }
+        assert!(
+            found.is_empty(),
+            "started without testenv's end-with-the-test signal, or testenv outside tests: {found:?}"
         );
     }
 }

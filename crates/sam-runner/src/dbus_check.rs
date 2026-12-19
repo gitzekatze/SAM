@@ -300,12 +300,12 @@ mod tests {
             ),
         )
         .unwrap();
-        let mut daemon = std::process::Command::new("dbus-daemon")
-            .arg(format!("--config-file={}", conf.display()))
-            .args(["--nofork", "--print-address=1"])
-            .stdout(std::process::Stdio::piped())
-            .spawn()
-            .unwrap();
+        // It ends with the test process however that ends (testenv).
+        let mut daemon = crate::testenv::private_bus(&conf, |c| {
+            c.arg("--print-address=1")
+                .stdout(std::process::Stdio::piped());
+        })
+        .unwrap();
         let mut addr = String::new();
         std::io::BufRead::read_line(
             &mut std::io::BufReader::new(daemon.stdout.take().unwrap()),
