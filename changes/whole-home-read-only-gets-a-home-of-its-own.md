@@ -7,6 +7,10 @@
   starts it is an empty folder of the sandbox's own, made new at each
   start. Before, `HOME` named the read-only home, and the app could save
   its settings nowhere.
+- An app whose settings already show the whole home read-only now reads
+  and saves its settings in its own home. Settings it read from your home
+  before are not there, so it starts with fresh settings, or with the ones
+  it saved in its own home without the whole home.
 - The person's home stays read-only at its place, with keys, password
   stores and SAM's own folders hidden as before. Writable user folders and
   extra folders keep their access at their real places.
@@ -19,9 +23,13 @@
   started from.
 - Landlock lets the app write its own home and never the read-only home.
 - The sandbox check probes the app's own home: writable, the folder SAM
-  keeps for the app, and named by `HOME`. A sandbox that leaves it
-  read-only, or that shows another folder there, fails the check.
+  keeps for the app, never your home itself, and named by `HOME`. A
+  sandbox that leaves it read-only, or that shows another folder there,
+  fails the check.
+- SAM reads your `user-dirs.dirs` as a plain file only, at most 64 KiB, and
+  only from the folder an absolute `XDG_CONFIG_HOME` names, else from
+  `~/.config`, for the user folders it grants and for its copy alike.
 - A link the app left at a place SAM makes in that home stops the start
   before the app runs, naming the link.
-- The whole home shown writable, and every start without the whole home,
-  are unchanged.
+- Apart from how SAM reads `user-dirs.dirs`, the whole home shown
+  writable and every start without the whole home are unchanged.

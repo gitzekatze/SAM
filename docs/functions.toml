@@ -1297,6 +1297,7 @@ tests = [
   "a_probe_left_out_at_a_place_is_covered_by_one_kept_there",
   "a_folder_of_another_user_is_picked_by_its_owner_and_mode_and_a_miss_names_each",
   "the_reading_kind_is_checked_in_its_own_home",
+  "the_check_never_takes_the_persons_home_for_the_apps_own_home",
   "the_key_leaves_out_the_object_of_the_apps_own_home",
   "the_check_passes_the_reading_kind_and_fails_it_with_another_own_home",
 ]

@@ -43,11 +43,13 @@ use sam_sandbox::plan::{Mode, StartPlan};
 use crate::probe::{self, Access, ProbeCheck, ProbeTest};
 
 /// The ids of the checks [`file_checks`] makes: the home, the app's own
-/// home apart from it and `HOME` naming it ([`own_home_checks`]), each user
-/// folder by its key, and the extra folders.
+/// home apart from it, that it is not the home, and `HOME` naming it
+/// ([`own_home_checks`]), each user folder by its key, and the extra
+/// folders.
 pub(crate) const FILE_IDS: &[&str] = &[
     "home",
     OWN_HOME_ID,
+    OWN_HOME_NOT_HOME_ID,
     "own-home-variable",
     "documents",
     "downloads",
@@ -61,6 +63,10 @@ pub(crate) const FILE_IDS: &[&str] = &[
 /// The id of the check of the app's own home apart from the home
 /// ([`own_home_checks`]).
 pub(crate) const OWN_HOME_ID: &str = "own-home";
+
+/// The id of the check that the app's own home apart from the home is not
+/// the person's home itself ([`own_home_checks`]).
+pub(crate) const OWN_HOME_NOT_HOME_ID: &str = "own-home-not-home";
 
 /// The app id of the check's plan for settings that belong to no app yet:
 /// no app's own folders are named by it.
@@ -435,7 +441,7 @@ pub fn file_checks(
             want,
         ));
     }
-    v.extend(own_home_checks(answers, p));
+    v.extend(own_home_checks(answers, p, home));
     // Each user folder where `user-dirs.dirs` names it: the probe follows
     // links there as Linux does inside the sandbox, and finds what the
     // plan shows where it leads; where the name is not there inside the
@@ -501,11 +507,16 @@ pub fn file_checks(
 /// empty folder of the sandbox's own, made new at each start), and `HOME`
 /// must name it, unless the person names `HOME` among the app's own
 /// variables (`environment.set`, `environment.passthrough`), whose own
-/// probes then expect their value. So a sandbox that leaves the app no
-/// writable home of its own, that shows another folder there (the person's
-/// home writable, say), or that leads it to the read-only home, fails the
-/// check, while the home's own item expects the home read-only.
-fn own_home_checks(answers: &Answers, p: &PermissionSet) -> Vec<ProbeCheck> {
+/// probes then expect their value. Apart from what the plan says, the
+/// person's home `home` itself must not be there: the probe of the own home
+/// takes its object from the plan, and with a home made new at each start
+/// it takes any object, so only this second probe fails a sandbox that
+/// shows the person's home writable there before SAM's own mounts in it.
+/// So a sandbox that leaves the app no writable home of its own, that shows
+/// another folder there (the person's home writable, say), or that leads
+/// it to the read-only home, fails the check, while the home's own item
+/// expects the home read-only.
+fn own_home_checks(answers: &Answers, p: &PermissionSet, home: &Path) -> Vec<ProbeCheck> {
     let Some(own) = &answers.own_home else {
         return Vec::new();
     };
@@ -516,6 +527,19 @@ fn own_home_checks(answers: &Answers, p: &PermissionSet) -> Vec<ProbeCheck> {
         answers.own_home_from.as_deref().and_then(probe::identity),
         Access::ReadWrite,
     )];
+    // The home's own folder is not what the app finds there: a folder
+    // probe that expects the home's object hidden passes wherever another
+    // object, or nothing, is there. Where the home cannot be looked at,
+    // there is no object to compare.
+    if let Some(id) = probe::identity(home) {
+        v.push(item(
+            OWN_HOME_NOT_HOME_ID,
+            n_("Your home folder is not the app's own home"),
+            own.clone(),
+            Some(id),
+            Access::Hidden,
+        ));
+    }
     let env = &p.environment;
     let named = env.passthrough.iter().any(|k| k == "HOME") || env.set.contains_key("HOME");
     if !named {
@@ -1526,6 +1550,80 @@ mod tests {
         assert_eq!(object(Some(kept.clone())), probe::identity(&kept));
         assert!(object(Some(kept)).is_some());
         assert_eq!(object(None), None);
+    }
+
+    /// With the whole home's reading kind, the check also probes that the
+    /// app's own home at `/run/sam/home` is not the person's home itself, by
+    /// the home's own object, whatever the plan says that own home is: the
+    /// folder SAM keeps for the app, or one made new at each start (review
+    /// of PR 233, E1-R4). The probe fails at the home's own folder and
+    /// passes at another. No other start has this check.
+    #[test]
+    fn the_check_never_takes_the_persons_home_for_the_apps_own_home() {
+        let c = Computer::new();
+        let home = c.h.home.clone();
+        let own = PathBuf::from(sam_core::sandbox::OWN_HOME_INSIDE);
+        let reading = perms(|f| whole(f, Perm::Ro));
+        let the_home = probe::identity(&home);
+        assert!(the_home.is_some(), "{}", home.display());
+        let kept = c.outside("homes/app");
+        let lists = Lists::of(&reading, &Config::default(), &sam_paths(), &c.h);
+        for from in [Some(kept.clone()), None] {
+            let a = Answers {
+                home: home.clone(),
+                own_home: Some(own.clone()),
+                own_home_from: from.clone(),
+                ..Answers::default()
+            };
+            let found: Vec<ProbeTest> = file_checks(&a, &reading, &c.h, &lists)
+                .into_iter()
+                .filter(|k| k.id == OWN_HOME_NOT_HOME_ID)
+                .map(|k| k.test)
+                .collect();
+            assert!(
+                matches!(
+                    found.as_slice(),
+                    [ProbeTest::Folder {
+                        path,
+                        host_id,
+                        expect: Access::Hidden,
+                    }] if *path == own && *host_id == the_home
+                ),
+                "{from:?}: {found:?}"
+            );
+        }
+        let planned = |p: &PermissionSet| {
+            crate::verify::plan(p, &Config::default(), &sam_paths(), &c.h).checks
+        };
+        assert!(planned(&reading)
+            .iter()
+            .any(|k| k.id == OWN_HOME_NOT_HOME_ID));
+        for p in [
+            PermissionSet::strict_gui(),
+            perms(|f| whole(f, Perm::Rw)),
+            perms(|f| f.files = Perm::Ro),
+        ] {
+            assert!(
+                !planned(&p).iter().any(|k| k.id == OWN_HOME_NOT_HOME_ID),
+                "{:?}",
+                p.filesystem
+            );
+        }
+        // The probe itself, at the home's own folder and at another one.
+        let probe_at = |at: &Path| {
+            let plan = probe::ProbePlan {
+                checks: vec![item(
+                    OWN_HOME_NOT_HOME_ID,
+                    "not the home",
+                    at.to_path_buf(),
+                    the_home,
+                    Access::Hidden,
+                )],
+            };
+            probe::run(&plan, "").results[0].ok
+        };
+        assert_eq!(probe_at(&home), Some(false), "at the home itself");
+        assert_eq!(probe_at(&kept), Some(true), "at the folder SAM keeps");
     }
 
     /// A start plan that shows more than the settings allow fails the

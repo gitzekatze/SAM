@@ -3605,6 +3605,14 @@ struct Section<'c> {
 /// How the home's section adds a mount at a place: its depth sorts it.
 type MountAt<'m> = dyn FnMut(&Path, &dyn Fn(&mut Args)) + 'm;
 
+/// The folders every home has, made in the app's own home wherever the
+/// sandbox shows it: at the home without the whole home, and apart from
+/// the home with the whole home's reading kind
+/// ([`reading_kind::mount_own_home`]). Some apps create theirs with a plain
+/// mkdir and fail without the parent (night run 2026-11-18: Widelands
+/// could not create `~/.local/share/widelands`).
+const HOME_FOLDERS: [&str; 4] = [".config", ".local/share", ".local/state", ".cache"];
+
 impl Section<'_> {
     /// Namespaces, ids and process hygiene.
     fn namespaces(&mut self) {
@@ -3949,51 +3957,9 @@ impl Section<'_> {
                 }
                 notes.extend(r.notes.iter().cloned());
             }
-            // The whole home's reading kind ([`reading_kind`]): the app's
-            // own home at its own place apart from the home, writable, as
-            // the one without the whole home is bound at the home (below),
-            // or an empty folder of the sandbox's own there where that home
-            // is not kept between starts; the folders every home has made
-            // in it, and SAM's copy of `user-dirs.dirs` bound read-only in
-            // it, checked by SAM's helper. Nothing else: no font, font
-            // setting or theme is bound into it (the owner's choice B for
-            // HOME-E). It lies outside the home, so the home's own mounts
-            // never reach it and it reaches none of them.
-            if let Some(own_at) = &plan.own_home_at {
-                match plan.grants_from(Origin::OwnHome).next() {
-                    Some(g) => {
-                        let own = &g.source;
-                        mount(own_at, &|m| {
-                            if !g.held() && fs::symlink_metadata(own).is_err() {
-                                m.op2(g.op(), own, own_at);
-                            } else {
-                                m.bind_grant(plan, g);
-                            }
-                        });
-                    }
-                    None => mount(own_at, &|m| m.op1("--tmpfs", own_at)),
-                }
-                for d in reading_kind::HOME_FOLDERS {
-                    let dir = own_at.join(d);
-                    mount(&dir, &|m| {
-                        m.push("--dir").path(&dir);
-                    });
-                }
-                // Written by the launcher before the command is built
-                // ([`write_identity_files`]); in a command built without
-                // it (the golden record, a test), bound as before, and
-                // Bubblewrap ends a start that runs it, naming it.
-                for g in plan.grants_from(Origin::SamFile) {
-                    let file = &g.source;
-                    mount(&g.dest, &|m| {
-                        if !g.held() && fs::symlink_metadata(file).is_err() {
-                            m.op2(g.op(), file, &g.dest);
-                        } else {
-                            m.bind_grant(plan, g);
-                        }
-                    });
-                }
-            }
+            // The whole home's reading kind: the app's own home apart from
+            // the home ([`reading_kind::mount_own_home`]).
+            reading_kind::mount_own_home(plan, &mut mount);
             entries_at = made.get();
             your_files(&mut mount_entry, notes);
             // Each granted user folder at its own access, wherever the home
@@ -4052,8 +4018,8 @@ impl Section<'_> {
                     m.op1("--tmpfs", &home);
                 }),
             }
-            // The folders every home has ([`reading_kind::HOME_FOLDERS`]).
-            for d in reading_kind::HOME_FOLDERS {
+            // The folders every home has ([`HOME_FOLDERS`]).
+            for d in HOME_FOLDERS {
                 let dir = home.join(d);
                 mount(&dir, &|m| {
                     m.push("--dir").path(&dir);

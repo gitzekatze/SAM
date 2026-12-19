@@ -11,26 +11,18 @@
 //!
 //! [`FilesystemPerms::reading_kind`]: sam_core::permissions::FilesystemPerms::reading_kind
 
-use std::io::Read;
 use std::path::{Path, PathBuf};
 
 use sam_core::permissions::PermissionSet;
 use sam_core::sandbox::OWN_HOME_INSIDE;
 use sam_core::{HostInfo, LaunchContext};
 
-/// The folders every home has, made in the app's own home wherever the
-/// sandbox shows it: some apps create theirs with a plain mkdir and fail
-/// without the parent (night run 2026-11-18: Widelands could not create
-/// `~/.local/share/widelands`).
-pub(crate) const HOME_FOLDERS: [&str; 4] = [".config", ".local/share", ".local/state", ".cache"];
+use crate::plan::{Origin, StartPlan};
+use crate::{MountAt, HOME_FOLDERS};
 
 /// The name of SAM's copy of `user-dirs.dirs` in the start's runtime
 /// folder, where [`crate::write_identity_files`] writes it.
 pub const USER_DIRS_FILE: &str = "user-dirs.dirs";
-
-/// The most of the person's own `user-dirs.dirs` SAM reads: the file holds
-/// eight short lines.
-const USER_DIRS_LIMIT: u64 = 64 * 1024;
 
 /// Where a start with the permissions `p` shows the app's own home apart
 /// from the home: [`OWN_HOME_INSIDE`] for the whole home's reading kind.
@@ -56,6 +48,56 @@ pub fn home_inside(p: &PermissionSet, host: &HostInfo) -> PathBuf {
 /// with `XDG_CONFIG_HOME` unset.
 pub fn user_dirs_inside(own_home: &Path) -> PathBuf {
     own_home.join(".config").join(USER_DIRS_FILE)
+}
+
+/// The mounts of the app's own home apart from the home, where the start's
+/// `plan` shows one, each added with `mount` at its place: the own home at
+/// its own place, writable, the folder SAM keeps for the app, checked by
+/// SAM's helper as the one without the whole home is bound at the home, or
+/// an empty folder of the sandbox's own there where that home is not kept
+/// between starts; the folders every home has made in it
+/// ([`HOME_FOLDERS`]); and SAM's copy of `user-dirs.dirs` bound read-only
+/// in it, checked by SAM's helper. Nothing else: no font, font setting or
+/// theme is bound into it (the owner's choice B for HOME-E). It lies
+/// outside the home, so the home's own mounts never reach it and it
+/// reaches none of them. Without such an own home, nothing.
+pub(crate) fn mount_own_home(plan: &StartPlan, mount: &mut MountAt<'_>) {
+    let Some(own_at) = &plan.own_home_at else {
+        return;
+    };
+    match plan.grants_from(Origin::OwnHome).next() {
+        Some(g) => {
+            let own = &g.source;
+            mount(own_at, &|m| {
+                if !g.held() && std::fs::symlink_metadata(own).is_err() {
+                    m.op2(g.op(), own, own_at);
+                } else {
+                    m.bind_grant(plan, g);
+                }
+            });
+        }
+        None => mount(own_at, &|m| m.op1("--tmpfs", own_at)),
+    }
+    for d in HOME_FOLDERS {
+        let dir = own_at.join(d);
+        mount(&dir, &|m| {
+            m.push("--dir").path(&dir);
+        });
+    }
+    // Written by the launcher before the command is built
+    // ([`crate::write_identity_files`]); in a command built without it (the
+    // golden record, a test), bound as before, and Bubblewrap ends a start
+    // that runs it, naming it.
+    for g in plan.grants_from(Origin::SamFile) {
+        let file = &g.source;
+        mount(&g.dest, &|m| {
+            if !g.held() && std::fs::symlink_metadata(file).is_err() {
+                m.op2(g.op(), file, &g.dest);
+            } else {
+                m.bind_grant(plan, g);
+            }
+        });
+    }
 }
 
 /// The keys of the xdg-user-dirs format, in the order its own tool writes
@@ -118,35 +160,21 @@ fn quotable(p: &Path) -> Option<&str> {
     (p.is_absolute() && !text.chars().any(odd)).then_some(text)
 }
 
-/// The text of the person's own `user-dirs.dirs` on `host`, where the
-/// variable `XDG_CONFIG_HOME` read with the computer's other facts says,
-/// else in `~/.config`: read as a plain file only, never a pipe or a
-/// device a link leads to, and at most [`USER_DIRS_LIMIT`]. Empty where
-/// there is none, it is anything else or it is not text.
-fn own_user_dirs(host: &HostInfo) -> String {
-    let config = host
-        .folder_vars
-        .get("XDG_CONFIG_HOME")
-        .unwrap_or_else(|| host.home.join(".config"));
-    let mut text = String::new();
-    if let Ok(f) = sam_core::util::open_regular_only(&config.join(USER_DIRS_FILE)) {
-        if f.take(USER_DIRS_LIMIT).read_to_string(&mut text).is_err() {
-            text.clear();
-        }
-    }
-    text
-}
-
 /// Writes SAM's copy of `user-dirs.dirs` ([`user_dirs_text`]) into the
 /// runtime folder of the start of `ctx` when it shows the whole home in
-/// its reading kind; for every other start, nothing.
+/// its reading kind; for every other start, nothing. The person's own file
+/// is read as SAM reads it for the user folders it grants
+/// ([`sam_core::host::own_user_dirs_text`]), with the variables read with
+/// the computer's other facts, so every key of the copy comes from the
+/// same file, read by the same rule.
 pub(crate) fn write_user_dirs(ctx: &LaunchContext) -> std::io::Result<()> {
     if own_home_apart(&ctx.permissions).is_none() {
         return Ok(());
     }
+    let own = sam_core::host::own_user_dirs_text(&ctx.host.home, &ctx.host.folder_vars);
     std::fs::write(
         ctx.runtime_dir.join(USER_DIRS_FILE),
-        user_dirs_text(&ctx.host, &own_user_dirs(&ctx.host)),
+        user_dirs_text(&ctx.host, &own),
     )
 }
 

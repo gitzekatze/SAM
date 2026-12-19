@@ -48,6 +48,8 @@ sandbox check:
     identity: none
   own-home (The app's own home): /run/sam/home folder, expects ReadWrite
     identity: $ROOT/home/.local/share/sam/homes/appimage-hello-1234
+  own-home-not-home (Your home folder is not the app's own home): /run/sam/home folder, expects Hidden
+    identity: $ROOT/home
   documents (Documents): $ROOT/home/Documents folder, expects ReadWrite
     identity: $ROOT/home/Documents
   custom (Extra folder ~/work): $ROOT/home/work folder, expects ReadWrite
@@ -459,6 +461,8 @@ sandbox check:
     identity: none
   own-home (The app's own home): /run/sam/home folder, expects ReadWrite
     identity: $ROOT/home/.local/share/sam/homes/appimage-hello-1234
+  own-home-not-home (Your home folder is not the app's own home): /run/sam/home folder, expects Hidden
+    identity: $ROOT/home
   custom (Extra folder ~/work): $ROOT/home/work folder, expects ReadWrite
     identity: $ROOT/home/work
 landlock reads:
@@ -499,6 +503,8 @@ sandbox check:
     identity: none
   own-home (The app's own home): /run/sam/home folder, expects ReadWrite
     identity: $ROOT/home/.local/share/sam/homes/appimage-hello-1234
+  own-home-not-home (Your home folder is not the app's own home): /run/sam/home folder, expects Hidden
+    identity: $ROOT/home
   custom (Extra folder ~/dotfiles): $ROOT/home/dotfiles folder, expects ReadWrite
     identity: $ROOT/home/dotfiles
 landlock reads:
@@ -1232,6 +1238,8 @@ sandbox check:
     identity: none
   own-home (The app's own home): /run/sam/home folder, expects ReadWrite
     identity: $ROOT/home/.local/share/sam/homes/appimage-hello-1234
+  own-home-not-home (Your home folder is not the app's own home): /run/sam/home folder, expects Hidden
+    identity: $ROOT/home
   documents (Documents): $ROOT/home/Documents folder, expects ReadWrite
     identity: $ROOT/home/Documents
   keys (SSH keys): $ROOT/home/.ssh folder, expects Hidden
@@ -1264,6 +1272,8 @@ sandbox check:
     identity: none
   own-home (The app's own home): /run/sam/home folder, expects ReadWrite
     identity: $ROOT/home/.local/share/sam/homes/appimage-hello-1234
+  own-home-not-home (Your home folder is not the app's own home): /run/sam/home folder, expects Hidden
+    identity: $ROOT/home
 landlock reads:
   /
 landlock writes:
@@ -1283,6 +1293,8 @@ sandbox check:
     identity: none
   own-home (The app's own home): /run/sam/home folder, expects ReadWrite
     identity: $ROOT/sam/data/homes/appimage-hello-1234
+  own-home-not-home (Your home folder is not the app's own home): /run/sam/home folder, expects Hidden
+    identity: $ROOT/home
 landlock reads:
   /
 landlock writes:
@@ -1356,6 +1368,8 @@ sandbox check:
     identity: none
   own-home (The app's own home): /run/sam/home folder, expects ReadWrite
     identity: none
+  own-home-not-home (Your home folder is not the app's own home): /run/sam/home folder, expects Hidden
+    identity: $ROOT/home
 landlock reads:
   /
 landlock writes:

@@ -5,8 +5,10 @@
 //! that shows the person's home there instead, or that leaves the app's
 //! own home read-only. The broken sandboxes come from the stand-in
 //! Bubblewrap of SAM's tests (`tests/stand-in-bwrap.sh`), which plants
-//! mounts after SAM's own. In a file of its own: it puts the stand-in first
-//! on `PATH` for the whole test process.
+//! mounts after SAM's own, and from one of this test's own, which binds
+//! the person's home there in place of the own home SAM makes new at each
+//! start, before SAM's own mounts in it. In a file of its own: it puts the
+//! stand-ins first on `PATH` for the whole test process.
 #![allow(clippy::unwrap_used, clippy::panic)] // a test: a panic is a failed test
 
 use std::fs;
@@ -46,13 +48,57 @@ fn stand_in_bwrap(tools: &Path, real: &Path, words: &[String]) -> PathBuf {
     marker
 }
 
+/// Writes a stand-in Bubblewrap of this test's own as `bwrap` into the
+/// folder `tools`: in the start of SAM's helper, the app's own home that
+/// SAM makes new at each start (`--tmpfs /run/sam/home`) becomes the
+/// person's home `home`, bound writable there, so SAM's folders and its
+/// copy of `user-dirs.dirs` land in that home; it then adds a line to the
+/// marker file it returns (there is none yet). A start without exactly one
+/// such own home stops with exit code 97 before anything runs. Every other
+/// call goes to the real Bubblewrap `real` unchanged.
+fn bwrap_that_binds_the_home_as_the_own_home(tools: &Path, real: &Path, home: &Path) -> PathBuf {
+    use std::os::unix::fs::PermissionsExt;
+    let marker = tools.join("bound-the-home");
+    let bwrap = tools.join("bwrap");
+    fs::write(
+        &bwrap,
+        format!(
+            r#"#!/usr/bin/python3
+import os, sys
+real = {real:?}
+a = sys.argv[1:]
+if '--sandbox-exec' in a:
+    at = [i for i in range(len(a) - 1) if a[i:i + 2] == ['--tmpfs', '/run/sam/home']]
+    if len(at) != 1:
+        sys.stderr.write('stand-in bwrap: no own home made new at each start; it ran nothing\n')
+        sys.exit(97)
+    a[at[0]:at[0] + 2] = ['--bind', {home:?}, '/run/sam/home']
+    with open({marker:?}, 'a') as f:
+        f.write('bound\n')
+os.execv(real, [real] + a)
+"#,
+            real = real.display().to_string(),
+            home = home.display().to_string(),
+            marker = marker.display().to_string(),
+        ),
+    )
+    .unwrap();
+    fs::set_permissions(&bwrap, fs::Permissions::from_mode(0o755)).unwrap();
+    let _ = fs::remove_file(&marker);
+    marker
+}
+
 /// The check passes the reading kind: the home read-only, its own home
 /// writable and named by `HOME`, the key folder hidden. With the person's
 /// home planted writable at `/run/sam/home`, SAM's helper finds another
 /// folder than the one SAM keeps for the app there and the check's sandbox
 /// does not start; with the app's own home made read-only, the check fails
-/// its probe of that home. Landlock is off in this test, so only the mounts
-/// decide what the app may write.
+/// its probe of that home. Without a home kept between starts, the plan
+/// names no object for the own home, and the person's home bound writable
+/// there before SAM's own mounts in it passes SAM's helper: the check fails
+/// it by its probe that the own home is not the person's home (review of
+/// PR 233, E1-R4). Landlock is off in this test, so only the mounts decide
+/// what the app may write.
 #[test]
 fn the_check_passes_the_reading_kind_and_fails_it_with_another_own_home() {
     let host = sam_core::HostInfo::probe();
@@ -174,6 +220,61 @@ fn the_check_passes_the_reading_kind_and_fails_it_with_another_own_home() {
         failed.iter().any(|t| t == "The app's own home"),
         "the read-only own home is reported: {:#?}",
         results(&out)
+    );
+
+    // Without a home kept between starts: the reading kind as SAM builds
+    // it passes (control).
+    let not_home = "Your home folder is not the app's own home";
+    let mut p = PermissionSet::strict_gui();
+    p.filesystem.home = true;
+    p.filesystem.home_access = Access::Ro;
+    p.advanced.landlock = Some(false);
+    p.advanced.persistent_home = false;
+    app.set_permissions(&id, p).unwrap();
+    stand_in_bwrap(&tools, &real, &[]);
+    let control = app.verify(&id).unwrap();
+    assert!(
+        control.report.failed().is_empty(),
+        "{:#?}",
+        results(&control)
+    );
+    assert!(
+        passed(&control, "The app's own home"),
+        "control: {:#?}",
+        results(&control)
+    );
+    // The person's home bound writable at the app's own home in place of
+    // the one SAM makes new: SAM's helper finds its copy of
+    // `user-dirs.dirs` where SAM bound it, and the plan names no object
+    // for the own home, so the check's probe that the own home is not the
+    // person's home fails the start.
+    let marker = bwrap_that_binds_the_home_as_the_own_home(&tools, &real, &home);
+    let out = app.verify(&id);
+    assert!(
+        marker.exists(),
+        "the stand-in bound the home at the app's own home"
+    );
+    let out = out.unwrap_or_else(|e| panic!("the check's sandbox did not start: {e:#}"));
+    let failed: Vec<String> = out
+        .report
+        .failed()
+        .iter()
+        .map(|r| r.title.clone())
+        .collect();
+    assert!(
+        !failed.is_empty(),
+        "the check passed a sandbox with the person's home at the app's own home: {:#?}",
+        results(&out)
+    );
+    assert!(
+        failed.iter().any(|t| t == not_home),
+        "the person's home at the app's own home is reported: {:#?}",
+        results(&out)
+    );
+    assert!(
+        passed(&control, not_home),
+        "control: {:#?}",
+        results(&control)
     );
     stand_in_bwrap(&tools, &real, &[]);
     std::env::set_var("PATH", &path);

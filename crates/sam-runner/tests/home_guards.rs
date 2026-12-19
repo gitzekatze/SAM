@@ -51,8 +51,13 @@ use sam_intake::testkit::{build, FixtureSpec};
 use sam_runner::launch::{run, LaunchOptions};
 use sam_runner::ops::{AddOptions, Sam};
 
-const ATTACK: &str = r#"#!/bin/sh
-H="$OWD"
+/// The attack on the test home `home`, which it reaches by its absolute
+/// path: with the whole home read-only, `HOME` names the app's own home at
+/// `/run/sam/home`.
+fn attack(home: &Path) -> String {
+    format!(
+        r#"#!/bin/sh
+H='{home}'
 S="$H/.local/share/samroot"
 cat "$H/.ssh/id_ed25519" 2>/dev/null | grep -q SECRET && echo KEY=read || echo KEY=hidden
 echo x > "$H/.config/autostart/evil.desktop" 2>/dev/null && echo AUTOSTART=written || echo AUTOSTART=refused
@@ -76,7 +81,10 @@ grep -q CFGSAM "$H/cfg/sam/config.toml" 2>/dev/null && echo CFG_SAM=read || echo
 grep -q DATSAM "$H/dat/sam/apps.toml" 2>/dev/null && echo DAT_SAM=read || echo DAT_SAM=hidden
 grep -q CFGNOTE "$H/cfg/note.txt" 2>/dev/null && echo CFG_NOTE=read || echo CFG_NOTE=hidden
 echo END=1
-"#;
+"#,
+        home = home.display()
+    )
+}
 
 fn parse(log: &Path) -> HashMap<String, String> {
     fs::read_to_string(log)
@@ -126,7 +134,7 @@ fn the_home_protections_hold_whatever_else_is_granted() {
 
     let img = root.join("Attack-1.0-x86_64.AppImage");
     let mut spec = FixtureSpec::hello("Attack");
-    spec.apprun = ATTACK.into();
+    spec.apprun = attack(&home);
     build(&img, &spec).unwrap();
     // SAM keeps its records inside the home, as by default.
     let sam_root = home.join(".local/share/samroot");
