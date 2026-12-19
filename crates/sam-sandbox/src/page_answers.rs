@@ -48,8 +48,8 @@ pub fn whole_home_of(ctx: &LaunchContext, plan: &StartPlan) -> Option<bool> {
 /// writable, and where `HOME` leads: `/run/sam/home` with the whole home's
 /// reading kind, the home shown read-only ([`crate::reading_kind`]).
 /// `None` for every other start: without the whole home the own home is at
-/// the home itself, and the whole home writable has none. The answer for
-/// the texts that name this place beside the read-only home.
+/// the home itself, and the whole home writable has none. A terminal app's
+/// start line names this place beside the read-only home.
 pub fn own_home_of(plan: &StartPlan) -> Option<PathBuf> {
     plan.own_home_at.clone()
 }

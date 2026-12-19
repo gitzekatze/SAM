@@ -1778,8 +1778,9 @@ fn clear_own_home(ctx: &LaunchContext, plan: &sam_sandbox::plan::StartPlan) -> R
 /// is no place of this start's mounts: the app saved it directly in its
 /// home folder, where it stays (in Files This App Saved), each name safe to
 /// show ([`sam_core::util::display_safe`]: the app chose it). Reads names
-/// only. Without the home kept (or with the whole home), the app's home is
-/// thrown away and the start holds no lock of it (`lock` is `None`), and
+/// only. Without the home kept, the app's home is thrown away; with the
+/// whole home, the start holds no place of "your files" in the app's own
+/// home; either way the start holds no lock of it (`lock` is `None`), and
 /// with another start of the app running or being prepared a name may be
 /// its mount point: SAM does neither then, and says so where it made
 /// leftovers. Only while this start holds the lock of that home's top
@@ -2879,16 +2880,17 @@ fn run_once(
         // stays in the record for scripts.
         outcome.success = true;
     }
-    // With a private home kept between starts, a link the app left there
-    // on the way to the place is named: trying again cannot help then.
+    // With a private home or the whole home's own home kept between
+    // starts, a link the app left there on the way to the place is named:
+    // trying again cannot help then.
     let own_link = |r: &kernel::PlaceRefusal| {
         let p = &prepared.context.permissions;
         let place = prepared.command.checked_places.get(r.index)?;
-        (p.advanced.persistent_home && !p.filesystem.home)
+        (p.advanced.persistent_home && (!p.filesystem.home || p.filesystem.reading_kind()))
             .then(|| {
                 kernel::link_in_private_home(
                     &prepared.context.private_home,
-                    &prepared.context.host.home,
+                    &sam_sandbox::reading_kind::home_inside(p, &prepared.context.host),
                     &place.at,
                 )
             })
@@ -3181,7 +3183,8 @@ fn terminal_banner(app: &AppEntry, ctx: &LaunchContext) -> String {
 /// the start's plan `plan` decided it (no second plan, no second look at
 /// the top of the home). With the whole home it names the whole home and
 /// the access the start shows it at, and no private home, which the app
-/// then does not have.
+/// then does not have; with the whole home read-only, it also names the
+/// app's own home apart from it, by its place.
 fn terminal_banner_of(
     app: &AppEntry,
     ctx: &LaunchContext,
@@ -3193,7 +3196,8 @@ fn terminal_banner_of(
     // folder is the home itself ([`sam_core::places::TopRules::top_left_out`]).
     let top = fs.files.is_granted() && plan.shows_the_top();
     // The whole home, at the access the start shows it at: then the app
-    // has no private home, and the line never says it has one.
+    // has no private home, and the line never says it has one. Read-only,
+    // the app has its own home apart from it, named after it.
     let whole = sam_sandbox::page_answers::whole_home_of(ctx, plan);
     // A writable whole home the sandbox locks read-only, from the answer
     // its lock and its check take: the lock covers every place mounted
@@ -3220,6 +3224,15 @@ fn terminal_banner_of(
             } else {
                 sam_core::i18n::tr("the folders and files you see in your home folder (read-only)")
             });
+        }
+        // The whole home read-only: the app's own home apart from it
+        // ([`sam_sandbox::page_answers::own_home_of`]), where `HOME` leads
+        // and the app saves its settings, named by its place.
+        if let Some(own) = sam_sandbox::page_answers::own_home_of(plan) {
+            sees.push(sam_core::i18n::trf(
+                "its own home folder at {place} (read and write)",
+                &[("place", &own.display().to_string())],
+            ));
         }
     } else if top {
         // "Your files": without it named, the line said the app saw only
@@ -3281,7 +3294,8 @@ fn terminal_banner_of(
     );
     let mut line = if whole.is_some() {
         // No private home to name, and none where files saved anywhere
-        // else would stay.
+        // else would stay: the app's own home apart from a read-only home
+        // is named above, by its place.
         sam_core::i18n::trf(
             "{app} runs sandboxed, in a terminal of its own. It sees {sees}. It cannot type into this shell or use the clipboard through the terminal.",
             &[("app", &app.display_name()), ("sees", &sees.join(", "))],

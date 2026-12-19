@@ -64,9 +64,12 @@ fn a_terminal_apps_start_line_never_names_a_refused_user_folder() {
 
 /// With the whole home, a terminal app's start line names the whole home
 /// and the access the start shows it at, and never a private home, which
-/// the app then does not have: read and write as granted, read-only as
-/// granted, and read-only where the sandbox locks a writable home because
-/// a protected place really is the home (`~/.config/sam` a link to it).
+/// the app then does not have; with the whole home read-only, the app's
+/// own home at `/run/sam/home`, writable, which it then has, and never in
+/// a writable home the sandbox locks read-only: read and write as granted,
+/// read-only as granted, and read-only where the sandbox locks a writable
+/// home because a protected place really is the home (`~/.config/sam` a
+/// link to it).
 /// A user folder the read-only home shows writable is named on its own,
 /// with its access; one set to read and write in the locked home is
 /// read-only there, as the sandbox check expects it, so it is not named.
@@ -94,7 +97,7 @@ fn a_whole_home_start_line_names_the_home_and_its_access_and_no_private_home() {
     ctx.permissions.filesystem.home_access = Access::Ro;
     let line = terminal_banner(&app, &ctx);
     assert!(
-        line.contains("It sees your whole home folder (read-only)."),
+        line.contains("It sees your whole home folder (read-only), its own home folder at /run/sam/home (read and write)."),
         "{line}"
     );
     assert!(!line.contains("private home"), "{line}");
@@ -107,7 +110,7 @@ fn a_whole_home_start_line_names_the_home_and_its_access_and_no_private_home() {
     let documents = sam_core::util::tildify(&home.join("Documents"));
     assert!(
         line.contains(&format!(
-            "your whole home folder (read-only), {documents} (read and write)"
+            "your whole home folder (read-only), its own home folder at /run/sam/home (read and write), {documents} (read and write)"
         )),
         "{line}"
     );
@@ -125,6 +128,10 @@ fn a_whole_home_start_line_names_the_home_and_its_access_and_no_private_home() {
         "{line}"
     );
     assert!(!line.contains("private home"), "{line}");
+    assert!(
+        !line.contains("its own home folder"),
+        "the locked writable home has no own home: {line}"
+    );
     // In the locked home, Documents set to read and write is read-only
     // too, as the sandbox check expects it: at the home's access, so not
     // named, and never "(read and write)".
@@ -167,7 +174,7 @@ fn a_whole_home_start_line_names_what_is_shown_at_another_access() {
     let line = terminal_banner(&app, &ctx);
     assert!(
         line.contains(&format!(
-            "It sees your whole home folder (read-only), {files_rw}."
+            "It sees your whole home folder (read-only), {files_rw}, its own home folder at /run/sam/home (read and write)."
         )),
         "your files writable in a read-only home: {line}"
     );

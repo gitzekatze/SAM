@@ -21,6 +21,9 @@
   home.
 - The app starts in its own home when it cannot see the folder it was
   started from.
+- A terminal program's start line names that home by its place, beside
+  the read-only home: "its own home folder at /run/sam/home (read and
+  write)".
 - Landlock lets the app write its own home and never the read-only home.
 - The sandbox check probes the app's own home: writable, the folder SAM
   keeps for the app, never your home itself, and named by `HOME`. A
