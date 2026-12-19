@@ -515,6 +515,7 @@ tests = [
   "the_start_folder_reached_through_a_link_is_kept",
   "every_user_folder_switch_grants_exactly_its_folder",
   "the_user_folders_are_read_from_the_users_config_folder",
+  "a_user_folders_file_over_the_limit_is_read_as_empty",
   "only_library_folders_outside_the_home_and_system_areas_are_shown",
   "library_folders_are_judged_by_where_they_lead",
   "library_folders_follow_real_links",

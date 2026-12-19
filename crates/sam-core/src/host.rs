@@ -1028,7 +1028,8 @@ pub fn xdg_user_dirs_with(home: &Path, vars: &FolderVars) -> BTreeMap<String, Pa
     parse_user_dirs(&own_user_dirs_text(home, vars), home)
 }
 
-/// The most of the person's own `user-dirs.dirs` SAM reads: the file holds
+/// The largest `user-dirs.dirs` of the person's that SAM reads, in bytes; a
+/// longer one counts as empty ([`own_user_dirs_text`]). The file holds
 /// eight short lines.
 pub const USER_DIRS_LIMIT: u64 = 64 * 1024;
 
@@ -1044,16 +1045,19 @@ pub fn own_user_dirs_file(home: &Path, vars: &FolderVars) -> PathBuf {
 }
 
 /// The text of the person's own `user-dirs.dirs` ([`own_user_dirs_file`]):
-/// read as a plain file only, never a pipe or a device a link leads to,
-/// and at most [`USER_DIRS_LIMIT`]. Empty where there is none, it is
-/// anything else or it is not text. The one reading of that file, for the
-/// user folders SAM grants and for the copy SAM writes for the whole
-/// home's reading kind.
+/// read as a plain file only, never a pipe or a device a link leads to.
+/// Empty where there is none, it is anything else, it is not text or it
+/// holds more than [`USER_DIRS_LIMIT`] bytes: a longer file is never cut at
+/// the limit, so no folder comes from a line the limit cut short. The one
+/// reading of that file, for the user folders SAM grants and for the copy
+/// SAM writes for the whole home's reading kind.
 pub fn own_user_dirs_text(home: &Path, vars: &FolderVars) -> String {
     use std::io::Read;
     let mut text = String::new();
     if let Ok(f) = crate::util::open_regular_only(&own_user_dirs_file(home, vars)) {
-        if f.take(USER_DIRS_LIMIT).read_to_string(&mut text).is_err() {
+        // One byte past the limit tells a longer file from one that fits.
+        let read = f.take(USER_DIRS_LIMIT + 1).read_to_string(&mut text);
+        if read.is_err() || u64::try_from(text.len()).map_or(true, |n| n > USER_DIRS_LIMIT) {
             text.clear();
         }
     }
@@ -1214,6 +1218,55 @@ mod socket_tests {
         assert_eq!(c(Some("")), home.join(".config/user-dirs.dirs"));
         assert_eq!(c(Some("cfg")), home.join(".config/user-dirs.dirs"));
         assert_eq!(c(None), home.join(".config/user-dirs.dirs"));
+    }
+
+    /// A `user-dirs.dirs` of more than [`super::USER_DIRS_LIMIT`] bytes gives
+    /// no user folders: SAM reads it as empty, never cut at the limit with
+    /// the cut text read, so no folder comes from a line the limit cut
+    /// short. A file of exactly the limit is read whole.
+    #[test]
+    fn a_user_folders_file_over_the_limit_is_read_as_empty() {
+        let tmp = tempfile::tempdir().unwrap();
+        let home = tmp.path();
+        let vars = super::FolderVars::default();
+        let file = super::own_user_dirs_file(home, &vars);
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        let limit = usize::try_from(super::USER_DIRS_LIMIT).unwrap();
+        let line = "XDG_DOCUMENTS_DIR=\"$HOME/Dokumente\"\n";
+        let at_limit = format!("{line}#{}\n", "x".repeat(limit - line.len() - 2));
+        assert_eq!(at_limit.len(), limit);
+        std::fs::write(&file, &at_limit).unwrap();
+        assert_eq!(
+            super::own_user_dirs_text(home, &vars),
+            at_limit,
+            "a file of the limit is read whole"
+        );
+        assert_eq!(
+            super::xdg_user_dirs_with(home, &vars)["documents"],
+            home.join("Dokumente")
+        );
+        std::fs::write(&file, format!("{at_limit}\n")).unwrap();
+        assert_eq!(
+            super::own_user_dirs_text(home, &vars),
+            "",
+            "a file over the limit is read as empty"
+        );
+        assert_eq!(
+            super::xdg_user_dirs_with(home, &vars)["documents"],
+            home.join("Documents"),
+            "the usual name, not a folder from the file"
+        );
+        // A line the limit cuts: never a shortened path.
+        let cut = format!(
+            "#{}\nXDG_DOWNLOAD_DIR=\"$HOME/Downloads-elsewhere\"\n",
+            "x".repeat(limit - 30)
+        );
+        std::fs::write(&file, &cut).unwrap();
+        assert_eq!(
+            super::xdg_user_dirs_with(home, &vars)["downloads"],
+            home.join("Downloads"),
+            "no folder from a cut line"
+        );
     }
 
     /// Services that start on demand are recognized from their folders,

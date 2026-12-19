@@ -29,9 +29,10 @@
   keeps for the app, never your home itself, and named by `HOME`. A
   sandbox that leaves it read-only, or that shows another folder there,
   fails the check.
-- SAM reads your `user-dirs.dirs` as a plain file only, at most 64 KiB, and
-  only from the folder an absolute `XDG_CONFIG_HOME` names, else from
-  `~/.config`, for the user folders it grants and for its copy alike.
+- SAM reads your `user-dirs.dirs` as a plain file only, at most 64 KiB (a
+  larger file counts as empty), and only from the folder an absolute
+  `XDG_CONFIG_HOME` names, else from `~/.config`, for the user folders it
+  grants and for its copy alike.
 - A link the app left at a place SAM makes in that home stops the start
   before the app runs, naming the link.
 - Apart from how SAM reads `user-dirs.dirs`, the whole home shown

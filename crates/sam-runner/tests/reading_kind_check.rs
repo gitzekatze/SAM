@@ -271,6 +271,14 @@ fn the_check_passes_the_reading_kind_and_fails_it_with_another_own_home() {
         "the person's home at the app's own home is reported: {:#?}",
         results(&out)
     );
+    // The home really is writable there, and the probe the plan decides
+    // lets it through: only the probe that the own home is not the
+    // person's home stops this sandbox.
+    assert!(
+        passed(&out, "The app's own home"),
+        "the home was bound writable: {:#?}",
+        results(&out)
+    );
     assert!(
         passed(&control, not_home),
         "control: {:#?}",
