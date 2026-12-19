@@ -1763,8 +1763,8 @@ about = "SAM's own files survive versions, its parts stay cleanly separated, and
 [[function]]
 id = 38
 area = "I"
-promise = "SAM's own files survive: settings files and presets are read, and a setting SAM cannot read is reset to its default and named; app records of an older format are left untouched and named, never read; files from newer versions stay untouched; and damaged files are moved aside without stopping SAM."
-code = ["sam-core/src/format.rs", "sam-core/src/config.rs", "sam-core/src/permissions.rs", "sam-core/src/names_of_sam_0_1_0.rs", "sam-storage/src/lib.rs"]
+promise = "SAM's own files survive: settings files and presets are read, and a setting SAM cannot read is reset to its default and named; app records of the format just before SAM's own are read in SAM's format, saved in it the next time SAM saves them, and their original is kept once; one of them changed outside SAM asks before the app starts; app records of a still older format are left untouched and named, never read; files from newer versions stay untouched; and damaged files are moved aside without stopping SAM."
+code = ["sam-core/src/format.rs", "sam-core/src/config.rs", "sam-core/src/permissions.rs", "sam-core/src/names_of_sam_0_1_0.rs", "sam-storage/src/lib.rs", "sam-storage/src/migrate.rs"]
 tests = [
   "a_complete_configuration_file_loads_every_setting",
   "settings_change_by_key_and_unknown_themes_and_keys_are_refused",
@@ -1799,6 +1799,13 @@ tests = [
   "cleanup_never_offers_sams_own_update_backup",
   "cleanup_leaves_names_that_are_no_app_id_alone",
   "cleanup_never_follows_or_deletes_a_link_among_an_old_apps_files",
+  "every_badge_is_the_same_after_the_format_step",
+  "each_stored_state_becomes_the_facts_it_stood_for",
+  "a_record_sam_saved_in_the_older_format_reads_unmarked_with_its_badge",
+  "the_kept_original_is_the_text_sam_read",
+  "a_changed_record_of_the_older_format_is_marked",
+  "the_checksum_of_an_older_record_is_compared_as_it_is_in_the_file",
+  "an_app_changed_outside_sam_starts_only_after_confirmation",
 ]
 checks = ["tests/upgrade/run.sh"]
 
