@@ -1459,6 +1459,7 @@ tests = ["records_changed_outside_sam_are_recognized", "a_save_of_an_older_copy_
   "a_change_check_during_the_page_does_not_refuse_its_confirmation",
   "each_stored_state_becomes_the_facts_it_stood_for",
   "the_checksum_of_an_older_record_is_compared_as_it_is_in_the_file",
+  "a_record_sam_saved_in_the_older_format_reads_unmarked_with_its_badge",
   "the_kept_original_is_the_text_sam_read",
 ]
 checks = ["tests/gui/app-page-atspi.sh"]

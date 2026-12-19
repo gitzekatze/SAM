@@ -304,4 +304,43 @@ mod tests {
             "a lowered format number"
         );
     }
+
+    /// An app record byte for byte as SAM saved it in format 2, before this
+    /// format, with the checksum that SAM computed (`format_2_record.golden`,
+    /// written by the code of that version, which showed it *Ready*): read
+    /// in this format, it is not marked as changed outside SAM, shows the
+    /// same badge and keeps its settings, also once saved in this format,
+    /// and its original is kept byte for byte. A change to how SAM computes
+    /// the checksum would mark every record it moves to this format; this
+    /// test fails first.
+    #[test]
+    fn a_record_sam_saved_in_the_older_format_reads_unmarked_with_its_badge() {
+        use sam_core::permissions::{Access, NetworkMode};
+        use std::fs;
+        const SAVED: &str = include_str!("format_2_record.golden");
+        let id = "appimage-writer-3f1c2b";
+        let old: Value = serde_json::from_str(SAVED).unwrap();
+        assert_eq!(old["format"], 2, "a record of format 2");
+        assert_eq!(old["state"], "ready", "with its state stored");
+        let tmp = tempfile::tempdir().unwrap();
+        let paths = sam_core::Paths::rooted(tmp.path());
+        fs::create_dir_all(paths.apps_dir()).unwrap();
+        let file = paths.app_file(id);
+        fs::write(&file, SAVED).unwrap();
+        let reg = crate::Registry::new(&paths);
+        for when in ["read", "saved in this format"] {
+            let e = reg.get(id).unwrap().unwrap();
+            assert!(!e.changed_outside, "{when}: marked as changed outside SAM");
+            assert_eq!(e.badge(), Badge::Ready, "{when}");
+            let p = &e.profile.permissions;
+            assert_eq!(p.network.mode, NetworkMode::Full, "{when}");
+            assert_eq!(p.filesystem.documents, Access::Rw, "{when}");
+            reg.update(id, |_| {}).unwrap();
+        }
+        let on_disk: Value = serde_json::from_str(&fs::read_to_string(&file).unwrap()).unwrap();
+        assert_eq!(on_disk["format"], sam_core::format::RECORD);
+        assert!(on_disk.get("state").is_none(), "{on_disk}");
+        let kept = file.with_file_name(format!("{id}.json.format2.bak"));
+        assert_eq!(fs::read_to_string(kept).unwrap(), SAVED, "its original");
+    }
 }

@@ -1,0 +1,238 @@
+{
+  "format": 2,
+  "id": "appimage-writer-3f1c2b",
+  "name": "Writer",
+  "source_path": "/home/someone/Applications/Writer-1.0-x86_64.AppImage",
+  "appimage_type": "unknown",
+  "source": {
+    "size": 1048576,
+    "mtime": 1765000000,
+    "inode": 4242,
+    "device": 2049,
+    "sha256": "3f1c2b9d8e7a6f5041322314a5b6c7d8e9f00112233445566778899aabbccdd"
+  },
+  "added_at": 1765000000,
+  "updated_at": 1797701522,
+  "last_launched": null,
+  "state": "ready",
+  "category": "office",
+  "metadata": {
+    "name": "",
+    "comment": "",
+    "icon_name": "",
+    "icon_path": null,
+    "categories": [],
+    "mime_types": [],
+    "desktop_file": null,
+    "exec": "",
+    "version": "",
+    "terminal": false,
+    "startup_wm_class": ""
+  },
+  "extraction": {
+    "root": "",
+    "appdir": "",
+    "entry": "",
+    "method": "",
+    "compression": "",
+    "file_count": 0,
+    "total_size": 0,
+    "extracted_at": 0,
+    "source": {
+      "size": 1048576,
+      "mtime": 1765000000,
+      "inode": 4242,
+      "device": 2049,
+      "sha256": "3f1c2b9d8e7a6f5041322314a5b6c7d8e9f00112233445566778899aabbccdd"
+    },
+    "suspicious": [],
+    "warnings": []
+  },
+  "detection": null,
+  "recommended": {
+    "filesystem": {
+      "opened_files": "rw",
+      "home": false,
+      "home_access": "rw",
+      "documents": "none",
+      "downloads": "none",
+      "music": "none",
+      "pictures": "none",
+      "videos": "none",
+      "desktop": "none",
+      "ssh": false,
+      "gnupg": false,
+      "hidden_files": false,
+      "custom_read": [],
+      "custom_write": []
+    },
+    "network": {
+      "mode": "none",
+      "host_ports": [],
+      "app_ports": []
+    },
+    "devices": {
+      "gpu": false,
+      "webcam": false,
+      "gamepads": false,
+      "input": false,
+      "usb": false,
+      "bluetooth": false
+    },
+    "audio": {
+      "enabled": false,
+      "pipewire": false,
+      "alsa_raw": false,
+      "direct": false
+    },
+    "display": {
+      "wayland": false,
+      "x11": false,
+      "wayland_privileged": false
+    },
+    "dbus": {
+      "session": {
+        "mode": "filtered",
+        "allow": [
+          "org.freedesktop.portal.Desktop",
+          "org.freedesktop.Notifications",
+          "org.kde.StatusNotifierWatcher"
+        ],
+        "deny": [],
+        "own": []
+      },
+      "system": {
+        "mode": "none"
+      }
+    },
+    "sockets": {
+      "ssh_agent": false,
+      "cups": false,
+      "custom": []
+    },
+    "environment": {
+      "passthrough": [],
+      "set": {}
+    },
+    "advanced": {
+      "host_runtime": "minimal",
+      "persistent_home": true,
+      "seccomp_strict": false,
+      "seccomp_baseline": true,
+      "allow_userns": false,
+      "host_themes": true,
+      "writable_appdir": false,
+      "system_libraries": []
+    },
+    "integrations": {
+      "keyring": false,
+      "media_controls": false,
+      "file_manager": false,
+      "screen_sharing": false,
+      "input_method": true
+    }
+  },
+  "recommendation_notes": [],
+  "profile": {
+    "permissions": {
+      "filesystem": {
+        "opened_files": "rw",
+        "home": false,
+        "home_access": "rw",
+        "documents": "rw",
+        "downloads": "none",
+        "music": "none",
+        "pictures": "none",
+        "videos": "none",
+        "desktop": "none",
+        "ssh": false,
+        "gnupg": false,
+        "hidden_files": false,
+        "custom_read": [],
+        "custom_write": []
+      },
+      "network": {
+        "mode": "full",
+        "host_ports": [],
+        "app_ports": []
+      },
+      "devices": {
+        "gpu": false,
+        "webcam": false,
+        "gamepads": false,
+        "input": false,
+        "usb": false,
+        "bluetooth": false
+      },
+      "audio": {
+        "enabled": false,
+        "pipewire": false,
+        "alsa_raw": false,
+        "direct": false
+      },
+      "display": {
+        "wayland": false,
+        "x11": false,
+        "wayland_privileged": false
+      },
+      "dbus": {
+        "session": {
+          "mode": "filtered",
+          "allow": [
+            "org.freedesktop.portal.Desktop",
+            "org.freedesktop.Notifications",
+            "org.kde.StatusNotifierWatcher"
+          ],
+          "deny": [],
+          "own": []
+        },
+        "system": {
+          "mode": "none"
+        }
+      },
+      "sockets": {
+        "ssh_agent": false,
+        "cups": false,
+        "custom": []
+      },
+      "environment": {
+        "passthrough": [],
+        "set": {}
+      },
+      "advanced": {
+        "host_runtime": "minimal",
+        "persistent_home": true,
+        "seccomp_strict": false,
+        "seccomp_baseline": true,
+        "allow_userns": false,
+        "host_themes": true,
+        "writable_appdir": false,
+        "system_libraries": []
+      },
+      "integrations": {
+        "keyring": false,
+        "media_controls": false,
+        "file_manager": false,
+        "screen_sharing": false,
+        "input_method": true
+      }
+    },
+    "preset": null,
+    "compatibility_mode": false,
+    "args": [],
+    "user_modified": false
+  },
+  "reviewed": true,
+  "pending_changes": [],
+  "last_launch": null,
+  "desktop_entry": null,
+  "last_error": null,
+  "repairs_applied": [],
+  "integrity": "30678d6b39f4e1fce0cdc35ae69446065213783b10c571fd238a7db6578770e6",
+  "applied_repairs": [],
+  "hidden_entries": [],
+  "signature": null,
+  "signing_key_changed": null,
+  "update": null,
+  "update_backup": null
+}
