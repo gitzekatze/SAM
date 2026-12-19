@@ -321,7 +321,8 @@ be moved aside, byte for byte as it was, names the file and says that
 nothing was saved or deleted; damaged files, also a preset whose text is
 not UTF-8, are moved aside and reported; and nothing panics.
 `cargo test -p sam-jail-cli --test older_records` checks that app
-records an older SAM saved are never read, changed or started, also from
+records of a format older than the oldest one SAM reads (SAM 0.1.0's) are
+never read, changed or started, also from
 their old menu entries, and that the same AppImage added again becomes a
 new app. `cargo test -p sam-runner --test uninstall` and
 `cargo test -p sam-jail-cli --test uninstall_and_report` check what `sam-jail uninstall --yes` removes
