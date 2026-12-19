@@ -487,7 +487,7 @@ pub fn diagnose(
         let perms;
         (perms, applied) = with_low_risk_fixes(&entry.profile.permissions, &mut findings);
         if applied > 0 {
-            *entry = sam.change_permissions(&entry.id, perms)?;
+            *entry = sam.change_permissions(&entry.id, &entry.profile.permissions, &perms)?;
         }
     }
     let _ = fs::remove_dir_all(&diag_dir);

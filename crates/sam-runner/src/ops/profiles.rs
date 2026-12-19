@@ -3,25 +3,9 @@
 
 use super::*;
 
-/// What a change of an app's settings changes, for
-/// [`Sam::save_profile`]: every writer names it, so none merges a whole
-/// set by mistake.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub(super) enum SetChange {
-    /// Some switches: only those are written, a switch another SAM process
-    /// saved meanwhile stays.
-    Switches,
-    /// The whole set, chosen as one (a preset, the compatibility mode, a
-    /// whole set the person confirmed): written as one value. A reset (SAM's
-    /// recommendation, also written as one value) and an undo of the repair
-    /// steps are made on the record as it is under the lock instead
-    /// ([`Sam::reset_profile`], [`Sam::undo_repairs`]).
-    WholeSet,
-}
-
 /// Whether a change of an app's settings may hold a grant of `/tmp` or of
 /// a known socket folder in it (tmux, SSH, the X server …) that the
-/// record did not hold before, for [`Sam::save_profile`]: every writer
+/// record did not hold before, for [`Sam::change_profile`]: every writer
 /// names it, so none lets such a grant in by mistake (owner decision 10
 /// of 2026-11-23).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -150,46 +134,19 @@ fn value_text(v: &serde_json::Value) -> String {
 impl Sam {
     // ---------------------------------------------------------- profiles
 
-    /// Saves the change of an app's settings that `entry` holds, made on
-    /// the copy `read`: under the record lock, only what the change
-    /// changed is written onto the record as it is now, so what another
-    /// SAM process saved meanwhile (an "unpack again", an update and their
-    /// "look at it first" marks and notices) stays. With
-    /// [`SetChange::WholeSet`] the settings are written as one value, so
-    /// the saved set is exactly the one the writer chose (before, a switch
-    /// saved meanwhile was merged into a preset or a confirmed set, which
-    /// then held a set nobody chose). `entry` becomes the record as saved.
-    pub(super) fn save_profile(
-        &self,
-        read: &AppEntry,
-        entry: &mut AppEntry,
-        kind: SetChange,
-        grants: Grants,
-    ) -> Result<()> {
-        let id = entry.id.clone();
-        let saved = self.change_profile(&id, grants, |now| {
-            sam_storage::apply_changes(now, read, entry)?;
-            if kind == SetChange::WholeSet {
-                // A preset, the compatibility mode or a whole set the
-                // person confirmed:
-                // a switch another process saved meanwhile is replaced
-                // too, never mixed in. The later save wins, as for any
-                // one setting two saves change.
-                now.profile.permissions = entry.profile.permissions.clone();
-            }
-            Ok(())
-        })?;
-        *entry = saved;
-        Ok(())
-    }
-
     /// Makes `change` on the record of `id` as it is under the record lock,
     /// then saves it as every change of an app's settings is saved; returns
-    /// the record as saved. For a change that must see the record as it is
-    /// now: a repair step changes switches and the list of applied steps
-    /// together, so another process's step saved meanwhile stays in both
-    /// (merged field by field, a switch and the list that names its step
-    /// could come from two different saves). With [`Grants::Refused`], a
+    /// the record as saved. Every change of an app's settings is made this
+    /// way, as one short change of the record as it is now, never as a
+    /// copy written back: what another SAM process saved meanwhile (an
+    /// "unpack again", an update and their "look at it first" marks and
+    /// notices, a folder granted elsewhere) stays. A change of some
+    /// settings makes its named steps ([`sam_profile::SettingsChange`]); a
+    /// whole set the person chose (a preset, the compatibility mode, a
+    /// whole set confirmed) is written as one value, so the saved set is
+    /// exactly the one chosen. A repair step changes switches and the list
+    /// of applied steps together, so another process's step saved
+    /// meanwhile stays in both. With [`Grants::Refused`], a
     /// change that gives the app a new grant of `/tmp` is refused and
     /// nothing is saved, judged on the record as it is under the lock; and
     /// SAM remembers where each extra folder new in the change leads now
@@ -249,50 +206,54 @@ impl Sam {
 
     /// Changes one setting. Leaves the app unconfirmed when it was. An
     /// extra folder new to its list is stored cleaned ([`cleaned_folders`]).
+    /// The steps from the settings read here to the planned ones are made
+    /// on the record as it is when it is saved ([`Sam::change_permissions`]).
     pub fn set_permission(&self, query: &str, key: &str, value: &str) -> Result<AppEntry> {
-        let mut e = self.resolve(query)?;
-        let read = e.clone();
-        e.profile.permissions = self.planned_set(&read.profile.permissions, key, value)?;
-        e.profile.preset = None;
-        self.save_profile(&read, &mut e, SetChange::Switches, Grants::Refused)?;
-        Ok(e)
+        let e = self.resolve(query)?;
+        let planned = self.planned_set(&e.profile.permissions, key, value)?;
+        self.change_permissions(&e.id, &e.profile.permissions, &planned)
     }
 
     /// Replaces the whole set with one the person chose (`profile set`):
     /// none of SAM's choices is left unconfirmed, so this confirms them. An
     /// extra folder new to its list is stored cleaned ([`cleaned_folders`]); the
     /// command cleans the set before its question, and cleaning a cleaned
-    /// set changes nothing.
+    /// set changes nothing. The set is written as one value: a switch
+    /// another SAM process saved meanwhile is replaced too, never mixed in.
     pub fn set_permissions(&self, query: &str, perms: PermissionSet) -> Result<AppEntry> {
-        let now = self.resolve(query)?.profile.permissions;
-        self.store_permissions(query, cleaned_folders(&now, perms), true)
+        let e = self.resolve(query)?;
+        let chosen = cleaned_folders(&e.profile.permissions, perms);
+        self.change_profile(&e.id, Grants::Refused, |now| {
+            now.profile.permissions = chosen;
+            now.profile.preset = None;
+            now.reviewed = true;
+            Ok(())
+        })
     }
 
-    /// Stores settings worked out from a change of some of them (the
-    /// window's `profile change`, a group undo, SAM's own fixes): leaves the
+    /// Changes some of an app's settings from `from` (the settings the
+    /// change was worked out from) to `to`: the window's `profile change`,
+    /// a group change and its undo, SAM's own fixes. Only the named steps
+    /// between the two ([`sam_profile::SettingsChange`]) are made, on the
+    /// record as it is under the record lock, so what another SAM process
+    /// changed meanwhile stays, also inside a list; where a setting was
+    /// changed meanwhile to a third value, this change wins
+    /// ([`sam_profile::Clash::Mine`]), as the later of two saves. Leaves the
     /// app unconfirmed when it was.
-    pub fn change_permissions(&self, query: &str, perms: PermissionSet) -> Result<AppEntry> {
-        self.store_permissions(query, perms, false)
-    }
-
-    fn store_permissions(
+    pub fn change_permissions(
         &self,
         query: &str,
-        perms: PermissionSet,
-        confirms: bool,
+        from: &PermissionSet,
+        to: &PermissionSet,
     ) -> Result<AppEntry> {
-        let mut e = self.resolve(query)?;
-        let read = e.clone();
-        e.profile.permissions = perms;
-        e.profile.preset = None;
-        e.reviewed |= confirms;
-        let kind = if confirms {
-            SetChange::WholeSet
-        } else {
-            SetChange::Switches
-        };
-        self.save_profile(&read, &mut e, kind, Grants::Refused)?;
-        Ok(e)
+        let id = self.resolve(query)?.id;
+        let change = sam_profile::SettingsChange::between(from, to)?;
+        self.change_profile(&id, Grants::Refused, |now| {
+            now.profile.permissions =
+                change.apply(&now.profile.permissions, sam_profile::Clash::Mine)?;
+            now.profile.preset = None;
+            Ok(())
+        })
     }
 
     /// [`Sam::plan_change`] for an edit the person made (`profile change`
@@ -311,29 +272,36 @@ impl Sam {
     }
 
     /// The app's settings with `change` applied to what it has now: only
-    /// what the change changes (audit G-F4: the window wrote back the whole
-    /// set it had loaded, undoing changes made since). A setting changed
-    /// elsewhere meanwhile to another value is refused with the code
-    /// `changed-meanwhile`. Not saved: the caller checks the risk first.
+    /// the named steps the change makes (audit G-F4: the window wrote back
+    /// the whole set it had loaded, undoing changes made since), a list
+    /// item by item. A setting changed elsewhere meanwhile to another value
+    /// is refused with the code `changed-meanwhile`
+    /// ([`sam_profile::Clash::Refuse`]). Not saved: the caller checks the
+    /// risk first.
     pub fn plan_change(
         &self,
         query: &str,
         change: &PermissionChange,
     ) -> Result<(AppEntry, PermissionSet)> {
         let e = self.resolve(query)?;
-        match sam_profile::apply_change(&e.profile.permissions, &change.from, &change.to)? {
+        let planned = sam_profile::SettingsChange::between(&change.from, &change.to)?
+            .apply(&e.profile.permissions, sam_profile::Clash::Refuse);
+        match planned {
             Ok(merged) => Ok((e, merged)),
-            Err(settings) => Err(sam_core::error::CodedError::new(
-                "changed-meanwhile",
-                sam_core::i18n::trf(
-                    "{settings} of {app} changed elsewhere in the meantime. Nothing was changed: look at the settings as they are now and make the change again.",
-                    &[
-                        ("settings", &settings.join(", ")),
-                        ("app", &e.display_name()),
-                    ],
-                ),
-            )
-            .into()),
+            Err(err) => match err.downcast::<sam_profile::ChangedMeanwhile>() {
+                Ok(sam_profile::ChangedMeanwhile(settings)) => Err(sam_core::error::CodedError::new(
+                    "changed-meanwhile",
+                    sam_core::i18n::trf(
+                        "{settings} of {app} changed elsewhere in the meantime. Nothing was changed: look at the settings as they are now and make the change again.",
+                        &[
+                            ("settings", &settings.join(", ")),
+                            ("app", &e.display_name()),
+                        ],
+                    ),
+                )
+                .into()),
+                Err(err) => Err(err),
+            },
         }
     }
 
@@ -401,27 +369,41 @@ impl Sam {
                 )
             );
         }
-        let mut e = self.resolve(query)?;
+        let e = self.resolve(query)?;
         if on == e.profile.compatibility_mode {
             return Ok(e);
         }
-        let read = e.clone();
-        if on {
-            e.profile.before_compat = Some(e.profile.permissions.clone());
-            e.profile.permissions = compatibility_profile(&e.profile.permissions);
-        } else {
-            // Back to the settings from before, or the recommendation.
-            e.profile.permissions = e
-                .profile
-                .before_compat
-                .take()
-                .unwrap_or_else(|| e.recommended.clone());
-        }
-        e.profile.compatibility_mode = on;
+        // The set turned on is worked out from the settings read here, so
+        // it is exactly the one the person turned on, and is written as one
+        // value; the settings from before are those of the record as it is
+        // when it is saved, so a change saved meanwhile comes back when the
+        // mode is turned off.
+        let compat = on.then(|| compatibility_profile(&e.profile.permissions));
         // Turning it off puts back the settings from before.
         let grants = if on { Grants::Refused } else { Grants::PutBack };
-        self.save_profile(&read, &mut e, SetChange::WholeSet, grants)?;
-        Ok(e)
+        self.change_profile(&e.id, grants, |now| {
+            // Turned on or off meanwhile by another SAM process: nothing
+            // left to do, and its settings from before stay as they are.
+            if now.profile.compatibility_mode == on {
+                return Ok(());
+            }
+            match compat {
+                Some(set) => {
+                    now.profile.before_compat =
+                        Some(std::mem::replace(&mut now.profile.permissions, set));
+                }
+                None => {
+                    // Back to the settings from before, or the recommendation.
+                    now.profile.permissions = now
+                        .profile
+                        .before_compat
+                        .take()
+                        .unwrap_or_else(|| now.recommended.clone());
+                }
+            }
+            now.profile.compatibility_mode = on;
+            Ok(())
+        })
     }
 
     /// Runs the sandbox check and stores its result with the app.
@@ -627,7 +609,11 @@ impl Sam {
         out
     }
 
-    /// Replaces the extra arguments always passed to the app.
+    /// Replaces the extra arguments always passed to the app with what the
+    /// person typed: one step that sets the list as one value, on the
+    /// record as it is under the record lock, and wins over a list saved
+    /// meanwhile, as the later of two saves. The list stays one value
+    /// because the app reads its arguments in their order.
     pub fn set_args(&self, query: &str, args: Vec<String>) -> Result<AppEntry> {
         let e = self.resolve(query)?;
         let args: Vec<String> = args
@@ -933,8 +919,7 @@ impl Sam {
         confirm: bool,
         expect: Option<&str>,
     ) -> Result<PresetApply> {
-        let mut e = self.resolve(query)?;
-        let read = e.clone();
+        let e = self.resolve(query)?;
         let preset = find_preset(&self.paths, preset_name)?
             .with_context(|| format!("unknown preset '{preset_name}'"))?;
         // An extra folder of the preset that is new to the app's list is
@@ -972,11 +957,16 @@ impl Sam {
                 fingerprint,
             });
         }
-        e.profile.permissions = wanted;
-        e.profile.preset = Some(preset.name.clone());
-        // The whole set is the preset the person picked.
-        e.reviewed = true;
-        self.save_profile(&read, &mut e, SetChange::WholeSet, Grants::Refused)?;
+        // The whole set is the preset the person picked, written as one
+        // value: a switch another SAM process saved meanwhile is replaced
+        // too, never mixed in.
+        let name = preset.name.clone();
+        self.change_profile(&e.id, Grants::Refused, |now| {
+            now.profile.permissions = wanted;
+            now.profile.preset = Some(name);
+            now.reviewed = true;
+            Ok(())
+        })?;
         Ok(PresetApply {
             preset: preset.name,
             check,
@@ -1095,7 +1085,7 @@ impl Sam {
                 .collect();
             confirm(&crate::gate::Change::Group(&pairs))?;
         }
-        for (mut e, new) in entries {
+        for (e, new) in entries {
             let changed = new != e.profile.permissions;
             out.apps.push(GroupApp {
                 id: e.id.clone(),
@@ -1112,16 +1102,11 @@ impl Sam {
                         to: e.profile.permissions.clone(),
                     },
                 );
-                let read = e.clone();
-                out.previous.insert(
-                    e.id.clone(),
-                    std::mem::replace(&mut e.profile.permissions, new),
-                );
-                e.profile.preset = None;
-                self.save_profile(&read, &mut e, SetChange::Switches, Grants::Refused)?;
+                let saved = self.change_permissions(&e.id, &e.profile.permissions, &new)?;
+                out.previous.insert(e.id.clone(), e.profile.permissions);
                 if !stored {
                     stored = true;
-                    out.value = value_text(&e.profile.permissions.get_key(key)?);
+                    out.value = value_text(&saved.profile.permissions.get_key(key)?);
                 }
             }
         }
@@ -1143,13 +1128,14 @@ impl Sam {
         let mut pairs = Vec::new();
         for (id, change) in &undo {
             let (e, merged) = self.plan_change(id, change)?;
-            pairs.push((e.profile.permissions, merged.clone()));
-            planned.push((e.id, merged));
+            pairs.push((e.profile.permissions, merged));
+            planned.push((e.id, change));
         }
         confirm(&crate::gate::Change::Group(&pairs))?;
         let n = planned.len();
-        for (id, perms) in planned {
-            self.change_permissions(&id, perms)?;
+        // Each app's undo, its steps made on the record as it is then.
+        for (id, change) in planned {
+            self.change_permissions(&id, &change.from, &change.to)?;
         }
         Ok(n)
     }
@@ -1367,17 +1353,18 @@ mod record_lock_tests {
         static BEFORE_SAVE: RefCell<Option<Box<dyn FnOnce()>>> = const { RefCell::new(None) };
     }
 
-    /// Called by a change of the settings (`save_profile`, a repair step)
-    /// and by a confirmation before they take the record lock: the moment
-    /// a save by another process can land between the writer's read and
-    /// its save.
+    /// Called by a change of the settings (`change_profile`: a setting, a
+    /// whole set, a repair step) and by a confirmation before they take
+    /// the record lock: the moment a save by another process can land
+    /// between the writer's read and its save.
     pub(super) fn before_save() {
         if let Some(h) = BEFORE_SAVE.with(|h| h.borrow_mut().take()) {
             h();
         }
     }
 
-    /// The next `save_profile` on this thread first runs `f`.
+    /// The next change of the settings or confirmation on this thread
+    /// first runs `f`.
     fn meanwhile(f: impl FnOnce() + 'static) {
         BEFORE_SAVE.with(|h| *h.borrow_mut() = Some(Box::new(f)));
     }
@@ -1532,6 +1519,73 @@ mod record_lock_tests {
         assert!(granted_meanwhile(&back), "the grant saved meanwhile stays");
     }
 
+    /// Two changes of the settings made from one copy of the record, each
+    /// granting another folder, keep both folders: a list changes item by
+    /// item, so the later save adds its folder to the list as it is then
+    /// (before, the list counted as one setting, and the later save
+    /// dropped the folder the earlier one had granted). The variables set
+    /// inside the sandbox change one by one as well: one change takes a
+    /// variable away, another made from a copy read before sets a new one;
+    /// the variable taken away stays away and the new one is set.
+    #[test]
+    fn two_changes_from_one_copy_keep_both_folders() {
+        let t = tempfile::tempdir().unwrap();
+        let paths = Paths::rooted(t.path());
+        let sam = Sam::with_paths(paths.clone()).unwrap();
+        const ID: &str = "appimage-two-1a2b";
+        let mut e = AppEntry {
+            id: ID.into(),
+            name: "Two".into(),
+            ..Default::default()
+        };
+        e.profile
+            .permissions
+            .environment
+            .set
+            .insert("OLD".into(), "1".into());
+        sam.registry().save_confirmed(&mut e).unwrap();
+        // The first change is made from the same copy as the second: it is
+        // read and saved between the second's read and its save.
+        let first = paths.clone();
+        meanwhile(move || {
+            Sam::with_paths(first)
+                .unwrap()
+                .set_permission(ID, "filesystem.custom_write", "~/First")
+                .unwrap();
+        });
+        sam.set_permission(ID, "filesystem.custom_write", "~/Second")
+            .unwrap();
+        let folders = sam
+            .resolve(ID)
+            .unwrap()
+            .profile
+            .permissions
+            .filesystem
+            .custom_write;
+        assert!(
+            folders.iter().any(|f| f == "~/First"),
+            "the folder the first change granted stays: {folders:?}"
+        );
+        assert!(
+            folders.iter().any(|f| f == "~/Second"),
+            "the second change's folder is granted: {folders:?}"
+        );
+        // A variable taken away meanwhile, and another set from a copy
+        // read before.
+        let first = paths.clone();
+        meanwhile(move || {
+            Sam::with_paths(first)
+                .unwrap()
+                .set_permission(ID, "environment.set", "{}")
+                .unwrap();
+        });
+        sam.set_permission(ID, "environment.set", r#"{"OLD": "1", "NEW": "2"}"#)
+            .unwrap();
+        let vars = sam.resolve(ID).unwrap().profile.permissions.environment.set;
+        assert_eq!(vars.get("OLD"), None, "the variable taken away stays away");
+        assert_eq!(vars.get("NEW").map(String::as_str), Some("2"), "{vars:?}");
+    }
+
     /// A change of the settings made on a copy read before an "unpack
     /// again" or an update saved its result saves only the change: the
     /// new unpacked copy, the notice of a changed signing key and the
@@ -1541,27 +1595,30 @@ mod record_lock_tests {
     #[test]
     fn a_settings_change_keeps_what_an_unpack_saved_meanwhile() {
         let t = tempfile::tempdir().unwrap();
-        let sam = Sam::with_paths(Paths::rooted(t.path())).unwrap();
+        let paths = Paths::rooted(t.path());
+        let sam = Sam::with_paths(paths.clone()).unwrap();
+        const ID: &str = "appimage-overlap-1a2b";
         let mut e = AppEntry {
-            id: "appimage-overlap-1a2b".into(),
+            id: ID.into(),
             extraction: Some(Default::default()),
             ..Default::default()
         };
         e.profile.permissions.devices.gpu = false;
         sam.registry().save(&mut e).unwrap();
-        let read = sam.resolve(&e.id).unwrap();
-        // Saved by an "unpack again" while the settings change was made.
-        sam.update_record(&e.id, |f| {
-            f.content_changed_outside = true;
-            f.signing_key_changed = Some("the earlier key".into());
-            f.source.sha256 = "1".repeat(64);
-            f.extraction.as_mut().unwrap().appdir = "/unpacked/again".into();
-        })
-        .unwrap();
-        let mut changed = read.clone();
-        changed.profile.permissions.devices.gpu = true;
-        sam.save_profile(&read, &mut changed, SetChange::Switches, Grants::Refused)
-            .unwrap();
+        // Saved by an "unpack again" between the change's read of the
+        // record and its save.
+        meanwhile(move || {
+            Sam::with_paths(paths)
+                .unwrap()
+                .update_record(ID, |f| {
+                    f.content_changed_outside = true;
+                    f.signing_key_changed = Some("the earlier key".into());
+                    f.source.sha256 = "1".repeat(64);
+                    f.extraction.as_mut().unwrap().appdir = "/unpacked/again".into();
+                })
+                .unwrap();
+        });
+        let changed = sam.set_permission(ID, "devices.gpu", "true").unwrap();
         let back = sam.registry().get(&e.id).unwrap().unwrap();
         assert!(back.profile.permissions.devices.gpu, "the change is saved");
         assert!(back.profile.user_modified);
@@ -2121,7 +2178,7 @@ mod tmp_grant_tests {
         unchanged("profile set");
         refused(
             "profile change",
-            sam.change_permissions(ID, with_tmp(&start, "//tmp")),
+            sam.change_permissions(ID, &start, &with_tmp(&start, "//tmp")),
         );
         unchanged("profile change");
         refused(

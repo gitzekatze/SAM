@@ -229,6 +229,8 @@ tests = ["set_and_get_keys", "an_empty_list_left_out_of_the_saved_form_takes_com
   "a_preset_not_applied_ends_with_not_passed",
   "presets_keep_their_own_files_and_any_name",
   "the_last_rule_and_a_variable_can_be_taken_away",
+  "every_list_and_map_of_the_settings_has_its_kind_named",
+  "the_add_preview_edits_win_over_the_full_recommendation",
   "every_setting_can_be_set_by_name_also_while_left_out",
   "an_imported_preset_never_replaces_one_of_the_same_name",
   "set_shows_the_warnings_about_the_changed_setting",
@@ -1451,6 +1453,9 @@ tests = ["records_changed_outside_sam_are_recognized", "a_save_of_an_older_copy_
   "a_settings_change_keeps_what_an_unpack_saved_meanwhile",
   "a_whole_set_is_saved_as_chosen_when_a_switch_was_saved_meanwhile",
   "one_switch_changed_keeps_a_grant_saved_meanwhile",
+  "two_changes_from_one_copy_keep_both_folders",
+  "hiding_a_menu_entry_keeps_one_hidden_meanwhile",
+  "restoring_menu_entries_forgets_those_put_back_before_a_failure",
   "a_confirmation_never_clears_a_mark_saved_while_it_waits",
   "a_confirmation_from_the_page_never_clears_a_mark_saved_before_its_lock",
 ]

@@ -1302,7 +1302,9 @@ fn real_main(cli: Cli) -> Result<()> {
                     },
                     yes,
                 )?;
-                let e = app.change_permissions(&cur.id, merged)?;
+                // The steps from the settings the question was about to
+                // the planned ones, made on the record as it is then.
+                let e = app.change_permissions(&cur.id, &cur.profile.permissions, &merged)?;
                 out.emit(&AppSummary::from_entry(&e), || {
                     outln!(
                         "{}",
