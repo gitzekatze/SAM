@@ -153,10 +153,10 @@ fn a_whole_home_start_line_names_the_home_and_its_access_and_no_private_home() {
 /// writable home (it binds them read-only), and a user folder read-only in
 /// a writable home, named once where two user folders are set to it.
 /// Where "your files" and the user folders have the home's own access,
-/// the line names the home alone. Before, the line
-/// named the home's access only, so it said the app could only read
-/// `~/Projects` that it could change, or change `~/Documents` that it
-/// could only read.
+/// the line names the home (and, read-only, the app's own home) without
+/// them. Before, the line named the home's access only, so it said the app
+/// could only read `~/Projects` that it could change, or change
+/// `~/Documents` that it could only read.
 #[test]
 fn a_whole_home_start_line_names_what_is_shown_at_another_access() {
     let (_tmp, root) = scratch_beside_tests();

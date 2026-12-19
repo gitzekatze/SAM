@@ -2884,17 +2884,13 @@ fn run_once(
     // starts, a link the app left there on the way to the place is named:
     // trying again cannot help then.
     let own_link = |r: &kernel::PlaceRefusal| {
-        let p = &prepared.context.permissions;
         let place = prepared.command.checked_places.get(r.index)?;
-        (p.advanced.persistent_home && (!p.filesystem.home || p.filesystem.reading_kind()))
-            .then(|| {
-                kernel::link_in_private_home(
-                    &prepared.context.private_home,
-                    &sam_sandbox::reading_kind::home_inside(p, &prepared.context.host),
-                    &place.at,
-                )
-            })
-            .flatten()
+        own_link_at(
+            &prepared.context.permissions,
+            &prepared.context.private_home,
+            &prepared.context.host,
+            &place.at,
+        )
     };
     // The try the place check stopped, as the app's record keeps it beside
     // its last start that ran (owner decision A).
@@ -3136,6 +3132,29 @@ fn run_once(
     }
     let _ = logs.prune(&app.id, LogKind::Launch, cfg.diagnostics.keep_logs);
     Ok(rec)
+}
+
+/// The link the app left on the way to `at`, a place the place check
+/// stopped, in the folder SAM keeps for it between starts
+/// (`private_home`): shown at the home's place without the whole home, and
+/// at `/run/sam/home` as the app's own home with the whole home read-only
+/// ([`kernel::link_in_private_home`]). None where SAM keeps no such folder
+/// for the start: the home not kept, or the whole home writable.
+fn own_link_at(
+    p: &sam_core::permissions::PermissionSet,
+    private_home: &Path,
+    host: &HostInfo,
+    at: &Path,
+) -> Option<PathBuf> {
+    (p.advanced.persistent_home && (!p.filesystem.home || p.filesystem.reading_kind()))
+        .then(|| {
+            kernel::link_in_private_home(
+                private_home,
+                &sam_sandbox::reading_kind::home_inside(p, host),
+                at,
+            )
+        })
+        .flatten()
 }
 
 /// The bus names the app asked for (from the D-Bus filter's record) that
@@ -4452,6 +4471,56 @@ mod tests {
         assert!(
             !saved.unpack_failed,
             "the start that ran ended the failed unpacking"
+        );
+    }
+
+    /// With the whole home read-only and its own home kept between starts,
+    /// a try the place check stopped at a place in that home names the link
+    /// the app left there (`.config` made a link to another folder): it is
+    /// found in the folder SAM keeps for the app, which the app sees at
+    /// `/run/sam/home`. Without a home kept, or with the whole home
+    /// writable, SAM keeps no such folder and names none; without the whole
+    /// home the folder is still read at the home's place.
+    #[test]
+    fn a_stopped_try_names_the_link_the_reading_kind_left_in_its_own_home() {
+        use sam_core::permissions::{Access, PermissionSet};
+        let tmp = tempfile::tempdir().unwrap();
+        let own = tmp.path().join("homes/appimage-x-1");
+        fs::create_dir_all(&own).unwrap();
+        std::os::unix::fs::symlink(tmp.path().join("elsewhere"), own.join(".config")).unwrap();
+        let host = HostInfo {
+            home: tmp.path().join("home"),
+            ..Default::default()
+        };
+        let mut p = PermissionSet::strict_gui();
+        p.filesystem.home = true;
+        p.filesystem.home_access = Access::Ro;
+        p.advanced.persistent_home = true;
+        let copy = Path::new("/run/sam/home/.config/user-dirs.dirs");
+        assert_eq!(
+            own_link_at(&p, &own, &host, copy),
+            Some(own.join(".config")),
+            "the link in the reading kind's own home is named"
+        );
+        assert_eq!(
+            own_link_at(&p, &own, &host, &host.home.join(".config/user-dirs.dirs")),
+            None,
+            "a place in the person's home is not in the app's own home"
+        );
+        p.advanced.persistent_home = false;
+        assert_eq!(own_link_at(&p, &own, &host, copy), None, "no home kept");
+        p.advanced.persistent_home = true;
+        p.filesystem.home_access = Access::Rw;
+        assert_eq!(
+            own_link_at(&p, &own, &host, copy),
+            None,
+            "the whole home writable"
+        );
+        p.filesystem.home = false;
+        assert_eq!(
+            own_link_at(&p, &own, &host, &host.home.join(".config/user-dirs.dirs")),
+            Some(own.join(".config")),
+            "without the whole home, the private home at the home's place"
         );
     }
 

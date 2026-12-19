@@ -261,19 +261,16 @@ fn the_check_passes_the_reading_kind_and_fails_it_with_another_own_home() {
         .iter()
         .map(|r| r.title.clone())
         .collect();
-    assert!(
-        !failed.is_empty(),
-        "the check passed a sandbox with the person's home at the app's own home: {:#?}",
-        results(&out)
-    );
-    assert!(
-        failed.iter().any(|t| t == not_home),
-        "the person's home at the app's own home is reported: {:#?}",
+    // Only the probe that the own home is not the person's home stops this
+    // sandbox: every other probe passes it, as without that probe.
+    assert_eq!(
+        failed,
+        vec![not_home.to_string()],
+        "the person's home at the app's own home is reported, and nothing else: {:#?}",
         results(&out)
     );
     // The home really is writable there, and the probe the plan decides
-    // lets it through: only the probe that the own home is not the
-    // person's home stops this sandbox.
+    // lets it through.
     assert!(
         passed(&out, "The app's own home"),
         "the home was bound writable: {:#?}",

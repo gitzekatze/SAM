@@ -573,6 +573,7 @@ tests = [
   "the_reading_kind_gives_the_app_its_own_home_and_keeps_the_home_read_only",
   "without_a_home_kept_the_reading_kinds_own_home_is_new_and_empty_at_each_start",
   "a_link_at_a_place_sam_makes_in_the_reading_kinds_own_home_stops_the_start",
+  "a_stopped_try_names_the_link_the_reading_kind_left_in_its_own_home",
   "the_font_settings_stay_read_only_below_a_writable_config_folder",
   "a_user_folder_keeps_its_access_at_its_real_place_with_the_reading_kind",
 ]
