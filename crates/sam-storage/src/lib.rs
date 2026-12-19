@@ -1902,7 +1902,12 @@ mod tests {
 
     /// An "unpack again" of new content that read the record with the
     /// "look at it first" marks already set, and sets them again, keeps
-    /// them when the person confirms the older content while it unpacks.
+    /// the content mark when the person confirms the older content while it
+    /// unpacks. The settings mark is not part of this promise: today the
+    /// merging save puts back the settings mark the unpack's copy carried;
+    /// once *Unpack Again* hands in only its own facts (plan decision 10),
+    /// it does not, and the confirmation the person made meanwhile stays in
+    /// force for the settings.
     #[test]
     fn a_mark_set_again_for_new_content_survives_a_confirmation_meanwhile() {
         let tmp = tempfile::tempdir().unwrap();
@@ -1945,8 +1950,10 @@ mod tests {
             back.content_changed_outside,
             "the new content still asks to be looked at first"
         );
-        assert!(back.changed_outside, "the settings mark stays too");
-        assert!(mine.content_changed_outside && mine.changed_outside);
+        assert!(
+            mine.content_changed_outside,
+            "the writer's copy is the record as saved"
+        );
     }
 
     /// A preset that holds /tmp, a known socket folder in it or a folder

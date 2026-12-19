@@ -284,11 +284,11 @@ fn a_real_sandbox_shows_exactly_what_each_profile_allows() {
     fs::write(&img, &data).unwrap();
     let items = app.refresh(Some(&id), false).unwrap();
     assert_eq!(items[0].status, "stale");
-    assert_eq!(app.resolve(&id).unwrap().state, AppState::Stale);
+    assert_eq!(app.resolve(&id).unwrap().state(), AppState::Stale);
     // Re-extract keeps the user-modified profile.
     let e = app.reextract(&id, false).unwrap();
     assert!(e.profile.user_modified);
-    assert_eq!(e.state, AppState::Ready);
+    assert_eq!(e.state(), AppState::Ready);
     // The file was changed outside SAM: marked until confirmed, also after
     // the change check (audit U-H2).
     assert!(e.content_changed_outside);
