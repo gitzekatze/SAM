@@ -108,12 +108,11 @@ impl PrivateServices {
                     socket.display()
                 ),
             );
-            if let Ok(mut child) = service("dbus-daemon")
-                .arg(format!("--config-file={}", conf.display()))
-                .args(["--nofork", "--print-address=1"])
-                .stdout(Stdio::piped())
-                .spawn()
-            {
+            if let Ok(mut child) = spawn_service("dbus-daemon", &dir, |c| {
+                c.arg(format!("--config-file={}", conf.display()))
+                    .args(["--nofork", "--print-address=1"])
+                    .stdout(Stdio::piped());
+            }) {
                 let mut address = String::new();
                 if let Some(out) = child.stdout.take() {
                     let _ = std::io::BufRead::read_line(
@@ -129,14 +128,13 @@ impl PrivateServices {
         }
         if sam_core::util::which("ssh-agent").is_some() {
             let socket = dir.join("agent");
-            if let Ok(child) = service(plain_program("ssh-agent", &dir))
-                .arg("-D")
-                .arg("-a")
-                .arg(&socket)
-                .stdout(Stdio::null())
-                .stderr(Stdio::null())
-                .spawn()
-            {
+            if let Ok(child) = spawn_service("ssh-agent", &dir, |c| {
+                c.arg("-D")
+                    .arg("-a")
+                    .arg(&socket)
+                    .stdout(Stdio::null())
+                    .stderr(Stdio::null());
+            }) {
                 me.children.push(child);
                 let end = std::time::Instant::now() + std::time::Duration::from_secs(10);
                 while !socket.exists() && std::time::Instant::now() < end {
@@ -172,26 +170,58 @@ impl PrivateServices {
     }
 }
 
-/// The installed `name`, or a copy of it in `dir` without the set-user-ID
-/// and set-group-ID bits when it has them: the kernel drops the
-/// end-with-the-parent signal for such a program (`service`), and
-/// Ubuntu's ssh-agent is set-group-ID (`_ssh`). The copy is the same
-/// program; the installed one is used when no copy can be made.
+/// Starts the private service `name` (see [`service`]) from its copy in
+/// `dir` ([`plain_program`]), set up by `setup`. When the copy cannot start
+/// (a folder that runs no programs), the installed program is started
+/// instead, which may then outlive a killed test as before.
+fn spawn_service(
+    name: &str,
+    dir: &std::path::Path,
+    setup: impl Fn(&mut std::process::Command),
+) -> std::io::Result<std::process::Child> {
+    let plain = plain_program(name, dir);
+    let mut c = service(&plain);
+    setup(&mut c);
+    match c.spawn() {
+        Ok(child) => Ok(child),
+        Err(e) => match sam_core::util::which(name) {
+            Some(installed) if installed != plain => {
+                let mut c = service(installed);
+                setup(&mut c);
+                c.spawn()
+            }
+            _ => Err(e),
+        },
+    }
+}
+
+/// A copy in `dir` of the installed `name`, the same program as a plain
+/// file of the test's own: the kernel drops the end-with-the-parent signal
+/// (`service`) when a program starts with other rights, and a copy has
+/// none of the installed file's. That covers the set-user-ID and
+/// set-group-ID bits (Ubuntu's ssh-agent is set-group-ID, `_ssh`), file
+/// capabilities, and an SELinux label that moves the program into a domain
+/// of its own: on Fedora and openSUSE `/usr/bin/dbus-daemon` runs as
+/// `unconfined_dbusd_t` and outlived its test, while the copy (labelled
+/// like the test's folder) stays in the test's domain (2026-12-19, both
+/// test VMs). The installed one is used when no copy can be made.
 fn plain_program(name: &str, dir: &std::path::Path) -> std::path::PathBuf {
     use std::os::unix::fs::PermissionsExt;
     let Some(installed) = sam_core::util::which(name) else {
         return std::path::PathBuf::from(name);
     };
-    let special = std::fs::metadata(&installed).is_ok_and(|m| m.permissions().mode() & 0o6000 != 0);
-    if !special {
-        return installed;
-    }
+    // Written under a name of its own and moved into place, so a copy still
+    // running from an earlier start (busy, it cannot be written) is replaced
+    // without being touched.
     let copy = dir.join(name);
-    let made = std::fs::copy(&installed, &copy).is_ok()
-        && std::fs::set_permissions(&copy, std::fs::Permissions::from_mode(0o755)).is_ok();
+    let part = dir.join(format!(".{name}.{}", std::process::id()));
+    let made = std::fs::copy(&installed, &part).is_ok()
+        && std::fs::set_permissions(&part, std::fs::Permissions::from_mode(0o755)).is_ok()
+        && std::fs::rename(&part, &copy).is_ok();
     if made {
         copy
     } else {
+        let _ = std::fs::remove_file(&part);
         installed
     }
 }
@@ -248,7 +278,7 @@ impl Drop for PrivateServices {
 
 #[cfg(test)]
 mod tests {
-    use super::PrivateServices;
+    use super::{plain_program, PrivateServices};
     use std::fs;
     use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
     use std::time::{Duration, Instant};
@@ -322,6 +352,33 @@ mod tests {
         ] {
             assert_eq!(stat_ended(stat), want, "{stat:?}");
         }
+    }
+
+    /// A private service starts from a plain copy of its own, also when the
+    /// installed program has no set-ID bit: the installed file's label could
+    /// move it into an SELinux domain of its own, which drops its
+    /// end-with-the-test signal (Fedora's and openSUSE's dbus-daemon,
+    /// 2026-12-19). The copy is the same program, a plain file, replaced
+    /// in place on a second start.
+    #[test]
+    fn a_private_service_starts_from_a_plain_copy_of_its_own() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        let installed = sam_core::util::which("sh").expect("sh is installed");
+        for _ in 0..2 {
+            let p = plain_program("sh", dir.path());
+            assert_eq!(p, dir.path().join("sh"), "a copy in the test's folder");
+            let md = fs::symlink_metadata(&p).unwrap();
+            assert!(md.file_type().is_file(), "a plain file, not a link");
+            assert_eq!(md.permissions().mode() & 0o7777, 0o755);
+            assert_eq!(fs::read(&p).unwrap(), fs::read(&installed).unwrap());
+        }
+        let names: Vec<_> = fs::read_dir(dir.path())
+            .unwrap()
+            .flatten()
+            .map(|e| e.file_name())
+            .collect();
+        assert_eq!(names, ["sh"], "no part file is left");
     }
 
     /// TEST-LEAK (2026-11-23): a test process killed while it holds private
