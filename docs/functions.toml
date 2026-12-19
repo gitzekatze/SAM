@@ -1749,7 +1749,7 @@ about = "SAM's own files survive versions, its parts stay cleanly separated, and
 [[function]]
 id = 38
 area = "I"
-promise = "SAM's own files survive: settings files and presets are read, and a setting SAM cannot read is reset to its default and named; app records of the format just before SAM's own are read in SAM's format, saved in it the next time SAM saves them, and their original is kept once; one changed outside SAM asks first; app records of a still older format are left untouched and named, never read; files from newer versions stay untouched; and damaged files are moved aside without stopping SAM."
+promise = "SAM's own files survive: settings files and presets are read, and a setting SAM cannot read is reset to its default and named; app records of the format just before SAM's own are read in SAM's format, saved in it the next time SAM saves them, and their original is kept once; one of them changed outside SAM asks before the app starts; app records of a still older format are left untouched and named, never read; files from newer versions stay untouched; and damaged files are moved aside without stopping SAM."
 code = ["sam-core/src/format.rs", "sam-core/src/config.rs", "sam-core/src/permissions.rs", "sam-core/src/names_of_sam_0_1_0.rs", "sam-storage/src/lib.rs", "sam-storage/src/migrate.rs"]
 tests = [
   "a_complete_configuration_file_loads_every_setting",
@@ -1790,6 +1790,7 @@ tests = [
   "the_kept_original_is_the_text_sam_read",
   "a_changed_record_of_the_older_format_is_marked",
   "the_checksum_of_an_older_record_is_compared_as_it_is_in_the_file",
+  "an_app_changed_outside_sam_starts_only_after_confirmation",
 ]
 checks = ["tests/upgrade/run.sh"]
 
