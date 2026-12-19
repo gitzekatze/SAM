@@ -108,12 +108,11 @@ impl PrivateServices {
                     socket.display()
                 ),
             );
-            if let Ok(mut child) = service("dbus-daemon")
-                .arg(format!("--config-file={}", conf.display()))
-                .args(["--nofork", "--print-address=1"])
-                .stdout(Stdio::piped())
-                .spawn()
-            {
+            if let Ok(mut child) = spawn_service("dbus-daemon", &dir, |c| {
+                c.arg(format!("--config-file={}", conf.display()))
+                    .args(["--nofork", "--print-address=1"])
+                    .stdout(Stdio::piped());
+            }) {
                 let mut address = String::new();
                 if let Some(out) = child.stdout.take() {
                     let _ = std::io::BufRead::read_line(
@@ -129,14 +128,13 @@ impl PrivateServices {
         }
         if sam_core::util::which("ssh-agent").is_some() {
             let socket = dir.join("agent");
-            if let Ok(child) = service(plain_program("ssh-agent", &dir))
-                .arg("-D")
-                .arg("-a")
-                .arg(&socket)
-                .stdout(Stdio::null())
-                .stderr(Stdio::null())
-                .spawn()
-            {
+            if let Ok(child) = spawn_service("ssh-agent", &dir, |c| {
+                c.arg("-D")
+                    .arg("-a")
+                    .arg(&socket)
+                    .stdout(Stdio::null())
+                    .stderr(Stdio::null());
+            }) {
                 me.children.push(child);
                 let end = std::time::Instant::now() + std::time::Duration::from_secs(10);
                 while !socket.exists() && std::time::Instant::now() < end {
@@ -172,27 +170,86 @@ impl PrivateServices {
     }
 }
 
-/// The installed `name`, or a copy of it in `dir` without the set-user-ID
-/// and set-group-ID bits when it has them: the kernel drops the
-/// end-with-the-parent signal for such a program (`service`), and
-/// Ubuntu's ssh-agent is set-group-ID (`_ssh`). The copy is the same
-/// program; the installed one is used when no copy can be made.
-fn plain_program(name: &str, dir: &std::path::Path) -> std::path::PathBuf {
-    use std::os::unix::fs::PermissionsExt;
-    let Some(installed) = sam_core::util::which(name) else {
-        return std::path::PathBuf::from(name);
-    };
-    let special = std::fs::metadata(&installed).is_ok_and(|m| m.permissions().mode() & 0o6000 != 0);
-    if !special {
-        return installed;
+/// Starts the private service `name` (see [`service`]) from a copy of its
+/// own in `dir` ([`plain_program`]), set up by `setup`, and removes the
+/// copy once it runs (the running service keeps its file). A copy another
+/// thread's new process still holds open for writing for a moment (busy,
+/// ETXTBSY) is tried again. When no copy can be made or started (a folder
+/// that runs no programs), the installed program is started instead, which
+/// may then outlive a killed test as before, and a line on standard error
+/// says so.
+fn spawn_service(
+    name: &str,
+    dir: &std::path::Path,
+    setup: impl Fn(&mut std::process::Command),
+) -> std::io::Result<std::process::Child> {
+    let mut why = String::from("no copy could be made");
+    if let Some(copy) = plain_program(name, dir) {
+        let mut tries = 0;
+        let started = loop {
+            let mut c = service(&copy);
+            setup(&mut c);
+            match c.spawn() {
+                Err(e) if e.raw_os_error() == Some(libc::ETXTBSY) && tries < 50 => {
+                    tries += 1;
+                    std::thread::sleep(std::time::Duration::from_millis(20));
+                }
+                other => break other,
+            }
+        };
+        if let Some(own) = copy.parent() {
+            let _ = std::fs::remove_dir_all(own);
+        }
+        match started {
+            Ok(child) => return Ok(child),
+            Err(e) => why = format!("its copy did not start: {e}"),
+        }
     }
-    let copy = dir.join(name);
-    let made = std::fs::copy(&installed, &copy).is_ok()
+    let installed = sam_core::util::which(name).ok_or_else(|| {
+        std::io::Error::new(
+            std::io::ErrorKind::NotFound,
+            format!("{name} is not installed"),
+        )
+    })?;
+    sam_core::errln!(
+        "testenv: {name} runs as installed ({}), {why}; it may outlive a killed test",
+        installed.display()
+    );
+    let mut c = service(installed);
+    setup(&mut c);
+    c.spawn()
+}
+
+/// A copy of the installed `name` in a new folder of its own in `dir`: the
+/// same program as a plain file of the test's own. The kernel drops the
+/// end-with-the-parent signal (`service`) when a program starts with other
+/// rights, and a copy has none of the installed file's: no set-user-ID or
+/// set-group-ID bit (Ubuntu's ssh-agent is set-group-ID, `_ssh`), no file
+/// capabilities, and no SELinux label or AppArmor profile tied to the
+/// installed file that moves the program into a domain of its own. On
+/// Fedora and openSUSE `/usr/bin/dbus-daemon` runs as `unconfined_dbusd_t`
+/// and outlived its test, while the copy (labelled like the test's folder)
+/// stays in the test's domain (2026-12-19, both test VMs). Each call gets
+/// its own folder, so starts at the same time never share a file. `None`
+/// when `name` is not installed or no copy can be made.
+fn plain_program(name: &str, dir: &std::path::Path) -> Option<std::path::PathBuf> {
+    use std::os::unix::fs::PermissionsExt;
+    static COPIES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let installed = sam_core::util::which(name)?;
+    let n = COPIES.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let own = dir.join(format!(".copy-{}-{n}", std::process::id()));
+    // A folder of this name is left over from an earlier process that had
+    // the same number.
+    let _ = std::fs::remove_dir_all(&own);
+    let copy = own.join(name);
+    let made = std::fs::create_dir(&own).is_ok()
+        && std::fs::copy(&installed, &copy).is_ok()
         && std::fs::set_permissions(&copy, std::fs::Permissions::from_mode(0o755)).is_ok();
     if made {
-        copy
+        Some(copy)
     } else {
-        installed
+        let _ = std::fs::remove_dir_all(&own);
+        None
     }
 }
 
@@ -248,7 +305,7 @@ impl Drop for PrivateServices {
 
 #[cfg(test)]
 mod tests {
-    use super::PrivateServices;
+    use super::{plain_program, PrivateServices};
     use std::fs;
     use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
     use std::time::{Duration, Instant};
@@ -324,6 +381,65 @@ mod tests {
         }
     }
 
+    /// A private service runs from a plain copy of its own, also when the
+    /// installed program has no set-ID bit: the installed file's label could
+    /// move it into an SELinux domain of its own, which drops its
+    /// end-with-the-test signal (Fedora's and openSUSE's dbus-daemon,
+    /// 2026-12-19). The copy is the same program as a plain file, each
+    /// start gets its own, and none is left once the service runs.
+    #[test]
+    fn a_private_service_runs_from_a_plain_copy_removed_once_it_runs() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        let installed = sam_core::util::which("sh").expect("sh is installed");
+        let (a, b) = (
+            plain_program("sh", dir.path()).unwrap(),
+            plain_program("sh", dir.path()).unwrap(),
+        );
+        assert_ne!(a, b, "each start has a copy of its own");
+        for p in [&a, &b] {
+            assert!(
+                p.starts_with(dir.path()),
+                "{p:?} is a copy in the test's folder"
+            );
+            assert_eq!(
+                p.file_name(),
+                installed.file_name(),
+                "the copy keeps its name"
+            );
+            let md = fs::symlink_metadata(p).unwrap();
+            assert!(md.file_type().is_file(), "a plain file, not a link");
+            assert_eq!(md.permissions().mode() & 0o7777, 0o755);
+            assert_eq!(fs::read(p).unwrap(), fs::read(&installed).unwrap());
+            fs::remove_dir_all(p.parent().unwrap()).unwrap();
+        }
+        // The started program is the copy, and the copy is gone once it
+        // runs. (The shell waits on its input, so its program is read while
+        // it still runs.)
+        let mut child = super::spawn_service("sh", dir.path(), |c| {
+            c.args(["-c", "read _ || :"])
+                .stdin(std::process::Stdio::piped());
+        })
+        .unwrap();
+        let ran = fs::read_link(format!("/proc/{}/exe", child.id()));
+        drop(child.stdin.take());
+        let ended = child.wait().unwrap();
+        let ran = ran.unwrap();
+        assert!(ended.success(), "the service ended with {ended}");
+        // (The kernel names the program by its real path.)
+        let real = fs::canonicalize(dir.path()).unwrap();
+        assert!(
+            ran.starts_with(&real),
+            "the service ran {ran:?}, not a copy in {real:?}"
+        );
+        let left: Vec<_> = fs::read_dir(dir.path())
+            .unwrap()
+            .flatten()
+            .map(|e| e.path())
+            .collect();
+        assert!(left.is_empty(), "copies left behind: {left:?}");
+    }
+
     /// TEST-LEAK (2026-11-23): a test process killed while it holds private
     /// services takes them along, and they never held one of its
     /// descriptors: a pipe the test process inherited reaches its end
@@ -338,7 +454,12 @@ mod tests {
                 .iter()
                 .map(|c| c.id().to_string())
                 .collect();
-            sam_core::outln!("pids: {}", pids.join(" "));
+            sam_core::outln!(
+                "pids: {}; bus: {}; agent: {}",
+                pids.join(" "),
+                services.bus.is_some(),
+                services.agent.is_some()
+            );
             loop {
                 std::thread::sleep(Duration::from_secs(1));
             }
@@ -412,7 +533,14 @@ mod tests {
         let line = rx
             .recv_timeout(Duration::from_secs(60))
             .unwrap_or_else(|_| panic!("the holder never said which services it started"));
-        let pids: Vec<u32> = line
+        // Both services serve (a bus address, an agent socket): a service
+        // that died at its start would otherwise count as ended below.
+        let (numbers, served) = line.split_once("; ").unwrap_or((&line, ""));
+        assert_eq!(
+            served, "bus: true; agent: true",
+            "both services serve: {line:?}"
+        );
+        let pids: Vec<u32> = numbers
             .split_whitespace()
             .map(|p| p.parse().unwrap())
             .collect();
@@ -447,6 +575,30 @@ mod tests {
             looked += 1;
         }
         assert!(looked > 0, "at least one service shows its descriptors");
+        // Both still run before the test process ends, and each one whose
+        // program can be seen runs from its copy in the services' folder
+        // (ssh-agent hides it too; dbus-daemon shows it).
+        for p in &pids {
+            assert!(
+                !ended(*p),
+                "service {p} ended before the test process: {line:?}"
+            );
+        }
+        let folder = fs::canonicalize(super::test_runtime(root.path()).join("services")).unwrap();
+        let programs: Vec<std::path::PathBuf> = pids
+            .iter()
+            .filter_map(|p| fs::read_link(format!("/proc/{p}/exe")).ok())
+            .collect();
+        assert!(
+            !programs.is_empty(),
+            "at least one service shows its program"
+        );
+        for p in &programs {
+            assert!(
+                p.starts_with(&folder),
+                "a service runs {p:?}, not a copy in {folder:?}"
+            );
+        }
         holder.0.kill().unwrap();
         holder.0.wait().unwrap();
         // The pipe ends when nobody holds its write end any more.
