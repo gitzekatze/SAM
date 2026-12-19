@@ -1210,13 +1210,12 @@ fn real_main(cli: Cli) -> Result<()> {
                 },
                 yes,
             )?;
-            // The value as asked about, for every key (also the whole
-            // `filesystem`, which holds the lists): its folder texts are
-            // cleaned already, so cleaning them again changes nothing, and
-            // no link is followed a second time between the question and
-            // the record.
-            let value = serde_json::to_string(&new.get_key(&key)?)?;
-            let e = app.set_permission(&q, &key, &value)?;
+            // The steps from the settings the question was about to the
+            // planned ones are worked out from this one copy and made on
+            // the record as it is then, under the record lock. The app is
+            // found again by its id, so no link is followed a second time
+            // between the question and the record.
+            let e = app.change_permissions(&found.id, &cur, &new)?;
             let v = e.profile.permissions.get_key(&key)?;
             let eval = app.evaluate(&e.profile.permissions, Some(&e), &app.host());
             out.emit(
@@ -1302,7 +1301,9 @@ fn real_main(cli: Cli) -> Result<()> {
                     },
                     yes,
                 )?;
-                let e = app.change_permissions(&cur.id, merged)?;
+                // The steps from the settings the question was about to
+                // the planned ones, made on the record as it is then.
+                let e = app.change_permissions(&cur.id, &cur.profile.permissions, &merged)?;
                 out.emit(&AppSummary::from_entry(&e), || {
                     outln!(
                         "{}",

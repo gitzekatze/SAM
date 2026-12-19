@@ -218,7 +218,7 @@ tests = ["the_strictest_window_profile_is_low_risk", "full_home_is_dangerous", "
 id = 8
 area = "B"
 promise = "You can change permissions per app, for several apps at once, or through your own presets."
-code = ["sam-core/src/permissions.rs", "sam-profile/src/lib.rs", "sam-runner/src/ops/profiles.rs", "sam-runner/src/gate.rs", "sam-storage/src/lib.rs"]
+code = ["sam-core/src/permissions.rs", "sam-profile/src/lib.rs", "sam-profile/src/change.rs", "sam-runner/src/ops/profiles.rs", "sam-runner/src/gate.rs", "sam-storage/src/lib.rs"]
 tests = ["set_and_get_keys", "an_empty_list_left_out_of_the_saved_form_takes_comma_separated_input", "change_check_flags_removals_and_additions", "folders_are_not_breakage_but_lost_local_network_and_bus_are", "lost_sound_is_named_sound", "preset_template_is_strict", "only_a_damaged_preset_is_moved_aside", "user_changes_survive_better_recommendation", "a_dry_run_changes_nothing_and_names_what_would_stop_working", "only_changed_apps_are_saved_and_one_undo_restores_all_of_them", "an_invalid_value_or_unknown_app_changes_no_app", "sam_ships_no_presets_and_old_built_in_names_are_free_for_the_user", "saving_an_apps_settings_as_a_preset_keeps_them_exactly", "reset_to_recommendation_brings_back_the_recommended_settings", "preset_names_cannot_place_files_outside_the_presets_folder", "a_saved_preset_loads_back_unchanged", "group_list_set_and_restore_round_trip", "group_set_refuses_bad_input_without_changing_anything", "presets_are_the_users_own_only", "each_permission_adds_exactly_its_part_to_the_command",
   "only_new_or_higher_serious_risks_ask",
   "a_change_waits_for_a_yes_by_one_rule",
@@ -229,6 +229,8 @@ tests = ["set_and_get_keys", "an_empty_list_left_out_of_the_saved_form_takes_com
   "a_preset_not_applied_ends_with_not_passed",
   "presets_keep_their_own_files_and_any_name",
   "the_last_rule_and_a_variable_can_be_taken_away",
+  "every_list_and_map_of_the_settings_has_its_kind_named",
+  "the_add_preview_edits_win_over_the_full_recommendation",
   "every_setting_can_be_set_by_name_also_while_left_out",
   "an_imported_preset_never_replaces_one_of_the_same_name",
   "set_shows_the_warnings_about_the_changed_setting",
@@ -1451,6 +1453,11 @@ tests = ["records_changed_outside_sam_are_recognized", "a_save_of_an_older_copy_
   "a_settings_change_keeps_what_an_unpack_saved_meanwhile",
   "a_whole_set_is_saved_as_chosen_when_a_switch_was_saved_meanwhile",
   "one_switch_changed_keeps_a_grant_saved_meanwhile",
+  "two_changes_from_one_copy_keep_both_folders",
+  "two_changes_from_one_copy_never_end_in_automatic_ports",
+  "compatibility_mode_switched_meanwhile_keeps_the_settings_from_before",
+  "hiding_a_menu_entry_keeps_one_hidden_meanwhile",
+  "restoring_menu_entries_forgets_those_put_back_before_a_failure",
   "a_confirmation_never_clears_a_mark_saved_while_it_waits",
   "a_confirmation_from_the_page_never_clears_a_mark_saved_before_its_lock",
   "a_start_never_turns_a_stale_app_ready_again",

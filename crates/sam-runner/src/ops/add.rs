@@ -22,6 +22,21 @@ fn after_unpacking() {
     tests::after_unpacking();
 }
 
+/// The settings of an app added with settings the person adjusted in the
+/// preview: the edits the person made there, from `seen` (the preview's
+/// recommendation, which knew only the metadata) to `edited`, made step by
+/// step on `full` (the recommendation that also knows what the unpacked app
+/// links: GPU, audio, X11 …). Each edit wins where `full` says otherwise
+/// ([`sam_profile::Clash::Mine`]); everything else comes from `full`, also
+/// inside a list the person edited.
+pub(super) fn with_preview_edits(
+    seen: &PermissionSet,
+    edited: &PermissionSet,
+    full: &PermissionSet,
+) -> Result<PermissionSet> {
+    sam_profile::SettingsChange::between(seen, edited)?.apply(full, sam_profile::Clash::Mine)
+}
+
 impl Sam {
     // ------------------------------------------------------------------ add
 
@@ -370,7 +385,7 @@ impl Sam {
             // and take the full recommendation for everything else. `seen`
             // is the preview's recommendation the gate above compared `p`
             // with, so what is kept is what was confirmed.
-            entry.profile.permissions = merge_adjustments(seen, p, &entry.recommended);
+            entry.profile.permissions = with_preview_edits(seen, p, &entry.recommended)?;
             entry.profile.preset = None;
             entry.profile.user_modified = entry.profile.permissions != entry.recommended;
         }
@@ -395,7 +410,9 @@ impl Sam {
             }
         }
         if opts.hide_duplicates && entry.desktop_entry.is_some() {
-            self.hide_menu_entries(&mut entry);
+            for h in self.hide_menu_entries(&entry) {
+                menu::merge_hidden(&mut entry.hidden_entries, h);
+            }
         }
         reg.save(&mut entry)?;
         let warnings = self.app_warnings(&entry, &self.host());

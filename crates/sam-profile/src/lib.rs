@@ -6,7 +6,10 @@
 // listed there (clippy.toml: disallowed-methods, disallowed-types).
 #![cfg_attr(not(test), deny(clippy::disallowed_methods, clippy::disallowed_types))]
 
+pub mod change;
 pub mod tags;
+
+pub use change::{ChangedMeanwhile, Clash, SettingsChange};
 
 use anyhow::Result;
 use sam_core::permissions::*;
@@ -741,105 +744,65 @@ fn needs_x11_only(app: &AppEntry) -> bool {
         .is_some_and(|d| d.requirements.x11 && !d.requirements.wayland)
 }
 
-/// A change made from a copy that may be old: `from` is what the change
-/// was made on, `to` what it should become. Only the settings that differ
-/// between the two are applied to `current`, so a change made elsewhere in
-/// the meantime (in the other view of the window, on the command line, by
-/// a repair step) stays (audit G-F4: whole sets were written back). A
-/// setting that was changed both here and elsewhere, to different values,
-/// is not decided silently: the result lists those settings.
-pub fn apply_change(
-    current: &PermissionSet,
-    from: &PermissionSet,
-    to: &PermissionSet,
-) -> Result<std::result::Result<PermissionSet, Vec<String>>> {
-    let mut cur = serde_json::to_value(current)?;
-    let (f, t) = (serde_json::to_value(from)?, serde_json::to_value(to)?);
-    let mut clashes = Vec::new();
-    merge_into(&mut cur, &f, &t, "", &mut clashes);
-    if !clashes.is_empty() {
-        return Ok(Err(clashes));
-    }
-    Ok(Ok(serde_json::from_value(cur)?))
-}
-
-/// Settings are compared one by one: a nested object goes one level
-/// deeper, anything else (a value, a list) is one setting.
-fn merge_into(
-    cur: &mut serde_json::Value,
-    from: &serde_json::Value,
-    to: &serde_json::Value,
-    path: &str,
-    clashes: &mut Vec<String>,
-) {
-    use serde_json::Value;
-    if from == to {
-        return;
-    }
-    if let (Value::Object(f), Value::Object(t), Value::Object(c)) = (from, to, &mut *cur) {
-        let keys: std::collections::BTreeSet<&String> = f.keys().chain(t.keys()).collect();
-        for k in keys {
-            let null = Value::Null;
-            let (fv, tv) = (f.get(k).unwrap_or(&null), t.get(k).unwrap_or(&null));
-            let sub = if path.is_empty() {
-                k.clone()
-            } else {
-                format!("{path}.{k}")
-            };
-            // A key the saved form leaves out (a setting at its default)
-            // stays out: never written back as null, which no setting reads.
-            let had = c.contains_key(k.as_str());
-            let mut cv = c.remove(k.as_str()).unwrap_or(Value::Null);
-            merge_into(&mut cv, fv, tv, &sub, clashes);
-            if !cv.is_null() || (had && t.contains_key(k.as_str())) {
-                c.insert(k.clone(), cv);
-            }
-        }
-        return;
-    }
-    if *cur == *from || *cur == *to {
-        *cur = to.clone();
-    } else {
-        clashes.push(path.to_string());
-    }
-}
-
 #[cfg(test)]
 mod tests {
+
+    /// `change` from `from` to `to` made on `current` as the window's
+    /// planned change makes it: a setting changed elsewhere meanwhile to
+    /// another value refuses it.
+    fn apply_change(
+        current: &PermissionSet,
+        from: &PermissionSet,
+        to: &PermissionSet,
+    ) -> Result<PermissionSet> {
+        SettingsChange::between(from, to)?.apply(current, Clash::Refuse)
+    }
 
     /// A setting the saved form leaves out while at its default (Room
     /// service is written only when off) can be changed back: turned off,
     /// then on again from an old copy, it is left out again, never null.
     #[test]
     fn a_left_out_setting_can_be_turned_back_on() {
-        use serde_json::json;
-        let mut cur = json!({"advanced": {"room_service": false, "x": 1}});
-        let from = json!({"advanced": {"room_service": false, "x": 1}});
-        let to = json!({"advanced": {"x": 1}});
-        let mut clashes = Vec::new();
-        super::merge_into(&mut cur, &from, &to, "", &mut clashes);
-        assert!(clashes.is_empty());
-        assert_eq!(cur, json!({"advanced": {"x": 1}}));
-        // Keys nobody changed are not made up either.
-        let mut cur = json!({"a": 1});
-        let from = json!({"a": 1, "b": 2});
-        let to = json!({"a": 2, "b": 2});
-        super::merge_into(&mut cur, &from, &to, "", &mut clashes);
-        assert_eq!(cur, json!({"a": 2}));
+        let on = PermissionSet::default();
+        let mut off = on.clone();
+        off.advanced.room_service = false;
+        // Turned on again from a copy that had it off: one step, to "left
+        // out", and the saved form leaves it out again.
+        let change = SettingsChange::between(&off, &on).unwrap();
+        let back = change.apply(&off, Clash::Refuse).unwrap();
+        assert!(back.advanced.room_service);
+        let saved = serde_json::to_value(&back).unwrap();
+        assert_eq!(saved["advanced"].get("room_service"), None, "{saved}");
+        // Keys nobody changed are not made up either: a change of another
+        // setting, from a copy that had it off, made on settings that left
+        // it out (turned on again meanwhile), leaves it out.
+        let mut off_gpu = off.clone();
+        off_gpu.devices.gpu = true;
+        let other = SettingsChange::between(&off, &off_gpu)
+            .unwrap()
+            .apply(&on, Clash::Refuse)
+            .unwrap();
+        assert!(other.advanced.room_service, "it stays on");
+        let saved = serde_json::to_value(&other).unwrap();
+        assert_eq!(saved["advanced"].get("room_service"), None, "{saved}");
+        assert!(other.devices.gpu);
         // Turned off from a record that leaves it out: written as off.
-        let mut cur = json!({"advanced": {"x": 1}});
-        let from = json!({"advanced": {"x": 1}});
-        let to = json!({"advanced": {"room_service": false, "x": 1}});
-        super::merge_into(&mut cur, &from, &to, "", &mut clashes);
-        assert_eq!(cur, json!({"advanced": {"room_service": false, "x": 1}}));
+        let turned_off = SettingsChange::between(&on, &off)
+            .unwrap()
+            .apply(&on, Clash::Refuse)
+            .unwrap();
+        assert!(!turned_off.advanced.room_service);
+        let saved = serde_json::to_value(&turned_off).unwrap();
+        assert_eq!(saved["advanced"]["room_service"], false, "{saved}");
         let set: sam_core::permissions::PermissionSet =
-            serde_json::from_value(json!({"advanced": {}})).unwrap_or_default();
+            serde_json::from_value(serde_json::json!({"advanced": {}})).unwrap_or_default();
         assert!(set.advanced.room_service);
     }
 
     /// A change made on an old copy applies only what it changed: another
     /// setting changed meanwhile stays; the same setting changed elsewhere
-    /// to another value is named, not overwritten (audit G-F4).
+    /// to another value is named, not overwritten (audit G-F4), also a
+    /// variable set inside the sandbox.
     #[test]
     fn a_change_from_an_old_copy_keeps_what_changed_meanwhile() {
         let from = PermissionSet::strict_gui();
@@ -847,7 +810,7 @@ mod tests {
         current.devices.webcam = true; // changed elsewhere meanwhile
         let mut to = from.clone();
         to.network.mode = NetworkMode::Full; // the change made here
-        let merged = apply_change(&current, &from, &to).unwrap().unwrap();
+        let merged = apply_change(&current, &from, &to).unwrap();
         assert!(merged.devices.webcam, "the other change stays");
         assert_eq!(
             merged.network.mode,
@@ -855,26 +818,67 @@ mod tests {
             "this change is made"
         );
         // Undo is a change too: back from `to` to `from` on what is there now.
-        let undone = apply_change(&merged, &to, &from).unwrap().unwrap();
+        let undone = apply_change(&merged, &to, &from).unwrap();
         assert!(undone.devices.webcam, "undo keeps the other change");
         assert_eq!(undone.network.mode, from.network.mode);
         // The same setting changed elsewhere to a third value: named.
         let mut other = current.clone();
         other.network.mode = NetworkMode::Localhost;
-        let clash = apply_change(&other, &from, &to).unwrap().unwrap_err();
-        assert_eq!(clash, vec!["network.mode".to_string()]);
+        let clash = apply_change(&other, &from, &to).unwrap_err();
+        assert_eq!(
+            clash.downcast_ref::<ChangedMeanwhile>(),
+            Some(&ChangedMeanwhile(vec!["network.mode".to_string()]))
+        );
         // Changed elsewhere to the same value: nothing to decide.
         let mut same = from.clone();
         same.network.mode = NetworkMode::Full;
-        assert_eq!(apply_change(&same, &from, &to).unwrap().unwrap(), same);
-        // A list counts as one setting.
+        assert_eq!(apply_change(&same, &from, &to).unwrap(), same);
+        // A folder added to a list is added to the list as it is now: a
+        // folder added there meanwhile stays.
         let mut with_folder = from.clone();
         with_folder.filesystem.custom_read.push("~/Music".into());
-        let merged = apply_change(&current, &from, &with_folder)
-            .unwrap()
-            .unwrap();
+        let merged = apply_change(&current, &from, &with_folder).unwrap();
         assert_eq!(merged.filesystem.custom_read, vec!["~/Music".to_string()]);
         assert!(merged.devices.webcam);
+        let mut with_other_folder = current.clone();
+        with_other_folder
+            .filesystem
+            .custom_read
+            .push("~/Videos".into());
+        let merged = apply_change(&with_other_folder, &from, &with_folder).unwrap();
+        assert_eq!(
+            merged.filesystem.custom_read,
+            vec!["~/Videos".to_string(), "~/Music".to_string()]
+        );
+        // A variable set inside the sandbox that was changed elsewhere to
+        // another value, and is set or taken out here: named too; where the
+        // later save wins (`Mine`), this change is made.
+        let mut with_var = from.clone();
+        with_var.environment.set.insert("FOO".into(), "1".into());
+        let mut changed_elsewhere = with_var.clone();
+        changed_elsewhere
+            .environment
+            .set
+            .insert("FOO".into(), "2".into());
+        let mut set_here = with_var.clone();
+        set_here.environment.set.insert("FOO".into(), "3".into());
+        let mut taken_out_here = with_var.clone();
+        taken_out_here.environment.set.remove("FOO");
+        for (what, to) in [("set", &set_here), ("taken out", &taken_out_here)] {
+            let Err(clash) = apply_change(&changed_elsewhere, &with_var, to) else {
+                panic!("a variable {what} here, changed elsewhere meanwhile, is named");
+            };
+            assert_eq!(
+                clash.downcast_ref::<ChangedMeanwhile>(),
+                Some(&ChangedMeanwhile(vec!["environment.set.FOO".to_string()])),
+                "{what}"
+            );
+            let mine = SettingsChange::between(&with_var, to)
+                .unwrap()
+                .apply(&changed_elsewhere, Clash::Mine)
+                .unwrap();
+            assert_eq!(mine.environment.set, to.environment.set, "{what}");
+        }
     }
 
     /// The last function rule, the last signal rule and a set variable can
@@ -897,8 +901,7 @@ mod tests {
         to.environment.set.remove("FOO");
         let current = from.clone();
         let merged = apply_change(&current, &from, &to)
-            .expect("the change is not refused")
-            .expect("nothing changed meanwhile");
+            .expect("the change is not refused: nothing changed meanwhile");
         assert!(merged.dbus.session.calls.is_empty());
         assert!(merged.dbus.session.broadcasts.is_empty());
         assert_eq!(merged.environment.set.get("FOO"), None);
@@ -907,7 +910,7 @@ mod tests {
             Some("2")
         );
         // And back again (the undo of the change).
-        let undone = apply_change(&merged, &to, &from).unwrap().unwrap();
+        let undone = apply_change(&merged, &to, &from).unwrap();
         assert_eq!(undone, from);
     }
 
