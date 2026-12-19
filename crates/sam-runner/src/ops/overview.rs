@@ -100,7 +100,7 @@ impl Sam {
                 ));
             }
         }
-        match e.state {
+        match e.state() {
             AppState::Stale => {
                 w.push(Warning::warn("stale", "AppImage changed", "The AppImage changed since SAM last recorded unpacking it. Unpack it again so that SAM starts this file and its record describes it."))
             }

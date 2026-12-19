@@ -33,8 +33,9 @@ the steps; the list says what it does and what stays a person's job.
    and a preset with the last one, and checks them with this checkout's
    build in one of two modes, chosen from the two source trees, never from
    what the new SAM does:
-   - **Break mode** when the last version's file format (`CURRENT` in its
-     `crates/sam-core/src/format.rs`, 0 where that file is missing) is
+   - **Break mode** when the format the last version writes its app
+     records in (`RECORD` in its `crates/sam-core/src/format.rs`, `CURRENT`
+     there where it names no `RECORD`, 0 where that file is missing) is
      below the oldest app record format this checkout reads
      (`OLDEST_READ`). That is the case from v0.1.0, whose app records this
      SAM no longer reads. The test checks that no old app record is read

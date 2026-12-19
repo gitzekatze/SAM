@@ -12,10 +12,12 @@
 # to create two sandboxed apps, custom permissions, a preset and a setting,
 # then checks them with this checkout's build in one of two modes. The mode
 # comes from the two source trees, never from what this SAM does: the
-# format the older version writes (`CURRENT` in crates/sam-core/src/format.rs
-# at OLD_REF; 0 where that file is missing, as in v0.1.0) against the oldest
-# app record format this checkout reads (`OLDEST_READ` in its own
-# format.rs). A number that cannot be read stops the test with an error.
+# format the older version writes its app records in (`RECORD` in
+# crates/sam-core/src/format.rs at OLD_REF; `CURRENT` there where it names
+# no `RECORD`, as before app records got a number of their own; 0 where that
+# file is missing, as in v0.1.0) against the oldest app record format this
+# checkout reads (`OLDEST_READ` in its own format.rs). A number that cannot
+# be read stops the test with an error.
 #
 # - Break mode, when the older format is below the oldest one read (from
 #   v0.1.0): this SAM reads none of the older app records and leaves each
@@ -70,23 +72,38 @@ format_number() { # NAME
     [ -n "$fn_n" ] && printf '%s\n' "$fn_n"
 }
 
+# Succeeds when a line of standard input begins `pub const NAME: u32 = `,
+# whatever follows, so a number that is there but cannot be read is an
+# error of format_number, never taken for a missing one. Only the shell
+# itself reads the text.
+names_number() { # NAME
+    while IFS= read -r nn_line || [ -n "$nn_line" ]; do
+        case $nn_line in "pub const $1: u32 = "*) return 0 ;; esac
+    done
+    return 1
+}
+
 # The mode for the older version at the git ref REF of CHECKOUT, checked by
-# the source tree TREE: prints "break" when the older version's format is
-# below the oldest app record format TREE reads, else "continuity", each
-# followed by the two numbers. Stops with an error that names the number
-# it could not read.
+# the source tree TREE: prints "break" when the format the older version
+# writes its app records in is below the oldest app record format TREE
+# reads, else "continuity", each followed by the two numbers. That format
+# is `RECORD`, or `CURRENT` in a version that names no `RECORD`. Stops with
+# an error that names the number it could not read.
 upgrade_mode() { # REF CHECKOUT TREE
     um_listed=$(git -C "$2" ls-tree --name-only "$1" -- "$format_file") || {
         echo "the upgrade test cannot read the tree of $1 in $2" >&2
         return 1
     }
+    um_name=CURRENT
     if [ -z "$um_listed" ]; then
         um_old=0
-    elif um_text=$(git -C "$2" show "$1:$format_file") &&
-        um_old=$(printf '%s\n' "$um_text" | format_number CURRENT); then
+    elif um_text=$(git -C "$2" show "$1:$format_file") && {
+        if printf '%s\n' "$um_text" | names_number RECORD; then um_name=RECORD; fi
+        um_old=$(printf '%s\n' "$um_text" | format_number "$um_name")
+    }; then
         :
     else
-        echo "the upgrade test cannot read CURRENT in $format_file of $1" >&2
+        echo "the upgrade test cannot read $um_name in $format_file of $1" >&2
         return 1
     fi
     um_new=$(format_number OLDEST_READ <"$3/$format_file") || {
@@ -279,6 +296,14 @@ pub const OLDEST_READ: u32 = 2;'
     st_tag unreadable 'pub const CURRENT: u32 = two;'
     st_tag twice 'pub const CURRENT: u32 = 2;
 pub const CURRENT: u32 = 3;'
+    st_tag record-3 '/// The format of the settings file and the presets this SAM writes.
+pub const CURRENT: u32 = 2;
+/// The format of the app records this SAM writes.
+pub const RECORD: u32 = 3;
+pub const OLDEST_READ: u32 = 2;'
+    st_tag record-unreadable 'pub const CURRENT: u32 = 3;
+pub const RECORD: u32 = three;
+pub const OLDEST_READ: u32 = 2;'
     st_tree reads-2 'pub const CURRENT: u32 = 2;
 pub const OLDEST_READ: u32 = 2;'
     st_tree reads-3 'pub const CURRENT: u32 = 3;
@@ -293,6 +318,8 @@ pub const OLDEST_READ: u32 = 3;'
     st_case "mode: format 3 against a tree that reads format 3: continuity mode" format-3 "$st/reads-3" continuity
     st_case "mode: a CURRENT that is no number stops with an error" unreadable "$st/reads-2" "error CURRENT"
     st_case "mode: CURRENT named twice stops with an error" twice "$st/reads-2" "error CURRENT"
+    st_case "mode: app records of format 3 (RECORD) beside settings of format 2 against a tree that reads only format 3: continuity mode" record-3 "$st/reads-3" continuity
+    st_case "mode: a RECORD that is no number stops with an error, never falls back to CURRENT" record-unreadable "$st/reads-2" "error RECORD"
     st_case "mode: a tree without OLDEST_READ stops with an error" format-2 "$st/no-oldest-read" "error OLDEST_READ"
     st_case "mode: a tree without format.rs stops with an error" format-2 "$st/no-format-file" "error OLDEST_READ"
     st_case "mode: a ref git does not know stops with an error" no-such-tag "$st/reads-2" "error no-such-tag"
@@ -327,7 +354,7 @@ choice=$(upgrade_mode "$ref" "$here" "$here") || exit 2
 read -r mode old_format oldest_read <<EOF
 $choice
 EOF
-echo "== $mode mode: SAM $ref writes format $old_format; this SAM reads app records from format $oldest_read on"
+echo "== $mode mode: SAM $ref writes app records in format $old_format; this SAM reads them from format $oldest_read on"
 
 export SAM_CONFIG_DIR="$work/data/config" SAM_DATA_DIR="$work/data/data" SAM_APPLICATIONS_DIR="$work/data/apps" TMPDIR="$work/tmp"
 # Nothing of the person running it: own home and runtime folder (short,

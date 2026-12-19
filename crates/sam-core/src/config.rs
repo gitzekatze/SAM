@@ -265,7 +265,7 @@ impl Config {
             return Ok(Self::damaged(&file));
         };
         let found = crate::format::of_json(&v);
-        crate::format::check_not_newer(&file, found)?;
+        crate::format::check_not_newer(&file, found, crate::format::CURRENT)?;
         let mut c = match serde_json::from_value::<Config>(v.clone()) {
             Ok(c) => c,
             // A value of the wrong kind (`max_files = "x"`) or an unknown
@@ -312,7 +312,7 @@ impl Config {
                 return Ok(Self::damaged(&file));
             }
         }
-        crate::format::backup_before_migration(&file, found);
+        crate::format::backup_before_migration(&file, found, crate::format::CURRENT);
         c.format = crate::format::CURRENT;
         Ok(c)
     }

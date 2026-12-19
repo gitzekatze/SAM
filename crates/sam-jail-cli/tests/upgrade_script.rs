@@ -74,19 +74,21 @@ fn self_test_passes(part: &str, cases: usize) {
 }
 
 /// The upgrade test chooses its mode from the two source trees: break mode
-/// when the format the older version writes (`CURRENT` in its format.rs, 0
-/// where that file is missing, as in v0.1.0) is below the oldest app record
-/// format the newer tree reads (`OLDEST_READ`), else continuity mode. Its
-/// self-test checks a version without format.rs and one of format 1 against
-/// this checkout (break mode), formats 2 and 3 against later trees that
-/// still read them (continuity mode), format 2 against a tree that reads
-/// only format 3 (break mode), and an error for a number that cannot be
-/// read: a CURRENT that is no number or is named twice, a tree without
-/// OLDEST_READ or without format.rs, and a ref git does not know. All 11
-/// cases must pass.
+/// when the format the older version writes its app records in (`RECORD`
+/// in its format.rs, `CURRENT` where it names no `RECORD`, 0 where that file
+/// is missing, as in v0.1.0) is below the oldest app record format the
+/// newer tree reads (`OLDEST_READ`), else continuity mode. Its self-test
+/// checks a version without format.rs and one of format 1 against this
+/// checkout (break mode), formats 2 and 3 against later trees that still
+/// read them (continuity mode), format 2 against a tree that reads only
+/// format 3 (break mode), app records of format 3 (`RECORD`) beside
+/// settings of format 2 against that tree (continuity mode), and an error
+/// for a number that cannot be read: a CURRENT that is no number or is
+/// named twice, a RECORD that is no number, a tree without OLDEST_READ or
+/// without format.rs, and a ref git does not know. All 13 cases must pass.
 #[test]
 fn the_upgrade_test_chooses_its_mode_from_the_two_source_trees() {
-    self_test_passes("mode", 11);
+    self_test_passes("mode", 13);
 }
 
 /// The upgrade test's checks with the stand-in Bubblewrap judge correctly.

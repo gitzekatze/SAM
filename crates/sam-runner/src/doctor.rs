@@ -1104,7 +1104,7 @@ pub fn bug_report(app: &Sam, e: Option<&AppEntry>, host: &HostInfo) -> String {
             e.id,
             e.appimage_type.label(),
             e.category,
-            e.state,
+            e.state(),
             e.badge().label()
         );
         if let Some(x) = &e.extraction {

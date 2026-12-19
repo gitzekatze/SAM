@@ -211,6 +211,11 @@ impl Sam {
                 if entry.metadata.icon_name.is_empty() {
                     entry.metadata.icon_name = icon_name;
                 }
+                // The unpacking worked, and the file is where the record
+                // says: a failed unpacking or a missing file noted before is
+                // over.
+                entry.unpack_failed = false;
+                entry.source_missing = false;
                 entry.last_error = None;
                 self.finish_intake(&mut entry, &log, &ProgressSink::default())?;
                 if entry.desktop_entry.is_some() || self.config.general.desktop_integration {
@@ -218,7 +223,10 @@ impl Sam {
                 }
             }
             Err(e) => {
-                entry.state = AppState::Broken;
+                // The file is there (checked above), so the app is Broken
+                // for its failed unpacking, not Missing.
+                entry.unpack_failed = true;
+                entry.source_missing = false;
                 entry.last_error = Some(format!("{e:#}"));
                 log.extend(format!("[extract] FAILED: {e:#}\n").bytes());
                 self.write_log(&entry.id, LogKind::Extract, &log);
@@ -256,13 +264,16 @@ impl Sam {
                 .as_ref()
                 .map(|x| x.source.clone())
                 .unwrap_or_else(|| a.source.clone());
+            // Only the facts the check finds are written; the app's state is
+            // worked out from them (`AppEntry::state`).
             let (status, reasons) = match fingerprint::check(&a.source_path, &known, deep)? {
                 SourceStatus::Unchanged => {
-                    if matches!(a.state, AppState::Missing | AppState::Stale)
-                        && a.extraction.is_some()
-                    {
-                        a.state = AppState::Ready;
-                    }
+                    // The file is the one compared with: the one SAM
+                    // unpacked, or, for an app with nothing unpacked, the
+                    // one last seen. A file swapped and swapped back is
+                    // noted as back.
+                    a.source = known;
+                    a.source_missing = false;
                     ("unchanged", vec![])
                 }
                 SourceStatus::Touched(fp) => {
@@ -270,9 +281,7 @@ impl Sam {
                     if let Some(x) = a.extraction.as_mut() {
                         x.source = fp;
                     }
-                    if a.state == AppState::Missing {
-                        a.state = AppState::Ready;
-                    }
+                    a.source_missing = false;
                     (
                         "touched",
                         vec![sam_core::i18n::tr(
@@ -281,13 +290,14 @@ impl Sam {
                     )
                 }
                 SourceStatus::Changed { new, reasons } => {
+                    // The app's last error stays: an app whose unpacking
+                    // failed still says why.
                     note_seen_file(&mut a, new);
-                    a.state = AppState::Stale;
-                    a.last_error = Some(format!("AppImage changed: {}", reasons.join(", ")));
+                    a.source_missing = false;
                     ("stale", reasons)
                 }
                 SourceStatus::Missing => {
-                    a.state = AppState::Missing;
+                    a.source_missing = true;
                     (
                         "missing",
                         vec![format!("{} not found", tildify(&a.source_path))],
@@ -328,12 +338,10 @@ impl Sam {
                 retire_placing(b, pl);
             }
             e.source_path = p.clone();
+            // The file is seen at its new place; whether it is the one SAM
+            // unpacked decides between Ready and Stale (`AppEntry::state`).
             note_seen_file(e, fp.clone());
-            e.state = if same {
-                AppState::Ready
-            } else {
-                AppState::Stale
-            };
+            e.source_missing = false;
             if same {
                 if let Some(x) = e.extraction.as_mut() {
                     x.source = fp.clone();
@@ -2176,9 +2184,8 @@ pub(super) struct Checked<'a> {
 /// also what a later unpack compares with ([`unpacked_sha256`]): recording
 /// a file with other content there would let *Unpack Again* take a swapped
 /// file for the one the person added and unpack it unmarked. Such a file is
-/// not recorded; the app still shows that its file changed (the caller sets
-/// the state), and the first unpack marks the new content, as for an app
-/// that was unpacked.
+/// not recorded; the app stays *Broken*, for the unpack that failed, and the
+/// first unpack marks the new content, as for an app that was unpacked.
 fn note_seen_file(app: &mut AppEntry, fp: Fingerprint) {
     if app.extraction.is_some() || app.source.sha256 == fp.sha256 {
         app.source = fp;

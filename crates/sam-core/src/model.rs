@@ -9,15 +9,11 @@ use crate::permissions::PermissionSet;
 use crate::risk::{RiskAssessment, RiskLevel};
 use crate::warnings::Warning;
 
-/// Lifecycle state.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+/// Lifecycle state, worked out from the record's facts
+/// ([`AppEntry::state`]); never stored.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum AppState {
-    Detected,
-    #[default]
-    Registered,
-    Extracted,
-    Profiled,
     Ready,
     Stale,
     Broken,
@@ -532,7 +528,18 @@ pub struct AppEntry {
     pub added_at: i64,
     pub updated_at: i64,
     pub last_launched: Option<i64>,
-    pub state: AppState,
+    /// The change check found no file where the app's AppImage was. Set
+    /// only by the change check; cleared by any job that sees the file
+    /// there again (the change check, *Unpack Again*, following a moved
+    /// file). Not written while off.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub source_missing: bool,
+    /// The last unpacking failed (when the app was added or by *Unpack
+    /// Again*); `last_error` says why. Cleared by an unpacking that works
+    /// and by a start that ran without a failure in the sandbox setup while
+    /// the app had an unpacked copy. Not written while off.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub unpack_failed: bool,
     pub category: String,
     pub metadata: AppImageMetadata,
     pub extraction: Option<ExtractionInfo>,
@@ -749,11 +756,31 @@ impl AppEntry {
         }
     }
 
-    /// The app's lifecycle state. Read it through this method, not the
-    /// field: the state will be worked out from the recorded facts instead
-    /// of stored (plan decision 10). For now it returns the stored value.
+    /// The app's lifecycle state, worked out from what the record holds
+    /// (plan decision 10); nothing is read from disk, and no job stores it.
+    /// In this order: the change check found no file
+    /// ([`Self::source_missing`]): Missing; nothing is unpacked, or the last
+    /// unpacking failed ([`Self::unpack_failed`]): Broken; the file last
+    /// seen is not the one SAM unpacked: Stale; the analysis found the app
+    /// unsafe to sandbox: Unsafe; otherwise Ready.
     pub fn state(&self) -> AppState {
-        self.state
+        if self.source_missing {
+            return AppState::Missing;
+        }
+        let Some(unpacked) = &self.extraction else {
+            return AppState::Broken;
+        };
+        if self.unpack_failed {
+            return AppState::Broken;
+        }
+        if self.source.sha256 != unpacked.source.sha256 {
+            return AppState::Stale;
+        }
+        if matches!(&self.detection, Some(d) if d.verdict == Some(IsolationVerdict::UnsafeToSandbox))
+        {
+            return AppState::Unsafe;
+        }
+        AppState::Ready
     }
 
     /// Compute the badge shown in the UI.
@@ -766,18 +793,10 @@ impl AppEntry {
             AppState::Broken => return Badge::Broken,
             AppState::Unsafe => return Badge::Unsafe,
             AppState::Stale => return Badge::Stale,
-            _ => {}
-        }
-        if self.extraction.is_none() {
-            return Badge::Broken;
+            AppState::Ready => {}
         }
         if matches!(&self.last_launch, Some(l) if l.sandbox_failure) {
             return Badge::Broken;
-        }
-        if let Some(d) = &self.detection {
-            if d.verdict == Some(IsolationVerdict::UnsafeToSandbox) {
-                return Badge::Unsafe;
-            }
         }
         if matches!(&self.last_launch, Some(l) if !l.missing_layers.is_empty()) {
             return Badge::ProtectionMissing;
@@ -1176,6 +1195,9 @@ mod badge_tests {
     /// old unpacked folder, a changed AppImage file keeps its record, and
     /// an app that asks for administrator rights stays Unsafe even after a
     /// start that failed in the sandbox setup (which alone shows Broken).
+    /// The marks are the facts the state is worked out from: the failed
+    /// unpacking, the file last seen, the missing file and the analysis's
+    /// verdict.
     #[test]
     fn a_marked_state_decides_the_badge() {
         let ready = AppEntry {
@@ -1183,32 +1205,144 @@ mod badge_tests {
             reviewed: true,
             ..Default::default()
         };
+        assert_eq!(ready.state(), AppState::Ready);
         assert_eq!(ready.badge(), Badge::Ready);
-        for (state, badge) in [
-            (AppState::Broken, Badge::Broken),
-            (AppState::Stale, Badge::Stale),
-            (AppState::Unsafe, Badge::Unsafe),
-            (AppState::Missing, Badge::Missing),
-        ] {
-            let e = AppEntry {
-                state,
-                ..ready.clone()
-            };
-            assert_eq!(e.badge(), badge, "{state:?}");
-        }
-        let unsafe_after_failed_setup = AppEntry {
-            state: AppState::Unsafe,
-            detection: Some(DependencyReport {
-                verdict: Some(IsolationVerdict::UnsafeToSandbox),
-                ..Default::default()
-            }),
-            last_launch: Some(LaunchRecord {
-                sandbox_failure: true,
-                ..Default::default()
-            }),
-            ..ready.clone()
+        let changed_file = Fingerprint {
+            sha256: "another file".into(),
+            ..Default::default()
         };
-        assert_eq!(unsafe_after_failed_setup.badge(), Badge::Unsafe);
+        let unsafe_verdict = Some(DependencyReport {
+            verdict: Some(IsolationVerdict::UnsafeToSandbox),
+            ..Default::default()
+        });
+        let failed_setup = Some(LaunchRecord {
+            sandbox_failure: true,
+            ..Default::default()
+        });
+        for (what, e, state, badge) in [
+            (
+                "a re-unpacking that failed",
+                AppEntry {
+                    unpack_failed: true,
+                    ..ready.clone()
+                },
+                AppState::Broken,
+                Badge::Broken,
+            ),
+            (
+                "nothing unpacked",
+                AppEntry {
+                    extraction: None,
+                    ..ready.clone()
+                },
+                AppState::Broken,
+                Badge::Broken,
+            ),
+            (
+                "a changed AppImage file",
+                AppEntry {
+                    source: changed_file.clone(),
+                    ..ready.clone()
+                },
+                AppState::Stale,
+                Badge::Stale,
+            ),
+            (
+                "an app unsafe to sandbox",
+                AppEntry {
+                    detection: unsafe_verdict.clone(),
+                    ..ready.clone()
+                },
+                AppState::Unsafe,
+                Badge::Unsafe,
+            ),
+            (
+                "its file gone",
+                AppEntry {
+                    source_missing: true,
+                    ..ready.clone()
+                },
+                AppState::Missing,
+                Badge::Missing,
+            ),
+            (
+                "a re-unpacking that failed, then a changed file",
+                AppEntry {
+                    unpack_failed: true,
+                    source: changed_file.clone(),
+                    ..ready.clone()
+                },
+                AppState::Broken,
+                Badge::Broken,
+            ),
+            (
+                "a changed file of an app unsafe to sandbox",
+                AppEntry {
+                    source: changed_file.clone(),
+                    detection: unsafe_verdict.clone(),
+                    ..ready.clone()
+                },
+                AppState::Stale,
+                Badge::Stale,
+            ),
+            (
+                "a failed re-unpacking whose file is gone",
+                AppEntry {
+                    unpack_failed: true,
+                    source_missing: true,
+                    ..ready.clone()
+                },
+                AppState::Missing,
+                Badge::Missing,
+            ),
+            (
+                "an app unsafe to sandbox after a failed setup",
+                AppEntry {
+                    detection: unsafe_verdict.clone(),
+                    last_launch: failed_setup.clone(),
+                    ..ready.clone()
+                },
+                AppState::Unsafe,
+                Badge::Unsafe,
+            ),
+            (
+                "a failed setup alone",
+                AppEntry {
+                    last_launch: failed_setup.clone(),
+                    ..ready.clone()
+                },
+                AppState::Ready,
+                Badge::Broken,
+            ),
+        ] {
+            assert_eq!(e.state(), state, "{what}");
+            assert_eq!(e.badge(), badge, "{what}");
+        }
+    }
+
+    /// The facts the state is worked out from are written only while they
+    /// hold, so a record without them keeps its checksum, and the state
+    /// itself is never written.
+    #[test]
+    fn the_state_is_never_written_and_its_facts_only_while_they_hold() {
+        let ready = AppEntry {
+            extraction: Some(ExtractionInfo::default()),
+            ..Default::default()
+        };
+        let written = serde_json::to_value(&ready).unwrap();
+        for key in ["state", "source_missing", "unpack_failed"] {
+            assert!(written.get(key).is_none(), "{key} written: {written}");
+        }
+        let marked = AppEntry {
+            source_missing: true,
+            unpack_failed: true,
+            ..ready
+        };
+        let written = serde_json::to_value(&marked).unwrap();
+        assert_eq!(written["source_missing"], true);
+        assert_eq!(written["unpack_failed"], true);
+        assert!(written.get("state").is_none(), "{written}");
+        assert_eq!(serde_json::from_value::<AppEntry>(written).unwrap(), marked);
     }
 
     /// A try the place check stopped is a field of its own (owner decision
@@ -1223,7 +1357,7 @@ mod badge_tests {
             "last_launch": {"started_at": 5, "finished_at": 9, "success": true,
                 "sandbox_failure": false, "setup_failed": false,
                 "missing_layers": ["Landlock"], "summary": "exited normally", "findings": []}}"#
-            .replace("CURRENT", &crate::format::CURRENT.to_string());
+            .replace("CURRENT", &crate::format::RECORD.to_string());
         let read: AppEntry = serde_json::from_str(&from_main).unwrap();
         assert_eq!(read.stopped_try, None);
         let written = serde_json::to_value(&read).unwrap();
@@ -1309,11 +1443,15 @@ mod badge_tests {
             assert_eq!(serde_json::to_value(b).unwrap(), code);
         }
         let e = AppEntry {
-            state: AppState::Unsafe,
             extraction: Some(ExtractionInfo::default()),
+            detection: Some(DependencyReport {
+                verdict: Some(IsolationVerdict::UnsafeToSandbox),
+                ..Default::default()
+            }),
             ..Default::default()
         };
         let json = serde_json::to_value(AppSummary::from_entry(&e)).unwrap();
+        assert_eq!(json["state"], "unsafe");
         assert_eq!(json["badge"], "unsafe");
         assert_eq!(json["badge_label"], "Unsafe");
     }

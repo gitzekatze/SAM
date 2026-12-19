@@ -1439,7 +1439,7 @@ about = "SAM notices settings changed behind its back and changed or moved AppIm
 id = 27
 area = "F"
 promise = "SAM notices app settings that something else changed and asks before starting the app."
-code = ["sam-storage/src/lib.rs", "sam-runner/src/launch.rs", "sam-runner/src/ops/profiles.rs", "sam-runner/src/ops/maintain.rs", "sam-gtk/src/app_page/render.rs"]
+code = ["sam-storage/src/lib.rs", "sam-storage/src/migrate.rs", "sam-runner/src/launch.rs", "sam-runner/src/ops/profiles.rs", "sam-runner/src/ops/maintain.rs", "sam-gtk/src/app_page/render.rs"]
 tests = ["records_changed_outside_sam_are_recognized", "a_save_of_an_older_copy_keeps_the_marks_set_meanwhile", "a_save_over_an_unreadable_record_drops_nothing_silently", "the_review_fingerprint_covers_what_a_review_confirms", "a_review_from_an_out_of_date_page_confirms_nothing", "a_review_confirms_only_what_was_shown", "the_question_names_the_update_note_that_confirming_accepts", "a_review_from_the_page_names_what_it_showed", "only_the_review_clears_look_at_it_first", "an_app_changed_outside_sam_starts_only_after_confirmation", "a_changed_record_stays_blocked_until_it_is_confirmed", "a_late_save_keeps_a_change_made_meanwhile",
   "add_reminds_to_confirm_unconfirmed_settings",
   "confirming_changed_settings_names_what_they_allow",
@@ -1453,6 +1453,12 @@ tests = ["records_changed_outside_sam_are_recognized", "a_save_of_an_older_copy_
   "one_switch_changed_keeps_a_grant_saved_meanwhile",
   "a_confirmation_never_clears_a_mark_saved_while_it_waits",
   "a_confirmation_from_the_page_never_clears_a_mark_saved_before_its_lock",
+  "a_start_never_turns_a_stale_app_ready_again",
+  "every_badge_is_the_same_after_the_format_step",
+  "a_changed_record_of_the_older_format_is_marked",
+  "a_change_check_during_the_page_does_not_refuse_its_confirmation",
+  "each_stored_state_becomes_the_facts_it_stood_for",
+  "the_checksum_of_an_older_record_is_compared_as_it_is_in_the_file",
 ]
 checks = ["tests/gui/app-page-atspi.sh"]
 
@@ -1670,6 +1676,7 @@ tests = [
   "a_long_name_is_cut_to_its_column",
   "a_long_app_name_cannot_push_risk_and_state_out_of_their_columns",
   "a_marked_state_decides_the_badge",
+  "the_state_is_never_written_and_its_facts_only_while_they_hold",
   "every_badge_is_named_for_people_and_scripts",
   "every_isolation_verdict_says_why",
   "list_filters_and_sorts_the_apps",
