@@ -128,11 +128,26 @@ fn damaged_record(p: &Path, err: &anyhow::Error) {
     }
 }
 
+/// A change found the app's record damaged, so it saved nothing: the
+/// record was moved aside (or could not be), and the message names its
+/// file and where it went. A job over several apps, such as the change
+/// check, names it and goes on with the others.
+#[derive(Debug)]
+pub struct DamagedRecord(String);
+
+impl std::fmt::Display for DamagedRecord {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl std::error::Error for DamagedRecord {}
+
 /// A record that cannot be read where a change was to be saved: moved
-/// aside like any damaged record, and an error that names it and says that
-/// nothing was saved. The change is not written in its place: nothing the
-/// record said is known, so a record holding only the change would drop
-/// the rest unseen.
+/// aside like any damaged record, and an error ([`DamagedRecord`]) that
+/// names it and says that nothing was saved. The change is not written in
+/// its place: nothing the record said is known, so a record holding only
+/// the change would drop the rest unseen.
 fn damaged_record_not_changed(p: &Path, err: &anyhow::Error) -> anyhow::Error {
     let text = match sam_core::format::quarantine(p) {
         Some(to) => sam_core::i18n::trf(
@@ -148,7 +163,7 @@ fn damaged_record_not_changed(p: &Path, err: &anyhow::Error) -> anyhow::Error {
             &[("file", &p.display()), ("error", &format!("{err:#}"))],
         ),
     };
-    anyhow::anyhow!(text)
+    DamagedRecord(text).into()
 }
 
 impl Registry {
@@ -1539,9 +1554,10 @@ mod tests {
     /// A save over a record SAM cannot read drops nothing silently: nothing
     /// is written, and the error names the record's file. A newer SAM's
     /// record, one that holds another app's id and one whose text is not
-    /// UTF-8 stay as they are; a damaged one is moved aside, and the error
-    /// says where and that nothing was saved. This holds for a change of
-    /// the app and for adding an app under that id. Before, a long job's
+    /// UTF-8 stay as they are; a damaged one is moved aside, each time under
+    /// a name of its own, and the error says where and that nothing was
+    /// saved. This holds for a change of the app and for adding an app
+    /// under that id. Before, a long job's
     /// copy was written over a damaged or foreign record, marked as changed
     /// outside SAM (review of PR 120), and a record SAM could not open was
     /// named without its file.
@@ -1568,8 +1584,8 @@ mod tests {
         );
         // "café" in Latin-1: the byte 0xE9 is no UTF-8.
         let not_text: &[u8] = b"{\"name\": \"caf\xe9\"}";
-        // The records moved aside; each case deletes them after its checks,
-        // as two cases in the same second move to the same name.
+        // The records moved aside so far; each case looks for the one it
+        // moved, beside those of the cases before it.
         let moved = || -> Vec<PathBuf> {
             fs::read_dir(paths.apps_dir())
                 .unwrap()
@@ -1578,6 +1594,7 @@ mod tests {
                 .filter(|p| p.to_string_lossy().contains(".damaged-"))
                 .collect()
         };
+        let mut earlier = Vec::new();
         let cases: [(&str, &[u8], bool); 4] = [
             ("a newer record", newer.as_bytes(), false),
             ("another app's record", foreign.as_bytes(), false),
@@ -1600,7 +1617,10 @@ mod tests {
                     msg.contains(&file.display().to_string()),
                     "{case}: the error does not name the record: {msg}"
                 );
-                let aside = moved();
+                let aside: Vec<PathBuf> = moved()
+                    .into_iter()
+                    .filter(|p| !earlier.contains(p))
+                    .collect();
                 if moved_aside {
                     assert!(!file.exists(), "{case}: written in its place");
                     let [aside] = &aside[..] else {
@@ -1620,9 +1640,7 @@ mod tests {
                         "{case}: not left as it was"
                     );
                 }
-                for p in &aside {
-                    fs::remove_file(p).unwrap();
-                }
+                earlier.extend(aside);
             }
         }
     }

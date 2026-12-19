@@ -15,7 +15,7 @@
 use super::*;
 
 /// The moment a long job has done its work and hands in what it learned,
-/// right before the one update of the record; a test stops the job here or
+/// right before the one save of the record; a test stops the job here or
 /// lets another SAM process change the record. Outside tests nothing
 /// happens here. A function of its own, so the translation collector skips
 /// only it as test code.
@@ -150,8 +150,13 @@ impl Facts for DetectFacts {
 }
 
 /// What *Unpack Again* learned, also inside an update or a go back. Handed
-/// in under the change lock of the app, which keeps every other long job
-/// away meanwhile, so it needs no check of its own.
+/// in under the app's change lock, which keeps relocating, updating, going
+/// back, removing the app, freeing its space and another *Unpack Again*
+/// away. The change check and the analysis, which run beside it, hand in
+/// only their own checked facts, so it needs no check of its own. Adding
+/// the app's moved file can still move the app meanwhile: it follows a
+/// missing file without the change lock, and the record then names the
+/// new place with what this unpacking found.
 pub(super) enum UnpackFacts {
     Unpacked(Box<Unpacked>),
     /// The unpacking failed, with this error; the AppImage's file is there.
@@ -333,13 +338,13 @@ pub(super) mod tests {
 
     thread_local! {
         /// What happens when a long job hands in its facts, right before
-        /// the update of the record: another SAM process changes the
-        /// record, or the job stops there.
+        /// it saves the record: another SAM process changes the record, or
+        /// the job stops there.
         static AT_HAND_IN: RefCell<Option<Box<dyn FnOnce()>>> = const { RefCell::new(None) };
     }
 
-    /// Called by [`hand_in`] and by `add` right before the one update of
-    /// the record.
+    /// Called by [`hand_in`] right before the one update of the record, and
+    /// by `add` right before it creates the record.
     pub(in crate::ops) fn before_hand_in() {
         if let Some(h) = AT_HAND_IN.with(|h| h.borrow_mut().take()) {
             h();
@@ -358,11 +363,15 @@ pub(super) mod tests {
 
     /// Runs `job` as if SAM stopped right before the job hands in what it
     /// learned (the program ended, the computer went off): the job ends
-    /// there, and nothing after that point runs.
+    /// there, and nothing after that point runs. A job that ends anywhere
+    /// else, also by a panic before it gets there, fails the test.
     pub(in crate::ops) fn stopped_at_hand_in<T>(job: impl FnOnce() -> T) {
         at_hand_in(|| std::panic::resume_unwind(Box::new("stopped right before the hand-in")));
         let ran = std::panic::catch_unwind(std::panic::AssertUnwindSafe(job));
-        assert!(ran.is_err(), "the job never reached its hand-in");
+        assert!(
+            ran.is_err() && hand_in_came(),
+            "the job never reached its hand-in"
+        );
     }
 
     /// The record of `id` on disk, without what every save renews (its
@@ -390,7 +399,9 @@ pub(super) mod tests {
         );
     }
 
-    fn bwrap_works() -> bool {
+    /// Whether SAM can unpack here (inside a sandbox); where it cannot,
+    /// the test says so through `contracts::skip`, which fails on CI.
+    pub(in crate::ops) fn bwrap_works() -> bool {
         if crate::doctor::bwrap_functional(&HostInfo::probe()).is_err() {
             crate::contracts::skip(
                 "bubblewrap is not functional here (SAM unpacks inside a sandbox)",
@@ -587,6 +598,85 @@ pub(super) mod tests {
             "the old file's details were saved over the new file's"
         );
         assert_eq!(e.source.sha256, fingerprint::sha256_file(&new).unwrap());
+    }
+
+    /// An app the change check could not check, because it was moved
+    /// while the check looked at its file, is in the check's list with the
+    /// reason, so no one takes it for unchanged (the window counts the
+    /// list). Before, it was left out: a check of that app alone gave an
+    /// empty list.
+    #[test]
+    fn a_change_check_lists_an_app_that_changed_while_it_looked() {
+        let t = tempfile::tempdir().unwrap();
+        let root = fs::canonicalize(t.path()).unwrap();
+        let sam = Sam::with_paths(Paths::rooted(&root.join("sam"))).unwrap();
+        let (old, new) = (root.join("Old.AppImage"), root.join("New.AppImage"));
+        let id = "appimage-moved-5e6f";
+        planted(&sam, id, &old, b"the app");
+        fs::rename(&old, &new).unwrap();
+        let (moving, paths, to) = (id.to_string(), sam.paths.clone(), new.clone());
+        at_hand_in(move || {
+            Sam::with_paths(paths)
+                .unwrap()
+                .relocate(&moving, &to)
+                .unwrap();
+        });
+        let items = sam.refresh(Some(id), false).unwrap();
+        assert!(hand_in_came(), "the check handed in nothing");
+        let [item] = &items[..] else {
+            panic!("the app is not listed once: {items:?}");
+        };
+        assert_eq!(
+            (item.id.as_str(), item.status.as_str()),
+            (id, "changed-meanwhile")
+        );
+        assert!(
+            item.reasons
+                .iter()
+                .any(|r| r.contains("Moved changed while SAM looked at it; nothing was saved")),
+            "{:?}",
+            item.reasons
+        );
+    }
+
+    /// The change check goes on with the other apps when the record of one
+    /// is damaged while the check looks at its file: that app is listed
+    /// with the reason, which names its record and where it went, and the
+    /// next app is checked. Before, the whole check stopped there with an
+    /// error, and the apps after it went unchecked.
+    #[test]
+    fn a_change_check_goes_on_past_a_record_damaged_while_it_looked() {
+        let t = tempfile::tempdir().unwrap();
+        let root = fs::canonicalize(t.path()).unwrap();
+        let sam = Sam::with_paths(Paths::rooted(&root.join("sam"))).unwrap();
+        let (first, second) = ("appimage-first-7a8b", "appimage-second-9c0d");
+        for (id, name) in [(first, "First"), (second, "Second")] {
+            let mut e = planted(&sam, id, &root.join(format!("{name}.AppImage")), b"an app");
+            e.name = name.into();
+            sam.registry().save_confirmed(&mut e).unwrap();
+        }
+        // The apps are checked by name: "First" comes first.
+        let damaged = sam.paths.app_file(first);
+        let file = damaged.clone();
+        at_hand_in(move || fs::write(&file, b"{ damaged").unwrap());
+        let items = sam
+            .refresh(None, false)
+            .expect("the check stopped at the damaged record");
+        assert!(hand_in_came(), "the check handed in nothing");
+        let status: Vec<(&str, &str)> = items
+            .iter()
+            .map(|i| (i.id.as_str(), i.status.as_str()))
+            .collect();
+        assert_eq!(
+            status,
+            [(first, "changed-meanwhile"), (second, "unchanged")],
+            "{items:?}"
+        );
+        let reason = items[0].reasons.join("; ");
+        assert!(
+            reason.contains(&damaged.display().to_string()) && reason.contains("nothing was saved"),
+            "{reason}"
+        );
     }
 
     /// What an analysis found, as a test hands it in.

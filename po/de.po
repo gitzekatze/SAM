@@ -89,7 +89,7 @@ msgid "invalid value for '{key}': {raw}"
 msgstr "ungültiger Wert für „{key}“: {raw}"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-core/src/format.rs:122
+#: crates/sam-core/src/format.rs:124
 msgid ""
 "{file} was written by a newer SAM (format {found}, this SAM knows up to "
 "{known}); update SAM. The file was left unchanged."
@@ -98,7 +98,7 @@ msgstr ""
 "kennt bis {known}); aktualisiere SAM. Die Datei blieb unverändert."
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-core/src/format.rs:157
+#: crates/sam-core/src/format.rs:159
 msgid ""
 "{file} was saved by an older version of SAM, which this version no longer "
 "reads. SAM leaves it untouched. Add the app again to use it. To remove the "
@@ -4677,8 +4677,8 @@ msgstr "Suche nach Aktualisierungen abgeschlossen"
 msgid "Disk space"
 msgstr "Speicherplatz"
 
-#: crates/sam-gtk/src/app_page/render.rs:1430 crates/sam-gtk/src/pages.rs:1077
-#: crates/sam-gtk/src/pages.rs:1126
+#: crates/sam-gtk/src/app_page/render.rs:1430 crates/sam-gtk/src/pages.rs:1058
+#: crates/sam-gtk/src/pages.rs:1107
 msgid "Checking…"
 msgstr "Wird geprüft …"
 
@@ -5392,7 +5392,7 @@ msgid "Export…"
 msgstr "Exportieren …"
 
 #: crates/sam-gtk/src/pages.rs:630 crates/sam-gtk/src/pages.rs:777
-#: crates/sam-gtk/src/pages.rs:1132 crates/sam-gtk/src/pages.rs:1191
+#: crates/sam-gtk/src/pages.rs:1113 crates/sam-gtk/src/pages.rs:1172
 msgid "Delete"
 msgstr "Löschen"
 
@@ -5500,38 +5500,27 @@ msgstr "Bereinigter Bericht kopiert"
 msgid "Check all AppImages for changes"
 msgstr "Alle AppImages auf Änderungen prüfen"
 
-#. Keep the {placeholders}; their order may change.
-#: crates/sam-gtk/src/pages.rs:1044
-msgid "{n} app changed or is missing."
-msgid_plural "{n} apps changed or are missing."
-msgstr[0] "{n} App hat sich geändert oder fehlt."
-msgstr[1] "{n} Apps haben sich geändert oder fehlen."
-
-#: crates/sam-gtk/src/pages.rs:1051
-msgid "All AppImages are unchanged"
-msgstr "Alle AppImages sind unverändert"
-
-#: crates/sam-gtk/src/pages.rs:1058
+#: crates/sam-gtk/src/pages.rs:1039
 msgid "Remove unused unpacked copies"
 msgstr "Unbenutzte entpackte Kopien entfernen"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-gtk/src/pages.rs:1064 crates/sam-jail-cli/src/main.rs:1709
+#: crates/sam-gtk/src/pages.rs:1045 crates/sam-jail-cli/src/main.rs:1710
 msgid "Removed {n} unused unpacked copy"
 msgid_plural "Removed {n} unused unpacked copies"
 msgstr[0] "{n} unbenutzte entpackte Kopie entfernt"
 msgstr[1] "{n} unbenutzte entpackte Kopien entfernt"
 
-#: crates/sam-gtk/src/pages.rs:1076
+#: crates/sam-gtk/src/pages.rs:1057
 msgid "Disk space of sandboxed apps"
 msgstr "Speicherplatz der Apps in Sandboxen"
 
-#: crates/sam-gtk/src/pages.rs:1109
+#: crates/sam-gtk/src/pages.rs:1090
 msgid "No sandboxed apps."
 msgstr "Keine Apps in Sandboxen."
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-gtk/src/pages.rs:1111
+#: crates/sam-gtk/src/pages.rs:1092
 msgid ""
 "{size} for {n} app. Largest: {largest}. Free space from an app's page → "
 "Details."
@@ -5545,16 +5534,16 @@ msgstr[1] ""
 "{size} für {n} Apps. Die größten: {largest}. Platz gibst du auf der Seite "
 "einer App unter → Details frei."
 
-#: crates/sam-gtk/src/pages.rs:1125
+#: crates/sam-gtk/src/pages.rs:1106
 msgid "Data of removed sandboxes"
 msgstr "Daten entfernter Sandboxen"
 
-#: crates/sam-gtk/src/pages.rs:1160
+#: crates/sam-gtk/src/pages.rs:1141
 msgid "Nothing left behind."
 msgstr "Nichts übrig geblieben."
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-gtk/src/pages.rs:1166
+#: crates/sam-gtk/src/pages.rs:1147
 msgid "Settings and files of {n} app whose sandbox was removed: {size}."
 msgid_plural ""
 "Settings and files of {n} apps whose sandbox was removed: {size}."
@@ -5563,32 +5552,56 @@ msgstr[0] ""
 msgstr[1] ""
 "Einstellungen und Dateien von {n} Apps, deren Sandbox entfernt wurde: {size}."
 
-#: crates/sam-gtk/src/pages.rs:1189
+#: crates/sam-gtk/src/pages.rs:1170
 msgid "Delete Data of Removed Sandboxes?"
 msgstr "Daten entfernter Sandboxen löschen?"
 
-#: crates/sam-gtk/src/pages.rs:1190
+#: crates/sam-gtk/src/pages.rs:1171
 msgid ""
 "The settings, logins and saved files of apps whose sandbox was removed are "
 "deleted, with their writable app folders and logs, the earlier versions "
 "their updates kept, their icons, SAM's second copies of their menu entries "
-"and the copies of their records an earlier SAM kept. This cannot be undone."
+"and the copies of their records SAM kept before moving them to a newer "
+"format. This cannot be undone."
 msgstr ""
 "Die Einstellungen, Anmeldungen und gespeicherten Dateien von Apps, deren "
 "Sandbox entfernt wurde, werden gelöscht, mit ihren beschreibbaren App-"
 "Ordnern und Protokollen, den früheren Versionen, die ihre Updates behalten "
-"haben, ihren Symbolen, SAMs zweiten Kopien ihrer Menüeinträge und den Kopien "
-"ihrer Einträge, die ein früheres SAM behalten hat. Das lässt sich nicht "
-"rückgängig machen."
+"haben, ihren Symbolen, SAMs zweiten Kopien ihrer Menüeinträge und den "
+"Kopien ihrer Einträge, die SAM behalten hat, bevor es sie in ein neueres "
+"Format überführt hat. Das lässt sich nicht rückgängig machen."
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-gtk/src/pages.rs:1201
+#: crates/sam-gtk/src/pages.rs:1182
 msgid "Deleted {size}"
 msgstr "{size} gelöscht"
 
-#: crates/sam-gtk/src/pages.rs:1210
+#: crates/sam-gtk/src/pages.rs:1191
 msgid "Command line"
 msgstr "Befehlszeile"
+
+#. Keep the {placeholders}; their order may change.
+#: crates/sam-gtk/src/pages.rs:1219
+msgid "{n} app changed or is missing."
+msgid_plural "{n} apps changed or are missing."
+msgstr[0] "{n} App hat sich geändert oder fehlt."
+msgstr[1] "{n} Apps haben sich geändert oder fehlen."
+
+#. Keep the {placeholders}; their order may change.
+#: crates/sam-gtk/src/pages.rs:1227
+msgid "SAM could not check {n} app: it changed while SAM looked at it."
+msgid_plural ""
+"SAM could not check {n} apps: they changed while SAM looked at them."
+msgstr[0] ""
+"SAM konnte {n} App nicht prüfen, weil sie sich geändert hat, während SAM "
+"sie ansah."
+msgstr[1] ""
+"SAM konnte {n} Apps nicht prüfen, weil sie sich geändert haben, während SAM "
+"sie ansah."
+
+#: crates/sam-gtk/src/pages.rs:1235
+msgid "All AppImages are unchanged"
+msgstr "Alle AppImages sind unverändert"
 
 #: crates/sam-gtk/src/perms.rs:82
 msgid ""
@@ -6464,7 +6477,7 @@ msgstr ""
 "einmal."
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-gtk/src/window.rs:1568 crates/sam-runner/src/ops/maintain.rs:2179
+#: crates/sam-gtk/src/window.rs:1568 crates/sam-runner/src/ops/maintain.rs:2205
 msgid ""
 "{app} is being changed right now (unpacked again, updated or removed). Start "
 "it when that is done."
@@ -7122,11 +7135,11 @@ msgstr ""
 
 #. Keep the {placeholders}; their order may change.
 #: crates/sam-jail-cli/src/bin/sam-jail-run.rs:498
-#: crates/sam-runner/src/ops/maintain.rs:241
-#: crates/sam-runner/src/ops/maintain.rs:252
-#: crates/sam-runner/src/ops/maintain.rs:352
-#: crates/sam-runner/src/ops/maintain.rs:533
-#: crates/sam-runner/src/ops/maintain.rs:550
+#: crates/sam-runner/src/ops/maintain.rs:246
+#: crates/sam-runner/src/ops/maintain.rs:257
+#: crates/sam-runner/src/ops/maintain.rs:370
+#: crates/sam-runner/src/ops/maintain.rs:551
+#: crates/sam-runner/src/ops/maintain.rs:568
 msgid "no registered app '{id}'"
 msgstr "keine registrierte App „{id}“"
 
@@ -7491,21 +7504,21 @@ msgid "Dependency detection finished for {app}."
 msgstr "Erkennung von Abhängigkeiten für {app} beendet."
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-jail-cli/src/main.rs:1518
+#: crates/sam-jail-cli/src/main.rs:1519
 msgid "{app} now points to {file} [{state}]"
 msgstr "{app} zeigt jetzt auf {file} [{state}]"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-jail-cli/src/main.rs:1553
+#: crates/sam-jail-cli/src/main.rs:1554
 msgid "Launcher installed: {path}"
 msgstr "Starter installiert: {path}"
 
-#: crates/sam-jail-cli/src/main.rs:1555
+#: crates/sam-jail-cli/src/main.rs:1556
 msgid "Launcher removed"
 msgstr "Starter entfernt"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-jail-cli/src/main.rs:1568
+#: crates/sam-jail-cli/src/main.rs:1569
 msgid ""
 "Starting {app} in diagnostic mode for up to {seconds} s. Use the app "
 "normally, then close it."
@@ -7514,64 +7527,64 @@ msgstr ""
 "gewohnt und schließ sie dann."
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-jail-cli/src/main.rs:1578
+#: crates/sam-jail-cli/src/main.rs:1579
 msgid "Diagnostic run: {summary}"
 msgstr "Diagnoselauf: {summary}"
 
-#: crates/sam-jail-cli/src/main.rs:1584
+#: crates/sam-jail-cli/src/main.rs:1585
 msgid "No missing resources were detected."
 msgstr "Es wurden keine fehlenden Ressourcen gefunden."
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-jail-cli/src/main.rs:1616
+#: crates/sam-jail-cli/src/main.rs:1617
 msgid "The full trace is in {file}."
 msgstr "Die vollständige Aufzeichnung steht in {file}."
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-jail-cli/src/main.rs:1666
+#: crates/sam-jail-cli/src/main.rs:1667
 msgid "Left behind by {n} app: {size}"
 msgid_plural "Left behind by {n} apps: {size}"
 msgstr[0] "Von {n} App übrig: {size}"
 msgstr[1] "Von {n} Apps übrig: {size}"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-jail-cli/src/main.rs:1673
+#: crates/sam-jail-cli/src/main.rs:1674
 msgid "Removed the data of {n} app: {size}"
 msgid_plural "Removed the data of {n} apps: {size}"
 msgstr[0] "Daten von {n} App entfernt: {size}"
 msgstr[1] "Daten von {n} Apps entfernt: {size}"
 
-#: crates/sam-jail-cli/src/main.rs:1682
+#: crates/sam-jail-cli/src/main.rs:1683
 msgid "Nothing was deleted. Run again with --yes to delete this data."
 msgstr ""
 "Nichts wurde gelöscht. Führe den Befehl mit --yes erneut aus, um diese Daten "
 "zu löschen."
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-jail-cli/src/main.rs:1702
+#: crates/sam-jail-cli/src/main.rs:1703
 msgid "Would remove {n} unused unpacked copy"
 msgid_plural "Would remove {n} unused unpacked copies"
 msgstr[0] "Würde {n} unbenutzte entpackte Kopie entfernen"
 msgstr[1] "Würde {n} unbenutzte entpackte Kopien entfernen"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-jail-cli/src/main.rs:1822
+#: crates/sam-jail-cli/src/main.rs:1823
 msgid "kept running for {seconds}s"
 msgstr "lief {seconds} s weiter"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-jail-cli/src/main.rs:1824
+#: crates/sam-jail-cli/src/main.rs:1825
 msgid "ran in its sandbox and ended by itself ({summary})"
 msgstr "lief in ihrer Sandbox und endete von selbst ({summary})"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-jail-cli/src/main.rs:1840
+#: crates/sam-jail-cli/src/main.rs:1841
 msgid "{passed} passed, {failed} failed, {skipped} not applicable"
 msgstr ""
 "{passed} bestanden, {failed} fehlgeschlagen, {skipped} nicht zutreffend"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-jail-cli/src/main.rs:1851
+#: crates/sam-jail-cli/src/main.rs:1852
 msgid "{counts}, {n} note"
 msgid_plural "{counts}, {n} notes"
 msgstr[0] "{counts}, {n} Hinweis"
@@ -9572,28 +9585,33 @@ msgstr ""
 "braucht, der Download ist also wahrscheinlich abgebrochen. Lade sie erneut "
 "herunter."
 
-#: crates/sam-runner/src/ops/add.rs:449
+#. Keep the {placeholders}; their order may change.
+#: crates/sam-runner/src/ops/add.rs:432
+#: crates/sam-runner/src/ops/maintain.rs:597
+msgid "could not restore the menu entry {entry}: {error}"
+msgstr "der Menüeintrag {entry} ließ sich nicht wiederherstellen: {error}"
+
+#: crates/sam-runner/src/ops/add.rs:469
 msgid "Unusual files in the AppImage"
 msgstr "Ungewöhnliche Dateien im AppImage"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-runner/src/ops/add.rs:452
+#: crates/sam-runner/src/ops/add.rs:472
 msgid "{n} item was made safe while unpacking: {items}"
 msgid_plural "{n} items were made safe while unpacking: {items}"
 msgstr[0] "{n} Element wurde beim Entpacken unschädlich gemacht: {items}"
 msgstr[1] "{n} Elemente wurden beim Entpacken unschädlich gemacht: {items}"
 
-#: crates/sam-runner/src/ops/add.rs:469
+#: crates/sam-runner/src/ops/add.rs:489
 msgid "The AppImage unpacked itself"
 msgstr "Das AppImage hat sich selbst entpackt"
 
-#: crates/sam-runner/src/ops/add.rs:469
+#: crates/sam-runner/src/ops/add.rs:489
 msgid "The AppImage unpacked itself inside a restricted sandbox."
 msgstr ""
 "Das AppImage hat sich in einer eingeschränkten Sandbox selbst entpackt."
 
-#: crates/sam-runner/src/ops/add.rs:510 crates/sam-runner/src/ops/add.rs:576
-#: crates/sam-runner/src/ops/maintain.rs:221
+#: crates/sam-runner/src/ops/add.rs:530 crates/sam-runner/src/ops/add.rs:596
 msgid ""
 "the AppImage has not been unpacked yet; unpack it with Unpack Again (sam-"
 "jail reextract APP)"
@@ -9601,19 +9619,19 @@ msgstr ""
 "das AppImage wurde noch nicht entpackt; entpacke es mit „Erneut entpacken“ "
 "(sam-jail reextract APP)"
 
-#: crates/sam-runner/src/ops/add.rs:588
+#: crates/sam-runner/src/ops/add.rs:608
 msgid "Looking for the app's programs and libraries"
 msgstr "Programme und Bibliotheken der App werden gesucht"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-runner/src/ops/add.rs:595
+#: crates/sam-runner/src/ops/add.rs:615
 msgid "{done} of {n} program file read"
 msgid_plural "{done} of {n} program files read"
 msgstr[0] "{done} von {n} Programmdatei gelesen"
 msgstr[1] "{done} von {n} Programmdateien gelesen"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-runner/src/ops/add.rs:606
+#: crates/sam-runner/src/ops/add.rs:626
 msgid "dependency detection failed: {error}"
 msgstr "Erkennung von Abhängigkeiten fehlgeschlagen: {error}"
 
@@ -9631,7 +9649,7 @@ msgstr "sie erneut entpacken"
 
 #. Keep the {placeholders}; their order may change.
 #: crates/sam-runner/src/ops/maintain.rs:93
-#: crates/sam-runner/src/ops/maintain.rs:139
+#: crates/sam-runner/src/ops/maintain.rs:142
 msgid ""
 "the AppImage {file} no longer exists; use `sam-jail relocate` to point SAM "
 "at its new location"
@@ -9640,12 +9658,12 @@ msgstr ""
 "seinen neuen Ort"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-runner/src/ops/maintain.rs:150
+#: crates/sam-runner/src/ops/maintain.rs:153
 msgid "{file} is no longer a valid AppImage"
 msgstr "{file} ist kein gültiges AppImage mehr"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-runner/src/ops/maintain.rs:194
+#: crates/sam-runner/src/ops/maintain.rs:197
 msgid ""
 "SAM did not unpack {app} again: it could not first save in the app's record "
 "that its new content must be looked at before it starts, so nothing was "
@@ -9655,21 +9673,21 @@ msgstr ""
 "zuerst speichern, dass du dir ihren neuen Inhalt ansehen musst, bevor sie "
 "startet, deshalb wurde nichts entpackt"
 
-#: crates/sam-runner/src/ops/maintain.rs:279
+#: crates/sam-runner/src/ops/maintain.rs:287
 msgid "the file's details changed, its content is the same"
 msgstr "die Angaben der Datei haben sich geändert, ihr Inhalt ist gleich"
 
-#: crates/sam-runner/src/ops/maintain.rs:315
+#: crates/sam-runner/src/ops/maintain.rs:333
 msgid "relocate it"
 msgstr "sie an ihren neuen Ort verweisen"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-runner/src/ops/maintain.rs:466
+#: crates/sam-runner/src/ops/maintain.rs:484
 msgid "{app} could not be closed"
 msgstr "{app} ließ sich nicht schließen"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-runner/src/ops/maintain.rs:525
+#: crates/sam-runner/src/ops/maintain.rs:543
 msgid ""
 "{app} is starting or being changed right now. Wait until that is done, then "
 "{what}."
@@ -9678,7 +9696,7 @@ msgstr ""
 "kannst du {what}."
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-runner/src/ops/maintain.rs:559
+#: crates/sam-runner/src/ops/maintain.rs:577
 msgid ""
 "{app} is running (maybe only in the system tray). Close it first, then "
 "{what}."
@@ -9686,21 +9704,21 @@ msgstr ""
 "{app} läuft (vielleicht nur im Infobereich). Schließ sie zuerst; danach "
 "kannst du {what}."
 
-#: crates/sam-runner/src/ops/maintain.rs:571
+#: crates/sam-runner/src/ops/maintain.rs:589
 msgid "remove its sandbox"
 msgstr "ihre Sandbox entfernen"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-runner/src/ops/maintain.rs:579
-msgid "could not restore the menu entry {entry}: {error}"
-msgstr "der Menüeintrag {entry} ließ sich nicht wiederherstellen: {error}"
+#: crates/sam-runner/src/ops/maintain.rs:672
+msgid "could not delete {file}, a copy of the app's record: {error}"
+msgstr "{file}, eine Kopie des Eintrags der App, ließ sich nicht löschen: {error}"
 
-#: crates/sam-runner/src/ops/maintain.rs:841
+#: crates/sam-runner/src/ops/maintain.rs:867
 msgid "free its space"
 msgstr "ihren Platz freigeben"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-runner/src/ops/maintain.rs:845
+#: crates/sam-runner/src/ops/maintain.rs:871
 msgid ""
 "the AppImage {file} is missing, so the unpacked copy is the only one left; "
 "it is kept"
@@ -9708,7 +9726,7 @@ msgstr ""
 "das AppImage {file} fehlt, deshalb ist die entpackte Kopie die einzige, die "
 "übrig ist; sie bleibt erhalten"
 
-#: crates/sam-runner/src/ops/maintain.rs:1082
+#: crates/sam-runner/src/ops/maintain.rs:1108
 msgid ""
 "SAM has not unpacked this app yet, so it does not check it for updates. Use "
 "Unpack Again and look at the app first."
@@ -9717,17 +9735,17 @@ msgstr ""
 "Aktualisierungen dafür. Nutze „Erneut entpacken“ und sieh dir die App zuerst "
 "an."
 
-#: crates/sam-runner/src/ops/maintain.rs:1118
+#: crates/sam-runner/src/ops/maintain.rs:1144
 msgid "update it"
 msgstr "sie aktualisieren"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-runner/src/ops/maintain.rs:1126
+#: crates/sam-runner/src/ops/maintain.rs:1152
 msgid "the AppImage {file} is missing; relocate it first"
 msgstr "das AppImage {file} fehlt; zeig SAM zuerst seinen neuen Ort"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-runner/src/ops/maintain.rs:1191
+#: crates/sam-runner/src/ops/maintain.rs:1217
 msgid ""
 "SAM has not unpacked {app} yet, so it does not update it. Use Unpack Again "
 "and look at the app first."
@@ -9736,7 +9754,7 @@ msgstr ""
 "„Erneut entpacken“ und sieh dir die App zuerst an."
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-runner/src/ops/maintain.rs:1210
+#: crates/sam-runner/src/ops/maintain.rs:1236
 msgid ""
 "{file} changed outside SAM since it was last unpacked, so SAM does not "
 "update it: another program may have replaced it. Use Unpack Again and look "
@@ -9747,31 +9765,31 @@ msgstr ""
 "ersetzt. Nutze „Erneut entpacken“ und sieh dir die App zuerst an."
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-runner/src/ops/maintain.rs:1221
+#: crates/sam-runner/src/ops/maintain.rs:1247
 msgid "{app} is already the newest published version"
 msgstr "{app} ist bereits die neueste veröffentlichte Version"
 
-#: crates/sam-runner/src/ops/maintain.rs:1232
-#: crates/sam-runner/src/ops/maintain.rs:1607
-#: crates/sam-runner/src/ops/maintain.rs:1707
-#: crates/sam-runner/src/ops/maintain.rs:1908
-#: crates/sam-runner/src/ops/maintain.rs:2086
+#: crates/sam-runner/src/ops/maintain.rs:1258
+#: crates/sam-runner/src/ops/maintain.rs:1633
+#: crates/sam-runner/src/ops/maintain.rs:1733
+#: crates/sam-runner/src/ops/maintain.rs:1934
+#: crates/sam-runner/src/ops/maintain.rs:2112
 msgid "no folder"
 msgstr "kein Ordner"
 
-#: crates/sam-runner/src/ops/maintain.rs:1270
-#: crates/sam-runner/src/ops/maintain.rs:2100
+#: crates/sam-runner/src/ops/maintain.rs:1296
+#: crates/sam-runner/src/ops/maintain.rs:2126
 msgid "the downloaded file is not an AppImage; it was deleted"
 msgstr "die heruntergeladene Datei ist kein AppImage; sie wurde gelöscht"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-runner/src/ops/maintain.rs:1279
+#: crates/sam-runner/src/ops/maintain.rs:1305
 msgid "the downloaded update was not installed and was deleted: {reason}"
 msgstr ""
 "das heruntergeladene Update wurde nicht installiert und gelöscht: {reason}"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-runner/src/ops/maintain.rs:1335
+#: crates/sam-runner/src/ops/maintain.rs:1361
 msgid ""
 "The signing key changed: the installed version was {before}, the new file is "
 "{now}. Accept the change only if you trust it: SAM then installs exactly "
@@ -9782,7 +9800,7 @@ msgstr ""
 "vertraust: SAM installiert dann genau diese Datei, nie eine später "
 "heruntergeladene."
 
-#: crates/sam-runner/src/ops/maintain.rs:1354
+#: crates/sam-runner/src/ops/maintain.rs:1380
 msgid ""
 "The new file is signed with the same key as the installed version, but SAM "
 "could not read when one of them was signed, so it cannot tell whether the "
@@ -9798,7 +9816,7 @@ msgstr ""
 "diese Datei, nie eine später heruntergeladene."
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-runner/src/ops/maintain.rs:1367
+#: crates/sam-runner/src/ops/maintain.rs:1393
 msgid ""
 "The installed version was {before}, but the signature of the new file cannot "
 "be checked, so SAM cannot tell whether it comes from the same developer. "
@@ -9813,16 +9831,16 @@ msgstr ""
 "vertraust: SAM installiert dann genau diese Datei, nie eine später "
 "heruntergeladene."
 
-#: crates/sam-runner/src/ops/maintain.rs:1427
-#: crates/sam-runner/src/ops/maintain.rs:1479
-#: crates/sam-runner/src/ops/maintain.rs:1489
-#: crates/sam-runner/src/ops/maintain.rs:1916
-#: crates/sam-runner/src/ops/maintain.rs:2139
+#: crates/sam-runner/src/ops/maintain.rs:1453
+#: crates/sam-runner/src/ops/maintain.rs:1505
+#: crates/sam-runner/src/ops/maintain.rs:1515
+#: crates/sam-runner/src/ops/maintain.rs:1942
+#: crates/sam-runner/src/ops/maintain.rs:2165
 msgid "putting the new version in place"
 msgstr "die neue Version wird an ihren Platz gesetzt"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-runner/src/ops/maintain.rs:1538
+#: crates/sam-runner/src/ops/maintain.rs:1564
 msgid ""
 "Updated; this is the newest published version. Only the changed parts were "
 "downloaded ({part} of {whole} MB)."
@@ -9831,29 +9849,29 @@ msgstr ""
 "geänderten Teile wurden heruntergeladen ({part} von {whole} MB)."
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-runner/src/ops/maintain.rs:1542
+#: crates/sam-runner/src/ops/maintain.rs:1568
 msgid "Updated; this is the newest published version ({size} MB downloaded)."
 msgstr ""
 "Aktualisiert; dies ist die neueste veröffentlichte Version ({size} MB "
 "heruntergeladen)."
 
-#: crates/sam-runner/src/ops/maintain.rs:1561
-#: crates/sam-runner/src/ops/maintain.rs:1771
-#: crates/sam-runner/src/ops/maintain.rs:1786
+#: crates/sam-runner/src/ops/maintain.rs:1587
+#: crates/sam-runner/src/ops/maintain.rs:1797
+#: crates/sam-runner/src/ops/maintain.rs:1812
 msgid "go back"
 msgstr "zur früheren Version zurückgehen"
 
-#: crates/sam-runner/src/ops/maintain.rs:1577
+#: crates/sam-runner/src/ops/maintain.rs:1603
 msgid "there is no earlier version to go back to"
 msgstr "es gibt keine frühere Version, zu der man zurückkehren könnte"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-runner/src/ops/maintain.rs:1583
+#: crates/sam-runner/src/ops/maintain.rs:1609
 msgid "the earlier version is no longer there ({file})"
 msgstr "die frühere Version ist nicht mehr da ({file})"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-runner/src/ops/maintain.rs:1596
+#: crates/sam-runner/src/ops/maintain.rs:1622
 msgid ""
 "the earlier version is not in SAM's backup folder ({file}); SAM does not "
 "move it"
@@ -9861,18 +9879,18 @@ msgstr ""
 "die frühere Version liegt nicht in SAMs Sicherungsordner ({file}); SAM "
 "verschiebt sie nicht"
 
-#: crates/sam-runner/src/ops/maintain.rs:1608
-#: crates/sam-runner/src/ops/maintain.rs:1647
+#: crates/sam-runner/src/ops/maintain.rs:1634
+#: crates/sam-runner/src/ops/maintain.rs:1673
 msgid "no name"
 msgstr "kein Name"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-runner/src/ops/maintain.rs:1621
+#: crates/sam-runner/src/ops/maintain.rs:1647
 msgid "{file} exists again; move it away first"
 msgstr "{file} existiert wieder; verschieb es zuerst"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-runner/src/ops/maintain.rs:1679
+#: crates/sam-runner/src/ops/maintain.rs:1705
 msgid ""
 "{file} changed outside SAM since it was last unpacked, so SAM does not go "
 "back: another program may have replaced it. Use Unpack Again and look at the "
@@ -9884,7 +9902,7 @@ msgstr ""
 "an."
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-runner/src/ops/maintain.rs:1890
+#: crates/sam-runner/src/ops/maintain.rs:1916
 msgid ""
 "An earlier update or go back was stopped before it finished, and SAM's own "
 "copy of the version it was putting in place ({file}) is gone or changed, so "
@@ -9897,31 +9915,31 @@ msgstr ""
 "Datei der App bleibt, wie sie ist; nutze „Erneut entpacken“ und sieh dir die "
 "App zuerst an."
 
-#: crates/sam-runner/src/ops/maintain.rs:1987
+#: crates/sam-runner/src/ops/maintain.rs:2013
 msgid ""
 "SAM is not running from an AppImage; update it with your package manager"
 msgstr ""
 "SAM läuft nicht aus einem AppImage; aktualisiere es mit deiner "
 "Paketverwaltung"
 
-#: crates/sam-runner/src/ops/maintain.rs:2006
+#: crates/sam-runner/src/ops/maintain.rs:2032
 msgid ""
 "SAM is already updating itself. Wait until that is done, then try again."
 msgstr ""
 "SAM aktualisiert sich bereits selbst. Warte, bis das erledigt ist, und "
 "versuche es dann noch einmal."
 
-#: crates/sam-runner/src/ops/maintain.rs:2047
+#: crates/sam-runner/src/ops/maintain.rs:2073
 msgid "SAM is up to date."
 msgstr "SAM ist auf dem neuesten Stand."
 
-#: crates/sam-runner/src/ops/maintain.rs:2059
-#: crates/sam-runner/src/ops/maintain.rs:2074
+#: crates/sam-runner/src/ops/maintain.rs:2085
+#: crates/sam-runner/src/ops/maintain.rs:2100
 msgid "A newer version"
 msgstr "Eine neuere Version"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-runner/src/ops/maintain.rs:2062
+#: crates/sam-runner/src/ops/maintain.rs:2088
 msgid ""
 "{version} is published. This SAM cannot yet check where an update comes "
 "from, so it does not update itself: download the new version from the "
@@ -9932,12 +9950,12 @@ msgstr ""
 "neue Version von der Veröffentlichungsseite herunter."
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-runner/src/ops/maintain.rs:2077
+#: crates/sam-runner/src/ops/maintain.rs:2103
 #: crates/sam-runner/src/updates.rs:563
 msgid "{version} is published."
 msgstr "{version} ist veröffentlicht."
 
-#: crates/sam-runner/src/ops/maintain.rs:2116
+#: crates/sam-runner/src/ops/maintain.rs:2142
 msgid ""
 "SAM did not update itself: the download is signed with SAM's release key, "
 "but SAM could not read when it or the running version was signed, so it "
@@ -9951,20 +9969,20 @@ msgstr ""
 "gelöscht, nichts wurde geändert."
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-runner/src/ops/maintain.rs:2148
+#: crates/sam-runner/src/ops/maintain.rs:2174
 msgid "only the changed parts were downloaded ({part} of {whole} MB)"
 msgstr ""
 "nur die geänderten Teile wurden heruntergeladen ({part} von {whole} MB)"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-runner/src/ops/maintain.rs:2163
+#: crates/sam-runner/src/ops/maintain.rs:2189
 msgid "SAM was updated; {how}. Restart SAM to use the new version."
 msgstr ""
 "SAM wurde aktualisiert; {how}. Starte SAM neu, um die neue Version zu "
 "verwenden."
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-runner/src/ops/maintain.rs:2196
+#: crates/sam-runner/src/ops/maintain.rs:2222
 msgid ""
 "The download was signed on {now}, before the installed version ({was}): it "
 "is an older version, which may have security holes that were fixed since. It "
@@ -9978,7 +9996,7 @@ msgstr ""
 "„Rückgängig“."
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-runner/src/ops/maintain.rs:2451
+#: crates/sam-runner/src/ops/maintain.rs:2477
 msgid ""
 "An earlier attempt to go back was interrupted: the earlier version is still "
 "at {earlier}, and {file} may hold the newer one. SAM changes nothing, so "
@@ -12040,7 +12058,7 @@ msgid "the app record {file} could not be read: {error}"
 msgstr "der App-Eintrag {file} konnte nicht gelesen werden: {error}"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-storage/src/lib.rs:138
+#: crates/sam-storage/src/lib.rs:153
 msgid ""
 "the app record {file} could not be read ({error}); it was moved to {moved}, "
 "and nothing was saved"
@@ -12049,7 +12067,7 @@ msgstr ""
 "{moved} verschoben, und nichts wurde gespeichert"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-storage/src/lib.rs:146
+#: crates/sam-storage/src/lib.rs:161
 msgid ""
 "the app record {file} could not be read ({error}) and could not be moved "
 "aside; nothing was saved"
@@ -12058,7 +12076,7 @@ msgstr ""
 "beiseitegelegt werden; nichts wurde gespeichert"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-storage/src/lib.rs:216
+#: crates/sam-storage/src/lib.rs:231
 msgid ""
 "SAM could not save the record of {app}: another SAM process kept the app "
 "records locked for more than {seconds} seconds. Try again."
@@ -12068,7 +12086,7 @@ msgstr ""
 "noch einmal."
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-storage/src/lib.rs:329
+#: crates/sam-storage/src/lib.rs:344
 msgid ""
 "{file}: the app id {id} is not a safe name or does not match the file name; "
 "the record is ignored"
@@ -12077,17 +12095,17 @@ msgstr ""
 "Dateinamen; der Eintrag wird ignoriert"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-storage/src/lib.rs:424
+#: crates/sam-storage/src/lib.rs:439
 msgid "no registered app matches '{query}' (see `sam-jail list`)"
 msgstr "keine eingetragene App passt zu „{query}“ (siehe `sam-jail list`)"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-storage/src/lib.rs:431
+#: crates/sam-storage/src/lib.rs:446
 msgid "'{query}' names more than one app: {apps}. Use the app's ID."
 msgstr "„{query}“ passt auf mehr als eine App: {apps}. Gib die ID der App an."
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-storage/src/lib.rs:464
+#: crates/sam-storage/src/lib.rs:479
 msgid ""
 "SAM did not add {app}: another SAM process added an app under the same ID "
 "meanwhile, so SAM left that app's record as it is."
@@ -12097,28 +12115,28 @@ msgstr ""
 "gelassen, wie er ist."
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-storage/src/lib.rs:527
+#: crates/sam-storage/src/lib.rs:542
 msgid "invalid app id '{id}'"
 msgstr "ungültige App-ID „{id}“"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-storage/src/lib.rs:796
+#: crates/sam-storage/src/lib.rs:811
 msgid "the preset {file} could not be read ({error}); it was moved to {moved}"
 msgstr ""
 "die Vorlage {file} konnte nicht gelesen werden ({error}); sie wurde nach "
 "{moved} verschoben"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-storage/src/lib.rs:842
+#: crates/sam-storage/src/lib.rs:857
 msgid "skipping the damaged preset {file}: {error}"
 msgstr "die beschädigte Vorlage {file} wird übersprungen: {error}"
 
-#: crates/sam-storage/src/lib.rs:864
+#: crates/sam-storage/src/lib.rs:879
 msgid "preset name must not be empty"
 msgstr "der Name der Vorlage darf nicht leer sein"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-storage/src/lib.rs:879
+#: crates/sam-storage/src/lib.rs:894
 msgid ""
 "SAM does not save {path} in the preset “{preset}”: a folder written without "
 "a leading / or ~ names a different place at each start. Nothing was saved. "
@@ -12129,7 +12147,7 @@ msgstr ""
 "wurde gespeichert. Gib stattdessen den vollständigen Pfad des Ordners an."
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-storage/src/lib.rs:894
+#: crates/sam-storage/src/lib.rs:909
 msgid ""
 "SAM does not save {path} in the preset “{preset}”: programs outside the "
 "sandbox listen there, and an app could use them to run commands outside its "
@@ -12143,7 +12161,7 @@ msgstr ""
 "an."
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-storage/src/lib.rs:917
+#: crates/sam-storage/src/lib.rs:932
 msgid ""
 "the preset “{other}” already uses the file for this name; choose another name"
 msgstr ""
@@ -12151,7 +12169,7 @@ msgstr ""
 "einen anderen Namen"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-storage/src/lib.rs:931
+#: crates/sam-storage/src/lib.rs:946
 msgid ""
 "the preset {file} could not be read ({error}) and could not be moved aside; "
 "nothing was saved"
@@ -12160,7 +12178,7 @@ msgstr ""
 "werden; nichts wurde gespeichert"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-storage/src/lib.rs:943
+#: crates/sam-storage/src/lib.rs:958
 msgid ""
 "the preset {file} could not be read ({error}) and was left as it is; nothing "
 "was saved. Choose another name for the preset."
@@ -12169,17 +12187,17 @@ msgstr ""
 "ist; nichts wurde gespeichert. Wähl einen anderen Namen für die Vorlage."
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-storage/src/lib.rs:967
+#: crates/sam-storage/src/lib.rs:982
 msgid "{name} (imported)"
 msgstr "{name} (importiert)"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-storage/src/lib.rs:969
+#: crates/sam-storage/src/lib.rs:984
 msgid "{name} (imported {n})"
 msgstr "{name} (importiert {n})"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-storage/src/lib.rs:1003
+#: crates/sam-storage/src/lib.rs:1018
 msgid ""
 "the file {file} holds the preset “{other}”, not “{name}”; nothing was "
 "deleted. SAM deletes a preset only from the file named after it: rename the "
@@ -12190,7 +12208,7 @@ msgstr ""
 "ist: benenne die Vorlage in der Datei um oder entferne die Datei von Hand."
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-storage/src/lib.rs:1020
+#: crates/sam-storage/src/lib.rs:1035
 msgid ""
 "the preset {file} could not be read ({error}) and could not be moved aside; "
 "nothing was deleted"
@@ -12199,7 +12217,7 @@ msgstr ""
 "werden; nichts wurde gelöscht"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-storage/src/lib.rs:1030
+#: crates/sam-storage/src/lib.rs:1045
 msgid ""
 "the preset {file} could not be read ({error}) and was left as it is; nothing "
 "was deleted"
@@ -12208,19 +12226,19 @@ msgstr ""
 "ist; nichts wurde gelöscht"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-storage/src/lib.rs:1077
+#: crates/sam-storage/src/lib.rs:1092
 msgid "TOML requires UTF-8, and this text is not ({error})"
 msgstr "TOML verlangt UTF-8, und dieser Text ist es nicht ({error})"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-storage/src/lib.rs:1101
+#: crates/sam-storage/src/lib.rs:1116
 msgid ""
 "this preset was made by a newer SAM (format {format}); update SAM to use it"
 msgstr ""
 "diese Vorlage stammt von einem neueren SAM (Format {format}); aktualisiere "
 "SAM, um sie zu verwenden"
 
-#: crates/sam-storage/src/lib.rs:1141
+#: crates/sam-storage/src/lib.rs:1156
 msgid ""
 "the preset's `permissions` is not a table; write each group of permissions "
 "as a table of its own, such as `[permissions.network]`"
@@ -12229,7 +12247,7 @@ msgstr ""
 "Berechtigungen als eigene Tabelle, etwa `[permissions.network]`"
 
 #. Keep the {placeholders}; their order may change.
-#: crates/sam-storage/src/lib.rs:1148
+#: crates/sam-storage/src/lib.rs:1163
 msgid ""
 "the permissions hold `{key}` in the flat form, directly under [permissions], "
 "which this version of SAM no longer reads; write each group as a table of "
@@ -12242,6 +12260,20 @@ msgstr ""
 #: crates/sam-storage/src/migrate.rs:82
 msgid "Unpacking failed."
 msgstr "Das Entpacken ist fehlgeschlagen."
+
+#~ msgid ""
+#~ "The settings, logins and saved files of apps whose sandbox was removed "
+#~ "are deleted, with their writable app folders and logs, the earlier "
+#~ "versions their updates kept, their icons, SAM's second copies of their "
+#~ "menu entries and the copies of their records an earlier SAM kept. This "
+#~ "cannot be undone."
+#~ msgstr ""
+#~ "Die Einstellungen, Anmeldungen und gespeicherten Dateien von Apps, deren "
+#~ "Sandbox entfernt wurde, werden gelöscht, mit ihren beschreibbaren App-"
+#~ "Ordnern und Protokollen, den früheren Versionen, die ihre Updates "
+#~ "behalten haben, ihren Symbolen, SAMs zweiten Kopien ihrer Menüeinträge "
+#~ "und den Kopien ihrer Einträge, die ein früheres SAM behalten hat. Das "
+#~ "lässt sich nicht rückgängig machen."
 
 #~ msgid ""
 #~ "{why}\n"

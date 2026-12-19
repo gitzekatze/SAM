@@ -131,8 +131,11 @@ impl Sam {
         // Unpacking takes a while: what it learned is handed in at the end,
         // in one update of the record as it is then (`facts::UnpackFacts`),
         // so a switch changed in the window meanwhile stays. `entry` is the
-        // copy read under the change lock, which keeps every other long job
-        // away; it is only worked on, never saved.
+        // copy read under the change lock, which keeps relocating, updating,
+        // going back, removing, freeing space and another Unpack Again away;
+        // the change check, the analysis and adding the app's moved file
+        // run beside it and hand in only their own facts. It is only worked
+        // on, never saved.
         if !entry.source_path.exists() {
             bail!(
                 "{}",
@@ -218,7 +221,9 @@ impl Sam {
                 facts::UnpackFacts::Unpacked(Box::new(facts::Unpacked {
                     appimage_type: info.kind,
                     source: fp.clone(),
-                    extraction: entry.extraction.clone().context(sam_core::i18n::tr("the AppImage has not been unpacked yet; unpack it with Unpack Again (sam-jail reextract APP)"))?,
+                    extraction: entry.extraction.clone().expect(
+                        "set above from this unpacking; finish_intake only adjusts its entry point",
+                    ),
                     metadata: entry.metadata.clone(),
                     new_content: changed_content.then(|| facts::NewContent {
                         signature: self.check_signature(&source, false),
@@ -252,7 +257,10 @@ impl Sam {
         saved.with_context(|| sam_core::i18n::trf("no registered app '{id}'", &[("id", &entry.id)]))
     }
 
-    /// Stale/missing detection for one or all apps.
+    /// Stale/missing detection for one or all apps. An app whose record
+    /// changed while it was checked (moved, unpacked again, or damaged and
+    /// moved aside) is listed as `changed-meanwhile`, with the reason, and
+    /// nothing is saved for it; the other apps are checked on.
     pub fn refresh(&self, query: Option<&str>, deep: bool) -> Result<Vec<RefreshItem>> {
         let reg = self.registry();
         let apps = match query {
@@ -296,11 +304,21 @@ impl Sam {
                 }),
                 // Removed meanwhile: it stays removed.
                 Ok(None) => {}
-                // Moved or unpacked again meanwhile: what the check found
-                // says nothing about the app now. The other apps are checked
-                // on.
-                Err(e) if e.downcast_ref::<facts::ChangedMeanwhile>().is_some() => {
-                    errln!("sam-jail: {e:#}")
+                // Moved or unpacked again meanwhile, so what the check found
+                // says nothing about the app now, or its record was damaged
+                // meanwhile and moved aside: nothing was saved for it. It is
+                // in the list with the reason, so no one takes it for
+                // checked, and the other apps are checked on.
+                Err(e)
+                    if e.downcast_ref::<facts::ChangedMeanwhile>().is_some()
+                        || e.downcast_ref::<sam_storage::DamagedRecord>().is_some() =>
+                {
+                    out.push(RefreshItem {
+                        id: a.id.clone(),
+                        name: a.display_name().into(),
+                        status: "changed-meanwhile".into(),
+                        reasons: vec![format!("{e:#}")],
+                    })
                 }
                 Err(e) => return Err(e),
             }
@@ -645,9 +663,17 @@ impl Sam {
             // they hold the app's settings, paths and environment values.
             // Deleted once the record is gone: until then, reading a record
             // of an older format (another SAM process listing the apps)
-            // keeps its original again.
+            // keeps its original again. A process that read the record just
+            // before it was deleted can still keep one after this; cleanup
+            // offers it then. The app is removed by now, so a copy that
+            // cannot be deleted is named, and cleanup offers it too.
             for copy in self.record_copies(&entry.id) {
-                fs::remove_file(&copy).with_context(|| format!("removing {}", copy.display()))?;
+                if let Err(e) = fs::remove_file(&copy) {
+                    problems.push(sam_core::i18n::trf(
+                        "could not delete {file}, a copy of the app's record: {error}",
+                        &[("file", &copy.display()), ("error", &e)],
+                    ));
+                }
             }
         }
         Ok((entry, problems))
@@ -2634,18 +2660,9 @@ mod tests {
         }
     }
 
-    use crate::ops::facts::tests::{loads_unmarked, record_as_saved, stopped_at_hand_in};
-
-    fn bwrap_works() -> bool {
-        if crate::doctor::bwrap_functional(&HostInfo::probe()).is_err() {
-            crate::contracts::skip(
-                "bubblewrap is not functional here (SAM unpacks inside a sandbox)",
-            )
-            .unwrap_or_else(|e| panic!("{e}"));
-            return false;
-        }
-        true
-    }
+    use crate::ops::facts::tests::{
+        bwrap_works, loads_unmarked, record_as_saved, stopped_at_hand_in,
+    };
 
     /// *Unpack Again*, the analysis and the change check, each stopped
     /// right before it hands in what it learned, leave the app's record as
@@ -2886,10 +2903,11 @@ mod tests {
     }
 
     /// Removing an app without its data deletes the copies of its record
-    /// after the record itself: another SAM process that reads the record,
-    /// of an older format, meanwhile (here it lists the apps) keeps its
-    /// original again, and that copy goes too. Before, the copies were
-    /// deleted first, and such a copy stayed behind for good.
+    /// after the record itself: a copy kept before the record was deleted
+    /// goes too, also one that another SAM process kept while the removal
+    /// ran, by reading the record of an older format (here it lists the
+    /// apps). Before, the copies were deleted first, and such a copy stayed
+    /// behind for good.
     #[test]
     fn a_copy_of_a_record_kept_during_its_removal_is_deleted_too() {
         let t = tempfile::tempdir().unwrap();
@@ -2902,7 +2920,10 @@ mod tests {
         sam.registry().create(&mut e).unwrap();
         let file = sam.paths.app_file(id);
         let mut v: serde_json::Value = serde_json::from_slice(&fs::read(&file).unwrap()).unwrap();
-        v["format"] = 2.into();
+        // The oldest format SAM still reads, whose original it keeps when it
+        // reads the record.
+        const _: () = assert!(sam_core::format::OLDEST_READ < sam_core::format::RECORD);
+        v["format"] = sam_core::format::OLDEST_READ.into();
         fs::write(&file, v.to_string()).unwrap();
         let paths = sam.paths.clone();
         AT_RECORD_REMOVAL.with(|h| {

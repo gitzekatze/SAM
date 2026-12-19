@@ -422,8 +422,9 @@ SAM's files carry a format number:
   its unpacked copy.
 - An older SAM never changes files written by a newer one.
 - Damaged settings files, app records and presets, whose text SAM cannot
-  parse, are moved aside as `….damaged-<time>` instead of being deleted,
-  wherever SAM can write into their folder; `sam-jail doctor` lists them.
+  parse, are moved aside as `….damaged-<time>` instead of being deleted
+  (a second one in the same second as `….damaged-<time>-2`), wherever SAM
+  can write into their folder; `sam-jail doctor` lists them.
   A preset whose text is not UTF-8 counts as damaged too. A file SAM
   cannot open stays as it is, and so do a settings file and an app record
   whose text is not UTF-8: `sam-jail` stops with an error that names such

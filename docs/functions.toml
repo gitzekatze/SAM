@@ -1476,6 +1476,7 @@ tests = ["records_changed_outside_sam_are_recognized", "a_save_of_an_older_copy_
   "a_go_back_stopped_before_its_hand_in_is_finished_next",
   "an_update_stopped_before_its_hand_in_is_finished_next",
   "an_add_stopped_before_its_record_is_saved_leaves_no_record",
+  "a_refused_add_puts_back_the_menu_entries_it_hid",
 ]
 checks = ["tests/gui/app-page-atspi.sh"]
 
@@ -1583,10 +1584,13 @@ tests = ["both_forms_of_update_information_are_understood", "update_wildcards_ma
 id = 29
 area = "F"
 promise = "SAM notices AppImages that were moved or changed."
-code = ["sam-intake/src/fingerprint.rs", "sam-runner/src/ops/maintain.rs", "sam-runner/src/ops/facts.rs"]
+code = ["sam-intake/src/fingerprint.rs", "sam-runner/src/ops/maintain.rs", "sam-runner/src/ops/facts.rs", "sam-gtk/src/pages.rs"]
 tests = ["a_swapped_appimage_does_not_start_until_it_is_confirmed", "what_is_unpacked_is_what_sam_checked_even_if_the_file_is_swapped", "a_swapped_appimage_stays_marked_when_a_switch_changes", "a_swapped_appimage_is_marked_also_after_the_change_check", "a_swapped_appimage_file_is_marked_and_old_records_stay_unchanged", "a_changed_appimage_file_is_noticed", "a_moved_appimage_is_recognized_by_its_content", "a_swapped_appimage_moved_elsewhere_is_not_taken_for_the_apps_own_file", "a_moved_appimage_added_again_is_followed_with_its_marks", "following_a_moved_appimage_keeps_a_change_made_while_it_was_checked",
   "a_changed_appimage_still_asks_first_when_the_closing_save_fails", "new_content_is_not_unpacked_when_its_mark_cannot_be_saved", "a_swapped_appimage_of_a_never_unpacked_app_is_marked_when_it_is_unpacked", "a_never_unpacked_app_is_not_updated",
   "a_change_check_never_marks_a_moved_app_missing",
+  "a_change_check_lists_an_app_that_changed_while_it_looked",
+  "a_change_check_goes_on_past_a_record_damaged_while_it_looked",
+  "the_window_never_calls_an_app_it_could_not_check_unchanged",
 ]
 
 [[area]]
@@ -1784,6 +1788,7 @@ tests = [
   "a_settings_file_of_an_older_format_is_still_read",
   "newer_formats_are_left_untouched",
   "damaged_files_are_moved_aside_and_reported",
+  "damaged_versions_moved_aside_in_one_second_all_stay",
   "mangled_files_never_crash",
   "empty_or_relative_folder_settings_are_ignored",
   "one_unreadable_setting_does_not_cost_the_others",

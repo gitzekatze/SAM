@@ -420,7 +420,27 @@ impl Sam {
         // A new record: refused when another SAM process added an app
         // under the same ID meanwhile, whose record stays as it is.
         super::facts::before_hand_in();
-        reg.create(&mut entry)?;
+        if let Err(e) = reg.create(&mut entry) {
+            // No record lists the menu entries this add hid, so removing an
+            // app would never put them back: they are put back now. This
+            // add alone hid each of them: an add passes over the entries
+            // SAM hid already.
+            for h in &entry.hidden_entries {
+                if let Err(r) = menu::restore(h, &entry.id) {
+                    errln!(
+                        "sam-jail: {}",
+                        sam_core::i18n::trf(
+                            "could not restore the menu entry {entry}: {error}",
+                            &[
+                                ("entry", &h.original.display()),
+                                ("error", &format!("{r:#}")),
+                            ],
+                        )
+                    );
+                }
+            }
+            return Err(e);
+        }
         let warnings = self.app_warnings(&entry, &self.host());
         pr.step(ADD_STEPS, 4, 1.0, "");
         let missing_tool = (needs_consent && info.payload == sam_detect::PayloadFormat::Dwarfs)
@@ -817,16 +837,7 @@ mod tests {
         );
     }
 
-    fn bwrap_works() -> bool {
-        if crate::doctor::bwrap_functional(&HostInfo::probe()).is_err() {
-            crate::contracts::skip(
-                "bubblewrap is not functional here (SAM unpacks inside a sandbox)",
-            )
-            .unwrap_or_else(|e| panic!("{e}"));
-            return false;
-        }
-        true
-    }
+    use crate::ops::facts::tests::bwrap_works;
 
     /// The ID of the app being added from the AppImage SAM unpacked into
     /// `root` (the folder is named by it).
@@ -893,6 +904,62 @@ mod tests {
         assert_eq!(fs::read(&file).unwrap(), bytes, "the other record changed");
     }
 
+    /// An add that cannot save its record, because another SAM process
+    /// added an app under the same ID meanwhile, puts back the menu entries
+    /// it hid, exactly as they were: no record lists them, so nothing would
+    /// ever put them back. Before, they stayed hidden for good.
+    #[test]
+    fn a_refused_add_puts_back_the_menu_entries_it_hid() {
+        if !bwrap_works() {
+            return;
+        }
+        use sam_intake::testkit::{build, FixtureSpec};
+        let t = tempfile::tempdir().unwrap();
+        let img = t.path().join("Tool.AppImage");
+        build(&img, &FixtureSpec::hello("Tool")).unwrap();
+        let img = fs::canonicalize(&img).unwrap();
+        let paths = Paths::rooted(&t.path().join("sam"));
+        fs::create_dir_all(&paths.applications_dir).unwrap();
+        // An unsandboxed menu entry of the same AppImage, as another
+        // launcher writes it.
+        let foreign = paths.applications_dir.join("tool.desktop");
+        let foreign_text = format!(
+            "[Desktop Entry]\nType=Application\nName=Tool\nExec=\"{}\" %U\n",
+            img.display()
+        );
+        fs::write(&foreign, &foreign_text).unwrap();
+        let sam = Sam::with_paths(paths.clone()).unwrap();
+        let root = sam.extracted_root();
+        AFTER_UNPACKING.with(|h| {
+            *h.borrow_mut() = Some(Box::new(move || {
+                let mut other = AppEntry {
+                    id: unpacked_id(&root),
+                    name: "Added By The Other SAM".into(),
+                    ..Default::default()
+                };
+                Registry::new(&paths).save_confirmed(&mut other).unwrap();
+            }))
+        });
+        sam.add(
+            &img,
+            &AddOptions {
+                launcher: Some(true),
+                hide_duplicates: true,
+                ..Default::default()
+            },
+        )
+        .expect_err("the add saved its record over the other one");
+        assert!(
+            AFTER_UNPACKING.with(|h| h.borrow().is_none()),
+            "nothing was planted"
+        );
+        assert_eq!(
+            fs::read_to_string(&foreign).unwrap(),
+            foreign_text,
+            "the menu entry the add hid stays hidden"
+        );
+    }
+
     /// An add stopped after it unpacked the AppImage, or right before it
     /// saves the new record, leaves no record; the add run again adds the
     /// app, Ready.
@@ -925,7 +992,10 @@ mod tests {
             }))
         });
         let ran = std::panic::catch_unwind(std::panic::AssertUnwindSafe(add));
-        assert!(ran.is_err(), "the add never unpacked");
+        assert!(
+            ran.is_err() && AFTER_UNPACKING.with(|h| h.borrow().is_none()),
+            "the add never unpacked"
+        );
         no_record("after unpacking");
         stopped_at_hand_in(add);
         no_record("right before the record is saved");
