@@ -195,7 +195,7 @@ fn starts() -> Vec<(&'static str, Vec<String>, Vec<String>)> {
     let mut ctx = sample_context();
     ctx.helper = Some(SandboxHelper {
         binary: "/usr/bin/sam-jail-run".into(),
-        spec: "/run/user/1000/sam/appimage-hello-1234/sandbox.json".into(),
+        spec: "/run/user/65530/sam/appimage-hello-1234/sandbox.json".into(),
     });
     let built = Bubblewrap.build(&ctx).unwrap().args;
     let sep = built.iter().position(|w| w == "--").unwrap();

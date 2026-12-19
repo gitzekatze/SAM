@@ -1884,6 +1884,14 @@ tests = [
   "the_dbus_filter_build_fails_when_an_upstream_test_fails_or_is_skipped",
   "upstreams_tests_of_the_dbus_filter_run_only_where_no_desktop_is_at_stake",
   "the_makefile_builds_and_installs_sams_copy_before_its_programs",
+  "sample_context_is_no_real_user",
+  "real_places_in_sample_finds_each_field",
+  "real_places_in_sample_finds_places_below_a_real_folder",
+  "real_places_in_sample_checks_the_samples_own_places",
+  "the_sample_meets_no_first_user",
+  "this_machine_reads_its_files_and_counts_unchecked_places",
+  "me_has_the_names_sam_and_the_passwd_file_give",
+  "me_has_this_process_numbers",
 ]
 checks = ["scripts/workflow-check.py", "tests/shipped/in-container.sh"]
 

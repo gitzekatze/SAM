@@ -758,6 +758,19 @@ impl SandboxCommand {
 }
 
 /// Fixed, host-independent launch context for unit tests.
+///
+/// Its user belongs to no real machine: the name `sam-sample`, uid 65530 and
+/// gid 65531 (a range systemd's list of user numbers leaves unused), and a
+/// home, runtime folder, sockets and X display that do not exist. So a test
+/// that hands it to code reading or writing the disk can never meet the real
+/// places of the person who runs the tests, as it did while the sample was
+/// uid 1000, the first user on most computers. The test
+/// `sample_context_is_no_real_user` keeps it so on every machine that runs
+/// the tests.
+///
+/// Kept on purpose, because they are the machine's, the same everywhere, and
+/// tests compare them with SAM's fixed places: the system bus, the GPU nodes,
+/// the tool paths and the app folders inside the sandbox.
 pub fn sample_context() -> LaunchContext {
     use crate::host::{Sockets, Tool, Tools};
     use std::collections::BTreeMap;
@@ -770,28 +783,31 @@ pub fn sample_context() -> LaunchContext {
         ("videos", "Videos"),
         ("desktop", "Desktop"),
     ] {
-        xdg.insert(k.to_string(), PathBuf::from(format!("/home/tester/{v}")));
+        xdg.insert(
+            k.to_string(),
+            PathBuf::from(format!("/home/sam-sample/{v}")),
+        );
     }
     let host = HostInfo {
-        uid: 1000,
+        uid: 65530,
         // Not the same number as the user's, so a mix-up shows.
-        gid: 1001,
-        user: "tester".into(),
-        home: "/home/tester".into(),
-        runtime_dir: Some("/run/user/1000".into()),
+        gid: 65531,
+        user: "sam-sample".into(),
+        home: "/home/sam-sample".into(),
+        runtime_dir: Some("/run/user/65530".into()),
         session_type: "wayland".into(),
         desktop: "KDE".into(),
         arch: "x86_64".into(),
         sockets: Sockets {
-            wayland: Some("/run/user/1000/wayland-0".into()),
+            wayland: Some("/run/user/65530/wayland-0".into()),
             wayland_display: "wayland-0".into(),
-            x11: Some("/tmp/.X11-unix/X0".into()),
-            x11_display: Some(":0".into()),
-            xauthority: Some("/run/user/1000/xauth_abc".into()),
-            pipewire: Some("/run/user/1000/pipewire-0".into()),
-            pulse: Some("/run/user/1000/pulse/native".into()),
-            dbus_session_address: Some("unix:path=/run/user/1000/bus".into()),
-            dbus_session: Some("/run/user/1000/bus".into()),
+            x11: Some("/tmp/.X11-unix/X71".into()),
+            x11_display: Some(":71".into()),
+            xauthority: Some("/run/user/65530/xauth_abc".into()),
+            pipewire: Some("/run/user/65530/pipewire-0".into()),
+            pulse: Some("/run/user/65530/pulse/native".into()),
+            dbus_session_address: Some("unix:path=/run/user/65530/bus".into()),
+            dbus_session: Some("/run/user/65530/bus".into()),
             dbus_system: Some("/run/dbus/system_bus_socket".into()),
             ssh_agent: None,
             cups: None,
@@ -824,12 +840,12 @@ pub fn sample_context() -> LaunchContext {
         sandbox_appdir: "/opt/app".into(),
         entry: "AppRun".into(),
         appimage: None,
-        owd: "/home/tester".into(),
+        owd: "/home/sam-sample".into(),
         args: vec![],
         permissions: PermissionSet::strict_gui(),
         host,
         private_home: "/data/homes/appimage-hello-1234".into(),
-        runtime_dir: "/run/user/1000/sam/appimage-hello-1234".into(),
+        runtime_dir: "/run/user/65530/sam/appimage-hello-1234".into(),
         app_env: vec![("APPDIR".into(), "@APPDIR@".into())],
         dbus_proxy_socket: None,
         sound_socket: None,
@@ -845,6 +861,555 @@ pub fn sample_context() -> LaunchContext {
         room_socket: None,
         only_start: false,
         folder_places: Default::default(),
+    }
+}
+
+/// The sample computer stays one that no real machine is: its user is not the
+/// one who runs the tests, no user or group listed here has its numbers or
+/// name, and none of its own places exists here, nor a folder above one.
+#[cfg(test)]
+mod sample_context_tests {
+    use super::*;
+    use std::path::Path;
+
+    /// The user who runs the tests.
+    struct Me {
+        uid: u32,
+        gid: u32,
+        /// The names this user goes by: the one SAM itself would use
+        /// (`$USER`, else the home folder's name) and the passwd name.
+        names: Vec<String>,
+    }
+
+    /// What a machine answers about its places, users and groups.
+    trait Machine {
+        /// Whether something is at `p`. Anything but "not found" counts, so
+        /// a place that cannot be checked counts as there.
+        fn has_place(&self, p: &Path) -> bool;
+        fn has_user_id(&self, uid: u32) -> bool;
+        fn has_user_name(&self, name: &str) -> bool;
+        fn has_group_id(&self, gid: u32) -> bool;
+    }
+
+    /// Top folders every machine has. The sample's places lie below them, so
+    /// the search for a folder that is there stops at them.
+    const SHARED_TOP_FOLDERS: [&str; 7] = [
+        "/",
+        "/run",
+        "/run/user",
+        "/home",
+        "/tmp",
+        "/tmp/.X11-unix",
+        "/data",
+    ];
+
+    /// One way the sample meets the machine: the field, and what it matches.
+    #[derive(Debug)]
+    struct Finding {
+        field: String,
+        what: String,
+    }
+
+    /// The sample's own places, each with the field it comes from. The
+    /// system bus, the GPU nodes, the tool paths and `/opt/app` are left out
+    /// on purpose: they are the machine's, the same on every machine.
+    fn places(ctx: &LaunchContext) -> Vec<(String, PathBuf)> {
+        let h = &ctx.host;
+        let s = &h.sockets;
+        let mut v = vec![
+            ("host.home".to_string(), h.home.clone()),
+            ("ctx.owd".to_string(), ctx.owd.clone()),
+            ("ctx.runtime_dir".to_string(), ctx.runtime_dir.clone()),
+            ("ctx.appdir".to_string(), ctx.appdir.clone()),
+            ("ctx.private_home".to_string(), ctx.private_home.clone()),
+        ];
+        v.extend(
+            h.runtime_dir
+                .iter()
+                .map(|p| ("host.runtime_dir".to_string(), p.clone())),
+        );
+        v.extend(
+            h.xdg_dirs
+                .iter()
+                .map(|(k, p)| (format!("host.xdg_dirs.{k}"), p.clone())),
+        );
+        for (name, p) in [
+            ("wayland", &s.wayland),
+            ("x11", &s.x11),
+            ("xauthority", &s.xauthority),
+            ("pipewire", &s.pipewire),
+            ("pulse", &s.pulse),
+            ("dbus_session", &s.dbus_session),
+        ] {
+            v.extend(
+                p.iter()
+                    .map(|p| (format!("host.sockets.{name}"), p.clone())),
+            );
+        }
+        v.extend(
+            s.dbus_session_address
+                .as_deref()
+                .and_then(crate::host::dbus_unix_path)
+                .map(|p| ("host.sockets.dbus_session_address".to_string(), p)),
+        );
+        v
+    }
+
+    /// The first of `p` and the folders above it that is there, below the
+    /// shared top folders.
+    fn first_there(p: &Path, machine: &dyn Machine) -> Option<PathBuf> {
+        p.ancestors()
+            .take_while(|a| {
+                !a.as_os_str().is_empty() && !SHARED_TOP_FOLDERS.iter().any(|t| Path::new(t) == *a)
+            })
+            .find(|a| machine.has_place(a))
+            .map(Path::to_path_buf)
+    }
+
+    /// Every way the sample's user and places meet this machine and the user
+    /// who runs the tests.
+    fn real_places_in_sample(ctx: &LaunchContext, me: &Me, machine: &dyn Machine) -> Vec<Finding> {
+        let h = &ctx.host;
+        let mut found = Vec::new();
+        let mut add = |field: &str, what: String| {
+            found.push(Finding {
+                field: field.into(),
+                what,
+            })
+        };
+        if h.uid == me.uid {
+            add(
+                "host.uid",
+                format!("{} is the number of the user who runs the tests", h.uid),
+            );
+        }
+        if h.gid == me.gid {
+            add(
+                "host.gid",
+                format!("{} is the group of the user who runs the tests", h.gid),
+            );
+        }
+        if me.names.contains(&h.user) {
+            add(
+                "host.user",
+                format!("{} is the name of the user who runs the tests", h.user),
+            );
+        }
+        if machine.has_user_id(h.uid) {
+            add(
+                "host.uid",
+                format!("a user with the number {} is listed here", h.uid),
+            );
+        }
+        if machine.has_group_id(h.gid) {
+            add(
+                "host.gid",
+                format!("a group with the number {} is listed here", h.gid),
+            );
+        }
+        if machine.has_user_name(&h.user) {
+            add(
+                "host.user",
+                format!("a user named {} is listed here", h.user),
+            );
+        }
+        for (field, p) in places(ctx) {
+            if let Some(at) = first_there(&p, machine) {
+                add(
+                    &field,
+                    format!(
+                        "{}: {} exists or cannot be checked",
+                        p.display(),
+                        at.display()
+                    ),
+                );
+            }
+        }
+        found
+    }
+
+    /// This machine, read from its files only: `/etc/passwd` and
+    /// `/etc/group`, never a name service, which may go online. A user known
+    /// only to a name service still shows once logged in: by their runtime
+    /// folder or home.
+    struct ThisMachine {
+        passwd: String,
+        group: String,
+    }
+
+    impl ThisMachine {
+        fn read() -> Self {
+            let read = |p: &str| {
+                std::fs::read_to_string(p).unwrap_or_else(|e| panic!("cannot read {p}: {e}"))
+            };
+            ThisMachine {
+                passwd: read("/etc/passwd"),
+                group: read("/etc/group"),
+            }
+        }
+
+        /// The name and number (third field) of each entry of a passwd or
+        /// group file.
+        fn entries(text: &str) -> impl Iterator<Item = (&str, Option<u32>)> {
+            text.lines().filter_map(|l| {
+                let mut f = l.split(':');
+                let name = f.next()?;
+                Some((name, f.nth(1).and_then(|n| n.parse().ok())))
+            })
+        }
+    }
+
+    impl Machine for ThisMachine {
+        fn has_place(&self, p: &Path) -> bool {
+            !matches!(p.symlink_metadata(), Err(e) if e.kind() == std::io::ErrorKind::NotFound)
+        }
+        fn has_user_id(&self, uid: u32) -> bool {
+            Self::entries(&self.passwd).any(|(_, id)| id == Some(uid))
+        }
+        fn has_user_name(&self, name: &str) -> bool {
+            Self::entries(&self.passwd).any(|(n, _)| n == name)
+        }
+        fn has_group_id(&self, gid: u32) -> bool {
+            Self::entries(&self.group).any(|(_, id)| id == Some(gid))
+        }
+    }
+
+    /// The user who runs the tests, on this machine.
+    fn me(machine: &ThisMachine) -> Me {
+        // SAFETY: getuid has no preconditions and cannot fail.
+        let uid = unsafe { libc::getuid() };
+        // SAFETY: getgid has no preconditions and cannot fail.
+        let gid = unsafe { libc::getgid() };
+        let home = std::env::var_os("HOME")
+            .map(PathBuf::from)
+            .unwrap_or_default();
+        me_from(uid, gid, std::env::var("USER").ok(), &home, &machine.passwd)
+    }
+
+    /// The user with these numbers: the name SAM would use (`$USER`, else the
+    /// home folder's name) and each passwd name of the number.
+    fn me_from(uid: u32, gid: u32, env_user: Option<String>, home: &Path, passwd: &str) -> Me {
+        let mut names = vec![crate::host::user_name(env_user, home)];
+        names.extend(
+            ThisMachine::entries(passwd)
+                .filter(|(_, id)| *id == Some(uid))
+                .map(|(n, _)| n.to_string()),
+        );
+        Me { uid, gid, names }
+    }
+
+    /// The sample, on the machine that runs the tests. A finding means a test
+    /// handing the sample to code that reads or writes the disk could meet a
+    /// real place here.
+    #[test]
+    fn sample_context_is_no_real_user() {
+        let machine = ThisMachine::read();
+        let found = real_places_in_sample(&sample_context(), &me(&machine), &machine);
+        let lines: Vec<String> = found
+            .iter()
+            .map(|f| format!("  {}: {}", f.field, f.what))
+            .collect();
+        assert!(
+            found.is_empty(),
+            "sample_context() meets this machine; give it values no machine has \
+             (when the tests run as root, a test may have made a sample place: \
+             that test must move it to a temporary folder first):\n{}",
+            lines.join("\n")
+        );
+    }
+
+    /// A pretend machine: the places, users and groups it lists.
+    struct Pretend {
+        places: Vec<PathBuf>,
+        user_ids: Vec<u32>,
+        user_names: Vec<String>,
+        group_ids: Vec<u32>,
+    }
+
+    impl Machine for Pretend {
+        fn has_place(&self, p: &Path) -> bool {
+            self.places.iter().any(|q| q == p)
+        }
+        fn has_user_id(&self, uid: u32) -> bool {
+            self.user_ids.contains(&uid)
+        }
+        fn has_user_name(&self, name: &str) -> bool {
+            self.user_names.iter().any(|n| n == name)
+        }
+        fn has_group_id(&self, gid: u32) -> bool {
+            self.group_ids.contains(&gid)
+        }
+    }
+
+    /// The sample as it was before it got a user of its own: `tester`, uid
+    /// 1000, gid 1001, the first user's places and display `:0`.
+    fn old_sample() -> LaunchContext {
+        let mut ctx = sample_context();
+        let h = &mut ctx.host;
+        h.uid = 1000;
+        h.gid = 1001;
+        h.user = "tester".into();
+        h.home = "/home/tester".into();
+        h.runtime_dir = Some("/run/user/1000".into());
+        for p in h.xdg_dirs.values_mut() {
+            *p = Path::new("/home/tester").join(p.file_name().unwrap());
+        }
+        let s = &mut h.sockets;
+        s.wayland = Some("/run/user/1000/wayland-0".into());
+        s.x11 = Some("/tmp/.X11-unix/X0".into());
+        s.x11_display = Some(":0".into());
+        s.xauthority = Some("/run/user/1000/xauth_abc".into());
+        s.pipewire = Some("/run/user/1000/pipewire-0".into());
+        s.pulse = Some("/run/user/1000/pulse/native".into());
+        s.dbus_session_address = Some("unix:path=/run/user/1000/bus".into());
+        s.dbus_session = Some("/run/user/1000/bus".into());
+        ctx.owd = "/home/tester".into();
+        ctx.runtime_dir = "/run/user/1000/sam/appimage-hello-1234".into();
+        ctx
+    }
+
+    /// The first user of a common computer, `tester` (uid 1000, gid 1001).
+    fn first_user() -> Me {
+        Me {
+            uid: 1000,
+            gid: 1001,
+            names: vec!["tester".into()],
+        }
+    }
+
+    /// A machine with the top folders every machine has and the given places,
+    /// users and groups. The top folders are written out here, not taken
+    /// from `SHARED_TOP_FOLDERS`, so a folder dropped from that list shows as
+    /// a finding, and a per-user folder added to it as a field left
+    /// unreported in `real_places_in_sample_checks_the_samples_own_places`.
+    fn machine(places: &[&str], users: &[(u32, &str)], groups: &[u32]) -> Pretend {
+        let tops = [
+            "/",
+            "/run",
+            "/run/user",
+            "/home",
+            "/tmp",
+            "/tmp/.X11-unix",
+            "/data",
+        ];
+        Pretend {
+            places: tops.iter().chain(places).map(PathBuf::from).collect(),
+            user_ids: users.iter().map(|(id, _)| *id).collect(),
+            user_names: users.iter().map(|(_, n)| n.to_string()).collect(),
+            group_ids: groups.to_vec(),
+        }
+    }
+
+    /// The first user's computer, with every per-user place the old sample
+    /// names.
+    fn first_users_computer() -> Pretend {
+        machine(
+            &[
+                "/home/tester",
+                "/home/tester/Desktop",
+                "/home/tester/Documents",
+                "/home/tester/Downloads",
+                "/home/tester/Music",
+                "/home/tester/Pictures",
+                "/home/tester/Videos",
+                "/run/user/1000",
+                "/run/user/1000/sam/appimage-hello-1234",
+                "/run/user/1000/wayland-0",
+                "/run/user/1000/xauth_abc",
+                "/run/user/1000/pipewire-0",
+                "/run/user/1000/pulse/native",
+                "/run/user/1000/bus",
+                "/tmp/.X11-unix/X0",
+            ],
+            &[(1000, "tester")],
+            &[1001],
+        )
+    }
+
+    fn fields(found: &[Finding]) -> Vec<&str> {
+        found.iter().map(|f| f.field.as_str()).collect()
+    }
+
+    /// Each field the guard checks has a case that must report it.
+    #[test]
+    fn real_places_in_sample_finds_each_field() {
+        let mut m = first_users_computer();
+        m.places
+            .push("/data/extracted/appimage-hello-1234/AppDir".into());
+        m.places.push("/data/homes/appimage-hello-1234".into());
+        let found = real_places_in_sample(&old_sample(), &first_user(), &m);
+        assert_eq!(
+            fields(&found),
+            [
+                "host.uid",
+                "host.gid",
+                "host.user",
+                "host.uid",
+                "host.gid",
+                "host.user",
+                "host.home",
+                "ctx.owd",
+                "ctx.runtime_dir",
+                "ctx.appdir",
+                "ctx.private_home",
+                "host.runtime_dir",
+                "host.xdg_dirs.desktop",
+                "host.xdg_dirs.documents",
+                "host.xdg_dirs.downloads",
+                "host.xdg_dirs.music",
+                "host.xdg_dirs.pictures",
+                "host.xdg_dirs.videos",
+                "host.sockets.wayland",
+                "host.sockets.x11",
+                "host.sockets.xauthority",
+                "host.sockets.pipewire",
+                "host.sockets.pulse",
+                "host.sockets.dbus_session",
+                "host.sockets.dbus_session_address",
+            ],
+            "{found:#?}"
+        );
+    }
+
+    /// A place not made yet counts once a folder above it is there: an
+    /// existing runtime folder reports every sample place below it.
+    #[test]
+    fn real_places_in_sample_finds_places_below_a_real_folder() {
+        let m = machine(&["/run/user/1000"], &[], &[]);
+        let someone_else = Me {
+            uid: 1500,
+            gid: 1501,
+            names: vec!["runner".into()],
+        };
+        let found = real_places_in_sample(&old_sample(), &someone_else, &m);
+        assert_eq!(
+            fields(&found),
+            [
+                "ctx.runtime_dir",
+                "host.runtime_dir",
+                "host.sockets.wayland",
+                "host.sockets.xauthority",
+                "host.sockets.pipewire",
+                "host.sockets.pulse",
+                "host.sockets.dbus_session",
+                "host.sockets.dbus_session_address",
+            ],
+            "{found:#?}"
+        );
+        assert!(
+            found[0]
+                .what
+                .contains("/run/user/1000/sam/appimage-hello-1234: /run/user/1000 "),
+            "{found:#?}"
+        );
+    }
+
+    /// The new sample's own places are all checked, and none of them is
+    /// one of the shared top folders: a machine with its runtime folder,
+    /// home and display reports each of them.
+    #[test]
+    fn real_places_in_sample_checks_the_samples_own_places() {
+        let m = machine(
+            &["/run/user/65530", "/home/sam-sample", "/tmp/.X11-unix/X71"],
+            &[],
+            &[],
+        );
+        let found = real_places_in_sample(&sample_context(), &first_user(), &m);
+        assert_eq!(
+            fields(&found),
+            [
+                "host.home",
+                "ctx.owd",
+                "ctx.runtime_dir",
+                "host.runtime_dir",
+                "host.xdg_dirs.desktop",
+                "host.xdg_dirs.documents",
+                "host.xdg_dirs.downloads",
+                "host.xdg_dirs.music",
+                "host.xdg_dirs.pictures",
+                "host.xdg_dirs.videos",
+                "host.sockets.wayland",
+                "host.sockets.x11",
+                "host.sockets.xauthority",
+                "host.sockets.pipewire",
+                "host.sockets.pulse",
+                "host.sockets.dbus_session",
+                "host.sockets.dbus_session_address",
+            ],
+            "{found:#?}"
+        );
+    }
+
+    /// The sample meets neither the first user's computer nor its user.
+    #[test]
+    fn the_sample_meets_no_first_user() {
+        for m in [
+            first_users_computer(),
+            machine(&["/run/user/1000"], &[], &[]),
+        ] {
+            let found = real_places_in_sample(&sample_context(), &first_user(), &m);
+            assert!(found.is_empty(), "{found:#?}");
+        }
+    }
+
+    /// The files are read as passwd and group files, and a place that cannot
+    /// be checked counts as there.
+    #[test]
+    fn this_machine_reads_its_files_and_counts_unchecked_places() {
+        let m = ThisMachine {
+            passwd: "root:x:0:0::/root:/bin/sh\ntester:x:1000:1001::/home/tester:/bin/sh\n".into(),
+            group: "root:x:0:\ntester:x:1001:\n".into(),
+        };
+        assert!(m.has_user_id(1000) && m.has_user_name("tester") && m.has_group_id(1001));
+        assert!(!m.has_user_id(1001) && !m.has_user_name("x") && !m.has_group_id(1000));
+        let tmp = tempfile::tempdir().unwrap();
+        let file = tmp.path().join("file");
+        std::fs::write(&file, "").unwrap();
+        assert!(m.has_place(&file));
+        // Below a file: "not a directory", not "not found".
+        assert!(m.has_place(&file.join("below")));
+        // A link that leads nowhere is still there.
+        let dangling = tmp.path().join("dangling");
+        std::os::unix::fs::symlink(tmp.path().join("missing"), &dangling).unwrap();
+        assert!(m.has_place(&dangling));
+        assert!(!m.has_place(&tmp.path().join("missing")));
+    }
+
+    /// The user who runs the tests goes by the name SAM would use and by
+    /// each passwd name of their number.
+    #[test]
+    fn me_has_the_names_sam_and_the_passwd_file_give() {
+        let passwd = "root:x:0:0::/root:/bin/sh\n\
+                      tester:x:1000:1001::/home/tester:/bin/sh\n\
+                      other:x:1001:1001::/home/other:/bin/sh\n";
+        let me = me_from(
+            1000,
+            1001,
+            Some("alice".into()),
+            Path::new("/home/bob"),
+            passwd,
+        );
+        assert_eq!((me.uid, me.gid), (1000, 1001));
+        assert_eq!(me.names, ["alice", "tester"]);
+        let me = me_from(1000, 1001, None, Path::new("/home/bob"), passwd);
+        assert_eq!(me.names, ["bob", "tester"]);
+        let me = me_from(4242, 4242, None, Path::new("/home/bob"), passwd);
+        assert_eq!(me.names, ["bob"], "a number without an entry");
+    }
+
+    /// The running user's numbers are the ones Linux gives this process.
+    #[test]
+    fn me_has_this_process_numbers() {
+        let status = std::fs::read_to_string("/proc/self/status").unwrap();
+        let first = |key: &str| -> u32 {
+            let line = status.lines().find(|l| l.starts_with(key)).unwrap();
+            line.split_whitespace().nth(1).unwrap().parse().unwrap()
+        };
+        let me = me(&ThisMachine {
+            passwd: String::new(),
+            group: String::new(),
+        });
+        assert_eq!((me.uid, me.gid), (first("Uid:"), first("Gid:")));
     }
 }
 

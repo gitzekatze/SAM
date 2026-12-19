@@ -107,7 +107,7 @@ impl Scenario {
                 config_dir: PathBuf::new(),
                 data_dir: PathBuf::new(),
                 applications_dir: PathBuf::new(),
-                runtime_root: Some(PathBuf::from("/run/user/1000/sam")),
+                runtime_root: Some(PathBuf::from("/run/user/65530/sam")),
             },
             vars: Vars::default(),
             exact: Vec::new(),
