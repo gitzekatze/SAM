@@ -2847,8 +2847,8 @@ mod tests {
     /// Removing an app without keeping its data also deletes the originals
     /// of its record that SAM kept before a format step
     /// (`<id>.json.format<N>.bak`), which hold the app's settings, paths and
-    /// environment values, and lists them first among what it would
-    /// delete. Another app's copies stay, and a link of that name is neither
+    /// environment values, and without `--yes` lists them among what it
+    /// would delete. Another app's copies stay, and a link of that name is neither
     /// listed nor followed: what it leads to stays. With `--keep-data` the
     /// copies stay with the rest of the kept data, for cleanup to offer.
     /// Before, they stayed behind until a cleanup.
