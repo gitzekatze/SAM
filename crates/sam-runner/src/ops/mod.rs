@@ -179,7 +179,8 @@ pub struct GroupChange {
 }
 
 /// A change of an app's permissions from `from` to `to`, applied to what
-/// the app has when it is applied (see `sam_profile::apply_change`).
+/// the app has when it is applied, step by step
+/// ([`sam_profile::SettingsChange`]).
 #[derive(Debug, Clone, Serialize, serde::Deserialize)]
 pub struct PermissionChange {
     pub from: PermissionSet,
@@ -828,52 +829,18 @@ pub fn cleaned_folders(before: &PermissionSet, mut after: PermissionSet) -> Perm
     after
 }
 
-/// Three-way merge of permission sets: every setting the user changed from
-/// `base` (what they were shown) is kept; every other setting comes from
-/// `newer` (a recommendation that knows more).
-pub fn merge_adjustments(
-    base: &PermissionSet,
-    user: &PermissionSet,
-    newer: &PermissionSet,
-) -> PermissionSet {
-    fn merge(
-        b: &serde_json::Value,
-        u: &serde_json::Value,
-        n: &serde_json::Value,
-    ) -> serde_json::Value {
-        use serde_json::Value;
-        match (b, u, n) {
-            (Value::Object(bo), Value::Object(uo), Value::Object(no)) => {
-                let mut out = no.clone();
-                for (k, uv) in uo {
-                    let merged = match (bo.get(k), no.get(k)) {
-                        (Some(bv), Some(nv)) => merge(bv, uv, nv),
-                        _ => uv.clone(),
-                    };
-                    out.insert(k.clone(), merged);
-                }
-                Value::Object(out)
-            }
-            _ if u == b => n.clone(),
-            _ => u.clone(),
-        }
-    }
-    let (b, u, n) = (
-        serde_json::to_value(base),
-        serde_json::to_value(user),
-        serde_json::to_value(newer),
-    );
-    match (b, u, n) {
-        (Ok(b), Ok(u), Ok(n)) => {
-            serde_json::from_value(merge(&b, &u, &n)).unwrap_or_else(|_| user.clone())
-        }
-        _ => user.clone(),
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// [`add::with_preview_edits`], as `add` makes it.
+    fn with_preview_edits(
+        seen: &PermissionSet,
+        edited: &PermissionSet,
+        full: &PermissionSet,
+    ) -> PermissionSet {
+        add::with_preview_edits(seen, edited, full).unwrap()
+    }
 
     /// When SAM's recommendation improves, the user's own changes are kept.
     #[test]
@@ -885,10 +852,53 @@ mod tests {
         let mut newer = base.clone();
         newer.devices.gpu = true;
         newer.audio.enabled = true;
-        let m = merge_adjustments(&base, &user, &newer);
+        let m = with_preview_edits(&base, &user, &newer);
         assert!(m.devices.gpu && m.audio.enabled, "detected needs are added");
         assert_eq!(m.network.mode, NetworkMode::Full, "user change kept");
         assert_eq!(m.filesystem.music, Access::Ro, "user change kept");
+    }
+
+    /// The edits the person made in the add preview are made on the full
+    /// recommendation one by one, and win where it says otherwise: inside
+    /// a list too, a D-Bus name the person added stays and one the person
+    /// took out stays out, while a name the full recommendation adds to the
+    /// same list is added as well (before, the person's list replaced the
+    /// recommended one, and what the unpacked app was found to need in it
+    /// was dropped).
+    #[test]
+    fn the_add_preview_edits_win_over_the_full_recommendation() {
+        let mut seen = PermissionSet::strict_gui();
+        seen.dbus.session.allow.push("org.example.Seen".into());
+        let mut edited = seen.clone();
+        edited.dbus.session.allow.push("org.example.Mine".into());
+        edited
+            .dbus
+            .session
+            .allow
+            .retain(|n| n != "org.example.Seen");
+        edited.network.mode = NetworkMode::Localhost;
+        let mut full = seen.clone();
+        full.dbus.session.allow.push("org.example.Found".into());
+        full.network.mode = NetworkMode::Full;
+        let m = with_preview_edits(&seen, &edited, &full);
+        let allow = &m.dbus.session.allow;
+        assert!(
+            allow.iter().any(|n| n == "org.example.Mine"),
+            "the person's name stays: {allow:?}"
+        );
+        assert!(
+            allow.iter().any(|n| n == "org.example.Found"),
+            "the recommended name is added: {allow:?}"
+        );
+        assert!(
+            !allow.iter().any(|n| n == "org.example.Seen"),
+            "the name the person took out stays out: {allow:?}"
+        );
+        assert_eq!(
+            m.network.mode,
+            NetworkMode::Localhost,
+            "the person's choice wins over the full recommendation"
+        );
     }
 }
 
