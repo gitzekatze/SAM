@@ -100,7 +100,7 @@ impl Sam {
                 ));
             }
         }
-        match e.state {
+        match e.state() {
             AppState::Stale => {
                 w.push(Warning::warn("stale", "AppImage changed", "The AppImage changed since SAM last recorded unpacking it. Unpack it again so that SAM starts this file and its record describes it."))
             }
@@ -387,6 +387,15 @@ fn cleaned(p: Preview) -> Preview {
     }
 }
 
+/// The moment between a hide's read of the record and its save, where a
+/// test lets another SAM process hide an entry; outside tests nothing
+/// happens here. A function of its own, so the translation collector skips
+/// only it as test code.
+fn before_hidden_entries_are_saved() {
+    #[cfg(test)]
+    menu_entry_tests::before_save();
+}
+
 impl Sam {
     /// The settings SAM would use for an AppImage that has no sandbox yet,
     /// from its metadata only (nothing is unpacked or run). `perms` evaluates
@@ -431,10 +440,14 @@ impl Sam {
             .collect()
     }
 
-    pub(super) fn hide_menu_entries(&self, entry: &mut AppEntry) {
+    /// Hides this app's unsandboxed duplicate menu entries and returns
+    /// what it hid, for the app's list of hidden entries
+    /// ([`menu::merge_hidden`]).
+    pub(super) fn hide_menu_entries(&self, entry: &AppEntry) -> Vec<sam_core::model::HiddenEntry> {
+        let mut hid = Vec::new();
         for f in self.menu_duplicates(entry) {
             match menu::hide(&f.file, &self.paths.applications_dir, &entry.id) {
-                Ok(h) => menu::merge_hidden(&mut entry.hidden_entries, h),
+                Ok(h) => hid.push(h),
                 Err(e) => errln!(
                     "sam-jail: {}",
                     sam_core::i18n::trf(
@@ -444,22 +457,58 @@ impl Sam {
                 ),
             }
         }
+        hid
     }
 
-    /// Hide this app's unsandboxed duplicate menu entries now.
+    /// Hide this app's unsandboxed duplicate menu entries now. The entries
+    /// it hid are added to the app's list as it is when it is saved, so an
+    /// entry another SAM process hid meanwhile stays in it.
     pub fn hide_duplicates(&self, query: &str) -> Result<AppEntry> {
-        let mut e = self.resolve(query)?;
-        self.hide_menu_entries(&mut e);
-        self.update_record(&e.id, |f| f.hidden_entries = e.hidden_entries.clone())
+        let e = self.resolve(query)?;
+        let hid = self.hide_menu_entries(&e);
+        before_hidden_entries_are_saved();
+        self.update_record(&e.id, |f| {
+            for h in hid {
+                menu::merge_hidden(&mut f.hidden_entries, h);
+            }
+        })
     }
 
-    /// Put back the menu entries SAM hid for this app.
+    /// Put back the menu entries SAM hid for this app. Exactly the entries
+    /// it put back are taken out of the app's list as it is when it is
+    /// saved, so an entry another SAM process hid meanwhile stays in it;
+    /// when one entry cannot be put back, the entries put back before it
+    /// are taken out of the list before the error is returned.
     pub fn restore_menu_entries(&self, query: &str) -> Result<AppEntry> {
-        let mut e = self.resolve(query)?;
-        for h in std::mem::take(&mut e.hidden_entries) {
-            menu::restore(&h, &e.id)?;
+        let e = self.resolve(query)?;
+        let mut restored = Vec::new();
+        let mut failed = None;
+        for h in &e.hidden_entries {
+            match menu::restore(h, &e.id) {
+                Ok(()) => restored.push(h),
+                Err(err) => {
+                    failed = Some(err);
+                    break;
+                }
+            }
         }
-        self.update_record(&e.id, |f| f.hidden_entries.clear())
+        let saved = self.update_record(&e.id, |f| {
+            // The whole entry is compared, not only its file: an entry whose
+            // record another SAM process changed meanwhile to other values
+            // stays listed, so SAM can still put it back. An entry hidden
+            // again meanwhile with the same values (putting an entry back
+            // writes its values from before back, and the record of an
+            // override file never changes) is taken out, as with a
+            // comparison by its file alone. One
+            // that stays listed although its file was put back here leaves
+            // the list at the next restore, which finds no mark of SAM's in
+            // the file and leaves the file alone.
+            f.hidden_entries.retain(|h| !restored.contains(&h));
+        })?;
+        match failed {
+            Some(err) => Err(err),
+            None => Ok(saved),
+        }
     }
 
     pub fn scan(&self, dirs: Option<Vec<PathBuf>>) -> Result<Vec<ScanItem>> {
@@ -657,6 +706,149 @@ mod preview_cache_tests {
         assert_eq!(p.comment, "ab");
         assert_eq!(p.version, "12");
         assert_eq!(p.categories, vec!["Game"]);
+    }
+}
+
+#[cfg(test)]
+mod menu_entry_tests {
+    use super::*;
+    use std::cell::RefCell;
+
+    thread_local! {
+        /// What another SAM process does between a hide's read of the
+        /// record and its save ([`meanwhile`]).
+        static BEFORE_SAVE: RefCell<Option<Box<dyn FnOnce()>>> = const { RefCell::new(None) };
+    }
+
+    /// Called by a hide of menu entries after it hid them and before it
+    /// saves the record.
+    pub(super) fn before_save() {
+        if let Some(h) = BEFORE_SAVE.with(|h| h.borrow_mut().take()) {
+            h();
+        }
+    }
+
+    /// The next hide of menu entries on this thread first runs `f` before
+    /// it saves.
+    fn meanwhile(f: impl FnOnce() + 'static) {
+        BEFORE_SAVE.with(|h| *h.borrow_mut() = Some(Box::new(f)));
+    }
+
+    const ID: &str = "appimage-tool-1a2b";
+
+    /// SAM's folders in a scratch folder, an AppImage file and a record of
+    /// it; the record's AppImage is the file's real place, as menu entries
+    /// name it.
+    fn app() -> (tempfile::TempDir, Paths, PathBuf) {
+        let t = tempfile::tempdir().unwrap();
+        let paths = Paths::rooted(&t.path().join("sam"));
+        fs::create_dir_all(&paths.applications_dir).unwrap();
+        let img = t.path().join("Tool.AppImage");
+        fs::write(&img, b"not read").unwrap();
+        let img = fs::canonicalize(&img).unwrap();
+        let mut e = AppEntry {
+            id: ID.into(),
+            name: "Tool".into(),
+            source_path: img.clone(),
+            ..Default::default()
+        };
+        Sam::with_paths(paths.clone())
+            .unwrap()
+            .registry()
+            .save_confirmed(&mut e)
+            .unwrap();
+        (t, paths, img)
+    }
+
+    /// An unsandboxed menu entry `name` that starts `img`, as another
+    /// launcher would write it.
+    fn foreign_entry(paths: &Paths, name: &str, img: &Path) -> PathBuf {
+        let file = paths.applications_dir.join(name);
+        fs::write(
+            &file,
+            format!(
+                "[Desktop Entry]\nType=Application\nName=Tool\nExec=\"{}\" %U\n",
+                img.display()
+            ),
+        )
+        .unwrap();
+        file
+    }
+
+    fn hidden(sam: &Sam) -> Vec<PathBuf> {
+        sam.resolve(ID)
+            .unwrap()
+            .hidden_entries
+            .iter()
+            .map(|h| h.original.clone())
+            .collect()
+    }
+
+    /// A menu entry that another SAM process hides between this hide's
+    /// read of the record and its save stays in the app's list of hidden
+    /// entries, beside the one this hide adds (before, this hide wrote the
+    /// list it had read back, so the entry hidden meanwhile was dropped
+    /// from the record, and putting the entries back missed it).
+    #[test]
+    fn hiding_a_menu_entry_keeps_one_hidden_meanwhile() {
+        let (_t, paths, img) = app();
+        let sam = Sam::with_paths(paths.clone()).unwrap();
+        let a = foreign_entry(&paths, "a-tool.desktop", &img);
+        let b = paths.applications_dir.join("b-tool.desktop");
+        let other = paths.clone();
+        meanwhile(move || {
+            foreign_entry(&other, "b-tool.desktop", &img);
+            let e = Sam::with_paths(other).unwrap().hide_duplicates(ID).unwrap();
+            assert_eq!(e.hidden_entries.len(), 1, "B hidden by the other process");
+        });
+        sam.hide_duplicates(ID).unwrap();
+        let listed = hidden(&sam);
+        assert!(listed.contains(&a), "the entry this hide hid: {listed:?}");
+        assert!(
+            listed.contains(&b),
+            "the entry hidden meanwhile stays: {listed:?}"
+        );
+        assert_eq!(listed.len(), 2, "{listed:?}");
+    }
+
+    /// Putting an app's menu entries back takes exactly the entries put
+    /// back out of its list: when one entry cannot be put back, the ones
+    /// put back before it are taken out of the list before the error is
+    /// returned, and the one that failed stays listed, so the next try puts
+    /// back only that one (before, the whole list stayed, naming entries
+    /// already put back).
+    #[test]
+    fn restoring_menu_entries_forgets_those_put_back_before_a_failure() {
+        let (_t, paths, img) = app();
+        let sam = Sam::with_paths(paths.clone()).unwrap();
+        let a = foreign_entry(&paths, "a-tool.desktop", &img);
+        let b = foreign_entry(&paths, "b-tool.desktop", &img);
+        sam.hide_duplicates(ID).unwrap();
+        assert_eq!(hidden(&sam), [a.clone(), b.clone()]);
+        // B cannot be written back: the name of the file SAM writes it
+        // through first is taken by a folder.
+        let blocker = paths
+            .applications_dir
+            .join(format!(".b-tool.desktop.tmp-{}", std::process::id()));
+        fs::create_dir(&blocker).unwrap();
+        sam.restore_menu_entries(ID)
+            .expect_err("B cannot be put back");
+        assert_eq!(
+            hidden(&sam),
+            std::slice::from_ref(&b),
+            "A was put back, B was not"
+        );
+        let e = sam.resolve(ID).unwrap();
+        let shown: Vec<PathBuf> = sam
+            .menu_duplicates(&e)
+            .into_iter()
+            .map(|f| f.file)
+            .collect();
+        assert_eq!(shown, [a], "A is in the menu again");
+        // With the way free again, the rest is put back.
+        fs::remove_dir(&blocker).unwrap();
+        sam.restore_menu_entries(ID).unwrap();
+        assert!(hidden(&sam).is_empty());
     }
 }
 

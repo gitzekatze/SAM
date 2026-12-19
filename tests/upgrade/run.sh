@@ -3,8 +3,9 @@
 #
 #   tests/upgrade/run.sh [OLD_REF] WORKDIR     (OLD_REF defaults to v0.1.0)
 #   tests/upgrade/run.sh --self-test [PART]    (checks how the mode is chosen,
-#       PART mode, and the checks with the stand-in Bubblewrap, PART
-#       stand-in; both without PART)
+#       PART mode, the checks with the stand-in Bubblewrap, PART stand-in,
+#       and the yes the older version is given, PART yes; all three without
+#       PART)
 #
 # Builds this checkout's sam-jail first (into CARGO_TARGET_DIR when that is
 # set, as cargo does, else target/), so the test never checks an older
@@ -12,10 +13,12 @@
 # to create two sandboxed apps, custom permissions, a preset and a setting,
 # then checks them with this checkout's build in one of two modes. The mode
 # comes from the two source trees, never from what this SAM does: the
-# format the older version writes (`CURRENT` in crates/sam-core/src/format.rs
-# at OLD_REF; 0 where that file is missing, as in v0.1.0) against the oldest
-# app record format this checkout reads (`OLDEST_READ` in its own
-# format.rs). A number that cannot be read stops the test with an error.
+# format the older version writes its app records in (`RECORD` in
+# crates/sam-core/src/format.rs at OLD_REF; `CURRENT` there where it names
+# no `RECORD`, as before app records got a number of their own; 0 where that
+# file is missing, as in v0.1.0) against the oldest app record format this
+# checkout reads (`OLDEST_READ` in its own format.rs). A number that cannot
+# be read stops the test with an error.
 #
 # - Break mode, when the older format is below the oldest one read (from
 #   v0.1.0): this SAM reads none of the older app records and leaves each
@@ -70,23 +73,38 @@ format_number() { # NAME
     [ -n "$fn_n" ] && printf '%s\n' "$fn_n"
 }
 
+# Succeeds when a line of standard input begins `pub const NAME: u32 = `,
+# whatever follows, so a number that is there but cannot be read is an
+# error of format_number, never taken for a missing one. Only the shell
+# itself reads the text.
+names_number() { # NAME
+    while IFS= read -r nn_line || [ -n "$nn_line" ]; do
+        case $nn_line in "pub const $1: u32 = "*) return 0 ;; esac
+    done
+    return 1
+}
+
 # The mode for the older version at the git ref REF of CHECKOUT, checked by
-# the source tree TREE: prints "break" when the older version's format is
-# below the oldest app record format TREE reads, else "continuity", each
-# followed by the two numbers. Stops with an error that names the number
-# it could not read.
+# the source tree TREE: prints "break" when the format the older version
+# writes its app records in is below the oldest app record format TREE
+# reads, else "continuity", each followed by the two numbers. That format
+# is `RECORD`, or `CURRENT` in a version that names no `RECORD`. Stops with
+# an error that names the number it could not read.
 upgrade_mode() { # REF CHECKOUT TREE
     um_listed=$(git -C "$2" ls-tree --name-only "$1" -- "$format_file") || {
         echo "the upgrade test cannot read the tree of $1 in $2" >&2
         return 1
     }
+    um_name=CURRENT
     if [ -z "$um_listed" ]; then
         um_old=0
-    elif um_text=$(git -C "$2" show "$1:$format_file") &&
-        um_old=$(printf '%s\n' "$um_text" | format_number CURRENT); then
+    elif um_text=$(git -C "$2" show "$1:$format_file") && {
+        if printf '%s\n' "$um_text" | names_number RECORD; then um_name=RECORD; fi
+        um_old=$(printf '%s\n' "$um_text" | format_number "$um_name")
+    }; then
         :
     else
-        echo "the upgrade test cannot read CURRENT in $format_file of $1" >&2
+        echo "the upgrade test cannot read $um_name in $format_file of $1" >&2
         return 1
     fi
     um_new=$(format_number OLDEST_READ <"$3/$format_file") || {
@@ -97,6 +115,19 @@ upgrade_mode() { # REF CHECKOUT TREE
         echo "break $um_old $um_new"
     else
         echo "continuity $um_old $um_new"
+    fi
+}
+
+# The yes the older version PROGRAM takes for a change that adds access:
+# prints --yes when the help of its `set` names that option, else nothing.
+# A SAM that asks before such a change (since the one rule for asking)
+# refuses it on the command line without --yes; SAM 0.1.0 does not know
+# the option. The changes the test makes are its own, so it gives the yes
+# wherever the older version takes one. A longer option that only begins
+# with --yes does not count.
+yes_for() { # PROGRAM
+    if "$1" set --help 2>/dev/null | grep -q -E -e '(^|[^[:alnum:]_-])--yes([^[:alnum:]_-]|$)'; then
+        echo --yes
     fi
 }
 
@@ -249,16 +280,37 @@ self_test_stand_in() {
     st_judge "stand-in: a refusal naming another record does not count" \
         "$(refused app-1 "$st/refused.log" "$st/bin/refuses" app-2)" "no, another error"
 }
-self_test() { # [PART]: mode, stand-in, or both without PART
-    case ${1:-both} in
-        mode | stand-in | both) ;;
-        *) echo "the self-test has no part $1 (mode, stand-in)" >&2; exit 2 ;;
+st_yes() { # WHAT PROGRAM WANT: WANT is --yes, or "no yes" when yes_for prints nothing
+    st_got=$(yes_for "$2")
+    st_judge "$1" "${st_got:-no yes}" "$3"
+}
+self_test_yes() {
+    # The programs stand in for older versions of SAM and answer only
+    # `set --help`, as the data creation asks them.
+    mkdir -p "$st/bin"
+    st_prog takes-yes "[ \"\$1 \$2\" = 'set --help' ] || exit 2
+printf '%s\\n' 'Usage: sam-jail set [OPTIONS] <APP> <KEY> <VALUE>' '      --yes   Make a change that adds access' '  -h, --help  Print help'"
+    st_prog knows-no-yes "[ \"\$1 \$2\" = 'set --help' ] || exit 2
+printf '%s\\n' 'Usage: sam-jail set <APP> <KEY> <VALUE>' '  -h, --help  Print help'"
+    st_prog takes-a-longer-option "[ \"\$1 \$2\" = 'set --help' ] || exit 2
+printf '%s\\n' 'Usage: sam-jail set [OPTIONS] <APP> <KEY> <VALUE>' '      --yes-to-all  Make every change' '  -h, --help  Print help'"
+    st_prog has-no-set 'echo "error: unrecognized subcommand" >&2; exit 2'
+    st_yes "yes: an older SAM whose set takes --yes, as every SAM since the one rule for asking, is given it" "$st/bin/takes-yes" --yes
+    st_yes "yes: an older SAM whose set does not know --yes, as SAM 0.1.0, is given none" "$st/bin/knows-no-yes" "no yes"
+    st_yes "yes: an option that only begins with --yes does not count" "$st/bin/takes-a-longer-option" "no yes"
+    st_yes "yes: an older SAM whose set gives no help is given none" "$st/bin/has-no-set" "no yes"
+}
+self_test() { # [PART]: mode, stand-in, yes, or all of them without PART
+    case ${1:-all} in
+        mode | stand-in | yes | all) ;;
+        *) echo "the self-test has no part $1 (mode, stand-in, yes)" >&2; exit 2 ;;
     esac
     st=$(mktemp -d "${TMPDIR:-/tmp}/sam-upgrade-self-test.XXXXXX")
     trap 'rm -rf "$st"' EXIT
     st_fail=0
-    case ${1:-both} in mode | both) self_test_mode ;; esac
-    case ${1:-both} in stand-in | both) self_test_stand_in ;; esac
+    case ${1:-all} in mode | all) self_test_mode ;; esac
+    case ${1:-all} in stand-in | all) self_test_stand_in ;; esac
+    case ${1:-all} in yes | all) self_test_yes ;; esac
     if [ $st_fail = 0 ]; then echo "RESULT pass"; else echo "RESULT fail"; fi
     exit $st_fail
 }
@@ -279,6 +331,14 @@ pub const OLDEST_READ: u32 = 2;'
     st_tag unreadable 'pub const CURRENT: u32 = two;'
     st_tag twice 'pub const CURRENT: u32 = 2;
 pub const CURRENT: u32 = 3;'
+    st_tag record-3 '/// The format of the settings file and the presets this SAM writes.
+pub const CURRENT: u32 = 2;
+/// The format of the app records this SAM writes.
+pub const RECORD: u32 = 3;
+pub const OLDEST_READ: u32 = 2;'
+    st_tag record-unreadable 'pub const CURRENT: u32 = 3;
+pub const RECORD: u32 = three;
+pub const OLDEST_READ: u32 = 2;'
     st_tree reads-2 'pub const CURRENT: u32 = 2;
 pub const OLDEST_READ: u32 = 2;'
     st_tree reads-3 'pub const CURRENT: u32 = 3;
@@ -293,6 +353,8 @@ pub const OLDEST_READ: u32 = 3;'
     st_case "mode: format 3 against a tree that reads format 3: continuity mode" format-3 "$st/reads-3" continuity
     st_case "mode: a CURRENT that is no number stops with an error" unreadable "$st/reads-2" "error CURRENT"
     st_case "mode: CURRENT named twice stops with an error" twice "$st/reads-2" "error CURRENT"
+    st_case "mode: app records of format 3 (RECORD) beside settings of format 2 against a tree that reads only format 3: continuity mode" record-3 "$st/reads-3" continuity
+    st_case "mode: a RECORD that is no number stops with an error, never falls back to CURRENT" record-unreadable "$st/reads-2" "error RECORD"
     st_case "mode: a tree without OLDEST_READ stops with an error" format-2 "$st/no-oldest-read" "error OLDEST_READ"
     st_case "mode: a tree without format.rs stops with an error" format-2 "$st/no-format-file" "error OLDEST_READ"
     st_case "mode: a ref git does not know stops with an error" no-such-tag "$st/reads-2" "error no-such-tag"
@@ -327,7 +389,7 @@ choice=$(upgrade_mode "$ref" "$here" "$here") || exit 2
 read -r mode old_format oldest_read <<EOF
 $choice
 EOF
-echo "== $mode mode: SAM $ref writes format $old_format; this SAM reads app records from format $oldest_read on"
+echo "== $mode mode: SAM $ref writes app records in format $old_format; this SAM reads them from format $oldest_read on"
 
 export SAM_CONFIG_DIR="$work/data/config" SAM_DATA_DIR="$work/data/data" SAM_APPLICATIONS_DIR="$work/data/apps" TMPDIR="$work/tmp"
 # Nothing of the person running it: own home and runtime folder (short,
@@ -346,6 +408,8 @@ echo "== creating data with SAM $ref"
 id_of() { "$1" --json list | python3 -c "import json,sys; d=json.loads(sys.stdin.read().splitlines()[-1])['data']; print([a['id'] for a in d if a.get('name','').startswith('$2') or '$2'.lower() in a['id']][0])"; }
 writer=$(id_of "$old" Writer)
 player=$(id_of "$old" Player)
+# The changes below add access: the older version gets the yes it takes.
+yes=$(yes_for "$old")
 if [ "$mode" = break ]; then
     # Break mode starts from SAM 0.1.0, which still wrote the network mode
     # `filtered` and raw Bubblewrap arguments as `extra_backend_args`: the
@@ -353,9 +417,9 @@ if [ "$mode" = break ]; then
     "$old" set "$writer" network.mode filtered >/dev/null
     "$old" set "$writer" advanced.extra_backend_args '["--unshare-net"]' >/dev/null
 else
-    "$old" set "$writer" network.mode full >/dev/null
+    "$old" set "$writer" network.mode full ${yes:+"$yes"} >/dev/null
 fi
-"$old" set "$writer" filesystem.documents rw >/dev/null
+"$old" set "$writer" filesystem.documents rw ${yes:+"$yes"} >/dev/null
 "$old" preset save "$writer" "Writer setup" >/dev/null
 "$old" config set general.theme dark >/dev/null
 # The app records the older version saved, read before this SAM runs, and

@@ -2365,12 +2365,43 @@ mod tests {
 
     /// A passed check is reused only on the same computer as it was then:
     /// other GPU devices, the D-Bus proxy installed or removed, other
-    /// sockets or another Landlock each make the check run again.
+    /// sockets or another Landlock each make the check run again. The
+    /// sample computer's home, runtime folder and sockets lie in this
+    /// test's own folder, so the plan never asks a real session bus at the
+    /// sample's places (the test VMs' user is the sample's `tester`, 1000).
     #[test]
     fn a_passed_check_is_repeated_when_the_computer_changes() {
         let app = AppEntry::default();
         let cfg = Config::default();
-        let host = sam_core::sandbox::sample_context().host;
+        let t = tempfile::tempdir().unwrap();
+        let inside = |p: &Path| t.path().join(p.strip_prefix("/").unwrap_or(p));
+        let mut host = sam_core::sandbox::sample_context().host;
+        host.home = inside(&host.home);
+        for folder in host.xdg_dirs.values_mut() {
+            *folder = inside(folder);
+        }
+        host.runtime_dir = host.runtime_dir.as_deref().map(inside);
+        let s = &mut host.sockets;
+        for socket in [
+            &mut s.wayland,
+            &mut s.x11,
+            &mut s.xauthority,
+            &mut s.pipewire,
+            &mut s.pulse,
+            &mut s.dbus_session,
+            &mut s.dbus_system,
+            &mut s.ssh_agent,
+            &mut s.cups,
+        ]
+        .into_iter()
+        .flatten()
+        {
+            *socket = inside(socket);
+        }
+        s.dbus_session_address = s
+            .dbus_session
+            .as_ref()
+            .map(|bus| format!("unix:path={}", bus.display()));
         let key = |h: &HostInfo| check_key(&app, &cfg, &sam_paths(), h);
         let same = key(&host);
         assert_eq!(key(&host.clone()), same, "the same computer");

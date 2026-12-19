@@ -22,6 +22,21 @@ fn after_unpacking() {
     tests::after_unpacking();
 }
 
+/// The settings of an app added with settings the person adjusted in the
+/// preview: the edits the person made there, from `seen` (the preview's
+/// recommendation, which knew only the metadata) to `edited`, made step by
+/// step on `full` (the recommendation that also knows what the unpacked app
+/// links: GPU, audio, X11 …). Each edit wins where `full` says otherwise
+/// ([`sam_profile::Clash::Mine`]); everything else comes from `full`, also
+/// inside a list the person edited.
+pub(super) fn with_preview_edits(
+    seen: &PermissionSet,
+    edited: &PermissionSet,
+    full: &PermissionSet,
+) -> Result<PermissionSet> {
+    sam_profile::SettingsChange::between(seen, edited)?.apply(full, sam_profile::Clash::Mine)
+}
+
 impl Sam {
     // ------------------------------------------------------------------ add
 
@@ -264,9 +279,7 @@ impl Sam {
                 // The file is again the one SAM unpacked: what Missing and
                 // Stale said (no file, or a file that differs) is over, as
                 // in `refresh`.
-                if matches!(moved.state, AppState::Missing | AppState::Stale) {
-                    moved.state = AppState::Ready;
-                }
+                moved.source_missing = false;
             })?;
             if let (true, Some(entry)) = (followed, moved) {
                 return Ok(AddOutcome {
@@ -286,7 +299,6 @@ impl Sam {
             appimage_type: info.kind,
             source: fp.clone(),
             added_at: t,
-            state: AppState::Registered,
             signature: Some(self.check_signature(&copy, false)),
             ..Default::default()
         };
@@ -349,13 +361,12 @@ impl Sam {
                 fs::rename(&incoming, &root)?;
                 let appdir = root.join("AppDir");
                 entry.extraction = Some(self.extraction_info(&root, &appdir, &out, &info, &fp));
-                entry.state = AppState::Extracted;
                 self.finish_intake(&mut entry, &log, pr)?;
             }
             Err(e) => {
                 let _ = fs::remove_dir_all(&incoming);
                 needs_consent = e.downcast_ref::<NeedsFallbackConsent>().is_some();
-                entry.state = AppState::Broken;
+                entry.unpack_failed = true;
                 entry.last_error = Some(format!("{e:#}"));
                 log.extend(format!("[extract] FAILED: {e:#}\n").bytes());
                 self.write_log(&entry.id, LogKind::Extract, &log);
@@ -374,7 +385,7 @@ impl Sam {
             // and take the full recommendation for everything else. `seen`
             // is the preview's recommendation the gate above compared `p`
             // with, so what is kept is what was confirmed.
-            entry.profile.permissions = merge_adjustments(seen, p, &entry.recommended);
+            entry.profile.permissions = with_preview_edits(seen, p, &entry.recommended)?;
             entry.profile.preset = None;
             entry.profile.user_modified = entry.profile.permissions != entry.recommended;
         }
@@ -399,7 +410,9 @@ impl Sam {
             }
         }
         if opts.hide_duplicates && entry.desktop_entry.is_some() {
-            self.hide_menu_entries(&mut entry);
+            for h in self.hide_menu_entries(&entry) {
+                menu::merge_hidden(&mut entry.hidden_entries, h);
+            }
         }
         reg.save(&mut entry)?;
         let warnings = self.app_warnings(&entry, &self.host());
@@ -638,10 +651,7 @@ impl Sam {
             entry.profile.permissions = rec.permissions.clone();
             settle_update_note(entry, NoteEvent::SettingsChanged);
         }
-        entry.state = match report.as_ref().and_then(|r| r.verdict) {
-            Some(IsolationVerdict::UnsafeToSandbox) => AppState::Unsafe,
-            _ => AppState::Ready,
-        };
+        // Its verdict is what makes the app Unsafe (`AppEntry::state`).
         entry.detection = report;
         Ok(())
     }
