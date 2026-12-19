@@ -109,12 +109,11 @@ fn start_bus(dir: &Path) -> Bus {
         ),
     )
     .unwrap();
-    let daemon = Command::new("dbus-daemon")
-        .arg(format!("--config-file={}", conf.display()))
-        .arg("--nofork")
-        .stdout(Stdio::null())
-        .spawn()
-        .unwrap();
+    // Both end with the test process however it ends (testenv).
+    let daemon = sam_runner::testenv::private_bus(&conf, |c| {
+        c.stdout(Stdio::null());
+    })
+    .unwrap();
     for _ in 0..50 {
         if socket.exists() {
             break;
@@ -125,7 +124,7 @@ fn start_bus(dir: &Path) -> Bus {
     let script = dir.join("owner.py");
     fs::write(&script, OWNER_PY).unwrap();
     // Stand-ins: an allowed service (the control) and dangerous ones.
-    let mut owner = Command::new("python3")
+    let mut owner = sam_runner::testenv::stand_in("python3")
         .arg(&script)
         .arg(&address)
         .env("SAM_TEST_FORGED_RECORD", dir.join("forged-reply-received"))
