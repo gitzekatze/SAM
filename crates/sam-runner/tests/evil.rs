@@ -42,6 +42,8 @@ fn usable() -> bool {
     let host = HostInfo::probe();
     sam_runner::bwrap::check(&host).is_ok()
         && ["sam-jail-run", "python3", "gdbus", "dbus-daemon"].iter().all(|t| have(t))
+        // The bus starts from the dbus-daemon SAM's own search finds (testenv).
+        && sam_core::util::which("dbus-daemon").is_some()
         // The stand-in services on the host use GObject's D-Bus support.
         && Command::new("python3").args(["-c", "from gi.repository import Gio"]).stderr(Stdio::null()).status().is_ok_and(|s| s.success())
 }
@@ -124,7 +126,7 @@ fn start_bus(dir: &Path) -> Bus {
     let script = dir.join("owner.py");
     fs::write(&script, OWNER_PY).unwrap();
     // Stand-ins: an allowed service (the control) and dangerous ones.
-    let mut owner = sam_runner::testenv::stand_in("python3")
+    let mut owner = sam_runner::testenv::python_stand_in()
         .arg(&script)
         .arg(&address)
         .env("SAM_TEST_FORGED_RECORD", dir.join("forged-reply-received"))
