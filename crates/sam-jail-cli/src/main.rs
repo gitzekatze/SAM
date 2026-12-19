@@ -1211,8 +1211,9 @@ fn real_main(cli: Cli) -> Result<()> {
                 yes,
             )?;
             // The steps from the settings the question was about to the
-            // planned ones, made on the record as it is then: the record is
-            // not read a second time, and no link is followed a second time
+            // planned ones are worked out from this one copy and made on
+            // the record as it is then, under the record lock. The app is
+            // found again by its id, so no link is followed a second time
             // between the question and the record.
             let e = app.change_permissions(&found.id, &cur, &new)?;
             let v = e.profile.permissions.get_key(&key)?;

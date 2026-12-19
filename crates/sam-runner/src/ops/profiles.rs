@@ -135,9 +135,13 @@ impl Sam {
     // ---------------------------------------------------------- profiles
 
     /// Makes `change` on the record of `id` as it is under the record lock,
-    /// then saves it as every change of an app's permissions is saved;
-    /// returns the record as saved. Every change of an app's permissions is
-    /// made this way, as one short change of the record as it is now, never
+    /// then ends the change (below) and saves it; returns the record as
+    /// saved. Every change of an app's permissions is made this way except
+    /// the save at the end of a start (`save_launch`), which adds the bus
+    /// names the app took and undoes repair steps on trial through
+    /// `Registry::update`, without this ending, and keeps the note of the
+    /// start it records. Each is one short change of the record as it is
+    /// now, never
     /// as a copy written back: what another SAM process saved meanwhile (an
     /// "unpack again", an update and their "look at it first" marks and
     /// notices, a folder granted elsewhere) stays. A change of some
@@ -384,10 +388,13 @@ impl Sam {
         self.change_profile(&e.id, grants, |now| {
             // Turned on or off meanwhile by another SAM process: nothing
             // left to do, and its settings from before stay as they are.
-            // The save still ends as every settings change ends (the note
-            // of a start that failed in setup is cleared): the other
-            // process's switch did the same moments before, so it can
-            // only clear the note of a start that failed in between.
+            // The save still ends as every settings change ends: the note
+            // of a start that failed in setup is cleared. That is right for
+            // every writer of the switch: this is the person's own switch
+            // at this moment, and it clears the note as their change would
+            // if it came a moment later. This holds also when the end of a
+            // failed start turned the mode off meanwhile, undoing it as a
+            // step on trial and keeping that start's note.
             if now.profile.compatibility_mode == on {
                 return Ok(());
             }
