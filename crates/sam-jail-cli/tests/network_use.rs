@@ -3193,12 +3193,15 @@ fn bwrap_works() -> bool {
 /// and `/etc/nsswitch.conf` (`hosts: files dns`), so the result does not
 /// depend on this computer's name service: a lookup of the host name goes
 /// to the DNS server, a lookup of `localhost` is answered from the file.
-/// It also hides nscd's sockets (`/run/nscd`, `/var/run/nscd`) under empty
-/// folders, so a connect to nscd fails on every computer.
-/// Before its first use in this test process, `getent` inside the same
-/// wrapper must fail for the host name and answer `localhost`; otherwise
-/// the test fails here, naming what does not hold. (Once: a lookup of the
-/// unknown name waits for the DNS server.)
+/// The two files are bound where this computer's name service reads them
+/// ([`name_service_file`]). It also hides nscd's sockets (`/run/nscd`,
+/// `/var/run/nscd`) under empty folders, so a connect to nscd fails on
+/// every computer.
+/// Before its first use in this test process, the wrapper must start
+/// (`true` inside it succeeds), and `getent` inside it must fail for the
+/// host name and answer `localhost`; otherwise the test fails here, naming
+/// what does not hold. (Once: a lookup of the unknown name waits for the
+/// DNS server.)
 fn outer_wrapper_args(root: &Path) -> Vec<std::ffi::OsString> {
     let hosts = root.join("outer-hosts");
     let nss = root.join("outer-nsswitch.conf");
@@ -3215,10 +3218,13 @@ fn outer_wrapper_args(root: &Path) -> Vec<std::ffi::OsString> {
     args.extend(["--dev-bind", "/", "/", "--ro-bind"].map(Into::into));
     args.extend([
         hosts.into_os_string(),
-        "/etc/hosts".into(),
+        name_service_file("hosts").into_os_string(),
         "--ro-bind".into(),
     ]);
-    args.extend([nss.into_os_string(), "/etc/nsswitch.conf".into()]);
+    args.extend([
+        nss.into_os_string(),
+        name_service_file("nsswitch.conf").into_os_string(),
+    ]);
     // nscd's sockets are hidden, so no traced command reaches nscd on any
     // computer (where nscd runs, a connect to it would succeed and its
     // request would count as a send by curl in its sandbox).
@@ -3257,6 +3263,20 @@ fn outer_wrapper_args(root: &Path) -> Vec<std::ffi::OsString> {
         }
     };
     CHECKED.call_once(|| {
+        // Without this, a wrapper that does not start would pass the first
+        // check below (its `getent` "fails") and leave only the second.
+        let started = std::process::Command::new(&args[0])
+            .args(&args[1..])
+            .arg("true")
+            .stdin(std::process::Stdio::null())
+            .output()
+            .unwrap();
+        assert!(
+            started.status.success(),
+            "precondition of the traced run: the test's own outer Bubblewrap does not start here ({}): {}",
+            started.status,
+            String::from_utf8_lossy(&started.stderr).trim()
+        );
         assert!(
             !getent(&name),
             "precondition of the traced run: inside its outer Bubblewrap, `getent hosts {name}` must fail (no name service may answer the unknown host name), but it answered"
@@ -3267,6 +3287,24 @@ fn outer_wrapper_args(root: &Path) -> Vec<std::ffi::OsString> {
         );
     });
     args
+}
+
+/// Where this computer's name service reads its file `name` of /etc, so
+/// the outer wrapper binds the test's file there: the place a link at
+/// `/etc/NAME` leads to (Fedora's `/etc/nsswitch.conf` is a link into
+/// `/etc/authselect`, and Bubblewrap mounts onto no link), openSUSE's
+/// `/usr/etc/NAME` when `/etc` has none (its C library reads that one
+/// then), and `/etc/NAME` otherwise.
+fn name_service_file(name: &str) -> PathBuf {
+    let etc = Path::new("/etc").join(name);
+    if let Ok(real) = fs::canonicalize(&etc) {
+        return real;
+    }
+    let vendor = Path::new("/usr/etc").join(name);
+    if fs::symlink_metadata(&etc).is_err() && vendor.is_file() {
+        return vendor;
+    }
+    etc
 }
 
 /// A host name no name service answers: `sam-unknown-` and digits that
