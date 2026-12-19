@@ -24,11 +24,13 @@
 - A terminal program's start line names that home by its place, beside
   the read-only home: "its own home folder at /run/sam/home (read and
   write)".
-- Landlock lets the app write its own home and never the read-only home.
+- Landlock lets the app write its own home and, in the read-only home,
+  only the places granted writable.
 - The sandbox check probes the app's own home: writable, the folder SAM
-  keeps for the app, never your home itself, and named by `HOME`. A
-  sandbox that leaves it read-only, or that shows another folder there,
-  fails the check.
+  keeps for the app where SAM keeps one, never your home itself, and
+  named by `HOME`. A sandbox that leaves it read-only, or that shows your
+  home there, fails the check; where SAM keeps the app's home between
+  starts, so does one that shows any other folder there.
 - SAM reads your `user-dirs.dirs` as a plain file only, at most 64 KiB (a
   larger file counts as empty), and only from the folder an absolute
   `XDG_CONFIG_HOME` names, else from `~/.config`, for the user folders it
