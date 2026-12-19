@@ -312,7 +312,7 @@ impl Config {
                 return Ok(Self::damaged(&file));
             }
         }
-        crate::format::backup_before_migration(&file, found, crate::format::CURRENT);
+        crate::format::backup_before_migration(&file, found, crate::format::CURRENT, s.as_bytes());
         c.format = crate::format::CURRENT;
         Ok(c)
     }

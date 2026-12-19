@@ -30,54 +30,71 @@ pub(crate) fn to_record_format(record: &mut Value, found: u32) {
     }
 }
 
+/// The start of the text the change check of format 2 wrote as the app's
+/// last error when it found the AppImage changed (untranslated). No job
+/// writes it in format 3: it named the change, not why the app cannot
+/// start.
+const CHANGE_CHECK_TEXT: &str = "AppImage changed: ";
+
 /// Format 2 to 3: the stored state becomes the facts it stood for, then it
 /// is dropped.
 /// - `missing`: the change check found no file (`source_missing`).
-/// - `broken`: the last unpacking failed (`unpack_failed`; only a failed
-///   unpacking stored it). Its error stays; a record without one gets a
-///   fixed text, so the app's page still says why.
+/// - `broken`, and any record without an unpacked copy: the last unpacking
+///   failed (`unpack_failed`), as add and *Unpack Again* now note it. Only a
+///   failed unpacking stored `broken`, and only a failed unpacking when the
+///   app was added leaves a record without an unpacked copy. Its error
+///   stays; a record without one gets a fixed text, so the app's page names
+///   the unpacking.
 /// - `ready` or `unsafe` while the file last seen differs from the one SAM
 ///   unpacked: the change check had found the unpacked file back (swapped
 ///   and swapped back) without noting it, so the file last seen becomes the
 ///   unpacked one, as the change check now notes it.
+/// - The change check's own text in `last_error` ([`CHANGE_CHECK_TEXT`]) is
+///   dropped; for a record whose unpacking failed, the fixed text takes its
+///   place.
 ///
 /// Any other state (`stale` among them) is what the facts already say.
 fn stored_state_to_facts(record: &mut Value) {
     let Some(o) = record.as_object_mut() else {
         return;
     };
-    let state = o.remove("state");
-    match state.as_ref().and_then(Value::as_str) {
-        Some("missing") => {
-            o.insert("source_missing".into(), true.into());
+    let stored = o.remove("state");
+    let state = stored.as_ref().and_then(Value::as_str);
+    if o.get("last_error")
+        .and_then(Value::as_str)
+        .is_some_and(|s| s.starts_with(CHANGE_CHECK_TEXT))
+    {
+        o.remove("last_error");
+    }
+    if state == Some("missing") {
+        o.insert("source_missing".into(), true.into());
+    }
+    let unpacked = o.get("extraction").is_some_and(Value::is_object);
+    if state == Some("broken") || !unpacked {
+        o.insert("unpack_failed".into(), true.into());
+        let said = o
+            .get("last_error")
+            .and_then(Value::as_str)
+            .is_some_and(|s| !s.trim().is_empty());
+        if !said {
+            o.insert(
+                "last_error".into(),
+                sam_core::i18n::tr("Unpacking failed.").into(),
+            );
         }
-        Some("broken") => {
-            o.insert("unpack_failed".into(), true.into());
-            let said = o
-                .get("last_error")
-                .and_then(Value::as_str)
-                .is_some_and(|s| !s.trim().is_empty());
-            if !said {
-                o.insert(
-                    "last_error".into(),
-                    sam_core::i18n::tr("Unpacking failed.").into(),
-                );
+    }
+    if matches!(state, Some("ready" | "unsafe")) {
+        let unpacked = o
+            .get("extraction")
+            .and_then(|x| x.get("source"))
+            .filter(|s| s.is_object())
+            .cloned();
+        if let Some(unpacked) = unpacked {
+            let seen = o.get("source").and_then(|s| s.get("sha256"));
+            if seen != unpacked.get("sha256") {
+                o.insert("source".into(), unpacked);
             }
         }
-        Some("ready" | "unsafe") => {
-            let unpacked = o
-                .get("extraction")
-                .and_then(|x| x.get("source"))
-                .filter(|s| s.is_object())
-                .cloned();
-            if let Some(unpacked) = unpacked {
-                let seen = o.get("source").and_then(|s| s.get("sha256"));
-                if seen != unpacked.get("sha256") {
-                    o.insert("source".into(), unpacked);
-                }
-            }
-        }
-        _ => {}
     }
 }
 
@@ -117,9 +134,11 @@ mod tests {
     }
 
     /// Each stored state becomes the facts it stood for: a missing file, a
-    /// failed unpacking (with its error, or a fixed text where it had none)
-    /// and a file swapped and swapped back; a changed file stays what its
-    /// facts say.
+    /// failed unpacking (with its error, or a fixed text where it had none
+    /// or only the change check's text) and a file swapped and swapped back;
+    /// a record without an unpacked copy is one whose unpacking failed; a
+    /// changed file stays what its facts say, without the change check's
+    /// text as its error.
     #[test]
     fn each_stored_state_becomes_the_facts_it_stood_for() {
         let e = moved(format_2("missing", |_| {}));
@@ -130,10 +149,38 @@ mod tests {
         assert!(e.unpack_failed && !e.source_missing);
         assert_eq!(e.last_error.as_deref(), Some("no room"));
         assert_eq!(e.state(), AppState::Broken);
-        for empty in [Value::Null, "".into(), "  ".into()] {
+        for empty in [
+            Value::Null,
+            "".into(),
+            "  ".into(),
+            "AppImage changed: size".into(),
+        ] {
             let e = moved(format_2("broken", |v| v["last_error"] = empty.clone()));
-            assert_eq!(e.last_error.as_deref(), Some("Unpacking failed."));
+            assert_eq!(
+                e.last_error.as_deref(),
+                Some("Unpacking failed."),
+                "{empty}"
+            );
         }
+        for state in ["stale", "missing"] {
+            let e = moved(format_2(state, |v| {
+                v["extraction"] = Value::Null;
+                v["last_error"] = "AppImage changed: size".into();
+            }));
+            assert!(e.unpack_failed, "{state}: never unpacked");
+            assert_eq!(
+                e.last_error.as_deref(),
+                Some("Unpacking failed."),
+                "{state}"
+            );
+        }
+        let e = moved(format_2("stale", |v| {
+            v["extraction"] = Value::Null;
+            v["last_error"] = "not an AppImage".into();
+        }));
+        assert!(e.unpack_failed);
+        assert_eq!(e.last_error.as_deref(), Some("not an AppImage"));
+        assert_eq!(e.state(), AppState::Broken);
 
         for state in ["ready", "unsafe"] {
             let e = moved(format_2(state, |v| v["source"] = file("swapped")));
@@ -147,9 +194,14 @@ mod tests {
         let e = moved(format_2("ready", |_| {}));
         assert_eq!(e.badge(), Badge::Ready);
 
-        let e = moved(format_2("stale", |v| v["source"] = file("changed")));
+        let e = moved(format_2("stale", |v| {
+            v["source"] = file("changed");
+            v["last_error"] = "AppImage changed: size".into();
+        }));
         assert_eq!(e.source.sha256, "changed");
         assert_eq!(e.state(), AppState::Stale);
+        assert!(!e.unpack_failed);
+        assert_eq!(e.last_error, None, "the change check's text is dropped");
     }
 
     /// The checksum is compared on the record as it is in the file: a

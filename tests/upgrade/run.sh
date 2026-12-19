@@ -3,8 +3,9 @@
 #
 #   tests/upgrade/run.sh [OLD_REF] WORKDIR     (OLD_REF defaults to v0.1.0)
 #   tests/upgrade/run.sh --self-test [PART]    (checks how the mode is chosen,
-#       PART mode, and the checks with the stand-in Bubblewrap, PART
-#       stand-in; both without PART)
+#       PART mode, the checks with the stand-in Bubblewrap, PART stand-in,
+#       and the yes the older version is given, PART yes; all three without
+#       PART)
 #
 # Builds this checkout's sam-jail first (into CARGO_TARGET_DIR when that is
 # set, as cargo does, else target/), so the test never checks an older
@@ -114,6 +115,19 @@ upgrade_mode() { # REF CHECKOUT TREE
         echo "break $um_old $um_new"
     else
         echo "continuity $um_old $um_new"
+    fi
+}
+
+# The yes the older version PROGRAM takes for a change that adds access:
+# prints --yes when the help of its `set` names that option, else nothing.
+# A SAM that asks before such a change (since the one rule for asking)
+# refuses it on the command line without --yes; SAM 0.1.0 does not know
+# the option. The changes the test makes are its own, so it gives the yes
+# wherever the older version takes one. A longer option that only begins
+# with --yes does not count.
+yes_for() { # PROGRAM
+    if "$1" set --help 2>/dev/null | grep -q -E -e '(^|[^[:alnum:]_-])--yes([^[:alnum:]_-]|$)'; then
+        echo --yes
     fi
 }
 
@@ -266,16 +280,37 @@ self_test_stand_in() {
     st_judge "stand-in: a refusal naming another record does not count" \
         "$(refused app-1 "$st/refused.log" "$st/bin/refuses" app-2)" "no, another error"
 }
-self_test() { # [PART]: mode, stand-in, or both without PART
-    case ${1:-both} in
-        mode | stand-in | both) ;;
-        *) echo "the self-test has no part $1 (mode, stand-in)" >&2; exit 2 ;;
+st_yes() { # WHAT PROGRAM WANT: WANT is --yes, or "no yes" when yes_for prints nothing
+    st_got=$(yes_for "$2")
+    st_judge "$1" "${st_got:-no yes}" "$3"
+}
+self_test_yes() {
+    # The programs stand in for older versions of SAM and answer only
+    # `set --help`, as the data creation asks them.
+    mkdir -p "$st/bin"
+    st_prog takes-yes "[ \"\$1 \$2\" = 'set --help' ] || exit 2
+printf '%s\\n' 'Usage: sam-jail set [OPTIONS] <APP> <KEY> <VALUE>' '      --yes   Make a change that adds access' '  -h, --help  Print help'"
+    st_prog knows-no-yes "[ \"\$1 \$2\" = 'set --help' ] || exit 2
+printf '%s\\n' 'Usage: sam-jail set <APP> <KEY> <VALUE>' '  -h, --help  Print help'"
+    st_prog takes-a-longer-option "[ \"\$1 \$2\" = 'set --help' ] || exit 2
+printf '%s\\n' 'Usage: sam-jail set [OPTIONS] <APP> <KEY> <VALUE>' '      --yes-to-all  Make every change' '  -h, --help  Print help'"
+    st_prog has-no-set 'echo "error: unrecognized subcommand" >&2; exit 2'
+    st_yes "yes: an older SAM whose set takes --yes, as every SAM since the one rule for asking, is given it" "$st/bin/takes-yes" --yes
+    st_yes "yes: an older SAM whose set does not know --yes, as SAM 0.1.0, is given none" "$st/bin/knows-no-yes" "no yes"
+    st_yes "yes: an option that only begins with --yes does not count" "$st/bin/takes-a-longer-option" "no yes"
+    st_yes "yes: an older SAM whose set gives no help is given none" "$st/bin/has-no-set" "no yes"
+}
+self_test() { # [PART]: mode, stand-in, yes, or all of them without PART
+    case ${1:-all} in
+        mode | stand-in | yes | all) ;;
+        *) echo "the self-test has no part $1 (mode, stand-in, yes)" >&2; exit 2 ;;
     esac
     st=$(mktemp -d "${TMPDIR:-/tmp}/sam-upgrade-self-test.XXXXXX")
     trap 'rm -rf "$st"' EXIT
     st_fail=0
-    case ${1:-both} in mode | both) self_test_mode ;; esac
-    case ${1:-both} in stand-in | both) self_test_stand_in ;; esac
+    case ${1:-all} in mode | all) self_test_mode ;; esac
+    case ${1:-all} in stand-in | all) self_test_stand_in ;; esac
+    case ${1:-all} in yes | all) self_test_yes ;; esac
     if [ $st_fail = 0 ]; then echo "RESULT pass"; else echo "RESULT fail"; fi
     exit $st_fail
 }
@@ -373,12 +408,8 @@ echo "== creating data with SAM $ref"
 id_of() { "$1" --json list | python3 -c "import json,sys; d=json.loads(sys.stdin.read().splitlines()[-1])['data']; print([a['id'] for a in d if a.get('name','').startswith('$2') or '$2'.lower() in a['id']][0])"; }
 writer=$(id_of "$old" Writer)
 player=$(id_of "$old" Player)
-# A SAM that asks before a change that adds access (since the one rule for
-# asking) refuses it on the command line without --yes; SAM 0.1.0 does not
-# know the option. The changes below are the test's own, so it gives the
-# yes wherever the older version takes one.
-yes=
-if "$old" set --help 2>/dev/null | grep -q -e '--yes'; then yes=--yes; fi
+# The changes below add access: the older version gets the yes it takes.
+yes=$(yes_for "$old")
 if [ "$mode" = break ]; then
     # Break mode starts from SAM 0.1.0, which still wrote the network mode
     # `filtered` and raw Bubblewrap arguments as `extra_backend_args`: the

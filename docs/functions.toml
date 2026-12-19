@@ -1459,6 +1459,7 @@ tests = ["records_changed_outside_sam_are_recognized", "a_save_of_an_older_copy_
   "a_change_check_during_the_page_does_not_refuse_its_confirmation",
   "each_stored_state_becomes_the_facts_it_stood_for",
   "the_checksum_of_an_older_record_is_compared_as_it_is_in_the_file",
+  "the_kept_original_is_the_text_sam_read",
 ]
 checks = ["tests/gui/app-page-atspi.sh"]
 
@@ -1592,6 +1593,7 @@ tests = [
   "an_apps_icon_is_kept_in_sams_icon_folder_and_goes_with_it",
   "the_extraction_folder_is_never_the_root_or_the_home_folder",
   "remove_deletes_the_private_home_only_with_yes",
+  "removing_an_app_without_its_data_deletes_the_copies_of_its_record",
   "cleanup_deletes_kept_data_only_with_yes",
   "the_window_confirms_a_new_sandbox_and_a_removal_exactly_when_it_asked",
 ]
@@ -1839,6 +1841,7 @@ tests = [
   "the_upgrade_test_builds_the_sam_it_checks",
   "the_upgrade_test_chooses_its_mode_from_the_two_source_trees",
   "the_upgrade_test_shows_its_stand_in_bubblewrap_sees_a_start",
+  "the_upgrade_test_gives_the_older_version_the_yes_it_takes",
   "release_builds_use_one_fixed_rust_and_stop_on_overflow",
   "release_builds_never_turn_on_debug_assertions",
   "cargo_config_only_replaces_sources",

@@ -535,9 +535,10 @@ pub struct AppEntry {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub source_missing: bool,
     /// The last unpacking failed (when the app was added or by *Unpack
-    /// Again*); `last_error` says why. Cleared by an unpacking that works
-    /// and by a start that ran without a failure in the sandbox setup while
-    /// the app had an unpacked copy. Not written while off.
+    /// Again*); `last_error` names the reason when it has one (a start's
+    /// failure in the sandbox setup replaces it). Cleared by an unpacking
+    /// that works and by a start that ran without a failure in the sandbox
+    /// setup while the app had an unpacked copy. Not written while off.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub unpack_failed: bool,
     pub category: String,

@@ -181,14 +181,18 @@ pub fn check_readable(path: &Path, found: u32, oldest: u32, launcher: &Path) -> 
 /// format this SAM writes for that kind of file, before SAM first saves it
 /// in that one: the settings file ([`CURRENT`]) and an app record of a
 /// format SAM still reads ([`RECORD`]; one older than [`OLDEST_READ`] is
-/// never read, see [`check_readable`]).
-pub fn backup_before_migration(path: &Path, found: u32, current: u32) {
+/// never read, see [`check_readable`]). `original` is the text SAM read
+/// from `path` and checked, never a second read: a save by another process
+/// in between must not be kept as the original. The copy is written in one
+/// step and readable by the user only, as SAM's other files; one kept
+/// earlier stays.
+pub fn backup_before_migration(path: &Path, found: u32, current: u32, original: &[u8]) {
     if found >= current {
         return;
     }
     let bak = with_suffix(path, &format!(".format{found}.bak"));
     if !bak.exists() {
-        let _ = fs::copy(path, &bak);
+        let _ = crate::util::atomic_write(&bak, original);
     }
 }
 
@@ -244,12 +248,40 @@ mod tests {
                 "{e}"
             );
         }
-        backup_before_migration(&f, RECORD, RECORD);
+        backup_before_migration(&f, RECORD, RECORD, b"{}");
         assert!(!d.path().join("x.json.format3.bak").exists());
-        backup_before_migration(&f, 0, CURRENT);
+        backup_before_migration(&f, 0, CURRENT, b"{}");
         assert!(d.path().join("x.json.format0.bak").exists());
         let moved = quarantine(&f).unwrap();
         assert!(!f.exists() && moved.exists());
         assert_eq!(damaged_files(&[d.path()]), vec![moved]);
+    }
+
+    /// The original SAM keeps of a file of an older format is the text it
+    /// read and checked, also when another process saved the file again in
+    /// between; it is readable by the user only, and one kept earlier stays.
+    #[test]
+    fn the_kept_original_is_the_text_sam_read() {
+        use std::os::unix::fs::PermissionsExt;
+        let d = tempfile::tempdir().unwrap();
+        let f = d.path().join("appimage-x-1.json");
+        let kept = d.path().join("appimage-x-1.json.format2.bak");
+        fs::write(&f, r#"{"format": 3, "saved": "meanwhile"}"#).unwrap();
+        backup_before_migration(&f, 2, RECORD, br#"{"format": 2, "read": "first"}"#);
+        assert_eq!(
+            fs::read_to_string(&kept).unwrap(),
+            r#"{"format": 2, "read": "first"}"#,
+            "the file as saved meanwhile was kept, not the text read"
+        );
+        assert_eq!(
+            fs::metadata(&kept).unwrap().permissions().mode() & 0o777,
+            0o600
+        );
+        backup_before_migration(&f, 2, RECORD, br#"{"format": 2, "read": "later"}"#);
+        assert_eq!(
+            fs::read_to_string(&kept).unwrap(),
+            r#"{"format": 2, "read": "first"}"#,
+            "the original kept first was replaced"
+        );
     }
 }

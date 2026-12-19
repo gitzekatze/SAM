@@ -56,8 +56,10 @@ the steps; the list says what it does and what stays a person's job.
      for no review, and still starts the apps.
 
    A format number that cannot be read stops the test with an error;
-   `tests/upgrade/run.sh --self-test` checks the choice of mode and the
-   checks with the stand-in Bubblewrap. It runs only
+   `tests/upgrade/run.sh --self-test` checks the choice of mode, the
+   checks with the stand-in Bubblewrap, and the yes the test gives the last
+   version for its own changes that add access (`--yes` where that
+   version's `sam-jail set` takes it, none for v0.1.0). It runs only
    in a container of its own or in an account without a desktop session
    ([testing](testing.md)).
    `scripts/new-version.sh` hands it to the program

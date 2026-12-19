@@ -404,14 +404,14 @@ SAM's files carry a format number:
   setting in the flat form (`network = "full"` directly under
   `[permissions]`) is moved aside as damaged where SAM can write the
   presets folder, and `sam-jail` names it.
-- A newer SAM reads an app record of an older format it still knows (the
-  format of the versions after SAM 0.1.0) in its own format and saves it
-  so the next time it saves it, keeping its original once
-  (`<id>.json.format<N>.bak`). A record changed outside SAM asks to be
-  looked at first, in the older format too.
-- A newer SAM leaves app records of a format older than that (SAM 0.1.0's)
-  untouched and does not read them; `sam-jail list` names each. Add the
-  app again to use it. To
+- A newer SAM reads an app record of the format just before its own
+  (format 2) in its own format and saves it in that format the next time
+  it saves it, keeping its original once (`<id>.json.format<N>.bak`). A
+  record changed outside SAM asks to be looked at first, in the older
+  format too.
+- A newer SAM leaves app records of a still older format (SAM 0.1.0's and
+  those of development versions before format 2) untouched and does not
+  read them; `sam-jail list` names each. Add the app again to use it. To
   remove the old app, delete its record
   (`~/.local/share/sam/apps/<id>.json`) and its menu entry
   (`~/.local/share/applications/sam-<id>.desktop`); SAM's cleanup then

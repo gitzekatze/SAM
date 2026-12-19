@@ -632,6 +632,11 @@ impl Sam {
             if previous.exists() {
                 remove_tree(&previous)?;
             }
+            // The originals of its record SAM kept before a format step:
+            // they hold the app's settings, paths and environment values.
+            for copy in self.record_copies(&entry.id) {
+                fs::remove_file(&copy).with_context(|| format!("removing {}", copy.display()))?;
+            }
         }
         // A download that waited for an answer about its signature.
         let waiting = self.paths.data_dir.join("update-consent").join(&entry.id);
@@ -647,8 +652,9 @@ impl Sam {
     /// its unpacked copy (only inside SAM's own unpack folder, as `remove`
     /// checks), its private home with its size, logs, writable app folder
     /// layer, the version an update replaced, a download that waits for an
-    /// answer, its icons and its runtime folder, each when it exists now.
-    /// `remove APP` without `--yes` shows this and stops.
+    /// answer, its icons, the originals of its record kept before a format
+    /// step and its runtime folder, each when it exists now. `remove APP`
+    /// without `--yes` shows this and stops.
     pub fn removal(&self, query: &str) -> Result<Removal> {
         let entry = self.resolve(query)?;
         let mut files: Vec<PathBuf> = vec![
@@ -663,6 +669,7 @@ impl Sam {
                 .join(format!("sam-{}.{ext}", entry.id))
         }));
         files.retain(|p| p.exists());
+        files.extend(self.record_copies(&entry.id));
         let mut dirs = Vec::new();
         if let Some(x) = &entry.extraction {
             if let (Ok(root), Ok(base)) = (
@@ -700,6 +707,26 @@ impl Sam {
                 .map(|h| h.original.clone())
                 .collect(),
         })
+    }
+
+    /// The originals of the record of app `id` that SAM kept before a
+    /// format step (`apps/<id>.json.format<N>.bak`), sorted. Only files: a
+    /// link of that name is neither listed nor removed, as SAM's cleanup
+    /// treats it ([`Self::leftover_data`]).
+    fn record_copies(&self, id: &str) -> Vec<PathBuf> {
+        let Ok(rd) = fs::read_dir(self.paths.apps_dir()) else {
+            return Vec::new();
+        };
+        let mut out: Vec<PathBuf> = rd
+            .flatten()
+            .filter(|e| {
+                sam_storage::record_copy_id(&e.file_name().to_string_lossy()) == Some(id)
+                    && e.file_type().is_ok_and(|t| t.is_file())
+            })
+            .map(|e| e.path())
+            .collect();
+        out.sort();
+        out
     }
 
     /// Removes SAM from this computer: closes and removes, one after
@@ -855,11 +882,12 @@ impl Sam {
     /// writable app folder layer and logs, the earlier version an update
     /// kept (`update-backups/<id>/`), its cached icons (`icons/sam-<id>.png`,
     /// `.svg`, `.xpm`), the second copy of its menu entry that SAM keeps in
-    /// its data folder (`desktop/sam-<id>.desktop`) and the copy of its
-    /// record that an earlier SAM kept before migrating it
+    /// its data folder (`desktop/sam-<id>.desktop`) and the copies of its
+    /// record that SAM kept before moving it to a newer format
     /// (`apps/<id>.json.format<N>.bak`). Of these, `remove --keep-data`
-    /// keeps the private home, writable app folder layer, logs and the
-    /// earlier version; an app whose record was deleted, as the reason for a
+    /// keeps the private home, writable app folder layer, logs, the earlier
+    /// version and the copies of its record (`remove` without it deletes
+    /// them); an app whose record was deleted, as the reason for a
     /// record of an older format says, leaves all of them. Its menu entry in
     /// the person's menu folder is never offered: that reason names it for
     /// the person to delete. Only names that are app IDs; never SAM's own
@@ -2814,6 +2842,63 @@ mod tests {
         assert_eq!(listed(&sam), [id], "not offered once its record is deleted");
         sam.remove_leftover_data().unwrap();
         assert!(!home.exists(), "not removed once its record is deleted");
+    }
+
+    /// Removing an app without keeping its data also deletes the originals
+    /// of its record that SAM kept before a format step
+    /// (`<id>.json.format<N>.bak`), which hold the app's settings, paths and
+    /// environment values, and lists them first among what it would
+    /// delete. Another app's copies stay, and a link of that name is neither
+    /// listed nor followed: what it leads to stays. With `--keep-data` the
+    /// copies stay with the rest of the kept data, for cleanup to offer.
+    /// Before, they stayed behind until a cleanup.
+    #[test]
+    fn removing_an_app_without_its_data_deletes_the_copies_of_its_record() {
+        let t = tempfile::tempdir().unwrap();
+        let sam = Sam::with_paths(Paths::rooted(t.path())).unwrap();
+        let apps = sam.paths.apps_dir();
+        let (gone, other, kept) = (
+            "appimage-gone-1234",
+            "appimage-other-5678",
+            "appimage-kept-9abc",
+        );
+        for id in [gone, other, kept] {
+            let mut e = AppEntry {
+                id: id.into(),
+                ..Default::default()
+            };
+            sam.registry().save(&mut e).unwrap();
+        }
+        let copy = |id: &str, n: u32| apps.join(format!("{id}.json.format{n}.bak"));
+        for (id, n) in [(gone, 0), (gone, 2), (other, 2), (kept, 2)] {
+            fs::write(
+                copy(id, n),
+                r#"{"format": 2, "env": {"API_KEY": "secret"}}"#,
+            )
+            .unwrap();
+        }
+        let outside = t.path().join("outside.txt");
+        fs::write(&outside, "not SAM's").unwrap();
+        std::os::unix::fs::symlink(&outside, copy(gone, 1)).unwrap();
+
+        let listed = sam.removal(gone).unwrap().files;
+        for n in [0, 2] {
+            assert!(
+                listed.contains(&copy(gone, n)),
+                "format {n} not listed: {listed:?}"
+            );
+        }
+        assert!(!listed.contains(&copy(gone, 1)), "a link was listed");
+        assert!(!listed.contains(&copy(other, 2)), "another app's copy");
+        sam.remove(gone, false).unwrap();
+        for n in [0, 2] {
+            assert!(!copy(gone, n).exists(), "format {n}: not removed");
+        }
+        assert_eq!(fs::read_to_string(&outside).unwrap(), "not SAM's");
+        assert!(copy(other, 2).exists(), "another app's copy was removed");
+
+        sam.remove(kept, true).unwrap();
+        assert!(copy(kept, 2).exists(), "removed although its data is kept");
     }
 
     /// What [`old_app_files`] made: the paths cleanup offers, sorted, and

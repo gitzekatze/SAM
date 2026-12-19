@@ -47,8 +47,8 @@ pub struct Registry {
 // - Within one process it is not re-entrant: a change passed to `update`
 //   must not save a record itself (it would wait for its own lock).
 // - Older SAM versions do not take it. This SAM does not read the records
-//   of the oldest (format 1 and older), but a save by an older SAM running
-//   at the same time can still overwrite one of this SAM's.
+//   of the oldest versions (format 1 and older), but a save by an older SAM
+//   running at the same time can still overwrite one of this SAM's.
 // Reading needs no lock: a record is replaced in one step (`atomic_write`).
 
 /// How long a save of an app record waits for another SAM process to
@@ -303,7 +303,10 @@ impl Registry {
                 )
             );
         }
-        sam_core::format::backup_before_migration(p, found, sam_core::format::RECORD);
+        // The original kept is the text read and checked above, never the
+        // file read again: a save by another process in between would be
+        // kept as the original for good.
+        sam_core::format::backup_before_migration(p, found, sam_core::format::RECORD, s.as_bytes());
         // Changed by something other than SAM? Every record SAM writes carries
         // its checksum, so a missing one counts as a change too (regression:
         // deleting the checksum, or the checksum and the format number, hid

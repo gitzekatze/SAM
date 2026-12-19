@@ -73,7 +73,9 @@ fn failed_setup() -> Value {
 /// saved in it again, shows the badge it showed before; the accepted
 /// changes show the truer badge and are asserted as themselves: (a) an app
 /// that never unpacked and whose file then changed is *Broken*, for the
-/// unpack that failed, instead of *Stale*; (d) an app unsafe to sandbox
+/// unpack that failed, instead of *Stale*, and its page names the failed
+/// unpacking instead of the change (the change check's text, which no job
+/// writes any more, is dropped from every record); (d) an app unsafe to sandbox
 /// whose stored state had become *Ready* and whose last start failed in
 /// the setup is *Unsafe* instead of *Broken*. A stored *Stale* whose file
 /// the change check found back with only its details changed is *Ready*, as
@@ -148,7 +150,10 @@ fn every_badge_is_the_same_after_the_format_step() {
             "stale",
             Box::new({
                 let another = another.clone();
-                move |v| v["source"] = another
+                move |v| {
+                    v["source"] = another;
+                    v["last_error"] = "AppImage changed: size".into();
+                }
             }),
             Badge::Stale,
             Badge::Stale,
@@ -292,11 +297,18 @@ fn every_badge_is_the_same_after_the_format_step() {
                 saved.extraction.as_ref().map(|x| &x.source),
                 "the file last seen is the unpacked one"
             ),
-            "(a) never unpacked, then its file changed" => assert_eq!(
-                saved.last_error.as_deref(),
-                Some("AppImage changed: size"),
-                "its error stays as it was"
+            "stale" => assert_eq!(
+                saved.last_error, None,
+                "the change check's text is no error"
             ),
+            "(a) never unpacked, then its file changed" => {
+                assert!(saved.unpack_failed, "its unpacking failed");
+                assert_eq!(
+                    saved.last_error.as_deref(),
+                    Some("Unpacking failed."),
+                    "its page names the unpacking, not the change"
+                );
+            }
             _ => {}
         }
     }
@@ -352,14 +364,32 @@ fn every_badge_is_the_same_after_the_format_step() {
 
 /// The app's page shows the app; before the person confirms it, the change
 /// check finds its AppImage gone. The confirmation still goes through: what
-/// the change check records is no part of what a review confirms.
+/// the change check records is no part of what a review confirms. The
+/// record is one of this SAM's format, so the test does not rest on the
+/// format step.
 #[test]
 fn a_change_check_during_the_page_does_not_refuse_its_confirmation() {
     let tmp = tempfile::tempdir().unwrap();
     let file = tmp.path().join("Tool.AppImage");
     fs::write(&file, "the version SAM unpacked").unwrap();
-    let sam = plant_format_2(tmp.path(), &file, "ready", |v| v["reviewed"] = false.into());
-    sam.registry().update(ID, |_| {}).unwrap();
+    let paths = Paths::rooted(&tmp.path().join("sam"));
+    let seen = fingerprint::compute(&file).unwrap();
+    let mut e = AppEntry {
+        id: ID.into(),
+        name: "Tool".into(),
+        source_path: file.clone(),
+        source: seen.clone(),
+        extraction: Some(ExtractionInfo {
+            source: seen,
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    sam_storage::Registry::new(&paths).save(&mut e).unwrap();
+    let sam = Sam::with_paths(paths).unwrap();
+    let saved: Value =
+        serde_json::from_str(&fs::read_to_string(sam.paths.app_file(ID)).unwrap()).unwrap();
+    assert_eq!(saved["format"], sam_core::format::RECORD, "{saved}");
     // The page is drawn.
     let shown = sam_storage::review_fingerprint(&sam.resolve(ID).unwrap()).unwrap();
     assert_eq!(record(&sam).badge(), Badge::NeedsReview);
