@@ -1210,13 +1210,11 @@ fn real_main(cli: Cli) -> Result<()> {
                 },
                 yes,
             )?;
-            // The value as asked about, for every key (also the whole
-            // `filesystem`, which holds the lists): its folder texts are
-            // cleaned already, so cleaning them again changes nothing, and
-            // no link is followed a second time between the question and
-            // the record.
-            let value = serde_json::to_string(&new.get_key(&key)?)?;
-            let e = app.set_permission(&q, &key, &value)?;
+            // The steps from the settings the question was about to the
+            // planned ones, made on the record as it is then: the record is
+            // not read a second time, and no link is followed a second time
+            // between the question and the record.
+            let e = app.change_permissions(&found.id, &cur, &new)?;
             let v = e.profile.permissions.get_key(&key)?;
             let eval = app.evaluate(&e.profile.permissions, Some(&e), &app.host());
             out.emit(

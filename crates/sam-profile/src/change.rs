@@ -16,18 +16,26 @@ use serde_json::{Map, Value};
 /// The maps of the settings: each entry is changed on its own.
 const MAPS: &[&str] = &["environment.set"];
 
-/// The lists whose order and neighbours carry their meaning, so they are
-/// set as one value: the raw Bubblewrap arguments (`--bind A B` is three
-/// items in a row), a setting SAM no longer supports and only takes away.
-const ONE_VALUE: &[&str] = &[RAW_ARGUMENTS_KEY];
+/// The lists set as one value, because the whole list means more than its
+/// items:
+/// - the raw Bubblewrap arguments, whose order and neighbours carry their
+///   meaning (`--bind A B` is three items in a row), a setting SAM no
+///   longer supports and only takes away;
+/// - the app's own ports: an empty list means that the app's ports are
+///   detected automatically (`NetworkPerms::app_ports`), so take-outs from
+///   one copy must never add up to the automatic choice, which none of
+///   them asked for.
+const ONE_VALUE: &[&str] = &[RAW_ARGUMENTS_KEY, "network.app_ports"];
 
 /// One step of a change, named by the setting's key path as `sam-jail set`
 /// names it (`network.mode`, `filesystem.custom_read`).
 #[derive(Debug, Clone, PartialEq)]
 pub enum Step {
-    /// Sets a setting to `value`, where it was `was`. `None` is a setting
-    /// the saved form leaves out while it has its default (Room service
-    /// on, no Landlock choice, an empty list of bus rules).
+    /// Sets a setting to `value`, where it was `was`: a single value, or a
+    /// list set as one value (the raw Bubblewrap arguments, the app's own
+    /// ports). `None` is a setting the saved form leaves out while it has
+    /// its default: Room service on, no Landlock choice, *Your files* at
+    /// no access, no raw Bubblewrap arguments.
     Set {
         key: String,
         was: Option<Value>,
@@ -90,7 +98,8 @@ impl SettingsChange {
     /// The steps that turn `from` into `to`: a setting that differs is set,
     /// an item new in a list is added and one gone from it is taken out,
     /// and an entry of a map is set or taken out. Lists and maps are never
-    /// one value, except the lists whose order carries their meaning.
+    /// one value, except the lists whose order or emptiness carries a
+    /// meaning of its own.
     pub fn between(from: &PermissionSet, to: &PermissionSet) -> Result<Self> {
         let (f, t) = (serde_json::to_value(from)?, serde_json::to_value(to)?);
         let mut steps = Vec::new();
@@ -312,7 +321,12 @@ impl Step {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use sam_core::permissions::permission_catalog;
+    use sam_core::permissions::{
+        permission_catalog, Access, AdvancedPerms, AudioPerms, DbusBusPerms, DbusMode, DbusPerms,
+        DbusSystemPerms, DevicePerms, DisplayPerms, EnvPerms, FilesystemPerms, HostRuntime,
+        IntegrationPerms, NetworkMode, NetworkPerms, SocketPerms,
+    };
+    use serde_json::json;
 
     /// The settings `base` with the list or map at the key path `key` set
     /// to `value` (in the saved form).
@@ -329,69 +343,198 @@ mod tests {
         group.get(name).cloned().unwrap_or(Value::Array(Vec::new()))
     }
 
+    /// Settings in which every list holds an item, the map an entry, and
+    /// every setting the saved form leaves out at its default another
+    /// value, so that their saved form shows every setting. Every field is
+    /// named, with no `..`: a field added to the settings stops this from
+    /// compiling until it is named here too.
+    fn filled() -> PermissionSet {
+        let item = || vec!["x".to_string()];
+        PermissionSet {
+            filesystem: FilesystemPerms {
+                opened_files: Access::Ro,
+                home: false,
+                home_access: Access::Ro,
+                files: Access::Ro,
+                documents: Access::None,
+                downloads: Access::None,
+                music: Access::None,
+                pictures: Access::None,
+                videos: Access::None,
+                desktop: Access::None,
+                ssh: false,
+                gnupg: false,
+                hidden_files: false,
+                custom_read: item(),
+                custom_write: item(),
+            },
+            network: NetworkPerms {
+                mode: NetworkMode::Localhost,
+                host_ports: item(),
+                app_ports: item(),
+            },
+            devices: DevicePerms {
+                gpu: false,
+                webcam: false,
+                gamepads: false,
+                input: false,
+                usb: false,
+                bluetooth: false,
+            },
+            audio: AudioPerms {
+                enabled: false,
+                pipewire: false,
+                alsa_raw: false,
+                direct: false,
+            },
+            display: DisplayPerms {
+                wayland: false,
+                x11: false,
+                wayland_privileged: false,
+            },
+            dbus: DbusPerms {
+                session: DbusBusPerms {
+                    mode: DbusMode::Filtered,
+                    allow: item(),
+                    deny: item(),
+                    own: item(),
+                    calls: item(),
+                    broadcasts: item(),
+                },
+                system: DbusSystemPerms {
+                    mode: DbusMode::None,
+                },
+            },
+            sockets: SocketPerms {
+                ssh_agent: false,
+                cups: false,
+                custom: item(),
+            },
+            environment: EnvPerms {
+                passthrough: item(),
+                set: [("X".to_string(), "x".to_string())].into(),
+            },
+            advanced: AdvancedPerms {
+                host_runtime: HostRuntime::Minimal,
+                persistent_home: false,
+                landlock: Some(true),
+                seccomp_strict: false,
+                seccomp_baseline: false,
+                allow_userns: false,
+                room_service: false,
+                host_themes: false,
+                writable_appdir: false,
+                removed_bwrap_args: item(),
+                system_libraries: item(),
+            },
+            integrations: IntegrationPerms {
+                keyring: false,
+                media_controls: false,
+                file_manager: false,
+                screen_sharing: false,
+                input_method: false,
+            },
+        }
+    }
+
+    /// The settings in the saved form `v` below the key path `path`, with
+    /// their saved values: a group of settings is walked into; a setting
+    /// the catalogue names (`named`) is one setting, also where it is a
+    /// map (the variables set in the sandbox).
+    fn settings<'a>(v: &'a Value, path: &str, named: &[&str], out: &mut Vec<(String, &'a Value)>) {
+        match v {
+            Value::Object(group) if !named.contains(&path) => {
+                for (name, sub) in group {
+                    settings(sub, &joined(path, name), named, out);
+                }
+            }
+            _ => out.push((path.to_string(), v)),
+        }
+    }
+
     /// Every list of an app's settings changes item by item, so an item
     /// added elsewhere meanwhile stays when another item is added from an
-    /// old copy; the raw Bubblewrap arguments, whose order and neighbours
-    /// carry their meaning, are set as one value; the variables set in the
-    /// sandbox change entry by entry. A list or map added to the settings
-    /// later fails here until its kind is named.
+    /// old copy, except the lists set as one value: the raw Bubblewrap
+    /// arguments, whose order and neighbours carry their meaning, and the
+    /// app's own ports, where an empty list means that they are detected
+    /// automatically, so two changes from one copy that each take out
+    /// another port never end in automatic ports. The variables set in the
+    /// sandbox change entry by entry. The lists and maps are found in the
+    /// saved form of settings in which each of them is filled ([`filled`],
+    /// which names every field, so a new field does not compile until it
+    /// is named there), also those the saved form leaves out while empty;
+    /// each setting found must be in the catalogue or be the raw arguments
+    /// (which the catalogue leaves out), so a map is never taken for a
+    /// group of settings. A list or map added later fails here until its
+    /// kind is named.
     #[test]
     fn every_list_and_map_of_the_settings_has_its_kind_named() {
+        const ITEM_BY_ITEM: [&str; 11] = [
+            "advanced.system_libraries",
+            "dbus.session.allow",
+            "dbus.session.broadcasts",
+            "dbus.session.calls",
+            "dbus.session.deny",
+            "dbus.session.own",
+            "environment.passthrough",
+            "filesystem.custom_read",
+            "filesystem.custom_write",
+            "network.host_ports",
+            "sockets.custom",
+        ];
+        const AS_ONE_VALUE: [&str; 2] = [RAW_ARGUMENTS_KEY, "network.app_ports"];
         let base = PermissionSet::default();
-        let mut lists = Vec::new();
-        let mut maps = Vec::new();
-        for info in permission_catalog() {
-            match base.get_key(info.key).unwrap() {
-                Value::Array(_) => lists.push(info.key),
-                Value::Object(_) => maps.push(info.key),
-                _ => {}
-            }
-        }
-        lists.sort_unstable();
-        assert_eq!(
-            lists,
-            [
-                "advanced.system_libraries",
-                "dbus.session.allow",
-                "dbus.session.broadcasts",
-                "dbus.session.calls",
-                "dbus.session.deny",
-                "dbus.session.own",
-                "environment.passthrough",
-                "filesystem.custom_read",
-                "filesystem.custom_write",
-                "network.app_ports",
-                "network.host_ports",
-                "sockets.custom",
-            ],
-            "a new list: decide whether it changes item by item or as one value"
-        );
-        assert_eq!(maps, MAPS, "a new map: name it in MAPS");
-        for key in &lists {
-            let read = with(&base, key, serde_json::json!(["old"]));
-            let meanwhile = with(&base, key, serde_json::json!(["old", "meanwhile"]));
-            let mine = with(&base, key, serde_json::json!(["old", "mine"]));
+        for key in ITEM_BY_ITEM {
+            let read = with(&base, key, json!(["old"]));
+            let meanwhile = with(&base, key, json!(["old", "meanwhile"]));
+            let mine = with(&base, key, json!(["old", "mine"]));
             let change = SettingsChange::between(&read, &mine).unwrap();
             for clash in [Clash::Refuse, Clash::Mine] {
                 let got = change.apply(&meanwhile, clash).unwrap();
                 assert_eq!(
                     at(&got, key),
-                    serde_json::json!(["old", "meanwhile", "mine"]),
+                    json!(["old", "meanwhile", "mine"]),
                     "{key}, {clash:?}"
                 );
             }
             // Taken out here, while another item was added meanwhile.
-            let none = with(&base, key, serde_json::json!([]));
+            let none = with(&base, key, json!([]));
             let got = SettingsChange::between(&read, &none)
                 .unwrap()
                 .apply(&meanwhile, Clash::Refuse)
                 .unwrap();
-            assert_eq!(at(&got, key), serde_json::json!(["meanwhile"]), "{key}");
+            assert_eq!(at(&got, key), json!(["meanwhile"]), "{key}");
+        }
+        for key in AS_ONE_VALUE {
+            // Two changes from one copy, each taking out another item: the
+            // later one sets the whole list, so the two never add up to an
+            // empty list (for the app's ports: detected automatically);
+            // with `Refuse` the list is named as changed meanwhile.
+            let read = with(&base, key, json!(["a", "b"]));
+            let meanwhile = with(&base, key, json!(["a"]));
+            let mine = with(&base, key, json!(["b"]));
+            let change = SettingsChange::between(&read, &mine).unwrap();
+            let got = change.apply(&meanwhile, Clash::Mine).unwrap();
+            assert_eq!(
+                at(&got, key),
+                json!(["b"]),
+                "{key}: the later change sets the whole list"
+            );
+            assert!(
+                matches!(change.steps.as_slice(), [Step::Set { key: k, .. }] if k == key),
+                "{key}: {change:?}"
+            );
+            let refused = change.apply(&meanwhile, Clash::Refuse).unwrap_err();
+            assert_eq!(
+                refused.downcast_ref::<ChangedMeanwhile>(),
+                Some(&ChangedMeanwhile(vec![key.to_string()])),
+                "{key}"
+            );
         }
         // The raw Bubblewrap arguments: one value, so only an emptied list
         // can be the change (SAM no longer sets them).
-        let read = with(&base, RAW_ARGUMENTS_KEY, serde_json::json!(["--a", "x"]));
-        let meanwhile = with(&base, RAW_ARGUMENTS_KEY, serde_json::json!(["--b", "y"]));
+        let read = with(&base, RAW_ARGUMENTS_KEY, json!(["--a", "x"]));
+        let meanwhile = with(&base, RAW_ARGUMENTS_KEY, json!(["--b", "y"]));
         let change = SettingsChange::between(&read, &base).unwrap();
         assert_eq!(change.steps.len(), 1, "{change:?}");
         assert!(matches!(&change.steps[0], Step::Set { key, .. } if key == RAW_ARGUMENTS_KEY));
@@ -399,24 +542,49 @@ mod tests {
         assert!(got.advanced.removed_bwrap_args.is_empty());
         assert!(change.apply(&meanwhile, Clash::Refuse).is_err());
         // The variables: an entry set here and one taken away meanwhile.
-        let read = with(
-            &base,
-            "environment.set",
-            serde_json::json!({"A": "1", "B": "2"}),
-        );
-        let meanwhile = with(&base, "environment.set", serde_json::json!({"B": "2"}));
+        let read = with(&base, "environment.set", json!({"A": "1", "B": "2"}));
+        let meanwhile = with(&base, "environment.set", json!({"B": "2"}));
         let mine = with(
             &base,
             "environment.set",
-            serde_json::json!({"A": "1", "B": "2", "C": "3"}),
+            json!({"A": "1", "B": "2", "C": "3"}),
         );
         let got = SettingsChange::between(&read, &mine)
             .unwrap()
             .apply(&meanwhile, Clash::Refuse)
             .unwrap();
-        assert_eq!(
-            at(&got, "environment.set"),
-            serde_json::json!({"B": "2", "C": "3"})
+        assert_eq!(at(&got, "environment.set"), json!({"B": "2", "C": "3"}));
+        // Every list and map, found in the saved form of filled settings.
+        let catalogue: Vec<&str> = permission_catalog().iter().map(|i| i.key).collect();
+        let saved = serde_json::to_value(filled()).unwrap();
+        let mut found = Vec::new();
+        settings(&saved, "", &catalogue, &mut found);
+        let unnamed: Vec<&str> = found
+            .iter()
+            .map(|(key, _)| key.as_str())
+            .filter(|key| !catalogue.contains(key) && *key != RAW_ARGUMENTS_KEY)
+            .collect();
+        assert!(
+            unnamed.is_empty(),
+            "settings the catalogue does not name, so their kind cannot be told: {unnamed:?}"
         );
+        let mut lists: Vec<&str> = found
+            .iter()
+            .filter(|(_, v)| v.is_array())
+            .map(|(key, _)| key.as_str())
+            .collect();
+        lists.sort_unstable();
+        let mut kinds: Vec<&str> = ITEM_BY_ITEM.iter().chain(&AS_ONE_VALUE).copied().collect();
+        kinds.sort_unstable();
+        assert_eq!(
+            lists, kinds,
+            "a new list: decide whether it changes item by item or as one value"
+        );
+        let maps: Vec<&str> = found
+            .iter()
+            .filter(|(_, v)| v.is_object())
+            .map(|(key, _)| key.as_str())
+            .collect();
+        assert_eq!(maps, MAPS, "a new map: name it in MAPS");
     }
 }

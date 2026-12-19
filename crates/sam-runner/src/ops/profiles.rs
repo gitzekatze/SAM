@@ -135,10 +135,10 @@ impl Sam {
     // ---------------------------------------------------------- profiles
 
     /// Makes `change` on the record of `id` as it is under the record lock,
-    /// then saves it as every change of an app's settings is saved; returns
-    /// the record as saved. Every change of an app's settings is made this
-    /// way, as one short change of the record as it is now, never as a
-    /// copy written back: what another SAM process saved meanwhile (an
+    /// then saves it as every change of an app's permissions is saved;
+    /// returns the record as saved. Every change of an app's permissions is
+    /// made this way, as one short change of the record as it is now, never
+    /// as a copy written back: what another SAM process saved meanwhile (an
     /// "unpack again", an update and their "look at it first" marks and
     /// notices, a folder granted elsewhere) stays. A change of some
     /// settings makes its named steps ([`sam_profile::SettingsChange`]); a
@@ -384,6 +384,10 @@ impl Sam {
         self.change_profile(&e.id, grants, |now| {
             // Turned on or off meanwhile by another SAM process: nothing
             // left to do, and its settings from before stay as they are.
+            // The save still ends as every settings change ends (the note
+            // of a start that failed in setup is cleared): the other
+            // process's switch did the same moments before, so it can
+            // only clear the note of a start that failed in between.
             if now.profile.compatibility_mode == on {
                 return Ok(());
             }
@@ -1584,6 +1588,125 @@ mod record_lock_tests {
         let vars = sam.resolve(ID).unwrap().profile.permissions.environment.set;
         assert_eq!(vars.get("OLD"), None, "the variable taken away stays away");
         assert_eq!(vars.get("NEW").map(String::as_str), Some("2"), "{vars:?}");
+    }
+
+    /// Two changes made from one copy of the record, each taking out
+    /// another of the app's own ports, never leave the list empty, which
+    /// means that the app's ports are detected automatically, a choice
+    /// neither change made: the app's ports are one setting, so the later
+    /// save sets the whole list, and the window's planned change from the
+    /// copy is refused as changed meanwhile.
+    #[test]
+    fn two_changes_from_one_copy_never_end_in_automatic_ports() {
+        let t = tempfile::tempdir().unwrap();
+        let paths = Paths::rooted(t.path());
+        let sam = Sam::with_paths(paths.clone()).unwrap();
+        const ID: &str = "appimage-ports-1a2b";
+        let mut e = AppEntry {
+            id: ID.into(),
+            name: "Ports".into(),
+            ..Default::default()
+        };
+        e.profile.permissions.network.mode = sam_core::permissions::NetworkMode::Localhost;
+        e.profile.permissions.network.app_ports = vec!["8080".into(), "9090".into()];
+        sam.registry().save_confirmed(&mut e).unwrap();
+        let copy = e.profile.permissions.clone();
+        // The first change takes out 9090; it is read and saved between the
+        // second's read and its save. The second takes out 8080.
+        let first = paths.clone();
+        meanwhile(move || {
+            Sam::with_paths(first)
+                .unwrap()
+                .set_permission(ID, "network.app_ports", "8080")
+                .unwrap();
+        });
+        sam.set_permission(ID, "network.app_ports", "9090").unwrap();
+        let ports = sam
+            .resolve(ID)
+            .unwrap()
+            .profile
+            .permissions
+            .network
+            .app_ports;
+        assert_eq!(
+            ports,
+            vec!["9090".to_string()],
+            "the later change sets the whole list, never none"
+        );
+        // The window's change from the copy, taking out 9090 while 8080 was
+        // taken out meanwhile: refused, and nothing changes.
+        let mut to = copy.clone();
+        to.network.app_ports = vec!["8080".into()];
+        let err = sam
+            .plan_change(ID, &PermissionChange { from: copy, to })
+            .unwrap_err();
+        assert_eq!(
+            sam_core::error::code_of(&err),
+            Some("changed-meanwhile"),
+            "{err:#}"
+        );
+    }
+
+    /// Compatibility mode turned on or off by another SAM process between
+    /// this switch's read and its save is left as that process switched
+    /// it. Turned on meanwhile: the settings from before stay those from
+    /// before both switches, so turning the mode off puts them back (kept
+    /// from the record as it was then, the settings the other process
+    /// turned on would become the settings from before, and turning the
+    /// mode off would keep the whole session bus and all of `/usr`).
+    /// Turned off meanwhile: the settings that process put back stay.
+    #[test]
+    fn compatibility_mode_switched_meanwhile_keeps_the_settings_from_before() {
+        let t = tempfile::tempdir().unwrap();
+        let paths = Paths::rooted(t.path());
+        let sam = Sam::with_paths(paths.clone()).unwrap();
+        const ID: &str = "appimage-compat-1a2b";
+        let base = PermissionSet::strict_gui();
+        let mut chosen = base.clone();
+        chosen.devices.gpu = !base.devices.gpu;
+        let mut e = AppEntry {
+            id: ID.into(),
+            name: "Compat".into(),
+            recommended: base.clone(),
+            ..Default::default()
+        };
+        e.profile.permissions = chosen.clone();
+        sam.registry().save_confirmed(&mut e).unwrap();
+        // Turned on meanwhile.
+        let other = paths.clone();
+        meanwhile(move || {
+            Sam::with_paths(other)
+                .unwrap()
+                .set_compat(ID, true)
+                .unwrap();
+        });
+        let on = sam.set_compat(ID, true).unwrap();
+        assert!(on.profile.compatibility_mode);
+        assert_eq!(
+            on.profile.before_compat.as_ref(),
+            Some(&chosen),
+            "the settings from before both switches"
+        );
+        let off = sam.set_compat(ID, false).unwrap();
+        assert_eq!(
+            off.profile.permissions, chosen,
+            "turning it off puts them back"
+        );
+        // Turned off meanwhile.
+        sam.set_compat(ID, true).unwrap();
+        let other = paths.clone();
+        meanwhile(move || {
+            Sam::with_paths(other)
+                .unwrap()
+                .set_compat(ID, false)
+                .unwrap();
+        });
+        let off = sam.set_compat(ID, false).unwrap();
+        assert!(!off.profile.compatibility_mode);
+        assert_eq!(
+            off.profile.permissions, chosen,
+            "the settings the other process put back stay"
+        );
     }
 
     /// A change of the settings made on a copy read before an "unpack

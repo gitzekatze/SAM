@@ -774,13 +774,15 @@ mod tests {
         let saved = serde_json::to_value(&back).unwrap();
         assert_eq!(saved["advanced"].get("room_service"), None, "{saved}");
         // Keys nobody changed are not made up either: a change of another
-        // setting leaves it out.
-        let mut gpu = on.clone();
-        gpu.devices.gpu = true;
-        let other = SettingsChange::between(&on, &gpu)
+        // setting, from a copy that had it off, made on settings that left
+        // it out (turned on again meanwhile), leaves it out.
+        let mut off_gpu = off.clone();
+        off_gpu.devices.gpu = true;
+        let other = SettingsChange::between(&off, &off_gpu)
             .unwrap()
             .apply(&on, Clash::Refuse)
             .unwrap();
+        assert!(other.advanced.room_service, "it stays on");
         let saved = serde_json::to_value(&other).unwrap();
         assert_eq!(saved["advanced"].get("room_service"), None, "{saved}");
         assert!(other.devices.gpu);
@@ -799,7 +801,8 @@ mod tests {
 
     /// A change made on an old copy applies only what it changed: another
     /// setting changed meanwhile stays; the same setting changed elsewhere
-    /// to another value is named, not overwritten (audit G-F4).
+    /// to another value is named, not overwritten (audit G-F4), also a
+    /// variable set inside the sandbox.
     #[test]
     fn a_change_from_an_old_copy_keeps_what_changed_meanwhile() {
         let from = PermissionSet::strict_gui();
@@ -847,6 +850,35 @@ mod tests {
             merged.filesystem.custom_read,
             vec!["~/Videos".to_string(), "~/Music".to_string()]
         );
+        // A variable set inside the sandbox that was changed elsewhere to
+        // another value, and is set or taken out here: named too; where the
+        // later save wins (`Mine`), this change is made.
+        let mut with_var = from.clone();
+        with_var.environment.set.insert("FOO".into(), "1".into());
+        let mut changed_elsewhere = with_var.clone();
+        changed_elsewhere
+            .environment
+            .set
+            .insert("FOO".into(), "2".into());
+        let mut set_here = with_var.clone();
+        set_here.environment.set.insert("FOO".into(), "3".into());
+        let mut taken_out_here = with_var.clone();
+        taken_out_here.environment.set.remove("FOO");
+        for (what, to) in [("set", &set_here), ("taken out", &taken_out_here)] {
+            let Err(clash) = apply_change(&changed_elsewhere, &with_var, to) else {
+                panic!("a variable {what} here, changed elsewhere meanwhile, is named");
+            };
+            assert_eq!(
+                clash.downcast_ref::<ChangedMeanwhile>(),
+                Some(&ChangedMeanwhile(vec!["environment.set.FOO".to_string()])),
+                "{what}"
+            );
+            let mine = SettingsChange::between(&with_var, to)
+                .unwrap()
+                .apply(&changed_elsewhere, Clash::Mine)
+                .unwrap();
+            assert_eq!(mine.environment.set, to.environment.set, "{what}");
+        }
     }
 
     /// The last function rule, the last signal rule and a set variable can

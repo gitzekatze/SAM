@@ -493,6 +493,12 @@ impl Sam {
             }
         }
         let saved = self.update_record(&e.id, |f| {
+            // The whole entry is compared, not only its file: an entry whose
+            // record another SAM process changed meanwhile (by hiding its
+            // file again) stays listed, so SAM can still put it back. One
+            // that stays listed although its file was put back here leaves
+            // the list at the next restore, which finds no mark of SAM's in
+            // the file and leaves the file alone.
             f.hidden_entries.retain(|h| !restored.contains(&h));
         })?;
         match failed {
