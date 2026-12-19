@@ -373,6 +373,12 @@ echo "== creating data with SAM $ref"
 id_of() { "$1" --json list | python3 -c "import json,sys; d=json.loads(sys.stdin.read().splitlines()[-1])['data']; print([a['id'] for a in d if a.get('name','').startswith('$2') or '$2'.lower() in a['id']][0])"; }
 writer=$(id_of "$old" Writer)
 player=$(id_of "$old" Player)
+# A SAM that asks before a change that adds access (since the one rule for
+# asking) refuses it on the command line without --yes; SAM 0.1.0 does not
+# know the option. The changes below are the test's own, so it gives the
+# yes wherever the older version takes one.
+yes=
+if "$old" set --help 2>/dev/null | grep -q -e '--yes'; then yes=--yes; fi
 if [ "$mode" = break ]; then
     # Break mode starts from SAM 0.1.0, which still wrote the network mode
     # `filtered` and raw Bubblewrap arguments as `extra_backend_args`: the
@@ -380,9 +386,9 @@ if [ "$mode" = break ]; then
     "$old" set "$writer" network.mode filtered >/dev/null
     "$old" set "$writer" advanced.extra_backend_args '["--unshare-net"]' >/dev/null
 else
-    "$old" set "$writer" network.mode full >/dev/null
+    "$old" set "$writer" network.mode full ${yes:+"$yes"} >/dev/null
 fi
-"$old" set "$writer" filesystem.documents rw >/dev/null
+"$old" set "$writer" filesystem.documents rw ${yes:+"$yes"} >/dev/null
 "$old" preset save "$writer" "Writer setup" >/dev/null
 "$old" config set general.theme dark >/dev/null
 # The app records the older version saved, read before this SAM runs, and
