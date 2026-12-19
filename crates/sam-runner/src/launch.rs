@@ -13,8 +13,7 @@ use sam_core::permissions::DbusMode;
 use sam_core::util::{format_ts, now, shell_join};
 use sam_core::warnings::{evaluate, WarningContext};
 use sam_core::{
-    AppEntry, AppState, Config, HostInfo, LaunchContext, LaunchRecord, Paths, SandboxCommand,
-    Warning,
+    AppEntry, Config, HostInfo, LaunchContext, LaunchRecord, Paths, SandboxCommand, Warning,
 };
 use sam_intake::fingerprint::{self, SourceStatus};
 use sam_storage::{LogKind, Logs, Registry};
@@ -3832,8 +3831,6 @@ fn ran_to_its_end(o: &Outcome, status: std::process::ExitStatus) -> bool {
     !o.sandbox_failure && !o.setup_failed && status.signal().is_none()
 }
 
-/// Stores the launch in the app's entry. Saves against the latest on-disk
-/// entry so concurrent GUI edits survive.
 /// Whether a start decides the repair steps on trial: not a diagnostic run
 /// (traced, or the sandbox check), and not a start that failed for a bus
 /// name SAM just allowed (its restart decides).
@@ -3858,7 +3855,15 @@ fn save_stopped_try(
 /// Saves the start onto the record as it is on disk and, with `judge`,
 /// decides the repair steps on trial there (kept when the start worked,
 /// undone when it failed). Returns the titles of the undone steps.
-fn save_launch(
+///
+/// It writes only what this start found, never a copy of what the start
+/// read: a failure in the sandbox setup becomes the app's last error, and a
+/// start that ran without one while the app had an unpacked copy shows that
+/// copy works, so a failed unpacking noted before is over, with its error.
+/// Both are decided on the record as it is on disk, so what another process
+/// saved while the app ran, such as a change check that found the AppImage
+/// changed or gone, stays.
+pub(crate) fn save_launch(
     app: &mut AppEntry,
     rec: &LaunchRecord,
     paths: &Paths,
@@ -3868,12 +3873,6 @@ fn save_launch(
     app.last_launch = Some(rec.clone());
     // This start is the latest one now.
     app.stopped_try = None;
-    if rec.sandbox_failure {
-        app.last_error = Some(rec.summary.clone());
-    } else if app.state == AppState::Broken && app.extraction.is_some() {
-        app.state = AppState::Ready;
-        app.last_error = None;
-    }
     for n in &rec.learned_names {
         if !app.profile.permissions.dbus.session.own.contains(n) {
             app.profile.permissions.dbus.session.own.push(n.clone());
@@ -3883,8 +3882,12 @@ fn save_launch(
     let fresh = Registry::new(paths).update(&app.id, |fresh| {
         fresh.last_launched = app.last_launched;
         fresh.stopped_try = None;
-        fresh.last_error = app.last_error.clone();
-        fresh.state = app.state;
+        if rec.sandbox_failure {
+            fresh.last_error = Some(rec.summary.clone());
+        } else if fresh.unpack_failed && fresh.extraction.is_some() {
+            fresh.unpack_failed = false;
+            fresh.last_error = None;
+        }
         for n in &rec.learned_names {
             let own = &mut fresh.profile.permissions.dbus.session.own;
             if !own.contains(n) {
@@ -3905,6 +3908,10 @@ fn save_launch(
         app.repairs_applied = f.repairs_applied;
         app.tried_repairs = f.tried_repairs;
         app.last_launch = f.last_launch;
+        app.last_error = f.last_error;
+        app.unpack_failed = f.unpack_failed;
+    } else if rec.sandbox_failure {
+        app.last_error = Some(rec.summary.clone());
     }
     Ok(undone)
 }
@@ -4395,9 +4402,10 @@ mod tests {
             findings: vec![finding],
             ..Default::default()
         };
+        // Marked Broken by a failed unpacking that kept the unpacked copy.
         let mut app = AppEntry {
             id: "appimage-x-1".into(),
-            state: AppState::Broken,
+            unpack_failed: true,
             extraction: Some(Default::default()),
             last_launch: Some(last.clone()),
             ..Default::default()
@@ -4413,7 +4421,7 @@ mod tests {
         };
         save_stopped_try(&mut app, stopped.clone(), &paths).unwrap();
         let saved = Registry::new(&paths).get(&app.id).unwrap().unwrap();
-        assert_eq!(saved.state, AppState::Broken);
+        assert_eq!(saved.state(), sam_core::AppState::Broken);
         assert_eq!(saved.last_launch, Some(last));
         assert_eq!(saved.badge(), sam_core::Badge::Broken);
         assert_eq!(saved.stopped_try, Some(stopped));
@@ -4426,7 +4434,67 @@ mod tests {
         let saved = Registry::new(&paths).get(&app.id).unwrap().unwrap();
         assert_eq!(saved.stopped_try, None);
         assert_eq!(app.stopped_try, None);
-        assert_eq!(saved.state, AppState::Ready);
+        assert_eq!(saved.state(), sam_core::AppState::Ready);
+        assert!(
+            !saved.unpack_failed,
+            "the start that ran ended the failed unpacking"
+        );
+    }
+
+    /// The change check finds the AppImage changed while the app runs and
+    /// marks it *Stale*; the start that then ends never turns it *Ready*
+    /// again: it saves only what it found, onto the record as it is on
+    /// disk, never the state of the copy it read when it began.
+    #[test]
+    fn a_start_never_turns_a_stale_app_ready_again() {
+        let tmp = tempfile::tempdir().unwrap();
+        let paths = Paths::rooted(&tmp.path().join("sam"));
+        let img = tmp.path().join("Tool.AppImage");
+        fs::write(&img, "the version SAM unpacked").unwrap();
+        let unpacked = fingerprint::compute(&img).unwrap();
+        let mut app = AppEntry {
+            id: "appimage-tool-1".into(),
+            name: "Tool".into(),
+            source_path: img.clone(),
+            source: unpacked.clone(),
+            extraction: Some(sam_core::ExtractionInfo {
+                source: unpacked,
+                ..Default::default()
+            }),
+            reviewed: true,
+            ..Default::default()
+        };
+        Registry::new(&paths).save(&mut app).unwrap();
+        // The start reads its copy of the record when it begins.
+        let mut started = Registry::new(&paths).get(&app.id).unwrap().unwrap();
+        // While the app runs, its AppImage changes and the change check
+        // sees it.
+        fs::write(&img, "another version, put there while the app ran").unwrap();
+        let sam = crate::ops::Sam::with_paths(paths.clone()).unwrap();
+        sam.refresh(Some(&app.id), true).unwrap();
+        let checked = Registry::new(&paths).get(&app.id).unwrap().unwrap();
+        assert_eq!(checked.badge(), sam_core::Badge::Stale);
+        // The start ends.
+        let ran = LaunchRecord {
+            started_at: 10,
+            finished_at: 20,
+            success: true,
+            summary: "exited normally".into(),
+            ..Default::default()
+        };
+        save_launch(&mut started, &ran, &paths, true).unwrap();
+        let saved = Registry::new(&paths).get(&app.id).unwrap().unwrap();
+        assert_eq!(
+            saved.badge(),
+            sam_core::Badge::Stale,
+            "the start that ended turned the changed app ready again"
+        );
+        assert_eq!(saved.state(), sam_core::AppState::Stale);
+        assert_eq!(
+            saved.last_launch.map(|l| l.success),
+            Some(true),
+            "the start itself was saved"
+        );
     }
 
     /// An app whose last start that ran lacked the syscall filter and left

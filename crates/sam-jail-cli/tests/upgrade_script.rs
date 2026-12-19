@@ -1,5 +1,6 @@
 //! The upgrade test's own checks (`tests/upgrade/run.sh --self-test`): its
-//! choice of mode, and its checks with the stand-in Bubblewrap. The script
+//! choice of mode, its checks with the stand-in Bubblewrap, and the yes it
+//! gives the older version. The script
 //! runs from a temporary copy beside this checkout's own
 //! `crates/sam-core/src/format.rs`. Its check of where it runs
 //! (`tests/not-on-a-desktop.sh`) sees a container mark in a temporary
@@ -74,19 +75,21 @@ fn self_test_passes(part: &str, cases: usize) {
 }
 
 /// The upgrade test chooses its mode from the two source trees: break mode
-/// when the format the older version writes (`CURRENT` in its format.rs, 0
-/// where that file is missing, as in v0.1.0) is below the oldest app record
-/// format the newer tree reads (`OLDEST_READ`), else continuity mode. Its
-/// self-test checks a version without format.rs and one of format 1 against
-/// this checkout (break mode), formats 2 and 3 against later trees that
-/// still read them (continuity mode), format 2 against a tree that reads
-/// only format 3 (break mode), and an error for a number that cannot be
-/// read: a CURRENT that is no number or is named twice, a tree without
-/// OLDEST_READ or without format.rs, and a ref git does not know. All 11
-/// cases must pass.
+/// when the format the older version writes its app records in (`RECORD`
+/// in its format.rs, `CURRENT` where it names no `RECORD`, 0 where that file
+/// is missing, as in v0.1.0) is below the oldest app record format the
+/// newer tree reads (`OLDEST_READ`), else continuity mode. Its self-test
+/// checks a version without format.rs and one of format 1 against this
+/// checkout (break mode), formats 2 and 3 against later trees that still
+/// read them (continuity mode), format 2 against a tree that reads only
+/// format 3 (break mode), app records of format 3 (`RECORD`) beside
+/// settings of format 2 against that tree (continuity mode), and an error
+/// for a number that cannot be read: a CURRENT that is no number or is
+/// named twice, a RECORD that is no number, a tree without OLDEST_READ or
+/// without format.rs, and a ref git does not know. All 13 cases must pass.
 #[test]
 fn the_upgrade_test_chooses_its_mode_from_the_two_source_trees() {
-    self_test_passes("mode", 11);
+    self_test_passes("mode", 13);
 }
 
 /// The upgrade test's checks with the stand-in Bubblewrap judge correctly.
@@ -101,4 +104,18 @@ fn the_upgrade_test_chooses_its_mode_from_the_two_source_trees() {
 #[test]
 fn the_upgrade_test_shows_its_stand_in_bubblewrap_sees_a_start() {
     self_test_passes("stand-in", 8);
+}
+
+/// The upgrade test gives the older version the yes for its own changes
+/// that add access exactly where that version takes one. Its self-test asks
+/// small stand-ins for older versions: one whose `set` takes `--yes`, as
+/// every SAM since the one rule for asking (it refuses such a change
+/// without it), is given `--yes`; one whose `set` does not know it, as SAM
+/// 0.1.0, one whose `set` names only a longer option that begins with
+/// `--yes`, and one without `set` are given none. All 4 cases must pass.
+/// Before, continuity mode passed no yes, so the older version refused
+/// the test's own changes and the test could not reach its checks.
+#[test]
+fn the_upgrade_test_gives_the_older_version_the_yes_it_takes() {
+    self_test_passes("yes", 4);
 }

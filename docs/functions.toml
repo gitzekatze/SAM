@@ -1441,7 +1441,7 @@ about = "SAM notices settings changed behind its back and changed or moved AppIm
 id = 27
 area = "F"
 promise = "SAM notices app settings that something else changed and asks before starting the app."
-code = ["sam-storage/src/lib.rs", "sam-runner/src/launch.rs", "sam-runner/src/ops/profiles.rs", "sam-runner/src/ops/maintain.rs", "sam-gtk/src/app_page/render.rs"]
+code = ["sam-storage/src/lib.rs", "sam-storage/src/migrate.rs", "sam-runner/src/launch.rs", "sam-runner/src/ops/profiles.rs", "sam-runner/src/ops/maintain.rs", "sam-gtk/src/app_page/render.rs"]
 tests = ["records_changed_outside_sam_are_recognized", "a_save_of_an_older_copy_keeps_the_marks_set_meanwhile", "a_save_over_an_unreadable_record_drops_nothing_silently", "the_review_fingerprint_covers_what_a_review_confirms", "a_review_from_an_out_of_date_page_confirms_nothing", "a_review_confirms_only_what_was_shown", "the_question_names_the_update_note_that_confirming_accepts", "a_review_from_the_page_names_what_it_showed", "only_the_review_clears_look_at_it_first", "an_app_changed_outside_sam_starts_only_after_confirmation", "a_changed_record_stays_blocked_until_it_is_confirmed", "a_late_save_keeps_a_change_made_meanwhile",
   "add_reminds_to_confirm_unconfirmed_settings",
   "confirming_changed_settings_names_what_they_allow",
@@ -1460,6 +1460,14 @@ tests = ["records_changed_outside_sam_are_recognized", "a_save_of_an_older_copy_
   "restoring_menu_entries_forgets_those_put_back_before_a_failure",
   "a_confirmation_never_clears_a_mark_saved_while_it_waits",
   "a_confirmation_from_the_page_never_clears_a_mark_saved_before_its_lock",
+  "a_start_never_turns_a_stale_app_ready_again",
+  "every_badge_is_the_same_after_the_format_step",
+  "a_changed_record_of_the_older_format_is_marked",
+  "a_change_check_during_the_page_does_not_refuse_its_confirmation",
+  "each_stored_state_becomes_the_facts_it_stood_for",
+  "the_checksum_of_an_older_record_is_compared_as_it_is_in_the_file",
+  "a_record_sam_saved_in_the_older_format_reads_unmarked_with_its_badge",
+  "the_kept_original_is_the_text_sam_read",
 ]
 checks = ["tests/gui/app-page-atspi.sh"]
 
@@ -1593,6 +1601,7 @@ tests = [
   "an_apps_icon_is_kept_in_sams_icon_folder_and_goes_with_it",
   "the_extraction_folder_is_never_the_root_or_the_home_folder",
   "remove_deletes_the_private_home_only_with_yes",
+  "removing_an_app_without_its_data_deletes_the_copies_of_its_record",
   "cleanup_deletes_kept_data_only_with_yes",
   "the_window_confirms_a_new_sandbox_and_a_removal_exactly_when_it_asked",
 ]
@@ -1677,6 +1686,7 @@ tests = [
   "a_long_name_is_cut_to_its_column",
   "a_long_app_name_cannot_push_risk_and_state_out_of_their_columns",
   "a_marked_state_decides_the_badge",
+  "the_state_is_never_written_and_its_facts_only_while_they_hold",
   "every_badge_is_named_for_people_and_scripts",
   "every_isolation_verdict_says_why",
   "list_filters_and_sorts_the_apps",
@@ -1739,8 +1749,8 @@ about = "SAM's own files survive versions, its parts stay cleanly separated, and
 [[function]]
 id = 38
 area = "I"
-promise = "SAM's own files survive: settings files and presets are read, and a setting SAM cannot read is reset to its default and named; app records of an older format are left untouched and named, never read; files from newer versions stay untouched; and damaged files are moved aside without stopping SAM."
-code = ["sam-core/src/format.rs", "sam-core/src/config.rs", "sam-core/src/permissions.rs", "sam-core/src/names_of_sam_0_1_0.rs", "sam-storage/src/lib.rs"]
+promise = "SAM's own files survive: settings files and presets are read, and a setting SAM cannot read is reset to its default and named; app records of the format just before SAM's own are read in SAM's format, saved in it the next time SAM saves them, and their original is kept once; one of them changed outside SAM asks before the app starts; app records of a still older format are left untouched and named, never read; files from newer versions stay untouched; and damaged files are moved aside without stopping SAM."
+code = ["sam-core/src/format.rs", "sam-core/src/config.rs", "sam-core/src/permissions.rs", "sam-core/src/names_of_sam_0_1_0.rs", "sam-storage/src/lib.rs", "sam-storage/src/migrate.rs"]
 tests = [
   "a_complete_configuration_file_loads_every_setting",
   "settings_change_by_key_and_unknown_themes_and_keys_are_refused",
@@ -1774,6 +1784,13 @@ tests = [
   "cleanup_never_offers_sams_own_update_backup",
   "cleanup_leaves_names_that_are_no_app_id_alone",
   "cleanup_never_follows_or_deletes_a_link_among_an_old_apps_files",
+  "every_badge_is_the_same_after_the_format_step",
+  "each_stored_state_becomes_the_facts_it_stood_for",
+  "a_record_sam_saved_in_the_older_format_reads_unmarked_with_its_badge",
+  "the_kept_original_is_the_text_sam_read",
+  "a_changed_record_of_the_older_format_is_marked",
+  "the_checksum_of_an_older_record_is_compared_as_it_is_in_the_file",
+  "an_app_changed_outside_sam_starts_only_after_confirmation",
 ]
 checks = ["tests/upgrade/run.sh"]
 
@@ -1841,6 +1858,7 @@ tests = [
   "the_upgrade_test_builds_the_sam_it_checks",
   "the_upgrade_test_chooses_its_mode_from_the_two_source_trees",
   "the_upgrade_test_shows_its_stand_in_bubblewrap_sees_a_start",
+  "the_upgrade_test_gives_the_older_version_the_yes_it_takes",
   "release_builds_use_one_fixed_rust_and_stop_on_overflow",
   "release_builds_never_turn_on_debug_assertions",
   "cargo_config_only_replaces_sources",
