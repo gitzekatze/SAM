@@ -2905,8 +2905,8 @@ mod tests {
     /// Removing an app without its data deletes the copies of its record
     /// after the record itself: a copy kept before the record was deleted
     /// goes too, also one that another SAM process kept while the removal
-    /// ran, by reading the record of an older format (here it lists the
-    /// apps). Before, the copies were deleted first, and such a copy stayed
+    /// ran, before the record was deleted, by reading the record of an older
+    /// format (here it lists the apps). Before, the copies were deleted first, and such a copy stayed
     /// behind for good.
     #[test]
     fn a_copy_of_a_record_kept_during_its_removal_is_deleted_too() {

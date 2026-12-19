@@ -1243,7 +1243,7 @@ mod tests {
     /// After *Check all AppImages for changes* the window says that all
     /// AppImages are unchanged only when every app was checked: an app SAM
     /// could not check, because its record changed while SAM looked at it,
-    /// is named, also beside changed ones. Before, such an app was left out
+    /// is counted, also beside changed ones. Before, such an app was left out
     /// of the check's list, and the window said all were unchanged.
     #[test]
     fn the_window_never_calls_an_app_it_could_not_check_unchanged() {
