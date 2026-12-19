@@ -1568,18 +1568,16 @@ mod tests {
         );
         // "café" in Latin-1: the byte 0xE9 is no UTF-8.
         let not_text: &[u8] = b"{\"name\": \"caf\xe9\"}";
-        let moved = |seen: &mut Vec<PathBuf>| -> Vec<PathBuf> {
-            let now: Vec<PathBuf> = fs::read_dir(paths.apps_dir())
+        // The records moved aside; each case deletes them after its checks,
+        // as two cases in the same second move to the same name.
+        let moved = || -> Vec<PathBuf> {
+            fs::read_dir(paths.apps_dir())
                 .unwrap()
                 .flatten()
                 .map(|d| d.path())
                 .filter(|p| p.to_string_lossy().contains(".damaged-"))
-                .filter(|p| !seen.contains(p))
-                .collect();
-            seen.extend(now.clone());
-            now
+                .collect()
         };
-        let mut seen = Vec::new();
         let cases: [(&str, &[u8], bool); 4] = [
             ("a newer record", newer.as_bytes(), false),
             ("another app's record", foreign.as_bytes(), false),
@@ -1595,14 +1593,14 @@ mod tests {
                     _ => reg.create(&mut e.clone()),
                 };
                 let Err(err) = r else {
-                    panic!("{case}: saved");
+                    panic!("{case}: no error");
                 };
                 let msg = format!("{err:#}");
                 assert!(
                     msg.contains(&file.display().to_string()),
                     "{case}: the error does not name the record: {msg}"
                 );
-                let aside = moved(&mut seen);
+                let aside = moved();
                 if moved_aside {
                     assert!(!file.exists(), "{case}: written in its place");
                     let [aside] = &aside[..] else {
@@ -1621,6 +1619,9 @@ mod tests {
                         bytes,
                         "{case}: not left as it was"
                     );
+                }
+                for p in &aside {
+                    fs::remove_file(p).unwrap();
                 }
             }
         }
