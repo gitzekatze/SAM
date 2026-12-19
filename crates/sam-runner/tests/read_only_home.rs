@@ -436,7 +436,9 @@ while [ ! -e "$H/Talk/go" ] && [ $i -lt 600 ]; do sleep 0.05; i=$((i+1)); done
 grep -q OLDNAME "$H/.gitconfig" && echo GITCONFIG=old
 grep -q NEWNAME "$H/.gitconfig" && echo GITCONFIG=new
 if command -v git >/dev/null 2>&1; then
-  echo "GIT_NAME=$(git config --global user.name 2>/dev/null)"
+  # HOME names the app's own home: git reads the home's own settings
+  # where HOME names the home.
+  echo "GIT_NAME=$(HOME="$H" git config --global user.name 2>/dev/null)"
 fi
 [ -e "$H/new.txt" ] && echo NEW_TOP=seen
 [ -e "$H/Documents/new-inside.txt" ] && echo NEW_INSIDE=seen

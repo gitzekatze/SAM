@@ -304,14 +304,15 @@ mod tests {
         assert!(!a.contains(&own), "{a:?}");
         let made: Vec<String> = made_in_own_home(&a).iter().map(|g| g.join(" ")).collect();
         let file = text(&c.runtime_dir.join(USER_DIRS_FILE));
+        // In the order of the mounts, the shallower places first.
         assert_eq!(
             made,
             vec![
                 "--tmpfs /run/sam/home".to_string(),
                 "--dir /run/sam/home/.config".to_string(),
+                "--dir /run/sam/home/.cache".to_string(),
                 "--dir /run/sam/home/.local/share".to_string(),
                 "--dir /run/sam/home/.local/state".to_string(),
-                "--dir /run/sam/home/.cache".to_string(),
                 format!("--ro-bind {file} /run/sam/home/.config/user-dirs.dirs"),
             ]
         );

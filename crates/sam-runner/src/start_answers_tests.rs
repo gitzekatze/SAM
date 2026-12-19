@@ -194,9 +194,11 @@ fn answers(s: &Scenario, norm: &Norm) -> String {
     r.end()
 }
 
-/// The ids of the sandbox check's checks about files.
+/// The ids of the sandbox check's checks about files, the app's own home
+/// apart from the home (the whole home's reading kind) among them.
 const FILE_CHECKS: &[&str] = &[
     "home",
+    crate::file_checks::OWN_HOME_ID,
     "documents",
     "downloads",
     "pictures",

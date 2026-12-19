@@ -87,6 +87,12 @@ made by the home protection:
 home watch: none
 command: built
 mounts and settings:
+  --bind $ROOT/home/.local/share/sam/homes/appimage-hello-1234 /run/sam/home
+  --dir /run/sam/home/.config
+  --dir /run/sam/home/.cache
+  --dir /run/sam/home/.local/share
+  --dir /run/sam/home/.local/state
+  --ro-bind /run/user/1000/sam/appimage-hello-1234/user-dirs.dirs /run/sam/home/.config/user-dirs.dirs
   --tmpfs $ROOT/home
   --ro-bind-try $ROOT/home/.bashrc $ROOT/home/.bashrc
   --ro-bind-try $ROOT/home/.config $ROOT/home/.config
@@ -101,7 +107,7 @@ mounts and settings:
   --tmpfs $ROOT/home/.local/share/sam
   --tmpfs $ROOT/home/.config/sam
   --tmpfs $ROOT/home/.local/share/sam
-  --setenv HOME $ROOT/home
+  --setenv HOME /run/sam/home
   --setenv OWD $ROOT/home
   --chdir $ROOT/home
   --remount-ro $ROOT/home
@@ -1454,6 +1460,12 @@ home watch:
   link .bashrc -> work/dotfiles/bashrc
 command: built
 mounts and settings:
+  --bind $ROOT/home/.local/share/sam/homes/appimage-hello-1234 /run/sam/home
+  --dir /run/sam/home/.config
+  --dir /run/sam/home/.cache
+  --dir /run/sam/home/.local/share
+  --dir /run/sam/home/.local/state
+  --ro-bind /run/user/1000/sam/appimage-hello-1234/user-dirs.dirs /run/sam/home/.config/user-dirs.dirs
   --tmpfs $ROOT/home
   --ro-bind-try $ROOT/home/.config $ROOT/home/.config
   --ro-bind-try $ROOT/home/.local $ROOT/home/.local
@@ -1466,7 +1478,7 @@ mounts and settings:
   --ro-bind-try $ROOT/home/work/dotfiles/bashrc $ROOT/home/work/dotfiles/bashrc
   --tmpfs $ROOT/home/.config/sam
   --tmpfs $ROOT/home/.local/share/sam
-  --setenv HOME $ROOT/home
+  --setenv HOME /run/sam/home
   --setenv OWD $ROOT/home
   --chdir $ROOT/home
   --remount-ro $ROOT/home
@@ -1531,6 +1543,12 @@ made by the home protection:
 home watch: none
 command: built
 mounts and settings:
+  --bind $ROOT/home/.local/share/sam/homes/appimage-hello-1234 /run/sam/home
+  --dir /run/sam/home/.config
+  --dir /run/sam/home/.cache
+  --dir /run/sam/home/.local/share
+  --dir /run/sam/home/.local/state
+  --ro-bind /run/user/1000/sam/appimage-hello-1234/user-dirs.dirs /run/sam/home/.config/user-dirs.dirs
   --tmpfs $ROOT/home
   --ro-bind-try $ROOT/home/.config $ROOT/home/.config
   --ro-bind-try $ROOT/home/.local $ROOT/home/.local
@@ -1545,7 +1563,7 @@ mounts and settings:
   --tmpfs $ROOT/home/.local/share/sam
   --tmpfs $ROOT/home/.config/sam
   --tmpfs $ROOT/home/.local/share/sam
-  --setenv HOME $ROOT/home
+  --setenv HOME /run/sam/home
   --setenv OWD $ROOT/home
   --chdir $ROOT/home
   --remount-ro $ROOT/home
@@ -3819,6 +3837,12 @@ made by the home protection:
 home watch: none
 command: built
 mounts and settings:
+  --bind $ROOT/home/.local/share/sam/homes/appimage-hello-1234 /run/sam/home
+  --dir /run/sam/home/.config
+  --dir /run/sam/home/.cache
+  --dir /run/sam/home/.local/share
+  --dir /run/sam/home/.local/state
+  --ro-bind /run/user/1000/sam/appimage-hello-1234/user-dirs.dirs /run/sam/home/.config/user-dirs.dirs
   --tmpfs $ROOT/home
   --ro-bind-try $ROOT/home/.bashrc $ROOT/home/.bashrc
   --ro-bind-try $ROOT/home/.config $ROOT/home/.config
@@ -3834,7 +3858,7 @@ mounts and settings:
   --tmpfs $ROOT/home/.local/share/sam
   --tmpfs $ROOT/home/.config/sam
   --tmpfs $ROOT/home/.local/share/sam
-  --setenv HOME $ROOT/home
+  --setenv HOME /run/sam/home
   --setenv OWD $ROOT/home
   --chdir $ROOT/home
   --remount-ro $ROOT/home
@@ -3863,6 +3887,12 @@ made by the home protection:
 home watch: none
 command: built
 mounts and settings:
+  --bind $ROOT/home/.local/share/sam/homes/appimage-hello-1234 /run/sam/home
+  --dir /run/sam/home/.config
+  --dir /run/sam/home/.cache
+  --dir /run/sam/home/.local/share
+  --dir /run/sam/home/.local/state
+  --ro-bind /run/user/1000/sam/appimage-hello-1234/user-dirs.dirs /run/sam/home/.config/user-dirs.dirs
   --tmpfs $ROOT/home
   --tmpfs $ROOT/home/dots
   --tmpfs $ROOT/home/.var
@@ -3881,7 +3911,7 @@ mounts and settings:
   --ro-bind /dev/null $ROOT/home/.config/hub
   --tmpfs $ROOT/home/.config/sam
   --tmpfs $ROOT/home/.local/share/sam
-  --setenv HOME $ROOT/home
+  --setenv HOME /run/sam/home
   --setenv OWD $ROOT/home
   --chdir $ROOT/home
   --remount-ro $ROOT/home/.config/git
@@ -3915,6 +3945,12 @@ made by the home protection:
 home watch: none
 command: built
 mounts and settings:
+  --bind $ROOT/sam/data/homes/appimage-hello-1234 /run/sam/home
+  --dir /run/sam/home/.config
+  --dir /run/sam/home/.cache
+  --dir /run/sam/home/.local/share
+  --dir /run/sam/home/.local/state
+  --ro-bind /run/user/1000/sam/appimage-hello-1234/user-dirs.dirs /run/sam/home/.config/user-dirs.dirs
   --tmpfs $ROOT/home
   --ro-bind-try $ROOT/home/cfg $ROOT/home/cfg
   --ro-bind-try $ROOT/home/dat $ROOT/home/dat
@@ -3926,7 +3962,7 @@ mounts and settings:
   --tmpfs $ROOT/home/dat/keyrings
   --tmpfs $ROOT/home/cfg/sam
   --tmpfs $ROOT/home/dat/sam
-  --setenv HOME $ROOT/home
+  --setenv HOME /run/sam/home
   --setenv OWD $ROOT/home
   --chdir $ROOT/home
   --remount-ro $ROOT/home/cfg/git
@@ -4022,6 +4058,55 @@ withheld opened paths:
   (none)
 shown extra folders:
   ~/Films
+shown user folders:
+  (none)
+SAM's folders:
+  $ROOT/home/.config/sam
+  $ROOT/home/.local/share/sam
+  $ROOT/home/.local/share/sam/extracted
+made after the home protection:
+  (none)
+
+## the whole home read-only, its own home made new at each start, with fonts and theme files
+writes start places: false
+made by the home protection:
+  (none)
+home watch: none
+command: built
+mounts and settings:
+  --tmpfs /run/sam/home
+  --dir /run/sam/home/.config
+  --dir /run/sam/home/.cache
+  --dir /run/sam/home/.local/share
+  --dir /run/sam/home/.local/state
+  --ro-bind /run/user/1000/sam/appimage-hello-1234/user-dirs.dirs /run/sam/home/.config/user-dirs.dirs
+  --tmpfs $ROOT/home
+  --ro-bind-try $ROOT/home/.bashrc $ROOT/home/.bashrc
+  --ro-bind-try $ROOT/home/.config $ROOT/home/.config
+  --ro-bind-try $ROOT/home/.fonts $ROOT/home/.fonts
+  --ro-bind-try $ROOT/home/.gtkrc-2.0 $ROOT/home/.gtkrc-2.0
+  --ro-bind-try $ROOT/home/.icons $ROOT/home/.icons
+  --ro-bind-try $ROOT/home/.local $ROOT/home/.local
+  --ro-bind-try $ROOT/home/.fonts $ROOT/home/.fonts
+  --ro-bind-try $ROOT/home/.config/fontconfig $ROOT/home/.config/fontconfig
+  --ro-bind-try $ROOT/home/.local/share/fonts $ROOT/home/.local/share/fonts
+  --tmpfs $ROOT/home/.config/sam
+  --tmpfs $ROOT/home/.local/share/sam
+  --tmpfs $ROOT/home/.config/sam
+  --tmpfs $ROOT/home/.local/share/sam
+  --setenv HOME /run/sam/home
+  --setenv OWD $ROOT/home
+  --chdir $ROOT/home
+  --remount-ro $ROOT/home
+  --remount-ro /
+notes:
+  session D-Bus socket not found
+opened paths:
+  (none)
+withheld opened paths:
+  (none)
+shown extra folders:
+  (none)
 shown user folders:
   (none)
 SAM's folders:
