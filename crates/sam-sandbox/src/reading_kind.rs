@@ -259,10 +259,14 @@ mod tests {
         );
         assert!(own < config && config < dirs, "{a:?}");
         at(a, &["--setenv", "HOME", "/run/sam/home"]);
-        let passwd = fs::read_to_string(c.runtime_dir.join("passwd")).unwrap();
-        assert!(
-            passwd.starts_with("tester:x:1000:1001:tester:/run/sam/home:/bin/sh\n"),
-            "{passwd}"
+        // The user's entry comes first, newline included, as in
+        // `write_identity_files`' own test in lib.rs.
+        assert_eq!(
+            fs::read_to_string(c.runtime_dir.join("passwd"))
+                .unwrap()
+                .split_inclusive('\n')
+                .next(),
+            Some("tester:x:1000:1001:tester:/run/sam/home:/bin/sh\n")
         );
         let home = text(&c.host.home);
         assert!(
