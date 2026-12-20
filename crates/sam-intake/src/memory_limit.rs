@@ -128,7 +128,9 @@ impl Scope {
     }
 
     /// `program` started in a new scope, `sam-unpack-…`: `systemd-run
-    /// --user --scope … -- program`. Its arguments follow.
+    /// --user --scope … -- program`. Its arguments follow. It dies with
+    /// SAM, from before `systemd-run` sets up the scope
+    /// ([`crate::extract::die_with_sam`]).
     pub fn around(&self, program: &Path) -> Command {
         self.command(&unit_name(""), program)
     }
@@ -139,6 +141,10 @@ impl Scope {
             reason = "way out: systemd-run, a memory cgroup for unpacking"
         )]
         let mut c = Command::new(&self.systemd_run);
+        // `systemd-run` is the first program of a scoped unpacking and of
+        // the probe; it runs its program in its own process, which keeps
+        // the death signal.
+        crate::extract::die_with_sam(&mut c);
         if let Some(d) = &self.runtime_dir {
             c.env("XDG_RUNTIME_DIR", d);
         }

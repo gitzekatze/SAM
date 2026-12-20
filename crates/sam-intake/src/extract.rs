@@ -89,6 +89,59 @@ fn with_filter(c: &mut Command, filter: &[u8]) -> Result<()> {
     Ok(())
 }
 
+/// The program `cmd` starts dies with this SAM process, however SAM ends
+/// (SIGKILL included, when no clean-up code of SAM's runs): the kernel
+/// sends it SIGKILL (`PR_SET_PDEATHSIG`). The first program of each
+/// unpacking carries it: `systemd-run` where the memory cgroup's scope
+/// holds ([`crate::memory_limit::Scope`], its probe too), otherwise
+/// Bubblewrap, or the tool where SAM can build no sandbox; so do the
+/// preview's reader and, where it runs in its sandbox, GnuPG, which start in
+/// the same sandbox ([`isolated_reader`], [`isolated_program`]). GnuPG run
+/// directly (in a developer build, and for SAM's own update where SAM can
+/// build no sandbox) does not carry it. Bubblewrap's own
+/// `--die-with-parent` holds only from the moment Bubblewrap has set it: a
+/// SAM killed before, while `systemd-run` set up the scope, left the
+/// unpacking to run on to its end (review M2 of REC R4).
+///
+/// The kernel sends the signal when the thread that started the program
+/// ends, not only the process, so each caller starts the program and waits
+/// for it in one thread: [`run_tool_reading`] every unpacking program,
+/// `peek_isolated` the preview's reader, `sam_core::util::output_within`
+/// GnuPG, and [`crate::memory_limit::Scope::check`] the probe. The signal
+/// stays across the program's `exec` (`systemd-run --scope` replaces itself
+/// with its program by `exec`, so the program runs in the process SAM
+/// started), except where the kernel starts the program as a secure exec:
+/// a program installed setuid or setgid, one with file capabilities, or one
+/// that a security module moves into a domain of its own when it starts.
+/// The kernel clears the signal there. A Bubblewrap started so ends with
+/// SAM only by its own `--die-with-parent`, from the moment it has set it:
+/// a `sam-jail` killed in the short span before still leaves the unpacking
+/// running, and, unlike app starts, no keeper ends it.
+///
+/// The twin of `die_with_launcher` in `crates/sam-runner/src/launch.rs`,
+/// which app starts use: sam-intake lies below sam-runner and cannot use
+/// it, so the guard is written here once more. Unlike the twin, it also
+/// refuses the start when the kernel does not take the signal.
+pub(crate) fn die_with_sam(cmd: &mut Command) {
+    use std::os::unix::process::CommandExt;
+    let sam = std::process::id();
+    // SAFETY: runs between fork and exec, in the new process only, and calls
+    // only prctl, getppid and _exit, which are async-signal-safe; the error
+    // is read from errno, without allocating.
+    unsafe {
+        cmd.pre_exec(move || {
+            if libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGKILL as libc::c_ulong) != 0 {
+                return Err(io::Error::last_os_error());
+            }
+            // SAM may have ended before prctl took effect.
+            if libc::getppid() as u32 != sam {
+                libc::_exit(1);
+            }
+            Ok(())
+        });
+    }
+}
+
 /// Nothing inside an unpack sandbox may make a user namespace of its own:
 /// one gives the program inside full rights over a fresh network namespace
 /// and with it the kernel's netfilter, the usual way into kernel bugs
@@ -135,8 +188,10 @@ fn sandbox(
         reason = "way out: bwrap, the unpack sandbox"
     )]
     let mut c = Command::new(&iso.bwrap);
-    if let Some(s) = scope {
-        c = s.around(&iso.bwrap);
+    match scope {
+        // `systemd-run` starts first and dies with SAM (`Scope::around`).
+        Some(s) => c = s.around(&iso.bwrap),
+        None => die_with_sam(&mut c),
     }
     c.args(["--die-with-parent", "--new-session", "--unshare-all"]);
     c.args(NO_NESTED_USERNS);
@@ -355,10 +410,17 @@ pub fn extract(req: &ExtractRequest, log: &mut dyn Write) -> Result<ExtractOutco
         }
     )?;
     let scope = scope.as_ref().ok();
-    // Where SAM can build no sandbox, a tool runs directly, in the scope.
-    let scoped = |c: Command, program: &Path| match (scope, &req.isolation) {
+    // Where SAM can build no sandbox, a tool runs directly, in the scope
+    // where there is one, and dies with SAM either way (in the scope,
+    // `systemd-run` starts first and dies with SAM by `Scope::around`). A
+    // sandboxed tool's command dies with SAM already (`sandbox`).
+    let scoped = |mut c: Command, program: &Path| match (scope, &req.isolation) {
         (Some(s), None) => s.around(program),
-        _ => c,
+        (None, None) => {
+            die_with_sam(&mut c);
+            c
+        }
+        (_, Some(_)) => c,
     };
 
     type Method<'m> = (
@@ -1480,8 +1542,10 @@ fn self_extract_sandboxed(
         reason = "way out: bwrap, the unpack sandbox"
     )]
     let mut cmd = Command::new(&iso.bwrap);
-    if let Some(s) = scope {
-        cmd = s.around(&iso.bwrap);
+    match scope {
+        // `systemd-run` starts first and dies with SAM (`Scope::around`).
+        Some(s) => cmd = s.around(&iso.bwrap),
+        None => die_with_sam(&mut cmd),
     }
     cmd.args(["--unshare-all", "--die-with-parent", "--new-session"])
         .args(NO_NESTED_USERNS)
