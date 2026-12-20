@@ -28,6 +28,8 @@ toml.workspace = true
 
 [dev-dependencies]
 sam-test-guard.workspace = true
+# Tests plant app records whole (sam-storage's `test-support`).
+sam-storage = { workspace = true, features = ["test-support"] }
 # The independent reading of the file rules that tests/reference_plan.rs
 # compares the sandbox check with: a path dependency for tests only, never
 # a workspace dependency a shipped program could name

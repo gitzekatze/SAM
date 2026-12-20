@@ -1030,26 +1030,7 @@ pub fn diagnostics(app: &Rc<App>) -> adw::NavigationPage {
                 let r = app.backend.call(&["refresh", "--deep"], None).await;
                 app.refresh_apps().await;
                 if let Ok(r) = r {
-                    let n = r
-                        .as_array()
-                        .map(|a| {
-                            a.iter()
-                                .filter(|i| {
-                                    ["stale", "missing"].contains(&util::str_of(i, "status"))
-                                })
-                                .count()
-                        })
-                        .unwrap_or(0);
-                    app.toast(&if n > 0 {
-                        crate::i18n::trn(
-                            "{n} app changed or is missing.",
-                            "{n} apps changed or are missing.",
-                            n as u64,
-                            &[],
-                        )
-                    } else {
-                        crate::i18n::tr("All AppImages are unchanged")
-                    });
+                    app.toast(&changes_found(&r));
                 }
             });
         }),
@@ -1187,7 +1168,7 @@ pub fn diagnostics(app: &Rc<App>) -> adw::NavigationPage {
             if !window::confirm(
                 &app.window,
                 &crate::i18n::tr("Delete Data of Removed Sandboxes?"),
-                &crate::i18n::tr("The settings, logins and saved files of apps whose sandbox was removed are deleted, with their writable app folders and logs, the earlier versions their updates kept, their icons, SAM's second copies of their menu entries and the copies of their records an earlier SAM kept. This cannot be undone."),
+                &crate::i18n::tr("The settings, logins and saved files of apps whose sandbox was removed are deleted, with their writable app folders and logs, the earlier versions their updates kept, their icons, SAM's second copies of their menu entries and the copies of their records SAM kept before moving them to a newer format. This cannot be undone."),
                 &crate::i18n::tr("Delete"),
                 true,
             )
@@ -1216,8 +1197,77 @@ pub fn diagnostics(app: &Rc<App>) -> adw::NavigationPage {
     page
 }
 
+/// What the window says after *Check all AppImages for changes*, from the
+/// list `refresh` gives: how many apps changed or are missing, and how many
+/// SAM could not check because their record changed while it looked
+/// (`changed-meanwhile`). That all AppImages are unchanged only when every
+/// app was checked and none changed.
+fn changes_found(items: &Value) -> String {
+    let count = |statuses: &[&str]| {
+        items
+            .as_array()
+            .map(|a| {
+                a.iter()
+                    .filter(|i| statuses.contains(&util::str_of(i, "status")))
+                    .count()
+            })
+            .unwrap_or(0)
+    };
+    let (changed, not_checked) = (count(&["stale", "missing"]), count(&["changed-meanwhile"]));
+    let mut said = Vec::new();
+    if changed > 0 {
+        said.push(crate::i18n::trn(
+            "{n} app changed or is missing.",
+            "{n} apps changed or are missing.",
+            changed as u64,
+            &[],
+        ));
+    }
+    if not_checked > 0 {
+        said.push(crate::i18n::trn(
+            "SAM could not check {n} app: it changed while SAM looked at it.",
+            "SAM could not check {n} apps: they changed while SAM looked at them.",
+            not_checked as u64,
+            &[],
+        ));
+    }
+    if said.is_empty() {
+        crate::i18n::tr("All AppImages are unchanged")
+    } else {
+        said.join(" ")
+    }
+}
+
 #[cfg(test)]
 mod tests {
+    /// After *Check all AppImages for changes* the window says that all
+    /// AppImages are unchanged only when every app was checked: an app SAM
+    /// could not check, because its record changed while SAM looked at it,
+    /// is counted, also beside changed ones. Before, such an app was left out
+    /// of the check's list, and the window said all were unchanged.
+    #[test]
+    fn the_window_never_calls_an_app_it_could_not_check_unchanged() {
+        let items = |statuses: &[&str]| -> serde_json::Value {
+            statuses
+                .iter()
+                .map(|s| serde_json::json!({"id": "appimage-x-1", "status": s}))
+                .collect()
+        };
+        let all_fine = "All AppImages are unchanged";
+        assert_eq!(
+            super::changes_found(&items(&["unchanged", "touched"])),
+            all_fine
+        );
+        assert_eq!(
+            super::changes_found(&items(&["unchanged", "changed-meanwhile"])),
+            "SAM could not check 1 app: it changed while SAM looked at it."
+        );
+        assert_eq!(
+            super::changes_found(&items(&["stale", "changed-meanwhile", "changed-meanwhile"])),
+            "1 app changed or is missing. SAM could not check 2 apps: they changed while SAM looked at them."
+        );
+    }
+
     /// Turning Landlock or the syscall filter off for every app asks
     /// first; turning them on, and every other preference, does not
     /// (audit G-F11).

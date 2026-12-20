@@ -37,11 +37,13 @@ pub struct Registry {
 //   milliseconds, so apps rarely wait for each other, and no lock files
 //   stay behind for removed apps.
 // - How long: only around reading the record on disk, changing it and
-//   writing it back. Never around unpacking, a download or a check: those
-//   work on a copy and then save only the fields they changed
-//   ([`Registry::save_changes`], [`Registry::update`]). Two saves that
-//   change the same field (a list such as the granted folders counts as
-//   one field) still follow each other: the later one wins.
+//   writing it back ([`Registry::update`]). Never around unpacking, a
+//   download or a check: those do their work first and then hand in only
+//   the facts they learned, in one update of the record as it is then
+//   (sam-runner's `ops::facts`). Two changes of the same field still follow
+//   each other: the later one wins. A list or map of the settings whose
+//   order does not matter is changed item by item (sam-profile's
+//   `SettingsChange`), so two changes that each add an item keep both.
 // - When another process holds it: a save waits up to `lock_wait`, then
 //   stops with an error that says so. Nothing is ever saved without it.
 // - Within one process it is not re-entrant: a change passed to `update`
@@ -64,7 +66,8 @@ struct RecordLock {
 #[cfg(test)]
 #[derive(Default)]
 struct Hooks {
-    /// The record on disk has been read; it is written next.
+    /// An update has read the record on disk and changed it; it is written
+    /// next, with the record lock still held.
     read: Option<Box<dyn Fn() + Send>>,
     /// The record lock is held by someone else; this save waits.
     waiting: Option<Box<dyn Fn() + Send>>,
@@ -123,6 +126,44 @@ fn damaged_record(p: &Path, err: &anyhow::Error) {
             )
         ),
     }
+}
+
+/// A change found the app's record damaged, so it saved nothing: the
+/// record was moved aside (or could not be), and the message names its
+/// file and where it went. A job over several apps, such as the change
+/// check, names it and goes on with the others.
+#[derive(Debug)]
+pub struct DamagedRecord(String);
+
+impl std::fmt::Display for DamagedRecord {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl std::error::Error for DamagedRecord {}
+
+/// A record that cannot be read where a change was to be saved: moved
+/// aside like any damaged record, and an error ([`DamagedRecord`]) that
+/// names it and says that nothing was saved. The change is not written in
+/// its place: nothing the record said is known, so a record holding only
+/// the change would drop the rest unseen.
+fn damaged_record_not_changed(p: &Path, err: &anyhow::Error) -> anyhow::Error {
+    let text = match sam_core::format::quarantine(p) {
+        Some(to) => sam_core::i18n::trf(
+            "the app record {file} could not be read ({error}); it was moved to {moved}, and nothing was saved",
+            &[
+                ("file", &p.display()),
+                ("error", &format!("{err:#}")),
+                ("moved", &to.display()),
+            ],
+        ),
+        None => sam_core::i18n::trf(
+            "the app record {file} could not be read ({error}) and could not be moved aside; nothing was saved",
+            &[("file", &p.display()), ("error", &format!("{err:#}"))],
+        ),
+    };
+    DamagedRecord(text).into()
 }
 
 impl Registry {
@@ -236,10 +277,11 @@ impl Registry {
     /// format this one no longer reads (both left in place), or a damaged
     /// one (moved aside as `<id>.json.damaged-…`). Their data still belongs to
     /// an app, so it is no leftover to delete (audit U-L4). Every file whose
-    /// name starts with `<id>.json` counts, except a copy of a record that an
-    /// earlier SAM kept before migrating it (`<id>.json.format<N>.bak`): it
-    /// is no record, so once the record itself is deleted, as the reason for
-    /// an older record says, the app's data is offered.
+    /// name starts with `<id>.json` counts, except a copy of a record that
+    /// SAM kept before moving it to a newer format
+    /// (`<id>.json.format<N>.bak`, [`record_copy_id`]): it is no record, so
+    /// once the record itself is deleted, as the reason for an older record
+    /// says, the app's data is offered.
     pub fn record_ids(&self) -> std::collections::HashSet<String> {
         fs::read_dir(self.paths.apps_dir())
             .into_iter()
@@ -261,7 +303,9 @@ impl Registry {
     /// read in this SAM's format, and its original is kept once beside it
     /// (`<id>.json.format<N>.bak`).
     fn load_file(&self, p: &Path) -> Result<AppEntry> {
-        let s = fs::read_to_string(p)?;
+        // A record SAM cannot open, or whose text is not UTF-8, stays where
+        // it is; the error names its file, so the person knows which one.
+        let s = fs::read_to_string(p).with_context(|| format!("reading {}", p.display()))?;
         let mut v: serde_json::Value = serde_json::from_str(&s)?;
         // No JSON object, or a format number that is no whole number:
         // damaged (a JSON error), never named as of an older format.
@@ -417,34 +461,49 @@ impl Registry {
         }
     }
 
-    /// Saves `entry` as a whole, under the record lock: for a new record,
-    /// or a copy just read. A copy read a while ago goes through
-    /// [`Registry::save_changes`] or [`Registry::update`] instead, so only
-    /// the fields it changed are written.
+    /// Saves the new record `entry` (an app just added) under the record
+    /// lock, and refuses when the apps folder holds a record of that id:
+    /// another SAM process added an app under the same id meanwhile, likely
+    /// from the same AppImage, since the id holds the start of its
+    /// checksum. That record stays as it is; one that cannot be read stays
+    /// too, or is moved aside when it is damaged, and the error names it.
+    /// Nothing is written then. Every later change of a record is an
+    /// [`Registry::update`] of the record as it is then.
+    pub fn create(&self, entry: &mut AppEntry) -> Result<()> {
+        let _held = self.lock(&entry.id)?;
+        let p = self.paths.app_file(&entry.id);
+        if valid_id(&entry.id) && p.exists() {
+            return match self.load_file(&p) {
+                Ok(_) => bail!(
+                    "{}",
+                    sam_core::i18n::trf(
+                        "SAM did not add {app}: another SAM process added an app under the same ID meanwhile, so SAM left that app's record as it is.",
+                        &[("app", &sam_core::util::display_safe(entry.display_name(), 80))]
+                    )
+                ),
+                Err(err) if err.downcast_ref::<serde_json::Error>().is_some() => {
+                    Err(damaged_record_not_changed(&p, &err))
+                }
+                Err(err) => Err(err),
+            };
+        }
+        self.write(entry)
+    }
+
+    /// Saves `entry` as a whole, under the record lock, for tests that plant
+    /// a record. No program of SAM's can call it (sam-storage's feature
+    /// `test-support`): a whole copy saved by a job would undo what others
+    /// saved since it was read.
     ///
     /// The marks that ask the person to look at the app first
     /// (`changed_outside`, `content_changed_outside`) stay set when the
-    /// record on disk has them, also when `entry` is a copy read before
-    /// they were set: saving such a copy (a refresh, a profile change that
-    /// overlapped an "unpack again") must not undo them. The
-    /// same holds for a change made to the record outside SAM since it was
-    /// read. The record lock keeps another SAM process from setting a mark
-    /// between that read and the write. Only a confirming save
-    /// ([`Registry::update_confirmed`]) clears the marks.
-    ///
-    /// When the record on disk cannot be read, nothing it says is known,
-    /// so nothing is dropped silently: a newer SAM's record, and one an
-    /// older SAM saved in a format this one no longer reads, are left
-    /// unchanged (an error), a read error stops the save, and over a
-    /// damaged or foreign record the copy is saved marked as changed
-    /// outside SAM, so the person looks first.
+    /// record on disk has them. A newer SAM's record, and one an older SAM
+    /// saved in a format this one no longer reads, are left unchanged (an
+    /// error), a read error stops the save, and over a damaged or foreign
+    /// record the copy is saved marked as changed outside SAM.
+    #[cfg(any(test, feature = "test-support"))]
     pub fn save(&self, entry: &mut AppEntry) -> Result<()> {
         let _held = self.lock(&entry.id)?;
-        self.write_keeping_marks(entry)
-    }
-
-    /// [`Registry::save`] with the record lock already held.
-    fn write_keeping_marks(&self, entry: &mut AppEntry) -> Result<()> {
         let p = self.paths.app_file(&entry.id);
         if valid_id(&entry.id) && p.exists() {
             match self.load_file(&p) {
@@ -462,13 +521,14 @@ impl Registry {
                 Err(_) => entry.changed_outside = true,
             }
         }
-        self.hooks.at_read();
         self.write(entry)
     }
 
     /// Saves `entry` exactly as it is, marks included, under the record
-    /// lock. Every save by SAM itself goes through the other ways; the
-    /// person's confirmation through [`Registry::update_confirmed`].
+    /// lock, for tests that plant a record (sam-storage's feature
+    /// `test-support`). The person's confirmation goes through
+    /// [`Registry::update_confirmed`].
+    #[cfg(any(test, feature = "test-support"))]
     pub fn save_confirmed(&self, entry: &mut AppEntry) -> Result<()> {
         let _held = self.lock(&entry.id)?;
         self.write(entry)
@@ -490,13 +550,24 @@ impl Registry {
     }
 
     /// Changes the record of `id` as it is on disk now: under the record
-    /// lock, reads it again, applies `change` and saves it. For work that
-    /// takes a while (an update check, a start): saving the copy read at
-    /// the beginning would undo a change made meanwhile, for example a
-    /// switch turned off in the window (regression: the update check
-    /// turned it on again). `change` runs while the lock is held: it only
-    /// sets fields, it never waits or saves records. `None` when the
-    /// record is gone.
+    /// lock, reads it again, applies `change` and saves it. The one way SAM
+    /// changes a record: work that takes a while (unpacking, an analysis,
+    /// the change check, an update check, a start) hands in what it found
+    /// this way, so a change made meanwhile stays, for example a switch
+    /// turned off in the window (regression: the update check turned it on
+    /// again). `change` runs while the lock is held: it only sets fields,
+    /// it never waits or saves records. `None` when the record is gone: an
+    /// app removed meanwhile stays removed.
+    ///
+    /// The marks that ask the person to look at the app first
+    /// (`changed_outside`, `content_changed_outside`) stay set: a mark the
+    /// record has before `change` is set again after it, so no change can
+    /// clear one. Only [`Registry::update_confirmed`] does.
+    ///
+    /// Over a record SAM cannot read, nothing is saved and the error says
+    /// why: a newer SAM's record, one an older SAM saved in a format this
+    /// one no longer reads, and one SAM cannot open stay as they are; a
+    /// damaged one is moved aside, and the error names it.
     pub fn update(&self, id: &str, change: impl FnOnce(&mut AppEntry)) -> Result<Option<AppEntry>> {
         self.try_update(id, |e| {
             change(e);
@@ -512,12 +583,38 @@ impl Registry {
         change: impl FnOnce(&mut AppEntry) -> Result<()>,
     ) -> Result<Option<AppEntry>> {
         let _held = self.lock(id)?;
-        let Some(mut fresh) = self.get(id)? else {
+        let Some(mut fresh) = self.get_to_change(id)? else {
             return Ok(None);
         };
+        let (changed_outside, content_changed_outside) =
+            (fresh.changed_outside, fresh.content_changed_outside);
         change(&mut fresh)?;
-        self.write_keeping_marks(&mut fresh)?;
+        fresh.changed_outside |= changed_outside;
+        fresh.content_changed_outside |= content_changed_outside;
+        self.hooks.at_read();
+        self.write(&mut fresh)?;
         Ok(Some(fresh))
+    }
+
+    /// The record of `id` for a change under the record lock, read as
+    /// [`Registry::get`] reads it; `None` when there is none. A damaged one
+    /// is moved aside and is an error that names it, so the change saves
+    /// nothing and its command says so.
+    fn get_to_change(&self, id: &str) -> Result<Option<AppEntry>> {
+        if !valid_id(id) {
+            return Ok(None);
+        }
+        let p = self.paths.app_file(id);
+        if !p.exists() {
+            return Ok(None);
+        }
+        match self.load_file(&p) {
+            Ok(e) => Ok(Some(e)),
+            Err(err) if err.downcast_ref::<serde_json::Error>().is_some() => {
+                Err(damaged_record_not_changed(&p, &err))
+            }
+            Err(err) => Err(err),
+        }
     }
 
     /// The person's confirmation that they looked at the app
@@ -528,57 +625,20 @@ impl Registry {
     /// from the app's page checks there that the person saw what it
     /// confirms: a mark set just before is never cleared unseen. A
     /// confirmation at the terminal without the page's fingerprint checks
-    /// nothing and confirms what is there then.
+    /// nothing and confirms what is there then. Over a record SAM cannot
+    /// read, as [`Registry::update`].
     pub fn update_confirmed(
         &self,
         id: &str,
         change: impl FnOnce(&mut AppEntry) -> Result<()>,
     ) -> Result<Option<AppEntry>> {
         let _held = self.lock(id)?;
-        let Some(mut fresh) = self.get(id)? else {
+        let Some(mut fresh) = self.get_to_change(id)? else {
             return Ok(None);
         };
         change(&mut fresh)?;
         self.write(&mut fresh)?;
         Ok(Some(fresh))
-    }
-
-    /// Saves what a writer changed on its copy `changed` of a record it
-    /// read as `read`: under the record lock, only the fields that differ
-    /// between the two are written onto the record as it is on disk now
-    /// ([`apply_changes`]); every other field keeps what others saved
-    /// meanwhile (before, a refresh or a profile change that
-    /// overlapped an "unpack again" or an update wrote back the whole copy
-    /// it had read and undid what that step saved). `changed` becomes the
-    /// record as saved. Nothing is saved when the record is gone (an app
-    /// removed meanwhile stays removed). Over a record that cannot be read,
-    /// as [`Registry::save`]. A "look at it first" mark set on `changed` is
-    /// always saved, also when `read` had it set already.
-    pub fn save_changes(&self, read: &AppEntry, changed: &mut AppEntry) -> Result<()> {
-        let _held = self.lock(&changed.id)?;
-        let p = self.paths.app_file(&changed.id);
-        if !valid_id(&changed.id) || !p.exists() {
-            return Ok(());
-        }
-        match self.load_file(&p) {
-            Ok(mut on_disk) => {
-                apply_changes(&mut on_disk, read, changed)?;
-                // A "look at it first" mark the writer's copy carries is
-                // saved even when the writer read it already set: an
-                // "unpack again" that sets it again for new content keeps
-                // it, also when the person confirmed the older content
-                // meanwhile (the same value in `read` and `changed` counts
-                // as unchanged, so that confirmation would otherwise clear
-                // the mark of content nobody saw). At worst SAM asks once
-                // more, as the save of the whole copy did before.
-                on_disk.changed_outside |= changed.changed_outside;
-                on_disk.content_changed_outside |= changed.content_changed_outside;
-                self.write_keeping_marks(&mut on_disk)?;
-                *changed = on_disk;
-                Ok(())
-            }
-            Err(_) => self.write_keeping_marks(changed),
-        }
     }
 
     pub fn remove(&self, id: &str) -> Result<bool> {
@@ -618,49 +678,6 @@ pub fn integrity_of_json(mut record: serde_json::Value) -> serde_json::Result<St
     }
     let digest = Sha256::digest(serde_json::to_vec(&record)?);
     Ok(digest.iter().map(|b| format!("{b:02x}")).collect())
-}
-
-/// Writes onto `on_disk` (a record as it is on disk) what a writer changed on
-/// its copy `changed` of the record it read as `read`, and nothing else:
-/// a field that is the same in `read` and `changed` keeps the value in
-/// `on_disk`. Fields inside a group (the settings, the unpacked copy) count one
-/// by one, so a switch changed in the window and the unpacked copy's
-/// details saved by an "unpack again" both stay; a list counts as one
-/// value. A group whose `kind` differs is one value too, so two kinds are
-/// never mixed. When the writer and another save both changed the same
-/// field or list, the writer's value wins. Used by
-/// [`Registry::save_changes`].
-pub fn apply_changes(on_disk: &mut AppEntry, read: &AppEntry, changed: &AppEntry) -> Result<()> {
-    fn merge(now: &mut serde_json::Value, read: &serde_json::Value, changed: &serde_json::Value) {
-        use serde_json::Value::Object;
-        match (now, read, changed) {
-            (Object(n), Object(r), Object(c)) if r.get("kind") == c.get("kind") => {
-                for (k, cv) in c {
-                    let rv = r.get(k);
-                    if rv == Some(cv) {
-                        continue;
-                    }
-                    if let (Some(rv), Some(nv)) = (rv, n.get_mut(k)) {
-                        merge(nv, rv, cv);
-                        continue;
-                    }
-                    n.insert(k.clone(), cv.clone());
-                }
-                for k in r.keys().filter(|k| !c.contains_key(*k)) {
-                    n.remove(k);
-                }
-            }
-            (n, _, c) => *n = c.clone(),
-        }
-    }
-    let mut v = serde_json::to_value(&*on_disk)?;
-    merge(
-        &mut v,
-        &serde_json::to_value(read)?,
-        &serde_json::to_value(changed)?,
-    );
-    *on_disk = serde_json::from_value(v)?;
-    Ok(())
 }
 
 /// Fields of an app's record that change by themselves, without anything
@@ -719,11 +736,13 @@ pub fn fingerprint(p: &PermissionSet) -> Result<String> {
     Ok(digest.iter().map(|b| format!("{b:02x}")).collect())
 }
 
-/// The app ID in the name of a copy of an app record that an earlier SAM
-/// kept before migrating the record, `<id>.json.format<N>.bak` (N one or
-/// more digits), or None for any other name. Such a copy is no record
-/// ([`Registry::record_ids`]); SAM's cleanup offers it with the other files
-/// of an app that has no record.
+/// The app ID in the name of a copy of an app record that SAM kept before
+/// moving the record to a newer format, `<id>.json.format<N>.bak` (N one or
+/// more digits; this SAM keeps one of format 2, a development build kept
+/// some of format 0), or None for any other name. Such a copy is no record
+/// ([`Registry::record_ids`]); removing the app without its data deletes
+/// it, and SAM's cleanup offers it with the other files of an app that has
+/// no record, such as one removed with its data kept.
 pub fn record_copy_id(name: &str) -> Option<&str> {
     let (id, rest) = name.split_once(".json")?;
     let n = rest.strip_prefix(".format")?.strip_suffix(".bak")?;
@@ -1367,8 +1386,9 @@ mod tests {
     /// by something else is recognized as changed outside SAM, and stays
     /// marked through SAM's own saves until it is confirmed; a record
     /// whose checksum was removed is marked too. One whose format number
-    /// was removed or lowered is of a format SAM no longer reads: it is
-    /// not read at all and stays as it is.
+    /// was removed or lowered below the oldest format SAM reads is not read
+    /// at all and stays as it is; one lowered to an older format SAM still
+    /// reads is read and marked (`a_changed_record_of_the_older_format_is_marked`).
     #[test]
     fn records_changed_outside_sam_are_recognized() {
         let tmp = tempfile::tempdir().unwrap();
@@ -1379,21 +1399,21 @@ mod tests {
             name: "X".into(),
             ..Default::default()
         };
-        reg.save(&mut e).unwrap();
+        reg.create(&mut e).unwrap();
         assert!(!reg.get("appimage-x-1").unwrap().unwrap().changed_outside);
         let file = paths.app_file("appimage-x-1");
         let mut v: serde_json::Value =
             serde_json::from_str(&fs::read_to_string(&file).unwrap()).unwrap();
         v["profile"]["permissions"]["network"]["mode"] = "full".into();
         fs::write(&file, v.to_string()).unwrap();
-        let mut changed = reg.get("appimage-x-1").unwrap().unwrap();
+        let changed = reg.get("appimage-x-1").unwrap().unwrap();
         assert!(
             changed.changed_outside,
             "a change made outside SAM is noticed"
         );
         assert_eq!(changed.badge(), sam_core::Badge::ChangedOutside);
         // Regression (audit U-H1): a save by SAM confirmed the change.
-        reg.save(&mut changed).unwrap();
+        reg.update("appimage-x-1", |_| {}).unwrap();
         let again = reg.get("appimage-x-1").unwrap().unwrap();
         assert!(again.changed_outside, "a save by SAM is no confirmation");
         assert_eq!(
@@ -1403,9 +1423,11 @@ mod tests {
         reg.update("appimage-x-1", |e| e.name = "Y".into()).unwrap();
         assert!(reg.get("appimage-x-1").unwrap().unwrap().changed_outside);
         // Only confirming clears it (`Sam::mark_reviewed` does this).
-        let mut confirmed = reg.get("appimage-x-1").unwrap().unwrap();
-        confirmed.changed_outside = false;
-        reg.save_confirmed(&mut confirmed).unwrap();
+        reg.update_confirmed("appimage-x-1", |e| {
+            e.changed_outside = false;
+            Ok(())
+        })
+        .unwrap();
         assert!(!reg.get("appimage-x-1").unwrap().unwrap().changed_outside);
 
         // Regression (audit U-L3): removing the checksum hid every change.
@@ -1474,107 +1496,152 @@ mod tests {
         }
     }
 
-    /// A copy of a record read before one of its "look at it first" marks
-    /// was set, saved later, keeps the mark: a refresh or a profile change
-    /// that overlapped an "unpack again" no longer undoes it.
-    /// The same holds for a change made outside SAM after the copy was
-    /// read. Only a confirming save clears the marks.
+    /// A save after one of the "look at it first" marks was set keeps the
+    /// mark, also when its change tries to clear it or writes back a whole
+    /// copy read before the mark was set: a long job that overlapped an
+    /// "unpack again" no longer undoes it. The same holds for a change
+    /// made outside SAM after the copy was read. Only a confirming save
+    /// clears the marks.
     #[test]
     fn a_save_of_an_older_copy_keeps_the_marks_set_meanwhile() {
         let tmp = tempfile::tempdir().unwrap();
         let paths = Paths::rooted(tmp.path());
         let reg = Registry::new(&paths);
+        let id = "appimage-x-3";
         let mut e = AppEntry {
-            id: "appimage-x-3".into(),
+            id: id.into(),
             name: "X".into(),
             ..Default::default()
         };
-        reg.save(&mut e).unwrap();
-        let older = reg.get("appimage-x-3").unwrap().unwrap();
+        reg.create(&mut e).unwrap();
+        let older = reg.get(id).unwrap().unwrap();
         // Unpacked again meanwhile: the new content waits for a look.
-        let mut marked = reg.get("appimage-x-3").unwrap().unwrap();
-        marked.content_changed_outside = true;
-        reg.save(&mut marked).unwrap();
-        let mut late = AppEntry {
-            name: "Y".into(),
-            ..older.clone()
-        };
-        reg.save(&mut late).unwrap();
-        let back = reg.get("appimage-x-3").unwrap().unwrap();
-        assert!(back.content_changed_outside, "the older copy kept the mark");
-        assert_eq!(back.name, "Y", "and its own change was saved");
-        reg.update("appimage-x-3", |e| e.content_changed_outside = false)
+        reg.update(id, |f| f.content_changed_outside = true)
             .unwrap();
-        assert!(
-            reg.get("appimage-x-3")
-                .unwrap()
-                .unwrap()
-                .content_changed_outside
-        );
-        // Changed outside SAM after the older copy was read.
-        let file = paths.app_file("appimage-x-3");
+        let saved = reg
+            .update(id, |f| {
+                f.name = "Y".into();
+                f.content_changed_outside = false;
+            })
+            .unwrap()
+            .unwrap();
+        assert!(saved.content_changed_outside, "the change cleared the mark");
+        let back = reg.get(id).unwrap().unwrap();
+        assert!(back.content_changed_outside, "the change cleared the mark");
+        assert_eq!(back.name, "Y", "and its own change was saved");
+        // Changed outside SAM after the older copy was read; the older copy
+        // is then written back whole.
+        let file = paths.app_file(id);
         let mut v: serde_json::Value =
             serde_json::from_str(&fs::read_to_string(&file).unwrap()).unwrap();
         v["profile"]["permissions"]["network"]["mode"] = "full".into();
         fs::write(&file, v.to_string()).unwrap();
-        let mut late = older.clone();
-        reg.save(&mut late).unwrap();
-        let back = reg.get("appimage-x-3").unwrap().unwrap();
+        reg.update(id, |f| *f = older.clone()).unwrap();
+        let back = reg.get(id).unwrap().unwrap();
         assert!(back.changed_outside, "a change outside SAM stays marked");
+        assert!(back.content_changed_outside, "the older copy cleared it");
         // Confirming clears both.
-        let mut seen = back;
-        seen.changed_outside = false;
-        seen.content_changed_outside = false;
-        reg.save_confirmed(&mut seen).unwrap();
-        let back = reg.get("appimage-x-3").unwrap().unwrap();
+        reg.update_confirmed(id, |f| {
+            f.changed_outside = false;
+            f.content_changed_outside = false;
+            Ok(())
+        })
+        .unwrap();
+        let back = reg.get(id).unwrap().unwrap();
         assert!(!back.changed_outside && !back.content_changed_outside);
     }
 
-    /// A save over a record SAM cannot read drops nothing silently: a
-    /// newer SAM's record stays unchanged and the save fails, and over a
-    /// damaged record or one with another id the copy is saved marked as
-    /// changed outside SAM (review of PR 120).
+    /// A save over a record SAM cannot read drops nothing silently: nothing
+    /// is written, and the error names the record's file. A newer SAM's
+    /// record, one that holds another app's id and one whose text is not
+    /// UTF-8 stay as they are; a damaged one is moved aside, each time under
+    /// a name of its own, and the error says where and that nothing was
+    /// saved. This holds for a change of the app and for adding an app
+    /// under that id. Before, a long job's
+    /// copy was written over a damaged or foreign record, marked as changed
+    /// outside SAM (review of PR 120), and a record SAM could not open was
+    /// named without its file.
     #[test]
     fn a_save_over_an_unreadable_record_drops_nothing_silently() {
         let tmp = tempfile::tempdir().unwrap();
         let paths = Paths::rooted(tmp.path());
         let reg = Registry::new(&paths);
-        let mut e = AppEntry {
-            id: "appimage-x-4".into(),
+        let id = "appimage-x-4";
+        let e = AppEntry {
+            id: id.into(),
             name: "X".into(),
             ..Default::default()
         };
-        reg.save(&mut e).unwrap();
-        let copy = reg.get("appimage-x-4").unwrap().unwrap();
-        let file = paths.app_file("appimage-x-4");
+        reg.create(&mut e.clone()).unwrap();
+        let file = paths.app_file(id);
         let mut v: serde_json::Value =
             serde_json::from_str(&fs::read_to_string(&file).unwrap()).unwrap();
         v["format"] = (sam_core::format::RECORD + 1).into();
         let newer = v.to_string();
-        fs::write(&file, &newer).unwrap();
-        assert!(
-            reg.save(&mut copy.clone()).is_err(),
-            "a newer record is not overwritten"
-        );
-        assert_eq!(
-            fs::read_to_string(&file).unwrap(),
-            newer,
-            "and stays unchanged"
-        );
         let foreign = format!(
             r#"{{"format": {}, "id": "appimage-other-1"}}"#,
             sam_core::format::RECORD
         );
-        for unreadable in ["{ damaged", foreign.as_str()] {
-            fs::write(&file, unreadable).unwrap();
-            reg.save(&mut copy.clone()).unwrap();
-            assert!(
-                reg.get("appimage-x-4").unwrap().unwrap().changed_outside,
-                "over {unreadable:?}"
-            );
-            let mut seen = reg.get("appimage-x-4").unwrap().unwrap();
-            seen.changed_outside = false;
-            reg.save_confirmed(&mut seen).unwrap();
+        // "café" in Latin-1: the byte 0xE9 is no UTF-8.
+        let not_text: &[u8] = b"{\"name\": \"caf\xe9\"}";
+        // The records moved aside so far; each case looks for the one it
+        // moved, beside those of the cases before it.
+        let moved = || -> Vec<PathBuf> {
+            fs::read_dir(paths.apps_dir())
+                .unwrap()
+                .flatten()
+                .map(|d| d.path())
+                .filter(|p| p.to_string_lossy().contains(".damaged-"))
+                .collect()
+        };
+        let mut earlier = Vec::new();
+        let cases: [(&str, &[u8], bool); 4] = [
+            ("a newer record", newer.as_bytes(), false),
+            ("another app's record", foreign.as_bytes(), false),
+            ("a record that is not UTF-8", not_text, false),
+            ("a damaged record", b"{ damaged", true),
+        ];
+        for (what, bytes, moved_aside) in cases {
+            for way in ["a change", "adding an app"] {
+                let case = format!("{way} over {what}");
+                fs::write(&file, bytes).unwrap();
+                let r = match way {
+                    "a change" => reg.update(id, |f| f.name = "Y".into()).map(|_| ()),
+                    _ => reg.create(&mut e.clone()),
+                };
+                let Err(err) = r else {
+                    panic!("{case}: no error");
+                };
+                let msg = format!("{err:#}");
+                assert!(
+                    msg.contains(&file.display().to_string()),
+                    "{case}: the error does not name the record: {msg}"
+                );
+                let aside: Vec<PathBuf> = moved()
+                    .into_iter()
+                    .filter(|p| !earlier.contains(p))
+                    .collect();
+                if moved_aside {
+                    assert!(!file.exists(), "{case}: written in its place");
+                    let [aside] = &aside[..] else {
+                        panic!("{case}: not moved aside once: {aside:?}");
+                    };
+                    assert_eq!(fs::read(aside).unwrap(), bytes, "{case}: moved changed");
+                    assert!(
+                        msg.contains(&aside.display().to_string())
+                            && msg.contains("nothing was saved"),
+                        "{case}: {msg}"
+                    );
+                } else {
+                    assert!(aside.is_empty(), "{case}: moved aside: {aside:?}");
+                    assert_eq!(
+                        fs::read(&file).unwrap(),
+                        bytes,
+                        "{case}: not left as it was"
+                    );
+                }
+                earlier.extend(aside);
+            }
         }
     }
 
@@ -1675,9 +1742,9 @@ mod tests {
 
     /// Two SAM processes save the same app at once (here two threads with
     /// their own handles, so each takes the record lock as a process
-    /// does): one sets a "look at it first" mark while the other saves a
-    /// copy it read before. The other has already read the record on disk
-    /// when the mark is set; the mark survives, because setting it waits
+    /// does): one sets a "look at it first" mark while the other saves its
+    /// change. The other has already read the record on disk and changed
+    /// it when the mark is set; the mark survives, because setting it waits
     /// for the record lock until that save is written.
     #[test]
     fn a_mark_set_during_another_save_survives() {
@@ -1691,8 +1758,7 @@ mod tests {
             name: "X".into(),
             ..Default::default()
         };
-        Registry::new(&paths).save(&mut e).unwrap();
-        let older = Registry::new(&paths).get(id).unwrap().unwrap();
+        Registry::new(&paths).create(&mut e).unwrap();
         // Once the first writer has read the record on disk, the second
         // starts; the first goes on when the second waits or is done.
         let (go, start) = mpsc::channel::<()>();
@@ -1718,11 +1784,7 @@ mod tests {
                 .unwrap();
             let _ = said.send("done");
         });
-        let mut late = AppEntry {
-            name: "Y".into(),
-            ..older
-        };
-        first.save(&mut late).unwrap();
+        first.update(id, |f| f.name = "Y".into()).unwrap();
         marker.join().unwrap();
         let back = Registry::new(&paths).get(id).unwrap().unwrap();
         assert!(
@@ -1838,12 +1900,12 @@ mod tests {
             name: "Lock Tester".into(),
             ..Default::default()
         };
-        Registry::new(&paths).save(&mut e).unwrap();
+        Registry::new(&paths).create(&mut e).unwrap();
         let read = Registry::new(&paths).get(id).unwrap().unwrap();
         let held = Registry::new(&paths).lock(id).unwrap();
         let mut reg = Registry::new(&paths);
         reg.lock_wait = Duration::from_millis(200);
-        let mut changed = AppEntry {
+        let changed = AppEntry {
             name: "Y".into(),
             ..read.clone()
         };
@@ -1853,7 +1915,7 @@ mod tests {
             reg.update_confirmed(id, |_| Ok(())).map(|_| ()),
             reg.save(&mut changed.clone()),
             reg.save_confirmed(&mut changed.clone()),
-            reg.save_changes(&read, &mut changed),
+            reg.create(&mut changed.clone()),
             reg.remove(id).map(|_| ()),
         ];
         for (n, r) in results.into_iter().enumerate() {
@@ -1878,121 +1940,10 @@ mod tests {
         assert_eq!(Registry::new(&paths).get(id).unwrap().unwrap().name, "Y");
     }
 
-    /// A writer that worked on a copy read a while ago saves only what it
-    /// changed: what others saved meanwhile in other fields stays, an
-    /// "unpack again"'s new unpacked copy, its marks and notices and a
-    /// switch changed in the window included (before, the whole copy was
-    /// written back). An app removed meanwhile stays removed.
-    #[test]
-    fn a_save_of_changes_keeps_what_others_saved_meanwhile() {
-        use sam_core::permissions::NetworkMode;
-        let tmp = tempfile::tempdir().unwrap();
-        let paths = Paths::rooted(tmp.path());
-        let reg = Registry::new(&paths);
-        let id = "appimage-x-9";
-        let mut e = AppEntry {
-            id: id.into(),
-            name: "X".into(),
-            extraction: Some(Default::default()),
-            ..Default::default()
-        };
-        e.profile.permissions.network.mode = NetworkMode::Full;
-        reg.save(&mut e).unwrap();
-        let read = reg.get(id).unwrap().unwrap();
-        // Saved by others while this writer worked on its copy.
-        reg.update(id, |f| {
-            f.content_changed_outside = true;
-            f.signing_key_changed = Some("old key".into());
-            f.extraction.as_mut().unwrap().appdir = "/unpacked/again".into();
-            f.profile.permissions.network.mode = NetworkMode::None;
-        })
-        .unwrap();
-        let mut mine = read.clone();
-        mine.profile.args = vec!["--mine".into()];
-        mine.last_error = Some("checked".into());
-        reg.save_changes(&read, &mut mine).unwrap();
-        let back = reg.get(id).unwrap().unwrap();
-        assert!(back.content_changed_outside, "the mark stays");
-        assert_eq!(
-            back.signing_key_changed.as_deref(),
-            Some("old key"),
-            "the notice of a changed signing key stays"
-        );
-        assert_eq!(
-            back.extraction.as_ref().unwrap().appdir,
-            Path::new("/unpacked/again"),
-            "the new unpacked copy stays"
-        );
-        assert_eq!(
-            back.profile.permissions.network.mode,
-            NetworkMode::None,
-            "the switch changed meanwhile stays"
-        );
-        assert_eq!(back.profile.args, ["--mine"], "the writer's own change");
-        assert_eq!(back.last_error.as_deref(), Some("checked"));
-        assert_eq!(mine.signing_key_changed, back.signing_key_changed);
-        assert!(!back.changed_outside, "nothing looks changed outside SAM");
-        // Removed meanwhile: not written back.
-        reg.remove(id).unwrap();
-        reg.save_changes(&read, &mut mine).unwrap();
-        assert!(!reg.exists(id), "a removed app stays removed");
-    }
-
-    /// An "unpack again" of new content that read the record with the
-    /// "look at it first" marks already set, and sets them again, keeps
-    /// the content mark when the person confirms the older content while it
-    /// unpacks. The settings mark is not part of this promise: today the
-    /// merging save puts back the settings mark the unpack's copy carried;
-    /// once *Unpack Again* hands in only its own facts (plan decision 10),
-    /// it does not, and the confirmation the person made meanwhile stays in
-    /// force for the settings.
-    #[test]
-    fn a_mark_set_again_for_new_content_survives_a_confirmation_meanwhile() {
-        let tmp = tempfile::tempdir().unwrap();
-        let paths = Paths::rooted(tmp.path());
-        let reg = Registry::new(&paths);
-        let id = "appimage-x-10";
-        let mut e = AppEntry {
-            id: id.into(),
-            name: "X".into(),
-            extraction: Some(Default::default()),
-            ..Default::default()
-        };
-        e.source.sha256 = "first swapped file".into();
-        e.content_changed_outside = true;
-        e.changed_outside = true;
-        reg.save_confirmed(&mut e).unwrap();
-        let read = reg.get(id).unwrap().unwrap();
-        assert!(read.content_changed_outside && read.changed_outside);
-        // The unpack of a second swapped file sets both marks again.
-        let mut mine = read.clone();
-        mine.source.sha256 = "second swapped file".into();
-        mine.extraction.as_mut().unwrap().appdir = "/unpacked/second".into();
-        mine.content_changed_outside = true;
-        mine.changed_outside = true;
-        // Meanwhile the person confirms the page of the first file.
-        reg.update_confirmed(id, |f| {
-            f.content_changed_outside = false;
-            f.changed_outside = false;
-            Ok(())
-        })
-        .unwrap();
-        reg.save_changes(&read, &mut mine).unwrap();
-        let back = reg.get(id).unwrap().unwrap();
-        assert_eq!(back.source.sha256, "second swapped file");
-        assert_eq!(
-            back.extraction.as_ref().unwrap().appdir,
-            Path::new("/unpacked/second")
-        );
-        assert!(
-            back.content_changed_outside,
-            "the new content still asks to be looked at first"
-        );
-        assert!(
-            mine.content_changed_outside,
-            "the writer's copy is the record as saved"
-        );
-    }
+    // `a_save_of_changes_keeps_what_others_saved_meanwhile` and
+    // `a_mark_set_again_for_new_content_survives_a_confirmation_meanwhile`
+    // moved to sam-runner's `ops::facts`: the long jobs' fact bundles keep
+    // these promises now.
 
     /// A preset that holds /tmp, a known socket folder in it or a folder
     /// written relative is neither saved nor imported, and no file is

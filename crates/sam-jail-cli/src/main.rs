@@ -1504,6 +1504,7 @@ fn real_main(cli: Cli) -> Result<()> {
                         "unchanged" => paint("unchanged", "32"),
                         "touched" => paint("unchanged (metadata updated)", "32"),
                         "stale" => paint("STALE", "33"),
+                        "changed-meanwhile" => paint("NOT CHECKED", "33"),
                         _ => paint("MISSING", "31"),
                     };
                     outln!("{:<32} {st} {}", i.name, i.reasons.join("; "));
