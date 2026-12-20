@@ -1519,10 +1519,10 @@ network, and asks first.
   app keeps its own settings there, as without *Your files*. An app that
   had the whole home writable before starts with fresh settings; one that
   had it read-only finds there the settings it saved in its own home
-  while SAM kept that home between starts, where a path into that home
-  saved by its absolute name still names `/run/sam/home`, not its home
-  (see *With the whole home read-only, the app saves in a home of its
-  own* in [Whole home, with hidden
+  while SAM kept that home between starts; a path into that home that
+  the app saved by its absolute name still names `/run/sam/home`, not
+  its home (see *With the whole home read-only, the app saves in a home
+  of its own* in [Whole home, with hidden
   settings](#whole-home-with-hidden-settings-what-stays-guarded-and-what-does-not)).
 
 **What it never sees, without the whole home.**
@@ -1744,9 +1744,9 @@ its three key switches.
   the home and what the change takes away. The app then keeps its own
   settings in its own home, not in yours, so it may start with fresh
   settings; after the whole home read-only, it finds there the settings
-  it saved in its own home while SAM kept that home between starts,
-  where a path into that home saved by its absolute name still names
-  `/run/sam/home`, not its home.
+  it saved in its own home while SAM kept that home between starts; a
+  path into that home that the app saved by its absolute name still
+  names `/run/sam/home`, not its home.
 - While SAM keeps the app's own home between starts, after a start that
   ran without another start of the app, the page names each new visible
   file or folder the app saved directly at the top of its home (the first
@@ -1945,30 +1945,29 @@ settings there, and it starts there when it cannot see the folder it was
 started from. It is the folder SAM keeps for the app between starts
 (`~/.local/share/sam/homes/<app>`, the same one the app has without the
 whole home, so an app moved between the two keeps its settings, with the
-limit for absolute paths under *Not covered* below), or,
-where the home is not kept between starts, an empty folder of the
-sandbox's own, made new at each start. An app whose settings already
-showed the whole home read-only finds there none of the settings it read
-from your home before, so it starts with fresh settings, or with the ones
-it saved in that folder without the whole home. SAM makes the folders
-every home has in it (`.config`, `.cache`, `.local/share`,
-`.local/state`) and binds its own copy of `user-dirs.dirs` there
-read-only, checked by SAM's helper like every place it binds. The copy
-names all eight user folders by absolute paths at their real places, so
-file dialogs still offer Documents, Downloads and the others; a place
-that cannot be written safely in that file is written as your home's
-path, or left out where that cannot be written either. SAM reads your
-own `user-dirs.dirs` for it as it reads it for the user folders it
-grants: a plain file only, at most 64 KiB (a larger one counts as
-empty), in the folder an absolute `XDG_CONFIG_HOME` names, else in
-`~/.config`. SAM binds none of your fonts, font settings or theme files
-into that home; they stay read-only at their places in your home. Your
-home stays read-only at its own place, with the protections above, and
-Landlock lets the app write its own home and, in your home, only the
-places you grant writable (see [Landlock](#landlock)). A leading `~` or
-`$HOME/` in an extra folder or socket you set still names your home, not
-the app's own home. A link the app left at a place SAM makes in that
-home (`.config` made a link to somewhere else) stops the start before
+limit for absolute paths under *Not covered* below), or, where the home
+is not kept between starts, an empty folder of the sandbox's own, made
+new at each start. An app whose settings already showed the whole home
+read-only finds there none of the settings it read from your home
+before, so it starts with fresh settings, or with the ones it saved in
+that folder without the whole home. SAM makes the folders every home has
+in it (`.config`, `.cache`, `.local/share`, `.local/state`) and binds
+its own copy of `user-dirs.dirs` there read-only, checked by SAM's
+helper like every place it binds. The copy names all eight user folders by
+absolute paths at their real places, so file dialogs still offer
+Documents, Downloads and the others; a place that cannot be written safely
+in that file is written as your home's path, or left out where that cannot
+be written either. SAM reads your own `user-dirs.dirs` for it as it reads
+it for the user folders it grants: a plain file only, at most 64 KiB (a
+larger one counts as empty), in the folder an absolute `XDG_CONFIG_HOME`
+names, else in `~/.config`. SAM binds none of your fonts, font settings or
+theme files into that home; they stay read-only at their places in your
+home. Your home stays read-only at its own place, with the protections
+above, and Landlock lets the app write its own home and, in your home,
+only the places you grant writable (see [Landlock](#landlock)). A leading
+`~` or `$HOME/` in an extra folder or socket you set still names your
+home, not the app's own home. A link the app left at a place SAM makes in
+that home (`.config` made a link to somewhere else) stops the start before
 the app runs, naming the link. The sandbox check probes that home (see
 [The sandbox check](#the-sandbox-check)). Tests:
 `the_reading_kind_gives_the_app_its_own_home_and_keeps_the_home_read_only`,
@@ -1981,14 +1980,22 @@ the app runs, naming the link. The sandbox check probes that home (see
 `landlock_lets_the_reading_kind_write_its_own_home_and_never_the_home`.
 
 *Not covered:*
-- The app uses the system's fonts and font settings, not yours. SAM sets
+- The app uses the system's fonts, font settings and look, not yours from
+  your home (your fonts, your GTK, Qt and KDE settings, icons and
+  themes): SAM binds none of them into the app's own home. SAM sets
   neither `XDG_DATA_HOME` nor `XDG_CONFIG_HOME` in the sandbox, unless
-  you set them for the app yourself, so the font library (fontconfig)
-  looks for a person's fonts and font settings (`.fonts`,
+  you set or pass them for the app yourself, so the font library
+  (fontconfig) looks for your fonts and font settings (`.fonts`,
   `.local/share/fonts`, `.config/fontconfig`) in the app's own home,
-  where SAM puts none of yours.
-- File dialogs show the app's own home as Home. Your home is reached
-  through the user folders they offer, or by its path.
+  where SAM puts none of yours. SAM still passes on `GTK_THEME`,
+  `QT_STYLE_OVERRIDE`, `QT_QPA_PLATFORMTHEME` and `XCURSOR_THEME` where
+  they are set, and allows the desktop portal's settings interface by
+  default; what an app takes from them is up to the app.
+- File dialogs the app draws itself show the app's own home as Home;
+  your home is reached through the user folders they offer, or by its
+  path. SAM allows the desktop portal's file chooser by default; a dialog
+  through it is drawn outside the sandbox, so this item does not
+  describe it.
 - Programs the app starts (Git, a shell) read their settings, such as
   `.gitconfig` or `.bashrc`, from the app's own home as well, not from
   yours.
@@ -3254,9 +3261,9 @@ Inside, the app has no display, GPU or desktop services. It sees its private
 home, or your whole home folder where its settings allow that (it then has
 no private home; with the whole home read-only it has a writable home of
 its own at `/run/sam/home` instead), the folders its settings allow (text
-editors get Documents by default), and the files and folders you name when you
-start it (`sam-jail run helix notes.txt`, `… helix .`), with the folder you
-started in as its working folder. Named folders must be inside your home
+editors get Documents by default), and the files and folders you name when
+you start it (`sam-jail run helix notes.txt`, `… helix .`), with the folder
+you started in as its working folder. Named folders must be inside your home
 folder or on a mounted drive; your home folder itself, the folders above it,
 sensitive paths (keys, `~/.config`, `~/.local`) and files that make the
 desktop run something (shell start files, menu entries, SAM's settings) are

@@ -262,7 +262,7 @@ fn the_check_passes_the_reading_kind_and_fails_it_with_another_own_home() {
         .map(|r| r.title.clone())
         .collect();
     // Only the probe that the own home is not the person's home stops this
-    // sandbox: every other probe passes it, as without that probe.
+    // sandbox: no other probe fails it.
     assert_eq!(
         failed,
         vec![not_home.to_string()],

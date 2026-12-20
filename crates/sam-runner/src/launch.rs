@@ -3136,10 +3136,12 @@ fn run_once(
 
 /// The link the app left on the way to `at`, a place the place check
 /// stopped, in the folder SAM keeps for it between starts
-/// (`private_home`): shown at the home's place without the whole home, and
-/// at `/run/sam/home` as the app's own home with the whole home read-only
-/// ([`kernel::link_in_private_home`]). None where SAM keeps no such folder
-/// for the start: the home not kept, or the whole home writable.
+/// (`private_home`), if there is one: that folder is shown at the home's
+/// place without the whole home, and at `/run/sam/home` as the app's own
+/// home with the whole home read-only ([`kernel::link_in_private_home`]).
+/// None where SAM keeps no such folder for the start (the home not kept,
+/// or the whole home writable), or where `at` lies outside that folder as
+/// the app sees it.
 fn own_link_at(
     p: &sam_core::permissions::PermissionSet,
     private_home: &Path,
