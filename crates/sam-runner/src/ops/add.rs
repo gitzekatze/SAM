@@ -940,6 +940,17 @@ mod tests {
                 Registry::new(&paths).save_confirmed(&mut other).unwrap();
             }))
         });
+        // Right before the add saves its record, the menu entry is hidden:
+        // what the test sees afterwards is the entry put back, not an entry
+        // the add never hid.
+        let hidden = foreign.clone();
+        crate::ops::facts::tests::at_hand_in(move || {
+            let text = fs::read_to_string(&hidden).unwrap();
+            assert!(
+                text.contains("X-SAM-HiddenBy="),
+                "the add did not hide the menu entry before saving its record: {text}"
+            );
+        });
         sam.add(
             &img,
             &AddOptions {
@@ -952,6 +963,10 @@ mod tests {
         assert!(
             AFTER_UNPACKING.with(|h| h.borrow().is_none()),
             "nothing was planted"
+        );
+        assert!(
+            crate::ops::facts::tests::hand_in_came(),
+            "the add never came to saving its record"
         );
         assert_eq!(
             fs::read_to_string(&foreign).unwrap(),
