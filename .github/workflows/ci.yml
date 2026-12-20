@@ -55,7 +55,7 @@ jobs:
   # checked. GitHub counts a skipped job as passed, so such a pull request
   # can be merged in about a minute. Some documents are part of the code:
   # docs/guide.md and docs/contracts.toml are built into SAM, and tests
-  # read others; each of them is listed here.
+  # read others; list each of them here.
   # A draft pull request runs only these quick checks too (owner,
   # 2026-11-25): small pull requests of a batch are opened as drafts and
   # tested whole once, through the batch's pull request, which is not a

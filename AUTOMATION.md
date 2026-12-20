@@ -59,7 +59,7 @@ instruction.
 | An action changed by its owner after SAM chose it | every action is pinned to a full commit hash (zizmor, `.github/zizmor.yml`) |
 | A pushed tag starting a release | tag protection: only the maintainer creates `v*` tags (below) |
 | A test or a promise weakened by a change | every pull request is reviewed before it merges; before a public release, the maintainer reviews every change to the release scripts, the attack tests, the threat model and the safety lists |
-| A stolen automation token | least rights for every job (zizmor); revoke the token and set the kill switch to `off` |
+| A stolen automation token | each job gets only the rights it needs, checked in review; revoke the token and set the kill switch to `off` |
 
 ## Tag protection (the maintainer's one-time step)
 

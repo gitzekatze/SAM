@@ -285,7 +285,7 @@ def main():
         del args[i:i + 2]
     unknown = [a for a in args if a.startswith("-")]
     if unknown:
-        sys.exit(f"canary-report: unknown option {unknown[0]} (it knows --previous, --dry-run and --self-test)\n{__doc__}")
+        sys.exit(f"canary-report: unknown option {unknown[0]} (it knows --previous, --dry-run, --matrix and --self-test)\n{__doc__}")
     if len(args) != 1:
         sys.exit(__doc__)
     results = pathlib.Path(args[0])
