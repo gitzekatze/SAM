@@ -294,7 +294,7 @@ mod tests {
                 .unwrap()
                 .split_inclusive('\n')
                 .next(),
-            Some("tester:x:1000:1001:tester:/run/sam/home:/bin/sh\n")
+            Some("sam-sample:x:65530:65531:sam-sample:/run/sam/home:/bin/sh\n")
         );
         let home = text(&c.host.home);
         assert!(

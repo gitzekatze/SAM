@@ -92,7 +92,7 @@ mounts and settings:
   --dir /run/sam/home/.cache
   --dir /run/sam/home/.local/share
   --dir /run/sam/home/.local/state
-  --ro-bind /run/user/1000/sam/appimage-hello-1234/user-dirs.dirs /run/sam/home/.config/user-dirs.dirs
+  --ro-bind /run/user/65530/sam/appimage-hello-1234/user-dirs.dirs /run/sam/home/.config/user-dirs.dirs
   --tmpfs $ROOT/home
   --ro-bind-try $ROOT/home/.bashrc $ROOT/home/.bashrc
   --ro-bind-try $ROOT/home/.config $ROOT/home/.config
@@ -1465,7 +1465,7 @@ mounts and settings:
   --dir /run/sam/home/.cache
   --dir /run/sam/home/.local/share
   --dir /run/sam/home/.local/state
-  --ro-bind /run/user/1000/sam/appimage-hello-1234/user-dirs.dirs /run/sam/home/.config/user-dirs.dirs
+  --ro-bind /run/user/65530/sam/appimage-hello-1234/user-dirs.dirs /run/sam/home/.config/user-dirs.dirs
   --tmpfs $ROOT/home
   --ro-bind-try $ROOT/home/.config $ROOT/home/.config
   --ro-bind-try $ROOT/home/.local $ROOT/home/.local
@@ -1548,7 +1548,7 @@ mounts and settings:
   --dir /run/sam/home/.cache
   --dir /run/sam/home/.local/share
   --dir /run/sam/home/.local/state
-  --ro-bind /run/user/1000/sam/appimage-hello-1234/user-dirs.dirs /run/sam/home/.config/user-dirs.dirs
+  --ro-bind /run/user/65530/sam/appimage-hello-1234/user-dirs.dirs /run/sam/home/.config/user-dirs.dirs
   --tmpfs $ROOT/home
   --ro-bind-try $ROOT/home/.config $ROOT/home/.config
   --ro-bind-try $ROOT/home/.local $ROOT/home/.local
@@ -3842,7 +3842,7 @@ mounts and settings:
   --dir /run/sam/home/.cache
   --dir /run/sam/home/.local/share
   --dir /run/sam/home/.local/state
-  --ro-bind /run/user/1000/sam/appimage-hello-1234/user-dirs.dirs /run/sam/home/.config/user-dirs.dirs
+  --ro-bind /run/user/65530/sam/appimage-hello-1234/user-dirs.dirs /run/sam/home/.config/user-dirs.dirs
   --tmpfs $ROOT/home
   --ro-bind-try $ROOT/home/.bashrc $ROOT/home/.bashrc
   --ro-bind-try $ROOT/home/.config $ROOT/home/.config
@@ -3892,7 +3892,7 @@ mounts and settings:
   --dir /run/sam/home/.cache
   --dir /run/sam/home/.local/share
   --dir /run/sam/home/.local/state
-  --ro-bind /run/user/1000/sam/appimage-hello-1234/user-dirs.dirs /run/sam/home/.config/user-dirs.dirs
+  --ro-bind /run/user/65530/sam/appimage-hello-1234/user-dirs.dirs /run/sam/home/.config/user-dirs.dirs
   --tmpfs $ROOT/home
   --tmpfs $ROOT/home/dots
   --tmpfs $ROOT/home/.var
@@ -3950,7 +3950,7 @@ mounts and settings:
   --dir /run/sam/home/.cache
   --dir /run/sam/home/.local/share
   --dir /run/sam/home/.local/state
-  --ro-bind /run/user/1000/sam/appimage-hello-1234/user-dirs.dirs /run/sam/home/.config/user-dirs.dirs
+  --ro-bind /run/user/65530/sam/appimage-hello-1234/user-dirs.dirs /run/sam/home/.config/user-dirs.dirs
   --tmpfs $ROOT/home
   --ro-bind-try $ROOT/home/cfg $ROOT/home/cfg
   --ro-bind-try $ROOT/home/dat $ROOT/home/dat
@@ -4079,7 +4079,7 @@ mounts and settings:
   --dir /run/sam/home/.cache
   --dir /run/sam/home/.local/share
   --dir /run/sam/home/.local/state
-  --ro-bind /run/user/1000/sam/appimage-hello-1234/user-dirs.dirs /run/sam/home/.config/user-dirs.dirs
+  --ro-bind /run/user/65530/sam/appimage-hello-1234/user-dirs.dirs /run/sam/home/.config/user-dirs.dirs
   --tmpfs $ROOT/home
   --ro-bind-try $ROOT/home/.bashrc $ROOT/home/.bashrc
   --ro-bind-try $ROOT/home/.config $ROOT/home/.config

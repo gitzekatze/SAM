@@ -1377,7 +1377,7 @@ landlock writes:
   /var/tmp
   /dev
   /proc
-  /run/user/1000
+  /run/user/65530
   /run/sam/home
 start line: \e[2msam-jail: Hello runs sandboxed, in a terminal of its own. It sees your whole home folder (read-only), its own home folder at /run/sam/home (read and write). It cannot type into this shell or use the clipboard through the terminal.\e[0m
 

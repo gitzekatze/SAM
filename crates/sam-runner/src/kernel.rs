@@ -1162,9 +1162,9 @@ mod tests {
         let mut p = PermissionSet::strict_gui();
         let host = sample_context().host;
         let write =
-            |p: &PermissionSet| landlock_spec(p, &host, "/run/user/1000", &[], &[], &[]).write;
+            |p: &PermissionSet| landlock_spec(p, &host, "/run/user/65530", &[], &[], &[]).write;
         let (home, own) = (
-            PathBuf::from("/home/tester"),
+            PathBuf::from("/home/sam-sample"),
             PathBuf::from("/run/sam/home"),
         );
         let w = write(&p);
