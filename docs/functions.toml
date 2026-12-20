@@ -1497,6 +1497,7 @@ tests = ["records_changed_outside_sam_are_recognized", "a_save_of_an_older_copy_
   "an_update_stopped_before_its_hand_in_is_finished_next",
   "an_add_stopped_before_its_record_is_saved_leaves_no_record",
   "a_refused_add_puts_back_the_menu_entries_it_hid",
+  "many_writers_at_once_each_keep_what_they_saved",
 ]
 checks = ["tests/gui/app-page-atspi.sh"]
 
