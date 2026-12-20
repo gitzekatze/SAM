@@ -466,7 +466,12 @@ mod tests {
     /// each setting found must be in the catalogue or be the raw arguments
     /// (which the catalogue leaves out), so a map is never taken for a
     /// group of settings. A list or map added later fails here until its
-    /// kind is named.
+    /// kind is named. The lists set as one value are the code's own list
+    /// ([`ONE_VALUE`]), never a copy of it: each is shown to change as one
+    /// value, and together with the lists that change item by item they
+    /// must be every list found, so a list taken out of it, and one in
+    /// neither, fails here, as does a list that changes item by item once
+    /// it is put in it.
     #[test]
     fn every_list_and_map_of_the_settings_has_its_kind_named() {
         const ITEM_BY_ITEM: [&str; 11] = [
@@ -482,7 +487,6 @@ mod tests {
             "network.host_ports",
             "sockets.custom",
         ];
-        const AS_ONE_VALUE: [&str; 2] = [RAW_ARGUMENTS_KEY, "network.app_ports"];
         let base = PermissionSet::default();
         for key in ITEM_BY_ITEM {
             let read = with(&base, key, json!(["old"]));
@@ -505,7 +509,7 @@ mod tests {
                 .unwrap();
             assert_eq!(at(&got, key), json!(["meanwhile"]), "{key}");
         }
-        for key in AS_ONE_VALUE {
+        for &key in ONE_VALUE {
             // Two changes from one copy, each taking out another item: the
             // later one sets the whole list, so the two never add up to an
             // empty list (for the app's ports: detected automatically);
@@ -574,7 +578,7 @@ mod tests {
             .map(|(key, _)| key.as_str())
             .collect();
         lists.sort_unstable();
-        let mut kinds: Vec<&str> = ITEM_BY_ITEM.iter().chain(&AS_ONE_VALUE).copied().collect();
+        let mut kinds: Vec<&str> = ITEM_BY_ITEM.iter().chain(ONE_VALUE).copied().collect();
         kinds.sort_unstable();
         assert_eq!(
             lists, kinds,
