@@ -5855,7 +5855,7 @@ mod tests {
         assert!(silent(&ctx), "sound off");
         ctx.permissions.audio.enabled = true;
         assert!(silent(&ctx), "sound on, but no relay");
-        ctx.sound_socket = Some("/run/user/1000/sam/x/sound/native".into());
+        ctx.sound_socket = Some("/run/user/65530/sam/x/sound/native".into());
         assert!(!args_of(&ctx).iter().any(|x| x == "SDL_AUDIODRIVER"));
         ctx.sound_socket = None;
         ctx.permissions.audio.direct = true;
@@ -5869,17 +5869,17 @@ mod tests {
     fn sound_comes_from_the_relay_or_only_when_allowed_from_the_server() {
         let mut ctx = sample_context();
         ctx.permissions.audio.enabled = true;
-        let host_pulse = "/run/user/1000/pulse/native";
+        let host_pulse = "/run/user/65530/pulse/native";
         let shown = |ctx: &LaunchContext, from: &str| {
             has_seq(&args_of(ctx), &["--ro-bind", from, host_pulse])
         };
         assert!(!shown(&ctx, host_pulse), "no relay: no sound");
-        ctx.sound_socket = Some("/run/user/1000/sam/x/sound/native".into());
-        assert!(shown(&ctx, "/run/user/1000/sam/x/sound/native"));
+        ctx.sound_socket = Some("/run/user/65530/sam/x/sound/native".into());
+        assert!(shown(&ctx, "/run/user/65530/sam/x/sound/native"));
         assert!(!shown(&ctx, host_pulse));
         ctx.permissions.audio.direct = true;
         assert!(
-            shown(&ctx, "/run/user/1000/sam/x/sound/native"),
+            shown(&ctx, "/run/user/65530/sam/x/sound/native"),
             "the relay wins when it runs"
         );
         ctx.sound_socket = None;
@@ -6052,7 +6052,11 @@ mod tests {
         assert!(
             has_seq(
                 &a,
-                &["--bind", "/data/homes/appimage-hello-1234", "/home/tester"]
+                &[
+                    "--bind",
+                    "/data/homes/appimage-hello-1234",
+                    "/home/sam-sample"
+                ]
             ),
             "private home"
         );
@@ -6073,11 +6077,11 @@ mod tests {
             &a,
             &[
                 "--ro-bind",
-                "/run/user/1000/wayland-0",
-                "/run/user/1000/wayland-0"
+                "/run/user/65530/wayland-0",
+                "/run/user/65530/wayland-0"
             ]
         ));
-        assert!(!a.iter().any(|x| x == "/home/tester/Documents"));
+        assert!(!a.iter().any(|x| x == "/home/sam-sample/Documents"));
         // A Documents folder that is there is not shown either: without a
         // folder, SAM would bind nothing there whatever the setting says.
         let (_keep, docs) = real_folder("Documents");
@@ -6132,14 +6136,14 @@ mod tests {
     #[test]
     fn wayland_security_context_socket_is_used() {
         let mut ctx = sample_context();
-        ctx.wayland_socket = Some("/run/user/1000/sam/x/launch-1/wayland-0".into());
+        ctx.wayland_socket = Some("/run/user/65530/sam/x/launch-1/wayland-0".into());
         let a = args_of(&ctx);
         assert!(has_seq(
             &a,
             &[
                 "--ro-bind",
-                "/run/user/1000/sam/x/launch-1/wayland-0",
-                "/run/user/1000/wayland-0"
+                "/run/user/65530/sam/x/launch-1/wayland-0",
+                "/run/user/65530/wayland-0"
             ]
         ));
         assert!(
@@ -6147,8 +6151,8 @@ mod tests {
                 &a,
                 &[
                     "--ro-bind",
-                    "/run/user/1000/wayland-0",
-                    "/run/user/1000/wayland-0"
+                    "/run/user/65530/wayland-0",
+                    "/run/user/65530/wayland-0"
                 ]
             ),
             "not the compositor's own socket"
@@ -6166,7 +6170,7 @@ mod tests {
         p.display.x11 = true;
         p.filesystem.documents = Access::Ro;
         p.dbus.session.mode = DbusMode::Full;
-        ctx.sound_socket = Some("/run/user/1000/sam/x/sound/native".into());
+        ctx.sound_socket = Some("/run/user/65530/sam/x/sound/native".into());
         let a = args_of(&ctx);
         assert!(!a.contains(&"--unshare-net".to_string()));
         assert!(has_seq(&a, &["--dev-bind-try", "/dev/dri", "/dev/dri"]));
@@ -6174,8 +6178,8 @@ mod tests {
             &a,
             &[
                 "--ro-bind",
-                "/run/user/1000/sam/x/sound/native",
-                "/run/user/1000/pulse/native"
+                "/run/user/65530/sam/x/sound/native",
+                "/run/user/65530/pulse/native"
             ]
         ));
         assert!(
@@ -6185,7 +6189,7 @@ mod tests {
         assert!(
             has_seq(
                 &a,
-                &["--ro-bind", "/tmp/.X11-unix/X0", "/tmp/.X11-unix/X99"]
+                &["--ro-bind", "/tmp/.X11-unix/X71", "/tmp/.X11-unix/X99"]
             ),
             "the host display under the sandbox's own number"
         );
@@ -6200,10 +6204,10 @@ mod tests {
         );
         assert!(has_seq(
             &a,
-            &["--ro-bind", "/run/user/1000/bus", "/run/user/1000/bus"]
+            &["--ro-bind", "/run/user/65530/bus", "/run/user/65530/bus"]
         ));
         // Documents is never mounted read/write when granted read-only.
-        assert!(!has_seq(&a, &["--bind-try", "/home/tester/Documents"]));
+        assert!(!has_seq(&a, &["--bind-try", "/home/sam-sample/Documents"]));
         // Also where the folder is there, so SAM binds it at all.
         let (_keep, docs) = real_folder("Documents");
         let d = docs.to_str().unwrap();
@@ -6231,14 +6235,14 @@ mod tests {
     #[test]
     fn filtered_dbus_uses_proxy() {
         let mut ctx = sample_context();
-        ctx.dbus_proxy_socket = Some("/run/user/1000/sam/x/bus".into());
+        ctx.dbus_proxy_socket = Some("/run/user/65530/sam/x/bus".into());
         let a = args_of(&ctx);
         assert!(has_seq(
             &a,
             &[
                 "--ro-bind",
-                "/run/user/1000/sam/x/bus",
-                "/run/user/1000/bus"
+                "/run/user/65530/sam/x/bus",
+                "/run/user/65530/bus"
             ]
         ));
         ctx.dbus_proxy_socket = None;
@@ -6414,16 +6418,16 @@ mod tests {
         assert_ne!(ctx.host.uid, ctx.host.gid, "the sample tells them apart");
         ctx.runtime_dir = tmp.path().join("run");
         let a = args_of(&ctx);
-        assert!(has_seq(&a, &["--uid", "1000", "--gid", "1001"]), "{a:?}");
+        assert!(has_seq(&a, &["--uid", "65530", "--gid", "65531"]), "{a:?}");
         write_identity_files(&ctx).unwrap();
         assert_eq!(
             fs::read_to_string(ctx.runtime_dir.join("passwd")).unwrap(),
-            "tester:x:1000:1001:tester:/home/tester:/bin/sh\n\
+            "sam-sample:x:65530:65531:sam-sample:/home/sam-sample:/bin/sh\n\
              nobody:x:65534:65534:Nobody:/:/usr/bin/nologin\n"
         );
         assert_eq!(
             fs::read_to_string(ctx.runtime_dir.join("group")).unwrap(),
-            "tester:x:1001:\nnobody:x:65534:\n"
+            "sam-sample:x:65531:\nnobody:x:65534:\n"
         );
     }
 
@@ -10872,10 +10876,10 @@ mod guard_tests {
     }
 
     /// A user folder set to `/tmp` or to a folder in it where programs
-    /// outside the sandbox listen (`/tmp/tmux-1000`) is not shown, with or
-    /// without the whole home: bound over the sandbox's own `/tmp`, it
-    /// handed the app the host's terminal multiplexers and SSH agents,
-    /// read-only too (`tmux -S /tmp/tmux-1000/default new-window …` runs
+    /// outside the sandbox listen (`/tmp/tmux-65530`, the sample user's) is
+    /// not shown, with or without the whole home: bound over the sandbox's
+    /// own `/tmp`, it handed the app the host's terminal multiplexers and SSH
+    /// agents, read-only too (`tmux -S /tmp/tmux-65530/default new-window …` runs
     /// outside the sandbox). The start says why. An ordinary folder in
     /// `/tmp` is shown.
     #[test]
@@ -10884,7 +10888,7 @@ mod guard_tests {
         let home = fs::canonicalize(t.path()).unwrap().join("home");
         fs::create_dir_all(&home).unwrap();
         for p in [full_rw(), PermissionSet::strict_gui()] {
-            for (at, acc) in [("/tmp", Access::Ro), ("/tmp/tmux-1000", Access::Rw)] {
+            for (at, acc) in [("/tmp", Access::Ro), ("/tmp/tmux-65530", Access::Rw)] {
                 let mut ctx = ctx_for(&p, &home);
                 ctx.permissions.filesystem.downloads = acc;
                 ctx.host.xdg_dirs.insert("downloads".into(), at.into());
@@ -12134,7 +12138,7 @@ mod guard_tests {
             for rooms in [false, true] {
                 let mut ctx = sample_context();
                 ctx.permissions.dbus.session.mode = bus;
-                ctx.room_socket = rooms.then(|| "/run/user/1000/sam/x/rooms".into());
+                ctx.room_socket = rooms.then(|| "/run/user/65530/sam/x/rooms".into());
                 let a = args_of(&ctx);
                 let case = format!("bus {bus:?}, Room service {rooms}");
                 let (folder, path) = match (bus, rooms) {
@@ -12636,7 +12640,7 @@ mod guard_tests {
             let both = host_cookie && written;
             let cookie = run.join("Xauthority").to_string_lossy().into_owned();
             assert_eq!(
-                has_seq(&a, &["--ro-bind", &cookie, "/run/user/1000/Xauthority"]),
+                has_seq(&a, &["--ro-bind", &cookie, "/run/user/65530/Xauthority"]),
                 both,
                 "host cookie {host_cookie}, written {written}"
             );
@@ -12747,7 +12751,7 @@ mod guard_tests {
         assert!(has_seq(&a, &["--chdir", &link.to_string_lossy()]), "{a:?}");
         // Control: a folder not shown at all falls back to the home.
         ctx.owd = root.clone();
-        assert!(has_seq(&args_of(&ctx), &["--chdir", "/home/tester"]));
+        assert!(has_seq(&args_of(&ctx), &["--chdir", "/home/sam-sample"]));
     }
 
     /// The sandbox's X11 display number is never the host's: 99, or 100

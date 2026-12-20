@@ -4731,7 +4731,7 @@ mod tests {
     fn an_unexpected_place_keeps_the_last_start_and_records_a_stopped_try() {
         let mut ctx = sam_core::sandbox::sample_context();
         ctx.helper = None;
-        let at = PathBuf::from("/home/tester/work");
+        let at = PathBuf::from("/home/sam-sample/work");
         let with = SandboxCommand {
             checked_places: vec![sam_core::sandbox::CheckedPlace {
                 at: at.clone(),
@@ -4808,13 +4808,13 @@ mod tests {
         let (r, s) = (granted.to_str().unwrap(), socket.to_str().unwrap());
         let args: Vec<String> = [
             "--tmpfs",
-            "/run/user/1000",
+            "/run/user/65530",
             "--bind",
             r,
-            "/run/user/1000",
+            "/run/user/65530",
             "--ro-bind",
             s,
-            "/run/user/1000/wayland-0",
+            "/run/user/65530/wayland-0",
         ]
         .iter()
         .map(|a| a.to_string())
@@ -5251,7 +5251,7 @@ mod tests {
         let args = [
             "--bind",
             home.to_str().unwrap(),
-            "/home/tester",
+            "/home/sam-sample",
             "--bind",
             music.to_str().unwrap(),
             "/music",
@@ -7281,7 +7281,7 @@ mod helper_missing_tests {
     fn a_place_nobody_expected_is_never_bound_without_the_check() {
         let mut ctx = sam_core::sandbox::sample_context();
         let place = sam_core::sandbox::CheckedPlace {
-            at: "/home/tester/work".into(),
+            at: "/home/sam-sample/work".into(),
             expect: sam_core::place_check::Expect::MountOf { dev: 1, ino: 2 },
             filesystem: 0,
             folder: true,

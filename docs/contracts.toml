@@ -791,7 +791,7 @@ covers = ["env:SAM_*", "program:sam-jail-run", "program:sam-jail-gui", "option:-
 why = "SAM's own programs, their options and SAM's own variables."
 
 [[own]]
-covers = ["path:/opt/app", "path:/opt/app/", "path:/run/sam", "path:/run/sam/*", "path:/run/sam-diag", "path:/run/sam-diag/*", "path:/run/user/1000", "path:/run/user/1000/*", "path:/tmp/o"]
+covers = ["path:/opt/app", "path:/opt/app/", "path:/run/sam", "path:/run/sam/*", "path:/run/sam-diag", "path:/run/sam-diag/*", "path:/run/user/1000", "path:/run/user/1000/*", "path:/run/user/65530", "path:/run/user/65530/*", "path:/tmp/o"]
 why = "Paths inside the sandbox that SAM itself creates, or examples in texts."
 
 [[own]]

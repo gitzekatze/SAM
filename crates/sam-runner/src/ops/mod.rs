@@ -22,6 +22,7 @@ use sam_storage::{LogKind, Logs, PresetStore, Registry};
 use serde::Serialize;
 
 mod add;
+mod facts;
 mod maintain;
 mod overview;
 mod profiles;

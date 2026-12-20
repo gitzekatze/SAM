@@ -2067,9 +2067,9 @@ mod tests {
             (false, false, false),
             "no sockets on this computer"
         );
-        h.sockets.wayland = Some("/run/user/1000/wayland-0".into());
-        h.sockets.x11 = Some("/tmp/.X11-unix/X0".into());
-        h.sockets.pulse = Some("/run/user/1000/pulse/native".into());
+        h.sockets.wayland = Some("/run/user/65530/wayland-0".into());
+        h.sockets.x11 = Some("/tmp/.X11-unix/X71".into());
+        h.sockets.pulse = Some("/run/user/65530/pulse/native".into());
         assert_eq!(
             expects(&q, &h),
             (true, true, false),
@@ -2078,7 +2078,7 @@ mod tests {
         q.audio.direct = true;
         assert_eq!(expects(&q, &h), (true, true, true), "allowed without relay");
         q.audio.direct = false;
-        h.sockets.pipewire = Some("/run/user/1000/pipewire-0".into());
+        h.sockets.pipewire = Some("/run/user/65530/pipewire-0".into());
         h.tools.pipewire = Some(sam_core::host::Tool {
             path: "/usr/bin/pipewire".into(),
             version: None,
@@ -2140,7 +2140,7 @@ mod tests {
         let mut q = p.clone();
         q.sockets.ssh_agent = true;
         assert!(!agent(&q, &h), "no agent on this computer");
-        h.sockets.ssh_agent = Some("/run/user/1000/ssh-agent".into());
+        h.sockets.ssh_agent = Some("/run/user/65530/ssh-agent".into());
         assert!(agent(&q, &h));
         assert!(!agent(&p, &h));
 
@@ -2367,8 +2367,8 @@ mod tests {
     /// other GPU devices, the D-Bus proxy installed or removed, other
     /// sockets or another Landlock each make the check run again. The
     /// sample computer's home, runtime folder and sockets lie in this
-    /// test's own folder, so the plan never asks a real session bus at the
-    /// sample's places (the test VMs' user is the sample's `tester`, 1000).
+    /// test's own folder, so the plan never asks a session bus at the
+    /// sample's places, whoever runs the tests.
     #[test]
     fn a_passed_check_is_repeated_when_the_computer_changes() {
         let app = AppEntry::default();
@@ -2819,7 +2819,7 @@ mod tests {
         assert!(abstract_names(&p, &h).is_empty(), "no X server, no bus");
         h.sockets.x11 = Some("/tmp/.X11-unix/X1".into());
         h.sockets.dbus_session_address =
-            Some("unix:abstract=/tmp/dbus-AbC%2d1,guid=0123;unix:path=/run/user/1000/bus".into());
+            Some("unix:abstract=/tmp/dbus-AbC%2d1,guid=0123;unix:path=/run/user/65530/bus".into());
         p.display.x11 = false;
         p.dbus.session.mode = DbusMode::Filtered;
         assert_eq!(

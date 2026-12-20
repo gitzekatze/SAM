@@ -179,25 +179,114 @@ def code_lists(names, old, new):
     return out
 
 
+# A raw string's start (r"…", r#"…"#, and the byte and C forms br, cr),
+# and a character or byte literal ('{', '\'', '\u{7d}', b'}'), which a
+# lifetime ('a, 'static) never matches: it has no closing quote right after.
+RAW_STRING = re.compile(r'(?:b|c)?r(#*)"')
+CHAR_LITERAL = re.compile(r"'(?:\\(?:u\{[0-9A-Fa-f][0-9A-Fa-f_]*\}|x[0-9A-Fa-f]{2}|.)|[^\\'\n])'")
+
+
+def code_only(text):
+    """`text` with every comment, string literal and character literal of
+    Rust blanked out, newlines kept, so it has the same length and lines:
+    a brace or a `fn` inside them is not code. Block comments nest, as in
+    Rust; a literal left open runs to the end ([`code_problem`] says so)."""
+    return code_view(text)[0]
+
+
+def code_view(text):
+    """([`code_only`]'s text, the offset of a literal or comment left open
+    at the end, or None)."""
+    out, i, n, left_open = list(text), 0, len(text), None
+
+    def blank(a, b):
+        for k in range(a, b):
+            if out[k] != "\n":
+                out[k] = " "
+
+    while i < n:
+        if text.startswith("//", i):
+            j = text.find("\n", i)
+            j = n if j < 0 else j
+        elif text.startswith("/*", i):
+            depth, j = 1, i + 2
+            while j < n and depth:
+                if text.startswith("/*", j):
+                    depth, j = depth + 1, j + 2
+                elif text.startswith("*/", j):
+                    depth, j = depth - 1, j + 2
+                else:
+                    j += 1
+        elif (raw := RAW_STRING.match(text, i)) and not (i and (text[i - 1].isalnum() or text[i - 1] == "_")):
+            end = text.find('"' + raw.group(1), raw.end())
+            j = n if end < 0 else end + 1 + len(raw.group(1))
+        elif text[i] == '"':
+            j = i + 1
+            while j < n and text[j] != '"':
+                j += 2 if text[j] == "\\" else 1
+            j = min(j + 1, n)
+        elif text[i] == "'" and (ch := CHAR_LITERAL.match(text, i)):
+            j = ch.end()
+        else:
+            i += 1
+            continue
+        if j >= n and not text.startswith("//", i):
+            left_open = i
+        blank(i, j)
+        i = j
+    return "".join(out), left_open
+
+
+def code_problem(text):
+    """Why the code of the Rust file `text` cannot be read to its end, or
+    None: a literal or comment left open, or braces that do not balance.
+    Valid Rust has neither, so either means the reading slipped (a literal
+    form this reading does not know), and the functions after that point
+    would go unjudged."""
+    code, left_open = code_view(text)
+    if left_open is not None:
+        return f"a literal or comment from line {text.count(chr(10), 0, left_open) + 1} runs to the end"
+    depth = 0
+    for k, ch in enumerate(code):
+        depth += {"{": 1, "}": -1}.get(ch, 0)
+        if depth < 0:
+            return f"a closing brace on line {code.count(chr(10), 0, k) + 1} has no opening one"
+    return f"{depth} brace(s) are never closed" if depth else None
+
+
 def functions_in(text):
     """{name: body lines} of every `fn` in a Rust file, by brace matching
-    (strings and comments with braces are rare in tests; a mismatch only
-    makes a body longer)."""
+    on its code only ([`code_only`]): a brace in a string, a character or a
+    comment would make a body run on or end early (network_use.rs's
+    `"…mod tests {"` made one function's body run to the end of the file
+    and take in every function after it; `format!("{indent}}}")` ended
+    another one early, where an added `return` went unseen), and a `fn`
+    inside a string is no function."""
+    code = code_only(text)
     out = {}
-    for m in re.finditer(r"\bfn\s+([A-Za-z_][A-Za-z0-9_]*)\s*[(<]", text):
-        start = text.find("{", m.end())
-        if start < 0:
+    for m in re.finditer(r"\bfn\s+([A-Za-z_][A-Za-z0-9_]*)\s*[(<]", code):
+        # The body is the first `{` outside the signature's brackets; a `;`
+        # there first is a declaration without a body (in a trait).
+        start, level = m.end() - 1, 0
+        while start < len(code) and not (level == 0 and code[start] in "{;"):
+            level += {"(": 1, "[": 1, ")": -1, "]": -1}.get(code[start], 0)
+            start += 1
+        if start >= len(code) or code[start] == ";":
             continue
         depth, i = 0, start
-        while i < len(text):
-            if text[i] == "{":
+        while i < len(code):
+            if code[i] == "{":
                 depth += 1
-            elif text[i] == "}":
+            elif code[i] == "}":
                 depth -= 1
                 if depth == 0:
                     break
             i += 1
-        out.setdefault(m.group(1), text[start:i + 1].splitlines())
+        # Every body of a name counts: a second, empty `fn a` placed first
+        # (in a module of its own) no longer hides the real one. Lines end
+        # at a newline only, as in Rust: Python's splitlines also breaks at a
+        # form feed or U+2028, which Rust's `//` comment runs past.
+        out.setdefault(m.group(1), []).extend(text[start:i + 1].split("\n"))
     return out
 
 
@@ -232,8 +321,11 @@ def protected(path, old, new):
         return [f"protected test file {path} deleted"]
     from collections import Counter
     norm = lambda l: " ".join(l.split())
-    lines = lambda t: Counter(norm(l) for l in t.splitlines() if l.strip())
+    lines = lambda t: Counter(norm(l) for l in t.split("\n") if l.strip())
     out = []
+    problem = code_problem(new)
+    if problem:
+        out.append(f"{path}: its code cannot be read to the end ({problem}), so its functions are not all judged")
     added = lines(new) - lines(old)
     for l in sorted(added):
         if OFF_ANYWHERE.search(l):
@@ -416,7 +508,8 @@ def weakenings(path, old, new, rules=None):
 
 
 def show(ref, path, cwd=None):
-    r = subprocess.run(["git", "show", f"{ref}:{path}"], capture_output=True, text=True, cwd=cwd)
+    r = subprocess.run(["git", "show", f"{ref}:{path}"], capture_output=True, text=True,
+                       encoding="utf-8", errors="surrogateescape", cwd=cwd)
     return r.stdout if r.returncode == 0 else ""
 
 
@@ -521,6 +614,51 @@ def self_test():
          "#[test]\nfn a() {\n    assert!(x);\n}\n#[test]\nfn b() {\n    sam_runner::contracts::not_here(\"x\");\n}", 1),
         ("crates/sam-runner/tests/breakout.rs", "#[test]\nfn a() {\n    assert!(x);\n}",
          "#[test]\nfn a() {\n    assert!(x);\n}\n#[test]\nfn b() {\n    if !sam_runner::contracts::isolated_only(\"x\") {\n    }\n}", 1),
+        # Function bodies are read from the code only. A brace in a string,
+        # a character or a comment no longer makes a body end early, so an
+        # added `return` after it is seen...
+        ("crates/sam-runner/tests/breakout.rs",
+         '#[test]\nfn a() {\n    let s = format!("{x}}}");\n    assert!(y);\n}\n',
+         '#[test]\nfn a() {\n    let s = format!("{x}}}");\n    return;\n    assert!(y);\n}\n', 1),
+        ("crates/sam-runner/tests/breakout.rs",
+         "#[test]\nfn a() {\n    let c = '}';\n    assert!(y);\n}\n",
+         "#[test]\nfn a() {\n    let c = '}';\n    return;\n    assert!(y);\n}\n", 1),
+        ("crates/sam-runner/tests/breakout.rs",
+         '#[test]\nfn a() {\n    // }\n    /* } /* } */ } */\n    let r = r#"}"#;\n    assert!(y);\n}\n',
+         '#[test]\nfn a() {\n    // }\n    /* } /* } */ } */\n    let r = r#"}"#;\n    return;\n    assert!(y);\n}\n', 1),
+        # ...nor run on into a function added after it (network_use.rs's
+        # `"…mod tests {"`), and a lifetime is no character literal.
+        ("crates/sam-runner/tests/breakout.rs",
+         '#[test]\nfn a() {\n    let s = "mod tests {";\n    assert!(y);\n}\n',
+         '#[test]\nfn a() {\n    let s = "mod tests {";\n    assert!(y);\n}\n\nfn helper() -> u8 {\n    return 1;\n}\n', 0),
+        ("crates/sam-runner/tests/breakout.rs",
+         "#[test]\nfn a() {\n    let c = '{';\n    let b = b'{';\n    assert!(y);\n}\n",
+         "#[test]\nfn a() {\n    let c = '{';\n    let b = b'{';\n    assert!(y);\n}\n\nfn helper() -> u8 {\n    return 1;\n}\n", 0),
+        ("crates/sam-runner/tests/breakout.rs",
+         "fn a<'a>(x: &'a str) -> &'a str {\n    x\n}\n",
+         "fn a<'a>(x: &'a str) -> &'a str {\n    return x;\n}\n", 1),
+        # A `\u{…}` escape with underscores is a character literal too, and
+        # the quotes after it are read in step.
+        ("crates/sam-runner/tests/breakout.rs",
+         "#[test]\nfn a() {\n    let _ = ['\\u{7_d}', '\"'];\n    let _ = \"}\";\n    assert!(y);\n}\n",
+         "#[test]\nfn a() {\n    let _ = ['\\u{7_d}', '\"'];\n    let _ = \"}\";\n    return;\n    assert!(y);\n}\n", 1),
+        # A second, empty function of the same name placed first does not
+        # hide the real one; nor does a declaration without a body.
+        ("crates/sam-runner/tests/breakout.rs",
+         "#[test]\nfn a() {\n    assert!(y);\n}\n",
+         "mod hide {\n    pub fn a() {}\n}\n#[test]\nfn a() {\n    return;\n    assert!(y);\n}\n", 1),
+        ("crates/sam-runner/tests/breakout.rs",
+         "trait T {\n    fn a(&self);\n}\nfn b() -> [u8; 2] {\n    [0; 2]\n}\n",
+         "trait T {\n    fn a(&self);\n}\nfn b() -> [u8; 2] {\n    return [0; 2];\n}\n", 1),
+        # A form feed after `//` makes the rest of the line a comment in
+        # Rust: the line is changed, not kept.
+        ("crates/sam-runner/tests/breakout.rs",
+         "#[test]\nfn a() {\n    assert!(y);\n}\n",
+         "#[test]\nfn a() {\n    //\f    assert!(y);\n}\n", 1),
+        # Code that cannot be read to its end is reported, not skipped.
+        ("crates/sam-runner/tests/breakout.rs",
+         "#[test]\nfn a() {\n    assert!(y);\n}\n",
+         "#[test]\nfn a() {\n    assert!(y);\n}\nconst S: &str = \"open\n", 1),
         # Test targets switched off in a manifest.
         ("crates/sam-runner/Cargo.toml", '[package]\nname = "r"\n',
          '[package]\nname = "r"\n\n[[test]]\nname = "tamper"\npath = "tests/tamper.rs"\nrequired-features = ["off"]\n', 1),
