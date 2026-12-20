@@ -24,6 +24,8 @@ use serde::Serialize;
 mod add;
 mod facts;
 mod maintain;
+#[cfg(test)]
+mod many_writers;
 mod overview;
 mod profiles;
 

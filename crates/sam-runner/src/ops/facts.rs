@@ -47,8 +47,19 @@ pub(super) fn hand_in(reg: &Registry, id: &str, facts: impl Facts) -> Result<Opt
             return Err(ChangedMeanwhile::of(fresh).into());
         }
         facts.apply_to(fresh);
+        handed_in(fresh);
         Ok(())
     })
+}
+
+/// The moment a long job's facts are set on the record as it is now, under
+/// the record lock, right before the record is saved; a test notes there in
+/// which order the jobs handed in what. Outside tests nothing happens here.
+/// A function of its own, so the translation collector skips only it as
+/// test code.
+fn handed_in(_fresh: &AppEntry) {
+    #[cfg(test)]
+    tests::handed_in(_fresh);
 }
 
 /// A long job's facts no longer hold for the app's record, so nothing was
@@ -341,6 +352,29 @@ pub(super) mod tests {
         /// it saves the record: another SAM process changes the record, or
         /// the job stops there.
         static AT_HAND_IN: RefCell<Option<Box<dyn FnOnce()>>> = const { RefCell::new(None) };
+        /// What notes each hand-in on this thread, under the record lock,
+        /// with the record as the job's facts left it.
+        static HANDED_IN: RefCell<Option<Note>> = const { RefCell::new(None) };
+    }
+
+    /// What [`note_every_hand_in`] is given.
+    type Note = Box<dyn FnMut(&AppEntry)>;
+
+    /// Called by [`hand_in`] under the record lock, once the facts are set
+    /// on the record and before it is saved.
+    pub(in crate::ops) fn handed_in(fresh: &AppEntry) {
+        HANDED_IN.with(|h| {
+            if let Some(note) = h.borrow_mut().as_mut() {
+                note(fresh);
+            }
+        });
+    }
+
+    /// Makes `note` see every hand-in on this thread from now on, under the
+    /// record lock: the order in which it sees them is the order in which
+    /// the records were saved.
+    pub(in crate::ops) fn note_every_hand_in(note: impl FnMut(&AppEntry) + 'static) {
+        HANDED_IN.with(|h| *h.borrow_mut() = Some(Box::new(note)));
     }
 
     /// Called by [`hand_in`] right before the one update of the record, and

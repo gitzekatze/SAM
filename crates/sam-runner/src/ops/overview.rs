@@ -710,7 +710,7 @@ mod preview_cache_tests {
 }
 
 #[cfg(test)]
-mod menu_entry_tests {
+pub(super) mod menu_entry_tests {
     use super::*;
     use std::cell::RefCell;
 
@@ -730,7 +730,7 @@ mod menu_entry_tests {
 
     /// The next hide of menu entries on this thread first runs `f` before
     /// it saves.
-    fn meanwhile(f: impl FnOnce() + 'static) {
+    pub(in crate::ops) fn meanwhile(f: impl FnOnce() + 'static) {
         BEFORE_SAVE.with(|h| *h.borrow_mut() = Some(Box::new(f)));
     }
 
