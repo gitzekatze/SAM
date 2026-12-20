@@ -237,3 +237,278 @@ fn killed_after(root: &Path, id: &str, delay: Duration, kill: usize) -> bool {
     );
     false
 }
+
+/// What the readers share with the test.
+struct Watch {
+    stop: AtomicBool,
+    /// The round the test is in: a reader judges only what it read within
+    /// one round, in which the unpacked copy changes at most once.
+    round: AtomicUsize,
+    trouble: Mutex<Vec<String>>,
+    /// How many states the readers judged.
+    judged: AtomicUsize,
+}
+
+impl Watch {
+    fn note(&self, what: String) {
+        let mut t = self.trouble.lock().unwrap();
+        if t.len() < 10 && !t.contains(&what) {
+            t.push(what);
+        }
+    }
+
+    fn found(&self, when: &str) {
+        let t = self.trouble.lock().unwrap();
+        assert!(t.is_empty(), "{when}, the readers found:\n{}", t.join("\n"));
+    }
+}
+
+/// Ends the readers when the test ends, also by a failure.
+struct StopsReaders<'a>(&'a AtomicBool);
+
+impl Drop for StopsReaders<'_> {
+    fn drop(&mut self) {
+        self.0.store(true, SeqCst);
+    }
+}
+
+/// A reader: every record it reads is whole and SAM's, no record is
+/// rewritten in place under it, and the unpacked copy holds content the
+/// record names unless the record asks to look at the app first.
+fn watch(w: &Watch, record: &Path, apprun: &Path, shas: &[String; 2]) {
+    let mut last = Vec::new();
+    let mut held: Option<(fs::File, Vec<u8>)> = None;
+    let mut parsed: Option<AppEntry> = None;
+    while !w.stop.load(SeqCst) {
+        let before = w.round.load(SeqCst);
+        let first = content_in(apprun);
+        let bytes = match fs::read(record) {
+            Ok(b) => b,
+            Err(e) => {
+                w.note(format!("the record could not be read for a moment: {e}"));
+                continue;
+            }
+        };
+        let second = content_in(apprun);
+        let after = w.round.load(SeqCst);
+        if bytes != last {
+            // A save replaces the file in one step, so a file opened before
+            // still holds the record it held: one that changes was written
+            // in place, which passes through a cut-short file that a reader
+            // or a hard stop can find.
+            if let Some((mut f, seen)) = held.take() {
+                if read_from_start(&mut f) != seen {
+                    w.note("the record was rewritten in place: a reader, or a hard stop, can find it half written".into());
+                }
+            }
+            held = fs::File::open(record).ok().map(|mut f| {
+                let seen = read_from_start(&mut f);
+                (f, seen)
+            });
+            parsed = match serde_json::from_slice::<AppEntry>(&bytes) {
+                Ok(e) => Some(e),
+                Err(e) => {
+                    w.note(format!(
+                        "a reader found the record cut short or damaged ({e}, {} bytes)",
+                        bytes.len()
+                    ));
+                    None
+                }
+            };
+            last = bytes;
+        }
+        if let (Some(e), Some(seen)) = (&parsed, first) {
+            if before == after && first == second {
+                w.judged.fetch_add(1, SeqCst);
+                let named = content_named(e, shas);
+                if named != Some(seen) && !e.content_changed_outside {
+                    w.note(format!(
+                        "the unpacked copy holds content {} while the record names {} and does not ask to look at the app first",
+                        CONTENTS[seen],
+                        name(named)
+                    ));
+                }
+            }
+        }
+    }
+}
+
+/// The record as saved: whole, SAM's own (its checksum matches), Ready,
+/// with the mark of the change outside SAM; and when the unpacked copy is
+/// not the content the record names, or the record names the new content,
+/// it asks to look at the app first.
+fn check_record(when: &str, record: &Path, apprun: &Path, shas: &[String; 2], new: usize) {
+    let bytes = fs::read(record).unwrap();
+    let raw: serde_json::Value = serde_json::from_slice(&bytes)
+        .unwrap_or_else(|err| panic!("{when}: the record does not parse: {err}"));
+    // The test compares the checksum on the file's own JSON, before the
+    // record is read as this SAM's type, so a key this SAM's types drop is
+    // not missed.
+    let checksum = sam_storage::integrity_of_json(raw.clone()).unwrap();
+    assert_eq!(
+        raw["integrity"].as_str(),
+        Some(checksum.as_str()),
+        "{when}: the record's checksum does not match"
+    );
+    let e: AppEntry = serde_json::from_value(raw)
+        .unwrap_or_else(|err| panic!("{when}: the record does not parse as an app record: {err}"));
+    assert_eq!(e.state(), AppState::Ready, "{when}: the app's state");
+    assert!(
+        e.changed_outside,
+        "{when}: the mark set before (a change outside SAM) was cleared"
+    );
+    let (named, unpacked) = (content_named(&e, shas), content_in(apprun));
+    assert!(named.is_some(), "{when}: the record names neither content");
+    if named != unpacked || named == Some(new) {
+        assert!(
+            e.content_changed_outside,
+            "{when}: the record names content {}, the unpacked copy is {}, and the record does not ask to look at the app first",
+            name(named),
+            name(unpacked)
+        );
+    }
+}
+
+/// *Unpack Again* ended by SIGKILL at ten moments spread over one whole
+/// run of `sam-jail reextract` leaves a record that parses, whose checksum
+/// matches, of a Ready app, with the mark set before the kill and, once the
+/// new content may be unpacked, the mark that asks to look at it first;
+/// *Unpack Again* run once more succeeds. Readers check the same of the
+/// states they see in between.
+#[test]
+fn an_unpack_again_ended_by_a_kill_leaves_a_whole_record_with_its_marks() {
+    // The test reaps every child of the test process, so a second test in
+    // this program, running beside it, would lose its children to it.
+    assert_eq!(
+        include_str!("killed_unpack.rs")
+            .matches(concat!("#[", "test]"))
+            .count(),
+        1,
+        "killed_unpack.rs must hold this one test only"
+    );
+    assert!(
+        !include_str!("person_terminal/mod.rs").contains(concat!("#[", "test]")),
+        "the module killed_unpack.rs uses must hold no test"
+    );
+    if !sam_runner::contracts::isolated_only("ending sam-jail with SIGKILL while it unpacks") {
+        return;
+    }
+    let begun = Instant::now();
+    let end = Deadline::after(LIMIT);
+    if !bwrap_works(&end) {
+        sam_runner::contracts::skip("bubblewrap cannot run here (SAM unpacks inside a sandbox)")
+            .unwrap_or_else(|e| panic!("{e}"));
+        return;
+    }
+    adopt_leftovers();
+    let t = tempfile::tempdir().unwrap();
+    let root = t.path();
+    for d in ["config", "home", "images"] {
+        fs::create_dir_all(root.join(d)).unwrap();
+    }
+    let contents = CONTENTS.map(|c| fixture(root, c, &end));
+    let shas = [sha256(&contents[0]), sha256(&contents[1])];
+    let img = root.join("images/Tool-1.0-x86_64.AppImage");
+    fs::copy(&contents[0], &img).unwrap();
+    let added = sam(
+        root,
+        &[
+            "--json",
+            "add",
+            img.to_str().unwrap(),
+            "--no-launcher",
+            "--accept",
+        ],
+        &end,
+    );
+    let line = added.stdout.split(|b| *b == b'\n').rfind(|l| !l.is_empty());
+    let envelope: serde_json::Value = serde_json::from_slice(line.unwrap()).unwrap();
+    let id = envelope["data"]["app"]["id"].as_str().unwrap().to_string();
+    let paths = Paths::rooted(root);
+    let reg = Registry::new(&paths);
+    let record = paths.app_file(&id);
+    let apprun = paths
+        .default_extracted_dir()
+        .join(&id)
+        .join("AppDir/AppRun");
+    assert_eq!(
+        content_in(&apprun),
+        Some(0),
+        "the add did not unpack content A"
+    );
+    // The mark set before every kill: the record changed outside SAM,
+    // which SAM's next save marks.
+    let mut raw: serde_json::Value = serde_json::from_slice(&fs::read(&record).unwrap()).unwrap();
+    raw["name"] = "Tool, renamed outside SAM".into();
+    fs::write(&record, serde_json::to_vec_pretty(&raw).unwrap()).unwrap();
+    assert!(reg.update(&id, |_| {}).unwrap().unwrap().changed_outside);
+
+    let w = Watch {
+        stop: AtomicBool::new(false),
+        round: AtomicUsize::new(0),
+        trouble: Mutex::new(Vec::new()),
+        judged: AtomicUsize::new(0),
+    };
+    let (mut took, mut killed) = (Vec::new(), 0);
+    std::thread::scope(|s| {
+        let _stops = StopsReaders(&w.stop);
+        for _ in 0..READERS {
+            s.spawn(|| watch(&w, &record, &apprun, &shas));
+        }
+        let mut now = 0;
+        for round in 0..MEASURED + KILLS {
+            w.round.fetch_add(1, SeqCst);
+            // The person looked at the content unpacked last: only that
+            // mark is cleared; the mark of the change outside SAM stays.
+            reg.update_confirmed(&id, |f| {
+                f.content_changed_outside = false;
+                Ok(())
+            })
+            .unwrap();
+            let new = 1 - now;
+            swap_in(&contents[new], &img);
+            if round < MEASURED {
+                let started = Instant::now();
+                sam(root, &["reextract", &id], &end);
+                took.push(started.elapsed());
+            } else {
+                let kill = round - MEASURED;
+                let one = *took.iter().min().unwrap();
+                let delay =
+                    one * u32::try_from(2 * kill + 1).unwrap() / u32::try_from(2 * KILLS).unwrap();
+                killed += usize::from(killed_after(root, &id, delay, kill));
+                leftovers_end(kill);
+                let when = format!("after kill {kill} ({} ms in)", delay.as_millis());
+                check_record(&when, &record, &apprun, &shas, new);
+                w.found(&when);
+                sam(root, &["reextract", &id], &end);
+            }
+            let when = format!("after round {round}");
+            check_record(&when, &record, &apprun, &shas, new);
+            let e = reg.get(&id).unwrap().unwrap();
+            assert_eq!(
+                (content_named(&e, &shas), content_in(&apprun)),
+                (Some(new), Some(new)),
+                "{when}: Unpack Again did not unpack the new content"
+            );
+            w.found(&when);
+            now = new;
+        }
+    });
+    w.found("at the end");
+    assert!(
+        killed >= 3,
+        "only {killed} of {KILLS} runs were ended by the kill (one unpacking took {took:?}): the kills tested little"
+    );
+    assert!(w.judged.load(SeqCst) > 0, "the readers judged nothing");
+    assert!(
+        begun.elapsed() < LIMIT,
+        "the test took longer than {} s",
+        LIMIT.as_secs()
+    );
+    sam_core::errln!(
+        "{killed} of {KILLS} runs ended by the kill; one unpacking took {took:?}; the readers judged {} states; {} s in all",
+        w.judged.load(SeqCst),
+        begun.elapsed().as_secs()
+    );
+}
