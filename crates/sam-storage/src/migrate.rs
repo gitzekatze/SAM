@@ -1,25 +1,13 @@
-//! App records of an older format that SAM still reads: the check of their
-//! checksum on the record as it is in the file, and the step that moves
-//! them to the format this SAM writes ([`sam_core::format::RECORD`]).
+//! App records of an older format that SAM still reads: the step that moves
+//! them to the format this SAM writes ([`sam_core::format::RECORD`]). Their
+//! checksum is compared before it, on the record as it is in the file, as
+//! for a record of this format ([`crate::checksum_matches`]).
 //!
 //! Format 3 no longer stores the app's state: `AppEntry::state` works it
 //! out from the record's facts. A format-2 record's stored state becomes
 //! the facts it stood for, so every app keeps its badge.
 
 use serde_json::Value;
-
-/// Whether a record of an older format still carries the checksum SAM
-/// wrote with it, compared on the record as it is in the file
-/// ([`crate::integrity_of_json`]) and before it is moved to this SAM's
-/// format, which changes it. A record without a checksum, or one whose
-/// format number was lowered by hand (SAM wrote its checksum with the
-/// higher number), does not match.
-pub(crate) fn checksum_matches(record: &Value) -> serde_json::Result<bool> {
-    match record.get("integrity").and_then(Value::as_str) {
-        Some(stored) => Ok(crate::integrity_of_json(record.clone())? == stored),
-        None => Ok(false),
-    }
-}
 
 /// Moves a record of format `found` (one SAM still reads, below
 /// [`sam_core::format::RECORD`]) to the format this SAM writes. There is
@@ -101,6 +89,7 @@ fn stored_state_to_facts(record: &mut Value) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::checksum_matches;
     use sam_core::{AppEntry, AppState, Badge, ExtractionInfo, Fingerprint};
     use serde_json::json;
 

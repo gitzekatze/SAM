@@ -320,19 +320,23 @@ impl Registry {
             sam_core::format::OLDEST_READ,
             &self.paths.launcher_file(stem),
         )?;
-        // A record of an older format SAM still reads: its checksum is
-        // compared on the record as it is in the file, before the step to
-        // this format changes it, so a record changed outside SAM in the
-        // older format is marked like any other (otherwise it would be read
-        // and saved in this format unmarked). That also catches a format
-        // number lowered by hand: SAM wrote the checksum with the higher one.
-        let older_mismatch = if found < sam_core::format::RECORD {
-            let matches = migrate::checksum_matches(&v)?;
+        // Changed by something other than SAM? The checksum is compared on
+        // the record as it is in the file ([`checksum_matches`]), for this
+        // format as for an older one, before anything reads it as this SAM's
+        // record. So a field this SAM has and an earlier SAM did not write,
+        // or one an earlier SAM wrote and this SAM no longer has, changes
+        // nothing in what is compared: the record as this SAM's types would
+        // write it again is never compared (before, every field added to the
+        // record needed a rule that left it out while it had its default, or
+        // every record saved before it would look changed outside SAM). A
+        // record of an older format is compared before the step to
+        // this format changes it, so one changed outside SAM in the older
+        // format is marked like any other (otherwise it would be read and
+        // saved in this format unmarked).
+        let mismatch = !checksum_matches(&v)?;
+        if found < sam_core::format::RECORD {
             migrate::to_record_format(&mut v, found);
-            Some(!matches)
-        } else {
-            None
-        };
+        }
         let mut e: AppEntry = serde_json::from_value(v)?;
         // The id names folders SAM creates and deletes (private home, logs,
         // runtime files). A record changed outside SAM must not point them
@@ -351,19 +355,14 @@ impl Registry {
         // file read again: a save by another process in between would be
         // kept as the original for good.
         sam_core::format::backup_before_migration(p, found, sam_core::format::RECORD, s.as_bytes());
-        // Changed by something other than SAM? Every record SAM writes carries
-        // its checksum, so a missing one counts as a change too (regression:
-        // deleting the checksum, or the checksum and the format number, hid
-        // any change). The checksum covers the format number: a record whose
-        // format was lowered by hand below the oldest one SAM reads is not
-        // read at all (above; review F4: `"format": 0` hid any change), and
-        // one lowered to an older format SAM still reads does not match
-        // (above). A mark found earlier stays until it is confirmed.
-        let mismatch = match (older_mismatch, e.integrity.clone()) {
-            (Some(older), _) => older,
-            (None, Some(stored)) => integrity_of(&e)? != stored,
-            (None, None) => true,
-        };
+        // Every record SAM writes carries its checksum, so a missing one
+        // counts as a change too (regression: deleting the checksum, or the
+        // checksum and the format number, hid any change). The checksum
+        // covers the format number: a record whose format was lowered by
+        // hand below the oldest one SAM reads is not read at all (above;
+        // review F4: `"format": 0` hid any change), and one lowered to an
+        // older format SAM still reads does not match. A mark found earlier
+        // stays until it is confirmed.
         e.changed_outside = e.changed_outside || mismatch;
         e.format = sam_core::format::RECORD;
         Ok(e)
@@ -535,6 +534,18 @@ impl Registry {
     }
 
     /// Writes `entry` as it is, with its checksum; the record lock is held.
+    ///
+    /// The checksum is taken over the JSON written here, as reading compares
+    /// it ([`checksum_matches`]): the JSON value [`integrity_of`] hashes and
+    /// the text written come from the same `Serialize` of the same entry,
+    /// once into a value and once into text, and differ only in
+    /// `integrity`, which the checksum leaves out. Read back, the text is
+    /// that same value: serde_json keeps an object's keys in a sorted map,
+    /// so their order in the text does not count, and a record holds only
+    /// text, whole numbers, true or false, null, lists and objects, which
+    /// come back from the text as they were. A field that holds a
+    /// floating-point number would break this: written as text, it may not
+    /// be read back as the same number.
     fn write(&self, entry: &mut AppEntry) -> Result<()> {
         if !valid_id(&entry.id) {
             bail!(
@@ -662,7 +673,9 @@ impl Registry {
 /// whose checksum does not match was changed by something other than SAM
 /// (a script, another tool, a damaged file). It is no protection against a
 /// program that targets SAM on purpose: such a program can compute the
-/// checksum too (see docs/threat-model.md).
+/// checksum too (see docs/threat-model.md). SAM compares it on the record
+/// as it is in the file ([`integrity_of_json`]), never on the record as
+/// this SAM's types would write it again.
 pub fn integrity_of(e: &AppEntry) -> Result<String> {
     Ok(integrity_of_json(serde_json::to_value(e)?)?)
 }
@@ -670,7 +683,8 @@ pub fn integrity_of(e: &AppEntry) -> Result<String> {
 /// [`integrity_of`] for a record as JSON, as it is in the file: SHA-256
 /// over it without the checksum, with the keys in a fixed order. For a
 /// record SAM wrote it is the checksum SAM wrote with it; SAM compares it so
-/// on a record of an older format before moving it to the current one.
+/// on every record it reads, of this format or an older one, before the
+/// record is moved to the current format or read as this SAM's record.
 pub fn integrity_of_json(mut record: serde_json::Value) -> serde_json::Result<String> {
     use sha2::{Digest, Sha256};
     if let Some(o) = record.as_object_mut() {
@@ -678,6 +692,19 @@ pub fn integrity_of_json(mut record: serde_json::Value) -> serde_json::Result<St
     }
     let digest = Sha256::digest(serde_json::to_vec(&record)?);
     Ok(digest.iter().map(|b| format!("{b:02x}")).collect())
+}
+
+/// Whether `record`, an app record as it is in the file, still carries the
+/// checksum SAM wrote with it ([`integrity_of_json`]), compared before
+/// anything reads it as this SAM's record or moves it to this SAM's
+/// format, which changes it. A record without a checksum, or one whose
+/// format number was lowered by hand (SAM wrote its checksum with the
+/// higher number), does not match.
+pub(crate) fn checksum_matches(record: &serde_json::Value) -> serde_json::Result<bool> {
+    match record.get("integrity").and_then(serde_json::Value::as_str) {
+        Some(stored) => Ok(integrity_of_json(record.clone())? == stored),
+        None => Ok(false),
+    }
 }
 
 /// Fields of an app's record that change by themselves, without anything
@@ -1494,6 +1521,205 @@ mod tests {
                 );
             }
         }
+    }
+
+    /// A record of this format that an earlier SAM saved reads unmarked
+    /// when this SAM's record has a field the earlier one did not write, or
+    /// lacks one the earlier one wrote: the checksum is compared on the
+    /// record as it is in the file, never on the record as this SAM would
+    /// write it again. The field added is one with a default and no rule
+    /// that leaves it out of what SAM writes (`signing_key_changed`, written
+    /// as `null`). A setting of such a record changed outside SAM is still
+    /// marked, and SAM's next save writes the record in this SAM's form,
+    /// which reads unmarked too. Before, every record saved before a field
+    /// was added looked changed outside SAM, unless the field had a rule
+    /// that left it out while it had its default.
+    ///
+    /// The same two changes made by hand to a record SAM saved, with the
+    /// checksum left as SAM wrote it, mark the record: a key this SAM does
+    /// not know, added, and a field taken out while it held its default.
+    /// Before, SAM missed both, because it compared the record as this
+    /// SAM's types read it and would write it again.
+    #[test]
+    fn a_record_saved_before_a_field_was_added_reads_unmarked() {
+        use serde_json::{Map, Value};
+        let tmp = tempfile::tempdir().unwrap();
+        let paths = Paths::rooted(tmp.path());
+        let reg = Registry::new(&paths);
+        let id = "appimage-x-5";
+        let mut e = AppEntry {
+            id: id.into(),
+            name: "X".into(),
+            ..Default::default()
+        };
+        reg.create(&mut e).unwrap();
+        let file = paths.app_file(id);
+        let read_file =
+            || -> Value { serde_json::from_str(&fs::read_to_string(&file).unwrap()).unwrap() };
+        let saved = read_file();
+        assert!(
+            saved["signing_key_changed"].is_null() && saved.get("signing_key_changed").is_some(),
+            "this SAM writes the field: {saved}"
+        );
+        // Changed by hand, with the checksum as SAM wrote it: marked. Both
+        // cases are tried before any is judged, so a failure names each one
+        // that is not marked.
+        type Change = fn(&mut Map<String, Value>);
+        let by_hand: [(&str, Change); 2] = [
+            ("a key this SAM does not know, added by hand", |o| {
+                drop(o.insert("dropped_since".into(), true.into()))
+            }),
+            ("a field holding its default, taken out by hand", |o| {
+                drop(o.remove("signing_key_changed"))
+            }),
+        ];
+        let unmarked: Vec<&str> = by_hand
+            .into_iter()
+            .filter(|(_, change)| {
+                let mut v = saved.clone();
+                change(v.as_object_mut().unwrap());
+                assert_eq!(v["integrity"], saved["integrity"]);
+                fs::write(&file, serde_json::to_string_pretty(&v).unwrap()).unwrap();
+                !reg.get(id).unwrap().unwrap().changed_outside
+            })
+            .map(|(case, _)| case)
+            .collect();
+        assert!(
+            unmarked.is_empty(),
+            "not marked as changed outside SAM: {unmarked:?}"
+        );
+        // The record as an earlier SAM saved it in this format, with the
+        // checksum computed over the record as that SAM wrote it.
+        let earlier = |change: fn(&mut Map<String, Value>)| -> Value {
+            let mut v = saved.clone();
+            change(v.as_object_mut().unwrap());
+            assert_eq!(v["format"], sam_core::format::RECORD);
+            v["integrity"] = integrity_of_json(v.clone()).unwrap().into();
+            v
+        };
+        let cases = [
+            (
+                "without a field this SAM added",
+                earlier(|o| drop(o.remove("signing_key_changed"))),
+            ),
+            (
+                "with a field this SAM no longer has",
+                earlier(|o| drop(o.insert("dropped_since".into(), true.into()))),
+            ),
+        ];
+        for (case, v) in cases {
+            fs::write(&file, serde_json::to_string_pretty(&v).unwrap()).unwrap();
+            assert!(
+                !reg.get(id).unwrap().unwrap().changed_outside,
+                "{case}: marked as changed outside SAM"
+            );
+            let mut changed = v.clone();
+            changed["profile"]["permissions"]["network"]["mode"] = "full".into();
+            fs::write(&file, changed.to_string()).unwrap();
+            assert!(
+                reg.get(id).unwrap().unwrap().changed_outside,
+                "{case}: a setting changed outside SAM is not marked"
+            );
+            fs::write(&file, v.to_string()).unwrap();
+            reg.update(id, |_| {}).unwrap();
+            let again = read_file();
+            assert!(
+                again.get("signing_key_changed").is_some() && again.get("dropped_since").is_none(),
+                "{case}: not saved in this SAM's form: {again}"
+            );
+            assert!(
+                !reg.get(id).unwrap().unwrap().changed_outside,
+                "{case}: marked once saved"
+            );
+        }
+    }
+
+    /// The JSON value whose checksum [`Registry::write`] takes and the text
+    /// it writes are the same record once the text is read back, as the
+    /// loader reads it ([`checksum_matches`]). A record with every part
+    /// filled (each optional part set, each list and map holding an item,
+    /// each field left out of what SAM writes while it holds its default set
+    /// otherwise) holds no floating-point number, which text may not give
+    /// back as it was, and reads back from its text as that value. Its limit:
+    /// a part added later that the test does not fill is seen only where SAM
+    /// writes it as nothing (null, an empty list or map) or as a
+    /// floating-point number, and a part that a rule leaves out of what SAM
+    /// writes while it holds its default is not seen at all.
+    #[test]
+    fn a_record_reads_back_from_the_text_sam_writes_as_the_value_its_checksum_covers() {
+        use serde_json::{json, Value};
+        let warnings =
+            json!([{"code": "x", "severity": "info", "title": "x", "message": "x", "key": "x"}]);
+        let suggestion = json!({"id": "x", "title": "x", "explanation": "x", "risk": "low",
+            "action": {"kind": "set", "key": "x", "value": "x"}, "from_app_output": true});
+        let settings = json!({
+            "filesystem": {"files": "ro", "custom_read": ["x"], "custom_write": ["x"]},
+            "network": {"host_ports": ["x"], "app_ports": ["x"]},
+            "dbus": {"session": {"allow": ["x"], "deny": ["x"], "own": ["x"], "calls": ["x"], "broadcasts": ["x"]}},
+            "sockets": {"custom": ["x"]},
+            "environment": {"passthrough": ["x"], "set": {"x": "x"}},
+            "advanced": {"landlock": true, "room_service": false, "extra_bwrap_args": ["x"], "system_libraries": ["x"]},
+        });
+        let filled = json!({
+            "last_launched": 1, "source_missing": true, "unpack_failed": true,
+            "metadata": {"icon_path": "/x", "categories": ["x"], "mime_types": ["x"], "desktop_file": "x"},
+            "extraction": {"suspicious": ["x"], "warnings": warnings},
+            "detection": {"entry_binary": "x", "verdict": "weakly-isolated", "warnings": warnings, "notes": ["x"],
+                "missing": [{"name": "x", "class": "safe", "host_available": true, "needed_by": ["x"]}],
+                "resources": [{"resource": "x", "class": "safe", "reason": "x", "auto": true}]},
+            "recommended": settings, "recommendation_notes": ["x"],
+            "profile": {"permissions": settings, "preset": "x", "args": ["x"], "before_compat": settings},
+            "pending_changes": ["x"],
+            "last_check": {"failed": ["x"], "notes": 1},
+            "last_launch": {"exit_code": 1, "signal": 1, "enforcement": "x", "missing_layers": ["x"],
+                "moved_aside": ["x"], "learned_names": ["x"], "refused_names": ["x"], "undone_repairs": ["x"],
+                "log_file": "/x", "findings": [suggestion], "saved_at_top": ["x"], "saved_at_top_more": 1},
+            "stopped_try": {"own_link": "/x", "program_name": true, "moved_aside": ["x"], "log_file": "/x",
+                "moved_folders": [{"folder": "x", "write": true, "was": "x", "now": "x"}]},
+            "folder_places": {"x": "x"}, "desktop_entry": "/x", "last_error": "x", "repairs_applied": ["x"],
+            "integrity": "x", "changed_outside": true, "content_changed_outside": true,
+            "applied_repairs": [{"step": suggestion, "before": [["x", true]], "added": "x", "on_trial": true}],
+            "tried_repairs": ["x"],
+            "hidden_entries": [{"previous_nodisplay": "x", "previous_hidden": "x"}],
+            "signature": {"fingerprint": "x", "signed_at": 1},
+            "signing_key_changed": "x",
+            "update": {"latest": "x", "download_page": "x"},
+            "update_backup": {"sha256": "x", "placed_sha256": "x", "placing": {}},
+        });
+        let e: AppEntry = serde_json::from_value(filled).unwrap();
+        /// The places in `v` below `at` that hold nothing (null, an empty
+        /// list or object) or a floating-point number.
+        fn empty_or_float(v: &Value, at: &str, found: &mut Vec<String>) {
+            let inner: Vec<(String, &Value)> = match v {
+                Value::Array(a) => a
+                    .iter()
+                    .enumerate()
+                    .map(|(i, x)| (format!("{at}[{i}]"), x))
+                    .collect(),
+                Value::Object(o) => o.iter().map(|(k, x)| (format!("{at}.{k}"), x)).collect(),
+                _ => Vec::new(),
+            };
+            let empty = v.is_null() || ((v.is_array() || v.is_object()) && inner.is_empty());
+            if empty || v.as_number().is_some_and(serde_json::Number::is_f64) {
+                found.push(format!("{at}: {v}"));
+            }
+            for (at, x) in inner {
+                empty_or_float(x, &at, found);
+            }
+        }
+        let hashed = serde_json::to_value(&e).unwrap();
+        let mut found = Vec::new();
+        empty_or_float(&hashed, "record", &mut found);
+        assert!(
+            found.is_empty(),
+            "parts of the record are empty or hold a floating-point number: {found:?}"
+        );
+        let written = serde_json::to_string_pretty(&e).unwrap();
+        assert_eq!(
+            serde_json::from_str::<Value>(&written).unwrap(),
+            hashed,
+            "the record read back from the text SAM writes is not the value its checksum covers"
+        );
     }
 
     /// A save after one of the "look at it first" marks was set keeps the

@@ -267,8 +267,8 @@ pub struct CheckRecord {
     pub skipped: usize,
     /// Notes SAM adds to the check ([`CHECK_NOTE_IDS`]): neither passed
     /// nor failed, and not counted as checks that could not run. Not
-    /// written while 0, so records saved before this count existed load
-    /// with 0 and keep their checksum (no app looks changed outside SAM).
+    /// written while 0, so a check without notes is written as before this
+    /// count existed; records saved before it load with 0.
     #[serde(skip_serializing_if = "is_zero")]
     pub notes: usize,
 }
@@ -334,7 +334,8 @@ pub struct AppliedRepair {
     /// worked → kept; it failed → SAM undoes the step (owner decision of
     /// 2026-11-18; night run N3: steps that did not help stayed, and an app
     /// gave up X11, all of /usr and nested namespaces for nothing). Not
-    /// written while off, so older records keep their checksum.
+    /// written while off, so a step that is not on trial is written as
+    /// before this field existed.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub on_trial: bool,
 }
@@ -571,7 +572,8 @@ pub struct AppEntry {
     /// written. Kept in the record, not in the settings, so presets and
     /// profile files stay as they are. Entries are never dropped: a folder
     /// that comes back is compared with the place first confirmed. Not
-    /// written while empty, so older records keep their checksum.
+    /// written while empty, so a record without entries is written as
+    /// before this field existed.
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub folder_places: std::collections::BTreeMap<String, String>,
     pub desktop_entry: Option<PathBuf>,
@@ -588,15 +590,15 @@ pub struct AppEntry {
     /// a changed switch or a check SAM runs cannot confirm it by accident
     /// (regression: every save cleared it, and the refused start itself
     /// saved). Only confirming clears it (`sam-jail review`, or the button
-    /// on the app's page). Not written while off, so records without it
-    /// keep their checksum.
+    /// on the app's page). Not written while off, so a record without the
+    /// mark is written as before the mark existed.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub changed_outside: bool,
     /// The AppImage file was replaced by something other than a SAM update
     /// (found when it was unpacked again). It keeps its settings, but does
     /// not start until the person has looked at it (`sam-jail review`, or
-    /// confirming on its page). Not written while off, so records without it
-    /// keep their checksum.
+    /// confirming on its page). Not written while off, so a record without
+    /// the mark is written as before the mark existed.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub content_changed_outside: bool,
     /// The applied repair steps with what each changed, so each one can be
@@ -963,8 +965,8 @@ mod tests {
     }
 
     /// An AppImage file swapped outside SAM shows as changed outside SAM;
-    /// while the mark is off it is not written, so every record saved before
-    /// it existed keeps its checksum (no app looks changed after an update).
+    /// while the mark is off it is not written, so a record is written as
+    /// before the mark existed.
     #[test]
     fn a_swapped_appimage_file_is_marked_and_old_records_stay_unchanged() {
         let mut e = AppEntry {
@@ -992,9 +994,8 @@ mod old_record_tests {
     use super::*;
 
     /// A record whose last sandbox check was saved before the check counted
-    /// notes (no `notes` key) reads with no notes and writes back exactly as
-    /// it was, so its checksum holds and the app does not look changed
-    /// outside SAM after an update. A note count is written and read back.
+    /// notes (no `notes` key) reads with no notes and is written back
+    /// exactly as it was. A note count is written and read back.
     #[test]
     fn a_check_from_before_the_note_count_keeps_its_checksum() {
         let e = AppEntry {
@@ -1027,8 +1028,7 @@ mod old_record_tests {
     }
 
     /// A record saved before Room service existed (no `room_service` key)
-    /// reads with Room service on and writes back exactly as it was, so its
-    /// checksum holds and no app looks changed outside SAM after an update.
+    /// reads with Room service on and is written back exactly as it was.
     /// Turned off, the switch is written and read back.
     #[test]
     fn a_record_from_before_room_service_keeps_its_checksum() {
@@ -1322,8 +1322,8 @@ mod badge_tests {
     }
 
     /// The facts the state is worked out from are written only while they
-    /// hold, so a record without them keeps its checksum, and the state
-    /// itself is never written.
+    /// hold, so a record without them is written as before they existed,
+    /// and the state itself is never written.
     #[test]
     fn the_state_is_never_written_and_its_facts_only_while_they_hold() {
         let ready = AppEntry {

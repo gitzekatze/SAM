@@ -1502,6 +1502,8 @@ tests = ["records_changed_outside_sam_are_recognized", "a_save_of_an_older_copy_
   "a_refused_add_puts_back_the_menu_entries_it_hid",
   "many_writers_at_once_each_keep_what_they_saved",
   "an_unpack_again_ended_by_a_kill_leaves_a_whole_record_with_its_marks",
+  "a_record_saved_before_a_field_was_added_reads_unmarked",
+  "a_record_reads_back_from_the_text_sam_writes_as_the_value_its_checksum_covers",
 ]
 checks = ["tests/gui/app-page-atspi.sh"]
 
