@@ -711,7 +711,7 @@ pub fn not_here(reason: &str) {
 /// Bubblewrap, kernel headers, a local HTTPS server). Locally a missing
 /// requirement skips the test with a note. Where the run must prove
 /// everything (CI sets `SAM_REQUIRE_SANDBOX=1`), it is an error instead: a
-/// protected test that silently skips would turn a run green without
+/// test of a protection that silently skips would turn a run green without
 /// testing anything.
 pub fn skip(reason: &str) -> Result<(), String> {
     let required = std::env::var("SAM_REQUIRE_SANDBOX").as_deref() == Ok("1");

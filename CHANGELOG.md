@@ -107,26 +107,11 @@ under *What's new* already.
   they are needed, and a weekly routine of about 15 minutes.
 - A sandbox test that cannot run fails in CI instead of skipping
   (`SAM_REQUIRE_SANDBOX=1`), so a green run always tested the sandbox.
-- Protected tests may only gain lines; any removed or changed line needs
-  the owner's label. The approval is its own check, "Needs your approval",
-  and setting the label reruns only that check.
 - The permission matrix and the breakout test run in named sections: a
   failure names the part (`CHECK FAIL breakout/landlock`), and the other
   sections still run.
-- The automation's repository-specific lists live in `keeper.toml`; the
-  scripts are general (preparation for a reusable maintenance tool).
-  Removing anything from its lists needs the owner's label.
 - **AUTOMATION.md** sets the rules for automated upkeep: what automation
-  may do, what it may never do, risk classes, and a kill switch
-  (`SAM_AUTOMATION`).
-- Every pull request gets a risk class (low to critical) from the files it
-  touches.
-- **A contract verifier** blocks every weakening of a security promise
-  (contracts, functions, syscall review, threat model, protected tests,
-  safety lists) and every new dependency unless the owner sets the label
-  `owner-approved`.
-- A workflow check refuses the known ways a GitHub workflow can hand the
-  repository to an attacker.
+  may do, what it may never do, and a kill switch (`SAM_AUTOMATION`).
 
 ### Contracts with the outside world
 

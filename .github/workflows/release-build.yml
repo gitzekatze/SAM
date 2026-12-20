@@ -33,7 +33,7 @@ on:
 permissions:
   contents: read
 
-# Every step's shell is bash with -eo pipefail (scripts/workflow-check.py):
+# Every step's shell is bash with -eo pipefail:
 # without it a failing command piped into tee would leave its step green.
 defaults:
   run:

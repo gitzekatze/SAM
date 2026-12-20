@@ -15,14 +15,14 @@ on:
 permissions:
   contents: read
 
-# Every step's shell is bash with -eo pipefail (scripts/workflow-check.py):
+# Every step's shell is bash with -eo pipefail:
 # without it a failing command piped into tee would leave its step green.
 defaults:
   run:
     shell: bash
 
 jobs:
-  # The distributions come from keeper.toml ([canary]).
+  # The distributions come from scripts/canary-report.py (DISTRIBUTIONS).
   distributions:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -34,7 +34,7 @@ jobs:
           persist-credentials: false
       - id: read
         run: |
-          python3 -I -c 'import json, tomllib; d = tomllib.load(open("keeper.toml", "rb"))["canary"]["distributions"]; print("matrix=" + json.dumps({"include": [{"name": x["name"], "image": x["image"]} for x in d]}))' >> "$GITHUB_OUTPUT"
+          python3 -I scripts/canary-report.py --matrix >> "$GITHUB_OUTPUT"
 
   check:
     needs: distributions

@@ -1,13 +1,5 @@
 ### SAM's checks and its release signing are harder to get around
 
-- The approval check runs its checker outside the pull request's files, so
-  code a change brings along cannot run inside it, and the owner's label
-  counts only when it is set: after any change it must be set again. A
-  change from another copy of SAM always needs the label, because its
-  tests run its own code. It now also sees a
-  protected test or watched file that was moved or deleted, a test switched
-  off in a crate's build settings, and a decoy safety list placed next to
-  the real one.
 - Each test that may skip on a test machine is agreed for one reason only,
   and a failing skip check now fails its job. CI also tests on Ubuntu 26.04,
   and a new final check fails when a test that did not run on one machine

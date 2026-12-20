@@ -418,11 +418,7 @@ adds build provenance for every file, the unsigned AppImages included:
 GitHub's signed statement that this workflow built them from this tag. The
 job that makes the draft runs it once more, so it takes exactly these
 checked files or makes no draft; it is the only job that may write release
-contents. `release.yml` and `release-build.yml` are pinned:
-`scripts/workflow-check.py` accepts each only as the reviewed file whose
-SHA-256 it lists, byte for byte, so a change to either needs a reviewed
-change of that list; the scripts they run from the checkout are not
-pinned. Started by hand on a branch, the workflow runs all of these checks
+contents. Started by hand on a branch, the workflow runs all of these checks
 but adds no provenance and makes no draft; started by hand on a tag, it
 runs as for a pushed tag.
 

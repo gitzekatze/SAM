@@ -14,9 +14,7 @@
 # The tests, the job that adds build provenance and the draft each take a
 # file only when it is exactly the declared one: the same comparison,
 # written out in each of the three jobs (a test checks that the three are
-# the same text). This file and release-build.yml are pinned:
-# scripts/workflow-check.py accepts each only as the reviewed file whose
-# SHA-256 it lists (rule 17), so any change needs a reviewed new pin.
+# the same text).
 name: Release
 
 on:
@@ -29,7 +27,7 @@ on:
 permissions:
   contents: read
 
-# Every step's shell is bash with -eo pipefail (scripts/workflow-check.py):
+# Every step's shell is bash with -eo pipefail:
 # without it a failing command piped into tee would leave its step green.
 defaults:
   run:

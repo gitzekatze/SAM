@@ -28,10 +28,14 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 MAP = ROOT / "docs" / "contracts.toml"
 PAGE = ROOT / "target" / "generated" / "contracts.md"
 
-# Code that only tests use is not an assumption of SAM itself.
-_KEEP = tomllib.loads((ROOT / "keeper.toml").read_text())["contracts"]
-TEST_ONLY = set(_KEEP["test_only"])
-OWN_CLI_CALLERS = _KEEP["own_cli_callers"]
+# Code that only tests use: its outside assumptions are not SAM's.
+TEST_ONLY = {
+    "crates/sam-intake/src/testkit.rs",
+    "crates/sam-jail-cli/src/bench.rs",
+    "crates/sam-runner/src/testenv.rs",
+}
+# Folders whose option strings are SAM's own command line, not an outside tool's.
+OWN_CLI_CALLERS = ["crates/sam-gtk/"]
 
 PATTERNS = {
     "program": [r'Command::new\("([^"/][^"]*|/[^"]+)"\)', r'which\("([^"]+)"\)'],

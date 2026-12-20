@@ -15,8 +15,7 @@
 # - Weekly (Monday): the same, plus the contracts: an issue labelled
 #   "upstream-change" when release notes mention an option SAM uses or a
 #   removal, before it reaches any distribution.
-# One job runs both schedules, so the job that may open issues stays the
-# one scripts/workflow-check.py lists.
+# One job runs both schedules, so one job alone may open issues.
 name: Upstream watch
 
 on:
@@ -32,7 +31,7 @@ on:
 permissions:
   contents: read
 
-# Every step's shell is bash with -eo pipefail (scripts/workflow-check.py):
+# Every step's shell is bash with -eo pipefail:
 # without it a failing command piped into tee would leave its step green.
 defaults:
   run:

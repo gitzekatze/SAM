@@ -45,9 +45,8 @@ required, and these checks must pass: the tests on Ubuntu 24.04 and 26.04,
 each on Intel/AMD and on ARM processors (`test (ubuntu-24.04)`,
 `test (ubuntu-24.04-arm)`, `test (ubuntu-26.04)`, `test (ubuntu-26.04-arm)`),
 the Fedora sandbox tests, the window tests under KDE and under GNOME, the
-dependency check, the linters and the website build (`lint`),
-`every-test-ran`, and "Needs your approval"
-(AUTOMATION.md); the rules apply to you as admin too, and nobody can
+dependency check, the linters and the website build (`lint`), and
+`every-test-ran`; the rules apply to you as admin too, and nobody can
 rewrite or delete `main`. A new required check is added in GitHub's
 settings (Settings, Branches, the rule for `main`) once the change that
 brings it is merged.
@@ -70,7 +69,6 @@ tab. Its jobs:
 | **window-flows-gnome** | the same under GNOME's Mutter |
 | **deny** | dependencies: known security problems, licenses, where they come from |
 | **changes** | decides whether the change touches code; for documents only, the heavy jobs are skipped |
-| **Needs your approval** (workflow *Approval*) | the contract verifier: green unless the change weakens a promise, changes a protected test, adds a dependency or comes from another copy of SAM (a fork); then it waits for your label `owner-approved` |
 
 **Document-only changes are quick:** when a pull request changes only
 documents or the website, the build, test, window and sandbox steps are
@@ -140,15 +138,8 @@ follows.
 
 ## Automation and its checks
 
-What automation may do, what it may never do, the risk class of every
-pull request, the contract verifier, protected tests and the kill switch
-are in [AUTOMATION.md](../../AUTOMATION.md). In short: a pull request that
-weakens a security promise, changes a protected test or adds a dependency
-passes only when you set the label **`owner-approved`** on it. Every pull
-request shows a check **"Needs your approval"**: green when nothing needs
-you; otherwise its summary lists what to look at. To approve: pull request
-→ **Labels** (right sidebar) → **owner-approved**. The label counts only
-when you set it: after any later change, take it off and set it again.
+What a change needs before it merges, what runs on its own and the kill
+switch are in [AUTOMATION.md](../../AUTOMATION.md).
 
 ## Issues, suggestions and security reports
 

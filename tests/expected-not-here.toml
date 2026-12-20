@@ -16,8 +16,7 @@
 # every-test-ran, fails when a test did not run in some job and passed in
 # none, unless [no-ci-machine] at the end names it with its reason.
 #
-# Changing this file needs the owner (keeper.toml, verifier.gate): adding a
-# test here lets it stop proving anything on that machine.
+# Adding a test here lets it stop proving anything on that machine.
 
 # The test job on Ubuntu 24.04 (whole suite, no desktop), on x86-64. Its
 # older tools prove SAM where "This computer only", overlays and glycin

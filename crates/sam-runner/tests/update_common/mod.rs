@@ -1,8 +1,7 @@
 //! For update tests against a local HTTPS server that need a process of
 //! their own: the server with a throwaway certificate, test AppImages whose
 //! update information points at it, and publishing a version there. A copy
-//! of the helpers in `update_server.rs`, a protected test file that may only
-//! gain lines; using this module there too needs the owner's approval.
+//! of the helpers in `update_server.rs`.
 //!
 //! `start_server` sets process-wide variables (CURL_CA_BUNDLE, CURL_HOME,
 //! NO_PROXY): a file with several tests runs them one at a time.
