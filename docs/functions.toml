@@ -109,6 +109,7 @@ tests = ["an_appimages_own_extractor_cannot_open_the_kernels_rarely_used_doors",
   "a_file_system_without_one_step_swaps_still_gets_the_new_app",
   "unpacking_checks_free_space_before_it_starts",
   "an_unpack_again_ended_by_a_kill_leaves_a_whole_record_with_its_marks",
+  "a_killed_sam_takes_its_unpacking_with_it_before_bubblewrap_starts",
 ]
 
 [[function]]
