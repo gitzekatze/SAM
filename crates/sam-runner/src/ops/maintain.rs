@@ -2,6 +2,7 @@
 //! uninstall, disk space and cleanup.
 
 use super::*;
+use sam_core::format::rename_noreplace;
 
 /// The moment after "Unpack Again" placed the new content and before it
 /// saves the record, where a test lets another SAM process hold the record
@@ -2482,42 +2483,6 @@ fn settle_interrupted_going_back(entry: &AppEntry) -> Result<()> {
             ]
         )
     );
-}
-
-/// Renames `from` to `to` only when nothing is at `to` (not even a link),
-/// in one step. Where the file system cannot do that (`renameat2` with
-/// `RENAME_NOREPLACE` is missing), SAM looks first and then renames.
-fn rename_noreplace(from: &Path, to: &Path) -> std::io::Result<()> {
-    use std::os::unix::ffi::OsStrExt;
-    let c = |p: &Path| {
-        std::ffi::CString::new(p.as_os_str().as_bytes())
-            .map_err(|_| std::io::Error::from(std::io::ErrorKind::InvalidInput))
-    };
-    let (f, t) = (c(from)?, c(to)?);
-    // SAFETY: both are valid NUL-terminated paths that live across the
-    // call; renameat2 only reads them.
-    let r = unsafe {
-        libc::renameat2(
-            libc::AT_FDCWD,
-            f.as_ptr(),
-            libc::AT_FDCWD,
-            t.as_ptr(),
-            libc::RENAME_NOREPLACE,
-        )
-    };
-    if r == 0 {
-        return Ok(());
-    }
-    let e = std::io::Error::last_os_error();
-    match e.raw_os_error() {
-        Some(libc::EINVAL | libc::ENOSYS | libc::EOPNOTSUPP) => {
-            if fs::symlink_metadata(to).is_ok() {
-                return Err(std::io::Error::from(std::io::ErrorKind::AlreadyExists));
-            }
-            fs::rename(from, to)
-        }
-        _ => Err(e),
-    }
 }
 
 /// A hidden name in `dir` for a file that is written there whole before a

@@ -232,7 +232,7 @@ fn quarantine_at(path: &Path, time: i64) -> Option<PathBuf> {
 /// Renames `from` to `to` only when nothing is at `to` (not even a link),
 /// in one step. Where the file system cannot do that (`renameat2` with
 /// `RENAME_NOREPLACE` is missing), SAM looks first and then renames.
-fn rename_noreplace(from: &Path, to: &Path) -> std::io::Result<()> {
+pub fn rename_noreplace(from: &Path, to: &Path) -> std::io::Result<()> {
     use std::os::unix::ffi::OsStrExt;
     let c = |p: &Path| {
         std::ffi::CString::new(p.as_os_str().as_bytes())
