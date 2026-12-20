@@ -44,6 +44,16 @@ pub fn whole_home_of(ctx: &LaunchContext, plan: &StartPlan) -> Option<bool> {
         .then(|| fsp.home_access == Access::Rw && !home_locked_of(ctx, plan))
 }
 
+/// Where the start of `plan` shows the app's own home apart from the home,
+/// writable, and where `HOME` leads: `/run/sam/home` with the whole home's
+/// reading kind, the home shown read-only ([`crate::reading_kind`]).
+/// `None` for every other start: without the whole home the own home is at
+/// the home itself, and the whole home writable has none. A terminal app's
+/// start line names this place beside the read-only home.
+pub fn own_home_of(plan: &StartPlan) -> Option<PathBuf> {
+    plan.own_home_at.clone()
+}
+
 /// Whether the start of `plan` locks a whole home granted read and write
 /// read-only, because a protected place it does not hide really is the
 /// home (`~/.config/sam` a link to it): the same answer the sandbox's lock

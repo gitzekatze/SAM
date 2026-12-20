@@ -111,7 +111,9 @@ impl Scenario {
             },
             vars: Vars::default(),
             exact: Vec::new(),
-            below: Vec::new(),
+            // The app's own home with the whole home's reading kind, and
+            // everything SAM puts in it: never named by any other start.
+            below: vec![PathBuf::from(sam_core::sandbox::OWN_HOME_INSIDE)],
             stand_for: Vec::new(),
             keep: Vec::new(),
             terminal: false,
@@ -567,7 +569,22 @@ const STARTS: &[(&str, Setup)] = &[
         "extra folders another program pointed elsewhere since they were granted",
         extra_folders_moved_since_granted,
     ),
+    (
+        "the whole home read-only, its own home made new at each start, with fonts and theme files",
+        whole_home_read_only_new_own_home,
+    ),
 ];
+
+/// The whole home's reading kind with no home kept between starts: an
+/// empty folder of the sandbox's own at `/run/sam/home`, and the person's
+/// fonts, font settings and theme files in the home, with host themes on,
+/// none of which is bound into it (the owner's choice B for HOME-E).
+fn whole_home_read_only_new_own_home(s: &mut Scenario) {
+    private_home_with_fonts(s);
+    s.ctx.permissions.advanced.persistent_home = false;
+    s.ctx.permissions.advanced.host_themes = true;
+    s.whole_home(Access::Ro);
+}
 
 /// Extra folders through links, a private home: `~/Music` writable and
 /// `~/Notes` read-only, links to folders outside the home; `~/Films`, a

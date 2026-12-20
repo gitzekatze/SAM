@@ -1778,8 +1778,9 @@ fn clear_own_home(ctx: &LaunchContext, plan: &sam_sandbox::plan::StartPlan) -> R
 /// is no place of this start's mounts: the app saved it directly in its
 /// home folder, where it stays (in Files This App Saved), each name safe to
 /// show ([`sam_core::util::display_safe`]: the app chose it). Reads names
-/// only. Without the home kept (or with the whole home), the app's home is
-/// thrown away and the start holds no lock of it (`lock` is `None`), and
+/// only. Without the home kept, the app's home is thrown away; with the
+/// whole home, the start holds no place of "your files" in the app's own
+/// home; either way the start holds no lock of it (`lock` is `None`), and
 /// with another start of the app running or being prepared a name may be
 /// its mount point: SAM does neither then, and says so where it made
 /// leftovers. Only while this start holds the lock of that home's top
@@ -2879,20 +2880,17 @@ fn run_once(
         // stays in the record for scripts.
         outcome.success = true;
     }
-    // With a private home kept between starts, a link the app left there
-    // on the way to the place is named: trying again cannot help then.
+    // With a private home or the whole home's own home kept between
+    // starts, a link the app left there on the way to the place is named:
+    // trying again cannot help then.
     let own_link = |r: &kernel::PlaceRefusal| {
-        let p = &prepared.context.permissions;
         let place = prepared.command.checked_places.get(r.index)?;
-        (p.advanced.persistent_home && !p.filesystem.home)
-            .then(|| {
-                kernel::link_in_private_home(
-                    &prepared.context.private_home,
-                    &prepared.context.host.home,
-                    &place.at,
-                )
-            })
-            .flatten()
+        own_link_at(
+            &prepared.context.permissions,
+            &prepared.context.private_home,
+            &prepared.context.host,
+            &place.at,
+        )
     };
     // The try the place check stopped, as the app's record keeps it beside
     // its last start that ran (owner decision A).
@@ -3136,6 +3134,31 @@ fn run_once(
     Ok(rec)
 }
 
+/// The link the app left on the way to `at`, a place the place check
+/// stopped, in the folder SAM keeps for it between starts
+/// (`private_home`), if there is one: that folder is shown at the home's
+/// place without the whole home, and at `/run/sam/home` as the app's own
+/// home with the whole home read-only ([`kernel::link_in_private_home`]).
+/// None where SAM keeps no such folder for the start (the home not kept,
+/// or the whole home writable), or where `at` lies outside that folder as
+/// the app sees it.
+fn own_link_at(
+    p: &sam_core::permissions::PermissionSet,
+    private_home: &Path,
+    host: &HostInfo,
+    at: &Path,
+) -> Option<PathBuf> {
+    (p.advanced.persistent_home && (!p.filesystem.home || p.filesystem.reading_kind()))
+        .then(|| {
+            kernel::link_in_private_home(
+                private_home,
+                &sam_sandbox::reading_kind::home_inside(p, host),
+                at,
+            )
+        })
+        .flatten()
+}
+
 /// The bus names the app asked for (from the D-Bus filter's record) that
 /// it may own from now on, and those it may not ("name: why"). A name it
 /// may own already is not asked about again.
@@ -3181,7 +3204,8 @@ fn terminal_banner(app: &AppEntry, ctx: &LaunchContext) -> String {
 /// the start's plan `plan` decided it (no second plan, no second look at
 /// the top of the home). With the whole home it names the whole home and
 /// the access the start shows it at, and no private home, which the app
-/// then does not have.
+/// then does not have; with the whole home read-only, it also names the
+/// app's own home apart from it, by its place.
 fn terminal_banner_of(
     app: &AppEntry,
     ctx: &LaunchContext,
@@ -3193,7 +3217,8 @@ fn terminal_banner_of(
     // folder is the home itself ([`sam_core::places::TopRules::top_left_out`]).
     let top = fs.files.is_granted() && plan.shows_the_top();
     // The whole home, at the access the start shows it at: then the app
-    // has no private home, and the line never says it has one.
+    // has no private home, and the line never says it has one. Read-only,
+    // the app has its own home apart from it, named after it.
     let whole = sam_sandbox::page_answers::whole_home_of(ctx, plan);
     // A writable whole home the sandbox locks read-only, from the answer
     // its lock and its check take: the lock covers every place mounted
@@ -3220,6 +3245,15 @@ fn terminal_banner_of(
             } else {
                 sam_core::i18n::tr("the folders and files you see in your home folder (read-only)")
             });
+        }
+        // The whole home read-only: the app's own home apart from it
+        // ([`sam_sandbox::page_answers::own_home_of`]), where `HOME` leads
+        // and the app saves its settings, named by its place.
+        if let Some(own) = sam_sandbox::page_answers::own_home_of(plan) {
+            sees.push(sam_core::i18n::trf(
+                "its own home folder at {place} (read and write)",
+                &[("place", &own.display().to_string())],
+            ));
         }
     } else if top {
         // "Your files": without it named, the line said the app saw only
@@ -3281,7 +3315,8 @@ fn terminal_banner_of(
     );
     let mut line = if whole.is_some() {
         // No private home to name, and none where files saved anywhere
-        // else would stay.
+        // else would stay: the app's own home apart from a read-only home
+        // is named above, by its place.
         sam_core::i18n::trf(
             "{app} runs sandboxed, in a terminal of its own. It sees {sees}. It cannot type into this shell or use the clipboard through the terminal.",
             &[("app", &app.display_name()), ("sees", &sees.join(", "))],
@@ -4438,6 +4473,56 @@ mod tests {
         assert!(
             !saved.unpack_failed,
             "the start that ran ended the failed unpacking"
+        );
+    }
+
+    /// With the whole home read-only and its own home kept between starts,
+    /// a try the place check stopped at a place in that home names the link
+    /// the app left there (`.config` made a link to another folder): it is
+    /// found in the folder SAM keeps for the app, which the app sees at
+    /// `/run/sam/home`. Without a home kept, or with the whole home
+    /// writable, SAM keeps no such folder and names none; without the whole
+    /// home the folder is still read at the home's place.
+    #[test]
+    fn a_stopped_try_names_the_link_the_reading_kind_left_in_its_own_home() {
+        use sam_core::permissions::{Access, PermissionSet};
+        let tmp = tempfile::tempdir().unwrap();
+        let own = tmp.path().join("homes/appimage-x-1");
+        fs::create_dir_all(&own).unwrap();
+        std::os::unix::fs::symlink(tmp.path().join("elsewhere"), own.join(".config")).unwrap();
+        let host = HostInfo {
+            home: tmp.path().join("home"),
+            ..Default::default()
+        };
+        let mut p = PermissionSet::strict_gui();
+        p.filesystem.home = true;
+        p.filesystem.home_access = Access::Ro;
+        p.advanced.persistent_home = true;
+        let copy = Path::new("/run/sam/home/.config/user-dirs.dirs");
+        assert_eq!(
+            own_link_at(&p, &own, &host, copy),
+            Some(own.join(".config")),
+            "the link in the reading kind's own home is named"
+        );
+        assert_eq!(
+            own_link_at(&p, &own, &host, &host.home.join(".config/user-dirs.dirs")),
+            None,
+            "a place in the person's home is not in the app's own home"
+        );
+        p.advanced.persistent_home = false;
+        assert_eq!(own_link_at(&p, &own, &host, copy), None, "no home kept");
+        p.advanced.persistent_home = true;
+        p.filesystem.home_access = Access::Rw;
+        assert_eq!(
+            own_link_at(&p, &own, &host, copy),
+            None,
+            "the whole home writable"
+        );
+        p.filesystem.home = false;
+        assert_eq!(
+            own_link_at(&p, &own, &host, &host.home.join(".config/user-dirs.dirs")),
+            Some(own.join(".config")),
+            "without the whole home, the private home at the home's place"
         );
     }
 

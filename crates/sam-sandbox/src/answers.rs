@@ -83,6 +83,16 @@ pub struct Answers {
     /// Each extra folder, the read-only ones first, each list in the order
     /// of the settings.
     pub extra_folders: Vec<ExtraAnswer>,
+    /// Where the start shows the app's own home apart from the home,
+    /// writable, and where `HOME` leads: `/run/sam/home` with the whole
+    /// home's reading kind ([`crate::reading_kind`]); `None` for every other
+    /// start.
+    pub own_home: Option<PathBuf>,
+    /// The folder of the computer the start binds at [`Answers::own_home`]:
+    /// the private home SAM keeps for the app; `None` where that home is an
+    /// empty folder of the sandbox's own, made new at each start (no home
+    /// kept between starts), and for every start without such a home.
+    pub own_home_from: Option<PathBuf>,
 }
 
 impl Answers {
@@ -249,6 +259,12 @@ impl StartPlan {
                 })
                 .collect(),
             extra_folders,
+            own_home: self.own_home_at.clone(),
+            own_home_from: self
+                .own_home_at
+                .as_ref()
+                .and_then(|_| self.grants_from(Origin::OwnHome).next())
+                .map(|g| g.source.clone()),
         }
     }
 }

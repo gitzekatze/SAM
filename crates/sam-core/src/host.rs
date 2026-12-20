@@ -597,6 +597,8 @@ impl HostInfo {
         };
 
         let bwrap_setuid = tools.bwrap.as_ref().is_some_and(|t| is_setuid(&t.path));
+        // Read once: the user folders are read where these say.
+        let folder_vars = FolderVars::from_env();
 
         HostInfo {
             uid,
@@ -617,9 +619,9 @@ impl HostInfo {
             tools,
             gpu_devices: gpu_devices(),
             extra_lib_dirs: extra_lib_dirs(&home),
-            xdg_dirs: xdg_user_dirs(&home),
+            xdg_dirs: xdg_user_dirs_with(&home, &folder_vars),
             input_devices: InputDevices::default(),
-            folder_vars: FolderVars::from_env(),
+            folder_vars,
             home,
         }
     }
@@ -1012,21 +1014,75 @@ fn gpu_devices_in(dev: &Path) -> Vec<PathBuf> {
     v
 }
 
-/// Parse `user-dirs.dirs` in the user's config folder ([`config_home`]:
-/// `~/.config/user-dirs.dirs` unless `XDG_CONFIG_HOME` says otherwise)
-/// with sensible fallbacks.
+/// The user folders of `user-dirs.dirs` in the user's config folder
+/// ([`own_user_dirs_text`], with the variables of this program's
+/// environment), with sensible fallbacks.
 pub fn xdg_user_dirs(home: &Path) -> BTreeMap<String, PathBuf> {
-    let cfg_home = config_home(std::env::var_os("XDG_CONFIG_HOME"), home);
-    let text = fs::read_to_string(cfg_home.join("user-dirs.dirs")).unwrap_or_default();
-    parse_user_dirs(&text, home)
+    xdg_user_dirs_with(home, &FolderVars::from_env())
 }
 
-/// The user's config folder: `$XDG_CONFIG_HOME` when it is set and not
-/// empty, else `~/.config`.
-pub(crate) fn config_home(var: Option<std::ffi::OsString>, home: &Path) -> PathBuf {
-    var.filter(|v| !v.is_empty())
-        .map(PathBuf::from)
+/// The user folders of the person's own `user-dirs.dirs` for the home
+/// `home` and the folder variables `vars` ([`own_user_dirs_text`]), with
+/// sensible fallbacks.
+pub fn xdg_user_dirs_with(home: &Path, vars: &FolderVars) -> BTreeMap<String, PathBuf> {
+    parse_user_dirs(&own_user_dirs_text(home, vars), home)
+}
+
+/// The largest `user-dirs.dirs` of the person's that SAM reads, in bytes; a
+/// longer one counts as empty ([`own_user_dirs_text`]). The file holds
+/// eight short lines.
+pub const USER_DIRS_LIMIT: u64 = 64 * 1024;
+
+/// Where the person's own `user-dirs.dirs` is for the home `home` and the
+/// folder variables `vars`: in the folder `XDG_CONFIG_HOME` names where it
+/// is set to an absolute path (the XDG rules ignore any other value, and so
+/// does SAM's reading of the top of the home, [`FolderVars`]), else in
+/// `~/.config`.
+pub fn own_user_dirs_file(home: &Path, vars: &FolderVars) -> PathBuf {
+    vars.get("XDG_CONFIG_HOME")
         .unwrap_or_else(|| home.join(".config"))
+        .join("user-dirs.dirs")
+}
+
+/// The text of the person's own `user-dirs.dirs` ([`own_user_dirs_file`]):
+/// read as a plain file only, never a pipe or a device a link leads to.
+/// Empty where there is none, it is anything else, it is not text or it
+/// holds more than [`USER_DIRS_LIMIT`] bytes: a longer file is never cut at
+/// the limit, so no folder comes from a line the limit cut short. The one
+/// reading of that file, for the user folders SAM grants and for the copy
+/// SAM writes for the whole home's reading kind.
+pub fn own_user_dirs_text(home: &Path, vars: &FolderVars) -> String {
+    use std::io::Read;
+    let mut text = String::new();
+    if let Ok(f) = crate::util::open_regular_only(&own_user_dirs_file(home, vars)) {
+        // One byte past the limit tells a longer file from one that fits.
+        let read = f.take(USER_DIRS_LIMIT + 1).read_to_string(&mut text);
+        if read.is_err() || u64::try_from(text.len()).map_or(true, |n| n > USER_DIRS_LIMIT) {
+            text.clear();
+        }
+    }
+    text
+}
+
+/// The folder the text of `user-dirs.dirs` sets for the key `var`
+/// (`DOCUMENTS` for `XDG_DOCUMENTS_DIR`), with `$HOME` read as the home
+/// `home`: the first line that sets it, or `None` where none does. The one
+/// reading of that text, for the user folders SAM grants and for the copy
+/// SAM writes for the whole home's reading kind.
+pub fn user_dir_entry(text: &str, home: &Path, var: &str) -> Option<PathBuf> {
+    text.lines().find_map(|l| {
+        let l = l.trim();
+        let v = l.strip_prefix(&format!("XDG_{var}_DIR="))?;
+        let v = v.trim().trim_matches('"');
+        let p = if let Some(r) = v.strip_prefix("$HOME/") {
+            home.join(r)
+        } else if v == "$HOME" {
+            home.to_path_buf()
+        } else {
+            PathBuf::from(v)
+        };
+        Some(p)
+    })
 }
 
 /// The user folders from the text of `user-dirs.dirs`, with the usual
@@ -1042,20 +1098,7 @@ fn parse_user_dirs(text: &str, home: &Path) -> BTreeMap<String, PathBuf> {
         ("videos", "VIDEOS", "Videos"),
     ];
     for (key, var, fallback) in defaults {
-        let from_file = text.lines().find_map(|l| {
-            let l = l.trim();
-            let v = l.strip_prefix(&format!("XDG_{var}_DIR="))?;
-            let v = v.trim().trim_matches('"');
-            let p = if let Some(r) = v.strip_prefix("$HOME/") {
-                home.join(r)
-            } else if v == "$HOME" {
-                home.to_path_buf()
-            } else {
-                PathBuf::from(v)
-            };
-            Some(p)
-        });
-        let p = from_file.unwrap_or_else(|| home.join(fallback));
+        let p = user_dir_entry(text, home, var).unwrap_or_else(|| home.join(fallback));
         // A user dir equal to $HOME means "disabled" in xdg-user-dirs.
         if p != home {
             m.insert(key.to_string(), p);
@@ -1155,15 +1198,75 @@ mod socket_tests {
     }
 
     /// `$XDG_CONFIG_HOME` decides where user-dirs.dirs is read, so which
-    /// real folder a Documents or Downloads permission shows; an empty one
-    /// counts as unset, never as the current folder.
+    /// real folder a Documents or Downloads permission shows; an empty or a
+    /// relative one counts as unset, as the XDG rules say, never as a
+    /// folder below the current one.
     #[test]
     fn the_user_folders_are_read_from_the_users_config_folder() {
         let home = Path::new("/home/u");
-        let c = |v: Option<&str>| super::config_home(v.map(Into::into), home);
-        assert_eq!(c(Some("/x/cfg")), Path::new("/x/cfg"));
-        assert_eq!(c(Some("")), home.join(".config"));
-        assert_eq!(c(None), home.join(".config"));
+        let c = |v: Option<&str>| {
+            let vars = super::FolderVars::from_lookup(&|n: &str| {
+                if n == "XDG_CONFIG_HOME" {
+                    v.map(std::ffi::OsString::from)
+                } else {
+                    None
+                }
+            });
+            super::own_user_dirs_file(home, &vars)
+        };
+        assert_eq!(c(Some("/x/cfg")), Path::new("/x/cfg/user-dirs.dirs"));
+        assert_eq!(c(Some("")), home.join(".config/user-dirs.dirs"));
+        assert_eq!(c(Some("cfg")), home.join(".config/user-dirs.dirs"));
+        assert_eq!(c(None), home.join(".config/user-dirs.dirs"));
+    }
+
+    /// A `user-dirs.dirs` of more than [`super::USER_DIRS_LIMIT`] bytes gives
+    /// no user folders: SAM reads it as empty, never cut at the limit with
+    /// the cut text read, so no folder comes from a line the limit cut
+    /// short. A file of exactly the limit is read whole.
+    #[test]
+    fn a_user_folders_file_over_the_limit_is_read_as_empty() {
+        let tmp = tempfile::tempdir().unwrap();
+        let home = tmp.path();
+        let vars = super::FolderVars::default();
+        let file = super::own_user_dirs_file(home, &vars);
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        let limit = usize::try_from(super::USER_DIRS_LIMIT).unwrap();
+        let line = "XDG_DOCUMENTS_DIR=\"$HOME/Dokumente\"\n";
+        let at_limit = format!("{line}#{}\n", "x".repeat(limit - line.len() - 2));
+        assert_eq!(at_limit.len(), limit);
+        std::fs::write(&file, &at_limit).unwrap();
+        assert_eq!(
+            super::own_user_dirs_text(home, &vars),
+            at_limit,
+            "a file of the limit is read whole"
+        );
+        assert_eq!(
+            super::xdg_user_dirs_with(home, &vars)["documents"],
+            home.join("Dokumente")
+        );
+        std::fs::write(&file, format!("{at_limit}\n")).unwrap();
+        assert_eq!(
+            super::own_user_dirs_text(home, &vars),
+            "",
+            "a file over the limit is read as empty"
+        );
+        assert_eq!(
+            super::xdg_user_dirs_with(home, &vars)["documents"],
+            home.join("Documents"),
+            "the usual name, not a folder from the file"
+        );
+        // A line the limit cuts: never a shortened path.
+        let cut = format!(
+            "#{}\nXDG_DOWNLOAD_DIR=\"$HOME/Downloads-elsewhere\"\n",
+            "x".repeat(limit - 30)
+        );
+        std::fs::write(&file, &cut).unwrap();
+        assert_eq!(
+            super::xdg_user_dirs_with(home, &vars)["downloads"],
+            home.join("Downloads"),
+            "no folder from a cut line"
+        );
     }
 
     /// Services that start on demand are recognized from their folders,

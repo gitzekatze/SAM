@@ -17,13 +17,19 @@ use sam_intake::testkit::{build, FixtureFile, FixtureSpec};
 use sam_runner::launch::{run, LaunchOptions};
 use sam_runner::ops::{AddOptions, Sam};
 
-const PROBE: &str = r#"#!/bin/sh
+/// The probe. It reaches the test home `home` by its absolute path,
+/// `REAL_HOME`: with the whole home read-only, `HOME` names the app's own
+/// home at `/run/sam/home`.
+fn probe(home: &Path) -> String {
+    format!(
+        r#"#!/bin/sh
+REAL_HOME='{home}'
 echo "APPDIR=$APPDIR"
 echo "APPIMAGE=$APPIMAGE"
 echo "OWD=$OWD"
-[ -e "$HOME/.ssh/id_ed25519" ] && echo "SECRET=visible" || echo "SECRET=hidden"
-[ -e "$HOME/Documents/report.txt" ] && echo "DOCS=visible" || echo "DOCS=hidden"
-( echo x > "$HOME/Documents/new.txt" ) 2>/dev/null && echo "DOCS_WRITE=yes" || echo "DOCS_WRITE=no"
+[ -e "$REAL_HOME/.ssh/id_ed25519" ] && echo "SECRET=visible" || echo "SECRET=hidden"
+[ -e "$REAL_HOME/Documents/report.txt" ] && echo "DOCS=visible" || echo "DOCS=hidden"
+( echo x > "$REAL_HOME/Documents/new.txt" ) 2>/dev/null && echo "DOCS_WRITE=yes" || echo "DOCS_WRITE=no"
 touch /opt/app/x 2>/dev/null && echo "APPDIR_WRITE=yes" || echo "APPDIR_WRITE=no"
 touch /usr/x 2>/dev/null && echo "USR_WRITE=yes" || echo "USR_WRITE=no"
 echo "NET=$(tail -n +3 /proc/net/dev | cut -d: -f1 | tr -d ' ' | sort | tr '\n' ',')"
@@ -35,12 +41,15 @@ echo "SUID=$(stat -c %a "$APPDIR/usr/bin/suid-tool")"
 [ -S /run/dbus/system_bus_socket ] && echo "SYSBUS=yes" || echo "SYSBUS=no"
 [ -r /etc/shadow ] && echo "SHADOW=readable" || echo "SHADOW=no"
 echo "ETC_ADMIN=$(for f in shadow gshadow sudoers sudoers.d pam.d polkit-1 security ssh; do [ -e /etc/$f ] && printf '%s,' $f; done)"
-( touch "$HOME/persist" ) 2>/dev/null && echo "HOME_WRITE=yes" || echo "HOME_WRITE=no"
+( touch "$REAL_HOME/persist" ) 2>/dev/null && echo "HOME_WRITE=yes" || echo "HOME_WRITE=no"
 [ -e /dev/dri ] && echo "GPU=yes" || echo "GPU=no"
 [ -d /tmp/.X11-unix ] && [ -n "$(ls /tmp/.X11-unix 2>/dev/null)" ] && echo "X11=yes" || echo "X11=no"
 echo "ESCAPE=$( [ -e "$APPDIR/usr/lib/escape" ] && echo present || echo removed)"
 echo "ARGS=$*"
-"#;
+"#,
+        home = home.display()
+    )
+}
 
 fn bwrap_works() -> bool {
     let host = HostInfo::probe();
@@ -95,7 +104,7 @@ fn a_real_sandbox_shows_exactly_what_each_profile_allows() {
 
     let img = root.join("Probe-2.0-x86_64.AppImage");
     let mut spec = FixtureSpec::hello("Probe");
-    spec.apprun = PROBE.into();
+    spec.apprun = probe(&home);
     spec.categories = "Utility;".into();
     spec.files.push(FixtureFile {
         path: "usr/bin/suid-tool".into(),

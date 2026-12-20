@@ -156,7 +156,7 @@ pub const PROTECTED_RO: &[&str] = &[
 
 /// The protected places that follow `XDG_CONFIG_HOME` also where it names
 /// the home itself, to the top of the home: the file SAM reads the user
-/// folders from (`~/user-dirs.dirs` then, [`crate::host::xdg_user_dirs`]).
+/// folders from (`~/user-dirs.dirs` then, [`crate::host::own_user_dirs_file`]).
 /// Unlocked there, an app with the whole home writable rewrote it, and at
 /// its next start SAM showed other folders as its Documents or Downloads.
 /// The start places do not follow there ([`sensitive_places`] says why).
@@ -4868,7 +4868,7 @@ mod tests {
     }
 
     /// The file SAM reads the user folders from (`user-dirs.dirs` in the
-    /// config folder, as [`crate::host::xdg_user_dirs`] finds it) is a
+    /// config folder, as [`crate::host::own_user_dirs_file`] finds it) is a
     /// protected place wherever `XDG_CONFIG_HOME` puts it in the home: by
     /// default, in another folder inside the home, and at the top of the
     /// home when the variable names the home itself, as named, with a
@@ -4892,8 +4892,12 @@ mod tests {
             Some(PathBuf::from(format!("{}/", home.display()))),
             Some(real.clone()),
         ] {
-            let read = crate::host::config_home(config.clone().map(Into::into), &home)
-                .join("user-dirs.dirs");
+            let vars = config
+                .clone()
+                .map_or_else(crate::host::FolderVars::default, |c| {
+                    crate::host::FolderVars::default().with("XDG_CONFIG_HOME", c)
+                });
+            let read = crate::host::own_user_dirs_file(&home, &vars);
             let places = protected_places_with(&home, config.clone(), None);
             assert!(
                 places

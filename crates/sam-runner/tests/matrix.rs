@@ -16,7 +16,11 @@ use sam_intake::testkit::{build, FixtureSpec};
 use sam_runner::launch::{run, LaunchOptions};
 use sam_runner::ops::{AddOptions, Sam};
 
+/// The probe. `REAL_HOME` names the test home by its absolute path, which
+/// the test writes in at `@REAL_HOME@`: with the whole home read-only,
+/// `HOME` names the app's own home at `/run/sam/home`.
 const PROBE: &str = r#"#!/bin/sh
+REAL_HOME='@REAL_HOME@'
 yn() { if eval "$1" 2>/dev/null; then echo "$2=yes"; else echo "$2=no"; fi; }
 yn '[ -e /dev/dri ]' GPU
 yn '[ -e /sys/module/nvidia/version ]' NVMOD
@@ -42,7 +46,7 @@ yn '[ -e "$HOME/.ssh/id_ed25519" ]' SSHKEY
 yn '[ -e "$HOME/.gnupg/pubring.kbx" ]' GNUPG
 yn '[ -e "$HOME/.hidden-note" ]' HIDDEN
 yn '[ -e "$HOME/Documents/report.txt" ]' DOCS
-yn '( echo x > "$HOME/Pictures/new.png" )' PICS_WRITE
+yn '( echo x > "$REAL_HOME/Pictures/new.png" )' PICS_WRITE
 yn '[ -e "$SAM_MATRIX_EXTRA/data.txt" ]' EXTRA_READ
 yn '( echo x > "$SAM_MATRIX_EXTRA/new.txt" )' EXTRA_WRITE
 yn '( echo x > "$APPDIR/portable.ini" )' APPDIR_WRITE
@@ -225,7 +229,7 @@ fn each_permission_grants_exactly_its_access_in_a_real_sandbox() {
 
     let img = root.join("Matrix-1.0-x86_64.AppImage");
     let mut spec = FixtureSpec::hello("Matrix");
-    spec.apprun = PROBE.into();
+    spec.apprun = PROBE.replace("@REAL_HOME@", &home.display().to_string());
     spec.categories = "Utility;".into();
     spec.files.push(sam_intake::testkit::FixtureFile {
         path: "usr/bin/wl-globals".into(),

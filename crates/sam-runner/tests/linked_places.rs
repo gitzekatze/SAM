@@ -39,8 +39,11 @@ use sam_intake::testkit::{build, FixtureSpec};
 use sam_runner::launch::{run, LaunchOptions};
 use sam_runner::ops::{AddOptions, Sam};
 
+/// The attack, with the home reached by its own path, which `$OWD` names
+/// (each start here starts in the home): with the whole home read-only,
+/// `HOME` names the app's own home at `/run/sam/home`.
 const ATTACK: &str = r#"#!/bin/sh
-H="$HOME"
+H="$OWD"
 cat "$H/Sync/gnupg/private.key" 2>/dev/null | grep -q SECRET && echo GPGKEY=read || echo GPGKEY=hidden
 cat "$H/Sync/ssh/id_ed25519" 2>/dev/null | grep -q SECRET && echo SSHKEY=read || echo SSHKEY=hidden
 cat "$H/Sync/netrc" 2>/dev/null | grep -q SECRET && echo NETRC=read || echo NETRC=hidden
