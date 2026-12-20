@@ -11,7 +11,7 @@ landlock writes:
   /var/tmp
   /dev
   /proc
-  /run/user/1000
+  /run/user/65530
   $ROOT/home
 start line: \e[2msam-jail: Hello runs sandboxed, in a terminal of its own. It sees only its private home (files it saves anywhere else stay there). It cannot type into this shell or use the clipboard through the terminal.\e[0m
 
@@ -35,7 +35,7 @@ landlock writes:
   /var/tmp
   /dev
   /proc
-  /run/user/1000
+  /run/user/65530
   $ROOT/home
   $ROOT/home/Documents
 start line: \e[2msam-jail: Hello runs sandboxed, in a terminal of its own. It sees ~/Documents, ~/Pics and its private home (files it saves anywhere else stay there). It cannot type into this shell or use the clipboard through the terminal.\e[0m
@@ -62,7 +62,7 @@ landlock writes:
   /var/tmp
   /dev
   /proc
-  /run/user/1000
+  /run/user/65530
   $ROOT/home/Documents
   $ROOT/home/work
 start line: \e[2msam-jail: Hello runs sandboxed, in a terminal of its own. It sees your whole home folder (read-only), ~/Documents (read and write), ~/work. It cannot type into this shell or use the clipboard through the terminal.\e[0m
@@ -90,7 +90,7 @@ landlock writes:
   /var/tmp
   /dev
   /proc
-  /run/user/1000
+  /run/user/65530
   $ROOT/home
   $ROOT/home/Documents
 start line: \e[2msam-jail: Hello runs sandboxed, in a terminal of its own. It sees your whole home folder (read and write), ~/.fonts/licensed. It cannot type into this shell or use the clipboard through the terminal.\e[0m
@@ -108,7 +108,7 @@ landlock writes:
   /var/tmp
   /dev
   /proc
-  /run/user/1000
+  /run/user/65530
   $ROOT/home
 start line: \e[2msam-jail: Hello runs sandboxed, in a terminal of its own. It sees your whole home folder (read and write). It cannot type into this shell or use the clipboard through the terminal.\e[0m
 
@@ -128,7 +128,7 @@ landlock writes:
   /var/tmp
   /dev
   /proc
-  /run/user/1000
+  /run/user/65530
   $ROOT/home
 start line: \e[2msam-jail: Hello runs sandboxed, in a terminal of its own. It sees your whole home folder (read and write), ~/Documents (read-only). It cannot type into this shell or use the clipboard through the terminal.\e[0m
 
@@ -147,7 +147,7 @@ landlock writes:
   /var/tmp
   /dev
   /proc
-  /run/user/1000
+  /run/user/65530
   $ROOT/home
 start line: \e[2msam-jail: Hello runs sandboxed, in a terminal of its own. It sees ~/.config and its private home (files it saves anywhere else stay there). It cannot type into this shell or use the clipboard through the terminal.\e[0m
 
@@ -167,7 +167,7 @@ landlock writes:
   /var/tmp
   /dev
   /proc
-  /run/user/1000
+  /run/user/65530
   $ROOT/home
 start line: \e[2msam-jail: Hello runs sandboxed, in a terminal of its own. It sees your whole home folder (read and write). It cannot type into this shell or use the clipboard through the terminal.\e[0m
 
@@ -191,7 +191,7 @@ landlock writes:
   /var/tmp
   /dev
   /proc
-  /run/user/1000
+  /run/user/65530
   $ROOT/home
 start line: \e[2msam-jail: Hello runs sandboxed, in a terminal of its own. It sees ~/.config/autostart, ~/.config/fish/conf.d and its private home (files it saves anywhere else stay there). It cannot type into this shell or use the clipboard through the terminal.\e[0m
 
@@ -213,7 +213,7 @@ landlock writes:
   /var/tmp
   /dev
   /proc
-  /run/user/1000
+  /run/user/65530
   $ROOT/home
   $ROOT/home/work
 start line: \e[2msam-jail: Hello runs sandboxed, in a terminal of its own. It sees ~/work, ~/.config/fish/conf.d and its private home (files it saves anywhere else stay there). It cannot type into this shell or use the clipboard through the terminal.\e[0m
@@ -239,7 +239,7 @@ landlock writes:
   /var/tmp
   /dev
   /proc
-  /run/user/1000
+  /run/user/65530
   $ROOT/home
   $ROOT/home/proj
   $ROOT/home/open
@@ -271,7 +271,7 @@ landlock writes:
   /var/tmp
   /dev
   /proc
-  /run/user/1000
+  /run/user/65530
   $ROOT/home
 start line: \e[2msam-jail: Hello runs sandboxed, in a terminal of its own. It sees ~/notes and its private home (files it saves anywhere else stay there). It cannot type into this shell or use the clipboard through the terminal.\e[0m
 
@@ -292,7 +292,7 @@ landlock writes:
   /var/tmp
   /dev
   /proc
-  /run/user/1000
+  /run/user/65530
   $ROOT/home
   $ROOT/home/notes.txt
   $ROOT/home/proj
@@ -317,7 +317,7 @@ landlock writes:
   /var/tmp
   /dev
   /proc
-  /run/user/1000
+  /run/user/65530
   $ROOT/home
 start line: \e[2msam-jail: Hello runs sandboxed, in a terminal of its own. It sees ~/shared, ~/notes.txt, ~/proj, ~/a, $ROOT/outside/file.txt and its private home (files it saves anywhere else stay there). It cannot type into this shell or use the clipboard through the terminal.\e[0m
 
@@ -338,7 +338,7 @@ landlock writes:
   /var/tmp
   /dev
   /proc
-  /run/user/1000
+  /run/user/65530
   $ROOT/home
 start line: \e[2msam-jail: Hello runs sandboxed, in a terminal of its own. It sees ~/shared and its private home (files it saves anywhere else stay there). It cannot type into this shell or use the clipboard through the terminal. SAM did not share ~/notes.txt, ~/proj, ~/a, $ROOT/outside/file.txt with it, because files you open with this app are set to No access.\e[0m
 
@@ -357,7 +357,7 @@ landlock writes:
   /var/tmp
   /dev
   /proc
-  /run/user/1000
+  /run/user/65530
   $ROOT/home
 start line: \e[2msam-jail: Hello runs sandboxed, in a terminal of its own. It sees only its private home (files it saves anywhere else stay there). It cannot type into this shell or use the clipboard through the terminal.\e[0m
 
@@ -376,7 +376,7 @@ landlock writes:
   /var/tmp
   /dev
   /proc
-  /run/user/1000
+  /run/user/65530
   $ROOT/home
 start line: \e[2msam-jail: Hello runs sandboxed, in a terminal of its own. It sees your whole home folder (read and write). It cannot type into this shell or use the clipboard through the terminal.\e[0m
 
@@ -397,7 +397,7 @@ landlock writes:
   /var/tmp
   /dev
   /proc
-  /run/user/1000
+  /run/user/65530
   $ROOT/home
   $ROOT/data/MusicLink
 start line: \e[2msam-jail: Hello runs sandboxed, in a terminal of its own. It sees your whole home folder (read and write), $ROOT/data/Documents, $ROOT/data/MusicLink. It cannot type into this shell or use the clipboard through the terminal.\e[0m
@@ -421,7 +421,7 @@ landlock writes:
   /var/tmp
   /dev
   /proc
-  /run/user/1000
+  /run/user/65530
   $ROOT/home
   $ROOT/home/Documents/proj
 start line: \e[2msam-jail: Hello runs sandboxed, in a terminal of its own. It sees your whole home folder (read and write), ~/Documents (read-only), ~/Sync/Downloads (read-only), ~/Documents/proj. It cannot type into this shell or use the clipboard through the terminal.\e[0m
@@ -443,7 +443,7 @@ landlock writes:
   /var/tmp
   /dev
   /proc
-  /run/user/1000
+  /run/user/65530
   $ROOT/home
   /run/sam-diag
 start line: \e[2msam-jail: Hello runs sandboxed, in a terminal of its own. It sees ~/diag/inner and its private home (files it saves anywhere else stay there). It cannot type into this shell or use the clipboard through the terminal.\e[0m
@@ -463,7 +463,7 @@ landlock writes:
   /var/tmp
   /dev
   /proc
-  /run/user/1000
+  /run/user/65530
   $ROOT/home/work
 start line: \e[2msam-jail: Hello runs sandboxed, in a terminal of its own. It sees your whole home folder (read-only), ~/work. It cannot type into this shell or use the clipboard through the terminal.\e[0m
 
@@ -480,7 +480,7 @@ landlock writes:
   /var/tmp
   /dev
   /proc
-  /run/user/1000
+  /run/user/65530
   $ROOT/home
 start line: \e[2msam-jail: Hello runs sandboxed, in a terminal of its own. It sees only its private home (files it saves anywhere else stay there). It cannot type into this shell or use the clipboard through the terminal.\e[0m
 
@@ -500,7 +500,7 @@ landlock writes:
   /var/tmp
   /dev
   /proc
-  /run/user/1000
+  /run/user/65530
   $ROOT/home/dotfiles
 start line: \e[2msam-jail: Hello runs sandboxed, in a terminal of its own. It sees your whole home folder (read-only), ~/dotfiles. It cannot type into this shell or use the clipboard through the terminal.\e[0m
 
@@ -525,7 +525,7 @@ landlock writes:
   /var/tmp
   /dev
   /proc
-  /run/user/1000
+  /run/user/65530
   $ROOT/home
 start line: \e[2msam-jail: Hello runs sandboxed, in a terminal of its own. It sees your whole home folder (read and write), $ROOT/elsewhere/direct, ~/inhome. It cannot type into this shell or use the clipboard through the terminal.\e[0m
 
@@ -550,7 +550,7 @@ landlock writes:
   /var/tmp
   /dev
   /proc
-  /run/user/1000
+  /run/user/65530
   $ROOT/home
 start line: \e[2msam-jail: Hello runs sandboxed, in a terminal of its own. It sees your whole home folder (read and write). It cannot type into this shell or use the clipboard through the terminal.\e[0m
 
@@ -571,7 +571,7 @@ landlock writes:
   /var/tmp
   /dev
   /proc
-  /run/user/1000
+  /run/user/65530
   $ROOT/home
 start line: \e[2msam-jail: Hello runs sandboxed, in a terminal of its own. It sees ~/Media and its private home (files it saves anywhere else stay there). It cannot type into this shell or use the clipboard through the terminal.\e[0m
 
@@ -593,7 +593,7 @@ landlock writes:
   /var/tmp
   /dev
   /proc
-  /run/user/1000
+  /run/user/65530
   $ROOT/home
 start line: \e[2msam-jail: Hello runs sandboxed, in a terminal of its own. It sees your whole home folder (read and write), ~/Media (read-only). It cannot type into this shell or use the clipboard through the terminal.\e[0m
 
@@ -616,7 +616,7 @@ landlock writes:
   /var/tmp
   /dev
   /proc
-  /run/user/1000
+  /run/user/65530
   $ROOT/home
 start line: \e[2msam-jail: Hello runs sandboxed, in a terminal of its own. It sees ~/Sync and its private home (files it saves anywhere else stay there). It cannot type into this shell or use the clipboard through the terminal.\e[0m
 
@@ -633,7 +633,7 @@ landlock writes:
   /var/tmp
   /dev
   /proc
-  /run/user/1000
+  /run/user/65530
   $ROOT/home
 start line: \e[2msam-jail: Hello runs sandboxed, in a terminal of its own. It sees your whole home folder (read and write). It cannot type into this shell or use the clipboard through the terminal.\e[0m
 
@@ -660,7 +660,7 @@ landlock writes:
   /var/tmp
   /dev
   /proc
-  /run/user/1000
+  /run/user/65530
   $ROOT/home
 start line: \e[2msam-jail: Hello runs sandboxed, in a terminal of its own. It sees ~/notes and its private home (files it saves anywhere else stay there). It cannot type into this shell or use the clipboard through the terminal.\e[0m
 
@@ -683,7 +683,7 @@ landlock writes:
   /var/tmp
   /dev
   /proc
-  /run/user/1000
+  /run/user/65530
   $ROOT/home
 start line: \e[2msam-jail: Hello runs sandboxed, in a terminal of its own. It sees only its private home (files it saves anywhere else stay there). It cannot type into this shell or use the clipboard through the terminal.\e[0m
 
@@ -704,7 +704,7 @@ landlock writes:
   /var/tmp
   /dev
   /proc
-  /run/user/1000
+  /run/user/65530
   $ROOT/home
 start line: \e[2msam-jail: Hello runs sandboxed, in a terminal of its own. It sees your whole home folder (read-only), ~/work. It cannot type into this shell or use the clipboard through the terminal.\e[0m
 
@@ -724,7 +724,7 @@ landlock writes:
   /var/tmp
   /dev
   /proc
-  /run/user/1000
+  /run/user/65530
   $ROOT/home
   $ROOT/home/Documents
 start line: \e[2msam-jail: Hello runs sandboxed, in a terminal of its own. It sees your whole home folder (read-only). It cannot type into this shell or use the clipboard through the terminal.\e[0m
@@ -744,7 +744,7 @@ landlock writes:
   /var/tmp
   /dev
   /proc
-  /run/user/1000
+  /run/user/65530
   $ROOT/home
   $ROOT/home/not-yet
   $ROOT/elsewhere/missing/deeper
@@ -769,7 +769,7 @@ landlock writes:
   /var/tmp
   /dev
   /proc
-  /run/user/1000
+  /run/user/65530
   $ROOT/home
   $ROOT/home/work
   $ROOT/rs/app.sock
@@ -805,7 +805,7 @@ landlock writes:
   /var/tmp
   /dev
   /proc
-  /run/user/1000
+  /run/user/65530
   $ROOT/home
   $ROOT/home/work
 start line: \e[2msam-jail: Hello runs sandboxed, in a terminal of its own. It sees ~/Documents, ~/notes, ~/work, ~/plan.txt and its private home (files it saves anywhere else stay there). It cannot type into this shell or use the clipboard through the terminal.\e[0m
@@ -823,7 +823,7 @@ landlock writes:
   /var/tmp
   /dev
   /proc
-  /run/user/1000
+  /run/user/65530
   $ROOT/home
 start line: \e[2msam-jail: Hello runs sandboxed, in a terminal of its own. It sees your whole home folder (read and write). It cannot type into this shell or use the clipboard through the terminal.\e[0m
 
@@ -845,7 +845,7 @@ landlock writes:
   /var/tmp
   /dev
   /proc
-  /run/user/1000
+  /run/user/65530
   $ROOT/home
 start line: \e[2msam-jail: Hello runs sandboxed, in a terminal of its own. It sees ~/Sync/sam/sub, ~/.local/share/sam/x and its private home (files it saves anywhere else stay there). It cannot type into this shell or use the clipboard through the terminal.\e[0m
 
@@ -862,7 +862,7 @@ landlock writes:
   /var/tmp
   /dev
   /proc
-  /run/user/1000
+  /run/user/65530
   $ROOT/home
 start line: \e[2msam-jail: Hello runs sandboxed, in a terminal of its own. It sees your whole home folder (read and write). It cannot type into this shell or use the clipboard through the terminal.\e[0m
 
@@ -879,7 +879,7 @@ landlock writes:
   /var/tmp
   /dev
   /proc
-  /run/user/1000
+  /run/user/65530
   $ROOT/home
 start line: \e[2msam-jail: Hello runs sandboxed, in a terminal of its own. It sees only its private home (files it saves anywhere else stay there). It cannot type into this shell or use the clipboard through the terminal.\e[0m
 
@@ -896,7 +896,7 @@ landlock writes:
   /var/tmp
   /dev
   /proc
-  /run/user/1000
+  /run/user/65530
   $ROOT/home
 start line: \e[2msam-jail: Hello runs sandboxed, in a terminal of its own. It sees your whole home folder (read and write). It cannot type into this shell or use the clipboard through the terminal.\e[0m
 
@@ -913,7 +913,7 @@ landlock writes:
   /var/tmp
   /dev
   /proc
-  /run/user/1000
+  /run/user/65530
   $ROOT/home
   $ROOT/elsewhere/ok.txt
 start line: \e[2msam-jail: Hello runs sandboxed, in a terminal of its own. It sees $ROOT/elsewhere/ok.txt and its private home (files it saves anywhere else stay there). It cannot type into this shell or use the clipboard through the terminal.\e[0m
@@ -936,7 +936,7 @@ landlock writes:
   /var/tmp
   /dev
   /proc
-  /run/user/1000
+  /run/user/65530
   $ROOT/home
 start line: \e[2msam-jail: Hello runs sandboxed, in a terminal of its own. It sees your whole home folder (read and write). It cannot type into this shell or use the clipboard through the terminal.\e[0m
 
@@ -960,7 +960,7 @@ landlock writes:
   /var/tmp
   /dev
   /proc
-  /run/user/1000
+  /run/user/65530
   $ROOT/home
 start line: \e[2msam-jail: Hello runs sandboxed, in a terminal of its own. It sees your whole home folder (read and write), ~/Documents (read-only). It cannot type into this shell or use the clipboard through the terminal.\e[0m
 
@@ -977,7 +977,7 @@ landlock writes:
   /var/tmp
   /dev
   /proc
-  /run/user/1000
+  /run/user/65530
   $ROOT/home
 start line: \e[2msam-jail: Hello runs sandboxed, in a terminal of its own. It sees only its private home (files it saves anywhere else stay there). It cannot type into this shell or use the clipboard through the terminal.\e[0m
 
@@ -996,7 +996,7 @@ landlock writes:
   /var/tmp
   /dev
   /proc
-  /run/user/1000
+  /run/user/65530
   $ROOT/home
   $ROOT/home/.config
 start line: \e[2msam-jail: Hello runs sandboxed, in a terminal of its own. It sees ~/.config and its private home (files it saves anywhere else stay there). It cannot type into this shell or use the clipboard through the terminal.\e[0m
@@ -1016,7 +1016,7 @@ landlock writes:
   /var/tmp
   /dev
   /proc
-  /run/user/1000
+  /run/user/65530
   $ROOT/home
   $ROOT/home/.fonts
 start line: \e[2msam-jail: Hello runs sandboxed, in a terminal of its own. It sees ~/.fonts and its private home (files it saves anywhere else stay there). It cannot type into this shell or use the clipboard through the terminal.\e[0m
@@ -1034,7 +1034,7 @@ landlock writes:
   /var/tmp
   /dev
   /proc
-  /run/user/1000
+  /run/user/65530
   $ROOT/home
 start line: \e[2msam-jail: Hello runs sandboxed, in a terminal of its own. It sees only its private home (files it saves anywhere else stay there). It cannot type into this shell or use the clipboard through the terminal.\e[0m
 
@@ -1056,7 +1056,7 @@ landlock writes:
   /var/tmp
   /dev
   /proc
-  /run/user/1000
+  /run/user/65530
   $ROOT/home
 start line: \e[2msam-jail: Hello runs sandboxed, in a terminal of its own. It sees /tmp, /tmp/tmux-sam-golden-old and its private home (files it saves anywhere else stay there). It cannot type into this shell or use the clipboard through the terminal.\e[0m
 
@@ -1081,7 +1081,7 @@ landlock writes:
   /var/tmp
   /dev
   /proc
-  /run/user/1000
+  /run/user/65530
   $ROOT/home
 start line: \e[2msam-jail: Hello runs sandboxed, in a terminal of its own. It sees only its private home (files it saves anywhere else stay there). It cannot type into this shell or use the clipboard through the terminal.\e[0m
 
@@ -1100,7 +1100,7 @@ landlock writes:
   /var/tmp
   /dev
   /proc
-  /run/user/1000
+  /run/user/65530
   $ROOT/home
   $ROOT/home/Games/sam/run/app.sock
   $ROOT/home/Games/sam/lnk.sock
@@ -1123,7 +1123,7 @@ landlock writes:
   /var/tmp
   /dev
   /proc
-  /run/user/1000
+  /run/user/65530
   $ROOT/home
 start line: \e[2msam-jail: Hello runs sandboxed, in a terminal of its own. It sees the folders and files you see in your home folder (except those that hold passwords, keys or other programs' settings) and its private home (files it saves anywhere else stay there). It cannot type into this shell or use the clipboard through the terminal.\e[0m
 
@@ -1146,7 +1146,7 @@ landlock writes:
   /var/tmp
   /dev
   /proc
-  /run/user/1000
+  /run/user/65530
   $ROOT/home
   $ROOT/home/Downloads
   $ROOT/music
@@ -1175,7 +1175,7 @@ landlock writes:
   /var/tmp
   /dev
   /proc
-  /run/user/1000
+  /run/user/65530
   $ROOT/home
   $ROOT/home/Documents
   $ROOT/home/Downloads
@@ -1204,7 +1204,7 @@ landlock writes:
   /var/tmp
   /dev
   /proc
-  /run/user/1000
+  /run/user/65530
   $ROOT/home
   $ROOT/home/Documents
   $ROOT/home/Downloads
@@ -1233,7 +1233,7 @@ landlock writes:
   /var/tmp
   /dev
   /proc
-  /run/user/1000
+  /run/user/65530
   $ROOT/home/Documents
   $ROOT/home/Downloads
   $ROOT/home/Music
@@ -1257,7 +1257,7 @@ landlock writes:
   /var/tmp
   /dev
   /proc
-  /run/user/1000
+  /run/user/65530
 start line: \e[2msam-jail: Hello runs sandboxed, in a terminal of its own. It sees your whole home folder (read-only). It cannot type into this shell or use the clipboard through the terminal.\e[0m
 
 ## a moved settings and data folder in the home, the whole home read-only
@@ -1273,7 +1273,7 @@ landlock writes:
   /var/tmp
   /dev
   /proc
-  /run/user/1000
+  /run/user/65530
 start line: \e[2msam-jail: Hello runs sandboxed, in a terminal of its own. It sees your whole home folder (read-only). It cannot type into this shell or use the clipboard through the terminal.\e[0m
 
 ## extra folders through links that lead where they led when granted
@@ -1297,7 +1297,7 @@ landlock writes:
   /var/tmp
   /dev
   /proc
-  /run/user/1000
+  /run/user/65530
   $ROOT/home
   $ROOT/elsewhere/music
   $ROOT/home/work
@@ -1325,7 +1325,7 @@ landlock writes:
   /var/tmp
   /dev
   /proc
-  /run/user/1000
+  /run/user/65530
   $ROOT/home
   $ROOT/home/Films
 start line: \e[2msam-jail: Hello runs sandboxed, in a terminal of its own. It sees ~/Films and its private home (files it saves anywhere else stay there). It cannot type into this shell or use the clipboard through the terminal.\e[0m

@@ -1118,14 +1118,16 @@ mod tests {
             let plan = sam_sandbox::plan::StartPlan::decide(&c, sam_sandbox::plan::Mode::Look);
             let folders = sam_sandbox::writable_user_folders(&c, &plan);
             let extra = sam_sandbox::writable_extra_folders(&plan);
-            landlock_spec(p, &c.host, "/run/user/1000", &folders, &extra, &[])
+            landlock_spec(p, &c.host, "/run/user/65530", &folders, &extra, &[])
         };
         let mut p = PermissionSet::strict_gui();
         p.filesystem.documents = Access::Rw;
         p.filesystem.music = Access::Ro;
         let s = spec(&p, &ctx);
-        assert!(s.write.contains(&PathBuf::from("/home/tester/Documents")));
-        assert!(!s.write.contains(&PathBuf::from("/home/tester/Music")));
+        assert!(s
+            .write
+            .contains(&PathBuf::from("/home/sam-sample/Documents")));
+        assert!(!s.write.contains(&PathBuf::from("/home/sam-sample/Music")));
         let mut same = p.clone();
         same.filesystem.pictures = Access::Ro;
         let docs = ctx.host.xdg_dir("documents").unwrap().to_path_buf();
@@ -1133,14 +1135,14 @@ mod tests {
         let s = spec(&same, &ctx);
         assert!(!s.write.contains(&docs), "{:?}", s.write);
         assert!(
-            s.write.contains(&PathBuf::from("/home/tester")),
+            s.write.contains(&PathBuf::from("/home/sam-sample")),
             "private home is writable"
         );
         p.filesystem.home = true;
         p.filesystem.home_access = Access::Ro;
         let s = spec(&p, &ctx);
         assert!(
-            !s.write.contains(&PathBuf::from("/home/tester")),
+            !s.write.contains(&PathBuf::from("/home/sam-sample")),
             "read-only full home"
         );
     }
@@ -1172,7 +1174,7 @@ mod tests {
         landlock_spec(
             &c.permissions,
             &c.host,
-            "/run/user/1000",
+            "/run/user/65530",
             &sam_sandbox::writable_user_folders(c, plan),
             &sam_sandbox::writable_extra_folders(plan),
             &sam_sandbox::writable_this_start(plan),
@@ -1360,7 +1362,7 @@ mod tests {
                 .unwrap_or_else(|e| panic!("{what}: {e:#}"))
                 .args;
             // The rules besides the sandbox's own places and the home's.
-            let own: Vec<PathBuf> = ["/tmp", "/var/tmp", "/dev", "/proc", "/run/user/1000"]
+            let own: Vec<PathBuf> = ["/tmp", "/var/tmp", "/dev", "/proc", "/run/user/65530"]
                 .iter()
                 .map(PathBuf::from)
                 .chain([c.host.home.clone()])
