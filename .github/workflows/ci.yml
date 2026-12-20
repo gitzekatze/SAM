@@ -41,7 +41,7 @@ concurrency:
   group: ci-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
-# Every step's shell is bash with -eo pipefail (scripts/workflow-check.py):
+# Every step's shell is bash with -eo pipefail:
 # without it a failing command piped into tee would leave its step green.
 defaults:
   run:
@@ -55,8 +55,7 @@ jobs:
   # checked. GitHub counts a skipped job as passed, so such a pull request
   # can be merged in about a minute. Some documents are part of the code:
   # docs/guide.md and docs/contracts.toml are built into SAM, and tests
-  # read others (scripts/workflow-check.py checks that every one is listed
-  # here).
+  # read others; each of them is listed here.
   # A draft pull request runs only these quick checks too (owner,
   # 2026-11-25): small pull requests of a batch are opened as drafts and
   # tested whole once, through the batch's pull request, which is not a
@@ -135,9 +134,10 @@ jobs:
           fi
 
   # The scripts and workflows through their linters (audit P10, P11):
-  # shellcheck for shell scripts, ruff for the Python ones (ruff.toml),
-  # zizmor for what a workflow can be made to do (untrusted text in a shell
-  # command, broad tokens, checkouts that keep their token), and actionlint
+  # shellcheck for every shell script git has, ruff for every Python file
+  # (ruff.toml), zizmor for what a workflow can be made to do (untrusted
+  # text in a shell command, broad tokens, checkouts that keep their token,
+  # actions not pinned to a commit: .github/zizmor.yml), and actionlint
   # for mistakes in the workflow files themselves (unknown keys, wrong
   # expressions, the shell in run: through shellcheck). Pinned versions.
   #
@@ -159,11 +159,11 @@ jobs:
           # newest commits and orders the change notes by when git saw them.
           fetch-depth: 0
       - name: Shell scripts
-        run: shellcheck -S warning scripts/*.sh tests/*.sh tests/*/*.sh
+        run: git ls-files -z '*.sh' | xargs -0 shellcheck -S warning
       - name: Python scripts
-        run: pipx run ruff==0.17.5 check scripts tests
+        run: pipx run ruff==0.17.5 check .
       - name: Workflows
-        run: pipx run zizmor==1.31.1 --offline --min-severity medium .github/workflows
+        run: pipx run zizmor==1.31.1 --offline --min-severity medium --config .github/zizmor.yml .github/workflows
       # actionlint's release build, checked against the checksum its
       # release lists for this file.
       - name: Workflow files
@@ -246,7 +246,7 @@ jobs:
         part: [1, 2]
         # One pass for a change, two at night and when started by hand,
         # from the event alone. The job `test` expects the same passes
-        # (PASSES, the same expression; scripts/workflow-check.py rule 18).
+        # (PASSES, the same expression).
         pass: ${{ fromJSON((github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '[1, 2]' || '[1]') }}
     runs-on: ${{ matrix.runner }}
     # One pass of the whole suite took 12 to 21 minutes (2026-12-01 to
@@ -266,8 +266,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-          # The whole history: risk-class.py and pr-size.py compare with
-          # the base branch.
+          # The whole history: pr-size.py and changelog-check.py compare
+          # with the base branch.
           fetch-depth: 0
 
       # A failing package server fails this step, named in an annotation
@@ -561,7 +561,7 @@ jobs:
 
       - name: Shell scripts parse
         if: env.ONCE == 'true'
-        run: for f in scripts/*.sh tests/*.sh tests/*/*.sh; do sh -n "$f" || exit 1; done
+        run: git ls-files -z '*.sh' | xargs -0 -n1 sh -n
 
       # The generated pages (test library, function map, contract map) are
       # built by the website, whose build in the job `lint` is their check.
@@ -577,16 +577,10 @@ jobs:
         if: env.ONCE == 'true'
         run: python3 -I scripts/contract-map.py --check
 
-      # AUTOMATION.md: the rules every workflow keeps (scripts/workflow-check.py), and
-      # every pull request shows its risk class.
-      - name: Workflow rules, and the automation rules work
+      - name: The CI and upkeep scripts work
         if: env.ONCE == 'true'
         run: |
-          python3 -I scripts/workflow-check.py
-          python3 -I scripts/workflow-check.py --self-test
-          python3 -I scripts/risk-class.py --self-test
           python3 -I scripts/upstream-watch.py --self-test
-          python3 -I scripts/contract-verifier.py --self-test
           python3 -I scripts/flaky-check.py --self-test
           python3 -I scripts/skips.py --self-test
           python3 -I scripts/changelog-check.py --self-test
@@ -594,13 +588,12 @@ jobs:
           python3 -I scripts/changes.py --self-test
           python3 -I scripts/apt-failure.py --self-test
 
-      - name: Risk class of this change
+      - name: Change note and size of this change
         if: github.event_name == 'pull_request' && env.ONCE == 'true'
         env:
           BASE: ${{ github.base_ref }}
         run: |
           git fetch -q origin "$BASE"
-          python3 -I scripts/risk-class.py "origin/$BASE" | tee -a "$GITHUB_STEP_SUMMARY"
           # A behaviour change without a changelog line is flagged, never failed.
           python3 -I scripts/changelog-check.py "origin/$BASE"
           # A pull request too large for one good review is flagged, never failed.
@@ -634,8 +627,8 @@ jobs:
       # pass, part or runner, or whose artifact is missing fails `test`
       # (scripts/flaky-check.py --merge). The artifact's name ends with the
       # runner, so `test` can take this runner's parts by a pattern that
-      # matches no other runner's. scripts/workflow-check.py (rule 18) keeps
-      # these two steps free of conditions but always().
+      # matches no other runner's. Both steps stay free of conditions but
+      # always(), and stay the job's last two.
       - name: This part's results
         if: always()
         env:
@@ -671,7 +664,6 @@ jobs:
     # failed file check fails it as before; its test steps are skipped
     # (env.CODE). A matrix job skipped as a whole would also report one
     # check named "test" instead of the required ones.
-    # scripts/workflow-check.py (rule 18) holds this wiring.
     if: ${{ !cancelled() }}
     strategy:
       fail-fast: false

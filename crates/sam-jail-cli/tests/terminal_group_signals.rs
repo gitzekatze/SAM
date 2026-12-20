@@ -190,8 +190,7 @@ fn a_terminal_app_that_signals_its_process_group_never_reaches_sam() {
     // today's residue (the app can end its own sandbox early): a later
     // hardening that stops the signal at the sandbox's edge (Landlock's
     // signal scope, for example) changes this record and must update this
-    // check. Once the file is protected (keeper.toml), that update needs the
-    // owner's label.
+    // check.
     assert_eq!(
         last["signal"].as_i64(),
         Some(9),

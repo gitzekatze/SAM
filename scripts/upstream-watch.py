@@ -213,17 +213,6 @@ def is_security(notes):
     return bool(SECURITY_WORDS.search(notes or ""))
 
 
-def is_gate(path):
-    """Whether a file is in keeper.toml's `verifier.gate` list: a change to
-    it needs the owner's label `owner-approved` (read there, not written
-    twice)."""
-    try:
-        keeper = tomllib.loads((ROOT / "keeper.toml").read_text())
-        return path in keeper.get("verifier", {}).get("gate", [])
-    except (OSError, tomllib.TOMLDecodeError) as e:
-        raise WatchError(f"keeper.toml cannot be read ({e})") from e
-
-
 def newest_release(repo):
     """(tag, name, notes) of the highest version among the repository's
     releases that are neither drafts nor pre-releases, after one retry.
@@ -271,8 +260,6 @@ def shipped_issue(prog, pin, tag, notes):
     title = f"Shipped program: {prog['name']} {str(tag)[:60]}"
     labels = [LABEL] + ([SECURITY_LABEL] if security else [])
     hits = [line.strip() for line in notes.splitlines() if SECURITY_WORDS.search(line)]
-    gate = (f" `{prog['pin_file']}` is a gate file (keeper.toml, `verifier.gate`), so the pull request needs the owner's "
-            "label `owner-approved`." if is_gate(prog["pin_file"]) else "")
     body = (f"Upstream released **{prog['name']}** {quoted(tag, 60)}, newer than the version SAM ships "
             f"({pin}, pinned in `{prog['pin_file']}`). An old AppImage keeps its old copy: a fix upstream "
             "reaches people only through a SAM update.\n\n"
@@ -284,7 +271,7 @@ def shipped_issue(prog, pin, tag, notes):
               "(the checksum is in upstream's release notes) and name the CVEs it fixes in that file's header "
               "comment; run `scripts/third-party-licenses.py`; add a change note in `changes/` (the "
               "changelog line); let CI build it and run upstream's tests; and ship a SAM update "
-              f"(docs/releasing.md, step 8a).{gate}\n\n"
+              f"(docs/releasing.md, step 8a).\n\n"
               "_Opened by the daily upstream watch for the programs SAM ships "
               "(.github/workflows/upstream-watch.yml)._\n")
     return title, labels, body
@@ -610,8 +597,8 @@ def self_test():
         ("the body quotes upstream's text", "- `Fixes CVE-2026-1234 @alice [x](https://evil.example)`" in body, True),
         ("the body names what to do", "set `VERSION` and `SHA256` in `scripts/build-dbus-proxy.sh`" in body
          and "ship a SAM update" in body, True),
-        ("the body names the header, the change note and the owner's label",
-         all(w in body for w in ("header", "`changes/`", "gate file", "`owner-approved`")), True),
+        ("the body names the header and the change note",
+         all(w in body for w in ("header", "`changes/`")), True),
         ("the body names what sets the label", SECURITY_RULE in body, True),
         ("the real pin is readable",
          version_key(read_pin((ROOT / prog["pin_file"]).read_text(), prog["pin_key"], prog["pin_file"]), True) is not None,

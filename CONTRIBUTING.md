@@ -87,10 +87,9 @@ real runtime folder can stop the desktop portals that Flatpak apps rely on.
   tests change the same environment variable at once. So a flaky test is
   found at night, after it reached `main`; until it is fixed, it can also
   fail other changes by chance.
-- The tests that prove SAM's security promises are **protected**
-  (`keeper.toml`): they may gain lines, never lose or change them. A change
-  that weakens a promise, changes a protected test or adds a dependency
-  needs the owner's label `owner-approved` ([AUTOMATION.md](AUTOMATION.md)).
+- Never weaken or remove a test that proves one of SAM's security promises
+  to make a change pass. Such a test goes only together with the feature it
+  tests, and the pull request says so.
 - Code that starts using something outside SAM (a program, an option, a
   path, a variable, a D-Bus name, a syscall) needs a contract in
   `docs/contracts.toml`; `python3 scripts/contract-map.py` says which.

@@ -1,7 +1,7 @@
 //! The environment of SAM's tests: the computer without the person's
 //! desktop session, a runtime folder of the test's own, and private
 //! services (a session bus without services, an SSH agent) instead of the
-//! person's. Only tests use this module (keeper.toml, contracts.test_only),
+//! person's. Only tests use this module (TEST_ONLY in scripts/contract-map.py),
 //! so the programs it starts are not SAM's outside assumptions.
 
 /// The computer as a test that starts sandboxes should see it: without the

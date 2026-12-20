@@ -14,6 +14,8 @@ seen in time and nothing is reported twice:
     scripts/canary-report.py RESULTS [--previous PREVIOUS] [--dry-run]
     scripts/canary-report.py --self-test   the run on made-up results, with
                                            a stand-in for gh
+    scripts/canary-report.py --matrix      the workflow's matrix of
+                                           distributions, as a GitHub output
 
 RESULTS holds one folder per distribution (out-<name>/ with setup.txt,
 contracts.json, tests.txt); PREVIOUS the same from the night before. A
@@ -37,11 +39,18 @@ import pathlib
 import subprocess
 import sys
 import tempfile
-import tomllib
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 LABEL = "early-warning"
-NAMES = {d["name"]: d["label"] for d in tomllib.loads((ROOT / "keeper.toml").read_text())["canary"]["distributions"]}
+# The distributions that come next, checked every night (.github/workflows/canary.yml).
+DISTRIBUTIONS = [
+    {"name": "rawhide", "label": "Fedora Rawhide", "image": "registry.fedoraproject.org/fedora:rawhide"},
+    {"name": "debian-testing", "label": "Debian testing", "image": "docker.io/library/debian:testing"},
+    {"name": "ubuntu-devel", "label": "Ubuntu development release", "image": "docker.io/library/ubuntu:devel"},
+    {"name": "arch", "label": "Arch Linux", "image": "docker.io/library/archlinux:latest"},
+    {"name": "tumbleweed", "label": "openSUSE Tumbleweed", "image": "registry.opensuse.org/opensuse/tumbleweed:latest"},
+]
+NAMES = {d["name"]: d["label"] for d in DISTRIBUTIONS}
 
 spec = importlib.util.spec_from_file_location("cdiff", ROOT / "scripts" / "contract-diff.py")
 cdiff = importlib.util.module_from_spec(spec)
@@ -262,6 +271,9 @@ def main():
     args = sys.argv[1:]
     if args == ["--self-test"]:
         self_test()
+    if args == ["--matrix"]:
+        print("matrix=" + json.dumps({"include": [{"name": d["name"], "image": d["image"]} for d in DISTRIBUTIONS]}))
+        return
     dry = "--dry-run" in args
     args = [a for a in args if a != "--dry-run"]
     prev = None
