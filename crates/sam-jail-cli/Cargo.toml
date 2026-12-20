@@ -38,6 +38,8 @@ clap_mangen = "0.3"
 
 [dev-dependencies]
 sam-test-guard.workspace = true
+# Tests plant app records whole (sam-storage's `test-support`).
+sam-storage = { workspace = true, features = ["test-support"] }
 tempfile.workspace = true
 sha2.workspace = true
 

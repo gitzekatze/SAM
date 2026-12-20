@@ -469,8 +469,8 @@ pub(crate) enum Cmd {
         /// behind, such as an app removed with --keep-data: the private
         /// home, writable app folder and logs, the earlier version an update
         /// kept, the cached icons, SAM's second copy of the menu entry and
-        /// the copy of the record an earlier SAM kept. Without --yes, that
-        /// data is only listed.
+        /// the copies of the record SAM kept before moving it to a newer
+        /// format. Without --yes, that data is only listed.
         #[arg(long)]
         data: bool,
         /// Only list what would be removed.

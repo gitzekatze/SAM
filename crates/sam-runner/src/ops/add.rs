@@ -258,28 +258,30 @@ impl Sam {
 
         // Same content as what SAM unpacked for a registered app whose file
         // went missing: the app's file was moved, so it follows the file.
-        // Changed on the record as it is now, not on the copy read before
-        // the file was copied and checked, which can take a while: saving
-        // that copy would undo a change made meanwhile, such as a switch
-        // turned off in the window (review B2 S6, R96). Every other field
-        // and mark of the record stays as it is.
+        // Handed in onto the record as it is now, not saved on the copy read
+        // before the file was copied and checked, which can take a while:
+        // saving that copy would undo a change made meanwhile, such as a
+        // switch turned off in the window (review B2 S6, R96). Every other
+        // field and mark of the record stays as it is.
         for cand in all.iter().filter(|a| is_moved_copy(a, &fp.sha256)) {
+            use super::facts::Facts;
             let mut followed = false;
+            let seen = super::facts::SourceSeen::at_new_place(
+                cand,
+                super::facts::Seen::Touched(fp.clone()),
+                &source,
+            );
             let moved = reg.update(&cand.id, |moved| {
-                // Still the app's moved file: the record may have changed.
-                if !is_moved_copy(moved, &fp.sha256) {
+                // Still the app's moved file, at the place it was missing
+                // from: the record may have changed.
+                if !is_moved_copy(moved, &fp.sha256) || !seen.hold_for(moved) {
                     return;
                 }
                 followed = true;
-                moved.source_path = source.clone();
-                moved.source = fp.clone();
-                if let Some(x) = moved.extraction.as_mut() {
-                    x.source = fp.clone();
-                }
                 // The file is again the one SAM unpacked: what Missing and
                 // Stale said (no file, or a file that differs) is over, as
                 // in `refresh`.
-                moved.source_missing = false;
+                seen.apply_to(moved);
             })?;
             if let (true, Some(entry)) = (followed, moved) {
                 return Ok(AddOutcome {
@@ -361,7 +363,8 @@ impl Sam {
                 fs::rename(&incoming, &root)?;
                 let appdir = root.join("AppDir");
                 entry.extraction = Some(self.extraction_info(&root, &appdir, &out, &info, &fp));
-                self.finish_intake(&mut entry, &log, pr)?;
+                self.finish_intake(&mut entry, &log, pr)?
+                    .set_on_new(&mut entry);
             }
             Err(e) => {
                 let _ = fs::remove_dir_all(&incoming);
@@ -414,7 +417,30 @@ impl Sam {
                 menu::merge_hidden(&mut entry.hidden_entries, h);
             }
         }
-        reg.save(&mut entry)?;
+        // A new record: refused when another SAM process added an app
+        // under the same ID meanwhile, whose record stays as it is.
+        super::facts::before_hand_in();
+        if let Err(e) = reg.create(&mut entry) {
+            // No record lists the menu entries this add hid, so removing an
+            // app would never put them back: they are put back now. This
+            // add alone hid each of them: an add passes over the entries
+            // SAM hid already.
+            for h in &entry.hidden_entries {
+                if let Err(r) = menu::restore(h, &entry.id) {
+                    errln!(
+                        "sam-jail: {}",
+                        sam_core::i18n::trf(
+                            "could not restore the menu entry {entry}: {error}",
+                            &[
+                                ("entry", &h.original.display()),
+                                ("error", &format!("{r:#}")),
+                            ],
+                        )
+                    );
+                }
+            }
+            return Err(e);
+        }
         let warnings = self.app_warnings(&entry, &self.host());
         pr.step(ADD_STEPS, 4, 1.0, "");
         let missing_tool = (needs_consent && info.payload == sam_detect::PayloadFormat::Dwarfs)
@@ -488,13 +514,15 @@ impl Sam {
     }
 
     /// Metadata, icon, dependency detection and recommendation for an
-    /// extracted entry. Keeps user-modified profiles intact.
+    /// extracted entry: sets the first two on `entry` (the copy being
+    /// worked on) and returns what the analysis found, for the caller to
+    /// hand in ([`super::facts::DetectFacts`]).
     pub(super) fn finish_intake(
         &self,
         entry: &mut AppEntry,
         extract_log: &[u8],
         pr: &ProgressSink,
-    ) -> Result<()> {
+    ) -> Result<super::facts::DetectFacts> {
         pr.step(ADD_STEPS, 2, 0.0, "");
         let mut x = entry
             .extraction
@@ -551,15 +579,22 @@ impl Sam {
                 }
             }
         }
-        self.detect(entry, pr)?;
-        Ok(())
+        self.analyse(entry, pr)
     }
 
-    pub(super) fn detect(&self, entry: &mut AppEntry, pr: &ProgressSink) -> Result<()> {
+    /// Analyses the unpacked copy `entry` names and works out SAM's
+    /// recommendation from what it finds. Changes no record: what it found
+    /// is handed in by the caller ([`super::facts::DetectFacts`]).
+    pub(super) fn analyse(
+        &self,
+        entry: &AppEntry,
+        pr: &ProgressSink,
+    ) -> Result<super::facts::DetectFacts> {
         let x = entry
             .extraction
             .clone()
             .context(sam_core::i18n::tr("the AppImage has not been unpacked yet; unpack it with Unpack Again (sam-jail reextract APP)"))?;
+        let mut failed = None;
         let report = if self.config.dependencies.static_analysis {
             let opts = AnalyzeOptions {
                 entry: x.entry.clone(),
@@ -588,7 +623,7 @@ impl Sam {
             match analyze_appdir_with(&x.appdir, &opts, &report) {
                 Ok(r) => Some(r),
                 Err(e) => {
-                    entry.last_error = Some(sam_core::i18n::trf(
+                    failed = Some(sam_core::i18n::trf(
                         "dependency detection failed: {error}",
                         &[("error", &format!("{e:#}"))],
                     ));
@@ -631,29 +666,18 @@ impl Sam {
             .map(|n| n.to_string_lossy().into_owned())
             .unwrap_or_default();
         let rec = recommend(&entry.metadata, &file_name, report.as_ref());
-        let old_rec = entry.recommended.clone();
-        entry.category = rec.category.as_str().into();
-        entry.recommendation_notes = rec.notes.clone();
-        entry.recommended = rec.permissions.clone();
-        // The recommendation becomes the profile only when the app is added.
-        // Afterwards (an update, Unpack Again) it is read from a file that
-        // may have been replaced, so what it asks for more is only shown as
-        // pending, never applied: an update keeps the sandbox it had
-        // (regression, audit U-H3: v2 of a calculator could declare
-        // Categories=Network and got the network without a question).
-        if self.registry().exists(&entry.id) {
-            // What an earlier update asked for and the person has not seen
-            // stays in the note (review L5).
-            let asked = new_requirements(&old_rec, &rec.permissions, &entry.profile.permissions);
-            settle_update_note(entry, NoteEvent::Asked(asked));
-            entry.profile.user_modified = entry.profile.permissions != entry.recommended;
-        } else {
-            entry.profile.permissions = rec.permissions.clone();
-            settle_update_note(entry, NoteEvent::SettingsChanged);
-        }
-        // Its verdict is what makes the app Unsafe (`AppEntry::state`).
-        entry.detection = report;
-        Ok(())
+        // The recommendation becomes the profile only when the app is added
+        // (`DetectFacts::set_on_new`); afterwards what it asks for more is
+        // only noted, worked out on the record as it is when the facts are
+        // handed in (`DetectFacts::apply_to`).
+        Ok(super::facts::DetectFacts {
+            analysed: x.source.sha256.clone(),
+            detection: report,
+            recommended: rec.permissions,
+            recommendation_notes: rec.notes,
+            category: rec.category.as_str().into(),
+            failed,
+        })
     }
 
     /// Logs hold text from the app and its files: only that text is
@@ -810,6 +834,176 @@ mod tests {
         assert_eq!(
             stored.profile.permissions, preset.permissions,
             "the checked preset is applied, not the replacement"
+        );
+    }
+
+    use crate::ops::facts::tests::bwrap_works;
+
+    /// The ID of the app being added from the AppImage SAM unpacked into
+    /// `root` (the folder is named by it).
+    fn unpacked_id(root: &Path) -> String {
+        fs::read_dir(root)
+            .unwrap()
+            .flatten()
+            .map(|d| d.file_name().to_string_lossy().into_owned())
+            .find(|n| n.starts_with("appimage-"))
+            .expect("nothing unpacked")
+    }
+
+    /// Adding an app saves a new record and refuses when the apps folder
+    /// holds one of its ID by then: another SAM process added an app under
+    /// the same ID while this one unpacked (two adds of the same AppImage).
+    /// That record stays as it was, byte for byte, and the add says why.
+    /// Before, the add saved its own record over the other one.
+    #[test]
+    fn create_refuses_an_existing_record() {
+        if !bwrap_works() {
+            return;
+        }
+        use sam_intake::testkit::{build, FixtureSpec};
+        let t = tempfile::tempdir().unwrap();
+        let img = t.path().join("Tool.AppImage");
+        build(&img, &FixtureSpec::hello("Tool")).unwrap();
+        let paths = Paths::rooted(&t.path().join("sam"));
+        let sam = Sam::with_paths(paths.clone()).unwrap();
+        let root = sam.extracted_root();
+        /// The record the other SAM process saved, and its bytes.
+        type Planted = Option<(PathBuf, Vec<u8>)>;
+        let planted: std::rc::Rc<RefCell<Planted>> = Default::default();
+        let plant = planted.clone();
+        AFTER_UNPACKING.with(|h| {
+            *h.borrow_mut() = Some(Box::new(move || {
+                let mut other = AppEntry {
+                    id: unpacked_id(&root),
+                    name: "Added By The Other SAM".into(),
+                    reviewed: true,
+                    ..Default::default()
+                };
+                other.profile.permissions.network.mode = NetworkMode::Full;
+                let reg = Registry::new(&paths);
+                reg.save_confirmed(&mut other).unwrap();
+                let file = paths.app_file(&other.id);
+                *plant.borrow_mut() = Some((file.clone(), fs::read(&file).unwrap()));
+            }))
+        });
+        let err = sam
+            .add(
+                &img,
+                &AddOptions {
+                    launcher: Some(false),
+                    ..Default::default()
+                },
+            )
+            .expect_err("the add saved its record over the other one");
+        let (file, bytes) = planted.borrow_mut().take().expect("nothing was planted");
+        let msg = format!("{err:#}");
+        assert!(
+            msg.contains("another SAM process added an app under the same ID meanwhile"),
+            "{msg}"
+        );
+        assert_eq!(fs::read(&file).unwrap(), bytes, "the other record changed");
+    }
+
+    /// An add that cannot save its record, because another SAM process
+    /// added an app under the same ID meanwhile, puts back the menu entries
+    /// it hid, exactly as they were: no record lists them, so nothing would
+    /// ever put them back. Before, they stayed hidden for good.
+    #[test]
+    fn a_refused_add_puts_back_the_menu_entries_it_hid() {
+        if !bwrap_works() {
+            return;
+        }
+        use sam_intake::testkit::{build, FixtureSpec};
+        let t = tempfile::tempdir().unwrap();
+        let img = t.path().join("Tool.AppImage");
+        build(&img, &FixtureSpec::hello("Tool")).unwrap();
+        let img = fs::canonicalize(&img).unwrap();
+        let paths = Paths::rooted(&t.path().join("sam"));
+        fs::create_dir_all(&paths.applications_dir).unwrap();
+        // An unsandboxed menu entry of the same AppImage, as another
+        // launcher writes it.
+        let foreign = paths.applications_dir.join("tool.desktop");
+        let foreign_text = format!(
+            "[Desktop Entry]\nType=Application\nName=Tool\nExec=\"{}\" %U\n",
+            img.display()
+        );
+        fs::write(&foreign, &foreign_text).unwrap();
+        let sam = Sam::with_paths(paths.clone()).unwrap();
+        let root = sam.extracted_root();
+        AFTER_UNPACKING.with(|h| {
+            *h.borrow_mut() = Some(Box::new(move || {
+                let mut other = AppEntry {
+                    id: unpacked_id(&root),
+                    name: "Added By The Other SAM".into(),
+                    ..Default::default()
+                };
+                Registry::new(&paths).save_confirmed(&mut other).unwrap();
+            }))
+        });
+        sam.add(
+            &img,
+            &AddOptions {
+                launcher: Some(true),
+                hide_duplicates: true,
+                ..Default::default()
+            },
+        )
+        .expect_err("the add saved its record over the other one");
+        assert!(
+            AFTER_UNPACKING.with(|h| h.borrow().is_none()),
+            "nothing was planted"
+        );
+        assert_eq!(
+            fs::read_to_string(&foreign).unwrap(),
+            foreign_text,
+            "the menu entry the add hid stays hidden"
+        );
+    }
+
+    /// An add stopped after it unpacked the AppImage, or right before it
+    /// saves the new record, leaves no record; the add run again adds the
+    /// app, Ready.
+    #[test]
+    fn an_add_stopped_before_its_record_is_saved_leaves_no_record() {
+        if !bwrap_works() {
+            return;
+        }
+        use crate::ops::facts::tests::stopped_at_hand_in;
+        use sam_intake::testkit::{build, FixtureSpec};
+        let t = tempfile::tempdir().unwrap();
+        let img = t.path().join("Tool.AppImage");
+        build(&img, &FixtureSpec::hello("Tool")).unwrap();
+        let sam = Sam::with_paths(Paths::rooted(&t.path().join("sam"))).unwrap();
+        let opts = AddOptions {
+            accept: true,
+            launcher: Some(false),
+            ..Default::default()
+        };
+        let add = || sam.add(&img, &opts);
+        let no_record = |case: &str| {
+            assert!(
+                sam.registry().list().unwrap().is_empty(),
+                "{case}: a record was saved"
+            );
+        };
+        AFTER_UNPACKING.with(|h| {
+            *h.borrow_mut() = Some(Box::new(|| {
+                std::panic::resume_unwind(Box::new("stopped after unpacking"))
+            }))
+        });
+        let ran = std::panic::catch_unwind(std::panic::AssertUnwindSafe(add));
+        assert!(
+            ran.is_err() && AFTER_UNPACKING.with(|h| h.borrow().is_none()),
+            "the add never unpacked"
+        );
+        no_record("after unpacking");
+        stopped_at_hand_in(add);
+        no_record("right before the record is saved");
+        let added = add().unwrap();
+        assert!(added.created);
+        assert_eq!(
+            sam.resolve(&added.entry.id).unwrap().state(),
+            AppState::Ready
         );
     }
 

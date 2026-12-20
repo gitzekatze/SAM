@@ -23,7 +23,9 @@
 //!   says to update SAM (an older SAM would otherwise drop what it does not
 //!   know when saving).
 //! - A damaged file (not readable as its format) is moved aside as
-//!   `<file>.damaged-<time>`, so nothing is lost, and SAM carries on.
+//!   `<file>.damaged-<time>`, so nothing is lost, and SAM carries on. A
+//!   damaged version moved aside in the same second before keeps its name,
+//!   and the later one gets a number: `<file>.damaged-<time>-2`.
 //!   `damaged_files` lists them for `sam-jail doctor`.
 
 use std::fs;
@@ -196,10 +198,71 @@ pub fn backup_before_migration(path: &Path, found: u32, current: u32, original: 
     }
 }
 
-/// Moves a damaged file aside; returns where it went.
+/// Moves a damaged file aside; returns where it went, `None` when it could
+/// not be moved. Never over another file: a damaged version of the same
+/// file moved aside in the same second keeps its name, and this one gets
+/// the next number (`<file>.damaged-<time>-2`, `-3` …), so each version
+/// stays.
 pub fn quarantine(path: &Path) -> Option<PathBuf> {
-    let to = with_suffix(path, &format!(".damaged-{}", crate::util::now()));
-    fs::rename(path, &to).ok().map(|_| to)
+    quarantine_at(path, crate::util::now())
+}
+
+/// How many damaged versions of one file SAM moves aside in one second
+/// before it leaves the file where it is.
+const ASIDE_IN_ONE_SECOND: u32 = 100;
+
+/// [`quarantine`] with `time` in the new name.
+fn quarantine_at(path: &Path, time: i64) -> Option<PathBuf> {
+    for n in 1..=ASIDE_IN_ONE_SECOND {
+        let suffix = match n {
+            1 => format!(".damaged-{time}"),
+            n => format!(".damaged-{time}-{n}"),
+        };
+        let to = with_suffix(path, &suffix);
+        match rename_noreplace(path, &to) {
+            Ok(()) => return Some(to),
+            // A version moved aside before (or another file) has that name.
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(_) => return None,
+        }
+    }
+    None
+}
+
+/// Renames `from` to `to` only when nothing is at `to` (not even a link),
+/// in one step. Where the file system cannot do that (`renameat2` with
+/// `RENAME_NOREPLACE` is missing), SAM looks first and then renames.
+fn rename_noreplace(from: &Path, to: &Path) -> std::io::Result<()> {
+    use std::os::unix::ffi::OsStrExt;
+    let c = |p: &Path| {
+        std::ffi::CString::new(p.as_os_str().as_bytes())
+            .map_err(|_| std::io::Error::from(std::io::ErrorKind::InvalidInput))
+    };
+    let (f, t) = (c(from)?, c(to)?);
+    // SAFETY: both are valid NUL-terminated paths that live across the
+    // call; renameat2 only reads them.
+    let r = unsafe {
+        libc::renameat2(
+            libc::AT_FDCWD,
+            f.as_ptr(),
+            libc::AT_FDCWD,
+            t.as_ptr(),
+            libc::RENAME_NOREPLACE,
+        )
+    };
+    if r == 0 {
+        return Ok(());
+    }
+    let e = std::io::Error::last_os_error();
+    match e.raw_os_error() {
+        Some(libc::EINVAL | libc::ENOSYS | libc::EOPNOTSUPP) => {
+            if fs::symlink_metadata(to).is_ok() {
+                return Err(std::io::Error::from(std::io::ErrorKind::AlreadyExists));
+            }
+            fs::rename(from, to)
+        }
+        _ => Err(e),
+    }
 }
 
 /// Damaged files moved aside in these folders (non-recursive).
@@ -255,6 +318,33 @@ mod tests {
         let moved = quarantine(&f).unwrap();
         assert!(!f.exists() && moved.exists());
         assert_eq!(damaged_files(&[d.path()]), vec![moved]);
+    }
+
+    /// Damaged versions of one file moved aside in the same second all
+    /// stay, each under a name of its own, and keep their text; the first
+    /// keeps the name `<file>.damaged-<time>`. Before, the second took the
+    /// first one's name and replaced it, so a damaged version was lost.
+    #[test]
+    fn damaged_versions_moved_aside_in_one_second_all_stay() {
+        let d = tempfile::tempdir().unwrap();
+        let f = d.path().join("appimage-x-1.json");
+        let texts = ["{ first", "{ second", "{ third"];
+        let mut moved = Vec::new();
+        for text in texts {
+            fs::write(&f, text).unwrap();
+            moved.push(quarantine_at(&f, 1_700_000_000).expect("not moved aside"));
+            assert!(!f.exists(), "{text}: left in place");
+        }
+        let kept: Vec<String> = moved
+            .iter()
+            .map(|p| fs::read_to_string(p).unwrap())
+            .collect();
+        assert_eq!(kept, texts, "a version moved aside before was replaced");
+        assert_eq!(
+            moved[0],
+            d.path().join("appimage-x-1.json.damaged-1700000000")
+        );
+        assert_eq!(damaged_files(&[d.path()]).len(), texts.len());
     }
 
     /// The original SAM keeps of a file of an older format is the text it
