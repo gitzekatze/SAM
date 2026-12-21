@@ -36,7 +36,12 @@
 #   ends only that test (counted as caught); before, it filled the run's
 #   limit and systemd-oomd ended the whole run (2026-11-23, after 358 of
 #   2307 changes). Without such a scope the run goes on unlimited and says
-#   so.
+#   so. Each copy's test programs also get a temporary folder of their own
+#   (TMPDIR/sm-ID), emptied before each program and removed after the run:
+#   files that an ended test left in a /tmp held in memory stayed charged to
+#   its compartment, which then ended every later test program of that
+#   copy before it ran a test, so 1,772 of 3,571 changes looked caught
+#   (2026-12-21).
 # - SAM's own xdg-dbus-proxy (owner decision of 2026-11-30): built once into
 #   the output folder and named through SAM_DBUS_PROXY, which developer
 #   builds read, so the baseline and every copy of the tree use the same
@@ -120,4 +125,5 @@ in_limit "$@" $sel --test-workspace=true --baseline=skip --timeout 600 --build-t
     --cargo-arg=--config --cargo-arg="env.TMPDIR.value=\"$tests_tmp\"" \
     --cargo-arg=--config --cargo-arg='env.TMPDIR.force=true' \
     -j "$jobs" -o "$out" || true
+if [ -n "$limited" ]; then rm -rf "$tests_tmp"/sm-*; fi
 python3 "$here/scripts/mutants-report.py" "$out"
