@@ -1,22 +1,24 @@
-# The size budget of SAM's code, in code lines: lines that are neither blank
-# nor only a comment (scripts/size-check.py says what counts). CI reads this
-# file from the base branch, never from the pull request it checks, so a
-# change here applies from the next pull request on: a raise is a pull
+# The size budget of SAM's code, in weighted code lines: lines that are
+# neither blank nor only a comment, 1 per 100 characters begun
+# (scripts/size-check.py says what counts). CI reads this file, and runs
+# that script, from the base branch, never from the pull request it checks,
+# so a change here applies from the next pull request on: a raise is a pull
 # request of its own and the owner's decision.
 
-# The most code lines legacy and core may hold together: legacy's count
-# when the check began.
-total = 189013
+# The most that legacy and core may hold together: legacy's count when the
+# check began.
+total = 219498
 
-# Legacy: today's code, tests, scripts and workflows. It may only shrink.
-legacy_paths = ["crates", "tests", "scripts", ".github/workflows"]
+# Legacy: today's code, tests, scripts, workflows and build files, as
+# folders or single files. It may only shrink.
+legacy_paths = ["crates", "tests", "scripts", ".github", "packaging", "Makefile", "docs/site/style.css"]
 
-# Code lines legacy may grow by, for a fix to a security hole that cannot
-# be made without growing it. It is raised in a pull request of its own;
-# the fix that uses it sets it back to 0.
+# How much legacy may grow by, for a fix to a security hole that cannot be
+# made without growing it. It is raised in a pull request of its own; the
+# fix that uses it sets it back to 0.
 legacy_allowance = 0
 
-# Core: the new SAM. Its design names the path and the budget; until then
-# it has no path and a budget of 0.
-core_path = ""
+# Core: the new SAM, as folders or single files. Its design names the paths
+# and the budget; until then it has no paths and a budget of 0.
+core_paths = []
 core_budget = 0
