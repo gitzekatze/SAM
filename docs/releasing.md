@@ -65,12 +65,13 @@ the steps; the list says what it does and what stays a person's job.
    `scripts/new-version.sh` hands it to the program
    `SAM_RELEASE_UPGRADE_COMMAND` names (see below).
 5. **Translations are complete:** `python3 scripts/i18n.py check`.
-5a. **The outside world is fine:** no open `early-warning` issue for a
-    distribution SAM supports, and `sam-jail doctor --contracts` shows no
-    broken contract on this computer.
-6. **The version report** for the finished state: `make report`. It also
-   updates the dashboard; the website's function map takes its results
-   from the newest report.
+5a. **The outside world is fine:** the latest *Early warning* run
+    (`.github/workflows/canary.yml`) is green for every distribution SAM
+    supports, the latest *Weekly fuzz run* (`.github/workflows/fuzz.yml`)
+    is green, and `sam-jail doctor --contracts` shows no broken contract on
+    this computer.
+6. **The version report** for the finished state: `make report`. The
+   website's function map takes its results from the newest report.
 7. **The changelog** has every user-visible change under *Unreleased*, in
    whole sentences.
 8. **The Rust version for release builds** is still the one you want:
@@ -85,13 +86,10 @@ the steps; the list says what it does and what stays a person's job.
     AppImage and `make install` bring xdg-dbus-proxy, built from the
     release that `scripts/build-dbus-proxy.sh` pins (`VERSION` and
     `SHA256`): an old AppImage keeps its old filter, so a fix upstream
-    reaches people only through a SAM release. The daily upstream watch
-    (`.github/workflows/upstream-watch.yml`) opens an issue "Shipped
-    program: xdg-dbus-proxy …" when upstream releases a newer version,
-    labelled `security` too when the release's title or notes contain a
-    CVE number, a GHSA advisory number, the word "security" or a word that
-    starts with "vulnerab", "exploit" or "bypass". Before a release, check
-    [upstream's releases](https://github.com/flatpak/xdg-dbus-proxy/releases) as well;
+    reaches people only through a SAM release. GitHub's release
+    notifications for upstream's repository (Watch → Custom → Releases)
+    say when a newer version appears between releases. Before a release,
+    check [upstream's releases](https://github.com/flatpak/xdg-dbus-proxy/releases);
     for a newer one, take the checksum from its release notes, set both
     values, run `scripts/third-party-licenses.py`, and let CI build it and
     run upstream's tests (on your own computer the script builds it without
@@ -162,7 +160,7 @@ terminal, Ctrl-C, Ctrl-\ or TERM included; the dry run too), and
 they count it as forgotten only when the agent says so for each part of the
 key (`scripts/release-guard.sh`); otherwise they stop. They also stop until
 GnuPG's prompt can no longer keep the passphrase in a password manager
-(`no-allow-external-cache`, see [care](handbook/care.md#the-release-key)).
+(`no-allow-external-cache`, see [the release key](#the-release-key)).
 A passphrase prompt at any other moment does not come from the release:
 cancel it. The scripts never read or pass the passphrase; GnuPG's own
 prompt asks for it.
@@ -307,7 +305,7 @@ scripts forget it before their first git or gh call). Likewise,
 GnuPG's agent unlocks the release key with
 a passphrase it holds for another of your keys when both keys share it,
 so the release key's passphrase must be used for no other key
-([care](handbook/care.md#the-release-key)).
+([the release key](#the-release-key)).
 
 **The change check.** Build code that runs during the release could also
 change files in the checkout. Before the tag is signed, and again before
@@ -531,3 +529,102 @@ Anyone can check a file with the public key:
 github.com --signer-workflow gitzekatze/SAM/.github/workflows/release.yml --source-ref
 refs/tags/vX.Y.Z`. With `--repo` alone, a statement from any workflow of
 the repository, made from any branch, would count.
+
+## The release key
+
+SAM updates itself only to AppImages signed with the release key
+(`AFE940EDA5A0C5C4B94B0A3FB1764CFD72A238E6`). The secret part and its
+passphrase never go into the repository, the chat or GitHub.
+
+- **Keep a backup** of the secret key and its revocation certificate
+  somewhere safe and offline, for example a password manager or a USB stick
+  in a drawer.
+- **It expires on 2029-11-14.** Extend it before then, then publish the
+  extended public key (`sam-release-key.asc` in the repository) with the
+  next release:
+
+  ```sh
+  gpg --quick-set-expire AFE940EDA5A0C5C4B94B0A3FB1764CFD72A238E6 3y
+  gpg --armor --export AFE940EDA5A0C5C4B94B0A3FB1764CFD72A238E6 > sam-release-key.asc
+  ```
+
+- **If it is lost or stolen:** publish the revocation certificate, make a new
+  key, put its fingerprint into `RELEASE_KEYS`
+  (`crates/sam-runner/src/release_key.rs`) and release a new version signed
+  with the old key if you still have it. Without the old key, people must
+  download the new version by hand; say so in a security advisory.
+- **Two prompts per release, no more.** The release scripts keep the key
+  locked while SAM is built and tested, and GnuPG asks for its passphrase
+  twice: to sign the tag after the tests, and to seal the AppImages about
+  45 minutes later (the terminal bell rings first). Each time GnuPG forgets
+  it again right after the signature. A passphrase prompt at any other
+  moment does not come from the release: cancel it.
+- **No "Save in password manager".** A copy of the passphrase saved there
+  from GnuPG's prompt answers GnuPG without asking you, and the release
+  scripts cannot see it, so the key would stay unlocked for every program
+  of yours. The release scripts therefore stop until
+  `~/.gnupg/gpg-agent.conf` has the line `no-allow-external-cache` (the dry
+  run says whether it is there). They can read only the file, not the
+  running agent, which takes the line up only when it starts or reloads: so
+  after adding it, run `gpgconf --reload gpg-agent`. If you ticked the box
+  before, also delete the entry the prompt saved in your desktop's keyring;
+  the scripts cannot see whether one is there.
+- **A passphrase of its own.** Use the release key's passphrase for no
+  other key. GnuPG's agent unlocks a key with a passphrase it holds for
+  another key that shares it, without asking and without the release
+  scripts noticing (checked with GnuPG 2.4.4), so a shared passphrase would
+  leave the release key unlocked whenever your other key is.
+- **What the locked key does not stop.** Every build on this computer runs
+  as you, the release's builds and everyday builds alike, and its build
+  code comes from more than 150 outside crates; it can change what lives
+  in your home folder. The release scripts take every program they run by
+  name from the system's folders, as files only root can change, never
+  from PATH (only cargo, make's build of the source tarballs and of the
+  unsigned AppImage that `RUNTIME` asks for, and the test and upgrade
+  programs you name, run with your PATH), run from a copy of their
+  scripts, and sign only the release commit the change check approved,
+  the files GitHub's release build of that tag made (the AppImages, which
+  they seal, the source and crate tarballs, the SBOM and the rest), and
+  the checksum files they write from them (`SHA256SUMS`, each AppImage's
+  `.sha256` and `.zsync`). So files that build code changes in the
+  checkout cannot end up signed, and nothing from the checkout or from
+  PATH runs while the key is unlocked, as long as nothing on the following
+  list acts against the release. What still comes from your home is the
+  stated limit, which no script can close (above):
+  cargo and the Rust toolchain on your PATH, with their caches and
+  settings, which build the release and the signing tool; the checkout,
+  make's builds of the source tarballs and of the unsigned AppImage that
+  `RUNTIME` asks for, and the test and upgrade programs you name, which run
+  with your PATH; the shell that starts the release (and the one that runs
+  the printed by-hand command), with its environment; the settings,
+  sign-ins and caches of the programs the release runs: git, ssh (for an
+  ssh remote), GnuPG with its passphrase prompt, gh and makepkg; programs
+  left running as you.
+- **If the release stopped at a prompt** (a wrong passphrase, a cancelled
+  prompt): at the tag nothing was pushed, so start again with
+  `git switch main`, `git branch -D release-X.Y.Z` and
+  `scripts/new-version.sh X.Y.Z`; at the sealing nothing was uploaded, so
+  finish with the command `new-version.sh` printed (*Sign the AppImages*,
+  above) and merge the pull request with a merge commit. If a release was killed outright (or the computer lost power)
+  while the key was unlocked, GnuPG keeps the passphrase until its own
+  limit (10 minutes without use by default); the next release run forgets
+  it at its start, or end the agent at once: `gpgconf --kill gpg-agent`.
+
+## Repository settings
+
+Two settings in GitHub protect what a release is built from. They live only
+in GitHub's settings, so this list is their written record.
+
+- **Release tags** (Settings, Rules, Rulesets: a tag ruleset named
+  "Release tags", enforcement active, for tags matching `v*`): creating,
+  updating and deleting such a tag is restricted, and only the repository
+  admin may bypass it. Releases are built from `v*` tags, so only the
+  maintainer can start one.
+- **The branch `main`** (Settings, Branches, the rule for `main`): every
+  change comes through a pull request, and these checks must pass:
+  `test (ubuntu-24.04)`, `test (ubuntu-24.04-arm)`, `test (ubuntu-26.04)`,
+  `test (ubuntu-26.04-arm)`, `sandbox-fedora`, the window tests under KDE
+  (`window-flows`) and under GNOME (`window-flows-gnome`), `deny`, `lint`
+  and `every-test-ran`. The rules apply to admins too, and nobody may
+  rewrite or delete `main`. A new required check is added there once the
+  change that brings it is merged.

@@ -31,7 +31,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-          fetch-depth: 0  # the dashboard counts and lists commits
+          fetch-depth: 0  # only to order the change notes by the commit that added each
       - name: Build the site
         run: |
           # The diagram library, served by the site itself (no outside requests for visitors).

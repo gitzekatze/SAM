@@ -1703,7 +1703,6 @@ mod install_hint_tests {
         for named in [
             "README.md",
             "SECURITY.md",
-            "DEVELOPMENT.md",
             "docs/install.md",
             "docs/use.md",
             "docs/permissions.md",

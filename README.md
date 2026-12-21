@@ -5,7 +5,7 @@
 SAM runs each AppImage sealed off from your files, keys and accounts, and
 shows everything it may reach as a plain switch.
 
-**Website:** [gitzekatze.github.io/SAM](https://gitzekatze.github.io/SAM): the user guide, the evidence behind SAM's promises, and the maintainer handbook.
+**Website:** [gitzekatze.github.io/SAM](https://gitzekatze.github.io/SAM): the user guide, the evidence behind SAM's promises, and the guides for contributors.
 
 ## Why AppImages need a sandbox
 
@@ -458,15 +458,12 @@ reading; this table is the same set in the repository.
 | [Permissions](docs/permissions.md) | permission keys, preset files, group changes |
 | [Packaging](docs/packaging.md) | building packages and the AppImage |
 | [JSON interface](docs/json-interface.md) | scripts: the `--json` output of every command |
-| [Development dashboard](DEVELOPMENT.md) | developers: the current state, every test, the version reports and the latest commits |
 | [Functions and their proofs](https://gitzekatze.github.io/SAM/trust/functions.html) | everyone who wants to check a promise: every function of SAM with its tests, scripted checks or stated gap |
 | [Threat model](docs/threat-model.md) | what SAM protects, against whom, how, and where that ends |
 | [Architecture](docs/architecture.md) | developers: how the parts fit together |
 | [Testing](docs/testing.md) | automated tests and the manual checklist |
 | [Real AppImages](docs/reports/real-apps-2026-11-20.md) | everyone: how each of the test AppImages did in its sandbox |
-| [AUTOMATION.md](AUTOMATION.md) | what automation may do in this repository, its checks and the kill switch |
 | [Contracts](https://gitzekatze.github.io/SAM/maintain/contracts.html) | every assumption SAM makes about the outside world, what happens when one breaks, and how each is checked |
-| [Maintainer handbook](docs/handbook/index.md) | whoever looks after SAM: GitHub, everyday work, tools, care |
 | [Releasing](docs/releasing.md) | the checklist for a new version |
 | [Translating](docs/translating.md) | adding a language |
 | [Changelog](CHANGELOG.md) | what changed in each version |

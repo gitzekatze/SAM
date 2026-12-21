@@ -15,15 +15,3 @@
   program, path or variable SAM uses is covered by a contract stay as they
   were. `make test-library` now runs these two checks, and the generators
   write their page to `target/generated/` for a look on your own computer.
-- The summary of a CI run for a change to SAM's code now lists the tests
-  the change adds or removes, with their crate and promise, and the
-  functions and contracts it adds, removes or gives a new promise, so
-  reviewers still see what changed without the pages in the change. A
-  changed test promise, a function's changed tests or code, and a
-  contract's other fields are not compared; when nothing else is listed,
-  the summary says so. When the commit to compare with
-  cannot be read, the summary says that instead.
-- The weekly upkeep lists a failing function or contract map check in its
-  summary and still lists the documents whose numbers are out of date;
-  before, the first failing check ended the step before anything was
-  listed.

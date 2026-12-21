@@ -9,11 +9,9 @@
 # xdg-dbus-proxy with (meson, ninja, the GLib headers, dbus-daemon), which
 # the tests use. The system's xdg-dbus-proxy stays installed although
 # SAM's developer builds never use it: a proof run that swaps SAM's lookup
-# for the system's shows what that copy would let through. Every job that runs the whole suite uses it (CI's test job, the
-# weekly mutation and fuzz runs), so a package one of them needs cannot be
-# missing in another: a test that cannot run fails those runs
-# (SAM_REQUIRE_SANDBOX=1), and the weekly mutation run judged nothing for
-# a week because PipeWire was only in CI's list (2026-11-21).
+# for the system's shows what that copy would let through. Every job that runs the whole suite uses it (CI's test job and the
+# weekly fuzz run), so a package one of them needs cannot be missing in
+# another: a test that cannot run fails those runs (SAM_REQUIRE_SANDBOX=1).
 #
 # --if-available: the packages after it are installed only where this
 # Ubuntu release has them (a package that was split or renamed between

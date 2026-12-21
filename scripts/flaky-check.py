@@ -9,8 +9,7 @@ reliable answer. Both flaky and failing tests make this script fail. So
 does a test program that stops before its "test result" line (a crash, an
 abort, a kill) and a cargo run that ends in an error without any failed
 test (a build error, a crash after the last test): the per-test lines alone
-would look green. The results are written to target/test-results.json
-(scripts/push-summary.py reads them).
+would look green. The results are written to target/test-results.json.
 
 With --part, one of the suite's two parts runs instead of the whole suite
 (CI runs the parts on two machines at the same time; PARTS below): part 1

@@ -1,10 +1,9 @@
 #!/usr/bin/env python3
 """Builds SAM's website from the repository's documents: README.md becomes
-the front page, every document in docs/ a page, and the dashboard comes from
-scripts/dashboard.py. The test library, the function map and the contract
-map come straight from their generators (scripts/test-library.py,
-scripts/function-map.py, scripts/contract-map.py), built from the commit the
-site is built from, and each says that commit and its date. Apart from
+the front page and every document in docs/ a page. The test library, the
+function map and the contract map come straight from their generators
+(scripts/test-library.py, scripts/function-map.py, scripts/contract-map.py),
+built from the commit the site is built from, and each says that commit and its date. Apart from
 that line, this script writes no content of its own: it only lays
 documents out, styles them and gives them icons, so the website changes
 whenever the documents do. The
@@ -16,8 +15,7 @@ lead nowhere on GitHub, and fails the build.
     python3 scripts/site.py [OUTDIR]        (default: target/site)
     python3 scripts/site.py --self-test     checks the link check on a small made-up site
 
-The website has three sections: Use SAM, Trust SAM and Maintain SAM (the
-maintainer handbook).
+The website has three sections: Use SAM, Trust SAM and Maintain SAM.
 
 Needs the `markdown` package (python3-markdown, or pip install markdown) and
 git (for the commit the generated pages name). Links between documents
@@ -48,10 +46,6 @@ REPO = "https://github.com/gitzekatze/SAM"
 SITE = "https://gitzekatze.github.io/SAM/"
 # A stamp of the stylesheet's content in its link: browsers keep a stylesheet
 # for a while, and a new stamp makes them load a changed one at once.
-# The dashboard's text comes from scripts/dashboard.py, built fresh for the site.
-_spec = importlib.util.spec_from_file_location("dashboard", pathlib.Path(__file__).resolve().parent / "dashboard.py")
-dashboard_md = importlib.util.module_from_spec(_spec)
-_spec.loader.exec_module(dashboard_md)
 _spec = importlib.util.spec_from_file_location("changes", pathlib.Path(__file__).resolve().parent / "changes.py")
 changes = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(changes)
@@ -126,7 +120,6 @@ PAGES = [
     ("use", "use/guide.html", "docs/guide.md", "User guide"),
     ("use", "use/permissions.html", "docs/permissions.md", "Permissions reference"),
     ("trust", "trust/index.html", "docs/trust.md", "Overview"),
-    ("trust", "trust/dashboard.html", "DEVELOPMENT.md", "Dashboard"),
     ("trust", "trust/security.html", "docs/security.md", "Security"),
     ("trust", "trust/threat-model.html", "docs/threat-model.md", "Threat model"),
     ("trust", "trust/functions.html", "docs/functions.md", "Functions and their tests"),
@@ -141,25 +134,15 @@ PAGES = [
     ("trust", "trust/reporting.html", "SECURITY.md", "Reporting a problem"),
     ("use", "use/changelog.html", "CHANGELOG.md", "What's new"),
 ]
-# The maintainer handbook.
-HANDBOOK = [
-    ("maintain", "maintain/index.html", "docs/handbook/index.md", "Start here"),
-    ("maintain", "maintain/looks-after-itself.html", "docs/handbook/looks-after-itself.md", "How SAM looks after itself"),
-    ("maintain", "maintain/github.html", "docs/handbook/github.md", "How GitHub works"),
-    ("maintain", "maintain/workflow.html", "docs/handbook/workflow.md", "Everyday work"),
-    ("maintain", "maintain/tips.html", "docs/handbook/tips.md", "Updating SAM and the repository"),
-    ("maintain", "maintain/outside.html", "docs/handbook/outside.md", "When the outside changes"),
+# For contributors and maintainers; CONTRIBUTING.md is the overview.
+PAGES += [
+    ("maintain", "maintain/index.html", "CONTRIBUTING.md", "Contributing"),
     ("maintain", "maintain/contracts.html", "docs/contracts.md", "Contracts"),
-    ("maintain", "maintain/automation.html", "AUTOMATION.md", "Automation"),
-    ("maintain", "maintain/tools.html", "docs/handbook/tools.md", "Your tools"),
     ("maintain", "maintain/releasing.html", "docs/releasing.md", "Releasing"),
-    ("maintain", "maintain/care.html", "docs/handbook/care.md", "Keeping SAM healthy"),
     ("maintain", "maintain/translating.html", "docs/translating.md", "Translating"),
     ("maintain", "maintain/json-interface.html", "docs/json-interface.md", "JSON interface"),
     ("maintain", "maintain/packaging.html", "docs/packaging.md", "Packaging"),
-    ("maintain", "maintain/contributing.html", "CONTRIBUTING.md", "Contributing"),
 ]
-PAGES += HANDBOOK
 SOURCE_TO_PAGE = {src: page for _, page, src, _ in PAGES}
 SOURCE_TO_PAGE["README.md"] = "index.html"
 
@@ -203,7 +186,7 @@ def reports_list():
         rows.append(f"| [{title}]({r.name}) | {report_kind(r.name)} | {report_date(r)} |")
     return "\n".join(rows) + "\n"
 # Pages whose lists and tables become cards, rows, flows and tiles (see showcase()).
-SHOWCASE = {"use/index.html", "trust/index.html", "trust/dashboard.html"}
+SHOWCASE = {"use/index.html", "trust/index.html"}
 SECTION_NAMES = {"use": "Use SAM", "trust": "Trust SAM", "maintain": "Maintain SAM"}
 OVERVIEWS = {"use": "use/index.html", "trust": "trust/index.html", "maintain": "maintain/index.html"}
 # One icon per page, used wherever the page is linked. No two pages, and no
@@ -211,17 +194,14 @@ OVERVIEWS = {"use": "use/index.html", "trust": "trust/index.html", "maintain": "
 PAGE_ICONS = {
     "use/index.html": "compass", "use/install.html": "download", "use/guide.html": "book", "use/permissions.html": "sliders",
     "use/changelog.html": "clock",
-    "trust/index.html": "scale", "trust/dashboard.html": "chart", "trust/security.html": "shield", "trust/threat-model.html": "target",
+    "trust/index.html": "scale", "trust/security.html": "shield", "trust/threat-model.html": "target",
     "trust/functions.html": "check", "trust/tests.html": "archive", "trust/mutation-testing.html": "bug",
     "trust/security-review.html": "badge", "trust/testing.html": "flask", "trust/architecture.html": "layers",
     "trust/real-apps.html": "rocket", "trust/reporting.html": "flag",
     "trust/reports.html": "folder", "trust/licenses.html": "certificate",
-    "maintain/index.html": "wrench", "maintain/looks-after-itself.html": "cycle", "maintain/github.html": "branch",
-    "maintain/workflow.html": "calendar", "maintain/tips.html": "update", "maintain/outside.html": "radar",
-    "maintain/contracts.html": "pen", "maintain/automation.html": "cpu", "maintain/tools.html": "terminal",
-    "maintain/releasing.html": "tag", "maintain/care.html": "heart",
+    "maintain/index.html": "users", "maintain/contracts.html": "pen", "maintain/releasing.html": "tag",
     "maintain/translating.html": "globe", "maintain/json-interface.html": "code",
-    "maintain/packaging.html": "box", "maintain/contributing.html": "users",
+    "maintain/packaging.html": "box",
 }
 # Navigation glyphs (home, previous, next) are controls, not points, and may repeat.
 NAV_ICONS = {"home", "left", "right"}
@@ -382,7 +362,6 @@ ICONS = {
     "sliders": "M4 7h10M18 7h2M4 17h4M12 17h8M14 4v6M8 14v6",
     "clock": "M12 3a9 9 0 100 18 9 9 0 000-18zM12 7v5l3 2",
     "scale": "M12 3v18M7 21h10M4 7h16M7 7l-3 7h6zM17 7l-3 7h6z",
-    "chart": "M4 20V11M10 20V5M16 20v-6M2.5 20h19",
     "shield": "M12 3l8 3v6c0 5-3.5 8.5-8 9.5C7.5 20.5 4 17 4 12V6l8-3zM9 12l2 2 4-4",
     "target": "M12 3a9 9 0 100 18 9 9 0 000-18zM12 8a4 4 0 100 8 4 4 0 000-8zM12 11.5v1",
     "check": "M9 4h6v3H9zM15 5.5h3V21H6V5.5h3M9 14l2 2 4-4",
@@ -391,17 +370,8 @@ ICONS = {
     "badge": "M12 3a6 6 0 100 12 6 6 0 000-12zM9 14l-2 7 5-3 5 3-2-7",
     "flask": "M9 3h6M10 3v6l-5 9a2 2 0 001.8 3h10.4a2 2 0 001.8-3l-5-9V3M7.5 15h9",
     "layers": "M12 3l9 5-9 5-9-5zM3 13l9 5 9-5",
-    "wrench": "M14.5 6.5a4 4 0 00-5.2 5.2L4 17l3 3 5.3-5.3a4 4 0 005.2-5.2l-2.3 2.3-2.5-.5-.5-2.5z",
-    "cycle": "M20 11a8 8 0 00-14.3-4.9L4 8M4 4v4h4M4 13a8 8 0 0014.3 4.9L20 16M20 20v-4h-4",
-    "branch": "M6 4v12M6 20a2 2 0 100-4 2 2 0 000 4zM18 8a2 2 0 100-4 2 2 0 000 4zM18 8c0 5-6 4-12 8",
-    "calendar": "M4 6h16v14H4zM4 10h16M8 3v4M16 3v4",
-    "update": "M12 3a9 9 0 100 18 9 9 0 000-18zM12 16V8M8.5 11.5L12 8l3.5 3.5",
-    "radar": "M12 12l6-6M12 3a9 9 0 109 9M12 7a5 5 0 105 5M12 11a1 1 0 100 2 1 1 0 000-2z",
     "pen": "M4 20l4-1 11-11-3-3L5 16zM14 7l3 3M13 20h7",
-    "cpu": "M7 7h10v10H7zM10 10h4v4h-4zM10 3v4M14 3v4M10 17v4M14 17v4M3 10h4M3 14h4M17 10h4M17 14h4",
-    "terminal": "M4 5h16v14H4zM7 10l3 2-3 2M12 15h5",
     "tag": "M3 12V4h8l10 10-8 8zM7.5 7.5h.01",
-    "heart": "M12 20s-7-4.5-7-10a4 4 0 017-2.6A4 4 0 0119 10c0 5.5-7 10-7 10z",
     "globe": "M12 3a9 9 0 100 18 9 9 0 000-18zM3 12h18M12 3c2.5 2.5 3.5 5.5 3.5 9s-1 6.5-3.5 9c-2.5-2.5-3.5-5.5-3.5-9s1-6.5 3.5-9",
     "code": "M8 7l-5 5 5 5M16 7l5 5-5 5M14 4l-4 16",
     "box": "M21 8l-9-5-9 5v8l9 5 9-5V8zM3 8l9 5 9-5M12 13v8",
@@ -499,8 +469,6 @@ POINT_ICONS = {
     # Trust SAM: how to check SAM yourself
     "read the promises and their attacks": "bookmark", "watch the tests run": "activity",
     "check a download": "key", "see how sam keeps up with linux": "link", "report a way out": "mail",
-    # Dashboard: the evidence
-    "real appimages": "boxes", "mutation testing": "microscope", "breakout and hostile-appimage tests": "zap",
     # README: features
     "files": "files", "network": "wifi", "display and devices": "monitor", "desktop integration": "puzzle",
     "advanced": "gear", "first-run check": "sparkle", "log analysis": "scroll", "repair steps": "steps",
@@ -508,10 +476,6 @@ POINT_ICONS = {
     "nothing hidden": "list", "before a sandbox exists,": "bulb", "all apps at a glance": "table",
     "everything else": "dots", "handy": "hand",
 }
-# Points that state the same thing in two documents share one meaning, so they share an icon.
-SAME_POINT = {"real appimages": "# of # real appimages start in their sandbox",
-              "mutation testing": "the tests themselves are tested",
-              "breakout and hostile-appimage tests": "every security promise is attacked by a test, most from inside a real sandbox"}
 MISSING_ICONS = []
 
 
@@ -554,7 +518,7 @@ def point(title, text, page, kind):
         return f'<a class="{kind}" href="{link.group(1)}">{inner}<span class="more" aria-hidden="true">{more}</span></a>'
     key = point_key(title)
     name = POINT_ICONS.get(key)
-    mark = icon(name, meaning=SAME_POINT.get(key, key)) if name else ""
+    mark = icon(name, meaning=key) if name else ""
     return f'<div class="{kind}">{mark}<div><h3>{title}</h3><p>{text}</p></div></div>'
 
 
@@ -632,23 +596,6 @@ def meters(body):
     return re.sub(r"<code>([█░]+)</code>", bar, body)
 
 
-def history_chart(body):
-    """A table with a 'Tests passing' column also gets a column chart of it, oldest first."""
-    def chart(m):
-        heads = [plain(h) for h in re.findall(r"<th>(.*?)</th>", m.group(0))]
-        if "Tests passing" not in heads:
-            return m.group(0)
-        col = heads.index("Tests passing")
-        rows = [re.findall(r"<td>(.*?)</td>", r, re.S) for r in re.findall(r"<tr>(.*?)</tr>", m.group(0), re.S)[1:]]
-        values = [(plain(r[0]), int(plain(r[col]))) for r in rows if len(r) > col and plain(r[col]).isdigit()][::-1]
-        if len(values) < 2:
-            return m.group(0)
-        top = max(v for _, v in values)
-        bars = "".join(f'<div style="height:{100 * v / top:.0f}%" title="{n}: {v}"><span>{v}</span></div>' for n, v in values)
-        return f'<div class="history" role="img" aria-label="Tests passing in each version report, oldest first">{bars}</div>' + m.group(0)
-    return re.sub(r"<table>.*?</table>", chart, body, flags=re.S)
-
-
 def features(section):
     """The Features band: the sandbox's layers drawn as a stack, outermost
     first, and plain bullet lists as checklists."""
@@ -699,7 +646,7 @@ def documents():
             script, build, what = GENERATED[source]
             text = stamp(build(), script, commit, day, what)
         else:
-            text = dashboard_md.build() if source == "DEVELOPMENT.md" else (ROOT / source).read_text()
+            text = (ROOT / source).read_text()
         if source == "CHANGELOG.md":
             # The notes of changes not yet released (changes/) under Unreleased.
             text = changes.merged(ROOT)
@@ -709,7 +656,7 @@ def documents():
         body = rewrite_links(body, source, page)
         body = callouts(body)
         if page in SHOWCASE:
-            body = history_chart(meters(showcase(body, page)))
+            body = meters(showcase(body, page))
         # The licenses page lists 142 libraries in its first table: an outline
         # of every license file would only fill the side.
         if page == "trust/licenses.html":

@@ -12,7 +12,8 @@
 #   /out/contracts.json  sam-jail --json doctor --contracts
 #   /out/tests.txt       one line per test group: "ok NAME" or "FAIL NAME"
 #   /out/tests.log       the output of the tests
-# The workflow (.github/workflows/canary.yml) turns these into issues.
+# The workflow (.github/workflows/canary.yml) fails on a broken contract,
+# a failed test group or a failed setup.
 set -u
 # A test that cannot build its sandbox fails instead of skipping: a broken
 # Bubblewrap on a distribution is what this run is for (audit D-M11).

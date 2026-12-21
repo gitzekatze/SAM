@@ -15,11 +15,9 @@
   starts keep for themselves; and what developer builds write. The user
   guide's list of what stays after SAM is removed now also names the
   renamed items, the `/tmp` folders and the menu cache.
-- The real-app and mutation-testing numbers in the README, on the trust
-  page and on the development dashboard now name the day and the commit
-  they were measured on, taken from the newest report of each kind: the
+- The real-app and mutation-testing numbers in the README and on the trust
+  page now name the day and the commit they were measured on, taken from the newest report of each kind: the
   commit it names as "`main` at `<commit>`". When that report names no
-  commit this way, or two different ones, the number check stops. The
-  dashboard also names the commit it was generated from.
+  commit this way, or two different ones, the number check stops.
 - The release checklist and the testing page now ask for the full test set
   of 240 real AppImages before each release, not 120.

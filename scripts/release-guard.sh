@@ -338,7 +338,7 @@ key_forgotten() {
 # happens. The agent also unlocks a key with a passphrase it holds for
 # another key when both keys share it, and says "-" for the key all the
 # same (checked with GnuPG 2.4.4): so the release key's passphrase must be
-# used for no other key (docs/handbook/care.md).
+# used for no other key (docs/releasing.md).
 key_forget() {
     kf_grips=$(key_grips "$1") || {
         echo "GnuPG names no keygrip of the key $1 in the form SAM checks (gpg --with-keygrip --list-secret-keys), so its agent cannot be told to forget the key" >&2
@@ -393,7 +393,7 @@ key_check_tools() {
     }
     kt_cache=$("$GPGCONF" --list-options gpg-agent 2>/dev/null | "$AWK" -F: '$1 == "no-allow-external-cache" { print $10 }')
     [ "$kt_cache" = 1 ] || {
-        echo "GnuPG's passphrase prompt may keep the passphrase in a password manager (\"Save in password manager\"), where the release scripts can neither see nor forget it: add the line no-allow-external-cache to ~/.gnupg/gpg-agent.conf, then run gpgconf --reload gpg-agent so the running agent takes it up (only the file can be checked; docs/handbook/care.md)" >&2
+        echo "GnuPG's passphrase prompt may keep the passphrase in a password manager (\"Save in password manager\"), where the release scripts can neither see nor forget it: add the line no-allow-external-cache to ~/.gnupg/gpg-agent.conf, then run gpgconf --reload gpg-agent so the running agent takes it up (only the file can be checked; docs/releasing.md)" >&2
         return 1
     }
 }
