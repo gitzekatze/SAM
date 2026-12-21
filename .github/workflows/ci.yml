@@ -181,9 +181,8 @@ jobs:
       # request, the first parent of the merge commit it is tested as. The
       # base's own copy of the script runs, with the limits in the base's
       # size-budget.toml, so a pull request can change neither its rules nor
-      # its limits. This tree's copy runs only when the base has none (the
-      # pull request that adds the check). A missing base fails, the
-      # all-zero commit of a new branch too.
+      # its limits. A missing base fails, the all-zero commit of a new
+      # branch too, and so does a base without the script.
       - name: The code only shrinks
         env:
           EVENT: ${{ github.event_name }}
@@ -195,12 +194,11 @@ jobs:
             echo "::error::The size check has no base commit to compare with."
             exit 1
           fi
-          if git cat-file -e "$base:scripts/size-check.py" 2>/dev/null; then
-            git show "$base:scripts/size-check.py" > "$RUNNER_TEMP/size-check.py"
-            python3 -I "$RUNNER_TEMP/size-check.py" --check "$base"
-          else
-            python3 -I scripts/size-check.py --check "$base"
+          if ! git show "$base:scripts/size-check.py" > "$RUNNER_TEMP/size-check.py"; then
+            echo "::error::The base commit has no size check to run."
+            exit 1
           fi
+          python3 -I "$RUNNER_TEMP/size-check.py" --check "$base"
       - name: The website builds, with no broken links
         timeout-minutes: 20
         run: |

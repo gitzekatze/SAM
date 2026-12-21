@@ -1,13 +1,14 @@
-# The size budget of SAM's code, in weighted code lines: lines that are
-# neither blank nor only a comment, 1 per 100 characters begun
-# (scripts/size-check.py says what counts). CI reads this file, and runs
-# that script, from the base branch, never from the pull request it checks,
-# so a change here applies from the next pull request on: a raise is a pull
-# request of its own and the owner's decision.
+# The size budget of SAM's code, in code units: a file weighs 1 for each
+# 100 characters begun on its lines that are neither blank nor only a
+# comment (scripts/size-check.py says what counts). CI reads this file,
+# and runs that script, from the base branch, never from the pull request
+# it checks, so a change here applies from the next pull request on: a
+# raise is a pull request of its own and the owner's decision.
 
 # The most that legacy and core may hold together: legacy's count when the
-# check began.
-total = 217176
+# unit changed from lines to characters, the pull request after the check
+# began.
+total = 71004
 
 # Legacy: today's code, tests, scripts, workflows and build files, as
 # folders or single files. It may only shrink.
