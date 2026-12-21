@@ -19,7 +19,12 @@ legacy_paths = ["crates", "tests", "scripts", ".github", "packaging", "Makefile"
 # fix that uses it sets it back to 0.
 legacy_allowance = 0
 
-# Core: the new SAM, as folders or single files. Its design names the paths
-# and the budget; until then it has no paths and a budget of 0.
-core_paths = []
-core_budget = 0
+# Core: the new SAM, as folders or single files, named by its design. The
+# Dependabot configuration moves here with the core's first dependencies;
+# until then it stays in legacy, so no file moves between areas here.
+# The budget is the design's 22,100 in the unit the design measured with,
+# the old rule's weighted lines (one per 100 characters begun), restated in
+# code units with the ratio of today's tree in both units (217,152 weighted
+# lines, 249,547 code units).
+core_paths = ["core", ".github/workflows/core.yml"]
+core_budget = 25397
