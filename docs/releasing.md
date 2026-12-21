@@ -67,7 +67,8 @@ the steps; the list says what it does and what stays a person's job.
 5. **Translations are complete:** `python3 scripts/i18n.py check`.
 5a. **The outside world is fine:** the latest *Early warning* run
     (`.github/workflows/canary.yml`) is green for every distribution SAM
-    supports, and `sam-jail doctor --contracts` shows no broken contract on
+    supports, the latest *Weekly fuzz run* (`.github/workflows/fuzz.yml`)
+    is green, and `sam-jail doctor --contracts` shows no broken contract on
     this computer.
 6. **The version report** for the finished state: `make report`. The
    website's function map takes its results from the newest report.
@@ -608,3 +609,22 @@ passphrase never go into the repository, the chat or GitHub.
   while the key was unlocked, GnuPG keeps the passphrase until its own
   limit (10 minutes without use by default); the next release run forgets
   it at its start, or end the agent at once: `gpgconf --kill gpg-agent`.
+
+## Repository settings
+
+Two settings in GitHub protect what a release is built from. They live only
+in GitHub's settings, so this list is their written record.
+
+- **Release tags** (Settings, Rules, Rulesets: a tag ruleset named
+  "Release tags", enforcement active, for tags matching `v*`): creating,
+  updating and deleting such a tag is restricted, and only the repository
+  admin may bypass it. Releases are built from `v*` tags, so only the
+  maintainer can start one.
+- **The branch `main`** (Settings, Branches, the rule for `main`): every
+  change comes through a pull request, and these checks must pass:
+  `test (ubuntu-24.04)`, `test (ubuntu-24.04-arm)`, `test (ubuntu-26.04)`,
+  `test (ubuntu-26.04-arm)`, `sandbox-fedora`, the window tests under KDE
+  (`window-flows`) and under GNOME (`window-flows-gnome`), `deny`, `lint`
+  and `every-test-ran`. The rules apply to admins too, and nobody may
+  rewrite or delete `main`. A new required check is added there once the
+  change that brings it is merged.

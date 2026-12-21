@@ -82,7 +82,18 @@ jobs:
           fi
           python3 -I - "$out/contracts.json" <<'PY'
           import json, sys
-          broken = [c["id"] for c in json.load(open(sys.argv[1])).get("contracts", []) if c.get("state") == "broken"]
+          # The doctor's last line, {"ok": true, "data": {"contracts": [...]}}
+          # (docs/json-interface.md). Empty, missing, an error reply or another
+          # shape gives no verdict, so the run fails.
+          try:
+              with open(sys.argv[1]) as f:
+                  reply = json.load(f)
+              if reply["ok"] is not True:
+                  raise ValueError(f"the doctor answered with an error: {reply.get('error')}")
+              broken = [c["id"] for c in reply["data"]["contracts"] if c["state"] == "broken"]
+          except (OSError, ValueError, KeyError, TypeError, AttributeError) as e:
+              print(f"::error::contracts.json cannot be read ({type(e).__name__}: {e}); see the artifact")
+              sys.exit(1)
           for c in broken:
               print(f"::error::contract broken: {c}")
           sys.exit(1 if broken else 0)

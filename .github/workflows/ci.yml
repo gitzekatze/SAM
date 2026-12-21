@@ -274,7 +274,7 @@ jobs:
         timeout-minutes: 20
         run: |
           # Mirror choice and time limits: see the script.
-          # The whole suite's packages: one list, shared with the weekly runs.
+          # The whole suite's packages: one list, shared with the weekly fuzz run.
           # Ubuntu 26.04 also has glycin, GTK's sandboxed image loading,
           # which the Room service test of glycin needs; 24.04 has none.
           . /etc/os-release
@@ -1047,9 +1047,9 @@ jobs:
   # there, and this job reads them all. A test that ran nowhere fails it,
   # unless tests/expected-not-here.toml ([no-ci-machine], the owner's list)
   # says why no CI machine can run it; a job whose record is missing fails
-  # it too. Meant as a required check in GitHub's settings. Each record is
-  # only as honest as the job that wrote it, which ran the pull request's
-  # code.
+  # it too. Meant as a required check in GitHub's settings (docs/releasing.md,
+  # "Repository settings"). Each record is only as honest as the job that
+  # wrote it, which ran the pull request's code.
   every-test-ran:
     needs: [changes, test, window-flows, sandbox-fedora]
     # Runs unless the change is known to touch documents only (fail-safe).
