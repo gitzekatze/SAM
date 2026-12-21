@@ -1,5 +1,7 @@
 [workspace]
 resolver = "2"
+# core/ is a workspace of its own, with the attack tests (core/Cargo.toml).
+exclude = ["core"]
 members = [
     "crates/sam-core",
     "crates/sam-storage",

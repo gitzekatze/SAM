@@ -280,17 +280,26 @@ their own build without `PATH`. `SAM_MATRIX_DEBUG=1` with `-- --nocapture`
 prints every launch log. With `SAM_REQUIRE_SANDBOX=1` (as in CI) a test that
 cannot run fails instead of skipping.
 
-`cargo test -p sam-runner --test verify` covers the sandbox check
-(`sam-jail verify`): it passes for a correct sandbox, reports a folder the
-stand-in Bubblewrap leaks into the sandbox and a start place it makes
-writable, passes a folder of another user that only its owner may write,
-granted writable (expected read-only), and follows the settings (syscall
-filter off is expected off). That folder is the first of `/usr/lib`, `/usr/share` and
-`/usr/libexec` that belongs to another user and lets only its owner write,
-since computers set them up differently: GitHub's Ubuntu runners make
-`/usr/share` writable for everyone. Where none fits, the test names this
-process's user id and each folder's owner and mode.
-It needs the helper, as above.
+The attack cases in `core/tests/cases/` judge SAM from inside the
+sandbox, through the narrow interface of `add`, `run` and `remove`, with
+the probe (`core/tests/probe.rs`): each case names the threat it proves,
+the permissions, the places the probe looks at and what it must see
+there. Their harness (`core/tests/harness.rs`) also runs the probe once
+outside every box, with the same looks, and fails the case unless the
+probe runs there under no syscall filter, without "no new privileges" and
+under no Landlock layer, and unless each place the case expects missing
+exists there and each place it expects unwritable can be written there
+(a case may state another value for a key, as one for a folder nobody
+may write does, but never leave a key out). So a layer of the tests' own
+surroundings (a systemd unit, a container) cannot pass for SAM's, and a
+mistyped path cannot pass. A case marked with `gap` holds a promise that
+the SAM judged does not keep yet: the probe's line must differ from what
+is expected at exactly the places the mark names, so another difference
+still fails the case, and so does none: once the promise holds, the mark
+goes with the fix.
+They run against today's SAM in `.github/workflows/core.yml`:
+`SAM_JAIL=$PWD/target/debug/sam-jail cargo test --manifest-path core/Cargo.toml`;
+without `SAM_JAIL`, or where Bubblewrap cannot run, they fail.
 
 By hand: `sam-jail verify <app>` on a few real apps should report every check
 as passed. That `sam-jail run` with `security.check_before_launch` on

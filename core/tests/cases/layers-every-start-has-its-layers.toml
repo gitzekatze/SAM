@@ -1,0 +1,20 @@
+# Every start has its layers: no new privileges, no capabilities, the
+# syscall filter, one Landlock layer, and, without network, no abstract
+# socket of the computer in sight.
+threat = "SAM claims protection it did not apply"
+
+[permissions]
+format = 1
+
+[expect.layers]
+no_new_privs = true
+seccomp = "filter"
+landlock = { domains = 1 }
+abstract_sockets = "ECONNREFUSED"
+
+[expect.layers.capabilities]
+inheritable = "0000000000000000"
+permitted = "0000000000000000"
+effective = "0000000000000000"
+bounding = "0000000000000000"
+ambient = "0000000000000000"

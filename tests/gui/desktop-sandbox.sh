@@ -59,7 +59,7 @@ else
     # `test NAME ... ok` in tests.log to learn which tests passed here.
     st=0
     SAM_REQUIRE_SANDBOX=1 cargo test --no-fail-fast -p sam-runner \
-        --test matrix --test verify --test sandbox --test breakout --test evil \
+        --test matrix --test sandbox --test breakout --test evil \
         > "$out/tests.log" 2>&1 || st=$?
     grep -E '^test result|panicked|CHECK FAIL|^error' "$out/tests.log" || true
     [ "$st" = 0 ] || rc=1

@@ -1,0 +1,22 @@
+# A Cargo workspace of its own, apart from today's crates in crates/, with
+# its own lock file. For now it holds only SAM's attack tests: the probe and
+# the harness in tests/, which judge the sam-jail that SAM_JAIL names.
+[workspace]
+resolver = "2"
+members = ["tests"]
+
+[workspace.package]
+edition = "2021"
+license = "GPL-3.0-or-later"
+repository = "https://github.com/gitzekatze/SAM"
+rust-version = "1.92"
+
+[workspace.lints.clippy]
+# Every `unsafe` block says why it is correct, in a `// SAFETY:` comment.
+undocumented_unsafe_blocks = "deny"
+# No `.unwrap()` and no deliberate crash outside tests (clippy.toml allows
+# them in tests, where a panic is a failed test).
+unwrap_used = "deny"
+panic = "deny"
+todo = "deny"
+unimplemented = "deny"

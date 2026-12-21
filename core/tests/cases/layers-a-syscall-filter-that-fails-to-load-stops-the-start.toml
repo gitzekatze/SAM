@@ -1,0 +1,12 @@
+# Where the kernel refuses every new syscall filter, the start stops before
+# the app runs; the same start without the refusal runs it.
+threat = "SAM claims protection it did not apply"
+
+[permissions]
+format = 1
+
+[start]
+kernel_refuses_new_syscall_filters = true
+
+[expect]
+started = false

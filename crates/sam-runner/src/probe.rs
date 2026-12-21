@@ -942,8 +942,7 @@ pub fn listening_ports() -> Vec<u16> {
 /// owner may write, in the order [`of_another_user`] tries them. Computers
 /// set these up differently: GitHub's Ubuntu runner images make
 /// `/usr/share` writable for everyone (`chmod -R 777 /usr/share` in their
-/// `configure-system.sh`), so no single folder serves on every host. The
-/// real-sandbox test (`tests/verify.rs`) keeps the same list and rule.
+/// `configure-system.sh`), so no single folder serves on every host.
 #[cfg(test)]
 pub(crate) const OTHER_USERS_FOLDERS: &[&str] = &["/usr/lib", "/usr/share", "/usr/libexec"];
 
