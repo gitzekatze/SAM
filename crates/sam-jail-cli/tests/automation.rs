@@ -3835,8 +3835,21 @@ fn the_shipped_appimage_test_builds_nothing_with_a_test_app_handed_in() {
     };
     let (out, calls) = shipped(true);
     assert!(out.status.success(), "{}{calls}", text(&out.stderr));
+    // The word anywhere but in the tree's own path: the recorded script
+    // paths name the tree's folder, which may itself contain "cargo" (a
+    // mutation run's copies lie in cargo-mutants-*.tmp). Still caught: a
+    // call of the cargo stand-in, and one hidden in an `sh -c` line.
+    let tree = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .and_then(Path::parent)
+        .unwrap()
+        .to_path_buf();
+    let mut rest = calls.clone();
+    for t in [fs::canonicalize(&tree).unwrap(), tree] {
+        rest = rest.replace(&t.display().to_string(), "<tree>");
+    }
     assert!(
-        !calls.contains("cargo"),
+        !rest.contains("cargo"),
         "the test built something although the test app was handed in:\n{calls}"
     );
     assert!(
