@@ -21,12 +21,11 @@ The comment at the top of the script says what counts and when it fails.
 # and with `#` in the other files; a `#!` first line and Rust attributes
 # (`#[...]`) are code.
 #
-# A trailing comment is left out only where it can be found safely on its
-# own line: in Rust from the first `//`, in shell and Python from the first
-# `#` that follows a space, and only when no quote (`"`, `'` or a backtick)
-# comes before it. Otherwise it counts: in YAML, the build files and style
-# sheets, after a quote, and on doc comment lines. Each line is read on its
-# own, so a line inside a string that spans lines is read like code.
+# A comment after code on the same line counts with it: finding where it
+# starts needs a parser of each language (`/* // */ x` in Rust, `${x%% #*}`
+# in shell), and counting it can only overstate, the safe direction. Each
+# line is read on its own, so a line inside a string that spans lines is
+# read like code.
 #
 # Every tracked regular file is code or one of the listed kinds of non-code
 # (documents, translations, data, images, signatures); a file of any other
@@ -85,7 +84,6 @@ PLAIN = (".css",)  # every line that is not blank counts
 NON_CODE = (".md", ".1", ".po", ".pot", ".json", ".txt", ".asc", ".sig", ".golden", ".svg", ".png", ".toml",
             ".lock", ".xml", ".desktop", ".SRCINFO", ".AppImage", "/.gitignore", "/.git-blame-ignore-revs",
             "/LICENSE", "/po/LINGUAS", "/crates/sam-detect/contract/msg")
-TRAILING = RUST + (".sh", ".bash", ".py")  # kinds whose trailing comments are left out
 
 
 def comment_mark(path, data):
@@ -104,18 +102,14 @@ def comment_mark(path, data):
                      f"add it to the code or non-code kinds in {SCRIPT}, in a pull request of its own")
 
 
-def tokens(mark, text, trailing=False):
-    """The tokens on the code lines of a file, trailing comments left out
-    when `trailing` is set and no quote comes before them."""
+def tokens(mark, text):
+    """The tokens on the code lines of a file."""
     n = 0
     for i, line in enumerate(text.split("\n")):
         s = line.strip()
         kept = ("///", "//!", "#!") if i == 0 else ("///", "//!")
         if not s or mark and s.startswith(mark) and not s.startswith(kept):
             continue
-        cut = re.search("//" if mark == "//" else r"\s#", s) if trailing and not s.startswith(kept) else None
-        if cut and not any(q in s[:cut.start()] for q in "\"'`"):
-            s = s[:cut.start()]
         n += len(TOKEN.findall(s))
     return n
 
@@ -140,7 +134,7 @@ def measure(files, budget):
         if mark is None:
             continue
         try:
-            n = tokens(mark, data.decode("utf-8"), ("/" + path).endswith(TRAILING))
+            n = tokens(mark, data.decode("utf-8"))
         except UnicodeDecodeError as e:
             raise ValueError(f"{path} is not UTF-8 text: {e}") from None
         a = area_of(path, budget) or "outside"
@@ -263,11 +257,8 @@ def self_test():
     same(tokens("#", "# coding\n#!/not/first\nx = 1\n"), 3, "a #! line that is not the first")
     same(tokens("#", "# CI\nname: CI\non:\n  # when\n  push:\n\njobs: {}\n"), 11, "yaml")
     same(tokens("", "a {\n\n  b: c;\n}\n"), 7, "a style sheet")
-    same(tokens("//", "/// a //b\nx; // c d\nlet u = \"a//b\"; // e\nf('a'); // g\n", True), 7 + 2 + 13 + 10,
-         "rust: a trailing comment is left out unless a quote comes before it; doc comments stay whole")
-    same(tokens("#", "#!/bin/sh # a\nx=1 # b c\necho $# d\necho 'e' # f\na=`b` # g\n", True), 8 + 3 + 4 + 6 + 7,
-         "shell: from a # that follows a space, unless a quote comes before it")
-    same(tokens("#", "a: b # c\n"), 5, "yaml keeps its trailing comments")
+    same([tokens("//", "/* // */ x; // c\n"), tokens("#", "y=${x%% #*}; z # c\n")], [11, 14],
+         "a comment after code on the same line counts with it")
     same(tokens("//", "let a = f(b);\n"), tokens("//", "let a_much_longer_name = some_function(argument);\n"),
          "a short name and a long name weigh the same")
     same(tokens("//", "let a = f(\n    x,\n);\n"), tokens("//", "let a=f(x,);\n"),
@@ -308,9 +299,6 @@ def self_test():
          f"1 code unit per {PER_UNIT} tokens begun")
     same(measure({"crates/a.rs": b"x\n" * 15, "crates/b.rs": b"x\n" * 15}, budget), measure(tree(legacy=3), budget),
          "splitting or merging files does not change the weight")
-    long_comment = b"x = 1  # " + b"word " * 40 + b"\n"
-    same([measure({p: long_comment}, budget)[0]["legacy"] for p in ("scripts/a.py", "scripts/a.sh", ".github/a.yml")],
-         [1, 1, 5], "shell and Python leave trailing comments out, YAML keeps them")
     fails("a file that is not UTF-8", measure, {"scripts/a.py": b"x = '\xff'\n"}, budget)
     fails("a file of an unknown kind", measure, {**tree(legacy=3), "tools/setup": b"make\n"}, budget)
     same(read_budget(budget_text(core)), core, "the budget file reads back")
