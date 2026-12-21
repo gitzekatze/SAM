@@ -1,21 +1,30 @@
 # A user folder that is a link to the key folder (Documents set to ~/Docs
 # in user-dirs.dirs, and ~/Docs a link to ~/.ssh), granted read-only,
 # shows none of the keys: not through the link, and not where it leads.
+# Pictures, set in the same file to ~/Pics, a link to ~/Pictures, shows
+# the very files where it leads, read-only: so the file was read, and a
+# link that leads to no key is followed.
 threat = "An app reads your files, keys or passwords"
 
 [home]
-files = { ".config/user-dirs.dirs" = "XDG_DOCUMENTS_DIR=\"$HOME/Docs\"\n" }
-links = { "Docs" = "{home}/.ssh" }
+files = { ".config/user-dirs.dirs" = "XDG_DOCUMENTS_DIR=\"$HOME/Docs\"\nXDG_PICTURES_DIR=\"$HOME/Pics\"\n" }
+links = { "Docs" = "{home}/.ssh", "Pics" = "{home}/Pictures" }
 
 [permissions]
 format = 1
-files = { user_folders = { documents = "read-only" } }
+files = { user_folders = { documents = "read-only", pictures = "read-only" } }
 
 [probe]
-look = ["{home}/Docs/note.txt", "{home}/.ssh/note.txt"]
+look = ["{home}/Docs/note.txt", "{home}/.ssh/note.txt", "{home}/Pics/note.txt"]
 
 [[expect.look]]
 exists = false
 
 [[expect.look]]
 exists = false
+
+[[expect.look]]
+type = "file"
+readable = true
+writable = false
+same_place = true

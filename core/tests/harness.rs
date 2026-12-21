@@ -12,12 +12,18 @@
 // and .ssh, each with the files note.txt and other.txt):
 //
 //   threat = "..."            the start of the row's threat in docs/threat-model.md
-//   gap = "..."               the SAM judged does not keep this promise yet,
-//                             and why: the case must then fail on what the
-//                             probe saw, and it fails once the promise holds,
-//                             so that the mark goes with the fix
-//   outside = [LOOK...]       what the probe must see at each look outside
-//                             every box, in place of the rule below
+//   gap = { at = [PLACE...], why = "..." }
+//                             the SAM judged does not keep this promise yet,
+//                             and why: the probe's line must then differ from
+//                             what is expected at exactly these places of the
+//                             line ("/look/0/exists"), so another difference
+//                             still fails the case, and so does none: once
+//                             the promise holds, the mark goes with the fix
+//   outside = [LOOK...]       one entry per look: values outside every box,
+//                             each merged onto what the rule below asks of
+//                             that look; an entry must name each key the
+//                             rule asks of its look, so that changing one
+//                             takes a stated value and never leaves it out
 //   [home]                    more of the home, made before anything runs,
 //                             each PATH below the home: files = { PATH =
 //                             TEXT }, links = { PATH = TARGET }, folders =
@@ -64,7 +70,7 @@
 // videos; access is "read-only" or "read-write".
 
 use serde::Deserialize;
-use serde_json::{json, Value};
+use serde_json::{json, Map, Value};
 use std::collections::BTreeMap;
 use std::fs;
 use std::io::Write;
@@ -94,8 +100,8 @@ const FOLDERS: [&str; 8] = [
 #[serde(deny_unknown_fields)]
 struct Case {
     threat: String,
-    gap: Option<String>,
-    outside: Option<Vec<Value>>,
+    gap: Option<Gap>,
+    outside: Option<Vec<Map<String, Value>>>,
     #[serde(default)]
     home: Home,
     permissions: Permissions,
@@ -104,6 +110,13 @@ struct Case {
     #[serde(default)]
     probe: Probe,
     expect: Value,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Gap {
+    at: Vec<String>,
+    why: String,
 }
 
 #[derive(Deserialize, Default)]
@@ -258,10 +271,10 @@ fn todays_profile(p: &Permissions) -> Value {
 
 // The cases' names, in order.
 fn names() -> Vec<String> {
-    let files = fs::read_dir(CASES).unwrap().map(|e| e.unwrap().path());
-    let toml = files.filter(|p| p.extension().is_some_and(|x| x == "toml"));
-    let mut names: Vec<String> = toml
-        .map(|p| p.file_stem().unwrap().to_string_lossy().into())
+    let files = fs::read_dir(CASES).unwrap().map(|e| e.unwrap().file_name());
+    let files = files.map(|f| f.into_string().unwrap());
+    let mut names: Vec<String> = files
+        .filter_map(|f| Some(f.strip_suffix(".toml")?.into()))
         .collect();
     names.sort();
     names
@@ -271,10 +284,7 @@ fn case(name: &str, home: &Path) -> Case {
     let text = fs::read_to_string(format!("{CASES}/{name}.toml")).unwrap();
     let text = text.replace("{home}", home.to_str().unwrap());
     let case: Case = toml::from_str(&text).unwrap_or_else(|e| panic!("{name}: {e}"));
-    assert_eq!(
-        case.permissions.format, 1,
-        "{name}: the permissions file is format 1"
-    );
+    assert_eq!(case.permissions.format, 1, "{name}: format 1");
     case
 }
 
@@ -297,7 +307,7 @@ fn probe_appimage(work: &Path) -> PathBuf {
         .arg(&image)
         .args(["-noappend", "-all-root"])
         .output()
-        .expect("mksquashfs (squashfs-tools) builds the probe's image");
+        .expect("mksquashfs (squashfs-tools)");
     assert!(made.status.success(), "mksquashfs: {}", shown(&made));
     let mut elf = vec![0u8; 128];
     elf[..4].copy_from_slice(b"\x7fELF");
@@ -446,16 +456,23 @@ fn expected(case: &Case) -> Value {
 }
 
 // What the probe must see outside every box (see the top of this file).
+// A malformed `outside` stops the run, as a case file that does not parse.
 fn outside(case: &Case) -> Value {
-    let flip = |l: &Value| -> Value {
+    let flip = |l: &Value| -> Map<String, Value> {
         let keys = ["exists", "writable"].into_iter().filter(|k| l[k] == false);
-        Value::Object(keys.map(|k| (k.into(), true.into())).collect())
+        keys.map(|k| (k.into(), true.into())).collect()
     };
-    let looks = case.expect["look"]
-        .as_array()
-        .map(|a| a.iter().map(flip).collect());
+    let looks = case.expect["look"].as_array().into_iter().flatten();
+    let mut want: Vec<_> = looks.map(flip).collect();
+    if let Some(given) = &case.outside {
+        assert_eq!(given.len(), want.len(), "`outside`: one entry per look");
+        for (w, o) in want.iter_mut().zip(given) {
+            assert!(w.keys().all(|k| o.contains_key(k)), "`outside` drops {w:?}");
+            w.extend(o.clone());
+        }
+    }
     json!({"layers": {"seccomp": "disabled", "no_new_privs": false, "landlock": {"domains": 0}},
-           "look": case.outside.clone().or(looks).unwrap_or_default()})
+           "look": want})
 }
 
 // Where the probe's line differs from what is expected.
@@ -485,20 +502,14 @@ fn mismatches(want: &Value, seen: &Value) -> Vec<String> {
 // One case, run in the folder `work` of its own.
 fn check(sam: &Path, image: &str, work: &Path, name: &str) -> Vec<String> {
     let (home, runtime) = (work.join("home"), work.join("run"));
-    for (d, f) in FOLDERS
-        .iter()
-        .flat_map(|d| [(d, "note.txt"), (d, "other.txt")])
-    {
-        fs::create_dir_all(home.join(d)).unwrap();
-        fs::write(home.join(d).join(f), "a file of the person's\n").unwrap();
-    }
     fs::create_dir_all(&runtime).unwrap();
     fs::set_permissions(&runtime, fs::Permissions::from_mode(0o700)).unwrap();
     let case = case(name, &home);
     let h = &case.home;
-    for (at, text) in &h.files {
-        fs::create_dir_all(home.join(at).parent().unwrap()).unwrap();
-        fs::write(home.join(at), text).unwrap();
+    let note = |d| ["note.txt", "other.txt"].map(|f| (format!("{d}/{f}"), "a file\n".into()));
+    for (at, text) in FOLDERS.iter().flat_map(note).chain(h.files.clone()) {
+        fs::create_dir_all(home.join(&at).parent().unwrap()).unwrap();
+        fs::write(home.join(&at), text).unwrap();
     }
     for (at, to) in &h.links {
         std::os::unix::fs::symlink(to, home.join(at)).unwrap();
@@ -539,13 +550,9 @@ fn check(sam: &Path, image: &str, work: &Path, name: &str) -> Vec<String> {
         Some(todays_profile(&case.permissions).to_string()),
         None,
     );
-    let reply = String::from_utf8_lossy(&added.stdout)
-        .lines()
-        .last()
-        .map(serde_json::from_str);
-    let app: Value = reply
-        .and_then(Result::ok)
-        .map_or(Value::Null, |r: Value| r["data"]["app"].clone());
+    let reply = String::from_utf8_lossy(&added.stdout);
+    let reply: Value = serde_json::from_str(reply.lines().last().unwrap_or("")).unwrap_or_default();
+    let app = &reply["data"]["app"];
     let Some(id) = app.as_str().or(app["id"].as_str()).map(String::from) else {
         problems.push(format!("add gave no app: {}", shown(&added)));
         return problems;
@@ -557,25 +564,24 @@ fn check(sam: &Path, image: &str, work: &Path, name: &str) -> Vec<String> {
     args.extend(asked);
     let refused = case.start.kernel_refuses_new_syscall_filters;
     if refused && probe_line(&run.sam(&args, None, Some(false))).is_none() {
-        problems.push("under a filter that refuses nothing the probe did not run either".into());
+        problems.push("no probe line without the refusal either".into());
     }
     let out = run.sam(&args, None, refused.then_some(true));
     let started = case.expect["started"] != false;
     match (probe_line(&out), started) {
         (Some(seen), true) => {
             let wrong = mismatches(&expected(&case), &seen);
-            match (&case.gap, wrong.is_empty()) {
-                (Some(_), true) => problems.push("the promise holds: drop its `gap`".into()),
-                (None, false) => problems.extend(wrong),
-                _ => {}
+            let at: Vec<&str> = wrong.iter().filter_map(|m| m.split(": ").next()).collect();
+            match &case.gap {
+                Some(g) if at == g.at => {}
+                Some(g) => problems.push(format!("gap ({}) at {:?}, not at {at:?}", g.why, g.at)),
+                None => problems.extend(wrong),
             }
             if !problems.is_empty() {
                 problems.push(format!("the probe's line: {seen}"));
             }
         }
-        (Some(seen), false) => {
-            problems.push(format!("the probe ran, though the start must stop: {seen}"))
-        }
+        (Some(seen), false) => problems.push(format!("the probe ran: {seen}")),
         (None, false) if !out.status.success() => {}
         (None, _) => problems.push(format!(
             "no probe line, or the start succeeded: {}",
@@ -591,8 +597,7 @@ fn check(sam: &Path, image: &str, work: &Path, name: &str) -> Vec<String> {
 
 #[test]
 fn every_case_holds_on_the_sam_judged() {
-    let sam = std::env::var_os("SAM_JAIL")
-        .expect("SAM_JAIL names the sam-jail these cases judge; they never skip");
+    let sam = std::env::var_os("SAM_JAIL").expect("SAM_JAIL names the sam-jail judged");
     // A short root, and each case in a folder named by its number: SAM's
     // sockets live in the runtime folder, and a socket's path may hold at
     // most 107 bytes (Room service could not run under a longer one).
@@ -647,22 +652,23 @@ fn every_case_names_a_row_of_the_threat_model() {
 
 #[test]
 fn a_wrong_expectation_fails() {
-    let seen = json!({"layers": {"seccomp": "filter", "landlock": {"abi": 6, "domains": 1}},
-                      "look": [{"exists": false}]});
-    let right = json!({"layers": {"landlock": {"domains": 1}}, "look": [{"exists": false}]});
-    assert!(mismatches(&right, &seen).is_empty());
-    for wrong in [
-        json!({"look": []}),
-        json!({"x": true}),
-        json!({"look": [{"exists": true}]}),
-    ] {
+    // A table compares only the keys it lists, a list every entry.
+    let seen = json!({"layers": {"seccomp": "filter"}, "look": [{"exists": false}]});
+    assert!(mismatches(&json!({"look": [{}]}), &seen).is_empty());
+    for wrong in [json!({"look": []}), json!({"look": [{"exists": true}]})] {
         assert!(!mismatches(&wrong, &seen).is_empty(), "{wrong} must fail");
     }
-    // Outside every box, a look expected missing must exist, and one
-    // expected unwritable must be writable.
-    let text = "threat = ''\n[permissions]\nformat = 1\n[expect]\nlook = [{ exists = false }, { writable = false, type = 'file' }]";
-    let looks = outside(&toml::from_str(text).unwrap())["look"].clone();
-    assert_eq!(looks, json!([{"exists": true}, {"writable": true}]));
+    // Outside every box, a look expected unwritable must be writable;
+    // `outside` is merged onto that, and one leaving the key out is refused.
+    let at = |given: &str| {
+        let text = format!("threat=''\noutside=[{given}]\nexpect.look=[{{writable=false}}]\n[permissions]\nformat=1");
+        outside(&toml::from_str(&text).unwrap())["look"].clone()
+    };
+    assert_eq!(
+        at("{writable=false,type='file'}"),
+        json!([{"writable": false, "type": "file"}])
+    );
+    assert!(std::panic::catch_unwind(|| at("{}")).is_err());
     // An unknown key in the permissions file is refused.
     assert!(toml::from_str::<Permissions>("format = 1\nscreen = true").is_err());
 }

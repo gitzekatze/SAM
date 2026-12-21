@@ -3,7 +3,8 @@
 // runs under and what it found at each place it was asked to look at:
 //
 //   --look=PATH       what PATH is from inside: exists, type, readable,
-//                     writable (tried, not only asked), dev and ino
+//                     writable (tried, not only asked), dev and ino; for
+//                     a place that is not there, only path and exists
 //
 // An answer is "ok" or the name of the error the kernel gave (EPERM,
 // ENOENT, ...). Writing is false only where the kernel refuses it (EACCES,
@@ -153,8 +154,7 @@ fn look_at(path: &str) -> Value {
         Ok(m) => m,
         Err(e) => {
             let gone = matches!(e.raw_os_error(), Some(libc::ENOENT | libc::ENOTDIR));
-            return json!({"path": path, "exists": if gone { false.into() } else { error_name(&e) },
-                          "type": null, "readable": null, "writable": null, "dev": null, "ino": null});
+            return json!({"path": path, "exists": if gone { false.into() } else { error_name(&e) }});
         }
     };
     let t = me.file_type();
