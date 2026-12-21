@@ -3835,8 +3835,11 @@ fn the_shipped_appimage_test_builds_nothing_with_a_test_app_handed_in() {
     };
     let (out, calls) = shipped(true);
     assert!(out.status.success(), "{}{calls}", text(&out.stderr));
+    // A call of the cargo stand-in, not the word anywhere: the recorded
+    // script paths name the tree's own folder, which may contain "cargo"
+    // (a mutation run's copies lie in cargo-mutants-*.tmp).
     assert!(
-        !calls.contains("cargo"),
+        !calls.lines().any(|l| l.starts_with("cargo ")),
         "the test built something although the test app was handed in:\n{calls}"
     );
     assert!(
