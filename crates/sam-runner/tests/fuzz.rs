@@ -9,8 +9,8 @@
 //! repeated. CI runs a few hundred rounds; `SAM_FUZZ_ITERS=100000` runs an
 //! overnight session. An input that crashes a parser is saved to
 //! target/fuzz-crashes/ so it can be turned into a regression test.
-//! `SAM_FUZZ_SEED=N` mixes N into the seeds: the weekly upkeep run uses the
-//! week's number, so every week tries new inputs and its log names the seed.
+//! `SAM_FUZZ_SEED=N` mixes N into the seeds: the weekly fuzz run draws a
+//! random one, so every week tries new inputs, and its log names the seed.
 #![allow(clippy::unwrap_used, clippy::panic)] // a test: a panic is a failed test
 
 use std::fs;

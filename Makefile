@@ -27,7 +27,7 @@ else
 CARGO ?= cargo
 endif
 
-.PHONY: all cli gui dbus-proxy check-dbus-proxy site test mutants-diff test-library report dashboard licenses test-shipped install install-cli install-gui clean dist appimage man pot mo
+.PHONY: all cli gui dbus-proxy check-dbus-proxy site test mutants-diff test-library report licenses test-shipped install install-cli install-gui clean dist appimage man pot mo
 
 # Languages with a translation (po/LINGUAS).
 LINGUAS := $(shell cat po/LINGUAS 2>/dev/null)
@@ -105,10 +105,6 @@ test-library:
 # previous report.
 report:
 	python3 scripts/version-report.py
-
-# The development dashboard (DEVELOPMENT.md); `make report` also writes it.
-dashboard:
-	python3 scripts/dashboard.py
 
 # A finished AppImage on fresh systems (podman or docker), e.g.
 # make test-shipped APPIMAGE=dist/SAM-0.1.0-x86_64.AppImage

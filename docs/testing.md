@@ -18,8 +18,8 @@ checks a person still does by hand.
 | Mutation testing | deliberate mistakes in the code that the tests must notice | `make mutants-diff`; `scripts/mutants.sh FILE…` for whole parts (never plain `cargo mutants`: its settings miss the sandbox tests); each test program in its own memory compartment where systemd allows it (`tests/mutants/memory-compartments.sh` checks that) | per change for security code; whole parts before every release |
 | Install tests | the finished AppImage on fresh distributions, as a new user meets it: a test app added on the command line is refused until its settings are confirmed, then starts in its sandbox and passes the sandbox check; and mounted through FUSE on the runner itself, where it must use its own translations (`tests/shipped/on-host.sh`) | `scripts/test-shipped.sh APPIMAGE`, only on GitHub-hosted runners (it refuses to run anywhere else) | every release build |
 | Contract checks | SAM's assumptions about the outside world hold here (`sam-jail doctor --contracts`), and the code uses nothing no contract covers (`scripts/contract-map.py`) | see [contracts](https://gitzekatze.github.io/SAM/maintain/contracts.html) | every change |
-| Early warning | the contracts and sandbox tests on tomorrow's distributions (`tests/canary/`) | Actions → Early warning | every night |
-| Weekly upkeep | mutation testing of last week's code, and a long fuzz run with a random seed drawn at the start and named in the report (`.github/workflows/upkeep.yml`) | Actions → Weekly upkeep | every week, in the issue **Weekly summary** |
+| Early warning | the contracts and sandbox tests on tomorrow's distributions (`tests/canary/`); a broken contract or a failed test group fails the run | Actions → Early warning | every night |
+| Weekly fuzz run | a long fuzz run of the parsers of untrusted data, with a random seed drawn at the start and named in the log (`.github/workflows/fuzz.yml`) | Actions → Weekly fuzz run | every week |
 | Manual checks | what needs a real desktop or a person (this page, below) | by hand | before a release |
 
 "Every code change" means every push to `main` and every pull request that
@@ -66,7 +66,7 @@ decides); it is empty today. Each job creates its skip log empty before
 its tests, so a log missing afterwards fails the job and leaves its record
 incomplete. The records come from jobs that run the pull request's own
 code: they catch mistakes, not a pull request that lies about its results,
-which review guards against ([AUTOMATION.md](../AUTOMATION.md)).
+which review guards against.
 The check goes by test name: a test that runs
 in one job but leaves out a part elsewhere (the permission matrix's check
 of Wayland security contexts, which the desktop job's KWin 5.27 cannot
@@ -146,9 +146,7 @@ hand, the suite runs twice (two passes, each in its two parts), and `test`
 compares the passes too. A test whose result differs between the two
 passes is *flaky*: its answer depends on timing or on other tests, not
 only on the code, so it fails the run like a test that fails; so does a
-test missing from one pass. After the tests, the run page shows which of
-SAM's functions the change touches and how their tests did
-(`scripts/push-summary.py`, from the function map).
+test missing from one pass.
 
 **Real AppImages beyond the first start:** `WORK=… tests/real-apps/run.sh
 APP…` also records, for every app, the D-Bus calls of the first start that

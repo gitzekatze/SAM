@@ -37,5 +37,4 @@
   what went wrong.
 - The test library is no longer checked by its own step: the website build
   checks that the generated pages build. CI now also runs the self-tests
-  of the website, the numbers, the change summary, the weekly summary and
-  the early-warning report, with the website build.
+  of the website and the numbers with the website build.

@@ -4396,7 +4396,7 @@ fn the_fuzz_rounds_are_only_a_number() {
     ] {
         let tmp = tempfile::tempdir().unwrap();
         let t = tmp.path();
-        let mut cmd = step_command(t, "upkeep.yml", "Fuzz rounds are a number");
+        let mut cmd = step_command(t, "fuzz.yml", "Fuzz rounds are a number");
         cmd.current_dir(t).env("ROUNDS", rounds);
         let out = run(cmd, 30);
         assert_eq!(
@@ -9643,9 +9643,8 @@ fn no_release_script_hands_gnupg_a_passphrase() {
     assert_no_passphrase_handed(&kit.state(), "new-version.sh");
 }
 
-/// The release key's guard against the real GnuPG (scripts/release-guard.sh;
-/// owner decision R129 of 2026-11-30): in a throwaway GnuPG folder with two
-/// throwaway keys and a prompt stand-in that counts the passphrase
+/// The release key's guard against the real GnuPG (scripts/release-guard.sh):
+/// in a throwaway GnuPG folder with two throwaway keys and a prompt stand-in that counts the passphrase
 /// requests, each key signs as sign-appimage signs (`--batch`, the input
 /// piped), GnuPG asks once for each, and the guard's own reading of the
 /// agent's KEYINFO answer sees both cached. After the guard forgets the
@@ -9655,7 +9654,7 @@ fn no_release_script_hands_gnupg_a_passphrase() {
 /// second does not. A wrong CLEAR_PASSPHRASE mode would leave the first
 /// key cached, and the fallback would forget the second too. Each key has
 /// a passphrase of its own: GnuPG's agent unlocks a key with a passphrase
-/// it holds for another key that shares it (docs/handbook/care.md). The
+/// it holds for another key that shares it (docs/releasing.md). The
 /// guard also reads GnuPG's own setting for the prompt's password manager:
 /// it refuses until gpg-agent.conf says `no-allow-external-cache` (asked as
 /// the release scripts ask it, on the locked PATH; with a gpgconf of the
@@ -10303,15 +10302,12 @@ fn upstreams_tests_of_the_dbus_filter_run_only_where_no_desktop_is_at_stake() {
         "release.yml builds each AppImage with release-build.yml"
     );
     // Every CI step that builds the copy requires them too.
-    for workflow in ["ci.yml", "upkeep.yml"] {
+    for workflow in ["ci.yml", "fuzz.yml"] {
         let text = fs::read_to_string(root().join(".github/workflows").join(workflow)).unwrap();
         let lines: Vec<&str> = text.lines().collect();
         for (i, line) in lines.iter().enumerate() {
             let code = line.trim();
-            if code.starts_with('#')
-                || !(code.contains("build-dbus-proxy.sh target/")
-                    || code.contains("scripts/mutants.sh"))
-            {
+            if code.starts_with('#') || !code.contains("build-dbus-proxy.sh target/") {
                 continue;
             }
             let step = lines[..=i]
