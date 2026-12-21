@@ -151,6 +151,9 @@ jobs:
     # 10 minutes for the linters; the package step may take up to 20 when
     # a package server fails (scripts/ci-packages.sh).
     timeout-minutes: 30
+    # Only the checkout; nothing here reads the record of other runs.
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -172,6 +175,32 @@ jobs:
           echo "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8  $RUNNER_TEMP/actionlint.tar.gz" | sha256sum -c -
           tar -xzf "$RUNNER_TEMP/actionlint.tar.gz" -C "$RUNNER_TEMP" actionlint
           "$RUNNER_TEMP/actionlint" -color
+      # A fitness function: legacy code may only shrink, and the new core
+      # stays within its budget (scripts/size-check.py). The base is the
+      # commit before a push, and for any other event HEAD^1: for a pull
+      # request, the first parent of the merge commit it is tested as. The
+      # base's own copy of the script runs, with the limits in the base's
+      # size-budget.toml, so a pull request can change neither its rules nor
+      # its limits. This tree's copy runs only when the base has none (the
+      # pull request that adds the check). A missing base fails, the
+      # all-zero commit of a new branch too.
+      - name: The code only shrinks
+        env:
+          EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          python3 -I scripts/size-check.py --self-test
+          if [ "$EVENT" = push ]; then base=$BEFORE; else base=HEAD^1; fi
+          if ! base=$(git rev-parse --verify --quiet "$base^{commit}"); then
+            echo "::error::The size check has no base commit to compare with."
+            exit 1
+          fi
+          if git cat-file -e "$base:scripts/size-check.py" 2>/dev/null; then
+            git show "$base:scripts/size-check.py" > "$RUNNER_TEMP/size-check.py"
+            python3 -I "$RUNNER_TEMP/size-check.py" --check "$base"
+          else
+            python3 -I scripts/size-check.py --check "$base"
+          fi
       - name: The website builds, with no broken links
         timeout-minutes: 20
         run: |
