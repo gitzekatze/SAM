@@ -11,6 +11,7 @@
 #![allow(clippy::unwrap_used, clippy::panic)] // a test: a panic is a failed test
 
 use std::fs;
+use std::os::unix::fs::DirBuilderExt;
 use std::path::Path;
 
 use sam_core::permissions::PermissionSet;
@@ -71,9 +72,21 @@ fn a_display_socket_in_a_read_only_tmp_stops_the_start_with_a_plain_message() {
         .unwrap()
         .entry
         .id;
-    // A stand-in for the computer's X server: a socket nobody answers.
-    fs::create_dir_all(root.join("x11")).unwrap();
-    let socket = root.join("x11/X0");
+    // A stand-in for the computer's X server: a socket nobody answers. In a
+    // folder of its own below the runtime folder of the test's rooted
+    // paths, which `Paths::rooted` keeps short: next to the test program
+    // the path can pass the 108 characters a socket path may have (in a
+    // deep build folder, as a mutation run's copies have). The folder and
+    // its socket go when the test ends. The runtime folder is made private,
+    // as SAM makes it, because the test needs it before the first start.
+    let runtime = sam.paths.runtime_root.clone().unwrap();
+    fs::DirBuilder::new()
+        .recursive(true)
+        .mode(0o700)
+        .create(&runtime)
+        .unwrap();
+    let x11 = tempfile::tempdir_in(&runtime).unwrap();
+    let socket = x11.path().join("X0");
     let _server = std::os::unix::net::UnixListener::bind(&socket).unwrap();
     let mut host = sam_runner::testenv::test_host(HostInfo::probe());
     host.sockets.x11 = Some(socket.clone());
