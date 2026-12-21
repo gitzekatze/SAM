@@ -1,6 +1,6 @@
-# The core's attack cases (core/tests/cases) judge today's SAM
-# through the narrow interface: each job builds today's command line, then
-# runs the core's harness against it. A case that cannot run fails; none is
+# The attack cases in core/tests/cases judge today's SAM through the narrow
+# interface: each job builds today's command line, then runs their harness
+# (core/tests/harness.rs) against it. A case that cannot run fails; none is
 # skipped. The same machines as ci.yml's sandbox jobs: its Ubuntu runners
 # (with user namespaces allowed, as test-part does) and Fedora in a
 # container on Ubuntu (as sandbox-fedora does).
@@ -48,7 +48,7 @@ jobs:
         run: |
           rustup toolchain install stable --profile minimal -c clippy -c rustfmt
           rustup default stable
-      - name: The core's format and Clippy
+      - name: Format and Clippy for core/
         run: |
           cargo fmt --manifest-path core/Cargo.toml --all --check
           cargo clippy --manifest-path core/Cargo.toml --all-targets --locked -- -D warnings
@@ -69,11 +69,12 @@ jobs:
       - name: Allow user namespaces on the runner
         run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       # SAM runs as an ordinary user, so the build and the cases run as the
-      # user "tester" (su comes with util-linux).
+      # user "tester" (su comes with util-linux). glibc-static lets the
+      # build make Room service's static helper, as in sandbox-fedora.
       - name: The cases against today's SAM on Fedora
         run: |
           docker run --rm --privileged -v "$PWD:/src" registry.fedoraproject.org/fedora:latest bash -euxo pipefail -c '
-            dnf install -y --setopt=install_weak_deps=False rust cargo gcc bubblewrap squashfs-tools util-linux
+            dnf install -y --setopt=install_weak_deps=False rust cargo gcc glibc-static bubblewrap squashfs-tools util-linux
             useradd -m tester
             chown -R tester /src
             su tester -c "cd /src && cargo build --locked -p sam-jail-cli"

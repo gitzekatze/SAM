@@ -1,4 +1,4 @@
-# The core's own Clippy settings: Clippy reads the nearest clippy.toml, so
-# the rules of today's crates (../clippy.toml) do not reach the core.
+# Clippy's settings for core/: Clippy reads the nearest clippy.toml, so
+# the rules of today's crates (../clippy.toml) do not reach core/.
 allow-unwrap-in-tests = true
 allow-panic-in-tests = true

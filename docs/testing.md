@@ -280,14 +280,20 @@ their own build without `PATH`. `SAM_MATRIX_DEBUG=1` with `-- --nocapture`
 prints every launch log. With `SAM_REQUIRE_SANDBOX=1` (as in CI) a test that
 cannot run fails instead of skipping.
 
-The attack cases of the new core (`core/tests/cases/`) judge SAM from
-inside the sandbox, through the narrow interface of `add`, `run` and
-`remove`, with the probe
-(`core/tests/probe.rs`): each case names the threat it proves, the
-permissions, what the probe is asked and what it must see. Their harness
-(`core/tests/harness.rs`) also changes every expected value once and
-fails a case whose wrong value would pass: its own check that a wrong
-expectation fails.
+The attack cases in `core/tests/cases/` judge SAM from inside the
+sandbox, through the narrow interface of `add`, `run` and `remove`, with
+the probe (`core/tests/probe.rs`): each case names the threat it proves,
+the permissions, the places the probe looks at and what it must see
+there. Their harness (`core/tests/harness.rs`) also runs the probe once
+outside every box, with the same looks, and fails the case unless the
+probe runs there under no syscall filter, without "no new privileges" and
+under no Landlock layer, and unless each place the case expects missing
+exists there and each place it expects unwritable can be written there
+(a case may state otherwise, as one for a folder nobody may write does).
+So a layer of the tests' own surroundings (a systemd unit, a container)
+cannot pass for SAM's, and a mistyped path cannot pass. A case marked
+with `gap` holds a promise that the SAM judged does not keep yet: it must
+fail, and it fails once the promise holds, so the mark goes with the fix.
 They run against today's SAM in `.github/workflows/core.yml`:
 `SAM_JAIL=$PWD/target/debug/sam-jail cargo test --manifest-path core/Cargo.toml`;
 without `SAM_JAIL`, or where Bubblewrap cannot run, they fail.

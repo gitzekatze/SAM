@@ -1,6 +1,6 @@
-# The new core of SAM: a Cargo workspace of its own, apart from today's
-# crates, with its own lock file. For now it holds only what the attack
-# tests need: the probe and the harness in tests/.
+# A Cargo workspace of its own, apart from today's crates in crates/, with
+# its own lock file. For now it holds only SAM's attack tests: the probe and
+# the harness in tests/, which judge the sam-jail that SAM_JAIL names.
 [workspace]
 resolver = "2"
 members = ["tests"]

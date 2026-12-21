@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-# The new core is a workspace of its own (core/Cargo.toml).
+# core/ is a workspace of its own, with the attack tests (core/Cargo.toml).
 exclude = ["core"]
 members = [
     "crates/sam-core",

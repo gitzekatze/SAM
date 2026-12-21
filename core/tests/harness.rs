@@ -12,27 +12,40 @@
 // and .ssh, each with the files note.txt and other.txt):
 //
 //   threat = "..."            the start of the row's threat in docs/threat-model.md
+//   gap = "..."               the SAM judged does not keep this promise yet,
+//                             and why: the case must then fail on what the
+//                             probe saw, and it fails once the promise holds,
+//                             so that the mark goes with the fix
+//   outside = [LOOK...]       what the probe must see at each look outside
+//                             every box, in place of the rule below
+//   [home]                    more of the home, made before anything runs,
+//                             each PATH below the home: files = { PATH =
+//                             TEXT }, links = { PATH = TARGET }, folders =
+//                             { PATH = MODE } (made last, so a folder whose
+//                             mode refuses writing may hold files)
 //   [permissions]             the permissions file, format 1 (below)
 //   [start]                   open = [PATH...]: files opened with the app;
 //                             kernel_refuses_new_syscall_filters = true: the
 //                             start runs where the kernel refuses every new
-//                             syscall filter (and once without, which must
-//                             run the probe, so the refusal is what stops it)
-//   [probe]                   look, connect, dbus, try: the probe's arguments
+//                             syscall filter (and once where it loads a
+//                             filter that refuses nothing, which must run the
+//                             probe, so the refusal is what stops it)
+//   [probe]                   look = [PATH...]: the places the probe looks at
 //   [expect]                  started = false: the probe never runs and the
 //                             start fails; otherwise the values the probe
 //                             must print. Tables compare only the keys they
 //                             list, lists every entry in order; a look entry
 //                             with same_place = true must show the very file
 //                             or folder of the host (its dev and ino).
-//   [expect_before_landlock_abi_6]  values that replace those in [expect]
-//                             on a kernel whose Landlock is older than ABI 6
-//                             (Linux 6.12), which has no fence for abstract
-//                             sockets
 //
-// Every expected value must be able to fail: for each one the harness also
-// judges the probe's line against that value changed, and the change must
-// be caught. That is the harness's own check that a wrong expectation fails.
+// Before SAM starts it, each case runs the probe once outside every box
+// with the same looks. There the probe must run under no layer: no syscall
+// filter, no "no new privileges" and no Landlock layer, so a layer that the
+// tests' own surroundings put in place (a systemd unit, a container, a
+// virtual machine) cannot pass for SAM's. And each look the case expects
+// missing must exist there, and each it expects unwritable must be
+// writable there, unless `outside` says otherwise: a mistyped path, or a
+// place nobody may write, proves nothing by passing.
 //
 // The permissions file, format 1. A missing key means off, an unknown key
 // is refused, and each inline table may also be written as a [section]:
@@ -52,6 +65,7 @@
 
 use serde::Deserialize;
 use serde_json::{json, Value};
+use std::collections::BTreeMap;
 use std::fs;
 use std::io::Write;
 use std::os::linux::net::SocketAddrExt;
@@ -80,13 +94,24 @@ const FOLDERS: [&str; 8] = [
 #[serde(deny_unknown_fields)]
 struct Case {
     threat: String,
+    gap: Option<String>,
+    outside: Option<Vec<Value>>,
+    #[serde(default)]
+    home: Home,
     permissions: Permissions,
     #[serde(default)]
     start: Start,
     #[serde(default)]
     probe: Probe,
     expect: Value,
-    expect_before_landlock_abi_6: Option<Value>,
+}
+
+#[derive(Deserialize, Default)]
+#[serde(deny_unknown_fields, default)]
+struct Home {
+    files: BTreeMap<String, String>,
+    links: BTreeMap<String, String>,
+    folders: BTreeMap<String, u32>,
 }
 
 #[derive(Deserialize, Default)]
@@ -100,9 +125,6 @@ struct Start {
 #[serde(deny_unknown_fields, default)]
 struct Probe {
     look: Vec<String>,
-    connect: Vec<String>,
-    dbus: Vec<String>,
-    r#try: Vec<String>,
 }
 
 // The permissions file, format 1: a missing key means off, an unknown key
@@ -197,8 +219,9 @@ struct Engine {
 }
 
 // The adapter for today's SAM: the permissions as its profile JSON, for
-// `add --permissions-stdin`. Landlock and the syscall filter are always on,
-// as in the core, which has no switch for them. It goes at the cut-over.
+// `add --permissions-stdin`. Landlock and the syscall filter are always on:
+// the permissions file has no switch for them. The adapter goes once SAM
+// reads the permissions file itself.
 fn todays_profile(p: &Permissions) -> Value {
     let level = |a: Option<Access>| match a {
         None => "none",
@@ -292,7 +315,7 @@ fn probe_appimage(work: &Path) -> PathBuf {
     elf[0x3A] = 64; // one section header of 64 bytes
     elf[0x3C] = 1;
     elf.extend(fs::read(&image).unwrap());
-    let path = work.join("SAM-probe-x86_64.AppImage");
+    let path = work.join(format!("SAM-probe-{}.AppImage", std::env::consts::ARCH));
     fs::write(&path, elf).unwrap();
     fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).unwrap();
     path
@@ -306,12 +329,13 @@ struct Run {
 
 impl Run {
     // A command of the SAM judged, with nothing of this computer's session:
-    // the case's own home and runtime folder, English messages.
+    // the case's own home and runtime folder, English messages; with
+    // `filter`, under a syscall filter of the harness (`syscall_filter`).
     fn sam<S: AsRef<std::ffi::OsStr>>(
         &self,
         args: &[S],
         stdin: Option<String>,
-        refuse_filters: bool,
+        filter: Option<bool>,
     ) -> Output {
         let h = &self.home;
         let mut c = Command::new(&self.sam);
@@ -329,8 +353,8 @@ impl Run {
             })
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
-        if refuse_filters {
-            refuse_new_syscall_filters(&mut c);
+        if let Some(refuse) = filter {
+            syscall_filter(&mut c, refuse);
         }
         let mut child = c.spawn().unwrap();
         if let Some(text) = stdin {
@@ -345,12 +369,15 @@ impl Run {
     }
 }
 
-// The kernel refuses every new syscall filter in the started program and
-// everything it starts: seccomp(), and prctl(PR_SET_SECCOMP), fail with
-// EPERM; everything else is allowed.
-fn refuse_new_syscall_filters(c: &mut Command) {
+// The started program and everything it starts run with "no new
+// privileges" under a syscall filter of the harness. With `refuse`, the
+// kernel refuses every new syscall filter: seccomp(), and
+// prctl(PR_SET_SECCOMP), fail with EPERM, and everything else is allowed.
+// Without, the filter refuses nothing, so a run without the refusal
+// differs from one with it by the refusal alone.
+fn syscall_filter(c: &mut Command, refuse: bool) {
     let op = |code: u16, jt: u8, jf: u8, k: u32| libc::sock_filter { code, jt, jf, k };
-    let prog = [
+    let all = [
         op(0x20, 0, 0, 0),                           // load the call's number
         op(0x15, 4, 0, libc::SYS_seccomp as u32),    // seccomp(): refuse
         op(0x15, 0, 2, libc::SYS_prctl as u32),      // prctl(): look closer
@@ -359,6 +386,12 @@ fn refuse_new_syscall_filters(c: &mut Command) {
         op(0x06, 0, 0, libc::SECCOMP_RET_ALLOW),
         op(0x06, 0, 0, libc::SECCOMP_RET_ERRNO | libc::EPERM as u32),
     ];
+    // The filter that refuses nothing is the allowing instruction alone.
+    let prog = if refuse {
+        all.to_vec()
+    } else {
+        all[5..6].to_vec()
+    };
     // SAFETY: between fork and exec the closure only calls prctl, which is
     // async-signal-safe, on a program it owns.
     unsafe {
@@ -397,16 +430,9 @@ fn probe_line(out: &Output) -> Option<Value> {
 }
 
 // What a case expects of the probe's line, as the probe would print it.
-fn expected(case: &Case, seen: &Value) -> Value {
+fn expected(case: &Case) -> Value {
     let mut want = case.expect.clone();
     want.as_object_mut().unwrap().remove("started");
-    let abi = seen["layers"]["landlock"]["abi"].as_i64();
-    if let (true, Some(older)) = (
-        abi.is_none_or(|v| v < 6),
-        &case.expect_before_landlock_abi_6,
-    ) {
-        merge(&mut want, older);
-    }
     if let Some(looks) = want.get_mut("look").and_then(Value::as_array_mut) {
         for (l, path) in looks.iter_mut().zip(&case.probe.look) {
             if l.as_object_mut().and_then(|o| o.remove("same_place")) == Some(Value::Bool(true)) {
@@ -419,15 +445,17 @@ fn expected(case: &Case, seen: &Value) -> Value {
     want
 }
 
-fn merge(into: &mut Value, from: &Value) {
-    match (into, from) {
-        (Value::Object(a), Value::Object(b)) => {
-            for (k, v) in b {
-                merge(a.entry(k.clone()).or_insert(Value::Null), v);
-            }
-        }
-        (a, b) => *a = b.clone(),
-    }
+// What the probe must see outside every box (see the top of this file).
+fn outside(case: &Case) -> Value {
+    let flip = |l: &Value| -> Value {
+        let keys = ["exists", "writable"].into_iter().filter(|k| l[k] == false);
+        Value::Object(keys.map(|k| (k.into(), true.into())).collect())
+    };
+    let looks = case.expect["look"]
+        .as_array()
+        .map(|a| a.iter().map(flip).collect());
+    json!({"layers": {"seccomp": "disabled", "no_new_privs": false, "landlock": {"domains": 0}},
+           "look": case.outside.clone().or(looks).unwrap_or_default()})
 }
 
 // Where the probe's line differs from what is expected.
@@ -454,40 +482,6 @@ fn mismatches(want: &Value, seen: &Value) -> Vec<String> {
     out
 }
 
-// Each expected value (its place in the expectation), so that each can be
-// changed once.
-fn leaves(v: &Value, at: String, out: &mut Vec<String>) {
-    match v {
-        Value::Object(o) => o
-            .iter()
-            .for_each(|(k, v)| leaves(v, format!("{at}/{k}"), out)),
-        Value::Array(a) => a
-            .iter()
-            .enumerate()
-            .for_each(|(i, v)| leaves(v, format!("{at}/{i}"), out)),
-        _ => out.push(at),
-    }
-}
-
-// The values whose change is not caught: none may be.
-fn uncaught(want: &Value, seen: &Value) -> Vec<String> {
-    let mut at = Vec::new();
-    leaves(want, String::new(), &mut at);
-    at.into_iter()
-        .filter(|p| {
-            let mut wrong = want.clone();
-            let v = wrong.pointer_mut(p).unwrap();
-            *v = match &*v {
-                Value::Bool(b) => (!b).into(),
-                Value::Number(n) => (n.as_i64().unwrap_or(0) + 1).into(),
-                Value::String(s) => format!("not {s}").into(),
-                _ => "a value".into(),
-            };
-            mismatches(&wrong, seen).is_empty()
-        })
-        .collect()
-}
-
 // One case, run in the folder `work` of its own.
 fn check(sam: &Path, image: &str, work: &Path, name: &str) -> Vec<String> {
     let (home, runtime) = (work.join("home"), work.join("run"));
@@ -501,6 +495,31 @@ fn check(sam: &Path, image: &str, work: &Path, name: &str) -> Vec<String> {
     fs::create_dir_all(&runtime).unwrap();
     fs::set_permissions(&runtime, fs::Permissions::from_mode(0o700)).unwrap();
     let case = case(name, &home);
+    let h = &case.home;
+    for (at, text) in &h.files {
+        fs::create_dir_all(home.join(at).parent().unwrap()).unwrap();
+        fs::write(home.join(at), text).unwrap();
+    }
+    for (at, to) in &h.links {
+        std::os::unix::fs::symlink(to, home.join(at)).unwrap();
+    }
+    for (at, mode) in &h.folders {
+        fs::create_dir_all(home.join(at)).unwrap();
+        fs::set_permissions(home.join(at), fs::Permissions::from_mode(*mode)).unwrap();
+    }
+    let asked: Vec<String> = case
+        .probe
+        .look
+        .iter()
+        .map(|v| format!("--look={v}"))
+        .collect();
+    let there = Command::new(env!("CARGO_BIN_EXE_sam-probe"))
+        .args(&asked)
+        .output()
+        .unwrap();
+    let seen = probe_line(&there).unwrap_or_default();
+    let wrong = mismatches(&outside(&case), &seen).into_iter();
+    let mut problems: Vec<String> = wrong.map(|m| format!("outside every box, {m}")).collect();
     let run = Run {
         sam: sam.into(),
         home,
@@ -518,7 +537,7 @@ fn check(sam: &Path, image: &str, work: &Path, name: &str) -> Vec<String> {
     let added = run.sam(
         &add,
         Some(todays_profile(&case.permissions).to_string()),
-        false,
+        None,
     );
     let reply = String::from_utf8_lossy(&added.stdout)
         .lines()
@@ -528,34 +547,28 @@ fn check(sam: &Path, image: &str, work: &Path, name: &str) -> Vec<String> {
         .and_then(Result::ok)
         .map_or(Value::Null, |r: Value| r["data"]["app"].clone());
     let Some(id) = app.as_str().or(app["id"].as_str()).map(String::from) else {
-        return vec![format!("add gave no app: {}", shown(&added))];
+        problems.push(format!("add gave no app: {}", shown(&added)));
+        return problems;
     };
     // Today's SAM: the files opened with the app are run's file arguments.
     let mut args = vec!["--json".to_string(), "run".into(), id.clone()];
     args.extend(case.start.open.iter().cloned());
     args.push("--".into());
-    let p = &case.probe;
-    for (flag, list) in [
-        ("look", &p.look),
-        ("connect", &p.connect),
-        ("dbus", &p.dbus),
-        ("try", &p.r#try),
-    ] {
-        args.extend(list.iter().map(|v| format!("--{flag}={v}")));
-    }
-    let mut problems = Vec::new();
+    args.extend(asked);
     let refused = case.start.kernel_refuses_new_syscall_filters;
-    if refused && probe_line(&run.sam(&args, None, false)).is_none() {
-        problems.push("without the refusal the probe did not run either".to_string());
+    if refused && probe_line(&run.sam(&args, None, Some(false))).is_none() {
+        problems.push("under a filter that refuses nothing the probe did not run either".into());
     }
-    let out = run.sam(&args, None, refused);
+    let out = run.sam(&args, None, refused.then_some(true));
     let started = case.expect["started"] != false;
     match (probe_line(&out), started) {
         (Some(seen), true) => {
-            let want = expected(&case, &seen);
-            problems.extend(mismatches(&want, &seen));
-            let wrong = uncaught(&want, &seen).into_iter();
-            problems.extend(wrong.map(|at| format!("{at}: a wrong expected value would pass")));
+            let wrong = mismatches(&expected(&case), &seen);
+            match (&case.gap, wrong.is_empty()) {
+                (Some(_), true) => problems.push("the promise holds: drop its `gap`".into()),
+                (None, false) => problems.extend(wrong),
+                _ => {}
+            }
             if !problems.is_empty() {
                 problems.push(format!("the probe's line: {seen}"));
             }
@@ -569,7 +582,7 @@ fn check(sam: &Path, image: &str, work: &Path, name: &str) -> Vec<String> {
             shown(&out)
         )),
     }
-    let removed = run.sam(&["--json", "remove", &id, "--yes"], None, false);
+    let removed = run.sam(&["--json", "remove", &id, "--yes"], None, None);
     if !removed.status.success() {
         problems.push(format!("remove failed: {}", shown(&removed)));
     }
@@ -616,10 +629,19 @@ fn every_case_holds_on_the_sam_judged() {
 fn every_case_names_a_row_of_the_threat_model() {
     let text = fs::read_to_string(THREATS).unwrap();
     let rows: Vec<&str> = text.lines().filter_map(|l| l.strip_prefix("| ")).collect();
-    for name in names() {
-        let case = case(&name, Path::new("/home/someone"));
+    let names = names();
+    for name in &names {
+        let case = case(name, Path::new("/home/someone"));
         let row = rows.iter().any(|r| r.starts_with(&case.threat));
         assert!(!case.threat.is_empty() && row, "{name}: no such threat");
+    }
+    // And each case the threat model names is one.
+    for named in text.split("`core/tests/cases/").skip(1) {
+        let name = named.split(".toml`").next().unwrap();
+        assert!(
+            names.contains(&name.into()),
+            "the threat model names {name}, no case"
+        );
     }
 }
 
@@ -629,10 +651,18 @@ fn a_wrong_expectation_fails() {
                       "look": [{"exists": false}]});
     let right = json!({"layers": {"landlock": {"domains": 1}}, "look": [{"exists": false}]});
     assert!(mismatches(&right, &seen).is_empty());
-    assert!(uncaught(&right, &seen).is_empty(), "every value can fail");
-    for wrong in [json!({"look": []}), json!({"x": true})] {
+    for wrong in [
+        json!({"look": []}),
+        json!({"x": true}),
+        json!({"look": [{"exists": true}]}),
+    ] {
         assert!(!mismatches(&wrong, &seen).is_empty(), "{wrong} must fail");
     }
+    // Outside every box, a look expected missing must exist, and one
+    // expected unwritable must be writable.
+    let text = "threat = ''\n[permissions]\nformat = 1\n[expect]\nlook = [{ exists = false }, { writable = false, type = 'file' }]";
+    let looks = outside(&toml::from_str(text).unwrap())["look"].clone();
+    assert_eq!(looks, json!([{"exists": true}, {"writable": true}]));
     // An unknown key in the permissions file is refused.
     assert!(toml::from_str::<Permissions>("format = 1\nscreen = true").is_err());
 }

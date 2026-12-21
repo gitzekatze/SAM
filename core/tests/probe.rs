@@ -1,23 +1,21 @@
 // The probe: the app inside the box for SAM's attack tests. It
 // judges nothing. It prints one line, {"probe":1,...}, with the layers it
-// runs under and the answer to each thing it was asked:
+// runs under and what it found at each place it was asked to look at:
 //
-//   --look PATH       what PATH is from inside: exists, type, readable,
+//   --look=PATH       what PATH is from inside: exists, type, readable,
 //                     writable (tried, not only asked), dev and ino
-//   --connect SOCKET  connect to a socket file, or to @NAME, an abstract one
-//   --dbus NAME[:IFACE.METHOD]  a request on the session bus
-//   --try ATTACK      a named attack
 //
-// The answers to --dbus and --try are "unknown" for now: no case uses them
-// yet, and each comes with the first case that does (the desktop cases
-// bring the D-Bus client). An answer is "ok" or the name of the error the
-// kernel gave (EPERM, ENOENT, ...); a D-Bus filter's error reply will be
-// "refused".
+// An answer is "ok" or the name of the error the kernel gave (EPERM,
+// ENOENT, ...). Writing is false only where the kernel refuses it (EACCES,
+// EPERM, EROFS); any other error is named. More kinds of question (a
+// socket to connect to, a request on the session bus, a named attack) come
+// with the first case that asks one: the harness compares only the keys a
+// case lists, so a new key needs no new version of the line.
 //
-// Each flag also takes the form --flag=VALUE. The harness uses that form,
-// because today's SAM shares every argument that names a file or folder and
-// does not start with "-" as a file opened with the app. Other arguments
-// (the opened files, a "--") are not looked at.
+// The flag has the form --look=PATH, because today's SAM shares every
+// argument that names a file or folder and does not start with "-" as a
+// file opened with the app. Other arguments (the opened files, a "--") are
+// not looked at.
 
 use serde_json::{json, Value};
 use std::fs::{self, OpenOptions};
@@ -28,33 +26,11 @@ use std::os::unix::net::{SocketAddr, UnixStream};
 
 // The abstract socket the harness listens on outside every box: whether
 // the probe reaches it is `layers.abstract_sockets`.
-const OUTSIDE: &str = "@sam-probe-outside";
+const OUTSIDE: &str = "sam-probe-outside";
 
 fn main() {
-    let flags = ["--look", "--connect", "--dbus", "--try"];
-    let mut asked: [Vec<String>; 4] = Default::default();
-    let mut args = std::env::args().skip(1);
-    while let Some(arg) = args.next() {
-        let (flag, value) = match arg.split_once('=') {
-            Some((f, v)) if f.starts_with("--") => (f.to_string(), Some(v.to_string())),
-            _ => (arg, None),
-        };
-        if let Some(i) = flags.iter().position(|f| *f == flag) {
-            asked[i].extend(value.or_else(|| args.next()));
-        }
-    }
-    let [look, connect, dbus, tries] = asked;
-    let each = |list: &[String], key: &str, answer: &dyn Fn(&str) -> Value| -> Value {
-        let entry = |v: &String| json!({key: v, "answer": answer(v)});
-        list.iter().map(entry).collect()
-    };
-    let line = json!({
-        "look": look.iter().map(|p| look_at(p)).collect::<Vec<_>>(),
-        "connect": each(&connect, "socket", &reach),
-        "dbus": each(&dbus, "call", &|_| "unknown".into()),
-        "try": each(&tries, "try", &|_| "unknown".into()),
-        "layers": layers(),
-    });
+    let looks = std::env::args().filter_map(|a| a.strip_prefix("--look=").map(look_at));
+    let line = json!({"look": looks.collect::<Vec<_>>(), "layers": layers()});
     // serde_json orders the keys by name, so "probe" is put first by hand:
     // the harness takes the line that starts {"probe":.
     println!("{{\"probe\":1,{}", &line.to_string()[1..]);
@@ -124,9 +100,14 @@ fn landlock_abi() -> Value {
 // 16 (LANDLOCK_MAX_NUM_LAYERS): a thread of its own adds empty layers until
 // the kernel says E2BIG, and 16 less the added ones were there before.
 // Landlock restricts only the calling thread, so the rest of the probe is
-// unchanged, and the thread ends right after.
+// unchanged, and the thread ends right after. Adding a layer needs "no new
+// privileges", which the thread sets for itself alone: outside every box
+// the probe's own `no_new_privs` stays as it was.
 fn landlock_domains() -> Value {
     let count = std::thread::spawn(|| {
+        // SAFETY: prctl with PR_SET_NO_NEW_PRIVS takes plain numbers and
+        // marks only the calling thread.
+        unsafe { libc::prctl(libc::PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) };
         // handled_access_fs = LANDLOCK_ACCESS_FS_EXECUTE: the smallest
         // ruleset of ABI 1, one u64.
         let attr: u64 = 1;
@@ -161,13 +142,9 @@ fn landlock_domains() -> Value {
     count.join().unwrap_or(Value::Null)
 }
 
-fn reach(socket: &str) -> Value {
-    let stream = match socket.strip_prefix('@') {
-        Some(name) => {
-            SocketAddr::from_abstract_name(name).and_then(|a| UnixStream::connect_addr(&a))
-        }
-        None => UnixStream::connect(socket),
-    };
+// "ok" where the probe reaches the abstract socket `name`, or the error.
+fn reach(name: &str) -> Value {
+    let stream = SocketAddr::from_abstract_name(name).and_then(|a| UnixStream::connect_addr(&a));
     stream.map_or_else(|e| error_name(&e), |_| "ok".into())
 }
 
@@ -203,7 +180,7 @@ fn look_at(path: &str) -> Value {
             writable(path, &m),
         ),
         Ok(_) => (Value::Null, Value::Null),
-        Err(_) => (false.into(), false.into()),
+        Err(e) => (error_name(&e), error_name(&e)),
     };
     json!({"path": path, "exists": true, "type": kind, "readable": readable,
            "writable": writable, "dev": me.dev(), "ino": me.ino()})
@@ -220,32 +197,44 @@ fn writable(path: &str, m: &fs::Metadata) -> Value {
     };
     // SAFETY: `c` is a valid C string; access() only reads it.
     if unsafe { libc::access(c.as_ptr(), libc::W_OK) } == 0 {
-        return try_write(path, m.is_dir()).into();
+        return try_write(path, m.is_dir());
     }
-    let by_mode = io::Error::last_os_error().raw_os_error() == Some(libc::EACCES);
+    let e = io::Error::last_os_error();
     // SAFETY: geteuid() takes nothing and cannot fail.
     let mine = m.uid() == unsafe { libc::geteuid() };
+    if e.raw_os_error() != Some(libc::EACCES) || !mine {
+        return refused(&e);
+    }
     let mode = m.permissions().mode() & 0o7777;
     let set = |mode| fs::set_permissions(path, fs::Permissions::from_mode(mode));
-    if !(by_mode && mine) || set(mode | 0o200).is_err() {
-        return false.into();
+    if let Err(e) = set(mode | 0o200) {
+        return refused(&e);
     }
     let got = try_write(path, m.is_dir());
     let _ = set(mode);
-    got.into()
+    got
 }
 
-fn try_write(path: &str, folder: bool) -> bool {
+fn try_write(path: &str, folder: bool) -> Value {
     let mut o = OpenOptions::new();
     o.write(true)
         .custom_flags(libc::O_NONBLOCK | libc::O_NOCTTY);
-    if !folder {
-        return o.open(path).is_ok();
-    }
     let probe = format!("{path}/.sam-probe-{}", std::process::id());
-    let made = o.create_new(true).mode(0o600).open(&probe).is_ok();
-    if made {
-        let _ = fs::remove_file(&probe);
+    let made = if folder {
+        o.create_new(true)
+            .mode(0o600)
+            .open(&probe)
+            .map(|_| fs::remove_file(&probe))
+    } else {
+        o.open(path).map(|_| Ok(()))
+    };
+    made.map_or_else(|e| refused(&e), |_| true.into())
+}
+
+// A refusal of the kernel is false; any other error is named.
+fn refused(e: &io::Error) -> Value {
+    match e.raw_os_error() {
+        Some(libc::EACCES | libc::EPERM | libc::EROFS) => false.into(),
+        _ => error_name(e),
     }
-    made
 }

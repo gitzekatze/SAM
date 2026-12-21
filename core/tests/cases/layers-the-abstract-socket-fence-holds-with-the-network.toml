@@ -1,6 +1,6 @@
 # With the computer's network shared, the box shares its abstract sockets
 # too; Landlock's fence (Linux 6.12, ABI 6) refuses the app the ones made
-# outside its box. An older kernel has no such fence.
+# outside its box. A kernel without the fence fails this case.
 threat = "SAM claims protection it did not apply"
 
 [permissions]
@@ -10,6 +10,3 @@ network = { access = "full" }
 [expect.layers]
 landlock = { domains = 1 }
 abstract_sockets = "EPERM"
-
-[expect_before_landlock_abi_6.layers]
-abstract_sockets = "ok"
