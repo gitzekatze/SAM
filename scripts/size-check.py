@@ -1,215 +1,198 @@
 #!/usr/bin/env python3
-"""Lets SAM's program code only shrink (a fitness function: an automatic
-check that holds the code to an agreed direction). Each area of the code
-has a budget in size-budget.toml: a count of lines above it fails CI, and
-so does a count below it, so that every shrink is locked in by lowering the
-budget in the same change. A fix for a security hole may raise a budget in
-the change that fixes it, with the reason in the change's description.
+"""Lets SAM's code only shrink while the new core grows in its own place (a
+fitness function: an automatic check that holds the code to an agreed
+direction).
 
-    scripts/size-check.py --check      compare the counts with the budgets (CI)
-    scripts/size-check.py --update     lower the budgets to today's counts (never raises one)
-    scripts/size-check.py              print the counts
+    scripts/size-check.py                print this tree's counts per area
+    scripts/size-check.py --check BASE   compare this tree with the commit BASE
     scripts/size-check.py --self-test
 
-Counted are the tracked files (`git ls-files`) in three areas:
+The unit is the code line: a line that is neither blank nor only a comment.
+A comment line starts with `//` (also `///`, `//!`) in Rust and with `#` in
+the other files; a `#!` first line and Rust attributes (`#[...]`) are code.
+Counted are the tracked regular files that hold code: `.rs`, `.sh` and `.py`
+files, the workflows (`.github/workflows/*.yml` and `*.yaml`), and any file
+whose first line is `#!`. Tests count like the rest.
 
-- rust: the `.rs` files under crates/;
-- scripts: the `.sh` and `.py` files;
-- workflows: `.github/workflows/*.yml`.
+Each counted file belongs to one area, by the longest path in size-budget.toml
+it lies under:
 
-A line counts when it is not blank and not only a comment: `//` lines
-(also `///` and `//!`) in Rust, `#` lines in shell, Python and YAML. A `#!`
-first line and Rust attributes (`#[...]`, `#![...]`) are code. Python
-docstrings are code.
+- legacy (`legacy_paths`): today's code, which may only shrink;
+- core (`core_path`): the new SAM, named by its design; until then it is
+  empty and `core_budget` is 0.
 
-Tests are not counted, so tests that pin or port today's behaviour are
-free:
+`--check BASE` reads the limits from size-budget.toml in BASE, never from
+the tree it checks, so a change cannot raise its own limit: a raise is a
+change of its own, merged first. It fails when
 
-- files with a `tests` or `benches` folder in their path (crates/*/tests/,
-  the top-level tests/), and Rust files named `tests.rs`;
-- Rust files that a module declaration under a column-0 `#[cfg(test)]`
-  brings in (`mod NAME;`, with or without `#[path = "..."]`);
-- inline test modules: a column-0 `#[cfg(test)]` line, then more attribute
-  or comment lines, then a column-0 `mod NAME {` (also `pub(crate) mod`),
-  up to the next column-0 `}`.
+- a counted file lies outside both areas;
+- legacy has more code lines than in BASE (more than `legacy_allowance`
+  more, when BASE allows some);
+- core has more than `core_budget`;
+- legacy and core together have more than `total` (plus the allowance);
+- a change that used the allowance does not set it back to 0.
 
-Other items under `#[cfg(test)]` (a helper function, a `thread_local!`)
-stay counted: they sit in the program's own code.
+A count below a limit never fails, so changes made side by side need no
+budget edit and do not collide. When BASE has no size-budget.toml yet (the
+change that adds it), the tree's own file sets the limits and growth against
+BASE is not checked.
+
+tokei and scc count the same unit, but neither compares with a base commit
+nor knows these areas, and either would be a new download in CI; the
+counting here is a few lines.
 """
 import os
 import pathlib
-import re
 import subprocess
 import sys
+import tempfile
 import tomllib
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-BUDGET = ROOT / "size-budget.toml"
-AREAS = ("rust", "scripts", "workflows")
-
-HEADER = """\
-# The size budget of SAM's program code: lines that are neither blank nor
-# only a comment, tests left out (scripts/size-check.py says what counts).
-# CI fails when an area is above or below its budget, so the code may only
-# shrink. After a change that shrinks it, lower the budget with
-# `scripts/size-check.py --update` in the same change. Only a fix for a
-# security hole may raise a budget, by hand, with the reason in the
-# change's description.
-
-"""
-
-TEST_MOD = re.compile(r"(?:pub(?:\([\w: ]+\))? )?mod (\w+) \{\s*$")
-TEST_MOD_FILE = re.compile(r"(?:pub(?:\([\w: ]+\))? )?mod (\w+);\s*$")
-PATH_ATTR = re.compile(r'#\[path = "([^"]+)"\]')
+BUDGET = "size-budget.toml"
+FIELDS = {"total": int, "legacy_paths": list, "legacy_allowance": int, "core_path": str, "core_budget": int}
+UNIT = "code lines (lines that are neither blank nor only a comment)"
 
 
-def is_test_path(path):
-    parts = path.split("/")
-    return "tests" in parts[:-1] or "benches" in parts[:-1] or (path.endswith(".rs") and parts[-1] == "tests.rs")
+def comment_mark(path, data):
+    """The comment mark of a file that holds code, or None for other files."""
+    if path.endswith(".rs"):
+        return "//"
+    workflow = path.startswith(".github/workflows/") and path.endswith((".yml", ".yaml"))
+    if workflow or path.endswith((".sh", ".py")) or data.startswith(b"#!"):
+        return "#"
+    return None
 
 
-def rust_parts(text):
-    """(lines of code outside test modules, [(module name, #[path] or None)]
-    of the test modules declared with `mod NAME;`)."""
-    lines = text.split("\n")
-    code, declared, i = 0, [], 0
-    while i < len(lines):
-        if lines[i].rstrip() == "#[cfg(test)]":
-            j, path = i + 1, None
-            while j < len(lines) and (lines[j].startswith("#[") or lines[j].startswith("//")):
-                m = PATH_ATTR.match(lines[j])
-                path = m.group(1) if m else path
-                j += 1
-            nxt = lines[j] if j < len(lines) else ""
-            if TEST_MOD.match(nxt):
-                end = j + 1
-                while end < len(lines) and lines[end].rstrip() != "}":
-                    end += 1
-                if end == len(lines):
-                    raise ValueError(f"test module `{nxt.strip()}` has no closing column-0 `}}`")
-                i = end + 1
-                continue
-            m = TEST_MOD_FILE.match(nxt)
-            if m:
-                declared.append((m.group(1), path))
-                i = j + 1
-                continue
-        stripped = lines[i].strip()
-        if stripped and not stripped.startswith("//"):
-            code += 1
-        i += 1
-    return code, declared
-
-
-def hash_code_lines(text):
-    """Lines of code in a shell, Python or YAML file."""
+def code_lines(mark, text):
     n = 0
     for i, line in enumerate(text.split("\n")):
         s = line.strip()
-        if s and (not s.startswith("#") or (i == 0 and s.startswith("#!"))):
+        if s and (not s.startswith(mark) or (i == 0 and s.startswith("#!"))):
             n += 1
     return n
 
 
-def module_file(declaring, name, path):
-    """The file a `mod NAME;` in file `declaring` brings in, relative to the
-    repository (two candidates without `#[path]`)."""
-    folder = os.path.dirname(declaring)
-    if path:
-        return [os.path.normpath(os.path.join(folder, path))]
-    if os.path.basename(declaring) not in ("lib.rs", "main.rs", "mod.rs"):
-        folder = os.path.join(folder, os.path.basename(declaring)[:-3])
-    return [os.path.join(folder, f"{name}.rs"), os.path.join(folder, name, "mod.rs")]
+def under(path, folder):
+    return path == folder or path.startswith(folder + "/")
 
 
-def area(path):
-    if path.startswith(".github/workflows/") and path.endswith(".yml"):
-        return "workflows"
-    if is_test_path(path):
-        return None
-    if path.startswith("crates/") and path.endswith(".rs"):
-        return "rust"
-    if path.endswith(".sh") or path.endswith(".py"):
-        return "scripts"
-    return None
+def area_of(path, budget):
+    """"legacy", "core" or None: the area of the longest path the file lies under."""
+    paths = [(p, "legacy") for p in budget["legacy_paths"]]
+    if budget["core_path"]:
+        paths.append((budget["core_path"], "core"))
+    found = [(len(p), a) for p, a in paths if under(path, p)]
+    return max(found)[1] if found else None
 
 
-def count(files):
-    """{area: lines of code} from {path: text}."""
-    totals = dict.fromkeys(AREAS, 0)
-    rust, test_files = {}, set()
-    for path, text in files.items():
-        kind = area(path)
-        if kind == "rust":
-            rust[path] = rust_parts(text)
-        elif kind:
-            totals[kind] += hash_code_lines(text)
-    for path, (_, declared) in rust.items():
-        for name, attr in declared:
-            found = [c for c in module_file(path, name, attr) if c in files]
-            if not found:
-                raise ValueError(f"{path}: the test module `{name}` names no tracked file")
-            test_files.update(found)
-    totals["rust"] = sum(n for path, (n, _) in rust.items() if path not in test_files)
-    return totals
+def measure(files, budget):
+    """({"legacy": n, "core": n, "outside": n}, [files outside both areas])
+    from {path: bytes}."""
+    counts, outside = {"legacy": 0, "core": 0, "outside": 0}, []
+    for path, data in sorted(files.items()):
+        mark = comment_mark(path, data)
+        if mark is None:
+            continue
+        try:
+            n = code_lines(mark, data.decode("utf-8"))
+        except UnicodeDecodeError as e:
+            raise ValueError(f"{path} is not UTF-8 text: {e}") from None
+        a = area_of(path, budget) or "outside"
+        counts[a] += n
+        if a == "outside" and n:
+            outside.append(path)
+    return counts, outside
 
 
-def tracked():
-    names = subprocess.run(["git", "-C", str(ROOT), "ls-files", "-z"], capture_output=True, text=True,
-                           check=True).stdout.split("\0")
-    files = {}
-    for name in names:
-        # Every Rust file, tests too: a test module may name one in tests/.
-        wanted = area(name) in AREAS or (name.startswith("crates/") and name.endswith(".rs"))
-        if name and wanted and (ROOT / name).is_file():
-            files[name] = (ROOT / name).read_text(encoding="utf-8")
-    return files
-
-
-def read_budget():
-    budget = tomllib.loads(BUDGET.read_text(encoding="utf-8"))
-    if sorted(budget) != sorted(AREAS) or not all(isinstance(budget[a], int) for a in AREAS):
-        raise SystemExit(f"size check: {BUDGET.name} must hold one whole number for each of {', '.join(AREAS)}")
+def read_budget(data):
+    budget = tomllib.loads(data.decode("utf-8"))
+    for key, kind in FIELDS.items():
+        if type(budget.get(key)) is not kind:
+            raise ValueError(f"{BUDGET}: `{key}` must be a {kind.__name__}")
+    if sorted(budget) != sorted(FIELDS):
+        raise ValueError(f"{BUDGET} holds exactly: {', '.join(FIELDS)}")
+    if any(budget[k] < 0 for k in ("total", "legacy_allowance", "core_budget")):
+        raise ValueError(f"{BUDGET}: no number may be below 0")
+    if not all(isinstance(p, str) and p.strip("/") for p in budget["legacy_paths"]):
+        raise ValueError(f"{BUDGET}: `legacy_paths` must name folders")
+    budget["legacy_paths"] = [p.strip("/") for p in budget["legacy_paths"]]
+    budget["core_path"] = budget["core_path"].strip("/")
     return budget
 
 
-def budget_text(budget):
-    return HEADER + "".join(f"{a} = {budget[a]}\n" for a in AREAS)
+def check(base_files, files):
+    """(passed, lines to print), comparing {path: bytes} with the base's."""
+    if BUDGET not in files:
+        return False, [f"Size check: this tree has no {BUDGET}; it stays in the repository."]
+    own = read_budget(files[BUDGET])
+    first = BUDGET not in base_files
+    budget = own if first else read_budget(base_files[BUDGET])
+    (before, _), (after, outside) = measure(base_files, budget), measure(files, budget)
+    allowance = budget["legacy_allowance"]
+    both_before, both = before["legacy"] + before["core"], after["legacy"] + after["core"]
+    rows = [("legacy", before["legacy"], after["legacy"], f"allowance {allowance}"),
+            ("core", before["core"], after["core"], f"budget {budget['core_budget']}"),
+            ("together", both_before, both, f"ceiling {budget['total']}"),
+            ("outside", before["outside"], after["outside"], "must be 0")]
+    out = [f"Size check, in {UNIT}:", f"{'':10}{'base':>8}{'this tree':>11}{'difference':>12}"]
+    out += [f"{name:10}{b:>8}{a:>11}{a - b:>+12}   {note}" for name, b, a, note in rows]
+    fails = []
+    if first:
+        out.append(f"The base has no {BUDGET} yet: the limits come from this tree's, "
+                   "and growth against the base is not checked.")
+    if outside:
+        fails.append(f"Code outside legacy and core ({', '.join(outside[:10])}): place it in an area of {BUDGET}.")
+    if not first and after["legacy"] > before["legacy"] + allowance:
+        fails.append(f"Legacy grew by {after['legacy'] - before['legacy']} code lines; it may only shrink. "
+                     f"A fix for a security hole that must grow it needs `legacy_allowance` raised first, "
+                     "in a change of its own.")
+    if after["core"] > budget["core_budget"]:
+        fails.append(f"Core is {after['core'] - budget['core_budget']} code lines above its budget; "
+                     "a raise is a change of its own, merged first.")
+    if both > budget["total"] + allowance:
+        fails.append(f"Legacy and core together are {both - budget['total'] - allowance} code lines above "
+                     "the ceiling `total`: the core grows only as legacy shrinks.")
+    if not first and after["legacy"] > before["legacy"] and own["legacy_allowance"]:
+        fails.append("This change uses `legacy_allowance`: set it back to 0 in the same change.")
+    return not fails, out + fails
 
 
-def check(counts, budget):
-    """(passed, lines to print)."""
-    out, ok = [], True
-    for a in AREAS:
-        n, b = counts[a], budget[a]
-        if n > b:
-            ok = False
-            out.append(f"{a}: {n} lines, {n - b} above its budget of {b}. The code may only shrink; "
-                       "a fix for a security hole may raise the budget in the same change, "
-                       "with the reason in the change's description.")
-        elif n < b:
-            ok = False
-            out.append(f"{a}: {n} lines, {b - n} below its budget of {b}. The code shrank: "
-                       "lower the budget (scripts/size-check.py --update).")
-        else:
-            out.append(f"{a}: {n} lines, at its budget of {b}.")
-    return ok, out
+def git(root, *args, data=None):
+    return subprocess.run(["git", "-C", str(root), *args], input=data, capture_output=True,
+                          check=True).stdout
 
 
-def update(counts, budget):
-    """(new budget, passed, lines to print); a budget never rises."""
-    new, out, ok = dict(budget), [], True
-    for a in AREAS:
-        n, b = counts[a], budget[a]
-        if n > b:
-            ok = False
-            out.append(f"{a}: {n} lines, {n - b} above its budget of {b}; --update never raises a budget.")
-        elif n < b:
-            new[a] = n
-            out.append(f"{a}: budget lowered from {b} to {n}.")
-        else:
-            out.append(f"{a}: {n} lines, at its budget.")
-    return new, ok, out
+def files_at(root, rev):
+    """{path: bytes} of the regular files in commit `rev`, read from git
+    without touching the work tree."""
+    entries = []
+    for entry in git(root, "ls-tree", "-r", "-z", rev).split(b"\0"):
+        if entry:
+            meta, path = entry.split(b"\t", 1)
+            mode, _, sha = meta.split()
+            if mode in (b"100644", b"100755"):
+                entries.append((path.decode("utf-8"), sha))
+    blobs = git(root, "cat-file", "--batch", data=b"".join(sha + b"\n" for _, sha in entries))
+    files, at = {}, 0
+    for path, _ in entries:
+        header_end = blobs.index(b"\n", at)
+        size = int(blobs[at:header_end].split()[2])
+        files[path] = blobs[header_end + 1:header_end + 1 + size]
+        at = header_end + 2 + size
+    return files
+
+
+def tracked_files(root):
+    """{path: bytes} of the tracked regular files as they are in the work tree."""
+    files = {}
+    for entry in git(root, "ls-files", "-s", "-z").split(b"\0"):
+        if entry:
+            meta, path = entry.split(b"\t", 1)
+            full = pathlib.Path(root) / path.decode("utf-8")
+            if meta.split()[0] in (b"100644", b"100755") and full.is_file() and not full.is_symlink():
+                files[path.decode("utf-8")] = full.read_bytes()
+    return files
 
 
 def self_test():
@@ -220,75 +203,99 @@ def self_test():
         assert got == want, (what, got, want)
         cases += 1
 
-    rs = "\n".join([
-        "//! A crate.", "", "/// A function.", "#[must_use]", "pub fn a() -> u8 {", "    // inside", "    1", "}",
-        "", "#[cfg(test)]", "#[allow(clippy::unwrap_used)]", "mod tests {", "    use super::*;", "",
-        "    #[test]", "    fn t() {", "        assert_eq!(a(), 1);", "    }", "}",
-        "", "#[cfg(test)]", "fn helper() {}",
-        "#[cfg(test)]", "/// What it holds.", "pub(crate) mod more_tests {", "    fn x() {}", "}",
-        "#![allow(dead_code)]", "fn b() {}",
-        "#[cfg(test)]", "mod end_tests {", "    #[test]", "    fn e() {}", "}", "",
-    ])
-    # a: #[must_use], fn, 1, } (4); #[cfg(test)] fn helper (2); #![allow], fn b (2).
-    same(rust_parts(rs), (8, []), "rust with inline test modules in the middle and at the end")
-    same(rust_parts("   \n\t\n// a\n    /// b\n//! c\n"), (0, []), "rust blank and comment lines")
-    same(rust_parts('#[cfg(test)]\n#[path = "x_tests.rs"]\nmod x;\nfn f() {}\n'), (1, [("x", "x_tests.rs")]),
-         "rust test module in a file of its own")
-    same(rust_parts("#[cfg(test)]\nmod t;\n"), (0, [("t", None)]), "rust test module without #[path]")
-    same(rust_parts("    #[cfg(test)]\n    mod t {\n    }\n"), (3, []), "an indented test module is not column 0")
-    try:
-        rust_parts("#[cfg(test)]\nmod t {\n    fn x() {}\n")
-        raise AssertionError("an unclosed test module must fail")
-    except ValueError:
-        cases += 1
+    rs = "//! A crate.\n\n/// A function.\n#[must_use]\npub fn a() -> u8 {\n    // inside\n    1\n}\n"
+    same(code_lines("//", rs), 4, "rust: comments and blank lines left out, attributes counted")
+    same(code_lines("#", "#!/bin/sh\n# c\n\nset -eu\n  # indented\necho '# not'\n"), 3, "shell")
+    same(code_lines("#", "# coding\n#!/not/first\nx = 1\n"), 1, "a #! line that is not the first")
+    same(code_lines("#", "# CI\nname: CI\non:\n  # when\n  push:\n\njobs: {}\n"), 4, "yaml")
+    same([comment_mark(p, d) for p, d in [
+        ("crates/a/src/lib.rs", b""), ("scripts/a.sh", b""), ("scripts/a.py", b""),
+        (".github/workflows/ci.yml", b""), (".github/workflows/x.yaml", b""), ("tools/run", b"#!/bin/sh\n"),
+        (".github/zizmor.yml", b""), ("docs/x.md", b"text"), ("data/x.yml", b"a: 1")]],
+        ["//", "#", "#", "#", "#", "#", None, None, None], "which files hold code")
 
-    same(hash_code_lines("#!/bin/sh\n# a comment\n\nset -eu\n  # indented\necho '# not'\n"), 3, "shell")
-    same(hash_code_lines("# coding\n#!/not/first\nx = 1\n"), 1, "a #! line that is not the first")
-    same(hash_code_lines('#!/usr/bin/env python3\n"""Doc."""\nimport os\n\n# c\n'), 3, "python")
-    same(hash_code_lines("# CI\nname: CI\non:\n  # when\n  push:\n\njobs: {}\n"), 4, "yaml")
+    budget = {"total": 20, "legacy_paths": ["crates", "tests", "scripts", ".github/workflows"],
+              "legacy_allowance": 0, "core_path": "", "core_budget": 0}
+    core = dict(budget, core_path="crates/core", core_budget=6)
+    same([area_of(p, core) for p in ["crates/a/src/lib.rs", "crates/core/src/lib.rs", "crates-x/a.rs",
+                                     "core/a.rs", "tests/gui/a.sh"]],
+         ["legacy", "core", None, None, "legacy"], "areas: the longest path wins, whole folder names only")
+    same(area_of("crates/core/a.rs", budget), "legacy", "an unnamed core holds nothing")
 
-    same(module_file("crates/a/src/lib.rs", "t", None), ["crates/a/src/t.rs", "crates/a/src/t/mod.rs"],
-         "a module of lib.rs")
-    same(module_file("crates/a/src/ops/x.rs", "t", None), ["crates/a/src/ops/x/t.rs", "crates/a/src/ops/x/t/mod.rs"],
-         "a module of another file")
-    same(module_file("crates/a/src/x.rs", "t", "../../b/src/t.rs"), ["crates/b/src/t.rs"], "a #[path] module")
+    def tree(**areas):
+        files = {BUDGET: budget_text(budget)}
+        for name, n in areas.items():
+            path = {"legacy": "crates/a/tests/t.rs", "core": "crates/core/a.rs", "outside": "tools/x.py"}[name]
+            files[path] = b"x\n" * n
+        return files
 
-    files = {
-        "crates/a/src/lib.rs": "#[cfg(test)]\nmod t;\npub fn f() {}\n",
-        "crates/a/src/x.rs": '#[cfg(test)]\n#[path = "../tests/common/s.rs"]\nmod s;\n',
-        "crates/a/tests/common/s.rs": "fn x() {}\n",
-        "crates/a/src/t.rs": "fn many() {}\nfn lines() {}\n",
-        "crates/a/src/tests.rs": "fn x() {}\n",
-        "crates/a/src/tests/x.rs": "fn x() {}\n",
-        "crates/a/tests/it.rs": "fn x() {}\n",
-        "crates/a/benches/b.rs": "fn x() {}\n",
-        "crates/a/build.rs": "fn main() {}\n",
-        "scripts/a.py": "#!/usr/bin/env python3\nx = 1\n",
-        "scripts/b.sh": "#!/bin/sh\n# c\ntrue\n",
-        "tests/gui/c.sh": "true\n",
-        "tests/real-apps/d.py": "x = 1\n",
-        ".github/workflows/ci.yml": "# c\nname: CI\n",
-        ".github/zizmor.yml": "rules: {}\n",
-        "docs/x.md": "text\n",
-    }
-    same(count(files), {"rust": 2, "scripts": 4, "workflows": 1}, "areas and test files")
-    try:
-        count({"crates/a/src/lib.rs": "#[cfg(test)]\nmod gone;\n"})
-        raise AssertionError("a test module naming no file must fail")
-    except ValueError:
-        cases += 1
+    def budget_text(b):
+        return "".join(f"{k} = {v!r}\n".replace("'", '"') for k, v in b.items()).encode()
 
-    budget = {"rust": 10, "scripts": 5, "workflows": 3}
-    same(check(dict(budget), budget)[0], True, "every area at its budget")
-    ok, out = check({"rust": 11, "scripts": 5, "workflows": 3}, budget)
-    same((ok, "1 above" in out[0] and "only shrink" in out[0]), (False, True), "an area above its budget")
-    ok, out = check({"rust": 10, "scripts": 3, "workflows": 3}, budget)
-    same((ok, "2 below" in out[1] and "--update" in out[1]), (False, True), "an area below its budget")
-    new, ok, _ = update({"rust": 8, "scripts": 5, "workflows": 3}, budget)
-    same((new, ok), ({"rust": 8, "scripts": 5, "workflows": 3}, True), "--update lowers a budget")
-    new, ok, _ = update({"rust": 12, "scripts": 4, "workflows": 3}, budget)
-    same((new["rust"], ok), (10, False), "--update never raises a budget")
-    same(tomllib.loads(budget_text(budget)), budget, "the budget file reads back")
+    same(measure({**tree(legacy=3), "tests/gui/c.sh": b"#!/bin/sh\n# c\ntrue\n"}, budget)[0],
+         {"legacy": 5, "core": 0, "outside": 0}, "tests count like the rest")
+    same(read_budget(budget_text(budget)), budget, "the budget file reads back")
+    for bad in [dict(budget, total="1"), dict(budget, core_budget=-1), dict(budget, extra=1),
+                dict(budget, legacy_paths=["/"]), {k: v for k, v in budget.items() if k != "total"}]:
+        try:
+            read_budget(budget_text(bad))
+            raise AssertionError(("a bad budget file must fail", bad))
+        except ValueError:
+            cases += 1
+
+    def verdict(base, pr):
+        return check(base, pr)[0]
+
+    same(verdict(tree(legacy=10), tree(legacy=8)), True, "legacy shrinks")
+    same(verdict(tree(legacy=10), tree(legacy=10)), True, "legacy stays")
+    same(verdict(tree(legacy=10), tree(legacy=11)), False, "legacy grows by one line")
+    same(verdict(tree(legacy=12), tree(legacy=12)), True, "below the ceiling never fails (side by side)")
+    ok, out = check(tree(legacy=10), tree(legacy=11))
+    same((out[0].endswith(UNIT + ":"), out[2].split()[:4]), (True, ["legacy", "10", "11", "+1"]),
+         "the output names the unit and shows base, this tree, the difference")
+    same(verdict(tree(legacy=10), tree(legacy=10, outside=1)), False, "code outside both areas")
+    same(verdict(tree(legacy=10), {**tree(legacy=10), "tools/x.py": b"# only a comment\n"}), True,
+         "a file with no code line is not outside")
+    raised = dict(budget, total=99, legacy_allowance=5)
+    same(verdict(tree(legacy=10), {**tree(legacy=12), BUDGET: budget_text(raised)}), False,
+         "a raise in the change itself does not count")
+    same(verdict(tree(legacy=10), {"crates/a/tests/t.rs": b"x\n" * 10}), False, "the budget file is removed")
+
+    budget = core
+    same(verdict(tree(legacy=14), tree(legacy=14, core=6)), True, "core at its budget, under the ceiling")
+    same(verdict(tree(legacy=14), tree(legacy=12, core=7)), False, "core above its budget, under the ceiling")
+    same(verdict(tree(legacy=18), tree(legacy=18, core=4)), False, "legacy and core above the ceiling")
+    same(verdict(tree(legacy=18), tree(legacy=16, core=4)), True, "core grows as legacy shrinks")
+
+    base = {**tree(legacy=10), BUDGET: budget_text(dict(core, legacy_allowance=2))}
+    same(verdict(base, tree(legacy=12)), True, "the base's allowance, set back to 0 in the change")
+    budget = dict(core, legacy_allowance=2)
+    same(verdict(base, tree(legacy=12)), False, "the allowance left open")
+    same(verdict(base, tree(legacy=13)), False, "growth beyond the allowance")
+    same(verdict(base, tree(legacy=9)), True, "a shrink may keep the allowance")
+
+    budget = dict(core, total=12)
+    same(verdict({"crates/a/tests/t.rs": b"x\n" * 10}, tree(legacy=12)), True,
+         "the change that adds the budget file: its own limits")
+    same(verdict({"crates/a/tests/t.rs": b"x\n" * 10}, tree(legacy=13)), False,
+         "the change that adds the budget file: above its own ceiling")
+
+    env = dict(os.environ, GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1")
+    with tempfile.TemporaryDirectory() as t:
+        root = pathlib.Path(t)
+        for args in (["init", "-q"], ["config", "user.name", "t"], ["config", "user.email", "t@t"]):
+            subprocess.run(["git", "-C", t, *args], check=True, env=env)
+        (root / "scripts").mkdir()
+        (root / "scripts" / "a.py").write_bytes(b"x = 1\n")
+        (root / "b.md").write_bytes(b"")
+        (root / "link.py").symlink_to("scripts/a.py")
+        for args in (["add", "."], ["commit", "-q", "-m", "base"]):
+            subprocess.run(["git", "-C", t, *args], check=True, env=env)
+        (root / "scripts" / "a.py").write_bytes(b"x = 1\ny = 2\n")
+        same(files_at(root, "HEAD"), {"scripts/a.py": b"x = 1\n", "b.md": b""},
+             "the base is read from git, symlinks left out")
+        same(tracked_files(root), {"scripts/a.py": b"x = 1\ny = 2\n", "b.md": b""},
+             "this tree is read from the work tree")
     print(f"size check: {cases}/{cases} cases right")
 
 
@@ -297,20 +304,22 @@ def main():
         self_test()
         return 0
     try:
-        counts = count(tracked())
-    except ValueError as e:
+        if len(sys.argv) == 3 and sys.argv[1] == "--check":
+            ok, out = check(files_at(ROOT, sys.argv[2]), tracked_files(ROOT))
+            print("\n".join(out))
+            return 0 if ok else 1
+        if len(sys.argv) > 1:
+            print(__doc__)
+            return 2
+        files = tracked_files(ROOT)
+        if BUDGET not in files:
+            raise ValueError(f"this tree has no {BUDGET}")
+        counts, outside = measure(files, read_budget(files[BUDGET]))
+    except (ValueError, subprocess.CalledProcessError) as e:
         print(f"size check: {e}")
         return 1
-    if "--check" in sys.argv or "--update" in sys.argv:
-        budget = read_budget()
-        if "--update" in sys.argv:
-            new, ok, out = update(counts, budget)
-            BUDGET.write_text(budget_text(new), encoding="utf-8")
-        else:
-            ok, out = check(counts, budget)
-        print("\n".join(out))
-        return 0 if ok else 1
-    print("\n".join(f"{a}: {counts[a]} lines" for a in AREAS))
+    print(f"In {UNIT}: " + ", ".join(f"{a} {n}" for a, n in counts.items()))
+    print("\n".join(f"outside both areas: {p}" for p in outside))
     return 0
 
 

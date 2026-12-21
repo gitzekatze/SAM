@@ -172,6 +172,15 @@ jobs:
           echo "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8  $RUNNER_TEMP/actionlint.tar.gz" | sha256sum -c -
           tar -xzf "$RUNNER_TEMP/actionlint.tar.gz" -C "$RUNNER_TEMP" actionlint
           "$RUNNER_TEMP/actionlint" -color
+      # A fitness function: legacy code may only shrink, and the new core
+      # stays within its budget (scripts/size-check.py). The limits come
+      # from size-budget.toml in the base: HEAD^1, the first parent of the
+      # merge commit a pull request is tested as, and the previous main for
+      # a push to main. A pull request therefore cannot raise its own limit.
+      - name: The code only shrinks
+        run: |
+          python3 -I scripts/size-check.py --self-test
+          python3 -I scripts/size-check.py --check HEAD^1
       - name: The website builds, with no broken links
         timeout-minutes: 20
         run: |
@@ -577,13 +586,6 @@ jobs:
         if: env.ONCE == 'true'
         run: python3 -I scripts/contract-map.py --check
 
-      # A fitness function: an area of the program code that grows fails,
-      # and one that shrinks fails until its budget is lowered with it
-      # (size-budget.toml; a fix for a security hole may raise one).
-      - name: The code only shrinks
-        if: env.ONCE == 'true'
-        run: python3 -I scripts/size-check.py --check
-
       - name: The CI and upkeep scripts work
         if: env.ONCE == 'true'
         run: |
@@ -594,7 +596,6 @@ jobs:
           python3 -I scripts/pr-size.py --self-test
           python3 -I scripts/changes.py --self-test
           python3 -I scripts/apt-failure.py --self-test
-          python3 -I scripts/size-check.py --self-test
 
       - name: Change note and size of this change
         if: github.event_name == 'pull_request' && env.ONCE == 'true'

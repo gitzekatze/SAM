@@ -1,11 +1,22 @@
-# The size budget of SAM's program code: lines that are neither blank nor
-# only a comment, tests left out (scripts/size-check.py says what counts).
-# CI fails when an area is above or below its budget, so the code may only
-# shrink. After a change that shrinks it, lower the budget with
-# `scripts/size-check.py --update` in the same change. Only a fix for a
-# security hole may raise a budget, by hand, with the reason in the
-# change's description.
+# The size budget of SAM's code, in code lines: lines that are neither blank
+# nor only a comment (scripts/size-check.py says what counts). CI reads this
+# file from the base branch, never from the pull request it checks, so a
+# change here applies from the next pull request on: a raise is a pull
+# request of its own and the owner's decision.
 
-rust = 63635
-scripts = 7655
-workflows = 1535
+# The most code lines legacy and core may hold together: legacy's count
+# when the check began.
+total = 189013
+
+# Legacy: today's code, tests, scripts and workflows. It may only shrink.
+legacy_paths = ["crates", "tests", "scripts", ".github/workflows"]
+
+# Code lines legacy may grow by, for a fix to a security hole that cannot
+# be made without growing it. It is raised in a pull request of its own;
+# the fix that uses it sets it back to 0.
+legacy_allowance = 0
+
+# Core: the new SAM. Its design names the path and the budget; until then
+# it has no path and a budget of 0.
+core_path = ""
+core_budget = 0
