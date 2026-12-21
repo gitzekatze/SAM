@@ -488,8 +488,9 @@ fn uncaught(want: &Value, seen: &Value) -> Vec<String> {
         .collect()
 }
 
+// One case, run in the folder `work` of its own.
 fn check(sam: &Path, image: &str, work: &Path, name: &str) -> Vec<String> {
-    let (home, runtime) = (work.join(name).join("home"), work.join(name).join("run"));
+    let (home, runtime) = (work.join("home"), work.join("run"));
     for (d, f) in FOLDERS
         .iter()
         .flat_map(|d| [(d, "note.txt"), (d, "other.txt")])
@@ -548,11 +549,7 @@ fn check(sam: &Path, image: &str, work: &Path, name: &str) -> Vec<String> {
         problems.push("without the refusal the probe did not run either".to_string());
     }
     let out = run.sam(&args, None, refused);
-    let started = case
-        .expect
-        .get("started")
-        .and_then(Value::as_bool)
-        .unwrap_or(true);
+    let started = case.expect["started"] != false;
     match (probe_line(&out), started) {
         (Some(seen), true) => {
             let want = expected(&case, &seen);
@@ -568,7 +565,7 @@ fn check(sam: &Path, image: &str, work: &Path, name: &str) -> Vec<String> {
         }
         (None, false) if !out.status.success() => {}
         (None, _) => problems.push(format!(
-            "the probe did not run, or the start ended in success: {}",
+            "no probe line, or the start succeeded: {}",
             shown(&out)
         )),
     }
@@ -583,17 +580,24 @@ fn check(sam: &Path, image: &str, work: &Path, name: &str) -> Vec<String> {
 fn every_case_holds_on_the_sam_judged() {
     let sam = std::env::var_os("SAM_JAIL")
         .expect("SAM_JAIL names the sam-jail these cases judge; they never skip");
-    let work = std::env::temp_dir().join(format!("sam-cases-{}", std::process::id()));
+    // A short root, and each case in a folder named by its number: SAM's
+    // sockets live in the runtime folder, and a socket's path may hold at
+    // most 107 bytes (Room service could not run under a longer one).
+    let work = std::env::temp_dir().join(format!("sc-{}", std::process::id()));
     fs::create_dir_all(&work).unwrap();
     let image = probe_appimage(&work);
     let outside = SocketAddr::from_abstract_name(OUTSIDE).unwrap();
-    let _outside =
-        UnixListener::bind_addr(&outside).expect("the abstract socket @sam-probe-outside is free");
+    let _outside = UnixListener::bind_addr(&outside).expect("@sam-probe-outside is free");
     let names = names();
     assert!(!names.is_empty(), "no cases in {CASES}");
     let mut failed = Vec::new();
-    for n in &names {
-        let problems = check(Path::new(&sam), image.to_str().unwrap(), &work, n);
+    for (i, n) in names.iter().enumerate() {
+        let problems = check(
+            Path::new(&sam),
+            image.to_str().unwrap(),
+            &work.join(i.to_string()),
+            n,
+        );
         if !problems.is_empty() {
             failed.push(format!("{n}:\n  {}", problems.join("\n  ")));
         }

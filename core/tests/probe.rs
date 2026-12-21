@@ -49,14 +49,15 @@ fn main() {
         list.iter().map(entry).collect()
     };
     let line = json!({
-        "probe": 1,
         "look": look.iter().map(|p| look_at(p)).collect::<Vec<_>>(),
         "connect": each(&connect, "socket", &reach),
         "dbus": each(&dbus, "call", &|_| "unknown".into()),
         "try": each(&tries, "try", &|_| "unknown".into()),
         "layers": layers(),
     });
-    println!("{line}");
+    // serde_json orders the keys by name, so "probe" is put first by hand:
+    // the harness takes the line that starts {"probe":.
+    println!("{{\"probe\":1,{}", &line.to_string()[1..]);
 }
 
 fn error_name(e: &io::Error) -> Value {

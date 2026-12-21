@@ -69,11 +69,11 @@ jobs:
       - name: Allow user namespaces on the runner
         run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       # SAM runs as an ordinary user, so the build and the cases run as the
-      # user "tester".
+      # user "tester" (su comes with util-linux).
       - name: The cases against today's SAM on Fedora
         run: |
           docker run --rm --privileged -v "$PWD:/src" registry.fedoraproject.org/fedora:latest bash -euxo pipefail -c '
-            dnf install -y --setopt=install_weak_deps=False rust cargo gcc bubblewrap squashfs-tools
+            dnf install -y --setopt=install_weak_deps=False rust cargo gcc bubblewrap squashfs-tools util-linux
             useradd -m tester
             chown -R tester /src
             su tester -c "cd /src && cargo build --locked -p sam-jail-cli"
