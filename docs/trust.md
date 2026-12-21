@@ -5,8 +5,6 @@ trust. This section publishes what anyone needs to judge it: how the sandbox
 works, what it cannot do, and the tests that check every promise, with their
 results.
 
-- **[Dashboard](../DEVELOPMENT.md):** whether SAM is healthy right now, what
-  the tests prove area by area, and how the results changed over time.
 - **[Security](security.md):** what the sandbox shows and hides, layer by
   layer, and how it is built.
 - **[Threat model](threat-model.md):** who SAM protects you from, and just as

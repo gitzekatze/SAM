@@ -93,7 +93,7 @@ release_lock_path $release_tools gh || die "the release takes every program it r
 key=$(sed -n 's/^ *"\([0-9A-F]\{40\}\)",.*/\1/p' "$root/crates/sam-runner/src/release_key.rs" | head -n1)
 [ -n "$key" ] || die "no release key in crates/sam-runner/src/release_key.rs"
 key_check_tools "$key" || die "the release key cannot be kept locked here (see the line above): the release makes GnuPG forget its passphrase after each signature"
-"$GPG" --batch --list-secret-keys "$key" >/dev/null 2>&1 || die "the release key $key is not on this computer (import it from your backup: gpg --import; see docs/handbook/care.md)"
+"$GPG" --batch --list-secret-keys "$key" >/dev/null 2>&1 || die "the release key $key is not on this computer (import it from your backup: gpg --import; see docs/releasing.md)"
 key_forget "$key" || die "GnuPG still holds the release key's passphrase (see the line above); nothing was changed"
 if [ -z "${SAM_RELEASE_SCRIPTS:-}" ]; then
     SAM_RELEASE_SCRIPTS_COMMIT=$(git -C "$here" rev-parse --verify HEAD) || die "the checkout has no commit"

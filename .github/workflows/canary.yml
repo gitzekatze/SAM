@@ -1,10 +1,10 @@
 # Early warning: SAM's contracts with the outside world, checked every night
 # on the distributions that come next. Changes reach them weeks or months
 # before most users get them, so a contract that breaks here is a warning in
-# time (https://gitzekatze.github.io/SAM/maintain/contracts.html). Never
-# required for merging: it watches the
-# future, not a change. Results become issues labelled "early-warning",
-# updated instead of duplicated and closed when green again.
+# time (https://gitzekatze.github.io/SAM/maintain/contracts.html). A broken
+# contract or a failed test group fails the run, which GitHub shows on the
+# Actions tab and reports like any failed scheduled run. Never required for
+# merging: it watches the future, not a change.
 name: Early warning
 
 on:
@@ -22,25 +22,16 @@ defaults:
     shell: bash
 
 jobs:
-  # The distributions come from scripts/canary-report.py (DISTRIBUTIONS).
-  distributions:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    outputs:
-      matrix: ${{ steps.read.outputs.matrix }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-      - id: read
-        run: |
-          python3 -I scripts/canary-report.py --matrix >> "$GITHUB_OUTPUT"
-
   check:
-    needs: distributions
     strategy:
       fail-fast: false
-      matrix: ${{ fromJSON(needs.distributions.outputs.matrix) }}
+      matrix:
+        include:
+          - { name: rawhide, image: "registry.fedoraproject.org/fedora:rawhide" }
+          - { name: debian-testing, image: "docker.io/library/debian:testing" }
+          - { name: ubuntu-devel, image: "docker.io/library/ubuntu:devel" }
+          - { name: arch, image: "docker.io/library/archlinux:latest" }
+          - { name: tumbleweed, image: "registry.opensuse.org/opensuse/tumbleweed:latest" }
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     steps:
@@ -63,7 +54,7 @@ jobs:
 
       - name: Check the contracts on ${{ matrix.name }}
         # Values from the matrix reach the shell as variables, never as
-        # text written into the command (audit P10).
+        # text written into the command.
         env:
           NAME: ${{ matrix.name }}
           IMAGE: ${{ matrix.image }}
@@ -78,42 +69,36 @@ jobs:
           name: canary-${{ matrix.name }}
           path: ${{ runner.temp }}/out-${{ matrix.name }}
 
-  report:
-    needs: check
-    # The kill switch (AUTOMATION.md): `off` opens and closes no issues.
-    if: always() && vars.SAM_AUTOMATION != 'off'
-    runs-on: ubuntu-24.04
-    permissions:
-      contents: read
-      issues: write
-      actions: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
-        with:
-          pattern: canary-*
-          path: results
-
-      # The night before, for "what changed since".
-      - name: The previous night's results
+      # tests/canary/in-container.sh writes the results; this step judges
+      # them, so the artifact above is uploaded either way.
+      - name: The contracts hold and every test group passed
         env:
-          GH_TOKEN: ${{ github.token }}
+          NAME: ${{ matrix.name }}
         run: |
-          # --event schedule: the nightly runs only, never a pull
-          # request's run of a changed canary.yml.
-          prev=$(gh run list --workflow canary.yml --event schedule --status completed --limit 2 --json databaseId --jq '.[1].databaseId // empty')
-          mkdir -p previous
-          [ -z "$prev" ] || gh run download "$prev" --pattern 'canary-*' --dir previous || true
-
-      - name: Issues for what broke, closed for what is green again
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          # download-artifact names the folders after the artifacts.
-          for d in results/canary-* previous/canary-*; do
-            [ -d "$d" ] && mv "$d" "$(dirname "$d")/out-${d##*/canary-}"
-          done
-          python3 -I scripts/canary-report.py results --previous previous
+          out="$RUNNER_TEMP/out-$NAME"
+          if ! grep -qx ok "$out/setup.txt"; then
+            echo "::error::$NAME could not be set up (packages or the mirror); see setup.log in the artifact"
+            exit 1
+          fi
+          python3 -I - "$out/contracts.json" <<'PY'
+          import json, sys
+          # The doctor's last line, {"ok": true, "data": {"contracts": [...]}}
+          # (docs/json-interface.md). Empty, missing, an error reply or another
+          # shape gives no verdict, so the run fails.
+          try:
+              with open(sys.argv[1]) as f:
+                  reply = json.load(f)
+              if reply["ok"] is not True:
+                  raise ValueError(f"the doctor answered with an error: {reply.get('error')}")
+              broken = [c["id"] for c in reply["data"]["contracts"] if c["state"] == "broken"]
+          except (OSError, ValueError, KeyError, TypeError, AttributeError) as e:
+              print(f"::error::contracts.json cannot be read ({type(e).__name__}: {e}); see the artifact")
+              sys.exit(1)
+          for c in broken:
+              print(f"::error::contract broken: {c}")
+          sys.exit(1 if broken else 0)
+          PY
+          if grep '^FAIL ' "$out/tests.txt"; then
+            echo "::error::a test group failed twice; see tests.log in the artifact"
+            exit 1
+          fi

@@ -23,9 +23,6 @@ not a promise on the website.
 Clean, auditable and tested code serves all five, above all Security and
 Simplicity.
 
-New to maintaining SAM, or back after a break? Start with the
-[maintainer handbook](docs/handbook/index.md).
-
 ## Before you start
 
 - **Bugs:** open an issue with the *Bug report* form. For anything that

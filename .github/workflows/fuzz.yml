@@ -1,0 +1,107 @@
+# Weekly fuzz run: the parsers of untrusted data get many more rounds than
+# in every change's tests, with a random seed drawn when the run starts
+# (named in the log, so a failure can be repeated), so every week tries
+# inputs nobody knew in advance. A failure fails the run, which GitHub
+# shows on the Actions tab and reports like any failed scheduled run.
+# Never required for merging.
+name: Weekly fuzz run
+
+on:
+  schedule:
+    - cron: "23 1 * * 6"
+  workflow_dispatch:
+    inputs:
+      fuzz_rounds:
+        description: "Fuzz rounds per parser"
+        required: false
+        default: "100000"
+      fuzz_seed:
+        description: "Fuzz seed, to repeat a run (default: a new random one)"
+        required: false
+
+permissions:
+  contents: read
+
+# Every step's shell is bash with -eo pipefail:
+# without it a failing command piped into tee would leave its step green.
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  fuzz:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 340
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: System packages
+        timeout-minutes: 20
+        run: |
+          # Mirror choice and time limits: see the script.
+          # The whole suite's packages, the same list as CI's test job.
+          scripts/ci-packages.sh --suite
+      - name: Allow user namespaces for Bubblewrap
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - name: Rust (stable)
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: fuzz-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Cargo.lock') }}
+          restore-keys: fuzz-${{ runner.os }}-${{ runner.arch }}-
+      # SAM's own xdg-dbus-proxy: a developer build takes it from its own
+      # build folder (nothing here sets SAM_DBUS_PROXY), so it is built into
+      # target/debug before any test. The script builds it again every time
+      # and fails unless the copy prints the pinned version, so a stale or
+      # missing copy (also from the cache of target/) fails this step, never
+      # a test.
+      - name: SAM's own D-Bus filter
+        # Upstream's tests must run here (scripts/build-dbus-proxy.sh).
+        env:
+          SAM_DBUS_PROXY_TESTS: required
+        run: scripts/build-dbus-proxy.sh target/debug
+      # The rounds are used in shell arithmetic, which would run a command
+      # hidden in the text ($((ROUNDS / 10))): only digits pass, as for the
+      # seed.
+      - name: Fuzz rounds are a number
+        env:
+          ROUNDS: ${{ inputs.fuzz_rounds || '100000' }}
+        run: |
+          case "$ROUNDS" in
+            ''|*[!0-9]*) echo "fuzz_rounds must be a number, not: $ROUNDS" >&2; exit 1 ;;
+          esac
+      - name: Long fuzz run
+        env:
+          ROUNDS: ${{ inputs.fuzz_rounds || '100000' }}
+          SEED: ${{ inputs.fuzz_seed }}
+        run: |
+          # Random, never in the repository: a change cannot be shaped to
+          # pass the inputs it will meet.
+          case "$SEED" in
+            ''|*[!0-9]*) seed=$(od -An -N4 -tu4 /dev/urandom | tr -d ' ') ;;
+            *) seed=$SEED ;;
+          esac
+          echo "Seed $seed, $ROUNDS rounds per parser" | tee -a "$GITHUB_STEP_SUMMARY"
+          rc=0
+          SAM_REQUIRE_SANDBOX=1 SAM_FUZZ_SEED=$seed SAM_FUZZ_ITERS=$ROUNDS \
+            cargo test --locked -p sam-runner --test fuzz -- --nocapture || rc=1
+          # The targeted fuzzers (sections, zsync, desktop files, the
+          # unguarded preview) and the terminal filter's model; a tenth of
+          # the rounds, as zsync planning may take up to two seconds a round.
+          SAM_REQUIRE_SANDBOX=1 SAM_FUZZ_SEED=$seed SAM_FUZZ_ITERS=$((ROUNDS / 10)) \
+            cargo test --locked -p sam-runner --test fuzz_targets -- --nocapture || rc=1
+          SAM_REQUIRE_SANDBOX=1 SAM_FUZZ_SEED=$seed SAM_FUZZ_ITERS=$ROUNDS \
+            cargo test --locked -p sam-core --test terminal_fuzz -- --nocapture || rc=1
+          exit "$rc"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: failure()
+        with:
+          name: fuzz-crashes
+          path: target/tmp/fuzz-crashes

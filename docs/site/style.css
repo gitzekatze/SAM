@@ -292,7 +292,7 @@ a.row:hover .more { transform: translateX(3px); }
 .callout.warning, .callout.caution { border-color: color-mix(in srgb, var(--warn) 40%, transparent); background: var(--warn-soft); }
 .callout.warning .callout-label, .callout.caution .callout-label { color: var(--warn); }
 
-/* Dashboard tiles: a table with bold labels becomes tiles with the number large */
+/* Tiles: a table with bold labels becomes tiles with the number large */
 .tiles { display: grid; gap: 0.9rem; grid-template-columns: repeat(auto-fit, minmax(min(210px, 100%), 1fr)); margin: 1.4rem 0; }
 .tile { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 1rem 1.1rem; min-width: 0; }
 .tile span { display: block; font-size: 0.74rem; font-weight: 750; letter-spacing: 0.07em; text-transform: uppercase; color: var(--muted); }
@@ -302,19 +302,6 @@ a.row:hover .more { transform: translateX(3px); }
 /* Bars drawn with block characters in a document become real bars */
 .meter { display: inline-block; vertical-align: middle; width: 7.5rem; height: 0.6rem; border-radius: 999px; background: var(--bg-soft); border: 1px solid var(--line); overflow: hidden; margin-right: 0.45rem; }
 .meter i { display: block; height: 100%; border-radius: 999px; background: linear-gradient(90deg, var(--green-dark), var(--green-light)); }
-.history { margin: 2.2rem 0 1rem; }
-
-/* Dashboard */
-.bars { display: grid; gap: 0.55rem; }
-.bar { display: grid; grid-template-columns: 9rem 1fr 4rem; gap: 0.8rem; align-items: center; font-size: 0.93rem; }
-.bar .track { background: var(--bg-soft); border-radius: 999px; height: 0.8rem; overflow: hidden; border: 1px solid var(--line); }
-.bar .fill { height: 100%; background: linear-gradient(90deg, var(--green-dark), var(--green-light)); border-radius: 999px; }
-.history { display: flex; align-items: flex-end; gap: 0.5rem; height: 160px; padding: 0.5rem 0; }
-.history div { flex: 1; background: linear-gradient(180deg, var(--green-light), var(--green-dark)); border-radius: 6px 6px 0 0; position: relative; min-height: 4px; }
-.history div span { position: absolute; top: -1.4rem; left: 50%; transform: translateX(-50%); font-size: 0.78rem; color: var(--muted); }
-.pill { display: inline-block; padding: 0.15rem 0.6rem; border-radius: 999px; font-size: 0.82rem; font-weight: 700; }
-.pill.ok { background: color-mix(in srgb, var(--green) 18%, transparent); color: var(--accent); }
-.pill.bad { background: rgba(220, 50, 50, 0.15); color: #d23c3c; }
 
 footer { border-top: 1px solid var(--line); color: var(--muted); font-size: 0.9rem; padding: 2rem 0 3rem; }
 footer .wrap { display: flex; gap: 1.5rem; flex-wrap: wrap; justify-content: space-between; }
