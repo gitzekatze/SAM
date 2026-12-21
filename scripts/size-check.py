@@ -8,8 +8,8 @@ direction). Run it from the repository:
     scripts/size-check.py --self-test
 
 The unit is the weighted code line: a line that is neither blank nor only a
-comment, weighing 1 for each 100 characters begun, so that joining lines
-saves nothing. A comment line starts with `//` in Rust (doc comments, `///`
+comment, weighing 1 for each 100 characters begun, so that long lines cannot
+hide growth. A comment line starts with `//` in Rust (doc comments, `///`
 and `//!`, are code: their examples run as tests) and with `#` in the other
 files; a `#!` first line and Rust attributes (`#[...]`) are code.
 
@@ -329,7 +329,8 @@ def self_test():
     same(verdict({"crates/a/tests/t.rs": b"x\n" * 10}, tree(legacy=13)), False,
          "the pull request that adds the check: above its own ceiling")
 
-    env = dict(os.environ, GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1")
+    env = {k: v for k, v in os.environ.items() if k not in ("GIT_DIR", "GIT_WORK_TREE")}
+    env.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1")
     with tempfile.TemporaryDirectory() as t:
         root = pathlib.Path(t)
         for args in (["init", "-q"], ["config", "user.name", "t"], ["config", "user.email", "t@t"]):
