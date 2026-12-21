@@ -1,57 +1,71 @@
 #!/usr/bin/env python3
-"""Lets SAM's code only shrink while the new core grows in its own place (a
-fitness function: an automatic check that holds the code to an agreed
-direction). Run it from the repository:
+"""Lets SAM's code only shrink while the new core grows in its own place.
+Run it from the repository:
 
     scripts/size-check.py                print this tree's counts per area
     scripts/size-check.py --check BASE   compare this tree with the commit BASE
     scripts/size-check.py --self-test
 
-The unit is the code unit: a file weighs 1 for each 100 characters begun
-on its code lines, the lines that are neither blank nor only a comment,
-counted without their leading and trailing spaces. Characters, not lines,
-so that neither long lines nor lines joined together can hide growth. A
-comment line starts with `//` in Rust (doc comments, `///` and `//!`, are
-code: their examples run as tests) and with `#` in the other files; a `#!`
-first line and Rust attributes (`#[...]`) are code.
-
-Every tracked regular file is code or one of the listed kinds of non-code
-(documents, translations, data, images, signatures); a file of any other
-kind fails the check, so no new kind of code goes uncounted. Code is Rust,
-any file whose first line is `#!`, shell, Python, YAML, build files
-(Makefile, PKGBUILD, the RPM files) and style sheets. Tests count like the
-rest.
-
-Each counted file belongs to one area, by the longest path in size-budget.toml
-it lies under (a path names a folder or a single file):
-
-- legacy (`legacy_paths`): today's code, which may only shrink;
-- core (`core_paths`): the new SAM, named by its design; until then it has
-  no paths and `core_budget` is 0.
-
-`--check BASE` reads the limits from size-budget.toml in BASE, never from
-the tree it checks, and CI runs BASE's copy of this script, so a change can
-neither raise its own limits nor change the rules it is held to: either is
-a pull request of its own, merged first. It fails when
-
-- a counted file lies outside both areas;
-- legacy has more code units than in BASE (more than `legacy_allowance`
-  more, when BASE allows some);
-- core has more than `core_budget`;
-- legacy and core together have more than `total` (plus the allowance);
-- a change that used the allowance does not set it back to 0;
-- BASE is missing, or lacks this script or size-budget.toml: the check
-  fails closed.
-
-A count below a limit never fails, so changes made side by side need no
-budget edit.
-
-tokei and scc count code lines too, but neither compares with a base commit
-nor knows these areas, and either would be a new download in CI; the
-counting here is a few lines.
+The comment at the top of the script says what counts and when it fails.
 """
+# A fitness function: an automatic check that holds the code to an agreed
+# direction.
+#
+# The unit is the code unit: 10 tokens begun, added up over a whole area
+# and rounded once, so that neither the length of names, nor spacing, nor
+# line breaks, nor the way code is split into files changes the count. A
+# token is a word (letters, digits and `_`) or any other single character
+# that is not a space. Tokens are counted on code lines, the lines that are
+# neither blank nor only a comment. A comment line starts with `//` in Rust
+# (doc comments, `///` and `//!`, are code: their examples run as tests)
+# and with `#` in the other files; a `#!` first line and Rust attributes
+# (`#[...]`) are code.
+#
+# A trailing comment is left out only where it can be found safely on its
+# own line: in Rust from the first `//`, in shell and Python from the first
+# `#` that follows a space, and only when no quote (`"`, `'` or a backtick)
+# comes before it. Otherwise it counts: in YAML, the build files and style
+# sheets, after a quote, and on doc comment lines. Each line is read on its
+# own, so a line inside a string that spans lines is read like code.
+#
+# Every tracked regular file is code or one of the listed kinds of non-code
+# (documents, translations, data, images, signatures); a file of any other
+# kind fails the check, so no new kind of code goes uncounted. Code is Rust,
+# any file whose first line is `#!`, shell, Python, YAML, build files
+# (Makefile, PKGBUILD, the RPM files) and style sheets. Tests count like the
+# rest.
+#
+# Each counted file belongs to one area, by the longest path in
+# size-budget.toml it lies under (a path names a folder or a single file):
+#
+# - legacy (`legacy_paths`): today's code, which may only shrink;
+# - core (`core_paths`): the new SAM, named by its design; until then it
+#   has no paths and `core_budget` is 0.
+#
+# `--check BASE` reads the limits from size-budget.toml in BASE, never from
+# the tree it checks, and CI runs BASE's copy of this script, so a change
+# can neither raise its own limits nor change the rules it is held to:
+# either is a pull request of its own, merged first. It fails when
+#
+# - a counted file lies outside both areas;
+# - legacy has more code units than in BASE (more than `legacy_allowance`
+#   more, when BASE allows some);
+# - core has more than `core_budget`;
+# - legacy and core together have more than `total` (plus the allowance);
+# - a change that used the allowance does not set it back to 0;
+# - BASE is missing, or lacks this script or size-budget.toml: the check
+#   fails closed.
+#
+# A count below a limit never fails, so changes made side by side need no
+# budget edit. git runs without GIT_DIR and GIT_WORK_TREE, so the
+# repository is always the one the script is run in.
+#
+# tokei and scc count code lines too, but neither compares with a base
+# commit nor knows these areas, and either would be a new download in CI;
+# the counting here is a few lines.
 import os
 import pathlib
+import re
 import subprocess
 import sys
 import tempfile
@@ -60,7 +74,9 @@ import tomllib
 SCRIPT = "scripts/size-check.py"
 BUDGET = "size-budget.toml"
 FIELDS = {"total": int, "legacy_paths": list, "legacy_allowance": int, "core_paths": list, "core_budget": int}
-UNIT = "code units (per file, 1 per 100 characters begun on lines neither blank nor only a comment)"
+PER_UNIT = 10
+UNIT = f"code units ({PER_UNIT} tokens each, added up per area, on lines neither blank nor only a comment)"
+TOKEN = re.compile(r"\w+|[^\w\s]")
 
 # File kinds, matched against "/" + the path's end.
 RUST = (".rs", ".rs.in")
@@ -69,6 +85,7 @@ PLAIN = (".css",)  # every line that is not blank counts
 NON_CODE = (".md", ".1", ".po", ".pot", ".json", ".txt", ".asc", ".sig", ".golden", ".svg", ".png", ".toml",
             ".lock", ".xml", ".desktop", ".SRCINFO", ".AppImage", "/.gitignore", "/.git-blame-ignore-revs",
             "/LICENSE", "/po/LINGUAS", "/crates/sam-detect/contract/msg")
+TRAILING = RUST + (".sh", ".bash", ".py")  # kinds whose trailing comments are left out
 
 
 def comment_mark(path, data):
@@ -87,15 +104,20 @@ def comment_mark(path, data):
                      f"add it to the code or non-code kinds in {SCRIPT}, in a pull request of its own")
 
 
-def weight(mark, text):
-    """The code units of a file: 1 per 100 code characters begun."""
-    chars = 0
+def tokens(mark, text, trailing=False):
+    """The tokens on the code lines of a file, trailing comments left out
+    when `trailing` is set and no quote comes before them."""
+    n = 0
     for i, line in enumerate(text.split("\n")):
         s = line.strip()
         kept = ("///", "//!", "#!") if i == 0 else ("///", "//!")
-        if s and not (mark and s.startswith(mark) and not s.startswith(kept)):
-            chars += len(s)
-    return -(-chars // 100)
+        if not s or mark and s.startswith(mark) and not s.startswith(kept):
+            continue
+        cut = re.search("//" if mark == "//" else r"\s#", s) if trailing and not s.startswith(kept) else None
+        if cut and not any(q in s[:cut.start()] for q in "\"'`"):
+            s = s[:cut.start()]
+        n += len(TOKEN.findall(s))
+    return n
 
 
 def under(path, p):
@@ -110,22 +132,22 @@ def area_of(path, budget):
 
 
 def measure(files, budget):
-    """({"legacy": n, "core": n, "outside": n}, [files outside both areas])
-    from {path: bytes}."""
+    """({"legacy": n, "core": n, "outside": n} in code units, [files outside
+    both areas]) from {path: bytes}."""
     counts, outside = {"legacy": 0, "core": 0, "outside": 0}, []
     for path, data in sorted(files.items()):
         mark = comment_mark(path, data)
         if mark is None:
             continue
         try:
-            n = weight(mark, data.decode("utf-8"))
+            n = tokens(mark, data.decode("utf-8"), ("/" + path).endswith(TRAILING))
         except UnicodeDecodeError as e:
             raise ValueError(f"{path} is not UTF-8 text: {e}") from None
         a = area_of(path, budget) or "outside"
         counts[a] += n
         if a == "outside" and n:
             outside.append(path)
-    return counts, outside
+    return {a: -(-n // PER_UNIT) for a, n in counts.items()}, outside
 
 
 def read_budget(data):
@@ -181,8 +203,9 @@ def check(base_files, files):
 
 
 def git(root, *args, data=None):
+    env = {k: v for k, v in os.environ.items() if k not in ("GIT_DIR", "GIT_WORK_TREE")}
     return subprocess.run(["git", "-C", str(root), *args], input=data, capture_output=True,
-                          check=True).stdout
+                          check=True, env=env).stdout
 
 
 def files_at(root, rev):
@@ -234,20 +257,21 @@ def self_test():
             return
         raise AssertionError((what, "must fail"))
 
-    def chars(mark, text):
-        """100 copies of `text` weigh 1 per code character."""
-        return weight(mark, text * 100)
-
     rs = "//! A crate.\n\n/// A function.\n#[must_use]\npub fn a() -> u8 {\n    // inside\n    1\n}\n"
-    same(chars("//", rs), 58, "rust: plain comments, blank lines and indents left out; doc comments, attributes kept")
-    same(chars("#", "# c\n\nset -eu\n  # indented\necho '# not'\n"), 19, "shell")
-    same(weight("#", "#!/bin/sh\n# c\n"), 1, "a #! first line is code")
-    same(chars("#", "# coding\n#!/not/first\nx = 1\n"), 5, "a #! line that is not the first")
-    same(chars("#", "# CI\nname: CI\non:\n  # when\n  push:\n\njobs: {}\n"), 24, "yaml")
-    same(chars("", "a {\n\n  b: c;\n}\n"), 9, "a style sheet")
-    same([weight("#", "x" * n) for n in (0, 100, 101, 250)], [0, 1, 2, 3], "1 per 100 characters begun")
-    same(chars("//", "let a = f(\n    x,\n);\n"), chars("//", "let a = f(x,);\n"),
-         "joining two lines gives the same weight")
+    same(tokens("//", rs), 27, "rust: plain comments and blank lines left out; doc comments, attributes kept")
+    same(tokens("#", "#!/bin/sh\n# c\n\nset -eu\n  # indented\necho '# not'\n"), 14, "shell")
+    same(tokens("#", "# coding\n#!/not/first\nx = 1\n"), 3, "a #! line that is not the first")
+    same(tokens("#", "# CI\nname: CI\non:\n  # when\n  push:\n\njobs: {}\n"), 11, "yaml")
+    same(tokens("", "a {\n\n  b: c;\n}\n"), 7, "a style sheet")
+    same(tokens("//", "/// a //b\nx; // c d\nlet u = \"a//b\"; // e\nf('a'); // g\n", True), 7 + 2 + 13 + 10,
+         "rust: a trailing comment is left out unless a quote comes before it; doc comments stay whole")
+    same(tokens("#", "#!/bin/sh # a\nx=1 # b c\necho $# d\necho 'e' # f\na=`b` # g\n", True), 8 + 3 + 4 + 6 + 7,
+         "shell: from a # that follows a space, unless a quote comes before it")
+    same(tokens("#", "a: b # c\n"), 5, "yaml keeps its trailing comments")
+    same(tokens("//", "let a = f(b);\n"), tokens("//", "let a_much_longer_name = some_function(argument);\n"),
+         "a short name and a long name weigh the same")
+    same(tokens("//", "let a = f(\n    x,\n);\n"), tokens("//", "let a=f(x,);\n"),
+         "spacing and joined lines do not change the weight")
     same([comment_mark(p, d) for p, d in [
         ("crates/a/src/lib.rs", b""), ("crates/a/src/gen.rs.in", b""), ("tests/env", b"#!/bin/sh\n"),
         ("scripts/a.sh", b""), ("scripts/a.py", b""), (".github/workflows/ci.yaml", b""),
@@ -275,11 +299,18 @@ def self_test():
         files = {BUDGET: budget_text(budget), SCRIPT: b""}
         for name, n in areas.items():
             path = {"legacy": "crates/a/tests/t.rs", "core": "crates/core/a.rs", "outside": "tools/x.py"}[name]
-            files[path] = (b"x" * 100 + b"\n") * n
+            files[path] = b"x\n" * (PER_UNIT * n)
         return files
 
     same(measure({**tree(legacy=3), "tests/gui/c.sh": b"#!/bin/sh\n# c\ntrue\n"}, budget)[0],
          {"legacy": 4, "core": 0, "outside": 0}, "tests count like the rest")
+    same([measure({"crates/a.rs": b"x\n" * n}, budget)[0]["legacy"] for n in (0, 10, 11, 25)], [0, 1, 2, 3],
+         f"1 code unit per {PER_UNIT} tokens begun")
+    same(measure({"crates/a.rs": b"x\n" * 15, "crates/b.rs": b"x\n" * 15}, budget), measure(tree(legacy=3), budget),
+         "splitting or merging files does not change the weight")
+    long_comment = b"x = 1  # " + b"word " * 40 + b"\n"
+    same([measure({p: long_comment}, budget)[0]["legacy"] for p in ("scripts/a.py", "scripts/a.sh", ".github/a.yml")],
+         [1, 1, 5], "shell and Python leave trailing comments out, YAML keeps them")
     fails("a file that is not UTF-8", measure, {"scripts/a.py": b"x = '\xff'\n"}, budget)
     fails("a file of an unknown kind", measure, {**tree(legacy=3), "tools/setup": b"make\n"}, budget)
     same(read_budget(budget_text(core)), core, "the budget file reads back")
@@ -325,24 +356,26 @@ def self_test():
     same(verdict(base, tree(legacy=20, core=2)), False, "the allowance left open")
     same(verdict(base, tree(legacy=17, core=2)), True, "a shrink may keep the allowance")
 
-
-    env = {k: v for k, v in os.environ.items() if k not in ("GIT_DIR", "GIT_WORK_TREE")}
-    env.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1")
     with tempfile.TemporaryDirectory() as t:
-        root = pathlib.Path(t)
+        root = pathlib.Path(t, "repo")
+        root.mkdir()
+        # As in a git hook, GIT_DIR and GIT_WORK_TREE name another repository;
+        # the script's git leaves them out.
+        os.environ.update(GIT_DIR=f"{t}/decoy", GIT_WORK_TREE=f"{t}/decoy", GIT_CONFIG_GLOBAL=os.devnull,
+                          GIT_CONFIG_NOSYSTEM="1")
         for args in (["init", "-q"], ["config", "user.name", "t"], ["config", "user.email", "t@t"]):
-            subprocess.run(["git", "-C", t, *args], check=True, env=env)
+            git(root, *args)
         (root / "scripts").mkdir()
         (root / "scripts" / "a.py").write_bytes(b"x = 1\n")
         (root / "b.md").write_bytes(b"")
         (root / "link.py").symlink_to("scripts/a.py")
         for args in (["add", "."], ["commit", "-q", "-m", "base"]):
-            subprocess.run(["git", "-C", t, *args], check=True, env=env)
+            git(root, *args)
         (root / "scripts" / "a.py").write_bytes(b"x = 1\ny = 2\n")
         same(files_at(root, "HEAD"), {"scripts/a.py": b"x = 1\n", "b.md": b""},
-             "the base is read from git, symlinks left out")
+             "the base is read from git, symlinks left out, GIT_DIR ignored")
         same(tracked_files(root), {"scripts/a.py": b"x = 1\ny = 2\n", "b.md": b""},
-             "this tree is read from the work tree, symlinks left out")
+             "this tree is read from the work tree, symlinks left out, GIT_WORK_TREE ignored")
         fails("a base that is not there", files_at, root, "0" * 40)
         fails("a base that names no commit", files_at, root, "HEAD:scripts")
     print(f"size check: {cases}/{cases} cases right")
