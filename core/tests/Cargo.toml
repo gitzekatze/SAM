@@ -1,0 +1,35 @@
+# The attack tests of the narrow interface: the probe, the app
+# inside the box, and the harness, which runs the cases in cases/ against
+# the sam-jail named by SAM_JAIL. Test code only; nothing here ships.
+[package]
+name = "sam-tests"
+version = "0.0.0"
+publish = false
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+autobins = false
+autotests = false
+autoexamples = false
+autobenches = false
+
+[[bin]]
+name = "sam-probe"
+path = "probe.rs"
+test = false
+
+[[test]]
+name = "cases"
+path = "harness.rs"
+
+[dependencies]
+libc = "0.2"
+serde_json = "1"
+
+[dev-dependencies]
+serde = { version = "1", features = ["derive"] }
+toml = "1"
+
+[lints]
+workspace = true

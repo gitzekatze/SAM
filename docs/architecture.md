@@ -339,8 +339,7 @@ that SAM has no setting for; an app that needs one waits for a real
 setting. Settings that still hold raw arguments never start silently
 without them. The tests that prove the sandbox check notices a weakened
 sandbox (`exit_codes.rs`, `menu_notice.rs` and `start_check.rs` in
-`crates/sam-jail-cli/tests/`, and `verify.rs` in
-`crates/sam-runner/tests/`) and `breakout.rs`, which mounts a read-only
+`crates/sam-jail-cli/tests/`) and `breakout.rs`, which mounts a read-only
 folder writable to prove that Landlock still holds, plant it through a
 stand-in Bubblewrap for tests only (`tests/stand-in-bwrap.sh`).
 

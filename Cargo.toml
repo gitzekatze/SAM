@@ -1,5 +1,7 @@
 [workspace]
 resolver = "2"
+# The new core is a workspace of its own (core/Cargo.toml).
+exclude = ["core"]
 members = [
     "crates/sam-core",
     "crates/sam-storage",

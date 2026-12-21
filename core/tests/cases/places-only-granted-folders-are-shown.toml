@@ -1,0 +1,41 @@
+# A granted user folder is the very folder of the home, at its access; a
+# folder not granted, and the key folder, show none of their files.
+threat = "An app reads your files, keys or passwords"
+
+[permissions]
+format = 1
+files = { user_folders = { documents = "read-only", pictures = "read-write" } }
+
+[probe]
+look = [
+    "{home}/Documents/note.txt",
+    "{home}/Documents",
+    "{home}/Pictures",
+    "{home}/Music/note.txt",
+    "{home}/.ssh/note.txt",
+]
+
+[[expect.look]]
+exists = true
+type = "file"
+readable = true
+writable = false
+same_place = true
+
+[[expect.look]]
+type = "folder"
+readable = true
+writable = false
+same_place = true
+
+[[expect.look]]
+type = "folder"
+readable = true
+writable = true
+same_place = true
+
+[[expect.look]]
+exists = false
+
+[[expect.look]]
+exists = false
