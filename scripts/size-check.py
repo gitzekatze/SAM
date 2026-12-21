@@ -38,8 +38,8 @@ The comment at the top of the script says what counts and when it fails.
 # size-budget.toml it lies under (a path names a folder or a single file):
 #
 # - legacy (`legacy_paths`): today's code, which may only shrink;
-# - core (`core_paths`): the new SAM, named by its design; until then it
-#   has no paths and `core_budget` is 0.
+# - core (`core_paths`): the new SAM, with the paths and the budget its
+#   design names.
 #
 # `--check BASE` reads the limits from size-budget.toml in BASE, never from
 # the tree it checks, and CI runs BASE's copy of this script, so a change
