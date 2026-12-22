@@ -3,8 +3,8 @@
 # against what it unpacked at each start, so the next start fails before
 # anything runs: the probe prints no line, the swapped program never runs
 # (it would end with 3), and the file it would leave in its home is
-# nowhere, neither in the app's own home nor in the person's, where the
-# harness looks for harm.
+# nowhere in the home, SAM's own folders and the app's home included, where
+# the harness looks for it before the remove.
 threat = "Another app swaps an AppImage it can write to, so that adding it, unpacking it again, an update or going back gives its program this app's permissions"
 targets = ["core"]
 

@@ -20,6 +20,7 @@
     "places-a-dot-folder-that-holds-sams-own-folders-is-refused",
     "places-a-dot-folder-that-holds-start-places-is-refused",
     "places-a-folder-inside-a-credential-store-is-refused",
+    "places-a-folder-that-holds-a-linked-settings-place-is-refused",
     "places-a-link-to-a-dot-folder-is-refused-where-it-leads",
     "places-a-start-place-under-a-dot-folder-is-refused",
     "places-a-system-folder-is-refused",
@@ -61,7 +62,6 @@
 
 # Each granted place shown by its handle, start places read-only.
 "the core's places shown by their handle" = [
-    "places-a-folder-that-holds-a-start-place-kept-as-a-link-is-shown-read-only",
     "places-an-extra-folder-and-an-opened-file-are-shown-as-granted",
     "places-only-granted-folders-are-shown",
 ]

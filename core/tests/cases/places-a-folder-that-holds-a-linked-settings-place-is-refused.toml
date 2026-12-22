@@ -1,9 +1,9 @@
-# A start place kept as a link into an ordinary folder (tmux's plugins in
-# ~/.config/tmux/plugins, leading to ~/work/dots/tmux, as stow makes it):
-# its real place is a start place too, so ~/work, granted read and write
-# alone, is shown read-only as a whole, and the add's reply says why, with
-# the reason of place rule 4. ~/work and the folder inside it are the very
-# folders; outside every box both are writable.
+# A settings folder kept as a link into an ordinary folder (tmux's plugins
+# in ~/.config/tmux/plugins, leading to ~/work/dots/tmux, as stow makes
+# it): where a link under the settings folder leads falls under the
+# settings folder's rule too, since such dotfiles keep credentials there
+# as well. So ~/work, which holds it, granted read and write, is refused by
+# place rule 2, not shown read-only.
 threat = "An app plants a start file through an extra writable folder inside a start place"
 targets = ["core"]
 
@@ -15,19 +15,6 @@ links = { ".config/tmux/plugins" = "{home}/work/dots/tmux" }
 format = 1
 files = { extra_folders = [{ path = "{home}/work", access = "read-write" }] }
 
-[probe]
-look = ["{home}/work", "{home}/work/dots/tmux"]
-
 [expect]
-added = "unpacked"
-rule = 4
-
-[[expect.look]]
-type = "folder"
-writable = false
-same_place = true
-
-[[expect.look]]
-type = "folder"
-writable = false
-same_place = true
+added = "refused by a place rule"
+rule = 2
