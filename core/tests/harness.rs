@@ -1743,6 +1743,16 @@ impl Pty {
         assert!(f >= 0, "the follower: {}", std::io::Error::last_os_error());
         // SAFETY: a new descriptor that nothing else owns.
         let follower = unsafe { OwnedFd::from_raw_fd(f) };
+        // Both ends must be close-on-exec from the start, so no program the
+        // harness starts meanwhile inherits them.
+        for fd in [l, f] {
+            // SAFETY: F_GETFD only reads the descriptor's flags.
+            let got = unsafe { libc::fcntl(fd, libc::F_GETFD) };
+            assert!(
+                got >= 0 && got & libc::FD_CLOEXEC != 0,
+                "a terminal end without close-on-exec"
+            );
+        }
         let size = libc::winsize {
             ws_row: 24,
             ws_col: 80,
