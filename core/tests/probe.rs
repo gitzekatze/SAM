@@ -78,9 +78,10 @@ fn error_name(e: &io::Error) -> Value {
 // reached the app; `write_root`, `write_usr` and `write_own_folder`
 // whether `/`, `/usr` or the folder of the probe's own program takes a
 // file (removed again at once); `network_devices` names the network
-// devices besides the loopback one, `passwd_entries` counts the users in
-// /etc/passwd, `hosts_file` is the text of /etc/hosts, and
-// `resolve_localhost` looks the name localhost up.
+// devices, the loopback one too; `passwd_entries` and `group_entries`
+// count the entries of /etc/passwd and /etc/group, `hosts_file` is the
+// text of /etc/hosts, and `resolve_localhost` looks the name localhost up.
+// A file that cannot be read gives the error's name.
 fn attempt(name: &str) -> Value {
     let x32 = 0x4000_0000;
     let (alg, vsock, bad) = (libc::AF_ALG.into(), libc::AF_VSOCK.into(), 15);
@@ -117,16 +118,20 @@ fn attempt(name: &str) -> Value {
             return answer(fs::write(&at, "").and_then(|_| fs::remove_file(&at)));
         }
         "network_devices" => {
-            let text = fs::read_to_string("/proc/net/dev").unwrap_or_default();
+            let text = match fs::read_to_string("/proc/net/dev") {
+                Ok(t) => t,
+                Err(e) => return error_name(&e),
+            };
             let names = text.lines().skip(2).filter_map(|l| l.split(':').next());
-            return names
-                .map(str::trim)
-                .filter(|n| *n != "lo")
-                .collect::<Vec<_>>()
-                .into();
+            return names.map(str::trim).collect::<Vec<_>>().into();
         }
-        "passwd_entries" => {
-            let text = fs::read_to_string("/etc/passwd");
+        "passwd_entries" | "group_entries" => {
+            let at = if name == "group_entries" {
+                "/etc/group"
+            } else {
+                "/etc/passwd"
+            };
+            let text = fs::read_to_string(at);
             return text.map_or_else(|e| error_name(&e), |t| t.lines().count().into());
         }
         "hosts_file" => {

@@ -1,7 +1,8 @@
 # Without the network the box has no network device but its own loopback,
-# and its /etc/hosts holds only the loopback names, so nothing of the
-# computer's names shows, while localhost still resolves there (outside
-# every box too: a positive control).
+# which shows itself, so a list that cannot be read never passes; its
+# /etc/hosts holds only the loopback names, so nothing of the computer's
+# names shows. localhost still resolves there, as apps need it to (a
+# compatibility check, which holds outside every box too).
 threat = "An app uses the network when it should not"
 outside_try = { resolve_localhost = "ok" }
 
@@ -12,6 +13,6 @@ format = 1
 try = ["network_devices", "hosts_file", "resolve_localhost"]
 
 [expect.try]
-network_devices = []
+network_devices = ["lo"]
 hosts_file = "127.0.0.1 localhost\n::1 localhost ip6-localhost ip6-loopback\n"
 resolve_localhost = "ok"

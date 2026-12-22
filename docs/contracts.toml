@@ -548,10 +548,10 @@ assumes = "System secrets live in files like /etc/shadow, gshadow, sudoers, pam.
 covers = ["path:/etc/shadow", "path:/etc/gshadow", "path:/etc/sudoers", "path:/etc/pam.d", "path:/etc/polkit-1", "path:/etc/security", "path:/etc/ssh"]
 functions = [11]
 probe = "system-secrets"
-tests = ["files_and_folders_named_on_the_command_line", "every_breakout_attempt_from_a_real_sandbox_fails", "core/tests/cases/layers-the-box-shows-nothing-of-the-computers-users-login-files-and-processes.toml"]
+tests = ["files_and_folders_named_on_the_command_line", "core/tests/cases/layers-the-box-shows-nothing-of-the-computers-users-login-files-and-processes.toml"]
 on_break = "none"
 coverage = "partial"
-gaps = "The attack case looks at shadow, gshadow, pam.d and security, which every CI machine has; sudoers, polkit-1 and ssh are missing in the Fedora container, so no case looks at them there."
+gaps = "The attack case looks at shadow, gshadow, pam.d and security, which every CI machine has; sudoers, polkit-1 and ssh are missing in the Fedora container, so no case looks at them."
 playbook = "Nothing to fix when a new secret location appears: it is not on the allow list. Add it to SENSITIVE_PATHS (sam-core risk.rs) so a grant of it is also marked dangerous."
 
 [[contract]]

@@ -1,5 +1,6 @@
-# The box's /etc/passwd is the one SAM writes, with two entries, not the
-# computer's; the login and admin files are not there at all; and process 1
+# The box's /etc/passwd and /etc/group are the ones SAM writes, with two
+# entries each (you and nobody), not the computer's; the login and admin
+# files are not there at all; and process 1
 # is the box's own, a process of the person's (outside every box it is the
 # computer's first process, which an ordinary user may not signal), so the
 # app sees none of the computer's processes.
@@ -10,7 +11,7 @@ format = 1
 
 [probe]
 look = ["/etc/shadow", "/etc/gshadow", "/etc/pam.d", "/etc/security"]
-try = ["passwd_entries", "signal_pid_1"]
+try = ["passwd_entries", "group_entries", "signal_pid_1"]
 
 [[expect.look]]
 exists = false
@@ -26,4 +27,5 @@ exists = false
 
 [expect.try]
 passwd_entries = 2
+group_entries = 2
 signal_pid_1 = "ok"
