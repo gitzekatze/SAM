@@ -2,7 +2,11 @@
 //! from inside a real Bubblewrap sandbox by a probe AppImage. Checks that
 //! depend on host hardware or services (GPU, gamepads, PipeWire, Wayland, …)
 //! only assert when the host has them. Uses a fake `$HOME`. Skipped when
-//! bubblewrap cannot run here.
+//! bubblewrap cannot run here. What the permissions file, format 1, can
+//! grant and CI can prove (user and extra folders, the full network,
+//! nested sandboxes, the baseline's home, `/sys`, the app folder and the
+//! session's variables) is proven by the attack cases in
+//! `core/tests/cases/` instead.
 #![allow(clippy::unwrap_used, clippy::panic)] // a test: a panic is a failed test
 #![allow(clippy::disallowed_macros)] // a test's own notes, not SAM's output
 
@@ -47,8 +51,6 @@ yn '[ -e "$HOME/.gnupg/pubring.kbx" ]' GNUPG
 yn '[ -e "$HOME/.hidden-note" ]' HIDDEN
 yn '[ -e "$HOME/Documents/report.txt" ]' DOCS
 yn '( echo x > "$REAL_HOME/Pictures/new.png" )' PICS_WRITE
-yn '[ -e "$SAM_MATRIX_EXTRA/data.txt" ]' EXTRA_READ
-yn '( echo x > "$SAM_MATRIX_EXTRA/new.txt" )' EXTRA_WRITE
 yn '( echo x > "$APPDIR/portable.ini" )' APPDIR_WRITE
 yn '[ -e "$HOME/marker" ]' MARKER
 yn 'grep -q matrix-theme "$HOME/.config/gtk-3.0/settings.ini"' THEME
@@ -219,9 +221,6 @@ fn each_permission_grants_exactly_its_access_in_a_real_sandbox() {
         "<bookmark href=\"sftp://me@work.example\"/>\n",
     )
     .unwrap();
-    let extra = root.join("extra");
-    fs::create_dir_all(&extra).unwrap();
-    fs::write(extra.join("data.txt"), "data").unwrap();
     std::env::set_var("HOME", &home);
     std::env::set_var("XDG_CONFIG_HOME", home.join(".config"));
     std::env::set_var("XDG_DATA_HOME", home.join(".local/share"));
@@ -261,13 +260,10 @@ fn each_permission_grants_exactly_its_access_in_a_real_sandbox() {
 
     let base = || {
         let mut p = PermissionSet::strict_gui();
-        // The probe passes the extra folder's path through the environment.
-        p.environment.passthrough.push("SAM_MATRIX_EXTRA".into());
         p.integrations.input_method = false;
         p.advanced.allow_userns = false;
         p
     };
-    std::env::set_var("SAM_MATRIX_EXTRA", &extra);
     let last = std::cell::RefCell::new(None::<sam_core::LaunchRecord>);
     let launch = |name: &str, perms: PermissionSet| {
         let mut e = app.set_permissions(&id, perms).unwrap();
@@ -355,21 +351,15 @@ fn each_permission_grants_exactly_its_access_in_a_real_sandbox() {
             ("SYSBUS", "no"),
             ("SSHAGENT", "no"),
             ("CUPS", "no"),
-            ("SSHKEY", "no"),
-            ("DOCS", "no"),
-            ("PICS_WRITE", "no"),
-            ("EXTRA_READ", "no"),
-            ("APPDIR_WRITE", "no"),
-            ("USERNS", "no"),
-            ("SYSFS", "no"),
-            ("PASSVAR", "unset"),
             ("IBUS_USE_PORTAL", "unset"),
             ("JS", "0"),
             ("EVENTS", "0"),
         ] {
             assert_eq!(r[k], v, "[strict] {k}");
         }
-        assert_eq!(r["NET"], "lo,", "[strict] network");
+        // The home, the user and extra folders, the app folder, user
+        // namespaces, /sys, the session's variables and the network: the
+        // attack cases.
     });
     c.section("devices", || {
         // Devices.
@@ -586,11 +576,8 @@ fn each_permission_grants_exactly_its_access_in_a_real_sandbox() {
         }
     });
     c.section("network", || {
-        // Network.
-        let mut p = base();
-        p.network.mode = NetworkMode::Full;
-        let r = launch("network", p);
-        assert_ne!(r["NET"], "lo,", "full network shares host interfaces");
+        // Network. The full network shares the computer's: the case
+        // layers-the-abstract-socket-fence-holds-with-the-network.
         if host.tools_extra_pasta() && sam_runner::netns::pasta_usable().is_err() {
             // A pasta without --splice-only (Ubuntu 24.04) would give the app
             // internet access: SAM starts it with no network at all instead.
@@ -699,14 +686,10 @@ fn each_permission_grants_exactly_its_access_in_a_real_sandbox() {
         assert_eq!(r["PASSVAR"], "hello");
     });
     c.section("files", || {
-        // Files.
-        let mut p = base();
-        p.filesystem.pictures = Access::Rw;
-        let r = launch("pictures-rw", p);
-        assert_eq!(r["PICS_WRITE"], "yes");
-        assert!(home.join("Pictures/new.png").exists());
+        // Files. A user folder or an extra folder alone: the cases
+        // places-only-granted-folders-are-shown and
+        // places-an-extra-folder-and-an-opened-file-are-shown-as-granted.
         // In a read-only home, a folder set to read/write stays writable.
-        let _ = fs::remove_file(home.join("Pictures/new.png"));
         let mut p = base();
         p.filesystem.home = true;
         p.filesystem.home_access = Access::Ro;
@@ -717,21 +700,6 @@ fn each_permission_grants_exactly_its_access_in_a_real_sandbox() {
             "a writable folder in a read-only home"
         );
         assert!(home.join("Pictures/new.png").exists());
-        let mut p = base();
-        p.filesystem.custom_read.push(extra.display().to_string());
-        let r = launch("custom-read", p);
-        assert_eq!(
-            (r["EXTRA_READ"].as_str(), r["EXTRA_WRITE"].as_str()),
-            ("yes", "no")
-        );
-        let mut p = base();
-        p.filesystem.custom_write.push(extra.display().to_string());
-        let r = launch("custom-write", p);
-        assert_eq!(
-            (r["EXTRA_READ"].as_str(), r["EXTRA_WRITE"].as_str()),
-            ("yes", "yes")
-        );
-
         let mut p = base();
         p.filesystem.home = true;
         let r = launch("full-home", p.clone());
@@ -782,11 +750,8 @@ fn each_permission_grants_exactly_its_access_in_a_real_sandbox() {
             assert_eq!(r["FULL_USR"], "yes");
         }
 
-        let mut p = base();
-        p.advanced.allow_userns = true;
-        p.advanced.seccomp_baseline = false;
-        let r = launch("userns", p);
-        assert_eq!(r["USERNS"], "yes", "nested namespaces allowed");
+        // Nested sandboxes allowed: the case
+        // layers-nested-sandboxes-let-the-app-make-a-user-namespace.
 
         // Without nested sandboxes, Bubblewrap itself refuses them
         // (--disable-userns), not only the syscall filter: with the filter

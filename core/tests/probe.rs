@@ -71,7 +71,9 @@ fn error_name(e: &io::Error) -> Value {
 // beyond the kernel's last (SOCK_MAX is 11): the kernel checks the type
 // before it looks for the family or loads its module, so without a filter
 // it answers EINVAL whatever modules it has, while SAM's filter refuses the
-// family first. The x32 calls are those of x86_64; `signal_pid_1` asks
+// family first. `user_namespace` starts a child in a new user namespace,
+// which ends at once, so the probe itself stays where it is. The x32 calls
+// are those of x86_64; `signal_pid_1` asks
 // only whether process 1 may be signalled (signal 0 sends none), which an
 // ordinary user may not do to the computer's own first process.
 // `session_variable` says whether the variable the harness sets around SAM
@@ -107,6 +109,27 @@ fn attempt(name: &str) -> Value {
         ),
         "socketpair_unix" => return answer(UnixStream::pair().map(|_| ())),
         "signal_pid_1" => (libc::SYS_kill, [1, 0, 0, 0]),
+        "user_namespace" => {
+            let flags = libc::CLONE_NEWUSER | libc::SIGCHLD;
+            // SAFETY: a clone without CLONE_VM is a fork: the child only
+            // calls _exit, and the parent waits for it.
+            let started = unsafe {
+                let pid = libc::syscall(libc::SYS_clone, flags, 0, 0, 0, 0);
+                if pid == 0 {
+                    libc::_exit(0);
+                }
+                let failed = io::Error::last_os_error();
+                if pid > 0 {
+                    libc::waitpid(pid as i32, std::ptr::null_mut(), 0);
+                }
+                if pid < 0 {
+                    Err(failed)
+                } else {
+                    Ok(())
+                }
+            };
+            return answer(started);
+        }
         "write_root" | "write_usr" | "write_own_folder" => {
             let own = std::env::current_exe().unwrap_or_default();
             let at = match name {

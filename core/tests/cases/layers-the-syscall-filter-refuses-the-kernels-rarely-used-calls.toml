@@ -31,6 +31,7 @@ try = [
     "socketpair_alg",
     "socket_inet",
     "socketpair_unix",
+    "user_namespace",
 ]
 
 [expect.try]
@@ -47,3 +48,4 @@ socket_vsock = "EAFNOSUPPORT"
 socketpair_alg = "EAFNOSUPPORT"
 socket_inet = "ok"
 socketpair_unix = "ok"
+user_namespace = "EPERM"
