@@ -1,9 +1,11 @@
-# The attack cases in core/tests/cases judge today's SAM through the narrow
-# interface: each job builds today's command line, then runs their harness
-# (core/tests/harness.rs) against it. A case that cannot run fails; none is
-# skipped. The same machines as ci.yml's sandbox jobs: its Ubuntu runners
-# (with user namespaces allowed, as test-part does) and Fedora in a
-# container on Ubuntu (as sandbox-fedora does).
+# SAM's core (core/): core-deny checks its dependencies. The attack cases
+# in core/tests/cases judge today's SAM through the narrow interface: the
+# ubuntu and fedora jobs build today's command line, then run the core's
+# tests, the cases' harness (core/tests/harness.rs) among them, against
+# it. A case that cannot run fails; none is skipped. The same machines as
+# ci.yml's sandbox jobs: its Ubuntu runners (with user namespaces allowed,
+# as test-part does) and Fedora in a container on Ubuntu (as
+# sandbox-fedora does).
 name: Core
 
 on:
@@ -25,6 +27,27 @@ defaults:
     shell: bash
 
 jobs:
+  # The core's dependencies: security advisories, licences, banned crates,
+  # sources (core/deny.toml), with ci.yml's cargo-deny release, checked
+  # against the checksum GitHub lists for this file of its release.
+  core-deny:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: cargo-deny
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/cargo-deny.tar.gz" https://github.com/EmbarkStudios/cargo-deny/releases/download/0.22.0/cargo-deny-0.22.0-x86_64-unknown-linux-musl.tar.gz
+          echo "98c56e6a408bfa5c3c60744b6015aaa6aa08f743fdeb88386d06fca035bb1786  $RUNNER_TEMP/cargo-deny.tar.gz" | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/cargo-deny"
+          tar -xzf "$RUNNER_TEMP/cargo-deny.tar.gz" -C "$RUNNER_TEMP/cargo-deny" --strip-components=1
+          "$RUNNER_TEMP/cargo-deny/cargo-deny" --version
+      - name: Advisories, licences, banned crates, sources (core/deny.toml)
+        run: |
+          "$RUNNER_TEMP/cargo-deny/cargo-deny" --manifest-path core/Cargo.toml --config core/deny.toml --locked check
+
   ubuntu:
     strategy:
       fail-fast: false
