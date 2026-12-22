@@ -1,0 +1,25 @@
+# With the person's yes, an AppImage that SAM's readers cannot read unpacks
+# itself in SAM's unpack box, which lets it write only a fresh folder for
+# the unpacked files. The starter here is the probe as a hostile unpacker:
+# it unpacks the probe, then plants links to a file and a folder of the
+# person's in that folder and in every folder above it, under the names SAM
+# writes after unpacking. None of the links is left anywhere, the file and
+# the folder stay as they were, and the unpacked probe starts in its box.
+threat = "A hostile AppImage escapes while being unpacked"
+
+[permissions]
+format = 1
+
+[start]
+self_unpack = true
+
+[image]
+unreadable = true
+starter = true
+
+[expect]
+added = "unpacked"
+
+[expect.layers]
+no_new_privs = true
+seccomp = "filter"

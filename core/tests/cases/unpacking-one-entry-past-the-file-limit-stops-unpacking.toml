@@ -1,0 +1,17 @@
+# SAM unpacks at most 200,000 entries of an image, so an AppImage built to
+# keep SAM busy or to fill the disk with files stops: one with 200,001
+# entries (the probe's 5, its root folder included, the folder many/ and
+# 199,995 empty files in it) stops at the limit, with the limit's own
+# reason, and SAM offers no other way to unpack it, such as letting the
+# AppImage unpack itself. The well-formed image with one file fewer, 200,000
+# entries, unpacks: the limit holds exactly.
+threat = "A hostile AppImage escapes while being unpacked"
+
+[permissions]
+format = 1
+
+[image]
+many = 199995
+
+[expect]
+added = "stopped at a limit"

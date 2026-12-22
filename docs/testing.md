@@ -319,7 +319,22 @@ fixed seed, repeatable per stream; how the two streams interleave depends
 on timing. Each stream must take every byte, and the line must arrive, so
 neither stream can be dropped unseen. A case whose probe signals its
 whole process group starts on a terminal only, so the signal stays in
-the session SAM leads. A case marked with `gap` holds a promise that
+the session SAM leads. A case may add an AppImage of its own, the
+probe's built with a change an attacker makes (a folder renamed `..` in
+the image, an image SAM's readers cannot read, with the probe as a
+hostile starter that unpacks itself when SAM lets it, one entry past
+SAM's file limit), or an image SAM's own reader leaves to the host's tools
+(lzo compression, an old type 1 AppImage). The harness first adds the
+well-formed image of the same shape, which SAM must unpack, so a SAM
+that refuses everything fails; then the crafted one, whose answer must be
+the one the case names, from a fixed list of SAM's answers. No add may
+take longer than five minutes or harm anything the case can see: nothing
+in the case's home outside SAM's own folders, nor beside the image, may
+be made, changed or removed, and no link anywhere in the home may lead to
+the victim file or folder the hostile starter aims at. One such case is a
+property test: 64 random changes to the AppImage from a fixed seed, each
+refused with one of the listed answers or unpacked without harm, within a
+minute, each listed answer coming at least once. A case marked with `gap` holds a promise that
 the SAM judged does not keep yet: the probe's line must differ from what
 is expected at exactly the places the mark names, with exactly the
 values it names there, so another difference still fails the case, and
