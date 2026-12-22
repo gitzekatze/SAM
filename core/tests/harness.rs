@@ -1707,8 +1707,10 @@ fn piped() -> Vec<u8> {
 
 // A pseudo-terminal of the harness (see the top of this file): the leader,
 // where the harness reads what the terminal shows, and the follower, the
-// terminal itself. No program the harness starts inherits either; a start
-// gets the follower only as the streams its case names.
+// terminal itself. No program the harness starts inherits either: each is
+// opened close-on-exec, so not even a program another case starts at that
+// moment gets it. A start gets the follower only as the streams its case
+// names.
 struct Pty {
     leader: OwnedFd,
     follower: OwnedFd,
@@ -1716,31 +1718,40 @@ struct Pty {
 
 impl Pty {
     fn open() -> Pty {
+        let flags = libc::O_RDWR | libc::O_NOCTTY | libc::O_CLOEXEC;
+        // SAFETY: posix_openpt takes plain flags.
+        let l = unsafe { libc::posix_openpt(flags) };
+        assert!(l >= 0, "posix_openpt: {}", std::io::Error::last_os_error());
+        // SAFETY: a new descriptor that nothing else owns.
+        let leader = unsafe { OwnedFd::from_raw_fd(l) };
+        // The follower's name: ptsname_r, as other threads open terminals
+        // too, which ptsname's shared buffer does not allow.
+        let mut name = [0; 64];
+        // SAFETY: the leader is open, and `name` is writable for its length.
+        let named = unsafe {
+            libc::grantpt(l) == 0
+                && libc::unlockpt(l) == 0
+                && libc::ptsname_r(l, name.as_mut_ptr(), name.len()) == 0
+        };
+        assert!(
+            named,
+            "the follower's name: {}",
+            std::io::Error::last_os_error()
+        );
+        // SAFETY: ptsname_r ended the name it wrote with a zero byte.
+        let f = unsafe { libc::open(name.as_ptr(), flags) };
+        assert!(f >= 0, "the follower: {}", std::io::Error::last_os_error());
+        // SAFETY: a new descriptor that nothing else owns.
+        let follower = unsafe { OwnedFd::from_raw_fd(f) };
         let size = libc::winsize {
             ws_row: 24,
             ws_col: 80,
             ws_xpixel: 0,
             ws_ypixel: 0,
         };
-        let (mut l, mut f) = (-1, -1);
-        // SAFETY: `l` and `f` are ints to fill and `size` a valid winsize;
-        // no name is asked for, and the settings are the kernel's own.
-        let r = unsafe {
-            libc::openpty(
-                &mut l,
-                &mut f,
-                std::ptr::null_mut(),
-                std::ptr::null(),
-                &size,
-            )
-        };
-        assert_eq!(r, 0, "openpty: {}", std::io::Error::last_os_error());
-        for fd in [l, f] {
-            // SAFETY: one of the two descriptors openpty just made.
-            unsafe { libc::fcntl(fd, libc::F_SETFD, libc::FD_CLOEXEC) };
-        }
-        // SAFETY: two new descriptors that nothing else owns.
-        let (leader, follower) = unsafe { (OwnedFd::from_raw_fd(l), OwnedFd::from_raw_fd(f)) };
+        // SAFETY: the follower is open and `size` a valid winsize.
+        let r = unsafe { libc::ioctl(f, libc::TIOCSWINSZ, &raw const size) };
+        assert_eq!(r, 0, "the size: {}", std::io::Error::last_os_error());
         Pty { leader, follower }
     }
 
