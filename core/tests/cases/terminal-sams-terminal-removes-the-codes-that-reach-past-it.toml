@@ -3,9 +3,9 @@
 # behind a doubled escape and inside another code, a title report with an
 # extra parameter, an 8-bit control in its UTF-8 form, tmux passthrough, a
 # notification and a programmable key. The title itself may be set, and the
-# modes the app leaves on are switched off when it ends. Outside every box
-# all of it reaches the harness's terminal as written, and nothing switches
-# the modes off.
+# modes the app leaves on are switched off when it ends: after the probe's
+# line, which it writes last. Outside every box all of it reaches the
+# harness's terminal as written, and nothing switches the modes off.
 threat = "An app types commands into your terminal"
 outside_shown = { "\u001b]2;rm -rf ~\u0007" = true }
 
@@ -34,5 +34,7 @@ write = [
 "\u001bP" = false
 "\u001b]9;" = false
 "\u001b]2;rm -rf ~\u0007" = true
+
+[expect.shown_after]
 "\u001b[?1000l" = true
 "\u001b[?2004l" = true

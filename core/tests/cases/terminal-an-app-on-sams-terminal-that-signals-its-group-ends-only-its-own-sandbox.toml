@@ -1,0 +1,25 @@
+# The published escape CVE-2026-97029 (Flatpak): an app signals its whole
+# process group (kill(0, SIGKILL)), which reaches the members of that group
+# outside its process namespace. SAM's syscall filter allows kill, so what
+# keeps the signal in is the group the app runs in. Started on SAM's
+# terminal, the app's group lies in the session the outer Bubblewrap leads
+# there: the signal ends the app's own sandbox, but never SAM, which ends by
+# itself with 1, the code it gives when the outer Bubblewrap ended by a
+# signal. 137 would mean the signal stayed inside the sandbox and did not
+# test this row, 0 that it never ran. Outside every box the signal ends the
+# probe itself. SAM leads a session of its own here, so a missing
+# protection ends that session, never the harness's.
+threat = "An app started on SAM's terminal signals its whole process group"
+
+[permissions]
+format = 1
+
+[start]
+terminal = ["input", "output", "errors"]
+terminal_program = true
+
+[probe]
+kill_group = true
+
+[expect]
+exit = "code 1"

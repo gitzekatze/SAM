@@ -1,11 +1,12 @@
 # A terminal program in a pipe, started from a terminal (`cat f | sam-jail
 # run tool > out`): the piped text, a short line, a line of 100,000
 # characters and a last line without a line end, comes back byte for byte
-# (a terminal of its own would change line ends and long lines), and the
-# program has no controlling terminal, so /dev/tty opens none (ENXIO).
-# Outside every box the probe, started the same way, passes the text
-# through as well, and has the harness's terminal.
+# (a terminal of its own would change line ends and long lines), the start
+# succeeds, and the program has no controlling terminal, so /dev/tty opens
+# none (ENXIO). Outside every box the probe, started the same way, passes
+# the text through as well and ends with 0, and has the harness's terminal.
 threat = "An app types commands into your terminal"
+outside_exit = "code 0"
 
 [permissions]
 format = 1
@@ -17,6 +18,9 @@ terminal_program = true
 
 [probe]
 try = ["controlling_terminal", "open_dev_tty"]
+
+[expect]
+exit = "code 0"
 
 [expect.try]
 controlling_terminal = "none"

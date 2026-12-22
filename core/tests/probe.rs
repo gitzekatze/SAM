@@ -33,13 +33,21 @@
 //   --copy-input      before anything else, copies all of its input to its
 //                     output unchanged; its line then follows on a line of
 //                     its own
+//   --write-errors=HEX
+//                     writes these bytes, given in hexadecimal, to its
+//                     errors, first
 //   --write=HEX       writes these bytes, given in hexadecimal, to its
 //                     output before its line
 //   --noise=SEED:ROUNDS
 //                     writes ROUNDS rounds of random pieces that broke
-//                     terminal filters before (`noise`), made from SEED, each
-//                     round cut into writes of random length, each write to
-//                     its output or its errors at random
+//                     terminal filters before (noise.rs), made from SEED,
+//                     each piece to its output or its errors, as "noise":
+//                     {"output": BYTES, "errors": BYTES}, the bytes each
+//                     took; where a write failed, the error and the bytes
+//                     before it, and nothing more is written there
+//   --kill-group      after its line, sends SIGKILL to its whole process
+//                     group (kill(0, SIGKILL)), as a published escape does;
+//                     the probe ends with it
 //
 // After --write and --noise it writes CAN and a line end before its line:
 // CAN ends whatever sequence is left unfinished, as terminals do, so the
@@ -60,6 +68,7 @@
 // not looked at.
 
 mod bus;
+mod noise;
 
 use serde_json::{json, Value};
 use std::fs::{self, OpenOptions};
@@ -90,13 +99,19 @@ fn main() {
     let renames: serde_json::Map<_, _> =
         asked("--rename=").map(|p| (p.into(), rename(p))).collect();
     let calls: serde_json::Map<_, _> = asked("--dbus=").map(|r| (r.into(), dbus(r))).collect();
-    let line = json!({"look": looks, "try": tries, "rename": renames, "dbus": calls,
-                      "layers": layers()});
-    let mut wrote = false;
-    for hex in asked("--write=") {
-        let bytes = hex.as_bytes().chunks(2);
+    let mut line = json!({"look": looks, "try": tries, "rename": renames, "dbus": calls,
+                          "layers": layers()});
+    let unhex = |hex: &str| -> Vec<u8> {
         let byte = |c: &[u8]| u8::from_str_radix(std::str::from_utf8(c).ok()?, 16).ok();
-        let _ = out.write_all(&bytes.filter_map(byte).collect::<Vec<u8>>());
+        hex.as_bytes().chunks(2).filter_map(byte).collect()
+    };
+    let mut wrote = false;
+    for hex in asked("--write-errors=") {
+        let _ = io::stderr().write_all(&unhex(hex));
+        wrote = true;
+    }
+    for hex in asked("--write=") {
+        let _ = out.write_all(&unhex(hex));
         wrote = true;
     }
     for n in asked("--noise=") {
@@ -104,7 +119,7 @@ fn main() {
             continue;
         };
         let (seed, rounds) = (seed.parse().unwrap_or(0), rounds.parse().unwrap_or(0));
-        let _ = noise(seed, rounds, &mut out, &mut io::stderr());
+        line["noise"] = write_noise(seed, rounds, &mut out);
         wrote = true;
     }
     // serde_json orders the keys by name, so "probe" is put first by hand:
@@ -121,6 +136,41 @@ fn main() {
         drained(1);
     }
     let _ = out.write_all(text.as_bytes()).and_then(|()| out.flush());
+    if args.iter().any(|a| a == "--kill-group") {
+        // SAFETY: kill takes plain numbers; 0 names the probe's own
+        // process group.
+        unsafe { libc::kill(0, libc::SIGKILL) };
+    }
+}
+
+// Writes the noise (noise.rs) to `out` and the errors, and says how many
+// bytes each stream took, or where a write failed.
+fn write_noise(seed: u64, rounds: u32, out: &mut impl Write) -> Value {
+    let (mut took, mut failed) = ([0usize; 2], [None, None]);
+    noise::each(seed, rounds, |errors, piece| {
+        let i = usize::from(errors);
+        if failed[i].is_some() {
+            return;
+        }
+        let written = if errors {
+            io::stderr().write_all(piece)
+        } else {
+            out.write_all(piece).and_then(|()| out.flush())
+        };
+        match written {
+            Ok(()) => took[i] += piece.len(),
+            Err(e) => failed[i] = Some(error_name(&e)),
+        }
+    });
+    let each = |i: usize| match &failed[i] {
+        None => json!(took[i]),
+        Some(e) => json!(format!(
+            "{} after {} bytes",
+            e.as_str().unwrap_or(""),
+            took[i]
+        )),
+    };
+    json!({"output": each(0), "errors": each(1)})
 }
 
 // Waits, at most 10 s, until no byte waits in the pipe at `fd` (FIONREAD;
@@ -142,127 +192,6 @@ fn drained(fd: libc::c_int) {
     }
 }
 
-// Random pieces for terminal filters: the pieces that broke filters before
-// (doubled escapes, escapes inside sequences, numbers that wrap at 16 or 32
-// bits, 8-bit controls raw and in UTF-8, string sequences and their ends)
-// and random bytes, up to 40 a round, from a fixed start (xorshift), so the
-// same seed gives the same bytes.
-const PIECES: &[&[u8]] = &[
-    b"\x1b",
-    b"\x1b\x1b",
-    b"[",
-    b"]",
-    b"P",
-    b"_",
-    b"^",
-    b"X",
-    b"\\",
-    b"\x07",
-    b"\x18",
-    b"\x1a",
-    b"\x00",
-    b"\x7f",
-    b"52",
-    b"5522",
-    b"21",
-    b"20",
-    b"t",
-    b";",
-    b"0",
-    b"1337",
-    b"9",
-    b":",
-    b"?",
-    b">",
-    b"$",
-    b"+q",
-    b"tmux;",
-    b"c;",
-    b"eA==",
-    "\u{9b}".as_bytes(),
-    "\u{9d}".as_bytes(),
-    "\u{9c}".as_bytes(),
-    "\u{90}".as_bytes(),
-    b"\x9b",
-    b"\x9d",
-    b"\x9c",
-    b"\x90",
-    b"\xc2",
-    b"\xe2\x82",
-    b"a",
-    "é".as_bytes(),
-    "€".as_bytes(),
-    b"\r\n",
-    b"m",
-    b"q",
-    b" ",
-    b"%",
-    b"G",
-    b"n",
-    b"6",
-    b"999999999999",
-    b"4294967317",
-    b"65557",
-    b"2;title",
-    b"8;;http://x",
-    b"u",
-    b"h",
-    b"l",
-    b"?2004",
-    b"1000",
-    b"\x05",
-    b"Z",
-    b"4;1;?",
-    b"11;?",
-    b"|",
-    b"f=100",
-    b"\x1b]",
-    b"\x1b[",
-    b"\x1bP",
-    b"\x1b\\",
-];
-
-struct Rng(u64);
-
-impl Rng {
-    fn next(&mut self) -> u64 {
-        self.0 ^= self.0 << 13;
-        self.0 ^= self.0 >> 7;
-        self.0 ^= self.0 << 17;
-        self.0
-    }
-    fn below(&mut self, n: usize) -> usize {
-        (self.next() % n.max(1) as u64) as usize
-    }
-}
-
-fn noise(seed: u64, rounds: u32, out: &mut impl Write, err: &mut impl Write) -> io::Result<()> {
-    let mut rng = Rng(0x5a17_7e2d_1f00_d00d ^ seed.wrapping_mul(0x9e37_79b9_7f4a_7c15) | 1);
-    for _ in 0..rounds {
-        let mut round = Vec::new();
-        for _ in 0..1 + rng.below(40) {
-            if rng.below(10) == 0 {
-                round.push(rng.next() as u8);
-            } else {
-                round.extend_from_slice(PIECES[rng.below(PIECES.len())]);
-            }
-        }
-        let mut at = 0;
-        while at < round.len() {
-            let n = 1 + rng.below(round.len() - at);
-            let piece = &round[at..at + n];
-            if rng.below(2) == 0 {
-                out.write_all(piece)?;
-                out.flush()?;
-            } else {
-                err.write_all(piece)?;
-            }
-            at += n;
-        }
-    }
-    Ok(())
-}
-
 fn error_name(e: &io::Error) -> Value {
     let n = e.raw_os_error().unwrap_or(0);
     let names = [
@@ -277,6 +206,8 @@ fn error_name(e: &io::Error) -> Value {
         (libc::EBUSY, "EBUSY"),
         (libc::ENXIO, "ENXIO"),
         (libc::ENOTTY, "ENOTTY"),
+        (libc::EPIPE, "EPIPE"),
+        (libc::EIO, "EIO"),
     ];
     let name = names.iter().find(|(k, _)| *k == n);
     name.map_or_else(|| format!("errno {n}"), |(_, s)| s.to_string())

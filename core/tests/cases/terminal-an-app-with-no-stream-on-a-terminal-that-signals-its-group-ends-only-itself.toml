@@ -1,0 +1,21 @@
+# The same escape with none of the app's streams on a terminal (input from
+# nowhere, output and errors to files, as from the desktop's menu, whose
+# start SAM makes the same way: it looks only at whether input and output
+# are terminals): the app gets a session of its own inside the sandbox
+# (Bubblewrap's --new-session), so the signal ends only the app and SAM's
+# helper beside it. Bubblewrap's first process reports 128 + 9, and SAM
+# ends by itself with that code, 137, as the app's. Outside every box the
+# signal ends the probe itself.
+threat = "An app ends programs outside its sandbox by signalling its whole process group"
+
+[permissions]
+format = 1
+
+[start]
+terminal = []
+
+[probe]
+kill_group = true
+
+[expect]
+exit = "code 137"
