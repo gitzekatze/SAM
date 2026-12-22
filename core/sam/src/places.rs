@@ -18,24 +18,27 @@
 //    the real places of ~/.config, ~/.local/share and the folders
 //    XDG_CONFIG_HOME and XDG_DATA_HOME name (moved to ~/cfg, or ~/.config
 //    leading to ~/Sync/config), and of every link inside a settings folder
-//    or the data folder's keyrings, as with dotfiles kept elsewhere and
-//    linked in: with ~/.config/git leading to ~/dotfiles/git, where Git
-//    keeps its credentials, ~/dotfiles is refused. A start whose
+//    or the data folder's credential folders (DATA_KEYS), as with dotfiles
+//    kept elsewhere and linked in: with ~/.config/git leading to
+//    ~/dotfiles/git, where Git keeps its credentials, ~/dotfiles is
+//    refused. A start whose
 //    XDG_CONFIG_HOME, XDG_DATA_HOME, GNUPGHOME or PASSWORD_STORE_DIR is or
 //    leads to the home or a folder above it is refused, as the keys in that
 //    folder would lie in every grant; such a variable must name a folder
 //    of its own. A variable whose path cannot be followed (a loop of
-//    links, or a path below a file) counts as the place it names;
+//    links, or a path below a file) counts as the place it names, and the
+//    links on the way to the loop as links on the way to it;
 // 3. SAM's own folders, which hold every app's record and private home,
 //    and, while today's SAM still lives beside the core, today's SAM's
 //    folders too;
 // 4. a start place, or a folder that is, holds or lies in the real place
 //    of one, unless it is shown read-only. Start places are where programs
-//    outside any box read commands from when they start, outside the
-//    settings and data folders of rule 2: ~/bin and ~/.local/bin, the data
-//    folder's start folders (DATA_START_FOLDERS), which hold systemd's
-//    user units and menu entries, and the folders XDG_STATE_HOME and
-//    XDG_CACHE_HOME name. The real place of a link inside ~/bin,
+//    outside any box read commands from when they start: ~/bin and
+//    ~/.local/bin, the settings and data folders, wherever they lead, also
+//    where rule 2 leaves them out (to the home, or into a place of rule
+//    5), the data folder's start folders (DATA_START_FOLDERS), which hold
+//    systemd's user units and menu entries, and the folders XDG_STATE_HOME
+//    and XDG_CACHE_HOME name. The real place of a link inside ~/bin,
 //    ~/.local/bin or a start folder of the data folder is a start place
 //    too: with ~/bin/tool leading to ~/tools/tool, ~/tools granted
 //    read-write is shown read-only. A folder grant that breaks this rule
@@ -60,8 +63,8 @@
 //
 // Every grant is judged again at each start, because a link may lead
 // elsewhere by then. Each start reads the top of the home once, for rule
-// 2, follows the links inside the settings folders and the keyrings once
-// a place is judged, and finds the start places once, only when rule 4
+// 2, follows the links inside the settings folders and the credential
+// folders once a place is judged, and finds the start places once, only when rule 4
 // can change something: when a folder is granted read-write or a file is
 // handed in. Links are followed inside those folders, ~/bin, ~/.local/bin
 // and the data folder's start folders, and inside every place they lead
@@ -104,6 +107,10 @@ const DATA_START_FOLDERS: [&str; 6] = [
     "kwin",
 ];
 
+// The data folder's credential folders, whose links are followed for rule
+// 2: the desktop's keyrings, KDE's wallet and KeePassXC's.
+const DATA_KEYS: [&str; 3] = ["keyrings", "kwalletd", "keepassxc"];
+
 // The variables that move the folders of keys and passwords (rule 2).
 const KEYS: [&str; 2] = ["GNUPGHOME", "PASSWORD_STORE_DIR"];
 
@@ -140,7 +147,7 @@ pub struct Host {
     user_dirs: PathBuf,
     // The settings folders, where today's SAM keeps its settings file.
     configs: [PathBuf; 2],
-    // The settings folders and the data folders' keyrings, the folders whose
+    // The settings folders and the data folders' credential folders, whose
     // links lead to places of rule 2.
     settings: Vec<PathBuf>,
     // The places of rule 2 beyond the dot entries, of rule 3 and of rule 5.
@@ -204,11 +211,15 @@ impl Host {
         let datas = [data, home.join(".local/share")];
         let defaults = [configs[1].clone(), datas[1].clone()];
         let mut start: Vec<_> = PROGRAMS.iter().map(|f| (home.join(f), true)).collect();
+        // The settings and data folders stay start places too, wherever they
+        // lead, also where rule 2 leaves them out; settings_links follows
+        // their links.
+        start.extend(configs.iter().chain(&datas).map(|f| (f.clone(), false)));
+        let mut settings = configs.to_vec();
         for d in &datas {
             start.extend(DATA_START_FOLDERS.iter().map(|f| (d.join(f), true)));
+            settings.extend(DATA_KEYS.iter().map(|f| d.join(f)));
         }
-        let mut settings = configs.to_vec();
-        settings.extend(datas.iter().map(|d| d.join("keyrings")));
         let moved = ["XDG_STATE_HOME", "XDG_CACHE_HOME"].map(absolute);
         start.extend(moved.into_iter().flatten().map(|p| (p, false)));
         let mut own = vec![home.join(DATA), home.join(STATE)];
@@ -253,15 +264,14 @@ impl Host {
                 Some(v) => format!("the folder {v} names, which may hold keys"),
                 None => "which may hold keys".to_owned(),
             };
-            // A place that cannot be followed counts as named.
-            let named = || {
-                let real = Place {
-                    real: name.clone(),
-                    named: format!("{name:?}, {kind}"),
-                };
-                (real, Vec::new())
+            // A place that cannot be followed counts as named, and the links
+            // followed on the way, before a loop, count as ways to it.
+            let named = || Place {
+                real: name.clone(),
+                named: format!("{name:?}, {kind}"),
             };
-            let (real, ways) = reach(&host.home, &name, &kind)?.unwrap_or_else(named);
+            let mut ways = Vec::new();
+            let real = reach(&host.home, &name, &kind, &mut ways)?.unwrap_or_else(named);
             if let Some(v) = by.filter(|_| host.home.starts_with(&real.real)) {
                 let how = if real.real == name { "is" } else { "leads to" };
                 let why = format!(
@@ -313,8 +323,7 @@ impl Host {
     fn start_places(&self) -> Result<Vec<Place>, Error> {
         let (mut found, mut todo) = (self.ways.clone(), Vec::new());
         for (name, walk) in &self.start {
-            if let Some((real, ways)) = reach(&self.home, name, "a start place")? {
-                found.extend(ways);
+            if let Some(real) = reach(&self.home, name, "a start place", &mut found)? {
                 todo.push((real, *walk));
             }
         }
@@ -324,21 +333,21 @@ impl Host {
     }
 
     // The real places of the links inside the settings folders and the
-    // keyrings, as start_places finds them, as places of rule 2, and the
-    // links on the way to them as start places. A folder that leads to the
-    // home or a folder above it is not followed.
+    // data folders' credential folders, as start_places finds them, as
+    // places of rule 2, and the links on the way to them as start places. A
+    // folder that leads to the home or a folder above it is not followed.
     fn settings_links(&mut self) -> Result<(), Error> {
-        let (kind, mut todo) = ("which may hold keys", Vec::new());
+        let (kind, mut todo, mut ways) = ("which may hold keys", Vec::new(), Vec::new());
         for name in &self.settings {
-            if let Some((real, _)) = reach(&self.home, name, kind)? {
+            if let Some(real) = reach(&self.home, name, kind, &mut ways)? {
                 if !self.home.starts_with(&real.real) {
                     todo.push((real, true));
                 }
             }
         }
-        let (places, ways) = self.walk(todo, kind)?;
+        let (places, on_way) = self.walk(todo, kind)?;
         self.keys.extend(places);
-        self.ways.extend(ways);
+        self.ways.extend(ways.into_iter().chain(on_way));
         Ok(())
     }
 
@@ -356,10 +365,12 @@ impl Host {
             let top = place.real.clone();
             if walk && !walked.iter().any(|w| top.starts_with(w)) {
                 for link in links_inside(&top)? {
-                    let Some((real, on_way)) = reach(&self.home, &link, kind)? else {
+                    let mut on_way = Vec::new();
+                    let real = reach(&self.home, &link, kind, &mut on_way)?;
+                    ways.extend(on_way.into_iter().filter(|w| !w.real.starts_with(&top)));
+                    let Some(real) = real else {
                         continue;
                     };
-                    ways.extend(on_way.into_iter().filter(|w| !w.real.starts_with(&top)));
                     if !real.real.starts_with(&top) && self.keep(&real.real) {
                         todo.push((real, true));
                     }
@@ -589,28 +600,35 @@ fn resolve(path: &Path, ways: &mut Vec<PathBuf>) -> io::Result<PathBuf> {
     Ok(real)
 }
 
-// Where `name` leads, as `kind` names that place ("a start place"), and
-// each link on the way there but the home and the folders above it.
-fn found(home: &Path, name: &Path, kind: &str) -> io::Result<(Place, Vec<Place>)> {
-    let mut ways = Vec::new();
-    let real = resolve(name, &mut ways)?;
-    ways.retain(|w| !home.starts_with(w));
-    let ways = ways.into_iter().map(|w| Place {
-        named: format!("{w:?}, a link on the way to {real:?}, {kind}"),
+// Where `name` leads, as `kind` names that place ("a start place"); each
+// link on the way there but the home and the folders above it is added to
+// `ways`, also where the way ends in an error, such as a loop.
+fn found(home: &Path, name: &Path, kind: &str, ways: &mut Vec<Place>) -> io::Result<Place> {
+    let mut followed = Vec::new();
+    let real = resolve(name, &mut followed);
+    let to = real.as_deref().unwrap_or(name);
+    followed.retain(|w| !home.starts_with(w));
+    ways.extend(followed.into_iter().map(|w| Place {
+        named: format!("{w:?}, a link on the way to {to:?}, {kind}"),
         real: w,
-    });
-    let ways = ways.collect();
+    }));
+    let real = real?;
     let named = if real == name {
         format!("{real:?}, {kind}")
     } else {
         format!("{real:?}, where {name:?} leads, {kind}")
     };
-    Ok((Place { real, named }, ways))
+    Ok(Place { real, named })
 }
 
 // found, but none where `name` leads nowhere.
-fn reach(home: &Path, name: &Path, kind: &str) -> Result<Option<(Place, Vec<Place>)>, Error> {
-    match found(home, name, kind) {
+fn reach(
+    home: &Path,
+    name: &Path,
+    kind: &str,
+    ways: &mut Vec<Place>,
+) -> Result<Option<Place>, Error> {
+    match found(home, name, kind, ways) {
         Err(e) if nowhere(&e) => Ok(None),
         found => found.map(Some).map_err(|e| failed(name, e)),
     }
@@ -625,8 +643,8 @@ fn all(
 ) -> Result<Vec<Place>, Error> {
     let mut all = Vec::new();
     for name in names {
-        let (real, ways) = found(home, &name, kind).map_err(|e| failed(&name, e))?;
-        all.extend(ways.into_iter().chain([real]));
+        let real = found(home, &name, kind, &mut all).map_err(|e| failed(&name, e))?;
+        all.push(real);
     }
     Ok(all)
 }

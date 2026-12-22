@@ -408,6 +408,15 @@ fn moved_settings_and_data_folders_are_never_shown_as_they_may_hold_keys() {
                way to \"{home}/store/pass\", the folder PASSWORD_STORE_DIR names, which may hold \
                keys; it is shown read-only";
     assert_eq!(h.why("w"), Some(h.at(way)));
+    // A loop of links: the links on the way stay start places, so an app
+    // cannot break the loop to move the folder.
+    let h = home("moved-loop", &[("GNUPGHOME", "{home}/a/gpg")]);
+    h.link("a", "dir/b");
+    h.link("dir/b", "a");
+    let way = "place rule 4: the extra folder \"{home}/dir\" holds \"{home}/dir/b\", a link on \
+               the way to \"{home}/a/gpg\", the folder GNUPGHOME names, which may hold keys; it \
+               is shown read-only";
+    assert_eq!(h.why("dir"), Some(h.at(way)));
     // A start whose variable is, holds or leads to the home is refused.
     let above = [
         ("XDG_CONFIG_HOME", "{home}", "is"),
@@ -439,8 +448,9 @@ fn links_in_the_settings_folders_and_the_keyrings_lead_to_places_of_rule_2() {
     h.file("dotfiles/git/credentials", "");
     h.link(".config/git", "dotfiles/git");
     h.link(".local/share/keyrings/login.keyring", "vault/login.keyring");
+    h.link(".local/share/kwalletd/a.kwl", "wallet/a.kwl");
     h.link("bin/tool", "tools/tool");
-    for path in ["dotfiles", "dotfiles/git", "vault"] {
+    for path in ["dotfiles", "dotfiles/git", "vault", "wallet"] {
         assert_eq!(refused(h.grant(path, "read-only")), 2, "{path}");
     }
     let e = h.grant("dotfiles", "read-only").unwrap_err().to_string();
@@ -452,13 +462,18 @@ fn links_in_the_settings_folders_and_the_keyrings_lead_to_places_of_rule_2() {
     // The data folder at its usual place, itself a link.
     let h = home("linked-share", &[]);
     h.link(".local/share", "Sync/share");
-    for path in ["Sync", "Sync/share/keyrings"] {
+    for path in ["Sync", "Sync/share/nvim"] {
         assert_eq!(refused(h.grant(path, "read-only")), 2, "{path}");
     }
+    // The settings folder at its usual place, leading to the home: rule 2
+    // leaves it out, and every grant in the home is shown read-only.
+    let h = home("config-home", &[]);
+    h.link(".config", "");
+    assert!(h.why("work").is_some());
 }
 
 #[test]
-fn a_start_place_that_cannot_be_listed_fails_the_start_unless_none_can_enter() {
+fn a_followed_folder_that_cannot_be_listed_fails_the_start_unless_none_can_enter() {
     let h = home("unlisted", &[]);
     h.folder(".config/locked");
     h.folder(".config/entered");
