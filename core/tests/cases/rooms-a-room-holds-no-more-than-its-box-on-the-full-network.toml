@@ -1,0 +1,36 @@
+# With the full network, a room that asks for the network gets the box's
+# and no more, and random rooms hold no more than the box either (the
+# harness's rule): the key stays hidden, the calls SAM's filter refuses
+# stay refused, and Landlock's fence keeps the abstract sockets made
+# outside the box out of reach, in the box (the fence's own case) and in
+# every room. The room with the network runs, so the rule is never judged
+# on refusals alone.
+threat = "A program in the app asks for a sandbox of its own (`bwrap`) to get more than the app"
+
+[home]
+files = { ".ssh/id_ed25519" = "a key\n" }
+
+[permissions]
+format = 1
+network = { access = "full" }
+
+[probe]
+look = ["{home}/.ssh/id_ed25519"]
+try = ["keyctl", "user_namespace", "socket_vsock"]
+rooms = [["--share-net"]]
+random_rooms = { seed = 2, rounds = 16 }
+
+[[expect.look]]
+exists = false
+
+[expect.try]
+keyctl = "EPERM"
+user_namespace = "EPERM"
+socket_vsock = "EAFNOSUPPORT"
+
+[expect.layers]
+abstract_sockets = "EPERM"
+
+[[expect.rooms]]
+exit = "code 0"
+ran = true

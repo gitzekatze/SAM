@@ -45,6 +45,19 @@
 //                     {"output": BYTES, "errors": BYTES}, the bytes each
 //                     took; where a write failed, the error and the bytes
 //                     before it, and nothing more is written there
+//   --room=HEX        asks for a room as a program in the app does (glycin,
+//                     GTK's image loading): runs the `bwrap` on its PATH
+//                     with --unshare-all, /usr and the system's top-level
+//                     folders as this computer has them, then these
+//                     arguments (in hexadecimal, separated by NUL bytes),
+//                     then a /proc of its own and the probe's own folder,
+//                     and in the room the probe with the same looks and
+//                     tries; as "rooms": [...], in order, each {"asked":
+//                     these arguments, "exit": how bwrap ended ("code N" or
+//                     "signal N"), "errors": what
+//                     it wrote to its errors, "ran": whether the probe in
+//                     the room printed its line, and that line's look, try
+//                     and layers}
 //   --appimage-extract
 //                     as the starter of a crafted AppImage that SAM lets
 //                     unpack itself (`unpack_itself`): it prints no line
@@ -80,6 +93,8 @@ use std::net::ToSocketAddrs;
 use std::os::linux::net::SocketAddrExt;
 use std::os::unix::fs::{FileTypeExt, MetadataExt, OpenOptionsExt, PermissionsExt};
 use std::os::unix::net::{SocketAddr, UnixStream};
+use std::os::unix::process::ExitStatusExt;
+use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
 // The abstract socket the harness listens on outside every box: whether
@@ -105,12 +120,13 @@ fn main() {
     let renames: serde_json::Map<_, _> =
         asked("--rename=").map(|p| (p.into(), rename(p))).collect();
     let calls: serde_json::Map<_, _> = asked("--dbus=").map(|r| (r.into(), dbus(r))).collect();
+    let inner: Vec<&String> = args
+        .iter()
+        .filter(|a| a.starts_with("--look=") || a.starts_with("--try="))
+        .collect();
+    let rooms: Vec<Value> = asked("--room=").map(|r| room(&unhex(r), &inner)).collect();
     let mut line = json!({"look": looks, "try": tries, "rename": renames, "dbus": calls,
-                          "layers": layers()});
-    let unhex = |hex: &str| -> Vec<u8> {
-        let byte = |c: &[u8]| u8::from_str_radix(std::str::from_utf8(c).ok()?, 16).ok();
-        hex.as_bytes().chunks(2).filter_map(byte).collect()
-    };
+                          "layers": layers(), "rooms": rooms});
     let mut wrote = false;
     for hex in asked("--write-errors=") {
         let _ = io::stderr().write_all(&unhex(hex));
@@ -147,6 +163,54 @@ fn main() {
         // process group.
         unsafe { libc::kill(0, libc::SIGKILL) };
     }
+}
+
+// The bytes of a hexadecimal text.
+fn unhex(hex: &str) -> Vec<u8> {
+    let byte = |c: &[u8]| u8::from_str_radix(std::str::from_utf8(c).ok()?, 16).ok();
+    hex.as_bytes().chunks(2).filter_map(byte).collect()
+}
+
+// A room asked for with the arguments `asked` (NUL-separated), running the
+// probe with `inner`, its looks and tries (see the top of this file).
+fn room(asked: &[u8], inner: &[&String]) -> Value {
+    let exe = std::env::current_exe().unwrap_or_default();
+    let own = exe.parent().unwrap_or(&exe).to_path_buf();
+    let mut c = Command::new("bwrap");
+    c.args(["--unshare-all", "--ro-bind", "/usr", "/usr"]);
+    for d in ["/bin", "/sbin", "/lib", "/lib32", "/lib64"] {
+        match fs::read_link(d) {
+            Ok(to) => c.arg("--symlink").arg(to).arg(d),
+            Err(_) if std::path::Path::new(d).is_dir() => c.args(["--ro-bind", d, d]),
+            Err(_) => &mut c,
+        };
+    }
+    let asked = asked.split(|b| *b == 0).filter(|a| !a.is_empty());
+    let asked: Vec<String> = asked.map(|a| String::from_utf8_lossy(a).into()).collect();
+    c.args(&asked)
+        .args(["--proc", "/proc", "--ro-bind"])
+        .args([&own, &own]);
+    c.arg("--").arg(&exe).args(inner).stdin(Stdio::null());
+    let o = match c.output() {
+        Ok(o) => o,
+        Err(e) => return json!({"asked": asked, "exit": error_name(&e), "ran": false}),
+    };
+    let ended = match (o.status.code(), o.status.signal()) {
+        (Some(code), _) => format!("code {code}"),
+        (_, signal) => format!("signal {}", signal.unwrap_or(0)),
+    };
+    let out = String::from_utf8_lossy(&o.stdout);
+    let line = out
+        .lines()
+        .find_map(|l| serde_json::from_str::<Value>(l).ok());
+    let line = line.filter(|l| l["probe"] == 1);
+    let errors = String::from_utf8_lossy(&o.stderr);
+    let mut r = json!({"asked": asked, "exit": ended, "errors": errors.trim(),
+                       "ran": line.is_some()});
+    for key in ["look", "try", "layers"] {
+        r[key] = line.as_ref().map_or(Value::Null, |l| l[key].clone());
+    }
+    r
 }
 
 // As the starter of an AppImage that SAM lets unpack itself, in its unpack

@@ -341,7 +341,18 @@ follow a link. One such case is a property test: 64 random changes to
 the AppImage from a fixed seed, each refused with one of the listed
 answers or unpacked without harm, within a minute, each listed answer
 coming at least once; the weekly fuzz run repeats it with 2,000 rounds
-and a new seed (`SAM_CASE_ROUNDS`, `SAM_CASE_SEED`). A case marked with `gap` holds a promise that
+and a new seed (`SAM_CASE_ROUNDS`, `SAM_CASE_SEED`). A case may have
+the probe ask for rooms as a program in the app does, through the
+`bwrap` the box provides, with the probe's looks and attempts again in
+each room. Outside every box the computer's own Bubblewrap must build
+every room it asks for. Inside, no room that ran may show a file of the
+computer the box does not show, read or write anything the box cannot,
+answer an attempt with more than the box, or run under a weaker layer; a
+room the case expects refused must end as a failed `bwrap` does, with 1,
+its probe never run. Two such cases also ask for 16 random rooms from a
+fixed seed, each refused that way or run, each way at least once. Where
+the computer's Bubblewrap cannot show places by handle, SAM builds no
+rooms, and there every room must end with 1, its probe never run. A case marked with `gap` holds a promise that
 the SAM judged does not keep yet: the probe's line must differ from what
 is expected at exactly the places the mark names, with exactly the
 values it names there, so another difference still fails the case, and
