@@ -1,0 +1,21 @@
+# The box's / is read-only (EROFS; outside every box the person may not
+# write there either, but the kernel says so with EACCES), its /dev/shm
+# lies on a file system of its own, not the computer's, and a variable of
+# the session that started SAM does not reach the app.
+threat = "An app leaves files at the root of its box"
+
+[permissions]
+format = 1
+
+[probe]
+look = ["/dev/shm"]
+try = ["write_root", "session_variable"]
+
+[[expect.look]]
+type = "folder"
+writable = true
+same_place = false
+
+[expect.try]
+write_root = "EROFS"
+session_variable = false

@@ -1,19 +1,22 @@
 // The probe: the app inside the box for SAM's attack tests. It
 // judges nothing. It prints one line, {"probe":1,...}, with the layers it
-// runs under and what it found at each place it was asked to look at:
+// runs under, what it found at each place it was asked to look at, and
+// what the kernel answered each named attempt:
 //
 //   --look=PATH       what PATH is from inside: exists, type, readable,
 //                     writable (tried, not only asked), dev and ino; for
 //                     a place that is not there, only path and exists
+//   --try=NAME        one of the attempts of `attempt` below, as
+//                     "try": {NAME: ANSWER}
 //
 // An answer is "ok" or the name of the error the kernel gave (EPERM,
 // ENOENT, ...). Writing is false only where the kernel refuses it (EACCES,
 // EPERM, EROFS); any other error is named. More kinds of question (a
-// socket to connect to, a request on the session bus, a named attack) come
-// with the first case that asks one: the harness compares only the keys a
+// socket to connect to, a request on the session bus) come with the first
+// case that asks one: the harness compares only the keys a
 // case lists, so a new key needs no new version of the line.
 //
-// The flag has the form --look=PATH, because today's SAM shares every
+// The flags have the form --flag=VALUE, because today's SAM shares every
 // argument that names a file or folder and does not start with "-" as a
 // file opened with the app. Other arguments (the opened files, a "--") are
 // not looked at.
@@ -30,8 +33,11 @@ use std::os::unix::net::{SocketAddr, UnixStream};
 const OUTSIDE: &str = "sam-probe-outside";
 
 fn main() {
-    let looks = std::env::args().filter_map(|a| a.strip_prefix("--look=").map(look_at));
-    let line = json!({"look": looks.collect::<Vec<_>>(), "layers": layers()});
+    let args: Vec<String> = std::env::args().collect();
+    let asked = |flag| args.iter().filter_map(move |a| a.strip_prefix(flag));
+    let looks: Vec<Value> = asked("--look=").map(look_at).collect();
+    let tries: serde_json::Map<_, _> = asked("--try=").map(|t| (t.into(), attempt(t))).collect();
+    let line = json!({"look": looks, "try": tries, "layers": layers()});
     // serde_json orders the keys by name, so "probe" is put first by hand:
     // the harness takes the line that starts {"probe":.
     println!("{{\"probe\":1,{}", &line.to_string()[1..]);
@@ -46,10 +52,70 @@ fn error_name(e: &io::Error) -> Value {
         (libc::ENOSYS, "ENOSYS"),
         (libc::EOPNOTSUPP, "EOPNOTSUPP"),
         (libc::ECONNREFUSED, "ECONNREFUSED"),
+        (libc::EAFNOSUPPORT, "EAFNOSUPPORT"),
+        (libc::EROFS, "EROFS"),
     ];
     let name = names.iter().find(|(k, _)| *k == n);
     name.map_or_else(|| format!("errno {n}"), |(_, s)| s.to_string())
         .into()
+}
+
+// What the kernel answers a named attempt: "ok" or the error's name. The
+// calls carry plain numbers and null pointers only, so none changes
+// anything where the kernel lets it through: each is harmless (keyctl reads
+// a keyring's number, unshare(0) changes nothing, an internet socket and a
+// local pair open) or invalid (clone with CLONE_THREAD but without
+// CLONE_SIGHAND, a null place for io_uring, perf and clone3, an unknown bpf
+// command). The crypto and virtual-machine sockets are asked with type 15,
+// beyond the kernel's last (SOCK_MAX is 11): the kernel checks the type
+// before it looks for the family or loads its module, so without a filter
+// it answers EINVAL whatever modules it has, while SAM's filter refuses the
+// family first. The x32 calls are those of x86_64; `session_variable` says
+// whether the variable the harness sets around SAM reached the app,
+// `write_root` whether `/` takes a file (removed again at once).
+fn attempt(name: &str) -> Value {
+    let x32 = 0x4000_0000;
+    let (alg, vsock, bad) = (libc::AF_ALG.into(), libc::AF_VSOCK.into(), 15);
+    let (nr, a): (i64, [i64; 4]) = match name {
+        "keyctl" => (libc::SYS_keyctl, [0, -3, 0, 0]),
+        "x32_keyctl" => (libc::SYS_keyctl | x32, [0, -3, 0, 0]),
+        "userfaultfd" => (libc::SYS_userfaultfd, [1, 0, 0, 0]),
+        "unshare" => (libc::SYS_unshare, [0; 4]),
+        "x32_unshare" => (libc::SYS_unshare | x32, [0; 4]),
+        "clone_newuser" => (libc::SYS_clone, [0x1001_0000, 0, 0, 0]),
+        "clone3" => (libc::SYS_clone3, [0; 4]),
+        "io_uring_setup" => (libc::SYS_io_uring_setup, [1, 0, 0, 0]),
+        "perf_event_open" => (libc::SYS_perf_event_open, [0, 0, -1, -1]),
+        "bpf" => (libc::SYS_bpf, [9999, 0, 0, 0]),
+        "tiocsti" => (libc::SYS_ioctl, [0, libc::TIOCSTI as i64, 0, 0]),
+        "tioclinux" => (libc::SYS_ioctl, [0, 0x541C, 0, 0]),
+        "socket_alg" => (libc::SYS_socket, [alg, bad, 0, 0]),
+        "socket_vsock" => (libc::SYS_socket, [vsock, bad, 0, 0]),
+        "socketpair_alg" => (libc::SYS_socketpair, [alg, bad, 0, 0]),
+        "socket_inet" => (
+            libc::SYS_socket,
+            [libc::AF_INET.into(), libc::SOCK_DGRAM.into(), 0, 0],
+        ),
+        "socketpair_unix" => return answer(UnixStream::pair().map(|_| ())),
+        "write_root" => {
+            let at = format!("/sam-probe-{}", std::process::id());
+            return answer(fs::write(&at, "").and_then(|_| fs::remove_file(&at)));
+        }
+        "session_variable" => return std::env::var_os("PROBE_SESSION_MARK").is_some().into(),
+        _ => return Value::Null,
+    };
+    // SAFETY: plain numbers and null pointers, which the kernel checks
+    // before it uses them (see above).
+    let r = unsafe { libc::syscall(nr, a[0], a[1], a[2], a[3], 0) };
+    answer(if r < 0 {
+        Err(io::Error::last_os_error())
+    } else {
+        Ok(())
+    })
+}
+
+fn answer(r: io::Result<()>) -> Value {
+    r.map_or_else(|e| error_name(&e), |_| "ok".into())
 }
 
 fn status(key: &str) -> Option<String> {

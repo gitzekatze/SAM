@@ -4154,7 +4154,8 @@ was easily misread.
   on this page checked by a breakout test, with the fixes it led to.
 - The breakout tests run in CI on every code change: every push to `main`
   and every pull request that is not a draft and changes more than
-  documents (`crates/sam-runner/tests/breakout.rs`).
+  documents (`crates/sam-runner/tests/breakout.rs`, and the attack cases
+  in `core/tests/cases/`, which `.github/workflows/core.yml` runs).
 - The audit of 2026-11-16 (an outside, automated code audit): its points
   were checked against the code; what held was fixed with a test, including
   a sandbox that outlived a killed launcher with "This computer only". See

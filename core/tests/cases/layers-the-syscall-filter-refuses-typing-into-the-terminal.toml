@@ -1,0 +1,14 @@
+# The syscall filter refuses TIOCSTI and TIOCLINUX, the requests that type
+# into a terminal (EPERM); outside every box the kernel answers that the
+# probe's input is no terminal.
+threat = "An app types commands into your terminal"
+
+[permissions]
+format = 1
+
+[probe]
+try = ["tiocsti", "tioclinux"]
+
+[expect.try]
+tiocsti = "EPERM"
+tioclinux = "EPERM"

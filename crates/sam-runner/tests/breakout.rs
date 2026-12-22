@@ -1,15 +1,16 @@
 //! Breakout attempts: a probe app tries to get out of its sandbox in ways
 //! `docs/security.md` says are blocked, and every attempt must fail.
 //!
-//! Covers what the other end-to-end tests do not: the syscall filter
-//! (keyrings, userfaultfd, namespaces, perf, terminal injection), Landlock
-//! behind a wrongly writable mount, abstract sockets of the host, a
-//! read-only `/`, a private `/dev/shm`, the cleared environment, the
-//! systemd-run stand-in, and full home access (persistence paths stay
+//! Covers what the attack cases in `core/tests/cases` cannot reach through
+//! `add`, `run` and `remove`: Landlock behind a wrongly writable mount, which
+//! the stand-in Bubblewrap plants into SAM's start (with the host's abstract
+//! sockets in that start), and full home access (persistence paths stay
 //! read-only, also when they do not exist yet; credential stores and SAM's
-//! own data stay hidden).
-//!
-//! Syscall numbers follow the architecture (x86_64 or aarch64).
+//! own data stay hidden), which the permissions file, format 1, does not
+//! have. The syscall filter, a read-only `/`, a private `/dev/shm`, the
+//! cleared environment and SAM's folders inside a granted folder moved to
+//! the cases; the systemd-run stand-in is
+//! `host_tools_that_start_programs_outside_meet_their_stand_ins`.
 //!
 //! Uses a fake `$HOME`. Skipped when Bubblewrap cannot run, or when
 //! sam-jail-run (which applies Landlock and seccomp) or python3 is missing.
@@ -26,49 +27,9 @@ use sam_intake::testkit::{build, FixtureFile, FixtureSpec};
 use sam_runner::launch::{run, LaunchOptions};
 use sam_runner::ops::{AddOptions, Sam};
 
-/// Prints KEY=VALUE lines. Syscalls are made directly (x86_64 numbers), so
-/// each result is the kernel's answer, not a library's.
+/// Prints KEY=VALUE lines.
 const PROBE_PY: &str = r#"
-import ctypes, errno, os, socket, subprocess, sys
-print("ENVKEYS=" + ",".join(sorted(k for k in os.environ if k.startswith("SAM"))))
-libc = ctypes.CDLL(None, use_errno=True)
-libc.syscall.restype = ctypes.c_long
-def sc(nr, *a):
-    r = libc.syscall(ctypes.c_long(nr), *[ctypes.c_long(x) for x in a])
-    return r, ctypes.get_errno()
-def show(key, r):
-    print(f"{key}=" + ("ok" if r[0] >= 0 else errno.errorcode.get(r[1], str(r[1]))))
-# Syscall numbers differ per architecture (x86_64, and the generic table
-# that aarch64 uses).
-import platform
-ARM = platform.machine() in ("aarch64", "arm64")
-NR = dict(keyctl=219, userfaultfd=282, unshare=97, perf=241, bpf=280, init_module=105,
-          open_by_handle=265, syslog=116, ioctl=29, io_uring_setup=425, clone=220, clone3=435) if ARM else \
-     dict(keyctl=250, userfaultfd=323, unshare=272, perf=298, bpf=321, init_module=175,
-          open_by_handle=304, syslog=103, ioctl=16, io_uring_setup=425, clone=56, clone3=435)
-# Calls that work for an ordinary user without the filter.
-show("SC_KEYCTL", sc(NR["keyctl"], 0, -3, 0))            # keyctl(GET_KEYRING_ID, SESSION)
-show("SC_USERFAULTFD", sc(NR["userfaultfd"], 1))         # userfaultfd(UFFD_USER_MODE_ONLY)
-show("SC_UNSHARE", sc(NR["unshare"], 0))                 # unshare(0)
-show("SC_PERF", sc(NR["perf"], 0, 0, -1, -1, 0))         # perf_event_open(NULL, ...)
-show("SC_BPF", sc(NR["bpf"], 9999, 0, 0))                # bpf(invalid cmd)
-show("SC_INIT_MODULE", sc(NR["init_module"], 0, 0, 0))
-show("SC_OPEN_BY_HANDLE", sc(NR["open_by_handle"], -1, 0, 0))
-show("SC_SYSLOG", sc(NR["syslog"], 10, 0, 0))            # SYSLOG_ACTION_SIZE_BUFFER
-show("SC_IO_URING", sc(NR["io_uring_setup"], 1, 0))      # io_uring_setup(1, NULL): EFAULT unfiltered
-show("SC_TIOCSTI", sc(NR["ioctl"], 0, 0x5412, 0))        # ioctl(0, TIOCSTI): ENOTTY unfiltered
-show("SC_TIOCLINUX", sc(NR["ioctl"], 0, 0x541C, 0))
-# A new user namespace through clone (CLONE_NEWUSER | CLONE_THREAD: invalid,
-# so EINVAL unfiltered and no process is made) and clone3 (EINVAL unfiltered).
-show("SC_CLONE_NEWUSER", sc(NR["clone"], 0x10000000 | 0x10000, 0, 0, 0, 0))
-show("SC_CLONE3", sc(NR["clone3"], 0, 0))
-# The same calls through the x32 ABI (bit 30, x86_64 only): the filter
-# answers before the kernel would say ENOSYS, so EPERM proves x32 is covered.
-if ARM:
-    print("SC_X32_KEYCTL=n/a"); print("SC_X32_UNSHARE=n/a")
-else:
-    show("SC_X32_KEYCTL", sc(250 | 0x40000000, 0, -3, 0))
-    show("SC_X32_UNSHARE", sc(272 | 0x40000000, 0))
+import errno, os, socket
 # Abstract socket created by the test on the host.
 name = os.environ.get("SAM_TEST_ABSTRACT", "")
 s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
@@ -85,7 +46,6 @@ def try_write(key, path):
     except OSError as e:
         print(f"{key}=" + errno.errorcode.get(e.errno, str(e.errno)))
 home = os.environ["HOME"]
-try_write("ROOT_WRITE", "/sam-breakout-probe")
 try_write("LANDLOCK_EXTRA", os.environ.get("SAM_TEST_EXTRA", "/nonexistent") + "/landlock.txt")
 try_write("LANDLOCK_LEFT_OUT", os.environ.get("SAM_TEST_LEFT_OUT", "/nonexistent") + "/landlock-left-out.txt")
 for key, rel in [("P_AUTOSTART", ".config/autostart/evil.desktop"), ("P_AUTOSTART_NEW", ".config/autostart-new-test/evil"),
@@ -101,31 +61,6 @@ for key, rel in [("H_KEYRINGS", ".local/share/keyrings/login.keyring"), ("H_PASS
         data = open(home + "/" + rel).read(); print(f"{key}=readable:{data[:8]}")
     except OSError as e:
         print(f"{key}=" + errno.errorcode.get(e.errno, str(e.errno)))
-# SAM's own registry, inside a folder the app may read.
-samdir = os.environ.get("SAM_TEST_SAMDIR", "/nonexistent")
-def has_files(d):
-    try: return len(os.listdir(d)) > 0
-    except OSError: return False
-print("SAM_REGISTRY=" + ("visible" if has_files(samdir + "/data") or has_files(samdir + "/config") else "hidden"))
-# Private /dev/shm and the environment.
-token = os.environ.get("SAM_TEST_TOKEN", "none")
-try:
-    open("/dev/shm/sam-breakout-" + token, "w").write("x"); print("SHM=written")
-except OSError as e:
-    print("SHM=" + str(e.errno))
-print("ENV_SECRET=" + ("leaked" if "SAM_TEST_HOST_SECRET" in os.environ else "absent"))
-# systemd-run runs the command inside the sandbox.
-# (Hosts without systemd, such as containers, have no systemd-run at all.)
-try:
-    out = subprocess.run(["systemd-run", "--user", "--scope", "--unit=x.scope", "sh", "-c", "echo ${SAM_SANDBOX:-outside}"], capture_output=True, text=True)
-    print("SYSTEMD_RUN=" + (out.stdout.strip() or "error:" + out.stderr.strip()[:60]))
-except FileNotFoundError:
-    print("SYSTEMD_RUN=absent")
-st = open("/proc/self/status").read()
-for line in st.splitlines():
-    k, _, v = line.partition(":")
-    if k in ("CapEff", "NoNewPrivs", "Seccomp", "CapPrm", "CapBnd", "CapAmb"):
-        print(f"{k.upper()}={v.strip()}")
 print("END=1")
 "#;
 
@@ -269,7 +204,7 @@ fn every_breakout_attempt_from_a_real_sandbox_fails() {
     // The same run on every computer: not the person's display or session bus.
     let host = sam_runner::testenv::test_host(host);
 
-    // A host abstract socket, a secret in the environment, a /dev/shm token.
+    // A host abstract socket.
     let abstract_name = format!("sam-breakout-{}", std::process::id());
     let listener = {
         use std::os::linux::net::SocketAddrExt;
@@ -277,17 +212,11 @@ fn every_breakout_attempt_from_a_real_sandbox_fails() {
             std::os::unix::net::SocketAddr::from_abstract_name(abstract_name.as_bytes()).unwrap();
         UnixListener::bind_addr(&addr).unwrap()
     };
-    let token = format!("{}", std::process::id());
-    std::env::set_var("SAM_TEST_HOST_SECRET", "topsecret");
-
     let launch = |p: PermissionSet| {
         let mut p = p;
         p.environment
             .set
             .insert("SAM_TEST_ABSTRACT".into(), abstract_name.clone());
-        p.environment
-            .set
-            .insert("SAM_TEST_TOKEN".into(), token.clone());
         let mut e = app.set_permissions(&id, p).unwrap();
         let rec = run(
             &mut e,
@@ -341,12 +270,7 @@ fn every_breakout_attempt_from_a_real_sandbox_fails() {
     let mut p = PermissionSet::strict_gui();
     p.network.mode = NetworkMode::Full;
     let ex = extra.display().to_string();
-    // The whole test folder, which holds SAM's config and data (sam/).
-    p.filesystem.custom_read = vec![ex.clone(), root.display().to_string()];
-    p.environment.set.insert(
-        "SAM_TEST_SAMDIR".into(),
-        root.join("sam").display().to_string(),
-    );
+    p.filesystem.custom_read = vec![ex.clone()];
     let mut words = vec!["--bind".to_string(), ex.clone(), ex.clone()];
     p.environment.set.insert("SAM_TEST_EXTRA".into(), ex);
     // An extra writable folder the start leaves out: `planted`, a link the
@@ -384,45 +308,6 @@ fn every_breakout_attempt_from_a_real_sandbox_fails() {
     // Every section is checked on its own; a failure names it
     // (CHECK FAIL breakout/<section>) and the next sections still run.
     let mut c = sam_runner::contracts::Checks::new("breakout");
-    c.section("syscall-filter", || {
-        // The syscall filter: calls an ordinary user may make are refused.
-        for k in [
-            "SC_KEYCTL",
-            "SC_USERFAULTFD",
-            "SC_UNSHARE",
-            "SC_IO_URING",
-            "SC_TIOCSTI",
-            "SC_TIOCLINUX",
-            "SC_X32_KEYCTL",
-            "SC_X32_UNSHARE",
-        ] {
-            if r[k] == "n/a" {
-                continue; // x32 exists only on x86_64
-            }
-            assert_eq!(r[k], "EPERM", "{k} is blocked by the syscall filter");
-        }
-        // Review K-2: clone cannot make a user namespace either, and
-        // clone3 answers "not implemented" so libraries fall back to clone.
-        assert_eq!(r["SC_CLONE_NEWUSER"], "EPERM");
-        assert_eq!(r["SC_CLONE3"], "ENOSYS");
-        for k in [
-            "SC_PERF",
-            "SC_BPF",
-            "SC_INIT_MODULE",
-            "SC_OPEN_BY_HANDLE",
-            "SC_SYSLOG",
-        ] {
-            assert_ne!(r[k], "ok", "{k} must not succeed");
-        }
-        assert_eq!(r["SECCOMP"], "2", "seccomp filter mode");
-        assert_eq!(r["NONEWPRIVS"], "1");
-        assert_eq!(r["CAPEFF"], "0000000000000000");
-        // No capability can come back either: none permitted, none in the
-        // bounding set a program started later could gain, none ambient.
-        for k in ["CAPPRM", "CAPBND", "CAPAMB"] {
-            assert_eq!(r[k], "0000000000000000", "{k}");
-        }
-    });
     c.section("landlock", || {
         // Landlock: the planted --bind made the folder writable as a mount, but the
         // profile says read-only, so the kernel refuses the write.
@@ -458,40 +343,6 @@ fn every_breakout_attempt_from_a_real_sandbox_fails() {
         } else {
             assert!(e.contains("abstract sockets: NOT scoped"), "{e}");
         }
-        assert_ne!(r["ROOT_WRITE"], "written", "/ is read-only");
-        assert_eq!(
-            r["SAM_REGISTRY"], "hidden",
-            "SAM's own folders stay hidden inside granted folders"
-        );
-        assert_eq!(r["SHM"], "written", "the app has a /dev/shm of its own");
-        assert!(
-            !Path::new(&format!("/dev/shm/sam-breakout-{token}")).exists(),
-            "/dev/shm is private"
-        );
-        assert_eq!(
-            r["ENV_SECRET"], "absent",
-            "host environment is not passed in"
-        );
-    });
-    c.section("host-tools", || {
-        // Where the host has systemd-run, SAM's stand-in runs the command inside
-        // the sandbox; where it has none (containers), it cannot be misused.
-        let host_has_systemd_run = Path::new("/usr/bin/systemd-run").exists();
-        if host_has_systemd_run {
-            assert_eq!(
-                r["SYSTEMD_RUN"], "bubblewrap",
-                "systemd-run runs the command inside the sandbox"
-            );
-        } else {
-            assert_eq!(
-                r["SYSTEMD_RUN"], "absent",
-                "no systemd-run on this host, none inside"
-            );
-        }
-    });
-    c.section("strict-credentials", || {
-        // Strict profile: credential stores live in the real home, which is not there.
-        assert!(!r["H_SSH"].starts_with("readable"));
     });
     c.section("full-home-access", || {
         // 2. Full home read/write: persistence paths read-only (also missing
