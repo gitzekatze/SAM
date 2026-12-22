@@ -1,4 +1,5 @@
-# Weekly update proposals for the GitHub Actions and the Rust crates.
+# Weekly update proposals for the GitHub Actions and the Rust crates, of
+# today's workspace and of the core's (core/, with its own lock file).
 version: 2
 updates:
   - package-ecosystem: github-actions
@@ -12,4 +13,11 @@ updates:
     groups:
       # One pull request for all patch and minor updates.
       crates:
+        update-types: [minor, patch]
+  - package-ecosystem: cargo
+    directory: /core
+    schedule:
+      interval: weekly
+    groups:
+      core-crates:
         update-types: [minor, patch]

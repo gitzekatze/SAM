@@ -430,9 +430,46 @@ probe end with a code of its own, from 2 to 255: the start must then end
 with that code, which the probe ends with outside every box too. A refused
 start always states how it ends, and its exit status is judged.
 
-The cases run against today's SAM in `.github/workflows/core.yml`:
-`SAM_JAIL=$PWD/target/debug/sam-jail cargo test --manifest-path core/Cargo.toml`;
-without `SAM_JAIL`, or where Bubblewrap cannot run, they fail.
+The same cases judge today's SAM and the new core in `core/`, and
+`SAM_TARGET` says which (`today` or `core`), as `SAM_JAIL` says which
+`sam-jail`; without either, or where Bubblewrap cannot run, they fail.
+For the core the harness uses its narrow interface alone: `add` with a
+permissions file, `run` with each file to open after `--open`, and
+`remove`; for today's SAM it turns the permissions into today's settings.
+A case whose promise differs by design between the two names its target
+(`targets`) and has a pair with the same threat for the other: where
+today's SAM covers a credential store, SAM's own folders or a start place
+inside a shown folder, the core refuses the grant by its place rule, or
+shows the folder that holds a start place read-only as a whole; an add
+may be expected refused by a place rule, with the rule's number. The
+harness's own check proves that every threat row keeps a case for each
+target. In a case, `{sam_data}`, `{sam_state}` and `{other_app_home}`
+stand for SAM's own folders on the SAM judged, which the harm watch
+leaves out too.
+
+On the core, every case is watched for harm, whether it holds or not: a
+file made, changed or removed in the case's home outside SAM's own
+folders, the victim file's bytes copied, a process left running (the
+harness takes each one a start leaves behind as the child subreaper, and
+ends it), a panic of SAM, or a time limit reached (every remove has two
+minutes). `core/tests/waiting.toml` lists the cases that apply to the
+core but that it does not reach yet, each under the part of the core it
+waits for: each listed case runs and must fail without harm; a listed
+case that holds fails the run, so the change that makes it hold takes it
+off the list; a listed name that is no case fails too. Today's SAM ignores
+the list, which a check of the harness's own proves. The run ends with a
+line that counts the cases that hold, those that wait (per part) and
+those that do not apply here (for the other target, or another machine).
+
+The cases run in `.github/workflows/core.yml`: against today's SAM with
+`SAM_TARGET=today SAM_JAIL=$PWD/target/debug/sam-jail cargo test --manifest-path core/Cargo.toml`,
+and against the core in the four core jobs (`core/ci/cases.sh`): Ubuntu
+26.04 on its x86 and ARM runners, and Fedora 44 and Debian 13 in a
+container on Ubuntu 26.04, each with its distribution's Bubblewrap and
+D-Bus filter, the filter at least in the release whose security fixes the
+core relies on. Each core job first checks that the kernel is Linux 6.12
+or newer, which the fence against abstract sockets needs, and that Rust
+is at least the core's `rust-version`.
 
 By hand: `sam-jail verify <app>` on a few real apps should report every check
 as passed. That `sam-jail run` with `security.check_before_launch` on

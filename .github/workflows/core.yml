@@ -1,11 +1,13 @@
 # SAM's core (core/): core-deny checks its dependencies. The attack cases
-# in core/tests/cases judge today's SAM through the narrow interface: the
-# ubuntu and fedora jobs build today's command line, then run the core's
-# tests, the cases' harness (core/tests/harness.rs) among them, against
-# it. A case that cannot run fails; none is skipped. The same machines as
-# ci.yml's sandbox jobs: its Ubuntu runners (with user namespaces allowed,
-# as test-part does) and Fedora in a container on Ubuntu (as
-# sandbox-fedora does).
+# in core/tests/cases judge today's SAM and the core alike, each through
+# the narrow interface, chosen by SAM_TARGET: the ubuntu and fedora jobs
+# build today's command line, then run the core's tests, the cases'
+# harness (core/tests/harness.rs) among them, against it, on the same
+# machines as ci.yml's sandbox jobs: its Ubuntu runners (with user
+# namespaces allowed, as test-part does) and Fedora in a container on
+# Ubuntu (as sandbox-fedora does). The core jobs run them against the core
+# (core/ci/cases.sh), where a case the core does not reach yet is on
+# core/tests/waiting.toml. A case that cannot run fails; none is skipped.
 name: Core
 
 on:
@@ -89,7 +91,7 @@ jobs:
           SAM_DBUS_PROXY_TESTS: required
         run: scripts/build-dbus-proxy.sh target/debug
       - name: The cases against today's SAM
-        run: SAM_JAIL="$PWD/target/debug/sam-jail" cargo test --manifest-path core/Cargo.toml --locked
+        run: SAM_TARGET=today SAM_JAIL="$PWD/target/debug/sam-jail" cargo test --manifest-path core/Cargo.toml --locked
 
   fedora:
     runs-on: ubuntu-24.04
@@ -117,5 +119,24 @@ jobs:
             chown -R tester /src
             su tester -c "cd /src && cargo build --locked -p sam-jail-cli"
             su tester -c "cd /src && SAM_DBUS_PROXY_TESTS=required scripts/build-dbus-proxy.sh target/debug"
-            su tester -c "cd /src && SAM_JAIL=/src/target/debug/sam-jail cargo test --manifest-path core/Cargo.toml --locked"
+            su tester -c "cd /src && SAM_TARGET=today SAM_JAIL=/src/target/debug/sam-jail cargo test --manifest-path core/Cargo.toml --locked"
           '
+
+  # The cases against the core, on each system it supports at the lowest
+  # Bubblewrap and D-Bus filter it accepts: Ubuntu 26.04 on its runners,
+  # Fedora 44 and Debian 13 in a container on Ubuntu 26.04 (core/ci/cases.sh).
+  core:
+    strategy:
+      fail-fast: false
+      matrix:
+        system: [ubuntu-26.04, ubuntu-26.04-arm, fedora-44, debian-13]
+    runs-on: ${{ startsWith(matrix.system, 'ubuntu') && matrix.system || 'ubuntu-26.04' }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: The cases against the core
+        env:
+          SYSTEM: ${{ matrix.system }}
+        run: core/ci/cases.sh "$SYSTEM"
