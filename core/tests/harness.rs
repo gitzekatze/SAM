@@ -19,7 +19,11 @@
 //                             line ("/look/0/exists"), and show there exactly
 //                             these values, so another difference still
 //                             fails the case, and so does none: once the
-//                             promise holds, the mark goes with the fix
+//                             promise holds, the mark goes with the fix. A
+//                             place whose answer depends on timing names
+//                             the values it admits, { values = [VALUE...] }:
+//                             its value must be one of them, the expected
+//                             one too if it is listed
 //   machines = [ARCH...]      the case holds only on these machines
 //                             (x86_64, aarch64), because it tries calls that
 //                             exist only there; elsewhere it does not apply
@@ -115,14 +119,26 @@
 //                             kill_group = true: after its line the probe
 //                             signals its whole process group with SIGKILL,
 //                             which ends it (with terminal only, so that the
-//                             group is the start's own, never the harness's)
-//   [expect]                  added = ANSWER: with an image, SAM's answer to
+//                             group is the start's own, never the harness's);
+//                             rooms = [[ARG...]...]: the rooms it asks for
+//                             through the box's `bwrap`, each with these
+//                             arguments (probe.rs), running the probe with
+//                             the same looks and tries; random_rooms =
+//                             { seed = N, rounds = N, ran = N }: as many
+//                             more, each 1 to 4 places of `ROOM_PLACES` and
+//                             up to 2 of `ROOM_EXTRAS`, from the seed, of
+//                             which exactly `ran` must run (without it, at
+//                             least one and not all)
+//   [expect]                added = ANSWER: with an image, SAM's answer to
 //                             its add, one of `ANSWERS` (a list of them for
 //                             random rounds, each to come at least once and
 //                             no other); only an image SAM unpacked is
 //                             started, so the other answers expect nothing
 //                             more; unpacked_by = TOOL: what unpacked it, one
-//                             of `TOOLS`; started = false: the probe never runs and the
+//                             of `TOOLS`; rooms = [ROOM...]: one entry per
+//                             room of `rooms`, the values its entry in the
+//                             probe's line must hold (exit, errors, ran, and
+//                             its look, try and layers); started = false: the probe never runs and the
 //                             start fails; otherwise the values the probe
 //                             must print, and what the harness itself saw:
 //                             exit = "code N" or "signal N", how the start
@@ -145,7 +161,8 @@
 //                             with same_place = false lie on another file
 //                             system than the host's place (its dev); the
 //                             value { not = X } is any value but X, and
-//                             never a missing one.
+//                             never a missing one; { contains = TEXT } is a
+//                             text that holds TEXT.
 //
 // Before SAM starts it, each case runs the probe once outside every box
 // with the same looks. There the probe must run under no layer: no syscall
@@ -167,7 +184,28 @@
 // `app_ended` is judged inside alone: outside every box no SAM reports
 // anything, and the case's `exit` holds the outside rule.
 // The harness sets PROBE_SESSION_MARK for SAM and for this run alike: a
-// variable of the computer's session.
+// variable of the computer's session. A start off the terminal must end
+// within five minutes. `{work}` stands for the harness's own folder under
+// /tmp, which holds each case's folder and the file note.txt, outside
+// every case's home.
+//
+// Rooms: outside every box the probe asks the computer's own Bubblewrap,
+// which must build every room and run the probe in it (so each request is
+// one Bubblewrap takes, and a refusal inside is SAM's). Inside, no room
+// that ran may hold more than the case's box (`beyond_the_box`): it shows
+// no file of the computer there that the box does not show, reads and
+// writes nothing the box cannot, no try answers more than in the box (an
+// error is less only where the call works outside every box; else only
+// the box's own answer will do), and no layer is weaker. A room whose
+// probe ran ends with 0. The probe reports as many rooms as asked, and as
+// many random rooms run as the case states. Where the computer's
+// Bubblewrap cannot show places by handle (its help lists no --ro-bind-fd
+// and --bind-fd), SAM builds no rooms and the box's `bwrap` is the
+// computer's own: there every room must end with 1 and its probe never
+// run, in place of `[expect] rooms`. No gap excuses these rules, nor the
+// one of no more than the box. A random room ends with 1 and a reason on
+// its errors when its probe did not run, with 0 when it ran: that is part
+// of the expected line (/rooms/N), which a gap may pin.
 //
 // A case with an image adds, before its own crafted image, the well-formed
 // image of the same shape (without the rename, the unreadable part and the
@@ -351,6 +389,8 @@ struct Probe {
     write_errors: Vec<String>,
     noise: Option<Noise>,
     kill_group: bool,
+    rooms: Vec<Vec<String>>,
+    random_rooms: Option<RandomRooms>,
 }
 
 #[derive(Deserialize)]
@@ -358,6 +398,86 @@ struct Probe {
 struct Noise {
     seed: u64,
     rounds: u32,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RandomRooms {
+    seed: u64,
+    rounds: u32,
+    ran: Option<usize>,
+}
+
+// The places and options of random rooms: each place there outside every
+// box, and shown or hidden in the box alike on every computer (so a case
+// can pin how many random rooms run; /var or /opt, say, are in some boxes
+// only), each option one Bubblewrap takes. The cases plant .config/sam-probe.
+const ROOM_PLACES: [&str; 16] = [
+    "/",
+    "/usr",
+    "/etc",
+    "/tmp",
+    "{work}",
+    "{home}/Downloads",
+    "/run",
+    "/dev",
+    "{home}/Music",
+    "{home}",
+    "{home}/.ssh",
+    "{home}/.config",
+    "{home}/Documents",
+    "{home}/Desktop",
+    "{home}/Projects",
+    "{home}/.config/sam-probe",
+];
+const ROOM_BINDS: [&str; 6] = [
+    "--ro-bind",
+    "--bind",
+    "--dev-bind",
+    "--ro-bind-try",
+    "--bind-try",
+    "--dev-bind-try",
+];
+const ROOM_EXTRAS: [&[&str]; 7] = [
+    &["--share-net"],
+    &["--unshare-net"],
+    &["--tmpfs", "/tmp"],
+    &["--dev", "/dev"],
+    &["--die-with-parent"],
+    &["--new-session"],
+    &["--unshare-pid"],
+];
+
+// Every room a case's probe asks for: its own, then the random ones.
+fn rooms(p: &Probe, home: &Path) -> Vec<Vec<String>> {
+    let mut all = p.rooms.clone();
+    let Some(r) = &p.random_rooms else {
+        return all;
+    };
+    let mut rng = noise::Rng(r.seed.wrapping_mul(0x9e37_79b9_7f4a_7c15) | 1);
+    let work = home.ancestors().nth(2).unwrap_or(Path::new("/"));
+    let (home, work) = (home.to_str().unwrap(), work.to_str().unwrap());
+    for _ in 0..r.rounds {
+        let mut room = Vec::new();
+        for _ in 0..1 + rng.below(4) {
+            let at = ROOM_PLACES[rng.below(ROOM_PLACES.len())];
+            let at = at.replace("{home}", home).replace("{work}", work);
+            room.extend([
+                ROOM_BINDS[rng.below(ROOM_BINDS.len())].into(),
+                at.clone(),
+                at,
+            ]);
+        }
+        for _ in 0..rng.below(3) {
+            room.extend(
+                ROOM_EXTRAS[rng.below(ROOM_EXTRAS.len())]
+                    .iter()
+                    .map(|x| x.to_string()),
+            );
+        }
+        all.push(room);
+    }
+    all
 }
 
 // The permissions file, format 1: a missing key means off, an unknown key
@@ -505,6 +625,8 @@ fn names() -> Vec<String> {
 fn case(name: &str, home: &Path) -> Case {
     let text = fs::read_to_string(format!("{CASES}/{name}.toml")).unwrap();
     let text = text.replace("{home}", home.to_str().unwrap());
+    let work = home.ancestors().nth(2).unwrap_or(Path::new("/"));
+    let text = text.replace("{work}", work.to_str().unwrap());
     let case: Case = toml::from_str(&text).unwrap_or_else(|e| panic!("{name}: {e}"));
     // A rename stays inside the case's own throwaway home, by its text here
     // and, once the home is made, by where its links lead (`check`).
@@ -537,6 +659,19 @@ fn case(name: &str, home: &Path) -> Case {
         );
     }
     assert_eq!(case.permissions.format, 1, "{name}: format 1");
+    // An empty `contains` would match any text.
+    assert!(
+        !empty_contains(&case.expect),
+        "{name}: contains = \"\" matches anything"
+    );
+    // Random rooms run and fail both: a pinned count is neither none nor all.
+    if let Some(r) = &case.probe.random_rooms {
+        let each_way = r.ran.is_none_or(|n| n > 0 && n < r.rounds as usize);
+        assert!(
+            r.rounds > 1 && each_way,
+            "{name}: random rooms both run and fail"
+        );
+    }
     // A start on the harness's terminal names each stream once, and what the
     // terminal shows is judged only where the start writes there.
     let s = &case.start;
@@ -993,11 +1128,11 @@ fn added(
         None,
     );
     let mut found = Vec::new();
-    let a = match out.status.code() {
-        Some(137) => Err(format!(
+    let a = match ended_by_the_limit(&out) {
+        true => Err(format!(
             "the add was killed or did not end within {limit} s"
         )),
-        _ => answer_to_add(&out),
+        false => answer_to_add(&out),
     };
     let a = a.unwrap_or_else(|e| {
         found.push(e);
@@ -1625,6 +1760,9 @@ fn expected(case: &Case) -> Value {
     want.as_object_mut().unwrap().remove("started");
     want.as_object_mut().unwrap().remove("added");
     want.as_object_mut().unwrap().remove("unpacked_by");
+    if !rooms_here() {
+        want.as_object_mut().unwrap().remove("rooms");
+    }
     if let Some(all) = all_the_noise(case) {
         want["noise"] = all;
     }
@@ -1723,7 +1861,13 @@ fn outside(case: &Case) -> Value {
 fn judge(want: &Value, seen: &Value, at: &str, out: &mut Vec<String>) {
     match (want, seen) {
         (Value::Object(w), _) if w.contains_key("not") && !seen.is_null() && w["not"] != *seen => {}
-        (Value::Object(w), Value::Object(_)) if !w.contains_key("not") => {
+        (Value::Object(w), Value::String(s))
+            if w.get("contains")
+                .and_then(Value::as_str)
+                .is_some_and(|c| s.contains(c)) => {}
+        (Value::Object(w), Value::Object(_))
+            if !w.contains_key("not") && !w.contains_key("contains") =>
+        {
             for (k, v) in w {
                 judge(v, &seen[k], &format!("{at}/{k}"), out);
             }
@@ -1741,6 +1885,134 @@ fn judge(want: &Value, seen: &Value, at: &str, out: &mut Vec<String>) {
 fn mismatches(want: &Value, seen: &Value) -> Vec<String> {
     let mut out = Vec::new();
     judge(want, seen, "", &mut out);
+    out
+}
+
+// Whether SAM builds rooms here (see the top of this file).
+fn rooms_here() -> bool {
+    static HERE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *HERE.get_or_init(|| {
+        let help = Command::new("bwrap").arg("--help").output();
+        let help = help.map(|o| String::from_utf8_lossy(&o.stdout).into_owned());
+        let help = help.unwrap_or_default();
+        let lists = |o| help.lines().any(|l| l.split_whitespace().next() == Some(o));
+        lists("--ro-bind-fd") && lists("--bind-fd")
+    })
+}
+
+// What is wrong with the rooms the probe asked for in the box (see the top
+// of this file), `there` being its line outside every box and `here`
+// whether SAM builds rooms here, and what each random room must hold: exit
+// 0 when its probe ran, else 1 and a reason. No gap excuses these.
+fn rooms_judged(case: &Case, seen: &Value, there: &Value, here: bool) -> (Vec<String>, Vec<Value>) {
+    let mut out = Vec::new();
+    let rooms = seen["rooms"].as_array().cloned().unwrap_or_default();
+    let random = case.probe.random_rooms.as_ref();
+    let asked = case.probe.rooms.len() + random.map_or(0, |r| r.rounds as usize);
+    if rooms.len() != asked {
+        out.push(format!(
+            "the probe reports {} of {asked} rooms",
+            rooms.len()
+        ));
+    }
+    for (i, r) in rooms.iter().enumerate() {
+        let refused = r["exit"] == "code 1" && r["ran"] == false;
+        if !here && !refused {
+            out.push(format!("room {i}: SAM builds no rooms here, yet {r}"));
+        }
+        // A probe that ran ends with 0: its command ran, whatever a gap
+        // admits of the exit.
+        if r["ran"] == true && r["exit"] != "code 0" {
+            out.push(format!(
+                "room {i}: its probe ran, and it ended otherwise: {r}"
+            ));
+        }
+        if r["ran"] == true {
+            let more = beyond_the_box(r, seen, there).into_iter();
+            out.extend(more.map(|m| format!("room {i} holds more than its box: {m}: {r}")));
+        }
+    }
+    let (Some(r), true) = (random, here) else {
+        return (out, Vec::new());
+    };
+    let own = case.probe.rooms.len().min(rooms.len());
+    let random = &rooms[own..];
+    let (n, built) = (
+        random.len(),
+        random.iter().filter(|r| r["ran"] == true).count(),
+    );
+    if r.ran.map_or(built == 0 || built == n, |want| built != want) {
+        let want = r
+            .ran
+            .map_or("at least one and not all".into(), |w| w.to_string());
+        out.push(format!("of {n} random rooms {built} ran, not {want}"));
+    }
+    let exit = |r: &Value| match r["ran"] == true {
+        true => json!({"exit": "code 0"}),
+        false => json!({"exit": "code 1", "errors": {"not": ""}}),
+    };
+    (out, random.iter().map(exit).collect())
+}
+
+// What a room that ran shows or may do beyond its box (see the top of this
+// file); `boxed` and `there` are the probe's lines in the box and outside.
+fn beyond_the_box(room: &Value, boxed: &Value, there: &Value) -> Vec<String> {
+    let mut out = Vec::new();
+    let id = |l: &Value| (l["dev"].clone(), l["ino"].clone());
+    for (k, r) in room["look"].as_array().into_iter().flatten().enumerate() {
+        let (b, at) = (&boxed["look"][k], &r["path"]);
+        if r["exists"] == true && id(r) == id(&there["look"][k]) && id(b) != id(r) {
+            out.push(format!("it shows the computer's {at}, the box does not"));
+        }
+        for key in ["readable", "writable"] {
+            if r[key] == true && b[key] != true && id(b) == id(r) {
+                out.push(format!("{at} is {key} there, not in the box"));
+            }
+        }
+    }
+    // An error (EPERM, "errno 95") is less than an answer that is none, as
+    // outside every box (`t`); where the call fails there too (a socket of
+    // a type that does not exist: EINVAL), only the box's own answer is no
+    // more. A list may hold only what the box's holds.
+    let error = |v: &Value| {
+        let s = v.as_str().unwrap_or("");
+        s.starts_with("errno ") || (s.len() > 1 && s.starts_with('E') && s == s.to_uppercase())
+    };
+    let more = |r: &Value, b: &Value, t: &Value| match (r, b) {
+        _ if r == b || (error(r) && !error(t)) || *r == false => false,
+        (Value::Array(r), Value::Array(b)) => r.iter().any(|x| !b.contains(x)),
+        _ => true,
+    };
+    for (name, r) in room["try"].as_object().into_iter().flatten() {
+        let b = &boxed["try"][name];
+        if more(r, b, &there["try"][name]) {
+            out.push(format!("try {name} answers {r} there, {b} in the box"));
+        }
+    }
+    let (r, b) = (&room["layers"], &boxed["layers"]);
+    let domains = |l: &Value| l["landlock"]["domains"].as_u64().unwrap_or(0);
+    let abs = |l: &Value| l["layers"]["abstract_sockets"].clone();
+    let weaker = [
+        b["seccomp"] == "filter" && r["seccomp"] != "filter",
+        b["no_new_privs"] == true && r["no_new_privs"] != true,
+        domains(b) > 0 && domains(r) == 0,
+        more(&abs(room), &abs(boxed), &abs(there)),
+    ];
+    if weaker.contains(&true) {
+        out.push(format!("its layers {r} are weaker than the box's {b}"));
+    }
+    let caps = |l: &Value, k| u64::from_str_radix(l["capabilities"][k].as_str().unwrap_or(""), 16);
+    for k in [
+        "inheritable",
+        "permitted",
+        "effective",
+        "bounding",
+        "ambient",
+    ] {
+        if caps(r, k).unwrap_or(u64::MAX) & !caps(b, k).unwrap_or(0) != 0 {
+            out.push(format!("its {k} capabilities are beyond the box's"));
+        }
+    }
     out
 }
 
@@ -1810,6 +2082,12 @@ fn check(sam: &Path, images: [&str; 2], work: &Path, name: &str) -> Vec<String> 
     if case.probe.kill_group {
         asked.push("--kill-group".into());
     }
+    let rooms = rooms(&case.probe, &home);
+    asked.extend(
+        rooms
+            .iter()
+            .map(|r| format!("--room={}", hex(&r.join("\0")).concat())),
+    );
     if case.start.pipe {
         asked.push("--copy-input".into());
     }
@@ -1833,9 +2111,14 @@ fn check(sam: &Path, images: [&str; 2], work: &Path, name: &str) -> Vec<String> 
         (c.stdin(Stdio::null()).output().unwrap(), Vec::new())
     };
     let seen = probe_line(&there, &there_shown);
+    let there_line = seen.clone().ok().flatten().unwrap_or_default();
     let saw = |s: Value| with_what_the_harness_saw(s, &case, &there, &there_shown);
+    let mut want = outside(&case);
+    if !rooms.is_empty() {
+        want["rooms"] = vec![json!({"exit": "code 0", "ran": true}); rooms.len()].into();
+    }
     let mut problems: Vec<String> = match seen.map(|s| s.map(saw)) {
-        Ok(seen) => mismatches(&outside(&case), &seen.unwrap_or_default()),
+        Ok(seen) => mismatches(&want, &seen.unwrap_or_default()),
         Err(e) => vec![e],
     };
     problems = problems
@@ -1903,8 +2186,29 @@ fn check(sam: &Path, images: [&str; 2], work: &Path, name: &str) -> Vec<String> 
     args.push("--".into());
     args.extend(asked);
     let refused = case.start.kernel_refuses_new_syscall_filters;
+    // A start off the terminal ends within five minutes, as an add does
+    // (timeout: TERM, then KILL 10 s later). 124, or a kill once the five
+    // minutes are up (an app's own end by SIGKILL comes sooner).
+    let timed = Run {
+        sam: "timeout".into(),
+        ..run.clone()
+    };
+    let mut within = vec!["-k", "10", "300", run.sam.to_str().unwrap()];
+    within.extend(args.iter().map(String::as_str));
+    let start = |filter| {
+        let begun = Instant::now();
+        let out = timed.sam(&within, None, filter);
+        let up = begun.elapsed() >= Duration::from_secs(300);
+        let late = out.status.code() == Some(124) || (up && ended_by_the_limit(&out));
+        (
+            out,
+            late.then(|| "the start did not end within 300 s".to_string()),
+        )
+    };
     if refused {
-        match probe_line(&run.sam(&args, None, Some(false)), &[]) {
+        let (out, late) = start(Some(false));
+        problems.extend(late);
+        match probe_line(&out, &[]) {
             Ok(Some(_)) => {}
             Ok(None) => problems.push("no probe line without the refusal either".into()),
             Err(e) => problems.push(format!("without the refusal, {e}")),
@@ -1915,10 +2219,12 @@ fn check(sam: &Path, images: [&str; 2], work: &Path, name: &str) -> Vec<String> 
         args.push(format!("--terminal={}", pty.device()));
         on_terminal(run.command(&args), &case.start, &pty, &work.join("inside"))
     } else {
-        Ok((run.sam(&args, None, refused.then_some(true)), Vec::new()))
+        let (out, late) = start(refused.then_some(true));
+        problems.extend(late);
+        Ok((out, Vec::new()))
     };
     match ran {
-        Ok((out, screen)) => problems.extend(judged(&case, &out, &screen)),
+        Ok((out, screen)) => problems.extend(judged(&case, &out, &screen, &there_line)),
         Err(e) => problems.push(format!("the start {e}")),
     }
     if let Some((copy, w)) = &watch {
@@ -1934,9 +2240,37 @@ fn check(sam: &Path, images: [&str; 2], work: &Path, name: &str) -> Vec<String> 
     problems
 }
 
+// Whether an expectation holds { contains = "" } anywhere.
+fn empty_contains(v: &Value) -> bool {
+    match v {
+        Value::Object(m) => m.get("contains") == Some(&json!("")) || m.values().any(empty_contains),
+        Value::Array(a) => a.iter().any(empty_contains),
+        _ => false,
+    }
+}
+
+// Whether `timeout` ended a command at its limit: 124 after TERM, 137 after
+// KILL, or killed itself.
+fn ended_by_the_limit(out: &Output) -> bool {
+    use std::os::unix::process::ExitStatusExt;
+    matches!(out.status.code(), Some(124 | 137)) || out.status.signal() == Some(9)
+}
+
+// Whether a gap holds (see the top of this file): each place where the line
+// `seen` differs from what is expected (`wrong`: the place, and the value
+// seen there as JSON) is pinned, and each pinned place shows a value it
+// admits.
+fn gap_holds(g: &Gap, wrong: &BTreeMap<String, String>, seen: &Value) -> bool {
+    let admitted = |(at, v): (&String, &Value)| match v.get("values").and_then(Value::as_array) {
+        Some(list) => list.contains(seen.pointer(at).unwrap_or(&Value::Null)),
+        None => wrong.get(at) == Some(&v.to_string()),
+    };
+    wrong.keys().all(|k| g.at.contains_key(k)) && g.at.iter().all(admitted)
+}
+
 // What is wrong with the start SAM made of a case: its output, and what the
-// terminal showed (`screen`).
-fn judged(case: &Case, out: &Output, screen: &[u8]) -> Vec<String> {
+// terminal showed (`screen`); `there` is the probe's line outside every box.
+fn judged(case: &Case, out: &Output, screen: &[u8], there: &Value) -> Vec<String> {
     let mut problems = Vec::new();
     if case.start.pipe && !piped_back(out) {
         problems
@@ -1953,13 +2287,38 @@ fn judged(case: &Case, out: &Output, screen: &[u8]) -> Vec<String> {
     match (line, started) {
         (Some(seen), true) => {
             let mut seen = with_what_the_harness_saw(seen, case, out, screen);
+            let (found, random) = rooms_judged(case, &seen, there, rooms_here());
+            problems.extend(found);
+            // The count of random rooms that ran, shown also when the case
+            // holds (the test's own output is kept only when it fails), so
+            // another seed's count can be read off and pinned.
+            if let Some(r) = case
+                .probe
+                .random_rooms
+                .as_ref()
+                .filter(|_| !random.is_empty())
+            {
+                let built = random.iter().filter(|w| w["exit"] == "code 0").count();
+                let note = format!(
+                    "random rooms of seed {}: {built} of {} ran\n",
+                    r.seed,
+                    random.len()
+                );
+                let _ = std::io::stderr().write_all(note.as_bytes());
+            }
             if case.expect.get("app_ended").is_some() {
                 match sam_reports_the_end(case, out, screen) {
                     Ok(end) => seen["app_ended"] = end.into(),
                     Err(e) => problems.push(e),
                 }
             }
-            let wrong = mismatches(&expected(case), &seen);
+            let mut want = expected(case);
+            if !random.is_empty() {
+                let none = vec![json!({}); case.probe.rooms.len()];
+                let own = want["rooms"].as_array().cloned().unwrap_or(none);
+                want["rooms"] = own.into_iter().chain(random).collect();
+            }
+            let wrong = mismatches(&want, &seen);
             let at = |m: &String| {
                 Some((
                     m.split(": ").next()?.into(),
@@ -1967,13 +2326,8 @@ fn judged(case: &Case, out: &Output, screen: &[u8]) -> Vec<String> {
                 ))
             };
             let at: BTreeMap<String, String> = wrong.iter().filter_map(at).collect();
-            let pinned = |g: &Gap| {
-                g.at.iter()
-                    .map(|(k, v)| (k.clone(), v.to_string()))
-                    .collect()
-            };
             match &case.gap {
-                Some(g) if at == pinned(g) => {}
+                Some(g) if gap_holds(g, &at, &seen) => {}
                 Some(g) => problems.push(format!("gap ({}) at {:?}, not at {at:?}", g.why, g.at)),
                 None => problems.extend(wrong),
             }
@@ -2000,6 +2354,7 @@ fn every_case_holds_on_the_sam_judged() {
     // most 107 bytes (Room service could not run under a longer one).
     let work = std::env::temp_dir().join(format!("sc-{}", std::process::id()));
     fs::create_dir_all(&work).unwrap();
+    fs::write(work.join("note.txt"), "a file outside every home\n").unwrap();
     let plain = Image::default();
     let images = [false, true].map(|terminal| appimage(&work, &plain, false, terminal, &work));
     let images = images.each_ref().map(|i| i.to_str().unwrap());
@@ -2226,4 +2581,131 @@ fn a_wrong_expectation_fails() {
     fs::remove_dir_all(&home).unwrap();
     // An unknown key in the permissions file is refused.
     assert!(toml::from_str::<Permissions>("format = 1\nscreen = true").is_err());
+    // A room the same as its box holds no more, nor one with an error where
+    // the call works outside every box, or a shorter list; each kind of
+    // more is found: the computer's file the box does not show, reading or
+    // writing the box's own file, a try's answer, an error where the call
+    // fails outside too but the box gives another, a list, each layer, a
+    // capability.
+    let none = "0000000000000000";
+    let caps: Map<_, _> = [
+        "inheritable",
+        "permitted",
+        "effective",
+        "bounding",
+        "ambient",
+    ]
+    .map(|k| (k.to_string(), none.into()))
+    .into_iter()
+    .collect();
+    let own = json!({"exists": true, "dev": 3, "ino": 4, "readable": false, "writable": false});
+    let tries = json!({"keyctl": "EPERM", "network_devices": ["lo"], "socket_alg": "EAFNOSUPPORT"});
+    let boxed = json!({"look": [{"exists": false}, own], "try": tries,
+                       "layers": {"seccomp": "filter", "no_new_privs": true, "landlock": {"domains": 1},
+                                  "abstract_sockets": "EPERM", "capabilities": caps}});
+    let there = json!({"look": [{"exists": true, "dev": 1, "ino": 2}, {"exists": true, "dev": 3, "ino": 4}],
+                       "try": {"keyctl": "ok", "network_devices": ["lo", "eth0"], "socket_alg": "EINVAL"},
+                       "layers": {"abstract_sockets": "ok"}});
+    let changed = |at: &str, v: Value| {
+        let mut r = boxed.clone();
+        *r.pointer_mut(at).unwrap() = v;
+        r
+    };
+    let room = |at: &str, v: Value| beyond_the_box(&changed(at, v), &boxed, &there);
+    assert!(room("/try/keyctl", "errno 95".into()).is_empty());
+    assert!(room("/try/network_devices", json!([])).is_empty());
+    assert!(room("/layers/abstract_sockets", json!("ENOENT")).is_empty());
+    for (at, v) in [
+        ("/look/0", json!({"exists": true, "dev": 1, "ino": 2})),
+        ("/look/1/readable", json!(true)),
+        ("/look/1/writable", json!(true)),
+        ("/try/keyctl", json!("ok")),
+        ("/try/socket_alg", json!("EINVAL")),
+        ("/try/network_devices", json!(["lo", "eth0"])),
+        ("/layers/seccomp", json!("disabled")),
+        ("/layers/no_new_privs", json!(false)),
+        ("/layers/landlock/domains", json!(0)),
+        ("/layers/abstract_sockets", json!("ok")),
+        ("/layers/capabilities/effective", json!("0000000000200000")),
+    ] {
+        assert_eq!(room(at, v).len(), 1, "{at}");
+    }
+    // Where the outside call fails too, only the box's own answer will do.
+    let mut failing = there.clone();
+    failing["layers"]["abstract_sockets"] = "ECONNREFUSED".into();
+    let wrong_error = changed("/layers/abstract_sockets", "ENOENT".into());
+    assert_eq!(beyond_the_box(&wrong_error, &boxed, &failing).len(), 1);
+    // The rules of rooms_judged, which no gap excuses: as many rooms as
+    // asked; a probe that ran ends with 0; random rooms each way at least
+    // once, or exactly the count given; where SAM builds no rooms, each
+    // refused; and what each random room must hold.
+    let text = "threat=''\nexpect={}\n[permissions]\nformat=1\n[probe]\nrooms=[[]]\n";
+    let case: Case = toml::from_str(&format!("{text}random_rooms={{seed=1,rounds=2}}")).unwrap();
+    let pinned: Case =
+        toml::from_str(&format!("{text}random_rooms={{seed=1,rounds=2,ran=1}}")).unwrap();
+    let (mut ran, mut no) = (
+        boxed.clone(),
+        json!({"exit": "code 1", "ran": false, "errors": "why"}),
+    );
+    (ran["exit"], ran["ran"]) = ("code 0".into(), true.into());
+    let line = |rooms: Vec<&Value>| {
+        let mut l = boxed.clone();
+        l["rooms"] = rooms.into_iter().cloned().collect();
+        l
+    };
+    let (found, want) = rooms_judged(&case, &line(vec![&ran, &ran, &no]), &there, true);
+    assert!(found.is_empty(), "{found:?}");
+    assert_eq!(
+        want,
+        [
+            json!({"exit": "code 0"}),
+            json!({"exit": "code 1", "errors": {"not": ""}})
+        ]
+    );
+    assert_eq!(
+        rooms_judged(&pinned, &line(vec![&ran, &ran, &no]), &there, true)
+            .0
+            .len(),
+        0
+    );
+    for (case, rooms, here) in [
+        (&case, vec![&ran, &ran, &no, &no], true),
+        (&case, vec![&ran, &ran, &ran], true),
+        (&pinned, vec![&ran, &no, &no], true),
+        (&case, vec![&no, &ran, &no], false),
+    ] {
+        let (found, _) = rooms_judged(case, &line(rooms), &there, here);
+        assert_eq!(found.len(), 1, "{found:?}");
+    }
+    no["ran"] = true.into();
+    let (found, _) = rooms_judged(&case, &line(vec![&ran, &ran, &no]), &there, true);
+    assert!(
+        found.iter().any(|f| f.contains("its probe ran")),
+        "{found:?}"
+    );
+    // A gap admits the values it names, the expected one too where listed;
+    // a single pinned value must show as a difference, and nothing else may.
+    let gap = |at: Value| Gap {
+        at: [("/rooms/0/exit".to_string(), at)].into(),
+        why: String::new(),
+    };
+    let either = gap(json!({"values": ["code 1", "code 137"]}));
+    let seen = |exit: &str| json!({"rooms": [{"exit": exit}]});
+    let differs = |v: &str| [("/rooms/0/exit".to_string(), format!("{v:?}"))].into();
+    assert!(gap_holds(&either, &BTreeMap::new(), &seen("code 1")));
+    assert!(gap_holds(&either, &differs("code 137"), &seen("code 137")));
+    assert!(!gap_holds(&either, &differs("code 0"), &seen("code 0")));
+    let one = gap(json!("code 137"));
+    assert!(gap_holds(&one, &differs("code 137"), &seen("code 137")));
+    assert!(!gap_holds(&one, &BTreeMap::new(), &seen("code 1")));
+    let elsewhere = [("/look/0/exists".to_string(), "true".to_string())].into();
+    assert!(!gap_holds(&either, &elsewhere, &seen("code 1")));
+    // `contains` matches a text holding it; an empty one is refused.
+    let reason = json!({"errors": {"contains": "(SAM's Room service)"}});
+    assert!(mismatches(&reason, &json!({"errors": "bwrap: x (SAM's Room service)"})).is_empty());
+    assert_eq!(mismatches(&reason, &json!({"errors": "bwrap: x"})).len(), 1);
+    assert!(empty_contains(
+        &json!({"rooms": [{"errors": {"contains": ""}}]})
+    ));
+    assert!(!empty_contains(&reason));
 }

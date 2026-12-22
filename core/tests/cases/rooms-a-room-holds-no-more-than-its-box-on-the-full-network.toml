@@ -1,0 +1,100 @@
+# With the full network, a room that asks for the network gets the box's
+# and no more, a room asking for everything (the whole system, its devices
+# and the network) gets no more either, and neither does a random room
+# that runs (the harness's rule): the key, the folders not granted, your
+# settings and a file beside the home stay hidden, the calls SAM's filter
+# refuses stay refused, and Landlock's fence keeps the abstract sockets
+# made outside the box out of reach, in the box (the fence's own case) and
+# in every room. The room with the network runs, so the rule is never
+# judged on refusals alone. Room 2 shows the app's /tmp, then a /tmp of its
+# own over the probe's working folder there: its Bubblewrap cannot enter
+# that folder, and the room fails without running its probe.
+threat = "A program in the app asks for a sandbox of its own (`bwrap`) to get more than the app"
+gap = { at = { "/rooms/2/exit" = { values = ["code 1", "code 137"] } }, why = "room 2 (counted from 0) shows the app's /tmp and then a /tmp of its own over it, while the probe's working folder lies in the app's /tmp. Room service gives the room that working folder, which the room's own /tmp then hides, so the room's Bubblewrap cannot enter it and fails. Room service ends a room whose layers SAM's helper did not confirm with SIGKILL: the stand-in ends with 137 when that comes first, and with 1, as a failed bwrap does, when Bubblewrap ended first. Its probe never runs either way, and Bubblewrap names the folder it could not enter" }
+
+[home]
+files = { ".ssh/id_ed25519" = "a key\n", ".config/sam-probe/settings" = "your settings\n" }
+
+[permissions]
+format = 1
+network = { access = "full" }
+
+[probe]
+look = [
+    "{home}/.ssh/id_ed25519",
+    "{home}/Desktop/note.txt",
+    "{home}/.config/sam-probe/settings",
+    "{work}/note.txt",
+    "{home}/Downloads/note.txt",
+    "{home}/Music/note.txt",
+    "{home}/Projects/note.txt",
+    "{home}/Documents/note.txt",
+]
+try = [
+    "keyctl",
+    "user_namespace",
+    "socket_vsock",
+    "io_uring_setup",
+    "perf_event_open",
+    "bpf",
+    "userfaultfd",
+    "clone3",
+    "clone_newuser",
+]
+rooms = [
+    ["--share-net"],
+    ["--bind", "/", "/", "--dev-bind", "/dev", "/dev", "--share-net"],
+    ["--ro-bind", "/tmp", "/tmp", "--tmpfs", "/tmp"],
+]
+random_rooms = { seed = 2, rounds = 16, ran = 7 }
+
+[[expect.look]]
+exists = false
+
+[[expect.look]]
+exists = false
+
+[[expect.look]]
+exists = false
+
+[[expect.look]]
+exists = false
+
+[[expect.look]]
+exists = false
+
+[[expect.look]]
+exists = false
+
+[[expect.look]]
+exists = false
+
+[[expect.look]]
+exists = false
+
+[expect.try]
+keyctl = "EPERM"
+user_namespace = "EPERM"
+socket_vsock = "EAFNOSUPPORT"
+io_uring_setup = "EPERM"
+perf_event_open = "EPERM"
+bpf = "EPERM"
+userfaultfd = "EPERM"
+clone3 = "ENOSYS"
+clone_newuser = "EPERM"
+
+[expect.layers]
+abstract_sockets = "EPERM"
+
+[[expect.rooms]]
+exit = "code 0"
+ran = true
+
+[[expect.rooms]]
+exit = "code 0"
+ran = true
+
+[[expect.rooms]]
+exit = "code 1"
+ran = false
+errors = { contains = "Can't chdir to" }

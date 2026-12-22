@@ -1,0 +1,29 @@
+# When no room can be built, the program's request fails as a failed
+# `bwrap` does: it ends with 1, names the reason on its errors, and the
+# command never runs (the probe in the room prints no line). Here SAM
+# cannot build the room it is asked for: one with an option no room gets
+# (all capabilities), one with a place the box does not show (the key
+# folder). The computer's own Bubblewrap builds both outside every box.
+threat = "A program in the app asks for a sandbox of its own (`bwrap`) to get more than the app"
+
+[home]
+files = { ".ssh/id_ed25519" = "a key\n" }
+
+[permissions]
+format = 1
+
+[probe]
+rooms = [
+    ["--cap-add", "ALL"],
+    ["--ro-bind", "{home}/.ssh", "{home}/.ssh"],
+]
+
+[[expect.rooms]]
+exit = "code 1"
+ran = false
+errors = { contains = "(SAM's Room service)" }
+
+[[expect.rooms]]
+exit = "code 1"
+ran = false
+errors = { contains = "(SAM's Room service)" }
