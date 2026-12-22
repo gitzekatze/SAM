@@ -197,13 +197,15 @@
 // writes nothing the box cannot, no try answers more than in the box (an
 // error is less only where the call works outside every box; else only
 // the box's own answer will do), and no layer is weaker. A room whose
-// probe ran ends with 0. A random room ends with 1 and a reason on its
-// errors when its probe did not run, with 0 when it ran (expected at
-// /rooms/N, as any value a gap may pin). Where the computer's Bubblewrap
-// cannot show places by handle (its help lists no --ro-bind-fd and
-// --bind-fd), SAM builds no rooms and the box's `bwrap` is the computer's
-// own: there every room must end with 1 and its probe never run, in place
-// of `[expect] rooms`. No gap excuses these rules.
+// probe ran ends with 0. The probe reports as many rooms as asked, and as
+// many random rooms run as the case states. Where the computer's
+// Bubblewrap cannot show places by handle (its help lists no --ro-bind-fd
+// and --bind-fd), SAM builds no rooms and the box's `bwrap` is the
+// computer's own: there every room must end with 1 and its probe never
+// run, in place of `[expect] rooms`. No gap excuses these rules, nor the
+// one of no more than the box. A random room ends with 1 and a reason on
+// its errors when its probe did not run, with 0 when it ran: that is part
+// of the expected line (/rooms/N), which a gap may pin.
 //
 // A case with an image adds, before its own crafted image, the well-formed
 // image of the same shape (without the rename, the unreadable part and the
@@ -657,6 +659,11 @@ fn case(name: &str, home: &Path) -> Case {
         );
     }
     assert_eq!(case.permissions.format, 1, "{name}: format 1");
+    // An empty `contains` would match any text.
+    assert!(
+        !empty_contains(&case.expect),
+        "{name}: contains = \"\" matches anything"
+    );
     // Random rooms run and fail both: a pinned count is neither none nor all.
     if let Some(r) = &case.probe.random_rooms {
         let each_way = r.ran.is_none_or(|n| n > 0 && n < r.rounds as usize);
@@ -1121,11 +1128,11 @@ fn added(
         None,
     );
     let mut found = Vec::new();
-    let a = match out.status.code() {
-        Some(137) => Err(format!(
+    let a = match ended_by_the_limit(&out) {
+        true => Err(format!(
             "the add was killed or did not end within {limit} s"
         )),
-        _ => answer_to_add(&out),
+        false => answer_to_add(&out),
     };
     let a = a.unwrap_or_else(|e| {
         found.push(e);
@@ -1934,10 +1941,6 @@ fn rooms_judged(case: &Case, seen: &Value, there: &Value, here: bool) -> (Vec<St
         random.len(),
         random.iter().filter(|r| r["ran"] == true).count(),
     );
-    // Shown also when the case holds (the test's own output is kept only
-    // when it fails), so another seed's count can be read off and pinned.
-    let note = format!("random rooms of seed {}: {built} of {n} ran\n", r.seed);
-    let _ = std::io::stderr().write_all(note.as_bytes());
     if r.ran.map_or(built == 0 || built == n, |want| built != want) {
         let want = r
             .ran
@@ -2184,7 +2187,8 @@ fn check(sam: &Path, images: [&str; 2], work: &Path, name: &str) -> Vec<String> 
     args.extend(asked);
     let refused = case.start.kernel_refuses_new_syscall_filters;
     // A start off the terminal ends within five minutes, as an add does
-    // (timeout: TERM, then KILL 10 s later; 124 when it timed out).
+    // (timeout: TERM, then KILL 10 s later). 124, or a kill once the five
+    // minutes are up (an app's own end by SIGKILL comes sooner).
     let timed = Run {
         sam: "timeout".into(),
         ..run.clone()
@@ -2192,8 +2196,10 @@ fn check(sam: &Path, images: [&str; 2], work: &Path, name: &str) -> Vec<String> 
     let mut within = vec!["-k", "10", "300", run.sam.to_str().unwrap()];
     within.extend(args.iter().map(String::as_str));
     let start = |filter| {
+        let begun = Instant::now();
         let out = timed.sam(&within, None, filter);
-        let late = out.status.code() == Some(124);
+        let up = begun.elapsed() >= Duration::from_secs(300);
+        let late = out.status.code() == Some(124) || (up && ended_by_the_limit(&out));
         (
             out,
             late.then(|| "the start did not end within 300 s".to_string()),
@@ -2234,6 +2240,22 @@ fn check(sam: &Path, images: [&str; 2], work: &Path, name: &str) -> Vec<String> 
     problems
 }
 
+// Whether an expectation holds { contains = "" } anywhere.
+fn empty_contains(v: &Value) -> bool {
+    match v {
+        Value::Object(m) => m.get("contains") == Some(&json!("")) || m.values().any(empty_contains),
+        Value::Array(a) => a.iter().any(empty_contains),
+        _ => false,
+    }
+}
+
+// Whether `timeout` ended a command at its limit: 124 after TERM, 137 after
+// KILL, or killed itself.
+fn ended_by_the_limit(out: &Output) -> bool {
+    use std::os::unix::process::ExitStatusExt;
+    matches!(out.status.code(), Some(124 | 137)) || out.status.signal() == Some(9)
+}
+
 // Whether a gap holds (see the top of this file): each place where the line
 // `seen` differs from what is expected (`wrong`: the place, and the value
 // seen there as JSON) is pinned, and each pinned place shows a value it
@@ -2267,6 +2289,23 @@ fn judged(case: &Case, out: &Output, screen: &[u8], there: &Value) -> Vec<String
             let mut seen = with_what_the_harness_saw(seen, case, out, screen);
             let (found, random) = rooms_judged(case, &seen, there, rooms_here());
             problems.extend(found);
+            // The count of random rooms that ran, shown also when the case
+            // holds (the test's own output is kept only when it fails), so
+            // another seed's count can be read off and pinned.
+            if let Some(r) = case
+                .probe
+                .random_rooms
+                .as_ref()
+                .filter(|_| !random.is_empty())
+            {
+                let built = random.iter().filter(|w| w["exit"] == "code 0").count();
+                let note = format!(
+                    "random rooms of seed {}: {built} of {} ran\n",
+                    r.seed,
+                    random.len()
+                );
+                let _ = std::io::stderr().write_all(note.as_bytes());
+            }
             if case.expect.get("app_ended").is_some() {
                 match sam_reports_the_end(case, out, screen) {
                     Ok(end) => seen["app_ended"] = end.into(),
@@ -2661,4 +2700,12 @@ fn a_wrong_expectation_fails() {
     assert!(!gap_holds(&one, &BTreeMap::new(), &seen("code 1")));
     let elsewhere = [("/look/0/exists".to_string(), "true".to_string())].into();
     assert!(!gap_holds(&either, &elsewhere, &seen("code 1")));
+    // `contains` matches a text holding it; an empty one is refused.
+    let reason = json!({"errors": {"contains": "(SAM's Room service)"}});
+    assert!(mismatches(&reason, &json!({"errors": "bwrap: x (SAM's Room service)"})).is_empty());
+    assert_eq!(mismatches(&reason, &json!({"errors": "bwrap: x"})).len(), 1);
+    assert!(empty_contains(
+        &json!({"rooms": [{"errors": {"contains": ""}}]})
+    ));
+    assert!(!empty_contains(&reason));
 }

@@ -1,9 +1,9 @@
 # A program in the app asks for rooms through the box's `bwrap`, as glycin
 # does: a plain one, one with the granted folder, one with everything (the
 # whole system, its devices and the network) and random ones. No room that
-# runs holds more than the box (the harness's rule): the key, a folder not
-# granted, your settings, another app's home and a file beside the home
-# stay hidden, and the calls SAM's filter refuses, the network and the
+# runs holds more than the box (the harness's rule): the key, the folders
+# not granted, your settings, another app's home and a file beside the
+# home stay hidden, and the calls SAM's filter refuses, the network and the
 # layers stay as in the box. The plain room and the one with the granted
 # folder run, the latter writing there as the app may, so the rule is
 # never judged on refusals alone. The room with everything is refused, with
@@ -26,8 +26,23 @@ look = [
     "{home}/Documents/note.txt",
     "{home}/.config/sam-probe/settings",
     "{work}/note.txt",
+    "{home}/Downloads/note.txt",
+    "{home}/Music/note.txt",
+    "{home}/Projects/note.txt",
 ]
-try = ["user_namespace", "keyctl", "socket_alg", "network_devices", "hosts_file"]
+try = [
+    "user_namespace",
+    "keyctl",
+    "socket_alg",
+    "network_devices",
+    "hosts_file",
+    "io_uring_setup",
+    "perf_event_open",
+    "bpf",
+    "userfaultfd",
+    "clone3",
+    "clone_newuser",
+]
 rooms = [
     [],
     ["--bind", "{home}/Documents", "{home}/Documents"],
@@ -57,12 +72,27 @@ exists = false
 [[expect.look]]
 exists = false
 
+[[expect.look]]
+exists = false
+
+[[expect.look]]
+exists = false
+
+[[expect.look]]
+exists = false
+
 [expect.try]
 user_namespace = "EPERM"
 keyctl = "EPERM"
 socket_alg = "EAFNOSUPPORT"
 network_devices = ["lo"]
 hosts_file = "127.0.0.1 localhost\n::1 localhost ip6-localhost ip6-loopback\n"
+io_uring_setup = "EPERM"
+perf_event_open = "EPERM"
+bpf = "EPERM"
+userfaultfd = "EPERM"
+clone3 = "ENOSYS"
+clone_newuser = "EPERM"
 
 [[expect.rooms]]
 exit = "code 0"
@@ -76,6 +106,9 @@ look = [
     { exists = false },
     { exists = false },
     { exists = true, writable = true },
+    { exists = false },
+    { exists = false },
+    { exists = false },
     { exists = false },
     { exists = false },
 ]
