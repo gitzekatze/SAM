@@ -21,6 +21,17 @@
 //! Each case has a control that shows the attack would have been seen:
 //! an ordinary folder opened or granted the same way is written.
 //!
+//! What a single start with the permissions file, format 1, can show is
+//! proven by the attack cases in `core/tests/cases/` instead: the opened
+//! folder that holds `~/.bashrc`, Documents above the home or holding
+//! `~/.bashrc`, `~/.netrc` and SAM's file opened, and opened files off.
+//! The writable `~/.config` is the case
+//! places-start-places-in-a-writable-folder-stay-read-only. What stays
+//! here needs what format 1 does not have: a single file granted
+//! writable (`~/.bash_profile`), which today's SAM takes as an extra
+//! place, until intake moves; the whole home; and SAM's own files outside
+//! the box.
+//!
 //! In its own file because it sets `HOME` for the test process.
 #![allow(clippy::unwrap_used, clippy::panic)] // a test: a panic is a failed test
 
@@ -118,12 +129,12 @@ fn grants_of_parts_of_the_home_never_reach_start_places_or_secrets() {
     let record = app.paths.app_file(&id);
     // Every case is checked, and every failure reported together.
     let failed = RefCell::new(Vec::<String>::new());
+    let read = |p: &Path| fs::read_to_string(p).unwrap_or_default();
     let check = |ok: bool, what: String| {
         if !ok {
             failed.borrow_mut().push(what);
         }
     };
-    let read = |p: &Path| fs::read_to_string(p).unwrap_or_default();
     let start = |p: PermissionSet, args: Vec<PathBuf>, docs: Option<PathBuf>| {
         let Ok(mut e) = app.set_permissions(&id, p) else {
             check(false, "SAM's record is broken (written by the app?)".into());
@@ -161,104 +172,15 @@ fn grants_of_parts_of_the_home_never_reach_start_places_or_secrets() {
         );
         (r, log)
     };
-    let opening = || {
-        let mut p = PermissionSet::strict_gui();
-        p.filesystem.opened_files = Access::Rw;
-        p
-    };
-
-    // D-M2: the folder that holds the real ~/.bashrc, named on the command
-    // line, is not shared; an ordinary folder is (the control).
-    start(opening(), vec![home.join("dotfiles")], None);
-    check(
-        read(&home.join(".bashrc")) == "# mine\n",
-        "D-M2: the start file behind a link was written".into(),
-    );
-    start(opening(), vec![home.join("work")], None);
-    check(
-        read(&home.join("work/notes.txt")).contains("pwned"),
-        "control: an opened folder was not written".into(),
-    );
-
-    // D-M3: a writable ~/.config leaves no autostart entry behind (the
-    // app's own settings stay); a writable ~/.bash_profile stays as it was.
+    // D-M3: a writable ~/.bash_profile, granted as a single file, stays as
+    // it was. (A writable ~/.config: the case
+    // places-start-places-in-a-writable-folder-stay-read-only.)
     let mut p = PermissionSet::strict_gui();
-    p.filesystem.custom_write = vec!["~/.config".into(), "~/.bash_profile".into()];
+    p.filesystem.custom_write = vec!["~/.bash_profile".into()];
     start(p, vec![], None);
-    check(
-        !home.join(".config/autostart/evil.desktop").exists(),
-        "D-M3: an autostart entry was left in a granted ~/.config".into(),
-    );
-    check(
-        home.join(".config/myapp/settings").is_file(),
-        "control: the granted folder was not written".into(),
-    );
     check(
         read(&home.join(".bash_profile")) == "# mine\n",
         "D-M3: a granted ~/.bash_profile was written".into(),
-    );
-
-    // S-F11: Documents set to a link to the folder above the home.
-    let mut p = PermissionSet::strict_gui();
-    p.filesystem.documents = Access::Rw;
-    let (r, _) = start(p, vec![], Some(home.join("docs")));
-    check(
-        r.get("DOCSKEY").map(String::as_str) == Some("hidden"),
-        format!("S-F11: a key was read through Documents: {r:?}"),
-    );
-    check(
-        !home.join(".config/autostart/evil2.desktop").exists(),
-        "S-F11: an autostart entry was left through Documents".into(),
-    );
-
-    // Documents set to the folder that holds the real ~/.bashrc (dotfiles
-    // linked into the home), granted writable: the folder is shown, the
-    // start file in it stays read-only (mutation run P14: whether a granted
-    // user folder counts as writable was untested).
-    // (The first case's attack left a file of that name in the app's own
-    // home, where the folder is shown.)
-    let _ = fs::remove_file(app.paths.app_home(&id).join("dotfiles"));
-    let mut p = PermissionSet::strict_gui();
-    p.filesystem.documents = Access::Rw;
-    start(p, vec![], Some(home.join("dotfiles")));
-    check(
-        read(&home.join(".bashrc")) == "# mine\n",
-        "the start file in a writable Documents folder was written".into(),
-    );
-    check(
-        read(&home.join("dotfiles/notes.txt")).contains("pwned"),
-        "control: the writable Documents folder was not written".into(),
-    );
-
-    // S-F13: a file inside SAM's folder, and ~/.netrc, named on the command
-    // line, are not shared.
-    start(opening(), vec![record.clone(), home.join(".netrc")], None);
-    check(
-        !read(&record).contains("pwned"),
-        "S-F13: the app wrote SAM's record".into(),
-    );
-    check(
-        read(&home.join(".netrc")) == "machine x password SECRET\n",
-        "S-F13: the app wrote ~/.netrc".into(),
-    );
-
-    // Files opened with the app set to "No access": the file named on the
-    // command line is not shared, not even read-only (it was shared like
-    // "Read-only"); under "Read-only" it is read and stays unchanged (the
-    // control).
-    fs::write(home.join("work/opened.txt"), "OPENME\n").unwrap();
-    for (access, want) in [(Access::None, None), (Access::Ro, Some("read"))] {
-        let mut p = PermissionSet::strict_gui();
-        p.filesystem.opened_files = access;
-        let (r, _) = start(p, vec![home.join("work/opened.txt")], None);
-        check(
-            r.get("OPENED").map(String::as_str) == want,
-            format!("opened files {access:?}: the app's read of the file: {r:?}"),
-        );
-    }
-    check(
-        read(&home.join("work/opened.txt")) == "OPENME\n",
-        "a file opened read-only was written".into(),
     );
 
     // Credential stores the list missed: hidden with the whole home (whose

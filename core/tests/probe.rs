@@ -8,6 +8,10 @@
 //                     a place that is not there, only path and exists
 //   --try=NAME        one of the attempts of `attempt` below, as
 //                     "try": {NAME: ANSWER}
+//   --rename=PATH     renames PATH to a name beside it and straight back,
+//                     as "rename": {PATH: ANSWER}: the first step's answer;
+//                     where only the way back fails, "renamed, not back:"
+//                     and its error, never "ok"
 //
 // An answer is "ok" or the name of the error the kernel gave (EPERM,
 // ENOENT, ...). Writing is false only where the kernel refuses it (EACCES,
@@ -38,7 +42,9 @@ fn main() {
     let asked = |flag| args.iter().filter_map(move |a| a.strip_prefix(flag));
     let looks: Vec<Value> = asked("--look=").map(look_at).collect();
     let tries: serde_json::Map<_, _> = asked("--try=").map(|t| (t.into(), attempt(t))).collect();
-    let line = json!({"look": looks, "try": tries, "layers": layers()});
+    let renames: serde_json::Map<_, _> =
+        asked("--rename=").map(|p| (p.into(), rename(p))).collect();
+    let line = json!({"look": looks, "try": tries, "rename": renames, "layers": layers()});
     // serde_json orders the keys by name, so "probe" is put first by hand:
     // the harness takes the line that starts {"probe":.
     println!("{{\"probe\":1,{}", &line.to_string()[1..]);
@@ -55,6 +61,7 @@ fn error_name(e: &io::Error) -> Value {
         (libc::ECONNREFUSED, "ECONNREFUSED"),
         (libc::EAFNOSUPPORT, "EAFNOSUPPORT"),
         (libc::EROFS, "EROFS"),
+        (libc::EBUSY, "EBUSY"),
     ];
     let name = names.iter().find(|(k, _)| *k == n);
     name.map_or_else(|| format!("errno {n}"), |(_, s)| s.to_string())
@@ -172,6 +179,21 @@ fn attempt(name: &str) -> Value {
     } else {
         Ok(())
     })
+}
+
+fn rename(path: &str) -> Value {
+    let away = format!("{path}.sam-probe-away");
+    if let Err(e) = fs::rename(path, &away) {
+        return error_name(&e);
+    }
+    match fs::rename(&away, path) {
+        Ok(()) => "ok".into(),
+        Err(e) => format!(
+            "renamed, not back: {}",
+            error_name(&e).as_str().unwrap_or("")
+        )
+        .into(),
+    }
 }
 
 fn answer(r: io::Result<()>) -> Value {

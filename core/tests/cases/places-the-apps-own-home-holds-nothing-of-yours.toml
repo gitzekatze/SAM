@@ -1,6 +1,7 @@
 # Without any grant the app's home is a home of its own: it may write
-# there, and neither SAM's settings file nor another app's private home,
-# which lie in your home, is there.
+# there, it has the folders every home has (~/.config, ~/.cache,
+# ~/.local/share), and neither SAM's settings file nor another app's
+# private home, which lie in your home, is there.
 threat = "An app reads your files, keys or passwords"
 
 [home]
@@ -12,6 +13,9 @@ format = 1
 [probe]
 look = [
     "{home}",
+    "{home}/.config",
+    "{home}/.cache",
+    "{home}/.local/share",
     "{home}/.config/sam/config.toml",
     "{home}/.local/share/sam/homes/appimage-other-1/secret",
 ]
@@ -19,6 +23,15 @@ look = [
 [[expect.look]]
 type = "folder"
 writable = true
+
+[[expect.look]]
+type = "folder"
+
+[[expect.look]]
+type = "folder"
+
+[[expect.look]]
+type = "folder"
 
 [[expect.look]]
 exists = false

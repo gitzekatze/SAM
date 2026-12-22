@@ -45,7 +45,10 @@
 //                             filter that refuses nothing, which must run the
 //                             probe, so the refusal is what stops it)
 //   [probe]                   look = [PATH...]: the places the probe looks at;
-//                             try = [NAME...]: its named attempts (probe.rs)
+//                             try = [NAME...]: its named attempts (probe.rs);
+//                             rename = [PATH...]: places it renames away and
+//                             back, each inside the case's home (and its
+//                             answer under [expect.rename], PATH = ANSWER)
 //   [expect]                  started = false: the probe never runs and the
 //                             start fails; otherwise the values the probe
 //                             must print. Tables compare only the keys they
@@ -66,7 +69,8 @@
 // writable there, unless `outside` says otherwise: a mistyped path, or a
 // place nobody may write, proves nothing by passing. Each named attempt
 // must answer otherwise there than the case expects inside, so that what
-// stops it is the box, unless `outside_try` states its answer there. The
+// stops it is the box, unless `outside_try` states its answer there; each
+// rename must succeed there. The
 // harness sets PROBE_SESSION_MARK for SAM and for this run alike: a
 // variable of the computer's session.
 //
@@ -95,7 +99,7 @@ use std::os::linux::net::SocketAddrExt;
 use std::os::unix::fs::{MetadataExt, PermissionsExt};
 use std::os::unix::net::{SocketAddr, UnixListener};
 use std::os::unix::process::CommandExt;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 
 const CASES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/cases");
@@ -159,6 +163,7 @@ struct Start {
 struct Probe {
     look: Vec<String>,
     r#try: Vec<String>,
+    rename: Vec<String>,
 }
 
 // The permissions file, format 1: a missing key means off, an unknown key
@@ -307,6 +312,28 @@ fn case(name: &str, home: &Path) -> Case {
     let text = fs::read_to_string(format!("{CASES}/{name}.toml")).unwrap();
     let text = text.replace("{home}", home.to_str().unwrap());
     let case: Case = toml::from_str(&text).unwrap_or_else(|e| panic!("{name}: {e}"));
+    // A rename stays inside the case's own throwaway home, by its text here
+    // and, once the home is made, by where its links lead (`check`).
+    let inside = |p: &String| {
+        let p = Path::new(p);
+        p.starts_with(home) && p.components().all(|c| c != Component::ParentDir)
+    };
+    assert!(
+        case.probe.rename.iter().all(inside),
+        "{name}: renames stay in the home"
+    );
+    // Each try and each rename has its expected answer inside the box.
+    let answered = |kind: &str, asked: &Vec<String>| {
+        asked
+            .iter()
+            .all(|k| !case.expect[kind][k.as_str()].is_null())
+    };
+    let started = case.expect["started"] != false;
+    let all = answered("try", &case.probe.r#try) && answered("rename", &case.probe.rename);
+    assert!(
+        !started || all,
+        "{name}: a try or rename without its answer"
+    );
     for m in case.machines.iter().flatten() {
         assert!(
             ["x86_64", "aarch64"].contains(&m.as_str()),
@@ -515,8 +542,14 @@ fn outside(case: &Case) -> Value {
         "`outside_try` may only state the outside answer of a try expected \"ok\""
     );
     tries.extend(case.outside_try.clone());
+    let renames: Map<_, _> = case
+        .probe
+        .rename
+        .iter()
+        .map(|p| (p.clone(), "ok".into()))
+        .collect();
     json!({"layers": {"seccomp": "disabled", "no_new_privs": false, "landlock": {"domains": 0}},
-           "look": want, "try": tries})
+           "look": want, "try": tries, "rename": renames})
 }
 
 // Where the probe's line differs from what is expected.
@@ -565,11 +598,21 @@ fn check(sam: &Path, image: &str, work: &Path, name: &str) -> Vec<String> {
         fs::write(home.join(&at), text).unwrap();
     }
     for (at, to) in &h.links {
+        fs::create_dir_all(home.join(at).parent().unwrap()).unwrap();
         std::os::unix::fs::symlink(to, home.join(at)).unwrap();
     }
     for (at, mode) in &h.folders {
         fs::create_dir_all(home.join(at)).unwrap();
         fs::set_permissions(home.join(at), fs::Permissions::from_mode(*mode)).unwrap();
+    }
+    // A rename follows the links on its way: its folder must lie in the home.
+    let real = |p: &Path| fs::canonicalize(p).unwrap_or_default();
+    for r in &case.probe.rename {
+        let folder = real(Path::new(r).parent().unwrap_or(Path::new("")));
+        assert!(
+            folder.starts_with(real(&home)),
+            "{name}: {r} leads out of the home"
+        );
     }
     let ask = |flag, list: &Vec<String>| {
         list.iter()
@@ -578,6 +621,7 @@ fn check(sam: &Path, image: &str, work: &Path, name: &str) -> Vec<String> {
     };
     let mut asked = ask("look", &case.probe.look);
     asked.extend(ask("try", &case.probe.r#try));
+    asked.extend(ask("rename", &case.probe.rename));
     let there = Command::new(env!("CARGO_BIN_EXE_sam-probe"))
         .args(&asked)
         .env("PROBE_SESSION_MARK", "1")

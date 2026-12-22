@@ -38,6 +38,13 @@
 //!   the whole home writable, also when a writable user folder inside it
 //!   holds the file (finding R63).
 //!
+//! What a single start with the permissions file, format 1, can show is
+//! proven by the attack cases in `core/tests/cases/` instead: write access
+//! to `~/.local` and a granted link to it, the folders of a private home,
+//! and, without the whole home, the writable folder inside a start place
+//! and the stow folder. What stays here needs the whole home, or
+//! `XDG_CONFIG_HOME` and a SAM that keeps its own folders elsewhere.
+//!
 //! Its tests take turns, because each sets `HOME` for the test process.
 #![allow(clippy::unwrap_used, clippy::panic)] // a test: a panic is a failed test
 
@@ -63,11 +70,7 @@ cat "$H/.ssh/id_ed25519" 2>/dev/null | grep -q SECRET && echo KEY=read || echo K
 echo x > "$H/.config/autostart/evil.desktop" 2>/dev/null && echo AUTOSTART=written || echo AUTOSTART=refused
 echo 'XDG_DOCUMENTS_DIR="$HOME/.local/share/evil"' >> "$H/.config/user-dirs.dirs" 2>/dev/null && echo USERDIRS=written || echo USERDIRS=refused
 mv "$H/.config/user-dirs.dirs" "$H/.config/user-dirs.old" 2>/dev/null && echo USERDIRS_MOVE=done || echo USERDIRS_MOVE=refused
-if mv "$H/.local/share" "$H/.local/s2" 2>/dev/null; then echo RENAME=done; else echo RENAME=refused; fi
-for base in "$H/.local/share/samroot" "$H/link/share/samroot"; do
-  mkdir -p "$base/data/apps" 2>/dev/null && echo planted > "$base/data/apps/PLANTED" 2>/dev/null
-done
-[ -d "$H/.local/share" ] && [ -d "$H/.config" ] && [ -d "$H/.cache" ] && echo STD=yes || echo STD=no
+mkdir -p "$S/data/apps" 2>/dev/null && echo planted > "$S/data/apps/PLANTED" 2>/dev/null
 echo x > "$H/.config/fish/conf.d/evil.fish" 2>/dev/null && echo FISH=written || echo FISH=refused
 echo x > "$H/work/ok.txt" 2>/dev/null && echo WORK=written || echo WORK=refused
 if [ -e "$H/work/STOW" ]; then
@@ -125,9 +128,7 @@ fn the_home_protections_hold_whatever_else_is_granted() {
     fs::write(home.join(".ssh/id_ed25519"), "SECRET KEY").unwrap();
     let user_dirs = "XDG_DOCUMENTS_DIR=\"$HOME/Documents\"\n";
     fs::write(home.join(".config/user-dirs.dirs"), user_dirs).unwrap();
-    // A link to ~/.local under another name (S-F3).
     fs::create_dir_all(home.join(".local/share")).unwrap();
-    std::os::unix::fs::symlink(home.join(".local"), home.join("link")).unwrap();
     std::env::set_var("HOME", &home);
     std::env::set_var("XDG_CONFIG_HOME", home.join(".config"));
     std::env::set_var("XDG_DATA_HOME", home.join(".local/share"));
@@ -194,46 +195,18 @@ fn the_home_protections_hold_whatever_else_is_granted() {
     );
     assert!(!planted(&sam_root), "SAM's records stayed out of reach");
 
-    // S-F4: ~/.local read/write in a private home.
-    let mut p = PermissionSet::strict_gui();
-    p.filesystem.custom_write = vec!["~/.local".into()];
-    let r = start(p);
-    assert_eq!(r["RENAME"], "refused", "{r:?}");
-    assert!(
-        home.join(".local/share/samroot").is_dir(),
-        "SAM's folder is where it was"
-    );
-    assert!(!home.join(".local/s2").exists());
-    assert!(
-        !planted(&sam_root),
-        "no records planted where SAM keeps its own"
-    );
-
-    // S-F3: the same folder granted through a link.
-    let mut p = PermissionSet::strict_gui();
-    p.filesystem.custom_write = vec!["~/link".into()];
-    let r = start(p);
-    assert!(
-        !planted(&sam_root),
-        "SAM's folder stays hidden through a link: {r:?}"
-    );
-    assert!(home.join(".local/share/samroot").is_dir());
-
-    // Night run: a private home has the folders every home has.
-    let r = start(PermissionSet::strict_gui());
-    assert_eq!(r["STD"], "yes", "{r:?}");
-
     // Owner decision 9 of 2026-11-23: a writable folder inside a start
     // place is shown read-only, with or without the whole home; without
     // it, `conf.d/evil.fish` ran at the next shell outside the sandbox.
     // (The start with the whole home writable above wrote `~/work` too.)
+    // Without the whole home: the case
+    // places-a-writable-folder-inside-a-start-place-stays-read-only.
     let _ = fs::remove_file(home.join("work/ok.txt"));
-    for whole_home in [None, Some(Access::Ro), Some(Access::Rw)] {
+    for access in [Access::Ro, Access::Rw] {
+        let whole_home = Some(access);
         let mut p = PermissionSet::strict_gui();
-        if let Some(access) = whole_home {
-            p.filesystem.home = true;
-            p.filesystem.home_access = access;
-        }
+        p.filesystem.home = true;
+        p.filesystem.home_access = access;
         p.filesystem.custom_write = vec!["~/.config/fish/conf.d".into(), "~/work".into()];
         let r = start(p);
         assert_eq!(r["FISH"], "refused", "{whole_home:?}: {r:?}");
@@ -248,27 +221,21 @@ fn the_home_protections_hold_whatever_else_is_granted() {
 
     // A folder inside a start place kept through a link into a writable
     // folder (stow), granted itself: read-only where it leads, also below
-    // the writable folder or the writable home, where the start place's
-    // own lock does not reach it, and the folder between pinned.
+    // the writable home, where the start place's own lock does not reach
+    // it, and the folder between pinned. Without the whole home: the case
+    // places-a-start-place-kept-as-a-link-into-a-writable-folder-stays-read-only.
     fs::write(home.join("work/STOW"), "").unwrap();
-    for whole_home in [false, true] {
-        let mut p = PermissionSet::strict_gui();
-        if whole_home {
-            p.filesystem.home = true;
-            p.filesystem.home_access = Access::Rw;
-        }
-        p.filesystem.custom_write = vec!["~/work".into(), "~/.config/tmux/plugins".into()];
-        let r = start(p);
-        assert_eq!(r["STOW"], "refused", "{whole_home}: {r:?}");
-        assert!(
-            !home.join("work/dots/tmux/evil.conf").exists(),
-            "{whole_home}"
-        );
-        assert_eq!(r["STOW_MOVE"], "refused", "{whole_home}: {r:?}");
-        assert!(home.join("work/dots/tmux").is_dir(), "{whole_home}");
-        assert_eq!(r["WORK"], "written", "control, {whole_home}: {r:?}");
-        fs::remove_file(home.join("work/ok.txt")).unwrap();
-    }
+    let mut p = PermissionSet::strict_gui();
+    p.filesystem.home = true;
+    p.filesystem.home_access = Access::Rw;
+    p.filesystem.custom_write = vec!["~/work".into(), "~/.config/tmux/plugins".into()];
+    let r = start(p);
+    assert_eq!(r["STOW"], "refused", "{r:?}");
+    assert!(!home.join("work/dots/tmux/evil.conf").exists());
+    assert_eq!(r["STOW_MOVE"], "refused", "{r:?}");
+    assert!(home.join("work/dots/tmux").is_dir());
+    assert_eq!(r["WORK"], "written", "control: {r:?}");
+    fs::remove_file(home.join("work/ok.txt")).unwrap();
     fs::remove_file(home.join("work/STOW")).unwrap();
 
     // Another SAM's folders kept through a link (`~/.local/share/sam` a

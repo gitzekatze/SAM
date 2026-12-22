@@ -1,0 +1,21 @@
+# Documents set to a link to the folder above the home (~/docs), granted
+# read and write, is not shown: neither the link nor the keys of the home
+# below it, which outside every box the link reaches.
+threat = "An app reads your files, keys or passwords"
+
+[home]
+files = { ".config/user-dirs.dirs" = "XDG_DOCUMENTS_DIR=\"$HOME/docs\"\n" }
+links = { "docs" = "{home}/.." }
+
+[permissions]
+format = 1
+files = { user_folders = { documents = "read-write" } }
+
+[probe]
+look = ["{home}/docs", "{home}/docs/home/.ssh/note.txt"]
+
+[[expect.look]]
+exists = false
+
+[[expect.look]]
+exists = false
