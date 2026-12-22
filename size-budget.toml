@@ -29,16 +29,15 @@ legacy_paths = ["crates", "tests", "scripts", ".github", "packaging", "Makefile"
 legacy_allowance = 0
 
 # Core: the new SAM's shipped code, as folders or single files, named by
-# its design. The Dependabot configuration moves here with the core's
-# first dependencies; until then it stays in legacy, so no file moves
-# between areas here.
+# its design. The Dependabot configuration moved here with the core's
+# first dependencies, those of its library in core/sam.
 #
 # The budget is the design's product share, 12,500 in the unit the design
 # measured with, the old rule's weighted lines (one per 100 characters
 # begun), restated in code units with the ratio of today's tree in both
 # units (217,152 weighted lines, 249,547 code units): 14,365. It is kept
 # tight on purpose, because this is the code an attacker meets.
-core_paths = ["core", ".github/workflows/core.yml"]
+core_paths = ["core", ".github/workflows/core.yml", ".github/dependabot.yml"]
 core_budget = 14365
 
 # Core tests: the core's tests, kept apart from its shipped code so that

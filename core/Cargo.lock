@@ -61,6 +61,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "sam"
+version = "0.0.0"
+dependencies = [
+ "libc",
+ "serde",
+ "toml",
+]
+
+[[package]]
 name = "sam-tests"
 version = "0.0.0"
 dependencies = [
