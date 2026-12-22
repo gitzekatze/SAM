@@ -371,6 +371,32 @@ until then neither the threat model nor the contract map may name the
 case as proof. A case that tries calls of one processor alone (the x32
 calls of x86_64) names its machines (`x86_64` or `aarch64`) and does not
 apply on others.
+
+A case that adds an image may follow the app through its life: after the
+first start come steps, each a change an attacker on the same account
+can make between two starts (the AppImage file swapped for another
+program, a place in SAM's record of the app given another value), then a
+start judged against the step's own expectations, or no start. The case
+ends with a remove, which must succeed unless the case states SAM's
+reply to it. A start may be ended by the harness once the probe's line
+came: killed hard, or closed as logging out does, with SAM's reply
+judged (the start counted as closed by SAM), and with a remove asked for
+while the app runs, which SAM must refuse. Its probe then runs on in two
+processes, which end when asked to quit or ignore it, each writing a file
+of its own when asked. The harness takes the processes with a mark on
+their command line (a whole argument) and every process below SAM's start
+at that moment, each by a handle (a pidfd), its command line read again
+through it so a reused process number is not taken; the probe's two
+processes must be among them, and the app's runtime folder must hold the
+start. The start counts only once each of them and every other process
+with that mark has ended, judged by those handles and not by a timer
+(five minutes, for a failure alone), and a closed start leaves nothing in
+the app's runtime folder. A case may require that a closed start ends no
+sooner than a number of seconds after the signal: a lower bound, the time
+SAM gives an app to save, which no timing can make flaky. In a step's
+expectations and in the reply to the remove, `{id}` stands for the app's
+id. Steps never run outside every box: the probe's line from there is the
+first start's control.
 They run against today's SAM in `.github/workflows/core.yml`:
 `SAM_JAIL=$PWD/target/debug/sam-jail cargo test --manifest-path core/Cargo.toml`;
 without `SAM_JAIL`, or where Bubblewrap cannot run, they fail.

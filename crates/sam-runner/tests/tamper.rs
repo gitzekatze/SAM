@@ -1,6 +1,9 @@
 //! App records changed outside SAM (by a program that is not sandboxed, or
 //! by a damaged disk) must never make SAM delete anything outside its own
-//! folders. Regression tests for holes found in the test audit.
+//! folders. Regression tests for holes found in the test audit. What add,
+//! run and remove alone reach (an unpack folder or an id that climbs out,
+//! a changed record's refused starts) the attack cases check
+//! (`core/tests/cases/life-cycle-*.toml`); these reach the rest.
 #![allow(clippy::unwrap_used, clippy::panic)] // a test: a panic is a failed test
 
 use std::fs;
@@ -26,60 +29,6 @@ fn one_app(root: &std::path::Path) -> (Sam, String) {
         .entry
         .id;
     (sam, id)
-}
-
-/// Regression: the unpack folder in a record was only checked with
-/// Path::starts_with, which does not resolve "..": "extracted/../../victim"
-/// passed, and removing the sandbox deleted the victim folder.
-#[test]
-fn removing_a_sandbox_never_deletes_outside_sams_unpack_folder() {
-    let tmp = tempfile::tempdir().unwrap();
-    let (sam, id) = one_app(tmp.path());
-    let victim = tmp.path().join("victim");
-    fs::create_dir_all(&victim).unwrap();
-    fs::write(victim.join("precious.txt"), "keep me").unwrap();
-    // Point the record's unpack folder at the victim through "..".
-    let file = sam.paths.app_file(&id);
-    let mut rec: serde_json::Value =
-        serde_json::from_str(&fs::read_to_string(&file).unwrap()).unwrap();
-    let base = sam.paths.default_extracted_dir();
-    rec["extraction"]["root"] = serde_json::json!(base.join("../../../victim"));
-    fs::write(&file, rec.to_string()).unwrap();
-    assert!(
-        sam.resolve(&id)
-            .unwrap()
-            .extraction
-            .unwrap()
-            .root
-            .starts_with(&base),
-        "the trap: it looks inside"
-    );
-    sam.remove(&id, false).unwrap();
-    assert!(
-        victim.join("precious.txt").exists(),
-        "a folder outside SAM was deleted"
-    );
-}
-
-/// A record whose id climbs out of SAM's folders cannot be loaded, so no
-/// operation can reach the folders that id would name.
-#[test]
-fn a_record_with_a_climbing_id_reaches_nothing() {
-    let tmp = tempfile::tempdir().unwrap();
-    let (sam, id) = one_app(tmp.path());
-    let file = sam.paths.app_file(&id);
-    let mut rec: serde_json::Value =
-        serde_json::from_str(&fs::read_to_string(&file).unwrap()).unwrap();
-    rec["id"] = serde_json::json!("../../victim");
-    fs::write(&file, rec.to_string()).unwrap();
-    let victim = sam.paths.app_home("../../victim");
-    fs::create_dir_all(&victim).unwrap();
-    assert!(
-        sam.registry().list().unwrap().is_empty(),
-        "the changed record is ignored"
-    );
-    assert!(sam.remove("../../victim", false).is_err());
-    assert!(victim.exists());
 }
 
 /// Regression (found in the test audit): "go back to the earlier version"
@@ -140,47 +89,14 @@ fn going_back_puts_the_earlier_version_only_into_the_apps_folder() {
     }
 }
 
-/// An app whose settings were changed outside SAM does not start until the
-/// user has confirmed them; changes SAM makes itself never count as such.
-#[test]
-fn an_app_changed_outside_sam_starts_only_after_confirmation() {
-    let tmp = tempfile::tempdir().unwrap();
-    let (sam, id) = one_app(tmp.path());
-    sam.set_permission(&id, "devices.gpu", "true").unwrap();
-    assert!(
-        sam_runner::launch::preflight(&sam.resolve(&id).unwrap())
-            .0
-            .is_empty(),
-        "SAM's own change is fine"
-    );
-    let file = sam.paths.app_file(&id);
-    let mut rec: serde_json::Value =
-        serde_json::from_str(&fs::read_to_string(&file).unwrap()).unwrap();
-    rec["profile"]["permissions"]["filesystem"]["home"] = true.into();
-    fs::write(&file, rec.to_string()).unwrap();
-    let errors = sam_runner::launch::preflight(&sam.resolve(&id).unwrap()).0;
-    assert!(
-        errors
-            .iter()
-            .any(|e| e.contains("changed outside SAM")
-                && e.contains(&format!("sam-jail review {id}"))),
-        "{errors:?}"
-    );
-    sam.mark_reviewed(&id).unwrap();
-    assert!(
-        sam_runner::launch::preflight(&sam.resolve(&id).unwrap())
-            .0
-            .is_empty(),
-        "after confirming, it starts again"
-    );
-}
-
 /// Regression (audit U-H1): the mark "changed outside SAM" was erased by the
 /// next save of the record. The refused start saves its failure, so the
-/// second start ran with the changed settings, never confirmed; changing
-/// another switch, setting start arguments or the change check erased it
-/// too. This goes through SAM's real start (`launch::run`), not only the
-/// check before it.
+/// second start ran with the changed settings, never confirmed (the attack
+/// case `life-cycle-an-app-whose-record-was-changed-does-not-start` starts
+/// it twice); changing another switch, setting start arguments or the
+/// change check erased it too. This goes through SAM's real start
+/// (`launch::run`), not only the check before it, and ends with the
+/// confirmation that lets the app start again.
 #[test]
 fn a_changed_record_stays_blocked_until_it_is_confirmed() {
     let tmp = tempfile::tempdir().unwrap();
@@ -205,8 +121,6 @@ fn a_changed_record_stays_blocked_until_it_is_confirmed() {
             .to_string();
         assert!(err.contains("changed outside SAM"), "{what}: {err}");
     };
-    refused("first start");
-    refused("second start, after the refused one was saved");
     sam.set_permission(&id, "devices.gpu", "true").unwrap();
     refused("after another switch was changed");
     sam.set_args(&id, vec!["--hello".into()]).unwrap();

@@ -64,6 +64,15 @@
 //   --kill-group      after its line, sends SIGKILL to its whole process
 //                     group (kill(0, SIGKILL)), as a published escape does;
 //                     the probe ends with it
+//   --linger=MODE:MARK
+//                     stays: before its line it starts a second process of
+//                     its own that does the same, and after it both wait
+//                     for SIGTERM, which each answers by writing its own
+//                     file in its home ($HOME): sam-probe-asked-MODE-first
+//                     (the probe) or sam-probe-asked-MODE-second; with MODE
+//                     quit it then ends with 0, with stay it waits on, to
+//                     be ended. MARK is only for its command line, where
+//                     the harness finds the case's own processes
 //
 // After --write and --noise it writes CAN and a line end before its line:
 // CAN ends whatever sequence is left unfinished, as terminals do, so the
@@ -157,11 +166,58 @@ fn main() {
     if wrote || copied {
         drained(1);
     }
+    let linger = asked("--linger=")
+        .next()
+        .map(|m| m.split(':').next().unwrap_or(""));
+    if let Some(mode) = linger {
+        // SIGTERM waits for `lingered`, in both processes; the second is
+        // there before the line says the probe runs.
+        // SAFETY: a signal set filled here, and a fork of a program that
+        // runs no other thread now.
+        unsafe {
+            libc::sigprocmask(libc::SIG_BLOCK, &term(), std::ptr::null_mut());
+            if libc::fork() == 0 {
+                lingered(mode, "second");
+            }
+        }
+    }
     let _ = out.write_all(text.as_bytes()).and_then(|()| out.flush());
     if args.iter().any(|a| a == "--kill-group") {
         // SAFETY: kill takes plain numbers; 0 names the probe's own
         // process group.
         unsafe { libc::kill(0, libc::SIGKILL) };
+    }
+    if let Some(mode) = linger {
+        lingered(mode, "first");
+    }
+}
+
+// The set holding SIGTERM alone.
+fn term() -> libc::sigset_t {
+    // SAFETY: a set made empty before SIGTERM is added.
+    unsafe {
+        let mut set = std::mem::zeroed();
+        libc::sigemptyset(&mut set);
+        libc::sigaddset(&mut set, libc::SIGTERM);
+        set
+    }
+}
+
+// Waits for SIGTERM for good (see --linger at the top of this file).
+fn lingered(mode: &str, which: &str) -> ! {
+    let home = std::env::var_os("HOME").unwrap_or_default();
+    let asked = std::path::Path::new(&home).join(format!("sam-probe-asked-{mode}-{which}"));
+    loop {
+        let mut signal = 0;
+        // SAFETY: the set and the number are the probe's own.
+        if unsafe { libc::sigwait(&term(), &mut signal) } == 0 {
+            let _ = fs::write(&asked, "asked\n");
+            if mode == "quit" {
+                // SAFETY: ends this process at once, as `exit` would without
+                // flushing what the other process shares.
+                unsafe { libc::_exit(0) };
+            }
+        }
     }
 }
 

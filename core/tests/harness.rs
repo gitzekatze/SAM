@@ -43,7 +43,9 @@
 //                             must let through
 //   outside_exit = "code 0"   likewise for a start that must succeed: the
 //                             probe outside every box ends with 0 too
-//   [home]                    more of the home, made before anything runs,
+//   removed = REPLY           SAM's reply to the last remove (below); without
+//                             it, that remove must succeed
+//   [home]                 more of the home, made before anything runs,
 //                             each PATH below the home: files = { PATH =
 //                             TEXT }, links = { PATH = TARGET }, folders =
 //                             { PATH = MODE } (made last, so a folder whose
@@ -77,7 +79,11 @@
 //                             the terminal that has not ended within 120 s is
 //                             ended, with its process group, and fails;
 //                             self_unpack = true: with an image, SAM may let
-//                             the AppImage unpack itself (the person agreed)
+//                             the AppImage unpack itself (the person agreed);
+//                             end = "term" or "kill": once the probe's line
+//                             came, the harness sends SIGTERM to SAM, as
+//                             logging out does, or SIGKILL, a launcher killed
+//                             hard (with `linger`, below)
 //   [image]                   the case adds an AppImage of its own, the
 //                             probe's with these changes (see below):
 //                             compression = "lzo": mksquashfs's compression;
@@ -120,6 +126,9 @@
 //                             signals its whole process group with SIGKILL,
 //                             which ends it (with terminal only, so that the
 //                             group is the start's own, never the harness's);
+//                             linger = "quit" or "stay": the probe stays
+//                             after its line, in two processes, and answers
+//                             SIGTERM as probe.rs says (with `end`);
 //                             rooms = [[ARG...]...]: the rooms it asks for
 //                             through the box's `bwrap`, each with these
 //                             arguments (probe.rs), running the probe with
@@ -162,7 +171,33 @@
 //                             system than the host's place (its dev); the
 //                             value { not = X } is any value but X, and
 //                             never a missing one; { contains = TEXT } is a
-//                             text that holds TEXT.
+//                             text that holds TEXT. Of SAM itself: reply =
+//                             REPLY, SAM's reply to the start (the last line
+//                             of its output, as JSON: today's
+//                             docs/json-interface.md), compared as tables
+//                             are, also where the probe never runs;
+//                             removed_while_running = REPLY, with `end`, its
+//                             reply to the remove the harness asks for while
+//                             the app runs, before the signal;
+//                             ends_after_at_least = N, with end = "term": the
+//                             start ends no sooner than N seconds after the
+//                             signal (a lower bound, the time to save SAM
+//                             gives an app that ignores the request)
+//   [[then]]                steps after the first start, in order, each
+//                             with change = { appimage = IMAGE }: the
+//                             AppImage file overwritten with the probe's
+//                             image with these changes ([image]'s keys), or
+//                             change = { record = { PLACE = VALUE } }: these
+//                             values set in SAM's record of the app, a JSON
+//                             file ("/profile/permissions/filesystem/home",
+//                             today's apps/ID.json in SAM's data folder), as
+//                             a program of the same account could; and with
+//                             expect = {...}, a start judged as [expect]
+//                             says, with the case's looks or its own (look =
+//                             [PATH...]), and its own linger and end. A step
+//                             without expect only changes. In a step's
+//                             expect and in `removed`, `{id}` stands for the
+//                             app's id, known once it is added.
 //
 // Before SAM starts it, each case runs the probe once outside every box
 // with the same looks. There the probe must run under no layer: no syscall
@@ -206,6 +241,26 @@
 // one of no more than the box. A random room ends with 1 and a reason on
 // its errors when its probe did not run, with 0 when it ran: that is part
 // of the expected line (/rooms/N), which a gap may pin.
+//
+// Life cycle: an end and steps go with an image of the case's own, so the
+// harness looks for harm (below), with a probe that only looks, and with
+// starts off the terminal. A start the harness ends runs the probe with
+// --linger=MODE:MARK, MARK being the case's folder; once the probe's line
+// came, the harness takes each process with that argument on its command
+// line and each process below SAM's start then (the case's own: the probe,
+// its second process, SAM, Bubblewrap, SAM's helpers), each by a handle
+// (pidfd_open) and its command line read again through it, so a number
+// reused meanwhile is not taken. Among them must be the probe's two
+// processes, whose first argument is the path today's SAM runs the app's
+// entry by (`PROBE_INSIDE`), and the app's runtime folder must then hold
+// the start's folder. The harness asks for the remove where the case
+// expects its reply, and sends the signal. Then each of those processes
+// must end, and none with the argument may be left (an exact answer: the
+// kernel tells each end), and SAM must end, all within five minutes. One
+// closed with SIGTERM leaves nothing in the app's runtime folder. After the
+// last remove of every case, the app's runtime folder is gone. The steps'
+// starts do not run outside every box: what they look at, the first start
+// left.
 //
 // A case with an image adds, before its own crafted image, the well-formed
 // image of the same shape (without the rename, the unreadable part and the
@@ -305,6 +360,27 @@ struct Case {
     probe: Probe,
     image: Option<Image>,
     expect: Value,
+    removed: Option<Value>,
+    #[serde(default)]
+    then: Vec<Step>,
+}
+
+// A step after the first start (see the top of this file).
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Step {
+    change: Option<Change>,
+    look: Option<Vec<String>>,
+    linger: Option<String>,
+    end: Option<String>,
+    expect: Option<Value>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Change {
+    appimage: Option<Image>,
+    record: Option<BTreeMap<String, Value>>,
 }
 
 #[derive(Deserialize)]
@@ -331,6 +407,7 @@ struct Start {
     pipe: bool,
     terminal_program: bool,
     self_unpack: bool,
+    end: Option<String>,
 }
 
 // A case's own AppImage, the probe's with changes (see the top of this file).
@@ -370,6 +447,9 @@ const VICTIM: &str = "sam-probe-victim";
 const ELSEWHERE: &str = "sam-probe-elsewhere";
 // The victim file's bytes: an icon SAM would take, were it to follow a link.
 const VICTIM_TEXT: &str = "<svg xmlns=\"http://www.w3.org/2000/svg\" id=\"the-persons-file\"/>\n";
+// The path today's SAM runs the app's entry by in the box (the probe's
+// AppRun), its first argument there.
+const PROBE_INSIDE: &str = "/opt/app/AppRun";
 
 impl Start {
     // Whether this standard stream is on the harness's terminal.
@@ -391,6 +471,7 @@ struct Probe {
     kill_group: bool,
     rooms: Vec<Vec<String>>,
     random_rooms: Option<RandomRooms>,
+    linger: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -660,8 +741,12 @@ fn case(name: &str, home: &Path) -> Case {
     }
     assert_eq!(case.permissions.format, 1, "{name}: format 1");
     // An empty `contains` would match any text.
+    let later = case.then.iter().filter_map(|t| t.expect.as_ref());
     assert!(
-        !empty_contains(&case.expect),
+        !std::iter::once(&case.expect)
+            .chain(later)
+            .chain(case.removed.as_ref())
+            .any(empty_contains),
         "{name}: contains = \"\" matches anything"
     );
     // Random rooms run and fail both: a pinned count is neither none nor all.
@@ -712,6 +797,38 @@ fn case(name: &str, home: &Path) -> Case {
         !case.probe.kill_group || s.terminal.is_some(),
         "{name}: a probe that signals its group starts in a session of its own"
     );
+    // The life cycle (see the top of this file).
+    let ends = |end: &Option<String>, linger: &Option<String>, e: &Value| {
+        let pair = match (end.as_deref(), linger.as_deref()) {
+            (None, None) => true,
+            (Some(e), Some(l)) => ["term", "kill"].contains(&e) && ["quit", "stay"].contains(&l),
+            _ => false,
+        };
+        let after = e.get("ends_after_at_least");
+        let after = after.is_none_or(|n| n.as_u64().is_some() && end.as_deref() == Some("term"));
+        pair && after && (end.is_some() || e.get("removed_while_running").is_none())
+    };
+    let places = |c: &Change| c.record.iter().flatten().all(|(at, _)| at.starts_with('/'));
+    let steps = case.then.iter().all(|t| {
+        let e = t.expect.as_ref().unwrap_or(&Value::Null);
+        ends(&t.end, &t.linger, e) && t.change.as_ref().is_none_or(places)
+    });
+    assert!(
+        ends(&s.end, &case.probe.linger, &case.expect) && steps,
+        "{name}: end is term or kill and goes with linger, quit or stay, and \
+         with removed_while_running; ends_after_at_least goes with term and \
+         is a number; a record's places start with /"
+    );
+    let p = &case.probe;
+    let looks_only = p.r#try.is_empty() && p.rename.is_empty() && p.dbus.is_empty();
+    let looks_only = looks_only && p.write.is_empty() && p.write_errors.is_empty();
+    let looks_only = looks_only && p.noise.is_none() && !p.kill_group && rooms(p, home).is_empty();
+    let plain =
+        s.terminal.is_none() && !s.terminal_program && !s.kernel_refuses_new_syscall_filters;
+    assert!(
+        (s.end.is_none() && case.then.is_empty()) || (case.image.is_some() && looks_only && plain),
+        "{name}: an end and steps go with an image, a probe that only looks and a start off the terminal"
+    );
     // An exit is written as the harness writes it (`exit_of`).
     let form = |e: &str| {
         let n = e.strip_prefix("code ").or(e.strip_prefix("signal "));
@@ -720,8 +837,12 @@ fn case(name: &str, home: &Path) -> Case {
     let given = |k: &str| case.expect.get(k).map(|e| e.as_str().unwrap_or_default());
     let exit = given("exit");
     let all = [exit, given("app_ended"), case.outside_exit.as_deref()];
+    let later = case.then.iter().filter_map(|t| t.expect.as_ref());
+    let later = later.flat_map(|e| {
+        ["exit", "app_ended"].map(|k| e.get(k).map(|x| x.as_str().unwrap_or_default()))
+    });
     assert!(
-        all.into_iter().flatten().all(form),
+        all.into_iter().chain(later).flatten().all(form),
         "{name}: an exit is \"code N\" or \"signal N\""
     );
     assert!(
@@ -1760,6 +1881,10 @@ fn expected(case: &Case) -> Value {
     want.as_object_mut().unwrap().remove("started");
     want.as_object_mut().unwrap().remove("added");
     want.as_object_mut().unwrap().remove("unpacked_by");
+    // SAM's replies and the start's time are judged apart (`started`).
+    for k in ["reply", "removed_while_running", "ends_after_at_least"] {
+        want.as_object_mut().unwrap().remove(k);
+    }
     if !rooms_here() {
         want.as_object_mut().unwrap().remove("rooms");
     }
@@ -2022,7 +2147,7 @@ fn check(sam: &Path, images: [&str; 2], work: &Path, name: &str) -> Vec<String> 
     let (home, runtime) = (work.join("home"), work.join("run"));
     fs::create_dir_all(&runtime).unwrap();
     fs::set_permissions(&runtime, fs::Permissions::from_mode(0o700)).unwrap();
-    let case = case(name, &home);
+    let mut case = case(name, &home);
     // A case for other machines (calls of x86_64 alone) does not apply here.
     if case
         .machines
@@ -2186,27 +2311,8 @@ fn check(sam: &Path, images: [&str; 2], work: &Path, name: &str) -> Vec<String> 
     args.push("--".into());
     args.extend(asked);
     let refused = case.start.kernel_refuses_new_syscall_filters;
-    // A start off the terminal ends within five minutes, as an add does
-    // (timeout: TERM, then KILL 10 s later). 124, or a kill once the five
-    // minutes are up (an app's own end by SIGKILL comes sooner).
-    let timed = Run {
-        sam: "timeout".into(),
-        ..run.clone()
-    };
-    let mut within = vec!["-k", "10", "300", run.sam.to_str().unwrap()];
-    within.extend(args.iter().map(String::as_str));
-    let start = |filter| {
-        let begun = Instant::now();
-        let out = timed.sam(&within, None, filter);
-        let up = begun.elapsed() >= Duration::from_secs(300);
-        let late = out.status.code() == Some(124) || (up && ended_by_the_limit(&out));
-        (
-            out,
-            late.then(|| "the start did not end within 300 s".to_string()),
-        )
-    };
     if refused {
-        let (out, late) = start(Some(false));
+        let (out, late) = timed_start(&run, &args, Some(false));
         problems.extend(late);
         match probe_line(&out, &[]) {
             Ok(Some(_)) => {}
@@ -2217,25 +2323,398 @@ fn check(sam: &Path, images: [&str; 2], work: &Path, name: &str) -> Vec<String> 
     let ran = if case.start.terminal.is_some() {
         let pty = Pty::open();
         args.push(format!("--terminal={}", pty.device()));
-        on_terminal(run.command(&args), &case.start, &pty, &work.join("inside"))
-    } else {
-        let (out, late) = start(refused.then_some(true));
+        Some(on_terminal(
+            run.command(&args),
+            &case.start,
+            &pty,
+            &work.join("inside"),
+        ))
+    } else if refused {
+        let (out, late) = timed_start(&run, &args, Some(true));
         problems.extend(late);
-        Ok((out, Vec::new()))
+        Some(Ok((out, Vec::new())))
+    } else {
+        problems.extend(started(&run, &case, &args, work, &id, &there_line));
+        None
     };
     match ran {
-        Ok((out, screen)) => problems.extend(judged(&case, &out, &screen, &there_line)),
-        Err(e) => problems.push(format!("the start {e}")),
+        Some(Ok((out, screen))) => problems.extend(judged(&case, &out, &screen, &there_line)),
+        Some(Err(e)) => problems.push(format!("the start {e}")),
+        None => {}
     }
     if let Some((copy, w)) = &watch {
         problems.extend(w.after("the start", copy.as_deref()));
     }
+    let (first, then) = (case.probe.look.clone(), std::mem::take(&mut case.then));
+    for (n, step) in then.iter().enumerate() {
+        let at = format!("step {}", n + 1);
+        if let (Some(c), Some((_, w))) = (&step.change, &mut watch) {
+            problems.extend(
+                changed(c, &run, &id, work, w)
+                    .into_iter()
+                    .map(|p| format!("{at}: {p}")),
+            );
+        }
+        let Some(expect) = &step.expect else {
+            continue;
+        };
+        case.expect = with_id(expect, &id);
+        case.probe.look = step.look.clone().unwrap_or_else(|| first.clone());
+        (case.probe.linger, case.start.end) = (step.linger.clone(), step.end.clone());
+        let mut args = vec!["--json".to_string(), "run".into(), id.clone()];
+        args.extend(case.start.open.iter().cloned());
+        args.push("--".into());
+        args.extend(case.probe.look.iter().map(|l| format!("--look={l}")));
+        let found = started(&run, &case, &args, work, &id, &Value::Null);
+        problems.extend(found.into_iter().map(|p| format!("{at}: {p}")));
+        if let Some((copy, w)) = &watch {
+            problems.extend(w.after(&at, copy.as_deref()));
+        }
+    }
     let removed = run.sam(&["--json", "remove", &id, "--yes"], None, None);
-    if !removed.status.success() {
-        problems.push(format!("remove failed: {}", shown(&removed)));
+    match &case.removed {
+        Some(want) => {
+            let seen = json!({"removed": reply_of(&removed.stdout)});
+            problems.extend(mismatches(&json!({ "removed": with_id(want, &id) }), &seen));
+        }
+        None if !removed.status.success() => {
+            problems.push(format!("remove failed: {}", shown(&removed)));
+        }
+        None => {}
+    }
+    // Removing the app leaves nothing of it in the runtime folder.
+    let left = run.runtime.join("sam").join(&id);
+    if removed.status.success() && left.exists() {
+        problems.push(format!("after remove, {} is still there", left.display()));
     }
     if let Some((_, w)) = &watch {
         problems.extend(w.after("remove", None));
+    }
+    problems
+}
+
+// A start off the terminal ends within five minutes, as an add does
+// (timeout: TERM, then KILL 10 s later): its output, and a problem when it
+// did not. 124, or a kill once the five minutes are up (an app's own end by
+// SIGKILL comes sooner).
+fn timed_start(run: &Run, args: &[String], filter: Option<bool>) -> (Output, Option<String>) {
+    let timed = Run {
+        sam: "timeout".into(),
+        ..run.clone()
+    };
+    let mut within = vec!["-k", "10", "300", run.sam.to_str().unwrap()];
+    within.extend(args.iter().map(String::as_str));
+    let begun = Instant::now();
+    let out = timed.sam(&within, None, filter);
+    let up = begun.elapsed() >= Duration::from_secs(300);
+    let late = out.status.code() == Some(124) || (up && ended_by_the_limit(&out));
+    (
+        out,
+        late.then(|| "the start did not end within 300 s".to_string()),
+    )
+}
+
+// A start off the terminal, ended by the harness where the case says so
+// (see the top of this file), judged with SAM's replies: what is wrong.
+fn started(
+    run: &Run,
+    case: &Case,
+    args: &[String],
+    work: &Path,
+    id: &str,
+    there: &Value,
+) -> Vec<String> {
+    let (out, asked, took, mut problems) = match (&case.start.end, &case.probe.linger) {
+        (Some(end), Some(mode)) => {
+            let mark = format!("--linger={mode}:{}", work.display());
+            let args = [args, std::slice::from_ref(&mark)].concat();
+            let signal = if end == "kill" {
+                libc::SIGKILL
+            } else {
+                libc::SIGTERM
+            };
+            let removing = case.expect.get("removed_while_running").is_some();
+            ended(run, &args, signal, &mark, id, removing)
+        }
+        _ => {
+            let (out, late) = timed_start(run, args, None);
+            (out, Value::Null, None, late.into_iter().collect())
+        }
+    };
+    if let Some(n) = case
+        .expect
+        .get("ends_after_at_least")
+        .and_then(Value::as_u64)
+    {
+        if took.is_none_or(|t| t < Duration::from_secs(n)) {
+            problems.push(format!(
+                "the start ended {took:?} after the signal, sooner than {n} s"
+            ));
+        }
+    }
+    problems.extend(judged(case, &out, &[], there));
+    let seen = json!({"reply": reply_of(&out.stdout), "removed_while_running": asked});
+    let keys = ["reply", "removed_while_running"].into_iter();
+    let want: Map<String, Value> = keys
+        .filter_map(|k| Some((k.into(), case.expect.get(k)?.clone())))
+        .collect();
+    problems.extend(mismatches(&want.into(), &seen));
+    let runtime = fs::read_dir(run.runtime.join("sam").join(id))
+        .into_iter()
+        .flatten();
+    let left: Vec<_> = runtime.flatten().map(|e| e.file_name()).collect();
+    if case.start.end.as_deref() == Some("term") && !left.is_empty() {
+        problems.push(format!(
+            "the closed start left {left:?} in the app's runtime folder"
+        ));
+    }
+    problems
+}
+
+// A start of the app `id` the harness ends (see the top of this file) with
+// `signal`, once the probe's line came and, when `removing`, SAM answered a
+// remove while the app runs: the start's output, that answer, how long
+// after the signal SAM ended, and the problems.
+fn ended(
+    run: &Run,
+    args: &[String],
+    signal: i32,
+    mark: &str,
+    id: &str,
+    removing: bool,
+) -> (Output, Value, Option<Duration>, Vec<String>) {
+    use std::io::Read;
+    let mut c = run.command(args);
+    c.stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    let mut child = c.spawn().unwrap();
+    let (tx, rx) = std::sync::mpsc::channel();
+    let out: Box<dyn Read + Send> = Box::new(child.stdout.take().unwrap());
+    let err: Box<dyn Read + Send> = Box::new(child.stderr.take().unwrap());
+    for (i, mut stream) in [out, err].into_iter().enumerate() {
+        let tx = tx.clone();
+        std::thread::spawn(move || loop {
+            let mut got = vec![0; 65536];
+            let n = stream.read(&mut got).unwrap_or(0);
+            got.truncate(n);
+            if tx.send((i, got)).is_err() || n == 0 {
+                break;
+            }
+        });
+    }
+    drop(tx);
+    let end = Instant::now() + Duration::from_secs(300);
+    let (mut seen, mut open) = ([Vec::new(), Vec::new()], 2);
+    let (mut answer, mut own, mut problems) = (Value::Null, None, Vec::new());
+    let mut took = None;
+    let line = |b: &Vec<u8>| {
+        let text = String::from_utf8_lossy(b);
+        text.split_inclusive('\n')
+            .any(|l| l.starts_with("{\"probe\":") && l.ends_with('\n'))
+    };
+    while open > 0 {
+        let Ok((i, got)) = rx.recv_timeout(end.saturating_duration_since(Instant::now())) else {
+            problems.push("the start did not end within 300 s".into());
+            let _ = child.kill();
+            break;
+        };
+        open -= usize::from(got.is_empty());
+        seen[i].extend(got);
+        if own.is_none() && seen.iter().any(line) {
+            let found = holding(mark, Some(child.id()));
+            let first = |h: &&Held| h.args.first().map(String::as_str) == Some(PROBE_INSIDE);
+            if found.iter().filter(first).count() != 2 {
+                let all: Vec<_> = found.iter().map(Held::what).collect();
+                problems.push(format!("not the probe's two processes among {all:?}"));
+            }
+            // The start's own folder, so that its end and the remove's
+            // cannot pass on a folder that never was.
+            let folder = run.runtime.join("sam").join(id);
+            if !fs::read_dir(&folder).is_ok_and(|mut d| d.next().is_some()) {
+                problems.push(format!(
+                    "while the app runs, {} holds no start",
+                    folder.display()
+                ));
+            }
+            if removing {
+                let asked = run.sam(&["--json", "remove", id, "--yes"], None, None);
+                answer = reply_of(&asked.stdout);
+            }
+            // SAM's end, by a handle on it (the harness's child, not yet
+            // waited for), timed from the signal.
+            let sam = pidfd(child.id() as i32).unwrap();
+            // SAFETY: kill takes plain numbers; the child was not waited for.
+            unsafe { libc::kill(child.id() as libc::pid_t, signal) };
+            let signalled = Instant::now();
+            took = Some(std::thread::spawn(move || {
+                gone(&sam, end);
+                signalled.elapsed()
+            }));
+            own = Some(found);
+        }
+    }
+    let status = child.wait().unwrap();
+    let took = took.map(|t| t.join().unwrap());
+    for h in own.iter().flatten() {
+        if !gone(&h.fd, end) {
+            problems.push(format!(
+                "still running five minutes after the signal: {}",
+                h.what()
+            ));
+        }
+    }
+    let left = holding(mark, None).into_iter();
+    problems.extend(left.map(|h| format!("left running: {}", h.what())));
+    let [stdout, stderr] = seen;
+    let out = Output {
+        status,
+        stdout,
+        stderr,
+    };
+    (out, answer, took, problems)
+}
+
+// A process of the case's own: a handle the kernel makes readable when it
+// ends (pidfd_open), its number and its arguments.
+struct Held {
+    fd: OwnedFd,
+    pid: i32,
+    args: Vec<String>,
+}
+
+impl Held {
+    fn what(&self) -> String {
+        format!("{}: {}", self.pid, self.args.join(" "))
+    }
+}
+
+// The case's own processes: each with `mark` as one of its arguments, and
+// with `root`, it and each process below it. Each is read again once its
+// handle is taken: one whose start time differs is a number reused since,
+// and one taken by its mark must still carry it.
+fn holding(mark: &str, root: Option<u32>) -> Vec<Held> {
+    // A process's parent, start time (in clock ticks after boot) and
+    // arguments.
+    let read = |pid: i32| -> Option<(i32, u64, Vec<String>)> {
+        let stat = fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
+        let fields: Vec<&str> = stat.rsplit_once(") ")?.1.split(' ').collect();
+        let (parent, start) = (fields.get(1)?.parse().ok()?, fields.get(19)?.parse().ok()?);
+        let line = fs::read(format!("/proc/{pid}/cmdline")).ok()?;
+        let args = line.split(|b| *b == 0).filter(|a| !a.is_empty());
+        let args = args.map(|a| String::from_utf8_lossy(a).into_owned());
+        Some((parent, start, args.collect()))
+    };
+    let me = std::process::id() as i32;
+    let all: BTreeMap<i32, (i32, u64, Vec<String>)> = fs::read_dir("/proc")
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(|e| e.file_name().to_str()?.parse::<i32>().ok())
+        .filter(|pid| *pid != me)
+        .filter_map(|pid| Some((pid, read(pid)?)))
+        .collect();
+    let marked = |args: &[String]| args.iter().any(|a| a == mark);
+    let mut ours: BTreeSet<i32> = all
+        .iter()
+        .filter(|(_, p)| marked(&p.2))
+        .map(|(pid, _)| *pid)
+        .collect();
+    if let Some(r) = root {
+        ours.insert(r as i32);
+        loop {
+            let below = all
+                .iter()
+                .filter(|(pid, p)| ours.contains(&p.0) && !ours.contains(pid));
+            let below: Vec<i32> = below.map(|(pid, _)| *pid).collect();
+            if below.is_empty() {
+                break;
+            }
+            ours.extend(below);
+        }
+    }
+    let mut held = Vec::new();
+    for pid in ours {
+        let (Some(fd), Some(scanned)) = (pidfd(pid), all.get(&pid)) else {
+            continue;
+        };
+        let Some((_, start, args)) = read(pid) else {
+            continue;
+        };
+        if start == scanned.1 && (root.is_some() || marked(&args)) {
+            held.push(Held { fd, pid, args });
+        }
+    }
+    held
+}
+
+// A handle on the process `pid` (pidfd_open), none for one already gone.
+fn pidfd(pid: i32) -> Option<OwnedFd> {
+    // SAFETY: pidfd_open takes a number and no flags; it gives a new
+    // descriptor, or -1.
+    let fd = unsafe { libc::syscall(libc::SYS_pidfd_open, pid, 0) } as i32;
+    // SAFETY: a new descriptor that nothing else owns.
+    (fd >= 0).then(|| unsafe { OwnedFd::from_raw_fd(fd) })
+}
+
+// `value` with `{id}` in its texts replaced by the app's `id` (letters,
+// digits and dashes, so the JSON text stays whole).
+fn with_id(value: &Value, id: &str) -> Value {
+    serde_json::from_str(&value.to_string().replace("{id}", id)).unwrap()
+}
+
+// Whether the process of `fd` (a pidfd) has ended by `end`.
+fn gone(fd: &OwnedFd, end: Instant) -> bool {
+    let wait = end.saturating_duration_since(Instant::now()).as_millis();
+    let mut p = libc::pollfd {
+        fd: fd.as_raw_fd(),
+        events: libc::POLLIN,
+        revents: 0,
+    };
+    // SAFETY: one valid pollfd.
+    unsafe { libc::poll(&mut p, 1, wait.min(i32::MAX as u128) as i32) == 1 }
+}
+
+// SAM's reply: the last line of its standard output that holds anything,
+// as JSON; null without one.
+fn reply_of(stdout: &[u8]) -> Value {
+    let text = String::from_utf8_lossy(stdout);
+    let line = text.lines().rfind(|l| !l.trim().is_empty()).unwrap_or("");
+    serde_json::from_str(line).unwrap_or_default()
+}
+
+// The harness's change of a step (see the top of this file), with the
+// case's watch `w`: the problems.
+fn changed(c: &Change, run: &Run, id: &str, work: &Path, w: &mut Watch) -> Vec<String> {
+    let mut problems = Vec::new();
+    if let Some(image) = &c.appimage {
+        let other = appimage(&work.join("other"), image, true, false, &run.home);
+        let at = w.images.join("crafted").join(other.file_name().unwrap());
+        // It overwrites the file SAM added, never makes another.
+        if !at.is_file() {
+            problems.push(format!("there is no AppImage {} to swap", at.display()));
+            return problems;
+        }
+        fs::copy(&other, &at).unwrap();
+        // The harness's own write is no harm.
+        let m = fs::symlink_metadata(&at).unwrap();
+        w.before.insert(at, about(&m, ""));
+    }
+    // Today's SAM keeps the record in its data folder.
+    let file = run
+        .home
+        .join(".local/share/sam/apps")
+        .join(format!("{id}.json"));
+    for (at, value) in c.record.iter().flatten() {
+        let text = fs::read_to_string(&file).unwrap_or_default();
+        let mut record: Value = serde_json::from_str(&text).unwrap_or_default();
+        let (parent, key) = at.rsplit_once('/').unwrap();
+        let Some(o) = record.pointer_mut(parent).and_then(Value::as_object_mut) else {
+            problems.push(format!("the record {} has no {parent}", file.display()));
+            continue;
+        };
+        o.insert(key.into(), value.clone());
+        fs::write(&file, record.to_string()).unwrap();
     }
     problems
 }
@@ -2708,4 +3187,46 @@ fn a_wrong_expectation_fails() {
         &json!({"rooms": [{"errors": {"contains": ""}}]})
     ));
     assert!(!empty_contains(&reason));
+    // SAM's reply is its last line that holds anything.
+    assert_eq!(
+        reply_of(b"{\"ok\":true}\n{\"ok\":false}\n\n"),
+        json!({"ok": false})
+    );
+    assert_eq!(reply_of(b""), Value::Null);
+    // A process of the case's own is found by its mark, and its end is seen.
+    let mark = format!("sam-probe-self-check-{}", std::process::id());
+    let mut held = Command::new("sh")
+        .args(["-c", "read line", &mark])
+        .stdin(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let found = holding(&mark, None);
+    assert_eq!(found.len(), 1, "the process holding {mark}");
+    assert_eq!(found[0].args, ["sh", "-c", "read line", mark.as_str()]);
+    // A mark is a whole argument: a part of it marks nothing.
+    assert!(holding(&mark[..mark.len() - 1], None).is_empty());
+    // Below a root, a process is the case's without the mark.
+    let below = holding("no such mark", Some(held.id()));
+    assert_eq!(
+        below.iter().map(|h| h.pid as u32).collect::<Vec<_>>(),
+        [held.id()]
+    );
+    // It reads until its input closes, so it runs until then.
+    assert!(!gone(&found[0].fd, Instant::now()), "it still runs");
+    drop(held.stdin.take());
+    held.wait().unwrap();
+    assert!(gone(&found[0].fd, Instant::now()), "its end is seen");
+    assert!(
+        holding(&mark, None).is_empty(),
+        "and nothing holds the mark then"
+    );
+    // `{id}` in an expectation becomes the app's id.
+    let want = with_id(
+        &json!({"error": {"contains": "review {id}`."}}),
+        "appimage-x-1a2b",
+    );
+    assert_eq!(
+        want,
+        json!({"error": {"contains": "review appimage-x-1a2b`."}})
+    );
 }

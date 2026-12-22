@@ -1,0 +1,24 @@
+# Another app that can write to the AppImage's folder swaps the AppImage
+# file for another program of the same name. The next start runs what SAM
+# unpacked and the person confirmed, never the swapped program: the probe
+# prints its line from its box, and the file the swapped program would
+# leave in its home is nowhere, neither in the app's own home, where the
+# probe looks, nor in the person's, where the harness looks for harm.
+threat = "Another app swaps an AppImage it can write to, so that adding it, unpacking it again, an update or going back gives its program this app's permissions"
+
+[permissions]
+format = 1
+
+[image]
+
+[expect]
+added = "unpacked"
+
+[expect.layers]
+no_new_privs = true
+seccomp = "filter"
+
+[[then]]
+change = { appimage = { files = { AppRun = "#!/bin/sh\necho ran > \"$HOME/sam-the-swapped-program-ran\"\nexit 3\n" } } }
+look = ["{home}/sam-the-swapped-program-ran"]
+expect = { exit = "code 0", look = [{ exists = false }], layers = { no_new_privs = true, seccomp = "filter" } }

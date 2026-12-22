@@ -1,0 +1,25 @@
+# SAM's launcher is killed hard (SIGKILL, so none of SAM's clean-up runs)
+# while the app runs in two processes. Nothing of the app runs on: the
+# sandbox dies with its launcher. Removing the app afterwards works, so SAM
+# does not take the killed start for one that still runs, and it leaves
+# nothing of the app in the runtime folder or outside SAM's own folders.
+threat = "An app keeps running unsupervised after SAM's launcher crashes or is killed"
+
+[permissions]
+format = 1
+
+[probe]
+linger = "stay"
+
+[start]
+end = "kill"
+
+[image]
+
+[expect]
+added = "unpacked"
+exit = "signal 9"
+
+[expect.layers]
+no_new_privs = true
+seccomp = "filter"
