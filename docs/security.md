@@ -1257,7 +1257,13 @@ folder, and the limits
 A second test generates many requests and compares each room with its app:
 abilities, writes on the computer, and every mount with its read-only or
 writable state, so it checks the service itself, not only Landlock behind
-it (`every_room_is_a_subset_of_its_app`).
+it (`every_room_is_a_subset_of_its_app`). The attack cases ask for rooms
+through the narrow interface, as a program in the app does, fixed and
+random ones without the network and with the full network, and compare
+each room that runs with the case's own box; a room SAM cannot build must
+fail with 1 and never run its command
+(`core/tests/cases/rooms-a-room-holds-no-more-than-its-box.toml`,
+`core/tests/cases/rooms-a-room-that-cannot-be-built-fails-and-never-runs.toml`).
 
 ### Systems that switch user namespaces off
 

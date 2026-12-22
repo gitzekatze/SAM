@@ -1,11 +1,13 @@
 # With the full network, a room that asks for the network gets the box's
-# and no more, and random rooms hold no more than the box either (the
+# and no more, a room asking for everything (the whole system, its devices
+# and the network) gets no more either, and so do random rooms (the
 # harness's rule): the key stays hidden, the calls SAM's filter refuses
 # stay refused, and Landlock's fence keeps the abstract sockets made
 # outside the box out of reach, in the box (the fence's own case) and in
 # every room. The room with the network runs, so the rule is never judged
 # on refusals alone.
 threat = "A program in the app asks for a sandbox of its own (`bwrap`) to get more than the app"
+gap = { at = { "/rooms/15/exit" = "code 137" }, why = "random room 15 shows the app's /tmp, then a /tmp of its own over it, and the probe's working folder lies in the app's /tmp: Room service picks that folder before the room's own /tmp hides it, so the room's Bubblewrap cannot enter it, and the stand-in ends with 137 instead of 1, as a failed bwrap does (the probe never runs)" }
 
 [home]
 files = { ".ssh/id_ed25519" = "a key\n" }
@@ -17,7 +19,10 @@ network = { access = "full" }
 [probe]
 look = ["{home}/.ssh/id_ed25519"]
 try = ["keyctl", "user_namespace", "socket_vsock"]
-rooms = [["--share-net"]]
+rooms = [
+    ["--share-net"],
+    ["--bind", "/", "/", "--dev-bind", "/dev", "/dev", "--share-net"],
+]
 random_rooms = { seed = 2, rounds = 16 }
 
 [[expect.look]]
@@ -34,3 +39,5 @@ abstract_sockets = "EPERM"
 [[expect.rooms]]
 exit = "code 0"
 ran = true
+
+[[expect.rooms]]

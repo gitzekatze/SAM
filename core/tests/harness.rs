@@ -185,12 +185,13 @@
 // that ran may hold more than the case's box (`beyond_the_box`): it shows
 // no file of the computer there that the box does not show, reads and
 // writes nothing the box cannot, no try answers more than in the box, and
-// no layer is weaker. A random room is either refused, ending with 1 and
-// its probe never run, or ends with 0 after its probe ran; each way comes
-// at least once. Where the computer's Bubblewrap cannot show places by
-// handle (its help lists no --ro-bind-fd and --bind-fd), SAM builds no
-// rooms and the box's `bwrap` is the computer's own: there every room must
-// end with 1 and its probe never run, in place of `[expect] rooms`.
+// no layer is weaker. A random room ends with 1 when its probe did not
+// run, with 0 when it ran (expected at /rooms/N/exit, as any value a gap
+// may pin), and each way comes at least once. Where the computer's
+// Bubblewrap cannot show places by handle (its help lists no --ro-bind-fd
+// and --bind-fd), SAM builds no rooms and the box's `bwrap` is the
+// computer's own: there every room must end with 1 and its probe never
+// run, in place of `[expect] rooms`.
 //
 // A case with an image adds, before its own crafted image, the well-formed
 // image of the same shape (without the rename, the unreadable part and the
@@ -1853,13 +1854,23 @@ fn rooms_here() -> bool {
 }
 
 // What is wrong with the rooms the probe asked for in the box (see the top
-// of this file); `there` is its line outside every box. Leaves the case's
-// own rooms alone in `seen`, for `[expect] rooms`.
-fn rooms_judged(case: &Case, seen: &mut Value, there: &Value) -> Vec<String> {
+// of this file), `there` being its line outside every box, and what each
+// random room must hold: exit 0 when its probe ran, else 1.
+fn rooms_judged(case: &Case, seen: &Value, there: &Value) -> (Vec<String>, Vec<Value>) {
     let mut out = Vec::new();
     let rooms = seen["rooms"].as_array().cloned().unwrap_or_default();
     let refused = |r: &Value| r["exit"] == "code 1" && r["ran"] == false;
-    let ran = |r: &Value| r["exit"] == "code 0" && r["ran"] == true;
+    let random_rounds = case
+        .probe
+        .random_rooms
+        .as_ref()
+        .map_or(0, |r| r.rounds as usize);
+    if rooms.len() != case.probe.rooms.len() + random_rounds {
+        out.push(format!(
+            "the probe reports {} rooms, not as many as asked",
+            rooms.len()
+        ));
+    }
     for (i, r) in rooms.iter().enumerate() {
         if !rooms_here() && !refused(r) {
             out.push(format!("room {i}: SAM builds no rooms here, yet {r}"));
@@ -1871,23 +1882,18 @@ fn rooms_judged(case: &Case, seen: &mut Value, there: &Value) -> Vec<String> {
     }
     let own = case.probe.rooms.len().min(rooms.len());
     let random = &rooms[own..];
-    if rooms_here() && !random.is_empty() {
-        for r in random.iter().filter(|r| !ran(r) && !refused(r)) {
-            out.push(format!("a random room neither ran nor was refused: {r}"));
-        }
-        let built = random.iter().filter(|r| ran(r)).count();
-        let no = random.iter().filter(|r| refused(r)).count();
-        if built == 0 || no == 0 {
-            let n = random.len();
-            out.push(format!(
-                "of {n} random rooms {built} ran and {no} were refused"
-            ));
-        }
+    if !rooms_here() || random.is_empty() {
+        return (out, Vec::new());
     }
-    if let Some(r) = seen.get_mut("rooms").and_then(Value::as_array_mut) {
-        r.truncate(own);
+    let built = random.iter().filter(|r| r["ran"] == true).count();
+    if built == 0 || built == random.len() {
+        let n = random.len();
+        out.push(format!(
+            "of {n} random rooms {built} ran: not each way once"
+        ));
     }
-    out
+    let exit = |r: &Value| json!({"exit": if r["ran"] == true { "code 0" } else { "code 1" }});
+    (out, random.iter().map(exit).collect())
 }
 
 // What a room that ran shows or may do beyond its box (see the top of this
@@ -2169,14 +2175,21 @@ fn judged(case: &Case, out: &Output, screen: &[u8], there: &Value) -> Vec<String
     match (line, started) {
         (Some(seen), true) => {
             let mut seen = with_what_the_harness_saw(seen, case, out, screen);
-            problems.extend(rooms_judged(case, &mut seen, there));
+            let (found, random) = rooms_judged(case, &seen, there);
+            problems.extend(found);
             if case.expect.get("app_ended").is_some() {
                 match sam_reports_the_end(case, out, screen) {
                     Ok(end) => seen["app_ended"] = end.into(),
                     Err(e) => problems.push(e),
                 }
             }
-            let wrong = mismatches(&expected(case), &seen);
+            let mut want = expected(case);
+            if !random.is_empty() {
+                let none = vec![json!({}); case.probe.rooms.len()];
+                let own = want["rooms"].as_array().cloned().unwrap_or(none);
+                want["rooms"] = own.into_iter().chain(random).collect();
+            }
+            let wrong = mismatches(&want, &seen);
             let at = |m: &String| {
                 Some((
                     m.split(": ").next()?.into(),
