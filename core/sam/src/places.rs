@@ -1,0 +1,654 @@
+// The place rules: what of the computer an app may be shown.
+//
+// An app sees its own private home, which SAM makes for it, and only the
+// places its permissions grant: user folders (Documents and the others,
+// where user-dirs.dirs puts them), extra folders, and the files handed to
+// it to open. SAM judges each of them by its real path, after every link
+// on the way, and never shows:
+//
+// 1. the home itself, or any folder above it;
+// 2. anything under an entry at the top of the home whose name starts
+//    with a dot (~/.ssh, ~/.config, ~/.bashrc and the others), where most
+//    keys, password stores, settings and start files are, nor anything
+//    that is, holds or lies in the real place of such an entry that is a
+//    link (~/.ssh leading to ~/Sync/ssh), or of the folders GNUPGHOME and
+//    PASSWORD_STORE_DIR name: these may hold keys, so read-only is not
+//    enough;
+// 3. SAM's own folders, which hold every app's record and private home,
+//    and, while today's SAM still lives beside the core, today's SAM's
+//    folders too;
+// 4. a start place, or a folder that is, holds or lies in the real place
+//    of one, unless it is shown read-only. Start places are where programs
+//    outside any box read commands from when they start: ~/bin and
+//    ~/.local/bin, the settings folder (~/.config, and the folder
+//    XDG_CONFIG_HOME names), the data folder (~/.local/share, and the
+//    folder XDG_DATA_HOME names), which hold autostart entries, systemd's
+//    user units, menu entries and mimeapps.list, and the folders
+//    XDG_STATE_HOME and XDG_CACHE_HOME name. The real place of a link
+//    inside a start place is a start place too, so dotfiles kept elsewhere
+//    and linked in stay read-only: with ~/.config/tmux/plugins leading to
+//    ~/work/dots/tmux, ~/work granted read-write is shown read-only.
+//    A folder grant that breaks this rule is shown read-only as a whole,
+//    and the judgement says why; an opened file that is or lies in a start
+//    place is refused;
+// 5. for folders: /, /boot, /dev, /etc, /proc, /run (except the person's
+//    drives in /run/media/USER), /sys, /tmp, /usr, /var/tmp and the
+//    runtime folder, where programs outside the box listen or the system
+//    keeps itself;
+// 6. for opened files: anything but a regular file, and anything under
+//    /dev, /proc, /run (except /run/media/USER) or /sys.
+//
+// Every link on the way to a start place or to a place of rule 2 counts
+// as a start place, and every link on the way to one of SAM's own folders
+// as one of SAM's folders, but for the home and the folders above it,
+// where every place lies: an app that could change such a link could move
+// the place. A link on the way to a place of rule 5 or 6 counts as that
+// place too, which only refuses more. A grant that breaks rule 1, 2, 3, 5
+// or 6 is refused with an error that names the rule. The rules are checked
+// in the order 1, 2, 3, then 5 or 6, then 4, so a place that breaks
+// several is refused by the first.
+//
+// Every grant is judged again at each start, because a link may lead
+// elsewhere by then. Each start reads the top of the home once, for rule
+// 2, and finds the start places once, only when rule 4 can change
+// something: when a folder is granted read-write or a file is handed in.
+// Links are followed inside the settings folders, ~/bin, ~/.local/bin and
+// the data folder's start folders (DATA_START_FOLDERS), and inside every
+// place they lead to. Two kinds of link found there, or at the top of the
+// home for rule 2, are left out:
+//
+// - a link that leads to the home or a folder above it, such as Wine's
+//   drive Z: leading to /: taken in, it would refuse, or show read-only,
+//   every grant;
+// - a link that leads into a place of rule 5, such as /usr, which no
+//   grant can show.
+//
+// The start places named above count wherever they lead, also to the home
+// or a place of rule 5: that only shows more read-only, which is safe.
+
+use crate::permissions::{Access, Permissions, UserFolder};
+use crate::record::{DATA, STATE};
+use crate::Error;
+use std::ffi::{OsStr, OsString};
+use std::fs;
+use std::io;
+use std::os::unix::ffi::OsStrExt;
+use std::path::{Component, Path, PathBuf};
+
+// The folders of the person's own programs, start places whose links are
+// followed. The start files at the top of the home need no list: their
+// names start with a dot, so rule 2 covers them, links or not.
+const PROGRAMS: [&str; 2] = ["bin", ".local/bin"];
+
+// The data folder's start folders, whose links are followed: menu
+// entries, systemd's user units, D-Bus services and the desktop's own
+// extensions. The rest of the data folder is mostly data, such as icons
+// and games, whose links often lead into the user folders.
+const DATA_START_FOLDERS: [&str; 6] = [
+    "applications",
+    "systemd/user",
+    "dbus-1/services",
+    "gnome-shell/extensions",
+    "plasma",
+    "kwin",
+];
+
+// The variables that move the folders of keys and passwords (rule 2).
+const KEYS: [&str; 2] = ["GNUPGHOME", "PASSWORD_STORE_DIR"];
+
+// The places of rule 5, the runtime folder aside, and of rule 6.
+const SYSTEM: [&str; 9] = [
+    "/boot", "/dev", "/etc", "/proc", "/run", "/sys", "/tmp", "/usr", "/var/tmp",
+];
+const DEVICES: [&str; 4] = ["/dev", "/proc", "/run", "/sys"];
+
+// The folder today's SAM keeps in the settings folder, the data folder
+// and the runtime folder, and the folder it unpacks apps into when its
+// settings file moves it there (todays_unpack, read only once a place is
+// judged, so a damaged settings file of today's SAM stops no start without
+// one). Rule 3 covers them while today's SAM lives beside the core, so no
+// app in the core's box reaches the apps of today's boxes; the cut-over
+// removes them.
+const TODAYS_SAM: &str = "sam";
+
+// resolve's error after 40 links on the way: a loop, or as good as one.
+const LOOP: &str = "more than 40 links on the way";
+
+// What the place rules need to know about this computer and the person's
+// session, each place at its real path but the start places, which judge
+// finds. Found once per start.
+#[derive(Debug, Clone)]
+pub struct Host {
+    home: PathBuf,
+    // /run/media/USER, the person's own drives; None without a usable USER.
+    drives: Option<PathBuf>,
+    user_dirs: PathBuf,
+    // The settings folders, where today's SAM keeps its settings file.
+    configs: [PathBuf; 2],
+    // The places of rule 2 beyond the dot entries, of rule 3 and of rule 5.
+    keys: Vec<Place>,
+    own: Vec<Place>,
+    system: Vec<Place>,
+    devices: Vec<Place>,
+    // The start places as named, each with whether its links are followed,
+    // and the links on the way to the places of rule 2.
+    start: Vec<(PathBuf, bool)>,
+    ways: Vec<Place>,
+}
+
+// A granted folder as the app is shown it.
+#[derive(Debug)]
+pub struct Shown {
+    // Its real path, which SAM opens and shows.
+    pub real: PathBuf,
+    // As granted, or read-only when rule 4 asks for it.
+    pub access: Access,
+    // Why a folder granted read-write is shown read-only: the reason of
+    // rule 4, starting "place rule 4:".
+    pub read_only_because: Option<String>,
+}
+
+// The judgement of one start's places.
+#[derive(Debug)]
+pub struct Judged {
+    // The granted folders: the user folders in the order Desktop,
+    // Documents, Downloads, Music, Pictures, Videos, then the extra folders
+    // in the order granted.
+    pub shown: Vec<Shown>,
+    // The real path of each file handed in, in the order handed in.
+    pub opened: Vec<PathBuf>,
+}
+
+// A place at its real path, and the words that name it in a reason.
+#[derive(Debug, Clone)]
+struct Place {
+    real: PathBuf,
+    named: String,
+}
+
+impl Host {
+    // Reads the session's facts through `var`, which looks up an
+    // environment variable (std::env::var_os at a start; a test passes its
+    // own), and the top of the home. HOME and XDG_RUNTIME_DIR must be
+    // absolute; USER and the other variables are used where set, the
+    // folders they name only when absolute, as the XDG rules say.
+    pub fn new(var: impl Fn(&str) -> Option<OsString>) -> Result<Host, Error> {
+        let absolute = |name: &str| var(name).map(PathBuf::from).filter(|p| p.is_absolute());
+        let needed = |name: &str| {
+            let why = format!("{name} is not set to an absolute path");
+            absolute(name).ok_or(Error::Failed(why))
+        };
+        let home = real_path(&needed("HOME")?)?;
+        let runtime = real_path(&needed("XDG_RUNTIME_DIR")?)?;
+        let config = absolute("XDG_CONFIG_HOME").unwrap_or_else(|| home.join(".config"));
+        let data = absolute("XDG_DATA_HOME").unwrap_or_else(|| home.join(".local/share"));
+        let configs = [config.clone(), home.join(".config")];
+        let datas = [data, home.join(".local/share")];
+        let mut start: Vec<_> = PROGRAMS.iter().map(|f| (home.join(f), true)).collect();
+        start.extend(configs.iter().map(|c| (c.clone(), true)));
+        for d in &datas {
+            start.push((d.clone(), false));
+            start.extend(DATA_START_FOLDERS.iter().map(|f| (d.join(f), true)));
+        }
+        let moved = ["XDG_STATE_HOME", "XDG_CACHE_HOME"].map(absolute);
+        start.extend(moved.into_iter().flatten().map(|p| (p, false)));
+        let mut own = vec![home.join(DATA), home.join(STATE)];
+        own.extend([runtime.join("sam-core"), runtime.join(TODAYS_SAM)]);
+        own.extend(configs.iter().chain(&datas).map(|f| f.join(TODAYS_SAM)));
+        // A user name that is one name of a path: not empty, no "/", not
+        // "." or "..".
+        let user = var("USER").filter(|u| Path::new(u).file_name() == Some(u.as_os_str()));
+        let drives = user.map(|u| real_path(&Path::new("/run/media").join(u)));
+        let system = SYSTEM.iter().map(PathBuf::from).chain([runtime]);
+        let rule_5 = "where programs outside the box listen or the system keeps itself";
+        let rule_6 = "where the system keeps its devices and state";
+        let devices = DEVICES.map(PathBuf::from);
+        let mut host = Host {
+            drives: drives.transpose()?,
+            user_dirs: config.join("user-dirs.dirs"),
+            configs,
+            keys: Vec::new(),
+            own: all(&home, own, "a folder of SAM's own")?,
+            system: all(&home, system, rule_5)?,
+            devices: all(&home, devices, rule_6)?,
+            start,
+            ways: Vec::new(),
+            home,
+        };
+        let mut keys: Vec<_> = KEYS.iter().filter_map(|v| absolute(v)).collect();
+        for (path, kind) in entries(&host.home)? {
+            let name = path.file_name().unwrap_or_default();
+            if kind.is_symlink() && name.as_bytes().starts_with(b".") {
+                keys.push(path);
+            }
+        }
+        for name in keys {
+            if let Some((real, ways)) = reach(&host.home, &name, "which may hold keys")? {
+                host.ways.extend(ways);
+                if host.keep(&real.real) {
+                    host.keys.push(real);
+                }
+            }
+        }
+        Ok(host)
+    }
+
+    // The folder user-dirs.dirs, read as `text`, sets for `folder`:
+    // "$HOME/…", "$HOME" or an absolute path, in double quotes, the last
+    // such line counting, as GLib and xdg-user-dirs read it, bytes and all;
+    // where it sets none, the folder of the usual name in the home.
+    fn user_folder(&self, folder: UserFolder, text: &[u8]) -> PathBuf {
+        let (key, name) = names(folder);
+        let key = format!("XDG_{key}_DIR=\"");
+        let set = text.split(|&b| b == b'\n').rev().find_map(|l| {
+            let set = l.trim_ascii().strip_prefix(key.as_bytes())?;
+            let set = Path::new(OsStr::from_bytes(set.strip_suffix(b"\"")?));
+            match set.strip_prefix("$HOME") {
+                Ok(rest) => Some(self.home.join(rest)),
+                Err(_) => set.is_absolute().then(|| set.to_path_buf()),
+            }
+        });
+        set.unwrap_or_else(|| self.home.join(name))
+    }
+
+    // The bytes of user-dirs.dirs, or none where there is no such file.
+    fn user_dirs_text(&self) -> Result<Vec<u8>, Error> {
+        match crate::read_file(&self.user_dirs, true) {
+            Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(Vec::new()),
+            text => text.map_err(|e| failed(&self.user_dirs, e)),
+        }
+    }
+
+    // Every start place and every link on the way to one: the named ones,
+    // and the real places of the links inside those whose links are
+    // followed and inside the places those links lead to, but for the two
+    // kinds the top of this file leaves out. A place that leads nowhere
+    // (nowhere) is left out too.
+    fn start_places(&self) -> Result<Vec<Place>, Error> {
+        let (mut found, mut todo) = (self.ways.clone(), Vec::new());
+        for (name, walk) in &self.start {
+            if let Some((real, ways)) = reach(&self.home, name, "a start place")? {
+                found.extend(ways);
+                todo.push((real, *walk));
+            }
+        }
+        let mut walked = Vec::<PathBuf>::new();
+        while let Some((place, walk)) = todo.pop() {
+            let top = place.real.clone();
+            if walk && !walked.iter().any(|w| top.starts_with(w)) {
+                for link in links_inside(&top)? {
+                    let Some((real, ways)) = reach(&self.home, &link, "a start place")? else {
+                        continue;
+                    };
+                    found.extend(ways.into_iter().filter(|w| !w.real.starts_with(&top)));
+                    if !real.real.starts_with(&top) && self.keep(&real.real) {
+                        todo.push((real, true));
+                    }
+                }
+                walked.push(top);
+            }
+            found.push(place);
+        }
+        Ok(found)
+    }
+
+    // Whether the real place of a link found inside a start place or at
+    // the top of the home is taken in: it is not the home or a folder
+    // above it, nor a place of rule 5.
+    fn keep(&self, real: &Path) -> bool {
+        let system = self.system.iter().any(|s| real.starts_with(&s.real));
+        !self.home.starts_with(real) && (self.in_drives(real) || !system)
+    }
+
+    fn in_drives(&self, real: &Path) -> bool {
+        self.drives.as_ref().is_some_and(|d| real.starts_with(d))
+    }
+
+    // The folders today's SAM unpacks its apps into where the settings
+    // file in a settings folder moves that folder with extraction.location
+    // ("~", "~/…", "$HOME/…" or an absolute path, as today's SAM reads it),
+    // as folders of SAM's own.
+    fn todays_unpack(&self) -> Result<Vec<Place>, Error> {
+        let mut found = Vec::new();
+        for config in &self.configs {
+            let file = config.join(TODAYS_SAM).join("config.toml");
+            let text = match crate::read_text(&file, true) {
+                Err(e) if e.kind() == io::ErrorKind::NotFound => continue,
+                text => text.map_err(|e| failed(&file, e))?,
+            };
+            let what = format!("{file:?}");
+            let table: toml::Table =
+                toml::from_str(&text).map_err(|e| crate::toml_error(&what, &text, &e))?;
+            let at = table.get("extraction").and_then(|e| e.get("location"));
+            let at = Path::new(at.and_then(toml::Value::as_str).unwrap_or_default().trim());
+            match at.strip_prefix("~").or_else(|_| at.strip_prefix("$HOME")) {
+                Ok(rest) => found.push(self.home.join(rest)),
+                Err(_) if at.is_absolute() => found.push(at.to_path_buf()),
+                Err(_) => {}
+            }
+        }
+        all(&self.home, found, "a folder of SAM's own")
+    }
+
+    // Rules 1, 2 and 3, for folders and opened files alike.
+    fn common(&self, what: &str, real: &Path) -> Result<(), Error> {
+        if self.home.starts_with(real) {
+            let how = if real == self.home { "is" } else { "holds" };
+            let home = &self.home;
+            let why = format!(
+                "{what} {how} the home, {home:?}; SAM never shows the home or a folder above it"
+            );
+            return refuse(1, why);
+        }
+        let top = real
+            .strip_prefix(&self.home)
+            .ok()
+            .and_then(|r| r.components().next());
+        if let Some(Component::Normal(top)) = top {
+            if top.as_bytes().starts_with(b".") {
+                let entry = self.home.join(top);
+                let how = related(real, &entry).unwrap_or("lies in");
+                let why = format!(
+                    "{what} {how} {entry:?}, an entry at the top of the home whose name starts \
+                     with a dot; SAM never shows those"
+                );
+                return refuse(2, why);
+            }
+        }
+        if let Some((key, how)) = first(&self.keys, real) {
+            return never(2, what, how, key);
+        }
+        if let Some((own, how)) = first(&self.own, real) {
+            return never(3, what, how, own);
+        }
+        Ok(())
+    }
+
+    // A granted folder: rules 1, 2, 3, 5 and 4.
+    fn folder(
+        &self,
+        start: &[Place],
+        what: &str,
+        path: &Path,
+        access: Access,
+    ) -> Result<Shown, Error> {
+        let real = real_path(path)?;
+        let what = leads(what, path, &real);
+        self.common(&what, &real)?;
+        if let Some((place, how)) = first(&self.system, &real).filter(|_| !self.in_drives(&real)) {
+            return never(5, &what, how, place);
+        }
+        let mut shown = Shown {
+            real,
+            access,
+            read_only_because: None,
+        };
+        if access == Access::ReadWrite {
+            if let Some((place, how)) = first(start, &shown.real) {
+                let place = &place.named;
+                let why = format!("place rule 4: {what} {how} {place}; it is shown read-only");
+                shown.access = Access::ReadOnly;
+                shown.read_only_because = Some(why);
+            }
+        }
+        Ok(shown)
+    }
+
+    // A file handed in: rules 1, 2, 3, 6 and 4.
+    fn file(&self, start: &[Place], path: &Path) -> Result<PathBuf, Error> {
+        let real = real_path(path)?;
+        let what = leads(&format!("the opened file {path:?}"), path, &real);
+        self.common(&what, &real)?;
+        let meta = fs::symlink_metadata(&real).map_err(|e| failed(&real, e))?;
+        if !meta.is_file() {
+            let why = format!("{what} is not a regular file; SAM hands in regular files only");
+            return refuse(6, why);
+        }
+        let devices = first(&self.devices, &real).filter(|_| !self.in_drives(&real));
+        let start = first(start, &real).map(|(p, how)| (4, p, how, "a start place"));
+        let devices = devices.map(|(p, how)| (6, p, how, "files from there"));
+        if let Some((rule, place, how, those)) = devices.or(start) {
+            let place = &place.named;
+            let why = format!("{what} {how} {place}; SAM never hands in {those}");
+            return refuse(rule, why);
+        }
+        Ok(real)
+    }
+}
+
+// Judges the places of one start: every folder `permissions` grants, and
+// each file in `opened`, handed to the app to open. It fails on the first
+// place a rule refuses, naming the rule, when a place's real path cannot
+// be found, and when files are handed in to an app whose permissions do
+// not let it open any.
+pub fn judge(host: &Host, permissions: &Permissions, opened: &[PathBuf]) -> Result<Judged, Error> {
+    let files = &permissions.files;
+    if !files.opened_files && !opened.is_empty() {
+        let why = "the app may not be handed files to open: its permissions leave opened_files off";
+        return Err(Error::Failed(why.to_owned()));
+    }
+    let mut grants = Vec::new();
+    if !files.user_folders.is_empty() {
+        let text = host.user_dirs_text()?;
+        for (&folder, &access) in &files.user_folders {
+            let path = host.user_folder(folder, &text);
+            let what = format!("the user folder {} at {path:?}", names(folder).1);
+            grants.push((what, path, access));
+        }
+    }
+    for e in &files.extra_folders {
+        let what = format!("the extra folder {:?}", e.path);
+        grants.push((what, e.path.clone(), e.access));
+    }
+    let mut judged = Judged {
+        shown: Vec::new(),
+        opened: Vec::new(),
+    };
+    if grants.is_empty() && opened.is_empty() {
+        return Ok(judged);
+    }
+    // Today's SAM's unpack folder is read only now that a place is judged.
+    let mut host = host.clone();
+    host.own.extend(host.todays_unpack()?);
+    let writable = grants.iter().any(|g| g.2 == Access::ReadWrite);
+    let mut start = Vec::new();
+    if writable || !opened.is_empty() {
+        start = host.start_places()?;
+    }
+    for (what, path, access) in &grants {
+        judged.shown.push(host.folder(&start, what, path, *access)?);
+    }
+    for path in opened {
+        judged.opened.push(host.file(&start, path)?);
+    }
+    Ok(judged)
+}
+
+// The real path of the absolute path `path`: every link on the way
+// followed, also one that leads to nothing yet, and "." and ".." resolved,
+// like `realpath -m`. A part that does not exist is kept as named, so a
+// place can be judged before it exists. It fails on a relative path, after
+// 40 links (a loop), and when a part on the way cannot be looked at.
+pub fn real_path(path: &Path) -> Result<PathBuf, Error> {
+    let fail = |why: String| Error::Failed(format!("{path:?}: {why}"));
+    if !path.is_absolute() {
+        return Err(fail("not an absolute path".to_owned()));
+    }
+    resolve(path, &mut Vec::new()).map_err(|e| fail(e.to_string()))
+}
+
+// real_path's work, with each link followed on the way added to `ways`,
+// at the place where it lies.
+fn resolve(path: &Path, ways: &mut Vec<PathBuf>) -> io::Result<PathBuf> {
+    fn push(todo: &mut Vec<OsString>, path: &Path) {
+        todo.extend(path.components().rev().map(|c| c.as_os_str().to_owned()));
+    }
+    let (mut real, mut todo, mut links) = (PathBuf::from("/"), Vec::new(), 0);
+    push(&mut todo, path);
+    while let Some(part) = todo.pop() {
+        if part == "/" {
+            real = PathBuf::from("/");
+        } else if part == ".." {
+            real.pop();
+        } else if part != "." {
+            let next = real.join(&part);
+            match fs::symlink_metadata(&next) {
+                Ok(m) if m.file_type().is_symlink() => {
+                    links += 1;
+                    if links > 40 {
+                        return Err(io::Error::other(LOOP));
+                    }
+                    push(&mut todo, &fs::read_link(&next)?);
+                    ways.push(next);
+                }
+                Err(e) if e.kind() != io::ErrorKind::NotFound => return Err(e),
+                _ => real = next,
+            }
+        }
+    }
+    Ok(real)
+}
+
+// Where `name` leads, as `kind` names that place ("a start place"), and
+// each link on the way there but the home and the folders above it.
+fn found(home: &Path, name: &Path, kind: &str) -> io::Result<(Place, Vec<Place>)> {
+    let mut ways = Vec::new();
+    let real = resolve(name, &mut ways)?;
+    ways.retain(|w| !home.starts_with(w));
+    let ways = ways.into_iter().map(|w| Place {
+        named: format!("{w:?}, a link on the way to {real:?}, {kind}"),
+        real: w,
+    });
+    let ways = ways.collect();
+    let named = if real == name {
+        format!("{real:?}, {kind}")
+    } else {
+        format!("{real:?}, where {name:?} leads, {kind}")
+    };
+    Ok((Place { real, named }, ways))
+}
+
+// found, but none where `name` leads nowhere.
+fn reach(home: &Path, name: &Path, kind: &str) -> Result<Option<(Place, Vec<Place>)>, Error> {
+    match found(home, name, kind) {
+        Err(e) if nowhere(&e) => Ok(None),
+        found => found.map(Some).map_err(|e| failed(name, e)),
+    }
+}
+
+// found for each of `names`, the links on the way first; it fails where
+// one cannot be found.
+fn all(
+    home: &Path,
+    names: impl IntoIterator<Item = PathBuf>,
+    kind: &str,
+) -> Result<Vec<Place>, Error> {
+    let mut all = Vec::new();
+    for name in names {
+        let (real, ways) = found(home, &name, kind).map_err(|e| failed(&name, e))?;
+        all.extend(ways.into_iter().chain([real]));
+    }
+    Ok(all)
+}
+
+// Every link inside the folder `top`, at any depth, none followed on the
+// way.
+fn links_inside(top: &Path) -> Result<Vec<PathBuf>, Error> {
+    let (mut folders, mut links) = (vec![top.to_path_buf()], Vec::new());
+    while let Some(folder) = folders.pop() {
+        for (path, kind) in entries(&folder)? {
+            if kind.is_dir() {
+                folders.push(path);
+            } else if kind.is_symlink() {
+                links.push(path);
+            }
+        }
+    }
+    Ok(links)
+}
+
+// The entries of the folder `folder`, each with its kind, none followed.
+// A folder that cannot be searched has none, as no program of the
+// person's can reach into it; one that can be searched but not listed
+// fails, as its entries cannot be known.
+fn entries(folder: &Path) -> Result<Vec<(PathBuf, fs::FileType)>, Error> {
+    let list = match fs::read_dir(folder) {
+        Err(e) if nowhere(&e) && fs::symlink_metadata(folder.join(".")).is_err() => {
+            return Ok(Vec::new())
+        }
+        list => list.map_err(|e| failed(folder, e))?,
+    };
+    let mut all = Vec::new();
+    for entry in list {
+        let entry = entry.map_err(|e| failed(folder, e))?;
+        match entry.file_type() {
+            Ok(kind) => all.push((entry.path(), kind)),
+            Err(e) if !nowhere(&e) => return Err(failed(&entry.path(), e)),
+            Err(_) => {}
+        }
+    }
+    Ok(all)
+}
+
+// Whether `e` says that a place leads nowhere a program of the person's
+// could read: it is gone, cannot be searched, lies below a file, or ends
+// in a loop of links (resolve's own error, LOOP).
+fn nowhere(e: &io::Error) -> bool {
+    use io::ErrorKind::{NotADirectory, NotFound, PermissionDenied};
+    matches!(e.kind(), NotFound | PermissionDenied | NotADirectory) || e.to_string() == LOOP
+}
+
+fn failed(at: &Path, e: io::Error) -> Error {
+    Error::Failed(format!("SAM cannot read {at:?}: {e}"))
+}
+
+// The XDG name of a user folder and its usual name in the home.
+fn names(folder: UserFolder) -> (&'static str, &'static str) {
+    match folder {
+        UserFolder::Desktop => ("DESKTOP", "Desktop"),
+        UserFolder::Documents => ("DOCUMENTS", "Documents"),
+        UserFolder::Downloads => ("DOWNLOAD", "Downloads"),
+        UserFolder::Music => ("MUSIC", "Music"),
+        UserFolder::Pictures => ("PICTURES", "Pictures"),
+        UserFolder::Videos => ("VIDEOS", "Videos"),
+    }
+}
+
+// How the place `p` is related to the place `q`: it "is", "holds" or
+// "lies in" it; None when neither holds the other.
+fn related(p: &Path, q: &Path) -> Option<&'static str> {
+    if p == q {
+        Some("is")
+    } else if q.starts_with(p) {
+        Some("holds")
+    } else {
+        p.starts_with(q).then_some("lies in")
+    }
+}
+
+// The first of `places` that `real` is, holds or lies in, and how.
+fn first<'a>(places: &'a [Place], real: &Path) -> Option<(&'a Place, &'static str)> {
+    places
+        .iter()
+        .find_map(|p| Some((p, related(real, &p.real)?)))
+}
+
+// The place as named, and where it leads when that is elsewhere.
+fn leads(what: &str, path: &Path, real: &Path) -> String {
+    if path == real {
+        what.to_owned()
+    } else {
+        format!("{what}, which leads to {real:?},")
+    }
+}
+
+fn refuse<T>(rule: u8, reason: String) -> Result<T, Error> {
+    Err(Error::Refused { rule, reason })
+}
+
+// Rule `rule`'s refusal of `what`, which is, holds or lies in (`how`)
+// `place`.
+fn never<T>(rule: u8, what: &str, how: &str, place: &Place) -> Result<T, Error> {
+    let place = &place.named;
+    refuse(rule, format!("{what} {how} {place}; SAM never shows those"))
+}

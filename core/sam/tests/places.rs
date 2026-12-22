@@ -1,0 +1,389 @@
+#![allow(clippy::unwrap_used, clippy::panic)] // a test: a panic is a failed test
+
+// The place rules, judged on a home and runtime folder of the test's own in
+// Cargo's folder for test files, with session variables of the test's own:
+// nothing of this computer's home or session is read. A relative path is
+// one in the test's home; in texts, {home} and {run} stand for the test's
+// home and runtime folder.
+
+use sam::permissions::{Access, Permissions};
+use sam::places::{judge, real_path, Host, Judged};
+use sam::Error;
+use std::fs;
+use std::os::unix::fs::{symlink, PermissionsExt};
+use std::path::{Path, PathBuf};
+
+struct Home {
+    root: PathBuf,
+    vars: Vec<(&'static str, &'static str)>,
+}
+
+// A home of its own for the test `name`, empty, with an empty runtime
+// folder beside it, a user name no account can have and the variables
+// `vars`.
+fn home(name: &str, vars: &[(&'static str, &'static str)]) -> Home {
+    let root = Path::new(env!("CARGO_TARGET_TMPDIR")).join("places");
+    let root = root.join(name);
+    let _ = fs::remove_dir_all(&root);
+    fs::create_dir_all(root.join("home")).unwrap();
+    fs::create_dir_all(root.join("run")).unwrap();
+    let root = fs::canonicalize(root).unwrap();
+    let system = ["/tmp", "/var/tmp", "/run"].map(|s| root.starts_with(s));
+    assert!(!system.contains(&true), "rule 5 refuses {root:?}");
+    let mut all = vec![
+        ("HOME", "{home}"),
+        ("XDG_RUNTIME_DIR", "{run}"),
+        ("USER", "sam:test"),
+    ];
+    all.extend(vars);
+    Home { root, vars: all }
+}
+
+impl Home {
+    fn at(&self, text: &str) -> String {
+        let home = self.root.join("home");
+        let run = self.root.join("run");
+        let text = text.replace("{home}", home.to_str().unwrap());
+        text.replace("{run}", run.to_str().unwrap())
+    }
+
+    fn path(&self, path: &str) -> PathBuf {
+        self.root.join("home").join(self.at(path))
+    }
+
+    fn folder(&self, path: &str) {
+        fs::create_dir_all(self.path(path)).unwrap();
+    }
+
+    fn file(&self, path: &str, text: &str) {
+        let path = self.path(path);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, self.at(text)).unwrap();
+    }
+
+    // A link at `path` that leads to `to`, in place of any link there.
+    fn link(&self, path: &str, to: &str) {
+        let path = self.path(path);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        let _ = fs::remove_file(&path);
+        symlink(self.path(to), path).unwrap();
+    }
+
+    fn host(&self) -> Result<Host, Error> {
+        let var = |name: &str| self.vars.iter().rev().find(|v| v.0 == name);
+        Host::new(|name| var(name).map(|v| self.at(v.1).into()))
+    }
+
+    // One start's judgement of `permissions` and the files `opened`.
+    fn judge(&self, permissions: &str, opened: &[&str]) -> Result<Judged, Error> {
+        let permissions = Permissions::parse(&self.at(permissions)).unwrap();
+        let opened: Vec<_> = opened.iter().map(|o| self.path(o)).collect();
+        judge(&self.host()?, &permissions, &opened)
+    }
+
+    // The folder `path` alone, granted with `access`.
+    fn grant(&self, path: &str, access: &str) -> Result<Judged, Error> {
+        let path = self.path(path);
+        let text = format!("format = 1\n[[files.extra_folders]]\npath = {path:?}\n");
+        self.judge(&format!("{text}access = '{access}'"), &[])
+    }
+
+    // Why the folder `path`, granted read-write, is shown read-only; None
+    // when it is shown writable.
+    fn why(&self, path: &str) -> Option<String> {
+        let judged = self.grant(path, "read-write").unwrap();
+        let shown = judged.shown.into_iter().next().unwrap();
+        let read_only = shown.access == Access::ReadOnly;
+        assert_eq!(read_only, shown.read_only_because.is_some());
+        shown.read_only_because
+    }
+
+    fn open(&self, file: &str) -> Result<Judged, Error> {
+        self.judge("format = 1\nfiles.opened_files = true", &[file])
+    }
+}
+
+// The number of the rule that refuses; its error starts with it.
+fn refused(judged: Result<Judged, Error>) -> u8 {
+    let e = judged.unwrap_err();
+    let Error::Refused { rule, .. } = e else {
+        panic!("{e}")
+    };
+    let start = format!("place rule {rule}: ");
+    assert!(e.to_string().starts_with(&start), "{e}");
+    rule
+}
+
+#[test]
+fn granted_places_are_shown_where_they_really_are() {
+    let h = home("granted", &[]);
+    h.folder("Documents");
+    h.file("work/pics/a.png", "");
+    h.link("pics", "work/pics");
+    h.link("notes", "work/pics/a.png");
+    // A dot link to / is no place of rule 2: it would refuse every grant.
+    h.link(".wine", "/");
+    // The last line that sets a folder counts; one not in double quotes or
+    // not starting with "$HOME" or "/" sets none.
+    let dirs = r#"
+        XDG_PICTURES_DIR="/old"
+        XDG_PICTURES_DIR="$HOME/pics"
+        XDG_VIDEOS_DIR="{run}/../films"
+        XDG_VIDEOS_DIR="films"
+        XDG_DESKTOP_DIR=/desk
+    "#;
+    h.file(".config/user-dirs.dirs", dirs);
+    let granted = "
+        format = 1
+        [files]
+        opened_files = true
+        extra_folders = [{ path = '/run/media/sam:test/stick', access = 'read-write' }]
+        [files.user_folders]
+        videos = 'read-only'
+        pictures = 'read-only'
+        documents = 'read-write'
+        desktop = 'read-only'
+    ";
+    let judged = h.judge(granted, &["notes"]).unwrap();
+    let shown = judged.shown.into_iter().map(|s| (s.real, s.access));
+    let (ro, rw) = (Access::ReadOnly, Access::ReadWrite);
+    let want = [
+        (h.path("Desktop"), ro),
+        (h.path("Documents"), rw),
+        (h.path("work/pics"), ro),
+        (h.root.join("films"), ro),
+        (h.path("/run/media/sam:test/stick"), rw),
+    ];
+    assert_eq!(shown.collect::<Vec<_>>(), want);
+    assert_eq!(judged.opened, [h.path("work/pics/a.png")]);
+    let e = h.judge("format = 1", &["notes"]).unwrap_err().to_string();
+    let off = "the app may not be handed files to open: its permissions leave opened_files off";
+    assert_eq!(e, off);
+    // user-dirs.dirs is read only as a regular file.
+    fs::remove_file(h.path(".config/user-dirs.dirs")).unwrap();
+    h.folder(".config/user-dirs.dirs");
+    let e = h.judge(granted, &[]).unwrap_err().to_string();
+    let cannot = "SAM cannot read \"{home}/.config/user-dirs.dirs\": not a regular file";
+    assert!(e.starts_with(&h.at(cannot)), "{e}");
+}
+
+#[test]
+fn each_rule_refuses_the_places_it_never_shows_with_its_number() {
+    let vars = [
+        ("GNUPGHOME", "{home}/Keys/gpg"),
+        ("PASSWORD_STORE_DIR", "{home}/Pass/store"),
+    ];
+    let h = home("refused", &vars);
+    h.file("work/a.txt", "");
+    h.file(".netrc", "");
+    h.link("link", ".local");
+    h.link("docs", "..");
+    h.link(".ssh", "Sync/ssh");
+    h.link(".vim", "dots/vim");
+    // A link on the way to a place of rule 2 is a start place.
+    h.link(".gnupg", "work/k/gpg");
+    h.link("work/k", "vault");
+    let way = "place rule 4: the extra folder \"{home}/work\" holds \"{home}/work/k\", a link \
+               on the way to \"{home}/vault/gpg\", which may hold keys; it is shown read-only";
+    assert_eq!(h.why("work"), Some(h.at(way)));
+    let dirs = r#"
+        XDG_DOCUMENTS_DIR="$HOME/docs"
+        XDG_VIDEOS_DIR="$HOME"
+    "#;
+    h.file(".config/user-dirs.dirs", dirs);
+    let folders = [
+        ("", 1),
+        ("..", 1),
+        (".config/x", 2),
+        (".gnupg/keys", 2),
+        ("link", 2),
+        ("Sync", 2),
+        ("dots", 2),
+        ("vault", 2),
+        ("Keys", 2),
+        ("Pass", 2),
+        ("/etc", 5),
+        ("/var", 5),
+        ("{run}/bus", 5),
+        ("/run/media/someone/stick", 5),
+    ];
+    for (path, rule) in folders {
+        assert_eq!(refused(h.grant(path, "read-write")), rule, "{path}");
+    }
+    for folder in ["documents", "videos"] {
+        let p = format!("format = 1\nfiles.user_folders.{folder} = 'read-only'");
+        assert_eq!(refused(h.judge(&p, &[])), 1, "{folder}");
+    }
+    let files = [
+        ("work", 6),
+        ("/dev/null", 6),
+        ("/proc/self/status", 6),
+        (".netrc", 2),
+    ];
+    for (file, rule) in files {
+        assert_eq!(refused(h.open(file)), rule, "{file}");
+    }
+    let reasons = [
+        (
+            "",
+            "place rule 1: the extra folder \"{home}/\" is the home, \"{home}\"; SAM never \
+             shows the home or a folder above it",
+        ),
+        (
+            "Sync",
+            "place rule 2: the extra folder \"{home}/Sync\" holds \"{home}/Sync/ssh\", where \
+             \"{home}/.ssh\" leads, which may hold keys; SAM never shows those",
+        ),
+        (
+            "/etc",
+            "place rule 5: the extra folder \"/etc\" is \"/etc\", where programs outside the \
+             box listen or the system keeps itself; SAM never shows those",
+        ),
+    ];
+    for (path, reason) in reasons {
+        let e = h.grant(path, "read-only").unwrap_err();
+        assert_eq!(e.to_string(), h.at(reason));
+    }
+}
+
+#[test]
+fn sams_own_folders_and_todays_sams_stay_hidden_wherever_they_are() {
+    let vars = [
+        ("XDG_DATA_HOME", "{home}/data"),
+        ("XDG_CONFIG_HOME", "{home}/cfg"),
+    ];
+    let h = home("own", &vars);
+    h.link(".local", "work/l");
+    h.link("work/l", "loc");
+    // Today's settings file is read from ~/.config too, not only from the
+    // folder XDG_CONFIG_HOME names.
+    let todays = "[extraction]\nlocation = '~/Unpacked'";
+    h.file(".config/sam/config.toml", todays);
+    let own = [
+        ("work", 3),
+        ("data/sam/homes", 3),
+        ("Unpacked/app", 3),
+        ("{run}", 3),
+        ("{run}/sam-core", 3),
+        ("{run}/sam", 3),
+        ("loc/share/sam-core", 2),
+    ];
+    for (path, rule) in own {
+        assert_eq!(refused(h.grant(path, "read-only")), rule, "{path}");
+    }
+    // A damaged settings file of today's SAM stops only a start that
+    // judges a place.
+    h.file("cfg/sam/config.toml", "[extraction");
+    assert!(h.judge("format = 1", &[]).is_ok());
+    let e = h.grant("work", "read-only").unwrap_err().to_string();
+    let damaged = h.at("\"{home}/cfg/sam/config.toml\", line 1: ");
+    assert!(e.starts_with(&damaged), "{e}");
+}
+
+#[test]
+fn rule_4_shows_start_places_and_the_folders_that_hold_them_read_only() {
+    let vars = [
+        ("XDG_CONFIG_HOME", "{home}/cfg"),
+        ("XDG_DATA_HOME", "{home}/dat"),
+        ("XDG_STATE_HOME", "{home}/state"),
+        ("XDG_CACHE_HOME", "{home}/cache"),
+    ];
+    let h = home("start", &vars);
+    h.file("bin/run", "");
+    h.link("bin/tool", "tools/tool");
+    // Links in a settings folder, also inside the place one leads to, also
+    // through a link on the way, also relative.
+    h.link("cfg/nvim", "dots/nvim");
+    h.link("dots/nvim/lua", "projects/lua");
+    h.link(".config/tmux/plugins", "work/dots/tmux");
+    h.link("work/dots", "stash/dots");
+    symlink("../stow/git", h.path("cfg/git")).unwrap();
+    // Links in the data folders: followed in their start folders only.
+    h.link("dat/systemd/user/a.service", "units/a.service");
+    h.link(".local/share/applications/a.desktop", "menu/a.desktop");
+    h.link(".local/share/icons/a.svg", "Pictures/a.svg");
+    h.link("dat/icons/b.svg", "Pictures/a.svg");
+    // Links left out: to the home or above it, in a loop, into rule 5.
+    h.link(".config/wine/z:", "/");
+    h.link(".config/wine/home", "");
+    h.link(".config/a", ".config/b");
+    h.link(".config/b", ".config/a");
+    h.link(".config/sock", "{run}/dir");
+    h.link("{run}/dir/back", "Music");
+    let judged = [
+        ("bin", true),
+        ("tools", true),
+        ("projects", true),
+        ("work", true),
+        ("stash", true),
+        ("stow", true),
+        ("units", true),
+        ("menu", true),
+        ("dat/icons", true),
+        ("state", true),
+        ("cache", true),
+        ("Pictures", false),
+        ("Music", false),
+    ];
+    for (path, read_only) in judged {
+        assert_eq!(h.why(path).is_some(), read_only, "{path}");
+    }
+    let work = "place rule 4: the extra folder \"{home}/work\" holds \"{home}/work/dots\", a \
+                link on the way to \"{home}/stash/dots/tmux\", a start place; it is shown \
+                read-only";
+    assert_eq!(h.why("work"), Some(h.at(work)));
+    // The settings folder itself holds today's SAM's settings: rule 3.
+    assert_eq!(refused(h.grant("cfg", "read-only")), 3);
+    // Granted read-only, a folder is shown as granted, with nothing to say;
+    // an opened file is refused instead.
+    let read_only = h.grant("projects", "read-only").unwrap();
+    assert_eq!(read_only.shown[0].read_only_because, None);
+    assert_eq!(refused(h.open("bin/run")), 4);
+    // user-dirs.dirs is read from XDG_CONFIG_HOME.
+    h.file("cfg/user-dirs.dirs", r#"XDG_MUSIC_DIR="$HOME/Sound""#);
+    let music = "format = 1\nfiles.user_folders.music = 'read-only'";
+    let shown = h.judge(music, &[]).unwrap().shown;
+    assert_eq!(shown[0].real, h.path("Sound"));
+}
+
+#[test]
+fn a_start_place_that_cannot_be_listed_fails_the_start_unless_none_can_enter() {
+    let h = home("unlisted", &[]);
+    h.folder(".config/locked");
+    h.folder(".config/entered");
+    let mode = |path, mode| fs::set_permissions(h.path(path), PermissionsExt::from_mode(mode));
+    mode(".config/locked", 0o000).unwrap();
+    assert_eq!(h.why("work"), None);
+    mode(".config/entered", 0o100).unwrap();
+    let e = h.grant("work", "read-write").unwrap_err().to_string();
+    mode(".config/locked", 0o755).unwrap();
+    mode(".config/entered", 0o755).unwrap();
+    let cannot = h.at("SAM cannot read \"{home}/.config/entered\": ");
+    assert!(e.starts_with(&cannot), "{e}");
+}
+
+#[test]
+fn every_grant_is_judged_again_at_each_start() {
+    let h = home("again", &[]);
+    h.folder("work");
+    h.link("link", "work");
+    assert_eq!(h.why("link"), None);
+    h.link("link", ".ssh");
+    assert_eq!(refused(h.grant("link", "read-write")), 2);
+    // A link put inside a start place between two starts counts at the next.
+    h.link("link", "work");
+    h.link(".config/later", "work/later");
+    assert!(h.why("link").is_some());
+}
+
+#[test]
+fn a_real_path_follows_each_link_before_going_up_and_stops_at_a_loop() {
+    let h = home("real", &[("XDG_RUNTIME_DIR", "run")]);
+    let e = h.host().unwrap_err().to_string();
+    assert_eq!(e, "XDG_RUNTIME_DIR is not set to an absolute path");
+    h.link("l", "a/b");
+    h.link("loop", "loop");
+    assert_eq!(real_path(&h.path("l/../c")).unwrap(), h.path("a/c"));
+    let e = real_path(&h.path("loop")).unwrap_err().to_string();
+    assert!(e.ends_with("more than 40 links on the way"), "{e}");
+}

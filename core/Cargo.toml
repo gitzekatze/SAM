@@ -1,9 +1,10 @@
 # A Cargo workspace of its own, apart from today's crates in crates/, with
-# its own lock file. For now it holds only SAM's attack tests: the probe and
-# the harness in tests/, which judge the sam-jail that SAM_JAIL names.
+# its own lock file. It holds the new SAM, the library in sam/ with its two
+# programs, and SAM's attack tests: the probe and the harness in tests/,
+# which judge the sam-jail that SAM_JAIL names.
 [workspace]
 resolver = "2"
-members = ["tests"]
+members = ["sam", "tests"]
 
 [workspace.package]
 edition = "2021"

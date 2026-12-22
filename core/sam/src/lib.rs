@@ -1,0 +1,98 @@
+// SAM's core: what the command line, the window and the helper inside the
+// box share.
+//
+// - permissions: the permissions file, format 1;
+// - record: the app's ID and its record, in SAM's own folder;
+// - places: the place rules, which decide what of the computer an app may
+//   be shown.
+//
+// Every failure is an Error that says in one plain sentence what went
+// wrong. A place rule's refusal carries the rule's number, so a reply can
+// name it.
+
+pub mod permissions;
+pub mod places;
+pub mod record;
+
+use serde::de::DeserializeOwned;
+use serde::Deserialize;
+use std::fmt;
+use std::fs::OpenOptions;
+use std::io::{self, Read};
+use std::os::unix::fs::OpenOptionsExt;
+use std::path::Path;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Error {
+    // A place rule refuses a place: the rule's number (1 to 6) and why.
+    // Shown as "place rule N: why".
+    Refused { rule: u8, reason: String },
+    // Any other failure, such as a file that cannot be read or is not
+    // well formed.
+    Failed(String),
+}
+
+impl fmt::Display for Error {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Error::Refused { rule, reason } => write!(f, "place rule {rule}: {reason}"),
+            Error::Failed(why) => f.write_str(why),
+        }
+    }
+}
+
+impl std::error::Error for Error {}
+
+// A TOML file's error in one line: "WHAT, line N: why".
+fn toml_error(what: &str, text: &str, e: &toml::de::Error) -> Error {
+    let before = e.span().and_then(|s| text.get(..s.start));
+    let line = before.map(|t| t.matches('\n').count() + 1);
+    let at = line.map(|n| format!(", line {n}")).unwrap_or_default();
+    Error::Failed(format!("{what}{at}: {}", e.message()))
+}
+
+// Reads `text`, the file `what`, in format 1: first its key `format`
+// alone, so a file of a newer format says so whatever else it holds, then
+// the whole file, refusing any key or value format 1 does not know.
+fn format_1<T: DeserializeOwned>(what: &str, text: &str) -> Result<T, Error> {
+    #[derive(Deserialize)]
+    struct Format {
+        format: u32,
+    }
+    let fail = |e| toml_error(what, text, &e);
+    let n = toml::from_str::<Format>(text).map_err(fail)?.format;
+    if n != 1 {
+        let why = format!("{what} is in format {n}; this SAM reads format 1");
+        return Err(Error::Failed(why));
+    }
+    toml::from_str(text).map_err(fail)
+}
+
+// The bytes of the regular file `path`, at most 64 KiB, following a link
+// to it only when `follow` says so: a pipe, a device or a huge file put
+// in its place cannot stop SAM. It is opened without waiting (a pipe would
+// wait for a writer) and judged as opened, so nothing can be swapped in
+// between.
+fn read_file(path: &Path, follow: bool) -> io::Result<Vec<u8>> {
+    const MAX: u64 = 64 * 1024;
+    let not = || io::Error::other("not a regular file of at most 64 KiB");
+    let nofollow = if follow { 0 } else { libc::O_NOFOLLOW };
+    let mut open = OpenOptions::new();
+    open.read(true).custom_flags(libc::O_NONBLOCK | nofollow);
+    let file = open.open(path)?;
+    let meta = file.metadata()?;
+    if !meta.is_file() || meta.len() > MAX {
+        return Err(not());
+    }
+    let mut bytes = Vec::new();
+    file.take(MAX + 1).read_to_end(&mut bytes)?;
+    if bytes.len() as u64 > MAX {
+        return Err(not());
+    }
+    Ok(bytes)
+}
+
+// read_file's bytes as text, which must be UTF-8.
+fn read_text(path: &Path, follow: bool) -> io::Result<String> {
+    String::from_utf8(read_file(path, follow)?).map_err(io::Error::other)
+}
