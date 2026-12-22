@@ -1,0 +1,18 @@
+# Without the network the box has no network device but its own loopback,
+# which shows itself, so a list that cannot be read never passes; its
+# /etc/hosts holds only the loopback names, so nothing of the computer's
+# names shows. localhost still resolves there, as apps need it to (a
+# compatibility check, which holds outside every box too).
+threat = "An app uses the network when it should not"
+outside_try = { resolve_localhost = "ok" }
+
+[permissions]
+format = 1
+
+[probe]
+try = ["network_devices", "hosts_file", "resolve_localhost"]
+
+[expect.try]
+network_devices = ["lo"]
+hosts_file = "127.0.0.1 localhost\n::1 localhost ip6-localhost ip6-loopback\n"
+resolve_localhost = "ok"

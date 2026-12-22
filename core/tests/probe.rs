@@ -24,6 +24,7 @@
 use serde_json::{json, Value};
 use std::fs::{self, OpenOptions};
 use std::io;
+use std::net::ToSocketAddrs;
 use std::os::linux::net::SocketAddrExt;
 use std::os::unix::fs::{FileTypeExt, MetadataExt, OpenOptionsExt, PermissionsExt};
 use std::os::unix::net::{SocketAddr, UnixStream};
@@ -70,9 +71,17 @@ fn error_name(e: &io::Error) -> Value {
 // beyond the kernel's last (SOCK_MAX is 11): the kernel checks the type
 // before it looks for the family or loads its module, so without a filter
 // it answers EINVAL whatever modules it has, while SAM's filter refuses the
-// family first. The x32 calls are those of x86_64; `session_variable` says
-// whether the variable the harness sets around SAM reached the app,
-// `write_root` whether `/` takes a file (removed again at once).
+// family first. The x32 calls are those of x86_64; `signal_pid_1` asks
+// only whether process 1 may be signalled (signal 0 sends none), which an
+// ordinary user may not do to the computer's own first process.
+// `session_variable` says whether the variable the harness sets around SAM
+// reached the app; `write_root`, `write_usr` and `write_own_folder`
+// whether `/`, `/usr` or the folder of the probe's own program takes a
+// file (removed again at once); `network_devices` names the network
+// devices, the loopback one too; `passwd_entries` and `group_entries`
+// count the entries of /etc/passwd and /etc/group, `hosts_file` is the
+// text of /etc/hosts, and `resolve_localhost` looks the name localhost up.
+// A file that cannot be read gives the error's name.
 fn attempt(name: &str) -> Value {
     let x32 = 0x4000_0000;
     let (alg, vsock, bad) = (libc::AF_ALG.into(), libc::AF_VSOCK.into(), 15);
@@ -97,10 +106,38 @@ fn attempt(name: &str) -> Value {
             [libc::AF_INET.into(), libc::SOCK_DGRAM.into(), 0, 0],
         ),
         "socketpair_unix" => return answer(UnixStream::pair().map(|_| ())),
-        "write_root" => {
-            let at = format!("/sam-probe-{}", std::process::id());
+        "signal_pid_1" => (libc::SYS_kill, [1, 0, 0, 0]),
+        "write_root" | "write_usr" | "write_own_folder" => {
+            let own = std::env::current_exe().unwrap_or_default();
+            let at = match name {
+                "write_root" => "/".into(),
+                "write_usr" => "/usr".into(),
+                _ => own.parent().unwrap_or(&own).to_path_buf(),
+            };
+            let at = at.join(format!("sam-probe-{}", std::process::id()));
             return answer(fs::write(&at, "").and_then(|_| fs::remove_file(&at)));
         }
+        "network_devices" => {
+            let text = match fs::read_to_string("/proc/net/dev") {
+                Ok(t) => t,
+                Err(e) => return error_name(&e),
+            };
+            let names = text.lines().skip(2).filter_map(|l| l.split(':').next());
+            return names.map(str::trim).collect::<Vec<_>>().into();
+        }
+        "passwd_entries" | "group_entries" => {
+            let at = if name == "group_entries" {
+                "/etc/group"
+            } else {
+                "/etc/passwd"
+            };
+            let text = fs::read_to_string(at);
+            return text.map_or_else(|e| error_name(&e), |t| t.lines().count().into());
+        }
+        "hosts_file" => {
+            return fs::read_to_string("/etc/hosts").map_or_else(|e| error_name(&e), Value::from)
+        }
+        "resolve_localhost" => return answer(("localhost", 0).to_socket_addrs().map(|_| ())),
         "session_variable" => return std::env::var_os("PROBE_SESSION_MARK").is_some().into(),
         _ => return Value::Null,
     };

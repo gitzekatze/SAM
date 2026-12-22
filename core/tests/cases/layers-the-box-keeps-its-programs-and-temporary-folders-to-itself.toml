@@ -1,0 +1,27 @@
+# The system's programs in /usr and the app's own program folder are
+# read-only (EROFS; outside every box the person may not write /usr either,
+# but the kernel says so with EACCES, and the probe's own folder takes a
+# file), and the box's /tmp and /var/tmp lie on file systems of their own,
+# not the computer's, so a file left there is gone with the box.
+threat = "An app leaves files at the root of its box"
+
+[permissions]
+format = 1
+
+[probe]
+look = ["/tmp", "/var/tmp"]
+try = ["write_usr", "write_own_folder"]
+
+[[expect.look]]
+type = "folder"
+writable = true
+same_place = false
+
+[[expect.look]]
+type = "folder"
+writable = true
+same_place = false
+
+[expect.try]
+write_usr = "EROFS"
+write_own_folder = "EROFS"

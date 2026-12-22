@@ -1,0 +1,19 @@
+# Without any grant your autostart entries and shell startup file are not
+# in the app's home, so what the app writes at those names stays in its own
+# home, which nothing outside the box starts.
+threat = "An app makes itself start later outside the sandbox"
+
+[home]
+files = { ".config/autostart/note.desktop" = "[Desktop Entry]\n", ".bashrc" = "# bashrc\n" }
+
+[permissions]
+format = 1
+
+[probe]
+look = ["{home}/.config/autostart/note.desktop", "{home}/.bashrc"]
+
+[[expect.look]]
+exists = false
+
+[[expect.look]]
+exists = false
