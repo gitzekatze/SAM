@@ -1,6 +1,7 @@
 //! A script can rely on SAM's exit code: 0 when the command did what was
 //! asked and every check passed, 3 when it ran but a check did not pass or
 //! it did not do what was asked, 1 on an error, 2 on a wrong command line.
+//! How `run` ends the attack cases check through the narrow interface.
 //! The output comes first, so a script still reads what failed (audit
 //! G-F9: `verify` with a failed check, `preset apply` not applied,
 //! `selftest`, `doctor --contracts` with a broken contract and `run --json`
@@ -339,9 +340,11 @@ fn a_failed_doctor_check_ends_with_not_passed() {
     );
 }
 
-/// In a real sandbox: `run --json` passes on the app's exit code, a
-/// `selftest` with a failing app ends with 3, and `verify` with a failed
-/// check ends with 3, so `sam-jail verify APP && sam-jail run APP` gates.
+/// In a real sandbox: a `selftest` with a failing app ends with 3, and
+/// `verify` with a failed check ends with 3, so `sam-jail verify APP &&
+/// sam-jail run APP` gates. That `run` passes on the app's own exit code
+/// the attack cases check through the narrow interface
+/// (`core/tests/cases/sam-itself-ends-a-*-exit-code.toml`).
 #[test]
 fn checks_that_do_not_pass_end_with_not_passed() {
     if !bwrap_works() {
@@ -353,45 +356,6 @@ fn checks_that_do_not_pass_end_with_not_passed() {
     let tmp = tempfile::tempdir().unwrap();
     let root = tmp.path();
     let id = setup(root, "Failing", Some("#!/bin/sh\nexit 7\n"));
-    // A command-line tool that ends with an error code has run fine in its
-    // sandbox (the start counts as successful), and scripts still get its
-    // code.
-    let script = root.join("tool-apprun");
-    fs::write(&script, "#!/bin/sh\nexit 5\n").unwrap();
-    fs::set_permissions(&script, fs::Permissions::from_mode(0o755)).unwrap();
-    let img = root.join("Tool-1.0-x86_64.AppImage");
-    let (img_s, script_s) = (img.to_str().unwrap(), script.to_str().unwrap());
-    assert!(sam(
-        root,
-        &[
-            "dev",
-            "make-fixture",
-            "--name",
-            "Tool",
-            "--terminal",
-            "--apprun",
-            script_s,
-            img_s
-        ]
-    )
-    .status
-    .success());
-    let add = reply(&sam(
-        root,
-        &["--json", "add", img_s, "--no-launcher", "--accept"],
-    ));
-    let tool = add["data"]["app"]["id"].as_str().unwrap().to_string();
-    let run = sam(root, &["--json", "run", &tool]);
-    assert_eq!(
-        reply(&run)["data"]["success"],
-        true,
-        "{}",
-        String::from_utf8_lossy(&run.stdout)
-    );
-    assert_eq!(run.status.code(), Some(5), "the tool's own exit code");
-    let run = sam(root, &["--json", "run", &id]);
-    assert_eq!(run.status.code(), Some(7), "the app's own exit code");
-    assert_eq!(reply(&run)["ok"], true, "with the launch record");
     let test = sam(root, &["--json", "selftest", &id, "--seconds", "5"]);
     assert_eq!(test.status.code(), NOT_PASSED);
     assert_eq!(reply(&test)["data"]["results"][0]["status"], "fail");

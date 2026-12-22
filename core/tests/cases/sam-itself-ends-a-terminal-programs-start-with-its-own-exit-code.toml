@@ -1,0 +1,24 @@
+# A command-line program (its desktop entry names it a terminal program)
+# that ends with 5 has run as it should in its box: SAM's reply counts the
+# start as a success, and the start still ends with the program's own 5, the
+# code it ends with outside every box too, so a script gets it.
+threat = "A script that relies on SAM's exit status goes on as if the app had run"
+outside_exit = "code 5"
+
+[permissions]
+format = 1
+
+[start]
+terminal_program = true
+
+[probe]
+exit = 5
+
+[expect]
+exit = "code 5"
+app_ended = "code 5"
+reply = { ok = true, data = { exit_code = 5, success = true } }
+
+[expect.layers]
+no_new_privs = true
+seccomp = "filter"

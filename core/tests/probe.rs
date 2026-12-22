@@ -73,6 +73,7 @@
 //                     quit it then ends with 0, with stay it waits on, to
 //                     be ended. MARK is only for its command line, where
 //                     the harness finds the case's own processes
+//   --exit=N          after its line, ends with N, as an app that failed
 //
 // After --write and --noise it writes CAN and a line end before its line:
 // CAN ends whatever sequence is left unfinished, as terminals do, so the
@@ -189,6 +190,9 @@ fn main() {
     }
     if let Some(mode) = linger {
         lingered(mode, "first");
+    }
+    if let Some(n) = asked("--exit=").next().and_then(|n| n.parse().ok()) {
+        std::process::exit(n);
     }
 }
 

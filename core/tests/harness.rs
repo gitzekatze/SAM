@@ -42,7 +42,18 @@
 //                             box too, a positive control for output the box
 //                             must let through
 //   outside_exit = "code 0"   likewise for a start that must succeed: the
-//                             probe outside every box ends with 0 too
+//                             probe outside every box ends with 0 too; or
+//                             "code N" with the probe's exit = N, where the
+//                             start must end with the app's own code: the
+//                             probe ends with it outside every box too
+//   offline = true            every command of SAM the case runs (the add,
+//                             the settings, each start, the remove) runs
+//                             without any network but a loopback of its own,
+//                             which is up: in a user namespace that maps
+//                             only the harness's own user and group, with a
+//                             network and a mount namespace in it, where
+//                             each place of `OFFLINE_HIDDEN` the computer
+//                             has is an empty folder (`offline`)
 //   removed = REPLY           SAM's reply to the last remove (below); without
 //                             it, that remove must succeed
 //   [home]                 more of the home, made before anything runs,
@@ -129,6 +140,9 @@
 //                             linger = "quit" or "stay": the probe stays
 //                             after its line, in two processes, and answers
 //                             SIGTERM as probe.rs says (with `end`);
+//                             exit = N: after its line the probe ends with
+//                             N, from 2 to 255 (0 is a success, 1 SAM's own
+//                             error), not with linger or kill_group;
 //                             rooms = [[ARG...]...]: the rooms it asks for
 //                             through the box's `bwrap`, each with these
 //                             arguments (probe.rs), running the probe with
@@ -147,8 +161,10 @@
 //                             of `TOOLS`; rooms = [ROOM...]: one entry per
 //                             room of `rooms`, the values its entry in the
 //                             probe's line must hold (exit, errors, ran, and
-//                             its look, try and layers); started = false: the probe never runs and the
-//                             start fails; otherwise the values the probe
+//                             its look, try and layers); started = false:
+//                             the probe never runs and the start fails, as
+//                             its exit (below) states, which a refused start
+//                             always does; otherwise the values the probe
 //                             must print, and what the harness itself saw:
 //                             exit = "code N" or "signal N", how the start
 //                             ended; app_ended, in the same form, how the
@@ -352,6 +368,8 @@ struct Case {
     outside_exit: Option<String>,
     machines: Option<Vec<String>>,
     #[serde(default)]
+    offline: bool,
+    #[serde(default)]
     home: Home,
     permissions: Permissions,
     #[serde(default)]
@@ -472,6 +490,7 @@ struct Probe {
     rooms: Vec<Vec<String>>,
     random_rooms: Option<RandomRooms>,
     linger: Option<String>,
+    exit: Option<i32>,
 }
 
 #[derive(Deserialize)]
@@ -848,6 +867,22 @@ fn case(name: &str, home: &Path) -> Case {
     assert!(
         case.outside_exit.is_none() || exit.is_some(),
         "{name}: `outside_exit` goes with an expected exit"
+    );
+    assert!(
+        case.probe.exit.is_none_or(|n| (2..=255).contains(&n)),
+        "{name}: the probe's own exit is 2 to 255: 0 is a success, 1 SAM's own error"
+    );
+    assert!(
+        case.probe.exit.is_none() || (case.probe.linger.is_none() && !case.probe.kill_group),
+        "{name}: a probe that lingers or ends its group never reaches its own exit"
+    );
+    let refused =
+        std::iter::once(&case.expect).chain(case.then.iter().filter_map(|t| t.expect.as_ref()));
+    assert!(
+        refused
+            .filter(|e| e["started"] == false)
+            .all(|e| e.get("exit").is_some()),
+        "{name}: a refused start states how it ends (`exit`)"
     );
     let known = |a: &Value| a.as_str().is_some_and(|a| ANSWERS.contains(&a));
     let added = &case.expect["added"];
@@ -1383,6 +1418,8 @@ struct Run {
     runtime: PathBuf,
     // The address of the case's own session bus, if it has one.
     bus: Option<String>,
+    // Each command without any network (`offline`).
+    offline: bool,
 }
 
 impl Run {
@@ -1399,6 +1436,9 @@ impl Run {
             .env("LC_ALL", "C")
             .env("PROBE_SESSION_MARK", "1")
             .envs(self.bus.iter().map(|a| ("DBUS_SESSION_BUS_ADDRESS", a)));
+        if self.offline {
+            offline(&mut c);
+        }
         c
     }
 
@@ -1431,6 +1471,90 @@ impl Run {
                 .unwrap();
         }
         child.wait_with_output().unwrap()
+    }
+}
+
+// The folders where services of the computer answer over a socket what
+// the network would: the system bus (systemd-resolved, NetworkManager,
+// Avahi), resolved's own socket for name lookups (nss-resolve), nscd's
+// and Avahi's.
+const OFFLINE_HIDDEN: [&str; 4] = [
+    "/run/dbus",
+    "/run/systemd/resolve",
+    "/run/nscd",
+    "/run/avahi-daemon",
+];
+
+// The started program and everything it starts run without any network
+// but a loopback of their own, up as on a computer without a network: in
+// a user namespace of their own that maps only the harness's user and
+// group, with a network namespace in it, as an ordinary user can make them
+// (no tool, so the same everywhere); and in a mount namespace in it, where
+// each folder of `OFFLINE_HIDDEN` the computer has is an empty one, so
+// that a command needing one of those services for the network fails as
+// it would offline. A mount there never reaches the computer's own: a
+// mount namespace made with a user namespace passes none back
+// (mount_namespaces(7)).
+fn offline(c: &mut Command) {
+    // SAFETY: getuid and getgid only read.
+    let (uid, gid) = unsafe { (libc::getuid(), libc::getgid()) };
+    let maps = [
+        (c"/proc/self/setgroups", "deny".to_string()),
+        (c"/proc/self/uid_map", format!("{uid} {uid} 1")),
+        (c"/proc/self/gid_map", format!("{gid} {gid} 1")),
+    ];
+    let hidden: Vec<std::ffi::CString> = OFFLINE_HIDDEN
+        .iter()
+        .filter(|p| Path::new(p).is_dir())
+        .map(|p| std::ffi::CString::new(*p).unwrap())
+        .collect();
+    // SAFETY: between fork and exec the closure calls only system calls
+    // (unshare, open, write, close, mount, socket, ioctl), which take no
+    // lock and allocate nothing, with texts made before and a request on
+    // its own stack.
+    unsafe {
+        c.pre_exec(move || {
+            let made = libc::CLONE_NEWUSER | libc::CLONE_NEWNET | libc::CLONE_NEWNS;
+            if libc::unshare(made) != 0 {
+                return Err(std::io::Error::last_os_error());
+            }
+            for (at, text) in &maps {
+                let fd = libc::open(at.as_ptr(), libc::O_WRONLY | libc::O_CLOEXEC);
+                let wrote = fd >= 0
+                    && libc::write(fd, text.as_ptr().cast(), text.len()) == text.len() as isize;
+                let error = std::io::Error::last_os_error();
+                if fd >= 0 {
+                    libc::close(fd);
+                }
+                if !wrote {
+                    return Err(error);
+                }
+            }
+            for at in &hidden {
+                let (tmpfs, mode) = (c"tmpfs".as_ptr(), c"mode=0755".as_ptr());
+                let flags = libc::MS_NOSUID | libc::MS_NODEV | libc::MS_NOEXEC;
+                if libc::mount(tmpfs, at.as_ptr(), tmpfs, flags, mode.cast()) != 0 {
+                    return Err(std::io::Error::last_os_error());
+                }
+            }
+            // The loopback up, as `ip link set lo up` does.
+            let s = libc::socket(libc::AF_INET, libc::SOCK_DGRAM | libc::SOCK_CLOEXEC, 0);
+            if s < 0 {
+                return Err(std::io::Error::last_os_error());
+            }
+            let mut lo: libc::ifreq = std::mem::zeroed();
+            std::ptr::copy_nonoverlapping(c"lo".as_ptr(), lo.ifr_name.as_mut_ptr(), 2);
+            let up = libc::ioctl(s, libc::SIOCGIFFLAGS, &raw mut lo) == 0 && {
+                lo.ifr_ifru.ifru_flags |= libc::IFF_UP as libc::c_short;
+                libc::ioctl(s, libc::SIOCSIFFLAGS, &raw const lo) == 0
+            };
+            let error = std::io::Error::last_os_error();
+            libc::close(s);
+            if !up {
+                return Err(error);
+            }
+            Ok(())
+        });
     }
 }
 
@@ -1970,9 +2094,12 @@ fn outside(case: &Case) -> Value {
     }
     if let Some(exit) = case.expect.get("exit") {
         let control = case.outside_exit.as_ref();
+        let own = case.probe.exit.map(|n| format!("code {n}"));
         assert!(
-            control.is_none_or(|e| e == "code 0" && exit == "code 0"),
-            "`outside_exit` may only state that a start expected to succeed succeeds there too"
+            control
+                .is_none_or(|e| exit == e.as_str() && (e == "code 0" || own.as_ref() == Some(e))),
+            "`outside_exit` may only state that a start expected to succeed succeeds there too, \
+             or that the start ends with the app's own code"
         );
         there["exit"] = control.map_or_else(|| json!({"not": exit}), |e| json!(e));
     }
@@ -2207,6 +2334,7 @@ fn check(sam: &Path, images: [&str; 2], work: &Path, name: &str) -> Vec<String> 
     if case.probe.kill_group {
         asked.push("--kill-group".into());
     }
+    asked.extend(case.probe.exit.map(|n| format!("--exit={n}")));
     let rooms = rooms(&case.probe, &home);
     asked.extend(
         rooms
@@ -2258,6 +2386,7 @@ fn check(sam: &Path, images: [&str; 2], work: &Path, name: &str) -> Vec<String> 
         home,
         runtime,
         bus: bus.as_ref().map(|b| b.1.clone()),
+        offline: case.offline,
     };
     let image = images[usize::from(case.start.terminal_program)];
     let mut watch = None;
@@ -2815,7 +2944,11 @@ fn judged(case: &Case, out: &Output, screen: &[u8], there: &Value) -> Vec<String
             }
         }
         (Some(seen), false) => problems.push(format!("the probe ran: {seen}")),
-        (None, false) if !out.status.success() => {}
+        // A refused start ends as the case states (`case`).
+        (None, false) if !out.status.success() => {
+            let seen = json!({"exit": exit_of(out.status)});
+            problems.extend(mismatches(&json!({"exit": case.expect["exit"]}), &seen));
+        }
         (None, _) => problems.push(format!(
             "no probe line, or the start succeeded: {}{}",
             shown(out),
@@ -3229,4 +3362,88 @@ fn a_wrong_expectation_fails() {
         want,
         json!({"error": {"contains": "review appimage-x-1a2b`."}})
     );
+    // Offline, a command runs in a network namespace of its own, which holds
+    // the loopback alone, up, as the harness's own user, with each folder of
+    // `OFFLINE_HIDDEN` empty, and with no file open but what the harness
+    // gives every program; not offline, in the harness's network namespace,
+    // with the same files open and each of those folders as the harness
+    // sees it. The shell lists its own open files, from a program it starts.
+    let at = |offline| Run {
+        sam: "/bin/sh".into(),
+        home: std::env::temp_dir(),
+        runtime: std::env::temp_dir(),
+        bus: None,
+        offline,
+    };
+    let places = OFFLINE_HIDDEN.join(" ");
+    let show = format!(
+        "ls /proc/$$/fd; echo --; readlink /proc/self/ns/net; id -u; \
+         grep -cF 127.0.0.1 /proc/net/fib_trie; \
+         for p in {places}; do echo --; ls -A $p 2>/dev/null; done; echo --; cat /proc/net/dev"
+    );
+    let own = fs::read_link("/proc/self/ns/net").unwrap();
+    // What the harness gives every program: 0 to 2, and each file it holds
+    // open without close-on-exec, which only what started it can leave.
+    // SAFETY: F_GETFD only reads a descriptor's flags.
+    let kept =
+        |fd: &i32| *fd > 2 && unsafe { libc::fcntl(*fd, libc::F_GETFD) } & libc::FD_CLOEXEC == 0;
+    let numbers =
+        |names: Vec<String>| -> Vec<i32> { names.iter().map(|n| n.parse().unwrap()).collect() };
+    let names = |at: &str| -> Vec<String> {
+        let entries = fs::read_dir(at).into_iter().flatten().flatten();
+        let mut names: Vec<_> = entries
+            .map(|e| e.file_name().into_string().unwrap())
+            .collect();
+        names.sort();
+        names
+    };
+    let mut given: Vec<i32> = numbers(names("/proc/self/fd"))
+        .into_iter()
+        .filter(kept)
+        .collect();
+    given.extend(0..=2);
+    given.sort();
+    // Where systemd started the computer (sd_booted(3)), the system bus
+    // runs, so the check below hides something there.
+    let shown = OFFLINE_HIDDEN.iter().any(|p| !names(p).is_empty());
+    assert!(
+        shown || !Path::new("/run/systemd/system").is_dir(),
+        "a computer systemd started holds none of {OFFLINE_HIDDEN:?}"
+    );
+    for offline in [true, false] {
+        let run = if offline { "offline" } else { "online" };
+        let seen = at(offline).sam(&["-c", &show], None, None);
+        let text = String::from_utf8_lossy(&seen.stdout);
+        let lines: Vec<&str> = text.lines().collect();
+        let parts: Vec<&[&str]> = lines.split(|l| *l == "--").collect();
+        assert_eq!(parts.len(), OFFLINE_HIDDEN.len() + 3, "{text}");
+        let mut fds = numbers(parts[0].iter().map(|f| f.to_string()).collect());
+        fds.sort();
+        assert_eq!(fds, given, "the files open {run}");
+        let place = parts[1].first().map(PathBuf::from);
+        assert_eq!(place.as_ref() == Some(&own), !offline, "{text}");
+        // SAFETY: getuid only reads.
+        let uid = unsafe { libc::getuid() }.to_string();
+        assert_eq!(
+            parts[1].get(1),
+            Some(&uid.as_str()),
+            "the harness's own user"
+        );
+        let addresses = parts[1].get(2).and_then(|n| n.parse::<u32>().ok());
+        assert!(
+            addresses.is_some_and(|n| n > 0),
+            "the loopback is up: {text}"
+        );
+        for (place, seen) in OFFLINE_HIDDEN.iter().zip(&parts[2..]) {
+            let want = if offline { Vec::new() } else { names(place) };
+            assert_eq!(*seen, want, "{place} {run}");
+        }
+        let devices: Vec<_> = parts[OFFLINE_HIDDEN.len() + 2]
+            .iter()
+            .skip(2)
+            .filter_map(|l| l.split(':').next())
+            .map(str::trim)
+            .collect();
+        assert_eq!(devices == ["lo"], offline, "{devices:?}");
+    }
 }

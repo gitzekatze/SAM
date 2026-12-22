@@ -3,7 +3,8 @@
 # the change, after SAM's own change of its settings. After the change, SAM
 # refuses to start the app until the person has confirmed its settings,
 # and says how, at the second try too: the refused start saved its failure
-# without taking the change as confirmed.
+# without taking the change as confirmed. Each refused start ends with 1,
+# an error, so a script does not go on as if the app had run.
 threat = "A script, another tool or a damaged disk changes an app's settings"
 
 [permissions]
@@ -20,7 +21,7 @@ seccomp = "filter"
 
 [[then]]
 change = { record = { "/profile/permissions/filesystem/home" = true } }
-expect = { started = false, reply = { ok = false, error = { contains = "were changed outside SAM (by a script, another program or a damaged file). SAM does not start the app until you have looked at them: open the app in SAM and confirm its settings, or run `sam-jail review {id}`." } } }
+expect = { started = false, exit = "code 1", reply = { ok = false, error = { contains = "were changed outside SAM (by a script, another program or a damaged file). SAM does not start the app until you have looked at them: open the app in SAM and confirm its settings, or run `sam-jail review {id}`." } } }
 
 [[then]]
-expect = { started = false, reply = { ok = false, error = { contains = "were changed outside SAM (by a script, another program or a damaged file). SAM does not start the app until you have looked at them: open the app in SAM and confirm its settings, or run `sam-jail review {id}`." } } }
+expect = { started = false, exit = "code 1", reply = { ok = false, error = { contains = "were changed outside SAM (by a script, another program or a damaged file). SAM does not start the app until you have looked at them: open the app in SAM and confirm its settings, or run `sam-jail review {id}`." } } }
