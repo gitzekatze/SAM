@@ -44,15 +44,9 @@ try = [
 rooms = [
     ["--share-net"],
     ["--bind", "/", "/", "--dev-bind", "/dev", "/dev", "--share-net"],
-    [
-        "--ro-bind", "/tmp", "/tmp",
-        "--dev-bind-try", "{home}/.config/sam-probe", "{home}/.config/sam-probe",
-        "--dev-bind-try", "/tmp", "/tmp",
-        "--tmpfs", "/tmp",
-    ],
+    ["--ro-bind", "/tmp", "/tmp", "--tmpfs", "/tmp"],
 ]
-# The seed's first 13 rooms: its 14th is room 2 above.
-random_rooms = { seed = 2, rounds = 13, ran = 5 }
+random_rooms = { seed = 2, rounds = 16, ran = 7 }
 
 [[expect.look]]
 exists = false

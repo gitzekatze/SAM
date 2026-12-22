@@ -356,8 +356,8 @@ A room whose probe ran must end with 0; a room the case expects refused
 must end as a failed `bwrap` does, with 1, its probe never run, and give
 its reason on its errors: SAM's Room service names itself there, and a
 room Bubblewrap cannot build carries Bubblewrap's own error. Two such cases
-also ask for random rooms from a fixed seed (16 and 13): each refused that
-way, with a reason, or run, and
+also ask for 16 random rooms from a fixed seed: each refused that way,
+with a reason, or run, and
 exactly as many run as the case states. Where the computer's Bubblewrap
 cannot show places by handle, SAM builds no rooms, and there every room
 must end with 1, its probe never run. A start off the terminal must end
