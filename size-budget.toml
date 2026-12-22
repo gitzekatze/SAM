@@ -8,11 +8,12 @@
 # The most that legacy and core may hold together. It is legacy's count
 # when the unit changed from lines to tokens (249,547), plus a transition
 # allowance of 15,514 for the parts the core builds beside today's code
-# (the start path with its layers, intake and Room service: 13,500 lines
-# in the design's unit). Today's crates call one another, so their old
-# code goes only when they are deleted together. Legacy still may only
-# shrink, and the core stays within its own budget. The change that deletes
-# today's crates sets this back to the tree's count.
+# (the start path with its layers, intake and Room service: 13,500
+# weighted lines, restated with the same ratio as the core budget). Today's
+# crates depend on one another, so none can be removed until all are.
+# Legacy still may only shrink, and the core stays within its own budget.
+# The change that deletes today's crates sets this back to the tree's
+# count; until then the allowance stands.
 total = 265061
 
 # Legacy: today's code, tests, scripts, workflows and build files, as
