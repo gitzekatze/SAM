@@ -1,0 +1,26 @@
+# An app that owned the desktop portal's name, on a desktop where no
+# portal holds it yet, would receive the calls other apps make to the
+# portal and could answer them as the portal: a file dialog of its own,
+# or the links and files they open. SAM's D-Bus filter lets the app call
+# the portal's own functions, but never own its name: the request ends
+# with the filter's own refusal, AccessDenied with the error's name as its
+# text, which a refusal of the bus itself does not give. The call to the
+# notification service at its own object, a service SAM allows, goes
+# through the same filter and reaches the stand-in, so the refusal is the
+# filter's, not a broken bus. Outside every box nobody holds the portal's
+# name on the harness's bus, and the probe becomes its owner.
+threat = "An app poses as a desktop service"
+
+[permissions]
+format = 1
+desktop = { dbus = true }
+
+[probe]
+dbus = [
+  "own:org.freedesktop.portal.Desktop",
+  "org.freedesktop.Notifications=org.freedesktop.DBus.Peer.Ping@/org/freedesktop/Notifications",
+]
+
+[expect.dbus]
+"own:org.freedesktop.portal.Desktop" = "org.freedesktop.DBus.Error.AccessDenied: org.freedesktop.DBus.Error.AccessDenied"
+"org.freedesktop.Notifications=org.freedesktop.DBus.Peer.Ping@/org/freedesktop/Notifications" = "ok"
