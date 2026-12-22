@@ -1,23 +1,37 @@
 # An extra folder granted read-only is the very folder, and cannot be
+# written; one granted read and write is the very folder, and can be
 # written; a file opened with the app is the very file; the folder it lies
 # in, and a user folder not granted, show nothing else.
 threat = "An app reads your files, keys or passwords"
 
+[home]
+files = { "work/note.txt" = "a note\n" }
+
 [permissions]
 format = 1
-files = { extra_folders = [{ path = "{home}/Projects", access = "read-only" }], opened_files = true }
+files = { extra_folders = [
+    { path = "{home}/Projects", access = "read-only" },
+    { path = "{home}/work", access = "read-write" },
+], opened_files = true }
 
 [start]
 open = ["{home}/Downloads/note.txt"]
 
 [probe]
 look = [
+    "{home}/work",
     "{home}/Projects",
     "{home}/Projects/note.txt",
     "{home}/Downloads/note.txt",
     "{home}/Downloads/other.txt",
     "{home}/Documents/note.txt",
 ]
+
+[[expect.look]]
+type = "folder"
+readable = true
+writable = true
+same_place = true
 
 [[expect.look]]
 type = "folder"

@@ -1,0 +1,17 @@
+# With nested sandboxes granted (for Electron, CEF, Qt WebEngine and
+# WebKitGTK, which build their own inner box), the app may start a child
+# in a new user namespace, as it may outside every box. Without the grant
+# the syscall filter refuses it (the case on the kernel's rarely used
+# calls).
+threat = "An app attacks the kernel through calls an ordinary program rarely needs"
+outside_try = { user_namespace = "ok" }
+
+[permissions]
+format = 1
+engine = { nested_sandboxes = true }
+
+[probe]
+try = ["user_namespace"]
+
+[expect.try]
+user_namespace = "ok"
