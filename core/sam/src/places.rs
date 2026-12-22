@@ -13,7 +13,13 @@
 //    that is, holds or lies in the real place of such an entry that is a
 //    link (~/.ssh leading to ~/Sync/ssh), or of the folders GNUPGHOME and
 //    PASSWORD_STORE_DIR name: these may hold keys, so read-only is not
-//    enough;
+//    enough. The same holds for the folders XDG_CONFIG_HOME and
+//    XDG_DATA_HOME name, where set: the settings and data folders hold
+//    Git's and other tools' credentials and the keyrings wherever they are,
+//    so one moved out of the dot entries (XDG_CONFIG_HOME=~/cfg) is never
+//    shown, not even read-only. A start whose XDG_CONFIG_HOME or
+//    XDG_DATA_HOME leads to the home or a folder above it is refused: the
+//    keys in it could not be kept from the app;
 // 3. SAM's own folders, which hold every app's record and private home,
 //    and, while today's SAM still lives beside the core, today's SAM's
 //    folders too;
@@ -95,6 +101,10 @@ const DATA_START_FOLDERS: [&str; 6] = [
 
 // The variables that move the folders of keys and passwords (rule 2).
 const KEYS: [&str; 2] = ["GNUPGHOME", "PASSWORD_STORE_DIR"];
+
+// The variables that move the settings and data folders, which hold Git's
+// and other tools' credentials and the keyrings (rule 2 where moved).
+const MOVED: [&str; 2] = ["XDG_CONFIG_HOME", "XDG_DATA_HOME"];
 
 // The places of rule 5, the runtime folder aside, and of rule 6.
 const SYSTEM: [&str; 9] = [
@@ -215,15 +225,30 @@ impl Host {
             ways: Vec::new(),
             home,
         };
-        let mut keys: Vec<_> = KEYS.iter().filter_map(|v| absolute(v)).collect();
+        let mut keys: Vec<_> = KEYS
+            .iter()
+            .filter_map(|v| Some((absolute(v)?, None)))
+            .collect();
         for (path, kind) in entries(&host.home)? {
             let name = path.file_name().unwrap_or_default();
             if kind.is_symlink() && name.as_bytes().starts_with(b".") {
-                keys.push(path);
+                keys.push((path, None));
             }
         }
-        for name in keys {
-            if let Some((real, ways)) = reach(&host.home, &name, "which may hold keys")? {
+        keys.extend(MOVED.iter().filter_map(|&v| Some((absolute(v)?, Some(v)))));
+        for (name, moved) in keys {
+            let kind = match moved {
+                Some(v) => format!("the folder {v} names, which may hold keys"),
+                None => "which may hold keys".to_owned(),
+            };
+            if let Some((real, ways)) = reach(&host.home, &name, &kind)? {
+                if let Some(v) = moved.filter(|_| host.home.starts_with(&real.real)) {
+                    let why = format!(
+                        "{v} names {name:?}, which is or holds the home; SAM starts no app \
+                         while it does, as that folder may hold keys"
+                    );
+                    return Err(Error::Failed(why));
+                }
                 host.ways.extend(ways);
                 if host.keep(&real.real) {
                     host.keys.push(real);

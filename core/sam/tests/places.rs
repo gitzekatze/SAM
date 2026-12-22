@@ -275,9 +275,11 @@ fn sams_own_folders_and_todays_sams_stay_hidden_wherever_they_are() {
     // folder XDG_CONFIG_HOME names.
     let todays = "[extraction]\nlocation = '~/Unpacked'";
     h.file(".config/sam/config.toml", todays);
+    // Today's SAM's folder in the moved data folder lies in a place of rule
+    // 2, which is judged first.
     let own = [
         ("work", 3),
-        ("data/sam/homes", 3),
+        ("data/sam/homes", 2),
         ("Unpacked/app", 3),
         ("{run}", 3),
         ("{run}/sam-core", 3),
@@ -335,7 +337,6 @@ fn rule_4_shows_start_places_and_the_folders_that_hold_them_read_only() {
         ("stow", true),
         ("units", true),
         ("menu", true),
-        ("dat/icons", true),
         ("state", true),
         ("cache", true),
         ("Pictures", false),
@@ -348,8 +349,10 @@ fn rule_4_shows_start_places_and_the_folders_that_hold_them_read_only() {
                 link on the way to \"{home}/stash/dots/tmux\", a start place; it is shown \
                 read-only";
     assert_eq!(h.why("work"), Some(h.at(work)));
-    // The settings folder itself holds today's SAM's settings: rule 3.
-    assert_eq!(refused(h.grant("cfg", "read-only")), 3);
+    // The moved settings and data folders themselves may hold keys: rule 2.
+    for path in ["cfg", "dat/icons"] {
+        assert_eq!(refused(h.grant(path, "read-only")), 2, "{path}");
+    }
     // Granted read-only, a folder is shown as granted, with nothing to say;
     // an opened file is refused instead.
     let read_only = h.grant("projects", "read-only").unwrap();
@@ -360,6 +363,46 @@ fn rule_4_shows_start_places_and_the_folders_that_hold_them_read_only() {
     let music = "format = 1\nfiles.user_folders.music = 'read-only'";
     let shown = h.judge(music, &[]).unwrap().shown;
     assert_eq!(shown[0].real, h.path("Sound"));
+}
+
+#[test]
+fn moved_settings_and_data_folders_are_never_shown_as_they_may_hold_keys() {
+    let vars = [
+        ("XDG_CONFIG_HOME", "{home}/c/cfg"),
+        ("XDG_DATA_HOME", "{home}/d/data"),
+    ];
+    let h = home("moved", &vars);
+    h.file("c/cfg/git/credentials", "");
+    h.folder("d/data/keyrings");
+    // Each is refused as granted, as the folder it lies in, and as a folder
+    // that holds it, even read-only.
+    for path in ["c/cfg", "c/cfg/git", "c", "d/data", "d/data/keyrings", "d"] {
+        assert_eq!(refused(h.grant(path, "read-only")), 2, "{path}");
+    }
+    // The real place counts: with cfg leading to real/cfg, real holds it.
+    let h = home("moved-link", &[("XDG_CONFIG_HOME", "{home}/cfg")]);
+    h.folder("real/cfg/git");
+    h.link("cfg", "real/cfg");
+    for path in ["real", "real/cfg/git"] {
+        assert_eq!(refused(h.grant(path, "read-only")), 2, "{path}");
+    }
+    let e = h.grant("real", "read-only").unwrap_err().to_string();
+    let why = "place rule 2: the extra folder \"{home}/real\" holds \"{home}/real/cfg\", where \
+               \"{home}/cfg\" leads, the folder XDG_CONFIG_HOME names, which may hold keys; SAM \
+               never shows those";
+    assert_eq!(e, h.at(why));
+    // A start whose settings or data folder is or holds the home is refused.
+    for (i, v) in ["XDG_CONFIG_HOME", "XDG_DATA_HOME"].into_iter().enumerate() {
+        for (j, at) in ["{home}", "/"].into_iter().enumerate() {
+            let h = home(&format!("above-{i}-{j}"), &[(v, at)]);
+            let e = h.judge("format = 1", &[]).unwrap_err().to_string();
+            let why = format!(
+                "{v} names \"{at}\", which is or holds the home; SAM starts no app while it \
+                 does, as that folder may hold keys"
+            );
+            assert_eq!(e, h.at(&why));
+        }
+    }
 }
 
 #[test]
