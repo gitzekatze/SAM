@@ -40,6 +40,7 @@ ubuntu-26.04 | ubuntu-26.04-arm | fedora-44 | debian-13)
     # The core's fence against abstract sockets needs Linux 6.12; a
     # container has the runner's kernel.
     kernel=$(uname -r)
+    echo "Linux $kernel"
     at_most 6.12 "${kernel%%-*}" || fail "Linux $kernel is older than 6.12"
     # Ubuntu's AppArmor rule for user namespaces stops Bubblewrap; it is
     # lifted on this throwaway machine only, before any container, which
@@ -92,6 +93,7 @@ cases)
     have=$(rustc --version | cut -d ' ' -f 2)
     need=$(sed -n 's/^rust-version = "\(.*\)"$/\1/p' core/Cargo.toml)
     rustc --version
+    [ -n "$need" ] || fail "core/Cargo.toml names no rust-version"
     at_most "$need" "$have" || fail "rustc $have is older than $need, the core's rust-version"
     cargo build --manifest-path core/Cargo.toml --locked
     SAM_TARGET=core SAM_JAIL="$PWD/core/target/debug/sam-jail" exec cargo test --manifest-path core/Cargo.toml --locked
